@@ -27,7 +27,6 @@ export interface ShortcutRow {
 }
 
 export const TERMINAL_GROUP_ID = "workspace-terminal";
-const TERMINAL_GROUP_TITLE = "작업 공간과 터미널";
 
 export const TERMINAL_BINDING_KEYS: Readonly<
   Record<string, { descriptionKey: PlainMessageKey; noteKey?: PlainMessageKey }>
@@ -63,43 +62,33 @@ export const TERMINAL_BINDING_KEYS: Readonly<
 export function groupDescription(
   groupId: string,
   desktop: boolean,
-  formatMessage?: (key: PlainMessageKey) => string
+  formatMessage: (key: PlainMessageKey) => string
 ): string | null {
   if (groupId !== TERMINAL_GROUP_ID) return null;
-  if (formatMessage) {
-    return formatMessage(
-      desktop
-        ? "settings.shortcuts.groupWorkspaceTerminalDescDesktop"
-        : "settings.shortcuts.groupWorkspaceTerminalDescWeb"
-    );
-  }
-  return desktop
-    ? "터미널에 포커스가 있어도 앱이 받는 키예요. 바꿀 수 없고, 같은 키를 다른 항목에 지정할 수도 없어요."
-    : "데스크탑 앱의 작업 공간과 터미널에서 쓰는 키예요. 이 브라우저에서는 동작하지 않아요.";
+  return formatMessage(
+    desktop
+      ? "settings.shortcuts.groupWorkspaceTerminalDescDesktop"
+      : "settings.shortcuts.groupWorkspaceTerminalDescWeb"
+  );
 }
-
-const SIDEBAR_TERMINAL_NOTE =
-  "macOS에서는 터미널 안에서도 ⌘B로 접혀요. 이 키를 바꿔도 터미널 안의 동작은 그대로예요. 다른 플랫폼의 Ctrl+B는 터미널이 받아요.";
 
 export function buildShortcutRows(
   desktop: boolean,
-  formatMessage?: (key: PlainMessageKey) => string
+  formatMessage: (key: PlainMessageKey) => string
 ): ShortcutRow[] {
   const rows: ShortcutRow[] = [];
   for (const group of SHORTCUT_HELP_GROUPS) {
-    const groupTitle = formatMessage ? formatMessage(group.titleKey) : group.title;
+    const groupTitle = formatMessage(group.titleKey);
     for (const shortcut of group.shortcuts) {
       // 터미널 안내는 터미널에서 다르게 움직이는 줄만 단다(⌘B). 나머지 줄은 같은 규칙
       // (포커스가 터미널에 있으면 터미널이 키를 가진다)이라 구역 머리말이 한 번 말한다.
       const terminalNote =
         desktop && shortcut.id === "toggle-sidebar"
-          ? formatMessage
-            ? formatMessage("settings.shortcuts.sidebarTerminalNote")
-            : SIDEBAR_TERMINAL_NOTE
+          ? formatMessage("settings.shortcuts.sidebarTerminalNote")
           : null;
       rows.push({
         id: shortcut.id,
-        name: formatMessage ? formatMessage(shortcut.descriptionKey) : shortcut.description,
+        name: formatMessage(shortcut.descriptionKey),
         groupId: group.id,
         groupTitle,
         keycaps: shortcut.keycaps,
@@ -112,16 +101,14 @@ export function buildShortcutRows(
     }
   }
   const registered = new Set(rows.map((row) => row.id));
-  const terminalGroupTitle = formatMessage
-    ? formatMessage("settings.shortcuts.groupWorkspaceTerminal")
-    : TERMINAL_GROUP_TITLE;
+  const terminalGroupTitle = formatMessage("settings.shortcuts.groupWorkspaceTerminal");
   for (const binding of TERMINAL_APP_BINDINGS) {
     // ⌘B는 웹 등록표가 정본이다(위에서 한 번 적었다). 표를 두 번 그리지 않는다.
     if (registered.has(binding.id)) continue;
     const keys = TERMINAL_BINDING_KEYS[binding.id];
     rows.push({
       id: `terminal:${binding.id}`,
-      name: formatMessage && keys ? formatMessage(keys.descriptionKey) : binding.description,
+      name: keys ? formatMessage(keys.descriptionKey) : binding.description,
       groupId: TERMINAL_GROUP_ID,
       groupTitle: terminalGroupTitle,
       keycaps: binding.keycaps,
@@ -130,7 +117,7 @@ export function buildShortcutRows(
       customized: false,
       desktopOnly: true,
       terminalNote: desktop
-        ? formatMessage && keys?.noteKey
+        ? keys?.noteKey
           ? formatMessage(keys.noteKey)
           : (binding.note ?? null)
         : null,

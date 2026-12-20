@@ -57,6 +57,7 @@ tracing.workspace = true
 tokio = { workspace = true, features = ["net"] }
 futures = { workspace = true }
 axum = { workspace = true }
+momo-test-support = { path = "../momo-test-support" }
 
 [lints]
 workspace = true

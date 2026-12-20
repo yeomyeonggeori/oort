@@ -1,0 +1,6 @@
+# agent-channel-access-request-lockdown (#7663; ADR-0229 R23 · R24 · D3): momo_app alone
+# holds minimal privileges on both tables (also measured by channel_access_request_pg and tenant_catalog_pg).
+agent_channel_access_request
+agent_channel_access_notification
+allow agent_channel_access_request momo_app SELECT,INSERT,UPDATE
+allow agent_channel_access_notification momo_app SELECT,INSERT,UPDATE

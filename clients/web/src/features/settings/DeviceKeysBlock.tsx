@@ -22,7 +22,7 @@ import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import {
   desktopDeviceKey,
@@ -633,10 +633,10 @@ function ThisMacRoot({
             hint={formatMessage("settings.deviceKeys.passwordHint")}
             error={errorText}
           >
-            <Input
+            <SecretInput
               ref={passwordRef}
               id={passwordId}
-              type="password"
+              revealable={false}
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}

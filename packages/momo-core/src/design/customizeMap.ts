@@ -150,6 +150,8 @@ export const CUSTOMIZE_MAP = {
   expressionSuggest: { status: "live", shape: { kind: "toggle" }, scope: ME_ONLY, settings: "appearance", agent: "none" },
   threadLayout: { status: "live", shape: { kind: "choice", options: THREAD_LAYOUT_IDS }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
   bubble: { status: "reserved", issue: 4307, scope: LATER_TEAM_SHARE, settings: "appearance", agent: "planned" },
+  // 카드 「부품 모양」(#7661, ADR-0186 증보 v10 C10-16). 이 기기에만 저장(테마 · 공유 · 에이전트와 따로).
+  buttonShape: { status: "live", shape: { kind: "choice", options: ["pill", "rounded", "square"] }, scope: ME_ONLY, settings: "appearance", agent: "none" },
   // 카드 「내 테마」(토큰 직접 고치기 · 저장 · 내보내기 · 가져오기)
   // 열 가지 색은 에이전트에게 열지 않는다(ADR-0186 C10-2의 세 자리 밖). 공유(테마 파일)는 CZ-3.
   myThemes: { status: "live", shape: { kind: "userTheme" }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "none" },
@@ -185,7 +187,7 @@ export type AppearanceRow =
   | { item: CustomizeItemId; anchor: string; when?: AppearanceRowCondition }
   | { aid: AppearanceAid; anchor: string; when?: AppearanceRowCondition };
 
-export type AppearanceCardId = "thisSetting" | "color" | "backdrop" | "font" | "display" | "myThemes";
+export type AppearanceCardId = "thisSetting" | "color" | "backdrop" | "font" | "display" | "componentShape" | "myThemes";
 
 export interface AppearanceCard {
   card: AppearanceCardId;
@@ -246,6 +248,10 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
       { item: "expressionSuggest", anchor: "expression-suggest-row", when: "expression-store" },
       { item: "threadLayout", anchor: "thread-layout-row" },
     ],
+  },
+  {
+    card: "componentShape",
+    rows: [{ item: "buttonShape", anchor: "button-shape-row" }],
   },
   {
     card: "myThemes",

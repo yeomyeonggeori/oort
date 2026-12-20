@@ -89,5 +89,16 @@
   "search.page.failed": "Couldn't search. Try again in a moment.",
   "search.entry.phoneTitle": "Search messages",
   "search.entry.mentionedClosed": "{search} for “{query}”",
-  "search.entry.mentionedOpen": "{search} for “{query}”"
+  "search.entry.mentionedOpen": "{search} for “{query}”",
+  "search.row.channelSubtitle": "Channel",
+  "search.row.privateChannelSubtitle": "Private channel",
+  "search.header.title": "Search",
+  "search.suggest.channels": "My channels",
+  "search.state.searchAllConversations": "Search all conversations",
+  "search.recent.removeLabel": "Remove recent search {query}",
+  "search.recent.removeInLabel": "Remove recent search {query} in {where}",
+  "search.row.fileLabel": "{name}, {source}, {date}, {meta}",
+  "search.kind.reset": "Reset",
+  "search.kind.resetLabel": "Clear all search filters",
+  "search.scope.chosenChip": "in {name}"
 }

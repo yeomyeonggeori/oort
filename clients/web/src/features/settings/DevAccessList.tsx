@@ -52,7 +52,6 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 // 않는다). 지운 뒤 초점은 이웃 줄의 지우기로, 이웃이 없으면 「연결 만들기」나 빈 문장으로 간다.
 // =============================================================================
 
-const ROSTER_LOADING_LABEL = "불러오는 중";
 const OFFLINE_REVOKE_REASON: BlockedFrame = "deleteDevAccess";
 
 function revokeTriggerSelector(id: string): string {
@@ -105,7 +104,11 @@ export function DevAccessList({
         now,
         formatMessage,
         ...(scope === "all"
-          ? { memberName: own ? "나" : memberLabel(formatMessage, roster, credential.memberId) }
+          ? {
+              memberName: own
+                ? formatMessage("settings.devAccess.memberMe")
+                : memberLabel(formatMessage, roster, credential.memberId),
+            }
           : {}),
       }),
     };
@@ -135,8 +138,8 @@ export function DevAccessList({
       setRemovedNow(result.revokedNow);
       setRemoved(
         result.revokedNow
-          ? `${name} 연결을 지웠어요.`
-          : `${name} 연결은 이미 끝나 있었어요.`
+          ? formatMessage("settings.devAccess.removedNotice", { name })
+          : formatMessage("settings.devAccess.alreadyEndedNotice", { name })
       );
     },
     onError: (error) => {
@@ -176,16 +179,16 @@ export function DevAccessList({
   return (
     <>
       <SettingsSection
-        title="연결 목록"
+        title={formatMessage("settings.devAccess.listTitle")}
         description={
           scope === "all"
-            ? "이 워크스페이스 사람들이 만든 연결이에요. 다른 사람의 연결은 볼 수만 있고, 지우는 일은 만든 사람이 해요."
-            : "내 계정으로 들어올 수 있는 연결이에요. 쓰지 않는 연결은 지워 두세요."
+            ? formatMessage("settings.devAccess.listDescAll")
+            : formatMessage("settings.devAccess.listDescMine")
         }
         action={
           canManageAll ? (
             <SegmentedControl
-              legend="목록 범위"
+              legend={formatMessage("settings.devAccess.listScopeLegend")}
               name="dev-credentials-scope"
               options={scopeOptions}
               value={scope}
@@ -203,7 +206,7 @@ export function DevAccessList({
         {list.isPending && (
           <CardBody>
             <div role="status" data-testid="dev-credentials-loading">
-              <span className="sr-only">연결 목록을 불러오고 있어요.</span>
+              <span className="sr-only">{formatMessage("settings.devAccess.listLoading")}</span>
               <Skeleton ready={false} rows={2} className="p-0" />
             </div>
           </CardBody>
@@ -213,7 +216,7 @@ export function DevAccessList({
           <CardBody>
             <InlineBanner
               message={formatMessage(listError.key, listError.values as never)}
-              actionLabel="다시 시도"
+              actionLabel={formatMessage("settings.devAccess.retry")}
               onAction={() => void list.refetch()}
               className="px-0"
               separator={false}
@@ -231,8 +234,8 @@ export function DevAccessList({
               data-testid="dev-credentials-empty"
             >
               {scope === "all"
-                ? "이 워크스페이스에는 아직 만든 연결이 없어요."
-                : "아직 만든 연결이 없어요."}
+                ? formatMessage("settings.devAccess.listEmptyAll")
+                : formatMessage("settings.devAccess.listEmptyMine")}
             </p>
             {onStartCreate !== undefined && scope === "mine" && (
               <div>
@@ -243,7 +246,7 @@ export function DevAccessList({
                   onClick={onStartCreate}
                   data-testid="dev-credentials-start"
                 >
-                  새 연결 만들기
+                  {formatMessage("settings.devAccess.createTitle")}
                 </Button>
               </div>
             )}
@@ -326,7 +329,7 @@ function memberLabel(
   memberId: string
 ): string {
   const fallback = roster.isPending
-    ? ROSTER_LOADING_LABEL
+    ? formatMessage("settings.devAccess.rosterLoading")
     : formatMessage(GONE_MEMBER_LABEL_KEY);
   const parts = memberNameParts(roster.directory, memberId, fallback);
   return parts.handle ? `${parts.name} ${parts.handle}` : parts.name;
@@ -375,25 +378,25 @@ function CredentialRow({
           <dl className="flex min-w-0 flex-wrap gap-x-3 gap-y-px text-meta">
             {/* 카드 토큰이 보통이라 줄마다 「카드 토큰」을 되풀이하지 않는다. 다른 종류(로그인 세션)만 말한다. */}
             {row.kind !== "card" && (
-              <Fact label="종류" value={row.kindLabel} testId="dev-credential-kind" />
+              <Fact label={formatMessage("settings.devAccess.factKind")} value={row.kindLabel} testId="dev-credential-kind" />
             )}
             {row.toolLabel !== undefined && (
-              <Fact label="도구" value={row.toolLabel} testId="dev-credential-tool" />
+              <Fact label={formatMessage("settings.devAccess.factTool")} value={row.toolLabel} testId="dev-credential-tool" />
             )}
-            <Fact label="범위" value={row.scopeLabel} testId="dev-credential-scope" />
+            <Fact label={formatMessage("settings.devAccess.fieldScope")} value={row.scopeLabel} testId="dev-credential-scope" />
             {row.memberName !== undefined && (
-              <Fact label="만든 사람" value={row.memberName} testId="dev-credential-member" />
+              <Fact label={formatMessage("settings.devAccess.factCreator")} value={row.memberName} testId="dev-credential-member" />
             )}
             {row.deviceName !== undefined && (
-              <Fact label="기기" value={row.deviceName} testId="dev-credential-device" />
+              <Fact label={formatMessage("settings.devAccess.factDevice")} value={row.deviceName} testId="dev-credential-device" />
             )}
             <Fact
-              label="마지막 사용"
+              label={formatMessage("settings.devAccess.factLastUsed")}
               value={row.lastUsedLabel}
               testId="dev-credential-last-used"
             />
             <Fact
-              label="만료"
+              label={formatMessage("settings.devAccess.fieldExpiry")}
               value={row.expiryLabel}
               testId="dev-credential-expiry"
               warn={row.expired}
@@ -409,12 +412,12 @@ function CredentialRow({
       {own && (
         <div className={asking ? "min-w-0" : "shrink-0"}>
           <ConfirmButton
-            label="지우기"
+            label={formatMessage("settings.devAccess.revokeAction")}
             subject={row.name}
             question={formatMessage(DEV_NOTICES.revokeWarning.key)}
-            confirmLabel="지우기"
+            confirmLabel={formatMessage("settings.devAccess.revokeAction")}
             busy={revoking}
-            busyLabel="지우는 중"
+            busyLabel={formatMessage("settings.devAccess.revoking")}
             disabled={locked}
             describedBy={offline ? offlineReasonId : undefined}
             onAskingChange={setAsking}

@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
+import { cn } from "@/design/lib/cn";
 import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   LIGHTBOX_FIT_VIEW,
@@ -151,6 +154,106 @@ describe("image lightbox integration contract", () => {
     // 버튼 한 벌 상수로 바뀌어, 리터럴 개수를 세던 이 줄은 더 이상 같은 일을 보지 않는다).
     expect(COMPONENT).toContain('from "@/design/ui/button"');
     expect(LIST).toContain("focus-visible:focus-ring");
+  });
+
+  it("fills the full viewport (100dvh x 100%) via DialogContent variant=lightbox without dialog-panel cap (#7486 r2 H1 · #7627)", async () => {
+    const readStaticStrings = (expr: ts.Expression): string[] => {
+      if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+        return [expr.text];
+      }
+      if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
+        return readStaticStrings(expr.expression);
+      }
+      if (
+        ts.isBinaryExpression(expr) &&
+        (expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+          expr.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+      ) {
+        return readStaticStrings(expr.right);
+      }
+      if (ts.isConditionalExpression(expr)) {
+        return [...readStaticStrings(expr.whenTrue), ...readStaticStrings(expr.whenFalse)];
+      }
+      if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === "cn") {
+        return expr.arguments.flatMap((arg) => readStaticStrings(arg));
+      }
+      throw new Error(`ImageLightbox DialogContent className must be statically readable: ${expr.getText()}`);
+    };
+
+    const sf = ts.createSourceFile("ImageLightbox.tsx", COMPONENT, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found: Array<{ variant: "modal" | "sheet" | "lightbox" | "full"; className: string | undefined }> = [];
+    const visit = (node: ts.Node) => {
+      if (
+        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+        ts.isIdentifier(node.tagName) &&
+        node.tagName.text === "DialogContent"
+      ) {
+        let variant: "modal" | "sheet" | "lightbox" | "full" = "modal";
+        let className: string | undefined;
+        for (const prop of node.attributes.properties) {
+          if (ts.isJsxSpreadAttribute(prop)) {
+            throw new Error("ImageLightbox DialogContent spread attribute cannot be verified statically");
+          }
+          if (!ts.isIdentifier(prop.name)) continue;
+          if (prop.name.text === "variant" && prop.initializer) {
+            if (ts.isStringLiteral(prop.initializer)) {
+              variant = prop.initializer.text as "modal" | "sheet" | "lightbox" | "full";
+            } else if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+              const values = readStaticStrings(prop.initializer.expression);
+              if (values.length !== 1) throw new Error("ImageLightbox DialogContent variant must be static");
+              variant = values[0] as "modal" | "sheet" | "lightbox" | "full";
+            }
+          }
+          if (prop.name.text === "className" && prop.initializer) {
+            if (ts.isStringLiteral(prop.initializer)) {
+              className = prop.initializer.text;
+            } else if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+              className = readStaticStrings(prop.initializer.expression).join(" ");
+            }
+          }
+        }
+        found.push({ variant, className });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(found.length).toBe(1);
+    const caller = found[0]!;
+    expect(caller.variant).toBe("lightbox");
+
+    const { DIALOG_CONTENT_VARIANT_CLASS } = await import("../../design/ui/dialog");
+
+    const merged = cn(DIALOG_CONTENT_VARIANT_CLASS[caller.variant], caller.className)
+      .split(/\s+/)
+      .filter(Boolean);
+    expect(merged).toContain("lightbox-panel");
+    expect(merged).toContain("h-full");
+    expect(merged).not.toContain("dialog-panel");
+    expect(merged).not.toContain("dialog-panel-width");
+
+    const css = await compileTokensCss([...merged, "dialog-panel", "dialog-panel-width"]);
+    const declsOf = (cls: string) => {
+      const cssSelector = `.${cls.replace(/[[\]:/]/g, "\\$&")}`;
+      const pattern = cssSelector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const block = new RegExp(`${pattern}\\s*\\{([^}]*)\\}`).exec(css);
+      if (!block) return [];
+      return [...block[1].matchAll(/([a-z-]+):\s*([^;]+);/g)].map((m) => ({
+        prop: m[1],
+        value: m[2].trim(),
+        at: (block.index ?? 0) + (m.index ?? 0),
+      }));
+    };
+    const winning = (props: string[]) =>
+      merged
+        .flatMap(declsOf)
+        .filter((d) => props.includes(d.prop))
+        .sort((a, b) => a.at - b.at)
+        .at(-1);
+
+    expect(winning(["max-block-size", "max-height"])?.value).toBe("100dvh");
+    expect(winning(["block-size", "height"])?.value).toBe("100%");
+    expect(winning(["inline-size", "width"])?.value).toBe("100%");
+    expect(winning(["max-inline-size", "max-width"])?.value).toBe("none");
   });
 });
 

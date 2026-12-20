@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import {
   linkInstallationToWorkspace,
@@ -421,7 +422,7 @@ function PasteApp({ offline }: { offline: boolean }) {
           />
         </Field>
         <Field label="웹훅 비밀" htmlFor={`${formId}-secret`}>
-          <Input id={`${formId}-secret`} ref={webhookSecret} type="password" autoComplete="new-password" data-testid="github-paste-secret" />
+          <SecretInput id={`${formId}-secret`} ref={webhookSecret} revealable={false} autoComplete="new-password" data-testid="github-paste-secret" />
         </Field>
         {fieldError !== null && (
           <p className="text-meta text-danger" role="alert">

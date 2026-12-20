@@ -20,7 +20,7 @@ import { isOperatorDenied } from "@momo/core/features/settings/model";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { StatusChip } from "@/design/ui/status-chip";
 import { useSession } from "@/app/session";
@@ -77,6 +77,7 @@ export function CohostedAgentCard({
    */
   surface?: "plain" | "card";
 }) {
+  const formatMessage = useFormatMessage();
   const status = useQuery({
     queryKey: ["cohosted-agent", workspaceId],
     queryFn: () => fetchCohostedStatus(workspaceId),
@@ -112,7 +113,12 @@ export function CohostedAgentCard({
     return withSurface(
       surface,
       <AiSection labelledBy={HEADING_ID} testId="ai-cohosted">
-        <AiSectionHead id={HEADING_ID} title={COPY.title} scope="이 서버" locked />
+        <AiSectionHead
+          id={HEADING_ID}
+          title={COPY.title}
+          scope={formatMessage("settings.workHost.thisServer")}
+          locked
+        />
         {/* `fetchCohostedStatus`가 오류를 접어 돌려준다(서버가 답한 5xx·읽을 수 없는 답 = `unknown`): 이 카드의 실패는 서버가 직접 답한
             것이라 연결 쪽 원인이 없다(이유는 「문제가 생겼어요」). 연결이 끊긴 쪽은 페이지의 다른 절이 말한다. */}
         <LoadFailureNote
@@ -270,7 +276,12 @@ function CardBody({
 
   return (
     <AiSection labelledBy={HEADING_ID} testId="ai-cohosted">
-      <AiSectionHead id={HEADING_ID} title={COPY.title} scope="이 서버" locked />
+      <AiSectionHead
+        id={HEADING_ID}
+        title={COPY.title}
+        scope={formatMessage("settings.workHost.thisServer")}
+        locked
+      />
       {noticeOn && connected !== null && (
         <div
           role="status"
@@ -389,33 +400,27 @@ function CohostedPromptDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
-        <DialogContent className="gap-3 p-4" data-testid="ai-cohosted-prompt">
-          <DialogTitle className="text-title font-bold break-keep">{COPY.promptTitle}</DialogTitle>
-          <DialogDescription className="break-keep text-body text-ink-muted">
-            {COPY.foundDetail} {formatMessage(COHOSTED_PROMPT_LATER_NOTE_KEY)}
-          </DialogDescription>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              className="tap-target"
-              onClick={() => onOpenChange(false)}
-              data-testid="ai-cohosted-prompt-later"
-            >
-              {COPY.promptLater}
-            </Button>
-            <Button
-              type="button"
-              className="tap-target"
-              onClick={() => {
-                onOpenChange(false);
-                onConnect();
-              }}
-              data-testid="ai-cohosted-prompt-connect"
-            >
-              {COPY.promptConnect}
-            </Button>
-          </div>
+        <DialogContent data-testid="ai-cohosted-prompt">
+          <DialogHeader
+            title={COPY.promptTitle}
+            description={
+              <>
+                {COPY.foundDetail} {formatMessage(COHOSTED_PROMPT_LATER_NOTE_KEY)}
+              </>
+            }
+          />
+          <DialogBody />
+          <DialogFooter
+            cancelLabel={COPY.promptLater}
+            cancelTestId="ai-cohosted-prompt-later"
+            onCancel={() => onOpenChange(false)}
+            primaryLabel={COPY.promptConnect}
+            primaryTestId="ai-cohosted-prompt-connect"
+            onPrimary={() => {
+              onOpenChange(false);
+              onConnect();
+            }}
+          />
         </DialogContent>
       )}
     </Dialog>

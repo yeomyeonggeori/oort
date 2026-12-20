@@ -134,7 +134,7 @@ export interface MailboxEntry {
    * 풀기 읽기 답에서 화면이 채운다(ADR-0226 증보 E6).
    */
   requester?: InboxRequester | null;
-  /** 아바타와 한 줄의 주어. 에이전트면 `@handle`. */
+  /** 아바타와 한 줄의 주어. 에이전트·사람 모두 표시 이름(`actorToken`). */
   actor: string;
   actorMemberId?: string;
   actorIsAgent: boolean;
@@ -358,6 +358,7 @@ export function taskEntry(
     typeLabel: formatMessage("inbox.mailboxType.task"),
     source: mailboxSource("task", { kind: "channel", name: null }, false),
     actor: item.actor,
+    ...(item.actorMemberId === undefined ? {} : { actorMemberId: item.actorMemberId }),
     actorIsAgent: item.actorIsAgent,
     preview: item.predicate,
     atMs: item.sortAtMs > 0 ? item.sortAtMs : nowMs,

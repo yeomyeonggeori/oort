@@ -23,12 +23,15 @@ import { ApiError } from "../../lib/api";
 import { findLegacyTerms } from "../ai/aiHubModel";
 import {
   AGENT_TEAM_MEMORY_CALLABLE_BY_KEYS,
+  AGENT_TEAM_MEMORY_CALLABLE_EXTRA_KEYS,
   AGENT_TEAM_MEMORY_CLASSIFICATION_KEYS,
   AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUP_KEYS,
   AGENT_TEAM_MEMORY_EXECUTION_PLACE_KEYS,
   AGENT_TEAM_MEMORY_EXECUTION_SIDE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS,
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
   AGENT_TEAM_MEMORY_GRANT_STATE_KEYS,
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS,
@@ -37,9 +40,11 @@ import {
   agentTeamMemoryClassificationKey,
   agentTeamMemoryExecutionPlaceDisplayKey,
   agentTeamMemoryExecutionPlaceKey,
+  agentTeamMemoryExecutionPlaceSummaryKey,
   agentTeamMemoryExecutionSideKey,
   agentTeamMemoryGrantErrorKey,
   agentTeamMemoryGrantStateKey,
+  agentTeamMemoryModelLicenseOwnerKey,
   agentTeamMemoryOperatorNoticeKey,
 } from "./agentGrantsCopyKeys";
 import {
@@ -81,7 +86,11 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
 
   it("keeps Korean free of English letters and legacy terms, and English (and other non-Korean locales) free of Hangul", () => {
     for (const [key, value] of Object.entries(koCatalog)) {
-      expect(value, `ko-KR:${key} must contain zero English letters`).not.toMatch(/[A-Za-z]/);
+      // ICU placeholders (`{name}`) and approved brand/AI terms (`oort`, `AI`) are not leaked English prose.
+      expect(
+        value.replace(/\{[^}]*\}/g, "").replace(/\b(?:oort|AI)\b/g, ""),
+        `ko-KR:${key} must contain zero unexpected English letters`
+      ).not.toMatch(/[A-Za-z]/);
       expect(findLegacyTerms(value), `ko-KR:${key} legacy terms`).toEqual([]);
       expect(value, `ko-KR:${key} progress word`).not.toMatch(/[가-힣]하는 중…?$/);
     }
@@ -108,7 +117,7 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
         const formatted = service.formatMessage(key);
         expect(formatted.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
         if (locale === "ko-KR") {
-          expect(formatted, `ko-KR formatted ${key}`).not.toMatch(/[A-Za-z]/);
+          expect(formatted.replace(/\b(?:oort|AI)\b/g, ""), `ko-KR formatted ${key}`).not.toMatch(/[A-Za-z]/);
         }
         if (locale === "en-US") {
           expect(formatted, `en-US formatted ${key}`).not.toMatch(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
@@ -126,9 +135,12 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
       ...Object.values(AGENT_TEAM_MEMORY_EXECUTION_SIDE_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_EXECUTION_PLACE_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_CALLABLE_BY_KEYS),
+      ...Object.values(AGENT_TEAM_MEMORY_CALLABLE_EXTRA_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS),
+      ...Object.values(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS),
+      ...Object.values(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS),
     ]);
 
@@ -144,6 +156,26 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
       expect(agentTeamMemoryExecutionPlaceKey(p)).toBe(AGENT_TEAM_MEMORY_EXECUTION_PLACE_KEYS[p]);
       expect(Object.values(AGENT_TEAM_MEMORY_EXECUTION_SIDE_KEYS)).toContain(
         agentTeamMemoryExecutionSideKey(p)
+      );
+    }
+    expect(agentTeamMemoryExecutionPlaceSummaryKey("same_server")).toBe(
+      "memoryGrants.place.insideServer"
+    );
+    expect(agentTeamMemoryExecutionPlaceSummaryKey("shared_runner")).toBe(
+      "memoryGrants.place.insideServer"
+    );
+    expect(agentTeamMemoryExecutionPlaceSummaryKey("dedicated_runner")).toBe(
+      "memoryGrants.place.insideServer"
+    );
+    expect(agentTeamMemoryExecutionPlaceSummaryKey("local_machine")).toBe(
+      "memoryGrants.place.localMachine"
+    );
+    expect(agentTeamMemoryExecutionPlaceSummaryKey("external_connection")).toBe(
+      "memoryGrants.place.externalConnection"
+    );
+    for (const owner of AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNERS) {
+      expect(agentTeamMemoryModelLicenseOwnerKey(owner)).toBe(
+        AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS[owner]
       );
     }
     expect(Object.keys(AGENT_TEAM_MEMORY_EXECUTION_SIDE_KEYS).sort()).toEqual(
@@ -202,14 +234,15 @@ describe("team-memory grants admin 7-language dictionary parity (#7410)", () => 
       }
     }
 
-    // Confirmed Korean vocabulary (2026-12-14): no 「팀원 호출」, 「외부 연결」 instead of 「바깥 연결」.
-    expect(koCatalog["memoryGrants.place.externalConnection"]).toBe("외부 연결");
+    // Confirmed Korean vocabulary (2026-12-15): no 「팀원 호출」, 「에이전트를 실행하는 외부 서비스」 for externalConnection.
+    expect(koCatalog["memoryGrants.place.externalConnection"]).toBe("에이전트를 실행하는 외부 서비스");
     for (const [key, value] of [...Object.entries(koCatalog), ...Object.entries(koAdminCatalog)]) {
       expect(value, `ko-KR:${key} must not use forbidden term`).not.toContain("팀원 호출");
       const withoutPlaceholders = value.replace(/\{[a-zA-Z0-9]+\}/g, "");
-      expect(withoutPlaceholders, `ko-KR:${key} must contain zero English letters`).not.toMatch(
-        /[A-Za-z]/
-      );
+      expect(
+        withoutPlaceholders.replace(/\b(?:oort|AI)\b/g, ""),
+        `ko-KR:${key} must contain zero unexpected English letters`
+      ).not.toMatch(/[A-Za-z]/);
       expect(findLegacyTerms(withoutPlaceholders), `ko-KR:${key} legacy terms`).toEqual([]);
       expect(value, `ko-KR:${key} progress word`).not.toMatch(/[가-힣]하는 중…?$/);
     }
@@ -235,13 +268,15 @@ describe("team-memory grants admin 7-language dictionary parity (#7410)", () => 
       for (const key of keys) {
         const template = enAdminCatalog[key as keyof typeof enAdminCatalog];
         const needsName = template.includes("{name}");
+        const needsOwner = template.includes("{owner}");
         const needsReason = template.includes("{reason}");
         const formatted =
-          needsName || needsReason
+          needsName || needsOwner || needsReason
             ? service.formatMessage(
                 key as never,
                 {
                   ...(needsName ? { name: "도구" } : {}),
+                  ...(needsOwner ? { owner: "소유자" } : {}),
                   ...(needsReason ? { reason: "까닭" } : {}),
                 } as never
               )

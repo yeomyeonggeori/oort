@@ -67,9 +67,23 @@ describe("명령 레지스트리", () => {
       (command) => command.id
     );
     expect(new Set(ids).size).toBe(ids.length);
-    // `settings.open`·`work.request.open`은 에이전트 제안 전용 등록이라 팔레트에 서지 않는다
-    // (#3939·#4972, 줄은 카드가 누르는 자리에서 선다).
-    const suggestOnly = ["settings.open", "work.request.open", EXTERNAL_CONNECT_COMMAND_ID];
+    // `settings.open`·`work.request.open`·`agent.external.connect`·`appearance.*`는
+    // 에이전트 제안·카드 전용 등록이라 팔레트에 서지 않는다 (#3939·#4972·#6455·#6957, 줄은 카드가 누르는 자리에서 선다).
+    const suggestOnly = [
+      "settings.open",
+      "work.request.open",
+      EXTERNAL_CONNECT_COMMAND_ID,
+      "appearance.theme",
+      "appearance.scheme",
+      "appearance.accent",
+      "appearance.display",
+      "appearance.wallpaper",
+      "appearance.buttonColor",
+      "appearance.buttonShape",
+      "appearance.bubble",
+      "appearance.reset",
+      "appearance.guide",
+    ];
     for (const id of KNOWN_COMMAND_IDS.filter((known) => !suggestOnly.includes(known))) {
       expect(ids).toContain(id);
     }
@@ -241,18 +255,18 @@ describe("명령 레지스트리", () => {
     expect(aiCommands.map((c) => (c.titleKey ? ko(c.titleKey) : c.title))).toEqual([
       "AI",
       "내 AI 계정",
-      "팀 AI 키",
+      "팀 API 키",
       "AI 에이전트",
       "외부 연결",
     ]);
     // 영어로 켠 화면의 AI 이동 명령 이름 · 상태 문구에는 한글이 0자다(#6851).
     const enTitles = aiCommands.map((c) => (c.titleKey ? en(c.titleKey) : c.title));
-    expect(enTitles).toEqual(["AI", "My AI accounts", "Team AI key", "AI agents", "External connections"]);
+    expect(enTitles).toEqual(["AI", "My AI accounts", "Team API key", "AI agents", "External connections"]);
     for (const text of enTitles) expect(text, text).not.toMatch(/[가-힣]/);
     const sectionResults = results.slice(1);
     expect(sectionResults.map((r) => (r.statusKey ? ko(r.statusKey) : r.status))).toEqual([
       "내 AI 계정으로 이동",
-      "팀 AI 키로 이동",
+      "팀 API 키로 이동",
       "AI 에이전트로 이동",
       "외부 연결로 이동",
     ]);
@@ -384,11 +398,21 @@ describe("agentSuggestable", () => {
     expect(KNOWN_COMMAND_IDS).toContain(EXTERNAL_CONNECT_COMMAND_ID);
   });
 
-  it("제안 가능 명령은 ai.connect·settings.open·work.request.open 셋이다(서버 허용목록, #3939·#4972)", () => {
+  it("제안 가능 명령은 기존 셋과 꾸미기 열 개, 모두 열셋이다(서버 허용목록, #3939·#4972·#6455)", () => {
     expect(AGENT_SUGGESTABLE_COMMANDS).toEqual([
       { id: "ai.connect", kind: "client" },
       { id: "settings.open", kind: "client" },
       { id: "work.request.open", kind: "client" },
+      { id: "appearance.theme", kind: "client" },
+      { id: "appearance.scheme", kind: "client" },
+      { id: "appearance.accent", kind: "client" },
+      { id: "appearance.display", kind: "client" },
+      { id: "appearance.wallpaper", kind: "client" },
+      { id: "appearance.buttonColor", kind: "client" },
+      { id: "appearance.buttonShape", kind: "client" },
+      { id: "appearance.bubble", kind: "client" },
+      { id: "appearance.reset", kind: "client" },
+      { id: "appearance.guide", kind: "client" },
     ]);
   });
 });

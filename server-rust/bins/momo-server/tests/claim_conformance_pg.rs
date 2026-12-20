@@ -9,19 +9,20 @@
 //! `#[ignore]` because it needs a real Postgres. Run via
 //! `scripts/verify_owner_claim.sh`.
 
+mod common;
+
 use std::io::{self, Write};
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 
+use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET};
 use momo_auth::{mint_owner_claim_token, OWNER_CLAIM_TOKEN_LEN};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::config::RateLimitConfig;
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool_with_max, role_password, superuser_pool, try_role_pool,
+};
 use serde_json::{json, Value};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -30,110 +31,25 @@ use uuid::Uuid;
 #[path = "common/password_cases.rs"]
 mod password_cases;
 
-const TEST_JWT_SECRET: &str = "claim-conformance-app-signing-secret";
 const CLAIM_PASSWORD: &str = "claim-conformance-owner-password";
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(role: &str, env_key: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| format!("{role}_dev_pw"))
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
 async fn role_pool(role: &str, env_key: &str) -> Result<PgPool, sqlx::Error> {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let options = options
-        .username(role)
-        .password(&role_password(role, env_key));
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options)
-        .await
+    let password = role_password(env_key, &format!("{role}_dev_pw"));
+    try_role_pool(role, &password, 4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    role_pool("momo_app", "MOMO_APP_PASSWORD")
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles();
-    *ready = true;
+    momo_app_pool_with_max(4).await
 }
 
 async fn start_server(pool: PgPool, rate_limit: RateLimitConfig) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     .with_rate_limit(rate_limit);
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 struct Fixture {

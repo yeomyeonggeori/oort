@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, KeyRound, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, ChevronRight, KeyRound, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
@@ -10,6 +11,7 @@ import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { Tooltip } from "@/design/ui/tooltip";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { memoryKeys, useMemoryNotice } from "@/features/memory/useMemory";
 import { judgeAiMemoryStatus } from "@momo/core/features/ai/aiHubMemoryModel";
 import { isSurfaceProvided, serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
@@ -101,9 +103,9 @@ function loopbackHint(error: unknown, url: string): string | null {
 }
 
 /** 줄의 날짜(「9월 27일」). */
-function shortDate(ms: number): string {
+function shortDate(formatMessage: ReturnType<typeof useFormatMessage>, ms: number): string {
   const date = new Date(ms);
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return formatMessage("aiHub.teamKeys.shortDate", { month: date.getMonth() + 1, day: date.getDate() });
 }
 
 interface PaneProps {
@@ -118,8 +120,10 @@ interface PaneProps {
 }
 
 export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null }: PaneProps) {
+  const navigate = useNavigate();
   const client = useQueryClient();
-  const formatMessage = useFormatMessage();
+  const localeService = useLocaleService();
+  const { formatMessage } = localeService;
   const keysEntry = glossaryEntry(aiHubSection("teamKeys").glossaryId);
   // 「요약 쉬는 중」(시안 10 H4): 기억 탭 · 탭의 점과 한 판정. 기억을 싣지 않는 서버에서는 서지 않는다.
   const memoryProvided = isSurfaceProvided("teamMemory");
@@ -339,7 +343,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
         ) : linkQuery.isError ? (
           <InlineBanner
             message={errorMessage(linkQuery.error)}
-            actionLabel="다시 시도"
+            actionLabel={formatMessage("aiHub.teamKeys.retry")}
             onAction={() => void linkQuery.refetch()}
             testId="ai-team-keys-error"
           />
@@ -367,7 +371,11 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                         : providerSourceLabel(link.source)
                   }
                   keyMono={configured && !legacy}
-                  savedText={configured && link.updatedAtMs ? `${shortDate(link.updatedAtMs)} 저장` : null}
+                  savedText={
+                    configured && link.updatedAtMs
+                      ? formatMessage("aiHub.teamKeys.savedAt", { date: shortDate(formatMessage, link.updatedAtMs) })
+                      : null
+                  }
                   badge={formatMessage(AI_TEAM_KEYS_KEYS.firstKeyBadge)}
                   uses={usesFor(formatMessage, 0, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
                   limits={legacy ? null : <KeyConsoleLink testId="ai-link-limits" baseUrl={link.baseUrl} />}
@@ -376,7 +384,9 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       {pill && <AiPill tone={pill.tone}>{pill.text}</AiPill>}
                       <span className="text-timestamp text-ink-muted" data-testid="ai-team-keys-checked">
                         {probe && !offline && probe.reason !== PROBE_NOT_RUN
-                          ? `${formatMoment(probe.checkedAtMs)} 확인`
+                          ? formatMessage("aiHub.teamKeys.checkedAt", {
+                              time: formatMoment(probe.checkedAtMs, localeService.context.formatLocale),
+                            })
                           : formatMessage(AI_TEAM_KEYS_KEYS.lastCheckUnknown)}
                       </span>
                     </>
@@ -401,7 +411,11 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                             }}
                             data-testid="ai-link-check"
                           >
-                            {check.isPending ? "확인 중" : probe && probe.reason !== PROBE_NOT_RUN ? "다시 확인" : "연결 확인"}
+                            {check.isPending
+                              ? formatMessage("aiHub.teamKeys.checking")
+                              : probe && probe.reason !== PROBE_NOT_RUN
+                                ? formatMessage("aiHub.teamKeys.recheck")
+                                : formatMessage("aiHub.teamKeys.checkConnection")}
                           </Button>
                         )}
                         {(!legacy || configured) && (
@@ -431,7 +445,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                                   }}
                                   data-testid="ai-link-edit"
                                 >
-                                  {configured ? "키 바꾸기" : formatMessage(AI_TEAM_KEYS_KEYS.addKey)}
+                                  {configured ? formatMessage("aiHub.teamKeys.changeKey") : formatMessage(AI_TEAM_KEYS_KEYS.addKey)}
                                 </DropdownMenuItem>
                               )}
                               {configured && (
@@ -446,7 +460,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                                   }}
                                   data-testid="ai-link-unlink"
                                 >
-                                  연결 끊기
+                                  {formatMessage("aiHub.teamKeys.disconnect")}
                                 </DropdownMenuItem>
                               )}
                             </DropdownMenuContent>
@@ -471,10 +485,18 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                   company={teamKeyCompany(formatMessage, hop.baseUrl)}
                   keyText={hop.bearerConfigured ? maskedBearer(hop.bearerLast4) : formatMessage(AI_TEAM_KEYS_KEYS.keyNone)}
                   keyMono={hop.bearerConfigured}
-                  savedText={hop.updatedAtMs ? `${shortDate(hop.updatedAtMs)} 저장` : null}
+                  savedText={
+                    hop.updatedAtMs
+                      ? formatMessage("aiHub.teamKeys.savedAt", { date: shortDate(formatMessage, hop.updatedAtMs) })
+                      : null
+                  }
                   badge={formatMessage(AI_TEAM_KEYS_KEYS.fallbackBadge)}
                   uses={usesFor(formatMessage, hop.position, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
-                  status={<AiPill tone={hop.enabled ? "ok" : "mute"}>{hop.enabled ? "켜짐" : "꺼짐"}</AiPill>}
+                  status={
+                    <AiPill tone={hop.enabled ? "ok" : "mute"}>
+                      {formatMessage(hop.enabled ? "aiHub.teamKeys.hopOn" : "aiHub.teamKeys.hopOff")}
+                    </AiPill>
+                  }
                   limits={hop.bearerConfigured ? <KeyConsoleLink testId="ai-team-hop-limits" baseUrl={hop.baseUrl} /> : null}
                   actions={null}
                 />
@@ -488,7 +510,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 data-testid="ai-team-keys-form"
               >
                 <h4 id="ai-team-keys-form-title" className="text-body font-bold text-ink">
-                  {configured ? "키 바꾸기" : "팀 AI 키 추가"}
+                  {configured ? formatMessage("aiHub.teamKeys.changeKey") : formatMessage("aiHub.teamKeys.addTeamKey")}
                 </h4>
                 <TeamKeyForm
                   link={link}
@@ -584,6 +606,24 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
       {link && !denied && !linkQuery.isError && !linkQuery.isPending && (
         <PersonalKeysOperatorSection workspaceId={workspaceId} offline={offline} link={link} />
       )}
+
+      {/* ADR-0228 D5: 금고(L5)는 설정 › 보안에 두고 AI 화면에서 잇는다. */}
+      <Card className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-card">
+        <span className="break-keep text-body font-semibold text-ink">
+          {formatMessage("settings.navD.sectionSecurity")}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="tap-target"
+          onClick={() => navigate("/settings?section=security")}
+          data-testid="ai-team-keys-open-security-vault"
+        >
+          {formatMessage("settings.security.openFromAiHub")}
+          <ArrowUpRight aria-hidden="true" />
+        </Button>
+      </Card>
     </div>
   );
 }

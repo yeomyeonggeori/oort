@@ -13,7 +13,11 @@ fail() {
   exit 1
 }
 
-for path in "$RESTORE" "$VERIFY" "$ROOT/infra/rust/pgbackrest.conf"; do
+for path in \
+  "$RESTORE" \
+  "$VERIFY" \
+  "$ROOT/infra/rust/pgbackrest.conf" \
+  "$ROOT/infra/rust/pgbackrest.s3.conf"; do
   [ -f "$path" ] || fail "missing path=$path"
 done
 
@@ -562,7 +566,10 @@ expect_red evidence_replay_preserved evidence_already_exists \
 
 python3 - "$VERIFY" "$ROOT/server-rust/bins/momo-migrate/src/pitr.rs" \
   "$ROOT/server-rust/bins/momo-migrate/src/main.rs" "$ROOT/server-rust/Dockerfile" \
-  "$ROOT/docs/runbooks/pgbackrest-pitr.md" <<'PY'
+  "$ROOT/docs/runbooks/pgbackrest-pitr.md" \
+  "$ROOT/infra/rust/pgbackrest.conf" \
+  "$ROOT/infra/rust/pgbackrest.s3.conf" <<'PY'
+import configparser
 import pathlib
 import re
 import sys
@@ -704,6 +711,31 @@ phone_launcher = (pathlib.Path(sys.argv[1]).parents[1] / "clients/mobile/scripts
 )
 assert "MOMO_MIGRATE_ENV=" not in phone_launcher
 assert "MOMO_PITR_" not in phone_launcher
+
+# #7340: Both POSIX and S3 pgBackRest configs must pin compress-type=zst in
+# [global] with a valid zstd level and must not revert or override to gz.
+for conf_arg in (sys.argv[6], sys.argv[7]):
+    conf_path = pathlib.Path(conf_arg)
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.read_string(conf_path.read_text(encoding="utf-8"))
+    assert parser.has_section("global"), f"{conf_path.name}: missing [global]"
+    compress_type = parser.get("global", "compress-type", fallback="")
+    assert compress_type == "zst", (
+        f"{conf_path.name}: [global] compress-type must be zst, got {compress_type!r}"
+    )
+    compress_level = parser.get("global", "compress-level", fallback="")
+    assert compress_level.isdigit() and 1 <= int(compress_level) <= 22, (
+        f"{conf_path.name}: [global] compress-level must be 1..22, got {compress_level!r}"
+    )
+    for section in parser.sections():
+        section_type = parser.get(section, "compress-type", fallback=None)
+        if section_type is not None:
+            assert section_type == "zst", (
+                f"{conf_path.name}: [{section}] compress-type must not drift to {section_type!r}"
+            )
+
+assert "compress-type=zst" in runbook, "runbook must document compress-type=zst"
+assert "option-compress-type" in runbook, "runbook must document manifest compression inspection"
 PY
 
 cargo test --quiet --manifest-path "$ROOT/server-rust/Cargo.toml" \

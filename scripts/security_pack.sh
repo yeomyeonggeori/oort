@@ -4,15 +4,19 @@
 #
 #   lint      DB 없이: 선택 목록(infra/security-pack/selection.txt)이 실제 시험을 가리키는지
 #             (파일 존재·#[ignore] 존재·여섯 영역 모두 ≥1·중복 없음). 빈 선택이 초록이 되는 것을 막는다.
-#   list      선택된 `패키지 타깃` 쌍을 출력.
+#   list      선택된 `패키지 타깃` 쌍을 출력(SECURITY_PACK_SHARD 지정 시 해당 조각만).
 #   setup     DATABASE_URL(슈퍼유저)에 마이그레이션 + bootstrap_roles.sql 적용.
 #   run       선택 시험을 `--ignored --test-threads=1` 로 실행. 타깃마다 `N passed`(N>0)·failed 0 을 요구한다.
 #             기본은 타깃 SECURITY_PACK_JOBS(4)개씩 **동시에**, 타깃마다 템플릿 복제 DB 에서 돈다(#5495). 판정은 타깃마다 남긴
 #             결과 파일과 선택 목록의 집합 대조라서 한 타깃이라도 빠지면 어느 타깃인지 찍고 빨강이다. JOBS=1 은 예전 방식.
-#   negative  일회용 DB 에 FORCE 없는 테넌트 테이블 픽스처를 얹고 tenant_catalog_pg 가
-#             **그 테이블을 이름으로 지목하며** 빨강인지 확인한다(다른 이유의 빨강은 실패).
+#             SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2)로 나누면 선택 목록을 줄 순서대로 빠짐·겹침 없이 분할해 돌고(#6389),
+#             SECURITY_PACK_RAN_FILE 이 주어지면 실제로 통과가 확인된 `<패키지>/<타깃>` 목록을 정렬해 기록한다.
+#   negative  이미 setup 된 깨끗한 원본 DB 를 복제해 FORCE 없는 테넌트 테이블 픽스처를 얹고 tenant_catalog_pg 가
+#             **그 테이블을 이름으로 지목하며** 빨강인지 확인한다(다른 이유의 빨강은 실패, #6389).
 #   nightly   선택 밖 PG 시험까지 전부(`--workspace --ignored`) — 야간 잡용. 시험 실행 파일마다 새 DB(템플릿 복제,
 #             infra/security-pack/nightly-target-db.sh)에서 돌아 타깃 간 오염이 없다. 끝에 요약(report)을 낸다.
+#             SECURITY_PACK_SHARD=<번호>/<전체> 이면 실행 파일을 이름으로 조각에 나눠 제 몫만 돈다(#7245, 트랙 야간).
+#             prod_role 따로 실행 · 격리 실행은 조각 1 만 하고, 통과 하한은 MIN_PASSED/(2×전체) 로 낮춘다.
 #   report    야간 로그를 읽어 요약(markdown)·실패 시험 상세·격리 현황을 낸다.
 #             `report <전량 로그> <prod_role 로그> <격리 로그>` — DB·cargo 없이 돌아서 시험할 수 있다.
 #
@@ -28,6 +32,9 @@
 #       SECURITY_PACK_TODAY(YYYY-MM-DD, 기한 판정용 오늘 — 시험 편의),
 #       SECURITY_PACK_TARGET_DB(0 이면 야간도 한 DB 에서 전부, `run` 도 동시에 못 돌고 차례로 — 진단·시험 편의, 기본 1),
 #       SECURITY_PACK_JOBS(`run` 이 동시에 돌 타깃 수, 기본 4. 1 이면 한 DB 에서 차례로),
+#       SECURITY_PACK_SHARD(`list`·`run`·`nightly` 분할 조각 `<번호>/<전체>`, 예: `1/2`, 기본 미설정=전량),
+#       SECURITY_PACK_REF·SECURITY_PACK_SHA(야간 요약에 적을 참조·커밋 — 다른 가지를 꺼내 돌 때, 기본 GITHUB_REF_NAME·GITHUB_SHA),
+#       SECURITY_PACK_RAN_FILE(`run` 성공 시 통과 확인된 `<패키지>/<타깃>` 정렬 목록을 쓸 파일 경로),
 #       SECURITY_PACK_MIN_PASSED(전량 실행 통과 하한, 기본 1200 — 빈 초록 방지. 2026-10-28 실측 1,855개),
 #       DATABASE_URL, PSQL_BIN. 시크릿은 출력하지 않는다(DB URL은 로그에 안 찍는다).
 # =============================================================================
@@ -45,6 +52,30 @@ die() { echo "[security-pack] $*" >&2; exit 1; }
 
 # 선택 목록의 유효 줄(`영역 패키지 타깃`)만.
 entries() { grep -Ev '^[[:space:]]*(#|$)' "$SELECTION"; }
+
+# 조각 분할(#6389): SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2).
+# 손으로 적은 조각 목록 없이 선택 목록 줄 순서(0-based)로 `((NR - 1) % total) + 1 == idx` 배정한다.
+SHARD_INDEX=""
+SHARD_TOTAL=""
+parse_shard() {
+  local spec="${SECURITY_PACK_SHARD:-}"
+  SHARD_INDEX=""; SHARD_TOTAL=""
+  [ -n "$spec" ] || return 0
+  printf '%s' "$spec" | grep -Eq '^[1-9][0-9]*/[1-9][0-9]*$' \
+    || die "SECURITY_PACK_SHARD 는 '<번호>/<전체>' 형식(1 이상 양의 정수)이어야 해요: '$spec'"
+  SHARD_INDEX="${spec%/*}"
+  SHARD_TOTAL="${spec#*/}"
+  [ "$SHARD_INDEX" -le "$SHARD_TOTAL" ] \
+    || die "SECURITY_PACK_SHARD 번호($SHARD_INDEX)가 전체($SHARD_TOTAL)보다 커요: '$spec'"
+}
+
+shard_entries() {
+  if [ -z "$SHARD_INDEX" ]; then
+    entries
+  else
+    entries | awk -v idx="$SHARD_INDEX" -v total="$SHARD_TOTAL" '((NR - 1) % total) + 1 == idx'
+  fi
+}
 
 QUARANTINE="${SECURITY_PACK_QUARANTINE:-$ROOT/infra/security-pack/nightly-quarantine.txt}"
 QUARANTINE_MAX_DAYS=60
@@ -138,7 +169,10 @@ cmd_quarantine_lint() {
   echo "[security-pack] quarantine lint OK: ${n}건"
 }
 
-cmd_list() { entries | while read -r _d pkg test; do echo "$pkg $test"; done; }
+cmd_list() {
+  parse_shard
+  shard_entries | while read -r _d pkg test; do echo "$pkg $test"; done
+}
 
 psql_bin() {
   if [ -n "${PSQL_BIN:-}" ]; then echo "$PSQL_BIN"; elif command -v psql >/dev/null 2>&1; then command -v psql; else die "psql 이 없어요"; fi
@@ -154,7 +188,27 @@ setup_db() {
 
 cmd_setup() {
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
+  # Bind the login fast path to this fresh setup, not to a database name.
+  local PSQL_BIN="${PSQL_BIN:-}" key="" digest="" server
+  PSQL_BIN="$(psql_bin)"
+  # shellcheck source=infra/security-pack/login-template.sh
+  source "$SCRIPT_DIR/../infra/security-pack/login-template.sh"
+  if [ "${MOMO_AGENT_SEED_MODE:-none}" = none ] && [ "${MIGRATE_IDEMPOTENCY_CHECK:-1}" = 1 ]; then
+    key="$(login_setup_key "NOT EXISTS (SELECT FROM pg_tables WHERE schemaname='public')")"
+    if [[ "$key" =~ ^[0-9]+_[0-9]+$ ]]; then
+      server="$(login_server)"
+      digest="$(login_input_hash "$ROOT" "$server")"
+    fi
+  fi
   setup_db "$DATABASE_URL"
+  if [ -n "$digest" ]; then
+    mkdir -p "$OUT"
+    (umask 077; set -C; printf '%s\n' "$digest" >"$OUT/login-$key.sha256")
+  fi
+  if [ -x "$VERIFIED_CLONE_HELPER" ]; then
+    mkdir -p "$OUT"
+    PSQL_BIN="$PSQL_BIN" "$VERIFIED_CLONE_HELPER" stamp "$ROOT" "$DATABASE_URL" "$OUT"
+  fi
 }
 
 # 일부 시험은 사설 PG 클라이언트(psql)를 PGHOST·PGPORT·PGUSER·PGPASSWORD·PGDATABASE 로 띄운다
@@ -202,11 +256,42 @@ log_run_secs() {
 # 동시에 돌 대상 수(#5495). 1 이거나 SECURITY_PACK_TARGET_DB=0 이면 예전처럼 한 DB 에서 차례로 돈다.
 JOBS="${SECURITY_PACK_JOBS:-4}"
 
+# 격리 표현 자식(#6145 · #6343). 이모티콘 그림·움직임을 디코드/조립하는 시험은 프로필 디렉터리(target/debug)의
+# `momo-expression-decoder` · `momo-expression-assembler` 를 찾는다(server-rust/bins/momo-server/tests/common/expression_children.rs).
+# 대상마다의 `cargo test -p … --test …` 는 다른 패키지(momo-expressions)의 bin 을 빌드하지 않고, 야간 전량 실행도
+# 같은 준비 길을 쓰지 않으면 bin 준비가 워크스페이스 컴파일 순서에 기대게 된다. `run` 과 `nightly` 모두 이 함수 하나로
+# `cargo build -p momo-expressions --bins` 를 먼저 실행한다(`run` 은 선택된 시험이 둘 중 하나를 쓸 때만, `nightly` 는 항상).
+EXPRESSION_CHILDREN_RE='momo-expression-decoder|momo-expression-assembler'
+needs_expression_children() {
+  local pkg test dir
+  while read -r _d pkg test; do
+    dir="$(package_dir "$pkg")" || continue
+    grep -Eq "$EXPRESSION_CHILDREN_RE" "$dir/tests/$test.rs" 2>/dev/null && return 0
+  done < <(shard_entries)
+  return 1
+}
+build_expression_children() {
+  local mode="${1:-always}" log="$OUT/decoder-build.log"
+  if [ "$mode" = "--if-selected" ]; then
+    needs_expression_children || return 0
+    echo "[security-pack] 선택된 시험이 디코더 자식을 써요 — 먼저 빌드해요(cargo build -p momo-expressions --bins)"
+  else
+    echo "[security-pack] 야간 전량 실행 전 표현 자식(momo-expression-decoder · momo-expression-assembler)을 먼저 빌드해요(cargo build -p momo-expressions --bins)"
+  fi
+  cargo build --locked --manifest-path "$MANIFEST" -p momo-expressions --bins >"$log" 2>&1 \
+    || { tail -n 40 "$log" >&2; die "빨강: 디코더 자식 빌드 (전체 로그: $log)"; }
+}
+
 cmd_run() {
+  local shard_count
+  parse_shard
   cmd_lint
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
   case "$JOBS" in ''|*[!0-9]*|0|0[0-9]*) die "SECURITY_PACK_JOBS 는 1 이상의 정수여야 해요: '$JOBS'" ;; esac
+  shard_count="$(shard_entries | wc -l | tr -d ' ')"
+  [ "$shard_count" -gt 0 ] || die "조각 ${SHARD_INDEX}/${SHARD_TOTAL} 에 배정된 대상이 0개예요(빈 초록 방지)"
   mkdir -p "$OUT"
+  build_expression_children --if-selected
   if [ "$JOBS" -gt 1 ] && [ "${SECURITY_PACK_TARGET_DB:-1}" = 0 ]; then
     echo "[security-pack] SECURITY_PACK_TARGET_DB=0 이면 대상끼리 DB 를 나누지 않아서 동시에 못 돌아요 — 차례로 돌아요"
   fi
@@ -215,38 +300,64 @@ cmd_run() {
 
 # 한 DB 에서 대상을 차례로(예전 방식 — 진단·비교용). 첫 빨강에서 멈춘다.
 cmd_run_serial() {
-  local total=0 targets=0 start now t0 pkg test n log
+  local total=0 targets=0 start now t0 pkg test n log want_n ran_list=""
   start="$(date +%s)"
+  want_n="$(shard_entries | wc -l | tr -d ' ')"
   while read -r _d pkg test; do
     t0="$(date +%s)"
     log="$OUT/$pkg.$test.log"
     n="$(run_target "$pkg" "$test" "$log")"
     total=$((total + n)); targets=$((targets + 1))
+    ran_list="${ran_list}${pkg}/${test}"$'\n'
     echo "[security-pack] ok $pkg/$test passed=$n seconds=$(( $(date +%s) - t0 )) build=$(log_build_secs "$log") run=$(log_run_secs "$log")"
-  done < <(entries)
+  done < <(shard_entries)
+  [ "$targets" -eq "$want_n" ] || die "직렬 실행 빨강: 예상 ${want_n}개 · 통과 ${targets}개"
+  if [ -n "${SECURITY_PACK_RAN_FILE:-}" ]; then
+    printf '%s' "$ran_list" | LC_ALL=C sort > "$SECURITY_PACK_RAN_FILE"
+  fi
   now="$(date +%s)"
-  echo "[security-pack] PASS targets=$targets tests=$total seconds=$((now - start))"
+  if [ -n "$SHARD_INDEX" ]; then
+    echo "[security-pack] PASS shard=${SHARD_INDEX}/${SHARD_TOTAL} targets=$targets tests=$total seconds=$((now - start))"
+  else
+    echo "[security-pack] PASS targets=$targets tests=$total seconds=$((now - start))"
+  fi
 }
 
-# DATABASE_URL 의 DB 이름만 바꾼 URL.
-url_with_db() { printf '%s' "${DATABASE_URL%/*}/$1"; }
+# DATABASE_URL 의 DB 이름만 바꾼 URL(?옵션 보존).
+url_with_db() {
+  local base="${DATABASE_URL%%\?*}" query
+  query="${DATABASE_URL#"$base"}"
+  printf '%s/%s%s' "${base%/*}" "$1" "$query"
+}
 
 cmd_negative() {
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
-  local url log
+  local url log curdb tries migrated
   NEG_PSQL="$(psql_bin)"; NEG_DB="sec03_negative_$$"; url="$(url_with_db "$NEG_DB")"
+  curdb="${DATABASE_URL##*/}"; curdb="${curdb%%\?*}"
+  [ -n "$curdb" ] || die "DATABASE_URL 에서 원본 DB 이름을 읽을 수 없어요"
+  case "$curdb" in *[!A-Za-z0-9_-]*) die "원본 DB 이름에 허용되지 않은 문자가 있어요: '$curdb'" ;; esac
   mkdir -p "$OUT"; log="$OUT/negative.log"
-  "$NEG_PSQL" "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "CREATE DATABASE $NEG_DB"
-  trap '"$NEG_PSQL" "$DATABASE_URL" -q -c "DROP DATABASE IF EXISTS $NEG_DB" >/dev/null 2>&1 || true' EXIT
-  setup_db "$url"
+  # #6389: 새 DB 에 마이그레이션 전체를 다시 얹지 않고 setup 이 준비한 깨끗한 원본 DB 를 복제한다.
+  # parallel `run` 은 대상마다 템플릿 복제 DB 에서 돌아 원본 DB 를 건드리지 않는다.
+  tries=0
+  until nightly_admin "CREATE DATABASE \"$NEG_DB\" TEMPLATE \"$curdb\""; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 3 ] || die "음성 대조용 DB 복제에 실패했어요('$curdb' → '$NEG_DB' — 다른 연결이 남아 있거나 setup 전일 수 있어요)"
+    sleep 1
+  done
+  trap 'nightly_admin "DROP DATABASE IF EXISTS \"$NEG_DB\" WITH (FORCE)" >/dev/null 2>&1 || true' EXIT
+  migrated="$("$NEG_PSQL" "$url" -qAt -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.workspace') IS NOT NULL")" \
+    || die "음성 대조용 복제 DB 상태를 확인할 수 없어요: $NEG_DB"
+  [ "$migrated" = t ] || die "원본 DB('$curdb')에 마이그레이션이 적용되지 않았어요 — 먼저 scripts/security_pack.sh setup 을 실행해요"
   "$NEG_PSQL" "$url" -v ON_ERROR_STOP=1 -q -f "$ROOT/infra/security-pack/negative/unforced_tenant_table.sql"
-  if DATABASE_URL="$url" cargo test --locked --manifest-path "$MANIFEST" -p momo-db --test tenant_catalog_pg -- --ignored --test-threads=1 >"$log" 2>&1; then
+  if DATABASE_URL="$url" PGDATABASE="$NEG_DB" cargo test --locked --manifest-path "$MANIFEST" -p momo-db --test tenant_catalog_pg -- --ignored --test-threads=1 >"$log" 2>&1; then
     tail -n 30 "$log" >&2
     die "음성 대조 실패: FORCE 없는 테넌트 테이블이 있는데 tenant_catalog_pg 가 초록이에요"
   fi
   grep -Fq "public.$NEG_TABLE: RLS is not FORCEd" "$log" \
     || { tail -n 30 "$log" >&2; die "빨강이지만 'public.$NEG_TABLE: RLS is not FORCEd' 를 지목하지 않았어요 — 다른 이유의 빨강일 수 있어요"; }
-  echo "[security-pack] negative OK: tenant_catalog_pg 가 $NEG_TABLE 의 FORCE 누락을 지목하며 빨강"
+  echo "[security-pack] negative OK: tenant_catalog_pg 가 $NEG_TABLE 의 FORCE 누락을 지목하며 빨강 (복제 원본: $curdb)"
 }
 
 # ── 야간 ──────────────────────────────────────────────────────────────────────
@@ -264,9 +375,16 @@ failed_targets() {
 
 # 실패한 시험과 첫 패닉 메시지를 타깃별로(--no-fail-fast 로그). 타깃 이름은 cargo 가 실패 뒤에 찍는
 # `error: test failed, to rerun pass `-p 패키지 --test 타깃`` 줄에서 가져온다.
+# 시험 실행 중 psql NOTICE 등이 끼어 `test <이름> ...` 와 `FAILED` 가 여러 줄로 갈라질 때도
+# `---- <이름> stdout ----` 에서 빠진 시험을 보충한다(#6343).
 failure_digest() {
   [ -f "$1" ] || return 0
   awk '
+    function add_fn(name) {
+      if (name == "" || (name in seen)) return
+      seen[name] = 1
+      fn[++nf] = name
+    }
     function flush(label,   i, k) {
       if (nf == 0) return
       printf "- `%s` — 실패 %d개\n", label, nf
@@ -277,9 +395,10 @@ failure_digest() {
       }
       nf = 0
       for (k in msg) delete msg[k]
+      for (k in seen) delete seen[k]
     }
-    /^test .* \.\.\. FAILED$/ { fn[++nf] = $2; next }
-    /^---- .* stdout ----$/ { cur = $2; next }
+    /^test .* \.\.\. FAILED$/ { add_fn($2); next }
+    /^---- .* stdout ----$/ { cur = $2; add_fn(cur); next }
     /^thread .* panicked at / {
       if (cur != "" && !(cur in msg)) {
         loc = $0; sub(/^thread .* panicked at /, "", loc)
@@ -298,11 +417,25 @@ failure_digest() {
   ' "$1"
 }
 
+# failure_digest 출력을 `<패키지>/<타깃>::<시험>` 줄로(`-p 패키지 --test 타깃` 이 아닌 이름표는 그대로 앞에 둔다).
+failed_names() {
+  [ -n "${1:-}" ] || return 0
+  printf '%s\n' "$1" | awk -F'`' '
+    /^- `/ { cur = $2; n = split($2, w, " "); if (n >= 3 && w[1] == "-p") { t = w[n]; sub(/^--/, "", t); cur = w[2] "/" t }; next }
+    /^  - `/ { print cur "::" $2 }'
+}
+
+# failure_digest 출력에서 `- `<타깃>` — 실패 N개` 줄을 읽어 `<타깃>\t<N>` 으로 낸다.
+digest_target_counts() {
+  [ -n "${1:-}" ] || return 0
+  printf '%s\n' "$1" | sed -nE 's/^- `([^`]+)` — 실패 ([0-9]+)개$/\1	\2/p'
+}
+
 # 격리 시험 하나의 이번 결과: 통과 | 빨강 | 안 돎.
 quarantine_status() { # <시험> <격리 로그>
   [ -s "$2" ] || { echo "안 돎"; return 0; }
   if grep -Eq "^test [A-Za-z0-9_:]*$1 \.\.\. ok$" "$2"; then echo "통과"
-  elif grep -Eq "^test [A-Za-z0-9_:]*$1 \.\.\. FAILED$" "$2"; then echo "빨강"
+  elif grep -Eq "^(test [A-Za-z0-9_:]*$1 \.\.\. FAILED|---- [A-Za-z0-9_:]*$1 stdout ----)$" "$2"; then echo "빨강"
   else echo "안 돎"; fi
 }
 
@@ -311,11 +444,13 @@ quarantine_status() { # <시험> <격리 로그>
 # 종료 코드: 0 = 전량·별도 실행이 깨끗하고 격리 기한이 안 지남, 1 = 그 밖(빈 초록·로그 없음 포함).
 cmd_report() {
   local main_log="${1:-}" role_log="${2:-}" quar_log="${3:-}"
-  local rc=0 p=0 f=0 rp=0 rf=0 ft digest md="" nq=0 nexp=0 now e days status pkg target tname owner deadline reason rows="" verdict
+  local rc=0 p=0 f=0 rp=0 rf=0 ft digest role_digest md="" nq=0 nexp=0 now e days status pkg target tname owner deadline reason rows="" verdict
+  local counts="" tbl="" lbl cnt rerun emitted=0
   read -r p f <<<"$(sum_results "$main_log")"
   read -r rp rf <<<"$(sum_results "$role_log")"
   ft="$(failed_targets "$main_log")"
   digest="$(failure_digest "$main_log")"
+  role_digest="$(failure_digest "$role_log")"
   now="$(today_epoch)" || die "오늘 날짜를 해석할 수 없어요: ${SECURITY_PACK_TODAY:-}"
 
   if [ ! -s "$main_log" ]; then verdict="빨강 — 전량 로그가 없어요"; rc=1
@@ -325,9 +460,15 @@ cmd_report() {
   else verdict="초록"; fi
 
   md="## 야간 PG 시험 전량 (security-nightly)"$'\n\n'
-  md="${md}- 기준 커밋: \`${GITHUB_SHA:-로컬}\`"$'\n'
+  md="${md}- 브랜치/참조: \`${SECURITY_PACK_REF:-${GITHUB_REF_NAME:-로컬}}\`"$'\n'
+  md="${md}- 기준 커밋: \`${SECURITY_PACK_SHA:-${GITHUB_SHA:-로컬}}\`"$'\n'
+  if [ -n "$SHARD_INDEX" ]; then md="${md}- 조각: ${SHARD_INDEX}/${SHARD_TOTAL}(실행 파일 이름으로 나눔, 통과 하한 ${MIN_PASSED})"$'\n'; fi
+  if [ -n "${GITHUB_RUN_ID:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    md="${md}- 실행 기록: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"$'\n'
+  fi
   md="${md}- 전량 실행(\`--workspace --ignored\`): **${verdict}** — 통과 ${p} · 실패 ${f}"$'\n'
-  if [ ! -s "$role_log" ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **빨강 — 로그가 없어요**"$'\n'; rc=1
+  if [ -n "$SHARD_INDEX" ] && [ "$SHARD_INDEX" != 1 ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: 조각 1 몫이에요"$'\n'
+  elif [ ! -s "$role_log" ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **빨강 — 로그가 없어요**"$'\n'; rc=1
   elif [ "$rf" -gt 0 ] || [ "$rp" -eq 0 ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **빨강** — 통과 ${rp} · 실패 ${rf}"$'\n'; rc=1
   else md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **초록** — 통과 ${rp}"$'\n'; fi
 
@@ -347,19 +488,51 @@ cmd_report() {
   else
     md="${md}- 격리: 없음"$'\n'
   fi
-  if [ -n "$ft" ] || [ -n "$digest" ]; then
-    md="${md}"$'\n'"### 실패한 타깃과 시험"$'\n\n'"${digest:-$ft}"$'\n'
+  counts="$(digest_target_counts "$digest")"
+  if [ -n "$role_digest" ]; then
+    counts="${counts:+${counts}$'\n'}$(digest_target_counts "$role_digest")"
+  fi
+  if [ -n "$counts" ]; then
+    tbl="| 타깃 | 실패 수 | 로컬 재실행 |"$'\n'"|---|---:|---|"$'\n'
+    while IFS=$'\t' read -r lbl cnt; do
+      [ -n "${lbl:-}" ] || continue
+      if [[ "$lbl" == -p\ * ]]; then
+        rerun="\`cargo test --locked --manifest-path server-rust/Cargo.toml ${lbl} -- --ignored --test-threads=1\`"
+      else
+        rerun="—"
+      fi
+      tbl="${tbl}| \`${lbl}\` | ${cnt} | ${rerun} |"$'\n'
+    done <<<"$counts"
+  fi
+  if [ -n "$ft" ] || [ -n "$digest" ] || [ -n "$role_digest" ]; then
+    md="${md}"$'\n'"### 실패한 타깃과 시험"$'\n\n'
+    if [ -n "$tbl" ]; then md="${md}${tbl}"$'\n'; fi
+    if [ -n "$digest" ] || [ -n "$ft" ]; then md="${md}${digest:-$ft}"$'\n'; fi
+    if [ -n "$role_digest" ]; then md="${md}"$'\n'"#### \`prod_role_conformance_pg\` 실패 상세"$'\n\n'"${role_digest}"$'\n'; fi
   fi
 
   printf '%s\n' "$md"
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf '%s\n' "$md" >>"$GITHUB_STEP_SUMMARY"; fi
-  if [ -d "$OUT" ]; then printf '%s\n' "$md" >"$OUT/nightly-summary.md"; fi
+  if [ -d "$OUT" ]; then
+    printf '%s\n' "$md" >"$OUT/nightly-summary.md"
+    # 실패한 시험 이름(`<패키지>/<타깃>::<시험>`) 한 줄에 하나 — 트랙 야간 알림(#7245)이 읽는다.
+    { failed_names "$digest"; failed_names "$role_digest"; } | awk 'NF' | LC_ALL=C sort -u >"$OUT/nightly-failed.txt"
+  fi
   if [ "$nq" -gt 0 ]; then
     echo "::warning title=야간 격리 시험 ${nq}건::이름·소유 이슈·기한이 있는 격리예요. 목록: infra/security-pack/nightly-quarantine.txt (기한 지남 ${nexp}건)"
   fi
   if [ "$nexp" -gt 0 ]; then
     echo "::error title=야간 격리 기한이 지났어요::${nexp}건 — 고치거나, 사유를 바꿔 기한을 다시 정하거나(리뷰 필요) 시험을 지워요"
     rc=1
+  fi
+  if [ -n "$counts" ]; then
+    while IFS=$'\t' read -r lbl cnt; do
+      [ -n "${lbl:-}" ] || continue
+      emitted=$((emitted + 1))
+      if [ "$emitted" -le 10 ]; then
+        echo "::error title=야간 실패 타깃::${lbl} (실패 ${cnt}개)"
+      fi
+    done <<<"$counts"
   fi
   if [ "$rc" -ne 0 ]; then
     echo "::error title=야간 PG 시험 빨강::${verdict} — 요약과 '실패한 타깃과 시험' 참고"
@@ -391,6 +564,7 @@ nightly_quarantine_pass() {
 # SECURITY_PACK_TARGET_DB=0 이면 예전처럼 한 DB 에서 전부 돈다(진단·시험 편의).
 NIGHTLY_TEMPLATE="nt_template"
 NIGHTLY_RUNNER="$SCRIPT_DIR/../infra/security-pack/nightly-target-db.sh"
+VERIFIED_CLONE_HELPER="$SCRIPT_DIR/../infra/security-pack/verified-clone.sh"
 PSQL_SHIM_DIR="$SCRIPT_DIR/../infra/security-pack/shim"
 nightly_admin() { # <SQL> — 접속 DB 와 같은 서버의 postgres DB 로 실행
   local base="${DATABASE_URL%%\?*}" query
@@ -408,6 +582,20 @@ nightly_target_db_setup() {
     || die "템플릿 DB 를 만들 수 없어요('$curdb' 에 다른 연결이 있나요?)"
   export NIGHTLY_DB_TEMPLATE="$NIGHTLY_TEMPLATE" PSQL_BIN
   PSQL_BIN="$(psql_bin)"
+  unset NIGHTLY_LOGIN_SETUP NIGHTLY_LOGIN_TEMPLATE_ID
+  if [ -d "$OUT" ] && compgen -G "$OUT/login-*.sha256" >/dev/null; then
+    # shellcheck source=infra/security-pack/login-template.sh
+    source "$SCRIPT_DIR/../infra/security-pack/login-template.sh"
+    login_bind_template
+  fi
+  unset NIGHTLY_VERIFIED_CLONE_TEMPLATE MOMO_TEST_VERIFIED_CLONE
+  if [ -x "$VERIFIED_CLONE_HELPER" ] && [ -f "$OUT/verified-clone.stamp" ]; then
+    local vc_token
+    vc_token="$(PSQL_BIN="$PSQL_BIN" "$VERIFIED_CLONE_HELPER" template "$ROOT" "$DATABASE_URL" "$NIGHTLY_TEMPLATE" "$OUT" || true)"
+    if [ -n "$vc_token" ]; then
+      export NIGHTLY_VERIFIED_CLONE_TEMPLATE="$vc_token"
+    fi
+  fi
   [ -x "$NIGHTLY_RUNNER" ] || die "야간 실행기가 없거나 실행 권한이 없어요: $NIGHTLY_RUNNER"
   export "$var=$NIGHTLY_RUNNER"
   echo "[security-pack] 시험 실행 파일마다 새 DB 에서 돌려요(템플릿 $NIGHTLY_TEMPLATE ← $curdb, 실행기 $var)"
@@ -433,16 +621,20 @@ cmd_run_parallel() {
   [ -x "$PSQL_SHIM_DIR/psql" ] || die "psql 대리인이 없거나 실행 권한이 없어요: $PSQL_SHIM_DIR/psql"
   shim_abs="$(CDPATH= cd -- "$PSQL_SHIM_DIR" && pwd)"
   export PATH="$shim_abs:$PATH"
-  want_n="$(entries | wc -l | tr -d ' ')"
-  echo "[security-pack] 대상 ${want_n}개를 ${JOBS}개씩 동시에 돌려요(결과 파일: $res)"
+  want_n="$(shard_entries | wc -l | tr -d ' ')"
+  if [ -n "$SHARD_INDEX" ]; then
+    echo "[security-pack] 조각 ${SHARD_INDEX}/${SHARD_TOTAL}: 대상 ${want_n}개를 ${JOBS}개씩 동시에 돌려요(결과 파일: $res)"
+  else
+    echo "[security-pack] 대상 ${want_n}개를 ${JOBS}개씩 동시에 돌려요(결과 파일: $res)"
+  fi
   export SECURITY_PACK_OUT="$OUT" SECURITY_PACK_RESULTS="$res"
-  entries | awk '{print $2, $3}' \
+  shard_entries | awk '{print $2, $3}' \
     | xargs -n 2 -P "$JOBS" bash "$SCRIPT_DIR/security_pack.sh" run-one || rc=$?
 
-  want="$(entries | awk '{print $2 "/" $3}' | sort)"
-  have="$(find "$res" -name '*.ok' -exec cat {} + 2>/dev/null | awk '{print $1}' | sort)"
-  missing="$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | awk 'NF')"
-  extra="$(comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | awk 'NF')"
+  want="$(shard_entries | awk '{print $2 "/" $3}' | LC_ALL=C sort)"
+  have="$(find "$res" -name '*.ok' -exec cat {} + 2>/dev/null | awk '{print $1}' | LC_ALL=C sort)"
+  missing="$(LC_ALL=C comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | awk 'NF')"
+  extra="$(LC_ALL=C comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | awk 'NF')"
   while read -r name field; do
     [ -n "$name" ] || continue
     n="${field#passed=}"
@@ -464,9 +656,16 @@ cmd_run_parallel() {
     for name in $extra; do echo "[security-pack] 빨강 — 선택에 없는 결과: $name" >&2; done
     die "병렬 실행 빨강: 선택 ${want_n}개 · 통과 결과 ${targets}개 · 결과 없음 $(printf '%s\n' "$missing" | awk 'NF' | wc -l | tr -d ' ')개 · xargs 종료 코드 ${rc}"
   fi
+  if [ -n "${SECURITY_PACK_RAN_FILE:-}" ]; then
+    printf '%s\n' "$have" > "$SECURITY_PACK_RAN_FILE"
+  fi
   # 동시 시작 충돌로 psql 대리인이 다시 시도한 횟수(대상 로그에만 남는다). 0 에서 멀어지면 병렬이 흔들린다는 신호다.
-  retries="$(entries | while read -r _d pkg test; do cat "$OUT/$pkg.$test.log" 2>/dev/null; done | grep -c '\[psql-retry\]' || true)"
-  echo "[security-pack] PASS targets=$targets tests=$total seconds=$(( $(date +%s) - start )) jobs=$JOBS retries=${retries:-0}"
+  retries="$(shard_entries | while read -r _d pkg test; do cat "$OUT/$pkg.$test.log" 2>/dev/null; done | grep -c '\[psql-retry\]' || true)"
+  if [ -n "$SHARD_INDEX" ]; then
+    echo "[security-pack] PASS shard=${SHARD_INDEX}/${SHARD_TOTAL} targets=$targets tests=$total seconds=$(( $(date +%s) - start )) jobs=$JOBS retries=${retries:-0}"
+  else
+    echo "[security-pack] PASS targets=$targets tests=$total seconds=$(( $(date +%s) - start )) jobs=$JOBS retries=${retries:-0}"
+  fi
 }
 
 # `run` 의 병렬 실행기가 대상마다 한 번씩 부르는 내부 명령: `run-one <패키지> <타깃>`. 결과는 SECURITY_PACK_RESULTS 아래에 파일로
@@ -487,8 +686,18 @@ cmd_run_one() {
 
 cmd_nightly() {
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
+  parse_shard
+  unset NIGHTLY_SHARD
+  local own_extra=1
+  if [ -n "$SHARD_INDEX" ]; then
+    [ "${SECURITY_PACK_TARGET_DB:-1}" != 0 ] || die "조각으로 나눈 nightly 는 타깃마다 새 DB 실행기가 있어야 해요(SECURITY_PACK_TARGET_DB=0 과 함께 못 써요)"
+    MIN_PASSED=$((MIN_PASSED / (2 * SHARD_TOTAL)))
+    [ "$SHARD_INDEX" = 1 ] || own_extra=0
+    echo "[security-pack] 조각 ${SHARD_INDEX}/${SHARD_TOTAL}: 실행 파일 이름으로 나눈 제 몫만 돌아요(prod_role · 격리는 조각 1 몫)"
+  fi
   cmd_quarantine_lint
   mkdir -p "$OUT"
+  build_expression_children
   export_pg_env "$DATABASE_URL"
   local rc=0 skips t quarantined=""
   # momo-blind-pty/tests/loopback.rs 는 PG 시험이 아니라 성능 측정이다(#4696). PR CI 에서 빼며 `#[ignore]` 가
@@ -512,11 +721,15 @@ cmd_nightly() {
   done
   [ -z "$quarantined" ] || echo "[security-pack] 격리 시험은 전량 실행에서 빼고 따로 돌려요:$quarantined"
   # shellcheck disable=SC2086
-  cargo test --locked --manifest-path "$MANIFEST" --workspace --no-fail-fast -- --ignored --test-threads=1 $skips \
+  NIGHTLY_SHARD="${SHARD_INDEX:+$SHARD_INDEX/$SHARD_TOTAL}" \
+    cargo test --locked --manifest-path "$MANIFEST" --workspace --no-fail-fast -- --ignored --test-threads=1 $skips \
     >"$OUT/nightly.log" 2>&1 || rc=1
-  cargo test --locked --manifest-path "$MANIFEST" -p momo-notifier --test prod_role_conformance_pg -- --ignored --test-threads=1 \
-    >"$OUT/nightly-prod-role.log" 2>&1 || rc=1
-  nightly_quarantine_pass
+  : >"$OUT/nightly-prod-role.log"; : >"$OUT/nightly-quarantine.log"
+  if [ "$own_extra" = 1 ]; then
+    cargo test --locked --manifest-path "$MANIFEST" -p momo-notifier --test prod_role_conformance_pg -- --ignored --test-threads=1 \
+      >"$OUT/nightly-prod-role.log" 2>&1 || rc=1
+    nightly_quarantine_pass
+  fi
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
     # 원문은 접어서 남긴다(요약이 놓친 것을 사람이 볼 수 있게). 시험은 가짜 자격증명만 쓰고 비밀을 찍지 않는다.
     for t in nightly.log nightly-prod-role.log nightly-quarantine.log; do

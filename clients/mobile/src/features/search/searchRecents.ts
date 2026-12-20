@@ -81,6 +81,17 @@ export function withSearch(
   return [added, ...list.filter(item => !sameSearch(item, added))].slice(0, RECENT_SEARCH_MAX);
 }
 
+/** 한 줄만 뺀다(같은 글·같은 범위). 일치하는 줄이 없으면 원래 배열을 그대로 돌려준다. */
+export function withoutSearch(
+  list: readonly RecentSearch[],
+  query: string,
+  channelId?: string,
+): readonly RecentSearch[] {
+  const target = entry(query.trim(), channelId);
+  const next = list.filter(item => !sameSearch(item, target));
+  return next.length === list.length ? list : next;
+}
+
 export function withConversation(list: readonly string[], channelId: string): readonly string[] {
   const key = channelId.toLowerCase();
   return [key, ...list.filter(item => item !== key)].slice(0, RECENT_CONVERSATION_MAX);
@@ -223,6 +234,13 @@ export function recentsFor(scope: string): SearchRecents {
 export function rememberSearch(scope: string, query: string, channelId?: string): void {
   const current = recentsFor(scope);
   const searches = withSearch(current.searches, query, channelId);
+  if (searches === current.searches) return;
+  publish({...table(), [scope]: {...current, searches}});
+}
+
+export function forgetSearch(scope: string, query: string, channelId?: string): void {
+  const current = recentsFor(scope);
+  const searches = withoutSearch(current.searches, query, channelId);
   if (searches === current.searches) return;
   publish({...table(), [scope]: {...current, searches}});
 }

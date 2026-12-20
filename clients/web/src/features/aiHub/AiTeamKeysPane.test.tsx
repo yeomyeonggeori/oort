@@ -22,6 +22,7 @@ import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { publishMyAccounts } from "@/features/settings/aiDefaultsStore";
 import { chooseListbox } from "@/design/ui/listboxTestKit";
+import { formatMoment } from "@/features/settings/oauthGrant";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 import enAiHubCatalog from "@momo/core/i18n/catalogs/en-US/aiHub.json";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -305,8 +306,74 @@ describe("영어로 켠 「모델과 키」 (#6831)", () => {
       ),
     ];
     expect(texts.filter((text) => text.trim() !== "").length).toBeGreaterThan(10);
-    expect(texts).toContain("Team AI key");
+    expect(texts).toContain("Team API key");
     for (const text of texts) expect(text, text).not.toMatch(/[가-힣]/);
+  });
+
+  function mockDatedKeyAndProbe(savedMs: number, checkedMs: number) {
+    vi.mocked(fetchProviderLink).mockResolvedValue({ ...KEY_LINK, updatedAtMs: savedMs });
+    vi.mocked(fetchProviderChain).mockResolvedValue({
+      schema: "momo.provider_link_chain.v0",
+      entries: [
+        { position: 0, baseUrl: "https://api.anthropic.com/v1", enabled: true, bearerConfigured: true, bearerLast4: "7c1e", updatedAtMs: savedMs },
+        { position: 1, baseUrl: "https://api.openai.com/v1", enabled: true, bearerConfigured: true, bearerLast4: "1111", updatedAtMs: savedMs },
+        { position: 2, baseUrl: "https://api.openai.com/v1", enabled: false, bearerConfigured: false, updatedAtMs: savedMs },
+      ],
+    } as never);
+    vi.mocked(testProviderLink).mockResolvedValue({
+      schema: "momo.provider_link.test.v0", ok: true, source: "database", mode: "external-hermes",
+      endpointLabel: "https://api.anthropic.com/v1", checkedAtMs: checkedMs, entries: [],
+    } as never);
+  }
+
+  it("키 줄 · 예비 키 · 연결 확인 · 메뉴 · 폼 제목에서 이 파일이 그린 글에 한글이 0이다 (#7674)", async () => {
+    const savedMs = new Date(2026, 8, 27, 10, 30).getTime();
+    const checkedMs = new Date(2026, 8, 27, 11, 45).getTime();
+    mockDatedKeyAndProbe(savedMs, checkedMs);
+    mount();
+    const row = await until("ai-link-row");
+    const hops = await rtlWaitFor(() => {
+      const els = [...document.querySelectorAll<HTMLElement>('[data-testid="ai-team-hop-row"]')];
+      expect(els).toHaveLength(2);
+      return els;
+    });
+    const checkBtn = q("ai-link-check") as HTMLButtonElement;
+    expect(checkBtn.textContent).toBe("Check connection");
+    const savedCell = row.querySelector("div > div:nth-child(2)")?.textContent ?? "";
+    expect(savedCell).toContain("Saved 9/27");
+    expect(hops[0].textContent).toContain("Saved 9/27");
+    expect(hops[0].querySelector("div > div:nth-child(4)")?.textContent).toBe("On");
+    expect(hops[1].querySelector("div > div:nth-child(4)")?.textContent).toBe("Off");
+
+    act(() => checkBtn.click());
+    await rtlWaitFor(() => expect(checkBtn.textContent).toBe("Check again"));
+    const checkedText = q("ai-team-keys-checked")?.textContent ?? "";
+    expect(checkedText).toBe(`Checked ${formatMoment(checkedMs, "en-US")}`);
+    expect(checkedText).not.toBe(`Checked ${formatMoment(checkedMs, "ko-KR")}`);
+
+    await openKeyMenu();
+    const editText = dq("ai-link-edit")?.textContent ?? "";
+    const unlinkText = dq("ai-link-unlink")?.textContent ?? "";
+    expect([editText, unlinkText]).toEqual(["Change key", "Disconnect"]);
+    act(() => dq("ai-link-edit")?.click());
+    await until("ai-team-keys-form");
+    const formTitle = document.getElementById("ai-team-keys-form-title")?.textContent ?? "";
+    expect(formTitle).toBe("Change key");
+    for (const text of [savedCell, checkedText, checkBtn.textContent ?? "", editText, unlinkText, formTitle]) {
+      expect(text, text).not.toMatch(/[가-힣]/);
+    }
+  });
+
+  it("한국어 화면의 날짜·시각 글(「9월 27일 저장」·「… 확인」)이 예전과 글자째 같다 (#7674)", async () => {
+    koreanMode = true;
+    const savedMs = new Date(2026, 8, 27, 10, 30).getTime();
+    const checkedMs = new Date(2026, 8, 27, 11, 45).getTime();
+    mockDatedKeyAndProbe(savedMs, checkedMs);
+    mount();
+    expect((await until("ai-link-row")).textContent).toContain("9월 27일 저장");
+    expect((await until("ai-team-hop-row")).textContent).toContain("9월 27일 저장");
+    act(() => (q("ai-link-check") as HTMLButtonElement).click());
+    await rtlWaitFor(() => expect(q("ai-team-keys-checked")?.textContent).toBe(`${formatMoment(checkedMs)} 확인`));
   });
 });
 
@@ -371,8 +438,8 @@ describe("운영자 화면", () => {
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     mount();
     const empty = await until("ai-link-empty");
-    expect(empty.textContent).toContain("아직 팀 AI 키가 없어요");
-    expect(empty.textContent).toContain("모의 응답");
+    expect(empty.textContent).toContain("아직 팀 API 키가 없어요");
+    expect(empty.textContent).toContain("예시 답변");
     expect(q("ai-link-row")).toBeNull();
     expect(host?.textContent).not.toContain("추가 안 됨");
     act(() => q("ai-team-add")?.click());
@@ -392,7 +459,7 @@ describe("비운영자 화면(읽기 전용)", () => {
     await until("ai-default-teamAgent");
     for (const id of OPERATOR_ONLY) expect(q(id) ?? dq(id), id).toBeNull();
     // 서버는 이 사람에게 키를 보여 주지 않는다: 있다 없다를 말하지 않는다.
-    expect(host?.textContent).not.toMatch(/연결됨|추가 안 됨|아직 팀 AI 키가 없어요/);
+    expect(host?.textContent).not.toMatch(/연결됨|추가 안 됨|아직 팀 API 키가 없어요/);
     expect(fetchProviderDefaultAi).not.toHaveBeenCalled();
     expect(fetchProviderChain).not.toHaveBeenCalled();
   });
@@ -401,23 +468,24 @@ describe("비운영자 화면(읽기 전용)", () => {
     koreanMode = true;
     mount();
     await until("operator-notice");
-    expect(q("ai-team-keys-readonly")?.textContent).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 박운영 님에게 요청하세요.");
+    expect(q("ai-team-keys-readonly")?.textContent).toBe("서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요. 필요하면 박운영 님에게 요청해 주세요.");
     await rtlWaitFor(() => expect(q("ai-team-keys-request")?.textContent).toBe("박운영 님에게 메시지"));
     await until("ai-defaults-team-foot");
     expect(q("ai-defaults-team-foot")?.getAttribute("data-operator")).toBe("no");
     // 표 이름이 「무엇에 어느 AI를 쓰나」로 바뀌었다: 옛 이름(「기본 AI」)으로 부르지 않는다. 이 시험은 로캘을 올리지 않아 영어 사전으로 읽는다.
-    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요.");
-    expect(enAiHubCatalog["aiHub.modelsKeys.readOnlyFoot"]).toBe("Team rows are view-only. Only the operator can change them.");
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 설정은 볼 수만 있어요. 서버 운영자만 바꿀 수 있어요.");
+    expect(enAiHubCatalog["aiHub.modelsKeys.readOnlyFoot"]).toBe("You can view team settings. Only the server operator can change them.");
     expect(q("ai-defaults-team-foot")?.textContent).not.toContain("기본 AI");
   });
 
   it("잠긴 줄은 잠겼다고 말한다: 팀 줄에 자물쇠, 잠긴 내 줄은 「내가 바꿔요」라고 하지 않는다", async () => {
+    koreanMode = true;
     mount();
     await until("ai-default-teamAgent");
     await rtlWaitFor(() => expect(q("ai-default-teamAgent-locked")).not.toBeNull());
     // 팀 키를 읽을 수 없는 사람에게 앱 명령은 고를 수 없는 칸이다.
     expect(q("ai-default-appCommand")?.textContent).not.toContain("내가 바꿔요");
-    expect(q("ai-default-appCommand")?.textContent).toContain("지금은 팀 키만 써요");
+    expect(q("ai-default-appCommand")?.textContent).toContain("지금은 팀 API 키만 써요");
   });
 
   it("개인 줄은 내 것이라 그대로 고를 수 있다(팀 줄과 구별)", async () => {
@@ -438,7 +506,7 @@ describe("기본 AI 표: 평문 기능 이름, 누구를 위한지, 고르지 �
     await rtlWaitFor(() => expectOne("teamAgent", "present"));
     expectOne("summary", "present");
     expectOne("localTerminal", "present");
-    expect(q("ai-default-summary-unset")?.textContent).toContain("채널 요약은 여기서 고를 때까지 만들지 않아요");
+    expect(q("ai-default-summary-unset")?.textContent).toContain("채널 요약은 여기서 AI를 고를 때까지 만들지 않아요");
     // 누구를 위한 줄인지는 줄이 속한 묶음 머리가 말한다(시안 10 H4).
     const groupOf = (row: string) =>
       q(`ai-default-${row}`)?.closest<HTMLElement>('section[data-testid^="ai-defaults-group-"]') ?? null;
@@ -451,8 +519,8 @@ describe("기본 AI 표: 평문 기능 이름, 누구를 위한지, 고르지 �
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     mount();
     await until("ai-link-empty");
-    await rtlWaitFor(() => expect(q("ai-default-teamAgent-unset")?.textContent).toContain("모의 응답"));
-    expect(q("ai-default-summary-unset")?.textContent).toContain("요약은 쉬고");
+    await rtlWaitFor(() => expect(q("ai-default-teamAgent-unset")?.textContent).toContain("예시 답변"));
+    expect(q("ai-default-summary-unset")?.textContent).toContain("요약은 만들지 않아요");
   });
 });
 
@@ -558,7 +626,7 @@ describe("모델과 키: 카드 차례 · 면 · 키 줄 단추", () => {
     expect(order.indexOf("team-ai-limits")).toBeGreaterThan(2);
     expect(order.indexOf("ai-personal-keys")).toBeGreaterThan(2);
     // 카드 제목 「팀 AI 키」는 그대로(용어집 낱말), 표의 제목은 그 카드 밖이다.
-    expect(q("ai-hub-pane-teamKeys")?.querySelector("h2")?.textContent).toBe("팀 AI 키");
+    expect(q("ai-hub-pane-teamKeys")?.querySelector("h2")?.textContent).toBe("팀 API 키");
     expect(q("ai-hub-pane-teamKeys")?.contains(q("ai-defaults"))).toBe(false);
   });
 

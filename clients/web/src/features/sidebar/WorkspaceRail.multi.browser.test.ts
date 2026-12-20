@@ -608,10 +608,16 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
           });
           try {
             await page.getByTestId("workspace-tile-list").waitFor({ state: "visible", timeout: 30_000 });
-            // 칸 3의 확인이 끝날 때까지(준비됨 · 오류 · 없음 모두 「확인 중」이 아니게 된다).
+            // 칸 2 · 칸 3은 병렬로 확인하므로(오류 500이 정상 200 두 건보다 먼저 끝날 수 있다),
+            // 칸 2를 붙잡아 두는 `loading`을 빼면 두 칸 모두 「확인 전/중」을 벗어날 때까지 기다린다.
             await expect
               .poll(async () => (await read(page))[2]?.label ?? "", { timeout: 30_000, message: `${tag}: 칸 3 확인 끝` })
               .not.toMatch(/확인 (?:전|중)$/);
+            if (!variant.holdSlot2Refresh) {
+              await expect
+                .poll(async () => (await read(page))[1]?.label ?? "", { timeout: 30_000, message: `${tag}: 칸 2 확인 끝` })
+                .not.toMatch(/확인 (?:전|중)$/);
+            }
             const tiles = await read(page);
             labels[variant.name] = tiles.map((t) => t.label);
             expect(tiles.map((t) => t.pill ?? t.dot), tag).toEqual(variant.want);

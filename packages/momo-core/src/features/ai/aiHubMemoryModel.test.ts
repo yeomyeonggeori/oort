@@ -102,7 +102,7 @@ describe("AI 화면 기억 상태 판정 함수 (6조합 표)", () => {
           { kind: "state", labelKey: "aiHub.memory.chipOn", tone: "ok" },
           { kind: "summaryPaused", labelKey: "aiHub.memory.chipSummaryPaused", tone: "warn" },
         ],
-        koChips: ["켜짐", "요약 쉬는 중"],
+        koChips: ["켜짐", "새 요약 중지"],
         showTabDot: true,
         tabDotLabelKey: "aiHub.memory.chipSummaryPaused",
         showSummaryBanner: true,
@@ -232,8 +232,8 @@ describe("요약에 쓰는 AI 한 줄과 권한 경계 (운영자 vs 멤버)", (
       expect(text).not.toContain("OpenAI");
       expect(text).not.toContain("api.openai.com");
     }
-    expect(koText).toBe("운영자가 정한 AI를 써요");
-    expect(enText).toBe("Managed by server operator");
+    expect(koText).toBe("서버 운영자가 정한 AI를 써요");
+    expect(enText).toBe("Uses the AI chosen by the server operator");
     expect(formatAiMemorySummaryAi({ configured: false }, false, koFormat)).toBe("정해지지 않았어요");
   });
 });
@@ -255,9 +255,9 @@ describe("기억 탭 사전 장부 (일곱 언어 완비 · 옛 말 0 · 경로 
     expect(AI_MEMORY_WHAT_IS_REMEMBERED_KEYS).toHaveLength(4);
     expect(AI_MEMORY_WHAT_IS_REMEMBERED_KEYS.map((key) => koFormat(key))).toEqual([
       "채널 대화의 요약",
-      "기억해 두기로 한 것",
-      "사람끼리의 DM은 기본으로 빠짐",
-      "켜기 · 멈춤 · 초기화는 설정 › 기억에서",
+      "팀이 기억하기로 한 내용",
+      "사람끼리 나눈 DM은 기본적으로 제외해요.",
+      "설정 › 기억에서 켜거나 멈추고 초기화할 수 있어요.",
     ]);
   });
 

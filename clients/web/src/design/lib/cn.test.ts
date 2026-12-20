@@ -174,6 +174,24 @@ describe("house measures resolve sizing conflicts (lightbox, sheets, pickers)", 
     expect(cn("size-message-avatar", "size-8")).toBe("size-8");
     expect(cn("w-8", "w-message-avatar")).toBe("w-message-avatar");
   });
+
+  it("caller width utilities evict dialog-panel-width while preserving dialog-panel height cap, and lightbox-panel evicts both (#7486)", () => {
+    const base = "dialog-panel dialog-panel-width max-w-pane-md";
+    expect(cn(base, "w-pane-md")).toBe("dialog-panel max-w-pane-md w-pane-md");
+    expect(cn(base, "w-pane-sm")).toBe("dialog-panel max-w-pane-md w-pane-sm");
+    expect(cn(base, "w-full")).toBe("dialog-panel max-w-pane-md w-full");
+    expect(cn(base, "w-64")).toBe("dialog-panel max-w-pane-md w-64");
+    expect(cn(base, "sheet-panel max-w-none")).toBe("dialog-panel sheet-panel max-w-none");
+    expect(cn(base, "dialog-panel-full")).toBe("dialog-panel max-w-pane-md dialog-panel-full");
+    // r2 H1: lightbox-panel은 inline-size: 100%와 max-block-size: 100dvh 두 축을 모두 덮으므로
+    // dialog-panel(calc(100dvh - 64px))과 dialog-panel-width 둘 다 제거돼야 빌드 CSS 순서에 기대지 않는다.
+    expect(cn(base, "lightbox-panel max-w-none")).toBe("lightbox-panel max-w-none");
+    expect(cn(base, "lightbox-panel left-0 top-0 h-full max-w-none")).toBe(
+      "lightbox-panel left-0 top-0 h-full max-w-none"
+    );
+    expect(cn(base, "max-h-none")).toBe("dialog-panel-width max-w-pane-md max-h-none");
+    expect(cn(base, "gap-4")).toBe("dialog-panel dialog-panel-width max-w-pane-md gap-4");
+  });
 });
 
 describe("NAMED_MEASURES mirrors the canonical word-form spacing vocabulary", () => {

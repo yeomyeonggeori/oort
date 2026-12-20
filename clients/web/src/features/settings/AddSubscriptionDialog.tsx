@@ -22,9 +22,11 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -82,7 +84,6 @@ export function AddSubscriptionDialog({
       {open && (
         <DialogContent
           opener={opener.current}
-          className="gap-4 p-6"
           data-testid="add-subscription-dialog"
         >
           <AddBody
@@ -129,6 +130,7 @@ function AddBody({
   );
   const [label, setLabel] = useState(initial?.label ?? "");
   const [touched, setTouched] = useState(initial !== null);
+  const formId = useId();
   const labelId = useId();
   const hintId = `${labelId}-hint`;
   const errorId = `${labelId}-error`;
@@ -152,239 +154,235 @@ function AddBody({
     onSubmit({ harness, label: normalizeProfileLabel(label) });
   };
 
+  const kindChoices = [
+    ["subscription", ADD_KIND_SUBSCRIPTION, ADD_SUBSCRIPTION_LEAD, true],
+    [
+      "api-key",
+      ADD_KIND_API_KEY,
+      ADD_API_KEY_LEAD,
+      onAddApiKey !== undefined,
+    ],
+  ] as const;
+
   return (
-    <form
-      className="flex min-w-0 flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      <DialogTitle className="text-title font-bold">
-        {ADD_ACCOUNT_TITLE}
-      </DialogTitle>
-      <DialogDescription className="sr-only">
-        {ADD_SUBSCRIPTION_LEAD}
-      </DialogDescription>
+    <>
+      <DialogHeader title={ADD_ACCOUNT_TITLE}>
+        <DialogDescription className="sr-only">
+          {ADD_SUBSCRIPTION_LEAD}
+        </DialogDescription>
+      </DialogHeader>
 
-      {/* 시안 §4 `.choice`: 출처 두 가지를 한 문장씩으로 가른다. 카드 모양의 라디오라
-          design/ui 원시 부품이 없어 role="radio" 단추로 둔다. */}
-      <div
-        className="flex min-w-0 flex-col gap-2"
-        role="radiogroup"
-        aria-label={ADD_ACCOUNT_TITLE}
-      >
-        {(
-          [
-            [
-              "subscription",
-              ADD_KIND_SUBSCRIPTION,
-              ADD_SUBSCRIPTION_LEAD,
-              true,
-            ],
-            [
-              "api-key",
-              ADD_KIND_API_KEY,
-              ADD_API_KEY_LEAD,
-              onAddApiKey !== undefined,
-            ],
-          ] as const
-        ).map(([id, title, lead, enabled]) => {
-          const checked = kind === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              aria-disabled={!enabled || undefined}
-              tabIndex={checked ? 0 : -1}
-              className={cn(
-                "press flex min-w-0 items-start gap-3 rounded-lg border px-4 py-3 text-start focus-visible:focus-ring",
-                checked
-                  ? "border-ink bg-surface"
-                  : "border-line bg-surface hover:bg-surface-hover",
-                !enabled && "opacity-50 hover:bg-surface",
-              )}
-              onClick={() => {
-                if (enabled) setKind(id);
-              }}
-              onKeyDown={(event) => {
-                if (
-                  !["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].includes(
-                    event.key,
-                  )
-                )
-                  return;
-                event.preventDefault();
-                if (onAddApiKey === undefined) return;
-                const next =
-                  kind === "subscription" ? "api-key" : "subscription";
-                setKind(next);
-                (
-                  event.currentTarget.parentElement?.querySelector(
-                    `[data-kind="${next}"]`,
-                  ) as HTMLElement | null
-                )?.focus();
-              }}
-              data-kind={id}
-              data-testid={`add-kind-${id}`}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "mt-px grid size-4 shrink-0 place-items-center rounded-full border",
-                  checked ? "border-ink" : "border-line-strong",
-                )}
-              >
-                {checked && <span className="size-2 rounded-full bg-primary" />}
-              </span>
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="text-body font-semibold text-ink">
-                  {title}
-                </span>
-                <span className="break-keep text-meta text-ink-muted">
-                  {lead}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {kind === "subscription" && (
-        <>
-          <fieldset className="flex min-w-0 flex-col gap-2">
-            <legend className="pb-2 text-meta font-semibold text-ink">
-              {ADD_SUBSCRIPTION_CLI_LABEL}
-            </legend>
-            {/* 칩 모양의 라디오(시안 §4 `.chips`). design/ui 에 RadioGroup 원시 부품이 없어
-            role="radio" 단추와 화살표 이동을 직접 둔다. */}
-            <div
-              className="flex flex-wrap gap-2"
-              role="radiogroup"
-              aria-label={ADD_SUBSCRIPTION_CLI_LABEL}
-            >
-              {LOCAL_HARNESS_IDS.map((id) => {
-                const ready = installed.includes(id);
-                const checked = harness === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={checked}
-                    aria-disabled={!ready || undefined}
-                    tabIndex={checked ? 0 : -1}
-                    className={cn(
-                      "tap-target press inline-flex min-h-control items-center gap-1 rounded-full border px-3 text-body focus-visible:focus-ring",
-                      checked
-                        ? "border-ink bg-surface font-semibold text-ink"
-                        : "border-transparent bg-surface-muted text-ink hover:bg-surface-hover",
-                      !ready && "opacity-50 hover:bg-transparent",
-                    )}
-                    onClick={() => {
-                      if (ready) setHarness(id);
-                    }}
-                    onKeyDown={(event) => {
-                      if (
-                        event.key !== "ArrowRight" &&
-                        event.key !== "ArrowLeft"
-                      )
-                        return;
-                      event.preventDefault();
-                      const order = LOCAL_HARNESS_IDS.filter((row) =>
-                        installed.includes(row),
-                      );
-                      const at = order.indexOf(harness);
-                      const next =
-                        order[
-                          (at +
-                            (event.key === "ArrowRight"
-                              ? 1
-                              : order.length - 1)) %
-                            order.length
-                        ];
-                      if (next) {
-                        setHarness(next);
-                        (
-                          event.currentTarget.parentElement?.querySelector(
-                            `[data-harness="${next}"]`,
-                          ) as HTMLElement | null
-                        )?.focus();
-                      }
-                    }}
-                    data-harness={id}
-                    data-testid={`add-subscription-cli-${id}`}
-                  >
-                    {ADD_SUBSCRIPTION_CHIP[id]}
-                    {!ready && (
-                      <span className="text-meta text-ink-muted">
-                        {" "}
-                        · {ADD_SUBSCRIPTION_NOT_INSTALLED}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-              <span
-                className="inline-flex min-h-control items-center rounded-full border border-transparent bg-surface-muted px-3 text-body text-ink-muted opacity-60"
-                aria-disabled="true"
-                data-testid="add-subscription-cli-grok"
-              >
-                {ADD_SUBSCRIPTION_GROK_CHIP}
-              </span>
-            </div>
-          </fieldset>
-
-          <div className="flex min-w-0 flex-col gap-1">
-            <label
-              htmlFor={labelId}
-              className="text-meta font-semibold text-ink"
-            >
-              {ADD_SUBSCRIPTION_LABEL_LABEL}
-            </label>
-            <Input
-              ref={inputRef}
-              id={labelId}
-              value={label}
-              placeholder="예: 개인, 회사"
-              maxLength={64}
-              autoComplete="off"
-              onChange={(event) => setLabel(event.target.value)}
-              onBlur={() => setTouched(true)}
-              aria-invalid={shownProblem ? true : undefined}
-              aria-describedby={shownProblem ? `${errorId} ${hintId}` : hintId}
-              data-testid="add-subscription-label"
-            />
-            {shownProblem && (
-              <p
-                id={errorId}
-                className="break-keep text-meta text-danger"
-                role="alert"
-                data-testid="add-subscription-error"
-              >
-                {shownProblem}
-              </p>
-            )}
-            <p id={hintId} className="break-keep text-meta text-ink-muted">
-              {ADD_SUBSCRIPTION_LABEL_HINT}
-            </p>
-          </div>
-        </>
-      )}
-
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={onCancel}
-          data-testid="add-subscription-cancel"
+      <DialogBody>
+        <form
+          id={formId}
+          className="flex min-w-0 flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
         >
-          취소
-        </Button>
+          {/* 시안 §4 `.choice`: 출처 두 가지를 한 문장씩으로 가른다. 카드 모양의 라디오라
+              design/ui 원시 부품이 없어 role="radio" 단추로 둔다. */}
+          <div
+            className="flex min-w-0 flex-col gap-2"
+            role="radiogroup"
+            aria-label={ADD_ACCOUNT_TITLE}
+          >
+            {kindChoices.map(([id, title, lead, enabled]) => {
+              const checked = kind === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  aria-disabled={!enabled || undefined}
+                  tabIndex={checked ? 0 : -1}
+                  className={cn(
+                    "press flex min-w-0 items-start gap-3 rounded-lg border px-4 py-3 text-start focus-visible:focus-ring",
+                    checked
+                      ? "border-ink bg-surface"
+                      : "border-line bg-surface hover:bg-surface-hover",
+                    !enabled && "opacity-50 hover:bg-surface",
+                  )}
+                  onClick={() => {
+                    if (enabled) setKind(id);
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      !["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].includes(
+                        event.key,
+                      )
+                    )
+                      return;
+                    event.preventDefault();
+                    if (onAddApiKey === undefined) return;
+                    const next =
+                      kind === "subscription" ? "api-key" : "subscription";
+                    setKind(next);
+                    (
+                      event.currentTarget.parentElement?.querySelector(
+                        `[data-kind="${next}"]`,
+                      ) as HTMLElement | null
+                    )?.focus();
+                  }}
+                  data-kind={id}
+                  data-testid={`add-kind-${id}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "mt-px grid size-4 shrink-0 place-items-center rounded-full border",
+                      checked ? "border-ink" : "border-line-strong",
+                    )}
+                  >
+                    {checked && <span className="size-2 rounded-full bg-primary" />}
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className="text-body font-semibold text-ink">
+                      {title}
+                    </span>
+                    <span className="break-keep text-meta text-ink-muted">
+                      {lead}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {kind === "subscription" && (
+            <>
+              <fieldset className="flex min-w-0 flex-col gap-2">
+                <legend className="pb-2 text-meta font-semibold text-ink">
+                  {ADD_SUBSCRIPTION_CLI_LABEL}
+                </legend>
+                {/* 칩 모양의 라디오(시안 §4 `.chips`). design/ui 에 RadioGroup 원시 부품이 없어
+                role="radio" 단추와 화살표 이동을 직접 둔다. */}
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="radiogroup"
+                  aria-label={ADD_SUBSCRIPTION_CLI_LABEL}
+                >
+                  {LOCAL_HARNESS_IDS.map((id) => {
+                    const ready = installed.includes(id);
+                    const checked = harness === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={checked}
+                        aria-disabled={!ready || undefined}
+                        tabIndex={checked ? 0 : -1}
+                        className={cn(
+                          "tap-target press inline-flex min-h-control items-center gap-1 rounded-full border px-3 text-body focus-visible:focus-ring",
+                          checked
+                            ? "border-ink bg-surface font-semibold text-ink"
+                            : "border-transparent bg-surface-muted text-ink hover:bg-surface-hover",
+                          !ready && "opacity-50 hover:bg-transparent",
+                        )}
+                        onClick={() => {
+                          if (ready) setHarness(id);
+                        }}
+                        onKeyDown={(event) => {
+                          if (
+                            event.key !== "ArrowRight" &&
+                            event.key !== "ArrowLeft"
+                          )
+                            return;
+                          event.preventDefault();
+                          const order = LOCAL_HARNESS_IDS.filter((row) =>
+                            installed.includes(row),
+                          );
+                          const at = order.indexOf(harness);
+                          const next =
+                            order[
+                              (at +
+                                (event.key === "ArrowRight"
+                                  ? 1
+                                  : order.length - 1)) %
+                                order.length
+                            ];
+                          if (next) {
+                            setHarness(next);
+                            (
+                              event.currentTarget.parentElement?.querySelector(
+                                `[data-harness="${next}"]`,
+                              ) as HTMLElement | null
+                            )?.focus();
+                          }
+                        }}
+                        data-harness={id}
+                        data-testid={`add-subscription-cli-${id}`}
+                      >
+                        {ADD_SUBSCRIPTION_CHIP[id]}
+                        {!ready && (
+                          <span className="text-meta text-ink-muted">
+                            {" "}
+                            · {ADD_SUBSCRIPTION_NOT_INSTALLED}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  <span
+                    className="inline-flex min-h-control items-center rounded-full border border-transparent bg-surface-muted px-3 text-body text-ink-muted opacity-60"
+                    aria-disabled="true"
+                    data-testid="add-subscription-cli-grok"
+                  >
+                    {ADD_SUBSCRIPTION_GROK_CHIP}
+                  </span>
+                </div>
+              </fieldset>
+
+              <div className="flex min-w-0 flex-col gap-1">
+                <label
+                  htmlFor={labelId}
+                  className="text-meta font-semibold text-ink"
+                >
+                  {ADD_SUBSCRIPTION_LABEL_LABEL}
+                </label>
+                <Input
+                  ref={inputRef}
+                  id={labelId}
+                  value={label}
+                  placeholder={formatMessage("settings.eventSub.subscriptionLabelPlaceholder")}
+                  maxLength={64}
+                  autoComplete="off"
+                  onChange={(event) => setLabel(event.target.value)}
+                  onBlur={() => setTouched(true)}
+                  aria-invalid={shownProblem ? true : undefined}
+                  aria-describedby={shownProblem ? `${errorId} ${hintId}` : hintId}
+                  data-testid="add-subscription-label"
+                />
+                {shownProblem && (
+                  <p
+                    id={errorId}
+                    className="break-keep text-meta text-danger"
+                    role="alert"
+                    data-testid="add-subscription-error"
+                  >
+                    {shownProblem}
+                  </p>
+                )}
+                <p id={hintId} className="break-keep text-meta text-ink-muted">
+                  {ADD_SUBSCRIPTION_LABEL_HINT}
+                </p>
+              </div>
+            </>
+          )}
+        </form>
+      </DialogBody>
+
+      <DialogFooter
+        cancelLabel={formatMessage("common.action.cancel")}
+        cancelTestId="add-subscription-cancel"
+        onCancel={onCancel}
+      >
         <Button
           type="submit"
+          form={formId}
           aria-disabled={(kind === "subscription" && blocked) || undefined}
           aria-busy={busy || undefined}
           className={cn(
@@ -397,7 +395,7 @@ function AddBody({
         >
           {kind === "api-key" ? ADD_API_KEY_NEXT : formatMessage(loginActionKey(harness))}
         </Button>
-      </div>
-    </form>
+      </DialogFooter>
+    </>
   );
 }

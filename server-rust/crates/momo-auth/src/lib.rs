@@ -81,6 +81,7 @@ pub mod ephemeral_grant;
 pub mod hosted_connection;
 pub mod hosted_disconnect;
 pub mod hosted_oauth;
+pub mod hosted_quick_add;
 pub mod human_control;
 pub mod issue;
 pub mod jwt;
@@ -124,9 +125,10 @@ pub use channel_open::{
     channel_is_open_to_member_in_tx, channel_open_to_member_sql, channel_open_to_people_sql,
 };
 pub use dev_login::{
-    approve_dev_login_request_in_tx, deny_dev_login_request_in_tx, dev_login_code_workspace_id,
-    dev_login_request_key, invalidate_pending_dev_logins_in_tx, lock_dev_login_code_in_tx,
-    redeem_dev_login_code_in_tx, resolve_dev_login_revocation_target_in_tx,
+    approve_dev_login_request_in_tx, approve_dev_login_request_with_policy_in_tx,
+    deny_dev_login_request_in_tx, dev_login_code_workspace_id, dev_login_request_key,
+    invalidate_pending_dev_logins_in_tx, lock_dev_login_code_in_tx, redeem_dev_login_code_in_tx,
+    redeem_dev_login_code_with_policy_in_tx, resolve_dev_login_revocation_target_in_tx,
     revoke_dev_login_lineage_in_tx, sign_dev_login_request, verify_dev_login_request,
     DevLoginApproval, DevLoginCodeLock, DevLoginRedeem, DevLoginRefusal, DevLoginRequestClaims,
     DevLoginRequestSeed, DevLoginRevocationTarget, DEV_LOGIN_CODE_PREFIX,
@@ -134,23 +136,35 @@ pub use dev_login::{
     DEV_LOGIN_REQUEST_TYP,
 };
 pub use dev_token::{
-    count_live_dev_lineages_in_tx, dev_credential_owner_in_tx, dev_refresh_workspace_id,
-    dev_token_workspace_id, finalize_dev_use_in_tx, issue_dev_card_in_tx, issue_dev_login_in_tx,
-    list_dev_credentials_in_tx, mint_dev_envelope, normalized_dev_channel_ids,
-    normalized_dev_client, normalized_dev_device_name, normalized_dev_label, normalized_dev_scopes,
-    required_dev_scope, resolve_dev_token_in_tx, revoke_dev_credential_in_tx,
-    revoke_dev_self_in_tx, revoke_member_dev_tokens_in_tx, rotate_dev_refresh_in_tx,
-    validated_dev_card_days, verify_current_password_in_tx, DevAccessPolicy, DevCredentialRecord,
-    DevForm, DevIdentity, DevIssueError, DevListScope, DevResolution, DevRotation, DevRoute,
-    DevTool, IssuedDevCard, IssuedDevLogin, NewDevCard, NewDevLogin, PasswordCheck,
-    ACCESS_TTL_SECONDS as DEV_ACCESS_TTL_SECONDS, DEFAULT_CARD_DAYS as DEV_DEFAULT_CARD_DAYS,
-    DEV_CREDENTIAL_KIND_CARD, DEV_CREDENTIAL_KIND_SESSION, DEV_READ_ONLY_SCOPES,
-    DEV_REFRESH_PREFIX, DEV_ROUTE_TABLE, DEV_SCOPES, DEV_SCOPE_SEARCH_RESERVED, DEV_TOKEN_PREFIX,
-    FIXED_POLICY as DEV_FIXED_POLICY, MAX_CHANNEL_IDS as DEV_MAX_CHANNEL_IDS,
-    MAX_LIFETIME_DAYS as DEV_MAX_LIFETIME_DAYS, MAX_LIVE_CARDS as DEV_MAX_LIVE_CARDS,
-    MAX_LIVE_LINEAGES as DEV_MAX_LIVE_LINEAGES, REFRESH_IDLE_DAYS as DEV_REFRESH_IDLE_DAYS,
-    SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ,
-    SCOPE_DEV_MESSAGES_WRITE,
+    classify_dev_connection_impact, count_live_dev_lineages_in_tx, dev_credential_owner_in_tx,
+    dev_refresh_workspace_id, dev_role_allows_scope, dev_role_allows_scopes,
+    dev_scope_combination_error, dev_token_workspace_id, finalize_dev_use_in_tx,
+    finalize_dev_use_with_policy_in_tx, issue_dev_card_in_tx, issue_dev_card_with_policy_in_tx,
+    issue_dev_login_in_tx, issue_dev_login_with_policy_in_tx, list_dev_credentials_in_tx,
+    load_workspace_dev_access_policy_in_tx, mint_dev_envelope, normalized_dev_channel_ids,
+    normalized_dev_client, normalized_dev_device_name, normalized_dev_label,
+    normalized_dev_scope_cap, normalized_dev_scopes, preview_workspace_dev_access_policy_in_tx,
+    required_dev_scope, resolve_dev_token_in_tx, resolve_dev_token_with_policy_in_tx,
+    revoke_dev_credential_in_tx, revoke_dev_self_in_tx, revoke_disallowed_dev_tokens_in_tx,
+    revoke_member_dev_access_in_tx, revoke_member_dev_tokens_in_tx, rotate_dev_refresh_in_tx,
+    rotate_dev_refresh_with_policy_in_tx, stored_dev_scope_cap, summarize_dev_policy_impact,
+    update_workspace_dev_access_policy_in_tx, validated_dev_card_days,
+    verify_current_password_in_tx, DevAccessPolicy, DevAccessPolicyImpactSummary,
+    DevAccessPolicyUpdateResult, DevConnectionImpact, DevConnectionSnapshot, DevCredentialRecord,
+    DevForm, DevIdentity, DevIssueError, DevListScope, DevLoginPreviewScopes, DevLoginScopeState,
+    DevResolution, DevRotation, DevRoute, DevScopeCapError, DevScopeCombinationError, DevTool,
+    IssuedDevCard, IssuedDevLogin, NewDevCard, NewDevLogin, PasswordCheck, RevokedDevAccess,
+    WorkspaceDevAccessPolicy, ACCESS_TTL_SECONDS as DEV_ACCESS_TTL_SECONDS,
+    DEFAULT_CARD_DAYS as DEV_DEFAULT_CARD_DAYS, DEV_CREDENTIAL_KIND_CARD,
+    DEV_CREDENTIAL_KIND_SESSION, DEV_GUEST_SCOPES, DEV_READ_DEPENDENT_SCOPES, DEV_READ_ONLY_SCOPES,
+    DEV_READ_SCOPES, DEV_REFRESH_PREFIX, DEV_ROUTE_TABLE, DEV_SCOPES, DEV_TOKEN_PREFIX,
+    DEV_UNRESTRICTED_ONLY_SCOPES, FIXED_POLICY as DEV_FIXED_POLICY,
+    MAX_CHANNEL_IDS as DEV_MAX_CHANNEL_IDS, MAX_LIFETIME_DAYS as DEV_MAX_LIFETIME_DAYS,
+    MAX_LIVE_CARDS as DEV_MAX_LIVE_CARDS, MAX_LIVE_LINEAGES as DEV_MAX_LIVE_LINEAGES,
+    REFRESH_IDLE_DAYS as DEV_REFRESH_IDLE_DAYS, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_DMS_OPEN,
+    SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ, SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_READ,
+    SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE,
+    SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE,
 };
 pub use device_link::{
     confirm_device_link_sas_in_tx, consume_device_link_in_tx, device_link_status_in_tx,
@@ -171,17 +185,20 @@ pub use ephemeral_grant::{
 };
 pub use hosted_connection::{
     active_hosted_connection_in_tx, append_approved_channels_in_tx,
-    confirm_hosted_connection_in_tx, create_hosted_connection_in_tx, detect_pairing_in_tx,
+    confirm_hosted_connection_in_tx, create_hosted_connection_in_tx,
+    create_hosted_oauth_connection_in_tx, detect_pairing_in_tx, expire_stale_oauth_pending_in_tx,
     get_hosted_connection_in_tx, grant_hosted_channels_in_tx, hosted_action_connection_in_tx,
     hosted_connection_stands_in_tx, is_hosted_agent_activated_in_tx, is_hosted_agent_in_tx,
     latest_hosted_connection_for_agent_in_tx, list_hosted_connections_in_tx,
-    lock_active_hosted_connection_in_tx, lock_hosted_connection_in_tx, pairing_workspace_id,
-    prove_hosted_binding_in_tx, regenerate_pairing_in_tx, resolve_hosted_tool_identity_in_tx,
-    resolve_pairing_in_tx, validate_channel_ids, validate_hosted_scopes, HostedActionConnection,
+    lock_active_hosted_connection_in_tx, lock_hosted_connection_auth_mode_in_tx,
+    lock_hosted_connection_in_tx, pairing_workspace_id, prove_hosted_binding_in_tx,
+    regenerate_pairing_in_tx, resolve_hosted_tool_identity_in_tx, resolve_pairing_in_tx,
+    validate_channel_ids, validate_hosted_scopes, ExpiredOauthConnection, HostedActionConnection,
     HostedActivationIssuance, HostedConnection, HostedConnectionApproval, HostedInputError,
-    HostedMutation, HostedPairingIssuance, HostedProof, HostedToolIdentity,
-    HOSTED_AGENT_INERT_BASE_URL, HOSTED_AGENT_MODEL, HOSTED_AGENT_PORT_AUDIENCE,
-    HOSTED_AGENT_SCOPES, HOSTED_PAIRING_PREFIX, HOSTED_PAIRING_TTL_SECONDS,
+    HostedMutation, HostedOauthPendingIssuance, HostedPairingIssuance, HostedProof,
+    HostedToolIdentity, HOSTED_AGENT_INERT_BASE_URL, HOSTED_AGENT_MODEL,
+    HOSTED_AGENT_PORT_AUDIENCE, HOSTED_AGENT_SCOPES, HOSTED_OAUTH_NO_PAIRING_CODE,
+    HOSTED_OAUTH_PENDING_TTL_SECONDS, HOSTED_PAIRING_PREFIX, HOSTED_PAIRING_TTL_SECONDS,
     MAX_HOSTED_APPROVED_CHANNELS,
 };
 pub use hosted_disconnect::{
@@ -209,6 +226,20 @@ pub use hosted_oauth::{
     HOSTED_OAUTH_CODE_TTL_SECONDS, HOSTED_OAUTH_REFRESH_PREFIX, HOSTED_OAUTH_REFRESH_TTL_SECONDS,
     HOSTED_OAUTH_REQUEST_TTL_SECONDS, HOSTED_OAUTH_REQUEST_TYP,
 };
+pub use hosted_quick_add::{
+    channel_is_open_to_agent_d13, compute_snapshot_sha256, constant_time_eq_32,
+    consume_preview_jti_in_tx, derive_preview_key_hkdf_sha256,
+    evaluate_channel_quick_add_eligibility, evaluate_quick_add_scopes_and_read_tier,
+    is_preview_jti_consumed_in_tx, mint_preview_token, verify_preview_token, ChannelQuickAddFacts,
+    ChannelQuickAddIneligibleReason, QuickAddEffectiveReadTier, QuickAddPreviewBinding,
+    QuickAddPreviewClaims, QuickAddPreviewVerifyError, QuickAddRawReadGrantState,
+    QuickAddScopeError, QuickAddScopeVerdict, QuickAddSnapshotInput, QuickAddStoredReadTier,
+    HOSTED_QUICK_ADD_AUDIT_VIA, HOSTED_QUICK_ADD_PREVIEW_FUTURE_SKEW_MS,
+    HOSTED_QUICK_ADD_PREVIEW_HKDF_INFO, HOSTED_QUICK_ADD_PREVIEW_MAX_BYTES,
+    HOSTED_QUICK_ADD_PREVIEW_PREFIX, HOSTED_QUICK_ADD_PREVIEW_PURPOSE,
+    HOSTED_QUICK_ADD_PREVIEW_SECRET_MIN_BYTES, HOSTED_QUICK_ADD_PREVIEW_TTL_MS,
+    HOSTED_QUICK_ADD_PREVIEW_VERSION,
+};
 pub use issue::{
     sign_access, sign_app_token, sign_refresh, sign_rotation_successor, IssuedToken,
     ACCESS_TTL_SECONDS, REFRESH_TTL_SECONDS,
@@ -231,10 +262,10 @@ pub use password_rules::{
     PASSWORD_INVALID_CHAR_CODE, PASSWORD_TOO_LONG_CODE, PASSWORD_TOO_SHORT_CODE,
 };
 pub use push_action_token::{
-    live_push_action_count, lock_push_action_mints_in_tx, push_action_route_allowed,
-    push_action_session_live, sign_push_action, verify_app_push_action, AUDIT_VIA_PUSH_ACTION,
-    MAX_LIVE_PUSH_ACTION_PER_LINEAGE, PUSH_ACTION_TTL_SECONDS, SCOPE_PUSH_ACTION,
-    SESSION_LABEL_PUSH_ACTION, TYP_PUSH_ACTION,
+    live_push_action_count, lock_push_action_mints_in_tx, push_action_route,
+    push_action_route_allowed, push_action_session_live, sign_push_action, verify_app_push_action,
+    PushActionRoute, AUDIT_VIA_PUSH_ACTION, MAX_LIVE_PUSH_ACTION_PER_LINEAGE,
+    PUSH_ACTION_TTL_SECONDS, SCOPE_PUSH_ACTION, SESSION_LABEL_PUSH_ACTION, TYP_PUSH_ACTION,
 };
 pub use push_fetch_token::{
     live_push_fetch_count, push_fetch_route_allowed, push_fetch_session_live, sign_push_fetch,

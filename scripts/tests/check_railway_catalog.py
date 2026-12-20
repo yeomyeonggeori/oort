@@ -27,10 +27,11 @@ place of `;` or a redefined `run()` is RED even where no named rule looks.
 The Hermes service (#4072, ADR-0203 D6) is private, pinned by the same image
 digest as compose, starts only through the lock gate, and holds no oort secret.
 
-The GitHub App surface (#4221, ADR-0205): GITHUB_APP_MASTER_KEY and
-MOMO_PUBLIC_BASE_URL are on api and on no other service (by name or by
-`${{shared.GITHUB_APP_MASTER_KEY}}` reference, services outside the compose-twin
-table included), and the address is exactly `https://${{shared.OORT_SITE_ADDRESS}}`
+The GitHub App surface (#4221, ADR-0205): MOMO_PUBLIC_BASE_URL is on api and on
+no other service; GITHUB_APP_MASTER_KEY is on api and agent-worker (ADR-0205 증보
+2026-12-10 §2-3, #6853: the worker's single GitHub gate) and on no other service (by
+name or by `${{shared.GITHUB_APP_MASTER_KEY}}` reference, services outside the
+compose-twin table included), and the address is exactly `https://${{shared.OORT_SITE_ADDRESS}}`
 — the api accepts only an absolute https origin, so a wrong host that still
 starts with `https://` would be accepted silently.
 
@@ -94,6 +95,8 @@ HAND_LITERALS = {
     "OORT_HOSTED_MEDIA_STRICT", "HERMES_MEDIA_DELIVERY_STRICT",
     # #4934: the api's private address the worker reads a requester's picture through is typed by hand too.
     "OORT_API_INTERNAL_ORIGIN",
+    # #6665: the worker's private model-vault seal door address and listen host/port are typed by hand.
+    "MODEL_VAULT_SEAL_ORIGIN", "MODEL_VAULT_SEAL_HOST", "MODEL_VAULT_SEAL_PORT",
 }
 # Shared variables the operator creates by hand (the generator does not print them).
 # HERMES_API_KEY: `openssl rand -hex 32`, one value for hermes' API_SERVER_KEY and the
@@ -273,7 +276,7 @@ COMPOSE_TWINS: dict[str, tuple[list[tuple[str, str]], set[str]]] = {
     ),
     "relay": ([("docker-compose.rust.yml", "relay")], set()),
     "webhook-sender": ([("docker-compose.rust.yml", "webhook-sender")], set()),
-    "agent-worker": ([("docker-compose.rust.yml", "agent-worker")], set()),
+    "agent-worker": ([("docker-compose.rust.yml", "agent-worker")], {"PROVIDER_LINK_MASTER_KEY"}),
     # compose mounts config.yaml and lockgate.py read-only; Railway has no bind mount, so
     # both arrive as base64 variables the start command decodes.
     "hermes": ([("docker-compose.rust.yml", "hermes")], set(hermes_b64_names())),
@@ -315,6 +318,87 @@ def online_namespace_errors(namespaces: object, where: str) -> list[str]:
             % (where, json.dumps(ONLINE_NAMESPACE, sort_keys=True), json.dumps(entries[0], sort_keys=True))
         ]
     return []
+
+
+CENTRIFUGO_FORBIDDEN_KEY_TOKENS = ("compression", "allowed_delta_types", "delta_publish")
+
+
+def _find_forbidden_centrifugo_json_keys(node: object, prefix: str = "") -> list[str]:
+    hits: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = "%s.%s" % (prefix, key) if prefix else str(key)
+            key_lower = str(key).lower()
+            if any(token in key_lower for token in CENTRIFUGO_FORBIDDEN_KEY_TOKENS):
+                hits.append(path)
+            hits.extend(_find_forbidden_centrifugo_json_keys(value, path))
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            hits.extend(_find_forbidden_centrifugo_json_keys(item, "%s[%d]" % (prefix, idx)))
+    return hits
+
+
+def centrifugo_no_compression_errors(
+    centrifugo_json: dict, compose: str, services: dict
+) -> list[str]:
+    """#7336: realtime compression and delta stay OFF across all three Centrifugo config locations."""
+    errors: list[str] = []
+    for path in sorted(set(_find_forbidden_centrifugo_json_keys(centrifugo_json))):
+        errors.append(
+            "centrifugo compression/delta guard (#7336): infra/centrifugo.json forbids %s" % path
+        )
+
+    compose_env = compose_env_values(compose)
+    for svc_name, env_map in sorted(compose_env.items()):
+        for key, raw_val in sorted(env_map.items()):
+            if not key.startswith("CENTRIFUGO_"):
+                continue
+            key_lower = key.lower()
+            if any(token in key_lower for token in CENTRIFUGO_FORBIDDEN_KEY_TOKENS):
+                errors.append(
+                    "centrifugo compression/delta guard (#7336): docker-compose.rust.yml %s.%s is forbidden"
+                    % (svc_name, key)
+                )
+            val_stripped = raw_val.strip().strip("'\"")
+            if val_stripped.startswith(("{", "[")):
+                try:
+                    parsed = json.loads(val_stripped)
+                except json.JSONDecodeError:
+                    parsed = None
+                if parsed is not None:
+                    for path in sorted(set(_find_forbidden_centrifugo_json_keys(parsed, key))):
+                        errors.append(
+                            "centrifugo compression/delta guard (#7336): docker-compose.rust.yml %s.%s forbids %s"
+                            % (svc_name, key, path)
+                        )
+
+    for svc_name, svc in sorted(services.items()):
+        if not isinstance(svc, dict):
+            continue
+        svc_vars = svc.get("variables")
+        if not isinstance(svc_vars, dict):
+            continue
+        for key, raw_val in sorted(svc_vars.items()):
+            if svc_name != "centrifugo" and not key.startswith("CENTRIFUGO_"):
+                continue
+            key_lower = key.lower()
+            if any(token in key_lower for token in CENTRIFUGO_FORBIDDEN_KEY_TOKENS):
+                errors.append(
+                    "centrifugo compression/delta guard (#7336): railway.json %s.%s is forbidden"
+                    % (svc_name, key)
+                )
+            if isinstance(raw_val, str) and raw_val.strip().startswith(("{", "[")):
+                try:
+                    parsed = json.loads(raw_val)
+                except json.JSONDecodeError:
+                    parsed = None
+                if parsed is not None:
+                    for path in sorted(set(_find_forbidden_centrifugo_json_keys(parsed, key))):
+                        errors.append(
+                            "centrifugo compression/delta guard (#7336): railway.json %s.%s forbids %s"
+                            % (svc_name, key, path)
+                        )
+    return errors
 
 
 # Leaf settings of infra/centrifugo.json the catalog's Centrifugo literals carry
@@ -797,6 +881,7 @@ def push_start_errors(service: str, svc: dict, key_var: str, path_var: str) -> l
 
 def centrifugo_errors(services: dict, centrifugo_json: dict, compose: str) -> list[str]:
     errors: list[str] = []
+    errors.extend(centrifugo_no_compression_errors(centrifugo_json, compose, services))
     cent = services["centrifugo"]
     cent_vars = cent.get("variables") if isinstance(cent.get("variables"), dict) else {}
     for name, value in CENTRIFUGO_MAP.items():
@@ -1111,8 +1196,13 @@ def hosted_media_strict_errors(services: dict) -> list[str]:
     return errors
 
 
+GITHUB_KEY_SERVICES = ("api", "agent-worker")
+
+
 def github_errors(services: dict) -> list[str]:
-    """ADR-0205 / #4221: the GitHub App key and public address reach api only, in the one shape the api accepts.
+    """ADR-0205 / #4221: the public address reaches api only and the GitHub App key reaches api and agent-worker
+    only (ADR-0205 증보 2026-12-10 §2-3, #6853: the worker's single GitHub gate opens the App key), in the one shape
+    each accepts.
 
     The compose-twin rule already refuses a name a service's compose twin does not set, but it cannot see a service
     that is not in COMPOSE_TWINS, and it never asks api for the two variables at all (an api that lost them turns the
@@ -1125,6 +1215,12 @@ def github_errors(services: dict) -> list[str]:
             "api %s %r must be %s (without it the GitHub routes answer 503)"
             % (GITHUB_KEY_VAR, api_vars.get(GITHUB_KEY_VAR), GITHUB_KEY_VALUE)
         )
+    worker_vars = services["agent-worker"].get("variables") or {}
+    if worker_vars.get(GITHUB_KEY_VAR) != GITHUB_KEY_VALUE:
+        errors.append(
+            "agent-worker %s %r must be %s (its single GitHub gate opens the App key, ADR-0205 증보 2026-12-10 §2-3)"
+            % (GITHUB_KEY_VAR, worker_vars.get(GITHUB_KEY_VAR), GITHUB_KEY_VALUE)
+        )
     if api_vars.get(PUBLIC_BASE_VAR) != PUBLIC_BASE_VALUE:
         errors.append(
             "api %s %r must be %s (an absolute https origin on the one host the operator declared for this edge; "
@@ -1136,16 +1232,264 @@ def github_errors(services: dict) -> list[str]:
             continue
         for var, value in (svc.get("variables") or {}).items():
             refs = [ref.strip() for ref in REF_RE.findall(str(value))]
-            if var == GITHUB_KEY_VAR or "shared.%s" % GITHUB_KEY_VAR in refs:
+            named = var == GITHUB_KEY_VAR or "shared.%s" % GITHUB_KEY_VAR in refs
+            # agent-worker may hold it under its own name only (checked above); any other name or service is red.
+            if named and not (name in GITHUB_KEY_SERVICES and var == GITHUB_KEY_VAR):
                 errors.append(
-                    "%s %s: %s reaches api only (ADR-0205 D1: it opens the App's stored private key; "
-                    "ADR-0203 D6-2: the Hermes service and the workers hold no oort secret)"
+                    "%s %s: %s reaches api and agent-worker only (it opens the App's stored private key, "
+                    "ADR-0205 증보 2026-12-10 invariant 2; ADR-0203 D6-2: the Hermes service and the other workers "
+                    "hold no oort secret)"
                     % (name, var, GITHUB_KEY_VAR)
                 )
             if var == PUBLIC_BASE_VAR:
                 errors.append(
                     "%s %s: %s belongs to api only (the address GitHub is told to call; no other service reads it)"
                     % (name, var, PUBLIC_BASE_VAR)
+                )
+    return errors
+
+
+INSTANCE_ID_VAR = "MOMO_INSTANCE_ID"
+INSTANCE_ID_VALUE = "${{shared.MOMO_INSTANCE_ID}}"
+INSTANCE_ID_SERVICES = ("api", "agent-worker")
+
+
+def instance_id_errors(services: dict, compose: str) -> list[str]:
+    """ADR-0146 / ADR-0228 D4 (#6552): api and agent-worker must read the same
+    installation identifier source — `${{shared.MOMO_INSTANCE_ID}}` in railway.json
+    and identical `${MOMO_INSTANCE_ID:-}` expressions in docker-compose.rust.yml —
+    so v2 model-vault bindings sealed by api open identically in agent-worker.
+    No other service carries the variable."""
+    errors: list[str] = []
+    for role in INSTANCE_ID_SERVICES:
+        got = (services[role].get("variables") or {}).get(INSTANCE_ID_VAR)
+        if got != INSTANCE_ID_VALUE:
+            errors.append(
+                "%s %s %r must be %s (api and agent-worker must share one installation identifier source, #6552)"
+                % (role, INSTANCE_ID_VAR, got, INSTANCE_ID_VALUE)
+            )
+    for name, svc in services.items():
+        if name not in INSTANCE_ID_SERVICES and INSTANCE_ID_VAR in (svc.get("variables") or {}):
+            errors.append(
+                "%s must not carry %s (api and agent-worker only, #6552)"
+                % (name, INSTANCE_ID_VAR)
+            )
+    expressions = compose_env_values(compose)
+    api_expr = expressions.get("api", {}).get(INSTANCE_ID_VAR)
+    worker_expr = expressions.get("agent-worker", {}).get(INSTANCE_ID_VAR)
+    if api_expr is None or worker_expr is None:
+        errors.append(
+            "compose api/agent-worker %s must be set on both services (api %r, agent-worker %r; #6552)"
+            % (INSTANCE_ID_VAR, api_expr, worker_expr)
+        )
+    elif api_expr != worker_expr or api_expr != "${%s:-}" % INSTANCE_ID_VAR:
+        errors.append(
+            "compose api and agent-worker must declare the same expression for %s: api %r, agent-worker %r (#6552)"
+            % (INSTANCE_ID_VAR, api_expr, worker_expr)
+        )
+    return errors
+
+
+SEAL_ORIGIN_VAR = "MODEL_VAULT_SEAL_ORIGIN"
+SEAL_HOST_VAR = "MODEL_VAULT_SEAL_HOST"
+SEAL_PORT_VAR = "MODEL_VAULT_SEAL_PORT"
+SEAL_AUTH_VAR = "MODEL_VAULT_INTERNAL_AUTH_KEY"
+SEAL_AUTH_VALUE = "${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}"
+SEAL_SERVICES = ("api", "agent-worker")
+
+
+def compose_service_has_ports(compose_text: str, service: str) -> bool:
+    """True when `services.<service>` declares a `ports:` key in docker-compose."""
+    in_services = False
+    in_target = False
+    for line in compose_text.splitlines():
+        if re.match(r"^\S", line):
+            in_services = bool(re.match(r"^services:\s*$", line))
+            in_target = False
+            continue
+        if not in_services:
+            continue
+        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if match:
+            in_target = match.group(1) == service
+            continue
+        if in_target and re.match(r"^    ports:\s*(?:#.*)?$", line):
+            return True
+    return False
+
+
+def compose_publishes_port(compose: str, port_token: str) -> bool:
+    """Return True if ANY service in compose publishes a port containing `port_token`."""
+    in_ports = False
+    for line in compose.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if re.match(r"^    ports:\s*(?:#.*)?$", line):
+            in_ports = True
+            continue
+        if in_ports and not line.startswith("      "):
+            in_ports = False
+        if in_ports and port_token in stripped:
+            return True
+    return False
+
+
+def model_vault_seal_errors(services: dict, compose: str, repo_root: Path) -> list[str]:
+    """ADR-0228 D4 금1 ②-1 (#6665): private-only internal model vault seal door.
+
+    * agent-worker stays strictly private (`public: false`, 0 published ports in compose)
+      and exposes the seal door ONLY on its private hostname + port (8091).
+    * api dials `http://<agent-worker.privateHostname>:<port>` (never a public edge).
+    * MODEL_VAULT_INTERNAL_AUTH_KEY reaches api and agent-worker ONLY (never hermes,
+      relay, webhook-sender, etc.) and never reuses PROVIDER_LINK_MASTER_KEY.
+    * compose api & agent-worker carry matching expressions and 0 published ports on agent-worker.
+    """
+    errors: list[str] = []
+    worker = services["agent-worker"]
+    api_vars = services["api"].get("variables") or {}
+    worker_vars = worker.get("variables") or {}
+
+    master = "PROVIDER_LINK_MASTER_KEY"
+    if worker_vars.get(master) != "<sealed: independent agent-worker model master>":
+        errors.append("agent-worker requires a service-local sealed model master")
+    for name, service in services.items():
+        for key, value in (service.get("variables") or {}).items():
+            if master in str(value) or (master in key and name != "agent-worker"):
+                errors.append(f"{name}: model master must reach agent-worker only")
+
+    # Check renamed references and the T3 overlay too. Rendered service
+    # environments are checked independently in test_self_host_env_modes.sh.
+    readers = []
+    for source in (compose, (repo_root / "infra/rust/t3.override.yml").read_text()):
+        service = None
+        for raw in source.splitlines():
+            line = raw.split("#", 1)[0].rstrip()
+            match = re.fullmatch(r"  ([\w-]+):", line)
+            if match:
+                service = match.group(1)
+            if master in line:
+                errors.append(f"compose {service}: model master must not come from shared env")
+            if "OORT_MODEL_VAULT_ENV_FILE" in line or ".model.secrets.env" in line:
+                readers.append(service)
+    if readers != ["agent-worker"] or not re.search(
+        r"(?m)^    env_file:\n      - path: \$\{OORT_MODEL_VAULT_ENV_FILE:-/dev/null\}\n        required: false$", compose
+    ):
+        errors.append("compose worker-only model file missing or exposed")
+
+    if worker.get("public") is not False:
+        errors.append("agent-worker public must be strictly false (internal seal door must never be public, #6665)")
+    worker_host = worker.get("privateHostname")
+    worker_port = worker.get("port")
+    if worker_host != "agent-worker.railway.internal" or worker_port != 8091:
+        errors.append(
+            "agent-worker privateHostname/port (%r, %r) must be ('agent-worker.railway.internal', 8091) (#6665)"
+            % (worker_host, worker_port)
+        )
+    want_origin = "http://%s:%s" % (worker_host, worker_port)
+    if api_vars.get(SEAL_ORIGIN_VAR) != want_origin:
+        errors.append(
+            "api %s %r must be %s (agent-worker's private seal door; never a public edge, #6665)"
+            % (SEAL_ORIGIN_VAR, api_vars.get(SEAL_ORIGIN_VAR), want_origin)
+        )
+    if worker_vars.get(SEAL_HOST_VAR) != "0.0.0.0":
+        errors.append(
+            "agent-worker %s %r must be '0.0.0.0' (#6665)"
+            % (SEAL_HOST_VAR, worker_vars.get(SEAL_HOST_VAR))
+        )
+    if worker_vars.get(SEAL_PORT_VAR) != str(worker_port):
+        errors.append(
+            "agent-worker %s %r must match port %r (#6665)"
+            % (SEAL_PORT_VAR, worker_vars.get(SEAL_PORT_VAR), str(worker_port))
+        )
+    for role in SEAL_SERVICES:
+        got = (services[role].get("variables") or {}).get(SEAL_AUTH_VAR)
+        if got != SEAL_AUTH_VALUE:
+            errors.append(
+                "%s %s %r must be %s (distinct from PROVIDER_LINK_MASTER_KEY, #6665)"
+                % (role, SEAL_AUTH_VAR, got, SEAL_AUTH_VALUE)
+            )
+    for name, svc in services.items():
+        sv = svc.get("variables") or {}
+        if name != "api" and SEAL_ORIGIN_VAR in sv:
+            errors.append("%s must not carry %s (api only, #6665)" % (name, SEAL_ORIGIN_VAR))
+        if name != "agent-worker" and (SEAL_HOST_VAR in sv or SEAL_PORT_VAR in sv):
+            errors.append("%s must not carry %s/%s (agent-worker only, #6665)" % (name, SEAL_HOST_VAR, SEAL_PORT_VAR))
+        if name not in SEAL_SERVICES:
+            for var, val in sv.items():
+                refs = [ref.strip() for ref in REF_RE.findall(str(val))]
+                if var == SEAL_AUTH_VAR or ("shared.%s" % SEAL_AUTH_VAR) in refs:
+                    errors.append(
+                        "%s %s: %s reaches api and agent-worker only (#6665)"
+                        % (name, var, SEAL_AUTH_VAR)
+                    )
+
+    expressions = compose_env_values(compose)
+    api_origin_expr = expressions.get("api", {}).get(SEAL_ORIGIN_VAR)
+    if api_origin_expr != "${%s-http://agent-worker:8091}" % SEAL_ORIGIN_VAR:
+        errors.append(
+            "compose api %s %r must be '${MODEL_VAULT_SEAL_ORIGIN-http://agent-worker:8091}' (#6665)"
+            % (SEAL_ORIGIN_VAR, api_origin_expr)
+        )
+    worker_host_expr = expressions.get("agent-worker", {}).get(SEAL_HOST_VAR)
+    worker_port_expr = expressions.get("agent-worker", {}).get(SEAL_PORT_VAR)
+    if worker_host_expr != "${%s:-0.0.0.0}" % SEAL_HOST_VAR or worker_port_expr != "${%s:-8091}" % SEAL_PORT_VAR:
+        errors.append(
+            "compose agent-worker %s/%s (%r, %r) must bind 0.0.0.0:8091 on private network (#6665)"
+            % (SEAL_HOST_VAR, SEAL_PORT_VAR, worker_host_expr, worker_port_expr)
+        )
+    api_auth_expr = expressions.get("api", {}).get(SEAL_AUTH_VAR)
+    worker_auth_expr = expressions.get("agent-worker", {}).get(SEAL_AUTH_VAR)
+    if api_auth_expr is None or worker_auth_expr is None:
+        errors.append(
+            "compose api/agent-worker %s must be set on both services (api %r, agent-worker %r; #6665)"
+            % (SEAL_AUTH_VAR, api_auth_expr, worker_auth_expr)
+        )
+    elif api_auth_expr != worker_auth_expr or api_auth_expr != "${%s:-}" % SEAL_AUTH_VAR:
+        errors.append(
+            "compose api and agent-worker must declare the same expression for %s: api %r, agent-worker %r (#6665)"
+            % (SEAL_AUTH_VAR, api_auth_expr, worker_auth_expr)
+        )
+    if compose_service_has_ports(compose, "agent-worker"):
+        errors.append(
+            "compose agent-worker must publish 0 ports (internal model vault seal door must never be public, #6665)"
+        )
+    if compose_publishes_port(compose, "8091"):
+        errors.append(
+            "compose must publish 0 public ports for internal seal port 8091 across all services (#6665)"
+        )
+    host_compose_path = repo_root / "infra/rust/docker-compose.host-network.yml"
+    if host_compose_path.is_file():
+        host_compose = host_compose_path.read_text()
+        host_envs = compose_env_values(host_compose)
+        if host_envs.get("agent-worker", {}).get(SEAL_HOST_VAR) != "127.0.0.1":
+            errors.append(
+                "host-network agent-worker %s must be '127.0.0.1' under network_mode: host (#6665)"
+                % SEAL_HOST_VAR
+            )
+        host_api_origin = host_envs.get("api", {}).get(SEAL_ORIGIN_VAR) or ""
+        if not host_api_origin.startswith("${%s-http://127.0.0.1:" % SEAL_ORIGIN_VAR):
+            errors.append(
+                "host-network api %s %r must dial loopback 127.0.0.1 (#6665)"
+                % (SEAL_ORIGIN_VAR, host_api_origin)
+            )
+        if compose_service_has_ports(host_compose, "agent-worker"):
+            errors.append("host-network agent-worker must publish 0 ports (#6665)")
+    for caddy_rel in (
+        "infra/rust/Caddyfile",
+        "infra/railway/Caddyfile.railway",
+        "infra/rust/Caddyfile.host-network",
+    ):
+        caddy_path = repo_root / caddy_rel
+        if not caddy_path.is_file():
+            continue
+        active_lines = "\n".join(
+            line for line in caddy_path.read_text().splitlines() if not line.lstrip().startswith("#")
+        )
+        for forbidden in ("agent-worker", "8091", "/internal/v1/model-vault"):
+            if forbidden in active_lines:
+                errors.append(
+                    "%s must not expose %r on the public edge (#6665)" % (caddy_rel, forbidden)
                 )
     return errors
 
@@ -1297,6 +1641,8 @@ def collect_errors(
     errors.extend(self_media_errors(services))
     errors.extend(api_internal_errors(services))
     errors.extend(hosted_media_strict_errors(services))
+    errors.extend(instance_id_errors(services, compose))
+    errors.extend(model_vault_seal_errors(services, compose, compose_path.parents[2]))
 
     # -- Postgres image service ----------------------------------------------
     pg = services["postgres"]
@@ -1362,8 +1708,9 @@ def collect_errors(
         for var, value in (svc.get("variables") or {}).items():
             value = str(value)
             if value.startswith(PLACEHOLDER_PREFIXES):
-                if value.startswith("<sealed:") and name not in SEALED_SERVICES:
-                    errors.append("%s %s: sealed values belong only to push-relay/notifier" % (name, var))
+                if (value.startswith("<sealed:") and name not in SEALED_SERVICES
+                        and (name, var) != ("agent-worker", "PROVIDER_LINK_MASTER_KEY")):
+                    errors.append("%s %s: unexpected sealed variable" % (name, var))
                 hand_rows_needed.add((name, var))
                 continue
             refs = REF_RE.findall(value)
@@ -1456,6 +1803,17 @@ def mutate_catalog(kind: str, data: dict) -> None:
         cent_vars["CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_INCLUDE_CONNECTION_META"] = "false"
     elif kind == "centrifugo-subscription-token-off":
         cent_vars["CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_ENABLED"] = "false"
+    elif kind == "railway-centrifugo-compression":
+        cent_vars["CENTRIFUGO_WEBSOCKET_COMPRESSION"] = "true"
+    elif kind == "railway-centrifugo-allowed-delta-types":
+        cent_vars["CENTRIFUGO_CHANNEL_NAMESPACES"] = replace_once(
+            cent_vars["CENTRIFUGO_CHANNEL_NAMESPACES"],
+            '"name":"ch","presence":true,',
+            '"name":"ch","presence":true,"allowed_delta_types":["fossil"],',
+            kind,
+        )
+    elif kind == "railway-centrifugo-delta-publish":
+        cent_vars["CENTRIFUGO_CHANNEL_DELTA_PUBLISH"] = "true"
     elif kind == "api-volume-missing":
         del api["volume"]
     elif kind == "api-run-uid-missing":
@@ -1734,8 +2092,10 @@ def mutate_catalog(kind: str, data: dict) -> None:
         services["agent-worker"]["variables"]["OORT_COHOSTED_AGENT_CONNECTOR_APPS"] = "com.momo.plugins.gmail"
     elif kind == "api-github-key-dropped":  # #4221: api without the key: the GitHub routes answer 503
         del api["variables"][GITHUB_KEY_VAR]
-    elif kind == "worker-github-key":  # ADR-0203 D6-2: a worker must not open the App's stored key
-        services["agent-worker"]["variables"][GITHUB_KEY_VAR] = GITHUB_KEY_VALUE
+    elif kind == "worker-github-key-dropped":  # #6853: the worker's GitHub gate cannot open the App key without it
+        del services["agent-worker"]["variables"][GITHUB_KEY_VAR]
+    elif kind == "relay-github-key":  # #6853: only api and agent-worker hold the key; another worker is red
+        services["relay"]["variables"][GITHUB_KEY_VAR] = GITHUB_KEY_VALUE
     elif kind == "hermes-github-key":  # by name only: the value is not a reference, so only the name can give it away
         services["hermes"]["variables"][GITHUB_KEY_VAR] = "<operator: the api's GITHUB_APP_MASTER_KEY>"
     elif kind == "worker-github-key-renamed":  # the same shared secret under a name no compose twin lists
@@ -1779,6 +2139,32 @@ def mutate_catalog(kind: str, data: dict) -> None:
         services["hermes"]["variables"][MEDIA_STRICT_VAR] = "true"
     elif kind == "relay-hosted-strict":
         services["relay"]["variables"][HOSTED_STRICT_VAR] = "1"
+    elif kind == "api-instance-id-dropped":
+        del api["variables"][INSTANCE_ID_VAR]
+    elif kind == "worker-instance-id-dropped":
+        del services["agent-worker"]["variables"][INSTANCE_ID_VAR]
+    elif kind == "worker-instance-id-drifted":
+        services["agent-worker"]["variables"][INSTANCE_ID_VAR] = "inst-drifted-literal"
+    elif kind == "hermes-instance-id":
+        services["hermes"]["variables"][INSTANCE_ID_VAR] = INSTANCE_ID_VALUE
+    elif kind == "worker-public-seal-door":
+        services["agent-worker"]["public"] = True
+    elif kind == "api-seal-origin-dropped":
+        del api["variables"][SEAL_ORIGIN_VAR]
+    elif kind == "api-seal-origin-public-edge":
+        api["variables"][SEAL_ORIGIN_VAR] = PUBLIC_BASE_VALUE
+    elif kind == "api-model-master":
+        api["variables"]["PROVIDER_LINK_MASTER_KEY"] = "${{shared.PROVIDER_LINK_MASTER_KEY}}"
+    elif kind == "worker-model-master-shared":
+        services["agent-worker"]["variables"]["PROVIDER_LINK_MASTER_KEY"] = "${{shared.PROVIDER_LINK_MASTER_KEY}}"
+    elif kind == "api-seal-auth-key-dropped":
+        del api["variables"][SEAL_AUTH_VAR]
+    elif kind == "worker-seal-auth-key-dropped":
+        del services["agent-worker"]["variables"][SEAL_AUTH_VAR]
+    elif kind == "api-seal-auth-key-reuses-master":
+        api["variables"][SEAL_AUTH_VAR] = "${{shared.PROVIDER_LINK_MASTER_KEY}}"
+    elif kind == "hermes-seal-auth-key":
+        services["hermes"]["variables"][SEAL_AUTH_VAR] = SEAL_AUTH_VALUE
     else:
         raise SystemExit("unknown catalog mutation %s" % kind)
 
@@ -1796,6 +2182,9 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("centrifugo-endpoint-drift", "centrifugo CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_ENDPOINT"),
     ("centrifugo-connection-meta-off", "centrifugo CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_INCLUDE_CONNECTION_META"),
     ("centrifugo-subscription-token-off", "centrifugo CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_ENABLED"),
+    ("railway-centrifugo-compression", "centrifugo compression/delta guard (#7336): railway.json centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION"),
+    ("railway-centrifugo-allowed-delta-types", "centrifugo compression/delta guard (#7336): railway.json centrifugo.CENTRIFUGO_CHANNEL_NAMESPACES"),
+    ("railway-centrifugo-delta-publish", "centrifugo compression/delta guard (#7336): railway.json centrifugo.CENTRIFUGO_CHANNEL_DELTA_PUBLISH"),
     ("api-volume-missing", "api volume mountPath"),
     ("api-run-uid-missing", "api RAILWAY_RUN_UID"),
     ("api-keeps-superuser", "keeps pre-deploy secrets in the server env (env -u missing): MIGRATE_DATABASE_URL"),
@@ -1875,10 +2264,11 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("worker-connector-apps-dropped", "agent-worker OORT_COHOSTED_AGENT_CONNECTOR_APPS is missing"),
     ("both-connector-apps-set", "OORT_COHOSTED_AGENT_CONNECTOR_APPS 'com.momo.plugins.gmail' must be ''"),
     ("api-github-key-dropped", "api GITHUB_APP_MASTER_KEY"),
-    ("worker-github-key", "GITHUB_APP_MASTER_KEY reaches api only"),
-    ("hermes-github-key", "GITHUB_APP_MASTER_KEY reaches api only"),
-    ("worker-github-key-renamed", "GITHUB_APP_MASTER_KEY reaches api only"),
-    ("extra-service-github-key", "GITHUB_APP_MASTER_KEY reaches api only"),
+    ("worker-github-key-dropped", "agent-worker GITHUB_APP_MASTER_KEY"),
+    ("relay-github-key", "GITHUB_APP_MASTER_KEY reaches api and agent-worker only"),
+    ("hermes-github-key", "GITHUB_APP_MASTER_KEY reaches api and agent-worker only"),
+    ("worker-github-key-renamed", "GITHUB_APP_MASTER_KEY reaches api and agent-worker only"),
+    ("extra-service-github-key", "GITHUB_APP_MASTER_KEY reaches api and agent-worker only"),
     ("api-public-base-dropped", "api MOMO_PUBLIC_BASE_URL"),
     ("api-public-base-http", "api MOMO_PUBLIC_BASE_URL"),
     ("api-public-base-wrong-host", "api MOMO_PUBLIC_BASE_URL"),
@@ -1895,6 +2285,19 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("hermes-media-strict-dropped", "hermes HERMES_MEDIA_DELIVERY_STRICT"),
     ("hermes-media-strict-wrong", "hermes HERMES_MEDIA_DELIVERY_STRICT"),
     ("relay-hosted-strict", "relay must not carry OORT_HOSTED_MEDIA_STRICT"),
+    ("api-instance-id-dropped", "api MOMO_INSTANCE_ID"),
+    ("worker-instance-id-dropped", "agent-worker MOMO_INSTANCE_ID"),
+    ("worker-instance-id-drifted", "agent-worker MOMO_INSTANCE_ID"),
+    ("hermes-instance-id", "hermes must not carry MOMO_INSTANCE_ID"),
+    ("worker-public-seal-door", "agent-worker public must be strictly false"),
+    ("api-seal-origin-dropped", "api MODEL_VAULT_SEAL_ORIGIN"),
+    ("api-seal-origin-public-edge", "api MODEL_VAULT_SEAL_ORIGIN"),
+    ("api-model-master", "api: model master must reach agent-worker only"),
+    ("worker-model-master-shared", "agent-worker requires a service-local sealed model master"),
+    ("api-seal-auth-key-dropped", "api MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("worker-seal-auth-key-dropped", "agent-worker MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("api-seal-auth-key-reuses-master", "api MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("hermes-seal-auth-key", "MODEL_VAULT_INTERNAL_AUTH_KEY reaches api and agent-worker only"),
 )
 
 
@@ -1916,6 +2319,28 @@ COMPOSE_MUTATIONS: tuple[tuple[str, str], ...] = (
      "compose api and agent-worker must declare the same expression for OORT_COHOSTED_AGENT_CONNECTORS_LOCKED"),
     ("compose-worker-tools-locked-fixed",
      "compose api and agent-worker must declare the same expression for OORT_COHOSTED_AGENT_TOOLS_LOCKED"),
+    ("compose-api-instance-id-dropped",
+     "compose api/agent-worker MOMO_INSTANCE_ID must be set on both services"),
+    ("compose-worker-instance-id-dropped",
+     "compose api/agent-worker MOMO_INSTANCE_ID must be set on both services"),
+    ("compose-worker-instance-id-differs",
+     "compose api and agent-worker must declare the same expression for MOMO_INSTANCE_ID"),
+    ("compose-api-seal-auth-key-dropped",
+     "compose api/agent-worker MODEL_VAULT_INTERNAL_AUTH_KEY must be set on both services"),
+    ("compose-worker-seal-auth-key-dropped",
+     "compose api/agent-worker MODEL_VAULT_INTERNAL_AUTH_KEY must be set on both services"),
+    ("compose-worker-seal-auth-key-differs",
+     "compose api and agent-worker must declare the same expression for MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("compose-api-model-master", "compose api: model master must not come from shared env"),
+    ("compose-api-model-file", "compose worker-only model file missing or exposed"),
+    ("compose-worker-public-ports",
+     "compose agent-worker must publish 0 ports"),
+    ("compose-centrifugo-compression",
+     "centrifugo compression/delta guard (#7336): docker-compose.rust.yml centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION"),
+    ("compose-centrifugo-allowed-delta-types",
+     "centrifugo compression/delta guard (#7336): docker-compose.rust.yml centrifugo.CENTRIFUGO_CHANNEL_ALLOWED_DELTA_TYPES"),
+    ("compose-centrifugo-delta-publish",
+     "centrifugo compression/delta guard (#7336): docker-compose.rust.yml centrifugo.CENTRIFUGO_CHANNEL_DELTA_PUBLISH"),
 )
 
 
@@ -1956,6 +2381,54 @@ def mutate_compose(kind: str, text: str) -> str:
         return edit_compose_service(text, "agent-worker", "${%s:-}" % locked, "${%s:-1}" % locked, kind)
     if kind == "compose-worker-tools-locked-fixed":  # hard-coded on the worker while api interpolates
         return edit_compose_service(text, "agent-worker", "${%s:-}" % tools, "1", kind)
+    if kind == "compose-api-instance-id-dropped":
+        return edit_compose_service(text, "api", line(INSTANCE_ID_VAR), "", kind)
+    if kind == "compose-worker-instance-id-dropped":
+        return edit_compose_service(text, "agent-worker", line(INSTANCE_ID_VAR), "", kind)
+    if kind == "compose-worker-instance-id-differs":
+        return edit_compose_service(text, "agent-worker", "${%s:-}" % INSTANCE_ID_VAR, "${%s:-drift}" % INSTANCE_ID_VAR, kind)
+    if kind == "compose-api-seal-auth-key-dropped":
+        return edit_compose_service(text, "api", line(SEAL_AUTH_VAR), "", kind)
+    if kind == "compose-worker-seal-auth-key-dropped":
+        return edit_compose_service(text, "agent-worker", line(SEAL_AUTH_VAR), "", kind)
+    if kind == "compose-worker-seal-auth-key-differs":
+        return edit_compose_service(text, "agent-worker", "${%s:-}" % SEAL_AUTH_VAR, "${%s:-drift}" % SEAL_AUTH_VAR, kind)
+    if kind == "compose-api-model-master":
+        return edit_compose_service(text, "api", line(apps), line(apps) + line("PROVIDER_LINK_MASTER_KEY"), kind)
+    if kind == "compose-api-model-file":
+        return edit_compose_service(text, "api", "    environment:", "    env_file: ${OORT_MODEL_VAULT_ENV_FILE}\n    environment:", kind)
+    if kind == "compose-worker-public-ports":
+        return edit_compose_service(
+            text,
+            "agent-worker",
+            "    networks:\n      - private\n",
+            "    ports:\n      - \"8091:8091\"\n    networks:\n      - private\n",
+            kind,
+        )
+    if kind == "compose-centrifugo-compression":
+        return edit_compose_service(
+            text,
+            "centrifugo",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n      CENTRIFUGO_WEBSOCKET_COMPRESSION: \"true\"\n",
+            kind,
+        )
+    if kind == "compose-centrifugo-allowed-delta-types":
+        return edit_compose_service(
+            text,
+            "centrifugo",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n      CENTRIFUGO_CHANNEL_ALLOWED_DELTA_TYPES: \"fossil\"\n",
+            kind,
+        )
+    if kind == "compose-centrifugo-delta-publish":
+        return edit_compose_service(
+            text,
+            "centrifugo",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n      CENTRIFUGO_CHANNEL_DELTA_PUBLISH: \"true\"\n",
+            kind,
+        )
     raise SystemExit("unknown compose mutation %s" % kind)
 
 
@@ -2011,6 +2484,7 @@ def prove_mutations(
             ("agent-worker", "WORKER_DATABASE_URL", "readme-row-missing"),
             ("agent-worker", HOSTED_STRICT_VAR, "readme-row-missing-hosted-strict"),
             ("agent-worker", API_INTERNAL_VAR, "readme-row-missing-api-internal"),
+            ("api", SEAL_ORIGIN_VAR, "readme-row-missing-seal-origin"),
             ("hermes", MEDIA_STRICT_VAR, "readme-row-missing-media-strict"),
         ):
             kept = [
@@ -2035,6 +2509,32 @@ def prove_mutations(
         if not any("infra/centrifugo.json settings differ" in error for error in errors):
             raise SystemExit("mutation centrifugo-json-new-key did not fail: %s" % errors)
         print("mutation centrifugo-json-new-key RED (infra/centrifugo.json settings differ)")
+        # #7336: infra/centrifugo.json gains compression or delta keys (top-level or inside namespace).
+        for label, mutator, needle in (
+            (
+                "centrifugo-json-compression",
+                lambda doc: doc.setdefault("websocket", {}).__setitem__("compression", True),
+                "centrifugo compression/delta guard (#7336): infra/centrifugo.json forbids websocket.compression",
+            ),
+            (
+                "centrifugo-json-allowed-delta-types",
+                lambda doc: doc["channel"]["namespaces"][1].__setitem__("allowed_delta_types", ["fossil"]),
+                "centrifugo compression/delta guard (#7336): infra/centrifugo.json forbids channel.namespaces[1].allowed_delta_types",
+            ),
+            (
+                "centrifugo-json-delta-publish",
+                lambda doc: doc["channel"]["namespaces"][1].__setitem__("delta_publish", True),
+                "centrifugo compression/delta guard (#7336): infra/centrifugo.json forbids channel.namespaces[1].delta_publish",
+            ),
+        ):
+            mutated_cent = json.loads(centrifugo_path.read_text())
+            mutator(mutated_cent)
+            dest_mut = scratch / ("%s.json" % label)
+            dest_mut.write_text(json.dumps(mutated_cent))
+            errors = collect_errors(catalog_path, compose_path, dest_mut, keys_path, readme_path)
+            if not any(needle in error for error in errors):
+                raise SystemExit("mutation %s did not fail naming %s: %s" % (label, needle, errors))
+            print("mutation %s RED (%s)" % (label, needle))
     if (
         file_digest(catalog_path),
         file_digest(readme_path),
@@ -2050,13 +2550,99 @@ def prove_mutations(
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("railway_json")
-    parser.add_argument("compose_yml")
-    parser.add_argument("centrifugo_json", help="infra/centrifugo.json, the settings the env literals replace")
-    parser.add_argument("generator_keys", help="file with one generator key per line")
-    parser.add_argument("readme")
+    parser.add_argument("railway_json", nargs="?")
+    parser.add_argument("compose_yml", nargs="?")
+    parser.add_argument("centrifugo_json", nargs="?", help="infra/centrifugo.json, the settings the env literals replace")
+    parser.add_argument("generator_keys", nargs="?", help="file with one generator key per line")
+    parser.add_argument("readme", nargs="?")
     parser.add_argument("--prove-mutations", action="store_true")
+    parser.add_argument(
+        "--check-centrifugo-no-compression",
+        action="store_true",
+        help="Run only the #7336 Centrifugo compression/delta guard across the 3 config files",
+    )
     args = parser.parse_args(argv)
+    if args.check_centrifugo_no_compression:
+        root = Path(__file__).resolve().parents[2]
+        railway_path = Path(args.railway_json) if args.railway_json else root / "infra/railway/railway.json"
+        compose_path = Path(args.compose_yml) if args.compose_yml else root / "infra/rust/docker-compose.rust.yml"
+        cent_path = Path(args.centrifugo_json) if args.centrifugo_json else root / "infra/centrifugo.json"
+        cent_doc = json.loads(cent_path.read_text())
+        compose_text = compose_path.read_text()
+        services = json.loads(railway_path.read_text())["services"]
+        errors = centrifugo_no_compression_errors(cent_doc, compose_text, services)
+        if errors:
+            raise SystemExit("; ".join(errors))
+        print("centrifugo no-compression/no-delta guard ok (3 config locations)")
+        if args.prove_mutations:
+            for label, kind, needle in (
+                (
+                    "centrifugo-json-compression",
+                    "cent-compression",
+                    "infra/centrifugo.json forbids websocket.compression",
+                ),
+                (
+                    "centrifugo-json-allowed-delta-types",
+                    "cent-delta-types",
+                    "infra/centrifugo.json forbids channel.namespaces[1].allowed_delta_types",
+                ),
+                (
+                    "centrifugo-json-delta-publish",
+                    "cent-delta-publish",
+                    "infra/centrifugo.json forbids channel.namespaces[1].delta_publish",
+                ),
+                (
+                    "compose-centrifugo-compression",
+                    "compose-centrifugo-compression",
+                    "docker-compose.rust.yml centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION",
+                ),
+                (
+                    "compose-centrifugo-allowed-delta-types",
+                    "compose-centrifugo-allowed-delta-types",
+                    "docker-compose.rust.yml centrifugo.CENTRIFUGO_CHANNEL_ALLOWED_DELTA_TYPES",
+                ),
+                (
+                    "compose-centrifugo-delta-publish",
+                    "compose-centrifugo-delta-publish",
+                    "docker-compose.rust.yml centrifugo.CENTRIFUGO_CHANNEL_DELTA_PUBLISH",
+                ),
+                (
+                    "railway-centrifugo-compression",
+                    "railway-centrifugo-compression",
+                    "railway.json centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION",
+                ),
+                (
+                    "railway-centrifugo-allowed-delta-types",
+                    "railway-centrifugo-allowed-delta-types",
+                    "railway.json centrifugo.CENTRIFUGO_CHANNEL_NAMESPACES",
+                ),
+                (
+                    "railway-centrifugo-delta-publish",
+                    "railway-centrifugo-delta-publish",
+                    "railway.json centrifugo.CENTRIFUGO_CHANNEL_DELTA_PUBLISH",
+                ),
+            ):
+                m_cent = copy.deepcopy(cent_doc)
+                m_compose = compose_text
+                m_services = copy.deepcopy(services)
+                if kind == "cent-compression":
+                    m_cent.setdefault("websocket", {})["compression"] = True
+                elif kind == "cent-delta-types":
+                    m_cent["channel"]["namespaces"][1]["allowed_delta_types"] = ["fossil"]
+                elif kind == "cent-delta-publish":
+                    m_cent["channel"]["namespaces"][1]["delta_publish"] = True
+                elif kind.startswith("compose-"):
+                    m_compose = mutate_compose(kind, compose_text)
+                else:
+                    fake_data = {"services": m_services}
+                    mutate_catalog(kind, fake_data)
+                m_errors = centrifugo_no_compression_errors(m_cent, m_compose, m_services)
+                if not any(needle in err for err in m_errors):
+                    raise SystemExit("mutation %s did not fail naming %s: %s" % (label, needle, m_errors))
+                print("mutation %s RED (%s)" % (label, needle))
+        return 0
+    if not all((args.railway_json, args.compose_yml, args.centrifugo_json, args.generator_keys, args.readme)):
+        parser.error("railway_json, compose_yml, centrifugo_json, generator_keys, and readme are required")
     paths = [
         Path(args.railway_json),
         Path(args.compose_yml),

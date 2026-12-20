@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import ko from "../../i18n/catalogs/ko-KR/workItems.json";
 import { activityBucket, activityTimeMs, elapsedMinutes, groupByActivity, parseActivityViewPref, type ActivityFacts } from "./activityView";
 import { workItemFrameInvalidation, workItemQueryKeys } from "./api";
-import { claimActions, planActions, requestMarker, rowAgents } from "./cards";
+import { claimActions, planActions, REQUEST_MARKER_KEY, requestMarker, rowAgents } from "./cards";
 import {
   checkWorkItemNote, dotLabelKeys, groupByStatus, linkTagKey, mergeWorkItemEventPages, originTagKey, WORK_ITEM_NOTE_MAX_CHARS,
   workItemEventsFromWire, workItemLinkFromWire, workItemLinkTagKey, workItemListFromWire, type WorkItem, type WorkItemEvent, type WorkItemLink,
@@ -25,6 +25,27 @@ describe("work item wire", () => {
     expect(items.map((i) => i.number)).toEqual([3, 1]);
     expect(items[1].assigneeMemberId).toBeNull();
     expect(nextCursor).toBe("1");
+  });
+
+  it("reads createdVia=dev only and ignores app/missing/closedVia-only/unknown origins (#7458)", () => {
+    const { items } = workItemListFromWire({
+      workItems: [
+        row(1, "open", { createdVia: "dev" }),
+        row(2, "open", { createdVia: null }),
+        row(3, "open"),
+        row(4, "done", { createdVia: null, closedVia: "dev" }),
+        row(5, "done", { closedVia: "dev" }),
+        row(6, "open", { createdVia: "unknown" }),
+      ],
+    });
+    expect(items.map((i) => [i.number, i.createdVia])).toEqual([
+      [1, "dev"],
+      [2, null],
+      [3, null],
+      [4, null],
+      [5, null],
+      [6, null],
+    ]);
   });
 
   it("drops an unknown event kind but keeps a row whose origin is missing or unknown", () => {
@@ -114,10 +135,12 @@ describe("frames, request marker, cards", () => {
 
   it("picks the request marker in order", () => {
     const base = { startedFrom: null, requesterIsAgent: false, onBehalfOfMemberId: "m" };
-    expect(requestMarker({ ...base, startedFrom: "signal", requesterIsAgent: true }).kind).toBe("signal");
+    expect(requestMarker({ ...base, startedFrom: "signal", createdVia: "dev", requesterIsAgent: true }).kind).toBe("signal");
     expect(requestMarker({ ...base, startedFrom: "cli" }).kind).toBe("cli");
-    expect(requestMarker({ ...base, requesterIsAgent: true }).kind).toBe("agentOpened");
-    expect(requestMarker(base)).toEqual({ kind: "onBehalf", memberId: "m" });
+    expect(requestMarker({ ...base, createdVia: "dev" }).kind).toBe("cli");
+    expect(label(REQUEST_MARKER_KEY.cli)).toBe("명령줄에서 만듦");
+    expect(requestMarker({ ...base, createdVia: null, requesterIsAgent: true }).kind).toBe("agentOpened");
+    expect(requestMarker({ ...base, createdVia: null })).toEqual({ kind: "onBehalf", memberId: "m" });
   });
 
   it("shows at most three agents and drops revise at the revision limit", () => {

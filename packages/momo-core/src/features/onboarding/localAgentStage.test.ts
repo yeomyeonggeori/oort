@@ -8,6 +8,7 @@ import esCatalog from "../../i18n/catalogs/es-419/onboarding.json";
 import frCatalog from "../../i18n/catalogs/fr-FR/onboarding.json";
 import type { LocalToolProbe } from "../hostedAgents/detect";
 import {
+  ACP_ADAPTER_INSTALL_COMMAND,
   LOCAL_AGENT_STAGE_KEYS,
   installOnlyChipTone,
   isPersonalAgentServerBlockedError,
@@ -185,6 +186,77 @@ describe("첫 실행 내 컴퓨터의 에이전트 순수 모델 (#6616)", () =>
       action: null,
       actionKey: null,
     });
+
+    // High 4: 별칭이 있더라도 현재 도구 설치/로그인이 정상이 아니면 절대 connected가 아니다.
+    const readyProgress = {
+      steps: [],
+      remainingCount: 0,
+      totalSteps: 4,
+      currentIndex: 4,
+      currentStep: null,
+      doneSteps: [],
+      upcomingSteps: [],
+      ready: true,
+    } as const;
+    expect(
+      localAgentHarnessRow({ pill: "login", connectedHandle: "my-claude", readiness: readyProgress }).state
+    ).toBe("needs_login");
+    expect(
+      localAgentHarnessRow({ pill: "recheck", connectedHandle: "my-claude", readiness: readyProgress }).state
+    ).toBe("unknown");
+    expect(
+      localAgentHarnessRow({ pill: "install", connectedHandle: "my-claude", readiness: readyProgress }).state
+    ).toBe("not_found");
+    expect(
+      localAgentHarnessRow({ pill: "checking", connectedHandle: "my-claude", readiness: readyProgress }).state
+    ).toBe("checking");
+
+    // Medium 3: 두 도구의 ACP 어댑터 설치 명령을 독립 리터럴로 대조한다.
+    expect(ACP_ADAPTER_INSTALL_COMMAND.claude).toBe(
+      "npm install -g @agentclientprotocol/claude-agent-acp"
+    );
+    expect(ACP_ADAPTER_INSTALL_COMMAND.codex).toBe(
+      "npm install -g @agentclientprotocol/codex-acp"
+    );
+
+    // Medium C (r2): Codex(hostReportedLogin)는 별칭이 있고 설치돼 있으면 맥 기본 로그인 상태가
+    // 바뀌어도(ready · login · recheck) 실행 자리 판정(이어서 하기)으로 일관되게 이어진다.
+    const unreadyCodexProgress = {
+      steps: [{ step: "tool_login" as const, status: "unknown" as const }],
+      remainingCount: 1,
+      totalSteps: 5,
+      currentIndex: 5,
+      currentStep: "tool_login" as const,
+      doneSteps: [],
+      upcomingSteps: [],
+      ready: false,
+    };
+    for (const pill of ["ready", "login", "recheck"] as const) {
+      const row = localAgentHarnessRow({
+        pill,
+        connectedHandle: "my-codex",
+        readiness: unreadyCodexProgress,
+        hostReportedLogin: true,
+      });
+      expect(row.state, `codex ${pill}`).toBe("steps_remaining");
+      expect(row.action, `codex ${pill}`).toBe("resume");
+    }
+    expect(
+      localAgentHarnessRow({
+        pill: "login",
+        connectedHandle: "my-codex",
+        readiness: readyProgress,
+        hostReportedLogin: true,
+      }).state
+    ).toBe("connected");
+    expect(
+      localAgentHarnessRow({
+        pill: "install",
+        connectedHandle: "my-codex",
+        readiness: unreadyCodexProgress,
+        hostReportedLogin: true,
+      }).state
+    ).toBe("not_found");
   });
 
   it("뒤 두 도구 칩 색과 서버 차단 오류 판별이 맞다", () => {

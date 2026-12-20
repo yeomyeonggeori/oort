@@ -2,6 +2,7 @@ import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfac
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { pruneLeftChannelFromInboxCache } from "@/features/inbox/inboxCache";
 import {
   Bell,
   BellOff,
@@ -361,6 +362,8 @@ export function useChannelActions({
     client.setQueryData<Channel[]>(["channels", workspaceId], (current) =>
       current?.filter((c) => !uuidEq(c.id, channel.id))
     );
+    // 채널을 떠난 직후 이전 받은함 캐시에 남은 해당 채널의 신호·항목도 즉시 빼고 다시 읽는다(#7471 보안 수리).
+    pruneLeftChannelFromInboxCache(client, workspaceId, channel.id);
     void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
     // 명부의 channelIds 도 이 편집으로 바뀌었다.
     void client.invalidateQueries({ queryKey: ["roster", workspaceId] });

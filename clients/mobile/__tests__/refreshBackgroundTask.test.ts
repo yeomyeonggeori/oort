@@ -1,4 +1,5 @@
 import {login, refreshSessionOutcome} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -85,16 +86,6 @@ function jsonResponse(status: number, body: unknown): Response {
   } as unknown as Response;
 }
 
-function deferred<T>(): {promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void} {
-  let resolve!: (v: T) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return {promise, resolve, reject};
-}
-
 /** Let every queued microtask and resolved promise run. */
 const flush = () => new Promise(r => setImmediate(r));
 
@@ -119,12 +110,12 @@ async function signedInWithSlowRotation() {
   await keychainSettled();
   mockLog.length = 0;
 
-  const server = deferred<Response>();
+  const server = createDeferred<Response>();
   fetchMock.mockImplementationOnce((url: string) => {
     mockLog.push(`fetch:${url.replace('https://api.example.com', '')}`);
     return server.promise;
   });
-  const write = deferred<void>();
+  const write = createDeferred<void>();
   keychain.setGenericPassword.mockImplementationOnce(async (...args: unknown[]) => {
     mockLog.push('keychain:write-started');
     await write.promise;

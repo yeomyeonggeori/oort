@@ -46,10 +46,36 @@ if overlay_declares_arg "$sabotaged"; then
 fi
 pass "sabotage drop overlay args → RED"
 
-dockerfile_line203="$(sed -n '203p' "$DOCKERFILE")"
-[ "$dockerfile_line203" = "ARG MOMO_BUILD_SHA=unknown" ] ||
-  fail "Dockerfile line 203 must be ARG MOMO_BUILD_SHA=unknown, got: $dockerfile_line203"
-pass "Dockerfile line 203 defaults MOMO_BUILD_SHA=unknown"
+# Found by content, not by line number: the Dockerfile grows and shrinks above.
+# Invariant: in the stage that exports MOMO_BUILD_SHA (ENV, which the SPA stamp
+# reads), the ARG that feeds it is declared earlier in the same stage with the
+# honest default `unknown`.
+dockerfile_stamps_unknown() {
+  awk '
+    /^FROM[[:space:]]/ { have_arg = 0 }
+    /^ARG MOMO_BUILD_SHA=unknown[[:space:]]*$/ { have_arg = 1 }
+    /^ENV MOMO_BUILD_SHA=/ { seen_env = 1; if (have_arg) ok = 1 }
+    END { exit !(seen_env && ok) }
+  ' "$1"
+}
+dockerfile_stamps_unknown "$DOCKERFILE" ||
+  fail "Dockerfile must declare ARG MOMO_BUILD_SHA=unknown before ENV MOMO_BUILD_SHA= in the same stage"
+pass "Dockerfile defaults MOMO_BUILD_SHA=unknown before it is exported (any line)"
+
+# Sabotage: default dropped, or ARG moved after the ENV → must be RED.
+grep -v '^ARG MOMO_BUILD_SHA=unknown' "$DOCKERFILE" >"$TMP/Dockerfile.nodefault"
+if dockerfile_stamps_unknown "$TMP/Dockerfile.nodefault"; then
+  fail "sabotage (drop ARG default) still passed — check is not load-bearing"
+fi
+awk '/^ENV MOMO_BUILD_SHA=/ { print; print "ARG MOMO_BUILD_SHA=unknown"; next }
+     /^ARG MOMO_BUILD_SHA=unknown/ { next } { print }' "$DOCKERFILE" >"$TMP/Dockerfile.argafter"
+if dockerfile_stamps_unknown "$TMP/Dockerfile.argafter"; then
+  fail "sabotage (ARG after ENV) still passed — check is not load-bearing"
+fi
+{ printf '# pad\n# pad\n# pad\n'; cat "$DOCKERFILE"; } >"$TMP/Dockerfile.padded"
+dockerfile_stamps_unknown "$TMP/Dockerfile.padded" ||
+  fail "lines added above the stamp must not break the check"
+pass "sabotage drop default / ARG after ENV → RED; padded copy → GREEN"
 
 make_fixture() {
   local name="$1"
@@ -146,7 +172,7 @@ $(cat "$legacy/compose")"
 fi
 pass "existing env without MOMO_BUILD_SHA is left alone (compose treats unknown)"
 
-# Railway canonical set is the generator heredoc + public-edge keys (46; #2066 +2, #3947 +1).
+# Railway canonical set is the generator heredoc + public-edge keys (47; #2066 +2, #3947 +1, #6552 +1, #6665 +1).
 # T2 stdout adds MOMO_SELF_HOST_PLATFORM outside the heredoc (not compared
 # here). MOMO_BUILD_SHA is appended after the heredoc and must not appear.
 canonical_keys() {
@@ -198,10 +224,10 @@ if ! diff -u "$TMP/canonical.keys" "$TMP/railway.canonical.keys" >"$TMP/keys.dif
   fail "Railway key-set diff not empty"
 fi
 key_count="$(grep -c . "$TMP/canonical.keys" | tr -d ' ')"
-[ "$key_count" = "46" ] || fail "Railway canonical key set must stay 46, got $key_count"
-pass "Railway canonical key set unchanged (46, no MOMO_BUILD_SHA; stamp outside)"
+[ "$key_count" = "47" ] || fail "Railway canonical key set must stay 47, got $key_count"
+pass "Railway canonical key set unchanged (47, no MOMO_BUILD_SHA; stamp outside)"
 
-# #2438 — --railway --claim is the same 46 with one key swapped, plus stamp.
+# #2438 — --railway --claim is the same 47 with one key swapped, plus stamp.
 claim_out="$TMP/railway-claim.env"
 set +e
 env \
@@ -237,8 +263,8 @@ if grep -Fxq 'MOMO_BUILD_SHA' "$TMP/railway-claim.keys"; then
   fail "MOMO_BUILD_SHA leaked into Railway --claim output"
 fi
 claim_count="$(grep -c . "$TMP/claim.canonical.keys" | tr -d ' ')"
-[ "$claim_count" = "46" ] || fail "Railway --claim canonical key set must stay 46, got $claim_count"
-pass "Railway --claim canonical key set 46 (password variant $key_count; 1:1 swap; no MOMO_BUILD_SHA)"
+[ "$claim_count" = "47" ] || fail "Railway --claim canonical key set must stay 47, got $claim_count"
+pass "Railway --claim canonical key set 47 (password variant $key_count; 1:1 swap; no MOMO_BUILD_SHA)"
 
 # Compose interpolation: build.args only, never service environment.
 local_fix="$(make_fixture compose-local)"

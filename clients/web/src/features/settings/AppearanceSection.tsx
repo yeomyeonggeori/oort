@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type FocusEvent } from "react";
 import type { AppearanceCardId } from "@momo/core/design/customizeMap";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useFormatMessage } from "../../i18n/useFormatMessage";
 import { FontFamilyRows } from "./FontFamilyRows";
 import { AppearanceJumpBar } from "./appearance/AppearanceJumpBar";
 import {
@@ -10,6 +10,7 @@ import {
   focusAppearanceSection,
 } from "./appearance/appearanceSections";
 import { BackdropCard } from "./appearance/BackdropCard";
+import { ButtonShapeCard } from "./appearance/ButtonShapeCard";
 import { DisplayPrefs } from "./appearance/DisplayPrefs";
 import { MyThemesCard } from "./appearance/MyThemesCard";
 import { SIDEBAR_COLOR_ROW_OPEN } from "./appearance/SidebarColorRow";
@@ -27,11 +28,11 @@ import { SettingsSection } from "./shell/SettingsSection";
 // 소유 이슈가 열기 전까지 아무것도 그리지 않는다.
 //
 // 글꼴(#3774 · #6603)은 시스템 서체가 기본이고 설치된 글꼴 목록에서 고른다(FontFamilyRows).
-// 카드 순서는 이 세팅 → 색상 → (배경) → 글꼴 → 대화 표시 → (내 테마)다.
+// 카드 순서는 이 세팅 → 색상 → (배경) → 글꼴 → 대화 표시 → 부품 모양 → (내 테마)다.
 // =============================================================================
 
 export function AppearanceSection() {
-  const t = useFormatMessage();
+  const formatMessage = useFormatMessage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const backdropOpen = WALLPAPER_ROW_OPEN || SIDEBAR_COLOR_ROW_OPEN;
   const items = useMemo(
@@ -67,12 +68,13 @@ export function AppearanceSection() {
       <BackdropCard />
       <SettingsSection
         id={APPEARANCE_SECTION_ID.font}
-        title={t(APPEARANCE_SECTION_TITLE_KEY.font)}
-        description="이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 앱은 글꼴을 내려받지 않고, 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
+        title={formatMessage(APPEARANCE_SECTION_TITLE_KEY.font)}
+        description={formatMessage("settings.appearanceD.fontSectionDescription")}
       >
         <FontFamilyRows />
       </SettingsSection>
       <DisplayPrefs />
+      <ButtonShapeCard />
       <MyThemesCard />
     </div>
   );

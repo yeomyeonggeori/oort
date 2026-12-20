@@ -1,0 +1,4 @@
+# signal-state-lockdown (#7082; ADR-0235 D1): momo_app keeps its default SELECT/INSERT/UPDATE/DELETE
+# (the block only revokes); the BYPASSRLS runtime roles, the SET ROLE targets and PUBLIC hold nothing.
+signal_state
+allow signal_state momo_app SELECT,INSERT,UPDATE,DELETE

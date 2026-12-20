@@ -50,7 +50,7 @@ afterAll(async () => {
   if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
 }, 120_000); // 부하에서 브라우저를 닫는 데 기본 10초가 모자라 「Hook timed out」로 빨개진 적이 있다(5번 중 2번).
 
-type Frame = { dlgTop: number; dlgH: number; btnY: number; kindY: number; topicY: number; slotH: number; text: string };
+type Frame = { dlgTop: number; dlgH: number; btnY: number; kindY: number; topicY: number; slotH: number; text: string; busy: boolean };
 type Opened = { page: Page; errors: string[]; posted: { name: string }[]; setMode: (mode: "409" | "400") => void; close: () => Promise<void> };
 
 const INPUT = '[data-testid="create-channel-name"]';
@@ -64,10 +64,13 @@ async function open(rig: Rig, vp: { width: number; height: number; rootFontPx: n
   const posted: { name: string }[] = [];
   let mode: "409" | "400" = "409";
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/v1/**", (route) => {
+  await page.route("**/v1/**", async (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       posted.push(request.postDataJSON() as { name: string });
+      // 즉시 응답하면 두 그림 사이에 진행 표시가 사라져 단추 줄이 바뀌는 순간을 놓친다 (#7571).
+      await page.locator('[data-testid="create-channel-submit"][aria-busy="true"]').waitFor();
+      await frames(page, 3);
       return route.fulfill({ status: mode === "409" ? 409 : 400, json: { error: { code: mode === "409" ? "conflict" : "invalid", message: "channel name must use letters" } } });
     }
     return route.fulfill({ json: {} });
@@ -106,6 +109,7 @@ async function startRecording(page: Page) {
         dlgH: dialog.height,
         // 단추 줄(그릇)의 위: 눌린 단추는 모양이 0.28px 줄어 값이 흔들리지만 그릇은 안 그렇다.
         btnY: document.querySelector('[data-testid="create-channel-cancel"]')!.parentElement!.getBoundingClientRect().top,
+        busy: document.querySelector('[data-testid="create-channel-submit"]')!.getAttribute("aria-busy") === "true",
         kindY: y('[data-testid="create-channel-kind"]'),
         topicY: y('[data-testid="create-channel-topic"]'),
         slotH: slot.getBoundingClientRect().height,
@@ -249,7 +253,10 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
             const frameList = await stopRecording(page);
 
             expect(frameList.length, `${at} 프레임이 쌓였다`).toBeGreaterThan(30);
-            expect(spread(frameList), `${at} 모든 프레임의 값 차이(px)`).toEqual({ dlgTop: 0, dlgH: 0, btnY: 0, kindY: 0, topicY: 0, slotH: 0 });
+            const changed = frameList.findIndex((frame, i) => i > 0 && GEOMETRY.some((key) => frame[key] !== frameList[i - 1][key]));
+            const detail = changed < 0 ? "" : ` · ${changed}→${changed + 1}번째 프레임 ${JSON.stringify(frameList.slice(changed - 1, changed + 1))}`;
+            expect(spread(frameList), `${at} 모든 프레임의 값 차이(px)${detail}`).toEqual({ dlgTop: 0, dlgH: 0, btnY: 0, kindY: 0, topicY: 0, slotH: 0 });
+            expect(frameList.filter((frame, i) => frame.busy && !frameList[i - 1]?.busy), `${at} 409와 400 모두 진행 중인 프레임을 기록했다`).toHaveLength(2);
             // 보낼 때 접은 이름이 나간다(칸에는 친 그대로였다).
             expect(posted.map((body) => body.name), `${at} 보낸 이름`).toEqual(["ops-room", "ops-room-2"]);
             const overflow = await page.evaluate(() => ({ page: document.documentElement.scrollWidth - innerWidth, form: (() => { const form = document.getElementById("create-channel-form")!; return form.scrollWidth - form.clientWidth; })() }));

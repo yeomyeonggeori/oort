@@ -27,6 +27,7 @@ import { ShortcutsSection } from "./ShortcutsSection";
 import { InviteSection } from "./InviteSection";
 import { NotificationRulesSection } from "./NotificationRulesSection";
 import { ProfileSection } from "./ProfileSection";
+import { SecuritySection } from "./SecuritySection";
 import { UsageSection } from "./UsageSection";
 import { WorkHostSection } from "./WorkHostSection";
 import { WorkspaceSection } from "./WorkspaceSection";
@@ -293,9 +294,9 @@ export function SettingsRoute() {
         <RenderErrorBoundary
           key={section}
           padded={false}
-          title="이 설정을 열지 못했어요"
-          message="서버에서 받은 설정을 읽지 못했어요."
-          retryLabel="다시 시도"
+          title={messages.formatMessage("settings.shellD.errorBoundaryTitle")}
+          message={messages.formatMessage("settings.shellD.errorBoundaryMessage")}
+          retryLabel={messages.formatMessage("common.action.retry")}
           // Remounting alone re-reads the same cache — `staleTime` is 30s, so
           // within that window nothing is even refetched and the section
           // throws again on the same data. The action has to change the
@@ -356,6 +357,14 @@ function SectionPage({
           workspaceId={workspaceId}
           memberId={memberId}
           workPolicy={workPolicy}
+        />
+      );
+    case "security":
+      return (
+        <SecuritySection
+          workspaceId={workspaceId}
+          memberId={memberId}
+          offline={offline}
         />
       );
     case "workspace":

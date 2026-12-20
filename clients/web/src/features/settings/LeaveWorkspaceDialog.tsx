@@ -2,9 +2,10 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { BlockedReason } from "@/features/common/BlockedReason";
@@ -55,7 +56,6 @@ function LeaveWorkspacePanel({
   return (
     <DialogContent
       opener={opener}
-      className="gap-4 p-4"
       data-testid="workspace-leave-dialog"
       onEscapeKeyDown={(event) => {
         if (pending) event.preventDefault();
@@ -64,46 +64,46 @@ function LeaveWorkspacePanel({
         if (pending) event.preventDefault();
       }}
     >
-      <div className="flex flex-col gap-1">
-        <DialogTitle className="break-words">
-          {workspaceName
+      <DialogHeader
+        title={
+          workspaceName
             ? formatMessage("workspace.leave.title", { name: workspaceName })
-            : formatMessage("workspace.leave.titleUnnamed")}
-        </DialogTitle>
-        <DialogDescription className="break-keep">
-          {body ?? formatMessage("workspace.leave.body")}
-        </DialogDescription>
-      </div>
-      {offline && (
-        <p
-          className="text-meta text-ink-muted"
-          data-testid="workspace-leave-dialog-offline"
-        >
-          <BlockedReason frame="doThisLater" />
-        </p>
-      )}
-      {lastOwner && (
-        <p
-          className="break-keep text-meta text-danger"
-          role="alert"
-          data-testid="workspace-leave-dialog-last-owner"
-        >
-          {formatMessage("workspace.leave.lastOwner")}{" "}
-          {formatMessage("workspace.leave.lastOwnerNext")}
-        </p>
-      )}
-      {otherError && (
-        <p
-          className="text-meta text-danger"
-          role="alert"
-          data-testid="workspace-leave-dialog-error"
-        >
-          {otherError}
-        </p>
-      )}
+            : formatMessage("workspace.leave.titleUnnamed")
+        }
+        description={body ?? formatMessage("workspace.leave.body")}
+      />
+      <DialogBody>
+        {offline && (
+          <p
+            className="text-meta text-ink-muted"
+            data-testid="workspace-leave-dialog-offline"
+          >
+            <BlockedReason frame="doThisLater" />
+          </p>
+        )}
+        {lastOwner && (
+          <p
+            className="break-keep text-meta text-danger"
+            role="alert"
+            data-testid="workspace-leave-dialog-last-owner"
+          >
+            {formatMessage("workspace.leave.lastOwner")}{" "}
+            {formatMessage("workspace.leave.lastOwnerNext")}
+          </p>
+        )}
+        {otherError && (
+          <p
+            className="text-meta text-danger"
+            role="alert"
+            data-testid="workspace-leave-dialog-error"
+          >
+            {otherError}
+          </p>
+        )}
+      </DialogBody>
       {/* 표준 테두리 버튼, 후행 정렬, 기본(파괴) 액션이 마지막(§8). 진행은 잠금이 아니다: 낱말과
           `aria-busy`가 말하고 두 번째 누름은 아래에서 막는다(#1403 리뷰 H-1). 잠그는 것은 오프라인뿐이다. */}
-      <div className="flex items-center justify-end gap-2">
+      <DialogFooter>
         <Button
           ref={cancelRef}
           type="button"
@@ -134,7 +134,7 @@ function LeaveWorkspacePanel({
             ? formatMessage("workspace.leave.busy")
             : formatMessage("workspace.leave.confirm")}
         </Button>
-      </div>
+      </DialogFooter>
     </DialogContent>
   );
 }

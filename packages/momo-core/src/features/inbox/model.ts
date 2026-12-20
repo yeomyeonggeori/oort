@@ -5,7 +5,10 @@ import {
   type RequestBundleState,
   type RequestBundleStateInput,
 } from "../timeline/requestBundle";
-import { parseApprovalStatus } from "../timeline/agentCardModel";
+import {
+  parseApprovalStatus,
+  type ApprovalStatus,
+} from "../timeline/agentCardModel";
 import type { Approval, AgentRun, Message } from "../../lib/api";
 import { uuidEq } from "../../lib/api";
 import type { SpawnExecutionPlan } from "../../lib/executionPlan";
@@ -156,13 +159,15 @@ export interface FeedItem {
   kind: "approval" | "mention" | "run";
   tone: FeedTone;
   /**
-   * Who acted, as a display token (`@handle` for agents, the name for people).
+   * Who acted, as a display name (`actorToken`, #7511).
    * It is a separate field, not glued into the sentence, for two reasons: the
    * agent identity color (design-taste-web §9) applies to this token alone, and
-   * a Korean subject particle that follows an arbitrary handle would have to be
+   * a Korean subject particle that follows an arbitrary name would have to be
    * guessed. Every `predicate` below therefore starts after the subject.
    */
   actor: string;
+  /** 글쓴이/요청자 멤버 id. 폰 인박스 줄이 44pt 아바타를 그릴 때 읽는다(#7511). */
+  actorMemberId?: string;
   actorIsAgent: boolean;
   /** "{verb} {object}", ending in a finished Korean sentence. */
   predicate: string;
@@ -244,6 +249,12 @@ export interface FeedItem {
    * 화면은 이 값을 읽기만 하고 다시 계산하지 않는다. 없음은 `inline`이 아니다(옛 서버).
    */
   decisionMode?: DecisionMode;
+  /**
+   * 승인 원장이 기록한 상태(`pending` · `approved` · `rejected` · `expired` · `cancelled`).
+   * 모르는 상태에는 싣지 않는다. `outcome`은 실행 상태(`실행 중` · `끝` · `실패`)를 담으므로
+   * 끝난 승인 줄이 결정 결과를 먼저 보여 주고 실행 상태를 따로 구분할 때 읽는다(#7512).
+   */
+  approvalStatus?: ApprovalStatus;
   /**
    * 워크스페이스 행동 승인의 레지스트리 id(`payload.action.id`), 서버 행이 실었을 때만. 행 문장(`predicate`)이 이 id로 만들어지는 것과
    * 같은 값이고, `approvalOpensOnCard`가 닫힌 목록에서 찾는 열쇠다. 그 밖의 승인(`tool_call`·`work.spawn`)에는 없다.
@@ -341,8 +352,15 @@ export interface ActorNames {
   ownerName?: string;
 }
 
-/** Agents are addressed by handle, people by name (R-1 §3 row anatomy). */
+/**
+ * 에이전트 · 사람 모두 표시 이름으로 부른다(Q6 · #7511).
+ *
+ * 핸들이 있어도 표시 이름을 가리지 않으며, 에이전트 정체는 아바타 모양 · 색 · 표식이
+ * 말한다. 명부에 없을 때의 대체 문구도 `name`으로 들어오므로 그대로 남는다.
+ */
 export function actorToken(actor: ActorNames): string {
+  const trimmed = actor.name.trim();
+  if (trimmed.length > 0) return actor.name;
   return actor.isAgent && actor.handle ? `@${actor.handle}` : actor.name;
 }
 
@@ -382,6 +400,7 @@ export function mentionItem(
     kind: "mention",
     tone: "accent",
     actor: actorToken(actor),
+    actorMemberId: message.authorMemberId,
     actorIsAgent: actor.isAgent,
     predicate: formatMessage("inbox.feedMention.predicate"),
     detail: body.length > 0 ? body : undefined,
@@ -421,7 +440,8 @@ export function approvalItem(
 ): FeedItem {
   // 모르는 상태 낱말(서버가 새 상태를 더한 경우)은 닫힌 다섯 중 하나로 우기지 않는다: 결정 컨트롤도
   // 결과 낱말도 없는 조용한 행이다. `requestBundleState`에 넘기면 「생각 중」으로 읽혀 거짓을 말한다.
-  const known = parseApprovalStatus(approval.status) !== null;
+  const parsedStatus = parseApprovalStatus(approval.status);
+  const known = parsedStatus !== null;
   const state = requestBundleState({
     ...context,
     status: approval.status,
@@ -458,11 +478,13 @@ export function approvalItem(
     ...(approval.decisionMode !== undefined
       ? { decisionMode: approval.decisionMode }
       : {}),
+    ...(parsedStatus !== null ? { approvalStatus: parsedStatus } : {}),
     ...(approval.workspaceActionId !== undefined
       ? { workspaceActionId: approval.workspaceActionId }
       : {}),
     tone: pending ? "warn" : "muted",
     actor: actorToken(actor),
+    actorMemberId: approval.requestedBy,
     actorIsAgent: actor.isAgent,
     predicate: formatMessage("inbox.feedApproval.predicate", {
       action: approvalActionLabel(
@@ -559,8 +581,8 @@ export function runItem(
     kind: "run",
     tone: "agent",
     actor: actorToken(actor),
+    actorMemberId: run.agentMemberId,
     actorIsAgent: actor.isAgent,
-    // The title is quoted BEFORE 작업 so the particle stays fixed (작업을).
     predicate: title
       ? formatMessage("inbox.feedRun.predicateTitled", { title })
       : formatMessage("inbox.feedRun.predicateUntitled"),

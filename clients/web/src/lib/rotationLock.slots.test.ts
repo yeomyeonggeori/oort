@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createDeferred } from "@momo/core/testkit";
 
 import { withRotationLock, type RotationLockEnv } from "./rotationLock";
 
@@ -27,14 +28,6 @@ function envWith(locks: ReturnType<typeof fakeLocks>): RotationLockEnv {
   return { locks: () => locks, storage: () => null, now: () => Date.now(), sleep: async () => {} };
 }
 
-function deferred() {
-  let open = () => {};
-  const opened = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { opened, open };
-}
-
 describe("rotation lock per account slot", () => {
   it("slot 1 asks for the single-login build's lock by its exact name; slot 2 for its own", async () => {
     const locks = fakeLocks();
@@ -46,10 +39,10 @@ describe("rotation lock per account slot", () => {
   it("two accounts rotate side by side; the same account's rotations queue", async () => {
     const locks = fakeLocks();
     const order: string[] = [];
-    const first = deferred();
+    const first = createDeferred<void>();
     const a1 = withRotationLock(async () => {
       order.push("a1 start");
-      await first.opened;
+      await first.promise;
       order.push("a1 end");
     }, envWith(locks), 1);
     const b = withRotationLock(async () => {
@@ -61,7 +54,7 @@ describe("rotation lock per account slot", () => {
     await b;
     // Slot 2 did not wait for slot 1's rotation in flight; slot 1's second one did.
     expect(order).toEqual(["a1 start", "b"]);
-    first.open();
+    first.resolve();
     await Promise.all([a1, a2]);
     expect(order).toEqual(["a1 start", "b", "a1 end", "a2"]);
   });
@@ -69,11 +62,11 @@ describe("rotation lock per account slot", () => {
   it("a single-login tab and this build's slot 1 never rotate at the same time", async () => {
     const locks = fakeLocks();
     const order: string[] = [];
-    const held = deferred();
+    const held = createDeferred<void>();
     // The single-login build's tab: same origin, same Locks API, its own literal name.
     const oldTab = locks.request(SINGLE_LOGIN_LOCK, { mode: "exclusive" }, async () => {
       order.push("old start");
-      await held.opened;
+      await held.promise;
       order.push("old end");
     });
     const newTab = withRotationLock(async () => {
@@ -81,7 +74,7 @@ describe("rotation lock per account slot", () => {
     }, envWith(locks), 1);
     await Promise.resolve();
     expect(order).toEqual(["old start"]);
-    held.open();
+    held.resolve();
     await Promise.all([oldTab, newTab]);
     expect(order).toEqual(["old start", "old end", "new"]);
   });

@@ -82,8 +82,8 @@ describe("용어집", () => {
   it("용어 9개, 시안 순서, id 중복 없음", () => {
     expect(AI_GLOSSARY.map((e) => ko(e.termKey))).toEqual([
       "내 AI 계정",
-      "팀 AI 키",
-      "개인 키 · 나만",
+      "팀 API 키",
+      "개인 API 키",
       "기본 AI",
       "에이전트",
       "부를 수 있는 사람",
@@ -116,7 +116,7 @@ describe("용어집", () => {
   it("허브 상수 문구도 옛 말이 없다", () => {
     const strings: string[] = [];
     strings.push(...koLeaves(AI_HUB_KEYS), ...koLeaves(AI_AGENTS_PANE_KEYS));
-    expect(strings).toContain("누가 어떤 AI를 쓰는지, 누가 부를 수 있는지, 비용이 누구 몫인지 한 곳에서 봐요.");
+    expect(strings).toContain("에이전트마다 쓰는 AI와 부를 수 있는 사람, 비용을 내는 쪽을 확인해요.");
     expect(strings.length).toBeGreaterThan(10);
     for (const s of strings) expect(findLegacyTerms(s), s).toEqual([]);
   });
@@ -227,64 +227,64 @@ describe("라벨 표(손으로 적은 정답)", () => {
       name: "남의 구독, 맥 켜짐",
       facts: { ...sub, ownerHumanId: "h-me", ownerDisplayName: "민수", hostOnline: true },
       viewer: OTHER,
-      brain: "개인 구독 (Claude Code)", callable: "민수 님만", cost: "민수 님 구독",
-      line: "민수 님 개인 구독 · 민수 님만 부를 수 있어요", badge: "민수 님만", locked: true, host: "맥 켜짐",
+      brain: "개인 구독 (Claude Code)", callable: "민수 님만", cost: "민수 님의 구독",
+      line: "민수 님의 개인 구독 · 민수 님만 부를 수 있어요", badge: "민수 님만", locked: true, host: "맥 켜짐",
     },
     {
       name: "남의 구독, 맥 꺼짐",
       facts: { ...sub, ownerHumanId: "h-me", ownerDisplayName: "민수", hostOnline: false },
       viewer: OTHER,
-      brain: "개인 구독 (Claude Code)", callable: "민수 님만", cost: "민수 님 구독",
-      line: "민수 님 개인 구독 · 민수 님만 부를 수 있어요 · 맥 꺼짐", badge: "민수 님만", locked: true, host: "맥 꺼짐",
+      brain: "개인 구독 (Claude Code)", callable: "민수 님만", cost: "민수 님의 구독",
+      line: "민수 님의 개인 구독 · 민수 님만 부를 수 있어요 · 맥 꺼짐", badge: "민수 님만", locked: true, host: "맥 꺼짐",
     },
     {
       name: "남의 구독, 맥 상태 모름",
       facts: { ...sub, ownerHumanId: "h-me", ownerDisplayName: "민수" },
       viewer: OTHER,
-      brain: "개인 구독 (Claude Code)", callable: "민수 님만", cost: "민수 님 구독",
-      line: "민수 님 개인 구독 · 민수 님만 부를 수 있어요", badge: "민수 님만", locked: true, host: null,
+      brain: "개인 구독 (Claude Code)", callable: "민수 님만", cost: "민수 님의 구독",
+      line: "민수 님의 개인 구독 · 민수 님만 부를 수 있어요", badge: "민수 님만", locked: true, host: null,
     },
     {
       name: "남의 구독, 소유자 이름 모름",
       facts: { ...sub, ownerHumanId: "h-me" },
       viewer: OTHER,
-      brain: "개인 구독 (Claude Code)", callable: "만든 사람만", cost: "만든 사람 구독",
-      line: "만든 사람 개인 구독 · 만든 사람만 부를 수 있어요", badge: "만든 사람만", locked: true, host: null,
+      brain: "개인 구독 (Claude Code)", callable: "만든 사람만", cost: "만든 사람의 구독",
+      line: "만든 사람의 개인 구독 · 만든 사람만 부를 수 있어요", badge: "만든 사람만", locked: true, host: null,
     },
     {
       name: "구독인데 소유자 관계 모름, 이름 앎: 누구에게나 참인 문장",
       facts: { ...sub, ownerDisplayName: "민수" },
       viewer: ME,
-      brain: "개인 구독 (Claude Code)", callable: "민수 님만", cost: "민수 님 구독",
-      line: "민수 님 개인 구독 · 민수 님만 부를 수 있어요", badge: "민수 님만", locked: false, host: null,
+      brain: "개인 구독 (Claude Code)", callable: "민수 님만", cost: "민수 님의 구독",
+      line: "민수 님의 개인 구독 · 민수 님만 부를 수 있어요", badge: "민수 님만", locked: false, host: null,
     },
     {
       name: "구독인데 소유자 관계도 이름도 모름: 중립",
       facts: { ...sub },
       viewer: ME,
-      brain: "개인 구독 (Claude Code)", callable: "만든 사람만", cost: "만든 사람 구독",
+      brain: "개인 구독 (Claude Code)", callable: "만든 사람만", cost: "만든 사람의 구독",
       line: "개인 구독 · 만든 사람만 부를 수 있어요", badge: "개인 구독", locked: false, host: null,
     },
     {
       name: "팀 키(제공자 있음)",
       facts: { brain: "team_key", callableBy: "everyone", providerLabel: "Anthropic" },
       viewer: ME,
-      brain: "팀 AI 키 (Anthropic)", callable: "누구나", cost: "팀",
-      line: "팀 키 · 누구나", badge: "팀 키", locked: false, host: null,
+      brain: "팀 API 키 (Anthropic)", callable: "팀원 누구나", cost: "팀",
+      line: "팀 API 키 · 팀원 누구나", badge: "팀 API 키", locked: false, host: null,
     },
     {
       name: "팀 키(제공자 없음)",
       facts: { brain: "team_key" },
       viewer: OTHER,
-      brain: "팀 AI 키", callable: "누구나", cost: "팀",
-      line: "팀 키 · 누구나", badge: "팀 키", locked: false, host: null,
+      brain: "팀 API 키", callable: "팀원 누구나", cost: "팀",
+      line: "팀 API 키 · 팀원 누구나", badge: "팀 API 키", locked: false, host: null,
     },
     {
       name: "외부",
       facts: { brain: "external", callableBy: "everyone" },
       viewer: OTHER,
-      brain: "외부 (직접 운영)", callable: "누구나", cost: "외부 운영자",
-      line: "외부 · 누구나", badge: "외부", locked: false, host: null,
+      brain: "외부 서비스(직접 운영)", callable: "팀원 누구나", cost: "외부 서비스 운영자",
+      line: "외부 서비스 · 팀원 누구나", badge: "외부 서비스", locked: false, host: null,
     },
     {
       name: "아무 것도 모름: 아무 문장도 만들지 않는다",
@@ -297,7 +297,7 @@ describe("라벨 표(손으로 적은 정답)", () => {
       name: "callable 만 아는 경우: 표 칩만",
       facts: { callableBy: "everyone" },
       viewer: ME,
-      brain: null, callable: "누구나", cost: null,
+      brain: null, callable: "팀원 누구나", cost: null,
       line: null, badge: null, locked: false, host: null,
     },
   ];
@@ -313,14 +313,14 @@ describe("라벨 표(손으로 적은 정답)", () => {
     expect(l.host?.label ?? null).toBe(row.host);
   });
 
-  it("맥 꺼짐 상세는 팀 키로 대신하지 않는다고 말한다", () => {
+  it("맥 꺼짐 상세는 팀 API 키로 대신 답하지 않는다고 말한다", () => {
     const l = labelsFor({ ...sub, ownerHumanId: "h-me", hostOnline: false });
-    expect(l.host?.detail).toBe("켜지면 답해요. 팀 키로 대신하지 않아요.");
+    expect(l.host?.detail).toBe("맥이 켜지면 답해요. 팀 API 키로 대신 답하지 않아요.");
   });
 
   it("팀 키·외부 에이전트에는 맥 상태를 붙이지 않는다", () => {
     expect(labelsFor({ brain: "team_key", hostOnline: false }).host).toBeNull();
-    expect(labelsFor({ brain: "external", hostOnline: false }).mentionLine).toBe("외부 · 누구나");
+    expect(labelsFor({ brain: "external", hostOnline: false }).mentionLine).toBe("외부 서비스 · 팀원 누구나");
   });
 });
 
@@ -448,11 +448,11 @@ describe("안내 문구", () => {
 
   it("비소유자 정적 안내(팀 에이전트 있음)", () => {
     expect(nonOwnerNotice(koFm, c, "민수의 Claude Code", "김인턴")).toBe(
-      "민수의 Claude Code는 민수 님 개인 구독이라 민수 님만 부를 수 있어요. 팀 키로 답하는 @김인턴에게 물어보거나, 민수 님에게 부탁해 보세요."
+      "민수의 Claude Code는 민수 님만 부를 수 있어요. 민수 님의 개인 구독을 써요. 팀 API 키를 쓰는 @김인턴에게 물어보거나 민수 님에게 부탁해 보세요."
     );
   });
   it("팀 에이전트가 없으면 앞 문장만", () => {
-    const expected = "민수의 Claude Code는 민수 님 개인 구독이라 민수 님만 부를 수 있어요.";
+    const expected = "민수의 Claude Code는 민수 님만 부를 수 있어요. 민수 님의 개인 구독을 써요.";
     expect(nonOwnerNotice(koFm, c, "민수의 Claude Code")).toBe(expected);
     expect(nonOwnerNotice(koFm, c, "민수의 Claude Code", "  ")).toBe(expected);
     expect(nonOwnerNotice(koFm, c, "민수의 Claude Code", null)).toBe(expected);
@@ -468,11 +468,11 @@ describe("안내 문구", () => {
     );
   });
   it("소유자 맥 꺼짐: 남/나/이름 모름", () => {
-    expect(hostOfflineNotice(koFm, c)).toBe("민수 님 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
+    expect(hostOfflineNotice(koFm, c)).toBe("민수 님의 맥이 꺼져 있어요. 켜지면 답해요. 팀 API 키로 대신 답하지 않아요.");
     const mine = classifyAiAgent({ brain: "subscription", ownerHumanId: "h-me", hostOnline: false }, ME);
-    expect(hostOfflineNotice(koFm, mine)).toBe("내 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
+    expect(hostOfflineNotice(koFm, mine)).toBe("내 맥이 꺼져 있어요. 켜지면 답해요. 팀 API 키로 대신 답하지 않아요.");
     const anon = classifyAiAgent({ brain: "subscription", ownerHumanId: "h-me", hostOnline: false }, OTHER);
-    expect(hostOfflineNotice(koFm, anon)).toBe("만든 사람 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
+    expect(hostOfflineNotice(koFm, anon)).toBe("만든 사람의 맥이 꺼져 있어요. 켜지면 답해요. 팀 API 키로 대신 답하지 않아요.");
   });
   it("내 구독에는 비소유자 안내가 없다", () => {
     const mine = classifyAiAgent({ brain: "subscription", ownerHumanId: "h-me" }, ME);
@@ -480,9 +480,9 @@ describe("안내 문구", () => {
     expect(nonOwnerComposerNotice(koFm, mine, "내 에이전트")).toBeNull();
   });
   it("팀 키 비운영자 안내", () => {
-    expect(ko(teamKeyOperatorOnlyNotice("하늘"))).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 하늘 님에게 요청하세요.");
-    expect(ko(teamKeyOperatorOnlyNotice())).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 운영자에게 요청하세요.");
-    expect(ko(teamKeyOperatorOnlyNotice("  "))).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 운영자에게 요청하세요.");
+    expect(ko(teamKeyOperatorOnlyNotice("하늘"))).toBe("서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요. 필요하면 하늘 님에게 요청해 주세요.");
+    expect(ko(teamKeyOperatorOnlyNotice())).toBe("서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요. 필요하면 서버 운영자에게 요청해 주세요.");
+    expect(ko(teamKeyOperatorOnlyNotice("  "))).toBe("서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요. 필요하면 서버 운영자에게 요청해 주세요.");
   });
 });
 
@@ -550,6 +550,8 @@ describe("옛 말 → 새 말 표", () => {
     expect(findLegacyTerms("설정 › AI 연결에서 확인하세요").map((e) => e.old)).toEqual(["AI 연결"]);
     expect(findLegacyTerms("에이전트를 합류시켜요").map((e) => e.old)).toEqual(["합류"]);
     expect(findLegacyTerms("owner_only 에이전트의 과금").map((e) => e.old).sort()).toEqual(["owner_only", "과금"].sort());
+    expect(findLegacyTerms("팀 AI 키를 넣어 볼까요?").map((e) => e.old)).toEqual(["팀 AI 키"]);
+    expect(findLegacyTerms("팀 API 키를 넣어 볼까요?")).toEqual([]);
     expect(findLegacyTerms("팀 키 · 누구나")).toEqual([]);
     expect(findLegacyTerms("민수 님 개인 구독 · 민수 님만 부를 수 있어요")).toEqual([]);
   });
@@ -559,7 +561,7 @@ describe("허브 구획과 옛 입구 (AIH-3)", () => {
   it("네 구획의 주소는 /ai 아래이고 제목은 용어집 이름이다", () => {
     expect(AI_HUB_SECTIONS.map((s) => [s.path, ko(glossaryEntry(s.glossaryId).termKey)])).toEqual([
       ["/ai/accounts", "내 AI 계정"],
-      ["/ai/team-keys", "팀 AI 키"],
+      ["/ai/team-keys", "팀 API 키"],
       ["/ai/agents", "에이전트"],
       ["/ai/external", "외부 연결"],
     ]);
@@ -601,7 +603,7 @@ describe("내 AI 계정 구독 에이전트 줄 (AIH-4)", () => {
       expect(status.callable).toBe(false);
       const spoken = `${ko(status.chip!.textKey)} ${ko(status.detailKey!)}`;
       expect(spoken).not.toMatch(/연결됨|부를 수 있|나만 부름|준비/);
-      expect(ko(status.detailKey!)).toContain("대신 구동하지 않아요");
+      expect(ko(status.detailKey!)).toContain("에이전트를 실행하지 않아요");
     }
   });
 
@@ -614,7 +616,7 @@ describe("내 AI 계정 구독 에이전트 줄 (AIH-4)", () => {
   it("Claude: 서버가 대행을 명시적으로 켠 값만 보수 모드를 푼다", () => {
     const status = subscriptionAgentStatus("claude_code", true, { claudeDriveEnabled: true });
     expect(status.chip?.tone).toBe("ok");
-    expect(ko(status.chip!.textKey)).toBe("나만 부름");
+    expect(ko(status.chip!.textKey)).toBe("나만 부를 수 있어요");
     expect(status.callable).toBe(true);
   });
 
@@ -624,20 +626,20 @@ describe("내 AI 계정 구독 에이전트 줄 (AIH-4)", () => {
       detailKey: null,
       callable: true,
     });
-    expect(ko(subscriptionAgentStatus("codex", true).chip!.textKey)).toBe("나만 부름");
+    expect(ko(subscriptionAgentStatus("codex", true).chip!.textKey)).toBe("나만 부를 수 있어요");
     expect(subscriptionAgentStatus("codex", true, { claudeDriveEnabled: false }).callable).toBe(true);
     expect(subscriptionAgentStatus("codex", false)).toEqual({ chip: null, detailKey: null, callable: false });
   });
 
-  it("구독 줄 한 줄은 예전 폰 줄과 글자째 같다(#6831)", () => {
+  it("구독 줄 한 줄은 사전 문장을 이어서 만든다(#6831)", () => {
     const fm = koCopy as unknown as Parameters<typeof subscriptionAgentLine>[0];
     expect(subscriptionAgentLine(fm, "claude_code", { name: "지후-claude" })).toBe(
-      "Claude Code · 에이전트 @지후-claude · 문의 중. Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요."
+      "Claude Code · 에이전트 @지후-claude · 문의 중. Anthropic에 확인하는 동안 oort는 Claude Code 구독으로 에이전트를 실행하지 않아요. 내 맥 터미널에서는 그대로 쓸 수 있어요."
     );
     expect(subscriptionAgentLine(fm, "claude_code", null)).toBe(
-      "Claude Code · 아직 에이전트 없음. Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요."
+      "Claude Code · 아직 에이전트 없음. Anthropic에 확인하는 동안 oort는 Claude Code 구독으로 에이전트를 실행하지 않아요. 내 맥 터미널에서는 그대로 쓸 수 있어요."
     );
-    expect(subscriptionAgentLine(fm, "codex", { name: "지후-codex" })).toBe("Codex CLI · 에이전트 @지후-codex · 나만 부름");
+    expect(subscriptionAgentLine(fm, "codex", { name: "지후-codex" })).toBe("Codex CLI · 에이전트 @지후-codex · 나만 부를 수 있어요");
     expect(subscriptionAgentLine(fm, "codex", null)).toBe("Codex CLI · 아직 에이전트 없음");
   });
 
@@ -680,22 +682,22 @@ describe("내가 만든 구독 에이전트 (AIH-4)", () => {
 });
 
 describe("개인 키 brain 과 서버 사유 (#3416)", () => {
-  it("brain=personal_key 는 구독이 아니라 개인 키로 읽고, 호출자는 소유자뿐이다", () => {
+  it("brain=personal_key 는 구독이 아니라 개인 API 키로 읽고, 호출자는 소유자뿐이다", () => {
     const c = classifyAiAgent({ brain: "personal_key", callableBy: "everyone", invocationScope: "owner_only" }, ME);
     expect(c).toMatchObject({ brain: "personal_key", brainSource: "server", callableBy: "owner", cost: "owner" });
     const l = aiAgentLabels(koFm, classifyAiAgent({ brain: "personal_key", ownerHumanId: "h-me" }, ME));
-    expect(l.brain).toBe("개인 키");
+    expect(l.brain).toBe("개인 API 키");
     expect(l.brain).not.toContain("구독");
-    expect(l.cost).toBe("개인 키");
+    expect(l.cost).toBe("개인 API 키");
     expect(l.callable).toBe("나만");
-    expect(l.mentionLine).toBe("개인 키 · 나만");
-    expect(l.mentionBadge).toBe("개인 키");
+    expect(l.mentionLine).toBe("개인 API 키 · 나만");
+    expect(l.mentionBadge).toBe("개인 API 키");
     expect(l.host).toBeNull();
   });
 
   it("개인 키는 owner_only 범위여도 구독 하니스가 붙어도 구독으로 추론되지 않는다", () => {
     const l = labelsFor({ brain: "personal_key", invocationScope: "owner_only", subscriptionHarness: "claude_code", hostOnline: false });
-    expect(l.brain).toBe("개인 키");
+    expect(l.brain).toBe("개인 API 키");
     expect(l.host).toBeNull();
     expect(l.mentionLine).not.toContain("맥");
   });
@@ -703,10 +705,10 @@ describe("개인 키 brain 과 서버 사유 (#3416)", () => {
   it("남의 개인 키 에이전트는 이름으로 말하고 잠근다", () => {
     const l = labelsFor({ brain: "personal_key", ownerHumanId: "h-me", ownerDisplayName: "민수" }, OTHER);
     expect(l.callable).toBe("민수 님만");
-    expect(l.mentionLine).toBe("개인 키 · 민수 님만");
+    expect(l.mentionLine).toBe("개인 API 키 · 민수 님만");
     expect(l.lockedForViewer).toBe(true);
     const c = classifyAiAgent({ brain: "personal_key", ownerHumanId: "h-me", ownerDisplayName: "민수" }, OTHER);
-    expect(nonOwnerNotice(koFm, c, "민수의 봇")).toBe("민수의 봇은 민수 님 개인 키라서 민수 님만 부를 수 있어요.");
+    expect(nonOwnerNotice(koFm, c, "민수의 봇")).toBe("민수의 봇은 민수 님만 부를 수 있어요. 민수 님의 개인 API 키를 써요.");
     expect(nonOwnerComposerNotice(koFm, c, "민수의 봇")).toContain("민수 님만 부를 수 있어요");
     expect(hostOfflineNotice(koFm, classifyAiAgent({ brain: "personal_key", hostOnline: false }, ME))).toBeNull();
   });
@@ -735,7 +737,7 @@ describe("개인 키 brain 과 서버 사유 (#3416)", () => {
 
   it("소유자를 모르거나 이름이 없을 때 「만든 사람만」 한 가지로 말한다 (구독·개인 키·서버 callable_by)", () => {
     expect(labelsFor({ brain: "subscription", invocationScope: "owner_only" }, OTHER).callable).toBe("만든 사람만");
-    expect(labelsFor({ brain: "subscription", invocationScope: "owner_only" }, OTHER).cost).toBe("만든 사람 구독");
+    expect(labelsFor({ brain: "subscription", invocationScope: "owner_only" }, OTHER).cost).toBe("만든 사람의 구독");
     expect(labelsFor({ brain: "personal_key" }, OTHER).callable).toBe("만든 사람만");
     expect(labelsFor({ callableBy: "owner_only" }).callable).toBe("만든 사람만");
   });
@@ -805,7 +807,7 @@ describe("외부 연결 줄 (AIH-8)", () => {
       ["apps", "앱"],
       ["github", "GitHub 알림"],
       ["incoming", "채널로 들어오는 주소"],
-      ["outgoing", "밖으로 보내는 알림"],
+      ["outgoing", "외부로 보내는 알림"],
       ["externalAgents", "외부 에이전트 연결"],
       ["hostedBotInvite", "호스티드 봇 초대"],
     ]);
@@ -867,9 +869,9 @@ describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증
       "external",
       "accounts",
     ]);
-    // 탭 이름 「모델과 키」는 용어집 낱말 「팀 AI 키」와 따로 읽는다.
+    // 탭 이름 「모델과 키」는 용어집 낱말 「팀 API 키」와 따로 읽는다.
     expect(AI_HUB_CATALOGS["ko-KR"]![AI_HUB_TABS.find((t) => t.id === "teamKeys")!.labelKey]).toBe("모델과 키");
-    expect(ko(glossaryEntry("teamAiKey").termKey)).toBe("팀 AI 키");
+    expect(ko(glossaryEntry("teamAiKey").termKey)).toBe("팀 API 키");
     // 폰이 읽는 용어집·외부 연결 낱말은 그대로다.
     expect(ko(glossaryEntry("agent").termKey)).toBe("에이전트");
     expect(ko(glossaryEntry("externalConnection").termKey)).toBe("외부 연결");
@@ -934,7 +936,7 @@ describe("외부 연결 줄: 화면 · 추출기가 읽는 사전 키 (#6831 · 
       { id: "apps", title: "앱", legacy: null, count: "설치 3" },
       { id: "github", title: "GitHub 알림", legacy: null, count: null },
       { id: "incoming", title: "채널로 들어오는 주소", legacy: "웹훅", count: "주소 3" },
-      { id: "outgoing", title: "밖으로 보내는 알림", legacy: "이벤트 구독", count: "구독 3" },
+      { id: "outgoing", title: "외부로 보내는 알림", legacy: "이벤트 구독", count: "구독 3" },
       { id: "externalAgents", title: "외부 에이전트 연결", legacy: "에이전트 자격", count: "연결 3" },
       { id: "hostedBotInvite", title: "호스티드 봇 초대", legacy: null, count: "봇 3" },
     ]);

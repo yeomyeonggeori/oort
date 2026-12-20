@@ -40,6 +40,8 @@ export interface WorkItemDetailExtras {
   dueMs: number | null;
   claim: ClaimCard | null;
   plan: PlanDraftCard | null;
+  /** ADR-0235 D6 · #7468: 신호 또는 명령줄 시작 출처. */
+  startedFrom?: 'signal' | 'cli' | null;
 }
 export const EMPTY_DETAIL_EXTRAS: WorkItemDetailExtras = {description: null, dueMs: null, claim: null, plan: null};
 

@@ -19,8 +19,12 @@ import {
   fetchProviderDefaultAi,
   putProviderDefaultAi,
 } from "@momo/core/features/settings/defaultAi";
+import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import { escapeIsClaimed } from "@/design/ui/escapeLayer";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { AiLinkSection } from "./AiLinkSection";
 import { chooseListbox, listboxValue } from "@/design/ui/listboxTestKit";
 
@@ -157,16 +161,23 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 let client: QueryClient | null = null;
+let koLocale: AppLocale;
 
 function tree(offline: boolean) {
   return createElement(
-    QueryClientProvider,
-    { client: client as QueryClient },
-    createElement(
-      SessionProvider,
-      { value: session(offline ? "disconnected" : "connected") },
-      createElement(AiLinkSection, { offline, workspaceId: WS })
-    )
+    LocaleProvider,
+    {
+      locale: koLocale,
+      children: createElement(
+        QueryClientProvider,
+        { client: client as QueryClient },
+        createElement(
+          SessionProvider,
+          { value: session(offline ? "disconnected" : "connected") },
+          createElement(AiLinkSection, { offline, workspaceId: WS })
+        )
+      ),
+    }
   );
 }
 
@@ -202,7 +213,8 @@ async function until(testId: string): Promise<HTMLElement> {
   return q(testId) as HTMLElement;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  koLocale = await koreanLocale();
   act_.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
@@ -262,10 +274,10 @@ describe("틀: 두 절과 순서 (#2877 시안 §1)", () => {
     const titles = Array.from(
       host?.querySelectorAll("#ai-my-accounts-title, #ai-team-title, #ai-defaults-title") ?? []
     ).map((h) => h.textContent);
-    expect(titles).toEqual(["내 AI 계정", "팀 AI 키", "기본 AI"]);
+    expect(titles).toEqual(["내 AI 계정", "팀 API 키", "기본 AI"]);
     expect(q("ai-my-accounts")?.textContent).toContain("이 맥");
     expect(q("ai-team")?.textContent).toContain("이 서버");
-    expect(q("ai-team")?.textContent).toContain("운영자만 바꿔요");
+    expect(q("ai-team")?.textContent).toContain("서버 운영자만 바꿀 수 있어요");
   });
 
   it("팀 줄은 마스킹 꼬리만 보이고, 곁판은 줄의 ⋯ 로 열리고 닫힌다", async () => {
@@ -325,7 +337,7 @@ describe("기본 AI 표의 운영자 판정 = 팀 AI 키의 서버 답 (#2881)",
     mount();
     const foot = await until("ai-defaults-team-foot");
     expect(foot.dataset.operator).toBe("yes");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키");
   });
 
   it("403이면 운영자 아님 줄, 팀 키가 있다고도 없다고도 하지 않는다", async () => {
@@ -333,7 +345,7 @@ describe("기본 AI 표의 운영자 판정 = 팀 AI 키의 서버 답 (#2881)",
     mount();
     const foot = await until("ai-defaults-team-foot");
     expect(foot.dataset.operator).toBe("no");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
     expect(q("ai-default-teamAgent")?.dataset.state).toBe("ok");
   });
 });
@@ -515,9 +527,15 @@ describe("곁판의 키보드 길 (design-review #2877 H-1·H-2)", () => {
     act(() => (q("ai-link-row-more") as HTMLButtonElement).click());
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     act(() => (q("ai-link-unlink") as HTMLButtonElement).click());
-    await rtlWaitFor(() => {
-      if (dq("ai-link-unlink-confirm")?.getAttribute("aria-disabled") !== null) throw new Error("loading");
-    });
+    await rtlWaitFor(
+      () => {
+        const confirm = dq("ai-link-unlink-confirm");
+        if (confirm?.getAttribute("aria-disabled") !== null || confirm?.dataset.armed !== "true") {
+          throw new Error("loading or disarming");
+        }
+      },
+      { timeout: CONFIRM_ARM_MS * 3 }
+    );
     act(() => (dq("ai-link-unlink-confirm") as HTMLButtonElement).click());
     await until("ai-team-add");
     await rtlWaitFor(() => {
@@ -571,10 +589,10 @@ describe("진단 줄과 되살린 옛 OAuth 링크 (#7281)", () => {
     await until("ai-link-row");
     act(() => (q("ai-link-row-more") as HTMLButtonElement).click());
     const list = await until("ai-link-diagnostics");
-    // 공급자 없는 시험 화면은 번들된 영어 사전으로 그린다(`useFormatMessage`).
+    // 이 시험 화면은 LocaleProvider(한국어)로 그린다.
     expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
-      "This key's status hasn't been checked yet. Look again in a moment, or save the key again to see it.",
-      "Something about this connection needs a look. Check the server logs.",
+      "이 키의 상태를 아직 확인하지 못했어요. 잠시 뒤 다시 보거나 키를 다시 저장하면 보여요.",
+      "이 연결에 확인할 것이 있어요. 서버 기록을 확인해 주세요.",
     ]);
     const card = q("ai-link-card") as HTMLElement;
     expect(card.textContent).not.toContain("model vault");
@@ -623,7 +641,7 @@ describe("네 상태 (#2877 시안 §6)", () => {
     mount();
     const notice = await until("operator-notice");
     expect(notice.textContent).toContain("운영자만");
-    expect(q("ai-team")?.textContent).toContain("운영자만 바꿔요");
+    expect(q("ai-team")?.textContent).toContain("서버 운영자만 바꿀 수 있어요");
     expect(q("ai-team-add")).toBeNull();
     expect(q("ai-link-row")).toBeNull();
     await until("subscription-entry-open");
@@ -632,7 +650,7 @@ describe("네 상태 (#2877 시안 §6)", () => {
   it("오프라인: 페이지 배너 하나, 팀 줄은 마지막 값을 「확인할 수 없음」으로", async () => {
     mount(true);
     const row = await until("ai-link-row");
-    expect(q("ai-offline-banner")?.textContent).toContain("You're offline.");
+    expect(q("ai-offline-banner")?.textContent).toContain("오프라인이에요.");
     expect(row.textContent).toContain("확인할 수 없음");
     expect(row.textContent).toContain("마지막으로 받은 값");
     act(() => (q("ai-link-row-more") as HTMLButtonElement).click());
@@ -646,7 +664,7 @@ describe("네 상태 (#2877 시안 §6)", () => {
     mount();
     const entry = await until("subscription-entry");
     expect(entry.getAttribute("data-surface")).toBe("desktop-only");
-    expect(entry.textContent).toContain("데스크탑 앱에서만");
+    expect(entry.textContent).toContain("데스크탑 앱을 열어 주세요");
     expect(q("subscription-entry-open")).toBeNull();
   });
 });
@@ -710,7 +728,7 @@ describe("팀 AI 키 AA-7 (#2880 시안 §3·§4 2b)", () => {
     });
     const dialog = await openUnlink();
     expect(dialog.getAttribute("role")).toBe("alertdialog");
-    expect(dialog.textContent).toContain("OpenAI · 팀 AI 키 연결을 끊을까요?");
+    expect(dialog.textContent).toContain("OpenAI · 팀 API 키 연결을 끊을까요?");
     expect(dq("ai-link-unlink-body")?.textContent).toBe(
       "이 키를 쓰는 팀 에이전트 2개가 대답할 수 없게 돼요. 저장된 키는 서버에서 지워지고 다시 볼 수 없어요."
     );
@@ -741,7 +759,7 @@ describe("팀 AI 키 AA-7 (#2880 시안 §3·§4 2b)", () => {
     const confirm = dq("ai-link-unlink-confirm") as HTMLButtonElement;
     expect(confirm.getAttribute("aria-disabled")).toBe("true");
     const reason = dq("ai-link-unlink-offline");
-    expect(reason?.textContent).toContain("You're offline, so you can't disconnect right now.");
+    expect(reason?.textContent).toContain("오프라인이라 지금은 끊을 수 없어요.");
     expect(confirm.getAttribute("aria-describedby")).toBe(reason?.id);
     act(() => confirm.click());
     expect(deleteProviderLink).not.toHaveBeenCalled();

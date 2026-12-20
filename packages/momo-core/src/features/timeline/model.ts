@@ -10,6 +10,7 @@ import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { DmGroupFacts } from "../workspace/directory";
 import { isMainFlowRow } from "./threadHome";
+import { signalGroupingKey } from "./signal";
 
 // =============================================================================
 // Timeline ordering model (pure). `seq` is the ONLY ordering authority, never
@@ -279,6 +280,17 @@ function keepHeldProjection(held: Message, incoming: Message): Message {
   }
   if (incoming.runEnded !== true && held.runEnded === true) {
     kept.runEnded = true;
+  }
+  // ADR-0226 수정 프레임 증보: `refs` 키가 빠지면 기존 자리표를 지키고, 들어오면 교체한다.
+  const effectiveRefs = incoming.refs !== undefined ? incoming.refs : held.refs;
+  if (incoming.refs === undefined && held.refs !== undefined && held.refs.length > 0) {
+    kept.refs = held.refs;
+  }
+  if (incoming.resolvedRefs === undefined && held.resolvedRefs?.length && effectiveRefs?.length) {
+    const surviving = held.resolvedRefs.filter((row) =>
+      effectiveRefs.some((stub) => uuidEq(stub.id, row.id))
+    );
+    if (surviving.length > 0) kept.resolvedRefs = surviving;
   }
 
   return Object.keys(kept).length === 0 ? incoming : { ...incoming, ...kept };
@@ -644,8 +656,13 @@ export function isStrictlyOrdered(messages: Message[]): boolean {
 // 않으므로 모델도 뒤집을 이유가 없다.
 // -----------------------------------------------------------------------------
 
-/** The two fields grouping depends on; a pending row has them before it has a seq. */
-export type GroupingRow = Pick<Message, "authorMemberId" | "createdAtMs">;
+/** The fields grouping depends on; a pending row has author/time before it has a seq. */
+export type GroupingRow = Pick<Message, "authorMemberId" | "createdAtMs"> & {
+  props?: Message["props"];
+  state?: Message["state"];
+  /** Precomputed `signalGroupingKey(message)` so surfaces like mobile do not read `message.props`. */
+  signalGroupKey?: string | null;
+};
 
 /** Local-day key, used for the day separator and to force a group break. */
 export function dayKey(atMs: number): string {
@@ -686,6 +703,7 @@ export function startsAuthorGroup(
 ): boolean {
   if (!previous) return true;
   if (!uuidEq(previous.authorMemberId, current.authorMemberId)) return true;
+  if (signalGroupingKey(previous) !== signalGroupingKey(current)) return true;
   if (Math.abs(current.createdAtMs - previous.createdAtMs) >= ONE_MINUTE_MS) {
     return true;
   }

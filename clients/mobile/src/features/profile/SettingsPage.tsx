@@ -436,7 +436,12 @@ function SubPage({
           ) : page === 'deviceKey' ? (
             <DeviceKeyPage workspaceId={workspaceId} />
           ) : page === 'devTools' ? (
-            <DevToolsPage workspaceId={workspaceId} selfId={member.id} onTop={scrollToTop} />
+            <DevToolsPage
+              workspaceId={workspaceId}
+              selfId={member.id}
+              memberRole={memberFor(directory, member.id)?.role}
+              onTop={scrollToTop}
+            />
           ) : page === 'avatar' ? (
             <AvatarPage
               workspaceId={workspaceId}
@@ -1029,7 +1034,13 @@ export function SettingsContent({
         {devTools.visible && onOpenDevTools ? (
           <ListRow
             title={DEV_TOOLS_TITLE}
-            value={devTools.count ? devToolsCountLabel(devTools.count) : undefined}
+            value={
+              devTools.count
+                ? devToolsCountLabel(devTools.count)
+                : devTools.off
+                  ? formatMessage('auth.devAccessPhone.entryOff')
+                  : undefined
+            }
             accessory="chevron"
             onPress={onOpenDevTools}
             accessibilityHint={DEV_TOOLS_ROW_HINT}

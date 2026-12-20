@@ -5,6 +5,7 @@ POST /v1/workspaces/{ws}/expressions
 POST /v1/workspaces/{ws}/expressions/uploads
 POST /v1/workspaces/{ws}/expressions/from-attachment
 POST /v1/workspaces/{ws}/expressions/import
+# 사진 길 두 줄은 문(agent-worker 금고 문) 없는 게이트에서 503 model_vault_sealer_unavailable 을 재요 — 문이 있을 때의 200 모양은 expressions_photo_pg (#7274)
 GET /v1/workspaces/{ws}/expressions/photo-model
 POST /v1/workspaces/{ws}/expressions/photo-drafts
 GET /v1/workspaces/{ws}/expressions/photo-drafts
@@ -173,6 +174,8 @@ POST /v1/mcp/agent-port
 # (routes/approvals.rs — Swift ApprovalDecisionRoutes.swift 의 포팅본)
 GET /v1/workspaces/{workspaceId}/approvals
 POST /v1/workspaces/{workspaceId}/approvals/{approvalId}/decision
+# 받은함 읽기(#7237) — 같은 승인 픽스처가 approvalsPending 에 실린다.
+GET /v1/workspaces/{workspaceId}/inbox
 
 # ── 가입 · 로스터 · 채널 (#1132/#1143 잔여 등재) ────────────────────────────
 # `/v1/join` 과 `/v1/claim` 이 미인증 쓰기다. 초대 admin 표면(#1769)은
@@ -202,6 +205,16 @@ POST /v1/workspaces/{workspaceId}/channels
 PATCH /v1/workspaces/{workspaceId}/channels/{channelId}
 GET /v1/workspaces/{workspaceId}/channels/browse
 POST /v1/workspaces/{workspaceId}/channels/{channelId}/members/me
+POST /v1/workspaces/{workspaceId}/work-items
+GET /v1/workspaces/{workspaceId}/work-items
+GET /v1/workspaces/{workspaceId}/work-items/{number}
+PUT /v1/workspaces/{workspaceId}/work-items/{number}/assignee
+POST /v1/workspaces/{workspaceId}/work-items/{number}/close
+POST /v1/workspaces/{workspaceId}/work-items/{number}/events
+GET /v1/workspaces/{workspaceId}/work-items/{number}/events
+POST /v1/workspaces/{workspaceId}/work-items/{number}/participants
+GET /v1/workspaces/{workspaceId}/work-items/{number}/participants
+DELETE /v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}
 GET /v1/workspaces/{workspaceId}/channels/{channelId}/preview
 PUT /v1/workspaces/{workspaceId}/channels/{channelId}/notification-pref
 
@@ -259,6 +272,11 @@ GET /v1/workspaces/{workspaceId}/personal-keys
 GET /v1/workspaces/{workspaceId}/personal-keys/mine
 POST /v1/workspaces/{workspaceId}/personal-keys/{keyId}/revoke
 POST /v1/workspaces/{workspaceId}/personal-keys/{keyId}/agent
+GET /v1/workspaces/{workspaceId}/vault/status
+GET /v1/workspaces/{workspaceId}/model-key-limits
+PUT /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}
+GET /v1/workspaces/{workspaceId}/model-key-monthly-cap
+PUT /v1/workspaces/{workspaceId}/model-key-monthly-cap
 POST /v1/workspaces/{workspaceId}/cloud-boxes
 GET /v1/workspaces/{workspaceId}/cloud-boxes
 GET /v1/workspaces/{workspaceId}/cloud-boxes/mine

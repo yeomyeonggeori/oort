@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
+  "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
   "categories": [
     "commands",
     "settings",
@@ -62,27 +62,27 @@
     }
   ],
   "toc": {
-    "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
+    "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
     "categories": [
       {
         "category": "commands",
         "entryPoint": "commands",
-        "count": 46
+        "count": 56
       },
       {
         "category": "settings",
         "entryPoint": "settings",
-        "count": 23
+        "count": 24
       },
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 33
+        "count": 34
       }
     ]
   },
   "index": {
-    "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
+    "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -541,6 +541,156 @@
         ]
       },
       {
+        "path": "commands/client/appearance.accent",
+        "category": "commands",
+        "title": "강조색 바꾸기",
+        "summary": "강조색 바꾸기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.accent",
+          "client",
+          "commands",
+          "settings",
+          "강조색 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.bubble",
+        "category": "commands",
+        "title": "말풍선 바꾸기",
+        "summary": "말풍선 바꾸기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.bubble",
+          "client",
+          "commands",
+          "settings",
+          "말풍선 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.buttonColor",
+        "category": "commands",
+        "title": "단추 색 바꾸기",
+        "summary": "단추 색 바꾸기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.buttonColor",
+          "client",
+          "commands",
+          "settings",
+          "단추 색 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.buttonShape",
+        "category": "commands",
+        "title": "단추 모양 바꾸기",
+        "summary": "단추 모양 바꾸기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.buttonShape",
+          "client",
+          "commands",
+          "settings",
+          "단추 모양 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.display",
+        "category": "commands",
+        "title": "대화 표시 바꾸기",
+        "summary": "대화 표시 바꾸기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.display",
+          "client",
+          "commands",
+          "settings",
+          "대화 표시 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.guide",
+        "category": "commands",
+        "title": "꾸밀 수 있는 것 보기",
+        "summary": "꾸밀 수 있는 것 보기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.guide",
+          "client",
+          "commands",
+          "settings",
+          "꾸밀 수 있는 것 보기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.reset",
+        "category": "commands",
+        "title": "기본으로 되돌리기",
+        "summary": "기본으로 되돌리기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.reset",
+          "client",
+          "commands",
+          "settings",
+          "기본으로 되돌리기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.scheme",
+        "category": "commands",
+        "title": "색 모드 바꾸기",
+        "summary": "색 모드 바꾸기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.scheme",
+          "client",
+          "commands",
+          "settings",
+          "색 모드 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.theme",
+        "category": "commands",
+        "title": "테마 바꾸기",
+        "summary": "테마 바꾸기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.theme",
+          "client",
+          "commands",
+          "settings",
+          "테마 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/appearance.wallpaper",
+        "category": "commands",
+        "title": "배경화면 바꾸기",
+        "summary": "배경화면 바꾸기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance.wallpaper",
+          "client",
+          "commands",
+          "settings",
+          "배경화면 바꾸기"
+        ]
+      },
+      {
         "path": "commands/client/create.channel",
         "category": "commands",
         "title": "채널 만들기",
@@ -686,7 +836,7 @@
       {
         "path": "commands/client/nav.ai.teamKeys",
         "category": "commands",
-        "title": "팀 AI 키",
+        "title": "팀 API 키",
         "summary": "/ai/team-keys",
         "status": "live",
         "available": true,
@@ -700,7 +850,7 @@
           "기본 ai",
           "운영자",
           "팀",
-          "팀 AI 키"
+          "팀 API 키"
         ]
       },
       {
@@ -949,7 +1099,7 @@
         "path": "screens/ai/agents",
         "category": "screens",
         "title": "에이전트",
-        "summary": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요.",
+        "summary": "@로 부르는 AI 멤버예요. 개인 구독, 개인 API 키, 팀 API 키 또는 외부 서비스를 써요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -966,7 +1116,7 @@
         "path": "screens/ai/external",
         "category": "screens",
         "title": "외부 연결",
-        "summary": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결.",
+        "summary": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1002,7 +1152,7 @@
         "path": "screens/ai/external/externalAgents",
         "category": "screens",
         "title": "외부 에이전트 연결",
-        "summary": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요.",
+        "summary": "외부에서 실행하는 에이전트를 멤버로 추가해요. 연결 정보는 발급 직후 한 번만 보여요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1050,7 +1200,7 @@
       {
         "path": "screens/ai/external/outgoing",
         "category": "screens",
-        "title": "밖으로 보내는 알림",
+        "title": "외부로 보내는 알림",
         "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
         "status": "live",
         "available": true,
@@ -1060,15 +1210,15 @@
           "events",
           "outgoing",
           "screens",
-          "밖으로 보내는 알림",
+          "외부로 보내는 알림",
           "이벤트 구독"
         ]
       },
       {
         "path": "screens/ai/teamKeys",
         "category": "screens",
-        "title": "팀 AI 키",
-        "summary": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요.",
+        "title": "팀 API 키",
+        "summary": "서버 운영자가 등록한 API 키예요. 팀이 함께 쓰고 비용도 팀이 내요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1080,7 +1230,7 @@
           "기본 ai",
           "운영자",
           "팀",
-          "팀 AI 키"
+          "팀 API 키"
         ]
       },
       {
@@ -1407,6 +1557,23 @@
         ]
       },
       {
+        "path": "screens/settings/security",
+        "category": "screens",
+        "title": "보안",
+        "summary": "내 설정과 워크스페이스",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=security",
+          "screens",
+          "security",
+          "vault",
+          "workspace-mixed",
+          "개인",
+          "보안"
+        ]
+      },
+      {
         "path": "screens/settings/shortcuts",
         "category": "screens",
         "title": "단축키",
@@ -1500,6 +1667,24 @@
           "appearance",
           "bubble",
           "settings"
+        ]
+      },
+      {
+        "path": "settings/customize/buttonShape",
+        "category": "settings",
+        "title": "buttonShape",
+        "summary": "appearance / choice / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "buttonShape",
+          "choice",
+          "componentShape",
+          "pill",
+          "rounded",
+          "settings",
+          "square"
         ]
       },
       {
@@ -2022,7 +2207,7 @@
         "requiredRoleLabel": "표현을 추가할 수 있는 멤버(얼굴이 있으면 그 본인)",
         "proposers": "any",
         "secretDelivery": "none",
-        "initiative": false,
+        "initiative": true,
         "teamAiAllowed": false,
         "serverRaised": false,
         "effect": "카드에서 고른 그림 하나를 팀 보관함에 저장해요",
@@ -2629,7 +2814,7 @@
                 "team",
                 "팀"
               ],
-              "hint": "팀 AI 키 줄만 펼쳐 열기 · 운영자"
+              "hint": "팀 API 키 줄만 펼쳐 열기 · 운영자"
             }
           ]
         },
@@ -2638,6 +2823,296 @@
         "surfaceProvided": null,
         "slashOnPhone": null,
         "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/appearance.accent",
+      "category": "commands",
+      "id": "appearance.accent",
+      "title": "강조색 바꾸기",
+      "summary": "강조색 바꾸기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.accent"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.bubble",
+      "category": "commands",
+      "id": "appearance.bubble",
+      "title": "말풍선 바꾸기",
+      "summary": "말풍선 바꾸기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.bubble"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.buttonColor",
+      "category": "commands",
+      "id": "appearance.buttonColor",
+      "title": "단추 색 바꾸기",
+      "summary": "단추 색 바꾸기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.buttonColor"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.buttonShape",
+      "category": "commands",
+      "id": "appearance.buttonShape",
+      "title": "단추 모양 바꾸기",
+      "summary": "단추 모양 바꾸기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.buttonShape"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.display",
+      "category": "commands",
+      "id": "appearance.display",
+      "title": "대화 표시 바꾸기",
+      "summary": "대화 표시 바꾸기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.display"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.guide",
+      "category": "commands",
+      "id": "appearance.guide",
+      "title": "꾸밀 수 있는 것 보기",
+      "summary": "꾸밀 수 있는 것 보기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.guide"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.reset",
+      "category": "commands",
+      "id": "appearance.reset",
+      "title": "기본으로 되돌리기",
+      "summary": "기본으로 되돌리기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.reset"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.scheme",
+      "category": "commands",
+      "id": "appearance.scheme",
+      "title": "색 모드 바꾸기",
+      "summary": "색 모드 바꾸기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.scheme"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.theme",
+      "category": "commands",
+      "id": "appearance.theme",
+      "title": "테마 바꾸기",
+      "summary": "테마 바꾸기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.theme"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/appearance.wallpaper",
+      "category": "commands",
+      "id": "appearance.wallpaper",
+      "title": "배경화면 바꾸기",
+      "summary": "배경화면 바꾸기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:appearance.wallpaper"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
       }
     },
     {
@@ -2893,7 +3368,7 @@
       "path": "commands/client/nav.ai.teamKeys",
       "category": "commands",
       "id": "nav.ai.teamKeys",
-      "title": "팀 AI 키",
+      "title": "팀 API 키",
       "summary": "/ai/team-keys",
       "status": "live",
       "available": true,
@@ -3358,7 +3833,7 @@
       "category": "screens",
       "id": "agents",
       "title": "에이전트",
-      "summary": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요.",
+      "summary": "@로 부르는 AI 멤버예요. 개인 구독, 개인 API 키, 팀 API 키 또는 외부 서비스를 써요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3388,7 +3863,7 @@
       "category": "screens",
       "id": "external",
       "title": "외부 연결",
-      "summary": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결.",
+      "summary": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3450,7 +3925,7 @@
       "category": "screens",
       "id": "externalAgents",
       "title": "외부 에이전트 연결",
-      "summary": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요.",
+      "summary": "외부에서 실행하는 에이전트를 멤버로 추가해요. 연결 정보는 발급 직후 한 번만 보여요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3543,7 +4018,7 @@
       "path": "screens/ai/external/outgoing",
       "category": "screens",
       "id": "outgoing",
-      "title": "밖으로 보내는 알림",
+      "title": "외부로 보내는 알림",
       "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
       "status": "live",
       "available": true,
@@ -3575,8 +4050,8 @@
       "path": "screens/ai/teamKeys",
       "category": "screens",
       "id": "teamKeys",
-      "title": "팀 AI 키",
-      "summary": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요.",
+      "title": "팀 API 키",
+      "summary": "서버 운영자가 등록한 API 키예요. 팀이 함께 쓰고 비용도 팀이 내요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3913,6 +4388,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:aiHub"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionAiHub"
         }
       ],
       "details": {
@@ -3943,6 +4422,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:appearance"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionAppearance"
         }
       ],
       "details": {
@@ -3975,6 +4458,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:code"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionCode"
         }
       ],
       "details": {
@@ -4005,6 +4492,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:devTools"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionDevTools"
         }
       ],
       "details": {
@@ -4035,6 +4526,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:devices"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionDevices"
         }
       ],
       "details": {
@@ -4065,6 +4560,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:members"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionMembers"
         }
       ],
       "details": {
@@ -4129,6 +4628,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:notifications"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionNotifications"
         }
       ],
       "details": {
@@ -4159,6 +4662,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:profile"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionProfile"
         }
       ],
       "details": {
@@ -4214,6 +4721,42 @@
       }
     },
     {
+      "path": "screens/settings/security",
+      "category": "screens",
+      "id": "security",
+      "title": "보안",
+      "summary": "내 설정과 워크스페이스",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "symbol": "SETTINGS_SECTIONS:security"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionSecurity"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=security",
+        "group": "개인",
+        "scope": "workspace-mixed",
+        "scopeLabel": "내 설정과 워크스페이스",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "vault"
+        ]
+      }
+    },
+    {
       "path": "screens/settings/shortcuts",
       "category": "screens",
       "id": "shortcuts",
@@ -4261,6 +4804,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:updates"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionUpdates"
         }
       ],
       "details": {
@@ -4291,6 +4838,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:usage"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionUsage"
         }
       ],
       "details": {
@@ -4321,6 +4872,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:workspace"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionWorkspace"
         }
       ],
       "details": {
@@ -4406,6 +4961,44 @@
         },
         "agent": "planned",
         "reservedIssue": 4307
+      }
+    },
+    {
+      "path": "settings/customize/buttonShape",
+      "category": "settings",
+      "id": "buttonShape",
+      "title": "buttonShape",
+      "summary": "appearance / choice / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "symbol": "CUSTOMIZE_MAP.buttonShape"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "componentShape",
+        "anchors": [
+          "button-shape-row"
+        ],
+        "shape": {
+          "kind": "choice",
+          "options": [
+            "pill",
+            "rounded",
+            "square"
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "none"
+        },
+        "agent": "none",
+        "reservedIssue": null
       }
     },
     {
@@ -5267,6 +5860,13 @@
       "reason": "value_registry_not_in_adr_0230",
       "expectedSource": "settings/releaseNotes",
       "relatedPath": "screens/settings/releaseNotes"
+    },
+    {
+      "id": "settings.section.security",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/security",
+      "relatedPath": "screens/settings/security"
     },
     {
       "id": "settings.section.updates",

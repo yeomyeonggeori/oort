@@ -410,6 +410,10 @@ impl Store {
         self.dir.join(RETIRED_MARKER)
     }
 
+    pub fn is_legacy_retired(&self) -> bool {
+        self.retired_marker_path().exists()
+    }
+
     fn retire_attempts_path(&self) -> PathBuf {
         self.dir.join(RETIRE_ATTEMPTS)
     }
@@ -1464,6 +1468,411 @@ mod tests {
                 .device_id
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)));
+        }
+
+        // #7451 (mcp-E9, ADR-0190 D3-j · 허락 화면 1~2): Claude Code의 표시용 해석
+        // 경로(`harness_path::find_on_path`)와 실제 실행된 바이너리(`$0`)가 같고,
+        // 도구 실행 파일과 앱 헬퍼 경로가 서로 다른 두 출처이며, 기존 탐색 응답
+        // (`LocalHarnessProbe`)에는 경로 필드가 0개임을 대조한다.
+        #[test]
+        fn claude_display_path_matches_executed_binary_and_stays_distinct_from_helper() {
+            let sandbox = Sandbox::new("path-match", 0, false);
+            let bin_first = sandbox.root.join("bin-first");
+            let bin_second = sandbox.root.join("bin-second");
+            std::fs::create_dir_all(&bin_first).unwrap();
+            std::fs::create_dir_all(&bin_second).unwrap();
+
+            let executed = sandbox.root.join("executed.txt");
+            let decoy_hit = sandbox.root.join("decoy.txt");
+            let first_claude = bin_first.join("claude");
+            let first_script = format!(
+                "#!/bin/sh\nprintf '%s' \"$0\" > '{}'\nprintf '%s\\n' \"$@\" > '{}'\nexit 0\n",
+                executed.display(),
+                sandbox.argv.display()
+            );
+            std::fs::write(&first_claude, first_script).unwrap();
+            std::fs::set_permissions(&first_claude, std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+
+            let second_claude = bin_second.join("claude");
+            let second_script =
+                format!("#!/bin/sh\necho hit > '{}'\nexit 0\n", decoy_hit.display());
+            std::fs::write(&second_claude, second_script).unwrap();
+            std::fs::set_permissions(&second_claude, std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+
+            let search_path = std::env::join_paths([&bin_first, &bin_second]).unwrap();
+            let display_path =
+                harness_path::find_on_path("claude", &search_path).expect("claude on search path");
+            assert!(display_path.is_absolute());
+            assert_eq!(display_path, first_claude);
+
+            let machine = Machine {
+                search_path: &search_path,
+                ..sandbox.machine()
+            };
+            assert_eq!(
+                connect(&sandbox.request(), &machine).unwrap(),
+                ConnectOutcome::Connected
+            );
+
+            let executed_path = std::fs::read_to_string(&executed).unwrap();
+            assert_eq!(
+                PathBuf::from(&executed_path),
+                display_path,
+                "executed binary path must equal the display path resolved by find_on_path"
+            );
+            assert!(
+                !decoy_hit.exists(),
+                "a later PATH entry must not run when the first entry was displayed"
+            );
+
+            // Tool executable path and app helper path are two distinct sources.
+            let argv = sandbox.recorded_argv();
+            let json: serde_json::Value = serde_json::from_str(&argv[5]).unwrap();
+            let headers_helper = json["headersHelper"].as_str().unwrap();
+            assert_ne!(display_path, sandbox.exe);
+            assert_eq!(headers_helper, format!("{} {AGENT}", sandbox.exe.display()));
+            assert!(
+                !headers_helper.starts_with(display_path.to_string_lossy().as_ref()),
+                "headersHelper must point at the app helper, not the tool binary"
+            );
+
+            // Existing probe (`detect_local_harnesses`) returns only 3 fields and 0 path fields.
+            let probe = crate::harness_status::probe_one(
+                &crate::harness_status::STATUS_COMMANDS[0],
+                &search_path,
+                Some(&sandbox.home),
+                Duration::from_secs(10),
+            );
+            let wire = serde_json::to_value(&probe).unwrap();
+            let keys: Vec<&str> = wire
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(
+                keys.len(),
+                3,
+                "probe wire must carry only id/installed/auth"
+            );
+            assert_eq!(wire["id"], "claude");
+            assert_eq!(wire["installed"], true);
+            assert_eq!(wire["auth"], "logged_in");
+            assert!(!wire.to_string().contains(&executed_path));
+        }
+
+        // #7451 (mcp-E9, ADR-0190 D3-k 5~6): 찾지 못함 · 상대 경로 · 유효하지 않은
+        // 헬퍼 경로(상대 경로 · 심볼릭 링크 · 쓰기 가능 파일 · 느슨한 번들 폴더)는
+        // CLI 실행 0회인 채 수동 안내(`manual`)로 남고, 유효한 `.app/Contents/MacOS/`
+        // 또는 `0700` 폴더 헬퍼만 통과한다.
+        #[test]
+        fn missing_relative_and_invalid_helper_paths_fall_back_to_manual_without_running_cli() {
+            let sandbox = Sandbox::new("manual-fallback", 0, true);
+            let uid = unsafe { libc::getuid() };
+
+            // 1. Relative PATH entry and relative bare names never resolve or execute.
+            let rel_search = OsString::from("relative/bin:./bin");
+            assert!(harness_path::find_on_path("claude", &rel_search).is_none());
+            assert!(harness_path::find_on_path("./claude", &sandbox.search).is_none());
+            assert!(harness_path::find_on_path("../claude", &sandbox.search).is_none());
+            let rel_machine = Machine {
+                search_path: &rel_search,
+                ..sandbox.machine()
+            };
+            assert_eq!(
+                connect(&sandbox.request(), &rel_machine).unwrap(),
+                ConnectOutcome::Manual {
+                    reason: ManualReason::CliMissing
+                }
+            );
+
+            // 2. Relative helper path is refused before any CLI run.
+            let rel_helper = Path::new("relative/oort");
+            assert!(!helper_path_chars_ok(rel_helper));
+            assert!(!helper_location_ok(rel_helper, uid));
+            let rel_helper_machine = Machine {
+                exe: rel_helper,
+                ..sandbox.machine()
+            };
+            assert_eq!(
+                connect(&sandbox.request(), &rel_helper_machine).unwrap(),
+                ConnectOutcome::Manual {
+                    reason: ManualReason::HelperPathNotAllowed
+                }
+            );
+
+            // 3. Symlink helper inside a 0700 folder is refused.
+            let link_dir = sandbox.root.join("link-app");
+            std::fs::create_dir_all(&link_dir).unwrap();
+            std::fs::set_permissions(&link_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let symlink_exe = link_dir.join("oort");
+            std::os::unix::fs::symlink(&sandbox.exe, &symlink_exe).unwrap();
+            assert!(!helper_location_ok(&symlink_exe, uid));
+            let symlink_machine = Machine {
+                exe: &symlink_exe,
+                ..sandbox.machine()
+            };
+            assert_eq!(
+                connect(&sandbox.request(), &symlink_machine).unwrap(),
+                ConnectOutcome::Manual {
+                    reason: ManualReason::HelperPathNotAllowed
+                }
+            );
+
+            // 4. Group/world-writable helper executable is refused.
+            let writable_dir = sandbox.root.join("writable-file-app");
+            std::fs::create_dir_all(&writable_dir).unwrap();
+            std::fs::set_permissions(&writable_dir, std::fs::Permissions::from_mode(0o700))
+                .unwrap();
+            let writable_exe = writable_dir.join("oort");
+            std::fs::write(&writable_exe, "#!/bin/sh\nexit 0\n").unwrap();
+            std::fs::set_permissions(&writable_exe, std::fs::Permissions::from_mode(0o777))
+                .unwrap();
+            assert!(!helper_location_ok(&writable_exe, uid));
+            let writable_machine = Machine {
+                exe: &writable_exe,
+                ..sandbox.machine()
+            };
+            assert_eq!(
+                connect(&sandbox.request(), &writable_machine).unwrap(),
+                ConnectOutcome::Manual {
+                    reason: ManualReason::HelperPathNotAllowed
+                }
+            );
+
+            // 5. Bundle helper under a world-writable folder is refused.
+            let bad_bundle_dir = sandbox.root.join("bad-bundle/TestOort.app/Contents/MacOS");
+            std::fs::create_dir_all(&bad_bundle_dir).unwrap();
+            std::fs::set_permissions(&bad_bundle_dir, std::fs::Permissions::from_mode(0o777))
+                .unwrap();
+            let bad_bundle_exe = bad_bundle_dir.join("oort");
+            std::fs::write(&bad_bundle_exe, "#!/bin/sh\nexit 0\n").unwrap();
+            std::fs::set_permissions(&bad_bundle_exe, std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+            assert!(!helper_location_ok(&bad_bundle_exe, uid));
+            let bad_bundle_machine = Machine {
+                exe: &bad_bundle_exe,
+                ..sandbox.machine()
+            };
+            assert_eq!(
+                connect(&sandbox.request(), &bad_bundle_machine).unwrap(),
+                ConnectOutcome::Manual {
+                    reason: ManualReason::HelperPathNotAllowed
+                }
+            );
+
+            // Zero CLI runs and zero store entries across all negative cases.
+            assert!(!sandbox.argv.exists(), "refused cases must not run the CLI");
+            assert!(sandbox.store().read_entry(AGENT).is_none());
+
+            // 6. Positive control: valid `.app/Contents/MacOS/oort` bundle helper
+            // passes when the test temp root itself is not under a world-writable dir
+            // (macOS `$TMPDIR` is user-owned 0700 under `/private/var/folders`).
+            let canonical_root = std::fs::canonicalize(&sandbox.root).unwrap();
+            let good_bundle_dir = canonical_root.join("good/TestOort.app/Contents/MacOS");
+            std::fs::create_dir_all(&good_bundle_dir).unwrap();
+            let good_bundle_exe = good_bundle_dir.join("oort");
+            std::fs::write(&good_bundle_exe, "#!/bin/sh\nexit 0\n").unwrap();
+            std::fs::set_permissions(&good_bundle_exe, std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+            let root_ancestors_safe = {
+                use std::os::unix::fs::MetadataExt;
+                let mut ok = true;
+                let mut cur = Some(canonical_root.as_path());
+                while let Some(dir) = cur {
+                    let meta = std::fs::symlink_metadata(dir).unwrap();
+                    let mode = meta.permissions().mode();
+                    if !meta.is_dir()
+                        || mode & 0o002 != 0
+                        || (mode & 0o020 != 0 && meta.uid() != 0 && meta.uid() != uid)
+                    {
+                        ok = false;
+                        break;
+                    }
+                    cur = dir.parent();
+                }
+                ok
+            };
+            #[cfg(target_os = "macos")]
+            assert!(
+                root_ancestors_safe,
+                "macOS temp dir should exercise the .app bundle positive path"
+            );
+            if root_ancestors_safe {
+                assert!(helper_location_ok(&good_bundle_exe, uid));
+                let bundle_machine = Machine {
+                    exe: &good_bundle_exe,
+                    ..sandbox.machine()
+                };
+                assert_eq!(
+                    connect(&sandbox.request(), &bundle_machine).unwrap(),
+                    ConnectOutcome::Connected
+                );
+                let argv = sandbox.recorded_argv();
+                let json: serde_json::Value = serde_json::from_str(&argv[5]).unwrap();
+                assert_eq!(
+                    json["headersHelper"],
+                    format!("{} {AGENT}", good_bundle_exe.display())
+                );
+            }
+        }
+
+        // #7451 (보안 검수 1차 수리): `work_host_status`가 쓰는 `work_host::find_adapters`는
+        // 어댑터를 찾으면 ACP 어댑터 절대 경로를, 못 찾을 때만 고정 이름을 반환한다.
+        // 이 값은 S12의 `claude` 실행 파일이나 앱 헬퍼 경로로 쓸 수 없다.
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn work_host_status_adapters_return_absolute_acp_path_when_found_and_literal_when_missing()
+        {
+            let sandbox = Sandbox::new("work-host-adapters", 0, false);
+            let bin = sandbox.root.join("adapters-bin");
+            std::fs::create_dir_all(&bin).unwrap();
+
+            let claude_acp = bin.join("claude-agent-acp");
+            let claude_cli = bin.join("claude");
+            for file in [&claude_acp, &claude_cli] {
+                std::fs::write(file, "#!/bin/sh\nexit 0\n").unwrap();
+                std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+
+            let search_path = std::env::join_paths([&bin]).unwrap();
+            let adapters = crate::work_host::find_adapters(&search_path);
+
+            let claude = adapters
+                .iter()
+                .find(|adapter| adapter.key == "claude")
+                .expect("claude adapter entry");
+            assert!(claude.found);
+            assert!(Path::new(&claude.executable).is_absolute());
+            assert_eq!(PathBuf::from(&claude.executable), claude_acp);
+            assert_ne!(PathBuf::from(&claude.executable), claude_cli);
+            assert_ne!(PathBuf::from(&claude.executable), sandbox.exe);
+
+            let codex = adapters
+                .iter()
+                .find(|adapter| adapter.key == "codex")
+                .expect("codex adapter entry");
+            assert!(!codex.found);
+            assert_eq!(codex.executable, "codex-acp");
+        }
+
+        // #7451 (보안 검수 1차 수리): 같은 `find_on_path`를 다시 불러도 검색 순서상
+        // 앞 폴더에 새 파일이 생기거나 첫 파일이 사라지면 반환 경로가 바뀐다.
+        // 따라서 셸이 미리보기의 두 경로를 보관하고 확인 시 기록 부재·경로 불일치를
+        // 연결 생성과 CLI 실행 전에 차단해야 한다.
+        #[test]
+        fn re_resolving_claude_on_changed_search_dirs_shifts_target_unless_compared_to_stored_preview(
+        ) {
+            let sandbox = Sandbox::new("preview-drift", 0, false);
+            let bin_first = sandbox.root.join("bin-first");
+            let bin_second = sandbox.root.join("bin-second");
+            std::fs::create_dir_all(&bin_first).unwrap();
+            std::fs::create_dir_all(&bin_second).unwrap();
+
+            let executed = sandbox.root.join("executed.txt");
+            let decoy_hit = sandbox.root.join("decoy.txt");
+            let first_claude = bin_first.join("claude");
+            let second_claude = bin_second.join("claude");
+            let write_stub = |path: &Path, marker: &Path| {
+                let script = format!("#!/bin/sh\necho hit > '{}'\nexit 0\n", marker.display());
+                std::fs::write(path, script).unwrap();
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            };
+            write_stub(&first_claude, &executed);
+            write_stub(&second_claude, &decoy_hit);
+
+            let search_path = std::env::join_paths([&bin_first, &bin_second]).unwrap();
+            let matches_stored_preview =
+                |stored: Option<&(PathBuf, PathBuf)>, search: &OsString, helper: &Path| -> bool {
+                    let Some((expected_cli, expected_helper)) = stored else {
+                        return false;
+                    };
+                    let Some(current_cli) = harness_path::find_on_path("claude", search) else {
+                        return false;
+                    };
+                    &current_cli == expected_cli && helper == expected_helper.as_path()
+                };
+
+            let preview_pair = (
+                harness_path::find_on_path("claude", &search_path).expect("first claude"),
+                sandbox.exe.clone(),
+            );
+            assert_eq!(preview_pair.0, first_claude);
+            assert!(matches_stored_preview(
+                Some(&preview_pair),
+                &search_path,
+                &sandbox.exe
+            ));
+
+            // 1. Missing stored preview record or changed helper path is refused.
+            assert!(!matches_stored_preview(None, &search_path, &sandbox.exe));
+            let drifted_helper = sandbox.root.join("other/oort");
+            assert!(!matches_stored_preview(
+                Some(&preview_pair),
+                &search_path,
+                &drifted_helper
+            ));
+
+            // 2. First binary disappears -> re-calling find_on_path falls through to bin-second.
+            std::fs::remove_file(&first_claude).unwrap();
+            assert_eq!(
+                harness_path::find_on_path("claude", &search_path),
+                Some(second_claude.clone())
+            );
+            assert!(
+                !matches_stored_preview(Some(&preview_pair), &search_path, &sandbox.exe),
+                "falling through to a later PATH entry must not match the stored preview"
+            );
+
+            // 3. New earlier binary appears -> re-calling find_on_path shifts from bin-second to bin-first.
+            let second_preview = (
+                harness_path::find_on_path("claude", &search_path).expect("second claude"),
+                sandbox.exe.clone(),
+            );
+            assert_eq!(second_preview.0, second_claude);
+            write_stub(&first_claude, &executed);
+            assert_eq!(
+                harness_path::find_on_path("claude", &search_path),
+                Some(first_claude.clone())
+            );
+            assert!(
+                !matches_stored_preview(Some(&second_preview), &search_path, &sandbox.exe),
+                "an earlier PATH entry shadowing the previewed binary must not pass confirmation"
+            );
+            assert!(!executed.exists());
+            assert!(!decoy_hit.exists());
+            assert!(!sandbox.argv.exists());
+        }
+    }
+
+    // #7451 (mcp-E9, ADR-0190 D3-k 2): 화면 요청이 실행 파일 경로 · 헬퍼 경로 ·
+    // 인자를 실어 보낼 수 없도록 `deny_unknown_fields` 거절을 고정한다.
+    #[test]
+    fn connect_request_rejects_executable_or_helper_path_and_args_fields() {
+        let base = serde_json::json!({
+            "harness": "claude",
+            "endpoint": ENDPOINT,
+            "agentId": AGENT,
+            "credential": VALUE,
+        });
+        assert!(serde_json::from_value::<ConnectRequest>(base.clone()).is_ok());
+        for forbidden_key in [
+            "executablePath",
+            "claudePath",
+            "helperPath",
+            "headersHelper",
+            "args",
+            "argv",
+            "command",
+        ] {
+            let mut payload = base.clone();
+            payload[forbidden_key] = serde_json::json!("/tmp/evil");
+            assert!(
+                serde_json::from_value::<ConnectRequest>(payload).is_err(),
+                "request with {forbidden_key} must be rejected"
+            );
         }
     }
 

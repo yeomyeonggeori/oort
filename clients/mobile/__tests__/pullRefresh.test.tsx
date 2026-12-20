@@ -1491,6 +1491,9 @@ describe('모든 화면이 scrollProps 를 펼친다 (소스 스캔, src 전수)
         'src/features/conversation/Timeline.tsx', // owner 10-30 #4783
         'src/screens/ChannelPreviewScreen.tsx', // #5847
         'src/screens/WorkItemsScreen.tsx', // #7268 업무 목록 — 새 화면 등록
+        'src/screens/TeamMemoryGrantsScreen.tsx', // #7411 팀 기억 허용 — 새 화면 등록
+        'src/screens/IncomingAddressesScreen.tsx', // #7473 받는 주소 목록 — 새 화면 등록
+        'src/screens/OutgoingNotificationsScreen.tsx', // #7473 보내는 알림 목록 — 새 화면 등록
       ].sort(),
     );
   });

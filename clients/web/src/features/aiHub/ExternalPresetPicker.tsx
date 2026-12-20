@@ -1,8 +1,7 @@
 import { useId } from "react";
 import { Lock } from "lucide-react";
 import { cn } from "@/design/lib/cn";
-import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import {
   EXTERNAL_PICKER_COPY as COPY,
   externalPresetCards,
@@ -90,21 +89,16 @@ export function ExternalPresetPicker({
   const cards = externalPresetCards(detection);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-3 p-6" opener={opener} data-testid="external-preset-picker">
-        <DialogTitle className="text-title font-bold">{COPY.title}</DialogTitle>
-        <DialogDescription className="break-keep text-body text-ink-muted">
-          {COPY.description}
-        </DialogDescription>
-        <ul aria-label={COPY.listLabel} className="flex min-w-0 flex-col border-t border-line">
-          {cards.map((card) => (
-            <PresetRow key={card.id} card={card} onChoose={onChoose} />
-          ))}
-        </ul>
-        <div className="flex justify-end">
-          <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-            {COPY.cancel}
-          </Button>
-        </div>
+      <DialogContent opener={opener} data-testid="external-preset-picker">
+        <DialogHeader title={COPY.title} description={COPY.description} />
+        <DialogBody>
+          <ul aria-label={COPY.listLabel} className="flex min-w-0 flex-col border-t border-line">
+            {cards.map((card) => (
+              <PresetRow key={card.id} card={card} onChoose={onChoose} />
+            ))}
+          </ul>
+        </DialogBody>
+        <DialogFooter cancelLabel={COPY.cancel} onCancel={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );

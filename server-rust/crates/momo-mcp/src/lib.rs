@@ -11,6 +11,8 @@ use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
 use serde_json::Value;
 
+pub mod events;
+pub use events::EventsCall;
 pub mod handle;
 /// ADR-0216 D5 / #4661 — the human MCP's tool catalog (`POST /v1/mcp/me`).
 pub mod human;
@@ -38,6 +40,21 @@ pub use tools::{
     TOOL_ACTION_PROPOSE, TOOL_CARD_SUGGEST, TOOL_CATALOG, TOOL_CONVERSATION_READ, TOOL_COUNT_KEYS,
     TOOL_EXPRESSION_ASSEMBLE, TOOL_INBOX_READ, TOOL_JOBS_CLAIM, TOOL_JOB_RELEASE, TOOL_JOB_RENEW,
     TOOL_JOB_START, TOOL_MESSAGE_POST, TOOL_PING, TOOL_RUN_COMPLETE, TOOL_RUN_EVENT,
+};
+// #6013 (ADR-0151 증보 10, ADR-0162 증보 7): the picture tool and its closed refusal codes.
+pub use tools::{
+    ATTACHMENT_NOT_LINKABLE, MAX_MESSAGE_PICTURES, PICTURE_LIMIT_REACHED, TOOL_PICTURE_UPLOAD_BEGIN,
+};
+// #6069 (ADR-0218 증보 13 §19, ADR-0162 D3): the register tool, its refusal words and its body budget.
+pub use tools::{RegisterRefusal, TOOL_EXPRESSION_REGISTER};
+// #6856 (ADR-0162 증보 10 D4): the waiting inbox read's ceiling.
+pub use tools::INBOX_WAIT_SECONDS_MAX;
+// ADR-0162 증보 11 OA4 (#6793): the one place an Agent Port tool's read-only hint is derived.
+pub use tools::{agent_port_read_only, AGENT_PORT_READ_SCOPES, AGENT_PORT_READ_SCOPE_WRITERS};
+// #6068 (ADR-0162 증보 8): the agent's own reaction and the expression names it may use.
+pub use tools::{
+    ReactionRefusal, AGENT_REACTION_TOOLS, MAX_REACTION_EMOJI_BYTES, REACTION_REFUSAL_REASONS,
+    REACTION_SET_ACTIONS, TOOL_EXPRESSION_NAMES, TOOL_REACTION_SET,
 };
 
 pub const MODERN_PROTOCOL_VERSION: &str = "2026-07-28";
@@ -102,6 +119,28 @@ fn mentions(body: &[u8], needle: &str) -> bool {
 /// `expression.create`'s, it is that one tool's budget and no wider limit: the base64 bound
 /// applies only under the `dataBase64` key of a call that parses as exactly this tool.
 pub const MAX_ASSEMBLE_BASE64_BYTES: usize = 5_592_408;
+
+/// ADR-0218 증보 13 §19 Y2.2 (#6069): `oort_expression_register` carries ONE generated picture of at most
+/// 1 MiB (base64, [`MAX_EXPRESSION_BASE64_BYTES`]) and its envelope — a 2 MiB budget of that one tool.
+pub const MAX_REGISTER_REQUEST_BYTES: usize = 2 * 1024 * 1024;
+
+/// ADR-0186 v9 X9-2 · ADR-0218 §19 Y2.2 (#6137): is `request` (already parsed) a `tools/call` of
+/// `oort_action_initiate` naming `expression.create` — one picture the agent made, under the same 2 MiB
+/// budget as the register tool ([`MAX_REGISTER_REQUEST_BYTES`]), never the proposal's 6 MiB?
+pub fn is_expression_initiate_call(request: &Value) -> bool {
+    request.get("method").and_then(Value::as_str) == Some("tools/call")
+        && request.pointer("/params/name").and_then(Value::as_str) == Some(TOOL_ACTION_INITIATE)
+        && request
+            .pointer("/params/arguments/actionId")
+            .and_then(Value::as_str)
+            == Some(EXPRESSION_CREATE_ACTION_ID)
+}
+
+/// Is `request` (already parsed) a `tools/call` of `oort_expression_register`?
+pub fn is_expression_register_call(request: &Value) -> bool {
+    request.get("method").and_then(Value::as_str) == Some("tools/call")
+        && request.pointer("/params/name").and_then(Value::as_str) == Some(TOOL_EXPRESSION_REGISTER)
+}
 
 /// Is `request` (already parsed) a `tools/call` of `oort_expression_assemble`?
 pub fn is_expression_assemble_call(request: &Value) -> bool {
@@ -225,11 +264,41 @@ pub enum Outcome {
 /// input is the structural reason the advertised catalog and the callable
 /// catalog cannot disagree.
 pub fn dispatch_with_tools(request: HttpRequest<'_>, view: &ToolView) -> Outcome {
+    match dispatch_with_view(request, view) {
+        ViewOutcome::Response(response) => Outcome::Response(response),
+        ViewOutcome::Tool(call) => Outcome::Tool(call),
+        // Unreachable unless the view's event door is open, which only the Agent Port
+        // adapter (through [`dispatch_with_view`]) does. Answered like an unknown method.
+        ViewOutcome::Events(call) => Outcome::Response(error(
+            400,
+            call.id().clone(),
+            -32601,
+            "method not found",
+            None,
+        )),
+    }
+}
+
+/// The three things one validated POST can become when the caller's view may
+/// carry the event door (ADR-0162 증보 12 EV1, #6767).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewOutcome {
+    Response(HttpResponse),
+    Tool(ToolCall),
+    /// A validated `events/subscribe` or `events/unsubscribe` the adapter must run.
+    Events(events::EventsCall),
+}
+
+/// [`dispatch_with_tools`] plus the event door. With [`ToolView::events_open`]
+/// false the answer is byte-identical to [`dispatch_with_tools`].
+pub fn dispatch_with_view(request: HttpRequest<'_>, view: &ToolView) -> ViewOutcome {
     let mut call = None;
-    let response = dispatch_inner(request, view, &mut call);
-    match call {
-        Some(call) => Outcome::Tool(call),
-        None => Outcome::Response(response),
+    let mut events_call = None;
+    let response = dispatch_inner(request, view, &mut call, &mut events_call);
+    match (call, events_call) {
+        (Some(call), _) => ViewOutcome::Tool(call),
+        (None, Some(events_call)) => ViewOutcome::Events(events_call),
+        (None, None) => ViewOutcome::Response(response),
     }
 }
 
@@ -575,6 +644,8 @@ pub const REFUSAL_REASONS: &[(&str, &str)] = &[
     ("method params contain an unknown field", "method_params"),
     ("method params must be empty", "method_params"),
     ("invalid tools/call params", "tools_call_params"),
+    // ADR-0162 증보 12 EV-T12 (#6767): the one closed refusal of the event methods.
+    ("invalid events params", "events_params"),
     ("tools/call name is required", "tools_call_params"),
     ("method not found", "method_not_found"),
     // The tool.
@@ -641,6 +712,7 @@ fn dispatch_inner(
     request: HttpRequest<'_>,
     view: &ToolView,
     call: &mut Option<ToolCall>,
+    events_call: &mut Option<events::EventsCall>,
 ) -> HttpResponse {
     // The body limit: 64 KiB for every call. Past it, only an `expression.create` proposal or an
     // `oort_expression_assemble` call within the one 6 MiB budget is let through, and that is
@@ -649,7 +721,8 @@ fn dispatch_inner(
     if past_standard_limit
         && (request.body.len() > MAX_EXPRESSION_REQUEST_BYTES
             || !(mentions_expression_create(request.body)
-                || mentions(request.body, TOOL_EXPRESSION_ASSEMBLE)))
+                || mentions(request.body, TOOL_EXPRESSION_ASSEMBLE)
+                || mentions(request.body, TOOL_EXPRESSION_REGISTER)))
     {
         return error(
             413,
@@ -685,7 +758,12 @@ fn dispatch_inner(
     };
     let expression_budget = is_expression_create_call(&value);
     let assemble_budget = is_expression_assemble_call(&value);
-    if past_standard_limit && !(expression_budget || assemble_budget) {
+    // #6069: the register tool's own 2 MiB, never the 6 MiB of the two above — and #6137: an unasked
+    // emoticon card carries the same one picture under the same 2 MiB.
+    let register_budget = (is_expression_register_call(&value)
+        || is_expression_initiate_call(&value))
+        && request.body.len() <= MAX_REGISTER_REQUEST_BYTES;
+    if past_standard_limit && !(expression_budget || assemble_budget || register_budget) {
         return error(
             413,
             Value::Null,
@@ -696,7 +774,7 @@ fn dispatch_inner(
     }
     if let Err(message) = validate_bounds(
         &value,
-        if expression_budget {
+        if expression_budget || register_budget {
             MAX_EXPRESSION_BASE64_BYTES
         } else if assemble_budget {
             MAX_ASSEMBLE_BASE64_BYTES
@@ -751,7 +829,7 @@ fn dispatch_inner(
     }
 
     match select_era(request.protocol_version, object) {
-        Ok(Era::Modern) => dispatch_modern(request, object, method, view, call),
+        Ok(Era::Modern) => dispatch_modern(request, object, method, view, call, events_call),
         Ok(Era::Legacy) => dispatch_legacy(request, object, method, view, call),
         Err(response) => response,
     }
@@ -806,6 +884,7 @@ fn dispatch_modern(
     method: &str,
     view: &ToolView,
     call: &mut Option<ToolCall>,
+    events_call: &mut Option<events::EventsCall>,
 ) -> HttpResponse {
     let id = request_id_from_object(object);
     if request.protocol_version != Some(MODERN_PROTOCOL_VERSION) {
@@ -908,7 +987,11 @@ fn dispatch_modern(
                 id,
                 serde_json::json!({
                     "protocolVersion": MODERN_PROTOCOL_VERSION,
-                    "capabilities": {"tools": {"listChanged": false}},
+                    "capabilities": if view.events_open() {
+                        serde_json::json!({"tools": {"listChanged": false}, "events": events::capability()})
+                    } else {
+                        serde_json::json!({"tools": {"listChanged": false}})
+                    },
                     "serverInfo": view.surface().server_info(),
                     "resultType": "server/discover",
                     "cache": {"ttlSeconds": 300, "scope": "private"}
@@ -927,6 +1010,42 @@ fn dispatch_modern(
             ),
         ),
         "tools/call" => admit_tool_call(id, ToolEra::Modern, params, body_name, view, call),
+        // ADR-0162 증보 12 EV1 · EV2 ① (#6767): the event methods exist only behind an open door.
+        // Closed, they fall through to the unknown-method arm below **before** any of their own
+        // validation, so the answer is the same bytes an unknown method gets.
+        "events/list" if view.events_open() => {
+            if !events::valid_list_params(params) {
+                return error(400, id, -32602, "invalid events params", None);
+            }
+            HttpResponse::json(
+                200,
+                success(
+                    id,
+                    serde_json::json!({
+                        "events": events::listing(),
+                        "resultType": "events/list",
+                    }),
+                ),
+            )
+        }
+        "events/subscribe" if view.events_open() => {
+            match events::parse_subscribe(id.clone(), params) {
+                Some(parsed) => {
+                    *events_call = Some(parsed);
+                    error(400, id, -32601, "method not found", None)
+                }
+                None => error(400, id, -32602, "invalid events params", None),
+            }
+        }
+        "events/unsubscribe" if view.events_open() => {
+            match events::parse_unsubscribe(id.clone(), params) {
+                Some(parsed) => {
+                    *events_call = Some(parsed);
+                    error(400, id, -32601, "method not found", None)
+                }
+                None => error(400, id, -32602, "invalid events params", None),
+            }
+        }
         _ => error(400, id, -32601, "method not found", None),
     }
 }

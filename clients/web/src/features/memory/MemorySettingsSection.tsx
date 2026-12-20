@@ -1,5 +1,6 @@
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { useLocation } from "react-router-dom";
 import { ApiError } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
@@ -14,7 +15,10 @@ import { canChangeWorkspaceMemory } from "@momo/core/features/memory/presentatio
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { MemoryNoticeBody, MemoryNoticeQueryBody } from "./MemoryNoticePanel";
 import { MemoryResetPanel } from "./MemoryResetPanel";
-import { AgentTeamMemoryGrantsSection } from "./AgentTeamMemoryGrantsSection";
+import {
+  AGENT_TEAM_MEMORY_GRANTS_SECTION_ID,
+  AgentTeamMemoryGrantsSection,
+} from "./AgentTeamMemoryGrantsSection";
 import {
   useMemoryNotice,
   useMemorySettings,
@@ -51,6 +55,7 @@ export function MemorySettingsSection({
 }) {
   const formatMessage = useFormatMessage();
   const { session } = useSession();
+  const location = useLocation();
   const directoryQuery = useDirectory(workspaceId);
   const self = memberFor(directoryQuery.directory, session.member.id);
   const canChangeWorkspace = canChangeWorkspaceMemory(self?.role);
@@ -83,8 +88,24 @@ export function MemorySettingsSection({
     ) {
       return;
     }
+    if (location.hash === `#${AGENT_TEAM_MEMORY_GRANTS_SECTION_ID}`) {
+      const target = document.getElementById(AGENT_TEAM_MEMORY_GRANTS_SECTION_ID);
+      if (target) {
+        target.scrollIntoView?.({ block: "start" });
+        const focusable = target.querySelector<HTMLElement>(
+          'button:not([disabled]), [role="switch"]:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable) {
+          focusable.focus({ preventScroll: true });
+        } else {
+          target.setAttribute("tabindex", "-1");
+          target.focus({ preventScroll: true });
+        }
+        return;
+      }
+    }
     focusFirstMemorySettingControl(pageRef.current, fallbackFocusRef?.current);
-  }, [autoFocusFirstControl, fallbackFocusRef, settings.isPending, settings.isError]);
+  }, [autoFocusFirstControl, fallbackFocusRef, location.hash, settings.isPending, settings.isError]);
   useEffect(() => {
     if (askingEnable) {
       enableWasAsking.current = true;

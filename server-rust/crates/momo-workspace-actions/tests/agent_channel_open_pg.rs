@@ -17,23 +17,19 @@
 //! open one (`listed`) and a closed one (`closed`). The closed one is the subject of every
 //! 「0」 below; the open one and the member cases are the 「still reached」 half.
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
-
 use momo_auth::{
     approve_hosted_oauth_request_in_tx, channel_is_open_to_member_in_tx,
     confirm_hosted_connection_in_tx, grant_hosted_channels_in_tx, HostedConnectionApproval,
     HostedMutation, HostedOauthRefusal, HostedOauthRequestClaims, WorkspaceRole,
     HOSTED_AGENT_PORT_AUDIENCE,
 };
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_settings::{
     change_workspace_role_in_tx, remove_workspace_member_in_tx, set_member_status_in_tx,
     StatusTransition,
 };
+use momo_test_support::{ensure_schema_and_roles, role_password};
 use momo_workspace_actions::action_resolve::{
     resolve_action_with_origin_in_tx, resolve_visible_channel_in_tx, ArgsOrigin, CardAudience,
     CHANNEL_NAME_LOOKALIKE, OWNER_CANNOT_SEE,
@@ -43,7 +39,6 @@ use momo_workspace_actions::team_ai_tools::{
     enter_helper_read_role, execute_read_tool_in_tx, load_scope_in_tx, Audience, ToolOutcome,
 };
 use serde_json::json;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -52,73 +47,12 @@ const LISTED_MARKER: &str = "listed-5870-marker";
 
 // --- harness -----------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated pgvector/pg18 DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 async fn role_pool(role: &str, env: &str, default_password: &str) -> PgPool {
-    let opts: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(
-            opts.username(role)
-                .password(&std::env::var(env).unwrap_or_else(|_| default_password.to_string())),
-        )
-        .await
-        .expect("connect as a bootstrap role")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
+    momo_test_support::role_pool_with_max(role, &role_password(env, default_password), 4).await
 }
 
 struct Pools {
@@ -958,6 +892,180 @@ async fn a_proposals_lookalike_check_sees_only_channels_open_to_the_agent() {
     );
 }
 
+/// ADR-0225 D7 · D10 (#6594): archiving `general` never opens a look-alike hole on
+/// agent `channel.create` proposals (neither for seated nor stray agents), while
+/// unrelated names and look-alikes of other archived channels still pass.
+#[tokio::test]
+#[ignore]
+async fn a_proposals_lookalike_check_guards_archived_general_without_blocking_other_archived_channels(
+) {
+    let p = pools().await;
+    let f = seed(&p).await;
+    let action = momo_agent::actions::action_by_id(momo_agent::actions::ACTION_CHANNEL_CREATE)
+        .expect("channel.create");
+    let archived_general = channel(&p.su, f.ws, "general", Kind::ArchivedListed, &[]).await;
+    let other_archived_name = format!("retired-{}", Uuid::new_v4().simple());
+    let _other_archived =
+        channel(&p.su, f.ws, &other_archived_name, Kind::ArchivedListed, &[]).await;
+    let lookalike = |name: &str| name.replacen('e', "\u{435}", 1);
+
+    let resolve_outcome = |agent: Uuid, origin: ArgsOrigin, name: String| {
+        let app = p.app.clone();
+        let ws = f.ws;
+        async move {
+            let mut tx = tenant(&app, ws).await;
+            let outcome = resolve_action_with_origin_in_tx(
+                &mut tx,
+                ws,
+                agent,
+                None,
+                action,
+                &json!({"name": name, "kind": "private"}),
+                0,
+                origin,
+                None,
+                CardAudience::RunChannel,
+                None,
+            )
+            .await
+            .expect("resolve");
+            tx.commit().await.expect("commit");
+            outcome
+        }
+    };
+
+    // Negative controls: both stray and seated agents are refused on Proposal and Stored
+    // stages for `general` look-alikes even though `general` is archived.
+    for agent_id in [f.stray, f.seated] {
+        for origin in [ArgsOrigin::Proposal, ArgsOrigin::Stored] {
+            for candidate in [lookalike("general"), "gen\u{435}r\u{430}l".to_string()] {
+                let outcome = resolve_outcome(agent_id, origin, candidate.clone()).await;
+                assert!(
+                    matches!(outcome, Err(ref r) if r.message == CHANNEL_NAME_LOOKALIKE),
+                    "agent={agent_id} origin={origin:?} candidate={candidate:?} must be refused: {outcome:?}"
+                );
+            }
+        }
+    }
+
+    // Audit records point to the archived `general` channel id, never its name.
+    let audit_similar_ids: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT detail->>'similar_channel_id' FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'action.refused' \
+            AND detail->>'reason' = 'channel_name_lookalike'",
+    )
+    .bind(f.ws)
+    .fetch_all(&p.su)
+    .await
+    .expect("read refusal audits");
+    assert_eq!(audit_similar_ids.len(), 8);
+    for id in audit_similar_ids {
+        assert_eq!(id.as_deref(), Some(archived_general.to_string().as_str()));
+    }
+
+    // Positive controls: distinct names and look-alikes of other ordinary archived
+    // channels pass both Proposal and Stored resolution.
+    for origin in [ArgsOrigin::Proposal, ArgsOrigin::Stored] {
+        for allowed in [
+            "general-2".to_string(),
+            "lounge-fresh".to_string(),
+            lookalike(&other_archived_name),
+        ] {
+            let outcome = resolve_outcome(f.stray, origin, allowed.clone()).await;
+            assert!(
+                outcome.is_ok(),
+                "origin={origin:?} allowed={allowed:?} must pass: {outcome:?}"
+            );
+        }
+    }
+}
+
+/// ADR-0225 D7 (#6633 · #6594 follow-up): a workspace with no `general` row at all still
+/// refuses a `general` look-alike, and the refusal audit carries `similar_channel_id: null`
+/// (there is no channel to point at) — never a name. A distinct name still passes.
+#[tokio::test]
+#[ignore]
+async fn a_lookalike_of_general_is_refused_with_null_audit_id_when_the_workspace_has_no_general_row(
+) {
+    let p = pools().await;
+    let f = seed(&p).await;
+    let action = momo_agent::actions::action_by_id(momo_agent::actions::ACTION_CHANNEL_CREATE)
+        .expect("channel.create");
+    let none_named_general: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM channel WHERE workspace_id = $1 AND lower(name) = 'general'",
+    )
+    .bind(f.ws)
+    .fetch_one(&p.su)
+    .await
+    .expect("count general rows");
+    assert_eq!(none_named_general, 0, "fixture must have no general row");
+
+    let resolve_outcome = |origin: ArgsOrigin, name: String| {
+        let app = p.app.clone();
+        let ws = f.ws;
+        let agent = f.stray;
+        async move {
+            let mut tx = tenant(&app, ws).await;
+            let outcome = resolve_action_with_origin_in_tx(
+                &mut tx,
+                ws,
+                agent,
+                None,
+                action,
+                &json!({"name": name, "kind": "private"}),
+                0,
+                origin,
+                None,
+                CardAudience::RunChannel,
+                None,
+            )
+            .await
+            .expect("resolve");
+            tx.commit().await.expect("commit");
+            outcome
+        }
+    };
+
+    for origin in [ArgsOrigin::Proposal, ArgsOrigin::Stored] {
+        // (exact `general` has its own, earlier refusal; only look-alikes reach this audit.)
+        for candidate in [
+            "gen\u{435}ral".to_string(),
+            "gen\u{435}r\u{430}l".to_string(),
+        ] {
+            let outcome = resolve_outcome(origin, candidate.clone()).await;
+            assert!(
+                matches!(outcome, Err(ref r) if r.message == CHANNEL_NAME_LOOKALIKE),
+                "origin={origin:?} candidate={candidate:?} must be refused: {outcome:?}"
+            );
+        }
+    }
+    let rows: Vec<(Option<String>, bool)> = sqlx::query_as(
+        "SELECT detail->>'similar_channel_id', detail->'similar_channel_id' = 'null'::jsonb \
+           FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'action.refused' \
+            AND detail->>'reason' = 'channel_name_lookalike'",
+    )
+    .bind(f.ws)
+    .fetch_all(&p.su)
+    .await
+    .expect("read refusal audits");
+    assert_eq!(rows.len(), 4);
+    for (text, is_json_null) in rows {
+        assert!(
+            text.is_none() && is_json_null,
+            "json null, not a name: {text:?}"
+        );
+    }
+
+    // Positive control: an unrelated name passes.
+    let ok = resolve_outcome(
+        ArgsOrigin::Proposal,
+        format!("lounge-{}", Uuid::new_v4().simple()),
+    )
+    .await;
+    assert!(ok.is_ok(), "{ok:?}");
+}
+
 /// A card nobody asked for stands in the owner's DM: it may name only a channel open to the
 /// owner.
 #[tokio::test]
@@ -1158,8 +1266,8 @@ async fn oauth_approve(p: &Pools, f: &Fixture, agent: Uuid, channels: &[Uuid]) -
     let connection = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO hosted_agent_connection (id, workspace_id, agent_member_id, status, \
-                                              auth_mode, created_by) \
-         VALUES ($1, $2, $3, 'pairing_pending', 'oauth', $4)",
+                                              auth_mode, pairing_expires_at, created_by) \
+         VALUES ($1, $2, $3, 'pairing_pending', 'oauth', now() + interval '15 minutes', $4)",
     )
     .bind(connection)
     .bind(f.ws)

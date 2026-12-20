@@ -15,7 +15,7 @@
 //!
 //! Differs, each an ADR-0161 D5 decision:
 //! * **Who may set.** Not "any channel member" but the workspace owner/admin
-//!   (`require_workspace_operator`) — setting an avatar is a workspace-settings
+//!   (`require_workspace_admin_write`) — setting an avatar is a workspace-settings
 //!   write. Gated on *both* `create_upload` and `complete`, so a pending upload
 //!   started by an owner who was demoted mid-Drive cannot be finished.
 //! * **Who may read.** Wider than an attachment: **any active workspace member**
@@ -54,7 +54,7 @@ use crate::dto::{AvatarResponse, AvatarUploadResponse, CreateAvatarUploadRequest
 use crate::error::ApiError;
 use crate::routes::attachments::drive_error;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, require_workspace_operator,
+    agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, require_workspace_admin_write,
     settle_db, workspace_scope, DbRejectable,
 };
 use crate::AppState;
@@ -101,7 +101,7 @@ pub async fn avatar_create_upload(
 
     // Only an owner/admin may set the workspace avatar (ADR-0117 D3 — settings
     // write). Same gate re-run at `complete`.
-    require_workspace_operator(&state, &principal, workspace_id).await?;
+    require_workspace_admin_write(&state, &principal, workspace_id).await?;
 
     let member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
@@ -158,7 +158,7 @@ pub async fn avatar_complete(
 ) -> Result<Json<AvatarResponse>, ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let media_id = path_uuid(&media, "invalid avatar id")?;
-    require_workspace_operator(&state, &principal, workspace_id).await?;
+    require_workspace_admin_write(&state, &principal, workspace_id).await?;
     let member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
 

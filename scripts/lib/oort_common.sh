@@ -209,6 +209,8 @@ oort_compose() {
   envfile="$OORT_DOCTOR_ENV"
   (
     CDPATH='' cd -- "$OORT_ROOT" || exit 1
+    OORT_MODEL_VAULT_ENV_FILE="$(SELF_HOST_ENV_FILE="$envfile" "$OORT_ROOT/scripts/self_host_env.sh" --worker-env-path)" || exit 1
+    export OORT_MODEL_VAULT_ENV_FILE
     if [ "$mode" = "local-build" ]; then
       docker compose --env-file "$envfile" -p "$project" \
         -f infra/rust/docker-compose.rust.yml \

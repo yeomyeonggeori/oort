@@ -12,6 +12,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import {buttonShapeRadius} from '@momo/core/design/buttonShape';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   BUTTON,
@@ -29,7 +30,7 @@ import {
 } from './tokens';
 import {circleLook} from './sheetModel';
 import {HOME_ICON_SIZE, HOME_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
-import {usePalette, useStyles} from './theme';
+import {useButtonShape, usePalette, useStyles} from './theme';
 import {PULL_FILL} from './pullRefresh';
 import {withLineHeadroom} from './lineHeadroom';
 import type {PullScrollProps} from './refresh';
@@ -321,6 +322,7 @@ const SMALL_SLOP = {top: slopTo(BUTTON.smallHeight), bottom: slopTo(BUTTON.small
 function ButtonFace({
   kind,
   onCard,
+  onMuted,
   label,
   onPress,
   onLongPress,
@@ -336,14 +338,16 @@ function ButtonFace({
   accessibilityLabel,
   accessibilityHint,
   testID,
-}: ButtonProps & {kind: ButtonKind; onCard?: boolean}): React.JSX.Element {
+}: ButtonProps & {kind: ButtonKind; onCard?: boolean; onMuted?: boolean}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const buttonShape = useButtonShape();
   const working = busy === true;
   // 누를 수 없는 것: 잠김과 진행 둘 다. 다만 흐림은 잠김만 입는다(진행 중에는 채움 위 표시기가 읽혀야 한다).
   const inert = disabled === true || working;
   const locked = disabled === true && !working;
   const small = size === 'small';
+  const borderRadius = buttonShapeRadius(buttonShape, small ? 'small' : 'regular', radius.pill);
   const ink = buttonInk(palette, kind);
   const shown = working && busyLabel ? busyLabel : label;
   return (
@@ -361,7 +365,12 @@ function ButtonFace({
       style={({pressed}) => [
         styles.btn,
         small && styles.btnSmall,
-        onCard ? styles.btnSecondaryOnCard : styles[BUTTON_FILL[kind]],
+        {borderRadius},
+        onMuted
+          ? styles.btnSecondaryOnMuted
+          : onCard
+            ? styles.btnSecondaryOnCard
+            : styles[BUTTON_FILL[kind]],
         flush === 'start' && styles.btnFlushStart,
         flush === 'end' && styles.btnFlushEnd,
         locked && (kind === 'danger' ? styles.btnDangerLocked : styles.btnLocked),
@@ -507,11 +516,13 @@ export function ErrorState({
   headline,
   detail,
   onRetry,
+  retryLabel = '다시 시도',
   testID,
 }: {
   headline: string;
   detail?: string;
   onRetry?: () => void;
+  retryLabel?: string;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -527,7 +538,7 @@ export function ErrorState({
           onPress={onRetry}
           style={({pressed}) => [styles.retry, pressed && styles.pressed]}
           testID={testID ? `${testID}-retry` : undefined}>
-          <Text style={styles.retryLabel}>다시 시도</Text>
+          <Text style={styles.retryLabel}>{retryLabel}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -632,7 +643,9 @@ export function Sentence(
 }
 
 /** 보조 — 옅은 채움. 주 행동 곁의 다른 길(「취소」·「다시 불러오기」). */
-export function OutlineButton(buttonProps: ButtonProps & {onCard?: boolean}): React.JSX.Element {
+export function OutlineButton(
+  buttonProps: ButtonProps & {onCard?: boolean; onMuted?: boolean},
+): React.JSX.Element {
   return <ButtonFace kind="secondary" {...buttonProps} />;
 }
 
@@ -893,6 +906,13 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     boxShadow: color.elevationRest,
   },
   btnSecondaryOnCard: {backgroundColor: color.surfaceMuted},
+  // 옅은 상자(`surfaceMuted`, 예: 승인 확인 상자) 위 보조 단추: 바탕과 갈리는 `surface` 채움 +
+  // 3:1 컨트롤 경계선(`textFaint`)으로 밝게·어둡게 모두 경계를 구분하되 주·위험 단추보다 약한 위계를 지킨다(#7512).
+  btnSecondaryOnMuted: {
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.textFaint,
+  },
   btnQuiet: {},
   btnDanger: {backgroundColor: color.dangerFill},
   // 막대 끝의 조용한 단추: 여백을 걷고 낱말을 그쪽 끝에 붙인다. 상자는 44 아래로 좁아지지 않는다.

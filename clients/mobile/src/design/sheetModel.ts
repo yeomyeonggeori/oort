@@ -89,6 +89,40 @@ export function shouldDismissSheet(offset: number, velocity: number, sheetHeight
 export const SHEET_SLIDE_MS = 260;
 
 /**
+ * 시트의 **높이 단**이 바뀔 때(`fit` ↔ `large` 등) 위 끝이 움직이는 시간(ms, #6151).
+ * 시트가 서고 나가는 길이({@link SHEET_SLIDE_MS})와 같은 260ms 이고, 틀 값이 아니라 `translateY` 변환만 움직인다.
+ * 닫기 이동(`travel`)과는 따로 둔 값이라 뒤 어둠(스크림)의 불투명도가 흔들리지 않는다.
+ */
+export const SHEET_STEP_MS = SHEET_SLIDE_MS;
+
+/**
+ * 시트의 높이 단이 바뀔 때 본문이 교차하는 시간(ms, #6151) — 나가는 쪽이 옅어지고(1→0) 들어오는 쪽이 서서히(0→1).
+ * 모션 사다리의 `fast`(180ms) 칸이다. 「동작 줄이기」에서는 위 끝 이동·교차 모두 0ms 다.
+ */
+export const SHEET_CROSSFADE_MS = 180;
+
+/**
+ * 높이 단이 바뀐 직후 시트 위 끝이 직전 자리에 머물도록 시작할 `translateY` 오프셋(pt, #6151).
+ *
+ *   · 커질 때(`nextHeight > previousHeight`): 양수 → 시트를 그만큼 아래에 두고 0 으로 끌어올린다(위 끝이 자란다).
+ *   · 줄어들 때(`nextHeight < previousHeight`): 음수 → 시트를 그만큼 위에 두고 0 으로 내려앉힌다(위 끝이 준다).
+ *   · 어느 쪽이든 높이를 모르거나(≤0 · NaN) 같으면 0(움직이지 않는다).
+ */
+export function sheetStepDelta(previousHeight: number, nextHeight: number): number {
+  if (!(previousHeight > 0) || !(nextHeight > 0)) return 0;
+  return nextHeight - previousHeight;
+}
+
+/**
+ * 높이 단이 **줄어드는** 동안(`delta < 0`) 시트가 위로 올라가 생기는 바닥 아래 틈을 메우는 치마 높이(pt, #6151).
+ * 커질 때(`delta >= 0`)는 시트 바닥이 화면 아래로 내려가므로 치마가 필요 없다(0).
+ */
+export function sheetStepSkirtHeight(delta: number): number {
+  if (!(delta < 0)) return 0;
+  return Math.ceil(-delta);
+}
+
+/**
  * 놓고 닫는 슬라이드의 **하한**(ms). 모션 사다리 `instant`(120ms — `docs/design-system/README.md` 모션 표, 폰 사다리는 웹과 값이
  * 같다)다. 아주 빠른 튕김이 이보다 짧아지면 시트가 나가는 것이 아니라 끊겨 사라진다. 사다리 밖의 값을 지어내지 않고 한 칸을
  * 골랐다.

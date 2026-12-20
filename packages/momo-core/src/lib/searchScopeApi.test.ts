@@ -103,4 +103,35 @@ describe("searchMessages 의 범위 파라미터", () => {
       searchMessages(WS, "배포", { channelId: CHANNEL })
     ).rejects.toMatchObject({ name: "ApiError", status: 404 });
   });
+
+  it("사람 · 기간 조건을 주면 author · from · to 쿼리 파라미터로 싣고 안 주면 뺀다 (#7515)", async () => {
+    installHost();
+    const fetchMock = stubEmptyPage();
+    await searchMessages(WS, "배포", { channelId: CHANNEL });
+    const bare = requestedUrl(fetchMock).searchParams;
+    expect(bare.has("author")).toBe(false);
+    expect(bare.has("from")).toBe(false);
+    expect(bare.has("to")).toBe(false);
+
+    const AUTHOR = "00000000-0000-7000-8000-000000000def";
+    const filteredMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ hits: [], totalCount: 204 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+    );
+    vi.stubGlobal("fetch", filteredMock);
+    const page = await searchMessages(WS, "배포", {
+      channelId: CHANNEL,
+      authorMemberId: AUTHOR,
+      fromMs: 1_764_000_000_000,
+      toMs: 1_764_086_400_000,
+    });
+    const params = requestedUrl(filteredMock).searchParams;
+    expect(params.get("author")).toBe(AUTHOR);
+    expect(params.get("from")).toBe("1764000000000");
+    expect(params.get("to")).toBe("1764086400000");
+    expect(page.totalCount).toBe(204);
+  });
 });

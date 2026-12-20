@@ -38,6 +38,7 @@ uuid.workspace = true
 url = "2"
 
 [dev-dependencies]
+momo-test-support = { path = "../momo-test-support" }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util"] }
 axum.workspace = true
 

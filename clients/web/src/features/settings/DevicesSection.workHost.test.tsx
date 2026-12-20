@@ -6,6 +6,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkTierPolicy } from "@momo/core/features/settings/api";
 import type { LocalWorkHostStatus } from "@momo/core/features/settings/thisMacHost";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // #3578 S4 설정 > 기기: 이 맥의 작업 호스트와 내 재개 정책이 **여기** 선다.
@@ -25,6 +28,7 @@ const bridge = vi.hoisted(() => ({
   start: vi.fn(),
   stop: vi.fn(),
   forget: vi.fn(),
+  syncTools: vi.fn(),
 }));
 const api = vi.hoisted(() => ({
   listWorkHosts: vi.fn(),
@@ -74,9 +78,11 @@ function policy(): WorkTierPolicy {
 
 let root: Root;
 let container: HTMLDivElement;
+let ko: AppLocale;
 
-beforeAll(() => {
+beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
 });
 
 beforeEach(() => {
@@ -101,11 +107,14 @@ async function render(props: { workPolicy?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(DevicesSection, { offline: false, workspaceId: WS, memberId: ME, ...props })
-      )
+      createElement(LocaleProvider, {
+        locale: ko,
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(DevicesSection, { offline: false, workspaceId: WS, memberId: ME, ...props })
+        ),
+      })
     );
   });
   await act(async () => {

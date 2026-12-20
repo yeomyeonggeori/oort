@@ -98,7 +98,7 @@ function ContextRow({
   targetRef: React.MutableRefObject<HTMLLIElement | null>;
 }) {
   const formatMessage = useFormatMessage();
-  // 목록 줄과 같은 해석(`actorNamesIn`): 에이전트는 타임라인처럼 `@핸들`이다.
+  // 목록 줄과 같은 해석(`actorNamesIn` · `actorToken`, #7511): 에이전트도 표시 이름으로 맞춘다.
   const actor = actorNamesIn(formatMessage, directory, message.authorMemberId);
   const member = memberFor(directory, message.authorMemberId);
   const name = actorToken(actor);
@@ -176,10 +176,10 @@ function ContextRow({
 // 초점 정거장도 아니다: 칸 안에 단추·링크·`tabindex` 가 없다. `data-testid` 도 글쓴이가 있는 행(`inbox-context-row`)과 달라서, 행을 세는
 // 쪽(시험·캡처)이 줄을 행으로 세지 않는다. 이 창은 행을 이어 붙이지 않아(모든 행이 이름 머리를 든다) 타임라인의 묶음 규칙
 // (`startGroupAfterSystemLine`)은 필요 없다.
-function ContextSystemLine({ message }: { message: Message }) {
+function ContextSystemLine({ message, directory }: { message: Message; directory: Directory }) {
   return (
     <li data-testid="inbox-context-system-line">
-      <SystemLine message={message} />
+      <SystemLine message={message} directory={directory} />
     </li>
   );
 }
@@ -581,7 +581,7 @@ export function InboxDetail({
                 <ul className="flex flex-col" data-testid="inbox-context">
                   {messages.map((message) =>
                     isSystemLineMessage(message) ? (
-                      <ContextSystemLine key={message.id} message={message} />
+                      <ContextSystemLine key={message.id} message={message} directory={directory} />
                     ) : (
                       <ContextRow
                         key={message.id}

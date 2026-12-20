@@ -98,11 +98,14 @@ pub struct InstallationRecord {
     pub workspace_id: Option<Uuid>,
     pub suspended: bool,
     pub removed: bool,
+    /// The account owner accepted the write grant (`contents` · `pull_requests`) for this
+    /// installation (ADR-0205 증보 2026-12-10 §4). `false` = 「아직」, the default.
+    pub write_permissions_accepted: bool,
 }
 
 const INSTALLATION_PROJECTION: &str = "installation_id, account_login, account_type, \
      repository_selection, workspace_id, suspended_at IS NOT NULL AS suspended, \
-     removed_at IS NOT NULL AS removed";
+     removed_at IS NOT NULL AS removed, write_permissions_accepted";
 
 fn decode_installation(row: &sqlx::postgres::PgRow) -> Result<InstallationRecord, sqlx::Error> {
     Ok(InstallationRecord {
@@ -113,6 +116,7 @@ fn decode_installation(row: &sqlx::postgres::PgRow) -> Result<InstallationRecord
         workspace_id: row.try_get("workspace_id")?,
         suspended: row.try_get("suspended")?,
         removed: row.try_get("removed")?,
+        write_permissions_accepted: row.try_get("write_permissions_accepted")?,
     })
 }
 
@@ -153,6 +157,28 @@ pub async fn upsert_installation(
     .bind(&facts.account_type)
     .bind(&facts.repository_selection)
     .bind(reset_state)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Record whether the account owner has accepted the write grant for this installation
+/// (ADR-0205 증보 2026-12-10 §4). **The only statement that writes the column**, and its only
+/// caller is the signed GitHub receiver's installation-event step — no request body, screen or
+/// agent reaches it (`tests::the_write_grant_has_exactly_one_writer` counts both). Needs
+/// `app.github_ingress`; the row must already exist (the caller upserts it first).
+pub async fn record_installation_write_grant(
+    conn: &mut PgConnection,
+    installation_id: i64,
+    accepted: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE github_app_installation \
+            SET write_permissions_accepted = $2, updated_at = now() \
+          WHERE installation_id = $1",
+    )
+    .bind(installation_id)
+    .bind(accepted)
     .execute(&mut *conn)
     .await?;
     Ok(())
@@ -1101,4 +1127,183 @@ pub async fn insert_receipt(
     .await?
     .rows_affected();
     Ok(inserted == 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if path.is_dir() {
+                if name == "target" || name.starts_with('.') {
+                    continue;
+                }
+                rust_sources(&path, out);
+            } else if name.ends_with(".rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// The code lines of a source file outside `tests/` directories (integration tests have no
+    /// production code). The whole file is scanned — a unit-test module is not cut off, so code
+    /// after an early `#[cfg(test)]` item cannot hide — and comment lines are dropped so a doc
+    /// sentence naming an identifier is not counted as code. The needles below are built with
+    /// `concat`, so this module never spells them.
+    fn production_lines(path: &Path, text: &str) -> Vec<String> {
+        if path.components().any(|part| part.as_os_str() == "tests") {
+            return Vec::new();
+        }
+        text.lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Occurrences of `column` that are not a Rust field form (`.column` or `column:`): a SQL
+    /// column list, a SQL `SET`, a string — anything that could be a statement naming it.
+    fn non_field_mentions(line: &str, column: &str) -> usize {
+        line.match_indices(column)
+            .filter(|(at, _)| {
+                let before = line[..*at].chars().next_back();
+                let rest = line[at + column.len()..].trim_start();
+                !(before == Some('.') || rest.starts_with(':') && !rest.starts_with("::"))
+            })
+            .count()
+    }
+
+    /// Where the column is written to: its name directly followed by `=` (a SQL `SET` or a Rust
+    /// assignment), never `==`. A struct field initialiser uses `:` and is not counted.
+    fn assignments(line: &str, column: &str) -> usize {
+        line.match_indices(column)
+            .filter(|(at, _)| {
+                let rest = line[at + column.len()..].trim_start();
+                rest.starts_with('=') && !rest.starts_with("==")
+            })
+            .count()
+    }
+
+    /// `keyword` as a whole word in an upper-cased line (`UPDATE` but not `UPDATED_AT`).
+    fn has_keyword(upper: &str, keyword: &str) -> bool {
+        let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        upper.match_indices(keyword).any(|(at, _)| {
+            let before = upper[..at].chars().next_back();
+            let after = upper[at + keyword.len()..].chars().next();
+            !before.is_some_and(word) && !after.is_some_and(word)
+        })
+    }
+
+    /// ADR-0205 증보 2026-12-10 §4 / #6828: 「쓰기 권한 승인됨」 is written in exactly one place —
+    /// the signed GitHub receiver. Across every production `.rs` file of `server-rust/`:
+    ///
+    /// * the setter is named twice: its definition here and **one** call in the receiver route;
+    /// * the column is assigned once (the setter's `SET`), and no other statement — the
+    ///   installation upsert, a request handler, a worker — names it next to `INSERT`/`UPDATE`.
+    #[test]
+    fn the_write_grant_has_exactly_one_writer() {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .canonicalize()
+            .expect("canonical manifest dir");
+        let root = manifest
+            .join("../..")
+            .canonicalize()
+            .expect("server-rust root");
+        let mut files = Vec::new();
+        rust_sources(&root, &mut files);
+        assert!(files.len() > 100, "the walk found {} files", files.len());
+        let this_file = manifest.join("src/github_ingress.rs");
+        let receiver = root.join("bins/momo-server/src/routes/github_ingress.rs");
+        assert!(files.contains(&this_file), "the walk must reach this file");
+        assert!(
+            files.contains(&receiver),
+            "the walk must reach the receiver"
+        );
+
+        let setter = ["record_installation", "_write_grant"].concat();
+        let column = ["write_permissions", "_accepted"].concat();
+        let mut setter_sites: Vec<(String, usize)> = Vec::new();
+        let mut column_writes: Vec<(String, usize)> = Vec::new();
+        let mut statement_mentions: Vec<String> = Vec::new();
+        let mut own_mentions = 0usize;
+        let mut foreign_mentions: Vec<String> = Vec::new();
+        for path in &files {
+            let Ok(text) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            let lines = production_lines(path, &text);
+            let named: usize = lines.iter().map(|line| line.matches(&setter).count()).sum();
+            if named > 0 {
+                setter_sites.push((path.display().to_string(), named));
+            }
+            let assigned: usize = lines.iter().map(|line| assignments(line, &column)).sum();
+            if assigned > 0 {
+                column_writes.push((path.display().to_string(), assigned));
+            }
+            for line in &lines {
+                if *path == this_file {
+                    own_mentions += line.matches(&column).count();
+                } else if non_field_mentions(line, &column) > 0 {
+                    foreign_mentions.push(format!("{}: {line}", path.display()));
+                }
+                let upper = line.to_ascii_uppercase();
+                if line.contains(&column)
+                    && (has_keyword(&upper, "INSERT") || has_keyword(&upper, "UPDATE"))
+                {
+                    statement_mentions.push(format!("{}: {line}", path.display()));
+                }
+            }
+        }
+        setter_sites.sort();
+        let mut expected = vec![
+            (this_file.display().to_string(), 1),
+            (receiver.display().to_string(), 1),
+        ];
+        expected.sort();
+        assert_eq!(
+            setter_sites, expected,
+            "the write-grant setter: one definition here, one call in the signed receiver"
+        );
+        assert_eq!(
+            column_writes,
+            vec![(this_file.display().to_string(), 1)],
+            "the write-grant column is assigned only by the setter's SET"
+        );
+        assert!(
+            statement_mentions.is_empty(),
+            "no INSERT/UPDATE line names the write-grant column: {statement_mentions:#?}"
+        );
+
+        // Here the column is named exactly five times: the record field, the read projection, the
+        // decode line (field and column name) and the setter's SET. A sixth — an INSERT column
+        // list, a second SET — fails.
+        assert_eq!(
+            own_mentions, 5,
+            "the write-grant column: field, projection, decode (2), setter SET"
+        );
+        // Everywhere else in production code it may appear only as a Rust field.
+        assert!(
+            foreign_mentions.is_empty(),
+            "the write-grant column is named outside a field form: {foreign_mentions:#?}"
+        );
+
+        // The receiver's one call sits in the installation-event step, not in a request handler.
+        let receiver_text = std::fs::read_to_string(&receiver).expect("read receiver");
+        let step = receiver_text
+            .split("async fn apply_installation_event(")
+            .nth(1)
+            .and_then(|rest| rest.split("\nasync fn ").next())
+            .expect("the installation-event step exists");
+        assert_eq!(
+            step.matches(&setter).count(),
+            1,
+            "the call is inside apply_installation_event"
+        );
+    }
 }

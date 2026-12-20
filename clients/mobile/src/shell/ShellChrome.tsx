@@ -12,37 +12,46 @@ import {
 import {AppBackground} from '../design/background/AppBackground';
 import {GlassSurface, useGlassMaterial} from '../design/glass';
 import {haptics} from '../lib/haptics';
-import {useReduceMotionRef} from '../lib/useReduceMotion';
+import {useReduceMotion, useReduceMotionRef} from '../lib/useReduceMotion';
 import {SHELL_ICONS, SHELL_ICON_SIZE, type ShellIconName} from '../design/icons';
 import {BAR_CONTROL_MAX_SCALE} from '../design/atoms';
 import {usePalette, useStyles} from '../design/theme';
-import {PRESSED_OPACITY, TOUCH_TARGET, type Palette, font} from '../design/tokens';
+import {
+  PRESSED_OPACITY,
+  SAFE_GUTTER,
+  space,
+  TOUCH_TARGET,
+  type Palette,
+  font,
+} from '../design/tokens';
 import {visibleTabs, type Tab} from '../nav/state';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
-// 폰 셸의 크롬 — 바닥, 가운데 알약 탭바, 작은 + 단추, 스크롤 페이드
-// (ADR-0189 D1, 시안 A `#a-home`; 크기·배치는 DS2-2b #2750 에서 Buzz 로 줄였다).
+// 폰 셸의 크롬 — 바닥, 알약 탭바와 + 원 한 묶음 가운데, 스크롤 페이드
+// (ADR-0189 D1, 12-15 확정 시안 P3-A · P3-S1 · Q14 · Q16 · Q17, #7514 IFS-4).
 //
-// ## 사양 표 (393pt 기준, Buzz 캡처 IMG_4161 1206px = 393pt → 3.07px/pt 로 환산)
+// ## 사양 표 (390pt 기준, 12-15 확정 시안 P3-A)
 //
-//   | 항목            | Buzz 실측          | 이전 oort(DS2-2)       | 이 파일                    |
-//   |-----------------|--------------------|------------------------|----------------------------|
-//   | 탭바 배치       | 가운데             | 왼쪽 16                | **화면 정중앙**(#3580)     |
-//   | 탭바 크기       | ≈211×53            | 252×64                 | 212×54                     |
-//   | 탭(선택 채움)   | ≈67×46             | 78×52                  | 66×46 · 반경 23            |
-//   | 탭바 여백       | ≈3.5               | 6 · 틈 2               | 4 · 틈 2                   |
-//   | 새로 만들기     | 별도 FAB 없음      | 오른쪽 64 원 FAB       | 54 원 +, 화면 오른쪽 20 에 앵커(#3580) |
-//   | + 누르면        | 작은 어두운 팝오버 | 전면 시트              | 작은 팝오버(`PlusMenu`)    |
-//   | 하단 크롬 폭    | 211(+는 우측 24)   | 16+252…64+16 = 전폭    | 알약 212 가운데 · +는 우측 20 |
-//   | 바닥에서        | ≈34                | 30                     | 30(시안 A 값 유지)         |
+//   | 항목            | 이전(#3580)                 | 이 파일 (#7514 IFS-4)              |
+//   |-----------------|-----------------------------|------------------------------------|
+//   | 하단 배치       | 알약 가운데 · + 우측 20 고정 | **알약 + 틈 8 + 원 한 묶음 가운데** |
+//   | 390pt 양옆 여백 | 좌 89 · 우 20               | **좌 58 · 우 58** (묶음 폭 274)    |
+//   | 탭바 크기       | 212×54                      | 212×54 (유리 · 반경 27 · 1px 선)   |
+//   | 탭(선택 채움)   | 66×46 · 반경 23             | 66×46 · 반경 23 (안쪽 4 · 틈 2)    |
+//   | 새로 만들기     | 54 원 + (primary)           | 54 원 + (primary, 열리면 45도 X)   |
+//   | + 누르면        | 전폭 판 · 회색 타일 넷(54)  | + 위 작은 팝오버 236 · 줄 48 · 패딩 6 |
+//   | 스크롤 시       | 그대로(접힘·숨김 0)         | 그대로(접힘·숨김 0, 아래 140 비움) |
+//   | 바닥에서        | 30                          | 30                                 |
 //
-// 재질·색은 시안 A 그대로다(owner 결정: 레퍼런스는 크기·배치만 Buzz):
+// 재질·색은 새벽하늘 토큰 그대로다:
 //
-//   .a-tab  glass + blur(22) · 1px glassLine · sh2 (z 20 은 옮기지 않는다 — bar 주석)
-//   .a-tab button   ink2 / on: ink 8% 채움 + ink
-//   .a-tab .dot     17×17 · 10.5/800 · 가로 4 · 2px surface 고리
-//                   (자리는 탭이 줄어든 비율로 옮긴다: top 8 · right 16)
+//   .pill    glass + blur(22) · 1px glassLine · elevationFloat (zIndex 없음 — bar 주석)
+//   .pill .tb  textMuted / 선택 캡슐: ink 8% 채움 + text
+//   .pill .bd  17×17 · 11/700 · 가로 4 · 2px surface 고리 (인박스 「나에게 필요한 일」)
+//   .pill .ud  10×10 호박 점 · 2px surface 고리 (홈 안 읽음 유무)
+//   .fab     primary / onPrimary · elevationFloat · 지름 54 (탭바 높이와 같다)
+//   .fade    left 0 · right 0 · bottom 0 · height 150 · linear-gradient(180deg, transparent, bgBot 62%)
 //
 // ## 배지 문법 (#3342, 사이드바·알림 시안 §1.2 · 7)
 //
@@ -52,17 +61,13 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 //           말하는 것이 「읽을 것이 있다」 하나라서다 — 「해야 할 일」은 인박스의 말이다.
 //
 // 앱 아이콘 배지는 이 둘이 아니라 서버가 푸시에 싣는 안 읽음 합이다(`push/appBadge.ts`).
-//   .a-fab  primary / onPrimary · sh2 — 지름만 64 → 54(탭바 높이와 같다)
-//   .a-fade left 0 · right 0 · bottom 0 · height 150 ·
-//           linear-gradient(180deg, transparent, bgBot 62%)
 //
-// ## 가운데·오른쪽 (#3580)
+// ## 한 묶음 가운데 (#7514 IFS-4, P3-A · Q14)
 //
-// 이전 판은 알약과 + 를 **한 묶음으로** 가운데에 놓아 알약이 화면 중심에서 31pt 왼쪽에
-// 있었다(#2750 — Buzz처럼 중앙 컨트롤 알약은 화면 정중앙에, + 버튼은 우측에 분리 배치한다).
-// Buzz 는 알약을 `bottomNavigationBar` 가운데에 두고 + 는 알약에 묶지 않은 채 화면 오른쪽
-// 가장자리(`rightInset`)에 앵커한다 — 같은 구조다: 알약은 화면 폭의 정중앙, + 는
-// `right: plusInset`(20). 좁은 창에서는 알약이 줄어 둘 사이 틈(`plusGap` 이상)을 지킨다.
+// 이전 판(#3580)은 알약을 단독 가운데, + 를 오른쪽 20 고정으로 두어 390pt에서 좌우
+// 여백이 89 대 20으로 크게 치우쳤다. 이제 알약(212) + 틈(8) + 잉크 원(54)을 한 묶음
+// (274)으로 화면 정중앙에 세운다(390pt에서 양옆 58). 좁은 폭에서도 양옆 최소 여백
+// (`SAFE_GUTTER` 16) 안에서 탭 폭만 줄여 좌우 균형(차이 0pt)과 틈(8pt)을 지킨다.
 //
 // ## 탭 전환 (#3580)
 //
@@ -76,8 +81,7 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 // 없다.
 //
 // + 는 탭바 **밖**의 형제다. `tablist` 안에 넣으면 VoiceOver 가 「탭, 4개 중 4번째」로
-// 읽어 행위를 자리로 오해하게 한다. 두 배치 안(알약 안 네 번째 칸 / 알약 옆 작은
-// 원)을 캡처로 비교했고 옆 원을 골랐다 — PR #2750 본문 「배치 비교」.
+// 읽어 행위를 자리로 오해하게 한다. VoiceOver 는 탭 3개(`tablist`)와 별도 단추 1개로 읽는다.
 // =============================================================================
 
 /** 사양 수치. 캡처와 시험이 같은 이름을 읽는다. */
@@ -91,14 +95,8 @@ export const SHELL = {
   tabHeight: 46,
   /** + 원의 지름 — 탭바 높이와 같다. 두 도형의 윗선·아랫선이 한 줄에 선다. */
   plus: 54,
-  /** 알약 오른쪽 가장자리와 + 사이의 **최소** 틈. 넓은 창에서는 더 벌어진다. */
+  /** 알약 오른쪽 가장자리와 + 사이의 틈(한 묶음 고정 8pt). */
   plusGap: 8,
-  /**
-   * + 의 오른쪽 가장자리가 창 오른쪽에서 떨어진 거리(Buzz `rightInset` 24 와 같은 구조).
-   * + 메뉴의 좌우 여백(`PLUS_MENU.inset` 20)과 같아서 메뉴 오른쪽 변이 + 의 오른쪽 변과
-   * 한 줄에 선다.
-   */
-  plusInset: 20,
   fadeHeight: 150,
   dot: 17,
   /** 홈의 안 읽음 점 — 수를 못 그리는 자리라 알약보다 작다. 고리는 같은 2. */
@@ -113,6 +111,9 @@ const BAR_CHROME = 2 + SHELL.barPadding * 2 + SHELL.barGap * 2;
 /** 선택 캡슐의 스프링 — 감쇠비 1(임계감쇠): damping = 2·√(stiffness·mass) = 2·√380 ≈ 39. */
 export const CAPSULE_SPRING = {stiffness: 380, damping: 39, mass: 1} as const;
 
+/** + 글리프 45도 회전 길이(ms) — 팝오버 열림(`PLUS_MENU.appearMs`)과 같은 박자. */
+export const PLUS_ROTATE_MS = 140;
+
 /** 탭 폭에서 탭바의 폭. */
 export function barWidthFor(tabWidth: number): number {
   return tabWidth * 3 + BAR_CHROME;
@@ -121,21 +122,19 @@ export function barWidthFor(tabWidth: number): number {
 /**
  * 창 폭에서 탭 하나의 폭.
  *
- * 알약은 창 가운데에 있으므로 + 가 오른쪽 한 곳에만 서도 **왼쪽도 같은 만큼** 비워야
- * 대칭이다: 알약의 한쪽 반폭이 `w/2 − (plusInset + plus + plusGap)` 이하여야 한다.
- * 사양 값(66)은 376pt 부터 그대로 들어간다(20+54+8 = 82 → 반폭 ≥ 106). iOS 16.4 를
- * 지원하는 가장 좁은 폰은 375(SE·미니)라 거기서는 65 로 1pt 줄고, 그보다 좁은 창은
- * 폰에 없지만(320 은 식의 하한 확인용) 틈 8 을 지키며 44 아래로는 가지 않는다.
+ * 알약 + 틈(8) + + 원(54)을 한 묶음으로 가운데에 놓고 양옆 최소 여백(`SAFE_GUTTER` 16)을
+ * 지킨다. 사양 값(66)은 306pt(274 + 16×2)부터 그대로 들어가므로 390 · 375 · 360 · 320pt
+ * 모두 탭 66 · 알약 212 · 묶음 274다. 그보다 좁은 창에서는 틈 8을 지킨 채 탭 폭만 줄이며
+ * 터치 하한(`TOUCH_TARGET` 44) 아래로는 가지 않는다.
  */
 export function tabWidthFor(windowWidth: number): number {
-  const half = windowWidth / 2 - (SHELL.plusInset + SHELL.plus + SHELL.plusGap);
-  const room = half * 2 - BAR_CHROME;
+  const room = windowWidth - SAFE_GUTTER * 2 - SHELL.plus - SHELL.plusGap - BAR_CHROME;
   return Math.max(TOUCH_TARGET, Math.min(SHELL.tabWidth, Math.floor(room / 3)));
 }
 
 /**
  * 하단 크롬의 가로 기하 — 렌더 트리와 시험이 같은 식을 읽는다.
- * 좌표는 창 왼쪽 가장자리에서 잰다.
+ * 좌표는 창 왼쪽 가장자리에서 잰다. 알약과 + 원 한 묶음이 화면 정중앙에 선다.
  */
 export function shellGeometry(windowWidth: number): {
   tabWidth: number;
@@ -149,10 +148,11 @@ export function shellGeometry(windowWidth: number): {
 } {
   const tabWidth = tabWidthFor(windowWidth);
   const barWidth = barWidthFor(tabWidth);
-  const barLeft = (windowWidth - barWidth) / 2;
+  const groupWidth = barWidth + SHELL.plusGap + SHELL.plus;
+  const barLeft = (windowWidth - groupWidth) / 2;
   const barRight = barLeft + barWidth;
-  const plusRight = windowWidth - SHELL.plusInset;
-  const plusLeft = plusRight - SHELL.plus;
+  const plusLeft = barRight + SHELL.plusGap;
+  const plusRight = plusLeft + SHELL.plus;
   return {tabWidth, barWidth, barLeft, barRight, plusLeft, plusRight, gap: plusLeft - barRight};
 }
 
@@ -219,11 +219,11 @@ export function coveredProps(covered: boolean) {
 }
 
 /**
- * 하단 크롬 — 화면 정중앙의 알약 탭바와, 오른쪽 가장자리에 앵커한 + 단추.
+ * 하단 크롬 — 알약 탭바와 + 원 한 묶음을 화면 정중앙에 놓는다(#7514 IFS-4, P3-A).
  *
  * 가운데 정렬은 창 폭 전체를 차지하는 절대 띠로 하고, 띠 자신은 누름을 받지 않는다
  * (`box-none`). 띠가 누름을 먹으면 탭바 양옆 빈 자리에서 목록의 마지막 줄이 눌리지
- * 않는다. + 는 흐름 밖(`position: absolute`)이라 알약의 가운데에 영향을 주지 않는다.
+ * 않는다. 알약과 + 는 틈 8pt(`space.sm`)로 나란히 서며, + 는 `tablist` 밖 별도 단추다.
  */
 export function ShellBottomBar({
   current,
@@ -232,6 +232,7 @@ export function ShellBottomBar({
   onSelect,
   onPlus,
   plusOpen = false,
+  plusRef,
   covered = false,
 }: {
   current: Tab;
@@ -241,8 +242,10 @@ export function ShellBottomBar({
   homeUnread?: boolean;
   onSelect: (tab: Tab) => void;
   onPlus: () => void;
-  /** + 메뉴가 열려 있는가(보조기술의 「펼쳐짐」). */
+  /** + 메뉴가 열려 있는가(보조기술의 「펼쳐짐」 · 아이콘 45도 회전). */
   plusOpen?: boolean;
+  /** + 메뉴가 바깥 누름·escape로 닫힐 때 VoiceOver 초점을 되돌릴 + 단추 ref. */
+  plusRef?: React.RefObject<View | null>;
   /** 층이 셸을 덮고 있는가(`coveredProps`). */
   covered?: boolean;
 }): React.JSX.Element {
@@ -318,7 +321,7 @@ export function ShellBottomBar({
           </View>
         </View>
       </GlassSurface>
-      <PlusButton onPress={onPlus} open={plusOpen} covered={covered} />
+      <PlusButton onPress={onPlus} open={plusOpen} buttonRef={plusRef} covered={covered} />
     </View>
   );
 }
@@ -416,17 +419,40 @@ export const PLUS_LABEL_KEY = 'sidebar.plus.title';
 function PlusButton({
   onPress,
   open,
+  buttonRef,
   covered,
 }: {
   onPress: () => void;
   open: boolean;
+  buttonRef?: React.RefObject<View | null>;
   covered: boolean;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const reduceMotion = useReduceMotion(false);
+  const spin = useRef(new Animated.Value(open ? 1 : 0)).current;
+  const rotate = useRef(
+    spin.interpolate({
+      inputRange: [0, 1],
+      outputRange: ['0deg', '45deg'],
+    }),
+  ).current;
+  useEffect(() => {
+    const target = open ? 1 : 0;
+    if (reduceMotion) {
+      spin.setValue(target);
+      return;
+    }
+    Animated.timing(spin, {
+      toValue: target,
+      duration: PLUS_ROTATE_MS,
+      useNativeDriver: true,
+    }).start();
+  }, [open, spin, reduceMotion]);
   return (
     <Pressable
+      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={formatMessage(PLUS_LABEL_KEY)}
       // 행은 역할·서버 표면에 따라 달라진다(새 채널·작업 콘솔). 힌트가 목록을 읊으면
@@ -444,12 +470,13 @@ function PlusButton({
       ]}
       {...coveredProps(covered)}
       testID="shell-plus">
-      <Image
+      <Animated.Image
         source={SHELL_ICONS.plus}
         style={{
           width: PLUS_ICON,
           height: PLUS_ICON,
           tintColor: palette.onPrimary,
+          transform: [{rotate: reduceMotion ? (open ? '45deg' : '0deg') : rotate}],
         }}
         testID="shell-plus-icon"
       />
@@ -496,10 +523,11 @@ const buildStyles = (color: Palette) =>
       left: 0,
       right: 0,
       bottom: SHELL.bottom,
-      // 알약은 흐름의 유일한 자식이라 창 가운데에 선다. + 는 흐름 밖(`plus`).
+      // 알약과 + 원을 틈 8pt(`space.sm`) 한 묶음으로 창 정중앙에 세운다(#7514 IFS-4).
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
+      gap: space.sm,
     },
     bar: {
       height: SHELL.barHeight,
@@ -573,9 +601,6 @@ const buildStyles = (color: Palette) =>
       boxShadow: `0 0 0 2px ${color.surface}`,
     },
     plus: {
-      position: 'absolute',
-      right: SHELL.plusInset,
-      top: 0,
       width: SHELL.plus,
       height: SHELL.plus,
       borderRadius: SHELL.plus / 2,

@@ -197,6 +197,32 @@ describe("내 테마 카드", () => {
     expect(["mine-2", "밤바다", C.paper, C.blue].filter((value) => stored.includes(value))).toEqual([]);
     expect(getAppearance().theme).toBe("dawnsky");
   });
+
+  it("내 테마 지우기 확인 창에서 취소하면 창이 닫히고 테마·외양·부트 캐시가 그대로 남는다 (#7487)", async () => {
+    seed([theme(1), { ...theme(2), name: "밤바다", signal: { custom: C.blue }, overrides: { light: { surface: C.paper } } }]);
+    updateAppearance({ theme: "user:mine-2", signal: { custom: C.blue } });
+    const bootCache = JSON.stringify({ key: "4|user:mine-2|-", vars: { "--ink": C.ink } });
+    localStorage.setItem(WEB_THEME_CACHE_ENTRY, bootCache);
+    const page = await mount(<MyThemesCard />, '[data-testid="my-theme-menu-mine-2"]');
+    const trigger = q(page, "my-theme-menu-mine-2");
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const item = await vi.waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "지우기");
+      if (!found) throw new Error("menu not open");
+      return found;
+    });
+    click(item);
+    const cancel = await vi.waitFor(() => q(document.body, "my-theme-delete-cancel"));
+    expect(document.querySelector('[data-testid="my-theme-delete"]')).not.toBeNull();
+    click(cancel);
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="my-theme-delete"]')).toBeNull());
+    expect(getUserThemes().map((entry) => entry.id)).toEqual(["mine-1", "mine-2"]);
+    expect(getAppearance().theme).toBe("user:mine-2");
+    expect(localStorage.getItem(WEB_THEME_CACHE_ENTRY)).toBe(bootCache);
+  });
 });
 
 describe("내 테마 카드 — 저장한 값과 깨진 참조", () => {

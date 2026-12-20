@@ -200,7 +200,11 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
                 setAlias(event.target.value);
                 setErrorKey(null);
               }}
-              placeholder={harness === "claude" ? "my-claude" : "my-codex"}
+              placeholder={formatMessage(
+                harness === "claude"
+                  ? "myTools.personal.aliasPlaceholderClaude"
+                  : "myTools.personal.aliasPlaceholderCodex"
+              )}
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"

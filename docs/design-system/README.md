@@ -643,6 +643,15 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 - 초점은 열리면 **취소**로 들어간다. `tone="destructive"` 면 확정이 위험 채움이다(§3.1 파괴 > 주 > 보조). 왕복 중에는 확정이 `aria-busy` + 진행 낱말이고 다시 눌러도 한 번이다. 결과는 토스트가 아니라 그 자리에서 말한다.
 - 아직 손으로 조립한 확인 네 곳(`TeamUnlinkDialog` · `HarnessUnlinkDialog` · `GithubSubscribeForm` · `PersonalKeyRevokeDialog`)은 후속에서 이 부품으로 옮긴다.
 
+**⑥ 창 부품 — `DialogHeader` · `DialogBody` · `DialogFooter` · `DialogGroup` · `DialogFacts` · `DialogNote`** (`clients/web/src/design/ui/dialog.tsx`, #7486 · 모달 재디자인 M2 · M4)
+
+- **그릇과 좁은 창(Q9).** `DialogContent`는 폭 상한 512(`max-w-pane-md`), 반경 20(`rounded-2xl`), `--surface` 면, 1px `--line` 테, `shadow-lg`, 높이 상한 `dialog-panel`(`calc(100dvh - 64px)`)을 유지한다. 좁은 폭 좌우 16px 여백(`dialog-panel-width`, `calc(100% - 32px)`)은 역할 제한 없이 `dialog`와 `alertdialog` 모두에 걸어 390px 화면에서 기본 폭 358px을 만든다. `cn.ts`에서 `dialog-panel-width`는 `w` 묶음에, `dialog-panel`은 `max-h` 묶음에 등록돼 있고, `lightbox-panel`은 두 축(`w` · `max-h`)을 함께 교체하므로 호출부가 `w-*` · `max-h-*`나 아래 예외 클래스를 넘기면 빌드 CSS 순서에 기대지 않고 `cn()`이 결정적으로 교체한다. Q9 「모든 창 좌우 16」의 예외는 셋이다: 전체 화면 뷰어(`lightbox-panel`, `100% × 100dvh`), 화면 아래 가장자리에 붙는 시트(`sheet-panel` — `MessageActions` · `EmojiPickerDialog`), 그리고 **채널 멤버 패널(`dialog-panel-full`, `ChannelMemberPanel`) — 모달이 아니라 옆 패널이라 Q9의 예외로 좁은 화면에서 화면 폭 전체(`inline-size: 100%`)를 쓴다(planner 결정).**
+- **여백 리듬.** 머리(`DialogHeader`)는 위·좌우·아래 `24 · 24 · 0`(`px-6 pt-6 pb-0`), 몸(`DialogBody`)은 `16 · 24 · 0`(`pt-4` + 스크롤 안쪽 `px-6 pb-0`), 발(`DialogFooter`)은 사방 `24`(`p-6`)다. 몸 안 묶음 사이는 `16`(`gap-4`), 묶음 제목과 내용 사이는 `8`(`gap-2`)이다.
+- **머리와 닫기 X(Q7 · Q11).** 선택 정체 타일은 `40px`(`size-control-lg` · `rounded-md`, 아이콘 `16px` `size-4`, 기본 `--surface-muted`/`--icon`, 에이전트 `--agent-soft`/`--agent`)다. 제목(`DialogTitle`)은 `17/24` 600이며 두 줄에서 자르지 않고 끝까지 줄바꿈한다(`break-keep [overflow-wrap:anywhere]`, 확정 시안 M2). 평상시에는 `DialogHeader`와 `DialogFooter`가 `shrink-0`을 유지하고 남은 높이를 `DialogBody`가 받아 스크롤하되, 좁은 폭(320)·큰 글자·아주 긴 제목으로 본문 가용 높이가 `--spacing-dialog-body-min`(`120px`) 미만으로 눌리면 `DialogContent`가 `data-dialog-header-scroll="true"`(`dialog-panel-header-scroll`)로 전환돼 머리도 본문과 함께 단일 영역에서 스크롤하고 발은 아래에 고정돼 판과 화면 안에 남는다. 선택 종류 칩은 제목 옆에 붙고, 부제(`DialogDescription`) 기본은 `text-label` `14/20`이다. 취소가 없는 보기 창만 오른쪽 위에 닫기 X 1개(`IconButton` 데스크탑 34px 원 · 폰 폭 600 미만 `tap-target` 44px · 16px 아이콘 · 공용 `Tooltip` 「닫기」)를 두고 열리면 거기에 초점을 준다. 확인·입력 창은 X 0개이고 취소 단추에 초점을 준다. 제목·설명 ARIA 연결과 닫은 뒤 초점 복귀는 그대로 유지한다.
+- **스크롤 가장자리 선(Q10).** 고정 머리 아래 선·발 위 선·회색 머리띠·회색 안내 상자는 0곳이다. `DialogBody` 위아래 감지점 2개(`data-dialog-sentinel="top"|"bottom"`)와 `dialog-scroll-edge` 규칙이 가려진 쪽에만 1px `--line`을 띄운다(넘침 없음 `0/0` · 맨 위 `0/1` · 중간 `1/1` · 맨 아래 `1/0`). 두 선은 절대 위치 가상 요소라 머리·발 위치 변화는 `0px`이다. 내부 스크롤 칸(`[data-dialog-scrollport]`)은 실제로 넘칠 때 `tabIndex={0}` · `role="region"` · 접근 이름(`scrollLabel` 또는 창 `DialogTitle`의 `aria-labelledby`)을 달아 Chromium과 WebKit(WKWebView) 모두에서 Tab으로 닿게 하고, 초점이 닿을 때 브라우저 기본 고리 대신 공용 `focus-visible:focus-ring`을 쓴다. 머리·발이 줄지 않는 구조라 갤러리 긴 몸 견본은 판 전체 대신 몸 스크롤 칸의 높이를 제한한다.
+- **바탕 묶음·사실·안내·발(M2 · Q8).** `DialogGroup`은 `bg-sheet` + `rounded-lg`, 안쪽 그림자 0개, 줄 사이에만 구분선(`divide-y divide-line`)을 둔다. `DialogFacts`는 `<dl>`에 12px 여백(`p-3`), 이름은 `text-meta` + 12px 아이콘(`size-3`), 값은 `text-body` 500이며 `--spacing-dialog-fact-min`(`140px`) 토큰을 읽는 `dialog-facts-grid`로 최대 2열에서 칸당 140px 미만이면 1열로 내린다. `DialogNote`는 회색 상자 없이 뜻 아이콘 16px(보냄 `ArrowUpRight` · 범위 `UserRoundCheck` · 대기 `Hourglass` · 모름 `CircleHelp`)과 `text-label` 한 줄 단위이며 대기와 모름은 경고색(`--warn`)을 쓴다. `DialogFooter`는 첫 줄 선택 뒷말(12px 아이콘 + `text-meta`), 오른쪽 보조 채움 취소(`secondary`)와 주 단추(`default`), 왼쪽 위험 입구(`ghost` + `Trash2` + `text-danger`, 채움 없음)를 두고, 빨강 채움(`destructive`)은 마지막 위험 확인에만 쓴다.
+- **견본과 시험.** `#/design` 갤러리의 「창 부품」(보기 · 입력 · 짧은 확인 · 긴 몸) 견본, `dialog.test.ts` · `designSystem.test.ts` · `gallery.test.tsx` · `ConfirmDialog.test.tsx`.
+
 **기계가 재는 것.** `designSystem.test.ts`·`controlBorders.test.ts`(`list-row.tsx` 가 컨테이너 분류에 든다) · `gallery.test.tsx`(`ListGroup`·`ListRow`·`ListRowSkeleton` 견본이 면적 있게 렌더된다, 갤러리 「ListGroup · ListRow · ListRowSkeleton」) · `MemberRow.test.tsx`(두 층 — 사용자 상태 글이 셋째 줄로 서지 않음 · 「@핸들 · 이메일」 · 게스트·역할 모름에서 가림 · 에이전트 관리 줄 · 역할 칩 · 「나」) · `memberListModel.test.ts`(이메일 보임과 찾기 — 게스트가 주소를 쳐도 0 줄) · #5782 렌더 실측(스켈레톤 줄 = 실제 줄 56 · 「크게」 58.7, 목록 도착 전후 첫 줄 위 끝 같음, 모든 줄 같은 높이, 390 폭·200% 가로 넘침 0, 게스트 시점 DOM 에 이메일 0, 새 DM 창의 줄도 56 이고 그릇이 시트 채움). 프로필·확인 창의 시험은 #5780 의 `MemberProfileDialog.test.tsx` · `ConfirmDialog.test.tsx` 다.
 
 **재지 않는 것.** 다른 사람 목록이 이 부품을 쓰는지 — 멤버 탭·새 DM 창(`ListRow`)과 채널 멤버 패널(`ChannelContextControls`)·채널 멤버 추가 창(`AddChannelMemberDialog`, `StaticListRow`, #5800)까지 모두 옮겼다. 새 사람 목록이 이 부품을 쓰는지는 기계가 강제하지 않고, 묶음 그릇을 바탕에 맞게 골랐는지(본문 판 위 카드 / 표면 안 시트 채움)는 사람과 design-review 가 본다(§5.3).
@@ -688,6 +697,20 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 - **표에는 화면 문구가 없다.** 줄의 이름 · 설명은 그 줄을 그리는 파일(또는 사전 키)이 정본이다.
 - **줄을 더할 때**: 행 파일의 `*_OPEN`을 여는 같은 PR에서 그 항목을 `reserved` → `live`로 바꾸고 모양을 적고, `APPEARANCE_LAYOUT`의 제자리에 줄을 더한다. 한 곳만 고치면 웹 `features/settings/customizeMapBinding.test.tsx`(페이지를 그려 줄을 세고 차례 · 카드를 견준다)나 코어 `customizeMap.test.ts`가 빨갛다.
 - **웹이 들고 있는 목록**(강조색 id · 링크 미리보기 값 · 단축키 물리 키)은 표와 같아야 하고, 웹 시험이 견준다.
+
+#### 꾸미기 사다리 — 값 · 정해진 모양 · 그림 파일까지, 코드는 받지 않는다 ([#7705](https://github.com/yeomyeonggeori/oort/issues/7705), ADR-0186 증보 v10 C10-6 · C10-10 · ADR-0189 증보 3)
+
+꾸미기가 받는 것의 선은 **값 · 정해진 모양 · 그림 파일** 세 단까지이고, **코드는 받지 않는다.** 각 단에 속하는 실제 항목과 값 모양 목록은 이 문서에 옮겨 적지 않고 정본 표 `packages/momo-core/src/design/customizeMap.ts`를 가리킨다. 사람용 사다리 화면은 따로 두지 않는다(A-1201-32): 사람은 설정 화면의 닫힌 컨트롤만 다루고, 숫자 · 그라데이션처럼 사람용 화면이 없는 세밀 조정은 에이전트가 바꾸는 환경으로만 연다.
+
+| 단 | 받는 것 | 사람용 화면 | 에이전트 명령 |
+|---|---|---|---|
+| **① 값** | 색 · 크기 · 켜기 끄기(허용된 이름·키 조합 포함) | 설정의 닫힌 컨트롤로 고르고 세팅 파일(`.oort-theme.json`)로 내보내기·가져오기. 사람용 사다리 화면은 두지 않음 | `CUSTOMIZE_MAP`에서 열린 항목에 한해 닫힌 값으로 변경 제안(확정은 사람). 사람용 화면이 없는 숫자 · 그라데이션 조정은 에이전트 환경 경로로만 연다 |
+| **② 정해진 모양** | 코드에 등록된 닫힌 id 가운데 고르기 | 설정에서 등록된 id 중 선택 | `CUSTOMIZE_MAP`에서 허용된 항목에 한해 등록된 id 중 하나로만 제안(새 모양 정의 불가) |
+| **③ 그림 파일** | 이 기기의 사진 · 기본 제공 | 이 기기의 사진(기기 안에서 디코드·줄여 로컬 저장, 기기 밖 반출 없음) · 기본 제공 고르기 | 기본 제공 id(및 단색 id)만 제안 가능. 이 기기의 사진(`deviceOnly`)·외부 그림 주소는 불가 |
+| **받지 않는 것** | 코드 · CSS · 주소 · 스크립트 | 입력 길 없음(임의 CSS·주소 입력 칸 없음) | 판정에서 거절(`acceptsCustomizeValue` · `readThemeFile`, ADR-0189 증보 3 「임의 CSS 금지」) |
+
+- **다음 판으로 미룬 부품 모양**: **프로필 크기 · 모달 모양**(`parts.avatar` · `parts.dialog`)은 이번 범위 밖이며 뒤의 증보가 연다(ADR-0186 증보 v10 C10-10).
+- **닫힌 열쇠 판정과 기계 검증**: 테마 파일 읽기(`packages/momo-core/src/design/themeFile.ts` ④)는 닫힌 열쇠만 꺼내고, `parts.avatar` · `parts.dialog`처럼 이 빌드가 받지 않는 열쇠는 적용하지 않은 채 버린 열쇠 목록(`dropped`)에 이름을 남긴다(`packages/momo-core/src/design/themeFile.test.ts`).
 
 ### 2.18 떠 있는 것 — 대화 화면의 떠 있는 표면 값 표 ([#6505](https://github.com/yeomyeonggeori/oort/issues/6505), 시안 7 D1 · D2 · D9)
 

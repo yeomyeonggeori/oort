@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +11,7 @@ import {
   ONBOARDING_CODING_TOOLS,
 } from "@momo/core/features/onboarding/codingTools";
 import type { LocalToolsProbeResult } from "@/lib/tauri";
+import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 
 const tauriMocks = vi.hoisted(() => ({
   probeLocalTools: vi.fn<() => Promise<LocalToolsProbeResult>>(),
@@ -285,7 +284,7 @@ describe("온보딩 O3 「연동과 권한」 — 코딩 도구 1단계 (#7438)"
   });
 
   it("알림 자리는 미리 잡혀 있어 알림 유무로 카드 높이가 변하지 않는다(음수 여백 방식 없음)", () => {
-    const css = readFileSync(resolve(process.cwd(), "src/design/tokens.css"), "utf8");
+    const css = readComposedTokensCss();
     expect(css).not.toContain(".onboarding-access-notice:empty");
     const block = css.match(/\.onboarding-access-notice \{[^}]*\}/)?.[0] ?? "";
     expect(block).toMatch(/min-block-size:\s*calc\(var\(--text-meta--line-height\) \* 2\)/);

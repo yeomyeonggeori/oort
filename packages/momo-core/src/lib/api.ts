@@ -105,8 +105,18 @@ import {
 import { normalizeWorkRunInput, type WorkRunDraft } from "../features/agents/workRunRequest";
 import { APPROVAL_AVATAR_PREVIEW_PATH } from "../features/approvals/avatarPreview";
 import { parseAliases } from "../features/routing/helperAliases";
+import {
+  chunkMessageIdsForResolve, messageRefStubsFromWire, pendingOriginRefMessageIds,
+  RESOLVE_MESSAGE_REFS_BATCH_SIZE, resolvedMessageRefsFromWire,
+  type MessageRefKind, type MessageRefRole, type MessageRefStub,
+  type OriginRefMessageShape, type ResolvedMessageRef, type ResolveMessageRefsResponse,
+} from "../features/timeline/originRef";
 
-export type { AgentToolCatalogEntry };
+export { RESOLVE_MESSAGE_REFS_BATCH_SIZE };
+export type {
+  AgentToolCatalogEntry, MessageRefKind, MessageRefRole, MessageRefStub,
+  ResolvedMessageRef, ResolveMessageRefsResponse,
+};
 
 export type { PresenceSnapshot, PresenceWrite } from "../features/presence/customStatus";
 
@@ -176,8 +186,12 @@ export interface RosterMember {
   capabilities: string[];
   /** AgentExecutionPlace (ADR-0228). Older rosters omit it. */
   executionPlace?: string;
+  /** AgentAuthLocation (ADR-0228). Older rosters omit it. */
+  authLocation?: string;
   /** Agents only: the human accountable for this agent (ADR-0131). */
   ownerHumanId?: string;
+  classification?: "personal" | "team";
+  classificationStatus?: "classified" | "pending";
   agentModel?: string;
   /**
    * AI 허브 읽기 계약(AIH-2, #3392). 에이전트 행에만 실린다. 값은 서버 문자열을 그대로 받고,
@@ -341,8 +355,17 @@ function sanitizeRosterMember(value: unknown): unknown {
     const { statusText: _bad, ...rest } = row;
     row = rest;
   }
-  // v3 agent profile text, and the human's email (#5780): a non-string drops the column, never the member.
-  for (const key of ["tagline", "roleLabel", "avatarPreset", "email"] as const) {
+  if ("classification" in row && row.classification !== "personal" && row.classification !== "team") {
+    const { classification: _bad, ...rest } = row;
+    row = rest;
+  }
+  if ("classificationStatus" in row && row.classificationStatus !== "classified" && row.classificationStatus !== "pending") {
+    const { classificationStatus: _bad, ...rest } = row;
+    row = rest;
+  }
+  // v3 agent profile text, execution/auth placement (ADR-0228), and the human's email (#5780):
+  // a non-string drops the column, never the member.
+  for (const key of ["tagline", "roleLabel", "avatarPreset", "email", "executionPlace", "authLocation"] as const) {
     if (key in row && typeof row[key] !== "string") {
       const { [key]: _bad, ...rest } = row;
       row = rest;
@@ -412,11 +435,17 @@ export interface Channel {
   isDefault?: boolean;
   /**
    * ADR-0122 증보 2026-09-26 D-H6 (#2763, additive). 이 채널에 서 있는 허들 — 사이드바가 채널을 열지 않고도 어디서 통화 중인지 안다.
-   * **와이어 그대로 snake_case**다(채널 DTO의 다른 키는 camelCase지만 이 키만 ADR이 적은 모양이다). 채널 목록과 채널 응답에는 늘 실리고
-   * 허들이 없으면 `null`이다. 옛 서버 · DM 목록(`GET …/dms`)은 키 자체가 없다 — 없음은 「여기서는 읽지 않았다」이지 「허들 없음」이 아니다.
-   * 읽을 때는 `channelActiveHuddleOf`(huddleModel)를 거친다: 모양이 어긋난 값은 그리지 않는다.
+   * **와이어 그대로 snake_case**다(채널 DTO의 다른 키는 camelCase지만 이 키만 ADR이 적은 모양이다). `listChannels` 는 이 값을
+   * `channelActiveHuddleFromWire` 로 풀어 `activeHuddle` 에 싣고, `channelActiveHuddleOf`(huddleModel)는 `activeHuddle` 과 원시
+   * `active_huddle` 둘 다 읽는다.
    */
   active_huddle?: ChannelActiveHuddleWire | null;
+  /**
+   * ADR-0122 증보 D-H6 (#2763, additive). 이 채널에서 지금 열려 있는 허들 — 사이드바가 채널을 열지 않고 읽는다.
+   * `listChannels` 가 wire 의 `active_huddle` 을 `channelActiveHuddleFromWire` 로 풀어 싣는다: 허들이 없거나, 옛 서버가 싣지
+   * 않았거나, 모양이 틀리면 `null`. 다른 길(만들기 · 고치기 · 들어가기 · DM 응답)은 풀지 않아 `undefined` 다.
+   */
+  activeHuddle?: ChannelActiveHuddle | null;
 }
 
 /** `Channel.active_huddle`의 와이어 모양 (openapi `ChannelActiveHuddle`). */
@@ -428,6 +457,42 @@ export interface ChannelActiveHuddleWire {
   participant_count: number;
   /** 그 참가자 중 최대 셋, 참가 순서. */
   member_ids: string[];
+}
+
+/** ADR-0122 증보 D-H6 — 채널 줄의 진행 중 허들. 그 채널을 읽을 수 있는 사람의 응답에만 실린다. */
+export interface ChannelActiveHuddle {
+  huddleId: string;
+  /** wire `started_at`(RFC 3339)을 epoch ms 로. */
+  startedAtMs: number;
+  /** 지금 채널에 남아 있는 참가자 수. */
+  participantCount: number;
+  /** 그중 최대 셋, 참가 순서. */
+  memberIds: string[];
+}
+
+/**
+ * wire `active_huddle`(snake_case, ADR-0122 증보 D-H6)을 읽는다. 없거나(`undefined` · `null`) 모양이 틀리면 `null` —
+ * 사이드바는 허들 표시를 그리지 않을 뿐 목록 자체를 버리지 않는다. 모르는 칸은 무시한다.
+ */
+export function channelActiveHuddleFromWire(value: unknown): ChannelActiveHuddle | null {
+  const source = record(value);
+  if (source === null) return null;
+  const huddleId = str(source, "huddle_id");
+  const startedAt = str(source, "started_at");
+  const startedAtMs = startedAt === undefined ? Number.NaN : Date.parse(startedAt);
+  const participantCount = num(source, "participant_count");
+  const memberIds = stringArrayField(source, "member_ids");
+  if (
+    huddleId === undefined ||
+    !Number.isFinite(startedAtMs) ||
+    participantCount === undefined ||
+    !Number.isInteger(participantCount) ||
+    participantCount < 0 ||
+    memberIds === null
+  ) {
+    return null;
+  }
+  return { huddleId, startedAtMs, participantCount, memberIds: memberIds.slice(0, 3) };
 }
 
 /**
@@ -582,6 +647,28 @@ export interface QuotedMessage {
   propsKind?: string;
 }
 
+/**
+ * ADR-0216 D8 (#4660) · ADR-0222 증보 H2 (#7263) — 서버가 인증된 자격·경로에서 정한
+ * 글 보낸 길(`message.sent_via`, openapi `Message.sentVia`).
+ *
+ * - `"dev"`: 개발자 연결 토큰으로 보낸 글(화면은 「명령줄에서」를 표기 — 도구 이름은 싣지 않는다).
+ * - `"server_template"`: 업무 참여 추가 등으로 서버가 사람 이름으로 쓴 틀 글.
+ *
+ * 앱 세션·에이전트·예약·푸시 답장 등 그 밖의 글은 응답에서 키 자체가 생략된다(`null`을 싣지 않는다).
+ * 요청 본문으로 보내지 않는 읽기 전용 값이다.
+ */
+export type MessageSentVia = "dev" | "server_template";
+
+/**
+ * 와이어(`Message.sentVia` · 실시간 `payload.sent_via`)의 보낸 길 값을 닫힌 어휘로 읽는다.
+ *
+ * 키가 없거나(`undefined` · `null`) 모르는 값이면 `undefined`를 돌려주고 글 자체는 버리지 않는다:
+ * 옛 서버 응답이나 뒤 판의 새 값이 와도 글 손실은 0건이다.
+ */
+export function messageSentViaFromWire(value: unknown): MessageSentVia | undefined {
+  return value === "dev" || value === "server_template" ? value : undefined;
+}
+
 export interface Message {
   id: string;
   channelId: string;
@@ -676,6 +763,14 @@ export interface Message {
     unread_reply_count?: number;
   };
   /**
+   * ADR-0216 D8 (#4660) · D24 — 서버가 인증된 자격에서 파생한 보낸 길(읽기 전용).
+   *
+   * 값이 있을 때만 키가 실린다(`"dev"` · `"server_template"`). 앱에서 보낸 글이나 옛 서버 응답에는
+   * 키 자체가 없다(없다고 글을 버리지 않는다). 전송 응답·목록·스레드 답글·편집·삭제 응답과
+   * 실시간 `message.new` · `message.edited`(`sent_via`)에 모두 실린다.
+   */
+  sentVia?: MessageSentVia;
+  /**
    * #1166 — 이 반쪽 답을 쓴 run 이 **끝났다**고 서버가 말한 것.
    *
    * 페이지 읽기(히스토리·답글)에만, 그리고 `true` 일 때만 실린다. 없다는 것은
@@ -689,6 +784,10 @@ export interface Message {
    * 쓴 다른 행 — 실시간으로 뒤늦게 도착한 행까지 — 이 같은 답을 받는다.
    */
   runEnded?: boolean;
+  /** ADR-0226 D5 (#6366 · #7813): 비민감 참조 자리표 목록(`origin` · `mention`). */
+  refs?: MessageRefStub[];
+  /** ADR-0226 D5 (#6366 · #7813): 앱 세션 읽기 응답에 함께 실리는 보는 사람 기준 풀린 답. */
+  resolvedRefs?: ResolvedMessageRef[];
 }
 
 function isMessage(value: unknown): value is Message {
@@ -704,6 +803,32 @@ function isMessage(value: unknown): value is Message {
     (type === "text" || type === "tool_call" || type === "tool_result" || type === "diff" ||
       type === "artifact" || type === "approval_request" || type === "system")
   );
+}
+
+/**
+ * REST 응답으로 받은 글의 `sentVia`를 닫힌 어휘로 정규화한다(#7449 · #7454).
+ *
+ * 빈 응답·객체가 아닌 값·키가 없거나 이미 유효한 값(`"dev"` · `"server_template"`)이면
+ * 입력을 그대로 돌려준다. `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
+ */
+export function normalizeMessageFromWire(message: Message): Message {
+  if (message === null || typeof message !== "object" || (!("sentVia" in message) && !("refs" in message) && !("resolvedRefs" in message))) return message;
+  let copy: Message | null = null;
+  if ("sentVia" in message) {
+    const raw = (message as { sentVia?: unknown }).sentVia, sentVia = messageSentViaFromWire(raw);
+    if (sentVia === undefined || sentVia !== raw) { copy = { ...message }; delete copy.sentVia; if (sentVia !== undefined) copy.sentVia = sentVia; }
+  }
+  if ("refs" in message) {
+    copy ??= { ...message };
+    const stubs = messageRefStubsFromWire((message as { refs?: unknown }).refs);
+    if (stubs.length > 0) copy.refs = stubs; else delete copy.refs;
+  }
+  if ("resolvedRefs" in message) {
+    copy ??= { ...message };
+    const resolved = resolvedMessageRefsFromWire((message as { resolvedRefs?: unknown }).resolvedRefs);
+    if (resolved.length > 0) copy.resolvedRefs = resolved; else delete copy.resolvedRefs;
+  }
+  return copy ?? message;
 }
 
 /** Normalised reply rollup, or null when the message has no replies. */
@@ -2542,7 +2667,12 @@ export async function listChannels(workspaceId: string): Promise<Channel[]> {
   const res = await request<{ channels: Channel[] }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels`
   );
-  return arrayField<Channel>(res, "channels") ?? [];
+  return (arrayField<Channel>(res, "channels") ?? []).map((row) => {
+    // A row that is not an object stays as it was: this decoder adds one field, it does not judge rows.
+    if (record(row) === null) return row;
+    const { active_huddle: wire, ...channel } = row as Channel & { active_huddle?: unknown };
+    return { ...channel, activeHuddle: channelActiveHuddleFromWire(wire) };
+  });
 }
 
 /** Channel membership row, as the write endpoints return it. */
@@ -2616,6 +2746,137 @@ export function openDirectMessage(
   );
 }
 
+/** Closed five-section partition of visible active agents (ADR-0229 「아8·아9 · 명부」, #7424). */
+export type RosterAgentSectionId =
+  | "local_machine"
+  | "our_space"
+  | "teammate_agents"
+  | "team_agents"
+  | "external";
+
+export type RosterAgentSectionStatus = "ok" | "forbidden";
+
+export interface RosterAgentSectionDto {
+  section: RosterAgentSectionId;
+  status: RosterAgentSectionStatus;
+  count: number;
+  agentMemberIds: string[];
+}
+
+/** Closed three-group overview order (ADR-0229 「아8·아9 · 명부」, #7424): mine → team → teammates. */
+export type RosterAgentOverviewGroupId = "mine" | "team" | "teammates";
+
+export interface RosterAgentOverviewItemDto {
+  agentMemberId: string;
+  group: RosterAgentOverviewGroupId;
+}
+
+export interface RosterAgentOverviewGroupDto {
+  group: RosterAgentOverviewGroupId;
+  count: number;
+  agentMemberIds: string[];
+}
+
+export interface RosterAgentOverviewDto {
+  totalCount: number;
+  maxCards: number;
+  items: RosterAgentOverviewItemDto[];
+  groups: RosterAgentOverviewGroupDto[];
+}
+
+export interface WorkspaceRosterMeta {
+  agentSections?: RosterAgentSectionDto[];
+  agentOverview?: RosterAgentOverviewDto;
+}
+
+const VALID_ROSTER_SECTIONS = new Set<string>([
+  "local_machine",
+  "our_space",
+  "teammate_agents",
+  "team_agents",
+  "external",
+]);
+
+const VALID_OVERVIEW_GROUPS = new Set<string>(["mine", "team", "teammates"]);
+
+const rosterMetaByResult = new WeakMap<readonly RosterMember[], WorkspaceRosterMeta>();
+
+/** Read additive `#7424` roster projection metadata attached to a `fetchRoster` result, if present. */
+export function getRosterMeta(
+  members: readonly RosterMember[] | undefined
+): WorkspaceRosterMeta | undefined {
+  return members ? rosterMetaByResult.get(members) : undefined;
+}
+
+function parseRosterAgentSections(raw: unknown): RosterAgentSectionDto[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const parsed: RosterAgentSectionDto[] = [];
+  for (const item of raw) {
+    const rec = record(item);
+    if (!rec) continue;
+    const section = str(rec, "section");
+    const status = str(rec, "status");
+    const count = num(rec, "count");
+    const ids = arrayField(rec, "agentMemberIds");
+    if (
+      !section ||
+      !VALID_ROSTER_SECTIONS.has(section) ||
+      (status !== "ok" && status !== "forbidden") ||
+      count === undefined ||
+      !ids
+    ) {
+      continue;
+    }
+    const agentMemberIds = ids.filter((id): id is string => typeof id === "string" && id.trim() !== "");
+    parsed.push({
+      section: section as RosterAgentSectionId,
+      status,
+      count: Math.max(0, Math.floor(count)),
+      agentMemberIds,
+    });
+  }
+  return parsed.length > 0 ? parsed : undefined;
+}
+
+function parseRosterAgentOverview(raw: unknown): RosterAgentOverviewDto | undefined {
+  const rec = record(raw);
+  if (!rec) return undefined;
+  const totalCount = num(rec, "totalCount");
+  const maxCards = num(rec, "maxCards");
+  const rawItems = arrayField(rec, "items");
+  const rawGroups = arrayField(rec, "groups");
+  if (totalCount === undefined || maxCards === undefined || !rawItems || !rawGroups) return undefined;
+  const items: RosterAgentOverviewItemDto[] = [];
+  for (const entry of rawItems) {
+    const item = record(entry);
+    if (!item) continue;
+    const agentMemberId = str(item, "agentMemberId");
+    const group = str(item, "group");
+    if (!agentMemberId || !group || !VALID_OVERVIEW_GROUPS.has(group)) continue;
+    items.push({ agentMemberId, group: group as RosterAgentOverviewGroupId });
+  }
+  const groups: RosterAgentOverviewGroupDto[] = [];
+  for (const entry of rawGroups) {
+    const item = record(entry);
+    if (!item) continue;
+    const group = str(item, "group");
+    const count = num(item, "count");
+    const ids = arrayField(item, "agentMemberIds");
+    if (!group || !VALID_OVERVIEW_GROUPS.has(group) || count === undefined || !ids) continue;
+    groups.push({
+      group: group as RosterAgentOverviewGroupId,
+      count: Math.max(0, Math.floor(count)),
+      agentMemberIds: ids.filter((id): id is string => typeof id === "string" && id.trim() !== ""),
+    });
+  }
+  return {
+    totalCount: Math.max(0, Math.floor(totalCount)),
+    maxCards: Math.max(0, Math.floor(maxCards)),
+    items,
+    groups,
+  };
+}
+
 /**
  * Active workspace members, humans and agents alike (agents are members).
  *
@@ -2627,15 +2888,27 @@ export function openDirectMessage(
  */
 export async function fetchRoster(
   workspaceId: string,
-  options: { includeSuspended?: boolean } = {}
+  options: { includeSuspended?: boolean; section?: RosterAgentSectionId } = {}
 ): Promise<RosterMember[]> {
-  const query = options.includeSuspended === true ? "?include=suspended" : "";
-  const res = await request<{ members: RosterMember[] }>(
-    `/v1/workspaces/${encodeURIComponent(workspaceId)}/roster${query}`
-  );
-  return (arrayField(res, "members") ?? [])
+  const params = new URLSearchParams();
+  if (options.includeSuspended === true) params.set("include", "suspended");
+  if (options.section) params.set("section", options.section);
+  const qs = params.toString();
+  const query = qs ? `?${qs}` : "";
+  const res = await request<{
+    members: RosterMember[];
+    agentSections?: unknown;
+    agentOverview?: unknown;
+  }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/roster${query}`);
+  const members = (arrayField(res, "members") ?? [])
     .map(sanitizeRosterMember)
     .filter(isRosterMember);
+  const agentSections = parseRosterAgentSections(record(res)?.agentSections);
+  const agentOverview = parseRosterAgentOverview(record(res)?.agentOverview);
+  if (agentSections || agentOverview) {
+    rosterMetaByResult.set(members, { agentSections, agentOverview });
+  }
+  return members;
 }
 
 // ---- Presence (ADR-0160, 사용자 프레즌스 6b) -------------------------------
@@ -3671,7 +3944,7 @@ export async function fetchMessages(
   return {
     ...rest,
     ...(typeof nextBefore === "number" ? { nextBefore } : {}),
-    messages: (messages ?? []).filter(isMessage),
+    messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
   };
 }
 
@@ -3856,6 +4129,8 @@ export interface MessageSearchPage {
   hits: MessageSearchHit[];
   /** 다음 페이지가 없으면 서버가 이 키를 아예 빼고 보낸다. */
   nextCursor?: string;
+  /** 조건이 적용된 서버 전체 건수(나27 계약). 구형 서버에서는 생략된다. */
+  totalCount?: number;
 }
 
 function searchHitFromWire(value: unknown): MessageSearchHit | null {
@@ -3902,6 +4177,9 @@ export async function searchMessages(
     limit?: number;
     cursor?: string;
     channelId?: string;
+    authorMemberId?: string;
+    fromMs?: number;
+    toMs?: number;
     signal?: AbortSignal;
   } = {}
 ): Promise<MessageSearchPage> {
@@ -3909,6 +4187,9 @@ export async function searchMessages(
   params.set("limit", String(options.limit ?? SEARCH_LIMIT_DEFAULT));
   if (options.cursor !== undefined) params.set("cursor", options.cursor);
   if (options.channelId !== undefined) params.set("channel", options.channelId);
+  if (options.authorMemberId !== undefined) params.set("author", options.authorMemberId);
+  if (options.fromMs !== undefined) params.set("from", String(Math.trunc(options.fromMs)));
+  if (options.toMs !== undefined) params.set("to", String(Math.trunc(options.toMs)));
   const res = await request<unknown>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
@@ -3918,11 +4199,17 @@ export async function searchMessages(
   const source = responseRecord(res);
   const hits = arrayField<unknown>(source, "hits") ?? [];
   const nextCursor = str(source, "nextCursor");
+  const rawTotal = num(source, "totalCount");
+  const totalCount =
+    rawTotal !== undefined && Number.isInteger(rawTotal) && rawTotal >= 0
+      ? rawTotal
+      : undefined;
   return {
     hits: hits
       .map(searchHitFromWire)
       .filter((hit): hit is MessageSearchHit => hit !== null),
     ...(nextCursor === undefined ? {} : { nextCursor }),
+    ...(totalCount === undefined ? {} : { totalCount }),
   };
 }
 
@@ -3943,7 +4230,7 @@ export interface ThreadRepliesPage {
  * clamped to 1...200 by the server; the work session panel asks for the ceiling
  * because a session thread is an event log, not a conversation.
  */
-export function fetchThreadReplies(
+export async function fetchThreadReplies(
   workspaceId: string,
   channelId: string,
   rootId: string,
@@ -3954,13 +4241,18 @@ export function fetchThreadReplies(
   if (cursor !== undefined) params.set("cursor", String(cursor));
   if (limit !== undefined) params.set("limit", String(limit));
   const suffix = params.size > 0 ? `?${params.toString()}` : "";
-  return request<ThreadRepliesPage>(
+  const page = await request<ThreadRepliesPage>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(
       rootId
     )}/replies${suffix}`
   );
+  const messages = arrayField<Message>(page, "messages");
+  return {
+    ...page,
+    messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
+  };
 }
 
 /** 「보낸 곳」 카드 한 장(OpenAPI `SentPlace`, ADR-0226 증보 E5 · #7207). */
@@ -3986,6 +4278,31 @@ export function fetchSentPlaces(workspaceId: string, messageIds: readonly string
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/sent-places`,
     { method: "POST", body: JSON.stringify({ messageIds: unique }) }
   );
+}
+
+/** 실시간 글 등의 참조를 보는 사람 권한으로 묶어 푼다(ADR-0226 D5 · D10, 최대 50개씩 분할). */
+export async function resolveMessageRefs(
+  workspaceId: string, messageIds: readonly string[], init?: Pick<RequestInit, "signal">
+): Promise<ResolveMessageRefsResponse> {
+  const chunks = chunkMessageIdsForResolve(messageIds, RESOLVE_MESSAGE_REFS_BATCH_SIZE);
+  if (chunks.length === 0) return { refs: {} };
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/resolve`, merged: Record<string, ResolvedMessageRef[]> = {};
+  for (const chunk of chunks) {
+    const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify({ messageIds: chunk }), ...(init?.signal ? { signal: init.signal } : {}) });
+    const map = record(record(raw)?.refs);
+    if (map) for (const [id, entries] of Object.entries(map)) merged[id] = resolvedMessageRefsFromWire(entries);
+  }
+  return { refs: merged };
+}
+
+/** 현재 보이는 글 중 읽기 응답에 풀린 답이 없는 출처 글만 골라 `resolveMessageRefs`를 부른다. */
+export function resolveVisibleOriginRefs(
+  workspaceId: string, visibleMessages: readonly OriginRefMessageShape[],
+  resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]> | ReadonlySet<string>,
+  init?: Pick<RequestInit, "signal">
+): Promise<ResolveMessageRefsResponse> {
+  const ids = pendingOriginRefMessageIds(visibleMessages, resolvedByMessageId);
+  return ids.length === 0 ? Promise.resolve({ refs: {} }) : resolveMessageRefs(workspaceId, ids, init);
 }
 
 function threadFollowPath(workspaceId: string, channelId: string, rootId: string): string {
@@ -4182,7 +4499,7 @@ export function sendMessage(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages`,
     { method: "POST", body: JSON.stringify(body) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /**
@@ -4228,7 +4545,7 @@ export function sendThreadReply(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages`,
     { method: "POST", body: JSON.stringify(body) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 // ---- 첨부 3경로 (ADR-0151 D1 / openapi tag `attachments`) --------------------
@@ -5288,7 +5605,7 @@ export function editMessage(
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
     { method: "PATCH", body: JSON.stringify({ body: bodyText }) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /**
@@ -5304,7 +5621,7 @@ export function deleteMessage(
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
     { method: "DELETE" }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /** One member's reaction moving one way (server `ReactionDeltaDto`). */
@@ -8027,12 +8344,13 @@ export function agentRunActivePageFromWire(value: unknown): AgentRunActivePage {
 /** 「지금 실행 중」 한 쪽을 읽는다. 구 서버는 404/405/501 — 호출자는 `serverSaysAbsent`로 접는다. */
 export async function fetchActiveAgentRuns(
   workspaceId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; scope?: "team" | "mine" } = {}
 ): Promise<AgentRunActivePage> {
   const query = new URLSearchParams({
     state: "active",
     limit: String(options.limit ?? ACTIVE_RUN_PAGE_LIMIT),
   });
+  if (options.scope !== undefined) query.set("scope", options.scope);
   if (options.cursor !== undefined) query.set("cursor", options.cursor);
   return agentRunActivePageFromWire(
     await request<unknown>(
@@ -8050,7 +8368,11 @@ export async function fetchActiveAgentRuns(
  */
 export async function fetchAllActiveAgentRuns(
   workspaceId: string,
-  options: { maxPages?: number; fetchPage?: typeof fetchActiveAgentRuns } = {}
+  options: {
+    maxPages?: number;
+    scope?: "team" | "mine";
+    fetchPage?: typeof fetchActiveAgentRuns;
+  } = {}
 ): Promise<{ runs: AgentRunProgress[]; truncated: boolean; pages: number }> {
   const fetchPage = options.fetchPage ?? fetchActiveAgentRuns;
   const maxPages = Math.max(1, options.maxPages ?? 3);
@@ -8060,6 +8382,7 @@ export async function fetchAllActiveAgentRuns(
   for (let pages = 1; ; pages += 1) {
     const page = await fetchPage(workspaceId, {
       limit: ACTIVE_RUN_PAGE_LIMIT,
+      ...(options.scope === undefined ? {} : { scope: options.scope }),
       ...(cursor === undefined ? {} : { cursor }),
     });
     for (const run of page.runs) {
@@ -8586,6 +8909,105 @@ export async function putAgentPause(
     { method: "PUT", body: JSON.stringify({ paused }) }
   );
   return res.profile;
+}
+
+// ---- Agent owner notifications (ADR-0186 v11 Q2 · ADR-0229 R10·D3, #7829) ---
+export const AGENT_OWNER_NOTIFICATION_ACTIONS = [
+  "paused", "resumed", "archived", "restored", "suspended", "removed", "profile_changed",
+] as const;
+export type AgentOwnerNotificationAction = (typeof AGENT_OWNER_NOTIFICATION_ACTIONS)[number];
+const AGENT_OWNER_NOTIFICATION_ACTION_SET: ReadonlySet<string> = new Set(AGENT_OWNER_NOTIFICATION_ACTIONS);
+export const AGENT_OWNER_NOTIFICATION_MIN_LIMIT = 1;
+export const AGENT_OWNER_NOTIFICATION_DEFAULT_LIMIT = 50;
+export const AGENT_OWNER_NOTIFICATION_MAX_LIMIT = 200;
+
+export interface AgentOwnerNotification {
+  id: string; workspaceId: string; agentMemberId: string; actorMemberId: string;
+  action: AgentOwnerNotificationAction; auditLogId: string;
+  summaryLine: string; createdAtMs: number; readAtMs?: number;
+}
+export interface ListAgentOwnerNotificationsOptions { agentMemberId?: string; limit?: number; signal?: AbortSignal }
+export interface AgentOwnerNotificationScope { workspaceId?: string; agentMemberId?: string }
+
+function requiredIdField(source: Record<string, unknown>, key: string): string {
+  const value = str(source, key)?.trim();
+  if (!value) throw new WireShapeError();
+  return value.toLowerCase();
+}
+
+function optionalSafeIntField(source: Record<string, unknown>, key: string): number | undefined {
+  const value = source[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Parse one `AgentOwnerNotification` row without altering `summaryLine`. */
+export function agentOwnerNotificationFromWire(value: unknown): AgentOwnerNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const action = str(source, "action"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!action || !AGENT_OWNER_NOTIFICATION_ACTION_SET.has(action) || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) {
+    throw new WireShapeError();
+  }
+  const readAtMs = optionalSafeIntField(source, "readAtMs");
+  return {
+    id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
+    agentMemberId: requiredIdField(source, "agentMemberId"), actorMemberId: requiredIdField(source, "actorMemberId"),
+    action: action as AgentOwnerNotificationAction, auditLogId: requiredIdField(source, "auditLogId"),
+    summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+  };
+}
+
+/** Parse list response: fail closed on cross-workspace/filter rows, dedupe `id`, preserve `summaryLine`. */
+export function agentOwnerNotificationsFromWire(
+  value: unknown, expected?: AgentOwnerNotificationScope
+): AgentOwnerNotification[] {
+  const rawList = arrayField(responseRecord(value), "notifications");
+  if (rawList === null) throw new WireShapeError();
+  let expectedWs = expected?.workspaceId?.trim().toLowerCase() || undefined;
+  const expectedAgent = expected?.agentMemberId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), notifications: AgentOwnerNotification[] = [];
+  for (const entry of rawList) {
+    const item = agentOwnerNotificationFromWire(entry);
+    if (expectedWs === undefined) expectedWs = item.workspaceId;
+    else if (item.workspaceId !== expectedWs) throw new WireShapeError();
+    if (expectedAgent !== undefined && item.agentMemberId !== expectedAgent) throw new WireShapeError();
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    notifications.push(item);
+  }
+  return notifications;
+}
+
+function ownerNotificationSessionAbortError(): Error {
+  const msg = "Session changed while reading agent owner notifications.";
+  if (typeof DOMException === "function") return new DOMException(msg, "AbortError");
+  const err = new Error(msg);
+  err.name = "AbortError";
+  return err;
+}
+
+/** OpenAPI `listAgentOwnerNotifications`: omits `limit` by default (server 50), 0 recipient args. */
+export async function listAgentOwnerNotifications(
+  workspaceId: string, options: ListAgentOwnerNotificationsOptions = {}
+): Promise<AgentOwnerNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  const agentMemberId = options.agentMemberId?.trim().toLowerCase() || undefined;
+  if (agentMemberId !== undefined) query.set("agentMemberId", agentMemberId);
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid agent owner notification limit");
+    const bounded = Math.min(AGENT_OWNER_NOTIFICATION_MAX_LIMIT, Math.max(AGENT_OWNER_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)));
+    query.set("limit", String(bounded));
+  }
+  const suffix = query.toString();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-owner-notifications${suffix ? `?${suffix}` : ""}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, options.signal ? { signal: options.signal } : {});
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentOwnerNotificationsFromWire(raw, { workspaceId: ws, ...(agentMemberId === undefined ? {} : { agentMemberId }) });
 }
 
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------

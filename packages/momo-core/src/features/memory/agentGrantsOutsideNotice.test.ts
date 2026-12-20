@@ -48,7 +48,7 @@ const TABLE: ReadonlyArray<{
     key: "memoryGrantsAdmin.confirm.outsideTeam",
   },
   {
-    name: "분류 확인 전 + 외부 연결 + 주인 있음",
+    name: "개인용·팀용 미확인 + 외부 연결 + 주인 있음",
     grant: {
       executionPlace: "external_connection",
       classificationStatus: "pending",
@@ -58,7 +58,7 @@ const TABLE: ReadonlyArray<{
     key: "memoryGrantsAdmin.confirm.outsideUnconfirmed",
   },
   {
-    name: "분류 확인 전 + 외부 연결 + 주인 없음",
+    name: "개인용·팀용 미확인 + 외부 연결 + 주인 없음",
     grant: { executionPlace: "external_connection", classificationStatus: "pending" },
     kind: "unconfirmed_external",
     key: "memoryGrantsAdmin.confirm.outsideUnconfirmed",

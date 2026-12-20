@@ -40,11 +40,13 @@
 //! | `the_worker_refuses_…` | drop the pre-checks before `mint`, `Policy::none()`, or add a retry |
 //! | `a_caller_that_hangs_up_…` | run `land` inline instead of `tokio::spawn(land(…))` |
 
+#[path = "common/expression_children.rs"]
+mod expression_children;
+
 use std::collections::{BTreeSet, HashMap};
 use std::io::Cursor;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -60,9 +62,8 @@ use momo_agent_worker::agent_picture::{
     send_answer_with_run_pictures_in_tx, PictureRefusal, PictureWriter, WrittenPicture,
     PICTURE_UPLOAD_FAILED_SENTENCE,
 };
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::{with_tenant_tx, PgPool};
 use momo_drive::{
     DriveArchive, DriveContent, DriveError, DriveFile, DriveUploadSession, LocalDriveArchive,
@@ -77,6 +78,7 @@ use momo_messaging::{
 };
 use momo_server::config::RateLimitConfig;
 use momo_server::{build_app, AppState};
+use momo_test_support::{database_url, ensure_schema_and_roles, role_password, role_pool_with_max};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
@@ -106,83 +108,21 @@ async fn begin() -> (tokio::sync::MutexGuard<'static, ()>, Capture) {
     (gate, capture_logs())
 }
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a disposable PG18 superuser DB")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
-}
-
 /// The sibling decoder child must exist next to the test executable (no env var is ever set here).
 fn require_decoder() {
     if std::env::var_os("OORT_EXPRESSION_DECODER").is_some() {
         return;
     }
-    let exe = std::env::current_exe().expect("test executable");
-    let mut dir = exe.parent().expect("target dir").to_path_buf();
-    if dir.file_name() == Some(std::ffi::OsStr::new("deps")) {
-        dir.pop();
-    }
-    let path = dir.join("momo-expression-decoder");
+    let path = expression_children::ready("momo-expression-decoder");
     assert!(
-        path.is_file(),
+        path.is_ok(),
         "build the decoder first: cargo build -p momo-expressions --bins ({path:?}); without it \
          every picture is invalid media"
     );
 }
 
 async fn pool_as(role: &str, password_env: &str, fallback: &str, max: u32) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password = std::env::var(password_env).unwrap_or_else(|_| fallback.to_string());
-    PgPoolOptions::new()
-        .max_connections(max)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
+    role_pool_with_max(role, &role_password(password_env, fallback), max).await
 }
 
 /// Everything `tracing` (and, through `tracing-log`, the `log` records of reqwest and hyper) says in
@@ -2210,7 +2150,7 @@ async fn every_refusal_that_depends_on_the_token_is_the_same_404() {
     let (b_ws, b_channel, b_message, b_agent) = (b.ws, b.channel, b.trigger, b.agent);
     let rejected = with_tenant_tx(&w.worker, b.ws, move |conn| {
         Box::pin(async move {
-            link_attachments_in_tx(conn, b_ws, b_channel, b_message, b_agent, None, &[id]).await
+            link_attachments_in_tx(conn, b_ws, b_channel, b_message, 1, b_agent, None, &[id]).await
         })
     })
     .await
@@ -3742,6 +3682,16 @@ async fn the_worker_writes_a_real_picture_through_the_real_router_and_posts_one_
     assert_eq!(
         attachment_row(&w, written.attachment_id).await.message_id,
         Some(sent.message.id)
+    );
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM attachment a JOIN message m ON m.workspace_id = a.workspace_id AND m.id = a.message_id WHERE a.id = $1 AND a.message_seq = m.seq",
+            written.attachment_id
+        )
+        .await,
+        1,
+        "the bound picture carries its answer's seq (#6185)"
     );
     let payloads = message_new_payloads(&w, t.ws, sent.message.id).await;
     assert_eq!(payloads.len(), 1, "one `message.new` for the answer");

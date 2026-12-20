@@ -1,0 +1,2535 @@
+//! Internal-only model vault seal door hosted by `momo-agent-worker`
+//! (ADR-0228 D4 금1 ②-1, #6665).
+//!
+//! Mounts a single private endpoint (`POST /internal/v1/model-vault/seal`) that:
+//! 1. Verifies mutual internal authentication (`MODEL_VAULT_INTERNAL_AUTH_KEY`,
+//!    distinct from `PROVIDER_LINK_MASTER_KEY`), freshness, nonce replay, and
+//!    `installation_id` BEFORE decoding JSON or running any crypto/DB work.
+//! 2. Enforces strict purpose ↔ scope agreement (`InstanceTeamPrimary` /
+//!    `InstanceTeamFallback` forbid `workspace_id`/`owner_member_id`;
+//!    `LegacyPersonalAssigned` requires both).
+//! 3. Seals under `PROVIDER_LINK_MASTER_KEY` (format 1 while
+//!    `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED` is OFF; row-bound v2 when ON)
+//!    and persists the credential row atomically with its `audit_log` row.
+//! 4. Returns a mutually-signed response carrying ONLY the vault reference and
+//!    masked state — never plaintext, ciphertext, envelope bytes, fingerprints,
+//!    or master key material.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::Router;
+use base64::prelude::{Engine as _, BASE64_STANDARD};
+use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::PgPool;
+use momo_image_model::{
+    Branch, GenerateRequest, GuardedImageModel, ImageModelClient, ImageModelConfig,
+    ImageModelError, ImageProvider, Photo,
+};
+use momo_settings::{
+    decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret,
+    issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
+    last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, record_chain_mask_in_tx,
+    record_link_mask_in_tx, redacted_endpoint_label, replace_chain_entries, same_origin,
+    seal_bearer, seal_v2, sign_seal_response, upsert_link_envelope, upsert_link_with_id,
+    verify_seal_request, ChainWriteEntry, EgressPolicy, IssueOutcome, LinkCredential,
+    ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
+    ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
+    ModelVaultProbeRequest, ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink,
+    NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo, PhotoDoorOp,
+    ProbeValidationError, ProviderConfig, ProviderFormat, ProviderMode, SealAuthError,
+    SealErrorBody, SealPayload, SealRequestAuthHeaders, SealValidationError, SealedCredentialRef,
+    SealedModelEnvelope, SealedPersonalAssignedResult, SealedTeamChainEntryProjection,
+    SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredKeyMask,
+    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH,
+    MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
+    MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA,
+    PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
+    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
+    VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER,
+    VAULT_SEAL_TS_HEADER,
+};
+use serde_json::json;
+use tokio::net::TcpListener;
+
+use crate::photo_keys::{read_photo_target, PhotoKeyError};
+use crate::probe_keys::{execute_probe_cascade, ProbeCascadeError};
+pub use crate::probe_keys::{ProbeDoorDeps, DEFAULT_PROBE_CACHE_TTL, DEFAULT_PROBE_HOP_TIMEOUT};
+use uuid::Uuid;
+
+const MAX_REPLAY_ENTRIES: usize = 4096;
+
+/// What the replay table says about a nonce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NonceVerdict {
+    Fresh,
+    Replayed,
+    /// Every remembered nonce is still valid: refuse rather than forget one.
+    Full,
+}
+
+/// Shared state for the worker's internal model vault seal HTTP door.
+#[derive(Clone)]
+pub struct VaultSealDoorState {
+    pool: PgPool,
+    provider_link_master_key: Option<String>,
+    model_vault: ModelVaultConfig,
+    internal_auth_key: Option<String>,
+    replay_nonces: Arc<Mutex<HashMap<String, i64>>>,
+    /// The photo path's own replay table (#7223 review r1), so asking which company can never
+    /// crowd out the seal path's remembered nonces.
+    photo_nonces: Arc<Mutex<HashMap<String, i64>>>,
+    /// The probe path's own replay table (#7436), so connection checks never crowd out sealing.
+    probe_nonces: Arc<Mutex<HashMap<String, i64>>>,
+    on_primary_updated: Option<Arc<dyn Fn() + Send + Sync>>,
+    seal_count: Arc<AtomicUsize>,
+    now_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
+    photo: PhotoDoorDeps,
+    probe: ProbeDoorDeps,
+}
+
+/// What the photo operation needs besides the vault (#7223): the guarded image client, which
+/// companies and models it may draw with, and the environment trio the head falls back to.
+#[derive(Clone)]
+pub struct PhotoDoorDeps {
+    pub client: Arc<dyn ImageModelClient>,
+    pub images: Arc<ImageModelConfig>,
+    pub env_provider: ProviderConfig,
+}
+
+impl Default for PhotoDoorDeps {
+    /// The strict egress policy and the default models: a door nobody configured still never
+    /// reaches an internal address.
+    fn default() -> Self {
+        PhotoDoorDeps {
+            client: Arc::new(GuardedImageModel::new(
+                EgressPolicy::default(),
+                momo_image_model::DEFAULT_DEADLINE,
+            )),
+            images: Arc::new(ImageModelConfig::default()),
+            env_provider: ProviderConfig::default(),
+        }
+    }
+}
+
+impl fmt::Debug for VaultSealDoorState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("VaultSealDoorState")
+            .field(
+                "provider_link_master_key_configured",
+                &self.provider_link_master_key.is_some(),
+            )
+            .field("model_vault", &self.model_vault)
+            .field(
+                "internal_auth_key_configured",
+                &self.internal_auth_key.is_some(),
+            )
+            .field("seal_count", &self.seal_count.load(Ordering::SeqCst))
+            .finish_non_exhaustive()
+    }
+}
+
+impl VaultSealDoorState {
+    pub fn new(
+        pool: PgPool,
+        provider_link_master_key: Option<String>,
+        model_vault: ModelVaultConfig,
+        internal_auth_key: Option<String>,
+    ) -> Self {
+        VaultSealDoorState {
+            pool,
+            provider_link_master_key,
+            model_vault,
+            internal_auth_key,
+            replay_nonces: Arc::new(Mutex::new(HashMap::new())),
+            photo_nonces: Arc::new(Mutex::new(HashMap::new())),
+            probe_nonces: Arc::new(Mutex::new(HashMap::new())),
+            on_primary_updated: None,
+            seal_count: Arc::new(AtomicUsize::new(0)),
+            now_fn: Arc::new(|| chrono::Utc::now().timestamp()),
+            photo: PhotoDoorDeps::default(),
+            probe: ProbeDoorDeps::default(),
+        }
+    }
+
+    /// The image client, models and environment trio the photo operation uses (#7223).
+    pub fn with_photo(mut self, photo: PhotoDoorDeps) -> Self {
+        self.photo = photo;
+        self
+    }
+
+    /// The egress-guarded probe client, per-link reuse cache, and environment trio the
+    /// connection-check operation uses (#7436).
+    pub fn with_probe(mut self, probe: ProbeDoorDeps) -> Self {
+        self.probe = probe;
+        self
+    }
+
+    pub fn with_on_primary_updated(mut self, callback: Arc<dyn Fn() + Send + Sync>) -> Self {
+        self.on_primary_updated = Some(callback);
+        self
+    }
+
+    pub fn with_clock(mut self, now_fn: Arc<dyn Fn() -> i64 + Send + Sync>) -> Self {
+        self.now_fn = now_fn;
+        self
+    }
+
+    /// Number of times this door actually invoked model-key sealing (`seal_bearer` / `seal_v2`).
+    /// Used by conformance tests to assert 0 seals on rejected requests.
+    pub fn seal_count(&self) -> usize {
+        self.seal_count.load(Ordering::SeqCst)
+    }
+
+    /// Shared handle to the seal invocation counter.
+    pub fn seal_counter(&self) -> Arc<AtomicUsize> {
+        Arc::clone(&self.seal_count)
+    }
+
+    /// Remember `nonce` in the replay table of `path`. A table still full of nonces that have not
+    /// expired refuses the new one instead of forgetting a valid one (#7223 review r1): forgetting
+    /// would let that nonce's request be replayed.
+    fn record_nonce(
+        &self,
+        path: &str,
+        nonce: &str,
+        expires_at_secs: i64,
+        now_secs: i64,
+    ) -> NonceVerdict {
+        let table = if path == MODEL_VAULT_PHOTO_PATH {
+            &self.photo_nonces
+        } else if path == MODEL_VAULT_PROBE_PATH {
+            &self.probe_nonces
+        } else {
+            &self.replay_nonces
+        };
+        let mut guard = table
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let cutoff = now_secs.saturating_sub(MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS);
+        guard.retain(|_, exp| *exp >= cutoff);
+        if guard.contains_key(nonce) {
+            return NonceVerdict::Replayed;
+        }
+        if guard.len() >= MAX_REPLAY_ENTRIES {
+            return NonceVerdict::Full;
+        }
+        guard.insert(nonce.to_string(), expires_at_secs);
+        NonceVerdict::Fresh
+    }
+}
+
+/// Build the internal-only Axum router for model vault sealing.
+pub fn build_vault_seal_router(state: VaultSealDoorState) -> Router {
+    Router::new()
+        .route(
+            MODEL_VAULT_SEAL_PATH,
+            post(handle_seal).layer(DefaultBodyLimit::max(MODEL_VAULT_SEAL_MAX_BODY_BYTES)),
+        )
+        .route(
+            MODEL_VAULT_PHOTO_PATH,
+            post(handle_photo).layer(DefaultBodyLimit::max(MODEL_VAULT_PHOTO_MAX_BODY_BYTES)),
+        )
+        .route(
+            MODEL_VAULT_PROBE_PATH,
+            post(handle_probe).layer(DefaultBodyLimit::max(MODEL_VAULT_PROBE_MAX_BODY_BYTES)),
+        )
+        .with_state(state)
+}
+
+/// Serve the internal-only seal door until `shutdown` resolves.
+pub async fn serve_vault_seal_door(
+    listener: TcpListener,
+    state: VaultSealDoorState,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) {
+    let app = build_vault_seal_router(state);
+    if let Err(error) = axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown)
+        .await
+    {
+        tracing::error!(%error, "internal model vault seal door exited with error");
+    }
+}
+
+fn unsigned_error(status: StatusCode, code: &str, message: &str) -> Response {
+    let body = serde_json::to_vec(&SealErrorBody {
+        code: code.to_string(),
+        message: message.to_string(),
+        position: None,
+        from: None,
+        to: None,
+    })
+    .unwrap_or_else(|_| b"{\"code\":\"internal_error\",\"message\":\"error\"}".to_vec());
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        HeaderName::from_static("content-type"),
+        HeaderValue::from_static("application/json"),
+    );
+    (status, headers, body).into_response()
+}
+
+fn signed_json_response(
+    status: StatusCode,
+    auth_key: &str,
+    installation_id: &str,
+    request_nonce: &str,
+    now_secs: i64,
+    body: Vec<u8>,
+) -> Response {
+    let signed = sign_seal_response(
+        auth_key,
+        status.as_u16(),
+        now_secs,
+        request_nonce,
+        installation_id,
+        &body,
+    );
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        HeaderName::from_static("content-type"),
+        HeaderValue::from_static("application/json"),
+    );
+    if let Ok(v) = HeaderValue::from_str(&signed.timestamp_secs.to_string()) {
+        headers.insert(HeaderName::from_static(VAULT_SEAL_RES_TS_HEADER), v);
+    }
+    if let Ok(v) = HeaderValue::from_str(&signed.nonce) {
+        headers.insert(HeaderName::from_static(VAULT_SEAL_RES_NONCE_HEADER), v);
+    }
+    if let Ok(v) = HeaderValue::from_str(&signed.installation_id) {
+        headers.insert(HeaderName::from_static(VAULT_SEAL_RES_INSTANCE_HEADER), v);
+    }
+    if let Ok(v) = HeaderValue::from_str(&signed.signature_hex) {
+        headers.insert(HeaderName::from_static(VAULT_SEAL_RES_SIG_HEADER), v);
+    }
+    (status, headers, body).into_response()
+}
+
+fn signed_error(
+    status: StatusCode,
+    auth_key: &str,
+    installation_id: &str,
+    request_nonce: &str,
+    now_secs: i64,
+    error: SealErrorBody,
+) -> Response {
+    let body = serde_json::to_vec(&error)
+        .unwrap_or_else(|_| b"{\"code\":\"internal_error\",\"message\":\"error\"}".to_vec());
+    signed_json_response(
+        status,
+        auth_key,
+        installation_id,
+        request_nonce,
+        now_secs,
+        body,
+    )
+}
+
+fn extract_request_auth(headers: &HeaderMap) -> Result<SealRequestAuthHeaders, SealAuthError> {
+    let ts_raw = headers
+        .get(VAULT_SEAL_TS_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .ok_or(SealAuthError::MissingCredentials)?;
+    let exp_raw = headers
+        .get(VAULT_SEAL_EXP_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .ok_or(SealAuthError::MissingCredentials)?;
+    let nonce = headers
+        .get(VAULT_SEAL_NONCE_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .ok_or(SealAuthError::MissingCredentials)?
+        .trim()
+        .to_string();
+    let installation_id = headers
+        .get(VAULT_SEAL_INSTANCE_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .ok_or(SealAuthError::MissingCredentials)?
+        .trim()
+        .to_string();
+    let signature_hex = headers
+        .get(VAULT_SEAL_SIG_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .ok_or(SealAuthError::MissingCredentials)?
+        .trim()
+        .to_string();
+    let timestamp_secs = ts_raw
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| SealAuthError::MalformedHeader)?;
+    let expires_at_secs = exp_raw
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| SealAuthError::MalformedHeader)?;
+    Ok(SealRequestAuthHeaders {
+        timestamp_secs,
+        expires_at_secs,
+        nonce,
+        installation_id,
+        signature_hex,
+    })
+}
+
+/// A request the door has authenticated: its key, installation, nonce and the time it was read.
+struct Authenticated<'a> {
+    auth_key: &'a str,
+    installation_id: &'a str,
+    nonce: String,
+    now_secs: i64,
+}
+
+/// Internal authentication, freshness, nonce replay and installation for `path`, before a byte of
+/// the body is decoded. Shared by the seal and the photo operations. The refusal is the response
+/// itself, sent as is.
+#[allow(clippy::result_large_err)]
+fn authenticate<'a>(
+    state: &'a VaultSealDoorState,
+    headers: &HeaderMap,
+    body: &[u8],
+    path: &str,
+) -> Result<Authenticated<'a>, Response> {
+    let Some(auth_key) = state.internal_auth_key.as_deref() else {
+        return Err(unsigned_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_sealer_unavailable",
+            "internal model vault seal authentication key is not configured",
+        ));
+    };
+    let Some(expected_inst) = state.model_vault.installation_id.as_deref() else {
+        return Err(unsigned_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_installation_id_required",
+            "MOMO_INSTANCE_ID is required for model vault sealing",
+        ));
+    };
+
+    let now_secs = (state.now_fn)();
+    let auth_headers = match extract_request_auth(headers) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            tracing::warn!(
+                reason = err.code(),
+                "rejected unauthenticated internal seal request"
+            );
+            return Err(unsigned_error(
+                StatusCode::UNAUTHORIZED,
+                err.code(),
+                "internal authentication required",
+            ));
+        }
+    };
+
+    if let Err(err) = verify_seal_request(
+        auth_key,
+        expected_inst,
+        "POST",
+        path,
+        &auth_headers,
+        body,
+        now_secs,
+    ) {
+        let status = match err {
+            SealAuthError::InstallationMismatch => StatusCode::FORBIDDEN,
+            _ => StatusCode::UNAUTHORIZED,
+        };
+        tracing::warn!(
+            reason = err.code(),
+            "rejected internal seal request authentication"
+        );
+        return Err(unsigned_error(
+            status,
+            err.code(),
+            "internal authentication rejected",
+        ));
+    }
+
+    match state.record_nonce(
+        path,
+        &auth_headers.nonce,
+        auth_headers.expires_at_secs,
+        now_secs,
+    ) {
+        NonceVerdict::Fresh => {}
+        NonceVerdict::Replayed => {
+            tracing::warn!(
+                reason = "replayed_internal_auth",
+                "rejected replayed internal seal nonce"
+            );
+            return Err(unsigned_error(
+                StatusCode::UNAUTHORIZED,
+                SealAuthError::ReplayedNonce.code(),
+                "internal seal request nonce already used",
+            ));
+        }
+        NonceVerdict::Full => {
+            tracing::warn!(
+                reason = "replay_table_full",
+                "refused internal door request: replay table full of unexpired nonces"
+            );
+            return Err(unsigned_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "internal_door_busy",
+                "internal door is busy; try again",
+            ));
+        }
+    }
+
+    Ok(Authenticated {
+        auth_key,
+        installation_id: expected_inst,
+        nonce: auth_headers.nonce,
+        now_secs,
+    })
+}
+
+async fn handle_seal(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_SEAL_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let auth_key = authenticated.auth_key;
+    let expected_inst = authenticated.installation_id;
+    let now_secs = authenticated.now_secs;
+    let req_nonce = authenticated.nonce.as_str();
+
+    // Closed JSON decode: never reflect serde error details (could echo secret fragments).
+    let request: ModelVaultSealRequest = match serde_json::from_slice(&body) {
+        Ok(req) => req,
+        Err(_) => {
+            tracing::warn!("rejected malformed internal model vault seal JSON payload");
+            return signed_error(
+                StatusCode::BAD_REQUEST,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                now_secs,
+                SealErrorBody {
+                    code: "invalid_seal_request".to_string(),
+                    message: "invalid internal seal request payload".to_string(),
+                    position: None,
+                    from: None,
+                    to: None,
+                },
+            );
+        }
+    };
+
+    if let Err(err) = request.validate(expected_inst) {
+        let status = match err {
+            SealValidationError::InstallationMismatch => StatusCode::FORBIDDEN,
+            _ => StatusCode::BAD_REQUEST,
+        };
+        tracing::warn!(
+            reason = err.code(),
+            "rejected invalid internal seal binding/scope"
+        );
+        return signed_error(
+            status,
+            auth_key,
+            expected_inst,
+            req_nonce,
+            now_secs,
+            SealErrorBody {
+                code: err.code().to_string(),
+                message: err.to_string(),
+                position: None,
+                from: None,
+                to: None,
+            },
+        );
+    }
+
+    let Some(master_key) = state.provider_link_master_key.as_deref() else {
+        tracing::error!("model vault seal door has no PROVIDER_LINK_MASTER_KEY configured");
+        return signed_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            auth_key,
+            expected_inst,
+            req_nonce,
+            now_secs,
+            SealErrorBody {
+                code: "model_vault_master_key_missing".to_string(),
+                message: "model vault master key is not configured on worker".to_string(),
+                position: None,
+                from: None,
+                to: None,
+            },
+        );
+    };
+
+    let outcome = match request.payload {
+        SealPayload::TeamPrimary {
+            credential_row_id,
+            provider,
+            allowed_destination,
+            mode,
+            plaintext,
+        } => {
+            execute_team_primary(
+                &state,
+                expected_inst,
+                master_key,
+                &request.audit,
+                credential_row_id,
+                &provider,
+                allowed_destination,
+                &mode,
+                plaintext,
+            )
+            .await
+        }
+        SealPayload::TeamFallbackChain { entries } => {
+            execute_team_fallback_chain(&state, expected_inst, master_key, &request.audit, entries)
+                .await
+        }
+        SealPayload::PersonalAssigned {
+            credential_row_id,
+            provider,
+            allowed_destination,
+            label,
+            plaintext,
+        } => {
+            let workspace_id = request
+                .workspace_id
+                .expect("validated non-nil workspace_id");
+            let owner_member_id = request
+                .owner_member_id
+                .expect("validated non-nil owner_member_id");
+            execute_personal_assigned(
+                &state,
+                expected_inst,
+                master_key,
+                &request.audit,
+                workspace_id,
+                owner_member_id,
+                credential_row_id,
+                &provider,
+                allowed_destination,
+                label,
+                plaintext,
+            )
+            .await
+        }
+    };
+
+    let reply_now = (state.now_fn)();
+    match outcome {
+        Ok(response) => match serde_json::to_vec(&response) {
+            Ok(bytes) => signed_json_response(
+                StatusCode::OK,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                reply_now,
+                bytes,
+            ),
+            Err(_) => signed_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                reply_now,
+                SealErrorBody {
+                    code: "internal_seal_error".to_string(),
+                    message: "failed to encode seal response".to_string(),
+                    position: None,
+                    from: None,
+                    to: None,
+                },
+            ),
+        },
+        Err((status, err_body)) => signed_error(
+            status,
+            auth_key,
+            expected_inst,
+            req_nonce,
+            reply_now,
+            err_body,
+        ),
+    }
+}
+
+/// The photo-emoji operation (#7223). The API has already checked who may ask and that the member
+/// agreed to the company the key reaches; this door opens the team key itself, checks that
+/// agreement again right before it connects, and makes the one call through the guarded client,
+/// whose egress check runs on the address it actually connects to. What goes back is the company,
+/// the model name and the picture: never a key, a photo or a word the provider wrote.
+async fn handle_photo(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_PHOTO_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let refuse = |status: StatusCode, code: &str, message: &str| {
+        signed_error(
+            status,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            SealErrorBody {
+                code: code.to_string(),
+                message: message.to_string(),
+                position: None,
+                from: None,
+                to: None,
+            },
+        )
+    };
+    let answer = |answer: ModelVaultPhotoResponse| match serde_json::to_vec(&answer) {
+        Ok(bytes) => signed_json_response(
+            StatusCode::OK,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            bytes,
+        ),
+        Err(_) => refuse(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_photo_error",
+            "failed to encode photo response",
+        ),
+    };
+    let invalid = || {
+        refuse(
+            StatusCode::BAD_REQUEST,
+            "invalid_photo_request",
+            "invalid internal photo request payload",
+        )
+    };
+    // Closed decode: never reflect serde error details.
+    let Ok(request) = serde_json::from_slice::<ModelVaultPhotoRequest>(&body) else {
+        return invalid();
+    };
+    if request.installation_id != authenticated.installation_id {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "installation_id_mismatch",
+            "installation identifier does not match",
+        );
+    }
+    if request.workspace_id.is_nil() {
+        return invalid();
+    }
+    if state.provider_link_master_key.is_none() {
+        return refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_closed",
+            "model vault master key is not configured on worker",
+        );
+    }
+    let target = match read_photo_target(
+        &state.pool,
+        state.provider_link_master_key.as_deref(),
+        &state.model_vault,
+        &state.photo.env_provider,
+        &state.photo.images,
+    )
+    .await
+    {
+        Ok(target) => target,
+        Err(PhotoKeyError::Closed) => {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_closed",
+                "model vault envelope is closed",
+            )
+        }
+        Err(PhotoKeyError::Read) => {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            )
+        }
+    };
+    let PhotoDoorOp::Draw {
+        acknowledged_provider,
+        branch,
+        safety_id,
+        photo_mime,
+        photo_base64,
+    } = request.op
+    else {
+        return answer(ModelVaultPhotoResponse {
+            provider: target.as_ref().map(|t| t.provider.as_str().to_string()),
+            model: target.map(|t| t.model),
+            picture_base64: None,
+            asked_transparent: false,
+        });
+    };
+    let Some(target) = target else {
+        return refuse(
+            StatusCode::CONFLICT,
+            "image_model_unavailable",
+            "no image model is connected",
+        );
+    };
+    // The agreement is to a named company, checked again here, right before the one connection.
+    if ImageProvider::from_label(&acknowledged_provider) != Some(target.provider) {
+        return refuse(
+            StatusCode::CONFLICT,
+            "image_model_changed",
+            "the connected image model changed",
+        );
+    }
+    let (Some(branch), Some(mime), Ok(photo)) = (
+        Branch::from_label(&branch),
+        ["image/png", "image/jpeg"]
+            .into_iter()
+            .find(|known| *known == photo_mime),
+        BASE64_STANDARD.decode(photo_base64.as_bytes()),
+    ) else {
+        return invalid();
+    };
+    let drawn = state
+        .photo
+        .client
+        .generate(GenerateRequest {
+            target: &target,
+            photo: Photo {
+                bytes: &photo,
+                mime,
+            },
+            branch,
+            safety_id: Some(&safety_id),
+        })
+        .await;
+    match drawn {
+        Ok(generated) => answer(ModelVaultPhotoResponse {
+            provider: Some(target.provider.as_str().to_string()),
+            model: Some(target.model.clone()),
+            picture_base64: Some(BASE64_STANDARD.encode(&generated.bytes)),
+            asked_transparent: generated.asked_transparent,
+        }),
+        Err(error) => {
+            let code = match error {
+                ImageModelError::Denied => "image_model_denied",
+                ImageModelError::Refused => "image_model_refused",
+                ImageModelError::TimedOut => "image_model_timeout",
+                ImageModelError::TooLarge => "image_model_too_large",
+                ImageModelError::Egress => "image_model_egress",
+                ImageModelError::Failed => "image_model_failed",
+            };
+            refuse(
+                StatusCode::BAD_GATEWAY,
+                code,
+                "the image model did not produce a picture",
+            )
+        }
+    }
+}
+
+/// The connection-check probe operation (#7436). The API has already verified operator authority,
+/// enforced the per-operator rate limit, and decided hops that need no socket; this door opens
+/// the team keys itself, enforces fail-closed v2 reading, runs the egress-guarded read-only probe
+/// through its per-link reuse cache, and returns only verdicts and provider-stated numbers.
+async fn handle_probe(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_PROBE_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let refuse = |status: StatusCode, code: &str, message: &str| {
+        signed_error(
+            status,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            SealErrorBody {
+                code: code.to_string(),
+                message: message.to_string(),
+                position: None,
+                from: None,
+                to: None,
+            },
+        )
+    };
+
+    // Closed JSON decode: never reflect serde error details.
+    let Ok(request) = serde_json::from_slice::<ModelVaultProbeRequest>(&body) else {
+        tracing::warn!("rejected malformed internal model vault probe JSON payload");
+        return refuse(
+            StatusCode::BAD_REQUEST,
+            "invalid_probe_request",
+            "invalid internal probe request payload",
+        );
+    };
+    if let Err(err) = request.validate(authenticated.installation_id) {
+        let status = match err {
+            ProbeValidationError::InstallationMismatch => StatusCode::FORBIDDEN,
+            ProbeValidationError::ScopePurposeMismatch | ProbeValidationError::InvalidRequest => {
+                StatusCode::BAD_REQUEST
+            }
+        };
+        tracing::warn!(
+            reason = err.code(),
+            "rejected invalid internal probe binding/scope"
+        );
+        return refuse(status, err.code(), &err.to_string());
+    }
+
+    if state.provider_link_master_key.is_none() {
+        return refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_closed",
+            "model vault master key is not configured on worker",
+        );
+    }
+    let (stored_link, stored_chain) = {
+        let Ok(mut tx) = state.pool.begin().await else {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            );
+        };
+        let Ok(link) = read_link(&mut tx).await else {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            );
+        };
+        let Ok(chain) = read_chain(&mut tx).await else {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            );
+        };
+        let _ = tx.rollback().await;
+        (link, chain)
+    };
+
+    let outcome = execute_probe_cascade(
+        &state.probe,
+        &state.model_vault,
+        state.provider_link_master_key.as_deref(),
+        stored_link.as_ref(),
+        &stored_chain,
+        &request.positions,
+    )
+    .await;
+
+    match outcome {
+        Ok(reply) => match serde_json::to_vec(&reply) {
+            Ok(bytes) => signed_json_response(
+                StatusCode::OK,
+                authenticated.auth_key,
+                authenticated.installation_id,
+                &authenticated.nonce,
+                (state.now_fn)(),
+                bytes,
+            ),
+            Err(_) => refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_probe_error",
+                "failed to encode probe response",
+            ),
+        },
+        Err(ProbeCascadeError::VaultClosed) => refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_closed",
+            "model vault envelope is closed",
+        ),
+        Err(ProbeCascadeError::MasterKeyMissing) => refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_master_key_missing",
+            "model vault master key is not configured on worker",
+        ),
+    }
+}
+
+fn err_response(status: StatusCode, code: &str, message: &str) -> (StatusCode, SealErrorBody) {
+    (
+        status,
+        SealErrorBody {
+            code: code.to_string(),
+            message: message.to_string(),
+            position: None,
+            from: None,
+            to: None,
+        },
+    )
+}
+
+fn ref_from_columns(
+    credential_row_id: Uuid,
+    columns: &ModelEnvelopeColumns,
+) -> SealedCredentialRef {
+    SealedCredentialRef {
+        credential_row_id,
+        envelope_format: columns.envelope_format,
+        body_generation: columns.body_generation,
+        wrap_generation: columns.wrap_generation,
+        master_key_ref: columns.master_key_ref.clone(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn execute_team_primary(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    master_key: &str,
+    audit: &momo_settings::SealAuditContext,
+    credential_row_id: Uuid,
+    provider: &str,
+    allowed_destination: String,
+    mode: &str,
+    plaintext: momo_settings::SealPlaintext,
+) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
+    let format = ProviderFormat::from_label(Some(provider)).ok_or_else(|| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid provider",
+        )
+    })?;
+    let parsed_mode = ProviderMode::from_label(mode).ok_or_else(|| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid mode",
+        )
+    })?;
+    let raw = plaintext
+        .expose()
+        .map_err(|_| {
+            err_response(
+                StatusCode::BAD_REQUEST,
+                "invalid_seal_plaintext",
+                "invalid plaintext",
+            )
+        })?
+        .trim();
+    let credential = match format {
+        ProviderFormat::Openai => LinkCredential::Bearer(raw.to_string()),
+        ProviderFormat::Anthropic => LinkCredential::AnthropicKey(raw.to_string()),
+    };
+    let bearer_last4 = masked_tail(credential.presentable_bearer());
+    let bearer_unsafe = is_unsafe_secret(credential.presentable_bearer());
+    let credential_kind = credential.kind_label();
+    let endpoint_label = redacted_endpoint_label(&allowed_destination);
+
+    enum PrimarySealed {
+        Legacy(Vec<u8>),
+        EnvelopeV2(SealedModelEnvelope),
+    }
+
+    state.seal_count.fetch_add(1, Ordering::SeqCst);
+    let sealed = if state.model_vault.new_envelope_write_enabled {
+        let active_key = state
+            .model_vault
+            .active_master_key(master_key)
+            .map_err(|_| {
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "seal_failed",
+                    "vault key error",
+                )
+            })?;
+        let binding = ModelVaultBinding {
+            installation_id: installation_id.to_string(),
+            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+            credential_row_id,
+            provider: format.as_str().to_string(),
+            allowed_destination: allowed_destination.clone(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        };
+        let env =
+            seal_v2(&credential.to_sealed_plaintext(), &binding, &active_key).map_err(|_| {
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "seal_failed",
+                    "v2 seal failed",
+                )
+            })?;
+        PrimarySealed::EnvelopeV2(env)
+    } else {
+        let ct = seal_bearer(&credential.to_sealed_plaintext(), master_key).map_err(|_| {
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "seal_failed",
+                "legacy seal failed",
+            )
+        })?;
+        PrimarySealed::Legacy(ct)
+    };
+    drop(credential);
+    drop(plaintext);
+
+    let mut tx = state.pool.begin().await.map_err(|_| {
+        tracing::error!("model vault seal failed to begin DB transaction (team_primary)");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "database transaction failed",
+        )
+    })?;
+
+    let saved = match sealed {
+        PrimarySealed::Legacy(ct) => {
+            upsert_link_with_id(
+                &mut tx,
+                credential_row_id,
+                &allowed_destination,
+                &ct,
+                parsed_mode.as_str(),
+                audit.actor_member_id,
+            )
+            .await
+        }
+        PrimarySealed::EnvelopeV2(envelope) => {
+            upsert_link_envelope(
+                &mut tx,
+                &NewProviderLinkEnvelope {
+                    credential_id: credential_row_id,
+                    base_url: &allowed_destination,
+                    mode: parsed_mode.as_str(),
+                    provider_format: format.as_str(),
+                    envelope: &envelope,
+                    updated_by: audit.actor_member_id,
+                },
+            )
+            .await
+        }
+    }
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to persist provider_link row");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to store provider link",
+        )
+    })?;
+
+    write_audit(
+        &mut tx,
+        &AuditEntry::new(audit.audit_workspace_id, "provider_link.updated")
+            .by(audit.actor_member_id)
+            .via_token(audit.via_token_id)
+            .with_schema(
+                "momo.provider_link.audit.v1",
+                json!({
+                    "mode": parsed_mode.as_str(),
+                    "endpoint_label": endpoint_label,
+                    "bearer_configured": true,
+                    "credential_kind": credential_kind,
+                }),
+            ),
+    )
+    .await
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to write provider_link.updated audit row");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "audit_error",
+            "failed to record audit row",
+        )
+    })?;
+
+    // #7235: keep the masked state beside the envelope so read surfaces never open it.
+    let mask = StoredKeyMask {
+        kind: credential_kind.to_string(),
+        last4: bearer_last4.clone(),
+        unsafe_secret: Some(bearer_unsafe),
+    };
+    record_link_mask_in_tx(&mut tx, saved.credential_id, &mask)
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to record provider_link masked state");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to store provider link",
+            )
+        })?;
+
+    tx.commit().await.map_err(|_| {
+        tracing::error!("model vault seal failed to commit provider_link transaction");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to commit transaction",
+        )
+    })?;
+
+    if let Some(callback) = &state.on_primary_updated {
+        callback();
+    }
+
+    Ok(ModelVaultSealResponse::TeamPrimary(
+        SealedTeamPrimaryResult {
+            reference: ref_from_columns(saved.credential_id, &saved.envelope),
+            base_url: saved.base_url,
+            endpoint_label,
+            mode: saved.mode,
+            provider_format: format.as_str().to_string(),
+            credential_kind: credential_kind.to_string(),
+            bearer_configured: true,
+            bearer_last4,
+            bearer_unsafe,
+            updated_at_ms: saved.updated_at_ms,
+            updated_by: saved.updated_by_member_id,
+        },
+    ))
+}
+
+async fn execute_team_fallback_chain(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    master_key: &str,
+    audit: &momo_settings::SealAuditContext,
+    mut entries: Vec<momo_settings::TeamFallbackSealEntry>,
+) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
+    entries.sort_by_key(|entry| entry.position);
+
+    enum PreparedHopSecret {
+        KeepExisting,
+        Legacy {
+            ciphertext: Vec<u8>,
+        },
+        EnvelopeV2 {
+            row_id: Uuid,
+            provider_format: String,
+            envelope: SealedModelEnvelope,
+        },
+    }
+
+    struct PreparedHop {
+        position: i32,
+        row_id: Uuid,
+        base_url: String,
+        mode: String,
+        enabled: bool,
+        secret: PreparedHopSecret,
+    }
+
+    let active_v2 = if state.model_vault.new_envelope_write_enabled {
+        let active_key = state
+            .model_vault
+            .active_master_key(master_key)
+            .map_err(|_| {
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "seal_failed",
+                    "vault key error",
+                )
+            })?;
+        Some(active_key)
+    } else {
+        None
+    };
+
+    let mut prepared: Vec<PreparedHop> = Vec::with_capacity(entries.len());
+    let mut fresh_tails: HashMap<i32, Option<String>> = HashMap::new();
+
+    for entry in entries {
+        let format = ProviderFormat::from_label(Some(&entry.provider)).ok_or_else(|| {
+            err_response(
+                StatusCode::BAD_REQUEST,
+                "invalid_seal_binding",
+                "invalid provider",
+            )
+        })?;
+        let parsed_mode = ProviderMode::from_label(&entry.mode).ok_or_else(|| {
+            err_response(
+                StatusCode::BAD_REQUEST,
+                "invalid_seal_binding",
+                "invalid mode",
+            )
+        })?;
+        let secret = match (entry.plaintext, &active_v2) {
+            (None, _) => PreparedHopSecret::KeepExisting,
+            (Some(pt), None) => {
+                let raw = pt
+                    .expose()
+                    .map_err(|_| {
+                        err_response(
+                            StatusCode::BAD_REQUEST,
+                            "invalid_seal_plaintext",
+                            "invalid plaintext",
+                        )
+                    })?
+                    .trim();
+                let last4 = masked_tail(raw);
+                state.seal_count.fetch_add(1, Ordering::SeqCst);
+                let ct = seal_bearer(raw, master_key).map_err(|_| {
+                    err_response(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "seal_failed",
+                        "legacy chain seal failed",
+                    )
+                })?;
+                fresh_tails.insert(entry.position, last4);
+                PreparedHopSecret::Legacy { ciphertext: ct }
+            }
+            (Some(pt), Some(active_key)) => {
+                let raw = pt
+                    .expose()
+                    .map_err(|_| {
+                        err_response(
+                            StatusCode::BAD_REQUEST,
+                            "invalid_seal_plaintext",
+                            "invalid plaintext",
+                        )
+                    })?
+                    .trim();
+                let last4 = masked_tail(raw);
+                state.seal_count.fetch_add(1, Ordering::SeqCst);
+                let binding = ModelVaultBinding {
+                    installation_id: installation_id.to_string(),
+                    purpose: ModelCredentialPurpose::InstanceTeamFallback,
+                    credential_row_id: entry.credential_row_id,
+                    provider: format.as_str().to_string(),
+                    allowed_destination: entry.allowed_destination.clone(),
+                    envelope_format: MODEL_ENVELOPE_VERSION_V2,
+                    body_generation: 1,
+                    scope: ModelCredentialScope::Installation,
+                };
+                let envelope = seal_v2(raw, &binding, active_key).map_err(|_| {
+                    err_response(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "seal_failed",
+                        "v2 chain seal failed",
+                    )
+                })?;
+                fresh_tails.insert(entry.position, last4);
+                PreparedHopSecret::EnvelopeV2 {
+                    row_id: entry.credential_row_id,
+                    provider_format: format.as_str().to_string(),
+                    envelope,
+                }
+            }
+        };
+        prepared.push(PreparedHop {
+            position: entry.position,
+            row_id: entry.credential_row_id,
+            base_url: entry.allowed_destination,
+            mode: parsed_mode.as_str().to_string(),
+            enabled: entry.enabled,
+            secret,
+        });
+    }
+
+    let mut tx = state.pool.begin().await.map_err(|_| {
+        tracing::error!("model vault seal failed to begin DB transaction (team_fallback_chain)");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "database transaction failed",
+        )
+    })?;
+
+    let existing = read_chain(&mut tx).await.map_err(|_| {
+        tracing::error!("model vault seal failed to read existing provider_link_chain");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to read chain",
+        )
+    })?;
+
+    let mut rows: Vec<ChainWriteEntry> = Vec::with_capacity(prepared.len());
+    let mut origin_changes: Vec<serde_json::Value> = Vec::new();
+    for hop in prepared {
+        let stored = existing.iter().find(|row| row.position == hop.position);
+        let write_entry = match (hop.secret, stored) {
+            (PreparedHopSecret::Legacy { ciphertext }, stored) => {
+                if let Some(stored) =
+                    stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
+                {
+                    origin_changes.push(json!({
+                        "position": hop.position,
+                        "from": redacted_endpoint_label(&stored.base_url),
+                        "to": redacted_endpoint_label(&hop.base_url),
+                    }));
+                }
+                ChainWriteEntry {
+                    id: hop.row_id,
+                    position: hop.position,
+                    base_url: hop.base_url,
+                    bearer_ciphertext: Some(ciphertext),
+                    mode: hop.mode,
+                    enabled: hop.enabled,
+                    provider_format: None,
+                    envelope: ModelEnvelopeColumns::legacy_unmigrated(),
+                }
+            }
+            (
+                PreparedHopSecret::EnvelopeV2 {
+                    row_id,
+                    provider_format,
+                    envelope,
+                },
+                stored,
+            ) => {
+                if let Some(stored) =
+                    stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
+                {
+                    origin_changes.push(json!({
+                        "position": hop.position,
+                        "from": redacted_endpoint_label(&stored.base_url),
+                        "to": redacted_endpoint_label(&hop.base_url),
+                    }));
+                }
+                ChainWriteEntry {
+                    id: row_id,
+                    position: hop.position,
+                    base_url: hop.base_url,
+                    bearer_ciphertext: None,
+                    mode: hop.mode,
+                    enabled: hop.enabled,
+                    provider_format: Some(provider_format),
+                    envelope: envelope.into_columns(),
+                }
+            }
+            (PreparedHopSecret::KeepExisting, Some(stored)) => {
+                let destination_compatible = if stored.is_confirmed_unmigrated() {
+                    same_origin(&stored.base_url, &hop.base_url)
+                } else {
+                    stored.base_url == hop.base_url
+                };
+                if !destination_compatible {
+                    return Err((
+                        StatusCode::CONFLICT,
+                        SealErrorBody {
+                            code: "key_required_for_new_origin".to_string(),
+                            message: "stored chain key cannot move to a new origin".to_string(),
+                            position: Some(hop.position),
+                            from: Some(redacted_endpoint_label(&stored.base_url)),
+                            to: Some(redacted_endpoint_label(&hop.base_url)),
+                        },
+                    ));
+                }
+                ChainWriteEntry {
+                    id: stored.id,
+                    position: hop.position,
+                    base_url: hop.base_url,
+                    bearer_ciphertext: (!stored.bearer_ciphertext.is_empty())
+                        .then(|| stored.bearer_ciphertext.clone()),
+                    mode: hop.mode,
+                    enabled: hop.enabled,
+                    provider_format: stored.provider_format.clone(),
+                    envelope: stored.envelope.clone(),
+                }
+            }
+            (PreparedHopSecret::KeepExisting, None) => {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    SealErrorBody {
+                        code: "chain_bearer_required_for_new_position".to_string(),
+                        message: "bearer is required for a new chain position".to_string(),
+                        position: Some(hop.position),
+                        from: None,
+                        to: None,
+                    },
+                ));
+            }
+        };
+        rows.push(write_entry);
+    }
+
+    let saved = replace_chain_entries(&mut tx, &rows, audit.actor_member_id)
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to replace provider_link_chain");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to save chain",
+            )
+        })?;
+
+    write_audit(
+        &mut tx,
+        &AuditEntry::new(audit.audit_workspace_id, "provider_link_chain.updated")
+            .by(audit.actor_member_id)
+            .via_token(audit.via_token_id)
+            .with_schema(
+                "momo.provider_link_chain.audit.v1",
+                json!({
+                    "positions": saved.iter().map(|row| row.position).collect::<Vec<_>>(),
+                    "endpoint_labels": saved
+                        .iter()
+                        .map(|row| redacted_endpoint_label(&row.base_url))
+                        .collect::<Vec<_>>(),
+                    "origin_changed": origin_changes,
+                }),
+            ),
+    )
+    .await
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to write provider_link_chain.updated audit row");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "audit_error",
+            "failed to record audit row",
+        )
+    })?;
+
+    let stored_link = read_link(&mut tx).await.map_err(|_| {
+        tracing::error!("model vault seal failed to read provider_link for chain projection");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to read primary link",
+        )
+    })?;
+
+    tx.commit().await.map_err(|_| {
+        tracing::error!("model vault seal failed to commit provider_link_chain transaction");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to commit transaction",
+        )
+    })?;
+
+    // Compute masked projections strictly inside the worker so API never opens any envelope.
+    let reader = state.model_vault.reader(master_key);
+    let head = stored_link.as_ref().map(|row| match &reader {
+        Ok(reader) => match decrypt_link_for_vault(row, reader) {
+            Ok(link) => {
+                let usable = link.is_usable();
+                let bearer_configured =
+                    !link.bearer.trim().is_empty() && !is_unsafe_secret(&link.bearer);
+                SealedTeamHeadProjection {
+                    reference: ref_from_columns(row.credential_id, &row.envelope),
+                    mode: link.mode.as_str().to_string(),
+                    base_url: link.base_url,
+                    endpoint_label: redacted_endpoint_label(&row.base_url),
+                    bearer_configured,
+                    bearer_unavailable: false,
+                    bearer_last4: masked_tail(&link.bearer),
+                    usable,
+                    vault_closed: false,
+                    updated_at_ms: row.updated_at_ms,
+                    updated_by: row.updated_by_member_id,
+                }
+            }
+            Err(ModelOpenError::LegacyUnreadable(_)) => SealedTeamHeadProjection {
+                reference: ref_from_columns(row.credential_id, &row.envelope),
+                mode: row.mode.clone(),
+                base_url: row.base_url.clone(),
+                endpoint_label: redacted_endpoint_label(&row.base_url),
+                bearer_configured: false,
+                bearer_unavailable: true,
+                bearer_last4: None,
+                usable: false,
+                vault_closed: false,
+                updated_at_ms: row.updated_at_ms,
+                updated_by: row.updated_by_member_id,
+            },
+            Err(ModelOpenError::VaultClosed(_)) => SealedTeamHeadProjection {
+                reference: ref_from_columns(row.credential_id, &row.envelope),
+                mode: row.mode.clone(),
+                base_url: row.base_url.clone(),
+                endpoint_label: redacted_endpoint_label(&row.base_url),
+                bearer_configured: false,
+                bearer_unavailable: true,
+                bearer_last4: None,
+                usable: false,
+                vault_closed: true,
+                updated_at_ms: row.updated_at_ms,
+                updated_by: row.updated_by_member_id,
+            },
+        },
+        Err(_) => SealedTeamHeadProjection {
+            reference: ref_from_columns(row.credential_id, &row.envelope),
+            mode: row.mode.clone(),
+            base_url: row.base_url.clone(),
+            endpoint_label: redacted_endpoint_label(&row.base_url),
+            bearer_configured: false,
+            bearer_unavailable: true,
+            bearer_last4: None,
+            usable: false,
+            vault_closed: !row.is_confirmed_unmigrated(),
+            updated_at_ms: row.updated_at_ms,
+            updated_by: row.updated_by_member_id,
+        },
+    });
+
+    let mut enabled_chain_vault_closed = false;
+    let mut projected_entries = Vec::with_capacity(saved.len());
+    for row in &saved {
+        if let Some(fresh_last4) = fresh_tails.get(&row.position) {
+            projected_entries.push(SealedTeamChainEntryProjection {
+                reference: ref_from_columns(row.id, &row.envelope),
+                position: row.position,
+                mode: row.mode.clone(),
+                base_url: row.base_url.clone(),
+                endpoint_label: redacted_endpoint_label(&row.base_url),
+                enabled: row.enabled,
+                bearer_configured: true,
+                bearer_unavailable: false,
+                bearer_last4: fresh_last4.clone(),
+                usable: !row.base_url.trim().is_empty(),
+                vault_closed: false,
+                updated_at_ms: row.updated_at_ms,
+                updated_by: row.updated_by_member_id,
+            });
+            continue;
+        }
+        let proj = match &reader {
+            Ok(reader) => match decrypt_chain_entry_for_vault(row, reader) {
+                Ok(entry) => {
+                    let usable =
+                        !entry.base_url.trim().is_empty() && !entry.bearer.trim().is_empty();
+                    SealedTeamChainEntryProjection {
+                        reference: ref_from_columns(row.id, &row.envelope),
+                        position: row.position,
+                        mode: row.mode.clone(),
+                        base_url: row.base_url.clone(),
+                        endpoint_label: redacted_endpoint_label(&row.base_url),
+                        enabled: row.enabled,
+                        bearer_configured: true,
+                        bearer_unavailable: false,
+                        bearer_last4: masked_tail(&entry.bearer),
+                        usable,
+                        vault_closed: false,
+                        updated_at_ms: row.updated_at_ms,
+                        updated_by: row.updated_by_member_id,
+                    }
+                }
+                Err(ModelOpenError::LegacyUnreadable(_)) => SealedTeamChainEntryProjection {
+                    reference: ref_from_columns(row.id, &row.envelope),
+                    position: row.position,
+                    mode: row.mode.clone(),
+                    base_url: row.base_url.clone(),
+                    endpoint_label: redacted_endpoint_label(&row.base_url),
+                    enabled: row.enabled,
+                    bearer_configured: false,
+                    bearer_unavailable: true,
+                    bearer_last4: None,
+                    usable: false,
+                    vault_closed: false,
+                    updated_at_ms: row.updated_at_ms,
+                    updated_by: row.updated_by_member_id,
+                },
+                Err(ModelOpenError::VaultClosed(_)) => {
+                    if row.enabled {
+                        enabled_chain_vault_closed = true;
+                    }
+                    SealedTeamChainEntryProjection {
+                        reference: ref_from_columns(row.id, &row.envelope),
+                        position: row.position,
+                        mode: row.mode.clone(),
+                        base_url: row.base_url.clone(),
+                        endpoint_label: redacted_endpoint_label(&row.base_url),
+                        enabled: row.enabled,
+                        bearer_configured: false,
+                        bearer_unavailable: true,
+                        bearer_last4: None,
+                        usable: false,
+                        vault_closed: true,
+                        updated_at_ms: row.updated_at_ms,
+                        updated_by: row.updated_by_member_id,
+                    }
+                }
+            },
+            Err(_) => {
+                let closed = !row.is_confirmed_unmigrated();
+                if row.enabled && closed {
+                    enabled_chain_vault_closed = true;
+                }
+                SealedTeamChainEntryProjection {
+                    reference: ref_from_columns(row.id, &row.envelope),
+                    position: row.position,
+                    mode: row.mode.clone(),
+                    base_url: row.base_url.clone(),
+                    endpoint_label: redacted_endpoint_label(&row.base_url),
+                    enabled: row.enabled,
+                    bearer_configured: false,
+                    bearer_unavailable: true,
+                    bearer_last4: None,
+                    usable: false,
+                    vault_closed: closed,
+                    updated_at_ms: row.updated_at_ms,
+                    updated_by: row.updated_by_member_id,
+                }
+            }
+        };
+        projected_entries.push(proj);
+    }
+
+    // #7235: record each opened hop's masked state so read surfaces never open it. A failure
+    // leaves the state absent, which readers report as "needs check" — never a stale tail.
+    let masks: Vec<(Uuid, StoredKeyMask)> = projected_entries
+        .iter()
+        .filter(|entry| entry.bearer_configured && !entry.bearer_unavailable)
+        .map(|entry| {
+            let anthropic = saved.iter().any(|row| {
+                row.id == entry.reference.credential_row_id
+                    && row.provider_format.as_deref() == Some(ProviderFormat::Anthropic.as_str())
+            });
+            let kind = if anthropic { "anthropic-key" } else { "bearer" };
+            let mask = StoredKeyMask {
+                kind: kind.to_string(),
+                last4: entry.bearer_last4.clone(),
+                unsafe_secret: None,
+            };
+            (entry.reference.credential_row_id, mask)
+        })
+        .collect();
+    if !masks.is_empty() {
+        let recorded = async {
+            let mut tx = state.pool.begin().await?;
+            for (id, mask) in &masks {
+                record_chain_mask_in_tx(&mut tx, *id, mask).await?;
+            }
+            tx.commit().await?;
+            Ok::<(), momo_db::DbError>(())
+        }
+        .await;
+        if recorded.is_err() {
+            tracing::error!("model vault seal could not record provider_link_chain masked state");
+        }
+    }
+
+    // #7248: the head was opened above; fill its masked state if an older save left it empty.
+    if fill_missing_key_masks(&state.pool, master_key, &state.model_vault)
+        .await
+        .is_err()
+    {
+        tracing::error!("model vault seal could not fill missing masked state");
+    }
+
+    Ok(ModelVaultSealResponse::TeamFallbackChain(
+        SealedTeamChainResult {
+            head,
+            entries: projected_entries,
+            enabled_chain_vault_closed,
+        },
+    ))
+}
+
+/// Fill-pass cap on fallback hops per run (the chain holds a handful of rows).
+const KEY_MASK_FILL_MAX_HOPS: i64 = 64;
+
+/// #7248: fill the masked state of team keys sealed before migration 238 (or cleared by a token
+/// refresh). Each table is read, opened and written in one transaction with its rows locked,
+/// and a row is written only while its state is still empty, so a newer save is never
+/// overwritten. A row that does not open (unknown format, wrong key) stays empty and keeps
+/// reading as "needs check". The two tables are filled independently; returns rows filled.
+pub async fn fill_missing_key_masks(
+    pool: &PgPool,
+    master_key: &str,
+    vault: &ModelVaultConfig,
+) -> Result<u64, momo_db::DbError> {
+    let Ok(reader) = vault.reader(master_key) else {
+        return Ok(0);
+    };
+    let link = async {
+        let mut tx = pool.begin().await?;
+        let mut filled = 0;
+        let missing: Option<Uuid> = momo_db::sqlx::query_scalar(
+            "SELECT credential_id FROM provider_link \
+              WHERE id = true AND bearer_kind IS NULL FOR UPDATE",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let row = match missing {
+            Some(_) => read_link(&mut tx).await?,
+            None => None,
+        };
+        if let Some((row, Ok(link))) = row.map(|row| {
+            let opened = decrypt_link_for_vault(&row, &reader);
+            (row, opened)
+        }) {
+            // An OAuth access token rotates, so its tail is not a fact about the key.
+            let oauth = link.credential.as_openai_oauth().is_some();
+            filled += momo_db::sqlx::query(
+                "UPDATE provider_link \
+                    SET bearer_kind = $2, bearer_last4 = $3, bearer_unsafe = $4 \
+                  WHERE id = true AND credential_id = $1 AND bearer_kind IS NULL",
+            )
+            .bind(row.credential_id)
+            .bind(link.credential.kind_label())
+            .bind(if oauth {
+                None
+            } else {
+                masked_tail(&link.bearer)
+            })
+            .bind(if oauth {
+                !link.credential.is_present()
+            } else {
+                is_unsafe_secret(&link.bearer)
+            })
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
+        tx.commit().await?;
+        Ok::<u64, momo_db::DbError>(filled)
+    }
+    .await;
+    let chain = async {
+        let mut tx = pool.begin().await?;
+        let mut filled = 0;
+        let missing: Vec<Uuid> = momo_db::sqlx::query_scalar(
+            "SELECT id FROM provider_link_chain WHERE bearer_kind IS NULL \
+              ORDER BY position LIMIT $1 FOR UPDATE",
+        )
+        .bind(KEY_MASK_FILL_MAX_HOPS)
+        .fetch_all(&mut *tx)
+        .await?;
+        let rows = match missing.is_empty() {
+            true => Vec::new(),
+            false => read_chain(&mut tx).await?,
+        };
+        for row in rows.iter().filter(|row| missing.contains(&row.id)) {
+            let Ok(entry) = decrypt_chain_entry_for_vault(row, &reader) else {
+                continue;
+            };
+            let anthropic =
+                row.provider_format.as_deref() == Some(ProviderFormat::Anthropic.as_str());
+            filled += momo_db::sqlx::query(
+                "UPDATE provider_link_chain SET bearer_kind = $2, bearer_last4 = $3 \
+                  WHERE id = $1 AND bearer_kind IS NULL",
+            )
+            .bind(row.id)
+            .bind(if anthropic { "anthropic-key" } else { "bearer" })
+            .bind(masked_tail(&entry.bearer))
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
+        tx.commit().await?;
+        Ok::<u64, momo_db::DbError>(filled)
+    }
+    .await;
+    Ok(link? + chain?)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn execute_personal_assigned(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    master_key: &str,
+    audit: &momo_settings::SealAuditContext,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+    credential_row_id: Uuid,
+    provider: &str,
+    allowed_destination: String,
+    label: Option<String>,
+    plaintext: momo_settings::SealPlaintext,
+) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
+    let format = ProviderFormat::from_label(Some(provider)).ok_or_else(|| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid provider",
+        )
+    })?;
+    let raw = plaintext
+        .expose()
+        .map_err(|_| {
+            err_response(
+                StatusCode::BAD_REQUEST,
+                "invalid_seal_plaintext",
+                "invalid plaintext",
+            )
+        })?
+        .trim();
+    let credential = match format {
+        ProviderFormat::Openai => LinkCredential::Bearer(raw.to_string()),
+        ProviderFormat::Anthropic => LinkCredential::AnthropicKey(raw.to_string()),
+    };
+    let bearer_last4 = masked_tail(raw);
+    let fingerprint = key_fingerprint(raw, master_key);
+    let normalized_label = label
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+
+    enum PersonalSealed {
+        Legacy(Vec<u8>),
+        EnvelopeV2(SealedModelEnvelope),
+    }
+
+    state.seal_count.fetch_add(1, Ordering::SeqCst);
+    let (sealed, columns_meta) = if state.model_vault.new_envelope_write_enabled {
+        let active_key = state
+            .model_vault
+            .active_master_key(master_key)
+            .map_err(|_| {
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "seal_failed",
+                    "vault key error",
+                )
+            })?;
+        let binding = ModelVaultBinding {
+            installation_id: installation_id.to_string(),
+            purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
+            credential_row_id,
+            provider: format.as_str().to_string(),
+            allowed_destination: allowed_destination.clone(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Personal {
+                workspace_id,
+                owner_member_id,
+            },
+        };
+        let env =
+            seal_v2(&credential.to_sealed_plaintext(), &binding, &active_key).map_err(|_| {
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "seal_failed",
+                    "v2 personal seal failed",
+                )
+            })?;
+        let cols = ModelEnvelopeColumns {
+            envelope_format: env.format,
+            body_generation: Some(env.body_generation),
+            wrap_generation: Some(env.wrap_generation),
+            master_key_ref: Some(env.master_key_ref.clone()),
+            sealed_envelope: None,
+        };
+        (PersonalSealed::EnvelopeV2(env), cols)
+    } else {
+        let ct = seal_bearer(&credential.to_sealed_plaintext(), master_key).map_err(|_| {
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "seal_failed",
+                "legacy personal seal failed",
+            )
+        })?;
+        (
+            PersonalSealed::Legacy(ct),
+            ModelEnvelopeColumns::legacy_unmigrated(),
+        )
+    };
+    drop(credential);
+    drop(plaintext);
+
+    let mut tx = state.pool.begin().await.map_err(|_| {
+        tracing::error!("model vault seal failed to begin DB transaction (personal_assigned)");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "database transaction failed",
+        )
+    })?;
+
+    momo_db::sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(workspace_id.to_string())
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to bind app.workspace_id GUC");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to bind workspace",
+            )
+        })?;
+
+    let previous_base_url = last_revoked_base_url_in_tx(&mut tx, workspace_id, owner_member_id)
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to read previous revoked personal key origin");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to read prior key",
+            )
+        })?;
+
+    let outcome = match sealed {
+        PersonalSealed::Legacy(ciphertext) => {
+            issue_personal_link_with_id_in_tx(
+                &mut tx,
+                workspace_id,
+                Some(credential_row_id),
+                &NewPersonalLink {
+                    owner_member_id,
+                    format,
+                    base_url: &allowed_destination,
+                    bearer_ciphertext: &ciphertext,
+                    key_fingerprint: &fingerprint,
+                    label: normalized_label.as_deref(),
+                    issued_by: audit.actor_member_id,
+                },
+            )
+            .await
+        }
+        PersonalSealed::EnvelopeV2(envelope) => {
+            issue_personal_link_envelope_in_tx(
+                &mut tx,
+                workspace_id,
+                &NewPersonalLinkEnvelope {
+                    link_id: credential_row_id,
+                    owner_member_id,
+                    format,
+                    base_url: &allowed_destination,
+                    envelope: &envelope,
+                    key_fingerprint: &fingerprint,
+                    label: normalized_label.as_deref(),
+                    issued_by: audit.actor_member_id,
+                },
+            )
+            .await
+        }
+    }
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to insert personal_provider_link row");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to store personal key",
+        )
+    })?;
+
+    let info: PersonalLinkInfo = match outcome {
+        IssueOutcome::Issued(info) => info,
+        IssueOutcome::OwnerNotHuman => {
+            return Err(err_response(
+                StatusCode::BAD_REQUEST,
+                "owner_not_human",
+                "ownerMemberId must reference an active human in this workspace",
+            ));
+        }
+        IssueOutcome::OwnerHasActiveKey => {
+            return Err(err_response(
+                StatusCode::CONFLICT,
+                "personal_key_owner_has_active_key",
+                "this member already has an active personal key; revoke it first",
+            ));
+        }
+        IssueOutcome::KeyAlreadyAttached => {
+            return Err(err_response(
+                StatusCode::CONFLICT,
+                "personal_key_already_attached",
+                "this key is already attached to a member; one key belongs to one member",
+            ));
+        }
+    };
+
+    let endpoint_label = redacted_endpoint_label(&info.base_url);
+    let mut detail = json!({
+        "link_id": info.id.to_string(),
+        "owner_member_id": info.owner_member_id.to_string(),
+        "format": info.format,
+        "endpoint_label": endpoint_label,
+        "has_label": info.label.is_some(),
+    });
+    if let Some(previous) =
+        previous_base_url.filter(|previous| !same_origin(previous, &info.base_url))
+    {
+        detail["origin_changed_from"] = json!(redacted_endpoint_label(&previous));
+    }
+
+    write_audit(
+        &mut tx,
+        &AuditEntry::new(workspace_id, PERSONAL_LINK_ISSUED_ACTION)
+            .by(audit.actor_member_id)
+            .about(owner_member_id)
+            .target("personal_provider_link", info.id)
+            .via_token(audit.via_token_id)
+            .with_schema(PERSONAL_LINK_AUDIT_SCHEMA, detail),
+    )
+    .await
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to write personal key audit row");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "audit_error",
+            "failed to record audit row",
+        )
+    })?;
+
+    tx.commit().await.map_err(|_| {
+        tracing::error!("model vault seal failed to commit personal key transaction");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to commit transaction",
+        )
+    })?;
+
+    Ok(ModelVaultSealResponse::PersonalAssigned(
+        SealedPersonalAssignedResult {
+            reference: ref_from_columns(info.id, &columns_meta),
+            owner_member_id: info.owner_member_id,
+            format: info.format,
+            base_url: info.base_url,
+            endpoint_label,
+            label: info.label,
+            status: if info.revoked_at_ms.is_some() {
+                "revoked".to_string()
+            } else {
+                "active".to_string()
+            },
+            issued_by: info.issued_by,
+            issued_at_ms: info.issued_at_ms,
+            revoked_at_ms: info.revoked_at_ms,
+            bearer_configured: true,
+            bearer_last4,
+        },
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use momo_settings::{generate_seal_nonce, sign_seal_request, SealAuditContext, SealPlaintext};
+
+    const AUTH_KEY: &str = "11223344556677889900aabbccddeeff1122334455667788";
+    const WRONG_KEY: &str = "ffeeddccbbaa00998877665544332211ffeeddccbbaa0099";
+    const MASTER_KEY: &str = "master-key-distinct-from-internal-auth-key-6665";
+    const INST_ID: &str = "inst-door-unit-6665";
+    const FIXED_NOW: i64 = 1_765_100_000;
+
+    fn lazy_pool() -> PgPool {
+        momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://momo_worker:pw@127.0.0.1:1/unused")
+            .expect("lazy pool")
+    }
+
+    fn door_state() -> VaultSealDoorState {
+        VaultSealDoorState::new(
+            lazy_pool(),
+            Some(MASTER_KEY.to_string()),
+            ModelVaultConfig {
+                new_envelope_write_enabled: false,
+                installation_id: Some(INST_ID.to_string()),
+                master_key_ref: "master-v1".to_string(),
+                wrap_generation: 1,
+            },
+            Some(AUTH_KEY.to_string()),
+        )
+        .with_clock(Arc::new(|| FIXED_NOW))
+    }
+
+    fn signed_headers(auth: &SealRequestAuthHeaders) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(
+            HeaderName::from_static("content-type"),
+            HeaderValue::from_static("application/json"),
+        );
+        h.insert(
+            HeaderName::from_static(VAULT_SEAL_TS_HEADER),
+            HeaderValue::from_str(&auth.timestamp_secs.to_string()).unwrap(),
+        );
+        h.insert(
+            HeaderName::from_static(VAULT_SEAL_EXP_HEADER),
+            HeaderValue::from_str(&auth.expires_at_secs.to_string()).unwrap(),
+        );
+        h.insert(
+            HeaderName::from_static(VAULT_SEAL_NONCE_HEADER),
+            HeaderValue::from_str(&auth.nonce).unwrap(),
+        );
+        h.insert(
+            HeaderName::from_static(VAULT_SEAL_INSTANCE_HEADER),
+            HeaderValue::from_str(&auth.installation_id).unwrap(),
+        );
+        h.insert(
+            HeaderName::from_static(VAULT_SEAL_SIG_HEADER),
+            HeaderValue::from_str(&auth.signature_hex).unwrap(),
+        );
+        h
+    }
+
+    async fn call_door(
+        state: &VaultSealDoorState,
+        headers: HeaderMap,
+        body: Vec<u8>,
+    ) -> (u16, String) {
+        let res = handle_seal(State(state.clone()), headers, Bytes::from(body)).await;
+        let status = res.status().as_u16();
+        let bytes = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn primary_req(inst: &str, ws: Option<Uuid>, owner: Option<Uuid>) -> ModelVaultSealRequest {
+        ModelVaultSealRequest {
+            installation_id: inst.to_string(),
+            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+            workspace_id: ws,
+            owner_member_id: owner,
+            audit: SealAuditContext {
+                audit_workspace_id: Uuid::from_u128(1),
+                actor_member_id: Uuid::from_u128(2),
+                via_token_id: None,
+            },
+            payload: SealPayload::TeamPrimary {
+                credential_row_id: Uuid::from_u128(3),
+                provider: "openai".to_string(),
+                allowed_destination: "https://api.openai.com/v1".to_string(),
+                mode: "external-hermes".to_string(),
+                plaintext: SealPlaintext::new("sk-CANARY_DOOR_UNIT_6665"),
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn door_rejects_four_auth_failures_and_scope_mismatches_with_zero_seals_and_zero_canary_leak(
+    ) {
+        use tracing::field::{Field, Visit};
+        use tracing::Subscriber;
+
+        #[derive(Default)]
+        struct Capture(Arc<Mutex<String>>);
+        struct FieldBuf<'a>(&'a mut String);
+        impl Visit for FieldBuf<'_> {
+            fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+                use std::fmt::Write as _;
+                let _ = write!(self.0, "{}={:?} ", field.name(), value);
+            }
+        }
+        impl Subscriber for Capture {
+            fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+                true
+            }
+            fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+                tracing::span::Id::from_u64(1)
+            }
+            fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+            fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+            fn event(&self, event: &tracing::Event<'_>) {
+                let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
+                event.record(&mut FieldBuf(&mut guard));
+                guard.push('\n');
+            }
+            fn enter(&self, _: &tracing::span::Id) {}
+            fn exit(&self, _: &tracing::span::Id) {}
+        }
+
+        let captured = Arc::new(Mutex::new(String::new()));
+        let _guard = tracing::subscriber::set_default(Capture(Arc::clone(&captured)));
+
+        let state = door_state();
+        let good_body = serde_json::to_vec(&primary_req(INST_ID, None, None)).unwrap();
+
+        // 1. Missing auth headers -> 401, 0 seals.
+        let mut missing_headers = HeaderMap::new();
+        missing_headers.insert(
+            HeaderName::from_static("content-type"),
+            HeaderValue::from_static("application/json"),
+        );
+        let (st_missing, t_missing) = call_door(&state, missing_headers, good_body.clone()).await;
+        assert_eq!(st_missing, 401);
+        assert!(!t_missing.contains("CANARY_DOOR_UNIT_6665"));
+        assert_eq!(state.seal_count(), 0);
+
+        // 2. Wrong auth key -> 401, 0 seals.
+        let nonce2 = generate_seal_nonce().unwrap();
+        let h_wrong = sign_seal_request(
+            WRONG_KEY,
+            "POST",
+            MODEL_VAULT_SEAL_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &nonce2,
+            INST_ID,
+            &good_body,
+        );
+        let (st_wrong, t_wrong) =
+            call_door(&state, signed_headers(&h_wrong), good_body.clone()).await;
+        assert_eq!(st_wrong, 401);
+        assert!(!t_wrong.contains("CANARY_DOOR_UNIT_6665"));
+        assert_eq!(state.seal_count(), 0);
+
+        // 3. Expired request -> 401, 0 seals.
+        let nonce3 = generate_seal_nonce().unwrap();
+        let h_exp = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_SEAL_PATH,
+            FIXED_NOW - 60,
+            FIXED_NOW - 1,
+            &nonce3,
+            INST_ID,
+            &good_body,
+        );
+        let (st_exp, t_exp) = call_door(&state, signed_headers(&h_exp), good_body.clone()).await;
+        assert_eq!(st_exp, 401);
+        assert!(!t_exp.contains("CANARY_DOOR_UNIT_6665"));
+        assert_eq!(state.seal_count(), 0);
+
+        // 4. Other installation_id (even validly signed for that other id) -> 403, 0 seals.
+        let other_body = serde_json::to_vec(&primary_req("inst-other", None, None)).unwrap();
+        let nonce4 = generate_seal_nonce().unwrap();
+        let h_inst = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_SEAL_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &nonce4,
+            "inst-other",
+            &other_body,
+        );
+        let (st_inst, t_inst) = call_door(&state, signed_headers(&h_inst), other_body).await;
+        assert_eq!(st_inst, 403);
+        assert!(t_inst.contains("installation_id_mismatch"), "{t_inst}");
+        assert!(!t_inst.contains("CANARY_DOOR_UNIT_6665"));
+        assert_eq!(state.seal_count(), 0);
+
+        // 5. Purpose/scope mismatches with VALID auth -> 400 scope_purpose_mismatch, 0 seals.
+        let bad_scope_cases = [
+            primary_req(INST_ID, Some(Uuid::from_u128(10)), None),
+            primary_req(INST_ID, None, Some(Uuid::from_u128(20))),
+            ModelVaultSealRequest {
+                installation_id: INST_ID.to_string(),
+                purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
+                workspace_id: Some(Uuid::from_u128(1)),
+                owner_member_id: None,
+                audit: SealAuditContext {
+                    audit_workspace_id: Uuid::from_u128(1),
+                    actor_member_id: Uuid::from_u128(2),
+                    via_token_id: None,
+                },
+                payload: SealPayload::PersonalAssigned {
+                    credential_row_id: Uuid::from_u128(3),
+                    provider: "openai".to_string(),
+                    allowed_destination: "https://api.openai.com/v1".to_string(),
+                    label: None,
+                    plaintext: SealPlaintext::new("sk-CANARY_DOOR_UNIT_6665"),
+                },
+            },
+        ];
+        let mut last_nonce = None;
+        for bad in bad_scope_cases {
+            let body = serde_json::to_vec(&bad).unwrap();
+            let nonce = generate_seal_nonce().unwrap();
+            let h = sign_seal_request(
+                AUTH_KEY,
+                "POST",
+                MODEL_VAULT_SEAL_PATH,
+                FIXED_NOW,
+                FIXED_NOW + 30,
+                &nonce,
+                INST_ID,
+                &body,
+            );
+            let (status, text) = call_door(&state, signed_headers(&h), body.clone()).await;
+            assert_eq!(status, 400);
+            assert!(text.contains("scope_purpose_mismatch"), "{text}");
+            assert!(!text.contains("CANARY_DOOR_UNIT_6665"), "{text}");
+            assert_eq!(state.seal_count(), 0);
+            last_nonce = Some((h, body));
+        }
+
+        // 6. Replaying a previously accepted nonce -> 401, 0 seals.
+        let (replayed_headers, replayed_body) = last_nonce.unwrap();
+        let (st_replay, t_replay) =
+            call_door(&state, signed_headers(&replayed_headers), replayed_body).await;
+        assert_eq!(st_replay, 401);
+        assert!(!t_replay.contains("CANARY_DOOR_UNIT_6665"));
+        assert_eq!(state.seal_count(), 0);
+
+        let logs = captured.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        assert!(
+            !logs.is_empty(),
+            "auth rejections must emit diagnostic logs"
+        );
+        for secret in ["CANARY_DOOR_UNIT_6665", AUTH_KEY, WRONG_KEY, MASTER_KEY] {
+            assert!(
+                !logs.contains(secret),
+                "worker seal door log leaked secret `{secret}`: {logs}"
+            );
+        }
+    }
+
+    /// #7223 review r1: a replay table still full of unexpired nonces refuses a new one instead of
+    /// forgetting a valid one (whose request could then be replayed), and the photo path has a
+    /// table of its own, so asking which company never crowds out the seal path.
+    #[tokio::test]
+    async fn a_full_replay_table_refuses_and_never_forgets_a_valid_nonce() {
+        let state = door_state();
+        let now = FIXED_NOW;
+        for i in 0..MAX_REPLAY_ENTRIES {
+            assert_eq!(
+                state.record_nonce(MODEL_VAULT_SEAL_PATH, &format!("seal-{i}"), now + 30, now),
+                NonceVerdict::Fresh
+            );
+        }
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-new", now + 30, now),
+            NonceVerdict::Full,
+            "a full table of valid nonces refuses"
+        );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-0", now + 30, now),
+            NonceVerdict::Replayed,
+            "the earliest valid nonce is still remembered"
+        );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_PHOTO_PATH, "photo-0", now + 30, now),
+            NonceVerdict::Fresh,
+            "the photo path has its own table"
+        );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_PROBE_PATH, "probe-0", now + 30, now),
+            NonceVerdict::Fresh,
+            "the probe path has its own table"
+        );
+        let later = now + 30 + MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS + 1;
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-new", later + 30, later),
+            NonceVerdict::Fresh,
+            "room comes back once the remembered nonces expire"
+        );
+    }
+
+    /// #7436 Acceptance #8: the worker's probe path enforces the same internal door verification:
+    /// missing signature, other installation id, replayed nonce, and workspace scope are all
+    /// refused with 0 provider calls.
+    #[tokio::test]
+    async fn probe_door_rejects_four_negatives_with_zero_provider_calls() {
+        use momo_provider_probe::{
+            ProbeMethod, ProbeOutcome, ProbeReport, ProbeTarget, ProviderProbe,
+        };
+
+        struct CountingProbe(Arc<AtomicUsize>);
+        #[async_trait::async_trait]
+        impl ProviderProbe for CountingProbe {
+            async fn probe(&self, _target: &ProbeTarget) -> ProbeReport {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                ProbeReport {
+                    outcome: ProbeOutcome::Ok,
+                    reason: None,
+                    method: ProbeMethod::Models,
+                    http_status: Some(200),
+                    latency_ms: 1,
+                    model_count: Some(1),
+                    model_ids: Some(vec!["m".to_string()]),
+                    model_ids_truncated: false,
+                    rate_limit: None,
+                    retry_after_seconds: None,
+                    credit: None,
+                    account_credit: None,
+                    account_credit_needs_management_key: false,
+                }
+            }
+        }
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let state = door_state().with_probe(ProbeDoorDeps::new(
+            Arc::new(CountingProbe(Arc::clone(&calls))),
+            ProviderConfig::default(),
+        ));
+
+        let call_probe = |headers: HeaderMap, body: Vec<u8>| {
+            let state = state.clone();
+            async move {
+                let res = handle_probe(State(state), headers, Bytes::from(body)).await;
+                let status = res.status().as_u16();
+                let bytes = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+                    .await
+                    .unwrap();
+                (status, String::from_utf8_lossy(&bytes).into_owned())
+            }
+        };
+
+        let make_req = |inst: &str, ws: Option<Uuid>| ModelVaultProbeRequest {
+            installation_id: inst.to_string(),
+            workspace_id: ws,
+            positions: vec![0],
+        };
+        let good_body = serde_json::to_vec(&make_req(INST_ID, None)).unwrap();
+        // With a valid signature but no master, close before the DB, cache or provider.
+        let mut closed = state.clone();
+        closed.provider_link_master_key = None;
+        let auth = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_PROBE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &good_body,
+        );
+        let res = handle_probe(
+            State(closed),
+            signed_headers(&auth),
+            Bytes::from(good_body.clone()),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("model_vault_closed"));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 1. Missing signature / auth headers -> 401, 0 provider calls.
+        let mut missing = HeaderMap::new();
+        missing.insert(
+            HeaderName::from_static("content-type"),
+            HeaderValue::from_static("application/json"),
+        );
+        let (st_missing, _) = call_probe(missing, good_body.clone()).await;
+        assert_eq!(st_missing, 401);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 2. Other installation_id -> 403 installation_id_mismatch, 0 provider calls.
+        let other_body = serde_json::to_vec(&make_req("inst-other", None)).unwrap();
+        let h_other = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_PROBE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            "inst-other",
+            &other_body,
+        );
+        let (st_other, t_other) = call_probe(signed_headers(&h_other), other_body).await;
+        assert_eq!(st_other, 403);
+        assert!(t_other.contains("installation_id_mismatch"), "{t_other}");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 3. Other workspace scope -> 400 scope_purpose_mismatch, 0 provider calls.
+        let ws_body = serde_json::to_vec(&make_req(INST_ID, Some(Uuid::from_u128(42)))).unwrap();
+        let h_ws = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_PROBE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &ws_body,
+        );
+        let (st_ws, t_ws) = call_probe(signed_headers(&h_ws), ws_body.clone()).await;
+        assert_eq!(st_ws, 400);
+        assert!(t_ws.contains("scope_purpose_mismatch"), "{t_ws}");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 4. Replayed nonce (reusing `h_ws` after it was accepted into `probe_nonces`) -> 401, 0 calls.
+        let (st_replay, t_replay) = call_probe(signed_headers(&h_ws), ws_body).await;
+        assert_eq!(st_replay, 401);
+        assert!(t_replay.contains("replayed_internal_auth"), "{t_replay}");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+}

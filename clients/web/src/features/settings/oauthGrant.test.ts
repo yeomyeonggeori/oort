@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import {
   accessTokenStatus,
   buildOAuthLinkBody,
@@ -6,6 +8,7 @@ import {
   credentialKind,
   credentialKindLabel,
   credentialMeta,
+  formatMoment,
   grantPreviewRows,
   OAUTH_LINK_MODE,
   parseAuthJson,
@@ -66,8 +69,14 @@ const AUTH_JSON = JSON.stringify({
   last_refresh: "2026-08-04T11:20:03.914Z",
 });
 
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
+});
+
 function parsed(json: string): ProviderOAuthGrant {
-  const result = parseAuthJson(json);
+  const result = parseAuthJson(json, ko.service.formatMessage);
   if (!result.ok) throw new Error(`parse failed: ${result.error.message}`);
   return result.grant;
 }
@@ -170,7 +179,7 @@ describe("parseAuthJson", () => {
     ];
 
     it.each(cases)("%s", (_name, input, message) => {
-      const result = parseAuthJson(input);
+      const result = parseAuthJson(input, ko.service.formatMessage);
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.error.field).toBe("paste");
@@ -229,15 +238,18 @@ describe("buildOAuthLinkBody", () => {
   });
 
   it("requires an account label, because ADR-0147 attribution is the point", () => {
-    const built = buildOAuthLinkBody({
-      baseUrl: CHATGPT_OAUTH_BASE_URL,
-      accountLabel: "  ",
-      grant: parsed(AUTH_JSON),
-    });
+    const built = buildOAuthLinkBody(
+      {
+        baseUrl: CHATGPT_OAUTH_BASE_URL,
+        accountLabel: "  ",
+        grant: parsed(AUTH_JSON),
+      },
+      ko.service.formatMessage
+    );
     expect(built.ok).toBe(false);
     if (built.ok) return;
     expect(built.error.field).toBe("accountLabel");
-    expect(built.error.message).toContain("누구의 구독인지");
+    expect(built.error.message).toContain("구독한 사람을 적어 주세요");
   });
 
   // H5: one address rule for both registration methods. When the key form kept
@@ -245,11 +257,11 @@ describe("buildOAuthLinkBody", () => {
   // screen depending on which radio was selected, and only one of the two was
   // bound to its input for a screen reader.
   it.each([
-    ["빈 주소", "", "provider 주소를 입력하세요."],
+    ["빈 주소", "", "AI 서비스 주소를 입력해 주세요."],
     ["스킴 없음", "chatgpt.com/backend-api/codex", "주소는 http:// 또는 https:// 로 시작해야 해요."],
-    ["공백뿐", "   ", "provider 주소를 입력하세요."],
+    ["공백뿐", "   ", "AI 서비스 주소를 입력해 주세요."],
   ])("validateBaseUrl 이 두 방식의 유일한 주소 규칙이다: %s", (_name, baseUrl, message) => {
-    const error = validateBaseUrl(baseUrl);
+    const error = validateBaseUrl(baseUrl, ko.service.formatMessage);
     expect(error).not.toBeNull();
     expect(error?.field).toBe("baseUrl");
     expect(error?.message).toBe(message);
@@ -261,14 +273,17 @@ describe("buildOAuthLinkBody", () => {
   });
 
   it.each([
-    ["빈 주소", "", "provider 주소를 입력하세요."],
+    ["빈 주소", "", "AI 서비스 주소를 입력해 주세요."],
     ["스킴 없음", "chatgpt.com/backend-api/codex", "주소는 http:// 또는 https:// 로 시작해야 해요."],
   ])("주소 오류: %s", (_name, baseUrl, message) => {
-    const built = buildOAuthLinkBody({
-      baseUrl,
-      accountLabel: "지후 개인 ChatGPT 구독",
-      grant: parsed(AUTH_JSON),
-    });
+    const built = buildOAuthLinkBody(
+      {
+        baseUrl,
+        accountLabel: "지후 개인 ChatGPT 구독",
+        grant: parsed(AUTH_JSON),
+      },
+      ko.service.formatMessage
+    );
     expect(built.ok).toBe(false);
     if (built.ok) return;
     expect(built.error.field).toBe("baseUrl");
@@ -286,7 +301,7 @@ describe("비밀 재노출 금지", () => {
 
   it("never puts a credential back on screen after a paste", () => {
     const grant = parsed(AUTH_JSON);
-    const rendered = JSON.stringify(grantPreviewRows(grant));
+    const rendered = JSON.stringify(grantPreviewRows(grant, ko.service.formatMessage));
     for (const secret of SECRETS) {
       expect(rendered).not.toContain(secret);
     }
@@ -298,7 +313,7 @@ describe("비밀 재노출 금지", () => {
     // ProviderLinkCredentialMeta projects accountLabel and never accountId. A
     // client that showed what the server chose not to send would be widening
     // the disclosure boundary from the outside.
-    const rendered = JSON.stringify(grantPreviewRows(parsed(AUTH_JSON)));
+    const rendered = JSON.stringify(grantPreviewRows(parsed(AUTH_JSON), ko.service.formatMessage));
     expect(rendered).not.toContain("acct-01996f2a");
     expect(rendered).toContain("확인됨");
   });
@@ -335,10 +350,10 @@ describe("연결 상태 표면 (Goal 2)", () => {
   });
 
   it("labels the registration method in human words, keeping unknown values verbatim", () => {
-    expect(credentialKindLabel("oauth-openai")).toBe("ChatGPT 계정 (OAuth)");
-    expect(credentialKindLabel("bearer")).toBe("키");
-    expect(credentialKindLabel(undefined)).toBe("서버 환경값");
-    expect(credentialKindLabel("something-new")).toBe("something-new");
+    expect(credentialKindLabel("oauth-openai", ko.service.formatMessage)).toBe("ChatGPT 계정 (OAuth)");
+    expect(credentialKindLabel("bearer", ko.service.formatMessage)).toBe("키");
+    expect(credentialKindLabel(undefined, ko.service.formatMessage)).toBe("서버 환경값");
+    expect(credentialKindLabel("something-new", ko.service.formatMessage)).toBe("something-new");
   });
 
   it("keeps a partial credentialMeta usable instead of throwing on it", () => {
@@ -357,8 +372,8 @@ describe("연결 상태 표면 (Goal 2)", () => {
     const now = 1_785_000_000_000;
 
     it("a freshly registered grant with no token is normal, not a failure", () => {
-      expect(accessTokenStatus({ accessTokenPresent: false }, now)).toEqual({
-        text: "없음. 다음 턴에 서버가 발급해요",
+      expect(accessTokenStatus({ accessTokenPresent: false }, now, ko.service.formatMessage)).toEqual({
+        text: "아직 없어요. 다음 요청 때 서버가 발급해요.",
         tone: "muted",
       });
     });
@@ -366,26 +381,39 @@ describe("연결 상태 표면 (Goal 2)", () => {
     it("an expired token says what happens next rather than raising an alarm", () => {
       const status = accessTokenStatus(
         { accessTokenPresent: true, accessTokenExpiresAtMs: now - 60_000 },
-        now
+        now,
+        ko.service.formatMessage
       );
       expect(status.tone).toBe("warn");
-      expect(status.text).toContain("다음 턴에 서버가 갱신해요");
+      expect(status.text).toContain("다음 요청 때 서버가 갱신해요.");
     });
 
     it("a live token reports its deadline", () => {
       const status = accessTokenStatus(
         { accessTokenPresent: true, accessTokenExpiresAtMs: now + 3_600_000 },
-        now
+        now,
+        ko.service.formatMessage
       );
       expect(status.tone).toBe("ok");
       expect(status.text).toContain("까지 유효");
     });
 
     it("a token with no reported deadline says so instead of guessing one", () => {
-      expect(accessTokenStatus({ accessTokenPresent: true }, now)).toEqual({
-        text: "보유 중 (만료 시각 미보고)",
+      expect(accessTokenStatus({ accessTokenPresent: true }, now, ko.service.formatMessage)).toEqual({
+        text: "토큰 있음 · 만료 시각 미확인",
         tone: "ok",
       });
+    });
+  });
+
+  describe("formatMoment", () => {
+    it("defaults to ko-KR and formats in the requested locale without Korean glyphs in en-US", () => {
+      const sample = new Date(2026, 8, 27, 11, 45).getTime();
+      expect(formatMoment(sample)).toBe(new Date(sample).toLocaleString("ko-KR"));
+      const en = formatMoment(sample, "en-US");
+      expect(en).toBe(new Date(sample).toLocaleString("en-US"));
+      expect(en).not.toBe(formatMoment(sample, "ko-KR"));
+      expect(en).not.toMatch(/[가-힣]/);
     });
   });
 });

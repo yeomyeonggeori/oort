@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
-import { Button } from "@/design/ui/button";
+import { Bot, KeyRound } from "lucide-react";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Input } from "@/design/ui/input";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -107,6 +110,7 @@ function CreateAgentPanel({
   onOpenChange: (open: boolean) => void;
   opener?: DialogFocusTarget | null;
 }) {
+  const formatMessage = useFormatMessage();
   const { pending, failure, create, clearFailure } = useCreateAgent();
   const offline = useOffline();
 
@@ -233,28 +237,30 @@ function CreateAgentPanel({
         if (pending) event.preventDefault();
       }}
     >
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>에이전트 만들기</DialogTitle>
-        <DialogDescription>
-          에이전트는 워크스페이스의 멤버가 돼요. 만든 뒤 채널에 넣으면 그
-          채널에서 멘션할 수 있어요.
-        </DialogDescription>
-      </div>
+      <DialogHeader
+        icon={<Bot aria-hidden="true" />}
+        iconTone="agent"
+        title="에이전트 만들기"
+        description="에이전트는 워크스페이스의 멤버가 돼요. 만든 뒤 채널에 넣으면 그 채널에서 멘션할 수 있어요."
+      />
 
-      {offline && (
-        <InlineBanner
-          tone="neutral"
-          message={<BlockedReason frame="createAgentLater" />}
-          testId="create-agent-offline"
-        />
-      )}
+      <DialogBody>
+        {offline && (
+          <InlineBanner
+            tone="neutral"
+            separator={false}
+            className="rounded-lg"
+            message={<BlockedReason frame="createAgentLater" />}
+            testId="create-agent-offline"
+          />
+        )}
 
-      <form
-        id={FORM_ID}
-        ref={formRef}
-        onSubmit={submit}
-        className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
-      >
+        <form
+          id={FORM_ID}
+          ref={formRef}
+          onSubmit={submit}
+          className="flex min-w-0 flex-col gap-4"
+        >
         <DialogField
           label="표시 이름"
           htmlFor="create-agent-display-name"
@@ -395,13 +401,15 @@ function CreateAgentPanel({
 
         {/* 자격증명을 어디에 넣느냐가 이 폼에서 가장 먼저 나오는 질문이다.
             묻기 전에 답한다: 여기에는 넣지 않고, 서버도 받지 않는다(ADR-0004). */}
-        <p
-          className="border-t border-line pt-4 text-meta text-ink-muted"
-          data-testid="create-agent-credential-note"
-        >
-          API 키는 여기에 넣지 않아요. AI 회사 자격증명은 AI 화면의 팀 AI 키에서
-          한 번만 등록하고, 에이전트는 그 연결을 통해 실행돼요.
-        </p>
+        <DialogGroup divided={false}>
+          <DialogNote
+            icon={<KeyRound aria-hidden="true" />}
+            data-testid="create-agent-credential-note"
+          >
+            API 키는 여기에 넣지 않아요. AI 회사 자격증명은 AI 화면의 팀 API 키에서
+            한 번만 등록하고, 에이전트는 그 연결을 통해 실행돼요.
+          </DialogNote>
+        </DialogGroup>
 
         {formError && (
           <p
@@ -412,34 +420,21 @@ function CreateAgentPanel({
             {formError}
           </p>
         )}
-      </form>
+        </form>
+      </DialogBody>
 
-      <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={pending}
-          onClick={() => onOpenChange(false)}
-          data-testid="create-agent-cancel"
-        >
-          취소
-        </Button>
-        {/* 진행 중은 비활성이 아니라 바쁜 것이다(채널 만들기와 같은 규칙): 라벨
-            대비를 그대로 두고 버튼 안 스피너를 켜며, 두 번째 클릭은 submit이
-            막는다. 오프라인만 진짜 disabled이고 이유는 위 배너가 말한다. */}
-        <Button
-          type="submit"
-          form={FORM_ID}
-          size="sm"
-          disabled={offline}
-          aria-busy={pending || undefined}
-          data-testid="create-agent-submit"
-        >
-          {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {pending ? "에이전트 만드는 중" : "에이전트 만들기"}
-        </Button>
-      </div>
+      <DialogFooter
+        cancelLabel={formatMessage("common.action.cancel")}
+        onCancel={() => onOpenChange(false)}
+        cancelDisabled={pending}
+        cancelTestId="create-agent-cancel"
+        primaryLabel={pending ? "에이전트 만드는 중" : "에이전트 만들기"}
+        primaryType="submit"
+        primaryForm={FORM_ID}
+        primaryBusy={pending}
+        primaryDisabled={offline}
+        primaryTestId="create-agent-submit"
+      />
     </DialogContent>
   );
 }

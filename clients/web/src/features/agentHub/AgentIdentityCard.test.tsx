@@ -84,6 +84,16 @@ describe("canEditAgentIdentity", () => {
     expect(canEditAgentIdentity({ id: "x", kind: "human", role: "guest" }, {})).toBe(false);
     expect(canEditAgentIdentity({ id: ME, kind: "agent", role: "owner" }, a)).toBe(false);
   });
+
+  it("개인 에이전트는 활성 비게스트 주인만 편집하고 비주인 관리자·팀원은 막는다 (#7815)", () => {
+    const personal = { ownerHumanId: ME, classification: "personal" as const, classificationStatus: "classified" as const };
+    expect(canEditAgentIdentity({ id: ME, kind: "human", role: "member" }, personal)).toBe(true);
+    expect(canEditAgentIdentity({ id: "admin", kind: "human", role: "owner" }, personal)).toBe(false);
+    expect(canEditAgentIdentity({ id: "admin", kind: "human", role: "admin" }, personal)).toBe(false);
+    expect(canEditAgentIdentity({ id: "mate", kind: "human", role: "member" }, personal)).toBe(false);
+    expect(canEditAgentIdentity({ id: ME, kind: "human", role: "guest" }, personal)).toBe(false);
+    expect(canEditAgentIdentity({ id: ME, kind: "human", role: undefined }, personal)).toBe(false);
+  });
 });
 
 describe("renameErrorCopy", () => {

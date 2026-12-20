@@ -207,6 +207,7 @@ export function VideoViewerPage({
   blankResponder,
   active,
   autoPlay,
+  posterEnabled = true,
   onActiveVideo,
 }: {
   workspaceId: string;
@@ -220,11 +221,12 @@ export function VideoViewerPage({
   blankResponder: GestureResponderHandlers;
   active: boolean;
   autoPlay: boolean;
+  posterEnabled?: boolean;
   onActiveVideo: (handle: ActiveVideoHandle | null) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const posterUri = useAttachmentPoster(workspaceId, channelId, attachment, true);
+  const posterUri = useAttachmentPoster(workspaceId, channelId, attachment, posterEnabled);
 
   return (
     <View style={{ width, height }} {...blankResponder}>

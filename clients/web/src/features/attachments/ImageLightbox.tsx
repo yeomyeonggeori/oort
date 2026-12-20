@@ -481,13 +481,14 @@ export function ImageLightbox({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         ref={panelRef}
+        variant="lightbox"
         opener={opener}
         motion=""
         overlayMotion={stageState.phase === "opening" || stageState.phase === "closed" ? "opacity-0" : ""}
         overlayRef={hero.scrim}
         data-stage-phase={stageState.phase}
         data-testid="image-lightbox"
-        className="lightbox-panel left-0 top-0 h-full max-w-none translate-x-0 gap-0 overflow-hidden rounded-none border-0 bg-transparent"
+        className="gap-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           // 키보드로 열었으면 링이 서게 입력 방식 표지를 올린다(H1): 표지가 `pointer`인 채면 `:focus-visible`이어도 링이 걷힌다.

@@ -54,9 +54,11 @@ export const PUSH_TOPIC = 'app.momo.ios';
  *  app build that predates this value cannot decode it and shows the notification
  *  without buttons, which is the safe way to fail. Both approval categories carry
  *  an `approval_id`. */
-const MESSAGE_CATEGORY_ID = 'momo.message';
+/** Keep the literal inside `PUSH_CATEGORY` for `momo-push::vocabulary_parity` while
+ *  marking it as a wire id rather than copy for the `message:` property rule in `direct-copy.mjs`. */
+const categoryId = <T extends string>(id: T): T => id;
 export const PUSH_CATEGORY = {
-  message: MESSAGE_CATEGORY_ID,
+  message: categoryId('momo.message'),
   mention: 'momo.mention',
   approval: 'momo.approval',
   approvalOpen: 'momo.approval.open',
@@ -112,7 +114,15 @@ export const PUSH_ENVELOPE_SCHEMA = 'momo.push.notification.v2';
  *  Eight since ADR-0206 D11·D14 (#4341): `test_notification` is the test push a member
  *  sends to their own devices, category `momo.system`. Its channel, message and thread
  *  ids are the nil-UUID sentinel (the envelope names no conversation), so the tap lands
- *  on no channel — the tap destination is the notification settings screen (#4342). */
+ *  on no channel — the tap destination is the notification settings screen (#4342).
+ *
+ *  Nine since ADR-0206 증보 6 HN1·HN7 (#2767): `huddle_start` is a huddle started in a
+ *  channel or DM, category `momo.message`, id-only envelope naming that channel and its
+ *  record message; a tap opens the channel without auto-joining.
+ *
+ *  Ten since ADR-0109 D6 (#7494): `badge_sync` is a badge-only APNs push (alert type,
+ *  no text: `apns-push-type: alert`, `{"aps":{"badge":N}}`) sent when
+ *  another device reads messages so the iOS home-screen icon badge stays in sync. */
 export const PUSH_REASONS = [
   'dm',
   'mention',
@@ -122,6 +132,8 @@ export const PUSH_REASONS = [
   'work_run_done',
   'thread_reply',
   'test_notification',
+  'huddle_start',
+  'badge_sync',
 ] as const;
 
 export type PushReason = (typeof PUSH_REASONS)[number];

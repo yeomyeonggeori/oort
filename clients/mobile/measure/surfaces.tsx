@@ -181,6 +181,9 @@ import type {DeviceKey} from '@momo/core/features/auth/deviceKeys';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {NoticeBlock} from '../src/design/atoms';
 import {SearchSurface} from './searchSurfaces';
+import {FeedRowSurface} from './feedRowSurfaces';
+import {InboxP1Surface} from './inboxP1Surfaces';
+import {BottomChromeSurface} from './bottomChromeSurfaces';
 import SidebarScreen, {
   SearchEntryAction,
   SearchFallthrough,
@@ -4906,15 +4909,21 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <SearchFallthrough query="배포" onPress={() => {}} />
         </Frame>
       );
-    // #5365: 검색 탭은 한 화면(`SearchView`)이고 장면마다 데이터만 다르다 — 서버가 못 주는 상태(빈 결과·오류)도 이 화면 그대로 찍는다.
+    // #5365 · #7513: 검색 탭은 한 화면(`SearchView`)이고 장면마다 데이터만 다르다 — 서버가 못 주는 상태(빈 결과·오류·제안·한 대화 0건)도 이 화면 그대로 찍는다.
     case 'search-idle':
     case 'search-home':
       return <SearchSurface which="home" />;
+    case 'search-suggest':
+      return <SearchSurface which="suggest" />;
     case 'search-all':
     case 'search-results':
       return <SearchSurface which="all" />;
     case 'search-messages':
       return <SearchSurface which="messages" />;
+    case 'search-scoped-empty':
+      return <SearchSurface which="scoped-empty" />;
+    case 'search-scoped-long':
+      return <SearchSurface which="scoped-long" />;
     case 'search-picker':
       return <SearchSurface which="picker" />;
     case 'search-searching':
@@ -4923,6 +4932,32 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <SearchSurface which="empty" />;
     case 'search-error':
       return <SearchSurface which="error" />;
+    case 'search-s4':
+      return <SearchSurface which="s4" />;
+    // #7511 IFS-1: 인박스 · 검색 공용 줄 표본 (R1~R17 · S1~S3 · 칩 · 바탕 카드 · 눌림)
+    case 'feedrows':
+    case 'feedrows-all':
+      return <FeedRowSurface which="all" />;
+    case 'feedrows-compact':
+      return <FeedRowSurface which="compact" />;
+    case 'feedrows-search':
+      return <FeedRowSurface which="search" />;
+    // #7512 IFS-2: 폰 인박스 P1-A1 ~ A4 · 승인 확인 장면
+    case 'inbox-p1-full':
+      return <InboxP1Surface which="full" />;
+    case 'inbox-p1-notices':
+      return <InboxP1Surface which="notices" />;
+    case 'inbox-p1-empty':
+      return <InboxP1Surface which="empty" />;
+    case 'inbox-p1-todo':
+      return <InboxP1Surface which="todo" />;
+    case 'inbox-p1-confirm':
+      return <InboxP1Surface which="confirm" />;
+    // #7514 IFS-4: 하단 크롬 한 묶음 가운데 · 스크롤 끝(P3-S1) · 업무 켬+권한 없음 + 메뉴(P3-M2)
+    case 'bottom-chrome-scroll-end':
+      return <BottomChromeSurface which="scroll-end" />;
+    case 'bottom-chrome-menu-work-member':
+      return <BottomChromeSurface which="menu-work-member" />;
     // ---- #1210 D2: 되돌릴 수 없는 확정 버튼 ----------------------------------
     //
     // 이 제품에서 **파괴 채움이 실제로 그려지는 유일한 화면**이고, 그동안 한 번도

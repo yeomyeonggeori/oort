@@ -32,7 +32,11 @@ import type {
   LocalHarnessProbe,
   LocalToolProbe,
 } from "@momo/core/features/hostedAgents/detect";
-import type { LocalWorkHostStatus, WorkHostAccount } from "@momo/core/features/settings/thisMacHost";
+import type {
+  LocalWorkHostStatus,
+  LocalWorkHostToolsSynced,
+  WorkHostAccount,
+} from "@momo/core/features/settings/thisMacHost";
 import type {
   HarnessProfileRef,
   ProfileRemoveOutcome,
@@ -995,6 +999,15 @@ export const desktopWorkHost = {
     if (!IS_TAURI) throw "unsupported_platform";
     await invoke<void>("work_host_share", { sessionId, body, ...ownerArg(owner) });
   },
+  /**
+   * 「다시 맞추기」(#7704): re-scan the closed adapter table on PATH, rewrite
+   * `workd.json`'s `tools` without changing host identity, and restart workd.
+   * Invoked only on explicit user click; returns tool keys and running state only.
+   */
+  async syncTools(owner: WorkHostOwner | null): Promise<LocalWorkHostToolsSynced> {
+    if (!IS_TAURI) throw "unsupported_platform";
+    return invoke<LocalWorkHostToolsSynced>("work_host_sync_tools", ownerArg(owner));
+  },
 };
 
 /**
@@ -1372,6 +1385,289 @@ export async function agentPortRetireLegacy(): Promise<AgentPortRetireOutcome | 
     return outcome ? { outcome, removedMcp: raw?.removedMcp === true } : null;
   } catch {
     return null;
+  }
+}
+
+// ---- assisted Claude Code personal MCP install (#7459, ADR-0190 D3-j / D3-k) -
+
+export type DevMcpInstallTool = "claude_code";
+
+export type DevMcpInstallManualReason =
+  | "assist_disabled"
+  | "unsupported_tool"
+  | "unsupported_platform"
+  | "endpoint_not_allowed"
+  | "helper_path_not_allowed"
+  | "legacy_not_retired"
+  | "cli_missing"
+  | "preview_missing"
+  | "preview_path_changed"
+  | "approval_missing"
+  | "user_cancelled"
+  | "store_failed"
+  | "cli_failed"
+  | "cli_timeout";
+
+const DEV_MCP_MANUAL_REASONS: readonly DevMcpInstallManualReason[] = [
+  "assist_disabled",
+  "unsupported_tool",
+  "unsupported_platform",
+  "endpoint_not_allowed",
+  "helper_path_not_allowed",
+  "legacy_not_retired",
+  "cli_missing",
+  "preview_missing",
+  "preview_path_changed",
+  "approval_missing",
+  "user_cancelled",
+  "store_failed",
+  "cli_failed",
+  "cli_timeout",
+];
+
+function parseDevMcpReason(raw: unknown): DevMcpInstallManualReason {
+  return DEV_MCP_MANUAL_REASONS.find((known) => known === raw) ?? "cli_failed";
+}
+
+export type DevMcpInstallDisconnectBlockReason =
+  | "assist_disabled"
+  | "owner_mismatch"
+  | "user_cancelled"
+  | "not_installed";
+
+const DEV_MCP_DISCONNECT_BLOCK_REASONS: readonly DevMcpInstallDisconnectBlockReason[] = [
+  "assist_disabled",
+  "owner_mismatch",
+  "user_cancelled",
+  "not_installed",
+];
+
+function parseDevMcpDisconnectBlockReason(
+  raw: unknown
+): DevMcpInstallDisconnectBlockReason | null {
+  return DEV_MCP_DISCONNECT_BLOCK_REASONS.find((known) => known === raw) ?? null;
+}
+
+export type DevMcpInstallPreviewOutcome =
+  | {
+      outcome: "ready";
+      tool: DevMcpInstallTool;
+      executablePath: string;
+      helperPath: string;
+      endpoint: string;
+      commandPreview: string;
+    }
+  | {
+      outcome: "manual";
+      reason: DevMcpInstallManualReason;
+    };
+
+export type DevMcpInstallPrepareOutcome =
+  | { outcome: "approved" }
+  | { outcome: "manual"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
+export type DevMcpInstallStageOutcome =
+  | { outcome: "staged" }
+  | { outcome: "failed"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
+export type DevMcpInstallExecuteOutcome =
+  | { outcome: "connected"; connectionId: string }
+  | { outcome: "manual"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
+export interface DevMcpInstallStatus {
+  installed: boolean;
+  connectionId: string | null;
+  origin: string | null;
+}
+
+export interface DevMcpInstallDisconnectOutcome {
+  removedStore: boolean;
+  removedCli: boolean;
+  cliRequired: boolean;
+  connectionId: string | null;
+  blockedReason: DevMcpInstallDisconnectBlockReason | null;
+}
+
+export interface DevMcpInstallScopedRequest {
+  tool: DevMcpInstallTool;
+  workspaceId: string;
+  memberId: string;
+}
+
+/** Read-only preview (0 CLI runs, 0 server calls). Input is strictly `{ tool: "claude_code" }`. */
+export async function devMcpInstallPreview(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallPreviewOutcome> {
+  if (!isMacDesktop()) return { outcome: "manual", reason: "unsupported_platform" };
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_preview", {
+      request: { tool },
+    });
+    if (
+      raw?.outcome === "ready" &&
+      raw.tool === "claude_code" &&
+      typeof raw.executablePath === "string" &&
+      typeof raw.helperPath === "string" &&
+      typeof raw.endpoint === "string" &&
+      typeof raw.commandPreview === "string"
+    ) {
+      return {
+        outcome: "ready",
+        tool: "claude_code",
+        executablePath: raw.executablePath,
+        helperPath: raw.helperPath,
+        endpoint: raw.endpoint,
+        commandPreview: raw.commandPreview,
+      };
+    }
+    return { outcome: "manual", reason: parseDevMcpReason(raw?.reason) };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed" };
+  }
+}
+
+/**
+ * Pre-issuance gate (#7459, mcp-E9 §6.3): re-verifies pinned preview paths/origin and
+ * obtains native OS confirmation BEFORE creating a server credential. Input is strictly `{ tool }`.
+ */
+export async function devMcpInstallPrepare(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallPrepareOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "manual", reason: "unsupported_platform", storeCleaned: true };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_prepare", {
+      request: { tool },
+    });
+    if (raw?.outcome === "approved") {
+      return { outcome: "approved" };
+    }
+    return {
+      outcome: "manual",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed", storeCleaned: false };
+  }
+}
+
+/** Separate credential store path (ADR-0190 D3-j). Runs 0 CLI commands. Never logs. */
+export async function devMcpInstallStageCredential(request: {
+  connectionId: string;
+  credential: string;
+  workspaceId: string;
+  memberId: string;
+}): Promise<DevMcpInstallStageOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "failed", reason: "unsupported_platform", storeCleaned: true };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_stage_credential", {
+      request,
+    });
+    if (raw?.outcome === "staged") {
+      return { outcome: "staged" };
+    }
+    return {
+      outcome: "failed",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
+  } catch {
+    return { outcome: "failed", reason: "store_failed", storeCleaned: false };
+  }
+}
+
+/** Clear active preview/approval pin and remove any staged (uninstalled) credential files. */
+export async function devMcpInstallClearStaged(): Promise<boolean> {
+  if (!isMacDesktop()) return true;
+  try {
+    return (await invoke<boolean>("dev_mcp_install_clear_staged")) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Execute D3-j Row 1 (`claude mcp add-json --scope user oort <JSON>`).
+ * Input is strictly `{ tool: "claude_code" }` (D3-k #2).
+ */
+export async function devMcpInstallExecute(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallExecuteOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "manual", reason: "unsupported_platform", storeCleaned: true };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_execute", {
+      request: { tool },
+    });
+    if (raw?.outcome === "connected" && typeof raw.connectionId === "string") {
+      return { outcome: "connected", connectionId: raw.connectionId };
+    }
+    return {
+      outcome: "manual",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed", storeCleaned: false };
+  }
+}
+
+/** Read-only status of the app-installed Claude Code personal MCP connection for this owner scope. */
+export async function devMcpInstallStatus(
+  request: DevMcpInstallScopedRequest
+): Promise<DevMcpInstallStatus> {
+  if (!isMacDesktop()) return { installed: false, connectionId: null, origin: null };
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_status", {
+      request,
+    });
+    return {
+      installed: raw?.installed === true,
+      connectionId: typeof raw?.connectionId === "string" ? raw.connectionId : null,
+      origin: typeof raw?.origin === "string" ? raw.origin : null,
+    };
+  } catch {
+    return { installed: false, connectionId: null, origin: null };
+  }
+}
+
+/** Disconnect: verifies owner scope & native approval, removes store entry, runs `claude mcp remove` only when app-added. */
+export async function devMcpInstallDisconnect(
+  request: DevMcpInstallScopedRequest
+): Promise<DevMcpInstallDisconnectOutcome> {
+  if (!isMacDesktop()) {
+    return {
+      removedStore: false,
+      removedCli: false,
+      cliRequired: false,
+      connectionId: null,
+      blockedReason: "assist_disabled",
+    };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_disconnect", {
+      request,
+    });
+    return {
+      removedStore: raw?.removedStore === true,
+      removedCli: raw?.removedCli === true,
+      cliRequired: raw?.cliRequired === true,
+      connectionId: typeof raw?.connectionId === "string" ? raw.connectionId : null,
+      blockedReason: parseDevMcpDisconnectBlockReason(raw?.blockedReason),
+    };
+  } catch {
+    return {
+      removedStore: false,
+      removedCli: false,
+      cliRequired: true,
+      connectionId: null,
+      blockedReason: null,
+    };
   }
 }
 
