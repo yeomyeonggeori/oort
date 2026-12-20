@@ -72,7 +72,7 @@ fn team_subscription_lockdown_blocks_match_across_three_files() {
         let slice = full[start..stop].to_string();
         (full, slice)
     };
-    let (_, mig) = extract("server/Migrations/288_team_subscription_turns.sql");
+    let (_, mig) = extract("server/Migrations/290_team_subscription_turns.sql");
     let (dev_full, dev) = extract("infra/rust/sql/bootstrap_roles.sql");
     let (rt_full, rt) = extract("infra/rust/sql/bootstrap_runtime_roles.sql");
     let (dev_in_full, dev_in) = extract("infra/rust/sql/roles/dev/bootstrap.sql.in");

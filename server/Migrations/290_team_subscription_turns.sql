@@ -240,7 +240,7 @@ CREATE POLICY ws_isolation ON team_subscription_admin_notification
   WITH CHECK (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid);
 
 -- BEGIN team-subscription-turns-lockdown (#7757; ADR-0228 D3 · 로9 구독 차례). Identical in
--- 288_team_subscription_turns.sql, infra/rust/sql/bootstrap_roles.sql and
+-- 290_team_subscription_turns.sql, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql.
 DO $$
 DECLARE
