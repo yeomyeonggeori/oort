@@ -135,6 +135,11 @@ pub struct InstallationRow {
     pub pending_assignee_nominated_at: Option<DateTime<Utc>>,
     pub pending_assignee_nominated_by: Option<Uuid>,
     pub pr_deny_paths: Vec<String>,
+    pub execution_site_confirmed_agent_id: Option<Uuid>,
+    pub external_payload_confirmed_at: Option<DateTime<Utc>>,
+    pub external_payload_confirmed_by: Option<Uuid>,
+    pub unrestricted_tools_confirmed_at: Option<DateTime<Utc>>,
+    pub unrestricted_tools_confirmed_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -146,6 +151,20 @@ impl InstallationRow {
 
     pub fn effective_pr_deny_paths(&self) -> AddressPrDenyPaths {
         AddressPrDenyPaths::for_installation(self.id, self.pr_deny_paths.clone())
+    }
+
+    pub fn external_payload_confirmed(&self) -> bool {
+        self.assigned_agent_id.is_some()
+            && self.assigned_agent_id == self.execution_site_confirmed_agent_id
+            && self.external_payload_confirmed_at.is_some()
+            && self.external_payload_confirmed_by.is_some()
+    }
+
+    pub fn unrestricted_tools_confirmed(&self) -> bool {
+        self.assigned_agent_id.is_some()
+            && self.assigned_agent_id == self.execution_site_confirmed_agent_id
+            && self.unrestricted_tools_confirmed_at.is_some()
+            && self.unrestricted_tools_confirmed_by.is_some()
     }
 }
 
@@ -188,7 +207,9 @@ const PROJECTION: &str = "id, channel_id, author_member_id, mode, label, revoked
     ingress_status, automation_paused, assigned_agent_id, signal_type, signal_severity, \
     group_key_path, automation_stage, created_by, assignee_member_id, assignee_accepted_at, \
     pending_assignee_member_id, pending_assignee_nominated_at, pending_assignee_nominated_by, \
-    pr_deny_paths, created_at, updated_at";
+    pr_deny_paths, execution_site_confirmed_agent_id, external_payload_confirmed_at, \
+    external_payload_confirmed_by, unrestricted_tools_confirmed_at, \
+    unrestricted_tools_confirmed_by, created_at, updated_at";
 
 fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
     let revoked_at: Option<DateTime<Utc>> = row.try_get("revoked_at")?;
@@ -229,6 +250,11 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
         pending_assignee_nominated_at: row.try_get("pending_assignee_nominated_at")?,
         pending_assignee_nominated_by: row.try_get("pending_assignee_nominated_by")?,
         pr_deny_paths: row.try_get("pr_deny_paths")?,
+        execution_site_confirmed_agent_id: row.try_get("execution_site_confirmed_agent_id")?,
+        external_payload_confirmed_at: row.try_get("external_payload_confirmed_at")?,
+        external_payload_confirmed_by: row.try_get("external_payload_confirmed_by")?,
+        unrestricted_tools_confirmed_at: row.try_get("unrestricted_tools_confirmed_at")?,
+        unrestricted_tools_confirmed_by: row.try_get("unrestricted_tools_confirmed_by")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -1440,6 +1466,8 @@ pub struct InstallationSettingsUpdate<'a> {
     pub pending_assignee_nominated_at: Option<DateTime<Utc>>,
     pub pending_assignee_nominated_by: Option<Uuid>,
     pub pr_deny_paths: &'a [String],
+    pub external_payload_confirmed: bool,
+    pub unrestricted_tools_confirmed: bool,
 }
 
 /// Update controls and signal settings on a non-revoked installation, recording one audit row
@@ -1452,6 +1480,18 @@ pub async fn update_installation_settings(
     actor_member_id: Uuid,
     via_token_id: Option<Uuid>,
 ) -> Result<InstallationRow, DbError> {
+    let prev_ext = installation.external_payload_confirmed();
+    let prev_tools = installation.unrestricted_tools_confirmed();
+    let same_agent = next.assigned_agent_id == installation.assigned_agent_id;
+    let confirmed_agent_id = if next.external_payload_confirmed || next.unrestricted_tools_confirmed
+    {
+        next.assigned_agent_id
+    } else {
+        None
+    };
+    let preserve_ext = next.external_payload_confirmed && prev_ext && same_agent;
+    let preserve_tools = next.unrestricted_tools_confirmed && prev_tools && same_agent;
+
     write_audit(
         conn,
         &AuditEntry::new(workspace_id, "webhook.updated")
@@ -1483,6 +1523,10 @@ pub async fn update_installation_settings(
                     "to_pending_assignee_member_id": next.pending_assignee_member_id.map(|id| id.to_string()),
                     "from_pr_deny_paths": installation.pr_deny_paths,
                     "to_pr_deny_paths": next.pr_deny_paths,
+                    "from_external_payload_confirmed": prev_ext,
+                    "to_external_payload_confirmed": next.external_payload_confirmed,
+                    "from_unrestricted_tools_confirmed": prev_tools,
+                    "to_unrestricted_tools_confirmed": next.unrestricted_tools_confirmed,
                 }),
             ),
     )
@@ -1495,7 +1539,24 @@ pub async fn update_installation_settings(
                 automation_stage = $9, assignee_member_id = $10, \
                 assignee_accepted_at = $11, pending_assignee_member_id = $12, \
                 pending_assignee_nominated_at = $13, pending_assignee_nominated_by = $14, \
-                pr_deny_paths = $15, updated_at = now() \
+                pr_deny_paths = $15, execution_site_confirmed_agent_id = $16, \
+                external_payload_confirmed_at = CASE \
+                  WHEN NOT $17 THEN NULL \
+                  WHEN $18 THEN external_payload_confirmed_at \
+                  ELSE now() END, \
+                external_payload_confirmed_by = CASE \
+                  WHEN NOT $17 THEN NULL \
+                  WHEN $18 THEN external_payload_confirmed_by \
+                  ELSE $21 END, \
+                unrestricted_tools_confirmed_at = CASE \
+                  WHEN NOT $19 THEN NULL \
+                  WHEN $20 THEN unrestricted_tools_confirmed_at \
+                  ELSE now() END, \
+                unrestricted_tools_confirmed_by = CASE \
+                  WHEN NOT $19 THEN NULL \
+                  WHEN $20 THEN unrestricted_tools_confirmed_by \
+                  ELSE $21 END, \
+                updated_at = now() \
           WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL \
         RETURNING {PROJECTION}"
     ))
@@ -1514,6 +1575,12 @@ pub async fn update_installation_settings(
     .bind(next.pending_assignee_nominated_at)
     .bind(next.pending_assignee_nominated_by)
     .bind(next.pr_deny_paths)
+    .bind(confirmed_agent_id)
+    .bind(next.external_payload_confirmed)
+    .bind(preserve_ext)
+    .bind(next.unrestricted_tools_confirmed)
+    .bind(preserve_tools)
+    .bind(actor_member_id)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -1549,6 +1616,8 @@ pub async fn update_installation_controls(
             pending_assignee_nominated_at: installation.pending_assignee_nominated_at,
             pending_assignee_nominated_by: installation.pending_assignee_nominated_by,
             pr_deny_paths: &installation.pr_deny_paths,
+            external_payload_confirmed: installation.external_payload_confirmed(),
+            unrestricted_tools_confirmed: installation.unrestricted_tools_confirmed(),
         },
         actor_member_id,
         via_token_id,

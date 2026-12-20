@@ -21110,6 +21110,8 @@ paths:
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
         `prDenyPaths` sets per-address extra paths blocked from signal PRs; clearing it never
         removes server-fixed deny paths (`.github/**`, `.gitmodules`, `.git/**`).
+        Admin execution-site confirmations (`confirmExternalPayload`, `confirmUnrestrictedTools`)
+        are stored per assigned agent and reset whenever `assignedAgentId` changes.
       security:
         - bearerAuth: []
       parameters:
@@ -21129,7 +21131,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), or `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`).
+          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
           content:
             application/json:
               schema:
@@ -38996,6 +38998,8 @@ components:
             minLength: 1
             maxLength: 1024
           description: Admin-added repository-relative paths or globs that signal PRs may not modify. Empty array or null clears admin-added entries; server-fixed paths (`.github/**`, `.gitmodules`, `.git/**`) cannot be removed.
+        confirmExternalPayload: {type: boolean}
+        confirmUnrestrictedTools: {type: boolean}
 
     WebhookAssigneeDecisionRequest:
       type: object
@@ -39042,7 +39046,7 @@ components:
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -39101,6 +39105,14 @@ components:
           type: array
           readOnly: true
           items: {type: string}
+        externalPayloadConfirmed: {type: boolean}
+        unrestrictedToolsConfirmed: {type: boolean}
+        externalPayloadConfirmedAtMs:
+          type: integer
+          format: int64
+        unrestrictedToolsConfirmedAtMs:
+          type: integer
+          format: int64
         createdAtMs:
           type: integer
           format: int64

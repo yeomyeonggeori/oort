@@ -75,6 +75,8 @@ const WEBHOOK_RAW_PAYLOAD_PERSON_ONLY: &str = "webhook payload requires a person
 
 fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
     let effective_pr_deny_paths = row.effective_pr_deny_paths().effective_paths();
+    let external_payload_confirmed = row.external_payload_confirmed();
+    let unrestricted_tools_confirmed = row.unrestricted_tools_confirmed();
     WebhookInstallationDto {
         id: row.id.to_string(),
         channel_id: row.channel_id.to_string(),
@@ -96,6 +98,16 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         pending_assignee_nominated_at_ms: row.pending_assignee_nominated_at.map(epoch_ms),
         pr_deny_paths: row.pr_deny_paths,
         effective_pr_deny_paths,
+        external_payload_confirmed,
+        unrestricted_tools_confirmed,
+        external_payload_confirmed_at_ms: external_payload_confirmed
+            .then_some(row.external_payload_confirmed_at)
+            .flatten()
+            .map(epoch_ms),
+        unrestricted_tools_confirmed_at_ms: unrestricted_tools_confirmed
+            .then_some(row.unrestricted_tools_confirmed_at)
+            .flatten()
+            .map(epoch_ms),
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
@@ -564,6 +576,8 @@ pub async fn update(
                 .ok_or_else(|| ApiError::bad_request("invalid prDenyPaths"))?,
         ),
     };
+    let target_ext_confirm = request.confirm_external_payload;
+    let target_tools_confirm = request.confirm_unrestricted_tools;
     if target_status.is_none()
         && target_auto.is_none()
         && target_agent.is_none()
@@ -573,6 +587,8 @@ pub async fn update(
         && target_stage.is_none()
         && target_assignee.is_none()
         && target_pr_deny_paths.is_none()
+        && target_ext_confirm.is_none()
+        && target_tools_confirm.is_none()
     {
         return Err(ApiError::bad_request(
             "at least one setting must be provided",
@@ -737,6 +753,31 @@ pub async fn update(
                 };
                 let next_pr_deny_paths =
                     target_pr_deny_paths.unwrap_or_else(|| row.pr_deny_paths.clone());
+                let (next_ext_confirm, next_tools_confirm) = if next_agent.is_none() {
+                    if target_ext_confirm == Some(true) || target_tools_confirm == Some(true) {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            "execution_site_confirmation_requires_agent",
+                            "execution site confirmation requires an assigned agent",
+                        )));
+                    }
+                    (false, false)
+                } else {
+                    let base_ext = if assigned_agent_changed {
+                        false
+                    } else {
+                        row.external_payload_confirmed()
+                    };
+                    let base_tools = if assigned_agent_changed {
+                        false
+                    } else {
+                        row.unrestricted_tools_confirmed()
+                    };
+                    (
+                        target_ext_confirm.unwrap_or(base_ext),
+                        target_tools_confirm.unwrap_or(base_tools),
+                    )
+                };
                 if next_status == row.ingress_status
                     && next_auto == row.automation_paused
                     && next_agent == row.assigned_agent_id
@@ -747,6 +788,8 @@ pub async fn update(
                     && next_assignee == row.assignee_member_id
                     && next_pending == row.pending_assignee_member_id
                     && next_pr_deny_paths == row.pr_deny_paths
+                    && next_ext_confirm == row.external_payload_confirmed()
+                    && next_tools_confirm == row.unrestricted_tools_confirmed()
                 {
                     return Ok(Ok(row));
                 }
@@ -768,6 +811,8 @@ pub async fn update(
                         pending_assignee_nominated_at: next_nominated_at,
                         pending_assignee_nominated_by: next_nominated_by,
                         pr_deny_paths: &next_pr_deny_paths,
+                        external_payload_confirmed: next_ext_confirm,
+                        unrestricted_tools_confirmed: next_tools_confirm,
                     },
                     member_id,
                     via_token,
@@ -1301,6 +1346,10 @@ mod tests {
                 .iter()
                 .map(|path| (*path).to_string())
                 .collect(),
+            external_payload_confirmed: false,
+            unrestricted_tools_confirmed: false,
+            external_payload_confirmed_at_ms: None,
+            unrestricted_tools_confirmed_at_ms: None,
             created_at_ms: 1,
             updated_at_ms: 2,
         }
@@ -1415,7 +1464,7 @@ mod tests {
     #[test]
     fn update_request_accepts_signal_settings_and_rejects_multi_agent_or_unknown() {
         let ok: UpdateWebhookRequest = serde_json::from_str(
-            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work","prDenyPaths":["infra/**"]}"#,
+            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work","prDenyPaths":["infra/**"],"confirmExternalPayload":true,"confirmUnrestrictedTools":false}"#,
         )
         .expect("valid settings");
         assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
@@ -1429,6 +1478,8 @@ mod tests {
         );
         assert_eq!(ok.automation_stage.as_deref(), Some("open_work"));
         assert_eq!(ok.pr_deny_paths, Some(Some(vec!["infra/**".into()])));
+        assert_eq!(ok.confirm_external_payload, Some(true));
+        assert_eq!(ok.confirm_unrestricted_tools, Some(false));
 
         let cleared: UpdateWebhookRequest =
             serde_json::from_str(r#"{"prDenyPaths":null}"#).expect("null clears");
@@ -1439,12 +1490,16 @@ mod tests {
         assert_eq!(absent.assigned_agent_id, None);
         assert_eq!(absent.group_key_path, None);
         assert_eq!(absent.pr_deny_paths, None);
+        assert_eq!(absent.confirm_external_payload, None);
+        assert_eq!(absent.confirm_unrestricted_tools, None);
 
         for bad in [
             r#"{"ingressStatus":"paused","extra":1}"#,
             r#"{"effectivePrDenyPaths":[]}"#,
             r#"{"assignedAgentId":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
             r#"{"assignedAgentIds":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
+            r#"{"confirmExternalPayload":"true"}"#,
+            r#"{"confirmUnrestrictedTools":1}"#,
         ] {
             assert!(
                 serde_json::from_str::<UpdateWebhookRequest>(bad).is_err(),

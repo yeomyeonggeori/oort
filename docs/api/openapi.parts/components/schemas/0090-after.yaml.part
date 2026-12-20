@@ -3506,6 +3506,8 @@
             minLength: 1
             maxLength: 1024
           description: Admin-added repository-relative paths or globs that signal PRs may not modify. Empty array or null clears admin-added entries; server-fixed paths (`.github/**`, `.gitmodules`, `.git/**`) cannot be removed.
+        confirmExternalPayload: {type: boolean}
+        confirmUnrestrictedTools: {type: boolean}
 
     WebhookAssigneeDecisionRequest:
       type: object
@@ -3552,7 +3554,7 @@
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3611,6 +3613,14 @@
           type: array
           readOnly: true
           items: {type: string}
+        externalPayloadConfirmed: {type: boolean}
+        unrestrictedToolsConfirmed: {type: boolean}
+        externalPayloadConfirmedAtMs:
+          type: integer
+          format: int64
+        unrestrictedToolsConfirmedAtMs:
+          type: integer
+          format: int64
         createdAtMs:
           type: integer
           format: int64

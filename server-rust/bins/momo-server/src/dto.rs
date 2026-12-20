@@ -7425,6 +7425,12 @@ pub struct WebhookInstallationDto {
     pub pending_assignee_nominated_at_ms: Option<i64>,
     pub pr_deny_paths: Vec<String>,
     pub effective_pr_deny_paths: Vec<String>,
+    pub external_payload_confirmed: bool,
+    pub unrestricted_tools_confirmed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_payload_confirmed_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unrestricted_tools_confirmed_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7472,6 +7478,10 @@ pub struct UpdateWebhookRequest {
     pub assignee_member_id: Option<Option<String>>,
     #[serde(default, deserialize_with = "present_or_null")]
     pub pr_deny_paths: Option<Option<Vec<String>>>,
+    #[serde(default)]
+    pub confirm_external_payload: Option<bool>,
+    #[serde(default)]
+    pub confirm_unrestricted_tools: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
