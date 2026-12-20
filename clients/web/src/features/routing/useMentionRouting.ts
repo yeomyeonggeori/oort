@@ -18,7 +18,10 @@ import {
   type EffortTable,
   type RoutingDraft,
 } from "@momo/core/features/routing/routingModel";
+import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { useSession } from "@/app/session";
+import { memberFor } from "@momo/core/features/workspace/directory";
+import { useDirectory } from "@/features/workspace/useWorkspace";
 import { isAgentProfileMissing } from "./useAgentProfile";
 
 export interface MentionRouting {
@@ -79,23 +82,30 @@ export function useCalledAgentsRouting(
   target: MentionRoutingTarget,
   table: EffortTable | null
 ): CalledAgentsRouting {
-  const { workspaceId } = useSession();
+  const { workspaceId, session } = useSession();
+  const directory = useDirectory(workspaceId).directory;
+  const viewer = session?.member
+    ? { id: session.member.id, kind: session.member.kind, role: memberFor(directory, session.member.id)?.role }
+    : null;
   const workspaceKey = workspaceId.toLowerCase();
   const members: RosterMember[] = calledAgents(target);
+  const readable = members.map((member) => canReadAgentPrivateSettings(viewer, member));
 
   const profiles = useQueries({
-    queries: members.map((member) => ({
+    queries: members.map((member, index) => ({
       queryKey: ["agent-profile", workspaceKey, member.id.toLowerCase()],
       queryFn: () => fetchAgentProfile(workspaceId, member.id),
+      enabled: readable[index],
       retry: false,
       staleTime: 30_000,
     })),
   });
   const allowed = useQueries({
-    queries: members.map((member) => ({
+    queries: members.map((member, index) => ({
       queryKey: ["routing", "allowed-models", workspaceKey, member.id.toLowerCase()],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         fetchAgentAllowedModels(workspaceId, member.id, signal),
+      enabled: readable[index],
       retry: false,
       staleTime: 30_000,
       retryOnMount: false,
@@ -106,18 +116,20 @@ export function useCalledAgentsRouting(
   // 404는 실패가 아니라 "프로필이 아직 없다"이고, 그때 상속의 상대는 에이전트
   // 자신의 모델이다(단일 경로의 `useAgentProfile`과 같은 독법).
   const failures = members.map((_, index) => {
+    if (!readable[index]) return false;
     const error = profiles[index]?.error;
     return error !== null && error !== undefined && !isAgentProfileMissing(error);
   });
-  const pending = members.some((_, index) => profiles[index]?.isPending === true);
+  const pending = members.some((_, index) => readable[index] && profiles[index]?.isPending === true);
 
   // 메모하지 않는다. 부른 인원은 한 문장이 부를 수 있는 만큼이고(실제로 두세 명),
   // 상속 계산은 순수 함수 하나다. 메모의 의존성 배열이 쿼리 객체를 흉내 내는
   // 문자열이 되는 쪽이 훨씬 비싸게 틀린다.
   const agents = members.map((member, index): CalledAgentRouting => {
-    const profile = (profiles[index]?.data as AgentProfile | undefined) ?? null;
-    const allowedModels = allowed[index]?.data ?? null;
-    const known = profiles[index]?.isPending !== true && !failures[index];
+    const canRead = readable[index];
+    const profile = canRead ? ((profiles[index]?.data as AgentProfile | undefined) ?? null) : null;
+    const allowedModels = canRead ? (allowed[index]?.data ?? null) : null;
+    const known = canRead && profiles[index]?.isPending !== true && !failures[index];
     return {
       id: member.id,
       handle: member.handle,

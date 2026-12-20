@@ -152,4 +152,18 @@ describe("fetchRoster agentSections · agentOverview (#7482)", () => {
     ]);
     expect(meta?.agentOverview?.items).toEqual([{ agentMemberId: "a", group: "mine" }]);
   });
+
+  it("classification · classificationStatus는 닫힌 값만 남기고 못 읽는 값은 칸만 버린다 (#7815)", async () => {
+    installHost();
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify({ members: [
+        row("a", { classification: "personal", classificationStatus: "classified" }),
+        row("b", { classification: "weird", classificationStatus: 123 }),
+      ] }), { status: 200, headers: { "content-type": "application/json" } })
+    );
+    const roster = await fetchRoster(WS);
+    expect(roster[0]).toMatchObject({ classification: "personal", classificationStatus: "classified" });
+    expect("classification" in (roster[1] ?? {})).toBe(false);
+    expect("classificationStatus" in (roster[1] ?? {})).toBe(false);
+  });
 });
