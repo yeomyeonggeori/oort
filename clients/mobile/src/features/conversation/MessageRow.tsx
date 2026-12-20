@@ -3792,7 +3792,9 @@ function MessageRowInner({
   const sideMetaBelow = sideMetaHeld !== null && bodyless && mineHost === null;
   // 행의 낭독 문장(합친 행은 행이 말한다). 합치지 않는 내 글 줄은 이 문장을 본문 말풍선이 말한다(#6187 코드 High 3) — 칩 · 재시도 단추는 따로 읽힌다.
   const originFirst = startsShape(startsGroup, shape), hasOriginStub = !deleted && originRefStub(message) !== null;
-  const originAnswer = originFirst && hasOriginStub ? resolvedOriginRef(message, resolvedOriginRefs) : null;
+  const originAnswer = originFirst && hasOriginStub
+    ? resolvedOriginRef(message, resolvedOriginRefs, {ignoreInline: resolvedOriginRefs !== undefined})
+    : null;
   const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: actions?.myMemberId, formatMessage}).spoken : null;
   const rowLabel = [
       rowAccessibilityLabel({
@@ -4901,6 +4903,7 @@ export function sameMessageRowProps(
     a.standby === b.standby &&
     // #7468 (ADR-0235 D1). 원글은 불변이고 서버 신호 상태만 바뀔 때 해당 행을 다시 그린다.
     a.signalState === b.signalState && a.channels === b.channels &&
+    (a.resolvedOriginRefs !== undefined) === (b.resolvedOriginRefs !== undefined) &&
     a.resolvedOriginRefs?.get(a.message.id.toLowerCase()) === b.resolvedOriginRefs?.get(b.message.id.toLowerCase())
   );
 }
