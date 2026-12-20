@@ -116,6 +116,48 @@ fn team_subscription_lockdown_blocks_match_across_three_files() {
     ] {
         assert!(mig.contains(table), "lockdown must cover {table}");
     }
+
+    // #7797: `prod_role_conformance_pg` reads the expected least-privilege posture from
+    // `lockdown_tables.d/team-subscription-turns-lockdown.txt`; keep it in lockstep with
+    // `team-subscription-turns-lockdown` and forbid DELETE / relay / notifier / worker-admin grants.
+    let spec = std::fs::read_to_string(repo_root.join(
+        "server-rust/bins/momo-notifier/tests/lockdown_tables.d/team-subscription-turns-lockdown.txt",
+    ))
+    .expect("read team-subscription-turns-lockdown.txt");
+    for needle in [
+        "team_subscription_turn_policy",
+        "team_subscription_login_state",
+        "team_subscription_turn",
+        "team_subscription_admin_notification",
+        "allow team_subscription_turn_policy momo_app SELECT,INSERT,UPDATE",
+        "allow team_subscription_turn_policy momo_worker SELECT",
+        "allow team_subscription_login_state momo_app SELECT,INSERT,UPDATE",
+        "allow team_subscription_login_state momo_worker SELECT",
+        "allow team_subscription_turn momo_app SELECT,INSERT,UPDATE",
+        "allow team_subscription_turn momo_worker SELECT,INSERT,UPDATE",
+        "allow team_subscription_admin_notification momo_app SELECT,INSERT,UPDATE",
+    ] {
+        assert!(
+            spec.lines().any(|line| line.trim() == needle),
+            "lockdown_tables.d/team-subscription-turns-lockdown.txt missing `{needle}`"
+        );
+    }
+    let active_rules: Vec<&str> = spec
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    for forbidden in [
+        "DELETE",
+        "momo_relay",
+        "momo_notifier",
+        "team_subscription_admin_notification momo_worker",
+    ] {
+        assert!(
+            !active_rules.iter().any(|line| line.contains(forbidden)),
+            "lockdown_tables.d/team-subscription-turns-lockdown.txt must not grant `{forbidden}`"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

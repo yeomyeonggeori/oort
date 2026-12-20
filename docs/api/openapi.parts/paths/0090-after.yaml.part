@@ -7920,6 +7920,8 @@
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
         `prDenyPaths` sets per-address extra paths blocked from signal PRs; clearing it never
         removes server-fixed deny paths (`.github/**`, `.gitmodules`, `.git/**`).
+        `maxRunsPerHour` (1..=6), `maxRunsPerDay` (1..=30), and `maxPrsPerDay` (1..=5) lower
+        per-address limits within server ceilings (`null` resets each field to its server default).
         Admin execution-site confirmations (`confirmExternalPayload`, `confirmUnrestrictedTools`)
         are stored per assigned agent and reset whenever `assignedAgentId` changes.
       security:
@@ -7941,7 +7943,7 @@
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
+          description: Empty update, unknown field, invalid setting value, signal limit outside server ceilings (`invalid_signal_limits`), ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
           content:
             application/json:
               schema:

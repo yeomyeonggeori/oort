@@ -287,6 +287,39 @@ async fn concurrent_signals_to_one_address_stop_at_the_hourly_ceiling() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn concurrent_signals_to_a_lowered_address_stop_at_the_lowered_hourly_limit() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let s = seed(&su, "sig-race-low", 2).await;
+    let [lowered, sibling] = [s.addresses[0], s.addresses[1]];
+    sqlx::query("UPDATE webhook_installation SET max_runs_per_hour = 2 WHERE id = $1")
+        .bind(lowered)
+        .execute(&su)
+        .await
+        .expect("lower hourly limit to 2");
+    past_runs(&su, &s, lowered, "5 minutes", 1).await;
+    let second = race(&su, &app, &s, (lowered, s.agent), (lowered, s.agent)).await;
+    assert_eq!(
+        second,
+        SignalDispatch::HoldJob(SignalLimitHit::AddressHourly)
+    );
+    assert_eq!(
+        signal_runs(&su, s.ws).await,
+        2,
+        "1 past + 2nd signal, never 3rd under lowered limit 2"
+    );
+    // Sibling address stays at server default 6 and still dispatches its 3rd run.
+    past_runs(&su, &s, sibling, "5 minutes", 2).await;
+    let mut tx = begin(&app, s.ws).await;
+    let sib_dispatch = decide_signal_job_in_tx(&mut tx, at(&s, sibling), &open(s.agent), ALL_OPEN)
+        .await
+        .expect("sibling decide");
+    tx.rollback().await.expect("rollback");
+    assert!(matches!(sib_dispatch, SignalDispatch::CreateRun { .. }));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
 async fn two_addresses_sharing_an_agent_stop_at_the_agent_ceiling() {
     let _guard = test_lock().await;
     let (su, app) = setup().await;
