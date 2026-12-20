@@ -638,7 +638,7 @@ mod tests {
         // Candidate whose allowlist excludes the final OpenAI image model must not be chosen.
         let disallowed = vec![KeyCandidate {
             base_url: "https://api.openai.com/v1".to_string(),
-            key: "sk-disallowed-7794".to_string(),
+            key: "fixture-disallowed-7794".to_string(),
             mode: ProviderMode::ExternalHermes,
             allowed_models: vec!["gpt-4o-mini".to_string()],
         }];
@@ -650,14 +650,14 @@ mod tests {
         // Candidate whose allowlist includes the final OpenAI image model is chosen.
         let allowed = vec![KeyCandidate {
             base_url: "https://api.openai.com/v1".to_string(),
-            key: "sk-allowed-7794".to_string(),
+            key: "fixture-allowed-7794".to_string(),
             mode: ProviderMode::ExternalHermes,
             allowed_models: vec![openai_image_model.clone()],
         }];
         let target = pick_target(&images, allowed).expect("allowed image model must select target");
         assert_eq!(target.provider, ImageProvider::OpenAi);
         assert_eq!(target.model, openai_image_model);
-        assert_eq!(target.api_key, "sk-allowed-7794");
+        assert_eq!(target.api_key, "fixture-allowed-7794");
 
         // Disallowed primary skips cleanly to an allowed fallback candidate.
         let cascade = vec![

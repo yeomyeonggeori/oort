@@ -330,3 +330,6 @@ a8378190d76fb74ed6c5df312788691cd5c06521:server-rust/bins/momo-workd/src/project
 c28b30539710eef82ef53a9d6ffbf534a5796461:server-rust/bins/momo-server/src/config.rs:generic-api-key:7310
 #   server-rust/bins/momo-server/src/config.rs:7311  [generic-api-key] — 시험용 가짜 키 리터럴(실제 자격 아님 · 후속 커밋에서 런타임 생성으로 바꿈, #7505)
 c28b30539710eef82ef53a9d6ffbf534a5796461:server-rust/bins/momo-server/src/config.rs:generic-api-key:7311
+2eadf73804616ae3bd13a28065d00b9e30ed64ba:server-rust/bins/momo-agent-worker/src/photo_keys.rs:generic-api-key:600
+2eadf73804616ae3bd13a28065d00b9e30ed64ba:server-rust/bins/momo-agent-worker/src/photo_keys.rs:generic-api-key:612
+2eadf73804616ae3bd13a28065d00b9e30ed64ba:server-rust/bins/momo-agent-worker/src/photo_keys.rs:generic-api-key:619
