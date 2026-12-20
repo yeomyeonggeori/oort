@@ -2667,7 +2667,7 @@ export async function listChannels(workspaceId: string): Promise<Channel[]> {
   const res = await request<{ channels: Channel[] }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels`
   );
-  return (arrayField<Channel>(res, "channels") ?? []).map((row) => {
+  return (arrayField<Channel>(res, "channels") ?? []).filter((row) => record(row)?.archivedAtMs == null).map((row) => {
     // A row that is not an object stays as it was: this decoder adds one field, it does not judge rows.
     if (record(row) === null) return row;
     const { active_huddle: wire, ...channel } = row as Channel & { active_huddle?: unknown };
@@ -9323,4 +9323,80 @@ export async function transferAgentToTeam(workspaceId: string, agentId: string, 
 /** OpenAPI `revertAgentToPersonal`: empty JSON object body only. */
 export async function revertAgentToPersonal(workspaceId: string, agentId: string, options: RevertAgentToPersonalOptions = {}): Promise<AgentOwnershipTransitionResponse> {
   return postAgentOwnershipTransition(workspaceId, agentId, "revert_to_personal", {}, options.signal);
+}
+
+// ---- Archived channel list separation (ADR-0229 D1-8·R19·R20, #7883) --------
+export const CHANNEL_LIST_MIN_LIMIT = 1;
+export const CHANNEL_LIST_DEFAULT_LIMIT = 200;
+export const CHANNEL_LIST_MAX_LIMIT = 500;
+export interface ListArchivedChannelsOptions { limit?: number; signal?: AbortSignal }
+export interface ChannelListPartition { active: Channel[]; archived: Channel[] }
+
+function optionalTyped<T>(source: Record<string, unknown>, key: string, kind: "string" | "boolean"): T | undefined {
+  const value = source[key];
+  if (value == null) return undefined;
+  if (typeof value !== kind) throw new WireShapeError();
+  return value as T;
+}
+
+function decodeArchivedListChannelRow(value: unknown): Channel {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const kind = str(source, "kind"), muted = bool(source, "muted");
+  if ((kind !== "public" && kind !== "private" && kind !== "dm") || muted === undefined) throw new WireShapeError();
+  const name = optionalTyped<string>(source, "name", "string"), topic = optionalTyped<string>(source, "topic", "string");
+  const dmKey = optionalTyped<string>(source, "dmKey", "string"), archivedAtMs = optionalSafeIntField(source, "archivedAtMs");
+  const browseListed = optionalTyped<boolean>(source, "browseListed", "boolean"), isDefault = optionalTyped<boolean>(source, "isDefault", "boolean");
+  const memberIds = source.memberIds == null ? undefined : stringArrayField(source, "memberIds");
+  if (memberIds === null) throw new WireShapeError();
+  return {
+    id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
+    kind, muted, activeHuddle: channelActiveHuddleFromWire(source.active_huddle),
+    ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }),
+    ...(dmKey === undefined ? {} : { dmKey }), ...(memberIds === undefined ? {} : { memberIds }),
+    ...(archivedAtMs === undefined ? {} : { archivedAtMs }),
+    ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),
+  };
+}
+
+/** Partition `GET .../channels?include_archived=true` into active and archived candidates with 0 duplicates. */
+export function channelsWithArchivedFromWire(value: unknown, expectedWorkspaceId?: string): ChannelListPartition {
+  const rawList = arrayField(responseRecord(value), "channels");
+  if (rawList === null) throw new WireShapeError();
+  let expectedWs = expectedWorkspaceId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), active: Channel[] = [], archived: Channel[] = [];
+  for (const entry of rawList) {
+    const row = decodeArchivedListChannelRow(entry);
+    if (expectedWs === undefined) expectedWs = row.workspaceId;
+    else if (row.workspaceId !== expectedWs) throw new WireShapeError();
+    if (seenIds.has(row.id)) continue;
+    seenIds.add(row.id);
+    if (row.archivedAtMs !== undefined) { if (row.kind !== "dm") archived.push(row); } else active.push(row);
+  }
+  return { active, archived };
+}
+
+/** Return only archived non-DM candidates from an `include_archived=true` wire payload. */
+export function archivedChannelsFromWire(value: unknown, expectedWorkspaceId?: string): Channel[] {
+  return channelsWithArchivedFromWire(value, expectedWorkspaceId).archived;
+}
+
+/** OpenAPI `listChannels` with `include_archived=true`, separated from default `listChannels`. */
+export async function listArchivedChannels(workspaceId: string, options: ListArchivedChannelsOptions = {}): Promise<Channel[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams({ include_archived: "true" });
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid channel list limit");
+    query.set("limit", String(Math.min(CHANNEL_LIST_MAX_LIMIT, Math.max(CHANNEL_LIST_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channels?${query.toString()}`, {
+    cache: "no-store", ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while reading archived channels.";
+    throw typeof DOMException === "function" ? new DOMException(msg, "AbortError") : Object.assign(new Error(msg), { name: "AbortError" });
+  }
+  return archivedChannelsFromWire(raw, ws);
 }
