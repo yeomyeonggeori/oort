@@ -356,37 +356,36 @@ pub async fn lock_and_count_subscriptions(
     .await?)
 }
 
-/// Outcome of checking target `channel_ids` for an admin (#7732, ADR-0233 D4 · ADR-0229 R19/R83).
+/// Outcome of checking target `channel_ids` for an admin (#7732, #7839, ADR-0233 D4 · ADR-0231 D5/D6 · ADR-0229 R19/R83).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelSelectionError {
     /// Missing, foreign, or non-public channel the caller is not an active member of (shared 404).
     NotFound,
-    /// Visible channel that cannot be subscribed (DM, group DM, archived, or private mixed with others).
+    /// Visible channel that cannot be subscribed (DM, group DM, archived, confidential, or private mixed with others).
     Ineligible,
 }
 
-/// Pure classifier for channel selection rows `(id, kind, archived, is_member)`.
+/// Pure classifier for channel selection rows `(id, kind, archived, is_member, is_confidential)`.
 pub fn classify_channel_selection(
     requested: &[Uuid],
-    rows: &[(Uuid, String, bool, bool)],
+    rows: &[(Uuid, String, bool, bool, bool)],
 ) -> Result<Option<Uuid>, ChannelSelectionError> {
     if rows.len() != requested.len()
         || rows
             .iter()
-            .any(|(_, kind, _, is_member)| kind != "public" && !*is_member)
+            .any(|(_, kind, _, is_member, _)| kind != "public" && !*is_member)
     {
         return Err(ChannelSelectionError::NotFound);
     }
-    if rows
-        .iter()
-        .any(|(_, kind, archived, _)| *archived || (kind != "public" && kind != "private"))
-    {
+    if rows.iter().any(|(_, kind, archived, _, is_confidential)| {
+        *archived || *is_confidential || (kind != "public" && kind != "private")
+    }) {
         return Err(ChannelSelectionError::Ineligible);
     }
     let private: Vec<Uuid> = rows
         .iter()
-        .filter(|(_, kind, _, _)| kind == "private")
-        .map(|(id, _, _, _)| *id)
+        .filter(|(_, kind, _, _, _)| kind == "private")
+        .map(|(id, _, _, _, _)| *id)
         .collect();
     if private.is_empty() {
         Ok(None)
@@ -397,9 +396,10 @@ pub fn classify_channel_selection(
     }
 }
 
-/// Lock target channels `FOR SHARE` and validate visibility + eligibility for `actor_member_id`.
-/// Returns `Ok(Some(private_channel_id))` for a single active private channel the actor is in,
-/// or `Ok(None)` for active public channels (or workspace scope).
+/// Lock target channels and their `channel_file_policy` rows `FOR SHARE`, then validate
+/// visibility + eligibility (kind, archive, membership, confidentiality) for `actor_member_id`.
+/// Returns `Ok(Some(private_channel_id))` for a single active non-confidential private channel
+/// the actor is in, or `Ok(None)` for active non-confidential public channels (or workspace scope).
 pub async fn validate_subscription_channels(
     conn: &mut PgConnection,
     ws: Uuid,
@@ -409,15 +409,37 @@ pub async fn validate_subscription_channels(
     if ids.is_empty() {
         return Ok(Ok(None));
     }
-    let rows: Vec<(Uuid, String, bool, bool)> = sqlx::query_as(
+    sqlx::query(
+        "SELECT 1 FROM channel \
+          WHERE workspace_id = $1 AND id = ANY($2::uuid[]) \
+          ORDER BY id \
+          FOR SHARE",
+    )
+    .bind(ws)
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    sqlx::query(
+        "SELECT 1 FROM channel_file_policy \
+          WHERE workspace_id = $1 AND channel_id = ANY($2::uuid[]) \
+          ORDER BY channel_id \
+          FOR SHARE",
+    )
+    .bind(ws)
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let rows: Vec<(Uuid, String, bool, bool, bool)> = sqlx::query_as(
         "SELECT c.id, c.kind::text, c.archived_at IS NOT NULL, \
                 EXISTS (SELECT 1 FROM membership m \
                          WHERE m.workspace_id = c.workspace_id AND m.channel_id = c.id \
-                           AND m.member_id = $3 AND m.left_at IS NULL) \
+                           AND m.member_id = $3 AND m.left_at IS NULL), \
+                EXISTS (SELECT 1 FROM channel_file_policy cfp \
+                         WHERE cfp.workspace_id = c.workspace_id AND cfp.channel_id = c.id \
+                           AND cfp.is_confidential) \
            FROM channel c \
           WHERE c.workspace_id = $1 AND c.id = ANY($2::uuid[]) \
-          ORDER BY c.id \
-          FOR SHARE OF c",
+          ORDER BY c.id",
     )
     .bind(ws)
     .bind(ids)
@@ -2094,7 +2116,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_channel_selection_enforces_private_single_membership_and_dm_refusal() {
+    fn classify_channel_selection_enforces_private_single_membership_confidential_and_dm_refusal() {
         let (p1, p2, priv1, priv2, dm) = (
             Uuid::from_u128(1),
             Uuid::from_u128(2),
@@ -2102,47 +2124,51 @@ mod tests {
             Uuid::from_u128(4),
             Uuid::from_u128(5),
         );
-        // Active member on single private channel succeeds; public multi succeeds.
+        // Active member on single non-confidential private channel succeeds; public multi succeeds.
         assert_eq!(
-            classify_channel_selection(&[priv1], &[(priv1, "private".into(), false, true)]),
+            classify_channel_selection(&[priv1], &[(priv1, "private".into(), false, true, false)]),
             Ok(Some(priv1))
         );
         assert_eq!(
             classify_channel_selection(
                 &[p1, p2],
                 &[
-                    (p1, "public".into(), false, false),
-                    (p2, "public".into(), false, false),
+                    (p1, "public".into(), false, false, false),
+                    (p2, "public".into(), false, false, false),
                 ],
             ),
             Ok(None)
         );
-        // Non-member private (alone or mixed) shares NotFound with missing channel.
+        // Non-member private (regular or confidential, alone or mixed) shares NotFound with missing.
         assert_eq!(
             classify_channel_selection(&[priv1], &[]),
             Err(ChannelSelectionError::NotFound)
         );
         assert_eq!(
-            classify_channel_selection(&[priv1], &[(priv1, "private".into(), false, false)]),
+            classify_channel_selection(&[priv1], &[(priv1, "private".into(), false, false, false)]),
+            Err(ChannelSelectionError::NotFound)
+        );
+        assert_eq!(
+            classify_channel_selection(&[priv1], &[(priv1, "private".into(), false, false, true)]),
             Err(ChannelSelectionError::NotFound)
         );
         assert_eq!(
             classify_channel_selection(
                 &[p1, priv1],
                 &[
-                    (p1, "public".into(), false, true),
-                    (priv1, "private".into(), false, false),
+                    (p1, "public".into(), false, true, false),
+                    (priv1, "private".into(), false, false, true),
                 ],
             ),
             Err(ChannelSelectionError::NotFound)
         );
-        // Mixed private + other, archived, and DM (even for a member) are refused.
+        // Mixed private + other, archived, DM, and visible confidential channels are refused.
         assert_eq!(
             classify_channel_selection(
                 &[p1, priv1],
                 &[
-                    (p1, "public".into(), false, true),
-                    (priv1, "private".into(), false, true),
+                    (p1, "public".into(), false, true, false),
+                    (priv1, "private".into(), false, true, false),
                 ],
             ),
             Err(ChannelSelectionError::Ineligible)
@@ -2151,18 +2177,36 @@ mod tests {
             classify_channel_selection(
                 &[priv1, priv2],
                 &[
-                    (priv1, "private".into(), false, true),
-                    (priv2, "private".into(), false, true),
+                    (priv1, "private".into(), false, true, false),
+                    (priv2, "private".into(), false, true, false),
                 ],
             ),
             Err(ChannelSelectionError::Ineligible)
         );
         assert_eq!(
-            classify_channel_selection(&[dm], &[(dm, "dm".into(), false, true)]),
+            classify_channel_selection(&[dm], &[(dm, "dm".into(), false, true, false)]),
             Err(ChannelSelectionError::Ineligible)
         );
         assert_eq!(
-            classify_channel_selection(&[priv1], &[(priv1, "private".into(), true, true)]),
+            classify_channel_selection(&[priv1], &[(priv1, "private".into(), true, true, false)]),
+            Err(ChannelSelectionError::Ineligible)
+        );
+        assert_eq!(
+            classify_channel_selection(&[p1], &[(p1, "public".into(), false, true, true)]),
+            Err(ChannelSelectionError::Ineligible)
+        );
+        assert_eq!(
+            classify_channel_selection(&[priv1], &[(priv1, "private".into(), false, true, true)]),
+            Err(ChannelSelectionError::Ineligible)
+        );
+        assert_eq!(
+            classify_channel_selection(
+                &[p1, p2],
+                &[
+                    (p1, "public".into(), false, true, false),
+                    (p2, "public".into(), false, true, true),
+                ],
+            ),
             Err(ChannelSelectionError::Ineligible)
         );
     }
