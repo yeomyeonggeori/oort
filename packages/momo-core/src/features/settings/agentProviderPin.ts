@@ -14,7 +14,8 @@
 //   4. 모양이 틀린 200 은 「핀 없음」으로 읽지 않는다(null → 오류 칸): 저장된 고정을 없다고 단정하게 된다.
 // =============================================================================
 
-import { ApiError } from "../../lib/api";
+import { ApiError, type RosterMember } from "../../lib/api";
+import { isPersonalAgent } from "../agents/hubModel";
 import { bool, num, record, str } from "../../lib/wire";
 import { settingsRequest } from "./api";
 import type { ProviderChain } from "./api";
@@ -222,9 +223,12 @@ export function sameChoice(a: PinChoice, b: PinChoice): boolean {
 }
 
 /** 이 에이전트가 고정 대상이 될 수 있는가(개인·구독 에이전트는 아니다). */
-export function pinnableAgent(facts: { callableBy?: string; brain?: string }): boolean {
+export function pinnableAgent(
+  facts: Pick<RosterMember, "classification" | "classificationStatus" | "callableBy" | "brain" | "executionPlace">
+): boolean {
   if (facts.callableBy === "owner_only" || facts.callableBy === "owner") return false;
-  return facts.brain !== "subscription" && facts.brain !== "personal_key";
+  if (facts.brain === "subscription" || facts.brain === "personal_key") return false;
+  return !isPersonalAgent(facts);
 }
 
 /** 에이전트가 자기 모델을 정했는가(`instance_default` 는 팀 기본 모델을 따른다). */
