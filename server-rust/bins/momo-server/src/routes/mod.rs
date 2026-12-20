@@ -20,6 +20,8 @@ pub mod agent_port_events;
 pub mod agent_port_memory_gate;
 pub mod agent_port_oauth;
 pub mod agent_port_tools;
+/// #7756 (ADR-0229 D1-4 · R13~R15 · D3) — personal-to-team agent promotion proposals and two-role decisions.
+pub mod agent_promotion;
 pub mod agent_provider_pin;
 pub mod agent_runs;
 /// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
@@ -162,6 +164,9 @@ pub mod status;
 pub mod subscription_agents;
 /// #7658 (ADR-0229 D1-8 · R17 · R18 · D3) — team agent rest/wake/archive/restore.
 pub mod team_agent_lifecycle;
+/// #7757 (ADR-0228 D3 · 로9 구독 차례) — team subscription turn policy, login reconnect, and
+/// admin departure notifications.
+pub mod team_subscription_turns;
 pub mod terminal_attach;
 /// ADR-0206 증보 1 / #4889 — `PUT`/`DELETE …/messages/{root}/follow`: follow a thread, or stop.
 pub mod thread_follow;

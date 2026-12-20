@@ -7912,8 +7912,16 @@
         agent in the bound channel (and an approved channel for external connections).
         Omitting `automationStage` when changing `assignedAgentId` defaults to `notify_only`
         without an agent and `open_work` with one; `pull_request` is refused until a
-        repository allowlist exists. Changing the assigned agent or raising `automationStage`
+        repository allowlist exists. Designating `assigneeMemberId` requires an active
+        non-guest human member of the signal channel; nominating someone other than the
+        caller records `pendingAssigneeMemberId` without switching `assigneeMemberId` until
+        the nominee accepts via `assignee-decision` (before acceptance, the creating admin
+        acts as interim assignee). Changing the assigned agent or raising `automationStage`
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
+        `prDenyPaths` sets per-address extra paths blocked from signal PRs; clearing it never
+        removes server-fixed deny paths (`.github/**`, `.gitmodules`, `.git/**`).
+        Admin execution-site confirmations (`confirmExternalPayload`, `confirmUnrestrictedTools`)
+        are stored per assigned agent and reset whenever `assignedAgentId` changes.
       security:
         - bearerAuth: []
       parameters:
@@ -7933,7 +7941,7 @@
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), or `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`).
+          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
           content:
             application/json:
               schema:
@@ -7978,6 +7986,66 @@
           $ref: "#/components/responses/Forbidden"
         "404":
           description: Installation not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/webhooks/{installationId}/assignee-decision:
+    post:
+      tags: [webhooks]
+      operationId: decideWebhookAssignee
+      summary: Accept, decline, or withdraw as the responsible person for an incoming webhook address.
+      description: >
+        Signed-in human app session only (ADR-0235 D2 · D9, ADR-0229 R81). Only the
+        nominated member may `accept` or `decline`, and only the active or interim assignee
+        may `withdraw`; workspace admin proxy decisions are refused with 403
+        `assignee_self_decision_required`. Acceptance re-verifies active non-guest channel
+        membership (`403 assignee_not_eligible` on failure). Declining or withdrawing
+        immediately sets `automationPaused = true` while keeping receive open, and notifies
+        active workspace admins inside the signal channel.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookAssigneeDecisionRequest"
+      responses:
+        "200":
+          description: Decision recorded; returns narrow assignee state with zero credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookAssigneeDecisionResponse"
+        "400":
+          description: Invalid decision or unknown field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human/non-app session, proxy decision (`assignee_self_decision_required`), or ineligible member on accept (`assignee_not_eligible`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Installation not found (or private channel hidden from non-members).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Installation is revoked.
           content:
             application/json:
               schema:

@@ -3671,8 +3671,94 @@ BEGIN
 END $$;
 -- END webhook-ingress-log-lockdown
 
+-- BEGIN team-subscription-turns-lockdown (#7757; ADR-0228 D3 · 로9 구독 차례). Identical in
+-- 290_team_subscription_turns.sql, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'team_subscription_turn_policy',
+    'team_subscription_login_state',
+    'team_subscription_turn',
+    'team_subscription_admin_notification'
+  ] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+      'momo_platform_admin', 'momo_helper_read', 'momo_memory',
+      'momo_key_ledger_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r = 'momo_worker' AND t = 'team_subscription_turn' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r = 'momo_worker' AND t IN ('team_subscription_turn_policy', 'team_subscription_login_state') THEN ARRAY['SELECT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END team-subscription-turns-lockdown
+
+-- BEGIN agent-promotion-lockdown (#7756; ADR-0229 D1-4 · R13~R15 · D3). Identical in
+-- 295_agent_promotion.sql, infra/rust/sql/bootstrap_roles.sql, and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. Only momo_app writes proposals and decisions
+-- (no DELETE); momo_worker reads agent_promotion_proposal to check retained personal key/app
+-- boundaries. All other runtime roles and PUBLIC hold zero privileges.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_promotion_proposal', 'agent_promotion_decision'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+      'momo_platform_admin', 'momo_helper_read', 'momo_memory',
+      'momo_key_ledger_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r = 'momo_worker' AND t = 'agent_promotion_proposal' THEN ARRAY['SELECT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-promotion-lockdown
+
 -- BEGIN github-signal-branch-pr-lockdown (#7772; ADR-0235 D8 · D9).
--- Identical in 290_github_signal_branch_pr.sql, infra/rust/sql/bootstrap_roles.sql,
+-- Identical in 296_github_signal_branch_pr.sql, infra/rust/sql/bootstrap_roles.sql,
 -- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
 -- Both tables are sealed from every BYPASSRLS role (including momo_worker). The worker writes only
 -- via `SET LOCAL ROLE momo_github_signal_pr_worker` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS, INHERIT

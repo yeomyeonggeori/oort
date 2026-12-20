@@ -1454,6 +1454,9 @@ pub struct GatewayRunSnapshot {
     /// requested (`input.routing.effort`) and the agent-tier preference behind it.
     pub requested_effort: Option<String>,
     pub profile_effort_pref: Option<String>,
+    /// When the run row was created (`agent_run.created_at`). Used by
+    /// pre-publish channel read-grant revocation checks (#7758 · R28).
+    pub created_at: DateTime<Utc>,
     /// When the run actually began — `agent_run.started_at`, stamped once by
     /// [`mark_run_started_in_tx`] and never moved after (`COALESCE`).
     ///
@@ -1640,7 +1643,7 @@ pub async fn lock_gateway_run_in_tx(
     let sql = format!(
         "SELECT r.agent_member_id, r.channel_id, r.status::text AS status_label, \
                 r.trigger_message_id, {ANSWER_PLACE_COLUMNS}, \
-                r.started_at, now() AS observed_at, a.model, \
+                r.created_at, r.started_at, now() AS observed_at, a.model, \
                 r.input->'routing'->>'effort' AS requested_effort, \
                 ap.effort_pref AS profile_effort_pref \
            FROM agent_run r \
@@ -1687,6 +1690,7 @@ pub async fn lock_gateway_run_in_tx(
         model: row.try_get("model")?,
         requested_effort: row.try_get("requested_effort")?,
         profile_effort_pref: row.try_get("profile_effort_pref")?,
+        created_at: row.try_get("created_at")?,
         started_at: row.try_get("started_at")?,
         observed_at: row.try_get("observed_at")?,
     }))
@@ -1830,22 +1834,35 @@ pub async fn finish_run_in_tx(
     output: &Value,
     error: Option<&Value>,
 ) -> Result<bool, DbError> {
-    let updated = sqlx::query(
+    let workspace_id: Option<Uuid> = sqlx::query_scalar(
         "UPDATE agent_run \
             SET status = CASE WHEN $2 THEN 'succeeded'::run_status ELSE 'failed'::run_status END, \
                 output = $3, \
                 error = $4, \
                 updated_at = now(), \
                 finished_at = now() \
-          WHERE id = $1",
+          WHERE id = $1 \
+         RETURNING workspace_id",
     )
     .bind(run_id)
     .bind(succeeded)
     .bind(output)
     .bind(error)
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    Ok(updated.rows_affected() > 0)
+    if let Some(workspace_id) = workspace_id {
+        crate::team_subscription::settle_turn_on_run_end_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            true,
+            None,
+        )
+        .await?;
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2189,6 +2206,14 @@ pub async fn cancel_run_in_tx(
             workspace_id,
             run_id,
             crate::team_ai_task::END_CANCELLED,
+        )
+        .await?;
+        crate::team_subscription::settle_turn_on_run_end_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            false,
+            error.get("code").and_then(Value::as_str),
         )
         .await?;
     }

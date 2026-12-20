@@ -194,7 +194,7 @@ CREATE POLICY ws_isolation ON github_signal_branch_pr_request
   WITH CHECK (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid);
 
 -- BEGIN github-signal-branch-pr-lockdown (#7772; ADR-0235 D8 · D9).
--- Identical in 290_github_signal_branch_pr.sql, infra/rust/sql/bootstrap_roles.sql,
+-- Identical in 296_github_signal_branch_pr.sql, infra/rust/sql/bootstrap_roles.sql,
 -- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
 -- Both tables are sealed from every BYPASSRLS role (including momo_worker). The worker writes only
 -- via `SET LOCAL ROLE momo_github_signal_pr_worker` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS, INHERIT

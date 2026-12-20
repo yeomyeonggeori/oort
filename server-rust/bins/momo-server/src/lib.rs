@@ -307,6 +307,12 @@ pub struct AppState {
     /// Off by default; while off, new archive transitions are refused while existing archived agents
     /// remain archived and closed across every door.
     pub team_agent_archive_enabled: bool,
+    /// ADR-0228 D3 (#7757): installation ceilings for per-requester team subscription turn limits.
+    pub team_subscription_turn_caps: momo_agent::team_subscription::TeamSubscriptionTurnCaps,
+    /// ADR-0229 D3 · R13~R15 (#7756): personal-to-team agent promotion switch
+    /// (`MOMO_AGENT_PROMOTION_ENABLED`, default **off**). While off, new promotion proposals
+    /// and decisions are refused before any DB access while already-promoted agents stay intact.
+    pub agent_promotion_enabled: bool,
     /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
     pub shared_runner_profiles_enabled: bool,
@@ -576,6 +582,9 @@ impl AppState {
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             team_agent_archive_enabled: false,
+            team_subscription_turn_caps:
+                momo_agent::team_subscription::TeamSubscriptionTurnCaps::default(),
+            agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
@@ -1065,6 +1074,22 @@ impl AppState {
     /// (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`, ADR-0229 D3 · R18, #7658).
     pub fn with_team_agent_archive_enabled(mut self, enabled: bool) -> Self {
         self.team_agent_archive_enabled = enabled;
+        self
+    }
+
+    /// Override installation ceilings for team subscription turn limits (ADR-0228 D3, #7757).
+    pub fn with_team_subscription_turn_caps(
+        mut self,
+        caps: momo_agent::team_subscription::TeamSubscriptionTurnCaps,
+    ) -> Self {
+        self.team_subscription_turn_caps = caps;
+        self
+    }
+
+    /// Enable or disable personal-to-team agent promotion
+    /// (`MOMO_AGENT_PROMOTION_ENABLED`, ADR-0229 D3 · R13~R15, #7756). Default: off.
+    pub fn with_agent_promotion_enabled(mut self, enabled: bool) -> Self {
+        self.agent_promotion_enabled = enabled;
         self
     }
 
@@ -1638,12 +1663,14 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/channels/{ch}/members/{member}/role",
             patch(routes::member_lifecycle::change_channel_role),
         )
-        // ADR-0229 D3 · R24 (#6646) — inspect or downgrade one agent's channel read grant.
-        // Full human app session only; never on agent or developer token route tables.
+        // ADR-0229 D3 · R24 · R28 (#6646 · #7758) — inspect, downgrade, or directly revoke
+        // one agent's channel read grant. Full human app session only; never on agent or
+        // developer token route tables.
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant",
             get(routes::channels::get_agent_read_grant)
-                .patch(routes::channels::downgrade_agent_read_grant),
+                .patch(routes::channels::downgrade_agent_read_grant)
+                .delete(routes::channels::revoke_agent_read_grant),
         )
         // ADR-0229 R23 · R24 (#7663) — in-channel access request cards, approval/decline, and
         // out-of-channel / execution-place-change admin notifications.
@@ -2512,6 +2539,20 @@ pub fn build_app(state: AppState) -> Router {
             get(routes::model_key_limits::get_workspace_cap)
                 .put(routes::model_key_limits::put_workspace_cap),
         )
+        // #7757 (ADR-0228 D3 · 로9 구독 차례) — 팀 구독 차례 정책 · 로그인 재연결 · 관리자 알림.
+        .route(
+            "/v1/workspaces/{ws}/team-subscription-turns/policy",
+            get(routes::team_subscription_turns::get_policy)
+                .put(routes::team_subscription_turns::put_policy),
+        )
+        .route(
+            "/v1/workspaces/{ws}/team-subscription-turns/logins/reconnect",
+            post(routes::team_subscription_turns::reconnect_login),
+        )
+        .route(
+            "/v1/workspaces/{ws}/team-subscription-turns/notifications",
+            get(routes::team_subscription_turns::list_notifications),
+        )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
         .route(
@@ -2784,6 +2825,16 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/agents/{agent}/classification-confirmations",
             post(routes::agent_classification::confirm),
         )
+        // #7756 (ADR-0229 D1-4 · R13~R15 · D3) — personal-to-team agent promotion.
+        // Full human app session only; behind `agent_promotion_enabled` (default off).
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/promotion-proposals",
+            post(routes::agent_promotion::propose),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/promotion-proposals/{proposal}/decisions",
+            post(routes::agent_promotion::decide),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}",
             patch(routes::agents::rename),
@@ -3011,6 +3062,10 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/webhooks/{installation}/rotate",
             post(routes::webhooks::rotate),
+        )
+        .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/assignee-decision",
+            post(routes::webhooks::decide_assignee),
         )
         .route(
             "/v1/workspaces/{ws}/webhooks/{installation}",

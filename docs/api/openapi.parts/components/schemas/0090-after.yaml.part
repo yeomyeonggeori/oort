@@ -3493,6 +3493,57 @@
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        assigneeMemberId:
+          type: string
+          format: uuid
+          nullable: true
+        prDenyPaths:
+          type: array
+          nullable: true
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+          description: Admin-added repository-relative paths or globs that signal PRs may not modify. Empty array or null clears admin-added entries; server-fixed paths (`.github/**`, `.gitmodules`, `.git/**`) cannot be removed.
+        confirmExternalPayload: {type: boolean}
+        confirmUnrestrictedTools: {type: boolean}
+
+    WebhookAssigneeDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accept, decline, withdraw]
+
+    WebhookAssigneeDecisionResponse:
+      type: object
+      required: [installationId, channelId, decision, automationPaused]
+      properties:
+        installationId:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum: [accept, decline, withdraw]
+        assigneeMemberId:
+          type: string
+          format: uuid
+        assigneeAcceptedAtMs:
+          type: integer
+          format: int64
+        pendingAssigneeMemberId:
+          type: string
+          format: uuid
+        pendingAssigneeNominatedAtMs:
+          type: integer
+          format: int64
+        automationPaused: {type: boolean}
 
     WebhookUpdateResponse:
       type: object
@@ -3503,7 +3554,7 @@
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3540,6 +3591,36 @@
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        createdBy:
+          type: string
+          format: uuid
+        assigneeMemberId:
+          type: string
+          format: uuid
+        assigneeAcceptedAtMs:
+          type: integer
+          format: int64
+        pendingAssigneeMemberId:
+          type: string
+          format: uuid
+        pendingAssigneeNominatedAtMs:
+          type: integer
+          format: int64
+        prDenyPaths:
+          type: array
+          items: {type: string}
+        effectivePrDenyPaths:
+          type: array
+          readOnly: true
+          items: {type: string}
+        externalPayloadConfirmed: {type: boolean}
+        unrestrictedToolsConfirmed: {type: boolean}
+        externalPayloadConfirmedAtMs:
+          type: integer
+          format: int64
+        unrestrictedToolsConfirmedAtMs:
+          type: integer
+          format: int64
         createdAtMs:
           type: integer
           format: int64
@@ -5294,6 +5375,157 @@
         updatedAtMs:
           type: integer
           format: int64
+
+    PutTeamSubscriptionTurnPolicyRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - maxConcurrentPerRequester
+        - maxHourlyPerRequester
+      properties:
+        maxConcurrentPerRequester:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        maxHourlyPerRequester:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+
+    TeamSubscriptionTurnPolicy:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - workspaceId
+        - maxConcurrentPerRequester
+        - maxHourlyPerRequester
+        - ceilingConcurrentPerRequester
+        - ceilingHourlyPerRequester
+        - isDefault
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_turn_policy.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        maxConcurrentPerRequester:
+          type: integer
+          format: int32
+        maxHourlyPerRequester:
+          type: integer
+          format: int32
+        ceilingConcurrentPerRequester:
+          type: integer
+          format: int32
+        ceilingHourlyPerRequester:
+          type: integer
+          format: int32
+        isDefault:
+          type: boolean
+        updatedBy:
+          type: string
+          format: uuid
+          nullable: true
+        updatedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    ReconnectTeamSubscriptionLoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - loginKey
+      properties:
+        loginKey:
+          type: string
+
+    ReconnectTeamSubscriptionLoginResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - workspaceId
+        - loginKey
+        - status
+        - ownerMemberId
+        - ownerSource
+        - generation
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_login_reconnect.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        loginKey:
+          type: string
+        status:
+          type: string
+          enum: [active]
+        ownerMemberId:
+          type: string
+          format: uuid
+        ownerSource:
+          type: string
+        generation:
+          type: integer
+          format: int64
+        reconnectedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    TeamSubscriptionAdminNotification:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - loginKey
+        - departedOwnerMemberId
+        - reason
+        - summaryLine
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        loginKey:
+          type: string
+        departedOwnerMemberId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [owner_left, owner_removed, owner_suspended]
+        summaryLine:
+          type: string
+        createdAtMs:
+          type: integer
+          format: int64
+        readAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    TeamSubscriptionAdminNotificationListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - notifications
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_admin_notifications.v0]
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSubscriptionAdminNotification"
 
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:

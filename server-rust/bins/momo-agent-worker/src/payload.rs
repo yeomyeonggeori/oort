@@ -130,6 +130,12 @@ pub struct AgentJobPayload {
     /// none (read as step 1).
     #[serde(default)]
     pub team_ai_task_step: Option<i32>,
+    /// Server-owned wake reason (`"signal"` for inbound signal runs, ADR-0235 D4 · #7742).
+    #[serde(default)]
+    pub wake_reason: Option<String>,
+    /// Server-owned signal metadata attached by `enqueue_signal_turn_in_tx` (#7742).
+    #[serde(default)]
+    pub signal: Option<serde_json::Value>,
 }
 
 /// The tool call a human approved (`approval.payload.tool_call`, projected by
@@ -230,6 +236,53 @@ impl AgentJobPayload {
     pub fn is_welcome(&self) -> bool {
         self.created_from.as_deref() == Some(momo_agent::WELCOME_JOB_CREATED_FROM)
             || self.welcome_kind.is_some()
+    }
+
+    /// ADR-0235 D7 · D8 (#7755): true when this job is a signal execution.
+    pub fn is_signal(&self) -> bool {
+        momo_agent::signal::is_signal_wake_reason(self.wake_reason.as_deref())
+            || self.signal.is_some()
+    }
+
+    /// ADR-0235 D7 5 (#7755): signal runs start with the "read external input" taint flag set.
+    pub fn input_taint(&self) -> momo_agent::signal::RunInputTaint {
+        momo_agent::signal::RunInputTaint::for_run(self.is_signal(), false)
+    }
+
+    /// Layer-1 tool schema for the model request: on a signal run, drop every tool outside the
+    /// closed list (ADR-0235 D8 · ADR-0162 증보 10).
+    pub fn tool_schema_for_turn(&self) -> Vec<serde_json::Value> {
+        let schemas = self.tool_schema();
+        if self.is_signal() {
+            momo_agent::signal::filter_worker_tool_schemas(schemas)
+        } else {
+            schemas
+        }
+    }
+
+    /// Layer-1 built-in tool definitions for the model request: on a signal run, drop every tool
+    /// outside the closed list.
+    pub fn enabled_tools_for_turn(&self) -> Vec<momo_agent::tools::ToolDefinition> {
+        let tools = self.enabled_tools();
+        if self.is_signal() {
+            momo_agent::signal::filter_worker_tool_definitions(tools)
+        } else {
+            tools
+        }
+    }
+
+    /// Layer-2 call-time check: refuse any tool call outside the closed list on a signal run.
+    pub fn refuses_tool_call(&self, tool_name: &str) -> bool {
+        self.is_signal() && !momo_agent::signal::signal_worker_tool_allowed(tool_name)
+    }
+
+    /// G6 grant projection for this turn: always `None` once tainted by external input
+    /// (personal app connections = 0, ADR-0235 D7 5).
+    pub fn grants_for_turn(&self) -> Option<Vec<momo_agent::ToolGrant>> {
+        if !self.input_taint().allows_personal_apps() {
+            return None;
+        }
+        self.grants()
     }
 }
 
@@ -419,5 +472,61 @@ mod tests {
         assert_eq!(payload.model_or("hermes-agent"), "hermes-agent");
         assert_eq!(payload.prompt, "");
         assert!(payload.recent_messages.is_empty());
+    }
+
+    #[test]
+    fn signal_payload_strips_outside_tools_refuses_calls_and_sets_taint() {
+        let raw = json!({
+            "agent_member_id": Uuid::from_u128(1),
+            "channel_id": Uuid::from_u128(2),
+            "wake_reason": "signal",
+            "signal": {"id": Uuid::from_u128(3), "address_id": Uuid::from_u128(4)},
+            "tools": [
+                {"type": "function", "function": {"name": "workspace_action_propose"}},
+                {"type": "function", "function": {"name": "personal_app_fetch"}}
+            ],
+            "enabled_tools": [
+                momo_agent::WORK_SESSION_END,
+                momo_agent::tools::CARD_SUGGEST,
+                momo_agent::tools::MEMORY_SUGGEST,
+                momo_agent::tools::WORKSPACE_ACTION_PROPOSE,
+                momo_agent::tools::MEMORY_SEARCH
+            ],
+            "tool_grants": [
+                {"tool_name": "personal_app_fetch", "approval_policy": "never", "risk": "read_only"}
+            ]
+        });
+        let payload: AgentJobPayload = serde_json::from_value(raw).expect("decode signal payload");
+        assert!(payload.is_signal());
+        assert!(payload.input_taint().is_tainted());
+        assert!(!payload.input_taint().allows_personal_apps());
+        assert!(!payload.input_taint().allows_team_memory());
+        // Layer 1: zero outside tools offered to the model.
+        assert!(payload.tool_schema_for_turn().is_empty());
+        assert!(payload.enabled_tools_for_turn().is_empty());
+        assert!(payload.grants_for_turn().is_none());
+        // Layer 2: even if the model invokes any outside tool, call-time check refuses it.
+        assert!(payload.refuses_tool_call(momo_agent::tools::WORKSPACE_ACTION_PROPOSE));
+        assert!(payload.refuses_tool_call(momo_agent::WORK_SESSION_END));
+        assert!(payload.refuses_tool_call(momo_agent::tools::MEMORY_SEARCH));
+        assert!(payload.refuses_tool_call("personal_app_fetch"));
+    }
+
+    #[test]
+    fn non_signal_payload_keeps_enabled_tools_and_is_not_tainted() {
+        let raw = json!({
+            "agent_member_id": Uuid::from_u128(1),
+            "channel_id": Uuid::from_u128(2),
+            "tools": [{"type": "function", "function": {"name": "custom_tool"}}],
+            "enabled_tools": [momo_agent::tools::CARD_SUGGEST],
+            "tool_grants": [{"tool_name": "custom_tool", "approval_policy": "never", "risk": "read_only"}]
+        });
+        let payload: AgentJobPayload = serde_json::from_value(raw).expect("decode mention payload");
+        assert!(!payload.is_signal());
+        assert!(!payload.input_taint().is_tainted());
+        assert_eq!(payload.tool_schema_for_turn().len(), 1);
+        assert_eq!(payload.enabled_tools_for_turn().len(), 1);
+        assert!(payload.grants_for_turn().is_some());
+        assert!(!payload.refuses_tool_call(momo_agent::tools::CARD_SUGGEST));
     }
 }
