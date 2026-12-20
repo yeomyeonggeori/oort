@@ -37,24 +37,29 @@ use momo_image_model::{
 use momo_settings::{
     acquire_vault_epoch_lock, check_personal_issue_fingerprints_precomputed_in_tx,
     collect_candidate_fingerprints, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
-    delete_all_chain_entries_returning_ids, delete_link_returning_id, is_unsafe_secret,
-    issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
-    last_revoked_base_url_in_tx, masked_tail, prepare_vault_epoch_in_tx, read_chain, read_link,
+    delete_all_chain_entries_returning_ids, delete_link_returning_id,
+    insert_workspace_team_key_in_worker_tx, is_unsafe_secret, issue_personal_link_envelope_in_tx,
+    issue_personal_link_with_id_in_tx, key_fingerprint, last_revoked_base_url_in_tx, masked_tail,
+    normalize_allowed_models, normalize_billing_org, normalize_idempotency_key,
+    normalize_pricing_version, prepare_vault_epoch_in_tx, read_chain, read_link,
     record_chain_mask_in_tx, record_link_mask_in_tx, redacted_endpoint_label,
     replace_chain_entries, revoke_personal_link_in_tx, same_origin, seal_bearer, seal_v2,
-    sign_seal_response, upsert_link_envelope, upsert_link_with_id, verify_seal_request,
+    sign_seal_response, upsert_link_envelope, upsert_link_with_id,
+    validate_workspace_team_destination, validate_workspace_team_slot, verify_seal_request,
     verify_vault_epoch_gate_in_pg, ChainWriteEntry, EgressPolicy, EpochLedgerError,
-    FingerprintReconcileBlocked, IssueOutcome, LinkCredential, ModelCredentialPurpose,
-    ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding,
-    ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultProbeRequest,
-    ModelVaultRevokeRequest, ModelVaultRevokeResponse, ModelVaultSealRequest,
-    ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope, NewProviderLinkEnvelope,
-    PersonalLinkInfo, PhotoDoorOp, ProbeValidationError, ProviderConfig, ProviderFormat,
-    ProviderMode, RevokeOutcome, RevokeTarget, RevokedPersonalAssignedResult, SealAuthError,
-    SealErrorBody, SealPayload, SealRequestAuthHeaders, SealValidationError, SealedCredentialRef,
-    SealedModelEnvelope, SealedPersonalAssignedResult, SealedTeamChainEntryProjection,
-    SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredKeyMask,
-    VaultRevocationEvent, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_VERSION_V2,
+    FingerprintReconcileBlocked, IssueOutcome, KeyUsageFlags, LinkCredential,
+    ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
+    ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
+    ModelVaultProbeRequest, ModelVaultRevokeRequest, ModelVaultRevokeResponse,
+    ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope,
+    NewProviderLinkEnvelope, NewWorkspaceTeamKeyRow, PersonalLinkInfo, PhotoDoorOp,
+    ProbeValidationError, ProviderConfig, ProviderFormat, ProviderMode, RevokeOutcome,
+    RevokeTarget, RevokedPersonalAssignedResult, SealAuthError, SealErrorBody, SealPayload,
+    SealRequestAuthHeaders, SealValidationError, SealedCredentialRef, SealedModelEnvelope,
+    SealedPersonalAssignedResult, SealedTeamChainEntryProjection, SealedTeamChainResult,
+    SealedTeamHeadProjection, SealedTeamPrimaryResult, SealedWorkspaceTeamResult, StoredKeyMask,
+    VaultRevocationEvent, WorkspaceTeamKeyCreateOutcome, WorkspaceTeamProviderId,
+    WorkspaceTeamSlotKind, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_VERSION_V2,
     MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_PROBE_MAX_BODY_BYTES,
     MODEL_VAULT_PROBE_PATH, MODEL_VAULT_REVOKE_MAX_BODY_BYTES, MODEL_VAULT_REVOKE_PATH,
     MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH,
@@ -66,7 +71,7 @@ use momo_settings::{
 use serde_json::json;
 use tokio::net::TcpListener;
 
-use crate::photo_keys::{read_photo_target_with_policy, PhotoKeyError};
+use crate::photo_keys::{read_photo_target_for_workspace, PhotoKeyError};
 use crate::probe_keys::{execute_probe_cascade_with_policy, ProbeCascadeError};
 pub use crate::probe_keys::{ProbeDoorDeps, DEFAULT_PROBE_CACHE_TTL, DEFAULT_PROBE_HOP_TIMEOUT};
 use uuid::Uuid;
@@ -110,6 +115,7 @@ pub struct VaultSealDoorState {
     legacy_read_enabled: bool,
     epoch_ledger_path: Option<std::path::PathBuf>,
     previous_master_keys: Vec<String>,
+    model_key_issuance_enabled: bool,
 }
 
 /// What the photo operation needs besides the vault (#7223): the guarded image client, which
@@ -177,6 +183,7 @@ impl VaultSealDoorState {
             legacy_read_enabled: true,
             epoch_ledger_path: None,
             previous_master_keys: Vec::new(),
+            model_key_issuance_enabled: false,
         }
     }
 
@@ -192,6 +199,12 @@ impl VaultSealDoorState {
 
     pub fn with_previous_master_keys(mut self, keys: Vec<String>) -> Self {
         self.previous_master_keys = keys;
+        self
+    }
+
+    /// Enable or disable workspace team key execution for the photo door (#7794 발1).
+    pub fn with_model_key_issuance(mut self, enabled: bool) -> Self {
+        self.model_key_issuance_enabled = enabled;
         self
     }
 
@@ -636,15 +649,17 @@ async fn handle_seal(
         }
     }
 
-    if let Err((status, err_body)) = check_write_allowed(&state).await {
-        return signed_error(
-            status,
-            auth_key,
-            expected_inst,
-            req_nonce,
-            (state.now_fn)(),
-            err_body,
-        );
+    if !matches!(request.payload, SealPayload::WorkspaceTeam { .. }) {
+        if let Err((status, err_body)) = check_write_allowed(&state).await {
+            return signed_error(
+                status,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                (state.now_fn)(),
+                err_body,
+            );
+        }
     }
 
     let outcome = match request.payload {
@@ -711,6 +726,52 @@ async fn handle_seal(
                 label,
                 plaintext,
                 replace_link_id,
+            )
+            .await
+        }
+        SealPayload::WorkspaceTeam {
+            credential_row_id,
+            slot_kind,
+            position,
+            provider,
+            provider_format,
+            allowed_destination,
+            is_direct_url,
+            billing_org,
+            allowed_models,
+            pricing_version,
+            use_team_agent_reply,
+            use_automated_work,
+            use_voice_transcription,
+            idempotency_key,
+            plaintext,
+        } => {
+            let workspace_id = request
+                .workspace_id
+                .expect("validated non-nil workspace_id");
+            execute_workspace_team(
+                &state,
+                expected_inst,
+                master_key,
+                &request.audit,
+                workspace_id,
+                credential_row_id,
+                slot_kind,
+                position,
+                &provider,
+                &provider_format,
+                allowed_destination,
+                is_direct_url,
+                &billing_org,
+                allowed_models,
+                pricing_version,
+                KeyUsageFlags {
+                    team_agent_reply: use_team_agent_reply,
+                    automated_work: use_automated_work,
+                    voice_transcription: use_voice_transcription,
+                },
+                idempotency_key,
+                plaintext,
             )
             .await
         }
@@ -842,8 +903,10 @@ async fn handle_photo(
             );
         }
     }
-    let target = match read_photo_target_with_policy(
+    let target = match read_photo_target_for_workspace(
         &state.pool,
+        request.workspace_id,
+        state.model_key_issuance_enabled,
         state.provider_link_master_key.as_deref(),
         &state.model_vault,
         &state.photo.env_provider,
@@ -3222,6 +3285,239 @@ async fn execute_personal_assigned(
             revoked_at_ms: info.revoked_at_ms,
             bearer_configured: true,
             bearer_last4,
+        },
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn execute_workspace_team(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    master_key: &str,
+    audit: &momo_settings::SealAuditContext,
+    workspace_id: Uuid,
+    credential_row_id: Uuid,
+    slot_kind: WorkspaceTeamSlotKind,
+    position: i32,
+    provider: &str,
+    provider_format: &str,
+    allowed_destination: String,
+    _is_direct_url: bool,
+    billing_org: &str,
+    allowed_models: Vec<String>,
+    pricing_version: Option<String>,
+    usage_flags: KeyUsageFlags,
+    idempotency_key: Option<String>,
+    plaintext: momo_settings::SealPlaintext,
+) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
+    let provider_id = WorkspaceTeamProviderId::parse(provider).ok_or_else(|| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid provider",
+        )
+    })?;
+    let format = ProviderFormat::from_label(Some(provider_format)).ok_or_else(|| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid providerFormat",
+        )
+    })?;
+    let position = validate_workspace_team_slot(slot_kind, Some(position)).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid slot or position",
+        )
+    })?;
+    // Re-validate strictly at the sealer boundary with zero local/operator exemptions.
+    let validated_dest = validate_workspace_team_destination(
+        &allowed_destination,
+        provider_id,
+        &EgressPolicy::default(),
+    )
+    .map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "workspace_team_key_invalid_destination",
+            "destination must be a public HTTPS URL",
+        )
+    })?;
+    let billing_org = normalize_billing_org(billing_org).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid billingOrg",
+        )
+    })?;
+    let allowed_models = normalize_allowed_models(&allowed_models).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid allowedModels",
+        )
+    })?;
+    let pricing_version = normalize_pricing_version(pricing_version.as_deref()).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid pricingVersion",
+        )
+    })?;
+    let idempotency_key = normalize_idempotency_key(idempotency_key.as_deref()).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid idempotencyKey",
+        )
+    })?;
+
+    let raw = plaintext
+        .expose()
+        .map_err(|_| {
+            err_response(
+                StatusCode::BAD_REQUEST,
+                "invalid_seal_plaintext",
+                "invalid plaintext",
+            )
+        })?
+        .trim();
+    let credential = match format {
+        ProviderFormat::Openai => LinkCredential::Bearer(raw.to_string()),
+        ProviderFormat::Anthropic => LinkCredential::AnthropicKey(raw.to_string()),
+    };
+    let bearer_last4 = masked_tail(credential.presentable_bearer());
+    let bearer_unsafe = is_unsafe_secret(credential.presentable_bearer());
+    let bearer_kind = credential.kind_label().to_string();
+
+    state.seal_count.fetch_add(1, Ordering::SeqCst);
+    let active_key = state
+        .model_vault
+        .active_master_key(master_key)
+        .map_err(|_| {
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "seal_failed",
+                "vault key error",
+            )
+        })?;
+    let binding = ModelVaultBinding {
+        installation_id: installation_id.to_string(),
+        purpose: slot_kind.vault_purpose(),
+        credential_row_id,
+        provider: format.as_str().to_string(),
+        allowed_destination: validated_dest.base_url.clone(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Workspace { workspace_id },
+    };
+    let sealed =
+        seal_v2(&credential.to_sealed_plaintext(), &binding, &active_key).map_err(|_| {
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "seal_failed",
+                "v2 seal failed",
+            )
+        })?;
+    drop(credential);
+    drop(plaintext);
+
+    let row_input = NewWorkspaceTeamKeyRow {
+        id: credential_row_id,
+        workspace_id,
+        slot_kind,
+        position,
+        provider: provider_id.as_str().to_string(),
+        provider_format: format.as_str().to_string(),
+        base_url: validated_dest.base_url,
+        is_direct_url: validated_dest.is_direct_url,
+        billing_org,
+        allowed_models,
+        pricing_version,
+        usage_flags,
+        envelope_format: sealed.format,
+        body_generation: sealed.body_generation as i32,
+        wrap_generation: sealed.wrap_generation as i32,
+        master_key_ref: sealed.master_key_ref,
+        sealed_envelope: sealed.bytes,
+        bearer_kind,
+        bearer_last4,
+        bearer_unsafe,
+        idempotency_key,
+        actor_member_id: audit.actor_member_id,
+        via_token_id: audit.via_token_id,
+    };
+
+    let outcome = momo_db::with_worker_workspace_key_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move { insert_workspace_team_key_in_worker_tx(conn, &row_input).await })
+    })
+    .await
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to persist workspace team key");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to persist workspace team key",
+        )
+    })?;
+
+    let (meta, created) = match outcome {
+        WorkspaceTeamKeyCreateOutcome::Created(meta) => (meta, true),
+        WorkspaceTeamKeyCreateOutcome::IdempotentReplay(meta) => (meta, false),
+        WorkspaceTeamKeyCreateOutcome::ForbiddenNotWorkspaceAdmin => {
+            return Err(err_response(
+                StatusCode::FORBIDDEN,
+                "workspace_admin_required",
+                "active human workspace owner or admin required",
+            ));
+        }
+        WorkspaceTeamKeyCreateOutcome::SlotConflict => {
+            return Err(err_response(
+                StatusCode::CONFLICT,
+                "workspace_team_key_registration_rejected",
+                "registration rejected",
+            ));
+        }
+    };
+
+    Ok(ModelVaultSealResponse::WorkspaceTeam(
+        SealedWorkspaceTeamResult {
+            reference: SealedCredentialRef {
+                credential_row_id: meta.id,
+                envelope_format: meta.envelope_format,
+                body_generation: Some(meta.body_generation),
+                wrap_generation: Some(meta.wrap_generation),
+                master_key_ref: Some(meta.master_key_ref.clone()),
+            },
+            workspace_id: meta.workspace_id,
+            slot_kind: meta.slot_kind,
+            position: meta.position,
+            provider: meta.provider.clone(),
+            provider_format: meta.provider_format.clone(),
+            endpoint_label: meta.endpoint_label(),
+            host: meta.host(),
+            is_direct_url: meta.is_direct_url,
+            billing_org: meta.billing_org,
+            allowed_models: meta.allowed_models,
+            pricing_version: meta.pricing_version,
+            key_source: meta.key_source,
+            use_team_agent_reply: meta.usage_flags.team_agent_reply,
+            use_automated_work: meta.usage_flags.automated_work,
+            use_voice_transcription: meta.usage_flags.voice_transcription,
+            enabled: meta.enabled,
+            bearer_configured: true,
+            bearer_last4: meta.bearer_last4,
+            revision: meta.revision,
+            status: if meta.revoked_at.is_some() {
+                "revoked".to_string()
+            } else {
+                "active".to_string()
+            },
+            created,
+            created_at_ms: meta.created_at.timestamp_millis(),
+            updated_at_ms: meta.updated_at.timestamp_millis(),
+            revoked_at_ms: meta.revoked_at.map(|ts| ts.timestamp_millis()),
         },
     ))
 }

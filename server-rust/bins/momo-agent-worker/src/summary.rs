@@ -977,7 +977,7 @@ impl AgentWorker {
         }
         stats.scheduled = due.len();
 
-        match self.resolve_summary_model().await {
+        match self.resolve_summary_model_for_workspace(ws).await {
             SummaryModel::Ready { .. } => {}
             SummaryModel::NotConfigured { reason, detail } => {
                 tracing::warn!(
@@ -1084,6 +1084,35 @@ impl AgentWorker {
         stats
     }
 
+    /// Decide which model the loop may call for one specific workspace (#7794 발1):
+    /// * Workspaces with NO workspace team keys keep the exact installation-key path
+    ///   (`resolve_summary_model`).
+    /// * Workspaces WITH workspace team keys never fall back to installation keys:
+    ///   they require `model_key_issuance_enabled == true` and `use_automated_work == true`.
+    pub async fn resolve_summary_model_for_workspace(&self, ws: Uuid) -> SummaryModel {
+        let model = self.config.default_model.clone();
+        match self
+            .resolve_workspace_team_transport_for_purpose(
+                ws,
+                momo_settings::KeyUsagePurpose::AutomatedWork,
+                Some(&model),
+            )
+            .await
+        {
+            crate::WorkspaceTeamTransport::NoWorkspaceKeys => self.resolve_summary_model().await,
+            crate::WorkspaceTeamTransport::Selected(transport) => {
+                SummaryModel::Ready { transport, model }
+            }
+            crate::WorkspaceTeamTransport::Blocked(reason) => SummaryModel::NotConfigured {
+                reason: REASON_NO_TEAM_KEY,
+                detail: json!({ "role": "summary", "workspace_key_blocked": reason }),
+            },
+            crate::WorkspaceTeamTransport::ReadFailed(reason) => {
+                SummaryModel::Transient(reason.to_string())
+            }
+        }
+    }
+
     /// Decide which model the loop may call — and, if none, why (never a fallback).
     pub async fn resolve_summary_model(&self) -> SummaryModel {
         let head = self.resolve_transport().await;
@@ -1144,27 +1173,6 @@ impl AgentWorker {
             return stats;
         }
 
-        match self.resolve_summary_model().await {
-            SummaryModel::Ready { .. } => {}
-            SummaryModel::NotConfigured { reason, detail } => {
-                tracing::warn!(
-                    reason,
-                    "memory summary is not configured: no model is called and no cursor moves"
-                );
-                stats.not_configured = Some(reason);
-                let workspaces: HashSet<Uuid> = channels.iter().map(|(ws, _, _)| *ws).collect();
-                for ws in workspaces {
-                    self.record_unconfigured(ws, reason, &detail).await;
-                }
-                return stats;
-            }
-            SummaryModel::Transient(error) => {
-                tracing::warn!(error = %error, "memory sweep: model resolution failed; retrying next sweep");
-                stats.failures += 1;
-                return stats;
-            }
-        }
-
         let mut by_workspace: Vec<(Uuid, Vec<(Uuid, i64)>)> = Vec::new();
         for (ws, ch, head) in channels {
             match by_workspace.last_mut() {
@@ -1174,6 +1182,28 @@ impl AgentWorker {
         }
         let min_age = cfg.regen_min_interval_seconds;
         for (ws, list) in by_workspace {
+            match self.resolve_summary_model_for_workspace(ws).await {
+                SummaryModel::Ready { .. } => {}
+                SummaryModel::NotConfigured { reason, detail } => {
+                    tracing::warn!(
+                        workspace_id = %ws,
+                        reason,
+                        "memory summary is not configured: no model is called and no cursor moves"
+                    );
+                    stats.not_configured = Some(reason);
+                    self.record_unconfigured(ws, reason, &detail).await;
+                    continue;
+                }
+                SummaryModel::Transient(error) => {
+                    tracing::warn!(
+                        workspace_id = %ws,
+                        error = %error,
+                        "memory sweep: model resolution failed; retrying next sweep"
+                    );
+                    stats.failures += 1;
+                    continue;
+                }
+            }
             let stale = match mem::with_memory_tx(&self.pool, ws, move |conn| {
                 Box::pin(async move { mem::stale_digests(conn, STALE_BATCH, min_age).await })
             })
@@ -1721,7 +1751,7 @@ impl AgentWorker {
             }
 
             stats.llm_calls += 1;
-            let reply = match self.call_model(prompt, max_output).await {
+            let reply = match self.call_model(ws, prompt, max_output).await {
                 Ok(reply) => reply,
                 Err(CallError::NotConfigured { reason, detail }) => {
                     self.settle_tokens(ws, -estimate).await;
@@ -2213,12 +2243,13 @@ impl AgentWorker {
 
     pub(crate) async fn call_model(
         &self,
+        ws: Uuid,
         messages: Vec<ChatMessage>,
         max_tokens: i32,
     ) -> Result<ModelReply, CallError> {
         // Re-resolved per call: a fixed row, a refreshed OAuth token or a changed link is seen
         // by the next call, and "no longer configured" stops the sweep mid-way.
-        let (mut transport, model) = match self.resolve_summary_model().await {
+        let (mut transport, model) = match self.resolve_summary_model_for_workspace(ws).await {
             SummaryModel::Ready { transport, model } => (transport, model),
             SummaryModel::NotConfigured { reason, detail } => {
                 return Err(CallError::NotConfigured { reason, detail })

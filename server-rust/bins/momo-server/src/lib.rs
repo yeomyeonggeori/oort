@@ -2574,6 +2574,19 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/team-subscription-turns/notifications",
             get(routes::team_subscription_turns::list_notifications),
         )
+        // #7794 (ADR-0228 D3/D4 발1 · ADR-0229 R36) — 공간별 팀 키 등록 · 조회 · 용도 전환 · 회수.
+        .route(
+            "/v1/workspaces/{ws}/team-keys",
+            get(routes::workspace_team_keys::list).post(routes::workspace_team_keys::create),
+        )
+        .route(
+            "/v1/workspaces/{ws}/team-keys/{key_id}",
+            patch(routes::workspace_team_keys::update),
+        )
+        .route(
+            "/v1/workspaces/{ws}/team-keys/{key_id}/revoke",
+            post(routes::workspace_team_keys::revoke),
+        )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
         .route(

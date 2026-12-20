@@ -37,29 +37,34 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use momo_db::sqlx::{self, Row as _};
-use momo_db::{with_tenant_tx, with_worker_key_ledger_tx, PgConnection};
+use momo_db::{
+    with_tenant_tx, with_worker_key_ledger_tx, with_worker_workspace_key_tx, PgConnection,
+};
 use momo_outbox::ClaimedAgentJob;
 use momo_settings::{
     decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link, decrypt_link_for_vault,
     decrypt_personal_link_for_vault, evaluate_after_attempt_failure, evaluate_candidates,
     evaluate_model_entitlement_pre_send, is_unsafe_secret, judge_single_key_pre_call,
-    mark_unknown_model_key_attempt_in_worker_tx, preview_model_entitlement, read_agent_pin,
-    read_chain, read_link, read_model_key_budget_totals_in_worker_tx,
-    read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
-    read_model_rate_card_in_tx, read_owner_key_for_agent, read_owner_key_for_agent_for_share,
-    read_workspace_and_task_caps_in_tx, record_unknown_shortfall_alert_in_worker_tx,
-    redacted_endpoint_label, release_model_key_attempt_in_worker_tx,
-    reserve_model_key_attempt_in_worker_tx, settle_model_key_attempt_in_worker_tx, url_host,
-    ActualUsageInput, AttemptCostState, BillingOrg, BudgetWindowState, CandidateDecision,
-    CandidateDecisionDetail, CandidateEvaluationInput, EntitlementAgentClass,
-    EntitlementExecutionSite, FailoverPriorConsent, JobFailoverContext, KeyCandidate,
-    KeyCandidateSource, KeyLimitScope, KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose,
-    LinkCredential, LiveCallFailure, MaxCostEstimateInput, ModelAllowance, ModelCallKind,
-    ModelEntitlementDecision, ModelEntitlementInput, ModelKeyDbCaps, ModelKeyStopReason, PinKind,
-    PinReadError, ProviderFormat, ProviderSource, RecordShortfallAlertRequest,
-    ReserveAttemptRequest, ReserveOutcome, ReserveTransmitRight, SelectedEntitlement,
-    SettleAttemptRequest, StoredAgentPin, StoredChainEntry, StoredOwnerKey, StoredProviderLink,
+    mark_unknown_model_key_attempt_in_worker_tx, open_workspace_team_key_for_vault,
+    preview_model_entitlement, read_agent_pin, read_chain, read_link,
+    read_model_key_budget_totals_in_worker_tx, read_model_key_period_state_in_worker_tx,
+    read_model_key_unknown_state_in_worker_tx, read_model_rate_card_in_tx,
+    read_owner_key_for_agent, read_owner_key_for_agent_for_share,
+    read_workspace_and_task_caps_in_tx, read_workspace_team_keys_for_worker_in_tx,
+    record_unknown_shortfall_alert_in_worker_tx, redacted_endpoint_label,
+    release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
+    settle_model_key_attempt_in_worker_tx, url_host, ActualUsageInput, AttemptCostState,
+    BillingOrg, BudgetWindowState, CandidateDecision, CandidateDecisionDetail,
+    CandidateEvaluationInput, EntitlementAgentClass, EntitlementExecutionSite,
+    FailoverPriorConsent, JobFailoverContext, KeyCandidate, KeyCandidateSource, KeyLimitScope,
+    KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose, LinkCredential, LiveCallFailure,
+    MaxCostEstimateInput, ModelAllowance, ModelCallKind, ModelEntitlementDecision,
+    ModelEntitlementInput, ModelKeyDbCaps, ModelKeyStopReason, PinKind, PinReadError,
+    ProviderFormat, ProviderSource, RecordShortfallAlertRequest, ReserveAttemptRequest,
+    ReserveOutcome, ReserveTransmitRight, SelectedEntitlement, SettleAttemptRequest,
+    StoredAgentPin, StoredChainEntry, StoredOwnerKey, StoredProviderLink, StoredWorkspaceTeamKey,
     TeamCostAttribution, WorkAuthorizationBinding, WorkerKeyBudgetTotals,
+    WORKSPACE_TEAM_KEY_SOURCE,
 };
 use uuid::Uuid;
 
@@ -166,6 +171,16 @@ pub(crate) enum LiveCallExecution {
     /// Stopped silently before send due to revocation, archive, private-channel loss, or expiry
     /// (0 outbound calls, 0 channel writes, 0 ledger reservations; #7790).
     EntitlementRevoked { reason: &'static str },
+}
+
+struct LoadedTeamCandidates {
+    stored_ws_keys: Vec<StoredWorkspaceTeamKey>,
+    stored_primary: Option<StoredProviderLink>,
+    stored_chain: Vec<StoredChainEntry>,
+    candidates: Vec<KeyCandidate>,
+    transports: HashMap<Uuid, ResolvedTransport>,
+    primary_provider: Option<String>,
+    direct_url_keys: HashSet<Uuid>,
 }
 
 /// Delta sink wrapper that synchronously records whether ANY partial text delta was emitted
@@ -788,6 +803,39 @@ impl AgentWorker {
         })
     }
 
+    pub(crate) fn open_workspace_team_key_for_execution(
+        &self,
+        stored: &StoredWorkspaceTeamKey,
+    ) -> Option<ResolvedTransport> {
+        if stored.meta.is_revoked() || !stored.meta.enabled {
+            return None;
+        }
+        let master_key = self.config.provider_link_master_key.as_deref()?;
+        let reader = self.model_vault_reader(master_key).ok()?;
+        let opened = open_workspace_team_key_for_vault(stored, &reader).ok()?;
+        let wire = if matches!(
+            ProviderFormat::from_label(Some(stored.meta.provider_format.as_str())),
+            Some(ProviderFormat::Anthropic)
+        ) {
+            ProviderWire::AnthropicMessages
+        } else {
+            ProviderWire::for_credential(&opened.credential)
+        };
+        Some(ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: stored.meta.base_url.clone(),
+                bearer: opened.bearer,
+                source: WORKSPACE_TEAM_KEY_SOURCE,
+                wire,
+                account_id: None,
+            },
+            credential: opened.credential,
+            link_updated_at_ms: Some(stored.meta.updated_at.timestamp_millis()),
+            link_vault_meta: None,
+            key_ref_id: Some(stored.meta.id),
+        })
+    }
+
     async fn refresh_candidate_ledger_states(
         &self,
         workspace_id: Uuid,
@@ -908,17 +956,18 @@ impl AgentWorker {
 
     async fn load_team_candidates_from_db(
         &self,
-    ) -> Result<
-        (
-            Option<StoredProviderLink>,
-            Vec<StoredChainEntry>,
-            Vec<KeyCandidate>,
-            HashMap<Uuid, ResolvedTransport>,
-            Option<String>,
-        ),
-        &'static str,
-    > {
-        // 1. Load primary (`provider_link`) and fallback hops (`provider_link_chain`) from PG.
+        workspace_id: Uuid,
+    ) -> Result<LoadedTeamCandidates, &'static str> {
+        // 1. Load workspace team keys (`workspace_provider_link`) under RLS-bound
+        //    `momo_workspace_key_worker`, plus installation primary (`provider_link`) and
+        //    fallback hops (`provider_link_chain`) from PG.
+        let stored_ws_keys = with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(
+                async move { read_workspace_team_keys_for_worker_in_tx(conn, workspace_id).await },
+            )
+        })
+        .await
+        .map_err(|_| "workspace model key store unavailable")?;
         let (stored_primary, stored_chain) = {
             let mut conn = self
                 .pool
@@ -937,6 +986,29 @@ impl AgentWorker {
         let mut transports: HashMap<Uuid, ResolvedTransport> = HashMap::new();
         let mut candidates: Vec<KeyCandidate> = Vec::new();
         let mut primary_provider: Option<String> = None;
+        let mut direct_url_keys: HashSet<Uuid> = HashSet::new();
+
+        for row in &stored_ws_keys {
+            let mut cand = row.meta.to_key_candidate();
+            if let Some(meta) = self.config.live_key_failover_meta.get(&row.meta.id) {
+                cand.usage_flags = row.meta.usage_flags;
+                if let Some(override_provider) = &meta.provider_override {
+                    cand.provider = override_provider.clone();
+                }
+            }
+            if row.meta.is_direct_url {
+                direct_url_keys.insert(row.meta.id);
+            }
+            if primary_provider.is_none() && !row.meta.is_revoked() && row.meta.enabled {
+                primary_provider = Some(cand.provider.clone());
+            }
+            if let Some(t) = self.open_workspace_team_key_for_execution(row) {
+                transports.insert(row.meta.id, t);
+            } else {
+                cand.enabled = false;
+            }
+            candidates.push(cand);
+        }
 
         if let Some(stored) = &stored_primary {
             if let Some(t) = self.open_primary_for_failover(stored) {
@@ -956,7 +1028,9 @@ impl AgentWorker {
                         is_anthropic,
                     )
                 });
-                primary_provider = Some(provider.clone());
+                if primary_provider.is_none() {
+                    primary_provider = Some(provider.clone());
+                }
                 candidates.push(KeyCandidate {
                     key_id,
                     workspace_id: None,
@@ -1025,13 +1099,15 @@ impl AgentWorker {
             transports.insert(key_id, t);
         }
 
-        Ok((
+        Ok(LoadedTeamCandidates {
+            stored_ws_keys,
             stored_primary,
             stored_chain,
             candidates,
             transports,
             primary_provider,
-        ))
+            direct_url_keys,
+        })
     }
 
     fn build_personal_candidate(
@@ -1123,14 +1199,12 @@ impl AgentWorker {
             let Ok(Some(pin)) = snap.agent_pin.as_ref() else {
                 return Ok(PreSendGuardVerdict::SilentStop("pinned_link_revoked"));
             };
-            let Ok((stored_primary, stored_chain, _, _, _)) =
-                self.load_team_candidates_from_db().await
-            else {
+            let Ok(loaded) = self.load_team_candidates_from_db(workspace_id).await else {
                 return Ok(PreSendGuardVerdict::SilentStop(
                     "model_key_store_unavailable",
                 ));
             };
-            if resolve_pinned_team_key_id(pin, stored_primary.as_ref(), &stored_chain)
+            if resolve_pinned_team_key_id(pin, loaded.stored_primary.as_ref(), &loaded.stored_chain)
                 != Some(expected_pin_id)
             {
                 return Ok(PreSendGuardVerdict::SilentStop("pinned_link_revoked"));
@@ -1249,9 +1323,7 @@ impl AgentWorker {
                 )
             }
             Some(LiveKeyPinContext::PinnedTeamLink { key_ref_id }) => {
-                let Ok((stored_primary, stored_chain, cands, _, primary_provider)) =
-                    self.load_team_candidates_from_db().await
-                else {
+                let Ok(loaded) = self.load_team_candidates_from_db(workspace_id).await else {
                     return Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
                         "model key store unavailable".to_string(),
                     ));
@@ -1262,19 +1334,23 @@ impl AgentWorker {
                     .ok()
                     .and_then(Option::as_ref)
                     .is_some_and(|pin| {
-                        resolve_pinned_team_key_id(pin, stored_primary.as_ref(), &stored_chain)
-                            == Some(key_ref_id)
+                        resolve_pinned_team_key_id(
+                            pin,
+                            loaded.stored_primary.as_ref(),
+                            &loaded.stored_chain,
+                        ) == Some(key_ref_id)
                     });
                 if !valid {
                     return Ok(NonFailoverEntitlementVerdict::EntitlementRevoked(
                         "pinned_link_revoked",
                     ));
                 }
-                let provider = cands
+                let provider = loaded
+                    .candidates
                     .iter()
                     .find(|c| c.key_id == key_ref_id)
                     .map(|c| c.provider.clone())
-                    .or(primary_provider)
+                    .or(loaded.primary_provider)
                     .unwrap_or_else(|| "openai".to_string());
                 (
                     SelectedEntitlement::PinnedLink {
@@ -1283,20 +1359,35 @@ impl AgentWorker {
                         limit_mode: self.config.team_limit_mode,
                         attribution,
                     },
-                    cands,
+                    loaded.candidates,
                     provider,
                 )
             }
             Some(LiveKeyPinContext::NotPinned) => {
                 if let Some(target_key_id) = initial_transport.key_ref_id {
-                    let Ok((_, _, cands, _, primary_provider)) =
-                        self.load_team_candidates_from_db().await
-                    else {
+                    let Ok(loaded) = self.load_team_candidates_from_db(workspace_id).await else {
                         return Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
                             "model key store unavailable".to_string(),
                         ));
                     };
-                    let target_cand = cands.iter().find(|c| c.key_id == target_key_id).cloned();
+                    if !self.config.model_key_issuance_enabled && !loaded.stored_ws_keys.is_empty()
+                    {
+                        return Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
+                            "workspace team key issuance disabled".to_string(),
+                        ));
+                    }
+                    if loaded.direct_url_keys.contains(&target_key_id)
+                        && estimated_max_cost_micro_usd.is_none()
+                    {
+                        return Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
+                            "model pricing required for direct destination".to_string(),
+                        ));
+                    }
+                    let target_cand = loaded
+                        .candidates
+                        .iter()
+                        .find(|c| c.key_id == target_key_id)
+                        .cloned();
                     let is_primary = target_cand.as_ref().is_some_and(|c| {
                         matches!(
                             c.source,
@@ -1307,7 +1398,7 @@ impl AgentWorker {
                     let provider = target_cand
                         .as_ref()
                         .map(|c| c.provider.clone())
-                        .or(primary_provider)
+                        .or(loaded.primary_provider)
                         .unwrap_or_else(|| {
                             infer_provider_id(
                                 &initial_transport.endpoint.base_url,
@@ -1558,10 +1649,14 @@ impl AgentWorker {
             };
             (ent, cands, provider)
         } else {
-            let (stored_primary, stored_chain, cands, _, primary_provider) = self
-                .load_team_candidates_from_db()
+            let loaded = self
+                .load_team_candidates_from_db(ws)
                 .await
                 .map_err(str::to_string)?;
+            let stored_primary = loaded.stored_primary;
+            let stored_chain = loaded.stored_chain;
+            let cands = loaded.candidates;
+            let primary_provider = loaded.primary_provider;
             match &snap.agent_pin {
                 Err(_) => (
                     SelectedEntitlement::PinnedLink {
@@ -1602,9 +1697,15 @@ impl AgentWorker {
                     primary_provider.unwrap_or_else(|| "openai".to_string()),
                 ),
                 Ok(None) => {
-                    // When live failover is disabled, non-pinned team calls only ever use the
-                    // primary team key — never silently borrow a fallback chain entry (#7790).
-                    let filtered = if self.config.live_key_failover_enabled {
+                    // When workspace team keys exist and issuance is disabled, never fall back
+                    // to installation keys (#7794). When live failover is disabled, non-pinned
+                    // team calls only ever use the primary team key — never silently borrow a
+                    // fallback chain entry (#7790).
+                    let filtered = if !self.config.model_key_issuance_enabled
+                        && !loaded.stored_ws_keys.is_empty()
+                    {
+                        Vec::new()
+                    } else if self.config.live_key_failover_enabled {
                         cands
                     } else {
                         cands
@@ -1756,7 +1857,14 @@ impl AgentWorker {
         }
 
         // 1-2. Load live credentials matching the turn's entitlement kind (personal vs team/pinned).
-        let (mut candidates, mut transports, primary_provider, pin_still_valid) = match pin_ctx {
+        let (
+            stored_ws_keys,
+            mut candidates,
+            mut transports,
+            primary_provider,
+            direct_url_keys,
+            pin_still_valid,
+        ) = match pin_ctx {
             LiveKeyPinContext::LegacyPersonalAssigned {
                 owner_member_id,
                 key_ref_id,
@@ -1774,16 +1882,17 @@ impl AgentWorker {
                         }
                     }
                 }
-                (cands, map, prov, true)
+                (Vec::new(), cands, map, prov, HashSet::new(), true)
             }
             LiveKeyPinContext::PinnedTeamLink { key_ref_id } => {
-                let Ok((stored_primary, stored_chain, cands, map, prov)) =
-                    self.load_team_candidates_from_db().await
-                else {
-                    return LiveCallExecution::StoppedBeforeSend {
-                        reason: "model key store unavailable".to_string(),
-                        endpoint: initial_transport.endpoint.clone(),
-                    };
+                let loaded = match self.load_team_candidates_from_db(workspace_id).await {
+                    Ok(loaded) => loaded,
+                    Err(reason) => {
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: reason.to_string(),
+                            endpoint: initial_transport.endpoint.clone(),
+                        };
+                    }
                 };
                 let valid = snap
                     .agent_pin
@@ -1791,19 +1900,39 @@ impl AgentWorker {
                     .ok()
                     .and_then(Option::as_ref)
                     .is_some_and(|pin| {
-                        resolve_pinned_team_key_id(pin, stored_primary.as_ref(), &stored_chain)
-                            == Some(key_ref_id)
+                        resolve_pinned_team_key_id(
+                            pin,
+                            loaded.stored_primary.as_ref(),
+                            &loaded.stored_chain,
+                        ) == Some(key_ref_id)
                     });
-                (cands, map, prov, valid)
+                (
+                    loaded.stored_ws_keys,
+                    loaded.candidates,
+                    loaded.transports,
+                    loaded.primary_provider,
+                    loaded.direct_url_keys,
+                    valid,
+                )
             }
             LiveKeyPinContext::NotPinned => {
-                let Ok((_, _, cands, map, prov)) = self.load_team_candidates_from_db().await else {
-                    return LiveCallExecution::StoppedBeforeSend {
-                        reason: "model key store unavailable".to_string(),
-                        endpoint: initial_transport.endpoint.clone(),
-                    };
+                let loaded = match self.load_team_candidates_from_db(workspace_id).await {
+                    Ok(loaded) => loaded,
+                    Err(reason) => {
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: reason.to_string(),
+                            endpoint: initial_transport.endpoint.clone(),
+                        };
+                    }
                 };
-                (cands, map, prov, true)
+                (
+                    loaded.stored_ws_keys,
+                    loaded.candidates,
+                    loaded.transports,
+                    loaded.primary_provider,
+                    loaded.direct_url_keys,
+                    true,
+                )
             }
         };
         if !pin_still_valid {
@@ -1916,7 +2045,7 @@ impl AgentWorker {
             max_tool_cost_micro_usd: 0,
         };
         let model_for_pricing = request.model.clone();
-        let rate_card = match with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let rate_card = match with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
             let model_for_pricing = model_for_pricing.clone();
             Box::pin(async move {
                 read_model_rate_card_in_tx(conn, workspace_id, &model_for_pricing).await
@@ -1975,9 +2104,15 @@ impl AgentWorker {
             }
         };
 
-        // 5. Initial candidate selection via the shared preview/pre-send entitlement evaluator
-        //    (`evaluate_model_entitlement_pre_send`, combining `evaluate_candidates` and
-        //    `judge_single_key_pre_call`; 로5 #7790).
+        // 5. Issuance gate (#7794) + initial candidate selection via the shared preview/pre-send
+        //    entitlement evaluator (`evaluate_model_entitlement_pre_send`, combining
+        //    `evaluate_candidates` and `judge_single_key_pre_call`; 로5 #7790).
+        if !self.config.model_key_issuance_enabled && !stored_ws_keys.is_empty() {
+            return LiveCallExecution::StoppedBeforeSend {
+                reason: "workspace team key issuance disabled".to_string(),
+                endpoint: initial_transport.endpoint.clone(),
+            };
+        }
         let entitlement_input = ModelEntitlementInput {
             run_id,
             execution_site: EntitlementExecutionSite::Server,
@@ -2030,6 +2165,14 @@ impl AgentWorker {
                 endpoint: initial_transport.endpoint.clone(),
             };
         };
+        // ADR-0228 D4 (#7794 AC2): a direct-URL workspace team key without a known unit price
+        // cannot price usage and must produce 0 transmissions.
+        if direct_url_keys.contains(&current_key_id) && estimated_max_cost_micro_usd.is_none() {
+            return LiveCallExecution::StoppedBeforeSend {
+                reason: "model pricing required for direct destination".to_string(),
+                endpoint: initial_transport.endpoint.clone(),
+            };
+        }
 
         let (key_scope, key_owner_member_id) = match pin_ctx {
             LiveKeyPinContext::LegacyPersonalAssigned {
@@ -2104,16 +2247,17 @@ impl AgentWorker {
                             reason: "pinned_link_revoked",
                         };
                     };
-                    let Ok((stored_primary, stored_chain, _, _, _)) =
-                        self.load_team_candidates_from_db().await
-                    else {
+                    let Ok(loaded) = self.load_team_candidates_from_db(workspace_id).await else {
                         return LiveCallExecution::StoppedBeforeSend {
                             reason: "model key store unavailable".to_string(),
                             endpoint: initial_transport.endpoint.clone(),
                         };
                     };
-                    if resolve_pinned_team_key_id(pin, stored_primary.as_ref(), &stored_chain)
-                        != Some(expected_pin_id)
+                    if resolve_pinned_team_key_id(
+                        pin,
+                        loaded.stored_primary.as_ref(),
+                        &loaded.stored_chain,
+                    ) != Some(expected_pin_id)
                     {
                         return LiveCallExecution::EntitlementRevoked {
                             reason: "pinned_link_revoked",
@@ -2167,6 +2311,13 @@ impl AgentWorker {
                         endpoint: initial_transport.endpoint.clone(),
                     };
                 }
+            }
+
+            if direct_url_keys.contains(&current_key_id) && estimated_max_cost_micro_usd.is_none() {
+                return LiveCallExecution::StoppedBeforeSend {
+                    reason: "model pricing required for direct destination".to_string(),
+                    endpoint: initial_transport.endpoint.clone(),
+                };
             }
 
             let Some(current_transport) = transports.remove(&current_key_id) else {

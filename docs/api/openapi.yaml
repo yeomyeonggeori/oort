@@ -13466,6 +13466,179 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{ws}/team-keys:
+    get:
+      summary: List workspace-scoped team provider keys
+      description: >-
+        Active human workspace owners and admins read non-secret metadata for team keys
+        registered in this workspace (ADR-0228 D3/D4, ADR-0229 R36, #7794). Never returns
+        secret key material, ciphertext, or installation-global keys.
+      operationId: listWorkspaceTeamKeys
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Workspace-scoped team key list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required (installation operator alone is refused).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Register a workspace-scoped team provider key
+      description: >-
+        Active human workspace owners and admins register a workspace-owned primary or fallback
+        team key (ADR-0228 D3/D4, ADR-0229 R36, #7794). Direct custom destinations require public
+        HTTPS with zero local/operator host exemptions. Sealing runs solely on the worker vault door.
+      operationId: createWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWorkspaceTeamKeyRequest"
+      responses:
+        "200":
+          description: Idempotent replay of an already-registered workspace team key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "201":
+          description: Workspace team key registered and sealed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "400":
+          description: Invalid provider, slot, billingOrg, public HTTPS destination, or apiKey.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Registration rejected (uniform conflict without leaking other workspaces).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Model vault sealer unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{ws}/team-keys/{keyId}:
+    patch:
+      summary: Update workspace team key usage flags, order, models, or rate card version
+      description: >-
+        Active human workspace owners and admins toggle per-key usage flags (teamAgentReply,
+        automatedWork, voiceTranscription), reorder fallback position, or update billingOrg,
+        allowedModels, pricingVersion, and enabled without changing destination or secret (#7794).
+      operationId: updateWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchWorkspaceTeamKeyRequest"
+      responses:
+        "200":
+          description: Updated workspace team key metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "400":
+          description: Invalid field value.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace team key not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Revoked key, revision mismatch, or slot conflict.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{ws}/team-keys/{keyId}/revoke:
+    post:
+      summary: Monotonically revoke a workspace-scoped team provider key
+      description: >-
+        Active human workspace owners and admins revoke a workspace team key. Idempotent:
+        repeated calls return the revoked key state with zero extra audit rows (#7794).
+      operationId: revokeWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Revoked workspace team key metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace team key not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
       tags: [huddles]
@@ -42456,3 +42629,131 @@ components:
         schema: {type: string, enum: [momo.shared_runner.profile.v1]}
         created: {type: boolean}
         profile: {$ref: '#/components/schemas/SharedRunnerProfileDto'}
+
+    WorkspaceTeamKeyUsageFlagsDto:
+      type: object
+      additionalProperties: false
+      required: [teamAgentReply, automatedWork, voiceTranscription]
+      properties:
+        teamAgentReply: {type: boolean}
+        automatedWork: {type: boolean}
+        voiceTranscription: {type: boolean}
+
+    PatchWorkspaceTeamKeyUsageFlagsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        teamAgentReply: {type: boolean}
+        automatedWork: {type: boolean}
+        voiceTranscription: {type: boolean}
+
+    CreateWorkspaceTeamKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [slotKind, provider, baseUrl, billingOrg, apiKey]
+      properties:
+        slotKind: {type: string, enum: [primary, fallback]}
+        position: {type: integer, minimum: 0, maximum: 8}
+        provider: {type: string, enum: [openai, anthropic, xai, google, openrouter, custom]}
+        providerFormat: {type: string, enum: [openai, anthropic]}
+        baseUrl: {type: string, format: uri}
+        billingOrg: {type: string, minLength: 1, maxLength: 120}
+        apiKey: {type: string, format: password, writeOnly: true, minLength: 8, maxLength: 512}
+        allowedModels:
+          type: array
+          maxItems: 128
+          items: {type: string, minLength: 1, maxLength: 128}
+        pricingVersion: {type: string, nullable: true, minLength: 1, maxLength: 64}
+        usageFlags: {$ref: '#/components/schemas/PatchWorkspaceTeamKeyUsageFlagsRequest'}
+        idempotencyKey: {type: string, minLength: 1, maxLength: 128}
+
+    PatchWorkspaceTeamKeyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        position: {type: integer, minimum: 0, maximum: 8}
+        billingOrg: {type: string, minLength: 1, maxLength: 120}
+        allowedModels:
+          type: array
+          maxItems: 128
+          items: {type: string, minLength: 1, maxLength: 128}
+        pricingVersion: {type: string, nullable: true, minLength: 1, maxLength: 64}
+        usageFlags: {$ref: '#/components/schemas/PatchWorkspaceTeamKeyUsageFlagsRequest'}
+        enabled: {type: boolean}
+        expectedRevision: {type: integer, minimum: 1}
+
+    WorkspaceTeamKeyVaultRefDto:
+      type: object
+      additionalProperties: false
+      required: [credentialRowId, envelopeFormat]
+      properties:
+        credentialRowId: {type: string, format: uuid}
+        envelopeFormat: {type: integer}
+        bodyGeneration: {type: integer}
+        wrapGeneration: {type: integer}
+        keyRefLabel: {type: string}
+
+    WorkspaceTeamKeyDto:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - id
+        - workspaceId
+        - slotKind
+        - position
+        - provider
+        - providerFormat
+        - endpointLabel
+        - host
+        - isDirectUrl
+        - billingOrg
+        - allowedModels
+        - pricingVersion
+        - keySource
+        - usageFlags
+        - enabled
+        - bearerConfigured
+        - vaultRef
+        - revision
+        - status
+        - createdAtMs
+        - updatedAtMs
+      properties:
+        schema: {type: string, enum: [momo.workspace_team_key.v0]}
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        slotKind: {type: string, enum: [primary, fallback]}
+        position: {type: integer, minimum: 0, maximum: 8}
+        provider: {type: string, enum: [openai, anthropic, xai, google, openrouter, custom]}
+        providerFormat: {type: string, enum: [openai, anthropic]}
+        endpointLabel: {type: string}
+        host: {type: string}
+        isDirectUrl: {type: boolean}
+        billingOrg: {type: string}
+        allowedModels:
+          type: array
+          items: {type: string}
+        pricingVersion: {type: string, nullable: true}
+        keySource: {type: string, enum: [workspace_team]}
+        usageFlags: {$ref: '#/components/schemas/WorkspaceTeamKeyUsageFlagsDto'}
+        enabled: {type: boolean}
+        bearerConfigured: {type: boolean}
+        bearerLast4: {type: string, minLength: 1, maxLength: 4}
+        vaultRef: {$ref: '#/components/schemas/WorkspaceTeamKeyVaultRefDto'}
+        revision: {type: integer, minimum: 1}
+        status: {type: string, enum: [active, revoked]}
+        createdAtMs: {type: integer, format: int64}
+        updatedAtMs: {type: integer, format: int64}
+        revokedAtMs: {type: integer, format: int64}
+
+    WorkspaceTeamKeyListResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, workspaceId, keys]
+      properties:
+        schema: {type: string, enum: [momo.workspace_team_keys.v0]}
+        workspaceId: {type: string, format: uuid}
+        keys:
+          type: array
+          items: {$ref: '#/components/schemas/WorkspaceTeamKeyDto'}

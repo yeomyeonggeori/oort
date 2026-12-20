@@ -50,6 +50,21 @@ pub fn live_key_failover_switch_on(raw: Option<&str>) -> bool {
     raw.map(str::trim) == Some("true")
 }
 
+/// Installation-level switch gating workspace team key execution and issuance
+/// (ADR-0228 「상한과 끄는 값」 · 발1 #7794). Defaults to `false`; opens only on exact `"true"`.
+///
+/// When OFF:
+/// * Workspaces that registered workspace team keys produce 0 transmissions and NEVER fall back
+///   to installation team keys.
+/// * Workspaces with NO workspace team keys continue using installation team keys unchanged.
+pub const MODEL_KEY_ISSUANCE_ENV: &str = "OORT_MODEL_KEY_ISSUANCE_ENABLED";
+
+/// Parse the workspace team key / issuance switch. Defaults to `false`; only `"true"` (trimmed)
+/// enables it.
+pub fn model_key_issuance_switch_on(raw: Option<&str>) -> bool {
+    raw.map(str::trim) == Some("true")
+}
+
 /// Separates live reply/work calls from diagnostic connection probes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModelCallKind {
@@ -1173,6 +1188,49 @@ fn evaluate_single_candidate(
         detail: CandidateDecisionDetail::Selected,
         spent_delta_micro_usd: 0,
     }
+}
+
+/// Pre-call candidate evaluation gated by the installation-level workspace team key / issuance
+/// switch (`OORT_MODEL_KEY_ISSUANCE_ENABLED`, ADR-0228 「상한과 끄는 값」 · 발1 #7794).
+///
+/// * When `issuance_enabled == false` AND this workspace has registered any workspace-scoped team
+///   key (even disabled or revoked), team-credit / pinned-workspace-key calls stop immediately with
+///   0 transmissions and NEVER fall back to installation-scoped team keys.
+/// * When `issuance_enabled == false` AND this workspace has NO workspace-scoped team keys,
+///   installation-scoped team keys continue serving unchanged.
+pub fn evaluate_candidates_with_issuance(
+    input: &CandidateEvaluationInput,
+    issuance_enabled: bool,
+) -> CandidateEvaluationResult {
+    if !issuance_enabled && input.call_kind == ModelCallKind::LiveCall {
+        let uses_workspace_team_scope = match input.entitlement {
+            SelectedEntitlement::TeamCredit { .. } => input.candidates.iter().any(|c| {
+                c.workspace_id == Some(input.workspace_id) && c.source.is_workspace_team()
+            }),
+            SelectedEntitlement::PinnedLink { pinned_key_id, .. } => {
+                input.candidates.iter().any(|c| {
+                    c.key_id == pinned_key_id
+                        && c.workspace_id == Some(input.workspace_id)
+                        && c.source.is_workspace_team()
+                })
+            }
+            SelectedEntitlement::LegacyPersonalAssigned { .. }
+            | SelectedEntitlement::ExternalSubscriptionOrSelfAuth => false,
+        };
+        if uses_workspace_team_scope {
+            return CandidateEvaluationResult {
+                diagnostic_only: false,
+                ordered_candidate_ids: Vec::new(),
+                selected_key_id: None,
+                stop_reason: Some(ModelKeyStopReason::PermissionDenied),
+                decisions: Vec::new(),
+                member_limit_checks: 0,
+                next_candidate_evaluations: 0,
+                failover_blocked_by_switch: false,
+            };
+        }
+    }
+    evaluate_candidates(input)
 }
 
 /// Single-place pre-call candidate ordering and decision (아16).

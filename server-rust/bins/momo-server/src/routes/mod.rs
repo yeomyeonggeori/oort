@@ -210,4 +210,6 @@ pub mod work_tool_profiles;
 pub mod workspace_avatar;
 /// #1800 — operator-only `workspace.settings` bag.
 pub mod workspace_settings;
+/// #7794 (ADR-0228 D3/D4 발1 · ADR-0229 R36) — workspace-scoped team provider keys.
+pub mod workspace_team_keys;
 pub mod workspaces;

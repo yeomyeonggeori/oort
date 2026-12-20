@@ -228,6 +228,12 @@ pub struct WorkerConfig {
     /// Team key limit mode (`Free` by default, ADR-0228 D3; `PerMember` blocks human team-credit
     /// sends until a caller-share reservation is confirmed — #7790).
     pub team_limit_mode: momo_settings::TeamLimitMode,
+    /// `OORT_MODEL_KEY_ISSUANCE_ENABLED` (ADR-0228 「상한과 끄는 값」 · 발1 #7794) —
+    /// whether workspace-scoped team key outbound execution is enabled. **Default off** (`false`);
+    /// opens only on exact `"true"`. While off, workspaces with registered workspace team keys
+    /// produce 0 transmissions (never falling back to installation keys), while workspaces with
+    /// no workspace team keys continue using installation team keys unchanged.
+    pub model_key_issuance_enabled: bool,
     /// Non-secret per-key failover metadata keyed by `key_ref_id: Uuid`
     /// (`provider_link.credential_id` or `provider_link_chain.id`).
     ///
@@ -1239,6 +1245,9 @@ impl WorkerConfig {
                 env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
             ),
             team_limit_mode: momo_settings::TeamLimitMode::Free,
+            model_key_issuance_enabled: momo_settings::model_key_issuance_switch_on(
+                env(momo_settings::MODEL_KEY_ISSUANCE_ENV).as_deref(),
+            ),
             live_key_failover_meta: std::collections::HashMap::new(),
             tool_call_args_max_chars: env_positive_usize(
                 AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
@@ -1307,6 +1316,7 @@ impl WorkerConfig {
             hermes_deadlines: HermesDeadlines::default(),
             live_key_failover_enabled: false,
             team_limit_mode: momo_settings::TeamLimitMode::Free,
+            model_key_issuance_enabled: false,
             live_key_failover_meta: std::collections::HashMap::new(),
             tool_call_args_max_chars: momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
             tool_result_max_chars: momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,

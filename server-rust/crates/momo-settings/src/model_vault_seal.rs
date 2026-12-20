@@ -25,10 +25,16 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::chain::MAX_CHAIN_ENTRIES;
+use crate::egress::EgressPolicy;
 use crate::model_vault::{validate_destination, validate_installation_id, ModelCredentialPurpose};
 use crate::oauth::LinkCredential;
 use crate::presets::ProviderFormat;
 use crate::provider::ProviderMode;
+use crate::workspace_team_key::{
+    normalize_allowed_models, normalize_billing_org, normalize_idempotency_key,
+    normalize_pricing_version, validate_workspace_team_destination, validate_workspace_team_slot,
+    WorkspaceTeamProviderId, WorkspaceTeamSlotKind,
+};
 
 /// Fixed internal HTTP route mounted on `momo-agent-worker` only.
 pub const MODEL_VAULT_SEAL_PATH: &str = "/internal/v1/model-vault/seal";
@@ -563,6 +569,43 @@ pub enum SealPayload {
         )]
         replace_link_id: Option<Uuid>,
     },
+    WorkspaceTeam {
+        #[serde(rename = "credentialRowId")]
+        credential_row_id: Uuid,
+        #[serde(rename = "slotKind")]
+        slot_kind: WorkspaceTeamSlotKind,
+        position: i32,
+        provider: String,
+        #[serde(rename = "providerFormat")]
+        provider_format: String,
+        #[serde(rename = "allowedDestination")]
+        allowed_destination: String,
+        #[serde(rename = "isDirectUrl")]
+        is_direct_url: bool,
+        #[serde(rename = "billingOrg")]
+        billing_org: String,
+        #[serde(default, rename = "allowedModels")]
+        allowed_models: Vec<String>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "pricingVersion"
+        )]
+        pricing_version: Option<String>,
+        #[serde(rename = "useTeamAgentReply")]
+        use_team_agent_reply: bool,
+        #[serde(rename = "useAutomatedWork")]
+        use_automated_work: bool,
+        #[serde(rename = "useVoiceTranscription")]
+        use_voice_transcription: bool,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "idempotencyKey"
+        )]
+        idempotency_key: Option<String>,
+        plaintext: SealPlaintext,
+    },
 }
 
 impl fmt::Debug for SealPayload {
@@ -594,6 +637,22 @@ impl fmt::Debug for SealPayload {
                 .field("credential_row_id", credential_row_id)
                 .field("provider", provider)
                 .field("has_label", &label.is_some())
+                .field("plaintext", &"<redacted>")
+                .finish(),
+            SealPayload::WorkspaceTeam {
+                credential_row_id,
+                slot_kind,
+                position,
+                provider,
+                is_direct_url,
+                ..
+            } => f
+                .debug_struct("WorkspaceTeam")
+                .field("credential_row_id", credential_row_id)
+                .field("slot_kind", slot_kind)
+                .field("position", position)
+                .field("provider", provider)
+                .field("is_direct_url", is_direct_url)
                 .field("plaintext", &"<redacted>")
                 .finish(),
         }
@@ -792,6 +851,63 @@ impl ModelVaultSealRequest {
                 validate_raw_api_key(plaintext.expose()?, true)?;
                 Ok(())
             }
+            (
+                ModelCredentialPurpose::WorkspaceTeamPrimary
+                | ModelCredentialPurpose::WorkspaceTeamFallback,
+                SealPayload::WorkspaceTeam {
+                    credential_row_id,
+                    slot_kind,
+                    position,
+                    provider,
+                    provider_format,
+                    allowed_destination,
+                    billing_org,
+                    allowed_models,
+                    pricing_version,
+                    idempotency_key,
+                    plaintext,
+                    ..
+                },
+            ) => {
+                let Some(workspace_id) = self.workspace_id.filter(|id| !id.is_nil()) else {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                };
+                if self.owner_member_id.is_some() {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                if self.audit.audit_workspace_id != workspace_id {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                if slot_kind.vault_purpose() != self.purpose {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                if credential_row_id.is_nil() {
+                    return Err(SealValidationError::InvalidBinding("credential_row_id"));
+                }
+                validate_workspace_team_slot(*slot_kind, Some(*position))
+                    .map_err(|_| SealValidationError::InvalidBinding("position"))?;
+                let provider_id = WorkspaceTeamProviderId::parse(provider)
+                    .ok_or(SealValidationError::InvalidBinding("provider"))?;
+                if ProviderFormat::from_label(Some(provider_format)).is_none() {
+                    return Err(SealValidationError::InvalidBinding("provider_format"));
+                }
+                validate_workspace_team_destination(
+                    allowed_destination,
+                    provider_id,
+                    &EgressPolicy::default(),
+                )
+                .map_err(|_| SealValidationError::InvalidBinding("allowed_destination"))?;
+                normalize_billing_org(billing_org)
+                    .map_err(|_| SealValidationError::InvalidBinding("billing_org"))?;
+                normalize_allowed_models(allowed_models)
+                    .map_err(|_| SealValidationError::InvalidBinding("allowed_models"))?;
+                normalize_pricing_version(pricing_version.as_deref())
+                    .map_err(|_| SealValidationError::InvalidBinding("pricing_version"))?;
+                normalize_idempotency_key(idempotency_key.as_deref())
+                    .map_err(|_| SealValidationError::InvalidBinding("idempotency_key"))?;
+                validate_raw_api_key(plaintext.expose()?, true)?;
+                Ok(())
+            }
             _ => Err(SealValidationError::ScopePurposeMismatch),
         }
     }
@@ -922,6 +1038,40 @@ pub struct SealedPersonalAssignedResult {
     pub bearer_last4: Option<String>,
 }
 
+/// Masked result of sealing and persisting one workspace team key (#7794 발1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SealedWorkspaceTeamResult {
+    pub reference: SealedCredentialRef,
+    pub workspace_id: Uuid,
+    pub slot_kind: WorkspaceTeamSlotKind,
+    pub position: i32,
+    pub provider: String,
+    pub provider_format: String,
+    pub endpoint_label: String,
+    pub host: String,
+    pub is_direct_url: bool,
+    pub billing_org: String,
+    pub allowed_models: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pricing_version: Option<String>,
+    pub key_source: String,
+    pub use_team_agent_reply: bool,
+    pub use_automated_work: bool,
+    pub use_voice_transcription: bool,
+    pub enabled: bool,
+    pub bearer_configured: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bearer_last4: Option<String>,
+    pub revision: i32,
+    pub status: String,
+    pub created: bool,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revoked_at_ms: Option<i64>,
+}
+
 /// Closed response body from `POST /internal/v1/model-vault/seal`.
 /// Carries ONLY references and masked state — never plaintext, ciphertext,
 /// sealed envelope bytes, fingerprints, or master key material.
@@ -931,6 +1081,7 @@ pub enum ModelVaultSealResponse {
     TeamPrimary(SealedTeamPrimaryResult),
     TeamFallbackChain(SealedTeamChainResult),
     PersonalAssigned(SealedPersonalAssignedResult),
+    WorkspaceTeam(SealedWorkspaceTeamResult),
 }
 
 /// Target credential scope for `POST /internal/v1/model-vault/revoke`.
