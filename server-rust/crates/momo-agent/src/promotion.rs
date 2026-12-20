@@ -1207,7 +1207,7 @@ pub struct PersonalConnectionDetachOutcome {
 pub fn evaluate_co_managing_owner_eligibility(
     classification_status: AgentClassificationStatus,
     classification: Option<AgentClassification>,
-    co_managing_owner_id: Option<Uuid>,
+    active_co_managing_owner: Option<Uuid>,
     actor_member_id: Uuid,
     actor_qual: Option<MemberQualificationFacts>,
 ) -> Result<(), OwnershipTransitionRefusal> {
@@ -1220,7 +1220,7 @@ pub fn evaluate_co_managing_owner_eligibility(
     if !co_managing_owner_authorizes(
         classification_status,
         classification,
-        co_managing_owner_id,
+        active_co_managing_owner,
         actor_member_id,
         actor_qual,
     ) {
@@ -1239,7 +1239,7 @@ pub fn evaluate_revert_promotion_eligibility(
     classification_status: AgentClassificationStatus,
     classification: Option<AgentClassification>,
     classification_source: Option<&str>,
-    co_managing_owner_id: Option<Uuid>,
+    active_co_managing_owner: Option<Uuid>,
     owner_human_id: Option<Uuid>,
     actor_member_id: Uuid,
     actor_qual: Option<MemberQualificationFacts>,
@@ -1248,7 +1248,7 @@ pub fn evaluate_revert_promotion_eligibility(
     evaluate_co_managing_owner_eligibility(
         classification_status,
         classification,
-        co_managing_owner_id,
+        active_co_managing_owner,
         actor_member_id,
         actor_qual,
     )?;
@@ -1518,7 +1518,7 @@ struct LockedTransitionAgent {
     classification_status: AgentClassificationStatus,
     classification_source: Option<String>,
     owner_human_id: Option<Uuid>,
-    co_managing_owner_id: Option<Uuid>,
+    active_co_managing_owner: Option<Uuid>,
     model_source: String,
 }
 
@@ -1573,8 +1573,7 @@ async fn lock_agent_for_ownership_transition_in_tx(
 ) -> Result<Option<LockedTransitionAgent>, DbError> {
     let Some(row) = sqlx::query(
         "SELECT m.display_name, a.classification, a.classification_status, \
-                a.classification_source, a.owner_human_id, a.co_managing_owner_id, \
-                a.model_source \
+                a.classification_source, a.owner_human_id, a.model_source \
            FROM agent a \
            JOIN member m ON m.workspace_id = a.workspace_id AND m.id = a.member_id \
           WHERE a.workspace_id = $1 AND a.member_id = $2 \
@@ -1593,6 +1592,8 @@ async fn lock_agent_for_ownership_transition_in_tx(
     let raw_status: String = row.try_get("classification_status")?;
     let (classification, classification_status) =
         parse_stored_classification(raw_class.as_deref(), &raw_status);
+    let active_co_managing_owner =
+        active_co_managing_owner_in_tx(conn, workspace_id, agent_member_id).await?;
 
     Ok(Some(LockedTransitionAgent {
         display_name: row.try_get("display_name")?,
@@ -1600,7 +1601,7 @@ async fn lock_agent_for_ownership_transition_in_tx(
         classification_status,
         classification_source: row.try_get("classification_source")?,
         owner_human_id: row.try_get("owner_human_id")?,
-        co_managing_owner_id: row.try_get("co_managing_owner_id")?,
+        active_co_managing_owner,
         model_source: row.try_get("model_source")?,
     }))
 }
@@ -2129,7 +2130,7 @@ pub async fn transfer_agent_to_team_in_tx(
     if let Err(refusal) = evaluate_co_managing_owner_eligibility(
         agent.classification_status,
         agent.classification,
-        agent.co_managing_owner_id,
+        agent.active_co_managing_owner,
         actor_member_id,
         actor_qual,
     ) {
@@ -2341,7 +2342,7 @@ pub async fn revert_agent_to_personal_in_tx(
         agent.classification_status,
         agent.classification,
         agent.classification_source.as_deref(),
-        agent.co_managing_owner_id,
+        agent.active_co_managing_owner,
         agent.owner_human_id,
         actor_member_id,
         actor_qual,
