@@ -383,6 +383,160 @@ assert_expected_binding() {
     || fail "PR base SHA does not match the trusted event/base snapshot"
 }
 
+validate_git_tree() {
+  local json="$1"
+  local expected_sha="$2"
+  local label="$3"
+
+  if ! jq -e --arg sha "$expected_sha" '
+    type == "object" and
+    .sha == $sha and
+    (.truncated | type == "boolean") and
+    (.tree | type == "array")
+  ' "$json" >/dev/null 2>&1; then
+    fail "$label git tree response has an invalid shape"
+  fi
+
+  if ! jq -e '.truncated == false' "$json" >/dev/null 2>&1; then
+    fail "$label git tree response was truncated; changed-file classification is incomplete"
+  fi
+
+  if ! jq -e '
+    all(.tree[];
+      type == "object" and
+      (.path | type == "string" and length > 0 and
+        (contains("\n") | not) and (contains("\r") | not) and (contains("\u0000") | not)) and
+      (.sha | type == "string" and test("^[0-9a-f]{40}$")) and
+      (
+        (.type == "blob" and (.mode == "100644" or .mode == "100755" or .mode == "120000")) or
+        (.type == "commit" and .mode == "160000") or
+        (.type == "tree" and .mode == "040000")
+      )
+    ) and
+    ((.tree | map(.path)) as $all_paths | ($all_paths | length) == ($all_paths | unique | length))
+  ' "$json" >/dev/null 2>&1; then
+    fail "$label git tree entries have an invalid, duplicate, or ambiguous shape"
+  fi
+}
+
+read_commit_tree_sha() {
+  local commit_sha="$1"
+  local output_json="$2"
+  local label="$3"
+  local tree_sha
+
+  api_object "repos/$REPO/git/commits/$commit_sha" "$output_json" \
+    || fail "$label commit metadata is unavailable"
+  if ! tree_sha="$(jq -er --arg sha "$commit_sha" '
+    select(
+      .sha == $sha and
+      (.tree | type == "object") and
+      (.tree.sha | type == "string" and test("^[0-9a-f]{40}$"))
+    ) | .tree.sha
+  ' "$output_json")"; then
+    fail "$label commit metadata has an invalid shape or SHA mismatch"
+  fi
+  printf '%s\n' "$tree_sha"
+}
+
+collect_changed_paths_from_trees() {
+  local base_sha="$1"
+  local head_sha="$2"
+  local expected_count="$3"
+  local output_paths="$4"
+  local compare_json="$TEMP_ROOT/compare.json"
+  local merge_base_commit_json="$TEMP_ROOT/merge-base-commit.json"
+  local pr_base_commit_json="$TEMP_ROOT/pr-base-commit.json"
+  local head_commit_json="$TEMP_ROOT/head-commit.json"
+  local base_tree_json="$TEMP_ROOT/merge-base-tree.json"
+  local pr_base_tree_json="$TEMP_ROOT/pr-base-tree.json"
+  local head_tree_json="$TEMP_ROOT/head-tree.json"
+  local merge_base_sha merge_base_tree_sha pr_base_tree_sha head_tree_sha path_count
+  local extra_tree_args=()
+
+  api_object "repos/$REPO/compare/${base_sha}...${head_sha}" "$compare_json" \
+    || fail "compare metadata is unavailable for large PR"
+  if ! merge_base_sha="$(jq -er \
+    --arg repo "$REPO" \
+    --arg base "$base_sha" \
+    --arg head "$head_sha" '
+    "https://api.github.com/repos/" as $api_prefix |
+    ("/compare/" + $base + "..." + $head) as $api_suffix |
+    select(
+      (.url | type == "string") and
+      (.url | startswith($api_prefix)) and
+      (.url | endswith($api_suffix)) and
+      ((.url | length) == (($api_prefix | length) + ($repo | length) + ($api_suffix | length))) and
+      ((.url | ltrimstr($api_prefix) | rtrimstr($api_suffix) | ascii_downcase) == ($repo | ascii_downcase)) and
+      (.base_commit | type == "object") and
+      .base_commit.sha == $base and
+      (.merge_base_commit | type == "object") and
+      (.merge_base_commit.sha | type == "string" and test("^[0-9a-f]{40}$")) and
+      (.total_commits | type == "number" and floor == . and . > 0) and
+      (.commits | type == "array") and
+      ((.commits | length) > 0) and
+      ((.commits | length) <= .total_commits) and
+      all(.commits[]; type == "object" and (.sha | type == "string" and test("^[0-9a-f]{40}$"))) and
+      .commits[-1].sha == $head
+    ) | .merge_base_commit.sha
+  ' "$compare_json")"; then
+    fail "compare response has an invalid shape or base/head SHA mismatch"
+  fi
+
+  merge_base_tree_sha="$(read_commit_tree_sha "$merge_base_sha" "$merge_base_commit_json" "merge-base")"
+  head_tree_sha="$(read_commit_tree_sha "$head_sha" "$head_commit_json" "PR head")"
+
+  api_object "repos/$REPO/git/trees/${merge_base_tree_sha}?recursive=1" "$base_tree_json" \
+    || fail "merge-base git tree is unavailable"
+  validate_git_tree "$base_tree_json" "$merge_base_tree_sha" "merge-base"
+
+  api_object "repos/$REPO/git/trees/${head_tree_sha}?recursive=1" "$head_tree_json" \
+    || fail "PR head git tree is unavailable"
+  validate_git_tree "$head_tree_json" "$head_tree_sha" "PR head"
+
+  # On criss-cross merges, compare picks one of multiple common ancestors;
+  # unioning the PR-base tree diff closes policy reverts hidden behind the
+  # chosen merge-base. When merge_base_sha == base_sha, reuse the single diff.
+  if [ "$merge_base_sha" != "$base_sha" ]; then
+    pr_base_tree_sha="$(read_commit_tree_sha "$base_sha" "$pr_base_commit_json" "PR base")"
+    api_object "repos/$REPO/git/trees/${pr_base_tree_sha}?recursive=1" "$pr_base_tree_json" \
+      || fail "PR base git tree is unavailable"
+    validate_git_tree "$pr_base_tree_json" "$pr_base_tree_sha" "PR base"
+    extra_tree_args=(--slurpfile pr_base "$pr_base_tree_json")
+  else
+    extra_tree_args=(--argjson pr_base 'null')
+  fi
+
+  if ! jq -n -r \
+    --slurpfile base "$base_tree_json" \
+    --slurpfile head "$head_tree_json" \
+    "${extra_tree_args[@]}" '
+    def leaf_map:
+      map(select(.type == "blob" or .type == "commit")
+        | {key: .path, value: (.type + ":" + .mode + ":" + .sha)})
+      | from_entries;
+    def diff_maps($a; $b):
+      [ $a | to_entries[] | select($b[.key] != .value) | .key ] +
+      [ $b | to_entries[] | select(.key as $k | ($a | has($k)) | not) | .key ];
+    ($base[0].tree | leaf_map) as $b |
+    ($head[0].tree | leaf_map) as $h |
+    (
+      diff_maps($b; $h) +
+      (if $pr_base != null then diff_maps($pr_base[0].tree | leaf_map; $h) else [] end)
+    ) | unique[]
+  ' >"$output_paths"; then
+    fail "failed to diff base/merge-base and head git trees"
+  fi
+
+  path_count="$(wc -l <"$output_paths" | tr -d '[:space:]')"
+  if [ "$path_count" -le 0 ]; then
+    fail "tree diff produced zero changed paths for large PR"
+  fi
+  if [ "$path_count" -lt "$expected_count" ]; then
+    fail "tree diff returned fewer changed paths than PR changed_files: expected>=$expected_count actual=$path_count"
+  fi
+}
+
 evaluate_policy_change() {
   [ -n "$EXPECTED_HEAD_SHA" ] || fail "--evaluate requires --expected-head"
   [ -n "$EXPECTED_BASE_REF" ] || fail "--evaluate requires --expected-base"
@@ -415,35 +569,37 @@ evaluate_policy_change() {
   initial_author_id="$(jq -r '.user.id' "$initial")"
   initial_changed="$(jq -r '.changed_files' "$initial")"
   expected_count="$initial_changed"
-  [ "$expected_count" -lt 3000 ] \
-    || fail "3,000-file GitHub API cap makes changed-file classification ambiguous"
+  if [ "$expected_count" -lt 3000 ]; then
+    api_pages "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" "$pages" \
+      || fail "changed-file classification is unavailable"
+    if ! jq -e '
+      all(.[][];
+        type == "object" and
+        (.filename | type == "string" and length > 0 and (contains("\n") | not) and (contains("\r") | not)) and
+        (.status | type == "string" and length > 0) and
+        ((has("previous_filename") | not) or .previous_filename == null or
+          (.previous_filename | type == "string" and length > 0 and
+            (contains("\n") | not) and (contains("\r") | not))) and
+        ((.status != "renamed") or
+          (.previous_filename | type == "string" and length > 0))
+      )
+    ' "$pages" >/dev/null 2>&1; then
+      fail "changed-files response has an invalid or ambiguous shape"
+    fi
+    row_count="$(jq -r '[.[][]] | length' "$pages")"
+    unique_count="$(jq -r '[.[][] | .filename] | unique | length' "$pages")"
+    if [ "$row_count" -ne "$expected_count" ] || [ "$unique_count" -ne "$expected_count" ]; then
+      fail "incomplete or duplicate changed-files response: expected=$expected_count rows=$row_count unique=$unique_count"
+    fi
+    [ "$row_count" -lt 3000 ] \
+      || fail "3,000-file GitHub API cap makes changed-file retrieval ambiguous"
 
-  api_pages "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" "$pages" \
-    || fail "changed-file classification is unavailable"
-  if ! jq -e '
-    all(.[][];
-      type == "object" and
-      (.filename | type == "string" and length > 0 and (contains("\n") | not) and (contains("\r") | not)) and
-      (.status | type == "string" and length > 0) and
-      ((has("previous_filename") | not) or .previous_filename == null or
-        (.previous_filename | type == "string" and length > 0 and
-          (contains("\n") | not) and (contains("\r") | not))) and
-      ((.status != "renamed") or
-        (.previous_filename | type == "string" and length > 0))
-    )
-  ' "$pages" >/dev/null 2>&1; then
-    fail "changed-files response has an invalid or ambiguous shape"
+    jq -r '[.[][] | (.filename, (.previous_filename // empty))] | unique[]' \
+      "$pages" >"$paths"
+  else
+    collect_changed_paths_from_trees \
+      "$initial_base_sha" "$initial_head" "$expected_count" "$paths"
   fi
-  row_count="$(jq -r '[.[][]] | length' "$pages")"
-  unique_count="$(jq -r '[.[][] | .filename] | unique | length' "$pages")"
-  if [ "$row_count" -ne "$expected_count" ] || [ "$unique_count" -ne "$expected_count" ]; then
-    fail "incomplete or duplicate changed-files response: expected=$expected_count rows=$row_count unique=$unique_count"
-  fi
-  [ "$row_count" -lt 3000 ] \
-    || fail "3,000-file GitHub API cap makes changed-file retrieval ambiguous"
-
-  jq -r '[.[][] | (.filename, (.previous_filename // empty))] | unique[]' \
-    "$pages" >"$paths"
   : >"$policy_paths"
   while IFS= read -r path; do
     [ -n "$path" ] || continue

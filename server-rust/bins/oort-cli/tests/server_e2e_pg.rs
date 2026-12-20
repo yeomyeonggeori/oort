@@ -74,6 +74,7 @@ struct World {
     jwt: String,
     /// 박서연 — writes what the CLI reads.
     peer: Uuid,
+    peer_jwt: String,
     general: Uuid,
     http: Client,
 }
@@ -153,7 +154,7 @@ impl World {
         .execute(&su)
         .await
         .expect("set the password");
-        let (peer, _) = seed_human(&su, ws, "member", "seoyeon").await;
+        let (peer, peer_jwt) = seed_human(&su, ws, "member", "seoyeon").await;
         let general = seed_channel(&su, ws, "public", &[person, peer]).await;
         sqlx::query("UPDATE channel SET name = 'general' WHERE id = $1")
             .bind(general)
@@ -168,6 +169,7 @@ impl World {
             person,
             jwt,
             peer,
+            peer_jwt,
             general,
             http: Client::builder()
                 .redirect(Policy::none())
@@ -176,17 +178,14 @@ impl World {
         }
     }
 
-    /// A developer card with every scope, issued through the domain function the route uses.
-    async fn card(&self) -> String {
-        let (ws, member) = (self.ws, self.person);
+    /// A developer card issued through the domain function the route uses.
+    async fn card_for(&self, member: Uuid, scopes: &[&str], ch: Option<Vec<Uuid>>) -> String {
+        let ws = self.ws;
         let card = NewDevCard {
             label: "달무리 시험 CLI".to_string(),
             tool: DevTool::Cli,
-            scopes: DEV_SCOPES
-                .iter()
-                .map(|scope| (*scope).to_string())
-                .collect(),
-            channel_ids: None,
+            scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
+            channel_ids: ch,
             expires_in_days: 30,
         };
         with_tenant_tx(&self.app, ws, move |conn| {
@@ -198,8 +197,31 @@ impl World {
         })
         .await
         .expect("the card transaction")
-        .expect("an owner may hold a card")
+        .expect("member may hold a card")
         .secret
+    }
+
+    async fn card_with(&self, scopes: &[&str], ch: Option<Vec<Uuid>>) -> String {
+        self.card_for(self.person, scopes, ch).await
+    }
+
+    /// A developer card with every scope, issued through the domain function the route uses.
+    async fn card(&self) -> String {
+        self.card_with(&DEV_SCOPES, None).await
+    }
+
+    async fn seed_work_item_as(&self, jwt: &str, ch: Uuid, title: &str) -> i64 {
+        let url = format!("{}/v1/workspaces/{}/work-items", self.origin, self.ws);
+        let body = json!({"title": title, "homeChannelId": ch});
+        let req = self.http.post(url).bearer_auth(jwt).json(&body);
+        let r = req.send().await.expect("seed");
+        assert_eq!(r.status().as_u16(), 201);
+        let v: Value = r.json().await.expect("json");
+        v["workItem"]["number"].as_i64().expect("num")
+    }
+
+    async fn seed_work_item(&self, ch: Uuid, title: &str) -> i64 {
+        self.seed_work_item_as(&self.jwt, ch, title).await
     }
 
     /// A message written by the peer (with a mention of the person, so the inbox has a row).
@@ -266,6 +288,21 @@ async fn oort(home: &Arc<Home>, args: &[&str], stdin: Option<&str>) -> std::proc
     })
     .await
     .expect("join")
+}
+
+async fn oort_tok(h: &Arc<Home>, tok: &str, orig: &str, a: &[&str]) -> std::process::Output {
+    let (h, tok) = (h.clone(), tok.to_string());
+    let mut full: Vec<String> = a.iter().map(|s| (*s).into()).collect();
+    full.extend(["--server".into(), orig.into()]);
+    tokio::task::spawn_blocking(move || {
+        h.command()
+            .env("OORT_TOKEN", tok)
+            .args(&full)
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap()
 }
 
 /// The error document: the last line of standard error (earlier lines are the CLI talking to the
@@ -537,6 +574,105 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
     assert_eq!(ch_read["lastReadSeq"], latest_seq);
     assert_eq!(ch_read["unreadCount"], 0);
 
+    // work list (L15): pagination, limit/cursor errors, and channel restriction
+    let other_ch = seed_channel(&w.su, w.ws, "public", &[w.person, w.peer]).await;
+    let n1 = w.seed_work_item(w.general, "일반 업무 1").await;
+    let n2 = w.seed_work_item(other_ch, "다른 채널 업무").await;
+    let n3 = w.seed_work_item(w.general, "일반 업무 2").await;
+    let nums = |v: &Value| -> Vec<i64> {
+        let a = v["workItems"].as_array().unwrap();
+        a.iter().filter_map(|i| i["number"].as_i64()).collect()
+    };
+    let a1 = ["work", "list", "--limit", "1", "--json"];
+    let p1 = ok_json("work p1", &oort(&home, &a1, None).await);
+    assert_eq!(p1["schema"], "oort.cli.work.list.v1");
+    assert_eq!(p1["counts"]["open"], 3);
+    assert_eq!(nums(&p1), [n3]);
+    let cur = p1["nextCursor"].as_str().expect("nextCursor");
+    let a2 = ["work", "list", "--limit", "100", "--cursor", cur, "--json"];
+    let p2 = ok_json("work p2", &oort(&home, &a2, None).await);
+    assert_eq!(nums(&p2), [n2, n1]);
+    assert!(p2.get("nextCursor").is_none());
+    for lim in ["0", "101"] {
+        let al = ["work", "list", "--limit", lim, "--json"];
+        assert_eq!(code(&oort(&home, &al, None).await), 2);
+    }
+    let bad = oort(&home, &["work", "list", "--cursor", "bad", "--json"], None).await;
+    assert_eq!(code(&bad), 1);
+    assert_eq!(json_of(&stderr(&bad))["status"], 400);
+    let wr = ["dev:identity", "dev:work:read"];
+    let scoped = w.card_with(&wr, Some(vec![w.general])).await;
+    let list_a = ["work", "list", "--limit", "100", "--json"];
+    let sc_out = oort_tok(&home, &scoped, &origin, &list_a).await;
+    let sc_doc = ok_json("work scoped", &sc_out);
+    assert!(!stdout(&sc_out).contains(&scoped));
+    let other_s = other_ch.to_string();
+    let sc_items = sc_doc["workItems"].as_array().unwrap();
+    assert!(!sc_items.iter().any(|i| i["homeChannelId"] == other_s));
+    assert_eq!(sc_doc["counts"]["open"], 2);
+    assert_eq!(nums(&sc_doc), [n3, n1]);
+
+    // work get (L16): allowed item twice, 404 parity (out-of-scope / private / archived / missing),
+    // guest role ceiling, and 0-byte stdout after revocation
+    let (n1_s, n2_s) = (n1.to_string(), n2.to_string());
+    let is_404 = |o: &std::process::Output, want: &Value| {
+        assert_eq!(code(o), 5);
+        assert!(stdout(o).is_empty() && &json_of(&stderr(o)) == want);
+    };
+    let g_a = ["work", "get", &n1_s, "--json"];
+    let g1 = ok_json("work get 1", &oort_tok(&home, &scoped, &origin, &g_a).await);
+    let g2 = ok_json("work get 2", &oort_tok(&home, &scoped, &origin, &g_a).await);
+    assert_eq!(g1["schema"], "oort.cli.work.get.v1");
+    assert_eq!(g1["workItem"]["number"], n1);
+    assert_eq!(g1["workItem"]["homeChannelId"], w.general.to_string());
+    assert_eq!(g1, g2);
+    let miss_a = ["work", "get", "999999", "--json"];
+    let missing_sc = oort_tok(&home, &scoped, &origin, &miss_a).await;
+    let e_miss = json_of(&stderr(&missing_sc));
+    assert_eq!(e_miss["status"], 404);
+    is_404(&missing_sc, &e_miss);
+    let out_a = ["work", "get", &n2_s, "--json"];
+    is_404(&oort_tok(&home, &scoped, &origin, &out_a).await, &e_miss);
+
+    let hidden = seed_channel(&w.su, w.ws, "private", &[w.peer]).await;
+    let n_hid = w.seed_work_item_as(&w.peer_jwt, hidden, "비공개").await;
+    let miss_un = oort(&home, &miss_a, None).await;
+    let e_un = json_of(&stderr(&miss_un));
+    is_404(&miss_un, &e_un);
+    let hid_a = ["work", "get", &n_hid.to_string(), "--json"];
+    is_404(&oort(&home, &hid_a, None).await, &e_un);
+
+    let arch_ch = seed_channel(&w.su, w.ws, "public", &[w.person]).await;
+    let n_arch = w.seed_work_item(arch_ch, "보관").await;
+    let q = "UPDATE channel SET archived_at = now() WHERE id = $1";
+    sqlx::query(q).bind(arch_ch).execute(&w.su).await.unwrap();
+    let arch_a = ["work", "get", &n_arch.to_string(), "--json"];
+    is_404(&oort(&home, &arch_a, None).await, &e_un);
+
+    let (gm, _) = seed_human(&w.su, w.ws, "member", "sonnim").await;
+    let q = "INSERT INTO membership(workspace_id, channel_id, member_id) VALUES($1,$2,$3)";
+    let stmt = sqlx::query(q).bind(w.ws).bind(w.general).bind(gm);
+    stmt.execute(&w.su).await.unwrap();
+    let gs = ["dev:identity", "dev:channels:read", "dev:work:read"];
+    let g_card = w.card_for(gm, &gs, None).await;
+    ok_json("member ok", &oort_tok(&home, &g_card, &origin, &g_a).await);
+    let q = "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id=$1 AND member_id=$2";
+    let stmt = sqlx::query(q).bind(w.ws).bind(gm);
+    stmt.execute(&w.su).await.unwrap();
+    let g_ch = oort_tok(&home, &g_card, &origin, &["channels", "--json"]).await;
+    ok_json("guest ch ok", &g_ch);
+    let gd = oort_tok(&home, &g_card, &origin, &g_a).await;
+    assert_eq!(code(&gd), 4);
+    assert!(stdout(&gd).is_empty() && json_of(&stderr(&gd))["code"] == "dev_scope_denied");
+
+    let del = w.http.delete(w.dev_path("/self")).bearer_auth(&scoped);
+    assert_eq!(del.send().await.unwrap().status().as_u16(), 200);
+    for a in [&g_a[..], &g_a[..3]] {
+        let ro = oort_tok(&home, &scoped, &origin, a).await;
+        assert_eq!(code(&ro), 3, "{a:?}: {}", stderr(&ro));
+        assert!(stdout(&ro).is_empty(), "{a:?}");
+    }
+
     // text forms
     for args in [
         vec!["whoami"],
@@ -546,6 +682,8 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
         vec!["search", "서연의"],
         vec!["members"],
         vec!["dm", "open", &peer_str],
+        vec!["work", "list"],
+        vec!["work", "get", &n1_s],
     ] {
         let out = oort(&home, &args, None).await;
         assert_eq!(code(&out), 0, "{args:?}: {}", stderr(&out));
@@ -553,7 +691,6 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
     }
 
     // a channel the person is not in is a refusal with exit 5, whatever the reason
-    let hidden = seed_channel(&w.su, w.ws, "private", &[w.peer]).await;
     let out = oort(&home, &["read", &hidden.to_string(), "--json"], None).await;
     assert_eq!(code(&out), 5, "{}", stderr(&out));
 
@@ -570,6 +707,11 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
     assert_eq!(after.status().as_u16(), 401);
     let out = oort(&home, &["whoami", "--json"], None).await;
     assert_eq!(code(&out), 3);
+    let out = oort(&home, &["work", "list", "--json"], None).await;
+    assert_eq!(code(&out), 3);
+    let out = oort(&home, &["work", "get", &n1_s, "--json"], None).await;
+    assert_eq!(code(&out), 3);
+    assert!(stdout(&out).is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -930,6 +1072,15 @@ async fn a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing
         json_of(&stderr(&members_denied))["code"],
         "dev_scope_denied"
     );
+    let work_denied = oort(&home, &["work", "list", "--json"], None).await;
+    assert_eq!(code(&work_denied), 4, "{}", stderr(&work_denied));
+    assert_eq!(json_of(&stderr(&work_denied))["code"], "dev_scope_denied");
+    let n_br = w.seed_work_item(w.general, "브라우저 업무").await;
+    let br_s = n_br.to_string();
+    let br_a = ["work", "get", &br_s, "--json"];
+    let wg_d = oort(&home, &br_a, None).await;
+    assert_eq!(code(&wg_d), 4, "{}", stderr(&wg_d));
+    assert!(stdout(&wg_d).is_empty() && json_of(&stderr(&wg_d))["code"] == "dev_scope_denied");
     ok_json(
         "read works",
         &oort(&home, &["read", "#general", "--json"], None).await,
@@ -942,6 +1093,10 @@ async fn a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing
     w.visit(&callback).await;
     let login = ok_json("browser login (all)", &pending.finish().await);
     assert_eq!(login["scopes"], json!(REQUESTED_SCOPES));
+    let w_out = oort(&home, &["work", "list", "--json"], None).await;
+    ok_json("work list after approval", &w_out);
+    let wg_ok = ok_json("work get after approval", &oort(&home, &br_a, None).await);
+    assert_eq!(wg_ok["workItem"]["number"], n_br);
     let posted = ok_json(
         "post",
         &oort(

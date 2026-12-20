@@ -24,7 +24,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
-/// The routes this CLI calls: ADR-0216 D4 L1–L8 and 증보 D17 L9–L14 · L19, the closed REST rows
+/// The routes this CLI calls: ADR-0216 D4 L1–L8 and 증보 D17 L9–L16 · L19, the closed REST rows
 /// this binary reaches. The templates are the router's own, character for character, so
 /// `tests/wire_constants.rs` can hold them against `momo_auth::DEV_ROUTE_TABLE` and a route the
 /// server renames or closes fails there instead of at a person's terminal.
@@ -60,10 +60,14 @@ pub enum Route {
     InboxItemRead,
     /// L19 `members`
     Roster,
+    /// L15 `work list`
+    WorkItems,
+    /// L16 `work get`
+    WorkItem,
 }
 
 impl Route {
-    pub const ALL: [Route; 15] = [
+    pub const ALL: [Route; 17] = [
         Route::SelfInfo,
         Route::SelfEnd,
         Route::Channels,
@@ -79,6 +83,8 @@ impl Route {
         Route::ChannelReadState,
         Route::InboxItemRead,
         Route::Roster,
+        Route::WorkItems,
+        Route::WorkItem,
     ];
 
     pub fn method(self) -> &'static str {
@@ -106,6 +112,8 @@ impl Route {
             Route::ChannelReadState => "/v1/workspaces/{ws}/channels/{ch}/read-state",
             Route::InboxItemRead => "/v1/workspaces/{ws}/inbox/{item}/read",
             Route::Roster => "/v1/workspaces/{ws}/roster",
+            Route::WorkItems => "/v1/workspaces/{ws}/work-items",
+            Route::WorkItem => "/v1/workspaces/{ws}/work-items/{number}",
         }
     }
 
@@ -136,6 +144,15 @@ impl Route {
         self.template()
             .replace("{ws}", workspace)
             .replace("{item}", item_id)
+    }
+
+    /// Fill a work-item route (`{ws}`, positive integer `{number}` so no path segment, query or
+    /// fragment can be injected).
+    pub fn fill_work_item(self, workspace: &str, number: i64) -> String {
+        debug_assert!(number > 0);
+        self.template()
+            .replace("{ws}", workspace)
+            .replace("{number}", &number.to_string())
     }
 }
 
@@ -630,6 +647,62 @@ pub struct InboxItemRead {
     pub unread_count: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItem {
+    pub id: String,
+    pub number: i64,
+    pub title: String,
+    pub home_channel_id: String,
+    pub state: String,
+    pub assignee_member_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doer_member_id: Option<String>,
+    pub requested_by_member_id: String,
+    pub on_behalf_of_member_id: String,
+    pub created_by_member_id: String,
+    pub created_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_by_member_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemCounts {
+    pub open: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemListPage {
+    pub work_items: Vec<WorkItem>,
+    pub counts: WorkItemCounts,
+    #[serde(default)]
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemResponse {
+    pub work_item: WorkItem,
+}
+
 /// `POST /v1/oauth/token` (code exchange and refresh).
 #[derive(Deserialize)]
 pub struct TokenResponse {
@@ -724,10 +797,15 @@ mod tests {
             Route::InboxItemRead.fill_item(ws, root),
             format!("/v1/workspaces/{ws}/inbox/{root}/read")
         );
+        assert_eq!(
+            Route::WorkItem.fill_work_item(ws, 42),
+            format!("/v1/workspaces/{ws}/work-items/42")
+        );
         for route in Route::ALL {
             let path = match route {
                 Route::ReactionAdd | Route::ReactionRemove => route.fill_reaction(ws, root, "👍"),
                 Route::InboxItemRead => route.fill_item(ws, root),
+                Route::WorkItem => route.fill_work_item(ws, 42),
                 _ => route.fill(ws, Some(ch), Some(root)),
             };
             assert!(

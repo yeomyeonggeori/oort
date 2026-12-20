@@ -140,6 +140,7 @@
 
 pub mod a2a;
 pub mod actions;
+pub mod agent_app_list;
 pub mod agent_port_memory_gate;
 pub mod app_notice;
 pub mod app_tool_grants;
