@@ -8911,6 +8911,105 @@ export async function putAgentPause(
   return res.profile;
 }
 
+// ---- Agent owner notifications (ADR-0186 v11 Q2 · ADR-0229 R10·D3, #7829) ---
+export const AGENT_OWNER_NOTIFICATION_ACTIONS = [
+  "paused", "resumed", "archived", "restored", "suspended", "removed", "profile_changed",
+] as const;
+export type AgentOwnerNotificationAction = (typeof AGENT_OWNER_NOTIFICATION_ACTIONS)[number];
+const AGENT_OWNER_NOTIFICATION_ACTION_SET: ReadonlySet<string> = new Set(AGENT_OWNER_NOTIFICATION_ACTIONS);
+export const AGENT_OWNER_NOTIFICATION_MIN_LIMIT = 1;
+export const AGENT_OWNER_NOTIFICATION_DEFAULT_LIMIT = 50;
+export const AGENT_OWNER_NOTIFICATION_MAX_LIMIT = 200;
+
+export interface AgentOwnerNotification {
+  id: string; workspaceId: string; agentMemberId: string; actorMemberId: string;
+  action: AgentOwnerNotificationAction; auditLogId: string;
+  summaryLine: string; createdAtMs: number; readAtMs?: number;
+}
+export interface ListAgentOwnerNotificationsOptions { agentMemberId?: string; limit?: number; signal?: AbortSignal }
+export interface AgentOwnerNotificationScope { workspaceId?: string; agentMemberId?: string }
+
+function requiredIdField(source: Record<string, unknown>, key: string): string {
+  const value = str(source, key)?.trim();
+  if (!value) throw new WireShapeError();
+  return value.toLowerCase();
+}
+
+function optionalSafeIntField(source: Record<string, unknown>, key: string): number | undefined {
+  const value = source[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Parse one `AgentOwnerNotification` row without altering `summaryLine`. */
+export function agentOwnerNotificationFromWire(value: unknown): AgentOwnerNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const action = str(source, "action"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!action || !AGENT_OWNER_NOTIFICATION_ACTION_SET.has(action) || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) {
+    throw new WireShapeError();
+  }
+  const readAtMs = optionalSafeIntField(source, "readAtMs");
+  return {
+    id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
+    agentMemberId: requiredIdField(source, "agentMemberId"), actorMemberId: requiredIdField(source, "actorMemberId"),
+    action: action as AgentOwnerNotificationAction, auditLogId: requiredIdField(source, "auditLogId"),
+    summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+  };
+}
+
+/** Parse list response: fail closed on cross-workspace/filter rows, dedupe `id`, preserve `summaryLine`. */
+export function agentOwnerNotificationsFromWire(
+  value: unknown, expected?: AgentOwnerNotificationScope
+): AgentOwnerNotification[] {
+  const rawList = arrayField(responseRecord(value), "notifications");
+  if (rawList === null) throw new WireShapeError();
+  let expectedWs = expected?.workspaceId?.trim().toLowerCase() || undefined;
+  const expectedAgent = expected?.agentMemberId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), notifications: AgentOwnerNotification[] = [];
+  for (const entry of rawList) {
+    const item = agentOwnerNotificationFromWire(entry);
+    if (expectedWs === undefined) expectedWs = item.workspaceId;
+    else if (item.workspaceId !== expectedWs) throw new WireShapeError();
+    if (expectedAgent !== undefined && item.agentMemberId !== expectedAgent) throw new WireShapeError();
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    notifications.push(item);
+  }
+  return notifications;
+}
+
+function ownerNotificationSessionAbortError(): Error {
+  const msg = "Session changed while reading agent owner notifications.";
+  if (typeof DOMException === "function") return new DOMException(msg, "AbortError");
+  const err = new Error(msg);
+  err.name = "AbortError";
+  return err;
+}
+
+/** OpenAPI `listAgentOwnerNotifications`: omits `limit` by default (server 50), 0 recipient args. */
+export async function listAgentOwnerNotifications(
+  workspaceId: string, options: ListAgentOwnerNotificationsOptions = {}
+): Promise<AgentOwnerNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  const agentMemberId = options.agentMemberId?.trim().toLowerCase() || undefined;
+  if (agentMemberId !== undefined) query.set("agentMemberId", agentMemberId);
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid agent owner notification limit");
+    const bounded = Math.min(AGENT_OWNER_NOTIFICATION_MAX_LIMIT, Math.max(AGENT_OWNER_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)));
+    query.set("limit", String(bounded));
+  }
+  const suffix = query.toString();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-owner-notifications${suffix ? `?${suffix}` : ""}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, options.signal ? { signal: options.signal } : {});
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentOwnerNotificationsFromWire(raw, { workspaceId: ws, ...(agentMemberId === undefined ? {} : { agentMemberId }) });
+}
+
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------
 //
 // GET 하나로 답할 수 없는 질문이다. `routing`은 `POST .../messages`의 본문 키이고
