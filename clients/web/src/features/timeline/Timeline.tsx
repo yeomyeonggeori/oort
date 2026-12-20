@@ -89,7 +89,8 @@ import {
 } from "./MessageRow";
 import type { HostSignalHandlers, SignalRowHandlers } from "./SignalMessageParts";
 import { lookupMessageSignalState, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
-import { useSession } from "@/app/session";
+import { useOptionalSession, useSession } from "@/app/session";
+import { useVisibleOriginRefs } from "./OriginRefLine";
 import { RemindDialog } from "@/features/reminders/RemindDialog";
 import { useReminderMutations } from "@/features/reminders/useReminders";
 import { reminderFailureKey } from "@momo/core/features/reminders/model";
@@ -351,6 +352,7 @@ export function Timeline({
   signalHandlers,
   signalStates,
   onVisibleSeqRange,
+  channels,
 }: {
   messages: Message[];
   directory: Directory;
@@ -381,6 +383,8 @@ export function Timeline({
   signalHandlers?: HostSignalHandlers;
   /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
   signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
+  /** 서버가 내준 채널 목록(보관 채널·DM 포함, ADR-0226 D5·D7 #7841). */
+  channels?: readonly Channel[];
   /**
    * Older history is exhausted. The intro is a leading row only at the start
    * of the channel, never mid-window while a previous page is still loading.
@@ -887,6 +891,14 @@ export function Timeline({
   const [dividerEl, setDividerEl] = useState<HTMLElement | null>(null);
   const [scrollerEl, setScrollerEl] = useState<HTMLElement | null>(null);
   const [unreadJumpLatched, setUnreadJumpLatched] = useState(false);
+  const sessionCtx = useOptionalSession();
+  const visibleOriginMessages = useMemo(
+    () => (renderedRange !== null ? items.slice(Math.max(0, renderedRange.start), renderedRange.end + 1) : items.slice(-24))
+      .flatMap((it) => (it.kind === "message" && it.startsGroup ? [it.message] : [])),
+    [items, renderedRange]
+  );
+  const originViewerId = actions?.myMemberId ?? sessionCtx?.session.member.id ?? null;
+  const originRefs = useVisibleOriginRefs({ workspaceId: sessionCtx?.workspaceId, messages: visibleOriginMessages, viewerMemberId: originViewerId, viewerRole: originViewerId ? memberFor(directory, originViewerId)?.role : undefined, channels, active: isChannelActiveMember !== false });
 
   const dividerRelation = reconcileDividerRelation({
     dividerIndex: unreadDividerIndex,
@@ -1321,6 +1333,9 @@ export function Timeline({
               runStatus={runStatusFor(item.message)}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
               onOpenRemind={handleOpenRemind}
+              channels={channels}
+              resolvedOriginRefs={originRefs.resolved}
+              originRefFailed={originRefs.failed.has(item.message.id.toLowerCase())}
               signalHandlers={(() => {
                 const signalState = lookupMessageSignalState(item.message, signalStates);
                 if (

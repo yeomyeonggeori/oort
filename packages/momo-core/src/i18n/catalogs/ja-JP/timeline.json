@@ -142,5 +142,13 @@
   "timeline.signal.rawUnauthorized": "このチャンネルのメンバーのみ原文を表示できます。",
   "timeline.signal.rawFailed": "原文を読み込めませんでした。",
   "timeline.signal.actionFailed": "シグナル操作を完了できませんでした。もう一度お試しください。",
-  "timeline.signal.phoneRawNotice": "原文はWebまたはMacで確認できます"
+  "timeline.signal.phoneRawNotice": "原文はWebまたはMacで確認できます",
+  "timeline.originRef.requestedBy": "{name}さんの依頼",
+  "timeline.originRef.requestedSelf": "自分の依頼",
+  "timeline.originRef.requestedGone": "元メンバーの依頼",
+  "timeline.originRef.requestedAnonymous": "依頼により送信",
+  "timeline.originRef.channelThread": "#{channel} › スレッド",
+  "timeline.originRef.dm": "{name}さんとのDM",
+  "timeline.originRef.deleted": "削除されたメッセージ",
+  "timeline.originRef.hiddenHint": "この会話のメンバーのみ表示できます"
 }

@@ -874,5 +874,13 @@
   "timeline.signal.rawUnauthorized": "Only members of this channel can view the raw payload.",
   "timeline.signal.rawFailed": "Could not load the raw payload.",
   "timeline.signal.actionFailed": "Could not complete the signal action. Please try again.",
-  "timeline.signal.phoneRawNotice": "View the raw payload on web or Mac"
+  "timeline.signal.phoneRawNotice": "View the raw payload on web or Mac",
+  "timeline.originRef.requestedBy": "Requested by {name}",
+  "timeline.originRef.requestedSelf": "Your request",
+  "timeline.originRef.requestedGone": "Requested by a former member",
+  "timeline.originRef.requestedAnonymous": "Sent on request",
+  "timeline.originRef.channelThread": "#{channel} › Thread",
+  "timeline.originRef.dm": "DM with {name}",
+  "timeline.originRef.deleted": "Deleted message",
+  "timeline.originRef.hiddenHint": "Only members of this conversation can view it"
 }

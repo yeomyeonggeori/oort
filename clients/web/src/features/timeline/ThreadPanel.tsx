@@ -10,7 +10,8 @@ import {
   type Message,
   type ThreadReadState,
 } from "@momo/core/lib/api";
-import type { Directory } from "@/features/workspace/useWorkspace";
+import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
+import { useVisibleOriginRefs } from "./OriginRefLine";
 import type { OpenWorkSession } from "@/features/work/openWorkSession";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBox";
@@ -83,6 +84,8 @@ type ThreadPanelProps = {
   directory: Directory;
   /** 답글 컴포저의 `#` 후보 (#1930). 채널 컴포저와 같은 목록을 내려 준다. */
   channels: Channel[];
+  /** 출처 줄 풀이 채널 목록(서버가 내준 범위, 보관 채널·DM 포함, #7841). */
+  originChannels?: readonly Channel[];
   /**
    * B11 — the same actions the channel row offers, so a reply is edited,
    * deleted and reacted to exactly where it is read. Omitted by the work
@@ -165,6 +168,7 @@ function ThreadPanelFrame({
   root,
   directory,
   channels,
+  originChannels,
   actions,
   reactions,
   pins,
@@ -413,6 +417,9 @@ function ThreadPanelFrame({
   const replyIds = useRef(new Set<string>());
   replyIds.current = new Set(allReplies.map((message) => message.id.toLowerCase()));
   const replies = presentableRows(allReplies);
+  const visibleOriginMessages = useMemo(() => [root, ...replies.filter((r, i) => startsAuthorGroup(replies[i - 1], r))], [root, replies]);
+  const resolvedOriginChannels = originChannels ?? channels;
+  const originRefs = useVisibleOriginRefs({ workspaceId, messages: visibleOriginMessages, viewerMemberId: actions?.myMemberId ?? null, viewerRole: actions?.myMemberId ? memberFor(directory, actions.myMemberId)?.role : undefined, channels: resolvedOriginChannels, active: isChannelActiveMember !== false });
   const askedIds = useMemo(
     () =>
       replies.some((r) => directory.byId.get(r.authorMemberId)?.kind === "agent")
@@ -609,6 +616,9 @@ function ThreadPanelFrame({
             return merged;
           })()}
           showRollup={false}
+          channels={resolvedOriginChannels}
+          resolvedOriginRefs={originRefs.resolved}
+          originRefFailed={originRefs.failed.has(root.id.toLowerCase())}
           runStatus={runStatusFor(root)}
           showThought={threadHasRuns}
           playEntrance={isPlayEntrance?.(root.id) ?? false}
@@ -682,6 +692,9 @@ function ThreadPanelFrame({
                 // 답글에 `thread` 가 실려 오는 날에도 이 화면이 답글 밑에 답글이 있다고
                 // 말하지 않게 하기 위해서다.
                 showRollup={false}
+                channels={resolvedOriginChannels}
+                resolvedOriginRefs={originRefs.resolved}
+                originRefFailed={originRefs.failed.has(reply.id.toLowerCase())}
                 runStatus={runStatusFor(reply)}
                 showThought={threadHasRuns}
                 playEntrance={isPlayEntrance?.(reply.id) ?? false}

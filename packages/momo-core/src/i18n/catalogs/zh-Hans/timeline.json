@@ -142,5 +142,13 @@
   "timeline.signal.rawUnauthorized": "仅此频道成员可查看原文。",
   "timeline.signal.rawFailed": "无法加载原文。",
   "timeline.signal.actionFailed": "无法完成信号操作，请稍后再试。",
-  "timeline.signal.phoneRawNotice": "请在网页端或 Mac 查看原文"
+  "timeline.signal.phoneRawNotice": "请在网页端或 Mac 查看原文",
+  "timeline.originRef.requestedBy": "{name} 的请求",
+  "timeline.originRef.requestedSelf": "我的请求",
+  "timeline.originRef.requestedGone": "前成员的请求",
+  "timeline.originRef.requestedAnonymous": "应请求发送",
+  "timeline.originRef.channelThread": "#{channel} › 话题",
+  "timeline.originRef.dm": "与 {name} 的私信",
+  "timeline.originRef.deleted": "已删除的消息",
+  "timeline.originRef.hiddenHint": "仅此对话的成员可查看"
 }

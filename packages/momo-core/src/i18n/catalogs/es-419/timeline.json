@@ -142,5 +142,13 @@
   "timeline.signal.rawUnauthorized": "Solo los miembros de este canal pueden ver la carga original.",
   "timeline.signal.rawFailed": "No se pudo cargar la carga original.",
   "timeline.signal.actionFailed": "No se pudo completar la acción de la señal. Inténtalo de nuevo.",
-  "timeline.signal.phoneRawNotice": "Consulta la carga original en la web o en Mac"
+  "timeline.signal.phoneRawNotice": "Consulta la carga original en la web o en Mac",
+  "timeline.originRef.requestedBy": "Solicitud de {name}",
+  "timeline.originRef.requestedSelf": "Tu solicitud",
+  "timeline.originRef.requestedGone": "Solicitud de un exmiembro",
+  "timeline.originRef.requestedAnonymous": "Enviado por solicitud",
+  "timeline.originRef.channelThread": "#{channel} › Hilo",
+  "timeline.originRef.dm": "Mensaje directo con {name}",
+  "timeline.originRef.deleted": "Mensaje eliminado",
+  "timeline.originRef.hiddenHint": "Solo los miembros de esta conversación pueden verla"
 }

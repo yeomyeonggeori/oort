@@ -1917,6 +1917,7 @@ export function ChatShell() {
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
               channelTopic={channel?.topic}
+              channels={channelsQuery.data}
               isChannelActiveMember={viewerIsActiveChannelMember}
               peer={peer}
               dmGroup={dmGroup}
@@ -2033,6 +2034,7 @@ export function ChatShell() {
           realtime={realtime}
           directory={directory}
           channels={channelsQuery.groups.channels}
+          originChannels={channelsQuery.data}
           reactions={timeline.reactions}
           pins={timeline.pins}
           actions={{

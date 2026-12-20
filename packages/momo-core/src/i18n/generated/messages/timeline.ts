@@ -500,6 +500,14 @@ export const messageKeys = [
   "timeline.notice.unknownActor",
   "timeline.notice.unknownAgent",
   "timeline.notice.unknownRepo",
+  "timeline.originRef.channelThread",
+  "timeline.originRef.deleted",
+  "timeline.originRef.dm",
+  "timeline.originRef.hiddenHint",
+  "timeline.originRef.requestedAnonymous",
+  "timeline.originRef.requestedBy",
+  "timeline.originRef.requestedGone",
+  "timeline.originRef.requestedSelf",
   "timeline.pending.me",
   "timeline.pinList.retry",
   "timeline.pins.actionPin",
@@ -1610,6 +1618,20 @@ export const argumentSpecs = {
   "timeline.notice.unknownActor": {},
   "timeline.notice.unknownAgent": {},
   "timeline.notice.unknownRepo": {},
+  "timeline.originRef.channelThread": {
+    "channel": "string"
+  },
+  "timeline.originRef.deleted": {},
+  "timeline.originRef.dm": {
+    "name": "string"
+  },
+  "timeline.originRef.hiddenHint": {},
+  "timeline.originRef.requestedAnonymous": {},
+  "timeline.originRef.requestedBy": {
+    "name": "string"
+  },
+  "timeline.originRef.requestedGone": {},
+  "timeline.originRef.requestedSelf": {},
   "timeline.pending.me": {},
   "timeline.pinList.retry": {},
   "timeline.pins.actionPin": {},
@@ -2761,6 +2783,14 @@ export interface MessageArgs {
   "timeline.notice.unknownActor": Record<string, never>;
   "timeline.notice.unknownAgent": Record<string, never>;
   "timeline.notice.unknownRepo": Record<string, never>;
+  "timeline.originRef.channelThread": { channel: string };
+  "timeline.originRef.deleted": Record<string, never>;
+  "timeline.originRef.dm": { name: string };
+  "timeline.originRef.hiddenHint": Record<string, never>;
+  "timeline.originRef.requestedAnonymous": Record<string, never>;
+  "timeline.originRef.requestedBy": { name: string };
+  "timeline.originRef.requestedGone": Record<string, never>;
+  "timeline.originRef.requestedSelf": Record<string, never>;
   "timeline.pending.me": Record<string, never>;
   "timeline.pinList.retry": Record<string, never>;
   "timeline.pins.actionPin": Record<string, never>;
