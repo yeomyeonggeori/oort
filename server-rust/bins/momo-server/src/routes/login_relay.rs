@@ -45,7 +45,8 @@ use momo_provider_probe::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -78,6 +79,9 @@ pub struct LoginRelayState {
     pub config: LoginRelayConfig,
     client: Arc<dyn momo_provider_probe::LoginRelayClient>,
     limiter: SlidingWindowRateLimiter,
+    /// Non-secret provider slug remembered from `start_of` (`login_id -> provider`) so a finished
+    /// model login updates `team_subscription_login_state` for the right login key (#7757).
+    model_providers: Mutex<HashMap<String, String>>,
 }
 
 impl LoginRelayState {
@@ -89,7 +93,24 @@ impl LoginRelayState {
             config,
             client,
             limiter: SlidingWindowRateLimiter::new(),
+            model_providers: Mutex::new(HashMap::new()),
         }
+    }
+
+    fn remember_model_provider(&self, login_id: &str, provider: &str) {
+        if let Ok(mut map) = self.model_providers.lock() {
+            if map.len() >= 256 {
+                map.clear();
+            }
+            map.insert(login_id.to_string(), provider.to_string());
+        }
+    }
+
+    fn take_model_provider(&self, login_id: &str) -> Option<String> {
+        self.model_providers
+            .lock()
+            .ok()
+            .and_then(|mut map| map.remove(login_id))
     }
 }
 
@@ -654,6 +675,11 @@ async fn start_of(
         .await
     {
         Ok(reply) => {
+            if flow == Flow::Model {
+                state
+                    .login_relay
+                    .remember_model_provider(&reply.login_id, &name);
+            }
             audit_best_effort(&state, &ready, flow, "started", &name, "started").await;
             Ok(no_store(
                 StatusCode::OK,
@@ -744,6 +770,43 @@ async fn poll_of(
     if matches!(reply.status, "done" | "failed" | "expired") {
         // The first poll that sees an end writes the one result line (the UI stops polling at an end).
         audit_best_effort(&state, &ready, flow, "finished", "-", reply.status).await;
+        if flow == Flow::Model {
+            let provider = state.login_relay.take_model_provider(&login_id);
+            if reply.status == "done" {
+                let ws = ready.workspace_id;
+                let agent_id = ready.agent;
+                let actor = ready.actor;
+                let _ = agent_tenant_tx(&state.pool, ws, move |conn| {
+                    Box::pin(async move {
+                        if let Some(target) =
+                            momo_agent::team_subscription::resolve_team_subscription_target_in_tx(
+                                conn, ws, agent_id,
+                            )
+                            .await?
+                        {
+                            let key = provider
+                                .as_deref()
+                                .map(|p| {
+                                    momo_agent::team_subscription::canonical_operator_env_login_key(
+                                        Some(p),
+                                    )
+                                })
+                                .unwrap_or(target.login_key);
+                            let _ = momo_agent::team_subscription::record_login_reconnected_in_tx(
+                                conn,
+                                ws,
+                                &key,
+                                actor,
+                                "login_relay",
+                            )
+                            .await?;
+                        }
+                        Ok(Ok::<(), ApiError>(()))
+                    })
+                })
+                .await;
+            }
+        }
     }
     Ok(status_response(reply))
 }

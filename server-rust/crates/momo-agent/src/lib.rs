@@ -187,6 +187,7 @@ pub mod team_ai_roles;
 pub mod team_ai_task;
 pub mod team_lifecycle;
 pub mod team_memory_grant;
+pub mod team_subscription;
 pub mod teammate_call;
 pub mod thread_wake;
 pub mod tools;

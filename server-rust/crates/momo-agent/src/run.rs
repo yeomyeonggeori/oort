@@ -1845,7 +1845,11 @@ pub async fn finish_run_in_tx(
     .bind(error)
     .execute(&mut *conn)
     .await?;
-    Ok(updated.rows_affected() > 0)
+    let finished = updated.rows_affected() > 0;
+    if finished {
+        crate::team_subscription::settle_turn_on_run_end_in_tx(conn, run_id, true, None).await?;
+    }
+    Ok(finished)
 }
 
 // ---------------------------------------------------------------------------
@@ -2189,6 +2193,13 @@ pub async fn cancel_run_in_tx(
             workspace_id,
             run_id,
             crate::team_ai_task::END_CANCELLED,
+        )
+        .await?;
+        crate::team_subscription::settle_turn_on_run_end_in_tx(
+            conn,
+            run_id,
+            false,
+            error.get("code").and_then(Value::as_str),
         )
         .await?;
     }
