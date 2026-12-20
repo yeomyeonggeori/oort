@@ -52,7 +52,7 @@ fn bootstrap_lockdown_blocks_and_openapi_contract_stay_in_lockstep() {
         text[text.find(begin).unwrap()..text.find(end).unwrap() + end.len()].to_string()
     };
 
-    let mig = extract("server/Migrations/297_agent_ownership_transitions.sql");
+    let mig = extract("server/Migrations/298_agent_ownership_transitions.sql");
     let dev = extract("infra/rust/sql/bootstrap_roles.sql");
     let prod = extract("infra/rust/sql/bootstrap_runtime_roles.sql");
     assert_eq!(
