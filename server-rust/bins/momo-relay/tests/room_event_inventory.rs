@@ -55,6 +55,7 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/shared.rs", "emit_rail_frame", 1, &[("agent", "agent.status"), ("agent", "agent.partial")]),
     ("bins/momo-server/src/routes/team_subscription_turns.rs", "emit_team_subscription_admin_notices_in_tx", 1, &[("user", "team_subscription.login_owner_unavailable")]),
     ("bins/momo-server/src/routes/terminal_attach.rs", "issue_in_tx", 1, &[("ch", "work.session.observer")]),
+    ("bins/momo-server/src/routes/webhooks.rs", "emit_webhook_pause_notifications_in_tx", 1, &[("user", "webhook.automation_paused")]),
     ("bins/momo-server/src/routes/work_controls.rs", "emit_control_event", 1, &[("ch", "work.control.dispatched"), ("ch", "work.control.acked")]),
     ("bins/momo-server/src/routes/work_hosts.rs", "emit_work_host_notice", 1, &[("user", "work_host.registered"), ("user", "work_host.revoked")]),
     ("bins/momo-server/src/routes/work_item_events.rs", "emit_work_item_event_frame_in_tx", 1, &[("ch", "work_item.event")]),
