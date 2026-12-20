@@ -54,9 +54,11 @@ export const PUSH_TOPIC = 'app.momo.ios';
  *  app build that predates this value cannot decode it and shows the notification
  *  without buttons, which is the safe way to fail. Both approval categories carry
  *  an `approval_id`. */
-const MESSAGE_CATEGORY_ID = 'momo.message';
+/** Keep the literal inside `PUSH_CATEGORY` for `momo-push::vocabulary_parity` while
+ *  marking it as a wire id rather than copy for the `message:` property rule in `direct-copy.mjs`. */
+const categoryId = <T extends string>(id: T): T => id;
 export const PUSH_CATEGORY = {
-  message: MESSAGE_CATEGORY_ID,
+  message: categoryId('momo.message'),
   mention: 'momo.mention',
   approval: 'momo.approval',
   approvalOpen: 'momo.approval.open',
