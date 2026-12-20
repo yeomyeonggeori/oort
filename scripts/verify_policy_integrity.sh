@@ -457,8 +457,14 @@ collect_changed_paths_from_trees() {
     --arg repo "$REPO" \
     --arg base "$base_sha" \
     --arg head "$head_sha" '
-    ("https://github.com/" + ($repo | ascii_downcase) + "/compare/") as $perm_prefix |
+    "https://api.github.com/repos/" as $api_prefix |
+    ("/compare/" + $base + "..." + $head) as $api_suffix |
     select(
+      (.url | type == "string") and
+      (.url | startswith($api_prefix)) and
+      (.url | endswith($api_suffix)) and
+      ((.url | length) == (($api_prefix | length) + ($repo | length) + ($api_suffix | length))) and
+      ((.url | ltrimstr($api_prefix) | rtrimstr($api_suffix) | ascii_downcase) == ($repo | ascii_downcase)) and
       (.base_commit | type == "object") and
       .base_commit.sha == $base and
       (.merge_base_commit | type == "object") and
@@ -468,17 +474,7 @@ collect_changed_paths_from_trees() {
       ((.commits | length) > 0) and
       ((.commits | length) <= .total_commits) and
       all(.commits[]; type == "object" and (.sha | type == "string" and test("^[0-9a-f]{40}$"))) and
-      (((.commits | length) != .total_commits) or any(.commits[]; .sha == $head)) and
-      (.permalink_url | type == "string") and
-      ((.permalink_url | ascii_downcase) | startswith($perm_prefix)) and
-      ((.permalink_url[($perm_prefix | length):] | split("...")) as $refs
-        | ($refs | length) == 2 and
-          ($refs[0] == $base or ($refs[0] | test("^[^/:[:space:]]+:" + $base + "$"))) and
-          ($refs[1] == $head or ($refs[1] | test("^[^/:[:space:]]+:" + $head + "$")))) and
-      ((has("url") | not) or (
-        (.url | type == "string") and
-        ((.url | ascii_downcase) == ("https://api.github.com/repos/" + ($repo | ascii_downcase) + "/compare/" + $base + "..." + $head))
-      ))
+      .commits[-1].sha == $head
     ) | .merge_base_commit.sha
   ' "$compare_json")"; then
     fail "compare response has an invalid shape or base/head SHA mismatch"

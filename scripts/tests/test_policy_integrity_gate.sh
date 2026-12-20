@@ -325,7 +325,7 @@ write_large_tree_fixture() {
     --arg merge_base "$MERGE_BASE_SHA" \
     --arg head "$HEAD_SHA" '{
       url: ("https://api.github.com/repos/example/oort/compare/" + $base + "..." + $head),
-      permalink_url: ("https://github.com/example/oort/compare/example:" + $base + "...example:" + $head),
+      permalink_url: ("https://github.com/example/oort/compare/example:" + $base[0:7] + "...example:" + $head[0:7]),
       status: "diverged",
       ahead_by: 1,
       behind_by: 2,
@@ -751,13 +751,73 @@ if grep -Eq '/files\?|/comments\?|/events\?' "$STATE/calls.log"; then
   fail "clean large PR unexpectedly queried /files, /comments, or /events"
 fi
 
-# Large promotion/sync PRs with >250 commits have a capped compare.commits list;
-# exact head binding still succeeds via permalink_url and git/commits/<head>.
+# Regression: realistic GitHub compare payload shape (relevant fields only:
+# 7-char permalink_url + full 40-char API url) for >= 3,000 changed files.
 write_large_tree_fixture clean 3000 kwakseongjae '[]'
-jq --arg other "$OTHER_SHA" '.total_commits = 400 | .commits = [{sha: $other}]' \
-  "$STATE/compare.json" >"$STATE/tmp.json"
+jq -n \
+  --arg base "$BASE_SHA" \
+  --arg merge_base "$MERGE_BASE_SHA" \
+  --arg head "$HEAD_SHA" '{
+    url: ("https://api.github.com/repos/example/oort/compare/" + $base + "..." + $head),
+    permalink_url: ("https://github.com/example/oort/compare/example:" + $base[0:7] + "...example:" + $head[0:7]),
+    base_commit: {sha: $base},
+    merge_base_commit: {sha: $merge_base},
+    total_commits: 1,
+    commits: [{sha: $head}]
+  }' >"$STATE/compare.json"
+run_evaluate >"$SANDBOX/out" || fail "realistic compare clean large PR failed: $(cat "$SANDBOX/out")"
+grep -Fq 'no protected policy path changed' "$SANDBOX/out" \
+  || fail "realistic compare clean large PR did not report no policy paths"
+if grep -Eq '/files\?|/comments\?|/events\?' "$STATE/calls.log"; then
+  fail "realistic compare clean large PR unexpectedly queried /files, /comments, or /events"
+fi
+
+write_large_tree_fixture policy-modified 3000 kwakseongjae '[]'
+jq -n \
+  --arg base "$BASE_SHA" \
+  --arg merge_base "$MERGE_BASE_SHA" \
+  --arg head "$HEAD_SHA" '{
+    url: ("https://api.github.com/repos/example/oort/compare/" + $base + "..." + $head),
+    permalink_url: ("https://github.com/example/oort/compare/example:" + $base[0:7] + "...example:" + $head[0:7]),
+    base_commit: {sha: $base},
+    merge_base_commit: {sha: $merge_base},
+    total_commits: 1,
+    commits: [{sha: $head}]
+  }' >"$STATE/compare.json"
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red large-pr-realistic-compare-buried-policy-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+
+# Large promotion/sync PRs with >250 commits return up to 250 commits whose
+# final entry is the PR head; exact head binding uses API url + commits[-1].sha.
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" --arg head "$HEAD_SHA" '
+  .total_commits = 400 |
+  .commits = ([range(0; 249) | {sha: $other}] + [{sha: $head}])
+' "$STATE/compare.json" >"$STATE/tmp.json"
 mv "$STATE/tmp.json" "$STATE/compare.json"
 run_evaluate >/dev/null || fail "large PR with >250 commits failed"
+
+# Even when 250 commits are returned out of >250 total, a non-head final commit
+# (whether head is absent or earlier in the array) must fail closed.
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" '
+  .total_commits = 400 |
+  .commits = [range(0; 250) | {sha: $other}]
+' "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-250-commits-last-mismatch \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" --arg head "$HEAD_SHA" '
+  .total_commits = 400 |
+  .commits = ([range(0; 248) | {sha: $other}] + [{sha: $head}, {sha: $other}])
+' "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-250-commits-head-not-last \
+  'compare response has an invalid shape or base/head SHA mismatch'
 
 # Renames expand to delete + add in the tree diff, so path_count > changed_files is valid.
 write_large_tree_fixture rename-superset 3000 kwakseongjae '[]'
@@ -783,11 +843,56 @@ expect_evaluate_red large-pr-compare-base-mismatch \
   'compare response has an invalid shape or base/head SHA mismatch'
 
 write_large_tree_fixture clean 3000 kwakseongjae '[]'
-jq --arg base "$BASE_SHA" --arg other "$OTHER_SHA" \
-  '.permalink_url = ("https://github.com/example/oort/compare/example:" + $base + "...example:" + $other)' \
+jq 'del(.url)' "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-missing-url \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" --arg head "$HEAD_SHA" \
+  '.url = ("https://api.github.com/repos/other/oort/compare/" + $base + "..." + $head)' \
   "$STATE/compare.json" >"$STATE/tmp.json"
 mv "$STATE/tmp.json" "$STATE/compare.json"
-expect_evaluate_red large-pr-compare-permalink-head-mismatch \
+expect_evaluate_red large-pr-compare-url-wrong-owner \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" --arg head "$HEAD_SHA" \
+  '.url = ("https://api.github.com/repos/example/other/compare/" + $base + "..." + $head)' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-wrong-repo \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" --arg head "$HEAD_SHA" \
+  '.url = ("https://api.github.com/repos/example/oort/compare/" + $other + "..." + $head)' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-base-mismatch \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" --arg other "$OTHER_SHA" \
+  '.url = ("https://api.github.com/repos/example/oort/compare/" + $base + "..." + $other)' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-head-mismatch \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" --arg head "$HEAD_SHA" \
+  '.url = ("https://api.github.com/repos/example/oort/compare/" + $base[0:7] + "..." + $head[0:7])' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-short-sha \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg merge_base "$MERGE_BASE_SHA" '.merge_base_commit.sha = $merge_base[0:7]' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-merge-base-short-sha \
   'compare response has an invalid shape or base/head SHA mismatch'
 
 write_large_tree_fixture clean 3000 kwakseongjae '[]'
