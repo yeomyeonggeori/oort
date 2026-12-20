@@ -292,6 +292,19 @@ async fn signal_creates_run_job_inbox_doorbell_and_triages_on_claim() {
     .await
     .unwrap();
 
+    // Match DB webhook_installation.assigned_agent_id to the hosted assignee so
+    // CLAIMABLE_JOB_PREDICATE's live-assignment check sees the active address.
+    sqlx::query(
+        "UPDATE webhook_installation SET assigned_agent_id = $3 \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(s.ws)
+    .bind(s.addr1)
+    .bind(s.hosted)
+    .execute(&su)
+    .await
+    .expect("assign hosted agent on addr1");
+
     let (sig_h, _, d_h) = post_and_dispatch(
         &app,
         s.ws,
@@ -393,6 +406,17 @@ async fn signal_lease_requeues_twice_and_fails_on_third_expiry() {
     let su = superuser_pool_with_max(2).await;
     let app = momo_app_pool_with_max(4).await;
     let s = seed(&su, "sig-lease").await;
+
+    sqlx::query(
+        "UPDATE webhook_installation SET assigned_agent_id = $3 \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(s.ws)
+    .bind(s.addr1)
+    .bind(s.hosted)
+    .execute(&su)
+    .await
+    .expect("assign hosted agent on addr1");
 
     let (sig_id, _, _) = post_and_dispatch(
         &app,

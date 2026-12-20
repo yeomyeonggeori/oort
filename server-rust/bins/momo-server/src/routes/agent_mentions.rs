@@ -1259,19 +1259,31 @@ async fn enqueue_turn_in_tx(
         return Ok(None);
     }
 
-    if context_window.is_none() {
-        *context_window = Some(
-            agent_context_window_for_member_in_tx(
-                &mut *conn,
-                send.channel_id,
-                send.message_id,
-                send.context_max_messages,
-                Some(agent.member_id),
-            )
-            .await?,
-        );
-    }
-    let window = context_window.as_deref().unwrap_or_default();
+    let signal_window;
+    let window = if turn.signal.is_some() {
+        signal_window = momo_messaging::agent_signal_thread_context_window_in_tx(
+            &mut *conn,
+            send.channel_id,
+            send.message_id,
+            send.context_max_messages,
+        )
+        .await?;
+        signal_window.as_slice()
+    } else {
+        if context_window.is_none() {
+            *context_window = Some(
+                agent_context_window_for_member_in_tx(
+                    &mut *conn,
+                    send.channel_id,
+                    send.message_id,
+                    send.context_max_messages,
+                    Some(agent.member_id),
+                )
+                .await?,
+            );
+        }
+        context_window.as_deref().unwrap_or_default()
+    };
 
     // A hosted turn is a `gateway` job whatever the instance mode is: the
     // Agent Port's claim is the gateway claim's hosted branch, and using a

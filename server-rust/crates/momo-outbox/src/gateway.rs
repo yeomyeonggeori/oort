@@ -504,6 +504,44 @@ o.workspace_id = $1 \
                         OR ", personal_registration_hold_sql!(), ") \
               ) \
               AND NOT ", archived_channel_job_sql!(), " \
+              AND ( \
+                NOT ( \
+                  COALESCE(o.payload->>'wake_reason' = 'signal' OR jsonb_typeof(o.payload->'signal') = 'object', false) \
+                  OR EXISTS ( \
+                    SELECT 1 FROM agent_run srx \
+                     WHERE srx.workspace_id = o.workspace_id \
+                       AND srx.id::text = lower(o.payload->>'run_id') \
+                       AND (srx.input->>'wake_reason' = 'signal' OR jsonb_typeof(srx.input->'signal') = 'object') \
+                  ) \
+                ) \
+                OR EXISTS ( \
+                  SELECT 1 \
+                    FROM agent_run sr \
+                    JOIN webhook_installation swi \
+                      ON swi.workspace_id = sr.workspace_id \
+                     AND swi.id::text = lower(sr.input->'signal'->>'address_id') \
+                     AND swi.channel_id = sr.channel_id \
+                     AND swi.assigned_agent_id = $2 \
+                     AND swi.ingress_status = 'active' \
+                     AND swi.revoked_at IS NULL \
+                    JOIN message sm \
+                      ON sm.workspace_id = sr.workspace_id \
+                     AND sm.id = sr.trigger_message_id \
+                     AND sm.channel_id = sr.channel_id \
+                     AND sm.deleted_at IS NULL \
+                    JOIN membership sms \
+                      ON sms.workspace_id = sr.workspace_id \
+                     AND sms.channel_id = sr.channel_id \
+                     AND sms.member_id = $2 \
+                     AND sms.left_at IS NULL \
+                   WHERE sr.workspace_id = o.workspace_id \
+                     AND sr.id::text = lower(o.payload->>'run_id') \
+                     AND sr.agent_member_id = $2 \
+                     AND sr.input->>'wake_reason' = 'signal' \
+                     AND sr.input->'signal'->>'address_id' IS NOT NULL \
+                     AND sr.input->'signal'->>'id' IS NOT NULL \
+                ) \
+              ) \
               AND EXISTS ( \
                 SELECT 1 \
                   FROM member m \
@@ -1320,6 +1358,8 @@ pub async fn renew_hosted_gateway_lease_in_tx(
             AND partition_key = $2 \
             AND lower(payload->>'agent_member_id') = lower($2::text) \
             AND lease_owner = $4 \
+            AND (NOT COALESCE(payload->>'wake_reason' = 'signal' OR jsonb_typeof(payload->'signal') = 'object', false) \
+                 OR lease_expires_at > now()) \
         RETURNING lease_expires_at",
     )
     .bind(workspace_id)
@@ -1357,7 +1397,9 @@ pub async fn read_hosted_leased_job_in_tx(
             AND partition_key = $2 \
             AND lower(payload->>'agent_member_id') = lower($2::text) \
             AND lease_owner = $4 \
-            AND lease_expires_at IS NOT NULL",
+            AND lease_expires_at IS NOT NULL \
+            AND (NOT COALESCE(payload->>'wake_reason' = 'signal' OR jsonb_typeof(payload->'signal') = 'object', false) \
+                 OR lease_expires_at > now())",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
