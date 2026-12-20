@@ -253,7 +253,9 @@ describe('OriginLine · MessageRow 출처 한 줄 (#7842)', () => {
 
     // 5) 권한이 돌아와 명부가 200이 되어도, 새 확인 응답이 오기 전에는 옛 답(inline·추가 조회·채널 목록)을 다시 쓰지 않는다.
     const freshResolve = createDeferred<{refs: Record<string, ResolvedMessageRef[]>}>();
+    const freshChannels = createDeferred<api.Channel[]>();
     resolveOriginsMock.mockImplementation(() => freshResolve.promise);
+    listChannelsMock.mockReturnValueOnce(freshChannels.promise);
     fetchRosterMock.mockResolvedValueOnce(rosterRows);
     await act(async () => { await client.refetchQueries({queryKey: ['roster', WS]}); });
     expect(channelsValue).toBeUndefined();
@@ -286,6 +288,7 @@ describe('OriginLine · MessageRow 출처 한 줄 (#7842)', () => {
       nextBefore: undefined,
     });
     await act(async () => {
+      freshChannels.resolve(visibleChannels);
       await client.refetchQueries({queryKey: ['channels', WS]});
       timelineHandle.reload();
     });
