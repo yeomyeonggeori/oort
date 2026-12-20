@@ -31,15 +31,16 @@ describe("꾸미기 제안 카드 ① — 봉투·값·대상 판정 (#7814)", (
   });
 
   it("8명령 유효 값과 잘못된 값을 가르고 사전 키로 제목·값 이름을 낸다", () => {
+    const lightCtx: AppearanceSuggestContext = { systemMode: "light" };
     expect(run("appearance.theme", { theme: "catalog:nord" })).toMatchObject({ kind: "change", titleKey: APPEARANCE_CHANGE_TITLE_KEYS["appearance.theme"], sideEffects: [{ kind: "scheme", to: "dark" }], canApply: true });
     expect(run("appearance.scheme", { scheme: "system" }, dev({ theme: "catalog:nord", scheme: "dark" }))).toMatchObject({ sideEffects: [{ kind: "theme", to: "dawnsky" }], canApply: true });
-    expect(run("appearance.accent", { accent: "seongun" })).toMatchObject({ canApply: true, items: [{ proposedLabel: { kind: "key", key: "settings.workspace.defaultAppearanceAccentSeongun" } }] });
+    expect(run("appearance.accent", { accent: "seongun" }, dev(), HUMAN, lightCtx)).toMatchObject({ canApply: true, items: [{ proposedLabel: { kind: "key", key: "settings.workspace.defaultAppearanceAccentSeongun" } }] });
     expect(run("appearance.display", { fontSize: "larger", density: "compact", threadLayout: "focus" })).toMatchObject({ canApply: true, items: [{ field: "fontSize" }, { field: "density" }, { field: "threadLayout" }] });
-    expect(run("appearance.wallpaper", { wallpaper: "linear:#112233:#445566:right" }, dev({ glass: { on: true } }))).toMatchObject({ canApply: true, sideEffects: [{ kind: "glass", to: false }] });
-    expect(run("appearance.wallpaper", { wallpaper: `attachment:${HUMAN}` })).toMatchObject({ canApply: true, items: [{ proposedLabel: { kind: "attachment", id: HUMAN } }] });
-    expect(run("appearance.buttonColor", { button: "primary", color: "#112233" })).toMatchObject({ canApply: true, items: [{ proposed: "#112233" }] });
+    expect(run("appearance.wallpaper", { wallpaper: "linear:#112233:#445566:right" }, dev({ glass: { on: true } }), HUMAN, lightCtx)).toMatchObject({ canApply: true, sideEffects: [{ kind: "glass", to: false }] });
+    expect(run("appearance.wallpaper", { wallpaper: `attachment:${HUMAN}` }, dev(), HUMAN, lightCtx)).toMatchObject({ canApply: true, items: [{ proposedLabel: { kind: "attachment", id: HUMAN } }] });
+    expect(run("appearance.buttonColor", { button: "primary", color: "#112233" }, dev(), HUMAN, lightCtx)).toMatchObject({ canApply: true, items: [{ proposed: "#112233" }] });
     expect(run("appearance.buttonShape", { radius: 0, clamp: "min" })).toMatchObject({ canApply: true, clamp: "min", items: [{ proposed: 0 }] });
-    expect(run("appearance.bubble", { bubbleMine: "#1A3A5C", bubbleOther: "theme", bubbleCorner: "round" })).toMatchObject({ canApply: true, items: [{ proposed: "#1a3a5c" }, { proposed: "theme" }, { proposed: "round" }] });
+    expect(run("appearance.bubble", { bubbleMine: "#1A3A5C", bubbleOther: "theme", bubbleCorner: "round" }, dev(), HUMAN, lightCtx)).toMatchObject({ canApply: true, items: [{ proposed: "#1a3a5c" }, { proposed: "theme" }, { proposed: "round" }] });
     for (const [cmd, args] of [
       ["appearance.theme", { theme: "user:mine" }], ["appearance.scheme", { scheme: "sepia" }], ["appearance.accent", { accent: "#123456" }],
       ["appearance.display", {}], ["appearance.wallpaper", { wallpaper: "url(https://x)" }], ["appearance.buttonColor", { button: "danger", color: "#112233" }],
@@ -51,11 +52,11 @@ describe("꾸미기 제안 카드 ① — 봉투·값·대상 판정 (#7814)", (
   it("9점 대비·위험 거리·사진 보호·접근성·이미 사용 중과 타인 격리·불변성·7개 언어 사전을 지킨다", async () => {
     expect(sampleFillStops("linear:#0de49c:#db07fa:right")).toHaveLength(9);
     const dLight = THEMES.dawnsky.light, dangerFill = { ...dLight, derived: { ...dLight.derived, "danger-fill": "#be2c4f" } };
-    expect(run("appearance.buttonColor", { button: "primary", color: "linear:#0de49c:#db07fa:right" }, dev(), HUMAN, { tokens: dLight })).toMatchObject({ canApply: false, blockedReason: "unreachable" });
-    expect(run("appearance.buttonColor", { button: "primary", color: "linear:#f8382e:#58198e:right" }, dev(), HUMAN, { tokens: dangerFill })).toMatchObject({ canApply: false, blockedReason: "near-danger" });
-    expect(run("appearance.bubble", { bubbleMine: "linear:#0de49c:#db07fa:right" }, dev(), HUMAN, { tokens: dLight })).toMatchObject({ canApply: false, blockedReason: "unreachable" });
-    expect(run("appearance.bubble", { bubbleMine: dLight.color["surface-muted"] }, dev(), HUMAN, { tokens: dLight })).toMatchObject({ canApply: false, blockedReason: "near-other" });
-    expect(run("appearance.accent", { accent: "hongyeom" }, dev(), HUMAN, { tokens: { ...dLight, color: { ...dLight.color, danger: "#66002C" } } })).toMatchObject({ canApply: false, blockedReason: "near-danger" });
+    expect(run("appearance.buttonColor", { button: "primary", color: "linear:#0de49c:#db07fa:right" }, dev(), HUMAN, { systemMode: "light", tokens: dLight })).toMatchObject({ canApply: false, blockedReason: "unreachable" });
+    expect(run("appearance.buttonColor", { button: "primary", color: "linear:#f8382e:#58198e:right" }, dev(), HUMAN, { systemMode: "light", tokens: dangerFill })).toMatchObject({ canApply: false, blockedReason: "near-danger" });
+    expect(run("appearance.bubble", { bubbleMine: "linear:#0de49c:#db07fa:right" }, dev(), HUMAN, { systemMode: "light", tokens: dLight })).toMatchObject({ canApply: false, blockedReason: "unreachable" });
+    expect(run("appearance.bubble", { bubbleMine: dLight.color["surface-muted"] }, dev(), HUMAN, { systemMode: "light", tokens: dLight })).toMatchObject({ canApply: false, blockedReason: "near-other" });
+    expect(run("appearance.accent", { accent: "hongyeom" }, dev(), HUMAN, { systemMode: "light", tokens: { ...dLight, color: { ...dLight.color, danger: "#66002C" } } })).toMatchObject({ canApply: false, blockedReason: "near-danger" });
     expect(run("appearance.wallpaper", { wallpaper: "slate" }, dev({ wallpaper: { kind: "image", rev: 1 } }))).toMatchObject({ canApply: false, blockedReason: "photo-protected" });
     expect(run("appearance.wallpaper", { wallpaper: "slate" }, dev(), HUMAN, { reduceTransparency: true })).toMatchObject({ canApply: false, blockedReason: "reduce-transparency" });
     expect(run("appearance.scheme", { scheme: "dark" }, dev({ scheme: "dark" }))).toMatchObject({ alreadyApplied: true, canApply: false });
@@ -69,6 +70,59 @@ describe("꾸미기 제안 카드 ① — 봉투·값·대상 판정 (#7814)", (
     for (const locale of ["ko-KR", "en-US", "ja-JP", "zh-Hans", "zh-Hant", "es-419", "fr-FR"] as const) {
       const cat = await loadMessageCatalog(locale);
       for (const key of Object.values(APPEARANCE_CHANGE_TITLE_KEYS)) expect(Object.hasOwn(cat, key), `${locale}:${key}`).toBe(true);
+    }
+  });
+
+  it("비-첫파티 테마 토큰 누락과 미확정 시스템 모드에서 색·배경 판정은 fail-closed로 잠그고 토큰·모드가 있으면 통과한다", () => {
+    const darkTokens = THEMES.graphite.dark;
+    const lockedCases: readonly [string, Record<string, unknown>, string][] = [
+      ["appearance.buttonColor", { button: "primary", color: "#9ecbff" }, "unreachable"],
+      ["appearance.bubble", { bubbleMine: "#9ecbff" }, "unreachable"],
+      ["appearance.accent", { accent: "seongun" }, "unreachable"],
+      ["appearance.wallpaper", { wallpaper: "slate" }, "unresolved"],
+    ];
+
+    // 음성 대조 1: catalog:* / user:* 테마에서 ctx.tokens를 생략하면 색·배경 4명령이 잠기고 비토큰 4명령은 열려 있다.
+    for (const d of [
+      dev({ theme: "catalog:nord", scheme: "system" }),
+      dev({ theme: "catalog:solarized", scheme: "dark" }),
+      dev({ theme: "user:mine", scheme: "dark" }),
+    ]) {
+      for (const [cmd, args, reason] of lockedCases) {
+        expect(run(cmd, args, d), `${d.theme}:${cmd}`).toMatchObject({ canApply: false, blockedReason: reason });
+      }
+      expect(run("appearance.theme", { theme: "noeul" }, d)).toMatchObject({ canApply: true, blockedReason: null });
+      expect(run("appearance.scheme", { scheme: "light" }, d)).toMatchObject({ canApply: true, blockedReason: null });
+      expect(run("appearance.display", { density: "compact" }, d)).toMatchObject({ canApply: true, blockedReason: null });
+      expect(run("appearance.buttonShape", { shape: "square" }, d)).toMatchObject({ canApply: true, blockedReason: null });
+    }
+
+    // 음성 대조 2: scheme="system" + 복수 모드 테마에서 mode·systemMode가 모두 없으면 임의로 light 가정하지 않고 잠근다.
+    for (const [d, ctx] of [
+      [dev({ theme: "dawnsky", scheme: "system" }), undefined],
+      [dev({ theme: "dawnsky", scheme: "system" }), { tokens: THEMES.dawnsky.light }],
+      [dev({ theme: "catalog:solarized", scheme: "system" }), { tokens: darkTokens }],
+      [dev({ theme: "user:mine", scheme: "system" }), { tokens: darkTokens }],
+    ] as const) {
+      for (const [cmd, args, reason] of lockedCases) {
+        expect(run(cmd, args, d, HUMAN, ctx), `unresolved-mode:${d.theme}:${cmd}`).toMatchObject({ canApply: false, blockedReason: reason });
+      }
+      expect(run("appearance.display", { density: "compact" }, d, HUMAN, ctx)).toMatchObject({ canApply: true, blockedReason: null });
+      expect(run("appearance.buttonShape", { shape: "square" }, d, HUMAN, ctx)).toMatchObject({ canApply: true, blockedReason: null });
+    }
+
+    // 양성 대조: catalog:* / user:* 에 실제 ctx.tokens(와 필요 시 systemMode)를 넣으면 4명령이 실제 토큰 기준으로 판정·통과한다.
+    for (const [d, ctx] of [
+      [dev({ theme: "catalog:nord", scheme: "system" }), { tokens: darkTokens }],
+      [dev({ theme: "catalog:solarized", scheme: "system" }), { systemMode: "dark" as const, tokens: darkTokens }],
+      [dev({ theme: "user:mine", scheme: "dark" }), { tokens: darkTokens }],
+      [dev({ theme: "user:mine", scheme: "system" }), { systemMode: "dark" as const, tokens: darkTokens }],
+    ] as const) {
+      for (const [cmd, args] of lockedCases) {
+        expect(run(cmd, args, d, HUMAN, ctx), `positive:${d.theme}:${cmd}`).toMatchObject({ canApply: true, blockedReason: null });
+      }
+      // 새벽하늘 라이트에서는 통과하는 어두운 색(#112233)이 실제 다크 토큰에서는 거절됨을 함께 검증한다.
+      expect(run("appearance.buttonColor", { button: "primary", color: "#112233" }, d, HUMAN, ctx)).toMatchObject({ canApply: false, blockedReason: "unreachable" });
     }
   });
 });

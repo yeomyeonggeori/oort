@@ -114,8 +114,8 @@ export function evaluateAppearanceSuggestion(
   if (!parsed) return null;
   const titleKey = APPEARANCE_CHANGE_TITLE_KEYS[envelope.commandId];
   if (appearanceSuggestionViewer(envelope, viewerMemberId) !== "requester") return { kind: "other", commandId: envelope.commandId, titleKey };
-  const mode = ctx.mode ?? effectiveScheme(device.scheme, modesOf(device.theme as ThemeRef, ctx.modesLookup)) ?? ctx.systemMode ?? "light";
-  const tokens = ctx.tokens !== undefined ? ctx.tokens : THEMES[isThemeId(device.theme) ? device.theme : DEFAULT_THEME_ID][mode];
+  const mode = ctx.mode ?? effectiveScheme(device.scheme, modesOf(device.theme as ThemeRef, ctx.modesLookup)) ?? ctx.systemMode ?? null;
+  const tokens = mode === null ? null : ctx.tokens !== undefined ? ctx.tokens : isThemeId(device.theme) ? THEMES[device.theme][mode] : null;
   const curOf: Record<AppearanceChangeField, string | number> = {
     theme: device.theme, scheme: device.scheme, accent: device.signal === null ? "dawn" : "preset" in device.signal ? device.signal.preset : device.signal.custom.toLowerCase(),
     fontSize: device.fontSize ?? DEFAULT_FONT_SIZE_ID, density: device.density, threadLayout: device.threadLayout ?? DEFAULT_THREAD_LAYOUT_ID,
@@ -129,12 +129,12 @@ export function evaluateAppearanceSuggestion(
   if (parsed.values.theme !== undefined) { const m = modesOf(parsed.values.theme as ThemeRef, ctx.modesLookup); if (m.length === 1 && device.scheme !== m[0]) sideEffects.push({ kind: "scheme", to: m[0] }); }
   else if (parsed.values.scheme !== undefined) { const move = themeMoveForScheme(device.theme as ThemeRef, parsed.values.scheme as SchemeChoice, ctx.modesLookup); if (move) sideEffects.push({ kind: "theme", to: move.to as ThemeId }); }
   else if (parsed.values.accent !== undefined && parsed.values.accent !== "dawn") {
-    const res = tokens ? resolveSignal(SIGNAL_PRESETS[parsed.values.accent as SignalPresetId][mode], isThemeId(device.theme) ? device.theme : DEFAULT_THEME_ID, mode, tokens, { agentYields: ctx.agentYields ?? !isThemeId(device.theme) }) : null;
+    const res = mode !== null && tokens ? resolveSignal(SIGNAL_PRESETS[parsed.values.accent as SignalPresetId][mode], isThemeId(device.theme) ? device.theme : DEFAULT_THEME_ID, mode, tokens, { agentYields: ctx.agentYields ?? !isThemeId(device.theme) }) : null;
     if (!res) blocked = ["unreachable", "settings.myTheme.reasonUnreachable"]; else if (!res.ok) blocked = [res.reason === "invalid-hex" ? "unreachable" : res.reason, SIGNAL_REJECT_KEYS[res.reason]];
   } else if (parsed.values.wallpaper !== undefined) {
     if (device.wallpaper?.kind === "image") blocked = ["photo-protected", "settings.thisSetting.keptPhoto"];
     else if (parsed.values.wallpaper !== "none") {
-      const d = resolveWallpaper({ ref: { kind: "solid", id: "slate" }, verdict: tokens ? wallpaperTreatment(wallpaperTokensOf(tokens), mode).verdict : null, reduceTransparency: ctx.reduceTransparency ?? false, increaseContrast: ctx.increaseContrast ?? false, photoReady: true });
+      const d = resolveWallpaper({ ref: { kind: "solid", id: "slate" }, verdict: mode !== null && tokens ? wallpaperTreatment(wallpaperTokensOf(tokens), mode).verdict : null, reduceTransparency: ctx.reduceTransparency ?? false, increaseContrast: ctx.increaseContrast ?? false, photoReady: true });
       if (!d.live && d.reason) blocked = [d.reason, WALLPAPER_OFF_COPY_KEYS[d.reason]];
       if (device.glass?.on) sideEffects.push({ kind: "glass", to: false });
     }
