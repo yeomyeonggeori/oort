@@ -2,19 +2,20 @@
 //!
 //! **The only place in the Rust tree that opens the GitHub App's private key.** The api binary
 //! never does (`momo_settings::github_app`'s walk fails the PR that adds a second opener), and
-//! no other worker module does. What the gate does is a closed list ([`GateJob`]); this slice
-//! opens three of ADR-0205's four:
+//! no other worker module does. What the gate does is a closed list ([`GateJob`]) covering all
+//! four jobs of ADR-0205 증보 §2:
 //!
 //! | job | GitHub calls | credential |
 //! |---|---|---|
 //! | [`GateJob::InstallationPermissions`] (작업 ④) | `GET /app/installations/{id}` | the App JWT only — no installation token is minted |
 //! | [`GateJob::RepoRead`] (작업 ①) | mint → `GET /repos/{owner}/{repo}/contents/{path}` → revoke | an installation token narrowed to **one repository · `contents: read`**, revoked right after the read on every path |
 //! | [`GateJob::BranchRules`] (작업 ③) | mint → `GET /repos/{owner}/{repo}/rules/branches/{branch}` → revoke | an installation token narrowed to **one repository · `metadata: read`**, revoked right after the read on every path |
+//! | [`GateJob::OpenBranchPr`] (작업 ②) | mint → default branch & head → branch absence check → tree → commit → create ref (`oort/signal/…`) → create PR → revoke | an installation token narrowed to **one repository · `contents: write` + `pull_requests: write`**, revoked right after on every path |
 //!
 //! ## What holds
 //!
 //! 1. **One host, through the egress guard, no redirects.** Every request is built from the fixed
-//!    [`GITHUB_API_BASE`] by one function ([`Endpoint`] is the closed list of four endpoints) on a
+//!    [`GITHUB_API_BASE`] by one function ([`Endpoint`] is the closed list of eleven endpoints) on a
 //!    client [`momo_egress::EgressGuard::client`] built: guarded resolver, no redirect, no proxy.
 //!    [`GithubGate::for_mock_github`] exists for the loopback mock in tests; production code names
 //!    only [`GithubGate::production`] (a walk in this file's tests).
@@ -22,22 +23,30 @@
 //!    whose `Debug` is `<redacted>`. No error, log line, audit row or answer carries one, and no
 //!    error carries GitHub's response text. Token handling assumes no fixed length (GitHub's
 //!    installation tokens are variable-length since 2026-04).
-//! 3. **The read door has a switch, off by default.** [`REPO_READ_SWITCH_ENV`] opens it only on an
-//!    exact `1` (ADR-0235 D9 ③). Shut, a read is refused before any database read or GitHub call
-//!    (its audit line is still written).
+//! 3. **Door switches, off by default.** [`REPO_READ_SWITCH_ENV`] and [`BRANCH_PR_SWITCH_ENV`] open
+//!    their doors only on an exact `1` (ADR-0235 D9 ③). Shut, the call is refused before any
+//!    database read or GitHub call (its audit line is still written).
 //! 4. **Workspace before key.** The installation (or the repository's installation) must be linked to
 //!    the caller's workspace, not suspended, not removed — one closed code for every miss, so an
 //!    unknown, unlinked, foreign or removed installation look the same. A job that needs the write
-//!    grant also needs the installation's stored 「승인됨」 (none in this slice does).
+//!    grant ([`GateJob::OpenBranchPr`]) also needs the installation's stored 「승인됨」.
 //! 5. **One audit line per call through the gate** (`github.gate.<job>`, schema
 //!    `momo.github_gate.audit.v1`): the run, the installation, the repository (id and name), the
-//!    outcome code and the byte count. Never a path, never file content, never a credential. If
-//!    the line cannot be written the call is refused.
+//!    outcome code, and for PR calls the branch, PR number and file count. Never a path, never file
+//!    content, never a credential. If the line cannot be written the call is refused.
 //! 6. **No write to the stored grant.** The permission check returns what GitHub answered; it does
 //!    not touch `github_app_installation` (reconciling the stored value is a later slice).
 //!
-//! Nothing in the turn loop calls this module yet: wiring the read into a signal run's tools is the
-//! signal-run slice.
+//! Nothing in the turn loop calls `RepoRead` or `OpenBranchPr` yet: wiring them into signal runs
+//! belongs to the later signal-run slices.
+
+#[path = "github_gate_branch_pr.rs"]
+mod branch_pr;
+
+pub use branch_pr::{
+    FileChange, OpenBranchPrInput, OpenedBranchPr, MAX_BRANCH_PR_BYTES, MAX_BRANCH_PR_FILES,
+    PR_CHECKLIST_HEADING, PR_ORIGIN_MARKER, SIGNAL_BRANCH_PREFIX,
+};
 
 use std::fmt;
 use std::sync::Arc;
@@ -71,6 +80,9 @@ pub const GITHUB_API_BASE: &str = "https://api.github.com";
 /// The repository-read door's switch (ADR-0235 D9 ③, 처음 값 꺼짐). Open only on an exact `1`.
 pub const REPO_READ_SWITCH_ENV: &str = "OORT_GITHUB_REPO_READ";
 
+/// The branch · PR door's switch (ADR-0235 D9 ③, 처음 값 꺼짐). Open only on an exact `1`.
+pub const BRANCH_PR_SWITCH_ENV: &str = "OORT_GITHUB_BRANCH_PR";
+
 /// The largest file the read door hands back (1 MiB). Larger is [`GateRefusal::TooLarge`].
 pub const MAX_REPO_FILE_BYTES: usize = 1024 * 1024;
 
@@ -91,10 +103,11 @@ const AUDIT_SCHEMA: &str = "momo.github_gate.audit.v1";
 // configuration
 // ---------------------------------------------------------------------------
 
-/// The gate's two operator inputs: the App sealing key and the read door's switch.
+/// The gate's operator inputs: the App sealing key and the read / branch · PR door switches.
 pub struct GithubGateConfig {
     master_key: Option<String>,
     repo_read_enabled: bool,
+    branch_pr_enabled: bool,
 }
 
 impl GithubGateConfig {
@@ -102,19 +115,32 @@ impl GithubGateConfig {
         GithubGateConfig {
             master_key: master_key.filter(|key| !key.trim().is_empty()),
             repo_read_enabled,
+            branch_pr_enabled: false,
         }
     }
 
-    /// `GITHUB_APP_MASTER_KEY` and [`REPO_READ_SWITCH_ENV`].
+    pub fn with_branch_pr_enabled(mut self, enabled: bool) -> GithubGateConfig {
+        self.branch_pr_enabled = enabled;
+        self
+    }
+
+    /// `GITHUB_APP_MASTER_KEY`, [`REPO_READ_SWITCH_ENV`] and [`BRANCH_PR_SWITCH_ENV`].
     pub fn from_env() -> GithubGateConfig {
         GithubGateConfig::new(
             std::env::var("GITHUB_APP_MASTER_KEY").ok(),
             repo_read_switch_on(std::env::var(REPO_READ_SWITCH_ENV).ok().as_deref()),
         )
+        .with_branch_pr_enabled(repo_read_switch_on(
+            std::env::var(BRANCH_PR_SWITCH_ENV).ok().as_deref(),
+        ))
     }
 
     pub fn repo_read_enabled(&self) -> bool {
         self.repo_read_enabled
+    }
+
+    pub fn branch_pr_enabled(&self) -> bool {
+        self.branch_pr_enabled
     }
 }
 
@@ -124,6 +150,7 @@ impl fmt::Debug for GithubGateConfig {
             .debug_struct("GithubGateConfig")
             .field("master_key_configured", &self.master_key.is_some())
             .field("repo_read_enabled", &self.repo_read_enabled)
+            .field("branch_pr_enabled", &self.branch_pr_enabled)
             .finish()
     }
 }
@@ -154,6 +181,9 @@ pub enum GateJob {
     RepoRead(RepoReadInput),
     /// 작업 ③: active rules on one branch of one repository (`metadata: read` only).
     BranchRules(BranchRulesInput),
+    /// 작업 ②: create one server-named `oort/signal/…` branch and open one PR (`contents: write`
+    /// + `pull_requests: write`, narrowed to one repository and revoked immediately after).
+    OpenBranchPr(OpenBranchPrInput),
 }
 
 impl GateJob {
@@ -162,16 +192,18 @@ impl GateJob {
             GateJob::InstallationPermissions { .. } => "installation_permissions",
             GateJob::RepoRead(_) => "repo_read",
             GateJob::BranchRules(_) => "branch_rules",
+            GateJob::OpenBranchPr(_) => "open_branch_pr",
         }
     }
 
-    /// Does the job need the installation's write grant? None of these three jobs does; the
-    /// branch · PR door will, and [`admit`] already refuses a write job on a 「아직」 installation.
+    /// Does the job need the installation's write grant? Only [`GateJob::OpenBranchPr`] does;
+    /// [`admit`] refuses a write job on an installation whose stored grant is 「아직」.
     fn needs_write(&self) -> bool {
         match self {
             GateJob::InstallationPermissions { .. }
             | GateJob::RepoRead(_)
             | GateJob::BranchRules(_) => false,
+            GateJob::OpenBranchPr(_) => true,
         }
     }
 }
@@ -210,6 +242,7 @@ pub enum GateAnswer {
     Permissions(InstallationGrant),
     File(RepoFile),
     BranchRules(BranchRulesSummary),
+    BranchPr(OpenedBranchPr),
 }
 
 /// One file's bytes. `Debug` prints the repository and the length, never the content.
@@ -231,18 +264,22 @@ impl fmt::Debug for RepoFile {
 /// Why the gate said no. Closed codes only — never GitHub's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GateRefusal {
-    /// The read door's switch is off.
+    /// The door's installation switch is off.
     Off,
     /// No sealing key, no registered App, or the key does not open it.
     NotConfigured,
     /// Not this workspace's installation or repository (unknown, unlinked, foreign, suspended,
     /// removed), or a write job on an installation whose write grant is 「아직」.
     NotPermitted,
-    /// A repository name, path or ref the gate does not take.
+    /// A repository name, path, mode, payload or metadata the gate does not take.
     InvalidInput,
-    /// No file at that path (a directory is not a file).
+    /// At least one file matched a server-fixed (`.github/**`, `.gitmodules`) or caller deny path.
+    DeniedPath,
+    /// The server-generated `oort/signal/…` branch already exists on GitHub.
+    BranchExists,
+    /// No file or branch rules at that target (a directory is not a file).
     NotFound,
-    /// Over [`MAX_REPO_FILE_BYTES`].
+    /// Over [`MAX_REPO_FILE_BYTES`], [`MAX_BRANCH_PR_FILES`] or [`MAX_BRANCH_PR_BYTES`].
     TooLarge,
     /// GitHub answered something the gate does not take (a redirect included).
     Upstream,
@@ -252,7 +289,11 @@ pub enum GateRefusal {
 
 impl GateRefusal {
     pub fn code(self) -> &'static str {
-        self.to_outcome_code().as_str()
+        match self {
+            GateRefusal::DeniedPath => "github_denied_path",
+            GateRefusal::BranchExists => "github_branch_exists",
+            other => other.to_outcome_code().as_str(),
+        }
     }
 
     pub fn to_outcome_code(self) -> GithubGateOutcomeCode {
@@ -260,11 +301,15 @@ impl GateRefusal {
             GateRefusal::Off => GithubGateOutcomeCode::GateOff,
             GateRefusal::NotConfigured => GithubGateOutcomeCode::NotConfigured,
             GateRefusal::NotPermitted => GithubGateOutcomeCode::NotPermitted,
-            GateRefusal::InvalidInput => GithubGateOutcomeCode::InvalidInput,
+            GateRefusal::InvalidInput | GateRefusal::DeniedPath => {
+                GithubGateOutcomeCode::InvalidInput
+            }
             GateRefusal::NotFound => GithubGateOutcomeCode::NotFound,
             GateRefusal::TooLarge => GithubGateOutcomeCode::TooLarge,
             GateRefusal::Upstream => GithubGateOutcomeCode::Upstream,
-            GateRefusal::Unavailable => GithubGateOutcomeCode::Unavailable,
+            GateRefusal::BranchExists | GateRefusal::Unavailable => {
+                GithubGateOutcomeCode::Unavailable
+            }
         }
     }
 }
@@ -341,25 +386,43 @@ enum Endpoint {
     AccessTokens,
     Contents,
     BranchRules,
+    Repository,
+    Branch,
+    CreateTree,
+    CreateCommit,
+    CreateRef,
+    CreatePull,
     RevokeToken,
 }
 
 impl Endpoint {
     #[cfg(test)]
-    const ALL: [Endpoint; 5] = [
+    const ALL: [Endpoint; 11] = [
         Endpoint::Installation,
         Endpoint::AccessTokens,
         Endpoint::Contents,
         Endpoint::BranchRules,
+        Endpoint::Repository,
+        Endpoint::Branch,
+        Endpoint::CreateTree,
+        Endpoint::CreateCommit,
+        Endpoint::CreateRef,
+        Endpoint::CreatePull,
         Endpoint::RevokeToken,
     ];
 
     fn method(self) -> reqwest::Method {
         match self {
-            Endpoint::Installation | Endpoint::Contents | Endpoint::BranchRules => {
-                reqwest::Method::GET
-            }
-            Endpoint::AccessTokens => reqwest::Method::POST,
+            Endpoint::Installation
+            | Endpoint::Contents
+            | Endpoint::BranchRules
+            | Endpoint::Repository
+            | Endpoint::Branch => reqwest::Method::GET,
+            Endpoint::AccessTokens
+            | Endpoint::CreateTree
+            | Endpoint::CreateCommit
+            | Endpoint::CreateRef
+            | Endpoint::CreatePull => reqwest::Method::POST,
             Endpoint::RevokeToken => reqwest::Method::DELETE,
         }
     }
@@ -371,6 +434,12 @@ impl Endpoint {
             Endpoint::AccessTokens => "/app/installations/{installation_id}/access_tokens",
             Endpoint::Contents => "/repos/{owner}/{repo}/contents/{path}",
             Endpoint::BranchRules => "/repos/{owner}/{repo}/rules/branches/{branch}",
+            Endpoint::Repository => "/repos/{owner}/{repo}",
+            Endpoint::Branch => "/repos/{owner}/{repo}/branches/{branch}",
+            Endpoint::CreateTree => "/repos/{owner}/{repo}/git/trees",
+            Endpoint::CreateCommit => "/repos/{owner}/{repo}/git/commits",
+            Endpoint::CreateRef => "/repos/{owner}/{repo}/git/refs",
+            Endpoint::CreatePull => "/repos/{owner}/{repo}/pulls",
             Endpoint::RevokeToken => "/installation/token",
         }
     }
@@ -396,12 +465,27 @@ impl<'a> Target<'a> {
             git_ref: None,
         }
     }
+
+    fn repo(
+        installation_id: i64,
+        repository: (&'a str, &'a str),
+        branch: Option<&'a str>,
+    ) -> Target<'a> {
+        Target {
+            installation_id,
+            repository: Some(repository),
+            path: &[],
+            branch,
+            git_ref: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ReadScope {
-    Contents,
-    Metadata,
+enum TokenScope {
+    ContentsRead,
+    MetadataRead,
+    BranchPrWrite,
 }
 
 enum Credential<'a> {
@@ -429,6 +513,9 @@ struct Trail {
     repo_id: Option<i64>,
     repository: Option<String>,
     bytes: Option<usize>,
+    branch: Option<String>,
+    pr_number: Option<u64>,
+    file_count: Option<usize>,
 }
 
 pub struct GithubGate {
@@ -521,6 +608,10 @@ impl GithubGate {
                 .branch_rules(caller, &input, needs_write, &mut trail)
                 .await
                 .map(GateAnswer::BranchRules),
+            GateJob::OpenBranchPr(input) => self
+                .open_branch_pr(caller, &input, needs_write, &mut trail)
+                .await
+                .map(GateAnswer::BranchPr),
         };
         let code = match &outcome {
             Ok(_) => "ok",
@@ -617,10 +708,10 @@ impl GithubGate {
         let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
         drop(key);
         let token = self
-            .mint_read_token(
+            .mint_token(
                 installation.installation_id,
                 repository.repo_id,
-                ReadScope::Contents,
+                TokenScope::ContentsRead,
                 &jwt,
             )
             .await?;
@@ -673,10 +764,10 @@ impl GithubGate {
         let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
         drop(key);
         let token = self
-            .mint_read_token(
+            .mint_token(
                 installation.installation_id,
                 repository.repo_id,
-                ReadScope::Metadata,
+                TokenScope::MetadataRead,
                 &jwt,
             )
             .await?;
@@ -684,19 +775,283 @@ impl GithubGate {
         let checked = self
             .read_branch_rules(
                 &token,
-                &Target {
-                    installation_id: installation.installation_id,
-                    repository: Some((owner, name)),
-                    path: &[],
-                    branch: Some(&input.branch),
-                    git_ref: None,
-                },
+                &Target::repo(
+                    installation.installation_id,
+                    (owner, name),
+                    Some(&input.branch),
+                ),
             )
             .await;
         // Every path after a mint revokes — a failed or malformed answer included.
         self.revoke(&token).await;
         drop(token);
         checked
+    }
+
+    async fn open_branch_pr(
+        &self,
+        caller: &GateCaller,
+        input: &OpenBranchPrInput,
+        needs_write: bool,
+        trail: &mut Trail,
+    ) -> Result<OpenedBranchPr, GateRefusal> {
+        if !self.config.branch_pr_enabled {
+            return Err(GateRefusal::Off);
+        }
+        if !repository_name_is_plain(&input.repository) {
+            return Err(GateRefusal::InvalidInput);
+        }
+        // Validate every path, deny rule, mode, size ceiling and PR framing before DB or GitHub.
+        let prepared = branch_pr::prepare_branch_pr(input)?;
+        let (installation, repository) = self
+            .locate_repository(caller.workspace_id, &input.repository)
+            .await?;
+        admit(Some(&installation), caller.workspace_id, needs_write)?;
+        trail.installation_id = Some(installation.installation_id);
+        trail.repo_id = Some(repository.repo_id);
+        trail.repository = Some(repository.full_name.clone());
+        let Some((owner, name)) = repository.full_name.split_once('/') else {
+            return Err(GateRefusal::InvalidInput);
+        };
+
+        let key = self.app_key().await?;
+        let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
+        drop(key);
+        let token = self
+            .mint_token(
+                installation.installation_id,
+                repository.repo_id,
+                TokenScope::BranchPrWrite,
+                &jwt,
+            )
+            .await?;
+        drop(jwt);
+        let opened = self
+            .create_branch_and_pr(
+                &token,
+                installation.installation_id,
+                (owner, name),
+                &prepared,
+            )
+            .await;
+        // Every path after a mint revokes — a conflict, upstream error or partial step included.
+        self.revoke(&token).await;
+        drop(token);
+        let pr_number = opened?;
+        let file_count = prepared.changes.len();
+        trail.branch = Some(prepared.branch.clone());
+        trail.pr_number = Some(pr_number);
+        trail.file_count = Some(file_count);
+        trail.bytes = Some(prepared.total_bytes);
+        Ok(OpenedBranchPr {
+            repository: repository.full_name,
+            branch: prepared.branch,
+            pr_number,
+            file_count,
+        })
+    }
+
+    async fn create_branch_and_pr(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        prepared: &branch_pr::PreparedBranchPr,
+    ) -> Result<u64, GateRefusal> {
+        if !prepared.branch.starts_with(SIGNAL_BRANCH_PREFIX) || !ref_is_plain(&prepared.branch) {
+            return Err(GateRefusal::InvalidInput);
+        }
+        let repo_target = Target::repo(installation_id, repo, None);
+        // 1. Read the repository's default branch directly from GitHub (never caller-supplied).
+        let repo_resp = self
+            .send(
+                Endpoint::Repository,
+                &repo_target,
+                Credential::Installation(token),
+                None,
+                "application/vnd.github+json",
+            )
+            .await?;
+        let repo_json = match repo_resp.status().as_u16() {
+            200 => read_json(repo_resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            404 => return Err(GateRefusal::NotFound),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        let default_branch = repo_json
+            .get("default_branch")
+            .and_then(Value::as_str)
+            .filter(|branch| ref_is_plain(branch))
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+        if default_branch == prepared.branch {
+            return Err(GateRefusal::BranchExists);
+        }
+
+        // 2. Read the default branch's current head commit SHA and base tree SHA.
+        let base_resp = self
+            .send(
+                Endpoint::Branch,
+                &Target::repo(installation_id, repo, Some(&default_branch)),
+                Credential::Installation(token),
+                None,
+                "application/vnd.github+json",
+            )
+            .await?;
+        let base_json = match base_resp.status().as_u16() {
+            200 => read_json(base_resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            404 => return Err(GateRefusal::NotFound),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        let base_commit_sha = base_json
+            .pointer("/commit/sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+        let base_tree_sha = base_json
+            .pointer("/commit/commit/tree/sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+
+        // 3. Refuse before any GitHub write if the server-named branch already exists.
+        let exists_resp = self
+            .send(
+                Endpoint::Branch,
+                &Target::repo(installation_id, repo, Some(&prepared.branch)),
+                Credential::Installation(token),
+                None,
+                "application/vnd.github+json",
+            )
+            .await?;
+        match exists_resp.status().as_u16() {
+            200 => return Err(GateRefusal::BranchExists),
+            404 => {}
+            403 => return Err(GateRefusal::NotPermitted),
+            _ => return Err(GateRefusal::Upstream),
+        }
+
+        // 4. Create the new tree (text files 100644/100755 create/modify, or sha=null delete).
+        let tree_entries: Vec<Value> = prepared
+            .changes
+            .iter()
+            .map(|change| match &change.content {
+                Some(text) => json!({
+                    "path": change.path,
+                    "mode": change.mode,
+                    "type": "blob",
+                    "content": text,
+                }),
+                None => json!({
+                    "path": change.path,
+                    "mode": change.mode,
+                    "type": "blob",
+                    "sha": Value::Null,
+                }),
+            })
+            .collect();
+        let tree_body = json!({
+            "base_tree": base_tree_sha,
+            "tree": tree_entries,
+        });
+        let tree_resp = self
+            .send(
+                Endpoint::CreateTree,
+                &repo_target,
+                Credential::Installation(token),
+                Some(&tree_body),
+                "application/vnd.github+json",
+            )
+            .await?;
+        let tree_json = match tree_resp.status().as_u16() {
+            201 => read_json(tree_resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        let new_tree_sha = tree_json
+            .get("sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+
+        // 5. Create the commit parented on the default branch's current head.
+        let commit_body = json!({
+            "message": prepared.commit_message,
+            "tree": new_tree_sha,
+            "parents": [base_commit_sha],
+        });
+        let commit_resp = self
+            .send(
+                Endpoint::CreateCommit,
+                &repo_target,
+                Credential::Installation(token),
+                Some(&commit_body),
+                "application/vnd.github+json",
+            )
+            .await?;
+        let commit_json = match commit_resp.status().as_u16() {
+            201 => read_json(commit_resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        let new_commit_sha = commit_json
+            .get("sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+
+        // 6. Create the new branch ref — the ONLY ref-write call site in the worker binary.
+        let ref_body = json!({
+            "ref": format!("refs/heads/{}", prepared.branch),
+            "sha": new_commit_sha,
+        });
+        let ref_resp = self
+            .send(
+                Endpoint::CreateRef,
+                &repo_target,
+                Credential::Installation(token),
+                Some(&ref_body),
+                "application/vnd.github+json",
+            )
+            .await?;
+        match ref_resp.status().as_u16() {
+            201 => {}
+            422 => return Err(GateRefusal::BranchExists),
+            403 => return Err(GateRefusal::NotPermitted),
+            _ => return Err(GateRefusal::Upstream),
+        }
+
+        // 7. Open the PR against the default branch with the server-framed title and body.
+        let pr_body = json!({
+            "title": prepared.pr_title,
+            "head": prepared.branch,
+            "base": default_branch,
+            "body": prepared.pr_body,
+        });
+        let pr_resp = self
+            .send(
+                Endpoint::CreatePull,
+                &repo_target,
+                Credential::Installation(token),
+                Some(&pr_body),
+                "application/vnd.github+json",
+            )
+            .await?;
+        let pr_json = match pr_resp.status().as_u16() {
+            201 => read_json(pr_resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        pr_json
+            .get("number")
+            .and_then(Value::as_u64)
+            .filter(|&n| n > 0)
+            .ok_or(GateRefusal::Upstream)
     }
 
     /// Close any `running` delegated jobs whose lease expired without a result.
@@ -760,7 +1115,7 @@ impl GithubGate {
                 )
                 .await?;
             }
-            Ok(GateAnswer::File(_)) => {
+            Ok(GateAnswer::File(_) | GateAnswer::BranchPr(_)) => {
                 let _ = complete_github_gate_job_failure(
                     &mut conn,
                     leased.workspace_id,
@@ -838,16 +1193,16 @@ impl GithubGate {
     }
 
     /// `POST /app/installations/{id}/access_tokens` with exactly one repository and the job's
-    /// single read permission (`contents: read` or `metadata: read`). A grant wider than asked is
-    /// revoked and refused.
-    async fn mint_read_token(
+    /// minimum permission scope. A grant wider than asked (or missing required writes) is revoked
+    /// and refused.
+    async fn mint_token(
         &self,
         installation_id: i64,
         repo_id: i64,
-        scope: ReadScope,
+        scope: TokenScope,
         jwt: &AppJwt,
     ) -> Result<InstallationToken, GateRefusal> {
-        let body = narrowed_read_grant(repo_id, scope);
+        let body = narrowed_grant(repo_id, scope);
         let response = self
             .send(
                 Endpoint::AccessTokens,
@@ -874,22 +1229,7 @@ impl GithubGate {
             .ok_or(GateRefusal::Upstream)?;
         // Belt and braces: GitHub grants at most what was asked; a wider grant means the narrowing
         // did not take, and the token goes back unused.
-        let grant_narrowed = answer
-            .get("permissions")
-            .and_then(Value::as_object)
-            .is_some_and(|permissions| {
-                !permissions.is_empty()
-                    && permissions.iter().all(|(name, level)| {
-                        level.as_str() == Some("read")
-                            && match scope {
-                                ReadScope::Contents => {
-                                    matches!(name.as_str(), "contents" | "metadata")
-                                }
-                                ReadScope::Metadata => name == "metadata",
-                            }
-                    })
-            });
-        if !grant_narrowed {
+        if !grant_matches_scope(answer.get("permissions"), scope) {
             self.revoke(&token).await;
             return Err(GateRefusal::Upstream);
         }
@@ -1021,6 +1361,31 @@ impl GithubGate {
                     let branch = target.branch.unwrap_or("");
                     segments.extend(["repos", owner, name, "rules", "branches", branch]);
                 }
+                Endpoint::Repository => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    segments.extend(["repos", owner, name]);
+                }
+                Endpoint::Branch => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    let branch = target.branch.unwrap_or("");
+                    segments.extend(["repos", owner, name, "branches", branch]);
+                }
+                Endpoint::CreateTree => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    segments.extend(["repos", owner, name, "git", "trees"]);
+                }
+                Endpoint::CreateCommit => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    segments.extend(["repos", owner, name, "git", "commits"]);
+                }
+                Endpoint::CreateRef => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    segments.extend(["repos", owner, name, "git", "refs"]);
+                }
+                Endpoint::CreatePull => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    segments.extend(["repos", owner, name, "pulls"]);
+                }
                 Endpoint::RevokeToken => {
                     segments.extend(["installation", "token"]);
                 }
@@ -1086,6 +1451,15 @@ impl GithubGate {
         if let Some(bytes) = trail.bytes {
             detail["bytes"] = json!(bytes);
         }
+        if let Some(branch) = &trail.branch {
+            detail["branch"] = json!(branch);
+        }
+        if let Some(pr_number) = trail.pr_number {
+            detail["pr_number"] = json!(pr_number);
+        }
+        if let Some(file_count) = trail.file_count {
+            detail["file_count"] = json!(file_count);
+        }
         let mut entry = AuditEntry::new(caller.workspace_id, format!("github.gate.{kind}"))
             .with_schema(AUDIT_SCHEMA, detail);
         if let Some(run_id) = caller.run_id {
@@ -1104,17 +1478,50 @@ impl GithubGate {
     }
 }
 
-/// The mint body: one repository and one read permission, nothing wider.
-fn narrowed_read_grant(repo_id: i64, scope: ReadScope) -> Value {
+/// The mint body: one repository and the job's minimum permission set, nothing wider.
+fn narrowed_grant(repo_id: i64, scope: TokenScope) -> Value {
     match scope {
-        ReadScope::Contents => json!({
+        TokenScope::ContentsRead => json!({
             "repository_ids": [repo_id],
             "permissions": { "contents": "read" },
         }),
-        ReadScope::Metadata => json!({
+        TokenScope::MetadataRead => json!({
             "repository_ids": [repo_id],
             "permissions": { "metadata": "read" },
         }),
+        TokenScope::BranchPrWrite => json!({
+            "repository_ids": [repo_id],
+            "permissions": { "contents": "write", "pull_requests": "write" },
+        }),
+    }
+}
+
+fn grant_matches_scope(permissions: Option<&Value>, scope: TokenScope) -> bool {
+    let Some(map) = permissions.and_then(Value::as_object) else {
+        return false;
+    };
+    if map.is_empty() {
+        return false;
+    }
+    match scope {
+        TokenScope::ContentsRead => map.iter().all(|(name, level)| {
+            level.as_str() == Some("read") && matches!(name.as_str(), "contents" | "metadata")
+        }),
+        TokenScope::MetadataRead => map
+            .iter()
+            .all(|(name, level)| level.as_str() == Some("read") && name == "metadata"),
+        TokenScope::BranchPrWrite => {
+            map.get("contents").and_then(Value::as_str) == Some("write")
+                && map.get("pull_requests").and_then(Value::as_str) == Some("write")
+                && map.iter().all(|(name, level)| {
+                    matches!(
+                        (name.as_str(), level.as_str()),
+                        ("contents", Some("write"))
+                            | ("pull_requests", Some("write"))
+                            | ("metadata", Some("read"))
+                    )
+                })
+        }
     }
 }
 
@@ -1258,6 +1665,10 @@ mod tests {
             assert!(!repo_read_switch_on(off), "{off:?}");
         }
         assert!(!GithubGateConfig::new(Some("k".into()), false).repo_read_enabled());
+        assert!(!GithubGateConfig::new(Some("k".into()), true).branch_pr_enabled());
+        assert!(GithubGateConfig::new(Some("k".into()), false)
+            .with_branch_pr_enabled(true)
+            .branch_pr_enabled());
     }
 
     /// Unknown, unlinked, foreign, suspended and removed installations are one code; a job that needs
@@ -1299,7 +1710,7 @@ mod tests {
             ),
             refused
         );
-        // None of the three jobs needs the write grant.
+        // Read jobs do not need the write grant; OpenBranchPr does.
         assert!(!GateJob::InstallationPermissions { installation_id: 1 }.needs_write());
         assert!(!GateJob::RepoRead(RepoReadInput {
             repository: "a/b".into(),
@@ -1310,6 +1721,19 @@ mod tests {
         assert!(!GateJob::BranchRules(BranchRulesInput {
             repository: "a/b".into(),
             branch: "main".into(),
+        })
+        .needs_write());
+        assert!(GateJob::OpenBranchPr(OpenBranchPrInput {
+            repository: "a/b".into(),
+            signal_number: 1,
+            signal_id: Uuid::new_v4(),
+            signal_url: "https://oort.example/s/1".into(),
+            responsible_person: "owner".into(),
+            agent_name: "bot".into(),
+            title: "fix".into(),
+            description: "desc".into(),
+            extra_deny_paths: vec![],
+            changes: vec![],
         })
         .needs_write());
     }
@@ -1374,17 +1798,43 @@ mod tests {
         }
     }
 
-    /// The mint body is exactly one repository and the job's single read permission — nothing wider.
+    /// The mint body is exactly one repository and the job's minimum permission set — nothing wider.
     #[test]
-    fn the_read_grant_is_one_repository_and_contents_read() {
+    fn the_grant_is_narrowed_to_one_repository_and_minimum_permissions() {
         assert_eq!(
-            narrowed_read_grant(99, ReadScope::Contents),
+            narrowed_grant(99, TokenScope::ContentsRead),
             json!({"repository_ids": [99], "permissions": {"contents": "read"}})
         );
         assert_eq!(
-            narrowed_read_grant(99, ReadScope::Metadata),
+            narrowed_grant(99, TokenScope::MetadataRead),
             json!({"repository_ids": [99], "permissions": {"metadata": "read"}})
         );
+        assert_eq!(
+            narrowed_grant(99, TokenScope::BranchPrWrite),
+            json!({
+                "repository_ids": [99],
+                "permissions": {"contents": "write", "pull_requests": "write"}
+            })
+        );
+        assert!(grant_matches_scope(
+            Some(&json!({"contents": "write", "pull_requests": "write", "metadata": "read"})),
+            TokenScope::BranchPrWrite
+        ));
+        assert!(grant_matches_scope(
+            Some(&json!({"contents": "write", "pull_requests": "write"})),
+            TokenScope::BranchPrWrite
+        ));
+        for bad in [
+            json!({"contents": "read", "pull_requests": "write"}),
+            json!({"contents": "write", "pull_requests": "write", "workflows": "write"}),
+            json!({"contents": "write", "pull_requests": "write", "administration": "read"}),
+            json!({"contents": "write"}),
+        ] {
+            assert!(
+                !grant_matches_scope(Some(&bad), TokenScope::BranchPrWrite),
+                "{bad}"
+            );
+        }
     }
 
     #[test]
@@ -1470,7 +1920,7 @@ mod tests {
 
     // -- the closed endpoint list and the walks --------------------------------
 
-    /// ADR-0205 증보 A3 / A4: the gate calls exactly these five endpoints with these methods.
+    /// ADR-0205 증보 A3 / A4: the gate calls exactly these eleven endpoints with these methods.
     #[test]
     fn the_gate_calls_only_its_closed_endpoint_list() {
         let listed: Vec<(String, &str)> = Endpoint::ALL
@@ -1490,6 +1940,12 @@ mod tests {
                     "GET".to_string(),
                     "/repos/{owner}/{repo}/rules/branches/{branch}"
                 ),
+                ("GET".to_string(), "/repos/{owner}/{repo}"),
+                ("GET".to_string(), "/repos/{owner}/{repo}/branches/{branch}"),
+                ("POST".to_string(), "/repos/{owner}/{repo}/git/trees"),
+                ("POST".to_string(), "/repos/{owner}/{repo}/git/commits"),
+                ("POST".to_string(), "/repos/{owner}/{repo}/git/refs"),
+                ("POST".to_string(), "/repos/{owner}/{repo}/pulls"),
                 ("DELETE".to_string(), "/installation/token"),
             ]
         );
@@ -1563,6 +2019,31 @@ mod tests {
         );
         assert_eq!(rules_url.query(), None);
         assert_eq!(rules_url.fragment(), None);
+
+        let branch_url = gate.url_for(
+            Endpoint::Branch,
+            &Target::repo(7, ("acme", "widgets"), Some("oort/signal/42-01234567")),
+        );
+        assert_eq!(
+            branch_url.path(),
+            "/repos/acme/widgets/branches/oort%2Fsignal%2F42-01234567"
+        );
+        assert_eq!(
+            gate.url_for(
+                Endpoint::CreateRef,
+                &Target::repo(7, ("acme", "widgets"), None)
+            )
+            .as_str(),
+            "https://api.github.com/repos/acme/widgets/git/refs"
+        );
+        assert_eq!(
+            gate.url_for(
+                Endpoint::CreatePull,
+                &Target::repo(7, ("acme", "widgets"), None)
+            )
+            .as_str(),
+            "https://api.github.com/repos/acme/widgets/pulls"
+        );
     }
 
     fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -1603,11 +2084,112 @@ mod tests {
             .expect("server-rust root")
     }
 
+    const ALWAYS_FORBIDDEN_FRAGMENTS: &[&str] = &[
+        "/merge",
+        "/git/refs/",
+        "/git/tags",
+        "/tags",
+        "/reviews",
+        "/dismissals",
+        "/requested_reviewers",
+        "/protection",
+        "/rulesets",
+        "/secrets",
+        "/actions/",
+        "/workflows",
+        "/dispatches",
+        "/releases",
+        "/collaborators",
+        "/hooks",
+        "/keys",
+        "/environments",
+    ];
+
+    fn scan_forbidden_github_calls(production: &str, is_gate: bool) -> Vec<String> {
+        let mut offenders = Vec::new();
+        for line in code_lines(production) {
+            for fragment in ALWAYS_FORBIDDEN_FRAGMENTS {
+                if line.contains(fragment) {
+                    offenders.push(format!("{fragment}: {line}"));
+                }
+            }
+            if !is_gate && (line.contains("/git/refs") || line.contains("\"git\", \"refs\"")) {
+                offenders.push(format!("/git/refs outside gate: {line}"));
+            }
+        }
+        if is_gate {
+            let joined = code_lines(production).join("\n");
+            // Exactly one `/git/refs` template (Endpoint::CreateRef) and one segment builder.
+            if joined.matches("/git/refs").count() != 1 {
+                offenders.push(format!(
+                    "expected exactly 1 /git/refs template in gate, found {}",
+                    joined.matches("/git/refs").count()
+                ));
+            }
+            if joined.matches("\"git\", \"refs\"").count() != 1 {
+                offenders.push(format!(
+                    "expected exactly 1 create-ref segment builder in gate, found {}",
+                    joined.matches("\"git\", \"refs\"").count()
+                ));
+            }
+            // Exactly one `DELETE` method in the gate (RevokeToken only — never delete a ref).
+            if joined.matches("Method::DELETE").count() != 1 {
+                offenders.push(format!(
+                    "expected exactly 1 Method::DELETE in gate, found {}",
+                    joined.matches("Method::DELETE").count()
+                ));
+            }
+            if joined.matches(".request(").count() != 1 {
+                offenders.push("every request must go through `send`".into());
+            }
+            for segment in [
+                "\"merge\"",
+                "\"merges\"",
+                "\"dismissals\"",
+                "\"reviews\"",
+                "\"requested_reviewers\"",
+                "\"protection\"",
+                "\"rulesets\"",
+                "\"secrets\"",
+                "\"workflows\"",
+                "\"dispatches\"",
+                "\"releases\"",
+                "\"tags\"",
+                "\"collaborators\"",
+                "\"hooks\"",
+                "\"keys\"",
+                "\"environments\"",
+            ] {
+                if joined.contains(segment) {
+                    offenders.push(format!("forbidden segment in gate: {segment}"));
+                }
+            }
+            for verb in [
+                "Method::PUT",
+                "Method::PATCH",
+                ".put(",
+                ".patch(",
+                ".post(",
+                ".delete(",
+                "client.get(",
+                ".get(url",
+                ".get(&url",
+                "redirect::Policy::limited",
+                "redirect::Policy::custom",
+            ] {
+                if joined.contains(verb) {
+                    offenders.push(format!("forbidden verb/policy in gate: {verb}"));
+                }
+            }
+        }
+        offenders
+    }
+
     /// ADR-0205 증보 invariant 3 / A3, ADR-0235 D8: no merge, default-branch or foreign ref write,
     /// branch deletion, tag, review (submit · approve · dismiss), branch protection or settings,
     /// secret, workflow, repository dispatch or release call in the worker — nor in the api's one
-    /// GitHub crate. Production code of every `.rs` under the worker's `src/` and
-    /// `crates/momo-github/src/` is walked; one forbidden fragment anywhere is red.
+    /// GitHub crate. `/git/refs` is allowed solely at the single `Endpoint::CreateRef` (POST) site
+    /// in `github_gate.rs`.
     #[test]
     fn no_forbidden_github_call_in_the_worker() {
         let root = server_rust_root();
@@ -1617,75 +2199,95 @@ mod tests {
         let gate = root.join("bins/momo-agent-worker/src/github_gate.rs");
         assert!(files.contains(&gate), "the walk must reach the gate");
         assert!(files.len() > 30, "the walk found {} files", files.len());
-        // Fragments of the forbidden endpoints. `/git/refs` is refused whole in this slice (no ref is
-        // created yet); the branch · PR door adds its one create-ref endpoint through `Endpoint`.
-        let forbidden = [
-            "/merge",
-            "/git/refs",
-            "/git/tags",
-            "/tags",
-            "/reviews",
-            "/dismissals",
-            "/requested_reviewers",
-            "/protection",
-            "/rulesets",
-            "/secrets",
-            "/actions/",
-            "/workflows",
-            "/dispatches",
-            "/releases",
-            "/collaborators",
-            "/hooks",
-            "/keys",
-            "/environments",
-        ];
         let mut offenders = Vec::new();
         for path in &files {
             let Ok(text) = std::fs::read_to_string(path) else {
                 continue;
             };
-            for line in code_lines(production_half(&text)) {
-                for fragment in forbidden {
-                    if line.contains(fragment) {
-                        offenders.push(format!("{}: {fragment}: {line}", path.display()));
-                    }
-                }
+            let is_gate = *path == gate;
+            for hit in scan_forbidden_github_calls(production_half(&text), is_gate) {
+                offenders.push(format!("{}: {hit}", path.display()));
             }
         }
         assert!(
             offenders.is_empty(),
             "forbidden GitHub endpoint named in the worker: {offenders:#?}"
         );
-
-        // In the gate: one request builder, no other verb helper, no PUT and no PATCH.
+        // The single `Endpoint::CreateRef` send call site in production code, always POST.
+        assert_eq!(Endpoint::CreateRef.method(), reqwest::Method::POST);
         let text = std::fs::read_to_string(&gate).expect("read the gate");
         let production = code_lines(production_half(&text)).join("\n");
-        assert_eq!(
-            production.matches(".request(").count(),
-            1,
-            "every request goes through `send`"
-        );
-        for verb in [
-            "Method::PUT",
-            "Method::PATCH",
-            ".put(",
-            ".patch(",
-            ".post(",
-            ".delete(",
-            "client.get(",
-            ".get(url",
-            ".get(&url",
-            "redirect::Policy::limited",
-            "redirect::Policy::custom",
-        ] {
-            assert!(
-                !production.contains(verb),
-                "the gate names {verb} outside its closed endpoint list"
-            );
-        }
-        // The base is the fixed origin; no environment variable or caller supplies another.
         assert!(
             production.contains("pub const GITHUB_API_BASE: &str = \"https://api.github.com\";")
+        );
+        // Exactly one `self.send` call invokes `Endpoint::CreateRef`.
+        let create_ref_sends = production
+            .lines()
+            .filter(|line| line.trim() == "Endpoint::CreateRef,")
+            .count();
+        assert_eq!(
+            create_ref_sends, 2,
+            "Endpoint::CreateRef appears only in Endpoint::ALL and the single send() call"
+        );
+    }
+
+    #[test]
+    fn static_guard_rejects_every_forbidden_fragment_and_extra_ref_call() {
+        for fragment in ALWAYS_FORBIDDEN_FRAGMENTS {
+            let sample = format!("let p = \"/repos/a/b{fragment}\";");
+            assert!(
+                !scan_forbidden_github_calls(&sample, false).is_empty(),
+                "must catch {fragment}"
+            );
+        }
+        assert!(
+            !scan_forbidden_github_calls("let p = \"/repos/a/b/git/refs\";", false).is_empty(),
+            "must catch /git/refs outside gate"
+        );
+        let two_ref_calls = "Endpoint::CreateRef => \"/git/refs\";\n\
+                             segments.extend([\"git\", \"refs\"]);\n\
+                             segments.extend([\"git\", \"refs\"]);\n\
+                             Method::DELETE\n.request(m, u)";
+        assert!(
+            !scan_forbidden_github_calls(two_ref_calls, true).is_empty(),
+            "must catch a second create-ref builder in gate"
+        );
+        let with_patch = "Endpoint::CreateRef => \"/git/refs\";\n\
+                          segments.extend([\"git\", \"refs\"]);\n\
+                          Method::DELETE\nMethod::PATCH\n.request(m, u)";
+        assert!(
+            !scan_forbidden_github_calls(with_patch, true).is_empty(),
+            "must catch Method::PATCH in gate"
+        );
+    }
+
+    /// AC-12 (#7753): in this slice, no production module outside the gate calls `OpenBranchPr`.
+    #[test]
+    fn open_branch_pr_has_zero_production_call_sites_outside_the_gate() {
+        let root = server_rust_root();
+        let mut files = Vec::new();
+        rust_sources(&root.join("bins/momo-agent-worker/src"), &mut files);
+        rust_sources(&root.join("bins/momo-server/src"), &mut files);
+        let gate = root.join("bins/momo-agent-worker/src/github_gate.rs");
+        let helper = root.join("bins/momo-agent-worker/src/github_gate_branch_pr.rs");
+        let needle = ["OpenBranch", "Pr"].concat();
+        let mut offenders = Vec::new();
+        for path in &files {
+            if *path == gate || *path == helper {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            for line in code_lines(production_half(&text)) {
+                if line.contains(&needle) {
+                    offenders.push(format!("{}: {line}", path.display()));
+                }
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "OpenBranchPr must only be called by tests in this slice: {offenders:#?}"
         );
     }
 
