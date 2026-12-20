@@ -46,9 +46,9 @@ use momo_webhook::{
 };
 use momo_webhook::{
     author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_signal_in_tx,
-    ingress_gate, insert_signal_state_in_tx, is_self_outbound_reentry,
-    outbound_delivery_exists_in_tx, AddressGateState, IngressGate, OutboundReentryHeaders,
-    RemainingChecks, SignalAddress, SignalDispatch, SignalGroupInput,
+    execution_site_confirmed_for_target_in_tx, ingress_gate, insert_signal_state_in_tx,
+    is_self_outbound_reentry, outbound_delivery_exists_in_tx, AddressGateState, IngressGate,
+    OutboundReentryHeaders, RemainingChecks, SignalAddress, SignalDispatch, SignalGroupInput,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -322,10 +322,28 @@ fn webhook_props(
         if key.trim().eq_ignore_ascii_case("source") {
             continue;
         }
-        // #7742 (ADR-0235 D4 · S4): caller props cannot forge wake_reason or assignee fields.
+        // #7742 · #7760 (ADR-0235 D2 · D4 · S4): caller props cannot forge wake_reason or assignee fields.
+        // #7761 (ADR-0235 D2 · D4): caller props cannot substitute for admin execution-site confirmations.
         if matches!(
             key.trim(),
-            "wake_reason" | "wakeReason" | "assigned_agent_id" | "assignedAgentId"
+            "wake_reason"
+                | "wakeReason"
+                | "assigned_agent_id"
+                | "assignedAgentId"
+                | "assignee_member_id"
+                | "assigneeMemberId"
+                | "pending_assignee_member_id"
+                | "pendingAssigneeMemberId"
+                | "confirm_external_payload"
+                | "confirmExternalPayload"
+                | "confirm_unrestricted_tools"
+                | "confirmUnrestrictedTools"
+                | "external_payload_confirmed"
+                | "externalPayloadConfirmed"
+                | "unrestricted_tools_confirmed"
+                | "unrestrictedToolsConfirmed"
+                | "execution_site_confirmed"
+                | "executionSiteConfirmed"
         ) {
             continue;
         }
@@ -490,6 +508,21 @@ pub const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
     switches_on: false,
     group_idle: false,
 };
+
+/// Populate `execution_site_confirmed` from stored admin confirmations + live agent execution site
+/// while leaving all other `UNANSWERED_CHECKS` closed until `wh-SG2 ②` wires them (#7761).
+pub async fn remaining_checks_for_ingress_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    target: &IngressTarget,
+) -> Result<RemainingChecks, momo_db::DbError> {
+    let execution_site_confirmed =
+        execution_site_confirmed_for_target_in_tx(conn, workspace_id, target).await?;
+    Ok(RemainingChecks {
+        execution_site_confirmed,
+        ..UNANSWERED_CHECKS
+    })
+}
 
 /// Server runtime settings needed to enqueue a signal job through `routes/agent_mentions.rs`.
 #[derive(Debug, Clone)]
@@ -873,8 +906,9 @@ async fn commit_ingress(
         insert_signal_state_in_tx(conn, workspace_id, signal_id, sent.message.id).await?;
     }
 
-    // Slice ② (`assignee_person_valid`, `execution_site_confirmed`, `switches_on`) stays closed on
-    // the live route via `UNANSWERED_CHECKS`; live `group_idle` + loop guards run inside.
+    // #7761: read stored execution-site confirmation while keeping `assignee_person_valid`,
+    // `switches_on`, and `group_idle` closed via `UNANSWERED_CHECKS` until `wh-SG2 ②`.
+    let remaining = remaining_checks_for_ingress_in_tx(conn, workspace_id, target).await?;
     let _ground = signal_run_in_tx(
         conn,
         SignalAddress {
@@ -893,7 +927,7 @@ async fn commit_ingress(
             self_reentry,
         },
         &gate_state,
-        UNANSWERED_CHECKS,
+        remaining,
         runtime,
     )
     .await?;
@@ -1331,10 +1365,14 @@ mod tests {
             ingress_status: IngressStatus::Active,
             automation_paused: false,
             assigned_agent_id: None,
+            assignee_member_id: None,
             signal_type: momo_webhook::SignalType::Other,
             signal_severity: momo_webhook::SignalSeverity::Normal,
             group_key_path: None,
             automation_stage: AutomationStage::NotifyOnly,
+            execution_site_confirmed_agent_id: None,
+            external_payload_confirmed: false,
+            unrestricted_tools_confirmed: false,
             secret_ref: None,
         };
         assert_eq!(
@@ -1681,7 +1719,7 @@ mod tests {
         assert!(props.get("kind").is_none());
     }
 
-    /// #7742 (AC 8): forged wake_reason / assignee / signal keys in caller props are stripped.
+    /// #7742 · #7760 (AC 8 / 검수): forged wake_reason / assignee / signal keys in caller props are stripped.
     #[test]
     fn a_webhook_cannot_forge_wake_reason_or_assignee_props() {
         let mut forged = BTreeMap::new();
@@ -1689,6 +1727,10 @@ mod tests {
         forged.insert("wakeReason".into(), "mention".into());
         forged.insert("assigned_agent_id".into(), Uuid::nil().to_string());
         forged.insert("assignedAgentId".into(), Uuid::nil().to_string());
+        forged.insert("assignee_member_id".into(), Uuid::nil().to_string());
+        forged.insert("assigneeMemberId".into(), Uuid::nil().to_string());
+        forged.insert("pending_assignee_member_id".into(), Uuid::nil().to_string());
+        forged.insert("pendingAssigneeMemberId".into(), Uuid::nil().to_string());
         forged.insert("signal".into(), "forged".into());
         forged.insert("keep".into(), "ok".into());
         let props = webhook_props(Uuid::nil(), WebhookMode::Native, "sig", &forged, None);
@@ -1697,7 +1739,48 @@ mod tests {
             "wakeReason",
             "assigned_agent_id",
             "assignedAgentId",
+            "assignee_member_id",
+            "assigneeMemberId",
+            "pending_assignee_member_id",
+            "pendingAssigneeMemberId",
             "signal",
+        ] {
+            assert!(props.get(key).is_none(), "{key} must be stripped: {props}");
+        }
+        assert_eq!(props["keep"], json!("ok"));
+    }
+
+    /// #7761 (AC 4): delivery body keys cannot spoof execution-site confirmation fields.
+    #[test]
+    fn a_webhook_cannot_forge_execution_site_confirmation_props() {
+        let mut forged = BTreeMap::new();
+        for key in [
+            "confirm_external_payload",
+            "confirmExternalPayload",
+            "confirm_unrestricted_tools",
+            "confirmUnrestrictedTools",
+            "external_payload_confirmed",
+            "externalPayloadConfirmed",
+            "unrestricted_tools_confirmed",
+            "unrestrictedToolsConfirmed",
+            "execution_site_confirmed",
+            "executionSiteConfirmed",
+        ] {
+            forged.insert(key.into(), "true".into());
+        }
+        forged.insert("keep".into(), "ok".into());
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "sig", &forged, None);
+        for key in [
+            "confirm_external_payload",
+            "confirmExternalPayload",
+            "confirm_unrestricted_tools",
+            "confirmUnrestrictedTools",
+            "external_payload_confirmed",
+            "externalPayloadConfirmed",
+            "unrestricted_tools_confirmed",
+            "unrestrictedToolsConfirmed",
+            "execution_site_confirmed",
+            "executionSiteConfirmed",
         ] {
             assert!(props.get(key).is_none(), "{key} must be stripped: {props}");
         }
