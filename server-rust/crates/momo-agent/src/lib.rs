@@ -183,6 +183,7 @@ pub mod run;
 pub mod run_activity;
 pub mod run_event;
 pub mod run_progress;
+pub mod shared_runner;
 pub mod signal;
 pub mod status;
 pub mod subscription;
@@ -306,7 +307,8 @@ pub use classification::{
     invocation_widening_blocked_for_connection_in_tx, invocation_widening_blocked_in_tx,
     is_active_co_managing_owner_in_tx, is_active_non_guest_human_in_tx,
     list_pending_classifications_in_tx, load_agent_classification_in_tx,
-    load_agent_edit_subject_in_tx, load_agent_subject_any_status_in_tx, member_qualification_in_tx,
+    load_agent_edit_subject_in_tx, load_agent_subject_any_status_in_tx,
+    lock_member_qualification_for_share_in_tx, member_qualification_in_tx,
     parse_stored_classification, pending_guard_allows, promotion_promoted_audit_detail,
     registrant_qualifies, resolve_agent_axes, resolve_auth_location,
     resolve_caller_confirmation_role, resolve_execution_place, resolve_team_co_owner_notice_in_tx,
@@ -453,8 +455,9 @@ pub use mention::{
     load_agent_resume_context_in_tx, load_mention_candidates_in_tx, max_output_tokens,
     mention_diagnostic_detail, mention_job_broadcast_payload, mention_job_payload,
     mention_run_input, message_source, paused_mention_body, paused_mention_props,
-    resolve_agent_model, resolve_mention_routing, AgentResumeContext, MentionCandidate,
-    MentionRouting, MentionTrigger, ResolvedAgentModel, AGENT_CONVERSATION_PREAMBLE,
+    resolve_agent_model, resolve_mention_routing, resolve_mention_routing_with_shared_runner,
+    resolve_shared_runner_agent_model, AgentResumeContext, MentionCandidate, MentionRouting,
+    MentionTrigger, ResolvedAgentModel, AGENT_CONVERSATION_PREAMBLE,
     AGENT_INTERACTION_SAFETY_PREAMBLE, AGENT_PROFILE_POLICY_PREAMBLE, MENTION_JOB_CREATED_FROM,
     MENTION_JOB_METHOD_GATEWAY, MENTION_JOB_METHOD_WORKER, MENTION_RUN_INPUT_SCHEMA,
 };
@@ -555,6 +558,15 @@ pub use run_progress::{
     active_run_cursor_in_tx, list_active_run_progress_base_in_tx, validated_active_run_limit,
     visible_active_run_counts_in_tx, workspace_active_run_totals_in_tx, ActiveRunScope,
     VisibleAgentRunCounts, ACTIVE_RUN_PAGE_MAX,
+};
+pub use shared_runner::{
+    insert_shared_runner_profile_in_tx, is_shared_runner_profile_in_tx,
+    load_shared_runner_profile_by_agent_in_tx, load_shared_runner_profile_by_owner_in_tx,
+    load_shared_runner_workspace_policy_in_tx, parse_shared_runner_allowed_models,
+    shared_runner_allowed_models, shared_runner_allows_personal_app_volume,
+    shared_runner_model_is_allowed, shared_runner_provided_models, shared_runner_tool_allowed,
+    SharedRunnerProfileRecord, SHARED_RUNNER_ALLOWED_MODELS_ENV, SHARED_RUNNER_EXECUTION_MODE,
+    SHARED_RUNNER_PLACEHOLDER_BASE_URL,
 };
 pub use status::{
     agent_partial_payload, agent_partial_tool_call_payload, agent_status_channel,

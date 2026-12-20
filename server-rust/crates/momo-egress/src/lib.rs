@@ -101,6 +101,17 @@ impl EgressGuard {
         EgressGuard::new(policy, Arc::new(SystemLookup), lookup_deadline)
     }
 
+    /// Return a strict public-only clone of this guard (zero local-loopback,
+    /// local-host, or operator-host exemptions) keeping the same lookup seam and
+    /// deadline (ADR-0228 D4 / #7794).
+    pub fn strict_public_only(&self) -> EgressGuard {
+        EgressGuard {
+            policy: Arc::new(EgressPolicy::default()),
+            lookup: Arc::clone(&self.lookup),
+            lookup_deadline: self.lookup_deadline,
+        }
+    }
+
     /// Resolve `host` within the deadline and return the vetted addresses, or
     /// the refusal. A lookup error or an expired deadline is `NoAddress`.
     async fn resolve_vetted(&self, host: &str) -> Result<Vec<IpAddr>, EgressDenied> {
