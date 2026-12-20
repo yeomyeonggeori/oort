@@ -6,7 +6,7 @@
 //! notifications without expiring grants or mutating `approved_at`.
 //!
 //! `#[ignore]` — requires an isolated PostgreSQL 18 instance with every
-//! migration (including `288_channel_read_grant_reconfirm_90d.sql`) and
+//! migration (including `291_channel_read_grant_reconfirm_90d.sql`) and
 //! `bootstrap_roles.sql`:
 //!
 //! ```text
