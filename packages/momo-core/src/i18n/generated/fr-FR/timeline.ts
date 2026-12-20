@@ -412,6 +412,92 @@ export const catalog: MessageCatalog = {
       "value": "un dépôt"
     }
   ],
+  "timeline.origin.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › Fil"
+    }
+  ],
+  "timeline.origin.deleted": [
+    {
+      "type": 0,
+      "value": "Message supprimé"
+    }
+  ],
+  "timeline.origin.dm": [
+    {
+      "type": 0,
+      "value": "Conversation avec "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.origin.linePlain": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.lineReady": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · ↗ "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.requester": [
+    {
+      "type": 0,
+      "value": "Demandé par "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.origin.requesterAnonymous": [
+    {
+      "type": 0,
+      "value": "Envoyé sur demande"
+    }
+  ],
+  "timeline.origin.requesterGone": [
+    {
+      "type": 0,
+      "value": "Demandé par un ancien membre"
+    }
+  ],
+  "timeline.origin.requesterSelf": [
+    {
+      "type": 0,
+      "value": "Votre demande"
+    }
+  ],
   "timeline.requestWord.cancelled": [
     {
       "type": 0,

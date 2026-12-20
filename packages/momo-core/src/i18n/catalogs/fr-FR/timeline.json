@@ -142,5 +142,14 @@
   "timeline.signal.rawUnauthorized": "Seuls les membres de ce canal peuvent voir la charge brute.",
   "timeline.signal.rawFailed": "Impossible de charger la charge brute.",
   "timeline.signal.actionFailed": "Impossible d'exécuter l'action du signal. Veuillez réessayer.",
-  "timeline.signal.phoneRawNotice": "Consultez la charge brute sur le web ou sur Mac"
+  "timeline.signal.phoneRawNotice": "Consultez la charge brute sur le web ou sur Mac",
+  "timeline.origin.requester": "Demandé par {name}",
+  "timeline.origin.requesterSelf": "Votre demande",
+  "timeline.origin.requesterGone": "Demandé par un ancien membre",
+  "timeline.origin.requesterAnonymous": "Envoyé sur demande",
+  "timeline.origin.channelThread": "#{channel} › Fil",
+  "timeline.origin.dm": "Conversation avec {name}",
+  "timeline.origin.deleted": "Message supprimé",
+  "timeline.origin.lineReady": "{who} · ↗ {where}",
+  "timeline.origin.linePlain": "{who} · {where}"
 }
