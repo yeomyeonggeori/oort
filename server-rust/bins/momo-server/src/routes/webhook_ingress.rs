@@ -322,10 +322,17 @@ fn webhook_props(
         if key.trim().eq_ignore_ascii_case("source") {
             continue;
         }
-        // #7742 (ADR-0235 D4 · S4): caller props cannot forge wake_reason or assignee fields.
+        // #7742 · #7760 (ADR-0235 D2 · D4 · S4): caller props cannot forge wake_reason or assignee fields.
         if matches!(
             key.trim(),
-            "wake_reason" | "wakeReason" | "assigned_agent_id" | "assignedAgentId"
+            "wake_reason"
+                | "wakeReason"
+                | "assigned_agent_id"
+                | "assignedAgentId"
+                | "assignee_member_id"
+                | "assigneeMemberId"
+                | "pending_assignee_member_id"
+                | "pendingAssigneeMemberId"
         ) {
             continue;
         }
@@ -1331,6 +1338,7 @@ mod tests {
             ingress_status: IngressStatus::Active,
             automation_paused: false,
             assigned_agent_id: None,
+            assignee_member_id: None,
             signal_type: momo_webhook::SignalType::Other,
             signal_severity: momo_webhook::SignalSeverity::Normal,
             group_key_path: None,
@@ -1681,7 +1689,7 @@ mod tests {
         assert!(props.get("kind").is_none());
     }
 
-    /// #7742 (AC 8): forged wake_reason / assignee / signal keys in caller props are stripped.
+    /// #7742 · #7760 (AC 8 / 검수): forged wake_reason / assignee / signal keys in caller props are stripped.
     #[test]
     fn a_webhook_cannot_forge_wake_reason_or_assignee_props() {
         let mut forged = BTreeMap::new();
@@ -1689,6 +1697,10 @@ mod tests {
         forged.insert("wakeReason".into(), "mention".into());
         forged.insert("assigned_agent_id".into(), Uuid::nil().to_string());
         forged.insert("assignedAgentId".into(), Uuid::nil().to_string());
+        forged.insert("assignee_member_id".into(), Uuid::nil().to_string());
+        forged.insert("assigneeMemberId".into(), Uuid::nil().to_string());
+        forged.insert("pending_assignee_member_id".into(), Uuid::nil().to_string());
+        forged.insert("pendingAssigneeMemberId".into(), Uuid::nil().to_string());
         forged.insert("signal".into(), "forged".into());
         forged.insert("keep".into(), "ok".into());
         let props = webhook_props(Uuid::nil(), WebhookMode::Native, "sig", &forged, None);
@@ -1697,6 +1709,10 @@ mod tests {
             "wakeReason",
             "assigned_agent_id",
             "assignedAgentId",
+            "assignee_member_id",
+            "assigneeMemberId",
+            "pending_assignee_member_id",
+            "pendingAssigneeMemberId",
             "signal",
         ] {
             assert!(props.get(key).is_none(), "{key} must be stripped: {props}");

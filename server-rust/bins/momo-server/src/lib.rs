@@ -3042,6 +3042,10 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::webhooks::rotate),
         )
         .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/assignee-decision",
+            post(routes::webhooks::decide_assignee),
+        )
+        .route(
             "/v1/workspaces/{ws}/webhooks/{installation}",
             patch(routes::webhooks::update).delete(routes::webhooks::revoke),
         )

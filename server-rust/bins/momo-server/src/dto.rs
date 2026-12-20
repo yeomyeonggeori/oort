@@ -7414,6 +7414,15 @@ pub struct WebhookInstallationDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_key_path: Option<Vec<String>>,
     pub automation_stage: String,
+    pub created_by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_accepted_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_nominated_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7457,12 +7466,37 @@ pub struct UpdateWebhookRequest {
     pub group_key_path: Option<Option<Vec<String>>>,
     #[serde(default)]
     pub automation_stage: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub assignee_member_id: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebhookUpdateResponse {
     pub installation: WebhookInstallationDto,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebhookAssigneeDecisionRequest {
+    pub decision: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookAssigneeDecisionResponse {
+    pub installation_id: String,
+    pub channel_id: String,
+    pub decision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_accepted_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_nominated_at_ms: Option<i64>,
+    pub automation_paused: bool,
 }
 
 /// The one-time reveal, from create (201) and rotate (200).

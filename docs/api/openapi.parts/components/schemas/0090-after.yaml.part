@@ -3493,6 +3493,46 @@
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        assigneeMemberId:
+          type: string
+          format: uuid
+          nullable: true
+
+    WebhookAssigneeDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accept, decline, withdraw]
+
+    WebhookAssigneeDecisionResponse:
+      type: object
+      required: [installationId, channelId, decision, automationPaused]
+      properties:
+        installationId:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum: [accept, decline, withdraw]
+        assigneeMemberId:
+          type: string
+          format: uuid
+        assigneeAcceptedAtMs:
+          type: integer
+          format: int64
+        pendingAssigneeMemberId:
+          type: string
+          format: uuid
+        pendingAssigneeNominatedAtMs:
+          type: integer
+          format: int64
+        automationPaused: {type: boolean}
 
     WebhookUpdateResponse:
       type: object
@@ -3503,7 +3543,7 @@
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3540,6 +3580,21 @@
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        createdBy:
+          type: string
+          format: uuid
+        assigneeMemberId:
+          type: string
+          format: uuid
+        assigneeAcceptedAtMs:
+          type: integer
+          format: int64
+        pendingAssigneeMemberId:
+          type: string
+          format: uuid
+        pendingAssigneeNominatedAtMs:
+          type: integer
+          format: int64
         createdAtMs:
           type: integer
           format: int64
