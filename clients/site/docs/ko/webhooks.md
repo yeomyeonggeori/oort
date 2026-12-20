@@ -2,7 +2,7 @@
 title: 웹훅
 description: 외부 서비스가 채널에 메시지를 보내는 「채널로 들어오는 주소」와, 워크스페이스에서 일어난 일을 외부 주소로 보내는 「밖으로 보내는 알림」을 정리했어요.
 status: done
-checked: 2026-12-19
+checked: 2026-12-21
 sources:
 - docs/api/openapi.yaml
 - server-rust/crates/momo-webhook/src/lib.rs
@@ -20,6 +20,8 @@ sources:
 - server-rust/bins/momo-webhook-sender/src/lib.rs
 - server-rust/bins/momo-webhook-sender/src/config.rs
 - server-rust/crates/momo-outbox/src/relay.rs
+- server-rust/crates/momo-outbox/src/webhook.rs
+- server/Migrations/289_event_subscription_private_channel.sql
 - clients/web/src/features/settings/WebhookSection.tsx
 - clients/web/src/features/settings/EventSubscriptionSection.tsx
 ---
@@ -80,20 +82,102 @@ Slack의 수신 웹훅(Incoming Webhooks)을 쓰던 도구는 주소만 바꾸�
 
 ## 밖으로 보내는 알림
 
-워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요.
+워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 워크스페이스마다 구독을 20개까지 만들 수 있고, 범위(`scope`)는 공간 전체(`workspace`)와 채널 선택(`channels`) 가운데 골라요. 채널 범위 스위치가 꺼져 있으면 채널 선택 요청은 409로 거절돼요.
 
 | 이벤트 | 보내는 때 |
 |---|---|
 | `mention` | 멘션이 생겼을 때 |
 | `approval_request` | 승인 요청이 올라왔을 때 |
 | `work.status_changed` | 작업 상태가 바뀌었을 때 |
-| `message.created` | 공개 채널에 글이 올라왔을 때(v1 oort 구독 · 기본 id만, 구독의 `includeBody`를 켠 경우에만 본문 포함) |
-| `approval.resolved` | 공개 채널의 승인 요청이 끝났을 때(v1 oort 구독 · 결과 `approved`/`rejected`/`expired`/`cancelled`만, 요청 본문 없음) |
-| `subscription.disabled` | 같은 워크스페이스의 다른 구독이 자동으로 꺼졌을 때(v1 oort 워크스페이스 구독 · 꺼진 구독 id와 까닭만, 자신에게는 보내지 않으며 주소·비밀 없음) |
+| `message.created` | 범위 안 채널에 글이 올라왔을 때(v1 `oort` 구독 전용 · 기본 id만) |
+| `approval.resolved` | 범위 안 채널의 승인 요청이 끝났을 때(v1 `oort` 구독 전용 · 결과만) |
+| `subscription.disabled` | 같은 워크스페이스의 다른 구독이 자동으로 꺼졌을 때(v1 `oort` 공간 전체 구독 전용) |
 
-공개 채널에서 나온 이벤트만 보내요. 「한 번 이상, 순서 약속 없음」이 원칙이에요.
-기존 구독은 `momo.event.v0`과 위 이름을 유지해요. 새 oort 구독은 `oort.event.v1`을 받고 위 순서대로 `mention.created`, `approval.requested`, `work.session.status_changed`를 써요.
-봉투에는 `schema`, `id`, `type`, `workspace_id`, `occurred_at`, `channel`, `actor`, `origin`, `seq`, `data`가 있어요. `actor.kind`는 `human`, `agent`, `service` 중 하나예요. 외부 출처가 없으면 `origin`, 채널 글이 아니면 `seq`가 `null`이에요.
+「한 번 이상, 순서 약속 없음」이 원칙이에요. 기존 구독은 `momo.event.v0`과 옛 이름 셋(`mention` · `approval_request` · `work.status_changed`)을 유지해요. 새 `oort` 구독은 `oort.event.v1`을 받고 위 셋을 각각 `mention.created`, `approval.requested`, `work.session.status_changed`로 보내요. 봉투에는 `schema`, `id`, `type`, `workspace_id`, `occurred_at`, `channel`, `actor`, `origin`, `seq`, `data`가 있어요. `actor.kind`는 `human`, `agent`, `service` 중 하나이고, 외부 출처가 없으면 `origin`, 채널 글이 아니면 `seq`가 `null`이에요.
+
+### 구독 범위와 권한
+
+구독은 공간 전체, 공개 채널 여럿, 비공개 채널 한 곳의 세 가지로 나뉘어요.
+
+| 범위 | 전달 대상과 조건 | 권한과 표시 |
+|---|---|---|
+| 공간 전체 (`workspace`) | 보관되지 않은 모든 공개 채널의 이벤트와 구독 자동 꺼짐 알림 (`channelIds` 빈 배열) | 사람 소유자 · 관리자만 관리, 채널 안내 없음 |
+| 공개 채널 (`channels`) | 고른 활성 공개 채널 1곳부터 20곳까지의 이벤트(중복 제거) | 사람 소유자 · 관리자 누구나 관리(채널 미참여도 가능), 채널 안내 없음 |
+| 비공개 채널 한 곳 (`channels`) | 고른 활성 비공개 채널 1곳만의 이벤트(다른 공개 · 비공개 채널과 혼합 시 400) | 그 채널 안의 활성 사람 소유자 · 관리자만 관리, 연결 · 해제 · 호스트 변경 시 서버 안내 1줄 |
+
+- 비공개 채널 안팎의 관리자와 비관리자: 사람 소유자 · 관리자만 구독을 만들고 다룰 수 있어요. 일반 멤버 · 게스트 · 채널 관리자 · 에이전트는 모든 관리 경로에서 403으로 거절돼요. 비공개 채널 안의 활성 공간 관리자는 단일 비공개 채널 구독을 만들고 관리할 수 있지만, 채널 밖 공간 관리자에게는 목록에서 숨기고 직접 조회 · 수정 · 삭제 · 전달 기록 · 시험 · 다시 보내기 · 비밀 회전과 비공개 채널 선택을 모두 404로 막아 채널 존재를 감춰요.
+- 제외 대상과 보관 · 사후 전환: DM · 그룹 DM · 보관된 채널, 그리고 비공개 채널을 다른 채널과 묶은 선택은 400(`event_subscription_ineligible_channel`)으로 거절돼요. 삭제된 글, 시스템 메시지, 비공개 채널의 구독 안내 줄(`event_subscription_channel_notice`, 받는 호스트만 표시), 연결 도구 표지(`appsUsed` · `apps_used`)가 붙은 글은 어느 구독으로도 나가지 않아요. 만든 뒤 채널이 보관되거나 공개 채널이 비공개로 바뀌면 비공개 승인이 풀리고 새 이벤트 적재와 대기 중인 전달 · 수동 다시 보내기가 모두 중단돼요. 비공개 채널이 공개로 바뀌었다가 다시 비공개가 되어도 자동 복구되지 않아요.
+- 담당 관리자 이탈 때의 중단과 재확인 조건: 공간 전체 · 공개 채널 구독을 만든 관리자가 강등 · 정지 · 탈퇴 · 제거로 공간 관리자 자격을 잃으면 구독은 유지하고 모든 활성 공간 관리자의 받은함에 주인 없는 구독 알림(`orphaned`, 구독 id 포함)을 남겨요. 비공개 채널 구독은 채널 안에 다른 활성 공간 관리자가 남아 있으면 그 채널 안 공간 관리자에게만 같은 알림을 보내고, 채널 안 활성 사람 공간 관리자가 0명이 되면 즉시 자동 멈춤(`disabledReason: "no_channel_admin"`)하고 모든 공간 관리자에게 채널 이름 · 채널 id · 구독 id를 가린 알림(`auto_paused_no_channel_admin`)을 남겨요. 멈춘 비공개 채널 구독을 다시 켜려면(`PUT .../event-subscriptions/<구독 id>`, `enabled: true`) 사람 공간 소유자 · 관리자가 먼저 그 비공개 채널의 활성 멤버로 들어가 직접 켜야 하며(채널 밖 관리자는 404), 발송과 수동 다시 보내기 직전마다 채널 종류 · 보관 여부 · 범위 · 비공개 승인 · 삭제 · 연결 도구 표지를 다시 확인해요.
+
+### 새 이벤트와 봉투 예시
+
+세 새 이벤트는 v1 `oort` 구독에서만 고를 수 있어요(`slack` · `discord` · v0 구독은 400, 운영자 스위치가 꺼져 있으면 409).
+
+- `message.created`: 구독 범위에 맞는 활성 공개 채널 또는 단일 승인된 활성 비공개 채널에 올라온 일반 글에서 나가요. 시스템 메시지 · 비공개 구독 안내 줄 · 삭제된 글 · 연결 도구 표지 글은 제외돼요. 기본은 `message_id` · `channel_id` · `seq`만 싣고, 구독의 `includeBody: true`를 켠 경우에만 발송 시점에 `data.body`를 실어요(대기열에는 본문을 저장하지 않아요).
+- `approval.resolved`: 구독 범위에 맞는 활성 공개 채널 또는 단일 승인된 활성 비공개 채널의 승인 요청이 끝났을 때 나가요(연결 도구 표지 요청 글 제외). 닫힌 결과 네 가지(`approved` · `rejected` · `expired` · `cancelled`)와 `approval_id` · `channel_id`만 싣고 요청 본문이나 자유 사유는 싣지 않아요. 승인당 한 번만 적재되며 `seq`는 `null`이에요.
+- `subscription.disabled`: 같은 워크스페이스의 구독이 받는 곳 사라짐이나 연속 실패(`destination_gone` · `consecutive_failures` · `server_5xx_threshold`)로 자동 꺼졌을 때, 다른 활성 v1 `oort` 공간 전체(`workspace`) 구독으로만 보내요. 채널 범위 구독과 관리자 수동 끄기(`disabled_by_admin`)에는 보내지 않고, 자동 중단된 구독 자신에게는 절대 보내지 않아요. 꺼진 구독의 `subscription_id`와 `reason`만 싣고 `channel` · `origin` · `seq`는 `null`이며, 받는 주소와 서명 비밀은 싣지 않아요.
+
+`message.created` 기본(본문 제외) `oort.event.v1` 예시예요.
+
+```json
+{
+  "schema": "oort.event.v1",
+  "id": "00000000-0000-4000-8000-000000000101",
+  "type": "message.created",
+  "workspace_id": "00000000-0000-4000-8000-000000000001",
+  "occurred_at": "2026-12-21T00:00:00Z",
+  "channel": {"id": "00000000-0000-4000-8000-000000000010", "kind": "public"},
+  "actor": {"member_id": "00000000-0000-4000-8000-000000000020", "kind": "human"},
+  "origin": null,
+  "seq": 42,
+  "data": {
+    "message_id": "00000000-0000-4000-8000-000000000030",
+    "channel_id": "00000000-0000-4000-8000-000000000010",
+    "seq": 42
+  }
+}
+```
+
+`approval.resolved` `oort.event.v1` 예시예요.
+
+```json
+{
+  "schema": "oort.event.v1",
+  "id": "00000000-0000-4000-8000-000000000102",
+  "type": "approval.resolved",
+  "workspace_id": "00000000-0000-4000-8000-000000000001",
+  "occurred_at": "2026-12-21T00:01:00Z",
+  "channel": {"id": "00000000-0000-4000-8000-000000000010", "kind": "public"},
+  "actor": {"member_id": "00000000-0000-4000-8000-000000000020", "kind": "human"},
+  "origin": null,
+  "seq": null,
+  "data": {
+    "approval_id": "00000000-0000-4000-8000-000000000040",
+    "channel_id": "00000000-0000-4000-8000-000000000010",
+    "result": "approved"
+  }
+}
+```
+
+다른 공간 전체 구독이 받는 `subscription.disabled` 예시예요(`data.subscription_id`는 자동 중단된 다른 구독의 id예요).
+
+```json
+{
+  "schema": "oort.event.v1",
+  "id": "00000000-0000-4000-8000-000000000103",
+  "type": "subscription.disabled",
+  "workspace_id": "00000000-0000-4000-8000-000000000001",
+  "occurred_at": "2026-12-21T00:02:00Z",
+  "channel": null,
+  "actor": {"member_id": null, "kind": "service"},
+  "origin": null,
+  "seq": null,
+  "data": {
+    "subscription_id": "00000000-0000-4000-8000-000000000099",
+    "reason": "destination_gone"
+  }
+}
+```
 
 ### 보내는 꼴
 
@@ -153,7 +237,7 @@ def verify(secret: str, timestamp: str, body: bytes, header: str) -> bool:
 ### 시험 보내기와 다시 보내기
 
 - 시험 보내기(`POST /v1/workspaces/<워크스페이스 id>/event-subscriptions/<구독 id>/test`): 대화 내용이 없는 `ping` 이벤트(`kind: "ping"`, 빈 `data`)를 그 구독 하나로만 보내고 최대 12초 동안 결과를 기다려요(끝나면 200, 아직 대기 중이면 202). 꺼져 있는 구독에도 보낼 수 있고 자동 꺼짐 횟수에 세지 않아요. 구독마다 분당 5번까지 보낼 수 있어요(초과 시 429). `oort` 꼴만 시험할 수 있고, `slack` · `discord` 꼴은 사람이 읽는 채널에 시험 글이 올라가지 않도록 400으로 거절해요.
-- 다시 보내기(`POST /v1/workspaces/<워크스페이스 id>/event-subscriptions/<구독 id>/deliveries/<전달 id>/redeliver`): 7일 보관 기간 안의 실패한 전달을 다시 줄에 넣어요. 새 전달 id(`X-Momo-Delivery`)와 같은 이벤트 id로 나가며, `oort` 꼴에는 `X-Momo-Redelivery: true` 헤더가 붙어요. 시험(`ping`) 전달이나 꺼진 구독은 다시 보낼 수 없고, 발송 직전 주소 · 권한 확인을 다시 거쳐요. 구독마다 동시에 진행 중인 다시 보내기 5건, 분당 10건까지 허용하며 초과하면 429와 `Retry-After: 60`을 돌려줘요.
+- 다시 보내기(`POST /v1/workspaces/<워크스페이스 id>/event-subscriptions/<구독 id>/deliveries/<전달 id>/redeliver`): 7일 보관 기간 안의 실패한 전달을 다시 줄에 넣어요. 자동 재시도는 같은 `X-Momo-Delivery`로 `X-Momo-Attempt`만 늘려 보내지만, 수동 다시 보내기는 같은 사건(`X-Momo-Event-Id` · 봉투 `id` 유지)에 새 전달 번호(`X-Momo-Delivery` 새로 발급, `X-Momo-Attempt: 1`부터 시작, 전달 기록 `redeliveryOf`에 원래 전달 id 기록)와 `X-Momo-Redelivery: true`(`oort` 꼴)를 붙여 보내요. 시험(`ping`) 전달이나 꺼진 구독은 다시 보낼 수 없고, 발송 직전 주소 · 권한 · 채널 적격 확인을 다시 거쳐요. 구독마다 동시에 진행 중인 다시 보내기 5건, 분당 10건까지 허용하며 초과하면 429와 `Retry-After: 60`을 돌려줘요.
 
 ### 재시도와 자동 꺼짐
 
