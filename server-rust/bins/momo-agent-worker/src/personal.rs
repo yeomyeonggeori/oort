@@ -45,6 +45,9 @@ impl AgentWorker {
         workspace_id: Uuid,
         agent_member_id: Uuid,
     ) -> OwnerKeyTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return OwnerKeyTransport::Unavailable("vault restore sync required");
+        }
         let Some(master_key) = self.config.provider_link_master_key.as_deref() else {
             return OwnerKeyTransport::Unavailable("no master key");
         };
@@ -82,7 +85,7 @@ impl AgentWorker {
             Ok(Err(reason)) => return OwnerKeyTransport::Unavailable(reason),
             Err(error) => return OwnerKeyTransport::ReadFailed(error.to_string()),
         };
-        let reader = match self.config.model_vault.reader(master_key) {
+        let reader = match self.model_vault_reader(master_key) {
             Ok(reader) => reader,
             Err(error) => {
                 tracing::warn!(

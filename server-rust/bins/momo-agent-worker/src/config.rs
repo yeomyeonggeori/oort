@@ -75,6 +75,12 @@ pub struct WorkerConfig {
     /// ADR-0228 D4 금1 ②-1 (#6665): private internal-only HTTP door that seals
     /// model keys on behalf of `momo-server`.
     pub model_vault_seal: ModelVaultSealServerConfig,
+    /// ADR-0228 D4 금2 (#7793): `MODEL_VAULT_LEGACY_READ_ENABLED` (default `true`;
+    /// `"false"` closes legacy format-1 reads and format-1 downgrade bypasses).
+    pub model_vault_legacy_read_enabled: bool,
+    /// ADR-0228 D4 금2 (#7793): optional `MODEL_VAULT_EPOCH_LEDGER_PATH` pointing
+    /// to the DB-external monotonic change epoch & revocation ledger file.
+    pub model_vault_epoch_ledger_path: Option<std::path::PathBuf>,
     pub request_timeout: Duration,
     /// `AGENT_MODEL` — used only when the job payload carries no model.
     pub default_model: String,
@@ -1147,6 +1153,12 @@ impl WorkerConfig {
         );
         let model_vault = model_vault_from_env()?;
         let model_vault_seal = model_vault_seal_from_env(provider_link_master_key.as_deref())?;
+        let model_vault_legacy_read_enabled = momo_settings::parse_legacy_read_enabled(
+            env(momo_settings::MODEL_VAULT_LEGACY_READ_ENV).as_deref(),
+        );
+        let model_vault_epoch_ledger_path = momo_settings::parse_epoch_ledger_path(
+            env(momo_settings::MODEL_VAULT_EPOCH_LEDGER_PATH_ENV).as_deref(),
+        );
 
         Ok(WorkerConfig {
             database_url,
@@ -1162,6 +1174,8 @@ impl WorkerConfig {
             provider_link_master_key,
             model_vault,
             model_vault_seal,
+            model_vault_legacy_read_enabled,
+            model_vault_epoch_ledger_path,
             request_timeout: Duration::from_millis(timeout_ms.max(1)),
             default_model: env("AGENT_MODEL").unwrap_or_else(|| "hermes-agent".to_string()),
             max_output_tokens: env_number("AGENT_MAX_OUTPUT_TOKENS", 1024i32)?.max(1),
@@ -1245,6 +1259,8 @@ impl WorkerConfig {
             provider_link_master_key: None,
             model_vault: momo_settings::ModelVaultConfig::default(),
             model_vault_seal: ModelVaultSealServerConfig::default(),
+            model_vault_legacy_read_enabled: true,
+            model_vault_epoch_ledger_path: None,
             request_timeout: Duration::from_millis(120_000),
             default_model: "hermes-agent".to_string(),
             max_output_tokens: 1024,
@@ -1310,6 +1326,18 @@ impl WorkerConfig {
         model_vault_seal: ModelVaultSealServerConfig,
     ) -> WorkerConfig {
         self.model_vault_seal = model_vault_seal;
+        self
+    }
+
+    /// Close or open legacy format-1 envelope reads (ADR-0228 D4 금2, #7793).
+    pub fn with_model_vault_legacy_read_enabled(mut self, enabled: bool) -> WorkerConfig {
+        self.model_vault_legacy_read_enabled = enabled;
+        self
+    }
+
+    /// Attach the DB-external change epoch & revocation ledger path (ADR-0228 D4 금2, #7793).
+    pub fn with_model_vault_epoch_ledger_path(mut self, path: std::path::PathBuf) -> WorkerConfig {
+        self.model_vault_epoch_ledger_path = Some(path);
         self
     }
 

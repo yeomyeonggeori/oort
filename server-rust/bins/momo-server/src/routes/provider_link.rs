@@ -191,6 +191,20 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
                     "새 모델 금고 봉투 쓰기가 꺼져 있어 등록과 갱신이 보류되었어요.",
                 );
             }
+            if code == "model_vault_fingerprint_reconcile_required" {
+                return ApiError::coded(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "model_vault_fingerprint_reconcile_required",
+                    "신구 마스터 지문을 함께 대조할 수 없어 개인 키 발급이 닫혀 있어요.",
+                );
+            }
+            if code == "model_vault_restore_sync_required" {
+                return ApiError::coded(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "model_vault_restore_sync_required",
+                    "복원 뒤 변경 번호와 회수 장부를 맞출 때까지 모델 진단과 호출이 닫혀 있어요.",
+                );
+            }
             if code == KEY_REQUIRED_FOR_NEW_ORIGIN {
                 if let (Some(position), Some(from), Some(to)) = (position, from, to) {
                     return ChainKeyRefusal::OriginChanged { position, from, to }.into_api_error();

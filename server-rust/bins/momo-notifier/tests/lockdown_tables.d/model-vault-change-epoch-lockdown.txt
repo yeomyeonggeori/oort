@@ -1,0 +1,4 @@
+# model-vault-change-epoch-lockdown (#7793; ADR-0228 D4):
+# momo_worker alone holds SELECT/INSERT/UPDATE (installation-wide change epoch & revocation digest); every other role and PUBLIC hold nothing.
+model_vault_change_epoch
+allow model_vault_change_epoch momo_worker SELECT,INSERT,UPDATE

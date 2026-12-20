@@ -11,7 +11,7 @@ use momo_db::PgPool;
 use momo_image_model::{ImageModelConfig, ImageModelTarget};
 use momo_settings::chain::DecryptedChainEntry;
 use momo_settings::{
-    check_absent_master_key, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
+    check_absent_master_key_with_policy, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
     is_unsafe_secret, read_chain, read_link, resolve_link, DecryptedProviderLink, LinkCredential,
     ModelOpenError, ModelVaultConfig, ProviderConfig, ProviderMode, ProviderSource,
     StoredChainEntry, StoredProviderLink,
@@ -102,28 +102,52 @@ fn pick_target(config: &ImageModelConfig, keys: Vec<KeyCandidate>) -> Option<Ima
         })
 }
 
+#[cfg(test)]
 pub(crate) fn open_photo_team_keys(
     master: Option<&str>,
     vault_cfg: &ModelVaultConfig,
     stored: Option<&StoredProviderLink>,
     chain: &[StoredChainEntry],
 ) -> Result<(Option<DecryptedProviderLink>, Vec<DecryptedChainEntry>), PhotoKeysClosed> {
+    open_photo_team_keys_with_policy(master, vault_cfg, stored, chain, true)
+}
+
+pub(crate) fn open_photo_team_keys_with_policy(
+    master: Option<&str>,
+    vault_cfg: &ModelVaultConfig,
+    stored: Option<&StoredProviderLink>,
+    chain: &[StoredChainEntry],
+    legacy_read_enabled: bool,
+) -> Result<(Option<DecryptedProviderLink>, Vec<DecryptedChainEntry>), PhotoKeysClosed> {
     let closed_err = || PhotoKeysClosed;
     let Some(master) = master else {
         if stored.is_some_and(|row| {
-            check_absent_master_key(&row.envelope, &row.bearer_ciphertext).is_err()
+            check_absent_master_key_with_policy(
+                &row.envelope,
+                &row.bearer_ciphertext,
+                legacy_read_enabled,
+            )
+            .is_err()
         }) || chain.iter().any(|entry| {
             entry.enabled
-                && check_absent_master_key(&entry.envelope, &entry.bearer_ciphertext).is_err()
+                && check_absent_master_key_with_policy(
+                    &entry.envelope,
+                    &entry.bearer_ciphertext,
+                    legacy_read_enabled,
+                )
+                .is_err()
         }) {
             return Err(closed_err());
         }
         return Ok((None, Vec::new()));
     };
-    let reader = vault_cfg.reader(master).map_err(|error| {
-        tracing::error!(%error, "photo door: model vault reader unavailable");
-        PhotoKeysClosed
-    })?;
+    let reader = vault_cfg
+        .reader(master)
+        .map(|r| r.with_legacy_read_enabled(legacy_read_enabled))
+        .map_err(|error| {
+            tracing::error!(%error, "photo door: model vault reader unavailable");
+            PhotoKeysClosed
+        })?;
 
     let link = match stored {
         Some(stored) => match decrypt_link_for_vault(stored, &reader) {
@@ -157,19 +181,26 @@ pub(crate) fn open_photo_team_keys(
 
 /// Read and open the team keys, and choose the one the image model is asked with. `Ok(None)` is
 /// 「no image model is connected」.
-pub(crate) async fn read_photo_target(
+pub(crate) async fn read_photo_target_with_policy(
     pool: &PgPool,
     master: Option<&str>,
     vault_cfg: &ModelVaultConfig,
     env: &ProviderConfig,
     images: &ImageModelConfig,
+    legacy_read_enabled: bool,
 ) -> Result<Option<ImageModelTarget>, PhotoKeyError> {
     let mut tx = pool.begin().await.map_err(|_| PhotoKeyError::Read)?;
     let stored = read_link(&mut tx).await.map_err(|_| PhotoKeyError::Read)?;
     let chain = read_chain(&mut tx).await.map_err(|_| PhotoKeyError::Read)?;
     let _ = tx.rollback().await;
-    let (link, chain) = open_photo_team_keys(master, vault_cfg, stored.as_ref(), &chain)
-        .map_err(|PhotoKeysClosed| PhotoKeyError::Closed)?;
+    let (link, chain) = open_photo_team_keys_with_policy(
+        master,
+        vault_cfg,
+        stored.as_ref(),
+        &chain,
+        legacy_read_enabled,
+    )
+    .map_err(|PhotoKeysClosed| PhotoKeyError::Closed)?;
     Ok(pick_target(
         images,
         key_candidates(env, link.as_ref(), &chain),

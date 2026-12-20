@@ -875,12 +875,13 @@ impl AgentWorker {
     /// worker's pool, master key, vault config, auth key, and primary-link cache
     /// invalidation callback (ADR-0228 D4 금1 ②-1, #6665).
     pub fn vault_seal_door_state(&self) -> vault_seal_door::VaultSealDoorState {
-        vault_seal_door::VaultSealDoorState::new(
+        let mut door = vault_seal_door::VaultSealDoorState::new(
             self.pool.clone(),
             self.config.provider_link_master_key.clone(),
             self.config.model_vault.clone(),
             self.config.model_vault_seal.internal_auth_key.clone(),
         )
+        .with_legacy_read_enabled(self.config.model_vault_legacy_read_enabled)
         .with_on_primary_updated(self.link_cache.invalidator())
         .with_photo(vault_seal_door::PhotoDoorDeps {
             client: Arc::new(momo_image_model::GuardedImageModel::new(
@@ -896,7 +897,11 @@ impl AgentWorker {
                 vault_seal_door::DEFAULT_PROBE_HOP_TIMEOUT,
             )),
             self.config.provider.clone(),
-        ))
+        ));
+        if let Some(path) = self.config.model_vault_epoch_ledger_path.clone() {
+            door = door.with_epoch_ledger_path(path);
+        }
+        door
     }
 
     /// Override the `provider_link` cache poll TTL and decision max lifetime
@@ -5924,15 +5929,21 @@ impl AgentWorker {
         if now != row.link_endpoint_label || !entry.enabled {
             return unresolved(Some(now));
         }
+        if self.check_vault_epoch_gate().await.is_err() {
+            return unresolved(Some(now));
+        }
         let hop = self
             .config
             .provider_link_master_key
             .as_deref()
             .and_then(|key| {
                 if entry.is_confirmed_unmigrated() {
+                    if !self.config.model_vault_legacy_read_enabled {
+                        return None;
+                    }
                     decrypt_chain_entry(entry, key)
                 } else {
-                    let reader = self.config.model_vault.reader(key).ok()?;
+                    let reader = self.model_vault_reader(key).ok()?;
                     decrypt_chain_entry_for_vault(entry, &reader).ok()
                 }
             })
@@ -6137,15 +6148,21 @@ impl AgentWorker {
                 if !entry.enabled {
                     return unresolved("team_link_disabled", Some(now));
                 }
+                if self.check_vault_epoch_gate().await.is_err() {
+                    return unresolved("team_link_unusable", Some(now));
+                }
                 let hop = self
                     .config
                     .provider_link_master_key
                     .as_deref()
                     .and_then(|key| {
                         if entry.is_confirmed_unmigrated() {
+                            if !self.config.model_vault_legacy_read_enabled {
+                                return None;
+                            }
                             decrypt_chain_entry(entry, key)
                         } else {
-                            let reader = self.config.model_vault.reader(key).ok()?;
+                            let reader = self.model_vault_reader(key).ok()?;
                             decrypt_chain_entry_for_vault(entry, &reader).ok()
                         }
                     })
@@ -6303,6 +6320,31 @@ impl AgentWorker {
         self.resolve_transport_checked().await.transport
     }
 
+    pub(crate) fn model_vault_reader(
+        &self,
+        master_key: &str,
+    ) -> Result<momo_settings::ModelVaultReader, VaultError> {
+        self.config
+            .model_vault
+            .reader(master_key)
+            .map(|r| r.with_legacy_read_enabled(self.config.model_vault_legacy_read_enabled))
+    }
+
+    pub(crate) async fn check_vault_epoch_gate(
+        &self,
+    ) -> Result<(), momo_settings::VaultEpochBlocked> {
+        let Some(path) = self.config.model_vault_epoch_ledger_path.as_deref() else {
+            return Ok(());
+        };
+        momo_settings::verify_vault_epoch_gate_in_pg(
+            &self.pool,
+            self.config.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// [`resolve_transport`](AgentWorker::resolve_transport), and whether its answer is a guess:
     /// `read_failed` is true when `provider_link` could not be read and no live decision was
     /// cached, so the closed transport stands for "unknown", not for a stored key that is sealed
@@ -6310,6 +6352,9 @@ impl AgentWorker {
     /// would *say* something about the key (#6773, the default identity's A3 · A4) needs the
     /// difference.
     async fn resolve_transport_checked(&self) -> CheckedTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return Self::vault_closed_transport().into();
+        }
         let env_transport = || self.env_transport();
 
         {
@@ -6392,23 +6437,33 @@ impl AgentWorker {
         // v1 rows fall back to env, while any non-legacy / v2 / unknown-format
         // row closes with `VAULT_CLOSED_SOURCE` and 0 env fallback.
         let open_result = match self.config.provider_link_master_key.as_deref() {
-            None => match check_absent_master_key(&stored.envelope, &stored.bearer_ciphertext) {
-                Ok(()) => Ok(None),
-                Err(error) => Err(ModelOpenError::VaultClosed(error)),
-            },
-            Some(master_key) if stored.is_confirmed_unmigrated() => {
-                decrypt_link(&stored, master_key)
-                    .map(Some)
-                    .map_err(|error| match error {
-                        CryptoError::BadVersion => {
-                            ModelOpenError::VaultClosed(VaultError::UnknownFormat(i16::from(
-                                stored.bearer_ciphertext.first().copied().unwrap_or(0),
-                            )))
-                        }
-                        other => ModelOpenError::LegacyUnreadable(other),
-                    })
+            None => {
+                if !self.config.model_vault_legacy_read_enabled {
+                    Err(ModelOpenError::VaultClosed(VaultError::LegacyReadClosed))
+                } else {
+                    match check_absent_master_key(&stored.envelope, &stored.bearer_ciphertext) {
+                        Ok(()) => Ok(None),
+                        Err(error) => Err(ModelOpenError::VaultClosed(error)),
+                    }
+                }
             }
-            Some(master_key) => match self.config.model_vault.reader(master_key) {
+            Some(master_key) if stored.is_confirmed_unmigrated() => {
+                if !self.config.model_vault_legacy_read_enabled {
+                    Err(ModelOpenError::VaultClosed(VaultError::LegacyReadClosed))
+                } else {
+                    decrypt_link(&stored, master_key)
+                        .map(Some)
+                        .map_err(|error| match error {
+                            CryptoError::BadVersion => {
+                                ModelOpenError::VaultClosed(VaultError::UnknownFormat(i16::from(
+                                    stored.bearer_ciphertext.first().copied().unwrap_or(0),
+                                )))
+                            }
+                            other => ModelOpenError::LegacyUnreadable(other),
+                        })
+                }
+            }
+            Some(master_key) => match self.model_vault_reader(master_key) {
                 Ok(reader) => decrypt_link_for_vault(&stored, &reader).map(Some),
                 Err(error) => Err(ModelOpenError::VaultClosed(error)),
             },

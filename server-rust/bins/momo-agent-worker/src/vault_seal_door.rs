@@ -35,19 +35,21 @@ use momo_image_model::{
     ImageModelError, ImageProvider, Photo,
 };
 use momo_settings::{
+    check_personal_issue_fingerprints_precomputed_in_tx, collect_candidate_fingerprints,
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret,
     issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
     last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, record_chain_mask_in_tx,
     record_link_mask_in_tx, redacted_endpoint_label, replace_chain_entries,
     revoke_personal_link_in_tx, same_origin, seal_bearer, seal_v2, sign_seal_response,
-    upsert_link_envelope, upsert_link_with_id, verify_seal_request, ChainWriteEntry, EgressPolicy,
-    IssueOutcome, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
-    ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
-    ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultProbeRequest, ModelVaultSealRequest,
-    ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope, NewProviderLinkEnvelope,
-    PersonalLinkInfo, PhotoDoorOp, ProbeValidationError, ProviderConfig, ProviderFormat,
-    ProviderMode, RevokeOutcome, SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders,
-    SealValidationError, SealedCredentialRef, SealedModelEnvelope, SealedPersonalAssignedResult,
+    upsert_link_envelope, upsert_link_with_id, verify_seal_request, verify_vault_epoch_gate_in_pg,
+    ChainWriteEntry, EgressPolicy, FingerprintReconcileBlocked, IssueOutcome, LinkCredential,
+    ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
+    ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
+    ModelVaultProbeRequest, ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink,
+    NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo, PhotoDoorOp,
+    ProbeValidationError, ProviderConfig, ProviderFormat, ProviderMode, RevokeOutcome,
+    SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders, SealValidationError,
+    SealedCredentialRef, SealedModelEnvelope, SealedPersonalAssignedResult,
     SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
     SealedTeamPrimaryResult, StoredKeyMask, MODEL_ENVELOPE_FORMAT_LEGACY,
     MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH,
@@ -61,8 +63,8 @@ use momo_settings::{
 use serde_json::json;
 use tokio::net::TcpListener;
 
-use crate::photo_keys::{read_photo_target, PhotoKeyError};
-use crate::probe_keys::{execute_probe_cascade, ProbeCascadeError};
+use crate::photo_keys::{read_photo_target_with_policy, PhotoKeyError};
+use crate::probe_keys::{execute_probe_cascade_with_policy, ProbeCascadeError};
 pub use crate::probe_keys::{ProbeDoorDeps, DEFAULT_PROBE_CACHE_TTL, DEFAULT_PROBE_HOP_TIMEOUT};
 use uuid::Uuid;
 
@@ -100,6 +102,9 @@ pub struct VaultSealDoorState {
     now_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
     photo: PhotoDoorDeps,
     probe: ProbeDoorDeps,
+    legacy_read_enabled: bool,
+    epoch_ledger_path: Option<std::path::PathBuf>,
+    previous_master_keys: Vec<String>,
 }
 
 /// What the photo operation needs besides the vault (#7223): the guarded image client, which
@@ -163,7 +168,25 @@ impl VaultSealDoorState {
             now_fn: Arc::new(|| chrono::Utc::now().timestamp()),
             photo: PhotoDoorDeps::default(),
             probe: ProbeDoorDeps::default(),
+            legacy_read_enabled: true,
+            epoch_ledger_path: None,
+            previous_master_keys: Vec::new(),
         }
+    }
+
+    pub fn with_legacy_read_enabled(mut self, enabled: bool) -> Self {
+        self.legacy_read_enabled = enabled;
+        self
+    }
+
+    pub fn with_epoch_ledger_path(mut self, path: std::path::PathBuf) -> Self {
+        self.epoch_ledger_path = Some(path);
+        self
+    }
+
+    pub fn with_previous_master_keys(mut self, keys: Vec<String>) -> Self {
+        self.previous_master_keys = keys;
+        self
     }
 
     /// The image client, models and environment trio the photo operation uses (#7223).
@@ -764,12 +787,29 @@ async fn handle_photo(
             "model vault master key is not configured on worker",
         );
     }
-    let target = match read_photo_target(
+    if let Some(path) = state.epoch_ledger_path.as_deref() {
+        if verify_vault_epoch_gate_in_pg(
+            &state.pool,
+            state.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .is_err()
+        {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_restore_sync_required",
+                "model vault requires restore reconciliation before image calls",
+            );
+        }
+    }
+    let target = match read_photo_target_with_policy(
         &state.pool,
         state.provider_link_master_key.as_deref(),
         &state.model_vault,
         &state.photo.env_provider,
         &state.photo.images,
+        state.legacy_read_enabled,
     )
     .await
     {
@@ -926,6 +966,22 @@ async fn handle_probe(
             "model vault master key is not configured on worker",
         );
     }
+    if let Some(path) = state.epoch_ledger_path.as_deref() {
+        if verify_vault_epoch_gate_in_pg(
+            &state.pool,
+            state.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .is_err()
+        {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_restore_sync_required",
+                "model vault requires restore reconciliation before diagnostics",
+            );
+        }
+    }
     let (stored_link, stored_chain) = {
         let Ok(mut tx) = state.pool.begin().await else {
             return refuse(
@@ -952,13 +1008,14 @@ async fn handle_probe(
         (link, chain)
     };
 
-    let outcome = execute_probe_cascade(
+    let outcome = execute_probe_cascade_with_policy(
         &state.probe,
         &state.model_vault,
         state.provider_link_master_key.as_deref(),
         stored_link.as_ref(),
         &stored_chain,
         &request.positions,
+        state.legacy_read_enabled,
     )
     .await;
 
@@ -2062,6 +2119,12 @@ async fn execute_personal_assigned(
     };
     let bearer_last4 = masked_tail(raw);
     let fingerprint = key_fingerprint(raw, master_key);
+    let candidate_fingerprints =
+        collect_candidate_fingerprints(raw, master_key, &state.previous_master_keys);
+    let has_previous_masters = state
+        .previous_master_keys
+        .iter()
+        .any(|m| !m.trim().is_empty());
     let normalized_label = label
         .as_deref()
         .map(str::trim)
@@ -2153,6 +2216,42 @@ async fn execute_personal_assigned(
             )
         })?;
     check_write_allowed_in_tx(state, &mut tx).await?;
+
+    if state.model_vault.new_envelope_write_enabled {
+        match check_personal_issue_fingerprints_precomputed_in_tx(
+            &mut tx,
+            &candidate_fingerprints,
+            &state.model_vault.master_key_ref,
+            state.model_vault.wrap_generation,
+            has_previous_masters,
+            replace_link_id,
+        )
+        .await
+        {
+            Ok(()) => {}
+            Err(Ok(FingerprintReconcileBlocked::PreviousMasterRequired)) => {
+                return Err(err_response(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "model_vault_fingerprint_reconcile_required",
+                    "previous master keys are required to compare fingerprints across mixed generations",
+                ));
+            }
+            Err(Ok(FingerprintReconcileBlocked::DuplicateFingerprint)) => {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "personal_key_already_attached",
+                    "this key is already attached to a member; one key belongs to one member",
+                ));
+            }
+            Err(Err(_)) => {
+                return Err(err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "fingerprint check failed",
+                ));
+            }
+        }
+    }
 
     if let Some(old_link_id) = replace_link_id {
         let target_revoked: Option<bool> = momo_db::sqlx::query_scalar(
