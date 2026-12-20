@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::crypto;
 use crate::raw_json::{RAW_JSON_MAX_DEPTH, RAW_JSON_MAX_KEY_CHARS};
+use crate::signal_limits::AddressSignalLimits;
 use crate::WebhookMode;
 
 /// What a verified native, Slack-compatible, or raw-JSON installation needs to write.
@@ -29,6 +30,9 @@ pub struct IngressTarget {
     pub signal_severity: SignalSeverity,
     pub group_key_path: Option<Vec<String>>,
     pub automation_stage: AutomationStage,
+    pub max_runs_per_hour: i32,
+    pub max_runs_per_day: i32,
+    pub max_prs_per_day: i32,
     pub execution_site_confirmed_agent_id: Option<Uuid>,
     pub external_payload_confirmed: bool,
     pub unrestricted_tools_confirmed: bool,
@@ -46,6 +50,15 @@ impl IngressTarget {
             self.external_payload_confirmed,
             self.unrestricted_tools_confirmed,
         )
+    }
+
+    /// Per-address run and PR limits loaded from `webhook_installation` (ADR-0235 D2 · D9 · #7786).
+    pub fn signal_limits(&self) -> AddressSignalLimits {
+        AddressSignalLimits {
+            max_runs_per_hour: self.max_runs_per_hour,
+            max_runs_per_day: self.max_runs_per_day,
+            max_prs_per_day: self.max_prs_per_day,
+        }
     }
 }
 
@@ -82,6 +95,7 @@ pub async fn load_native_ingress_at(
                 wi.ingress_status, wi.automation_paused, \
                 wi.assigned_agent_id, wi.assignee_member_id, wi.signal_type, wi.signal_severity, \
                 wi.group_key_path, wi.automation_stage, \
+                wi.max_runs_per_hour, wi.max_runs_per_day, wi.max_prs_per_day, \
                 wi.execution_site_confirmed_agent_id, \
                 (wi.external_payload_confirmed_at IS NOT NULL AND wi.external_payload_confirmed_by IS NOT NULL) AS external_payload_confirmed, \
                 (wi.unrestricted_tools_confirmed_at IS NOT NULL AND wi.unrestricted_tools_confirmed_by IS NOT NULL) AS unrestricted_tools_confirmed, \
@@ -130,6 +144,9 @@ pub async fn load_native_ingress_at(
         group_key_path: row.try_get("group_key_path")?,
         automation_stage: AutomationStage::parse(&automation_stage_raw)
             .unwrap_or(AutomationStage::NotifyOnly),
+        max_runs_per_hour: row.try_get("max_runs_per_hour")?,
+        max_runs_per_day: row.try_get("max_runs_per_day")?,
+        max_prs_per_day: row.try_get("max_prs_per_day")?,
         execution_site_confirmed_agent_id: row.try_get("execution_site_confirmed_agent_id")?,
         external_payload_confirmed: row.try_get("external_payload_confirmed")?,
         unrestricted_tools_confirmed: row.try_get("unrestricted_tools_confirmed")?,
@@ -160,6 +177,7 @@ pub async fn load_url_token_ingress_at(
                 wi.ingress_status, wi.automation_paused, \
                 wi.assigned_agent_id, wi.assignee_member_id, wi.signal_type, wi.signal_severity, \
                 wi.group_key_path, wi.automation_stage, \
+                wi.max_runs_per_hour, wi.max_runs_per_day, wi.max_prs_per_day, \
                 wi.execution_site_confirmed_agent_id, \
                 (wi.external_payload_confirmed_at IS NOT NULL AND wi.external_payload_confirmed_by IS NOT NULL) AS external_payload_confirmed, \
                 (wi.unrestricted_tools_confirmed_at IS NOT NULL AND wi.unrestricted_tools_confirmed_by IS NOT NULL) AS unrestricted_tools_confirmed \
@@ -209,6 +227,9 @@ pub async fn load_url_token_ingress_at(
         group_key_path: row.try_get("group_key_path")?,
         automation_stage: AutomationStage::parse(&automation_stage_raw)
             .unwrap_or(AutomationStage::NotifyOnly),
+        max_runs_per_hour: row.try_get("max_runs_per_hour")?,
+        max_runs_per_day: row.try_get("max_runs_per_day")?,
+        max_prs_per_day: row.try_get("max_prs_per_day")?,
         execution_site_confirmed_agent_id: row.try_get("execution_site_confirmed_agent_id")?,
         external_payload_confirmed: row.try_get("external_payload_confirmed")?,
         unrestricted_tools_confirmed: row.try_get("unrestricted_tools_confirmed")?,
