@@ -6,6 +6,9 @@
 // GET    /v1/workspaces/{ws}/dev-access
 //          { policy: "admins" | "members" | "off", allowedScopes?, guestsAllowed?,
 //            canCreate, canManageAll }
+// POST   /v1/workspaces/{ws}/dev-access/preview
+//          { current, proposed, totalConnections, unchangedConnections, partiallyBlockedConnections,
+//            suspendedConnections, revokedConnections, revokedTokens, revokedPendingLogins }
 // POST   /v1/workspaces/{ws}/dev-access/credentials
 //          201 { id, kind: "card", name, tool, scopes, channelIds?, createdAtMs,
 //                expiresAtMs, token }
@@ -147,6 +150,40 @@ export interface DevAccessPolicy {
   canCreate: boolean;
   /** The caller is an owner or admin: may list everyone's tokens (`?scope=all`). */
   canManageAll: boolean;
+}
+
+export interface DevAccessPolicySnapshot {
+  policy: DevAccessPolicyValue;
+  allowedScopes: string[];
+  guestsAllowed: boolean;
+}
+/** Read-only impact summary for `POST .../dev-access/preview` (ADR-0216 D16 · D29). */
+export interface DevAccessPolicyPreview {
+  current: DevAccessPolicySnapshot;
+  proposed: DevAccessPolicySnapshot;
+  totalConnections: number;
+  unchangedConnections: number;
+  partiallyBlockedConnections: number;
+  suspendedConnections: number;
+  revokedConnections: number;
+  revokedTokens: number;
+  revokedPendingLogins: number;
+}
+export interface DevAccessPolicyPreviewInput {
+  policy?: DevAccessPolicyValue;
+  allowedScopes?: readonly string[];
+  guestsAllowed?: boolean;
+}
+export type DevAccessPolicyPreviewBody = Partial<DevAccessPolicySnapshot>;
+export interface PreviewDevAccessPolicyOptions { current?: Partial<DevAccessPolicySnapshot>; signal?: AbortSignal; }
+export type DevAccessPolicyPreviewState =
+  | { status: "idle" | "loading"; preview: null; failure: null }
+  | { status: "ready"; preview: DevAccessPolicyPreview; failure: null }
+  | { status: "error"; preview: null; failure: DevAccessFailure };
+export interface DevAccessPolicyPreviewTracker {
+  state(): DevAccessPolicyPreviewState;
+  preview(workspaceId: string, input: DevAccessPolicyPreviewInput, options?: PreviewDevAccessPolicyOptions): Promise<{ applied: boolean; state: DevAccessPolicyPreviewState }>;
+  reset(): DevAccessPolicyPreviewState;
 }
 
 export type DevCredentialKind = "card" | "session";
@@ -294,6 +331,44 @@ export function parseDevAccessPolicy(value: unknown): DevAccessPolicy {
   return result;
 }
 
+function isPolicyValue(value: unknown): value is DevAccessPolicyValue {
+  return value === "admins" || value === "members" || value === "off";
+}
+function requiredCount(source: unknown, key: string): number {
+  const value = num(source, key);
+  if (value === undefined || !Number.isSafeInteger(value) || value < 0) throw new WireShapeError();
+  return value;
+}
+function parseDevAccessPolicySnapshot(value: unknown): DevAccessPolicySnapshot {
+  const source = record(value);
+  const policy = str(source, "policy");
+  const allowedScopes = stringArrayField(source, "allowedScopes");
+  if (!source || !isPolicyValue(policy) || !allowedScopes || allowedScopes.some((s) => s === "")) {
+    throw new WireShapeError();
+  }
+  return { policy, allowedScopes: [...allowedScopes], guestsAllowed: requiredBool(source, "guestsAllowed") };
+}
+/** Parses `DevAccessPolicyPreviewResponse` into aggregate counts only (no ids; 4 buckets === total). */
+export function parseDevAccessPolicyPreview(value: unknown): DevAccessPolicyPreview {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const preview: DevAccessPolicyPreview = {
+    current: parseDevAccessPolicySnapshot(source["current"]),
+    proposed: parseDevAccessPolicySnapshot(source["proposed"]),
+    totalConnections: requiredCount(source, "totalConnections"),
+    unchangedConnections: requiredCount(source, "unchangedConnections"),
+    partiallyBlockedConnections: requiredCount(source, "partiallyBlockedConnections"),
+    suspendedConnections: requiredCount(source, "suspendedConnections"),
+    revokedConnections: requiredCount(source, "revokedConnections"),
+    revokedTokens: requiredCount(source, "revokedTokens"),
+    revokedPendingLogins: requiredCount(source, "revokedPendingLogins"),
+  };
+  const bucketSum = preview.unchangedConnections + preview.partiallyBlockedConnections
+    + preview.suspendedConnections + preview.revokedConnections;
+  if (bucketSum !== preview.totalConnections) throw new WireShapeError();
+  return preview;
+}
+
 function optionalStringArray(source: unknown, key: string): string[] | undefined {
   const raw = record(source)?.[key];
   if (raw === undefined || raw === null) return undefined;
@@ -430,6 +505,36 @@ function uniqueIds(ids: readonly string[]): string[] {
   return out;
 }
 
+function sameScopeSet(a: readonly string[], b: readonly string[]): boolean {
+  const setA = new Set(a), setB = new Set(b);
+  return setA.size === setB.size && [...setA].every((scope) => setB.has(scope));
+}
+/** Closed partial body for `POST .../dev-access/preview`: changed fields only, never null/empty. */
+export function buildDevAccessPolicyPreviewBody(
+  input: DevAccessPolicyPreviewInput,
+  current?: Partial<DevAccessPolicySnapshot>
+): DevAccessPolicyPreviewBody {
+  const body: DevAccessPolicyPreviewBody = {};
+  if (input.policy !== undefined) {
+    if (!isPolicyValue(input.policy)) throw new RangeError("Invalid policy value");
+    if (current?.policy === undefined || input.policy !== current.policy) body.policy = input.policy;
+  }
+  if (input.allowedScopes !== undefined) {
+    if (!Array.isArray(input.allowedScopes) || input.allowedScopes.some((s) => typeof s !== "string" || s === "")) {
+      throw new RangeError("Invalid allowedScopes");
+    }
+    const scopes = Array.from(new Set(input.allowedScopes));
+    if (!scopes.includes("dev:identity")) throw new RangeError("allowedScopes must include dev:identity");
+    if (current?.allowedScopes === undefined || !sameScopeSet(scopes, current.allowedScopes)) body.allowedScopes = scopes;
+  }
+  if (input.guestsAllowed !== undefined) {
+    if (typeof input.guestsAllowed !== "boolean") throw new RangeError("Invalid guestsAllowed");
+    if (current?.guestsAllowed === undefined || input.guestsAllowed !== current.guestsAllowed) body.guestsAllowed = input.guestsAllowed;
+  }
+  if (Object.keys(body).length === 0) throw new RangeError("At least one policy field must change");
+  return body;
+}
+
 // ---- client ------------------------------------------------------------------------
 //
 // A body that is empty or not JSON reads as `null` here, and every parser refuses `null`
@@ -442,6 +547,42 @@ function root(workspaceId: string): string {
 export async function getDevAccessPolicy(workspaceId: string): Promise<DevAccessPolicy> {
   const res = await authedRequest(root(workspaceId), { cache: "no-store" });
   return parseDevAccessPolicy(res.jsonOrNull<unknown>());
+}
+
+/** Read-only impact preview for a proposed policy update; never mutates or calls PATCH. */
+export async function previewDevAccessPolicy(
+  workspaceId: string,
+  input: DevAccessPolicyPreviewInput,
+  options: PreviewDevAccessPolicyOptions = {}
+): Promise<DevAccessPolicyPreview> {
+  const body = buildDevAccessPolicyPreviewBody(input, options.current);
+  const init: RequestInit = { method: "POST", body: JSON.stringify(body), cache: "no-store" };
+  if (options.signal !== undefined) init.signal = options.signal;
+  return parseDevAccessPolicyPreview((await authedRequest(`${root(workspaceId)}/preview`, init)).jsonOrNull<unknown>());
+}
+/** Tracks preview requests so out-of-order answers and 403 failures never reuse stale counts. */
+export function createDevAccessPolicyPreviewTracker(
+  fetcher: typeof previewDevAccessPolicy = previewDevAccessPolicy
+): DevAccessPolicyPreviewTracker {
+  const idle: DevAccessPolicyPreviewState = { status: "idle", preview: null, failure: null };
+  let latestSeq = 0, current: DevAccessPolicyPreviewState = idle;
+  return {
+    state: () => current,
+    reset: () => { latestSeq += 1; return (current = idle); },
+    async preview(workspaceId, input, options) {
+      const seq = ++latestSeq;
+      current = { status: "loading", preview: null, failure: null };
+      try {
+        const preview = await fetcher(workspaceId, input, options);
+        if (seq !== latestSeq) return { applied: false, state: current };
+        current = { status: "ready", preview, failure: null };
+      } catch (error) {
+        if (seq !== latestSeq) return { applied: false, state: current };
+        current = { status: "error", preview: null, failure: devAccessError(error) };
+      }
+      return { applied: true, state: current };
+    },
+  };
 }
 
 /** The caller's own tokens, or with `all` every member's (owner and admin only). */

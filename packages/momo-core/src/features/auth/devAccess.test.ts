@@ -5,15 +5,19 @@ import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import {
   buildCreateDevCredentialBody,
+  buildDevAccessPolicyPreviewBody,
+  createDevAccessPolicyPreviewTracker,
   createDevCredential,
   devAccessError,
   getDevAccessPolicy,
   listDevCredentials,
   parseCreatedDevCredential,
   parseDevAccessPolicy,
+  parseDevAccessPolicyPreview,
   parseDevCredential,
   parseDevCredentialList,
   parseRevokeDevCredential,
+  previewDevAccessPolicy,
   revokeDevCredential,
   type CreateDevCredentialInput,
 } from "./devAccess";
@@ -626,5 +630,145 @@ describe("mcp-E3 / mcp-E4 / mcp-E8 wire contract (#7456)", () => {
     ["cappedScopes with non-string", { cappedScopes: ["dev:search", 9] }],
   ])("refuses a credential row with %s", (_name, patch) => {
     expect(() => parseDevCredential({ ...CARD, ...patch })).toThrow(WireShapeError);
+  });
+});
+
+// #7875 (mcp-U2-2): POST /v1/workspaces/{ws}/dev-access/preview (ADR-0216 D15·D16·D22·D28·D29,
+// engine docs/api/openapi.yaml DevAccessPolicyPreviewResponse).
+const PREVIEW_CURRENT = { policy: "members" as const, allowedScopes: [...READ_SCOPES, "dev:messages:write", "dev:search"], guestsAllowed: true };
+const PREVIEW_PROPOSED = { policy: "admins" as const, allowedScopes: [...READ_SCOPES], guestsAllowed: false };
+const PREVIEW_WIRE = {
+  current: PREVIEW_CURRENT, proposed: PREVIEW_PROPOSED, totalConnections: 7, unchangedConnections: 2,
+  partiallyBlockedConnections: 1, suspendedConnections: 1, revokedConnections: 3, revokedTokens: 5, revokedPendingLogins: 2,
+};
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  return { promise: new Promise<T>((res) => { resolve = res; }), resolve };
+}
+
+describe("developer access policy preview (#7875)", () => {
+  it("sends only changed fields and validates snapshots and the four-bucket partition", async () => {
+    expect(buildDevAccessPolicyPreviewBody({ policy: "admins" })).toEqual({ policy: "admins" });
+    expect(buildDevAccessPolicyPreviewBody(
+      { policy: "members", allowedScopes: ["dev:identity", ...READ_SCOPES, "dev:messages:write", "dev:search"], guestsAllowed: false }, PREVIEW_CURRENT
+    )).toEqual({ guestsAllowed: false });
+    expect(buildDevAccessPolicyPreviewBody(
+      { allowedScopes: ["dev:identity", "dev:channels:read", "dev:channels:read"] }, PREVIEW_CURRENT
+    )).toEqual({ allowedScopes: ["dev:identity", "dev:channels:read"] });
+
+    installHost();
+    const seen = stubFetch(() => jsonResponse(PREVIEW_WIRE));
+    for (const bad of [
+      () => previewDevAccessPolicy(WS, {}),
+      () => previewDevAccessPolicy(WS, { policy: "members", guestsAllowed: true }, { current: PREVIEW_CURRENT }),
+      () => previewDevAccessPolicy(WS, { allowedScopes: ["dev:channels:read"] }),
+      () => previewDevAccessPolicy(WS, { policy: null as unknown as "off" }),
+      () => previewDevAccessPolicy(WS, { guestsAllowed: null as unknown as false }),
+    ]) expect(await caught(bad())).toBeInstanceOf(RangeError);
+    expect(seen).toHaveLength(0);
+
+    const parsed = parseDevAccessPolicyPreview(PREVIEW_WIRE);
+    expect(parsed).toEqual(PREVIEW_WIRE);
+    expect(parsed.unchangedConnections + parsed.partiallyBlockedConnections + parsed.suspendedConnections + parsed.revokedConnections).toBe(parsed.totalConnections);
+    expect(parseDevAccessPolicyPreview({
+      ...PREVIEW_WIRE, totalConnections: 0, unchangedConnections: 0, partiallyBlockedConnections: 0,
+      suspendedConnections: 0, revokedConnections: 0, revokedTokens: 0, revokedPendingLogins: 0,
+    }).totalConnections).toBe(0);
+  });
+
+  it("keeps revokedTokens and revokedPendingLogins separate, refuses broken counts, and strips identifiers", () => {
+    const parsed = parseDevAccessPolicyPreview({
+      ...PREVIEW_WIRE, id: CARD_ID, credentialIds: [CARD_ID], memberIds: [DOHYUN],
+      channelIds: [CHANNEL_A], archivedChannelIds: [CHANNEL_B], privateChannelIds: [CHANNEL_A], credentials: [CARD],
+      current: { ...PREVIEW_CURRENT, channelIds: [CHANNEL_A] }, proposed: { ...PREVIEW_PROPOSED, memberIds: [SEOYEON] },
+    });
+    expect(Object.keys(parsed).sort()).toEqual([
+      "current", "partiallyBlockedConnections", "proposed", "revokedConnections",
+      "revokedPendingLogins", "revokedTokens", "suspendedConnections", "totalConnections", "unchangedConnections",
+    ]);
+    expect(Object.keys(parsed.current).sort()).toEqual(["allowedScopes", "guestsAllowed", "policy"]);
+    expect(Object.keys(parsed.proposed).sort()).toEqual(["allowedScopes", "guestsAllowed", "policy"]);
+    for (const key of ["id", "credentialIds", "memberIds", "channelIds", "archivedChannelIds", "privateChannelIds", "credentials"]) {
+      expect(key in parsed).toBe(false);
+    }
+
+    const broken: Array<[string, Record<string, unknown>]> = [
+      ["revokedTokens in total", { ...PREVIEW_WIRE, totalConnections: 12, revokedTokens: 5, revokedPendingLogins: 0 }],
+      ["revokedPendingLogins in total", { ...PREVIEW_WIRE, totalConnections: 9, revokedPendingLogins: 2 }],
+      ["bucket sum mismatch", { ...PREVIEW_WIRE, totalConnections: 8 }],
+      ["negative count", { ...PREVIEW_WIRE, unchangedConnections: -1, totalConnections: 4 }],
+      ["negative revokedTokens", { ...PREVIEW_WIRE, revokedTokens: -1 }],
+      ["negative revokedPendingLogins", { ...PREVIEW_WIRE, revokedPendingLogins: -1 }],
+      ["fractional count", { ...PREVIEW_WIRE, suspendedConnections: 1.5, totalConnections: 7.5 }],
+      ["missing totalConnections", omit(PREVIEW_WIRE, "totalConnections")],
+      ["missing suspendedConnections", omit(PREVIEW_WIRE, "suspendedConnections")],
+      ["missing revokedTokens", omit(PREVIEW_WIRE, "revokedTokens")],
+      ["missing revokedPendingLogins", omit(PREVIEW_WIRE, "revokedPendingLogins")],
+      ["null revokedConnections", { ...PREVIEW_WIRE, revokedConnections: null }],
+      ["missing current", omit(PREVIEW_WIRE, "current")],
+      ["missing proposed", omit(PREVIEW_WIRE, "proposed")],
+      ["bad snapshot policy", { ...PREVIEW_WIRE, proposed: { ...PREVIEW_PROPOSED, policy: "owners" } }],
+      ["empty scope in snapshot", { ...PREVIEW_WIRE, proposed: { ...PREVIEW_PROPOSED, allowedScopes: [""] } }],
+    ];
+    for (const [label, wire] of broken) expect(() => parseDevAccessPolicyPreview(wire), label).toThrow(WireShapeError);
+  });
+
+  it("never calls PATCH on repeated proposals and never reuses stale previews on out-of-order or 403 answers", async () => {
+    installHost();
+    const seen = stubFetch(() => jsonResponse(PREVIEW_WIRE));
+    expect(await previewDevAccessPolicy(WS, { policy: "admins" }, { current: PREVIEW_CURRENT })).toEqual(PREVIEW_WIRE);
+    expect(await previewDevAccessPolicy(WS, { policy: "admins" }, { current: PREVIEW_CURRENT })).toEqual(PREVIEW_WIRE);
+    expect(seen).toHaveLength(2);
+    expect(seen.every((r) => r.method === "POST" && r.cache === "no-store")).toBe(true);
+    expect(seen.filter((r) => r.method === "PATCH")).toHaveLength(0);
+    expect(seen[0]?.url).toBe(`https://oort.test/v1/workspaces/${WS}/dev-access/preview`);
+    expect(seen.map((r) => r.body)).toEqual([{ policy: "admins" }, { policy: "admins" }]);
+
+    // Out-of-order 200: older response A arriving after newer B never overwrites B.
+    const d1 = deferred<Response>(), d2 = deferred<Response>(), queue = [d1.promise, d2.promise];
+    vi.stubGlobal("fetch", vi.fn(() => queue.shift()!));
+    const tracker = createDevAccessPolicyPreviewTracker();
+    const p1 = tracker.preview(WS, { policy: "admins" }), p2 = tracker.preview(WS, { policy: "off" });
+    const previewB = { ...PREVIEW_WIRE, proposed: { ...PREVIEW_PROPOSED, policy: "off" as const }, totalConnections: 4, unchangedConnections: 0, partiallyBlockedConnections: 0, suspendedConnections: 0, revokedConnections: 4 };
+    d2.resolve(jsonResponse(previewB));
+    expect(await p2).toEqual({ applied: true, state: { status: "ready", preview: previewB, failure: null } });
+    d1.resolve(jsonResponse(PREVIEW_WIRE));
+    expect((await p1).applied).toBe(false);
+    expect(tracker.state()).toEqual({ status: "ready", preview: previewB, failure: null });
+
+    // Admin revoked -> 403 clears prior preview instead of reusing it.
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: { message: "workspace admin required" } }, 403)));
+    expect(await tracker.preview(WS, { guestsAllowed: false })).toEqual({ applied: true, state: { status: "error", preview: null, failure: { kind: "forbidden" } } });
+    expect(tracker.state().preview).toBeNull();
+
+    // Revocation refusal finishes first, then earlier slow 200 arrives: preview stays null; reset invalidates in-flight.
+    const slowOk = deferred<Response>(), fastDeny = deferred<Response>(), race = [slowOk.promise, fastDeny.promise];
+    vi.stubGlobal("fetch", vi.fn(() => race.shift()!));
+    const slowP = tracker.preview(WS, { guestsAllowed: false }), fastP = tracker.preview(WS, { policy: "off" });
+    fastDeny.resolve(jsonResponse({ error: { message: "denied", code: "dev_route_not_allowed" } }, 403));
+    expect((await fastP).state).toEqual({ status: "error", preview: null, failure: { kind: "forbidden" } });
+    slowOk.resolve(jsonResponse(PREVIEW_WIRE));
+    expect((await slowP).applied).toBe(false);
+    expect(tracker.state()).toEqual({ status: "error", preview: null, failure: { kind: "forbidden" } });
+    expect(tracker.reset()).toEqual({ status: "idle", preview: null, failure: null });
+  });
+
+  it("keeps guest suspension and server-allowed scope bounds intact without leaking channel scopes", async () => {
+    installHost();
+    const guestPauseWire = {
+      current: { policy: "members", allowedScopes: [...READ_SCOPES], guestsAllowed: true },
+      proposed: { policy: "members", allowedScopes: ["dev:identity"], guestsAllowed: false },
+      totalConnections: 2, unchangedConnections: 0, partiallyBlockedConnections: 1,
+      suspendedConnections: 1, revokedConnections: 0, revokedTokens: 0, revokedPendingLogins: 0,
+    };
+    const seen = stubFetch(() => jsonResponse(guestPauseWire));
+    const res = await previewDevAccessPolicy(WS, { allowedScopes: ["dev:identity"], guestsAllowed: false });
+    expect(res.proposed).toEqual({ policy: "members", allowedScopes: ["dev:identity"], guestsAllowed: false });
+    expect([res.suspendedConnections, res.revokedConnections, res.revokedTokens]).toEqual([1, 0, 0]);
+    expect(seen[0]?.body).toEqual({ allowedScopes: ["dev:identity"], guestsAllowed: false });
+
+    const cardBody = buildCreateDevCredentialBody({ ...BASE_INPUT, channelIds: [CHANNEL_A, CHANNEL_B] });
+    expect(cardBody.channelIds).toEqual([CHANNEL_A, CHANNEL_B]);
+    expect("scopes" in cardBody).toBe(false);
   });
 });
