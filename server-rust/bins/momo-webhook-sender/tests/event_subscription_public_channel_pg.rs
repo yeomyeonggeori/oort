@@ -1973,3 +1973,124 @@ async fn bench_message_created_send_latency_pg() {
         results[0].1, results[0].2, results[1].1, results[1].2, results[2].1, results[2].2
     );
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #7732 migration + bootstrap_roles.sql"]
+async fn acc_private_channel_single_delivery_isolation_and_notice_silent() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+    let ws = seed_workspace(&su, "priv7732").await;
+    let members = [ws.owner, ws.peer_a];
+    let priv_a = seed_channel(&su, &ws, "private", Some("priv-a"), None, false, &members).await;
+    let priv_b = seed_channel(&su, &ws, "private", Some("priv-b"), None, false, &members).await;
+    let pub_c = seed_channel(&su, &ws, "public", Some("pub-c"), None, false, &members).await;
+
+    let (ws_sub, ws_rx) = install_subscription(&su, &ws, &["mention", "message.created"]).await;
+    let (priv_a_sub, priv_a_rx) =
+        install_subscription(&su, &ws, &["mention", "message.created"]).await;
+    let (priv_b_sub, priv_b_rx) =
+        install_subscription(&su, &ws, &["mention", "message.created"]).await;
+    let (pub_c_sub, pub_c_rx) =
+        install_subscription(&su, &ws, &["mention", "message.created"]).await;
+    for (sub, ch) in [
+        (priv_a_sub, priv_a),
+        (priv_b_sub, priv_b),
+        (pub_c_sub, pub_c),
+    ] {
+        sqlx::query("UPDATE event_subscription SET scope='channels', channel_ids=$2 WHERE id=$1")
+            .bind(sub)
+            .bind(vec![ch])
+            .execute(&su)
+            .await
+            .unwrap();
+    }
+
+    let _env = MessageCreatedEnvGuard::set("true");
+    std::env::set_var("MOMO_EVENT_SUBSCRIPTION_CHANNEL_SCOPE_ENABLED", "true");
+    let sent_id = {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(ws.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(priv_a, ws.owner, "@peer private ping");
+        msg.props = json!({"mention_member_ids": [ws.peer_a.to_string()]});
+        let sent = momo_messaging::send_message_in_tx(&mut tx, ws.workspace, msg)
+            .await
+            .unwrap();
+        // Server notice in priv_a (even with mention_member_ids) must emit 0 events to every sub.
+        let notice = momo_messaging::send_message_in_tx(
+            &mut tx,
+            ws.workspace,
+            momo_messaging::NewMessage {
+                channel_id: priv_a,
+                author_member_id: ws.owner,
+                message_type: momo_messaging::MessageType::System,
+                body: None,
+                props: json!({
+                    "kind": momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
+                    "action": "attached",
+                    "actor_member_id": ws.owner.to_string(),
+                    "destination_host": "example.com",
+                    "mention_member_ids": [ws.peer_a.to_string()],
+                }),
+                root_id: None,
+                reply_to_id: None,
+                client_msg_id: None,
+                run_id: None,
+                hlc_ts: None,
+                hlc_count: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        (sent.message.id, notice.message.id)
+    };
+    std::env::remove_var("MOMO_EVENT_SUBSCRIPTION_CHANNEL_SCOPE_ENABLED");
+
+    // Only priv_a_sub received rows (1 mention + 1 message.created); ws_sub / priv_b_sub / pub_c_sub = 0.
+    assert_eq!(outbox_rows(&su, priv_a_sub).await.len(), 2);
+    assert_eq!(outbox_rows(&su, ws_sub).await.len(), 0);
+    assert_eq!(outbox_rows(&su, priv_b_sub).await.len(), 0);
+    assert_eq!(outbox_rows(&su, pub_c_sub).await.len(), 0);
+
+    // Forged outbox rows for the server notice and for ws_sub on priv_a are skipped at send time.
+    for (target_sub, msg_id) in [(priv_a_sub, sent_id.1), (ws_sub, sent_id.0)] {
+        sqlx::query("INSERT INTO outbox (workspace_id,kind,method,payload,partition_key) VALUES ($1,'webhook_delivery','post',$2,$3)")
+            .bind(ws.workspace)
+            .bind(json!({"schema":"momo.webhook_delivery.v1","subscription_id":target_sub,"event":{"schema":"momo.event.v0","id":msg_id,"kind":"mention","workspace_id":ws.workspace,"occurred_at":"2026-12-20T00:00:00Z","data":{"message_id":msg_id,"channel_id":priv_a}}}))
+            .bind(target_sub)
+            .execute(&su)
+            .await
+            .unwrap();
+    }
+
+    let mut cfg = SenderConfig::for_target(database_url(), TEST_MASTER_KEY)
+        .with_channel_subscriptions_enabled(true)
+        .with_message_created_enabled(true);
+    cfg.allow_development_http = true;
+    let _ = WebhookSender::new(momo_relay_pool().await, LoopbackTransport, cfg)
+        .drain_to_empty()
+        .await;
+
+    assert_eq!(priv_a_rx.received.load(Ordering::SeqCst), 2);
+    assert_eq!(ws_rx.received.load(Ordering::SeqCst), 0);
+    assert_eq!(priv_b_rx.received.load(Ordering::SeqCst), 0);
+    assert_eq!(pub_c_rx.received.load(Ordering::SeqCst), 0);
+    let log = priv_a_rx.log.lock().unwrap();
+    assert!(
+        log.iter()
+            .all(|(_, _, env)| env["channel"]["kind"] == "private"),
+        "{log:?}"
+    );
+}

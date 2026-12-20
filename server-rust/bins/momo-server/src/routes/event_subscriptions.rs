@@ -48,13 +48,17 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
+use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
 use momo_webhook::{
-    all_channels_eligible, create_subscription, delete_subscription, list_subscriptions,
+    active_private_channel_for_notice, create_subscription, delete_subscription,
+    list_subscriptions_visible_to, load_subscription_for_update_visible_to,
     load_subscription_format, load_subscription_meta, lock_and_count_subscriptions,
-    masked_subscription_url, seal_subscription_url, update_subscription, validated_channel_ids,
-    validated_kinds, OutboundUrl, OutboundUrlError, SubscriptionDestination, SubscriptionFormat,
-    SubscriptionRow, SubscriptionUrlError, SystemHostResolver, UpdateDestination,
-    MAX_SUBSCRIPTIONS_PER_WORKSPACE, MESSAGE_CREATED_EVENT_KIND,
+    masked_subscription_url, seal_subscription_url, subscription_visible_to_member,
+    update_subscription, validate_subscription_channels, validated_channel_ids, validated_kinds,
+    ChannelSelectionError, OutboundUrl, OutboundUrlError, SubscriptionDestination,
+    SubscriptionFormat, SubscriptionRow, SubscriptionUrlError, SystemHostResolver,
+    UpdateDestination, EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND, MAX_SUBSCRIPTIONS_PER_WORKSPACE,
+    MESSAGE_CREATED_EVENT_KIND,
 };
 use uuid::Uuid;
 
@@ -132,8 +136,49 @@ fn ineligible_channel_error() -> ApiError {
     ApiError::coded(
         StatusCode::BAD_REQUEST,
         "event_subscription_ineligible_channel",
-        "channel subscriptions only accept active public channels in this workspace",
+        "channel subscriptions only accept active public channels or a single active private channel in this workspace",
     )
+}
+
+fn channel_selection_error(error: ChannelSelectionError) -> ApiError {
+    match error {
+        ChannelSelectionError::NotFound => ApiError::not_found("channel not found"),
+        ChannelSelectionError::Ineligible => ineligible_channel_error(),
+    }
+}
+
+async fn write_private_channel_notice(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    actor_member_id: Uuid,
+    action: &str,
+    destination_host: &str,
+) -> Result<(), momo_db::DbError> {
+    send_message_in_tx(
+        conn,
+        workspace_id,
+        NewMessage {
+            channel_id,
+            author_member_id: actor_member_id,
+            message_type: MessageType::System,
+            body: None,
+            props: serde_json::json!({
+                "kind": EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
+                "action": action,
+                "actor_member_id": actor_member_id.to_string(),
+                "destination_host": destination_host,
+            }),
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: None,
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 fn validate_message_created_selection(
@@ -322,7 +367,12 @@ pub async fn list(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                Ok(Ok(list_subscriptions(conn, workspace_id).await?))
+                Ok(Ok(list_subscriptions_visible_to(
+                    conn,
+                    workspace_id,
+                    member_id,
+                )
+                .await?))
             })
         })
         .await;
@@ -398,11 +448,17 @@ pub async fn create(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                if !channel_ids.is_empty()
-                    && !all_channels_eligible(conn, workspace_id, &channel_ids).await?
+                let private_channel_id = match validate_subscription_channels(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    &channel_ids,
+                )
+                .await?
                 {
-                    return Ok(Err(ineligible_channel_error()));
-                }
+                    Ok(channel_id) => channel_id,
+                    Err(error) => return Ok(Err(channel_selection_error(error))),
+                };
                 if lock_and_count_subscriptions(conn, workspace_id).await?
                     >= MAX_SUBSCRIPTIONS_PER_WORKSPACE
                 {
@@ -460,6 +516,17 @@ pub async fn create(
                         via_token,
                         false,
                         true,
+                    )
+                    .await?;
+                }
+                if let Some(channel_id) = private_channel_id {
+                    write_private_channel_notice(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        member_id,
+                        "attached",
+                        &row.destination_host(),
                     )
                     .await?;
                 }
@@ -526,8 +593,13 @@ pub async fn update(
                 let Some(meta) =
                     load_subscription_meta(conn, workspace_id, subscription_id).await?
                 else {
-                    return Ok(Err(ApiError::not_found("event subscription not found")));
+                    return Ok(Err(not_found_subscription()));
                 };
+                if !subscription_visible_to_member(conn, workspace_id, subscription_id, member_id)
+                    .await?
+                {
+                    return Ok(Err(not_found_subscription()));
+                }
                 let ch_scoped: bool = momo_db::sqlx::query_scalar(
                     "SELECT scope = 'channels' FROM event_subscription WHERE workspace_id = $1 AND id = $2",
                 )
@@ -624,11 +696,31 @@ pub async fn update(
                         url_masked,
                     },
                 });
-                if let Some(ref ids) = channel_ids_update {
-                    if !ids.is_empty() && !all_channels_eligible(conn, workspace_id, ids).await? {
-                        return Ok(Err(ineligible_channel_error()));
-                    }
+                let Some(before) = load_subscription_for_update_visible_to(
+                    conn,
+                    workspace_id,
+                    subscription_id,
+                    member_id,
+                )
+                .await?
+                else {
+                    return Ok(Err(not_found_subscription()));
+                };
+                if before.format != existing_format {
+                    return Ok(Err(not_found_subscription()));
                 }
+                let old_private =
+                    active_private_channel_for_notice(conn, workspace_id, &before.channel_ids)
+                        .await?;
+                let new_private = if let Some(ref ids) = channel_ids_update {
+                    match validate_subscription_channels(conn, workspace_id, member_id, ids).await?
+                    {
+                        Ok(channel_id) => channel_id,
+                        Err(error) => return Ok(Err(channel_selection_error(error))),
+                    }
+                } else {
+                    old_private
+                };
                 let Some((row, previous_include_body)) = update_subscription(
                     conn,
                     workspace_id,
@@ -643,7 +735,7 @@ pub async fn update(
                 )
                 .await?
                 else {
-                    return Ok(Err(ApiError::not_found("event subscription not found")));
+                    return Ok(Err(not_found_subscription()));
                 };
                 write_audit(
                     conn,
@@ -672,6 +764,44 @@ pub async fn update(
                         row.include_body,
                     )
                     .await?;
+                }
+                let old_host = before.destination_host();
+                let new_host = row.destination_host();
+                if old_private != new_private {
+                    if let Some(channel_id) = old_private {
+                        write_private_channel_notice(
+                            conn,
+                            workspace_id,
+                            channel_id,
+                            member_id,
+                            "detached",
+                            &old_host,
+                        )
+                        .await?;
+                    }
+                    if let Some(channel_id) = new_private {
+                        write_private_channel_notice(
+                            conn,
+                            workspace_id,
+                            channel_id,
+                            member_id,
+                            "attached",
+                            &new_host,
+                        )
+                        .await?;
+                    }
+                } else if let Some(channel_id) = new_private {
+                    if old_host != new_host {
+                        write_private_channel_notice(
+                            conn,
+                            workspace_id,
+                            channel_id,
+                            member_id,
+                            "attached",
+                            &new_host,
+                        )
+                        .await?;
+                    }
                 }
                 Ok(Ok(row))
             })
@@ -711,9 +841,22 @@ pub async fn delete(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
+                let Some(before) = load_subscription_for_update_visible_to(
+                    conn,
+                    workspace_id,
+                    subscription_id,
+                    member_id,
+                )
+                .await?
+                else {
+                    return Ok(Err(not_found_subscription()));
+                };
+                let private_channel_id =
+                    active_private_channel_for_notice(conn, workspace_id, &before.channel_ids)
+                        .await?;
                 let Some(row) = delete_subscription(conn, workspace_id, subscription_id).await?
                 else {
-                    return Ok(Err(ApiError::not_found("event subscription not found")));
+                    return Ok(Err(not_found_subscription()));
                 };
                 // Written AFTER the delete and in the same transaction: the row
                 // is gone, and this line is the only remaining record that it
@@ -734,6 +877,17 @@ pub async fn delete(
                     ),
                 )
                 .await?;
+                if let Some(channel_id) = private_channel_id {
+                    write_private_channel_notice(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        member_id,
+                        "detached",
+                        &row.destination_host(),
+                    )
+                    .await?;
+                }
                 Ok(Ok(row))
             })
         })
@@ -830,7 +984,9 @@ pub async fn deliveries(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                if !momo_webhook::subscription_exists(conn, workspace_id, subscription_id).await? {
+                if !subscription_visible_to_member(conn, workspace_id, subscription_id, member_id)
+                    .await?
+                {
                     return Ok(Err(not_found_subscription()));
                 }
                 Ok(Ok(momo_webhook::list_deliveries(
@@ -892,6 +1048,8 @@ pub async fn test(
             if momo_webhook::lock_subscription_for_operation(conn, workspace_id, subscription_id)
                 .await?
                 .is_none()
+                || !subscription_visible_to_member(conn, workspace_id, subscription_id, member_id)
+                    .await?
             {
                 return Ok(Err(not_found_subscription()));
             }
@@ -1043,6 +1201,11 @@ pub async fn redeliver(
                 else {
                     return Ok(Err(not_found_subscription()));
                 };
+                if !subscription_visible_to_member(conn, workspace_id, subscription_id, member_id)
+                    .await?
+                {
+                    return Ok(Err(not_found_subscription()));
+                }
                 if !enabled {
                     return Ok(Err(ApiError::coded(
                         StatusCode::CONFLICT,
@@ -1206,6 +1369,23 @@ pub async fn rotate(
             Box::pin(async move {
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
+                }
+                if momo_webhook::lock_subscription_for_operation(
+                    conn,
+                    workspace_id,
+                    subscription_id,
+                )
+                .await?
+                .is_none()
+                    || !subscription_visible_to_member(
+                        conn,
+                        workspace_id,
+                        subscription_id,
+                        member_id,
+                    )
+                    .await?
+                {
+                    return Ok(Err(not_found_subscription()));
                 }
                 // The format is immutable, so reading it before the UPDATE
                 // cannot race a change. 403 → 404 → format refusal, in order.
@@ -1462,6 +1642,16 @@ mod tests {
                 Some("invalid_subscription_scope")
             );
         }
+    }
+
+    #[test]
+    fn channel_selection_error_maps_not_found_and_ineligible() {
+        let nf = channel_selection_error(ChannelSelectionError::NotFound);
+        assert_eq!(nf.status, StatusCode::NOT_FOUND);
+        assert_eq!(nf.code, None);
+        let inel = channel_selection_error(ChannelSelectionError::Ineligible);
+        assert_eq!(inel.status, StatusCode::BAD_REQUEST);
+        assert_eq!(inel.code, Some("event_subscription_ineligible_channel"));
     }
 
     /// #6769: Slack/Discord rows have no signing secret (`secret_ref IS NULL`);

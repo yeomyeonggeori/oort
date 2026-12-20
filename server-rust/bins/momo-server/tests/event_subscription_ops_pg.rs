@@ -1155,11 +1155,15 @@ async fn channel_scope_validation_auth_switch_and_workspace_cap() {
     for bad in bad_channels {
         let (st, body) = call(&http, Method::POST, &col, &owner,
             Some(&json!({"url":"https://example.com/hook","eventKinds":["mention"],"scope":"channels","channelIds":[bad]}))).await;
-        assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(
-            body["error"]["code"],
-            "event_subscription_ineligible_channel"
-        );
+        if *bad == chs[5] {
+            assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+            assert_eq!(
+                body["error"]["code"],
+                "event_subscription_ineligible_channel"
+            );
+        } else {
+            assert_eq!(st, StatusCode::NOT_FOUND, "{body}");
+        }
     }
     let count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM event_subscription WHERE workspace_id=$1")
@@ -1371,4 +1375,332 @@ async fn message_created_switch_format_and_include_body_audit() {
         v0_body["error"]["code"],
         "event_subscription_message_created_unsupported"
     );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + #7732 migration"]
+async fn private_channel_membership_existence_hiding_and_notices() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let http = reqwest::Client::new();
+
+    // Seed an active workspace admin outside the private channel.
+    let admin_out = Uuid::new_v4();
+    let admin_out_email = format!("{admin_out}@priv7732.test");
+    sqlx::query("INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ($1,$2,'human',$3,$3)")
+        .bind(admin_out).bind(fx.workspace).bind(admin_out.to_string()).execute(&su).await.unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ($1,$2,'admin')",
+    )
+    .bind(fx.workspace)
+    .bind(admin_out)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO human (member_id,workspace_id,email,email_verified,password_hash) VALUES ($1,$2,$3,true,momo_password_hash($4))")
+        .bind(admin_out).bind(fx.workspace).bind(&admin_out_email).bind(TEST_PASSWORD).execute(&su).await.unwrap();
+
+    // Channels: pub1, priv1 (owner in, admin_out NOT in), priv2 (owner in), dm1 & gdm1 (owner in).
+    let mut chs = Vec::new();
+    for (kind, dm_key) in [
+        ("public", None),
+        ("private", None),
+        ("private", None),
+        ("dm", Some(format!("dm:{}", Uuid::new_v4()))),
+        ("dm", Some(format!("group:{}", Uuid::new_v4()))),
+    ] {
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO channel (id,workspace_id,kind,name,dm_key,created_by) VALUES ($1,$2,$3::channel_kind,$4,$5,$6)")
+            .bind(id).bind(fx.workspace).bind(kind).bind(format!("p-{}", &id.simple().to_string()[..6])).bind(dm_key).bind(fx.owner)
+            .execute(&su).await.unwrap();
+        sqlx::query("INSERT INTO channel_seq (channel_id,workspace_id,last_seq) VALUES ($1,$2,0)")
+            .bind(id)
+            .bind(fx.workspace)
+            .execute(&su)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ($1,$2,$3,'member')")
+            .bind(fx.workspace).bind(id).bind(fx.owner).execute(&su).await.unwrap();
+        chs.push(id);
+    }
+    let (pub1, priv1, priv2, dm1, gdm1) = (chs[0], chs[1], chs[2], chs[3], chs[4]);
+    sqlx::query("INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ($1,$2,$3,'member')")
+        .bind(fx.workspace).bind(priv2).bind(admin_out).execute(&su).await.unwrap();
+
+    let state = AppState::new(app, TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
+        .with_webhook(WebhookSettings {
+            ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+            outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+            ..WebhookSettings::default()
+        })
+        .with_channel_subscriptions_enabled(true);
+    let base = serve_state(state).await;
+    let col = format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace);
+    let owner_jwt = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let out_jwt = login(&http, &base, fx.workspace, &admin_out_email).await;
+
+    // 1. Mixed private + other and DM/group DM (even as active member) refused with 0 rows & 0 notices.
+    for ids in [vec![priv1, pub1], vec![priv1, priv2], vec![dm1], vec![gdm1]] {
+        let (st, body) = call(&http, Method::POST, &col, &owner_jwt,
+            Some(&json!({"url":"https://example.com/p","eventKinds":["mention"],"scope":"channels","channelIds":ids}))).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(
+            body["error"]["code"],
+            "event_subscription_ineligible_channel"
+        );
+    }
+
+    // 2. Outside admin POST on private channel (alone or mixed) matches missing-channel 404 identically.
+    let missing_ch = Uuid::new_v4();
+    let (st_miss, body_miss) = call(&http, Method::POST, &col, &out_jwt,
+        Some(&json!({"url":"https://example.com/p","eventKinds":["mention"],"scope":"channels","channelIds":[missing_ch]}))).await;
+    assert_eq!(st_miss, StatusCode::NOT_FOUND, "{body_miss}");
+    for probe in [vec![priv1], vec![pub1, priv1]] {
+        let (st, body) = call(&http, Method::POST, &col, &out_jwt,
+            Some(&json!({"url":"https://example.com/p","eventKinds":["mention"],"scope":"channels","channelIds":probe}))).await;
+        assert_eq!((st, body), (st_miss, body_miss.clone()));
+    }
+    let notices_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id=$1")
+            .bind(priv1)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(notices_before, 0);
+
+    // 3. Active member creates single private-channel subscription -> 201 + 1 server notice (host & actor only).
+    let path_marker = "private-path-seg-7732";
+    let (st, created) = call(&http, Method::POST, &col, &owner_jwt,
+        Some(&json!({"url": format!("https://example.com/{path_marker}?x=1"), "eventKinds":["mention"], "scope":"channels", "channelIds":[priv1]}))).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let sub_id = created["eventSubscription"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let created_sig = created["secret"].as_str().unwrap().to_string();
+    let sub_uuid = Uuid::parse_str(&sub_id).unwrap();
+
+    // Public channel subscription writes 0 notices.
+    let (st_pub, _) = call(&http, Method::POST, &col, &owner_jwt,
+        Some(&json!({"url":"https://example.com/pub","eventKinds":["mention"],"scope":"channels","channelIds":[pub1]}))).await;
+    assert_eq!(st_pub, StatusCode::CREATED);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM message WHERE channel_id=$1")
+            .bind(pub1)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        0
+    );
+
+    // Verify attach notice content: host + actor only, 0 full URL / path / query / signing value.
+    let notices: Vec<(String, Option<String>, Value)> = sqlx::query_as(
+        "SELECT type::text, body, props FROM message WHERE channel_id=$1 ORDER BY seq",
+    )
+    .bind(priv1)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].0, "system");
+    assert!(notices[0].1.is_none());
+    assert_eq!(
+        notices[0].2,
+        json!({
+            "kind": momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
+            "action": "attached",
+            "actor_member_id": fx.owner.to_string(),
+            "destination_host": "example.com"
+        })
+    );
+    let notice_text = notices[0].2.to_string();
+    for forbidden in [path_marker, "?x=1", "https://", created_sig.as_str()] {
+        assert!(
+            !notice_text.contains(forbidden),
+            "leaked {forbidden}: {notice_text}"
+        );
+    }
+
+    // 4. Outside admin sees 0 private subs in list and gets identical missing-sub 404 on all 6 ops with 0 side effects.
+    let (st, list_body) = call(&http, Method::GET, &col, &out_jwt, None).await;
+    assert_eq!(st, StatusCode::OK, "{list_body}");
+    let listed_ids: Vec<&str> = list_body["eventSubscriptions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert!(
+        !listed_ids.contains(&sub_id.as_str()),
+        "private sub leaked in list: {list_body}"
+    );
+
+    let audits_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE workspace_id=$1")
+            .bind(fx.workspace)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let missing_sub = Uuid::new_v4();
+    for (method, suffix, payload) in [
+        (Method::PUT, "", Some(json!({"enabled": false}))),
+        (Method::DELETE, "", None),
+        (Method::GET, "/deliveries", None),
+        (Method::POST, "/test", None),
+        (Method::POST, "/deliveries/1/redeliver", None),
+        (Method::POST, "/rotate", Some(json!({}))),
+    ] {
+        let (ms, mb) = call(
+            &http,
+            method.clone(),
+            &format!("{col}/{missing_sub}{suffix}"),
+            &out_jwt,
+            payload.as_ref(),
+        )
+        .await;
+        let (ps, pb) = call(
+            &http,
+            method.clone(),
+            &format!("{col}/{sub_id}{suffix}"),
+            &out_jwt,
+            payload.as_ref(),
+        )
+        .await;
+        assert_eq!(ms, StatusCode::NOT_FOUND, "{method} {suffix}: {mb}");
+        assert_eq!((ps, pb), (ms, mb), "{method} {suffix} must hide existence");
+    }
+    assert_eq!(outbox_for(&su, sub_uuid).await.len(), 0);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM audit_log WHERE workspace_id=$1")
+            .bind(fx.workspace)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        audits_before
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT enabled FROM event_subscription WHERE id=$1")
+            .bind(sub_uuid)
+            .fetch_one(&su)
+            .await
+            .unwrap()
+    );
+
+    // 5. Idempotency + detach via PUT + delete + repeat DELETE -> exact notice count, mixed PUT refused.
+    let item = format!("{col}/{sub_id}");
+    let (st, _) = call(
+        &http,
+        Method::PUT,
+        &item,
+        &owner_jwt,
+        Some(&json!({"scope":"channels","channelIds":[priv1, pub1]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = call(
+        &http,
+        Method::PUT,
+        &item,
+        &owner_jwt,
+        Some(&json!({"scope":"channels","channelIds":[priv1]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM message WHERE channel_id=$1")
+            .bind(priv1)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        1
+    );
+    let (st, _) = call(
+        &http,
+        Method::PUT,
+        &item,
+        &owner_jwt,
+        Some(&json!({"scope":"workspace"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = call(
+        &http,
+        Method::PUT,
+        &item,
+        &owner_jwt,
+        Some(&json!({"scope":"workspace"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = call(
+        &http,
+        Method::PUT,
+        &item,
+        &owner_jwt,
+        Some(&json!({"scope":"channels","channelIds":[priv1]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = call(&http, Method::DELETE, &item, &owner_jwt, None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = call(&http, Method::DELETE, &item, &owner_jwt, None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT props->>'action' FROM message WHERE channel_id=$1 AND props->>'kind'=$2 ORDER BY seq",
+    ).bind(priv1).bind(momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND).fetch_all(&su).await.unwrap();
+    assert_eq!(
+        actions,
+        vec!["attached", "detached", "attached", "detached"]
+    );
+
+    // 6. REST forgery of the server-only notice kind stores 0 forged notice rows.
+    let (st, forge_body) = call(
+        &http,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/channels/{priv1}/messages",
+            fx.workspace
+        ),
+        &owner_jwt,
+        Some(&json!({
+            "clientMsgId": Uuid::new_v4(),
+            "type": "system",
+            "body": "spoof",
+            "props": {
+                "kind": momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
+                "action": "attached"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{forge_body}");
+    let notice_total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE channel_id=$1 AND props->>'kind'=$2",
+    )
+    .bind(priv1)
+    .bind(momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        notice_total, 4,
+        "forged REST message must not persist server-only notice kind"
+    );
+
+    // 7. Workspace admin inside priv2 creates Slack sub -> 201 + host-only notice ("hooks.slack.com").
+    let slack_tail = "sample-tail-7732";
+    let (st_sl, sl_body) = call(&http, Method::POST, &col, &out_jwt,
+        Some(&json!({"url": format!("https://hooks.slack.com/services/T11111111/B22222222/{slack_tail}"), "format":"slack", "eventKinds":["mention"], "scope":"channels", "channelIds":[priv2]}))).await;
+    assert_eq!(st_sl, StatusCode::CREATED, "{sl_body}");
+    let sl_props: Value =
+        sqlx::query_scalar("SELECT props FROM message WHERE channel_id=$1 ORDER BY seq LIMIT 1")
+            .bind(priv2)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(sl_props["destination_host"], "hooks.slack.com");
+    assert!(!sl_props.to_string().contains(slack_tail));
+    assert!(!sl_props.to_string().contains("T11111111"));
 }

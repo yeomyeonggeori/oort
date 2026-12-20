@@ -31,6 +31,9 @@ use uuid::Uuid;
 /// New opt-in channel-post event kind (#7720, ADR-0233 D2 · D3).
 pub const MESSAGE_CREATED_EVENT_KIND: &str = "message.created";
 
+/// Server-only `props.kind` for private-channel subscription notices (#7732, ADR-0233 D4).
+pub const EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND: &str = "event_subscription_channel_notice";
+
 /// The closed set `event_subscription_event_kinds_ck` accepts, in the order the
 /// panel offers them.
 pub const EVENT_KINDS: [&str; 4] = [
@@ -219,6 +222,24 @@ impl SubscriptionRow {
                 .unwrap_or_else(|| "••••".to_string()),
         }
     }
+
+    /// Host-only destination for private-channel notices (no scheme, path, query, or secret).
+    pub fn destination_host(&self) -> String {
+        match self.format {
+            SubscriptionFormat::Oort => self
+                .url
+                .as_deref()
+                .and_then(|raw| crate::outbound::parse_outbound_url(raw, true).ok())
+                .map(|parsed| parsed.host)
+                .unwrap_or_default(),
+            SubscriptionFormat::Slack | SubscriptionFormat::Discord => self
+                .url_masked
+                .as_deref()
+                .and_then(|masked| masked.split('/').next())
+                .unwrap_or_default()
+                .to_string(),
+        }
+    }
 }
 
 /// The column list every management statement below returns, spelled once.
@@ -319,6 +340,97 @@ pub async fn lock_and_count_subscriptions(
     .await?)
 }
 
+/// Outcome of checking target `channel_ids` for an admin (#7732, ADR-0233 D4 · ADR-0229 R19/R83).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelSelectionError {
+    /// Missing, foreign, or non-public channel the caller is not an active member of (shared 404).
+    NotFound,
+    /// Visible channel that cannot be subscribed (DM, group DM, archived, or private mixed with others).
+    Ineligible,
+}
+
+/// Pure classifier for channel selection rows `(id, kind, archived, is_member)`.
+pub fn classify_channel_selection(
+    requested: &[Uuid],
+    rows: &[(Uuid, String, bool, bool)],
+) -> Result<Option<Uuid>, ChannelSelectionError> {
+    if rows.len() != requested.len()
+        || rows
+            .iter()
+            .any(|(_, kind, _, is_member)| kind != "public" && !*is_member)
+    {
+        return Err(ChannelSelectionError::NotFound);
+    }
+    if rows
+        .iter()
+        .any(|(_, kind, archived, _)| *archived || (kind != "public" && kind != "private"))
+    {
+        return Err(ChannelSelectionError::Ineligible);
+    }
+    let private: Vec<Uuid> = rows
+        .iter()
+        .filter(|(_, kind, _, _)| kind == "private")
+        .map(|(id, _, _, _)| *id)
+        .collect();
+    if private.is_empty() {
+        Ok(None)
+    } else if requested.len() == 1 && private.len() == 1 {
+        Ok(Some(private[0]))
+    } else {
+        Err(ChannelSelectionError::Ineligible)
+    }
+}
+
+/// Lock target channels `FOR SHARE` and validate visibility + eligibility for `actor_member_id`.
+/// Returns `Ok(Some(private_channel_id))` for a single active private channel the actor is in,
+/// or `Ok(None)` for active public channels (or workspace scope).
+pub async fn validate_subscription_channels(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    actor_member_id: Uuid,
+    ids: &[Uuid],
+) -> Result<Result<Option<Uuid>, ChannelSelectionError>, DbError> {
+    if ids.is_empty() {
+        return Ok(Ok(None));
+    }
+    let rows: Vec<(Uuid, String, bool, bool)> = sqlx::query_as(
+        "SELECT c.id, c.kind::text, c.archived_at IS NOT NULL, \
+                EXISTS (SELECT 1 FROM membership m \
+                         WHERE m.workspace_id = c.workspace_id AND m.channel_id = c.id \
+                           AND m.member_id = $3 AND m.left_at IS NULL) \
+           FROM channel c \
+          WHERE c.workspace_id = $1 AND c.id = ANY($2::uuid[]) \
+          FOR SHARE OF c",
+    )
+    .bind(ws)
+    .bind(ids)
+    .bind(actor_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(classify_channel_selection(ids, &rows))
+}
+
+/// Active non-archived private channel among `ids`, used to emit detach notices cleanly.
+pub async fn active_private_channel_for_notice(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    ids: &[Uuid],
+) -> Result<Option<Uuid>, DbError> {
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT c.id FROM channel c \
+          WHERE c.workspace_id = $1 AND c.id = ANY($2::uuid[]) \
+            AND c.kind = 'private'::channel_kind AND c.archived_at IS NULL \
+          LIMIT 1",
+    )
+    .bind(ws)
+    .bind(ids)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
 pub async fn all_channels_eligible(
     conn: &mut PgConnection,
     ws: Uuid,
@@ -329,6 +441,98 @@ pub async fn all_channels_eligible(
     )
     .bind(ws).bind(ids).fetch_one(&mut *conn).await?;
     Ok(n == ids.len() as i64)
+}
+
+/// Newest first, hiding subscriptions targeting any non-public channel `actor_member_id` is not in.
+pub async fn list_subscriptions_visible_to(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Vec<SubscriptionRow>, DbError> {
+    let rows = sqlx::query(&format!(
+        "SELECT {PROJECTION} FROM event_subscription s \
+          WHERE s.workspace_id = $1 \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM unnest(s.channel_ids) AS cid \
+                JOIN channel c ON c.workspace_id = s.workspace_id AND c.id = cid \
+               WHERE c.kind <> 'public'::channel_kind \
+                 AND NOT EXISTS ( \
+                   SELECT 1 FROM membership m \
+                    WHERE m.workspace_id = s.workspace_id AND m.channel_id = c.id \
+                      AND m.member_id = $2 AND m.left_at IS NULL \
+                 ) \
+            ) \
+          ORDER BY s.created_at DESC, s.id DESC"
+    ))
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter()
+        .map(decode)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)
+}
+
+/// True iff the subscription exists in `workspace_id` and `actor_member_id` is an active member
+/// of every non-public channel it targets (ADR-0229 R19 · ADR-0233 D4).
+pub async fn subscription_visible_to_member(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM event_subscription s \
+            WHERE s.workspace_id = $1 AND s.id = $2 \
+              AND NOT EXISTS ( \
+                SELECT 1 FROM unnest(s.channel_ids) AS cid \
+                  JOIN channel c ON c.workspace_id = s.workspace_id AND c.id = cid \
+                 WHERE c.kind <> 'public'::channel_kind \
+                   AND NOT EXISTS ( \
+                     SELECT 1 FROM membership m \
+                      WHERE m.workspace_id = s.workspace_id AND m.channel_id = c.id \
+                        AND m.member_id = $3 AND m.left_at IS NULL \
+                   ) \
+              ) \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(subscription_id)
+    .bind(actor_member_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Lock one subscription `FOR UPDATE` only if visible to `actor_member_id` (else `None` -> 404).
+pub async fn load_subscription_for_update_visible_to(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Option<SubscriptionRow>, DbError> {
+    let row = sqlx::query(&format!(
+        "SELECT {PROJECTION} FROM event_subscription s \
+          WHERE s.workspace_id = $1 AND s.id = $2 \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM unnest(s.channel_ids) AS cid \
+                JOIN channel c ON c.workspace_id = s.workspace_id AND c.id = cid \
+               WHERE c.kind <> 'public'::channel_kind \
+                 AND NOT EXISTS ( \
+                   SELECT 1 FROM membership m \
+                    WHERE m.workspace_id = s.workspace_id AND m.channel_id = c.id \
+                      AND m.member_id = $3 AND m.left_at IS NULL \
+                 ) \
+            ) \
+          FOR UPDATE OF s"
+    ))
+    .bind(workspace_id)
+    .bind(subscription_id)
+    .bind(actor_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.as_ref().map(decode).transpose().map_err(DbError::from)
 }
 
 /// Newest first — the ordering Swift promises and the panel renders.
@@ -799,12 +1003,14 @@ pub async fn load_delivery_target(
              'origin', CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('kind','webhook','address_id',w.id)
                WHEN g.author_member_id IS NOT NULL THEN jsonb_build_object('kind','github',
                  'address_id',msg.props->>'github_installation_id') END,
+             'channel_kind', ch.kind::text,
              'message_body', CASE WHEN s.include_body AND $3 = 'message.created' THEN msg.body END) END AS context
          FROM event_subscription s
          LEFT JOIN message msg ON msg.workspace_id = s.workspace_id AND msg.id = $2
              AND $3::text IN ('mention','approval_request','message.created')
          LEFT JOIN work_session ws ON ws.workspace_id = s.workspace_id AND ws.id = $2
              AND $3 = 'work.status_changed'
+         LEFT JOIN channel ch ON ch.workspace_id = s.workspace_id AND ch.id = COALESCE(msg.channel_id, ws.channel_id)
          LEFT JOIN member m ON m.workspace_id = s.workspace_id AND m.id = COALESCE(msg.author_member_id,ws.member_id)
          LEFT JOIN LATERAL (SELECT id FROM webhook_installation
              WHERE workspace_id = s.workspace_id AND author_member_id = msg.author_member_id
@@ -1289,5 +1495,117 @@ mod tests {
             .map(|n| Uuid::from_u128(n).to_string())
             .collect();
         assert_eq!(validated_channel_ids(&over), None);
+    }
+
+    #[test]
+    fn classify_channel_selection_enforces_private_single_membership_and_dm_refusal() {
+        let (p1, p2, priv1, priv2, dm) = (
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            Uuid::from_u128(4),
+            Uuid::from_u128(5),
+        );
+        // Active member on single private channel succeeds; public multi succeeds.
+        assert_eq!(
+            classify_channel_selection(&[priv1], &[(priv1, "private".into(), false, true)]),
+            Ok(Some(priv1))
+        );
+        assert_eq!(
+            classify_channel_selection(
+                &[p1, p2],
+                &[
+                    (p1, "public".into(), false, false),
+                    (p2, "public".into(), false, false),
+                ],
+            ),
+            Ok(None)
+        );
+        // Non-member private (alone or mixed) shares NotFound with missing channel.
+        assert_eq!(
+            classify_channel_selection(&[priv1], &[]),
+            Err(ChannelSelectionError::NotFound)
+        );
+        assert_eq!(
+            classify_channel_selection(&[priv1], &[(priv1, "private".into(), false, false)]),
+            Err(ChannelSelectionError::NotFound)
+        );
+        assert_eq!(
+            classify_channel_selection(
+                &[p1, priv1],
+                &[
+                    (p1, "public".into(), false, true),
+                    (priv1, "private".into(), false, false),
+                ],
+            ),
+            Err(ChannelSelectionError::NotFound)
+        );
+        // Mixed private + other, archived, and DM (even for a member) are refused.
+        assert_eq!(
+            classify_channel_selection(
+                &[p1, priv1],
+                &[
+                    (p1, "public".into(), false, true),
+                    (priv1, "private".into(), false, true),
+                ],
+            ),
+            Err(ChannelSelectionError::Ineligible)
+        );
+        assert_eq!(
+            classify_channel_selection(
+                &[priv1, priv2],
+                &[
+                    (priv1, "private".into(), false, true),
+                    (priv2, "private".into(), false, true),
+                ],
+            ),
+            Err(ChannelSelectionError::Ineligible)
+        );
+        assert_eq!(
+            classify_channel_selection(&[dm], &[(dm, "dm".into(), false, true)]),
+            Err(ChannelSelectionError::Ineligible)
+        );
+        assert_eq!(
+            classify_channel_selection(&[priv1], &[(priv1, "private".into(), true, true)]),
+            Err(ChannelSelectionError::Ineligible)
+        );
+    }
+
+    #[test]
+    fn destination_host_strips_path_query_and_masked_tail() {
+        let now = Utc::now();
+        let oort = SubscriptionRow {
+            id: Uuid::nil(),
+            workspace_id: Uuid::nil(),
+            format: SubscriptionFormat::Oort,
+            channel_ids: vec![],
+            url: Some("https://hooks.example.org:8443/v1/private-path?a=b".into()),
+            url_masked: None,
+            event_kinds: vec!["mention".into()],
+            include_body: false,
+            enabled: true,
+            delivery_failure_count: 0,
+            disabled_at: None,
+            disabled_reason: None,
+            created_by: Uuid::nil(),
+            updated_by: Uuid::nil(),
+            created_at: now,
+            updated_at: now,
+        };
+        assert_eq!(oort.destination_host(), "hooks.example.org");
+        let slack = SubscriptionRow {
+            format: SubscriptionFormat::Slack,
+            url: None,
+            url_masked: Some("hooks.slack.com/••••9999".into()),
+            ..oort.clone()
+        };
+        assert_eq!(slack.destination_host(), "hooks.slack.com");
+        let discord = SubscriptionRow {
+            format: SubscriptionFormat::Discord,
+            url: None,
+            url_masked: Some("discord.com/••••1234".into()),
+            ..oort
+        };
+        assert_eq!(discord.destination_host(), "discord.com");
     }
 }

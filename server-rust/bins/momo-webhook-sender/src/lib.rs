@@ -1512,10 +1512,11 @@ fn build_v1_envelope(
     } else {
         raw.clone()
     };
+    let channel_kind = context["channel_kind"].as_str().unwrap_or("public");
     serde_json::json!({
         "schema": "oort.event.v1", "id": occurrence_id, "type": wire_kind,
         "workspace_id": workspace_id, "occurred_at": event["occurred_at"],
-        "channel": raw.get("channel_id").map(|id| serde_json::json!({"id":id,"kind":"public"})),
+        "channel": raw.get("channel_id").map(|id| serde_json::json!({"id":id,"kind":channel_kind})),
         "actor": context["actor"], "origin": context["origin"], "seq": raw["seq"], "data": data,
     })
 }
@@ -1710,5 +1711,41 @@ mod tests {
             }),
         );
         assert_eq!(on["data"]["body"], "OPTED_IN_BODY_7720");
+    }
+
+    #[test]
+    fn v1_envelope_uses_context_channel_kind_and_defaults_to_public() {
+        let (ws, occ, msg, ch) = (
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            Uuid::from_u128(4),
+        );
+        let raw_event = serde_json::json!({
+            "occurred_at": "2026-12-20T00:00:00Z",
+            "data": { "message_id": msg, "channel_id": ch, "seq": 1 }
+        });
+        let priv_env = build_v1_envelope(
+            ws,
+            "mention.created",
+            Some(occ),
+            &raw_event,
+            &serde_json::json!({"actor": null, "origin": null, "channel_kind": "private"}),
+        );
+        assert_eq!(
+            priv_env["channel"],
+            serde_json::json!({"id": ch, "kind": "private"})
+        );
+        let default_env = build_v1_envelope(
+            ws,
+            "mention.created",
+            Some(occ),
+            &raw_event,
+            &serde_json::json!({"actor": null, "origin": null}),
+        );
+        assert_eq!(
+            default_env["channel"],
+            serde_json::json!({"id": ch, "kind": "public"})
+        );
     }
 }
