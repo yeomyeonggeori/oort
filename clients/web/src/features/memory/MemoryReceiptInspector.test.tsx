@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MemoryReceipt } from "@momo/core/features/memory/model";
@@ -176,5 +178,31 @@ describe("서빙 인스펙터: 이 답에 쓰인 기억", () => {
     click(within("memory-inspector-close"));
     await waitUntil(() => inspector()?.getAttribute("data-state") !== "open", "inspector closed");
     expect(inspector()?.getAttribute("data-state")).not.toBe("open");
+  });
+
+  it("#7493 D8: 영수증 창은 DialogHeader·DialogBody·DialogFooter·DialogNote를 쓰고 고정 border-t가 없다", async () => {
+    await openInspector(receipt({ servedCount: 4, withheldCount: 2 }));
+    const dialog = inspector();
+    expect(dialog?.querySelector("[data-dialog-header]")).not.toBeNull();
+    expect(dialog?.querySelector("[data-dialog-body]")).not.toBeNull();
+    expect(dialog?.querySelector("[data-dialog-footer]")).not.toBeNull();
+    expect(dialog?.querySelectorAll("[data-dialog-note]").length).toBeGreaterThanOrEqual(2);
+    expect(within("memory-inspector-withheld")?.className).not.toContain("border-t");
+  });
+
+  it("#7493 D8 정적 가드: 회색 안내 상자 4개 파일에 rounded-md/lg + bg-surface-muted가 0곳이고 DialogNote를 쓴다", () => {
+    const grayBoxFiles = [
+      "../hostedAgents/OauthConnectDialog.tsx",
+      "./MemoryReceiptInspector.tsx",
+      "../releaseNotes/ReleaseNotesDialog.tsx",
+      "../scheduled/ScheduleDialog.tsx",
+    ];
+    for (const rel of grayBoxFiles) {
+      const source = readFileSync(resolve(__dirname, rel), "utf8");
+      expect(source, rel).toContain("DialogNote");
+      expect(source, rel).toContain("DialogBody");
+      expect(source, rel).not.toMatch(/rounded-(?:md|lg)[^"\n]*bg-surface-muted/);
+      expect(source, rel).not.toMatch(/bg-surface-muted[^"\n]*rounded-(?:md|lg)/);
+    }
   });
 });

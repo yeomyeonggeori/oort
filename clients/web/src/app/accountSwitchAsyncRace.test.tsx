@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReadState } from "@momo/core/lib/api";
+import { createDeferred } from "@momo/core/testkit";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import { ShellNavProvider } from "@/app/shellNav";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -149,14 +150,6 @@ function readRow(channelId: string, patch: Partial<ReadState> = {}): ReadState {
     historyFromSeq: null,
     ...patch,
   };
-}
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
 }
 
 beforeAll(() => {
@@ -336,7 +329,7 @@ describe("비동기 완료와 계정 전환 격리 (#6368)", () => {
       await Promise.resolve();
     });
 
-    const gate = deferred();
+    const gate = createDeferred<void>();
     wire.leaveGate = gate.promise;
 
     await act(async () => {
@@ -399,7 +392,7 @@ describe("비동기 완료와 계정 전환 격리 (#6368)", () => {
     closeDmOnDevice(SAME_WS, SAME_CH, 10, undefined, 1);
     closeDmOnDevice(SAME_WS, SAME_CH, 10, undefined, 2);
 
-    const gate = deferred();
+    const gate = createDeferred<void>();
     wire.closeDmGate = gate.promise;
     const rows = [readRow(SAME_CH, { latestReadableSeq: 10, latestSeq: 10 })];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -433,7 +426,7 @@ describe("비동기 완료와 계정 전환 격리 (#6368)", () => {
   });
 
   it("H1-3: useDmClosureActions.close가 칸 1에서 시작해 칸 2 전환 뒤 405로 실패해도 칸 1 원장에만 기록된다", async () => {
-    const gate = deferred();
+    const gate = createDeferred<void>();
     wire.closeDmGate = gate.promise;
     wire.closeDmFailStatus = 405;
 
@@ -479,7 +472,7 @@ describe("비동기 완료와 계정 전환 격리 (#6368)", () => {
   });
 
   it("M1: 결정 요청이 칸 1에서 시작해 칸 2 전환 뒤 끝나도 영수증은 칸 1 열쇠에만 기록된다", async () => {
-    const gate = deferred();
+    const gate = createDeferred<void>();
     wire.decideGate = gate.promise;
     const approvalId = "00000000-0000-7000-8000-00000000f001";
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

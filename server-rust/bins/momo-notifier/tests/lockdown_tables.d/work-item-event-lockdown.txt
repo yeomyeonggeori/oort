@@ -1,0 +1,6 @@
+# work-item-event-lockdown (#6070; ADR-0222 D3 · R1): momo_app alone holds SELECT/INSERT/DELETE
+# on work_item_event and SELECT/INSERT/UPDATE on work_item_event_counter.
+work_item_event
+work_item_event_counter
+allow work_item_event momo_app SELECT,INSERT,DELETE
+allow work_item_event_counter momo_app SELECT,INSERT,UPDATE

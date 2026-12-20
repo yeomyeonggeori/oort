@@ -39,11 +39,9 @@
 //!
 //! What stays out of here is *evaluation*: whether a given person is an admin or
 //! an agent's owner is answered by the primitives the route has always called
-//! (`active_workspace_role`, `agent_owner_in_tx`), and the operator scope is a
-//! property of the caller's token that no database row records. A rule that is
-//! partly a token cannot be a push audience; [`GatePlan::Operator`] therefore
-//! reaches the people who are admins, and the PR that introduced this module
-//! says so.
+//! (`active_workspace_role`, `agent_owner_in_tx`). No gate reads a property of the
+//! caller's token: [`GatePlan::Operator`] is judged on the workspace role alone, so the
+//! route and the push audience ask the same rows.
 
 use serde_json::Value;
 use uuid::Uuid;
@@ -62,9 +60,9 @@ pub enum GatePlan {
     ChannelMember,
     /// A workspace owner or admin (`routes::invites::require_admin`).
     Admin,
-    /// A workspace owner or admin, **or** a principal carrying the platform
-    /// operator scope (`routes::shared::has_platform_read_scope`). The second
-    /// half is a token property: the route can see it, a database row cannot.
+    /// `workspace_operator`: the workspace's active owners and admins — the same set as
+    /// [`GatePlan::Admin`]. A platform operator session (`platform:read`) is no standing
+    /// here (ADR-0186 증보 2026-10-11 고침, ADR-0229 D1-1).
     Operator,
     /// The target agent's owner, or a workspace admin
     /// (`routes::agents::require_profile_editor_in_tx`). Judged against a subject
@@ -117,17 +115,29 @@ pub fn gate_plan(role: Option<RequiredRole>) -> GatePlan {
 
 /// The role condition an approval puts on whoever decides it, by half.
 ///
+/// `approval.action_type` for an ADR-0222 D4/E6 work-item question card (#6499).
+/// A question card carries no executable action payload and is answered only by its
+/// designated human recipient (`action.pins.target`).
+pub const ACTION_TYPE_QUESTION: &str = "question";
+
+/// The role condition `approval` puts on whoever decides it.
+///
 /// * **approve** — a workspace action is executed with the *approver's*
-///   authority (ADR-0186 D2), so it takes the action's registry role. Every other
-///   approval (a tool call, a spawn) takes none.
+///   authority (ADR-0186 D2), so it takes the action's registry role. A work-item
+///   question card (`ACTION_TYPE_QUESTION`) belongs solely to its designated
+///   recipient (`RequestingMember`). Every other approval (a tool call, a spawn)
+///   takes none.
 /// * **reject** — nothing, except an in-place 「이 채널에서 쓰기」 card (ADR-0162
 ///   증보 5 G2): it has ONE decider for both halves, a workspace admin who is in
-///   the room. Without that arm any room member could cancel somebody else's
-///   request.
+///   the room. A work-item question card also keeps `RequestingMember` on both
+///   halves so nobody else can dismiss the recipient's question.
 ///
 /// The push audience is the **approve** half: the notification exists to ask for
 /// an 승인, and a person who may only say no is not who it is for.
 pub fn decider_gate(action_type: &str, payload: &Value, approve: bool) -> GatePlan {
+    if action_type == ACTION_TYPE_QUESTION {
+        return GatePlan::RequestingMember;
+    }
     if approve {
         if action_type == ACTION_TYPE_WORKSPACE_ACTION {
             gate_plan(action_required_role(payload))
@@ -312,6 +322,24 @@ mod tests {
             decider_gate("tool_call", &json!({}), false),
             GatePlan::ChannelMember
         );
+    }
+
+    #[test]
+    fn question_card_is_recipient_only_on_both_halves() {
+        let recipient = Uuid::from_u128(0x6499);
+        let payload = json!({
+            "origin": "work_item_question",
+            "action": { "pins": { "target": recipient.to_string() } }
+        });
+        assert_eq!(
+            decider_gate(ACTION_TYPE_QUESTION, &payload, true),
+            GatePlan::RequestingMember
+        );
+        assert_eq!(
+            decider_gate(ACTION_TYPE_QUESTION, &payload, false),
+            GatePlan::RequestingMember
+        );
+        assert_eq!(pinned_target_member(&payload), Some(recipient));
     }
 
     #[test]

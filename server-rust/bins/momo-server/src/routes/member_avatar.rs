@@ -494,6 +494,19 @@ pub async fn content(
                 {
                     return Ok(Err(ApiError::forbidden("not a workspace member")));
                 }
+                // ADR-0229 D1-6 · R12 (#7424): apply the shared reader verdict before serving an
+                // avatar. A member the viewer may not see gets the same 404 as one with no avatar.
+                if !momo_messaging::members_visible_to_viewer_in_tx(
+                    conn,
+                    workspace_id,
+                    viewer,
+                    &[target_member],
+                )
+                .await?
+                .contains(&target_member)
+                {
+                    return Ok(Err(ApiError::not_found("member has no avatar")));
+                }
                 if let Some(image) =
                     read_current_avatar_image_in_tx(conn, workspace_id, target_member).await?
                 {

@@ -8,5 +8,8 @@
   "chat.row.reactionMoreLabel": "{count, plural, other {再顯示 # 個回應}}",
   "chat.row.reactionCollapse": "收合",
   "chat.row.reactionCollapseLabel": "收合回應",
-  "chat.timeline.agentFallback": "代理"
+  "chat.timeline.agentFallback": "代理",
+  "chat.menu.media": "照片與影片",
+  "chat.menu.openMediaHint": "開啟此對話的照片與影片列表。",
+  "chat.info.mediaHint": "查看此對話的所有照片與影片。"
 }

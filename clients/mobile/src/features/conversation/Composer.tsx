@@ -78,8 +78,9 @@ import {
   type TextLayoutEventData,
 } from 'react-native';
 import {Sentence, STACK_PILL_SCALE} from '../../design/atoms';
+import {buttonShapeRadius} from '@momo/core/design/buttonShape';
 import {font, line, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
-import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
+import {useButtonShape, useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
 import {GlassSurface, useGlassMaterial} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, SHEET_ICONS} from '../../design/icons';
 import {CARD_ICONS} from '../../design/icons/cardIcons';
@@ -1303,6 +1304,8 @@ export function Composer({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const buttonShape = useButtonShape();
+  const sendBorderRadius = buttonShapeRadius(buttonShape, 'regular', CONV.composerCircle / 2);
   // 답글 대상이 걸려 있으면 입력칸의 안내 글이 「답글 입력」이 되고 보내기의 낭독 이름이 「답글 보내기」가 된다 — 위에 선
   // 머리말이 말하는 곳으로 나간다(#4869). 안내 글은 넘겨받은 문장으로 취급되어 절 예산의 프로브도 서지 않는다.
   const replyCopy = useReplyCopy(directory);
@@ -1915,8 +1918,8 @@ export function Composer({
       return;
     }
     const preview = previewing ? expressionPreview : null;
+    // #6027: 오프라인에서도 보내기를 막지 않는다 — 보내기 줄(`sendLine`)이 대기 사본으로 받아 자동 재시도한다.
     if (
-      offline === true ||
       attachmentBlock !== null ||
       (body === '' && !hasAttachments && preview === null)
     ) {
@@ -1977,7 +1980,6 @@ export function Composer({
     setKeyBlocked,
     text,
     onSend,
-    offline,
     attachmentBlock,
     attachmentKey,
     attachmentSurface.drafts.length,
@@ -1993,16 +1995,12 @@ export function Composer({
     formatMessage,
   ]);
 
-  // 보낼 수 있는가 — 두 조건이고 둘은 다른 종류다. 하나는 「보낼 것이 있는가」,
-  // 하나는 「지금 나갈 수 있는가」다.
-  //
-  // 명령은 네트워크를 타지 않으므로(이 화면에 카드를 여는 일이다) 오프라인에서도
-  // 누를 수 있다.
+  // 보낼 수 있는가 — 오프라인에서도 글을 쓰고 보낼 수 있다(#6027: 보내기 줄이 대기 사본으로 받아
+  // 자동 재시도하고 한도 뒤 실패·다시 보내기를 세운다). 첨부 올리기(`canAttach`)만 오프라인에서 막는다.
   const canSend =
     parsedCommand !== null ||
     showSlash ||
-    (offline !== true &&
-      attachmentBlock === null &&
+    (attachmentBlock === null &&
       (text.trim() !== '' ||
         attachmentSurface.drafts.length > 0 ||
         (previewing && expressionPreview !== null)));
@@ -2848,12 +2846,7 @@ export function Composer({
         </View>
       ) : null}
 
-      {offline ? (
-        // 완성된 문장이라 `Sentence` 다 — 어절 가운데서 꺾이지 않는다(5a M1, #5288).
-        <Sentence style={styles.offline} testID="composer-offline">
-          {offlineNote ?? formatMessage(COMPOSER_OFFLINE_KEY)}
-        </Sentence>
-      ) : null}
+      {/* #6027: 입력창 위 오프라인 안내 문장을 두지 않는다 — 끊김·복귀 때 입력창과 마지막 줄이 움직이지 않게. */}
 
       {/* 보내기 전 링크 미리보기(#5016): 알약 바로 위, 인용 줄 위다(웹과 같은 순서 — 인용이 입력창에 가장
           가깝다). 알약 **밖**이라 ✕가 보내기를 일으키지 않는다. 높이 예산(`composerColumnBudget`)에는 넣지 않는다 —
@@ -3168,11 +3161,9 @@ export function Composer({
           // 안 들린다. 위의 문장은 별개의 요소라 순서대로 훑어야 닿는데, 버튼에
           // 먼저 도착하는 길(로터·직접 탐색)이 있다. 이유는 버튼이 함께 든다.
           accessibilityHint={
-            offline
-              ? offlineNote ?? formatMessage(COMPOSER_OFFLINE_KEY)
-              : attachmentBlockKey === null
-                ? undefined
-                : formatMessage(attachmentBlockKey)
+            attachmentBlockKey === null
+              ? undefined
+              : formatMessage(attachmentBlockKey)
           }
           accessibilityState={{disabled: !canSend}}
           disabled={!canSend}
@@ -3180,6 +3171,7 @@ export function Composer({
           onPress={submit}
           style={({pressed}) => [
             styles.send,
+            {borderRadius: sendBorderRadius},
             !canSend && styles.sendDisabled,
             pressed && canSend && styles.sendPressed,
           ]}
@@ -3622,12 +3614,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    * 코어 `approvalNote.ts` §색 계약이고, 그 답이 갈라지지 않게 지키는 것이
    * `approvalCard.test.tsx` 의 대조 고정 단정이다.
    */
-  offline: {
-    paddingHorizontal: CONV.composerDockInset,
-    paddingTop: space.sm,
-    fontSize: font.meta,
-    color: color.text,
-  },
   pressed: {backgroundColor: color.surfacePressed},
   // ---- 슬래시 목록 (#2945, 시안 `.menu`·`.mi`) ------------------------------
   slashHead: {

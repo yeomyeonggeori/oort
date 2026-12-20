@@ -56,6 +56,7 @@ import { forgetExpressionDiskForSlot, forgetExpressionDiskOnSignOut } from "../f
 import { withRotationLock } from "./rotationLock";
 import { absoluteApiBase, apiBase, onServerMove, storedAbsoluteApiBase } from "./serverBase";
 import { markServerSwitchSignedOutNotice } from "./sessionNotice";
+import * as tauriBridge from "./tauri";
 import { desktopKeychain, desktopRotationHold, desktopSession, isDesktop } from "./tauri";
 
 export {
@@ -1644,7 +1645,19 @@ export function clearSession(reason?: "signed-out"): void {
  * `signedOut`: the person ended this account, so its line and its things go
  * whatever its state — a line waiting for a sign-in included (D7).
  */
+/** Best-effort clear of any shell preview/approval pin and staged file on session transition (#7459). */
+function clearDevMcpInstallOnSessionTransition(): void {
+  try {
+    void tauriBridge.devMcpInstallClearStaged?.();
+  } catch {
+    // Partial unit-test mocks of `./tauri` may omit `devMcpInstallClearStaged`.
+  }
+}
+
 function clearSlotSession(slot: number, signedOut = false): void {
+  if (slot === currentSlot) {
+    clearDevMcpInstallOnSessionTransition();
+  }
   const slotStore = storeFor(slot);
   let ledger = readLedger();
   const row = rowOf(ledger, slotStore.slot);
@@ -1705,6 +1718,7 @@ export function switchAccount(slot: number): boolean {
   if (!row || row.removing || row.state !== "ok") return false;
   if (slot === currentSlot) return true;
   const previous = currentSlot;
+  clearDevMcpInstallOnSessionTransition();
   nextSessionEpoch();
   currentSlot = slot;
   writeTabSlot(slot);
@@ -1833,6 +1847,7 @@ async function addIssuedAccount(
     throw new Error("account slot changed");
   }
   const previous = currentSlot;
+  clearDevMcpInstallOnSessionTransition();
   nextSessionEpoch();
   currentSlot = slot;
   writeTabSlot(slot);

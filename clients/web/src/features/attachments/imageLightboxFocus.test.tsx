@@ -59,4 +59,15 @@ describe('image lightbox first focus #5275', () => {
     press(0);
     expect(modality(), 'a keyboard press makes the first focus ring show').toBe('keyboard');
   });
+
+  it('renders the full-viewport lightbox panel without DialogContent default dialog-panel height/width caps (#7486 r2 H1)', () => {
+    press(0);
+    const panel = q('[data-testid="image-lightbox"]');
+    const classes = panel.className.split(/\s+/).filter(Boolean);
+    expect(classes).toContain('lightbox-panel');
+    expect(classes).toContain('h-full');
+    expect(classes).not.toContain('dialog-panel');
+    expect(classes).not.toContain('dialog-panel-width');
+    expect(classes).not.toContain('max-w-pane-md');
+  });
 });

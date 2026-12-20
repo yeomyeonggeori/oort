@@ -1,0 +1,1089 @@
+//! 작업 원장 1 (#6066, ADR-0222 D2·데이터 계약) — 번호로 부르는 작업.
+//!
+//! ```text
+//! POST /v1/workspaces/{ws}/work-items                      {title, homeChannelId}  → 201 {workItem}
+//! GET  /v1/workspaces/{ws}/work-items?cursor=&limit=                               → 200 {workItems, nextCursor}
+//! GET  /v1/workspaces/{ws}/work-items/{number}                                     → 200 {workItem}
+//! POST /v1/workspaces/{ws}/work-items/{number}/close        {state: done|cancelled} → 200 {workItem}
+//! PUT  /v1/workspaces/{ws}/work-items/{number}/assignee     {memberId}             → 200 {workItem}
+//! PATCH /v1/workspaces/{ws}/work-items/{number}  {title?, description?, openStatus?, dueDate?} → 200 {workItem}
+//! ```
+//!
+//! Decisions a reader will look for:
+//!
+//! * **Two layers** (ADR-0216 D19). Only list, get, create and close admit a verified
+//!   developer connection for this person with the effective work scopes. Every other
+//!   operation still requires the full app session. See `tests/work_item_gates.rs`.
+//! * **The server names the requester.** The create body is closed (`deny_unknown_fields`):
+//!   `requestedBy`, `onBehalfOf`, `assignee` or an actor field is a 400 before any
+//!   connection. Requester, on-behalf-of, creator and assignee are all the authenticated caller
+//!   (ADR-0222 D2 「만들 때의 기본값은 만드는 사람」, 데이터 계약 「요청 본문에서 받지 않는다」).
+//! * **The number comes from the database.** `work_item_assign_number` (migration 187) bumps the
+//!   per-workspace counter row inside the insert, so no request can choose a number, and a refused
+//!   or failed insert rolls the counter back with it: every refusal below is returned before the
+//!   insert, so a refusal never burns a number.
+//! * **One visibility predicate, one 404.** A work item is visible to an active member of its
+//!   home channel (not archived) — ADR-0222 D2, the same rule as the team board. Every read and
+//!   every write starts from [`VISIBLE_ITEM`]; a number the caller cannot see, a number that
+//!   does not exist and another workspace's number (RLS) are the same 404 with the same body.
+//!   Authority (close, reassign) is judged only after visibility: the assignee while not a workspace
+//!   guest, or a workspace owner/admin (ADR-0222 증보 F1.1 「홈 채널 안의 활성 비게스트 사람인 현재
+//!   담당자 또는 공간 관리자」); anyone else who can see the item gets 403 — an assignee who was
+//!   demoted to guest too (F1.2: an admin in the home channel hands the item on). An admin who is
+//!   not in the home channel cannot see the item and gets the 404.
+//! * **The new assignee is a person who can see the item.** An active human member of the home
+//!   channel who is not a workspace guest; an agent, a guest, an unknown id and another
+//!   workspace's id are one 400. Only an owner, admin or member creates a work item: a guest, or a
+//!   caller with no active workspace role, is 403 with nothing written — a guest neither creates nor
+//!   owns work (planner decision on #6066's security review r1 M3), and the check is an allow list so
+//!   a missing or unknown role closes it too. Reading what their channels hold is unchanged. The
+//!   per-member write budget `MemberWrite::WorkItemCreate` is spent before the handler. The database
+//!   trigger (`work_item_people_guard`) refuses an agent assignee even without this check.
+//! * **One thin frame per change (#7264, ADR-0222 증보 H10).** Create, edit, close and reassign each
+//!   put one `work_item.changed` frame on the home channel's room in the same transaction — the id
+//!   and the number only, never the title or the description; the screen reads the item again.
+//! * **Editing (#7264, ADR-0222 증보 H5 · H7).** `PATCH` takes title, description, open status and due
+//!   date only (`deny_unknown_fields`); it neither closes nor reassigns. Moving 예정 ↔ 진행 중 is open to
+//!   any active non-guest person who sees the item; title, description and due date to the assignee,
+//!   the creator (등록한 사람) and a workspace admin who sees it. Each changed field leaves one
+//!   `server` line in the progress log naming the field, not its new text.
+
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::{Extension, Json};
+use momo_auth::dev_token::{DevForm, DevIdentity, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE};
+use momo_auth::Principal;
+use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::sqlx;
+use momo_db::PgConnection;
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::auth::FullPersonSession;
+use crate::dto::{
+    CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, UpdateWorkItemRequest,
+    WorkItemDto, WorkItemPendingHandoffDto, WorkItemResponse,
+};
+use crate::error::ApiError;
+use crate::routes::shared::{
+    agent_tenant_tx, epoch_ms, require_human, workspace_scope, DbRejectable,
+};
+use crate::routes::work_item_events::record_work_item_field_change_in_tx;
+use crate::routes::work_item_handoffs::{
+    active_channel_role_in_tx, close_pending_handoff_on_work_item_close_in_tx,
+    is_eligible_work_item_assignee_in_tx, load_pending_handoffs_for_items_in_tx,
+    lock_member_for_handoff_serialization_in_tx, lock_pending_handoff_for_item_in_tx,
+    may_reassign_work_item, resolve_handoff_and_release_questions_in_tx, settle_work_item_db,
+};
+use crate::AppState;
+
+/// `GET …/work-items` lives with its filters (#7266); the route table and the gate tests keep this path.
+pub use crate::routes::work_item_list::list;
+
+pub(crate) const HUMAN_ONLY: &str = "work items require a signed-in person";
+pub(crate) const NOT_FOUND: &str = "work item not found";
+const CHANNEL_NOT_FOUND: &str = "channel not found";
+const NOT_ALLOWED: &str = "only the assignee or a workspace admin can do this";
+const BAD_ASSIGNEE: &str = "assignee must be a person in the work item's channel";
+pub(crate) const GUEST_NOT_ALLOWED: &str = "workspace guests cannot create work items";
+pub(crate) const NOT_A_MEMBER: &str = "only workspace members can create work items";
+const BAD_TITLE: &str = "title must be 1...200 characters without control or invisible characters";
+const BAD_DESCRIPTION: &str =
+    "description must be 1...4000 characters without control or invisible characters except line breaks";
+const BAD_UPDATE: &str =
+    "body must be {title, description, openStatus: planned|in_progress, dueDate: YYYY-MM-DD} and nothing else";
+const NOT_ALLOWED_EDIT: &str = "only the assignee, the creator or a workspace admin can do this";
+const NOT_ALLOWED_STATUS: &str = "only a workspace member in the channel can do this";
+/// Room frame type for one changed work item (`momo-relay` `ROOM_EVENTS`).
+const WORK_ITEM_CHANGED_FRAME_TYPE: &str = "work_item.changed";
+/// Description limit (ADR-0222 증보 H7 [추정] 4,000자).
+pub const DESCRIPTION_MAX_CHARS: usize = 4000;
+
+/// Title limit (ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」).
+pub const TITLE_MAX_CHARS: usize = 200;
+pub const DEFAULT_PAGE: i64 = 50;
+pub const MAX_PAGE: i64 = 100;
+
+/// The visibility predicate every route here starts from. `$1` is the workspace, `$2` the
+/// viewer. Same shape as the team board's (`momo_t3::work_board`): the home channel is not
+/// archived, the viewer sits in it, and the viewer is an active member.
+pub(crate) const VISIBLE_ITEM: &str = "FROM work_item w \
+    JOIN channel c \
+      ON c.workspace_id = w.workspace_id AND c.id = w.home_channel_id AND c.archived_at IS NULL \
+    JOIN membership ms \
+      ON ms.workspace_id = w.workspace_id AND ms.channel_id = w.home_channel_id \
+     AND ms.member_id = $2 AND ms.left_at IS NULL \
+    JOIN member v \
+      ON v.workspace_id = w.workspace_id AND v.id = ms.member_id \
+     AND v.status = 'active' AND v.deleted_at IS NULL \
+   WHERE w.workspace_id = $1";
+
+pub(crate) const ITEM_COLUMNS: &str = "w.id, w.number, w.title, w.home_channel_id, w.state, \
+    w.assignee_member_id, w.doer_member_id, w.requested_by_member_id, \
+    w.on_behalf_of_member_id, w.created_by_member_id, w.created_at, w.closed_at, \
+    w.closed_by_member_id, \
+    CASE WHEN w.state = 'open' THEN COALESCE(w.open_status, 'planned') END, w.due_on, \
+    ROW(w.description, w.created_via, w.closed_via)";
+
+// SQLx maps tuples up to 16 columns. The last column groups three nullable texts.
+pub(crate) type ItemRow = (
+    Uuid,
+    i64,
+    String,
+    Uuid,
+    String,
+    Uuid,
+    Option<Uuid>,
+    Uuid,
+    Uuid,
+    Uuid,
+    chrono::DateTime<chrono::Utc>,
+    Option<chrono::DateTime<chrono::Utc>>,
+    Option<Uuid>,
+    Option<String>,
+    Option<chrono::NaiveDate>,
+    (Option<String>, Option<String>, Option<String>),
+);
+
+pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDto>) -> WorkItemDto {
+    let (
+        id,
+        number,
+        title,
+        home_channel_id,
+        state,
+        assignee,
+        doer,
+        requested_by,
+        on_behalf_of,
+        created_by,
+        created_at,
+        closed_at,
+        closed_by,
+        open_status,
+        due_on,
+        (description, created_via, closed_via),
+    ) = row;
+    WorkItemDto {
+        id: id.to_string(),
+        number,
+        title,
+        home_channel_id: home_channel_id.to_string(),
+        state,
+        assignee_member_id: assignee.to_string(),
+        doer_member_id: doer.map(|id| id.to_string()),
+        requested_by_member_id: requested_by.to_string(),
+        on_behalf_of_member_id: on_behalf_of.to_string(),
+        created_by_member_id: created_by.to_string(),
+        created_at_ms: epoch_ms(created_at),
+        closed_at_ms: closed_at.map(epoch_ms),
+        closed_by_member_id: closed_by.map(|id| id.to_string()),
+        open_status,
+        due_date: due_on.map(|d| d.to_string()),
+        description,
+        created_via,
+        closed_via,
+        pending_handoff,
+    }
+}
+
+/// `{number}` is a positive decimal without sign or leading zero that fits an i64. Anything else
+/// is a 400 that says nothing about which numbers exist.
+pub(crate) fn parse_number(raw: &str) -> Result<i64, ApiError> {
+    let well_formed = !raw.is_empty()
+        && raw.len() <= 19
+        && raw.bytes().all(|b| b.is_ascii_digit())
+        && !raw.starts_with('0');
+    well_formed
+        .then(|| raw.parse::<i64>().ok())
+        .flatten()
+        .ok_or_else(|| ApiError::bad_request("invalid work item number"))
+}
+
+/// The app-only second layer: a human principal on a person's **full** app session.
+/// The marker is the allow list ([`FullPersonSession`], inserted only by the plain access-token arm of
+/// `require_principal`), so a developer token, a push token and any door added later fail closed here
+/// even if a route table is widened. Same judgement as the expression grants and the media list.
+pub(crate) fn person_session(
+    principal: &Principal,
+    full: Option<Extension<FullPersonSession>>,
+) -> Result<(), ApiError> {
+    require_human(principal, HUMAN_ONLY)?;
+    if full.is_none() {
+        return Err(ApiError::forbidden(HUMAN_ONLY));
+    }
+    Ok(())
+}
+
+/// Only L15–L18. The verified identity binds the owner and the original grant.
+/// The principal carries the effective scopes after the live workspace and role caps.
+pub(crate) fn work_session(
+    principal: &Principal,
+    full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
+    write: bool,
+) -> Result<Option<DevIdentity>, ApiError> {
+    let Some(Extension(identity)) = dev else {
+        person_session(principal, full)?;
+        return Ok(None);
+    };
+    require_human(principal, HUMAN_ONLY)?;
+    let has =
+        |scope: &str| identity.has_scope(scope) && principal.scopes.iter().any(|s| s == scope);
+    if full.is_some()
+        || identity.member_id != principal.member_id
+        || identity.workspace_id != principal.workspace_id
+        || Some(identity.token_id) != principal.token_id
+        || !matches!(identity.form, DevForm::Card | DevForm::Access)
+        || !matches!(identity.role.as_str(), "owner" | "admin" | "member")
+        || !has(SCOPE_DEV_WORK_READ)
+        || (write && !has(SCOPE_DEV_WORK_WRITE))
+    {
+        return Err(ApiError::forbidden(HUMAN_ONLY));
+    }
+    Ok(Some(identity))
+}
+
+/// Shared short-text validation for work-item fields (ADR-0222 데이터 계약): `momo_wire::report_text::checked_text`
+/// plus every Unicode format character (general category `Cf`). Reused by titles and event bodies
+/// with only the character limit differing.
+pub(crate) fn checked_text_no_cf(
+    raw: &str,
+    max_chars: usize,
+    error_message: &'static str,
+) -> Result<String, ApiError> {
+    use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
+    let text = momo_wire::report_text::checked_text(raw, max_chars)
+        .map_err(|_| ApiError::bad_request(error_message))?;
+    if text
+        .chars()
+        .any(|c| c.general_category() == GeneralCategory::Format)
+    {
+        return Err(ApiError::bad_request(error_message));
+    }
+    Ok(text)
+}
+
+/// ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」.
+fn checked_title(raw: &str) -> Result<String, ApiError> {
+    checked_text_no_cf(raw, TITLE_MAX_CHARS, BAD_TITLE)
+}
+
+/// ADR-0222 증보 H7: the title rule plus line breaks (`\n` only — no `\r`, tab or other control).
+fn checked_description(raw: &str) -> Result<String, ApiError> {
+    use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
+    let text = raw.trim();
+    let length = text.chars().count();
+    let bad = |c: char| {
+        c != '\n'
+            && (momo_wire::report_text::is_unsafe_char(c)
+                || c.general_category() == GeneralCategory::Format)
+    };
+    if !(1..=DESCRIPTION_MAX_CHARS).contains(&length) || text.chars().any(bad) {
+        return Err(ApiError::bad_request(BAD_DESCRIPTION));
+    }
+    Ok(text.to_string())
+}
+
+/// `YYYY-MM-DD` exactly; anything else is the body 400.
+fn checked_due_date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
+    let well_formed = raw.len() == 10
+        && raw.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    well_formed
+        .then(|| chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok())
+        .flatten()
+        .ok_or_else(|| ApiError::bad_request(BAD_UPDATE))
+}
+
+/// One thin `work_item.changed` room frame on the home channel, in the caller's transaction: the id
+/// and the number only (no title, no description). Listed in `momo-relay/tests/room_event_inventory.rs`.
+pub(crate) async fn emit_work_item_changed_frame_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    home_channel_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+) -> Result<(), sqlx::Error> {
+    let channel = momo_messaging::cent_channel(workspace_id, home_channel_id);
+    let payload = json!({
+        "channel": channel,
+        "data": {
+            "type": WORK_ITEM_CHANGED_FRAME_TYPE,
+            "v": 1,
+            "ts": epoch_ms(chrono::Utc::now()),
+            "payload": {
+                "work_item_id": work_item_id.to_string(),
+                "work_item_number": work_item_number,
+            }
+        },
+        "idempotency_key": format!(
+            "{channel}:{WORK_ITEM_CHANGED_FRAME_TYPE}:{work_item_id}:{}",
+            Uuid::new_v4()
+        ),
+    });
+    momo_outbox::emit_outbox(
+        &mut *conn,
+        workspace_id,
+        momo_outbox::OutboxKind::Broadcast,
+        "publish",
+        &payload,
+        Some(home_channel_id),
+    )
+    .await?;
+    Ok(())
+}
+
+fn body_error(message: &'static str) -> impl FnOnce(JsonRejection) -> ApiError {
+    move |_rejection| ApiError::bad_request(message)
+}
+
+/// The visible item, locked for an update when `for_update`. `None` is every case the caller may
+/// not tell apart: no such number, not visible, another workspace (RLS).
+pub(crate) async fn visible_item_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    number: i64,
+    for_update: bool,
+) -> Result<Option<ItemRow>, sqlx::Error> {
+    scoped_item_in_tx(conn, workspace_id, viewer, number, for_update, None).await
+}
+
+async fn scoped_item_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    number: i64,
+    for_update: bool,
+    channels: Option<&[Uuid]>,
+) -> Result<Option<ItemRow>, sqlx::Error> {
+    let lock = if for_update { " FOR UPDATE OF w" } else { "" };
+    let sql = format!(
+        "SELECT {ITEM_COLUMNS} {VISIBLE_ITEM} AND w.number = $3 \
+         AND ($4::uuid[] IS NULL OR w.home_channel_id = ANY($4)){lock}"
+    );
+    sqlx::query_as::<_, ItemRow>(&sql)
+        .bind(workspace_id)
+        .bind(viewer)
+        .bind(number)
+        .bind(channels)
+        .fetch_optional(&mut *conn)
+        .await
+}
+
+/// Close and reassign: the assignee while an active non-guest member, or a workspace owner/admin
+/// (ADR-0222 증보 F1.1). The caller's role is read on this request, so an assignee demoted to guest
+/// (or with no active role) is refused from the next request on (F1.2).
+async fn may_steer_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    assignee: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let Some(role) = momo_auth::active_workspace_role(conn, workspace_id, caller).await? else {
+        return Ok(false);
+    };
+    Ok(role.is_admin() || (caller == assignee && role != momo_auth::WorkspaceRole::Guest))
+}
+
+/// `POST /v1/workspaces/{ws}/work-items` → 201.
+pub async fn create(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
+    Path(workspace): Path<String>,
+    body: Result<Json<CreateWorkItemRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<WorkItemResponse>), ApiError> {
+    let dev = work_session(&principal, full, dev, true)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let Json(request) = body.map_err(body_error(
+        "body must be {title, homeChannelId, clientRequestId?} and nothing else",
+    ))?;
+    let title = checked_title(&request.title)?;
+    let home_channel_id = Uuid::parse_str(&request.home_channel_id)
+        .map_err(|_| ApiError::bad_request("invalid homeChannelId"))?;
+    if let Some(key) = &request.client_request_id {
+        momo_messaging::validate_client_request_id(key)
+            .map_err(|_| ApiError::bad_request("invalid clientRequestId"))?;
+    }
+    if dev
+        .as_ref()
+        .and_then(|id| id.channel_ids.as_ref())
+        .is_some_and(|ids| !ids.contains(&home_channel_id))
+    {
+        return Err(ApiError::not_found(CHANNEL_NOT_FOUND));
+    }
+    let caller = principal.member_id;
+    let via_token = principal.token_id;
+
+    let row = settle_work_item_db(
+        "work_items.create",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                create_in_tx(
+                    conn,
+                    workspace_id,
+                    caller,
+                    via_token,
+                    home_channel_id,
+                    title,
+                    CreateOrigin {
+                        dev,
+                        key: request.client_request_id,
+                    },
+                )
+                .await
+            })
+        })
+        .await,
+    )?;
+    Ok((
+        StatusCode::CREATED,
+        Json(WorkItemResponse {
+            work_item: dto(row, None),
+        }),
+    ))
+}
+
+struct CreateOrigin {
+    dev: Option<DevIdentity>,
+    key: Option<String>,
+}
+
+async fn create_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    via_token: Option<Uuid>,
+    home_channel_id: Uuid,
+    title: String,
+    origin: CreateOrigin,
+) -> DbRejectable<ItemRow> {
+    // ---- serialize with concurrent workspace departure of `caller` (#6534 Acceptance #1) ----
+    // Take `FOR SHARE` on the caller's `member` row before reading standing or inserting the new
+    // open work item (whose assignee is `caller`), so a simultaneous leave/removal either commits
+    // first (making `active_workspace_role` below refuse with 403) or waits until this insert
+    // commits (so `record_departure_handoffs_in_tx` sees the item and creates its pending handoff).
+    lock_member_for_handoff_serialization_in_tx(conn, workspace_id, caller).await?;
+
+    // ---- refusals first: nothing (not even the counter) is written above this line ----
+    // Only an owner, admin or member creates a work item: a workspace guest neither creates nor owns
+    // work items (planner decision on #6066 r1 M3), and a caller with no active role (no row, an
+    // unknown label) is refused too — an allow list, the shape of the browse judgement
+    // (`momo_messaging::channel_browse::judge_browse_person`). The caller's own role, judged before any
+    // channel is read, so the answer says nothing about it.
+    match momo_auth::active_workspace_role(conn, workspace_id, caller).await? {
+        Some(momo_auth::WorkspaceRole::Guest) => {
+            return Ok(Err(ApiError::forbidden(GUEST_NOT_ALLOWED)));
+        }
+        None => return Ok(Err(ApiError::forbidden(NOT_A_MEMBER))),
+        Some(_) => {}
+    }
+    let channel_visible: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM channel c \
+             JOIN membership ms \
+               ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
+              AND ms.member_id = $3 AND ms.left_at IS NULL \
+             JOIN member v \
+               ON v.workspace_id = c.workspace_id AND v.id = ms.member_id \
+              AND v.status = 'active' AND v.deleted_at IS NULL \
+            WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(home_channel_id)
+    .bind(caller)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !channel_visible {
+        return Ok(Err(ApiError::not_found(CHANNEL_NOT_FOUND)));
+    }
+
+    // The title can be edited later. Match the original normalized title digest and the
+    // immutable home, after checking visibility of both the request and any earlier item.
+    // Serialize before INSERT: even an ON CONFLICT attempt would run the numbering trigger.
+    let digest = origin
+        .key
+        .as_ref()
+        .map(|_| momo_wire::signing::sha256_hex(title.as_bytes()));
+    if let Some(key) = &origin.key {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+            .bind(format!("work-create:{workspace_id}:{caller}:{key}"))
+            .execute(&mut *conn)
+            .await?;
+        let previous: Option<(i64, String)> = sqlx::query_as(
+            "SELECT number, client_request_title_hash FROM work_item \
+             WHERE workspace_id = $1 AND created_by_member_id = $2 AND client_request_id = $3",
+        )
+        .bind(workspace_id)
+        .bind(caller)
+        .bind(key)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some((number, hash)) = previous {
+            let channels = origin.dev.as_ref().and_then(|id| id.channel_ids.as_deref());
+            let Some(row) =
+                scoped_item_in_tx(conn, workspace_id, caller, number, false, channels).await?
+            else {
+                return Ok(Err(ApiError::not_found(NOT_FOUND)));
+            };
+            if row.3 != home_channel_id || digest.as_ref() != Some(&hash) {
+                return Ok(Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "clientRequestId already used",
+                )));
+            }
+            return Ok(Ok(row));
+        }
+    }
+
+    // ---- write: the number is the trigger's, every person column is the caller ----
+    let sql = format!(
+        "WITH w AS ( \
+           INSERT INTO work_item (workspace_id, number, home_channel_id, title, \
+                                  assignee_member_id, requested_by_member_id, \
+                                  on_behalf_of_member_id, created_by_member_id, \
+                                  created_via, client_request_id, client_request_title_hash) \
+           VALUES ($1, 0, $2, $3, $4, $4, $4, $4, $5, $6, $7) \
+           RETURNING * ) \
+         SELECT {ITEM_COLUMNS} FROM w"
+    );
+    let row = sqlx::query_as::<_, ItemRow>(&sql)
+        .bind(workspace_id)
+        .bind(home_channel_id)
+        .bind(&title)
+        .bind(caller)
+        .bind(origin.dev.as_ref().map(|_| "dev"))
+        .bind(origin.key)
+        .bind(digest)
+        .fetch_one(&mut *conn)
+        .await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "work_item.created")
+            .by(caller)
+            .via_token(via_token)
+            .target("work_item", row.0)
+            .with_schema(
+                "momo.work_item.created.v1",
+                match &origin.dev {
+                    Some(id) => json!({"connection_id": crate::dev_access::connection_id(id)}),
+                    None => {
+                        json!({ "number": row.1, "home_channel_id": home_channel_id.to_string() })
+                    }
+                },
+            ),
+    )
+    .await?;
+    emit_work_item_changed_frame_in_tx(conn, workspace_id, home_channel_id, row.0, row.1).await?;
+    Ok(Ok(row))
+}
+
+/// `GET /v1/workspaces/{ws}/work-items/{number}`.
+pub async fn get_one(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
+    Path((workspace, number)): Path<(String, String)>,
+) -> Result<Json<WorkItemResponse>, ApiError> {
+    let dev = work_session(&principal, full, dev, false)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let number = parse_number(&number)?;
+    let viewer = principal.member_id;
+    let row = settle_work_item_db(
+        "work_items.get",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let Some(item) = scoped_item_in_tx(
+                    conn,
+                    workspace_id,
+                    viewer,
+                    number,
+                    false,
+                    dev.as_ref().and_then(|id| id.channel_ids.as_deref()),
+                )
+                .await?
+                else {
+                    return Ok(Ok(None));
+                };
+                if dev.is_some() {
+                    return Ok(Ok(Some((item, None))));
+                }
+                let mut handoffs =
+                    load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[item.0]).await?;
+                let pending = handoffs.remove(&item.0);
+                Ok(Ok(Some((item, pending))))
+            })
+        })
+        .await,
+    )?;
+    row.map(|(row, pending)| {
+        Json(WorkItemResponse {
+            work_item: dto(row, pending),
+        })
+    })
+    .ok_or_else(|| ApiError::not_found(NOT_FOUND))
+}
+
+/// `POST /v1/workspaces/{ws}/work-items/{number}/close` — 완료 or 취소, by the assignee or an admin.
+pub async fn close(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
+    Path((workspace, number)): Path<(String, String)>,
+    body: Result<Json<CloseWorkItemRequest>, JsonRejection>,
+) -> Result<Json<WorkItemResponse>, ApiError> {
+    let dev = work_session(&principal, full, dev, true)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let number = parse_number(&number)?;
+    let Json(request) = body.map_err(body_error("body must be {state: done|cancelled}"))?;
+    let target_state: &'static str = match request.state.as_str() {
+        "done" => "done",
+        "cancelled" => "cancelled",
+        _ => {
+            return Err(ApiError::bad_request(
+                "body must be {state: done|cancelled}",
+            ))
+        }
+    };
+    let caller = principal.member_id;
+    let via_token = principal.token_id;
+    let row = settle_work_item_db(
+        "work_items.close",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let channels = dev.as_ref().and_then(|id| id.channel_ids.as_deref());
+                let Some(item) = scoped_item_in_tx(conn, workspace_id, caller, number, true, channels).await?
+                else {
+                    return Ok(Err(ApiError::not_found(NOT_FOUND)));
+                };
+                if dev.is_some() && caller != item.5 {
+                    return Ok(Err(ApiError::forbidden(
+                        "only the assignee can close via a developer connection",
+                    )));
+                }
+                if !may_steer_in_tx(conn, workspace_id, caller, item.5).await? {
+                    return Ok(Err(ApiError::forbidden(NOT_ALLOWED)));
+                }
+                if item.4 != "open" {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "work item is already closed",
+                    )));
+                }
+                let sql = format!(
+                    "WITH w AS ( \
+                       UPDATE work_item SET state = $3, closed_at = now(), \
+                              closed_by_member_id = $4, closed_via = $5, open_status = NULL, updated_at = now() \
+                        WHERE workspace_id = $1 AND id = $2 \
+                       RETURNING * ) \
+                     SELECT {ITEM_COLUMNS} FROM w"
+                );
+                let row = sqlx::query_as::<_, ItemRow>(&sql)
+                    .bind(workspace_id)
+                    .bind(item.0)
+                    .bind(target_state)
+                    .bind(caller)
+                    .bind(dev.as_ref().map(|_| "dev"))
+                    .fetch_one(&mut *conn)
+                    .await?;
+                // ADR-0222 F1.4: close authority stays unchanged (workspace admin or current
+                // non-guest assignee only). If a workspace admin closes an item while a departure
+                // handoff is pending, close the handoff and cancel any held questions.
+                close_pending_handoff_on_work_item_close_in_tx(conn, workspace_id, item.0, caller)
+                    .await?;
+                write_audit(
+                    conn,
+                    &AuditEntry::new(workspace_id, "work_item.closed")
+                        .by(caller)
+                        .via_token(via_token)
+                        .target("work_item", item.0)
+                        .with_schema(
+                            "momo.work_item.closed.v1",
+                            match &dev {
+                                Some(id) => json!({"connection_id": crate::dev_access::connection_id(id)}),
+                                None => json!({ "number": item.1, "state": target_state }),
+                            },
+                        ),
+                )
+                .await?;
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item.3, item.0, item.1)
+                    .await?;
+                Ok(Ok(row))
+            })
+        })
+        .await,
+    )?;
+    Ok(Json(WorkItemResponse {
+        work_item: dto(row, None),
+    }))
+}
+
+/// `PUT /v1/workspaces/{ws}/work-items/{number}/assignee` — hand the item to another person.
+pub async fn set_assignee(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, number)): Path<(String, String)>,
+    body: Result<Json<SetWorkItemAssigneeRequest>, JsonRejection>,
+) -> Result<Json<WorkItemResponse>, ApiError> {
+    person_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let number = parse_number(&number)?;
+    let Json(request) = body.map_err(body_error("body must be {memberId}"))?;
+    let new_assignee =
+        Uuid::parse_str(&request.member_id).map_err(|_| ApiError::bad_request(BAD_ASSIGNEE))?;
+    let caller = principal.member_id;
+    let via_token = principal.token_id;
+    let row = settle_work_item_db(
+        "work_items.set_assignee",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                // Lock ordering (#6534 Acceptance #1): `member(new_assignee) FOR SHARE` ->
+                // `work_item FOR UPDATE` -> `work_item_handoff FOR UPDATE` ->
+                // `work_item_held_question FOR UPDATE`. Taking `FOR SHARE` on `new_assignee`
+                // before `work_item FOR UPDATE` matches `terminate_workspace_membership_in_tx` +
+                // `record_departure_handoffs_in_tx` (avoiding AB-BA deadlock when reassigning an
+                // item already assigned to a departing member) and serializes concurrent departure
+                // with assignment so no open item can end up assigned to a deleted member without
+                // a pending handoff.
+                lock_member_for_handoff_serialization_in_tx(conn, workspace_id, new_assignee)
+                    .await?;
+                let Some(item) =
+                    visible_item_in_tx(conn, workspace_id, caller, number, true).await?
+                else {
+                    return Ok(Err(ApiError::not_found(NOT_FOUND)));
+                };
+                // Lock ordering: work_item (above) -> work_item_handoff -> work_item_held_question.
+                let pending_handoff =
+                    lock_pending_handoff_for_item_in_tx(conn, workspace_id, item.0).await?;
+                let ws_role = momo_auth::active_workspace_role(conn, workspace_id, caller).await?;
+                let ch_role = active_channel_role_in_tx(conn, workspace_id, item.3, caller).await?;
+                let item_is_open = item.4 == "open";
+                // ADR-0222 F1.1 · F1.4 · ADR-0229 R61 · R71:
+                // workspace admin or active non-guest current assignee may steer, and while a
+                // departure handoff is pending on an open item, a non-guest home-channel admin may
+                // also reassign it to an active non-guest human in the same home channel.
+                if !may_reassign_work_item(
+                    ws_role,
+                    ch_role,
+                    caller == item.5,
+                    item_is_open,
+                    pending_handoff.is_some(),
+                ) {
+                    return Ok(Err(ApiError::forbidden(NOT_ALLOWED)));
+                }
+                if !item_is_open {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "work item is already closed",
+                    )));
+                }
+                if !is_eligible_work_item_assignee_in_tx(conn, workspace_id, item.3, new_assignee)
+                    .await?
+                {
+                    return Ok(Err(ApiError::bad_request(BAD_ASSIGNEE)));
+                }
+                let sql = format!(
+                    "WITH w AS ( \
+                       UPDATE work_item SET assignee_member_id = $3, updated_at = now() \
+                        WHERE workspace_id = $1 AND id = $2 \
+                       RETURNING * ) \
+                     SELECT {ITEM_COLUMNS} FROM w"
+                );
+                let row = sqlx::query_as::<_, ItemRow>(&sql)
+                    .bind(workspace_id)
+                    .bind(item.0)
+                    .bind(new_assignee)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                write_audit(
+                    conn,
+                    &AuditEntry::new(workspace_id, "work_item.assignee_changed")
+                        .by(caller)
+                        .via_token(via_token)
+                        .about(new_assignee)
+                        .target("work_item", item.0)
+                        .with_schema(
+                            "momo.work_item.assignee_changed.v1",
+                            json!({ "number": item.1, "from": item.5.to_string() }),
+                        ),
+                )
+                .await?;
+                if let Some(pending) = pending_handoff {
+                    resolve_handoff_and_release_questions_in_tx(
+                        conn,
+                        workspace_id,
+                        pending.id,
+                        item.0,
+                        item.1,
+                        item.3,
+                        new_assignee,
+                        caller,
+                        via_token,
+                    )
+                    .await?;
+                }
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item.3, item.0, item.1)
+                    .await?;
+                Ok(Ok(row))
+            })
+        })
+        .await,
+    )?;
+    Ok(Json(WorkItemResponse {
+        work_item: dto(row, None),
+    }))
+}
+
+/// A `PATCH` body after its own checks, before any connection.
+struct WorkItemEdit {
+    title: Option<String>,
+    description: Option<Option<String>>,
+    open_status: Option<&'static str>,
+    due_on: Option<Option<chrono::NaiveDate>>,
+}
+
+fn checked_edit(request: UpdateWorkItemRequest) -> Result<WorkItemEdit, ApiError> {
+    let open_status = match request.open_status.as_deref() {
+        None => None,
+        Some("planned") => Some("planned"),
+        Some("in_progress") => Some("in_progress"),
+        Some(_) => return Err(ApiError::bad_request(BAD_UPDATE)),
+    };
+    let edit = WorkItemEdit {
+        title: request.title.as_deref().map(checked_title).transpose()?,
+        description: request
+            .description
+            .map(|d| d.as_deref().map(checked_description).transpose())
+            .transpose()?,
+        open_status,
+        due_on: request
+            .due_date
+            .map(|d| d.as_deref().map(checked_due_date).transpose())
+            .transpose()?,
+    };
+    if edit.title.is_none()
+        && edit.description.is_none()
+        && edit.open_status.is_none()
+        && edit.due_on.is_none()
+    {
+        return Err(ApiError::bad_request(BAD_UPDATE));
+    }
+    Ok(edit)
+}
+
+/// `PATCH /v1/workspaces/{ws}/work-items/{number}` (#7264, ADR-0222 증보 H5 · H7).
+pub async fn update(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, number)): Path<(String, String)>,
+    body: Result<Json<UpdateWorkItemRequest>, JsonRejection>,
+) -> Result<Json<WorkItemResponse>, ApiError> {
+    person_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let number = parse_number(&number)?;
+    let Json(request) = body.map_err(body_error(BAD_UPDATE))?;
+    let edit = checked_edit(request)?;
+    let caller = principal.member_id;
+    let via_token = principal.token_id;
+    let row = settle_work_item_db(
+        "work_items.update",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let row = match update_in_tx(conn, workspace_id, caller, via_token, number, edit)
+                    .await?
+                {
+                    Ok(row) => row,
+                    Err(refusal) => return Ok(Err(refusal)),
+                };
+                let mut handoffs =
+                    load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[row.0]).await?;
+                let pending = handoffs.remove(&row.0);
+                Ok(Ok((row, pending)))
+            })
+        })
+        .await,
+    )?;
+    let (row, pending) = row;
+    Ok(Json(WorkItemResponse {
+        work_item: dto(row, pending),
+    }))
+}
+
+async fn update_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    via_token: Option<Uuid>,
+    number: i64,
+    edit: WorkItemEdit,
+) -> DbRejectable<ItemRow> {
+    use momo_db::sqlx::Connection as _;
+    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, true).await? else {
+        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    };
+    // ADR-0222 증보 H5: 예정 ↔ 진행 중 — an active non-guest person who sees the item. H7: title,
+    // description and due date — also the assignee, the creator or a workspace admin. The role is
+    // read on this request, like close and reassign.
+    let role = momo_auth::active_workspace_role(conn, workspace_id, caller).await?;
+    let Some(role) = role.filter(|r| *r != momo_auth::WorkspaceRole::Guest) else {
+        return Ok(Err(ApiError::forbidden(NOT_ALLOWED_STATUS)));
+    };
+    let edits_text = edit.title.is_some() || edit.description.is_some() || edit.due_on.is_some();
+    if edits_text && !(role.is_admin() || caller == item.5 || caller == item.9) {
+        return Ok(Err(ApiError::forbidden(NOT_ALLOWED_EDIT)));
+    }
+    if item.4 != "open" {
+        return Ok(Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "work item is already closed",
+        )));
+    }
+    let mut changed: Vec<&'static str> = Vec::new();
+    if edit.title.as_ref().is_some_and(|t| *t != item.2) {
+        changed.push("work_item_title_changed");
+    }
+    let (description, _, _) = &item.15;
+    if edit.description.as_ref().is_some_and(|d| d != description) {
+        changed.push("work_item_description_changed");
+    }
+    match edit.open_status {
+        Some(s) if Some(s) != item.13.as_deref() => changed.push(if s == "planned" {
+            "work_item_status_planned"
+        } else {
+            "work_item_status_in_progress"
+        }),
+        _ => {}
+    }
+    if edit.due_on.is_some_and(|d| d != item.14) {
+        changed.push("work_item_due_date_changed");
+    }
+    if changed.is_empty() {
+        return Ok(Ok(item));
+    }
+    // A savepoint, so a refusal found after the first write (the progress log's durable cap) takes
+    // the field change back with it — an `Ok(Err)` otherwise commits.
+    let mut sp = conn.begin().await?;
+    let sql = format!(
+        "WITH w AS ( \
+           UPDATE work_item SET title = COALESCE($3, title), \
+                  description = CASE WHEN $4::boolean THEN $5::text ELSE description END, \
+                  open_status = COALESCE($6::text, open_status), \
+                  due_on = CASE WHEN $7::boolean THEN $8::date ELSE due_on END, \
+                  updated_at = now() \
+            WHERE workspace_id = $1 AND id = $2 \
+           RETURNING * ) \
+         SELECT {ITEM_COLUMNS} FROM w"
+    );
+    let row = sqlx::query_as::<_, ItemRow>(&sql)
+        .bind(workspace_id)
+        .bind(item.0)
+        .bind(&edit.title)
+        .bind(edit.description.is_some())
+        .bind(edit.description.flatten())
+        .bind(edit.open_status)
+        .bind(edit.due_on.is_some())
+        .bind(edit.due_on.flatten())
+        .fetch_one(&mut *sp)
+        .await?;
+    for code in &changed {
+        let line = record_work_item_field_change_in_tx(
+            &mut sp,
+            workspace_id,
+            item.0,
+            item.1,
+            item.3,
+            caller,
+            code,
+        )
+        .await?;
+        if let Err(refusal) = line {
+            sp.rollback().await?;
+            return Ok(Err(refusal));
+        }
+    }
+    write_audit(
+        &mut sp,
+        &AuditEntry::new(workspace_id, "work_item.updated")
+            .by(caller)
+            .via_token(via_token)
+            .target("work_item", item.0)
+            .with_schema(
+                "momo.work_item.updated.v1",
+                json!({ "number": item.1, "changed": changed }),
+            ),
+    )
+    .await?;
+    emit_work_item_changed_frame_in_tx(&mut sp, workspace_id, item.3, item.0, item.1).await?;
+    sp.commit().await?;
+    Ok(Ok(row))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_is_a_plain_positive_decimal() {
+        assert_eq!(parse_number("1").unwrap(), 1);
+        assert_eq!(parse_number("142").unwrap(), 142);
+        assert_eq!(parse_number("9223372036854775807").unwrap(), i64::MAX);
+        for bad in [
+            "",
+            "0",
+            "01",
+            "-1",
+            "+1",
+            "1.0",
+            "1e3",
+            " 1",
+            "abc",
+            "9223372036854775808",
+            "99999999999999999999",
+        ] {
+            assert!(parse_number(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    /// ADR-0222 데이터 계약 「제어·서식 문자 금지」 (#6101): format characters (Cf) across scripts are
+    /// refused; an ordinary emoji is not. U+FE0F (the emoji presentation selector,
+    /// a mark, not a format character) stays refused by the shared rule until the decision says
+    /// otherwise.
+    #[test]
+    fn a_title_refuses_every_format_character_and_keeps_an_emoji() {
+        assert_eq!(
+            checked_title("  디자인 시안 정리  ").unwrap(),
+            "디자인 시안 정리"
+        );
+        assert!(checked_title("🚀 배포 확인").is_ok());
+        for bad in [
+            "\u{0600}12",
+            "a\u{06DD}b",
+            "a\u{070F}b",
+            "a\u{08E2}b",
+            "a\u{110BD}b",
+            "a\u{13430}b",
+            "a\u{1BCA0}b",
+            "a\u{1D173}b",
+            "a\u{200D}b",
+            "a\u{202E}b",
+            "a\u{0007}b",
+            "",
+        ] {
+            assert!(checked_title(bad).is_err(), "{bad:?}");
+        }
+        assert!(checked_title("\u{26A0}\u{FE0F} 배포 확인").is_err());
+    }
+}

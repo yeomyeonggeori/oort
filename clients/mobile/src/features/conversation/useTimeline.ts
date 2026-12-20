@@ -71,7 +71,14 @@ import {
   sendLineRows,
   sendLineSend,
 } from './sendLine';
-import {SEEK_MAX_PAGES, seekPageLimit, SeekOutcome} from './jumpSeek';
+import {
+  AROUND_MAX_PAGES,
+  SEEK_MAX_PAGES,
+  seekAroundPageLimit,
+  seekAroundStartCursor,
+  seekPageLimit,
+  SeekOutcome,
+} from './jumpSeek';
 import {
   addPending,
   applyEditedMessage,
@@ -338,6 +345,16 @@ export interface UseTimelineResult {
    * 수치(쪽 크기·쪽 상한·맥락 줄)와 그 이유는 `jumpSeek.ts` 머리말이다. 읽는 동안 `loadingOlder` 가 서서 손으로 올리는 읽기와 겹치지 않는다.
    */
   seekOlder: (untilSeq: number, isCancelled: () => boolean) => Promise<SeekOutcome>;
+  /**
+   * 300줄 경계 밖의 오래된 검색 결과로 갈 때 그 줄 주변만 따로 띄운 창(#6028).
+   * 라이브 `state` 는 건드리지 않아 끊긴 틈이 생기지 않으며, `exitWindow` 나 새 전송 · 채널 이동으로 돌아온다.
+   */
+  windowState: TimelineState | null;
+  windowReachedStart: boolean;
+  /** `untilSeq` 주변 한 창을 `before=` 로 읽어 `windowState` 에 세운다. */
+  seekAround: (untilSeq: number, isCancelled: () => boolean) => Promise<SeekOutcome>;
+  /** 주변 창을 닫고 라이브 타임라인으로 돌아간다. */
+  exitWindow: () => void;
   reload: () => void;
   loadingOlder: boolean;
   reachedStart: boolean;
@@ -388,6 +405,8 @@ export function useTimeline(
   const historyFloorRef = useRef(historyFloor);
   historyFloorRef.current = historyFloor;
   const [state, setState] = useState<TimelineState>(emptyTimeline);
+  const [windowState, setWindowState] = useState<TimelineState | null>(null);
+  const [windowReachedStart, setWindowReachedStart] = useState(false);
   const [status, setStatus] = useState<UseTimelineResult['status']>('loading');
   const [loadedChannelId, setLoadedChannelId] = useState<string | null>(null);
   const [resume, setResume] = useState<ResumeInfo>({
@@ -505,6 +524,7 @@ export function useTimeline(
   const applyEdited = useCallback((edited: Message) => {
     touchResync(edited.id);
     setState(s => applyEditedMessage(s, edited));
+    setWindowState(w => (w === null ? null : applyEditedMessage(w, edited)));
   }, [touchResync]);
 
   // 새 메시지가 오지 않아도 표지는 오래 남지 않는다 — 일정 시간 뒤에 스스로 걷힌다.
@@ -741,6 +761,10 @@ export function useTimeline(
               ),
             );
       // 목록에 먼저 세운다: 줄의 사건(단계 · 거절 실패)은 넘기는 그 자리에서 온다.
+      if (rootId === undefined) {
+        setWindowState(null);
+        setWindowReachedStart(false);
+      }
       updatePending(list => rows.reduce(addPending, list));
       armFailureFeedback(rows[0]);
       // 묶음의 뒤 메시지는 앞 메시지가 확정되기 전에는 나가지 않는다(줄이 코어 `bundleMayPost` 로 지킨다).
@@ -975,6 +999,11 @@ export function useTimeline(
       const tombstone = await deleteMessageRequest(workspaceId, message.id);
       touchResync(message.id);
       applyBatch([tombstone]);
+      setWindowState(w =>
+        w === null
+          ? null
+          : applyTombstone(w, tombstone.id, tombstone.deletedAtMs ?? Date.now()),
+      );
       // The server deletes the reaction rows with the message, so chips for a
       // tombstone would be counts for rows that no longer exist.
       reactionsRef.current = clearMessageReactions(
@@ -1120,6 +1149,8 @@ export function useTimeline(
     updatePending(() => sendLineRows(workspaceId, channelId, authorMemberId));
     syncFailureKinds();
     setState(emptyTimeline());
+    setWindowState(null);
+    setWindowReachedStart(false);
     setStatus('loading');
     setLoadedChannelId(null);
     setReachedStart(false);
@@ -1310,6 +1341,7 @@ export function useTimeline(
         const messageId = event.payload.message_id;
         touchResync(messageId);
         setState(s => applyTombstone(s, messageId, event.ts));
+        setWindowState(w => (w === null ? null : applyTombstone(w, messageId, event.ts)));
         reactionsRef.current = clearMessageReactions(
           reactionsRef.current,
           messageId,
@@ -1400,21 +1432,34 @@ export function useTimeline(
     if (channelId) loadPins(channelId);
   }, [channelId, loadPins]);
 
+  const exitWindow = useCallback(() => {
+    setWindowState(null);
+    setWindowReachedStart(false);
+  }, []);
+
   const loadOlder = useCallback(async () => {
-    if (!channelId || loadingOlder || reachedStart) return;
-    const oldest = state.oldestSeq;
+    const activeReachedStart = windowState !== null ? windowReachedStart : reachedStart;
+    const oldest = windowState !== null ? windowState.oldestSeq : state.oldestSeq;
+    if (!channelId || loadingOlder || activeReachedStart) return;
     if (oldest === null) return;
+    const targetWindow = windowState !== null;
     setLoadingOlder(true);
     try {
       const page = await fetchMessages(workspaceId, channelId, {
         before: oldest,
         limit: PAGE_LIMIT,
       });
-      // 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 — 그 줄의 id 도 「이미 든 줄」이다(끊긴 사이 그 오래된 줄이 수정돼 되쏘기로 오면 새 줄이 아니다).
-      for (const message of page.messages) knownIdsRef.current.add(messageIdKey(message.id));
-      setState(s => reconcileMessages(s, page.messages));
-      hydrateUnfurls(page.messages, channelId);
-      if (page.nextBefore === undefined) setReachedStart(true);
+      if (targetWindow) {
+        setWindowState(w => (w === null ? null : reconcileMessages(w, page.messages)));
+        hydrateUnfurls(page.messages, channelId);
+        if (page.nextBefore === undefined) setWindowReachedStart(true);
+      } else {
+        // 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 — 그 줄의 id 도 「이미 든 줄」이다(끊긴 사이 그 오래된 줄이 수정돼 되쏘기로 오면 새 줄이 아니다).
+        for (const message of page.messages) knownIdsRef.current.add(messageIdKey(message.id));
+        setState(s => reconcileMessages(s, page.messages));
+        hydrateUnfurls(page.messages, channelId);
+        if (page.nextBefore === undefined) setReachedStart(true);
+      }
     } catch {
       // Silent: the rows already on screen are still true, and the person can
       // pull again. Replacing a readable timeline with an error because its
@@ -1426,6 +1471,8 @@ export function useTimeline(
     workspaceId,
     channelId,
     state.oldestSeq,
+    windowState,
+    windowReachedStart,
     loadingOlder,
     reachedStart,
     hydrateUnfurls,
@@ -1434,9 +1481,11 @@ export function useTimeline(
   const seekOlder = useCallback(
     async (untilSeq: number, isCancelled: () => boolean): Promise<SeekOutcome> => {
       const startedIn = channelId;
-      const from = state.oldestSeq;
+      const targetWindow = windowState !== null;
+      const from = targetWindow ? windowState.oldestSeq : state.oldestSeq;
+      const startReached = targetWindow ? windowReachedStart : reachedStart;
       if (!startedIn || from === null) return SeekOutcome.Failed;
-      if (reachedStart) return SeekOutcome.Start;
+      if (startReached) return SeekOutcome.Start;
       // 읽는 동안 손으로 올리는 읽기(`loadOlder`)가 같은 쪽을 또 읽지 않게 한다.
       setLoadingOlder(true);
       try {
@@ -1470,11 +1519,17 @@ export function useTimeline(
           cursor = page.nextBefore ?? cursor;
         }
         if (outcome === SeekOutcome.Arrived || outcome === SeekOutcome.Start) {
-          // 닿은 끝만 합친다. 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 - `loadOlder` 와 같은 이유다.
-          for (const message of pages) knownIdsRef.current.add(messageIdKey(message.id));
-          setState(s => reconcileMessages(s, pages));
-          hydrateUnfurls(pages, startedIn);
-          if (atStart) setReachedStart(true);
+          if (targetWindow) {
+            setWindowState(w => (w === null ? null : reconcileMessages(w, pages)));
+            hydrateUnfurls(pages, startedIn);
+            if (atStart) setWindowReachedStart(true);
+          } else {
+            // 닿은 끝만 합친다. 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 - `loadOlder` 와 같은 이유다.
+            for (const message of pages) knownIdsRef.current.add(messageIdKey(message.id));
+            setState(s => reconcileMessages(s, pages));
+            hydrateUnfurls(pages, startedIn);
+            if (atStart) setReachedStart(true);
+          }
         }
         return outcome;
       } catch {
@@ -1483,7 +1538,55 @@ export function useTimeline(
         setLoadingOlder(false);
       }
     },
-    [workspaceId, channelId, state.oldestSeq, reachedStart, hydrateUnfurls],
+    [workspaceId, channelId, state.oldestSeq, windowState, windowReachedStart, reachedStart, hydrateUnfurls],
+  );
+
+  const seekAround = useCallback(
+    async (untilSeq: number, isCancelled: () => boolean): Promise<SeekOutcome> => {
+      const startedIn = channelId;
+      if (!startedIn) return SeekOutcome.Failed;
+      setLoadingOlder(true);
+      try {
+        const pages: Message[] = [];
+        let cursor = seekAroundStartCursor(untilSeq);
+        let outcome: SeekOutcome = SeekOutcome.Capped;
+        let atStart = false;
+        for (let turn = 0; turn < AROUND_MAX_PAGES; turn += 1) {
+          if (isCancelled() || channelRef.current !== startedIn) return SeekOutcome.Cancelled;
+          const page = await fetchMessages(workspaceId, startedIn, {
+            before: cursor,
+            limit: seekAroundPageLimit(cursor, untilSeq),
+          });
+          if (isCancelled() || channelRef.current !== startedIn) return SeekOutcome.Cancelled;
+          pages.push(...page.messages);
+          const lowest = page.messages.reduce<number | null>(
+            (min, message) => (min === null || message.seq < min ? message.seq : min),
+            null,
+          );
+          atStart = page.nextBefore === undefined;
+          if (lowest !== null && lowest <= untilSeq) {
+            outcome = SeekOutcome.Arrived;
+            break;
+          }
+          if (atStart) {
+            outcome = SeekOutcome.Start;
+            break;
+          }
+          cursor = page.nextBefore ?? cursor;
+        }
+        if (outcome === SeekOutcome.Arrived && pages.length > 0) {
+          setWindowState(reconcileMessages(emptyTimeline(), pages));
+          setWindowReachedStart(atStart);
+          hydrateUnfurls(pages, startedIn);
+        }
+        return outcome;
+      } catch {
+        return SeekOutcome.Failed;
+      } finally {
+        setLoadingOlder(false);
+      }
+    },
+    [workspaceId, channelId, hydrateUnfurls],
   );
 
   const reload = useCallback(() => setReloadNonce(n => n + 1), []);
@@ -1520,6 +1623,10 @@ export function useTimeline(
     repliesPending,
     loadOlder,
     seekOlder,
+    windowState,
+    windowReachedStart,
+    seekAround,
+    exitWindow,
     reload,
     loadingOlder,
     reachedStart,

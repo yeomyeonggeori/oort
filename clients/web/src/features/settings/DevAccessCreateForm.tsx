@@ -94,6 +94,7 @@ export function DevAccessCreateForm({
   nameFieldId,
   onSaved,
   onRevealChange,
+  cliVerified,
 }: {
   workspaceId: string;
   memberId: string;
@@ -108,6 +109,8 @@ export function DevAccessCreateForm({
    * 있는 동안(정책이 다시 읽혀 문이 닫혔다고 해도) 이 폼을 거두지 않는다. 사라질 때는 항상 false로 알린다.
    */
   onRevealChange: (up: boolean) => void;
+  /** 배포 후 안내 순서를 검증하기 위한 선택적 주입. 생략하면 코어의 `OORT_CLI_VERIFIED`. */
+  cliVerified?: boolean;
 }) {
   const client = useQueryClient();
   const formatMessage = useFormatMessage();
@@ -481,6 +484,7 @@ export function DevAccessCreateForm({
           workspaceId={workspaceId}
           opener={createButtonRef.current}
           onDone={done}
+          cliVerified={cliVerified}
         />
       )}
     </>

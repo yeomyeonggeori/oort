@@ -18,6 +18,7 @@ import {
 import {contrast} from '@momo/core/design/color';
 import {OutlineButton, Sentence} from './atoms';
 import {BubbleControl} from './BubbleControl';
+import {ButtonShapeControl} from './ButtonShapeControl';
 import {
   BACKGROUND_FALLBACK_COPY,
   NO_BACKGROUND,
@@ -33,6 +34,7 @@ import {backgroundPhotoUri, chooseBackgroundPhoto} from './background/store';
 import {ThemePickerModal, ThemePreview} from './ThemePickerPage';
 import {resolveThemeTokens, resolvePhoneSignal, resolvePhonePreset} from './themeCatalog';
 import {SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {ChoiceRow, GroupCard, GroupLabel, ListRow} from './sheetParts';
 import {
   normalizeCustomHex,
@@ -107,13 +109,29 @@ export function ThemeControl({
   /** 시험이 사진 고르기·줄이기를 바꿔 끼우는 자리. 앱은 넘기지 않는다. */
   photoPorts?: PhotoPorts;
 }): React.JSX.Element {
+  const {followingWorkspaceDefault} = useTheme();
+  const formatMessage = useFormatMessage();
+  const styles = useStyles(buildStyles);
   return (
     <View style={buildLayout.root} testID="appearance-control">
+      {followingWorkspaceDefault ? (
+        <View
+          style={styles.followingNotice}
+          accessible
+          accessibilityRole="text"
+          accessibilityLabel={formatMessage('settings.appearance.followingWorkspaceDefault')}
+          testID="workspace-default-following-notice">
+          <Sentence style={styles.followingNoticeText}>
+            {formatMessage('settings.appearance.followingWorkspaceDefault')}
+          </Sentence>
+        </View>
+      ) : null}
       <SchemeGroup />
       <ThemeGroup />
       <SignalGroup />
       <BackgroundGroup photoPorts={photoPorts} />
       <BubbleControl />
+      <ButtonShapeControl />
     </View>
   );
 }
@@ -715,4 +733,17 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   previewSoftText: {fontSize: font.caption, fontWeight: '600', color: color.accentText},
   previewLink: {fontSize: font.label, fontWeight: '600', color: color.accentText},
+  followingNotice: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: ds2Radius.row,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  followingNoticeText: {
+    fontSize: font.meta,
+    color: color.textMuted,
+    flexShrink: 1,
+  },
 });

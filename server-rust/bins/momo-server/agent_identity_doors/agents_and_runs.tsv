@@ -1,0 +1,31 @@
+# ADR-0229 D1-6 · R12 (#7168 · #7424 · #7625): identity doors for agents, runs, personal agents, grants, connections, and login relay.
+# Read with all sibling *.tsv files by tests/unit_suite/agent_identity_doors.rs.
+# Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
+route	GET /v1/workspaces/{ws}/agents/{agent}/runs	routes::agent_runs::list_by_agent	reader:members_visible_to_viewer_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/allowed-models	routes::agents::allowed_models	reader:members_visible_to_viewer_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/profile	routes::agents::get_profile	owner:require_profile_editor_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/liveness	routes::hosted_agent_connections::agent_liveness	owner:agent_connection_manager_authorizes
+route	GET /v1/workspaces/{ws}/agents/{agent}/credentials	routes::agent_credentials::list	owner:require_agent_credential_manager_in_tx
+route	GET /v1/workspaces/{ws}/personal-agents	routes::personal_agents::list	owner:require_owner
+route	GET /v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls	routes::personal_agents::read_teammate_calls	owner:owner_teammate_calls
+route	GET /v1/workspaces/{ws}/memory/agent-grants	routes::agent_team_memory_grants::list	owner:authorize_team_memory_admin
+route	GET /v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::get	owner:authorize_team_memory_status_read
+route	GET /v1/workspaces/{ws}/agents/pending-classifications	routes::agent_classification::list_pending	owner:list_pending_classifications_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/provider-pin	routes::agent_provider_pin::get	owner:require_instance_operator
+route	GET /v1/workspaces/{ws}/agents/{agent}/connector-trial	routes::cohosted_agent::get_connector_trial	owner:require_instance_operator_write
+route	GET /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant	routes::channels::get_agent_read_grant	owner:require_channel_read_grant_session
+route	GET /v1/workspaces/{ws}/channel-access-requests/{request}	routes::channel_access_requests::get_access_request	owner:require_full_human_session
+route	GET /v1/workspaces/{ws}/channel-access-notifications	routes::channel_access_requests::list_notifications	reader:members_visible_to_viewer_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/gateway/jobs/pending	routes::agent_gateway::pending_jobs	owner:require_actor_is_target_agent
+route	GET /v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_grants::get	owner:self_register::read_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/model-login	routes::login_relay::model_targets	deferred:operator/owner login relay delegate
+route	GET /v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}	routes::login_relay::model_poll	deferred:operator/owner login relay delegate
+route	GET /v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_targets	deferred:operator/owner login relay delegate
+route	GET /v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}	routes::login_relay::app_poll	deferred:operator/owner login relay delegate
+call	-	bins/momo-server/src/routes/agent_runs.rs::list_by_agent	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/agents.rs::allowed_models	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/app_runtimes.rs::list	deferred:caller's own app runtimes
+call	-	bins/momo-server/src/routes/hosted_dm_approvals.rs::dm_delivery	deferred:channel DM delivery state
+call	-	bins/momo-server/src/routes/hosted_agent_connections.rs::attach_invocation_scopes	deferred:connection list rows
+call	-	bins/momo-server/src/routes/channel_access_requests.rs::create_access_request	owner:is_human_callable_agent_in_channel
+call	-	bins/momo-server/src/routes/channel_access_requests.rs::list_notifications	reader:members_visible_to_viewer_in_tx

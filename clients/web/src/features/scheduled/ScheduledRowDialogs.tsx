@@ -30,8 +30,11 @@ import { Button } from "@/design/ui/button";
 import { Calendar, TimePicker, type CalendarHandle } from "@/design/ui/calendar";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
@@ -137,6 +140,7 @@ export function ScheduledEditDialog({
   const locale = useLocaleService();
   const { formatMessage } = locale;
   const localeContext = locale.context;
+  const formId = useId();
   const formatClock = useCallback(
     (hour: number, minute: number) =>
       formatScheduledClock({ context: localeContext, formatMessage }, hour, minute),
@@ -278,24 +282,20 @@ export function ScheduledEditDialog({
       <DialogContent
         opener={opener}
         data-testid="scheduled-edit-dialog"
-        className="max-w-pane-calendar gap-3 overflow-hidden p-6"
+        className="max-w-pane-calendar overflow-hidden"
         {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
         onEscapeKeyDown={(event) => {
           if (composing.current) event.preventDefault();
         }}
       >
-        <div className="flex shrink-0 flex-col gap-1">
-          <DialogTitle>{formatMessage(SCHEDULED_COPY.edit.title)}</DialogTitle>
+        <DialogHeader title={formatMessage(SCHEDULED_COPY.edit.title)}>
           <p className="min-w-0 truncate text-meta font-semibold text-ink" data-testid="scheduled-edit-place">
             {placeLabel}
           </p>
-        </div>
+        </DialogHeader>
 
-        <form className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={commit} noValidate>
-          <div
-            className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
-            data-testid="scheduled-edit-scroll"
-          >
+        <DialogBody scrollClassName="scrollbar-visible" data-testid="scheduled-edit-scroll">
+          <form id={formId} className="flex min-w-0 flex-col gap-3" onSubmit={commit} noValidate>
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={bodyId} className="sr-only">
                 {formatMessage(SCHEDULED_COPY.review.bodyLabel)}
@@ -413,55 +413,50 @@ export function ScheduledEditDialog({
                   </Button>
                 </div>
               ))}
-          </div>
+          </form>
+        </DialogBody>
 
-          <div className="flex shrink-0 flex-col gap-3" data-testid="scheduled-edit-footer">
-            {hasTime && timeExpanded ? (
-              <div
-                className="flex min-w-0 flex-col gap-1 border-t border-line pt-3"
-                data-testid="scheduled-edit-summary"
-              >
-                {shown !== null ? (
-                  <ErrorLines line={shown} testId="scheduled-edit-error" emphasis />
-                ) : (
-                  <p
-                    className="text-body font-semibold text-ink"
-                    aria-live="polite"
-                    data-numeric
-                    data-testid="scheduled-edit-result"
-                  >
-                    {expandedSentence === "" ? "\u00a0" : expandedSentence}
-                  </p>
-                )}
-                <p className="text-meta text-ink-muted" data-testid="scheduled-edit-zone">
-                  {formatMessage(zoneRef.key, zoneRef.values as never)}
-                </p>
-              </div>
-            ) : (
+        {hasTime && timeExpanded ? (
+          <div
+            className="flex shrink-0 flex-col gap-1 px-6 pt-3"
+            data-testid="scheduled-edit-summary"
+          >
+            {shown !== null ? (
               <ErrorLines line={shown} testId="scheduled-edit-error" emphasis />
+            ) : (
+              <p
+                className="text-body font-semibold text-ink"
+                aria-live="polite"
+                data-numeric
+                data-testid="scheduled-edit-result"
+              >
+                {expandedSentence === "" ? "\u00a0" : expandedSentence}
+              </p>
             )}
-
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={pending}
-                data-testid="scheduled-edit-cancel"
-                onClick={() => onOpenChange(false)}
-              >
-                {formatMessage(SCHEDULED_COPY.dialog.cancel)}
-              </Button>
-              <Button
-                type="submit"
-                disabled={offline || locked}
-                busy={pending}
-                data-testid="scheduled-edit-commit"
-              >
-                {formatMessage(pending ? SCHEDULED_COPY.edit.saving : SCHEDULED_COPY.edit.commit)}
-              </Button>
-            </div>
+            <p className="text-meta text-ink-muted" data-testid="scheduled-edit-zone">
+              {formatMessage(zoneRef.key, zoneRef.values as never)}
+            </p>
           </div>
-        </form>
+        ) : shown !== null ? (
+          <div className="shrink-0 px-6 pt-3">
+            <ErrorLines line={shown} testId="scheduled-edit-error" emphasis />
+          </div>
+        ) : null}
+
+        <DialogFooter
+          data-testid="scheduled-edit-footer"
+          className={hasTime && timeExpanded || shown !== null ? "pt-3" : undefined}
+          cancelLabel={formatMessage(SCHEDULED_COPY.dialog.cancel)}
+          cancelDisabled={pending}
+          cancelTestId="scheduled-edit-cancel"
+          onCancel={() => onOpenChange(false)}
+          primaryLabel={formatMessage(pending ? SCHEDULED_COPY.edit.saving : SCHEDULED_COPY.edit.commit)}
+          primaryType="submit"
+          primaryForm={formId}
+          primaryBusy={pending}
+          primaryDisabled={offline || locked}
+          primaryTestId="scheduled-edit-commit"
+        />
       </DialogContent>
     </Dialog>
   );
@@ -501,22 +496,21 @@ export function ScheduledDeleteDialog({
       <DialogContent
         opener={opener}
         data-testid="scheduled-delete-dialog"
-        className="gap-3 p-4"
         {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
       >
-        <DialogTitle>{formatMessage(SCHEDULED_COPY.delete.title)}</DialogTitle>
-        <DialogDescription className="break-keep">{formatMessage(SCHEDULED_COPY.delete.body)}</DialogDescription>
-        <ErrorLines line={offline ? { text: { key: SCHEDULED_COPY.dialog.offline } } : error} />
-        <div className="flex justify-end gap-2 pt-1">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={pending}
-            data-testid="scheduled-delete-cancel"
-            onClick={() => onOpenChange(false)}
-          >
-            {formatMessage(SCHEDULED_COPY.dialog.cancel)}
-          </Button>
+        <DialogHeader
+          title={formatMessage(SCHEDULED_COPY.delete.title)}
+          description={formatMessage(SCHEDULED_COPY.delete.body)}
+        />
+        <DialogBody>
+          <ErrorLines line={offline ? { text: { key: SCHEDULED_COPY.dialog.offline } } : error} />
+        </DialogBody>
+        <DialogFooter
+          cancelLabel={formatMessage(SCHEDULED_COPY.dialog.cancel)}
+          cancelDisabled={pending}
+          cancelTestId="scheduled-delete-cancel"
+          onCancel={() => onOpenChange(false)}
+        >
           <Button
             type="button"
             variant="destructive"
@@ -528,7 +522,7 @@ export function ScheduledDeleteDialog({
             {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
             {formatMessage(pending ? SCHEDULED_COPY.delete.pending : SCHEDULED_COPY.delete.confirm)}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -608,7 +602,6 @@ export function ScheduledReviewDialog({
       <DialogContent
         opener={opener}
         data-testid="scheduled-review-dialog"
-        className="gap-3 p-4"
         {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
         // 열리면 초점은 제목이다(명세 1.8). 본문 스크롤 영역이 첫 탭 정거장이다.
         onOpenAutoFocus={(event) => {
@@ -623,133 +616,134 @@ export function ScheduledReviewDialog({
           setConfirming(false);
         }}
       >
-        <DialogTitle ref={titleRef} tabIndex={-1} className="focus-visible:focus-ring">
-          {formatMessage(SCHEDULED_COPY.review.title)}
-        </DialogTitle>
-        <DialogDescription className="break-keep">{formatMessage(SCHEDULED_COPY.review.body)}</DialogDescription>
+        <DialogHeader>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="focus-visible:focus-ring">
+            {formatMessage(SCHEDULED_COPY.review.title)}
+          </DialogTitle>
+          <DialogDescription className="break-keep">{formatMessage(SCHEDULED_COPY.review.body)}</DialogDescription>
+        </DialogHeader>
 
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="min-w-0 truncate text-meta font-semibold text-ink" data-testid="scheduled-review-place">
-            {placeLabel}
-          </p>
-          {loading ? (
-            <Skeleton ready={false} rows={3} className="py-1" />
-          ) : (
-            <div
-              // 본문 전체. 길면 이 상자만 스크롤하고(탭 정거장이다) 대화상자는 늘지 않는다.
-              //
-              // `scrollbar-visible`이 이 상자의 안전장치다: macOS의 오버레이 스크롤바는 스크롤을 **시작해야** 보여서,
-              // 넘치는 상자가 열리는 순간에는 맨 아래 줄이 곧 글의 끝으로 읽힌다(design-review #4215 H1: 본문 65줄 중
-              // 13줄만 보이는 상자가 막대도 페이드도 없이 끝났다). 이 대화상자는 「본문 전체를 보기 전에는 나가지
-              // 않는다」(ADR-0208 D14)의 문이라 사람이 일부만 보고 「지금 보내기」를 누르는 길이 바로 이 결함이다.
-              // 막대가 자리를 차지해 항상 보인다(`tokens.css`의 `scrollbar-visible`, 컨텍스트 메뉴·`ArtifactCard`와 같은 처방).
-              tabIndex={0}
-              role="region"
-              aria-label={formatMessage(SCHEDULED_COPY.review.bodyLabel)}
-              className="scrollbar-visible max-h-pane overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-line px-3 py-2 text-body text-ink focus-visible:focus-ring"
-              data-testid="scheduled-review-body"
-            >
-              {row.body ?? ""}
-            </div>
-          )}
-          {attachments !== null && (
-            <p className="break-keep text-meta text-ink-muted" data-testid="scheduled-review-attachments">
-              {attachments}
+        <DialogBody>
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="min-w-0 truncate text-meta font-semibold text-ink" data-testid="scheduled-review-place">
+              {placeLabel}
             </p>
-          )}
-          {row !== undefined && (
-            <p className="text-meta text-ink-muted" data-numeric data-testid="scheduled-review-when">
-              {formatMessage(SCHEDULED_COPY.review.when, { when: formatScheduledAt(locale, row.sendAtMs, now).full })}
-            </p>
-          )}
-        </div>
+            {loading ? (
+              <Skeleton ready={false} rows={3} className="py-1" />
+            ) : (
+              <div
+                // 본문 전체. 길면 이 상자만 스크롤하고(탭 정거장이다) 대화상자는 늘지 않는다.
+                //
+                // `scrollbar-visible`이 이 상자의 안전장치다: macOS의 오버레이 스크롤바는 스크롤을 **시작해야** 보여서,
+                // 넘치는 상자가 열리는 순간에는 맨 아래 줄이 곧 글의 끝으로 읽힌다(design-review #4215 H1: 본문 65줄 중
+                // 13줄만 보이는 상자가 막대도 페이드도 없이 끝났다). 이 대화상자는 「본문 전체를 보기 전에는 나가지
+                // 않는다」(ADR-0208 D14)의 문이라 사람이 일부만 보고 「지금 보내기」를 누르는 길이 바로 이 결함이다.
+                // 막대가 자리를 차지해 항상 보인다(`tokens.css`의 `scrollbar-visible`, 컨텍스트 메뉴·`ArtifactCard`와 같은 처방).
+                tabIndex={0}
+                role="region"
+                aria-label={formatMessage(SCHEDULED_COPY.review.bodyLabel)}
+                className="scrollbar-visible max-h-pane overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-line px-3 py-2 text-body text-ink focus-visible:focus-ring"
+                data-testid="scheduled-review-body"
+              >
+                {row.body ?? ""}
+              </div>
+            )}
+            {attachments !== null && (
+              <p className="break-keep text-meta text-ink-muted" data-testid="scheduled-review-attachments">
+                {attachments}
+              </p>
+            )}
+            {row !== undefined && (
+              <p className="text-meta text-ink-muted" data-numeric data-testid="scheduled-review-when">
+                {formatMessage(SCHEDULED_COPY.review.when, { when: formatScheduledAt(locale, row.sendAtMs, now).full })}
+              </p>
+            )}
+          </div>
 
-        <ErrorLines line={offline ? { text: { key: SCHEDULED_COPY.dialog.offline } } : error} />
+          <ErrorLines line={offline ? { text: { key: SCHEDULED_COPY.dialog.offline } } : error} />
+        </DialogBody>
 
         {confirming ? (
           // 푸터가 확인 줄로 바뀐다(대화상자는 겹치지 않는다). 그룹 이름이 「예약을 지울까요?」라서 초점이 「취소」에
           // 닿을 때 그룹 이름과 단추 이름이 함께 읽힌다(새로 붙는 `aria-live`에 기대지 않는다).
-          <div
+          <DialogFooter
             role="group"
             aria-labelledby={confirmLabelId}
-            className="flex min-w-0 flex-col gap-2"
             data-testid="scheduled-review-confirm"
+            footnote={
+              <span className="flex min-w-0 flex-col gap-1">
+                <span id={confirmLabelId} className="text-body font-semibold text-ink">
+                  {formatMessage(SCHEDULED_COPY.delete.title)}
+                </span>
+                <span className="break-keep text-meta text-ink-muted">{formatMessage(SCHEDULED_COPY.delete.body)}</span>
+              </span>
+            }
+            cancelLabel={formatMessage(SCHEDULED_COPY.dialog.cancel)}
+            cancelRef={cancelRef}
+            cancelDisabled={busy}
+            cancelTestId="scheduled-review-confirm-cancel"
+            onCancel={() => {
+              backToDelete.current = true;
+              setConfirming(false);
+            }}
           >
-            <p id={confirmLabelId} className="text-body font-semibold text-ink">
-              {formatMessage(SCHEDULED_COPY.delete.title)}
-            </p>
-            <p className="break-keep text-meta text-ink-muted">{formatMessage(SCHEDULED_COPY.delete.body)}</p>
-            <div className="flex justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={offline}
+              aria-busy={pending === "delete" || undefined}
+              data-testid="scheduled-review-confirm-delete"
+              onClick={onDelete}
+            >
+              {pending === "delete" && <Loader2 aria-hidden="true" className="spinner-busy" />}
+              {formatMessage(pending === "delete" ? SCHEDULED_COPY.delete.pending : SCHEDULED_COPY.delete.confirm)}
+            </Button>
+          </DialogFooter>
+        ) : (
+          <DialogFooter
+            leading={
               <Button
-                ref={cancelRef}
                 type="button"
                 variant="secondary"
                 disabled={busy}
-                data-testid="scheduled-review-confirm-cancel"
-                onClick={() => {
-                  backToDelete.current = true;
-                  setConfirming(false);
-                }}
+                data-testid="scheduled-review-close"
+                onClick={() => onOpenChange(false)}
               >
-                {formatMessage(SCHEDULED_COPY.dialog.cancel)}
+                {formatMessage(SCHEDULED_COPY.review.close)}
               </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={offline}
-                aria-busy={pending === "delete" || undefined}
-                data-testid="scheduled-review-confirm-delete"
-                onClick={onDelete}
-              >
-                {pending === "delete" && <Loader2 aria-hidden="true" className="spinner-busy" />}
-                {formatMessage(pending === "delete" ? SCHEDULED_COPY.delete.pending : SCHEDULED_COPY.delete.confirm)}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap justify-between gap-2 pt-1">
+            }
+          >
             <Button
+              ref={deleteRef}
               type="button"
               variant="secondary"
               disabled={busy}
-              data-testid="scheduled-review-close"
-              onClick={() => onOpenChange(false)}
+              data-testid="scheduled-review-delete"
+              onClick={() => setConfirming(true)}
             >
-              {formatMessage(SCHEDULED_COPY.review.close)}
+              {formatMessage(SCHEDULED_COPY.action.delete)}
             </Button>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                ref={deleteRef}
-                type="button"
-                variant="secondary"
-                disabled={busy}
-                data-testid="scheduled-review-delete"
-                onClick={() => setConfirming(true)}
-              >
-                {formatMessage(SCHEDULED_COPY.action.delete)}
-              </Button>
-              {/* 본문을 보이기 전에는 이 둘이 서지 않는다(ADR-0208 D14). 로딩 중에는 흐리다. */}
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={loading || busy || offline}
-                data-testid="scheduled-review-rearm"
-                onClick={onRearm}
-              >
-                {formatMessage(SCHEDULED_COPY.action.rearm)}
-              </Button>
-              <Button
-                type="button"
-                disabled={loading || busy || offline}
-                aria-busy={pending === "sendNow" || undefined}
-                data-testid="scheduled-review-send-now"
-                onClick={onSendNow}
-              >
-                {pending === "sendNow" && <Loader2 aria-hidden="true" className="spinner-busy" />}
-                {formatMessage(pending === "sendNow" ? SCHEDULED_COPY.list.sending : SCHEDULED_COPY.action.sendNow)}
-              </Button>
-            </div>
-          </div>
+            {/* 본문을 보이기 전에는 이 둘이 서지 않는다(ADR-0208 D14). 로딩 중에는 흐리다. */}
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={loading || busy || offline}
+              data-testid="scheduled-review-rearm"
+              onClick={onRearm}
+            >
+              {formatMessage(SCHEDULED_COPY.action.rearm)}
+            </Button>
+            <Button
+              type="button"
+              disabled={loading || busy || offline}
+              aria-busy={pending === "sendNow" || undefined}
+              data-testid="scheduled-review-send-now"
+              onClick={onSendNow}
+            >
+              {pending === "sendNow" && <Loader2 aria-hidden="true" className="spinner-busy" />}
+              {formatMessage(pending === "sendNow" ? SCHEDULED_COPY.list.sending : SCHEDULED_COPY.action.sendNow)}
+            </Button>
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>

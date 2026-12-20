@@ -1,0 +1,234 @@
+openapi: 3.0.3
+
+# =============================================================================
+# oort REST API — web v0 + plugin surface (MOMO-389/MOMO-459)
+#
+# This file is the canonical client contract for the web v0 surface. Clients
+# (f399e417:clients/web-legacy via openapi-typescript, and packages/momo-core as a
+# conformance target) follow this spec. The live server is server-rust
+# (bins/momo-server, ADR-0145). Drift between this spec and the running server
+# is checked two ways, and neither proves every operation here is served: the
+# router-versus-spec difference is held to an exact, listed drift in both
+# directions by server-rust/bins/momo-server/tests/dev_token_door_conformance_pg.rs
+# (`CONTRACT_WITHOUT_MOUNT` names the operations this file still declares that
+# the router does not mount), and scripts/verify_openapi_contract_rust.sh
+# round-trips only the operations listed in scripts/openapi_sampled_on_rust.txt
+# on the deployed image. The Swift pass that sampled every operation
+# (`verify_openapi_contract.sh`) was retired with the Swift server (#2142).
+#
+# Provenance note: this spec was written field-level identical to the retired
+# Swift DTOs (server/Sources/MomoServer/Routes/DTOs.swift). That tree is being
+# deleted, and the Swift-derived encoding rules below are recorded as the wire
+# contract that server-rust must keep reproducing, not as a description of the
+# code that serves it today.
+#
+# Scope: web v0 (ADR-0119 D5-A) plus admin agent creation, the plugin
+# registry/grant, incoming webhook, hosted Drive MCP, hosted-agent Agent Port,
+# interactive Work Console control surfaces, and the ADR-0216 developer-token
+# door (`dev-access`, the `devTokenAuth` scheme, #4660) with its browser-login
+# consent routes (`…/dev-access/authorization-requests/*`, #4700; the OAuth
+# endpoints they pair with stay undocumented here, like the hosted ones).
+# Workspace identity GET/PATCH /v1/workspaces/{workspaceId} is documented
+# (#2331 / ADR-0185 E1).
+# Other routes (legacy agent credential/run surfaces, cost projection,
+# platform admin, centrifugo proxy, health) remain intentionally undocumented
+# here. WorkspaceDto (roleLabels) is the identity projection schema (#1770).
+# Operator/instance-admin surfaces (e.g. the MOMO-572 provider link) are
+# documented separately in docs/api/openapi.operator.yaml.
+#
+# Encoding rules (server truth):
+# - Optional response fields are OMITTED when absent (Swift encodeIfPresent);
+#   they are never serialized as JSON null. Fields listed under `required`
+#   are always present.
+# - Object schemas in this spec are CLOSED for the drift gate: a response key
+#   that is not listed here is contract drift. Arbitrary-shape fields are the
+#   explicit exceptions (Message.props, ApprovalProjection.payload).
+# - Timestamps are epoch milliseconds and carry an `AtMs`/`_ms`/`Ms` suffix.
+# - UUID casing is mixed by design: values that pass through Swift
+#   Foundation.UUID are UPPERCASE; values passed through from PostgreSQL JSON
+#   are lowercase. Clients must compare UUIDs case-insensitively.
+# - Message ordering authority is `message.seq` per channel (L4 §3.1);
+#   realtime is transport-only and REST backfill uses `?after=<seq>`.
+# =============================================================================
+
+info:
+  title: oort REST API (web v0 + plugin surface)
+  version: 0.1.0
+  description: >
+    Canonical REST contract for the oort web v0 client surface:
+    login/refresh/logout, public invite join, realtime token issuance,
+    workspace roster, channels (list/create), messages (send/history with
+    seq-cursor pagination and `?after=` backfill), read-state (bulk read +
+    cursor advance), direct messages (list/open), and approvals
+    (list/decision), plugin registry/grants, incoming webhooks, the hosted
+    read-only Drive MCP endpoint, the sessionless hosted-agent Agent Port, and
+    ADR-0114 Work Console sessions and controls, the fresh-database agent
+    creation boundary, and the ADR-0216 developer-token door (a person's own
+    narrow credential for terminal and AI tools: issue, list, revoke, whoami,
+    and the few routes it reaches). Mirrors MomoServer field by field.
+
+servers:
+  - url: /
+    description: >
+      Same-origin deployment (ADR-0119 D1-A). The web SPA and the `/v1/*` API
+      are served from one origin; the realtime WebSocket address is NOT
+      derived from this origin — the only authority is the
+      `realtimeWebSocketUrl` field returned by login/join (ADR-0110).
+
+tags:
+  - name: auth
+    description: >
+      Session token issuance, rotation, revocation, realtime token, device-link
+      QR, and linked-device list/disconnect.
+  - name: join
+    description: Public invite self-signup (no auth required).
+  - name: invites
+    description: Workspace invite-code admin (owner/admin) and member self-redeem.
+  - name: claim
+    description: >
+      Public credential claim (ADR-0166 / #1767). One-time token sets a
+      password — first-owner bootstrap or operator-issued password reset.
+  - name: roster
+    description: Workspace member roster.
+  - name: presence
+    description: >
+      ADR-0160 declared presence (auto/away/dnd) plus ADR-0176 custom status
+      (emoji + text + optional expiry). Human-only; the path names no member
+      id. Changes ride the existing `type: presence` channel broadcast.
+  - name: membership
+    description: Caller-scoped membership writes (self-leave, self display name).
+  - name: membership-admin
+    description: ADR-0128 workspace/channel roles, suspension, removal, and bans.
+  - name: agents
+    description: Human-admin agent identity creation; channel membership and credentials remain explicit follow-up steps.
+  - name: cloud-box
+    description: >
+      ADR-0197 M1 personal cloud box lifecycle (create, list, start, stop,
+      delete, keep-awake). Off unless the operator sets MOMO_CLOUD_BOX_ENABLED=true.
+  - name: work-item
+    description: >
+      ADR-0222 원장-1 work items: a per-workspace number, a person assignee, close
+      and reassign by the assignee or an admin. People only.
+  - name: channels
+    description: Workspace channels.
+  - name: huddles
+    description: Channel-bound ephemeral voice huddle lifecycle and LiveKit room grants.
+  - name: work-hosts
+    description: Registered execution hosts authenticated by Ed25519 heartbeats.
+  - name: device-keys
+    description: >
+      A person's device signing keys (Secure Enclave P-256), bound to the
+      sign-in they were registered under (ADR-0146 개정 2026-09-28 R2).
+  - name: dev-access
+    description: >
+      ADR-0216 (#4660) developer tokens: a person's own, named, narrow credential
+      for terminal and AI tools (the `oort` CLI, Claude Code, Codex). A person's
+      app session reads the workspace switch and makes, lists and revokes card
+      tokens (making one re-checks the current password); a developer token itself
+      answers only `whoami` and `logout` here, plus the few reads and the one send
+      named under the `devTokenAuth` security scheme. Human-only: an agent bearer,
+      a work host and a push token are refused by the authentication middleware.
+      A person's session also decides a browser login request (`oort login`, #4700):
+      preview, approve with the current password, or deny.
+  - name: work-sessions
+    description: Host-owned interactive work session ledger bound to channel thread roots.
+  - name: workstreams
+    description: >
+      ADR-0143 goal layer anchored on a thread root. Continuity lives on the
+      workstream, so a work session is one Run of it and work_session.memberId is
+      that Run's actor rather than the owner of the work.
+  - name: work-pool
+    description: Workspace-shared concurrent work-session quota and current derived usage.
+  - name: work-controls
+    description: Agent-requested, human-gated controls dispatched to a user-owned execution host.
+  - name: work-tool-profiles
+    description: Workspace-admin tool catalog and enabled host launch projection.
+  - name: event-subscriptions
+    description: |
+      Signed oort deliveries are at least once, with no ordering guarantee.
+      Existing subscriptions keep momo.event.v0. New ones use oort.event.v1 with
+      exactly schema, id, type, workspace_id, occurred_at, channel, actor, origin, seq, data.
+      Actor kind is human, agent or service. Origin and message seq are nullable.
+      Subscription filters mention, approval_request and work.status_changed map to
+      mention.created, approval.requested and work.session.status_changed in v1.
+      v1 oort subscriptions may also select message.created (id-only by default; body included only when includeBody is true),
+      approval.resolved (closed outcome only: approved, rejected, expired, or cancelled; live public channels only), and
+      subscription.disabled (disabled subscription id and reason only, sent to other workspace subscriptions on automatic disable).
+
+      | Header | Value |
+      |---|---|
+      | X-Momo-Delivery | Delivery id, stable across retries |
+      | X-Momo-Event | Event name in this version |
+      | X-Momo-Event-Id | Occurrence UUID shared across subscriptions and re-deliveries |
+      | X-Momo-Attempt | Attempt number starting at 1 for each delivery |
+      | X-Momo-Redelivery | true only for manual re-delivery |
+      | X-Momo-Timestamp | Unix seconds |
+      | X-Momo-Signature | v1= followed by HMAC-SHA256 of timestamp, dot and exact body |
+  - name: messages
+    description: Channel messages — the single write path (REST -> PG -> outbox).
+  - name: reminders
+    description: >
+      ADR-0175 personal message reminders (later-alert). Human-only owner CRUD.
+      v1 has no outbox fan-out — clients poll the list.
+  - name: scheduled-messages
+    description: >
+      ADR-0208 scheduled messages. Human-only, owner-scoped. The server keeps the
+      message and sends it itself at `sendAtMs` through the `sendMessage` path.
+  - name: notifications
+    description: >
+      ADR-0206 notification settings v2: diagnostics and the test push, the
+      per-kind and per-surface switches with presentation and work hours,
+      keywords, and the desktop-activity signal. Human bearer only (an agent
+      bearer is 403). Contract draft: each route is served from the slice its
+      description names, until then it answers 404.
+  - name: memory
+    description: >
+      ADR-0196 team memory v2 — channel/thread digests with evidence links,
+      the per-run receipt behind the 「기억 n개 참고」 chip, the switches
+      (workspace, channel exclude/pause, personal pause), the agent's 「기억해 둘게요」
+      proposals that a person accepts or rejects (#3169), and (M2, #3208) the memory
+      browser: items with list/search, detail, evidence, event ledger, edit and
+      forget. Human-only. Visibility and write authority are decided by database
+      row-level security and the definer functions, not by the handler: a row the
+      caller may not read is simply absent, and a write on one is a 404 identical
+      to a missing id (no existence oracle).
+  - name: sidebar
+    description: >
+      ADR-0177 member-owned sidebar organization — custom sections, channel
+      placement and stars, roamed per member. Human-only; no outbox fan-out in
+      v1 (other devices converge on the bootstrap GET). Collapse state stays on
+      the device (D4).
+  - name: unfurls
+    description: >
+      ADR-0170 link unfurl server surface. Workspace on/off, message-level
+      removal, and the authenticated image proxy. Cards arrive on
+      `message.unfurl` broadcasts; personal render-fold is a client concern.
+      Before a message is sent, the composer can ask for the card of a link it
+      holds (`createUnfurlPreview`, ADR-0170 증보 2026-11-01) and send the message
+      with `suppressUnfurl` to give it no cards.
+  - name: attachments
+    description: Drive archive resumable uploads, completion, and authorized content proxy.
+  - name: read-state
+    description: ADR-0109 per-member read cursors and unread/mention counts.
+  - name: dms
+    description: 1:1 direct message channels.
+  - name: approvals
+    description: Human-in-the-loop approval projections and decisions.
+  - name: plugins
+    description: Plugin catalog, workspace installation, delegated grants, and tool policy.
+  - name: webhooks
+    description: Incoming webhook installation management and public ingress.
+  - name: mcp
+    description: Hosted MCP JSON-RPC endpoints for agent bearers.
+  - name: memories
+    description: ADR-0129 workspace memory lifecycle, source links, and admin policy.
+  - name: workspace-settings
+    description: >
+      Operator-only workspace.settings bag (#1800/#1770). Owner/admin. The bag
+      is not exposed on GET /v1/workspaces/{workspaceId}; members read
+      individual keys through derived projections. role_labels is accepted on
+      PATCH and projected as WorkspaceDto.roleLabels. default_appearance is
+      accepted on PATCH and projected as WorkspaceDto.defaultAppearance (omitted
+      when unset, ADR-0174 W2). welcome_agent_member_id
+      and welcome_prompt are accepted on PATCH and projected on WorkspaceDto
+      (ADR-0181).

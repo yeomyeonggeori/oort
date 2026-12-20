@@ -71,114 +71,25 @@ use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
 use momo_outbox::{claim_agent_job_batch, emit_outbox, OutboxKind, RESUME_APPROVAL_JOB_METHOD};
+use momo_test_support::{
+    bootstrap_roles_path, database_url, momo_app_pool, momo_notifier_pool, momo_worker_pool,
+    superuser_pool,
+};
 use serde_json::json;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::Row;
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
-// harness (mirrors conformance_pg.rs)
+// harness (mirrors conformance_pg.rs; keeps PSQL_BIN override + minimal psql flags)
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("DATABASE_URL must point at a throwaway conformance DB")
-}
-
-/// The committed test-only credentials from `infra/rust/sql/bootstrap_roles.sql`
-/// (not real secrets). Same defaults every other DB suite in this repo uses —
-/// a suite that invented its own would fail auth on the shared gate.
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn momo_worker_password() -> String {
-    std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string())
-}
-
-fn momo_notifier_password() -> String {
-    std::env::var("MOMO_NOTIFIER_PASSWORD").unwrap_or_else(|_| "momo_notifier_dev_pw".to_string())
-}
-
-/// Reconnect `DATABASE_URL` as a named runtime role.
-///
-/// Built from `PgConnectOptions` rather than by rewriting the URL string: a
-/// textual `replacen` silently produces a *valid-looking* URL when the input
-/// does not match the shape it assumed, and the resulting auth failure points
-/// at the credential instead of at the rewrite.
-async fn role_pool(username: &str, password: &str) -> PgPool {
-    let opts: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(opts.username(username).password(password))
-        .await
-        .unwrap_or_else(|error| {
-            panic!("connect as {username} (run bootstrap_roles.sql first): {error}")
-        })
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-/// The request path: NOBYPASSRLS, so every policy is live.
-async fn momo_app_pool() -> PgPool {
-    role_pool("momo_app", &momo_app_password()).await
-}
-
-/// The pool the agent worker runs on. BYPASSRLS by design — see the module docs.
-async fn momo_worker_pool() -> PgPool {
-    role_pool("momo_worker", &momo_worker_password()).await
-}
-
-/// The pool momo-notifier runs its sweeps on. BYPASSRLS for the same reason.
-async fn momo_notifier_pool() -> PgPool {
-    role_pool("momo_notifier", &momo_notifier_password()).await
-}
-
-/// Same resolver as this crate's `conformance_pg.rs` (goal SRV-B3f).
-///
-/// It used to be a bare `"psql"`, which meant this suite — the ONLY DB coverage
-/// of the approval axis — silently required psql on `PATH`. On a machine where
-/// it lives only in Homebrew's keg-only libpq (the usual macOS shape) all seven
-/// cases failed at `apply_bootstrap_roles` with `NotFound`, before a single
-/// assertion ran. `PSQL_BIN` still wins so an operator can point at a specific
-/// client.
+/// Same resolver as `momo_test_support::resolve_psql`, except `PSQL_BIN` still
+/// wins so an operator can point at a specific client.
 fn resolve_psql() -> PathBuf {
     if let Ok(explicit) = std::env::var("PSQL_BIN") {
         return PathBuf::from(explicit);
     }
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn bootstrap_roles_path() -> PathBuf {
-    let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.pop();
-    path.pop();
-    path.pop();
-    path.join("infra/rust/sql/bootstrap_roles.sql")
+    momo_test_support::resolve_psql()
 }
 
 fn apply_bootstrap_roles() {
@@ -932,9 +843,14 @@ async fn t1_6_another_tenants_approval_cannot_be_locked_or_decided() {
     // the assertions above are not passing because everything is invisible.
     let victim_ws = victim.workspace_id;
     let victim_human = victim.human_id;
+    let requester = victim.agent_id;
     let owned = with_tenant_tx(&app, victim_ws, move |conn| {
         Box::pin(async move {
             assert!(is_active_human_member_in_tx(conn, victim_human).await?);
+            assert!(
+                !is_active_human_member_in_tx(conn, requester).await?,
+                "the requesting agent is active in the same room but cannot decide"
+            );
             list_approvals_in_tx(conn, victim_ws, victim_human, "pending", 100).await
         })
     })
@@ -1092,6 +1008,7 @@ async fn t1_7_a_replayed_decision_is_idempotent() {
     .expect("replay lookup")
     .expect("the ledger row is found");
     assert_eq!(replay.approval_id, approval_id);
+    assert_eq!(replay.decided_by, human_id);
     assert!(replay.approve);
     assert_eq!(
         replay.receipt, receipt,
@@ -1117,9 +1034,10 @@ async fn t1_7_a_replayed_decision_is_idempotent() {
         })
     })
     .await;
-    assert!(
-        second.is_err(),
-        "approval_decision_workspace_uniq must refuse a second row for one \
-         client_decision_id"
-    );
+    let error = second.expect_err("a second row for one client_decision_id must be refused");
+    let momo_db::DbError::Sqlx(sqlx::Error::Database(db)) = error else {
+        panic!("expected a database constraint violation: {error}");
+    };
+    assert!(db.is_unique_violation(), "{db}");
+    assert_eq!(db.constraint(), Some("approval_decision_workspace_uniq"));
 }

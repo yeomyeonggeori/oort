@@ -1,0 +1,4 @@
+# agent-picture-mark-lockdown (#5530; ADR-0151 증보 8 보충, security review M-1 (b)):
+# momo_app alone holds SELECT/INSERT/DELETE; every other runtime role and SET ROLE target holds nothing.
+agent_picture_mark
+allow agent_picture_mark momo_app SELECT,INSERT,DELETE

@@ -5,6 +5,7 @@ import { mentionsMember } from "../inbox/model";
 import { agentCardModel, type ApprovalTitleKey } from "../timeline/agentCardModel";
 import { approvalCardTitle } from "../timeline/agentInitiative";
 import { parseWorkSessionEvent } from "../work/workSessionModel";
+import { isSilentSignalSeverity, parseSignalMessage } from "../timeline/signal";
 
 // =============================================================================
 // Desktop notification decision (MOMO-607, ADR-0133 P2). Pure: no DOM, no Tauri,
@@ -394,6 +395,11 @@ export function notifyDecision(
   if (event.type !== "message.new") return { show: false, skip: "edited" };
 
   const message = payloadToMessage(event.payload);
+  // ADR-0235 D3 · D5 (#7468): 알림(info/notice) 신호는 무음이며 원문 메타는 푸시·배너에 싣지 않는다.
+  const signal = parseSignalMessage(message);
+  if (signal !== null && isSilentSignalSeverity(signal.severity)) {
+    return { show: false, skip: "not-notifiable" };
+  }
   // 맥 작업 세션의 권한 요청(#5595): 세션 원장을 줄 수 있는 표면에서만 승인 갈래다(카드를 열 수 있는 곳).
   const work = context.workSession === undefined ? null : workPermissionRequestOf(message);
   if (work !== null) return workPermissionDecision(message, work, context);

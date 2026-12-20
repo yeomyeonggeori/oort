@@ -1,0 +1,6 @@
+# webhook-raw-payload-lockdown (#6711; ADR-0115 · ADR-0235): momo_app alone holds SELECT/INSERT/DELETE (no UPDATE);
+# momo_notifier reads only (workspace_id, expires_at) by column for the two-pool retention sweep;
+# every other role and PUBLIC hold nothing.
+webhook_raw_payload
+allow webhook_raw_payload momo_app SELECT,INSERT,DELETE
+col-select webhook_raw_payload momo_notifier workspace_id,expires_at

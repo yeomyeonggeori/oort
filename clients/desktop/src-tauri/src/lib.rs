@@ -32,9 +32,14 @@
 // `capabilities/agent-port.json` grants; `main.rs` also runs the helper.
 #[cfg(desktop)]
 pub mod agent_port;
+// Assisted Claude Code personal MCP connection install (#7459, ADR-0190 D3-j / D3-k).
+// Separate 2-command allowlist and disjoint store (`dev-mcp-me/`), granted only by
+// `capabilities/dev-mcp-install.json` to local `main` on macOS.
 mod deeplink;
 #[cfg(desktop)]
 mod detect;
+#[cfg(desktop)]
+pub mod dev_mcp_install;
 mod discovery;
 // Eight fixed, read-only git commands in a pane's folder (ADR-0190 D3-c,
 // #2855). Parsed here; only fields reach the webview.
@@ -225,6 +230,7 @@ pub fn run() {
         .manage(device_key::DeviceKeyState::default())
         .manage(rotation_hold::RotationHold::default())
         .manage(session_refresh::SessionShell::default())
+        .manage(dev_mcp_install::DevMcpInstallState::default())
         .on_window_event(main_window::on_window_event)
         .invoke_handler(tauri::generate_handler![
             locale::locale_preference_read,
@@ -281,6 +287,13 @@ pub fn run() {
             agent_port::agent_port_replace_credential,
             agent_port::agent_port_disconnect,
             agent_port::agent_port_retire_legacy,
+            dev_mcp_install::dev_mcp_install_preview,
+            dev_mcp_install::dev_mcp_install_prepare,
+            dev_mcp_install::dev_mcp_install_stage_credential,
+            dev_mcp_install::dev_mcp_install_clear_staged,
+            dev_mcp_install::dev_mcp_install_execute,
+            dev_mcp_install::dev_mcp_install_status,
+            dev_mcp_install::dev_mcp_install_disconnect,
             harness_profile::harness_profile_list,
             harness_profile::harness_profile_create,
             harness_profile::harness_profile_status,
@@ -294,6 +307,7 @@ pub fn run() {
             work_host::work_host_set_remote_profile,
             work_host::work_host_prepare_remote_profile,
             work_host::work_host_share,
+            work_host::work_host_sync_tools,
             device_key::device_key_status,
             device_key::device_key_create,
             device_key::device_key_bind_root,
@@ -316,6 +330,10 @@ pub fn run() {
             // Rotations the previous page opened can never end now (#3098).
             if let Some(hold) = webview.try_state::<rotation_hold::RotationHold>() {
                 hold.reset();
+            }
+            // Preview/approval/staged state from a previous page or session cannot survive navigation (#7459).
+            if let Some(install) = webview.try_state::<dev_mcp_install::DevMcpInstallState>() {
+                install.reset_on_page_load();
             }
         }
     });

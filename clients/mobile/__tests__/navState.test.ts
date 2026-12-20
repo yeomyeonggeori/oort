@@ -40,6 +40,8 @@ describe('the three tabs (ADR-0189 D1)', () => {
       workItem: null,
       hosted: null,
       apps: null,
+      incomingAddresses: null,
+      outgoingNotifications: null,
       settings: false,
       channelBrowse: null,
       channelPreview: null,

@@ -37,11 +37,12 @@ import {
 } from '@momo/core/features/hostedAgents/quickAdd';
 import type {HostedSeatRequestRow} from '@momo/core/features/hostedAgents/seatRequest';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
-import {fetchRoster, uuidEq, type MembershipRole} from '@momo/core/lib/api';
+import {ApiError, fetchRoster, uuidEq, type MembershipRole} from '@momo/core/lib/api';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
-import {useQueries, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQueries, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
 import {workspaceKeys} from '../workspace/queries';
 
 // =============================================================================
@@ -130,11 +131,17 @@ export function useMobileChannelAgentQuickAdd({
     };
   }, [channelId]);
 
-  const teamQuery = useQuery<QuickAddListResult>({
+  const teamQuery = useGuardedCachedQuery<QuickAddListResult>({
     queryKey: hostedTeamQuickAddQueryKey(workspaceId, channelId),
     queryFn: async () => {
       const requestedChannel = channelId;
       const res = await listAddableHostedTeamAgents(workspaceId, requestedChannel);
+      if (res.kind === 'forbidden') throw new ApiError(403, 'forbidden');
+      if (res.kind === 'notFound') throw new ApiError(404, 'not found');
+      if (res.kind === 'failed') {
+        if (res.status !== undefined) throw new ApiError(res.status, 'quick add list failed');
+        throw new Error('quick add list failed');
+      }
       if (activeChannelRef.current === requestedChannel && res.kind === 'ok') {
         const seq = ++teamFetchSeqRef.current;
         setLatestOkListSeq(seq);
@@ -153,7 +160,7 @@ export function useMobileChannelAgentQuickAdd({
     [directory.members, viewerId],
   );
 
-  const connectionsQuery = useQuery<HostedAgentConnection[]>({
+  const connectionsQuery = useGuardedCachedQuery<HostedAgentConnection[]>({
     queryKey: hostedConnectionsQueryKey(workspaceId),
     queryFn: async () => parseHostedConnections(await listHostedConnections(workspaceId)),
     enabled: canRequestPersonal && myExternalAgents.length > 0,
@@ -192,7 +199,7 @@ export function useMobileChannelAgentQuickAdd({
   }, [myConnectionIds, ownRequestQueries]);
 
   const teamData = teamQuery.data?.kind === 'ok' ? teamQuery.data.data : null;
-  const teamFailed = teamQuery.data?.kind === 'failed';
+  const teamFailed = teamQuery.isError && !teamQuery.denied;
   // 승인 요청에서 미지원·기능 꺼짐이 돌아오면 새 목록 응답으로 지원을 다시 확인할 때까지 승인을 잠근다.
   const serverUnsupported =
     unsupportedAtListSeq !== null && latestOkListSeq <= unsupportedAtListSeq;

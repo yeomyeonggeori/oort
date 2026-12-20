@@ -4,10 +4,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, Search, UserPlus } from "lucide-react";
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
@@ -19,12 +20,15 @@ import {
   canOpenChannelAgentInvite,
   canRequestChannelPersonalAgent,
 } from "@momo/core/features/hostedAgents/quickAdd";
+import { applyKeyboardModality } from "@/design/focusModality";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
 import { ListGroup, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
@@ -313,6 +317,24 @@ function AddChannelMemberPanel({
     []
   );
 
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    if (event.nativeEvent.isComposing) return;
+    const buttons = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>(
+        '[data-testid="add-member-button"]:not([disabled]), [data-testid="add-member-clear"]:not([disabled])'
+      ) ?? []
+    );
+    const stops: HTMLElement[] = [...(searchRef.current ? [searchRef.current] : []), ...buttons];
+    const at = stops.indexOf(document.activeElement as HTMLElement);
+    if (at === -1) return;
+    const next = event.key === "ArrowDown" ? Math.min(at + 1, stops.length - 1) : Math.max(at - 1, 0);
+    if (next === at) return;
+    event.preventDefault();
+    applyKeyboardModality(document);
+    stops[next].focus();
+  }, []);
+
   const section = useCallback(
     (title: string, testId: string, members: RosterMember[]) => {
       if (members.length === 0) return null;
@@ -357,6 +379,7 @@ function AddChannelMemberPanel({
         message={formatMessage("channels.memberAdd.rosterFailed")}
         actionLabel={formatMessage("common.action.retry")}
         onAction={() => void rosterQuery.refetch()}
+        separator={false}
         testId="add-member-roster-error"
       />
     );
@@ -373,6 +396,7 @@ function AddChannelMemberPanel({
     // 경로에서 같은 라벨이 두 번 나타나던 이중 의미는 그쪽에서 갈라졌다.
     body = (
       <EmptyInvite
+        className="px-0"
         headline={formatMessage("channels.memberAdd.emptyWorkspaceHeadline")}
         detail={formatMessage("channels.memberAdd.emptyWorkspaceDetail")}
         actions={
@@ -393,12 +417,21 @@ function AddChannelMemberPanel({
   } else if (groups.matched === 0) {
     body = (
       <EmptyInvite
+        className="px-0"
         headline={formatMessage("channels.memberAdd.noMatchHeadline")}
         detail={formatMessage("channels.memberAdd.noMatchDetail", {
           query: query.trim(),
         })}
         actions={
-          <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setQuery("");
+              searchRef.current?.focus();
+            }}
+            data-testid="add-member-clear"
+          >
             {formatMessage("channels.memberAdd.clearSearch")}
           </Button>
         }
@@ -412,7 +445,7 @@ function AddChannelMemberPanel({
             있음), 목록이 전부 "멤버"로 보이는 이유를 한 줄로 먼저 말한다. */}
         {!anyAddable && query.trim() === "" && (
           <p
-            className="px-4 text-meta text-ink-muted"
+            className="text-meta text-ink-muted"
             data-testid="add-member-all-present"
           >
             {formatMessage("channels.memberAdd.allPresent")}
@@ -428,6 +461,10 @@ function AddChannelMemberPanel({
     <DialogContent
       data-testid="add-channel-member-dialog"
       opener={target.opener}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }}
       // 추가가 진행 중일 때는 닫기를 막는다(CreateChannelDialog와 같은 규칙,
       // design-review F-3): 열려 있는 패널이 실패를 인라인으로 되돌려 보여주는데,
       // 그 사이 Esc나 바깥 클릭으로 닫으면 실패가 아무도 안 보는 곳에서 조용히
@@ -438,9 +475,12 @@ function AddChannelMemberPanel({
       onInteractOutside={(event) => {
         if (anyPending) event.preventDefault();
       }}
+      onKeyDown={onKeyDown}
     >
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{formatMessage("channels.memberAdd.title")}</DialogTitle>
+      <DialogHeader
+        icon={<UserPlus aria-hidden="true" />}
+        title={formatMessage("channels.memberAdd.title")}
+      >
         <DialogDescription data-testid="add-member-description">
           {target.afterCreate ? (
             formatMessage(
@@ -453,30 +493,21 @@ function AddChannelMemberPanel({
             <>{formatMessage("channels.memberAdd.description", { name: target.name })}</>
           )}
         </DialogDescription>
-      </div>
-
-      {/* 오프라인이면 추가할 수 없다고 말하고 버튼을 잠근다. 추가는 REST 한 번이고
-          그 경로에는 데드라인이 걸려 있어(lib/http) 끊긴 채로 누르면 실패가
-          돌아온다. 명부는 마지막으로 받은 상태로 계속 읽힌다(P15). */}
-      {offline && activeTab === "people" && (
-        <InlineBanner
-          tone="neutral"
-          message={<BlockedReason frame="addMemberLater" />}
-          testId="add-member-offline"
-        />
-      )}
+      </DialogHeader>
 
       {agentTabAllowed && (
-        <div className="px-4 pt-3">
+        <div className="shrink-0 px-6 pt-3">
           <div
             role="tablist"
             aria-label={formatMessage("hostedAgents.quickAdd.tabsLabel")}
             className="inline-flex gap-1 rounded-full bg-surface-muted p-1"
             data-testid="add-member-tabs"
           >
-            <button
+            <Button
               ref={peopleTabRef}
               type="button"
+              variant="ghost"
+              size="sm"
               role="tab"
               aria-selected={activeTab === "people"}
               tabIndex={activeTab === "people" ? 0 : -1}
@@ -484,17 +515,19 @@ function AddChannelMemberPanel({
               onKeyDown={handleTabKeyDown}
               data-testid="add-member-tab-people"
               className={cn(
-                "rounded-full px-3 py-1 text-label font-semibold focus-visible:focus-ring",
+                "h-auto rounded-full px-3 py-1 text-label font-semibold",
                 activeTab === "people"
-                  ? "bg-surface text-ink shadow-sm"
+                  ? "bg-surface text-ink shadow-sm hover:bg-surface"
                   : "text-ink-muted hover:text-ink"
               )}
             >
               {formatMessage("hostedAgents.quickAdd.tabPeople")}
-            </button>
-            <button
+            </Button>
+            <Button
               ref={agentsTabRef}
               type="button"
+              variant="ghost"
+              size="sm"
               role="tab"
               aria-selected={activeTab === "agents"}
               tabIndex={activeTab === "agents" ? 0 : -1}
@@ -502,37 +535,51 @@ function AddChannelMemberPanel({
               onKeyDown={handleTabKeyDown}
               data-testid="add-member-tab-agents"
               className={cn(
-                "rounded-full px-3 py-1 text-label font-semibold focus-visible:focus-ring",
+                "h-auto rounded-full px-3 py-1 text-label font-semibold",
                 activeTab === "agents"
-                  ? "bg-surface text-ink shadow-sm"
+                  ? "bg-surface text-ink shadow-sm hover:bg-surface"
                   : "text-ink-muted hover:text-ink"
               )}
             >
               {formatMessage("hostedAgents.quickAdd.tabAgents")}
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
-      <div className="border-b border-line p-4">
-        <Input
-          ref={searchRef}
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label={formatMessage("channels.memberAdd.searchLabel")}
-          placeholder={formatMessage("channels.memberAdd.searchPlaceholder")}
-          autoComplete="off"
-          spellCheck={false}
-          data-testid="add-member-search"
-        />
+      <div className="shrink-0 px-6 pt-4">
+        <div className="relative">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
+          />
+          <Input
+            ref={searchRef}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            aria-label={formatMessage("channels.memberAdd.searchLabel")}
+            placeholder={formatMessage("channels.memberAdd.searchPlaceholder")}
+            autoComplete="off"
+            spellCheck={false}
+            className="ps-8"
+            data-testid="add-member-search"
+          />
+        </div>
       </div>
 
-      <div
-        ref={listRef}
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3"
-        data-testid="add-member-list"
-      >
+      <DialogBody scrollRef={listRef} data-testid="add-member-list">
+        {/* 오프라인이면 추가할 수 없다고 말하고 버튼을 잠근다. 추가는 REST 한 번이고
+            그 경로에는 데드라인이 걸려 있어(lib/http) 끊긴 채로 누르면 실패가
+            돌아온다. 명부는 마지막으로 받은 상태로 계속 읽힌다(P15). */}
+        {offline && activeTab === "people" && (
+          <InlineBanner
+            tone="neutral"
+            separator={false}
+            message={<BlockedReason frame="addMemberLater" />}
+            testId="add-member-offline"
+          />
+        )}
         {activeTab === "agents" ? (
           <ChannelAgentInviteTab
             channelId={target.id}
@@ -549,22 +596,18 @@ function AddChannelMemberPanel({
         ) : (
           body
         )}
-      </div>
+      </DialogBody>
 
-      <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={anyPending}
-          onClick={() => onOpenChange(false)}
-          data-testid="add-member-close"
-        >
-          {skipping
+      <DialogFooter
+        cancelLabel={
+          skipping
             ? formatMessage("timeline.addMember.later")
-            : formatMessage("common.action.close")}
-        </Button>
-      </div>
+            : formatMessage("common.action.close")
+        }
+        onCancel={() => onOpenChange(false)}
+        cancelDisabled={anyPending}
+        cancelTestId="add-member-close"
+      />
     </DialogContent>
   );
 }

@@ -11,55 +11,14 @@ use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     append_message_reference_in_tx, list_hosted_inbox_in_tx, HostedInboxReadError, NewMessage,
 };
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_test_support::{
+    bootstrap_roles_path, database_url, momo_app_pool_with_max, resolve_psql, superuser_pool,
+};
 use uuid::Uuid;
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set disposable PG18 DATABASE_URL")
-}
 
 async fn pools() -> (PgPool, PgPool) {
     ensure_schema_and_roles();
-    let url = database_url();
-    let su = PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&url)
-        .await
-        .expect("superuser pool");
-    let opts: PgConnectOptions = url
-        .parse::<PgConnectOptions>()
-        .expect("postgres URL")
-        .username("momo_app")
-        .password(
-            &std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string()),
-        );
-    let app = PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(opts)
-        .await
-        .expect("momo_app pool");
-    (su, app)
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
+    (superuser_pool().await, momo_app_pool_with_max(16).await)
 }
 
 fn ensure_schema_and_roles() {
@@ -77,17 +36,13 @@ fn ensure_schema_and_roles() {
             ))
         });
     run_migrations(&database_url(), &migrations, SeedMode::None).expect("apply all migrations");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
     let status = Command::new(resolve_psql())
         .args(["-v", "ON_ERROR_STOP=1"])
         .arg("--no-psqlrc")
         .arg("--quiet")
         .arg("--single-transaction")
         .arg("-f")
-        .arg(roles)
+        .arg(bootstrap_roles_path())
         .status()
         .expect("spawn psql for bootstrap_roles.sql");
     assert!(status.success(), "bootstrap_roles.sql failed");
@@ -1112,4 +1067,82 @@ async fn the_inbox_ledger_is_deletable_only_by_the_teardown_that_owns_it() {
 
     // ---- (4) and the first workspace is still intact -----------------------
     assert_eq!(ledger_rows(&su, f.workspace).await, 1);
+}
+
+/// ADR-0229 R22 (#6666): **a hosted agent's inbox does not hand out references from an archived
+/// channel.** Two references are written while both channels are live; one channel is then
+/// archived. The page shows only the live channel's reference (positive control in the same
+/// read). After the channel is restored, a new reference from it shows again.
+#[tokio::test]
+#[ignore = "needs verifier-owned disposable PG18 + migrated schema + momo_app role"]
+async fn r22_hosted_inbox_hides_references_from_an_archived_channel() {
+    let (su, app) = pools().await;
+    let f = seed(&su).await;
+    let [archived, live] = f.channels;
+    let queued_before = send_and_append(&app, &f, archived, "queued before archive").await;
+    let live_message = send_and_append(&app, &f, live, "live channel").await;
+    let queued_tail = send_and_append(&app, &f, archived, "queued tail before archive").await;
+
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(archived)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let workspace = f.workspace;
+    let agent = f.agent;
+    let connection = f.connection;
+    // #7680 (ADR-0229 D1-6 · R21): limit=1 must skip hidden archived rows (leading and trailing)
+    // before slicing `limit` and computing `has_more`, even when no channel read floor is active.
+    let page = with_tenant_tx(&app, workspace, move |conn| {
+        Box::pin(async move {
+            list_hosted_inbox_in_tx(conn, workspace, agent, connection, None, 1, "test-key").await
+        })
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let shown: Vec<Option<Uuid>> = page.events.iter().map(|e| e.source_message_id).collect();
+    assert_eq!(
+        shown,
+        vec![Some(live_message)],
+        "only the live channel's reference is shown (hidden archived row must not consume limit=1)"
+    );
+    assert!(!shown.contains(&Some(queued_before)));
+    assert!(!shown.contains(&Some(queued_tail)));
+    assert!(
+        !page.has_more,
+        "trailing hidden archived row must not set has_more=true"
+    );
+
+    sqlx::query("UPDATE channel SET archived_at = NULL WHERE id = $1")
+        .bind(archived)
+        .execute(&su)
+        .await
+        .unwrap();
+    let after_restore = send_and_append(&app, &f, archived, "after restore").await;
+    let cursor = page.next_cursor;
+    let next = with_tenant_tx(&app, workspace, move |conn| {
+        Box::pin(async move {
+            list_hosted_inbox_in_tx(
+                conn,
+                workspace,
+                agent,
+                connection,
+                Some(&cursor),
+                10,
+                "test-key",
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let shown: Vec<Option<Uuid>> = next.events.iter().map(|e| e.source_message_id).collect();
+    assert_eq!(
+        shown,
+        vec![Some(after_restore)],
+        "a new reference from the restored channel is shown"
+    );
 }

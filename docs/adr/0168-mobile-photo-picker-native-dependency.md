@@ -4,6 +4,8 @@
 - 관련: ADR-0137 D1(스택=bare RN+**Expo 모듈 낱개**·EAS 미도입 — 본 ADR은 그 정책의 첫 "새 네이티브 권한 표면" 적용), ADR-0120(푸시 NSE — 서명 표면 비접촉 확인 대상), UXUI 완성도 파도 계획 `docs/planning/research/2026-08-23-uxui-completeness-wave-plan.md` §2 M-2
 - 실측 근거: 2026-08-23 재연 QA — D8 셀프호스트에서 첨부 업로드가 `no-archive`(파일 보관소 미연결)로 막히는 것 실측(`claudedocs/uxui-qa-d8-20260823/`). picker는 클라 표면이고 보관소는 서버 배포 구성이므로 **분리 결정**임을 여기 명시한다.
 
+- 증보 참조(Accepted, 2026-12-03) — 입력창의 마이크·음성 인식 권한과 #4306의 기기 안 처리 약속은 [ADR-0232 D1·D2](0232-dictation-and-voice-commands.md)에서 다룬다.
+
 ## Context
 
 1. M-1(#1681)이 폰 첨부 **표시**면(P0 유실 복구)을 랜딩했고, 전송면(사진·파일 고르기→업로드)은 M-2로 남아 있다. 갭 감사 판정은 P0-②.

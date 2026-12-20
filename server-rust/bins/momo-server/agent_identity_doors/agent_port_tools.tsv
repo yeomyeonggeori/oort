@@ -1,0 +1,22 @@
+# ADR-0229 D1-6 · R12 (#7168 · #7424 · #7625): identity doors for Agent Port tools.
+# Read with all sibling *.tsv files by tests/unit_suite/agent_identity_doors.rs.
+# Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
+tool	agent-port	oort_inbox_read	internal:approved-channel inbox events only; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_conversation_read	internal:approved-channel history within read floor; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_message_post	internal:write tool on approved channel; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_picture_upload_begin	internal:self picture upload slot; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_jobs_claim	internal:self gateway jobs only; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_job_start	internal:self job lease + approved channel read; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_job_renew	internal:self job lease renew; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_job_release	internal:self job lease release; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_run_event	internal:self run progress write; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_run_complete	internal:self run completion write; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_action_propose	internal:workspace action proposal write; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_action_initiate	internal:workspace action initiate write; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_action_claim_secret	internal:one-time secret claim; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_card_suggest	internal:suggestion card write; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_expression_assemble	internal:expression draft assemble; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_expression_register	internal:self expression register; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_reaction_set	internal:self reaction write; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_expression_names	internal:workspace expression names only; no member identity@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_ping	internal:liveness ping; no member identity@bins/momo-server/src/routes/agent_port_tools.rs

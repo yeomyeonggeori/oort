@@ -1,6 +1,7 @@
 import { DEFAULT_BUBBLE_RADIUS } from "../../design/bubble";
 import { uuidEq } from "../../lib/api";
 import { dayKey, startsAuthorGroup, type GroupingRow } from "./model";
+import { signalGroupingKey } from "./signal";
 
 export type BubbleRow = GroupingRow & {
   kind: "message" | "pending";
@@ -31,6 +32,7 @@ function position(above: boolean, below: boolean): BubblePosition {
 
 function sameShape(a: BubbleRow, b: BubbleRow): boolean {
   const elapsed = b.createdAtMs - a.createdAtMs;
+  if (signalGroupingKey(a) !== signalGroupingKey(b)) return false;
   return elapsed >= 0 && elapsed < 3 * 60_000 &&
     uuidEq(a.authorMemberId, b.authorMemberId) && dayKey(a.createdAtMs) === dayKey(b.createdAtMs);
 }
@@ -80,7 +82,8 @@ export function bubbleLayout({
     const next = i < end ? messages[i + 1] : null;
     const top = !!previous && joinsCorners(previous, current);
     const bottom = !!next && joinsCorners(current, next);
-    const mine = uuidEq(current.authorMemberId, viewerMemberId);
+    const isSignal = signalGroupingKey(current) !== null;
+    const mine = !isSignal && uuidEq(current.authorMemberId, viewerMemberId);
     const identity = !mine && (screen === "desktop" || conversation !== "dm");
     return {
       shapePosition: position(above, !!next),

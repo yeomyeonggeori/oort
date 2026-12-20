@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginResponse } from "@momo/core/lib/api";
+import { createDeferred } from "@momo/core/testkit";
 
 // The refresh token's storage location is a RUNTIME decision (ADR-0133 P2,
 // MOMO-603), so what is worth pinning is the decision itself and its failure
@@ -500,16 +501,6 @@ describe("desktop: a rotation holds the window open until its token is stored (#
     mocks.desktop = true;
   });
 
-  function deferred<T>() {
-    let resolve!: (value: T) => void;
-    let reject!: (error: unknown) => void;
-    const promise = new Promise<T>((res, rej) => {
-      resolve = res;
-      reject = rej;
-    });
-    return { promise, resolve, reject };
-  }
-
   async function signedIn() {
     const session = await loadStore();
     await session.initSessionStore();
@@ -524,7 +515,7 @@ describe("desktop: a rotation holds the window open until its token is stored (#
     // the close itself, `shell_rotation`); the webview's bracket still spans
     // the whole attempt, from before it to after it settled.
     const session = await signedIn();
-    const server = deferred<void>();
+    const server = createDeferred<void>();
 
     const rotation = session.exclusiveRotation(async () => {
       mocks.log.push("post");

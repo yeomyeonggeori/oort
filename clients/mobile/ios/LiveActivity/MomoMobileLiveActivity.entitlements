@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Least-privilege entitlements for MomoMobileLiveActivity (LA-P1):
+	     - NO aps-environment: ActivityKit updates are delivered by the system to the host app's
+	       Push Notifications capability; the Widget Extension is not an APNs client.
+	     - NO keychain-access-groups: the extension never reads session or device-key secrets.
+	     - NO communication capability: that belongs to the app target only.
+	     - Zero outbound network requests. -->
+</dict>
+</plist>

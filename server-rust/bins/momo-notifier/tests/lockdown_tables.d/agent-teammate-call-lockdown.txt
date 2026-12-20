@@ -1,0 +1,4 @@
+# ADR-0229 R07/R08. The worker checks the stored permission at delivery.
+agent_teammate_call
+allow agent_teammate_call momo_app SELECT,INSERT,UPDATE
+allow agent_teammate_call momo_worker SELECT

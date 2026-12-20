@@ -23,94 +23,21 @@
 //! while every assertion about the domain runs as the runtime **`momo_app`**
 //! role (`NOBYPASSRLS`).
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
-
-use momo_agent_worker::stream::{MessageStream, StreamError};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use momo_agent_worker::stream::{close_run_stream, MessageStream, StreamError};
 use momo_db::PgPool;
-use momo_messaging::InteractionRefused;
+use momo_messaging::{InteractionRefused, MessageType, NewMessage, StreamCloseOutcome};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_pool, superuser_pool,
+};
 use serde_json::Value;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // harness
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let opts: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let opts = opts.username("momo_app").password(&momo_app_password());
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(opts)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration on the conformance DB");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_app_pool_with_max(16).await
 }
 
 // ---------------------------------------------------------------------------
@@ -527,6 +454,7 @@ async fn an_agent_cannot_stream_into_a_humans_message() {
                     outcome: None,
                     provisional: false,
                 },
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await
         })
@@ -942,6 +870,7 @@ async fn an_outcome_on_a_non_final_slice_is_refused() {
                     outcome: Some(momo_messaging::StreamCloseOutcome::Cancelled),
                     provisional: false,
                 },
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await
         })
@@ -1037,6 +966,7 @@ async fn a_slice_at_a_revision_already_spent_changes_nothing() {
                         outcome: Some(momo_messaging::StreamCloseOutcome::Cancelled),
                         provisional: false,
                     },
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
                 )
                 .await
             })
@@ -1076,5 +1006,300 @@ async fn a_slice_at_a_revision_already_spent_changes_nothing() {
         message_count(&su, tenant.channel_id).await,
         1,
         "none of this opened a second message"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// #7 — ADR-0226 addendum 2026-12-05 (#6366): production `momo_worker` role
+// ---------------------------------------------------------------------------
+
+/// Production-role contrast (`momo_worker`, BYPASSRLS with zero `message_ref` privileges per
+/// `message-ref-lockdown`): growing and closing a streamed message that carries an origin
+/// `message_ref` row succeeds without any `42501 permission denied` error and emits
+/// `message.edited` frames with the `refs` key absent ("refs unchanged").
+///
+/// Revert: changing `EditedFrameRefs::OmitForNonAppRole` to
+/// `EditedFrameRefs::IncludeIfEnabled(true)` in `bins/momo-agent-worker/src/stream.rs` makes
+/// `stream.push` or `close_run_stream` fail immediately with PostgreSQL `42501`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn worker_role_streams_and_closes_message_with_origin_ref_without_reading_message_ref() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let run_id = seed_run(&app, &tenant).await;
+
+    // Seed a separate origin channel + message so the `message_ref` FK and human guard hold.
+    let origin_channel_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name) VALUES ($1, $2, 'private', $3)",
+    )
+    .bind(origin_channel_id)
+    .bind(tenant.workspace_id)
+    .bind(format!(
+        "origin-{}",
+        &origin_channel_id.simple().to_string()[..8]
+    ))
+    .execute(&su)
+    .await
+    .expect("seed origin channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(origin_channel_id)
+        .bind(tenant.workspace_id)
+        .execute(&su)
+        .await
+        .expect("seed origin channel_seq");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(tenant.workspace_id)
+        .bind(origin_channel_id)
+        .bind(tenant.human_id)
+        .execute(&su)
+        .await
+        .expect("seed origin membership");
+
+    let ws = tenant.workspace_id;
+    let human_id = tenant.human_id;
+    let origin_message_id = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let sent = momo_messaging::send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: origin_channel_id,
+                    author_member_id: human_id,
+                    message_type: MessageType::Text,
+                    body: Some("요청 원문".to_string()),
+                    props: serde_json::json!({}),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(Uuid::new_v4()),
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+            Ok::<_, momo_db::DbError>(sent.message.id)
+        })
+    })
+    .await
+    .expect("seed origin message");
+
+    // Open the stream as the production `momo_worker` role.
+    let mut stream = MessageStream::new(
+        worker.clone(),
+        tenant.workspace_id,
+        tenant.channel_id,
+        tenant.agent_id,
+        run_id,
+        None,
+        None,
+        serde_json::json!({}),
+    );
+    stream
+        .push("첫 조각", false)
+        .await
+        .expect("worker opens the stream");
+    let message_id = stream.message_id().expect("opened message id");
+
+    // Attach an origin `message_ref` row to that streamed message (as superuser).
+    sqlx::query(
+        "INSERT INTO message_ref \
+           (workspace_id, message_id, ordinal, role, kind, target_id, run_id, on_behalf_of_member_id) \
+         VALUES ($1, $2, 0, 'origin', 'message', $3, $4, $5)",
+    )
+    .bind(tenant.workspace_id)
+    .bind(message_id)
+    .bind(origin_message_id)
+    .bind(run_id)
+    .bind(tenant.human_id)
+    .execute(&su)
+    .await
+    .expect("seed origin message_ref");
+
+    // Positive control: `momo_worker` genuinely lacks SELECT on `message_ref` (SQLSTATE 42501).
+    let direct_read = momo_db::with_tenant_tx(&worker, ws, move |conn| {
+        Box::pin(async move {
+            momo_messaging::list_message_ref_stubs_in_tx(conn, ws, &[message_id]).await
+        })
+    })
+    .await;
+    let err = direct_read.expect_err("momo_worker must be denied SELECT on message_ref");
+    let is_42501 = match &err {
+        momo_db::DbError::Sqlx(sqlx::Error::Database(db_err)) => {
+            db_err.code().as_deref() == Some("42501")
+        }
+        _ => false,
+    };
+    assert!(
+        is_42501,
+        "expected SQLSTATE 42501 permission denied, got: {err}"
+    );
+
+    // Production path 1 (`MessageStream::grow` -> `EditedFrameRefs::OmitForNonAppRole`).
+    stream
+        .push(" 둘째 조각", false)
+        .await
+        .expect("momo_worker grows stream without reading message_ref");
+
+    // Production path 2 (`close_run_stream` -> `EditedFrameRefs::OmitForNonAppRole`).
+    let closed_id = close_run_stream(
+        &worker,
+        tenant.workspace_id,
+        run_id,
+        StreamCloseOutcome::Cancelled,
+    )
+    .await
+    .expect("momo_worker closes stream without reading message_ref");
+    assert_eq!(closed_id, Some(message_id));
+
+    // Both `message.edited` outbox rows exist and omit the `refs` key ("refs unchanged").
+    let frames: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'message.edited' \
+            AND payload->'data'->'payload'->>'id' = $2 \
+          ORDER BY id",
+    )
+    .bind(tenant.workspace_id)
+    .bind(message_id.to_string())
+    .fetch_all(&su)
+    .await
+    .expect("read worker message.edited frames");
+    assert_eq!(
+        frames.len(),
+        2,
+        "grow + close must emit two message.edited frames"
+    );
+    for frame in &frames {
+        assert!(
+            frame["data"]["payload"].get("refs").is_none(),
+            "worker role message.edited frame must omit refs key: {frame}"
+        );
+    }
+}
+
+/// #7337 — measure the broadcast outbox rows and payload byte amplification left behind by one
+/// known-length (8 KiB = 8,192 B) streamed agent reply.
+///
+/// Mirrors 16 `PARTIAL_WINDOW` (750 ms) slices of 512 B each (~12 s turn) plus the closing write:
+/// 1 `message.new` + 15 streaming `message.edited` (`streaming: true`) + 1 closing `message.edited`
+/// (`streaming: false`) = 17 broadcast rows carrying cumulative body prefixes.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7337_eight_kb_streamed_reply_broadcast_outbox_amplification() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let run_id = seed_run(&app, &tenant).await;
+
+    const SLICE_BYTES: usize = 512;
+    const SLICES: usize = 16;
+    const EXPECTED_BODY_BYTES: usize = SLICE_BYTES * SLICES; // 8,192 B (8 KiB)
+
+    let mut stream = MessageStream::new(
+        worker,
+        tenant.workspace_id,
+        tenant.channel_id,
+        tenant.agent_id,
+        run_id,
+        None,
+        None,
+        serde_json::json!({ "source": "agent_worker.final_text.v0" }),
+    );
+
+    let slice = "a".repeat(SLICE_BYTES);
+    for _ in 0..SLICES {
+        stream.push(&slice, false).await.expect("push 512B slice");
+    }
+    let message_id = stream
+        .finish()
+        .await
+        .expect("finish 8KB stream")
+        .expect("stream opened a message");
+
+    let (stored_body, _, _, stored_props) = row(&su, message_id).await;
+    let stored_body = stored_body.expect("stored body");
+    assert_eq!(
+        stored_body.len(),
+        EXPECTED_BODY_BYTES,
+        "stored message body must be exactly 8,192 bytes"
+    );
+    assert_eq!(
+        stored_props[momo_messaging::STREAM_PROPS_KEY]["streaming"],
+        serde_json::json!(false),
+        "stream must be closed after finish()"
+    );
+    assert_eq!(stream_closed_candidates(&su, message_id).await, 1);
+
+    let (total_rows, new_rows, edited_streaming_rows, edited_final_rows, payload_bytes_sum): (
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
+    ) = sqlx::query_as(
+        "SELECT COUNT(*)::bigint, \
+                COUNT(*) FILTER (WHERE payload->'data'->>'type' = 'message.new')::bigint, \
+                COUNT(*) FILTER ( \
+                  WHERE payload->'data'->>'type' = 'message.edited' \
+                    AND payload->'data'->'payload'->'props'->'momo.stream'->'streaming' = 'true'::jsonb \
+                )::bigint, \
+                COUNT(*) FILTER ( \
+                  WHERE payload->'data'->>'type' = 'message.edited' \
+                    AND payload->'data'->'payload'->'props'->'momo.stream'->'streaming' = 'false'::jsonb \
+                )::bigint, \
+                COALESCE(SUM(octet_length(payload::text)), 0)::bigint \
+           FROM outbox \
+          WHERE workspace_id = $1 \
+            AND kind = 'broadcast' \
+            AND payload->'data'->'payload'->>'id' = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(message_id.to_string())
+    .fetch_one(&su)
+    .await
+    .expect("measure 8KB streamed reply broadcast outbox rows");
+
+    // 1 opening message.new + (SLICES - 1) streaming edits + 1 closing edit = 17 rows.
+    assert_eq!(new_rows, 1, "expected 1 message.new broadcast row");
+    assert_eq!(
+        edited_streaming_rows,
+        (SLICES - 1) as i64,
+        "expected 15 streaming message.edited broadcast rows"
+    );
+    assert_eq!(
+        edited_final_rows, 1,
+        "expected 1 closing message.edited broadcast row"
+    );
+    assert_eq!(
+        total_rows,
+        (SLICES + 1) as i64,
+        "expected 17 message broadcast rows total"
+    );
+
+    // Cumulative body prefix bytes alone: 512 * (1 + 2 + ... + 16) + 8,192 = 77,824 B (9.50x).
+    let min_body_prefix_bytes =
+        (SLICE_BYTES * SLICES * (SLICES + 1) / 2 + EXPECTED_BODY_BYTES) as i64;
+    assert!(
+        payload_bytes_sum > min_body_prefix_bytes,
+        "broadcast payload sum ({payload_bytes_sum}) must exceed raw cumulative body bytes ({min_body_prefix_bytes})"
+    );
+    let ratio = payload_bytes_sum as f64 / EXPECTED_BODY_BYTES as f64;
+    // Measured on the isolated PG (2026-12-14): 93,895 B = 11.46x. The envelope adds about
+    // 16 KB over the raw 77,824 B prefix sum, so a meaningful band sits above 10x and below 13x.
+    assert!(
+        (10.0..13.0).contains(&ratio),
+        "expected 10x <= payload_bytes_sum / body_len < 13x (measured 11.46x), got {ratio:.2}x"
+    );
+    println!(
+        "[t7337-stream-8kb] body_bytes={EXPECTED_BODY_BYTES} slices={SLICES} \
+         broadcast_rows={total_rows} (message.new={new_rows}, \
+         message.edited_streaming={edited_streaming_rows}, message.edited_final={edited_final_rows}) \
+         payload_bytes_sum={payload_bytes_sum} ratio={ratio:.2}x"
     );
 }

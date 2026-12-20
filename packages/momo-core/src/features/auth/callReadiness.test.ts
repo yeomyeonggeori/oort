@@ -5,6 +5,7 @@ import {
   CALL_READINESS_MESSAGE,
   CALL_READINESS_STEPS,
   callReadiness,
+  callReadinessStepProgress,
   signingDeviceState,
   type CallReadinessInput,
   type CallReadinessStep,
@@ -89,6 +90,7 @@ function ready(over: Partial<CallReadinessInput> = {}): CallReadinessInput {
     workspaceId: WS,
     serverOrigin: ORIGIN,
     harness: "claude_code",
+    toolProfileEnabled: true,
     ...over,
   };
 }
@@ -132,6 +134,7 @@ const ONE_MISSING: ReadonlyArray<[CallReadinessStep, Partial<CallReadinessInput>
     },
   ],
   ["no_question_folder", { hosts: [host({ defaultFolderId: undefined })] }],
+  ["tool_profile_disabled", { toolProfileEnabled: false }],
   ["tool_login", { ...grokReady(), hostToolLogin: "login_required" }],
 ];
 
@@ -245,6 +248,14 @@ describe("callReadiness — a material that could not be read is unknown, never 
     expect(result.remaining).toEqual(["host_not_registered"]);
     expect(result.unknown).toEqual(expect.arrayContaining(["no_helper", "registered_elsewhere"]));
   });
+
+  it("administrator tool profile unknown (null or omitted) is unknown, never ready", () => {
+    for (const toolProfileEnabled of [null, undefined] as const) {
+      const result = callReadiness(ready({ toolProfileEnabled }));
+      expect(result.unknown).toEqual(["tool_profile_disabled"]);
+      expect(result.ready).toBe(false);
+    }
+  });
 });
 
 describe("callReadiness — other clients and other Macs", () => {
@@ -303,10 +314,349 @@ describe("callReadiness — step 8 reads the host's report only", () => {
     expect(result.checks.find((check) => check.step === "tool_login")?.status).toBe("waiting");
   });
 
-  it("Claude Code and Codex never get the step, whatever is passed", () => {
-    for (const harness of ["claude_code", "codex"]) {
-      const result = callReadiness(ready({ harness, hostToolLogin: "login_required" }));
-      expect(result.checks.some((check) => check.step === "tool_login"), harness).toBe(false);
+  it("Claude Code never gets step 8, while Codex uses the host report only (ADR-0193 D24 8, #7463)", () => {
+    const claude = callReadiness(ready({ harness: "claude_code", hostToolLogin: "login_required" }));
+    expect(claude.checks.some((check) => check.step === "tool_login")).toBe(false);
+
+    // Codex runs in the work host's own CODEX_HOME: no report -> unknown (never ready),
+    // login_required -> missing, logged_in -> done.
+    const codexBase: Partial<CallReadinessInput> = {
+      harness: "codex",
+      localHost: {
+        kind: "value",
+        value: {
+          status: macStatus({ adapters: [{ key: "codex", executable: "codex-acp", found: true }] }),
+          ownership: { kind: "mine" },
+          allowedTools: ["codex"],
+        },
+      },
+    };
+    for (const hostToolLogin of [undefined, null, "unknown"] as const) {
+      const unknown = callReadiness(ready({ ...codexBase, hostToolLogin }));
+      expect(unknown.unknown, `codex ${String(hostToolLogin)}`).toEqual(["tool_login"]);
+      expect(unknown.ready, `codex ${String(hostToolLogin)}`).toBe(false);
+    }
+    const missing = callReadiness(ready({ ...codexBase, hostToolLogin: "login_required" }));
+    expect(missing.remaining).toEqual(["tool_login"]);
+    expect(missing.ready).toBe(false);
+    const done = callReadiness(ready({ ...codexBase, hostToolLogin: "logged_in" }));
+    expect(done.remaining).toEqual([]);
+    expect(done.unknown).toEqual([]);
+    expect(done.ready).toBe(true);
+  });
+});
+
+describe("callReadinessStepProgress — single source for MA1 k / n and remaining count (#7463)", () => {
+  it("reports remainingCount 0 and ready true only when every step is done", () => {
+    const progress = callReadinessStepProgress(callReadiness(ready()));
+    expect(progress.ready).toBe(true);
+    expect(progress.remainingCount).toBe(0);
+    expect(progress.currentStep).toBeNull();
+    expect(progress.totalSteps).toBe(4);
+    expect(progress.currentIndex).toBe(4);
+    expect(progress.doneSteps).toEqual([
+      "not_signing_device",
+      "host_not_registered",
+      "host_offline",
+      "no_question_folder",
+    ]);
+    expect(progress.upcomingSteps).toEqual([]);
+  });
+
+  it("advances k / n as signing device, work host, and folder signal complete in order", () => {
+    const step1 = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          ...unregisteredMac(),
+        })
+      )
+    );
+    expect(step1.ready).toBe(false);
+    expect(step1.currentStep).toBe("not_signing_device");
+    expect(step1.currentIndex).toBe(1);
+    expect(step1.totalSteps).toBe(4);
+    expect(step1.remainingCount).toBe(4);
+    expect(step1.doneSteps).toEqual([]);
+    expect(step1.upcomingSteps).toEqual(["host_not_registered", "host_offline", "no_question_folder"]);
+
+    const step2 = callReadinessStepProgress(callReadiness(ready(unregisteredMac())));
+    expect(step2.currentStep).toBe("host_not_registered");
+    expect(step2.currentIndex).toBe(2);
+    expect(step2.totalSteps).toBe(4);
+    expect(step2.remainingCount).toBe(3);
+    expect(step2.doneSteps).toEqual(["not_signing_device"]);
+    expect(step2.upcomingSteps).toEqual(["host_offline", "no_question_folder"]);
+
+    const step4 = callReadinessStepProgress(
+      callReadiness(ready({ hosts: [host({ defaultFolderId: undefined })] }))
+    );
+    expect(step4.currentStep).toBe("no_question_folder");
+    expect(step4.currentIndex).toBe(4);
+    expect(step4.totalSteps).toBe(4);
+    expect(step4.remainingCount).toBe(1);
+    expect(step4.doneSteps).toEqual(["not_signing_device", "host_not_registered", "host_offline"]);
+    expect(step4.upcomingSteps).toEqual([]);
+  });
+
+  it("never reports ready when an unknown step exists (e.g. Codex login not reported)", () => {
+    const codexUnknown = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          harness: "codex",
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({ adapters: [{ key: "codex", executable: "codex-acp", found: true }] }),
+              ownership: { kind: "mine" },
+              allowedTools: ["codex"],
+            },
+          },
+          hostToolLogin: null,
+        })
+      )
+    );
+    expect(codexUnknown.ready).toBe(false);
+    expect(codexUnknown.remainingCount).toBe(1);
+    expect(codexUnknown.currentStep).toBe("tool_login");
+  });
+
+  it("MA6 High 3: ownership check (other account or unknown/unreadable) blocks before signing-device and work-host registration", () => {
+    const otherAccountAndUnsigned = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [],
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({
+                registered: { hostId: HOST, workspaceId: WS, ownerMemberId: OTHER, serverUrl: ORIGIN },
+                running: false,
+                heartbeat: null,
+              }),
+              ownership: { kind: "other", slot: 2 },
+            },
+          },
+        })
+      )
+    );
+    expect(otherAccountAndUnsigned.ready).toBe(false);
+    expect(otherAccountAndUnsigned.currentStep).toBe("registered_elsewhere");
+    expect(otherAccountAndUnsigned.currentIndex).toBe(1);
+
+    const unreadableOwnership = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [],
+          localHost: { kind: "unknown" },
+        })
+      )
+    );
+    expect(unreadableOwnership.ready).toBe(false);
+    expect(unreadableOwnership.currentStep).toBe("registered_elsewhere");
+    expect(
+      unreadableOwnership.steps.find((s) => s.step === "registered_elsewhere")?.status
+    ).toBe("unknown");
+
+    const ownerFileUnreadable = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          hosts: [],
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({ registered: null, registrationUnreadable: true, running: false, heartbeat: null }),
+              ownership: { kind: "unreadable" },
+            },
+          },
+        })
+      )
+    );
+    expect(ownerFileUnreadable.ready).toBe(false);
+    expect(ownerFileUnreadable.currentStep).toBe("registered_elsewhere");
+    expect(
+      ownerFileUnreadable.steps.find((s) => s.step === "registered_elsewhere")?.status
+    ).toBe("unknown");
+  });
+
+  it("MA9 High 4: registered Mac missing current ACP adapter or Claude Code local login never reports ready", () => {
+    const adapterRemoved = callReadiness(
+      ready({
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus({ adapters: [{ key: "claude", executable: "claude-agent-acp", found: false }] }),
+            ownership: { kind: "mine" },
+            allowedTools: ["claude"],
+          },
+        },
+      })
+    );
+    expect(adapterRemoved.ready).toBe(false);
+    expect(adapterRemoved.remaining).toContain("no_helper");
+
+    const claudeOk = callReadiness(ready({ harness: "claude_code", localToolLogin: "logged_in" }));
+    expect(claudeOk.ready).toBe(true);
+
+    const claudeExpired = callReadiness(ready({ harness: "claude_code", localToolLogin: "login_required" }));
+    expect(claudeExpired.ready).toBe(false);
+    expect(claudeExpired.remaining).toEqual(["tool_login"]);
+
+    const claudeUnknown = callReadiness(ready({ harness: "claude_code", localToolLogin: "unknown" }));
+    expect(claudeUnknown.ready).toBe(false);
+    expect(claudeUnknown.unknown).toEqual(["tool_login"]);
+
+    // Codex still ignores localToolLogin and requires the work host's report.
+    const codexStillUnknown = callReadiness(
+      ready({
+        harness: "codex",
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus({ adapters: [{ key: "codex", executable: "codex-acp", found: true }] }),
+            ownership: { kind: "mine" },
+            allowedTools: ["codex"],
+          },
+        },
+        localToolLogin: "logged_in",
+        hostToolLogin: null,
+      })
+    );
+    expect(codexStillUnknown.ready).toBe(false);
+    expect(codexStillUnknown.unknown).toEqual(["tool_login"]);
+  });
+
+  it("MA6 High 3 (r2): onboarding verifies this Mac's ownership even when another of my Macs is in hosts", () => {
+    const myOtherMac = host({ id: "00000000-0000-7000-8000-00000000f099" });
+
+    // 1. Another account owns this Mac + another Mac of mine exists in server hosts -> blocked by MA6.
+    const otherMacWithMyServerRow = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          verifyThisMacOwnership: true,
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [myOtherMac],
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({
+                registered: { hostId: HOST, workspaceId: WS, ownerMemberId: OTHER, serverUrl: ORIGIN },
+                running: false,
+                heartbeat: null,
+              }),
+              ownership: { kind: "other", slot: 2 },
+            },
+          },
+        })
+      )
+    );
+    expect(otherMacWithMyServerRow.ready).toBe(false);
+    expect(otherMacWithMyServerRow.currentStep).toBe("registered_elsewhere");
+    expect(
+      otherMacWithMyServerRow.steps.find((s) => s.step === "registered_elsewhere")?.status
+    ).toBe("missing");
+
+    // 2. This Mac could not be read + another Mac of mine exists -> unknown, never opens signing registration.
+    const unreadableWithMyServerRow = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          verifyThisMacOwnership: true,
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [myOtherMac],
+          localHost: { kind: "unknown" },
+        })
+      )
+    );
+    expect(unreadableWithMyServerRow.ready).toBe(false);
+    expect(unreadableWithMyServerRow.currentStep).toBe("registered_elsewhere");
+    expect(
+      unreadableWithMyServerRow.steps.find((s) => s.step === "registered_elsewhere")?.status
+    ).toBe("unknown");
+
+    // 3. Same hostId on server and this Mac, but owner record is unreadable -> NEVER ready (even without onboarding flag).
+    const sameHostUnreadableOwner = callReadiness(
+      ready({
+        hosts: [host()],
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus({
+              registered: {
+                hostId: HOST,
+                workspaceId: WS,
+                ownerMemberId: ME,
+                serverUrl: ORIGIN,
+                ownerRecordUnreadable: true,
+              },
+            }),
+            ownership: { kind: "unreadable" },
+            allowedTools: ["claude"],
+          },
+        },
+      })
+    );
+    expect(sameHostUnreadableOwner.ready).toBe(false);
+    expect(sameHostUnreadableOwner.unknown).toContain("registered_elsewhere");
+
+    // 4. Positive check: this Mac is unregistered (not another account) + another Mac of mine exists -> signing registration opens.
+    const ownUnregisteredMac = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          verifyThisMacOwnership: true,
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [myOtherMac],
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({ registered: null, running: false, heartbeat: null }),
+              ownership: { kind: "none" },
+            },
+          },
+        })
+      )
+    );
+    expect(ownUnregisteredMac.currentStep).toBe("not_signing_device");
+  });
+
+  it("MA9 High 4 (r2): locally stopped workd is host_offline even while server online grace flag is true", () => {
+    const stoppedLocally = callReadiness(
+      ready({
+        hosts: [host({ online: true })],
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus({ running: false, heartbeat: null }),
+            ownership: { kind: "mine" },
+            allowedTools: ["claude"],
+          },
+        },
+      })
+    );
+    expect(stoppedLocally.ready).toBe(false);
+    expect(stoppedLocally.remaining).toEqual(["host_offline"]);
+    expect(stoppedLocally.first).toBe("host_offline");
+  });
+
+  it("Medium A (r2): unknown signing device blocks work-host registration instead of opening MA3", () => {
+    for (const signingDevice of [
+      { kind: "unknown" as const },
+      { kind: "value" as const, value: { local: deviceLocal(), keys: undefined } },
+    ]) {
+      const readiness = callReadiness(
+        ready({
+          verifyThisMacOwnership: true,
+          signingDevice,
+          ...unregisteredMac(),
+        })
+      );
+      expect(readiness.ready).toBe(false);
+      expect(readiness.first).toBeNull();
+      expect(readiness.unknown).toContain("not_signing_device");
+      const progress = callReadinessStepProgress(readiness);
+      expect(progress.currentStep).toBe("not_signing_device");
+      expect(progress.steps.find((s) => s.step === "not_signing_device")?.status).toBe("unknown");
     }
   });
 });

@@ -42,10 +42,30 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
+use chrono::{DateTime, Utc};
 use momo_db::DbError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
+
+use crate::channel_restriction::ChannelRestriction;
+
+/// Optional narrowing predicates for message search (#7700).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SearchFilters {
+    pub author_member_id: Option<Uuid>,
+    /// Inclusive lower bound (`m.created_at >= from`), epoch milliseconds.
+    pub from_ms: Option<i64>,
+    /// Exclusive upper bound (`m.created_at < to`), epoch milliseconds.
+    pub to_ms: Option<i64>,
+}
+
+impl SearchFilters {
+    pub fn is_empty(self) -> bool {
+        self.author_member_id.is_none() && self.from_ms.is_none() && self.to_ms.is_none()
+    }
+}
 
 /// Default page size (Swift `?? 20`).
 pub const SEARCH_LIMIT_DEFAULT: i64 = 20;
@@ -86,12 +106,81 @@ impl SearchScope {
     /// belong to this narrower walk, and guessing is how pages start skipping
     /// rows.
     pub fn accept_cursor(self, cursor: SearchCursor) -> Result<SearchCursor, SearchRequestInvalid> {
-        if cursor.scope_channel_id == self.channel_id() {
+        if cursor.scope_channel_id == self.channel_id() && cursor.scope_filters.is_none() {
             Ok(cursor)
         } else {
             Err(SearchRequestInvalid::CursorScopeMismatch)
         }
     }
+
+    /// [`Self::accept_cursor`], and the cursor's restriction seal must be `restriction`'s
+    /// (ADR-0216 증보 D20): a cursor minted with no restriction, or under another list, is a
+    /// different walk in both directions. The seal is compared, never trusted — the rows are
+    /// always narrowed by the restriction the credential carries on this request.
+    pub fn accept_cursor_within(
+        self,
+        restriction: ChannelRestriction<'_>,
+        cursor: SearchCursor,
+    ) -> Result<SearchCursor, SearchRequestInvalid> {
+        self.accept_cursor_for(restriction, SearchFilters::default(), cursor)
+    }
+
+    /// [`Self::accept_cursor_within`] plus the filter seal (#7700): a cursor minted under a
+    /// different `author` / `from` / `to` combination is refused with `CursorScopeMismatch`.
+    pub fn accept_cursor_for(
+        self,
+        restriction: ChannelRestriction<'_>,
+        filters: SearchFilters,
+        cursor: SearchCursor,
+    ) -> Result<SearchCursor, SearchRequestInvalid> {
+        if cursor.scope_within != restriction_seal(restriction)
+            || cursor.scope_filters != filters_seal(filters)
+            || cursor.scope_channel_id != self.channel_id()
+        {
+            return Err(SearchRequestInvalid::CursorScopeMismatch);
+        }
+        Ok(cursor)
+    }
+}
+
+fn filters_seal(f: SearchFilters) -> Option<Uuid> {
+    if f.is_empty() {
+        return None;
+    }
+    let mut h = Sha256::new();
+    let mut feed = |bytes: Option<&[u8]>| match bytes {
+        Some(b) => {
+            h.update([1u8]);
+            h.update(b);
+        }
+        None => h.update([0u8]),
+    };
+    feed(f.author_member_id.as_ref().map(|u| u.as_bytes().as_slice()));
+    let (from_b, to_b) = (
+        f.from_ms.map(i64::to_be_bytes),
+        f.to_ms.map(i64::to_be_bytes),
+    );
+    feed(from_b.as_ref().map(<[u8; 8]>::as_slice));
+    feed(to_b.as_ref().map(<[u8; 8]>::as_slice));
+    Some(Uuid::from_bytes(h.finalize()[..16].try_into().unwrap()))
+}
+
+/// The seal a restricted walk writes into its cursors: the first 16 bytes of SHA-256 over the
+/// sorted, de-duplicated channel list, or `None` without a restriction (so an unrestricted
+/// cursor stays byte-identical to the one this server has always emitted).
+fn restriction_seal(restriction: ChannelRestriction<'_>) -> Option<Uuid> {
+    let listed = restriction.listed()?;
+    let mut ids = listed.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    let mut hasher = Sha256::new();
+    for id in &ids {
+        hasher.update(id.as_bytes());
+    }
+    let digest = hasher.finalize();
+    let mut seal = [0u8; 16];
+    seal.copy_from_slice(&digest[..16]);
+    Some(Uuid::from_bytes(seal))
 }
 
 /// One search hit (Swift `WorkspaceMessageSearchHitDTO`).
@@ -124,6 +213,8 @@ impl SearchHit {
             seq: self.seq,
             message_id: self.message_id,
             scope_channel_id: scope.channel_id(),
+            scope_within: None,
+            scope_filters: None,
         }
     }
 }
@@ -163,6 +254,21 @@ pub struct SearchCursor {
         deserialize_with = "deserialize_optional_uuid_any_case"
     )]
     pub scope_channel_id: Option<Uuid>,
+    /// The restriction seal of a developer token's restricted walk (ADR-0216 증보 D20), written
+    /// only by one; absent for every other cursor.
+    #[serde(
+        rename = "scopeWithin",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub scope_within: Option<Uuid>,
+    /// Seal of active `author`/`from`/`to` filters (#7700); absent when unfiltered.
+    #[serde(
+        rename = "scopeFilters",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub scope_filters: Option<Uuid>,
 }
 
 fn serialize_uuid_uppercase<S: Serializer>(id: &Uuid, serializer: S) -> Result<S::Ok, S::Error> {
@@ -273,36 +379,194 @@ pub fn decode_search_cursor(encoded: &str) -> Result<SearchCursor, SearchRequest
 pub struct SearchPage {
     pub hits: Vec<SearchHit>,
     pub next_cursor: Option<SearchCursor>,
+    /// Total matching messages for channel-scoped search (#7700); `None` for workspace search.
+    pub total_count: Option<i64>,
 }
 
-/// The `SELECT` list shared by the cursored and un-cursored queries. `$3` is the
-/// raw query text (used for the snippet window), never the LIKE pattern.
+/// The `SELECT` list shared by the cursored and un-cursored queries. `$4` is the
+/// raw query text (used for the snippet window), never the LIKE pattern (`$3`).
 const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
      m.id AS message_id, \
      m.seq AS seq, \
      m.author_member_id AS author_member_id, \
      round(extract(epoch FROM m.created_at) * 1000000)::bigint AS created_at_micros, \
-     substring(m.body FROM greatest(strpos(lower(m.body), lower($3)) - 80, 1) \
-                       FOR char_length($3) + 160) AS snippet, \
-     (strpos(lower(m.body), lower($3)) \
-        - greatest(strpos(lower(m.body), lower($3)) - 80, 1))::int AS match_offset";
+     substring(effective.body FROM greatest(strpos(lower(effective.body), lower($4)) - 80, 1) \
+                       FOR char_length($4) + 160) AS snippet, \
+     (strpos(lower(effective.body), lower($4)) \
+        - greatest(strpos(lower(effective.body), lower($4)) - 80, 1))::int AS match_offset";
 
-/// The membership-scoped FROM/WHERE both variants share.
+/// The membership-scoped visible channel CTE shared by both cursored and
+/// un-cursored search queries.
+///
+/// Empty group DMs (`dm_is_group(c)` with `last_readable_seq = 0`) stay hidden
+/// from non-creators just like lists and `read-state` (ADR-0221 D8), so system
+/// lines (`group_created`, `renamed`) do not surface an invisible room in search.
+///
+/// Why this sits inside a `MATERIALIZED` CTE with a `LATERAL (... LIMIT 1)` probe:
+///   * `ms.workspace_id = $1 AND ms.member_id = $2 AND ms.left_at IS NULL` runs
+///     first, and the `LATERAL` probe pins `c.workspace_id = $1` and
+///     `cs.workspace_id = $1` before evaluating the hide predicate, so neither
+///     other workspaces nor non-member channels can reach `dm_is_group(c)`.
+///   * `LIMIT 1` prevents PostgreSQL from pulling up the `LATERAL` probe, and
+///     `AS MATERIALIZED` prevents flattening the room filter into the `message`
+///     join; without that fence, table growth in other workspaces can flip the
+///     plan so `message` joins `channel` / `channel_seq` before
+///     `effective.body ILIKE $4` (which depends on `LEFT JOIN workspace_membership`)
+///     and invokes `dm_is_group(c)` once per system message row instead of at
+///     most once per empty DM room.
+///   * A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+///     (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+///     `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does
+///     not evaluate `THEN` when `WHEN` is false, whereas `AND` inside `NOT (...)`
+///     can invoke the non-inlined `SET search_path` function on every room.
+const SEARCH_VISIBLE_CHANNELS_HEAD: &str = "WITH visible_channels AS MATERIALIZED ( \
+     SELECT ms.channel_id, ms.role AS membership_role \
+       FROM membership ms \
+       JOIN member caller \
+         ON caller.id = ms.member_id \
+        AND caller.workspace_id = $1 \
+        AND caller.status = 'active' \
+        AND caller.deleted_at IS NULL \
+       JOIN LATERAL ( \
+         SELECT c.id \
+           FROM channel c \
+           LEFT JOIN channel_seq cs \
+             ON cs.channel_id = c.id \
+            AND cs.workspace_id = $1 \
+          WHERE c.id = ms.channel_id \
+            AND c.workspace_id = $1 \
+            AND CASE \
+              WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+               AND c.kind = 'dm' \
+               AND c.created_by IS DISTINCT FROM $2 \
+              THEN NOT dm_is_group(c) \
+              ELSE TRUE \
+            END \
+          LIMIT 1 \
+       ) visible_ch ON TRUE \
+      WHERE ms.workspace_id = $1 \
+        AND ms.member_id = $2 \
+        AND ms.left_at IS NULL";
+
+/// The message-matching FROM/WHERE both variants share (joining the
+/// already-filtered `visible_channels` CTE).
+///
+/// #6521: for a guest caller (workspace guest or channel guest), server-written
+/// `non_owner` / `connector_non_owner` notices project to their nameless copy
+/// before matching and snippet extraction, so searching for a hidden owner's
+/// display name yields 0 hits and snippets carry 0 chars of owner name/id.
 const SEARCH_FROM: &str = "FROM message m \
-     JOIN membership ms \
-       ON ms.workspace_id = m.workspace_id \
-      AND ms.channel_id = m.channel_id \
-      AND ms.member_id = $2 \
-      AND ms.left_at IS NULL \
-     JOIN member caller \
-       ON caller.id = ms.member_id \
-      AND caller.workspace_id = m.workspace_id \
-      AND caller.status = 'active' \
-      AND caller.deleted_at IS NULL \
+     JOIN visible_channels vc \
+       ON vc.channel_id = m.channel_id \
+     LEFT JOIN workspace_membership caller_wm \
+       ON caller_wm.workspace_id = $1 \
+      AND caller_wm.member_id = $2 \
+     CROSS JOIN LATERAL ( \
+       SELECT CASE \
+                WHEN (COALESCE(caller_wm.role = 'guest', false) OR vc.membership_role = 'guest') \
+                 AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
+                 AND m.props->>'subscription_notice' = 'non_owner' \
+                THEN '개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.' \
+                WHEN (COALESCE(caller_wm.role = 'guest', false) OR vc.membership_role = 'guest') \
+                 AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
+                 AND m.props->>'subscription_notice' = 'connector_non_owner' \
+                THEN '이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.' \
+                WHEN strpos(m.body, '{{ref:') = 0 THEN m.body \
+                ELSE regexp_replace(m.body, '\\{\\{ref:[1-5]\\}\\}', '[참조]', 'g') \
+              END AS body \
+     ) effective \
     WHERE m.workspace_id = $1 \
       AND m.deleted_at IS NULL \
       AND m.body IS NOT NULL \
-      AND m.body ILIKE $4";
+      AND effective.body ILIKE $3";
+
+fn build_filter_sql(filters: SearchFilters, slot: &mut usize) -> String {
+    let mut sql = String::new();
+    for (active, col_op) in [
+        (filters.author_member_id.is_some(), "m.author_member_id ="),
+        (filters.from_ms.is_some(), "m.created_at >="),
+        (filters.to_ms.is_some(), "m.created_at <"),
+    ] {
+        if active {
+            sql.push_str(&format!(" AND {col_op} ${}", *slot));
+            *slot += 1;
+        }
+    }
+    sql
+}
+
+fn build_search_sql(
+    scope: SearchScope,
+    has_cursor: bool,
+    restricted: bool,
+    filters: SearchFilters,
+) -> String {
+    let order = "ORDER BY m.created_at DESC, m.seq DESC, m.id DESC LIMIT $5";
+    let mut slot = if has_cursor { 9usize } else { 6usize };
+    let (cte_scope, msg_scope) = match scope {
+        SearchScope::Workspace => (String::new(), String::new()),
+        SearchScope::Channel(_) => {
+            let s = slot;
+            slot += 1;
+            (
+                format!(" AND ms.channel_id = ${s}"),
+                format!(" AND m.channel_id = ${s}"),
+            )
+        }
+    };
+    let within = if restricted {
+        let s = slot;
+        slot += 1;
+        format!(" AND ms.channel_id = ANY(${s}::uuid[])")
+    } else {
+        String::new()
+    };
+    let filter_sql = build_filter_sql(filters, &mut slot);
+    let cursor_clause = if has_cursor {
+        " AND (m.created_at, m.seq, m.id) < ( \
+            to_timestamp($6::double precision / 1000000.0), $7, $8)"
+    } else {
+        ""
+    };
+    format!(
+        "{SEARCH_VISIBLE_CHANNELS_HEAD}{cte_scope}{within}) \
+         SELECT {SEARCH_COLS} {SEARCH_FROM}{cursor_clause}{msg_scope}{filter_sql} {order}"
+    )
+}
+
+fn build_search_count_sql(restricted: bool, filters: SearchFilters) -> String {
+    let mut slot = 5usize;
+    let within = if restricted {
+        let s = slot;
+        slot += 1;
+        format!(" AND ms.channel_id = ANY(${s}::uuid[])")
+    } else {
+        String::new()
+    };
+    let filter_sql = build_filter_sql(filters, &mut slot);
+    format!(
+        "{SEARCH_VISIBLE_CHANNELS_HEAD} AND ms.channel_id = $4{within}) \
+         SELECT COUNT(*)::bigint {SEARCH_FROM} AND m.channel_id = $4{filter_sql}"
+    )
+}
+
+fn bind_filters<'q>(
+    mut stmt: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
+    filters: SearchFilters,
+) -> Result<sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>, DbError> {
+    if let Some(author) = filters.author_member_id {
+        stmt = stmt.bind(author);
+    }
+    for ms in [filters.from_ms, filters.to_ms].into_iter().flatten() {
+        let ts = DateTime::<Utc>::from_timestamp_millis(ms).ok_or_else(|| {
+            DbError::Sqlx(sqlx::Error::Protocol(
+                "search timestamp out of range".into(),
+            ))
+        })?;
+        stmt = stmt.bind(ts);
+    }
+    Ok(stmt)
+}
 
 fn decode_hit(row: &sqlx::postgres::PgRow) -> Result<SearchHit, sqlx::Error> {
     Ok(SearchHit {
@@ -332,54 +596,75 @@ pub async fn search_messages(
     cursor: Option<SearchCursor>,
     limit: i64,
 ) -> Result<SearchPage, DbError> {
-    let pattern = literal_like_pattern(query);
-    let order = "ORDER BY m.created_at DESC, m.seq DESC, m.id DESC LIMIT $5";
-    // The channel predicate is *appended* to whichever WHERE the variant already
-    // built, so the cursor keeps the parameter slots ($6-$8) it has always had
-    // and both variants bind in one straight $1..$n order. An
-    // `($n IS NULL OR m.channel_id = $n)` predicate bound in every request would
-    // read tidier and plan worse — the workspace scope would carry a channel
-    // comparison it never needs.
-    let scope_clause = match (scope, cursor.is_some()) {
-        (SearchScope::Workspace, _) => "",
-        (SearchScope::Channel(_), false) => " AND m.channel_id = $6",
-        (SearchScope::Channel(_), true) => " AND m.channel_id = $9",
-    };
+    search_messages_within(
+        conn,
+        workspace_id,
+        member_id,
+        scope,
+        ChannelRestriction::Unrestricted,
+        SearchFilters::default(),
+        query,
+        cursor,
+        limit,
+    )
+    .await
+}
 
-    let rows = match cursor {
-        None => {
-            let sql = format!("SELECT {SEARCH_COLS} {SEARCH_FROM}{scope_clause} {order}");
-            let mut statement = sqlx::query(&sql)
+/// [`search_messages`], narrowed by a developer token's channel restriction (ADR-0216 증보
+/// D20) and optional `author`/`from`/`to` filters (#7700). Channel-scoped searches also return
+/// `total_count` using the same visibility CTE and predicates.
+#[allow(clippy::too_many_arguments)]
+pub async fn search_messages_within(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    scope: SearchScope,
+    restriction: ChannelRestriction<'_>,
+    filters: SearchFilters,
+    query: &str,
+    cursor: Option<SearchCursor>,
+    limit: i64,
+) -> Result<SearchPage, DbError> {
+    let pattern = literal_like_pattern(query);
+    let listed = restriction.listed();
+    let sql = build_search_sql(scope, cursor.is_some(), listed.is_some(), filters);
+
+    let mut statement = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(member_id)
+        .bind(&pattern)
+        .bind(query)
+        .bind(limit + 1);
+    if let Some(cursor) = cursor {
+        statement = statement
+            .bind(cursor.created_at_micros)
+            .bind(cursor.seq)
+            .bind(cursor.message_id);
+    }
+    if let Some(channel_id) = scope.channel_id() {
+        statement = statement.bind(channel_id);
+    }
+    if let Some(ids) = listed {
+        statement = statement.bind(ids);
+    }
+    let rows = bind_filters(statement, filters)?
+        .fetch_all(&mut *conn)
+        .await?;
+
+    let total_count = match scope.channel_id() {
+        None => None,
+        Some(channel_id) => {
+            let count_sql = build_search_count_sql(listed.is_some(), filters);
+            let mut stmt = sqlx::query(&count_sql)
                 .bind(workspace_id)
                 .bind(member_id)
-                .bind(query)
                 .bind(&pattern)
-                .bind(limit + 1);
-            if let Some(channel_id) = scope.channel_id() {
-                statement = statement.bind(channel_id);
+                .bind(channel_id);
+            if let Some(ids) = listed {
+                stmt = stmt.bind(ids);
             }
-            statement.fetch_all(&mut *conn).await?
-        }
-        Some(cursor) => {
-            let sql = format!(
-                "SELECT {SEARCH_COLS} {SEARCH_FROM} \
-                   AND (m.created_at, m.seq, m.id) < ( \
-                         to_timestamp($6::double precision / 1000000.0), $7, $8)\
-                 {scope_clause} {order}"
-            );
-            let mut statement = sqlx::query(&sql)
-                .bind(workspace_id)
-                .bind(member_id)
-                .bind(query)
-                .bind(&pattern)
-                .bind(limit + 1)
-                .bind(cursor.created_at_micros)
-                .bind(cursor.seq)
-                .bind(cursor.message_id);
-            if let Some(channel_id) = scope.channel_id() {
-                statement = statement.bind(channel_id);
-            }
-            statement.fetch_all(&mut *conn).await?
+            let row = bind_filters(stmt, filters)?.fetch_one(&mut *conn).await?;
+            Some(row.try_get::<i64, _>(0).map_err(DbError::from)?)
         }
     };
 
@@ -391,11 +676,19 @@ pub async fn search_messages(
     let has_more = decoded.len() as i64 > limit;
     let hits: Vec<SearchHit> = decoded.into_iter().take(limit as usize).collect();
     let next_cursor = if has_more {
-        hits.last().map(|hit| hit.cursor(scope))
+        hits.last().map(|hit| SearchCursor {
+            scope_within: restriction_seal(restriction),
+            scope_filters: filters_seal(filters),
+            ..hit.cursor(scope)
+        })
     } else {
         None
     };
-    Ok(SearchPage { hits, next_cursor })
+    Ok(SearchPage {
+        hits,
+        next_cursor,
+        total_count,
+    })
 }
 
 #[cfg(test)]
@@ -441,6 +734,8 @@ mod tests {
             seq: 42,
             message_id: Uuid::from_u128(0xfeed),
             scope_channel_id: None,
+            scope_within: None,
+            scope_filters: None,
         };
         let encoded = encode_search_cursor(&cursor);
         assert_eq!(decode_search_cursor(&encoded), Ok(cursor));
@@ -471,6 +766,8 @@ mod tests {
             seq: 2,
             message_id: Uuid::from_u128(3),
             scope_channel_id: None,
+            scope_within: None,
+            scope_filters: None,
         };
         let padded = format!("{}==", encode_search_cursor(&cursor));
         assert_eq!(decode_search_cursor(&padded), Ok(cursor));
@@ -581,5 +878,203 @@ mod tests {
         let channel = Uuid::from_u128(42);
         assert_eq!(SearchScope::Workspace.channel_id(), None);
         assert_eq!(SearchScope::Channel(channel).channel_id(), Some(channel));
+    }
+
+    /// #6547 Acceptance #1 + room-level fence: the assembled search SQL must
+    /// evaluate `dm_is_group(c)` inside a `MATERIALIZED` per-room CTE behind
+    /// workspace/membership filters and a `CASE WHEN` whose cheap
+    /// `COALESCE(cs.last_readable_seq, 0) = 0` check runs first, so non-empty
+    /// rooms never pay for `dm_is_group(c)` and empty rooms pay at most once
+    /// per room regardless of how many system messages or other-workspace rows
+    /// exist.
+    #[test]
+    fn empty_group_dm_guard_checks_readable_seq_before_dm_is_group() {
+        let sql = build_search_sql(
+            SearchScope::Workspace,
+            false,
+            false,
+            SearchFilters::default(),
+        );
+        let cte_pos = sql
+            .find("WITH visible_channels AS MATERIALIZED")
+            .expect("search SQL must isolate per-room visibility inside a MATERIALIZED CTE");
+        let lateral_pos = sql
+            .find("JOIN LATERAL")
+            .expect("visible_channels must probe channel/channel_seq per membership via LATERAL");
+        let ws_pin_pos = sql[lateral_pos..]
+            .find("AND c.workspace_id = $1")
+            .map(|p| lateral_pos + p)
+            .expect("LATERAL probe must explicitly pin c.workspace_id = $1");
+        let case_pos = sql
+            .find("AND CASE")
+            .expect("search SQL must guard dm_is_group(c) with CASE WHEN");
+        let guard = &sql[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        let limit_pos = guard
+            .find("LIMIT 1")
+            .expect("LATERAL probe must keep LIMIT 1 to prevent subquery pull-up");
+        let msg_from_pos = sql
+            .find("FROM message m")
+            .expect("outer query must read FROM message m after visible_channels");
+        assert!(cte_pos < lateral_pos);
+        assert!(lateral_pos < ws_pin_pos);
+        assert!(ws_pin_pos < case_pos);
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert!(else_pos < limit_pos);
+        assert!(case_pos + limit_pos < msg_from_pos);
+        assert_eq!(
+            sql.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
+        assert_eq!(
+            SEARCH_FROM.matches("dm_is_group").count(),
+            0,
+            "dm_is_group must stay inside visible_channels, never in the message join"
+        );
+
+        let scoped = build_search_sql(
+            SearchScope::Channel(Uuid::from_u128(1)),
+            false,
+            false,
+            SearchFilters::default(),
+        );
+        assert!(scoped.contains("AND ms.channel_id = $6)"));
+        assert!(scoped.contains("AND m.channel_id = $6 ORDER BY"));
+
+        let scoped_cursored = build_search_sql(
+            SearchScope::Channel(Uuid::from_u128(1)),
+            true,
+            false,
+            SearchFilters::default(),
+        );
+        assert!(scoped_cursored.contains("AND ms.channel_id = $9)"));
+        assert!(scoped_cursored.contains("AND m.channel_id = $9 ORDER BY"));
+    }
+
+    /// ADR-0216 증보 D20: a restriction is a predicate of the visible-channel CTE in the next
+    /// free bind, and its seal makes a cursor from another range a 400 in both directions.
+    #[test]
+    fn a_restriction_narrows_the_range_and_seals_the_cursor() {
+        let channel = SearchScope::Channel(Uuid::from_u128(1));
+        let in_cte = |sql: String, slot: &str| sql.contains(&format!("= ANY({slot}::uuid[]))"));
+        let none = SearchFilters::default();
+        assert!(in_cte(
+            build_search_sql(SearchScope::Workspace, false, true, none),
+            "$6"
+        ));
+        assert!(in_cte(
+            build_search_sql(SearchScope::Workspace, true, true, none),
+            "$9"
+        ));
+        assert!(in_cte(build_search_sql(channel, true, true, none), "$10"));
+        assert!(!build_search_sql(channel, true, false, none).contains("ANY("));
+
+        let listed = [Uuid::from_u128(7), Uuid::from_u128(8)];
+        let within = ChannelRestriction::Within(&listed);
+        let other = [Uuid::from_u128(7)];
+        let sealed = SearchCursor {
+            created_at_micros: 1,
+            seq: 1,
+            message_id: Uuid::from_u128(3),
+            scope_channel_id: None,
+            scope_within: restriction_seal(within),
+            scope_filters: None,
+        };
+        let open = SearchCursor {
+            scope_within: None,
+            ..sealed
+        };
+        let scope = SearchScope::Workspace;
+        assert_eq!(scope.accept_cursor_within(within, sealed), Ok(sealed));
+        let reordered = [listed[1], listed[0]];
+        let same = ChannelRestriction::Within(&reordered);
+        assert_eq!(scope.accept_cursor_within(same, sealed), Ok(sealed));
+        for (restriction, cursor) in [
+            (ChannelRestriction::Unrestricted, sealed),
+            (within, open),
+            (ChannelRestriction::Within(&other), sealed),
+        ] {
+            assert_eq!(
+                scope.accept_cursor_within(restriction, cursor),
+                Err(SearchRequestInvalid::CursorScopeMismatch)
+            );
+        }
+        let wire = encode_search_cursor(&open);
+        let wire_json = String::from_utf8(URL_SAFE_NO_PAD.decode(wire).unwrap()).unwrap();
+        assert!(!wire_json.contains("scopeWithin"));
+        assert!(!wire_json.contains("scopeFilters"));
+    }
+
+    #[test]
+    fn filters_seal_into_cursor_and_append_to_hits_and_count_sql() {
+        let ch = SearchScope::Channel(Uuid::from_u128(1));
+        let author_a = Uuid::from_u128(0xaa);
+        let author_b = Uuid::from_u128(0xbb);
+        let full = SearchFilters {
+            author_member_id: Some(author_a),
+            from_ms: Some(1_000),
+            to_ms: Some(2_000),
+        };
+        let hits_sql = build_search_sql(ch, false, false, full);
+        assert!(hits_sql.contains("AND m.channel_id = $6 AND m.author_member_id = $7 AND m.created_at >= $8 AND m.created_at < $9 ORDER BY"));
+        let count_sql = build_search_count_sql(false, full);
+        assert!(count_sql.contains("JOIN visible_channels vc"));
+        assert!(count_sql.contains("AND ms.channel_id = $4)"));
+        assert!(count_sql.contains("AND m.channel_id = $4 AND m.author_member_id = $5 AND m.created_at >= $6 AND m.created_at < $7"));
+
+        let sealed = SearchCursor {
+            created_at_micros: 1,
+            seq: 1,
+            message_id: Uuid::from_u128(3),
+            scope_channel_id: ch.channel_id(),
+            scope_within: None,
+            scope_filters: filters_seal(full),
+        };
+        assert!(ch
+            .accept_cursor_for(ChannelRestriction::Unrestricted, full, sealed)
+            .is_ok());
+        for different in [
+            SearchFilters::default(),
+            SearchFilters {
+                author_member_id: Some(author_b),
+                ..full
+            },
+            SearchFilters {
+                from_ms: Some(1_001),
+                ..full
+            },
+            SearchFilters {
+                to_ms: Some(2_001),
+                ..full
+            },
+            SearchFilters {
+                from_ms: None,
+                to_ms: Some(1_000),
+                author_member_id: None,
+            },
+        ] {
+            assert_eq!(
+                ch.accept_cursor_for(ChannelRestriction::Unrestricted, different, sealed),
+                Err(SearchRequestInvalid::CursorScopeMismatch)
+            );
+        }
     }
 }

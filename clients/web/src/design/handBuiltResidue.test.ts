@@ -40,7 +40,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/attachments": { button: 4, input: 1 },
   "features/auth": { button: 4 },
   "features/channels": { button: 2, input: 1, dialogPad: 1 },
-  "features/chat": { button: 6, textarea: 1 },
+  // features/chat: #7506 시안 I1-d 멘션 자동완성 팝업 하단 「에이전트 추가」 전폭 줄(+1).
+  // 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 위 후보 줄과 같은 채움 전용 행 단추로 짠다.
+  "features/chat": { button: 7, textarea: 1 },
   "features/common": { button: 1 },
   "features/directory": { button: 2 },
   "features/downloads": { button: 2 },

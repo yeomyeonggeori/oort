@@ -18,7 +18,7 @@ import {
 } from "@momo/core/features/settings/loginRelay";
 import { ApiError } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { InlineBanner } from "@/features/common/States";
 import { IS_TAURI } from "@/lib/env";
 import { openExternalUrl } from "@/lib/tauri";
@@ -238,9 +238,9 @@ export function LoginRelaySession({
           <p className="break-keep text-body text-ink-muted">{copy.pasteSteps}</p>
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-meta text-ink-muted">{copy.pasteLabel}</span>
-            <Input
+            <SecretInput
               ref={pasteRef}
-              type="password"
+              revealable={false}
               autoComplete="one-time-code"
               autoCorrect="off"
               autoCapitalize="off"

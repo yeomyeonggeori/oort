@@ -38,20 +38,21 @@ export type HostedWizardStep =
   | "detecting"
   | "approval"
   | "activation"
+  | "doorbell"
   | "expired"
   /** cleanup_pending·disconnected. 이 마법사의 것이 아니다 (UX2 / #1362). */
   | "closed";
 
 export interface HostedWizardStepSpec {
   id: HostedWizardStep;
-  /** 진행 표시의 번호. 1부터 5까지이고 `expired` 는 2번을 함께 쓴다. */
+  /** 진행 표시의 번호. 1부터 6까지이고 `expired` 는 2번을 함께 쓴다. */
   number: number;
   title: string;
   /** 이 단계에서 사람이 하는 일 한 문장. 제목 아래에 상시 노출된다. */
   purpose: string;
 }
 
-/** 진행 표시에 서는 다섯 단계. 순서가 곧 번호다. */
+/** 진행 표시에 서는 여섯 단계(여섯째 초인종은 선택). 순서가 곧 번호다. */
 export const HOSTED_WIZARD_STEPS: readonly HostedWizardStepSpec[] = [
   {
     id: "identity",
@@ -89,6 +90,12 @@ export const HOSTED_WIZARD_STEPS: readonly HostedWizardStepSpec[] = [
     purpose:
       "승인하면 새 자격증명이 한 번만 보여요. AI 회사 설정의 연결 값을 그 값으로 바꿔야 활성이 돼요.",
   },
+  {
+    id: "doorbell",
+    number: 6,
+    title: "settings.doorbell.wizardStepTitle",
+    purpose: "settings.doorbell.wizardStepPurpose",
+  },
 ];
 
 /**
@@ -117,6 +124,11 @@ export const HOSTED_COMPACT_STEPS: readonly HostedCompactStepSpec[] = [
   },
   { number: 2, title: "채널과 권한 승인", covers: ["approval"] },
   { number: 3, title: "값 교체하고 확인", covers: ["activation", "closed"] },
+  {
+    number: 4,
+    title: "settings.doorbell.wizardStepCompactTitle",
+    covers: ["doorbell"],
+  },
 ];
 
 export function compactStepNumber(step: HostedWizardStep): number {
@@ -166,7 +178,8 @@ export function hostedStepPurpose(
  */
 export function hostedWizardStep(
   connection: HostedAgentConnection | null,
-  pairingRevealed: boolean
+  pairingRevealed: boolean,
+  doorbellStepOpen = false
 ): HostedWizardStep {
   if (connection === null) return "identity";
   if (isHostedTerminal(connection.status)) return "closed";
@@ -177,7 +190,7 @@ export function hostedWizardStep(
       // 승인은 상태를 바꾸지 않는다(머리말). 자격증명 id 가 그 경계다.
       return connection.activeCredentialId === undefined ? "approval" : "activation";
     case "active":
-      return "activation";
+      return doorbellStepOpen ? "doorbell" : "activation";
     case "expired":
       return "expired";
     default:
@@ -371,6 +384,8 @@ export function hostedLiveMessage(
       return awaitingProof(connection)
         ? "5단계. 새 자격증명을 발급했어요. AI 회사 설정의 값을 바꾸면 증명이 진행돼요."
         : "5단계. 연결이 활성이에요. 승인한 채널에서 이 에이전트를 부를 수 있어요.";
+    case "doorbell":
+      return "settings.doorbell.wizardStepPurpose";
     case "expired":
       return "연결 값이 만료됐어요. 새 값을 발급해야 이어서 진행할 수 있어요.";
     case "closed":

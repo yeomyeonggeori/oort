@@ -114,11 +114,12 @@ const SLOT_OPEN = '<div data-probe="slot" class="min-h-0 flex-1 overflow-y-auto"
 function doc(
   css: string,
   body: string,
-  options: { lang?: string; larger?: boolean; banner?: boolean } = {}
+  options: { lang?: string; larger?: boolean; banner?: boolean; theme?: "light" | "dark" } = {}
 ): string {
   const fontSize = options.larger ? ' data-font-size="larger"' : "";
+  const theme = options.theme ? ` data-theme="${options.theme}"` : "";
   const framed = `${APP_SLOT_OPEN}${options.banner ? BANNER : ""}${SLOT_OPEN}${body}</div></div>`;
-  return `<!doctype html><html lang="${options.lang ?? "en"}"${fontSize}><head><style>${css}\nhtml, body { margin: 0; }</style></head><body class="bg-canvas text-ink">${framed}</body></html>`;
+  return `<!doctype html><html lang="${options.lang ?? "en"}"${theme}${fontSize}><head><style>${css}\nhtml, body { margin: 0; }</style></head><body class="bg-canvas text-ink">${framed}</body></html>`;
 }
 
 const STEPS = ["welcome", "look", "local-agent", "done"] as const;
@@ -295,6 +296,56 @@ describe("온보딩 틀 — 엔진 실측 (#6816)", () => {
               }
             } finally {
               await ctx.close();
+            }
+          }
+
+          // (6) 테마 전환(밝게/어둡게): 첫 화면과 마지막 단계의 표면·글자 색이 바뀌고 좁은 폭·큰 글자에서도 넘치지 않는다.
+          for (const step of ["welcome", "done"] as const) {
+            const surfaceSel = step === "welcome" ? ".onboarding-flow-peek-item" : ".onboarding-flow-keys";
+            const seen: Record<"light" | "dark", { title: string; surface: string }> = {
+              light: { title: "", surface: "" },
+              dark: { title: "", surface: "" },
+            };
+            for (const theme of ["light", "dark"] as const) {
+              const ctx = await browser.newContext({
+                viewport: { width: 400, height: 640 },
+                colorScheme: theme,
+                reducedMotion: "reduce",
+              });
+              try {
+                const tab = await ctx.newPage();
+                await tab.setContent(doc(css, pages[step]!, { larger: true, theme }));
+                await settleAnimations(tab);
+                const m = await tab.evaluate((sel) => {
+                  const stage = document.querySelector<HTMLElement>('[data-testid="onboarding-flow-stage"]')!;
+                  const title = document.querySelector<HTMLElement>(".onboarding-flow-title")!;
+                  const surface = document.querySelector<HTMLElement>(sel)!;
+                  const next = document.querySelector<HTMLElement>('[data-testid="onboarding-flow-next"]')!.getBoundingClientRect();
+                  return {
+                    vw: window.innerWidth,
+                    vh: window.innerHeight,
+                    docW: document.documentElement.scrollWidth,
+                    stageW: stage.scrollWidth - stage.clientWidth,
+                    nextOut: next.bottom > window.innerHeight + 0.5 || next.top < 0,
+                    titleColor: getComputedStyle(title).color,
+                    surfaceBg: getComputedStyle(surface).backgroundColor,
+                  };
+                }, surfaceSel);
+                measured += 1;
+                const at = `${engine}/${theme}/${step}`;
+                if (m.docW > m.vw) problems.push(`${at}: 문서 가로 넘침 ${m.docW} > ${m.vw}`);
+                if (m.stageW > 0) problems.push(`${at}: 장 가로 넘침 ${m.stageW}`);
+                if (m.nextOut) problems.push(`${at}: 주 단추가 화면 밖`);
+                seen[theme] = { title: m.titleColor, surface: m.surfaceBg };
+              } finally {
+                await ctx.close();
+              }
+            }
+            if (seen.light.title === seen.dark.title) {
+              problems.push(`${engine}/${step}: 테마 전환에도 제목 색이 같다 ${seen.light.title}`);
+            }
+            if (seen.light.surface === seen.dark.surface) {
+              problems.push(`${engine}/${step}: 테마 전환에도 표면 색이 같다 ${seen.light.surface}`);
             }
           }
 

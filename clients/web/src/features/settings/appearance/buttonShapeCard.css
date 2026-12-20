@@ -1,0 +1,142 @@
+/* 설정 › 모양 › 「부품 모양」 카드 (#7661, ADR-0186 증보 v10 C10-16, 시안 8 C15).
+ *
+ * 공용 단추 모서리 토큰(`--button-radius` · `--button-radius-sm`)은 건드리지 않는다.
+ * 견본 상자 안의 작은 주 단추와 보내기 단추는 현재 루트 값과 무관하게 각 견본의 모양을 그대로 보여준다. */
+
+.button-shape-stack {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.button-shape-fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+/* 견본 사이 12, 선택 겹 고리(바깥 4)가 좁은 폭(400) 줄바꿈에서도 잘리지 않도록 사방 4 여백을 둔다. */
+.button-shape-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  padding: var(--spacing-1);
+}
+
+.button-shape-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* 견본 상자 112 × 66 · 모서리 12. */
+.button-shape-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  inline-size: 112px;
+  block-size: 66px;
+  padding-inline: var(--spacing-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--surface-muted);
+}
+
+@media (hover: hover) {
+  .button-shape-option:not([data-selected]):hover .button-shape-box {
+    box-shadow: 0 0 0 2px var(--line-strong);
+  }
+}
+
+/* 고른 견본: 면색 2 + 잉크 2의 겹 고리. */
+.button-shape-option[data-selected] .button-shape-box {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--ink);
+}
+
+/* 키보드 초점 링: 집 규칙 인셋 링(테마 타일과 동일). */
+.button-shape-option > input:focus-visible ~ .button-shape-box {
+  outline: 2px solid var(--focus-ring-ink, var(--accent));
+  outline-offset: -2px;
+}
+
+/* 견본 이름: 12px, 고른 견본은 굵기 600 + 잉크색. */
+.button-shape-name {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  font-weight: 400;
+  color: var(--ink-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.button-shape-option[data-selected] .button-shape-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* 견본 상자 안의 작은 주 단추와 보내기 단추(26 × 26). */
+.button-shape-sample-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 26px;
+  padding-inline: 10px;
+  background-color: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--text-timestamp);
+  line-height: 1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.button-shape-sample-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  inline-size: 26px;
+  block-size: 26px;
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.button-shape-option[data-shape="pill"] .button-shape-sample-primary,
+.button-shape-option[data-shape="pill"] .button-shape-sample-send {
+  border-radius: 9999px;
+}
+
+.button-shape-option[data-shape="rounded"] .button-shape-sample-primary,
+.button-shape-option[data-shape="rounded"] .button-shape-sample-send {
+  border-radius: 8px;
+}
+
+.button-shape-option[data-shape="square"] .button-shape-sample-primary,
+.button-shape-option[data-shape="square"] .button-shape-sample-send {
+  border-radius: 4px;
+}
+
+/* 아랫줄: 안내 문구 + 「처음 값으로」(높이 26 · 좌우 안쪽 9 · 글자 12 / 600). */
+.button-shape-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.button-shape-reset {
+  block-size: 26px;
+  padding-inline: 9px;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  font-weight: 600;
+}

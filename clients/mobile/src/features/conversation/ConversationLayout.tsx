@@ -149,9 +149,12 @@ export function restingBottomPadding(bottomInset: number): number {
 export function ConversationLayout({
   list,
   composer,
+  resetPanel = false,
 }: {
   list: React.ReactNode;
   composer: React.ReactNode;
+  /** 참이 되면 열려 있던 키보드 자리 창(이모티콘 등)을 닫는다(#6028 — 검색을 열 때 창이 뒤에 남아 입력창이 뜨지 않게). */
+  resetPanel?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
@@ -180,6 +183,10 @@ export function ConversationLayout({
     if (previousPhase.current === WORD.handoff && panel.state.phase === WORD.open) Keyboard.dismiss();
     previousPhase.current = panel.state.phase;
   }, [panel.state.phase]);
+  // 검색 진입 등으로 키보드 자리 창을 접어야 할 때 — 열려 있지 않으면 아무 일도 하지 않는다.
+  useEffect(() => {
+    if (resetPanel && panel.state.phase !== WORD.closed) panel.api.close();
+  }, [resetPanel, panel.state.phase, panel.api]);
 
   return (
     <DockFollowContext.Provider value={dockFollow.current}>

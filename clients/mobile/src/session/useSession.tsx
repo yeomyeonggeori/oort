@@ -1,3 +1,4 @@
+import {purgeGuardedQueries} from '@momo/core/lib/guardedQueryScopes';
 import {logout, refreshSessionOutcome, type Member} from '@momo/core/lib/api';
 import {onlineManager, useQueryClient} from '@tanstack/react-query';
 import React, {
@@ -5,6 +6,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -46,6 +48,14 @@ import {clearQueuedReplies} from '../push/queuedReplies';
 import {clearPresentationState} from '../push/presentation';
 import {clearPushOptOut} from '../push/pushOptOut';
 import {registeredPushDeviceId} from '../push/registration';
+import {
+  clearLiveActivityOnSessionEnd,
+  revokeLiveActivityOnSignOut,
+} from '../liveActivity/controller';
+import {hasPersistedLiveActivityState} from '../liveActivity/bindings';
+import {dropPendingLiveActivityTapOnSignedOut} from '../liveActivity/linkInbox';
+import {GuardedSessionKey} from '../query/useGuardedQuery';
+import {purgeExternalWebhooksQueries} from '../features/webhooks/queries';
 
 // =============================================================================
 // The session, as React sees it.
@@ -228,6 +238,9 @@ export function useAuthGate(): AuthGateState {
       forgetMeasuredSizes();
       // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
       forgetAttachmentContent();
+      // Live Activity 표시·불투명 키·대기 탭은 세션 경계에서 즉시 정리한다(#7524, LA-P2 AC2·AC4).
+      dropPendingLiveActivityTapOnSignedOut();
+      clearLiveActivityOnSessionEnd();
     }
   }, [leftSession]);
 
@@ -257,6 +270,11 @@ export function SessionProvider({
   const queryClient = useQueryClient();
   const attachmentSessionKey = `${member.workspaceId}|${member.id}`;
 
+  useLayoutEffect(
+    () => () => purgeGuardedQueries(queryClient),
+    [attachmentSessionKey, queryClient],
+  );
+
   useEffect(() => {
     // explicit signOut만 경계가 아니다. 토큰 만료는 이 provider를 바로 내리고,
     // 같은 프로세스에서 다른 계정이 들어오면 member identity가 바뀐다. 두 경우 모두
@@ -274,8 +292,13 @@ export function SessionProvider({
       forgetAttachmentContent();
       // 알림 확장에게 건넨 얼굴·채널 이름과, 시스템에 기부한 커뮤니케이션 기록도 같은 경계에서 지운다(#4316).
       void clearPresentationState();
+      // 공간·계정이 바뀌면 이전 외부 연결 주소·알림 기록을 캐시에서 즉시 비운다(#7473).
+      purgeExternalWebhooksQueries(queryClient);
+      // 세션 종료·계정 전환·권한 회수 경계에서 이전 계정의 Live Activity와 불투명 키를 즉시 정리한다(#7524).
+      dropPendingLiveActivityTapOnSignedOut();
+      clearLiveActivityOnSessionEnd();
     };
-  }, [attachmentSessionKey]);
+  }, [attachmentSessionKey, queryClient]);
 
   // 세션이 섰다: 로그아웃이 닫은 「보내지 못한 글」 저장을 이 사람에게 다시 열고, 다른 사람이 남긴 초안·보내지 못한 글은 지운다(#5799).
   // provider 는 로그인마다 새로 선다(`App.tsx` Gate).
@@ -313,17 +336,34 @@ export function SessionProvider({
     // 때 등록을 스스로 끝내므로 이 호출은 보조다 — 옛 셀프호스트 서버에서도 같은
     // 결과를 내고, 어느 쪽이든 서버의 기록을 곧바로 참으로 만든다.
     const deviceId = registeredPushDeviceId();
+    const hadLiveActivity = hasPersistedLiveActivityState();
+    // 로그아웃 즉시 로컬 Live Activity와 대기 탭·불투명 키를 정리한다(#7524, LA-P2 AC2·AC4).
+    dropPendingLiveActivityTapOnSignedOut();
+    clearLiveActivityOnSessionEnd();
     void logout(
       deviceId === null
         ? {}
         : {
-            beforeRevoke: (accessToken, base) =>
-              revokeDevice(workspaceId, deviceId, accessToken, base),
+            beforeRevoke: hadLiveActivity
+              ? async (accessToken, base) => {
+                  await Promise.allSettled([
+                    revokeLiveActivityOnSignOut(
+                      workspaceId,
+                      deviceId,
+                      accessToken,
+                      base,
+                    ),
+                    revokeDevice(workspaceId, deviceId, accessToken, base),
+                  ]);
+                }
+              : (accessToken, base) =>
+                  revokeDevice(workspaceId, deviceId, accessToken, base),
           },
     );
     // Every cached answer in here was fetched with the credential that was just
     // destroyed, and some of it (channel names, member names) is the previous
     // person's. Clearing is not an optimisation.
+    purgeExternalWebhooksQueries(queryClient);
     queryClient.clear();
     // 초안도 함께 지운다 (U4-6 리뷰 H-2). 위 한 줄과 같은 이유인데 초안 쪽이 더
     // 무겁다: react-query 의 캐시는 메모리라 프로세스와 함께 사라지지만, 초안은
@@ -396,7 +436,9 @@ export function SessionProvider({
   );
 
   return (
-    <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={value}>
+      <GuardedSessionKey.Provider value={attachmentSessionKey}>{children}</GuardedSessionKey.Provider>
+    </SessionContext.Provider>
   );
 }
 

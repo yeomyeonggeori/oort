@@ -5,10 +5,16 @@
 | 환경 | 실행 경로 |
 |---|---|
 | Claude Code | Agent 도구로 서브에이전트를 발사한다. 모델은 생략해 부모 모델을 상속한다. 부모 모델이 Opus 5.5가 아니면 `model: opus`를 명시하고 체크포인트에 실제 모델을 기록한다. 역할별로 구현은 `general-purpose`, 읽기 전용 조사는 `Explore`, UI 검수는 `design-review`를 쓴다. 이름은 붙이지 않는다(이름 붙인 팀메이트는 지시 전달이 끊긴 전례가 있다). 긴 작업은 백그라운드로 두고 완료 알림으로 수거한다 |
-| Codex | 스택 워커(PIPELINE §5): `codex-fleet` 스킬의 `codex_spawn.sh`로 `codex exec`를 백그라운드 발사한다(`gpt-6.1-sol`, workspace-write + network, 워크트리 `.git`을 `--add-dir`, stdin 닫기). claim·워크트리·의존성·전용 PG는 planner가 먼저 준비하고, 워커는 커밋까지만 한다. 그 밖에는 요청한 모델을 지원하는 native subagent가 있으면 사용. 실제 모델·세션 ID를 확인 |
+| Codex | 스택 워커(PIPELINE §5): 기본은 **컨테이너 러너**다. 오케스트레이터 밖 도구(저장소에 넣지 않음)가 리눅스 컨테이너 안에서 `codex exec`를 띄운다. 읽기쓰기로 여는 것은 작업 폴더·공용 조율 폴더(인계 파일)·그 실행의 기록 폴더뿐이고, 메인 `.git`과 Codex 로그인 파일은 읽기 전용, 빌드 캐시는 이름 붙은 볼륨이다. 홈·`~/.ssh`·비밀 폴더·gh 자격·docker 소켓은 넣지 않고, 작업 폴더 안의 로컬 비밀 파일은 빈 파일로 가린다. 컨테이너가 바깥 울타리라 안에서는 Codex 샌드박스를 겹쳐 쓰지 않으며, 띄우기 전 러너의 점검 스크립트로 비밀 경로가 안 보이는지 확인한다. seatbelt 러너(`codex-fleet` 스킬의 `codex_spawn.sh`로 `codex exec`를 백그라운드 발사, `gpt-6.1-sol`, workspace-write + network, 워크트리 `.git`을 `--add-dir`, stdin 닫기)는 쓰기만 막고 읽기를 열어 두므로 **비밀 경로가 없는 별 사용자 계정이나 컨테이너 안에서만** 쓴다. claim·워크트리·의존성·전용 PG는 planner가 먼저 준비하고, 워커는 커밋까지만 한다. 그 밖에는 요청한 모델을 지원하는 native subagent가 있으면 사용. 실제 모델·세션 ID를 확인 |
 | 은퇴 | Grok(grok-fleet 스크립트·Cursor CLI grok) — 2026-09-23 |
 
 입력은 이슈·필요한 패킷·기준 브랜치·허용 파일·검증·인계 지점이면 충분하다. **계약(수용기준·결함 목록·조사 근거)은 이슈·`docs/planning/handoffs/`·`docs/planning/research/`에 둔다.** 발사 프롬프트(미션)는 로컬 `claudedocs/resume-<날짜>/mission-*.md`에 둘 수 있지만, 계약을 새로 담지 않고 레포 문서를 가리킨다. 동시에 작업할 때 파일 소유권을 분리한다.
+
+## 비밀 경로
+- **워커는 비밀 경로를 읽지 않고, 읽을 수 없는 환경에서 돈다.** 비밀 경로는 홈의 비밀 폴더(`~/.momo-secrets/`), `~/.ssh/`, 위치와 상관없는 `*.secrets.env`다. Claude 서브에이전트·Codex·그 밖의 하네스 모두에 적용한다.
+- 경계는 실행 환경이다: 비밀 경로를 마운트하지 않은 컨테이너, 또는 비밀 경로가 없는 별 사용자. 서명·배포·실제 provider 호출처럼 비밀이 필요한 단계는 오케스트레이터가 저장소 스크립트로 돌리고, 워커에게는 값이 아니라 결과만 넘긴다.
+- 두 번째 줄은 `.claude/settings.json`의 `permissions.deny`다. Claude Code 세션(오케스트레이터 포함)과 그 서브에이전트가 Read 도구와 Claude Code가 알아보는 셸 파일 명령(`cat` 등)으로 이 경로를 여는 호출을 거절한다. Codex는 이 파일을 읽지 않고, 경로를 이름으로 드러내지 않는 하위 프로세스의 읽기는 막지 못하므로 실행 환경 경계를 대신하지 않는다.
+- Read 거절은 같은 경로의 Edit·Write도 막는다. `*.secrets.env` 이름의 시험 fixture는 저장소 시험 스크립트가 임시 폴더에 만든다.
 
 ## 관측과 복구
 - 발사한 에이전트 ID·실제 모델, 워크트리, 변경 커밋, 다음 행동을 공용 체크포인트에 남긴다.

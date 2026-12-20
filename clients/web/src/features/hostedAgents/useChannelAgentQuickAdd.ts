@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import {
   approveHostedTeamAgentQuickAdd,
@@ -32,7 +32,8 @@ import {
 } from "@momo/core/features/hostedAgents/quickAdd";
 import { isMyExternalAgent } from "@momo/core/features/hostedAgents/entry";
 import type { HostedSeatRequestRow } from "@momo/core/features/hostedAgents/seatRequest";
-import { fetchRoster, uuidEq, type MembershipRole } from "@momo/core/lib/api";
+import { ApiError, fetchRoster, uuidEq, type MembershipRole } from "@momo/core/lib/api";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { useSession } from "@/app/session";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { hostedListQuery, hostedListQueryKey } from "./hostedCredentialScope";
@@ -130,11 +131,17 @@ export function useChannelAgentQuickAddController({
   }, [channelId]);
 
   // 팀 빠른 추가 후보 목록: 채널에 참여 중인 공간 관리자만 조회한다.
-  const teamQuery = useQuery<QuickAddListResult>({
+  const teamQuery = useGuardedCachedQuery<QuickAddListResult>({
     queryKey: hostedTeamQuickAddQueryKey(workspaceId, channelId),
     queryFn: async () => {
       const requestedChannel = channelId;
       const res = await listAddableHostedTeamAgents(workspaceId, requestedChannel);
+      if (res.kind === "forbidden") throw new ApiError(403, "forbidden");
+      if (res.kind === "notFound") throw new ApiError(404, "not found");
+      if (res.kind === "failed") {
+        if (res.status !== undefined) throw new ApiError(res.status, "quick add list failed");
+        throw new Error("quick add list failed");
+      }
       if (activeChannelRef.current === requestedChannel && res.kind === "ok") {
         const seq = ++teamFetchSeqRef.current;
         setLatestOkListSeq(seq);
@@ -154,7 +161,7 @@ export function useChannelAgentQuickAddController({
     [directory.members, viewerId]
   );
 
-  const connectionsQuery = useQuery({
+  const connectionsQuery = useGuardedCachedQuery({
     ...hostedListQuery(workspaceId),
     enabled: canRequestPersonal && myExternalAgents.length > 0,
   });
@@ -197,7 +204,7 @@ export function useChannelAgentQuickAddController({
   const sendSeatRequest = useSendHostedSeatRequest();
 
   const teamData = teamQuery.data?.kind === "ok" ? teamQuery.data.data : null;
-  const teamFailed = teamQuery.data?.kind === "failed";
+  const teamFailed = teamQuery.isError && !teamQuery.denied;
   // 승인 요청에서 미지원·기능 꺼짐이 돌아오면 새 목록 응답으로 지원을 다시 확인할 때까지 승인을 잠근다.
   const serverUnsupported =
     unsupportedAtListSeq !== null && latestOkListSeq <= unsupportedAtListSeq;

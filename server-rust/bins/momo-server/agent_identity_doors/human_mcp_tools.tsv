@@ -1,0 +1,18 @@
+# ADR-0229 D1-6 · R12 (#7168 · #7424 · #7625): identity doors for Human MCP tools.
+# Read with all sibling *.tsv files by tests/unit_suite/agent_identity_doors.rs.
+# Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
+tool	human-mcp	oort_me_whoami	owner:self_response@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WHOAMI
+tool	human-mcp	oort_me_channels	internal:channel list via caller membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_CHANNELS
+tool	human-mcp	oort_me_read	internal:channel history via caller membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_READ
+tool	human-mcp	oort_me_post	internal:channel post via caller membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_POST
+tool	human-mcp	oort_me_inbox	internal:caller's own inbox@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_INBOX
+tool	human-mcp	oort_me_search	reader:routes::search::messages@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_SEARCH
+tool	human-mcp	oort_me_dm_open	internal:caller's DM open@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_DM_OPEN
+tool	human-mcp	oort_me_members	reader:routes::roster::dev_roster@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_MEMBERS
+tool	human-mcp	oort_me_react	internal:reaction write@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_REACT
+tool	human-mcp	oort_me_mark_read	internal:read-state write@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_MARK_READ
+tool	human-mcp	oort_me_inbox_mark_read	internal:inbox read-state write@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_INBOX_MARK_READ
+tool	human-mcp	oort_me_work_list	internal:work list via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_LIST
+tool	human-mcp	oort_me_work_get	internal:work get via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_GET
+tool	human-mcp	oort_me_work_create	internal:work create via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_CREATE
+tool	human-mcp	oort_me_work_close	internal:work close via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_CLOSE

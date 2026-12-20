@@ -195,7 +195,7 @@ function TeamAgentCard({
         )}
         <details className="mt-1" data-testid="quick-add-details">
           <summary
-            className="cursor-pointer select-none text-meta font-semibold text-ink-muted hover:text-ink focus-visible:focus-ring"
+            className="cursor-pointer select-none rounded-sm text-meta font-semibold text-ink-muted hover:text-ink active:bg-surface-pressed focus-visible:focus-ring"
             data-testid="quick-add-details-toggle"
           >
             {formatMessage("hostedAgents.quickAdd.detailsShow")}
@@ -1010,10 +1010,12 @@ export function ChannelAgentInviteTab({
             </section>
           )}
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onOpenGuide}
-            className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-label font-semibold text-ink hover:bg-surface-hover focus-visible:focus-ring"
+            className="h-auto justify-start rounded-lg px-2 py-2 text-left text-label font-semibold"
             data-testid="quick-add-connect-other"
           >
             <Plug className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
@@ -1021,7 +1023,7 @@ export function ChannelAgentInviteTab({
               {formatMessage("hostedAgents.quickAdd.connectOther")}
             </span>
             <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-          </button>
+          </Button>
         </>
       )}
     </div>

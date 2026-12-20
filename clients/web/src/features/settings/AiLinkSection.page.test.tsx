@@ -19,6 +19,7 @@ import {
   fetchProviderDefaultAi,
   putProviderDefaultAi,
 } from "@momo/core/features/settings/defaultAi";
+import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import { escapeIsClaimed } from "@/design/ui/escapeLayer";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -526,9 +527,15 @@ describe("곁판의 키보드 길 (design-review #2877 H-1·H-2)", () => {
     act(() => (q("ai-link-row-more") as HTMLButtonElement).click());
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     act(() => (q("ai-link-unlink") as HTMLButtonElement).click());
-    await rtlWaitFor(() => {
-      if (dq("ai-link-unlink-confirm")?.getAttribute("aria-disabled") !== null) throw new Error("loading");
-    });
+    await rtlWaitFor(
+      () => {
+        const confirm = dq("ai-link-unlink-confirm");
+        if (confirm?.getAttribute("aria-disabled") !== null || confirm?.dataset.armed !== "true") {
+          throw new Error("loading or disarming");
+        }
+      },
+      { timeout: CONFIRM_ARM_MS * 3 }
+    );
     act(() => (dq("ai-link-unlink-confirm") as HTMLButtonElement).click());
     await until("ai-team-add");
     await rtlWaitFor(() => {

@@ -1,14 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "@/design/ui/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { KeyRound, Plus } from "lucide-react";
 import { ApiError } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { SecretInput } from "@/features/settings/SecretInput";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { cn } from "@/design/lib/cn";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
+} from "@/design/ui/dialog";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { AiPill } from "@/features/settings/aiAccountsParts";
 import { useDirectory } from "@/features/workspace/useWorkspace";
@@ -56,6 +64,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 const OFFLINE_NOTE_ID = "ai-personal-keys-offline";
 const COLS = "sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_4rem]";
 const HINT_ID = "ai-personal-issue-key-hint";
+const ISSUE_FORM_ID = "ai-personal-issue-form";
 
 export function PersonalKeysOperatorSection({
   workspaceId,
@@ -273,7 +282,7 @@ function IssueDialog(props: IssueDialogProps) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       {props.open && (
-        <DialogContent opener={props.opener.current} className="gap-0" data-testid="ai-personal-issue-dialog">
+        <DialogContent opener={props.opener.current} data-testid="ai-personal-issue-dialog">
           <IssueForm {...props} />
         </DialogContent>
       )}
@@ -360,158 +369,168 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
 
   return (
     <>
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{formatMessage(KEYS.form.title)}</DialogTitle>
-        <DialogDescription className="break-keep">{formatMessage(KEYS.operatorBody)}</DialogDescription>
-      </div>
-      <form
-        onSubmit={submit}
-        noValidate
-        autoComplete="off"
-        data-form-type="other"
-        aria-label={formatMessage(KEYS.form.title)}
-        className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
-        data-testid="ai-personal-issue-form"
-      >
-        <div className="flex min-w-0 flex-col gap-1">
-          <label id="ai-personal-issue-holder-label" htmlFor="ai-personal-issue-holder" className="text-meta font-semibold text-ink">
-            {formatMessage(KEYS.form.holder)}
-          </label>
-          {holders.length === 0 ? (
-            <p className="break-keep text-meta text-ink-muted" data-testid="ai-personal-issue-no-holder">
-              {formatMessage(KEYS.form.noHolder)}
-            </p>
-          ) : (
-            <ListboxSelect
-              id="ai-personal-issue-holder"
-              aria-labelledby="ai-personal-issue-holder-label"
-              value={holder}
-              onValueChange={(next) => {
-                setHolder(next);
-                setHolderError(null);
-              }}
-              aria-invalid={holderError ? true : undefined}
-              placeholder={formatMessage(KEYS.form.holderPlaceholder)}
-              options={[
-                { value: "", label: formatMessage(KEYS.form.holderPlaceholder) },
-                ...holders.map((row) => ({ value: row.id, label: row.name })),
-              ]}
-              data-testid="ai-personal-issue-holder"
+      <DialogHeader
+        icon={<KeyRound aria-hidden="true" />}
+        iconTone="muted"
+        title={formatMessage(KEYS.form.title)}
+        description={formatMessage(KEYS.operatorBody)}
+      />
+      <DialogBody>
+        <form
+          id={ISSUE_FORM_ID}
+          onSubmit={submit}
+          noValidate
+          autoComplete="off"
+          data-form-type="other"
+          aria-label={formatMessage(KEYS.form.title)}
+          className="flex min-w-0 flex-col gap-4"
+          data-testid="ai-personal-issue-form"
+        >
+          <div className="flex min-w-0 flex-col gap-1">
+            <label id="ai-personal-issue-holder-label" htmlFor="ai-personal-issue-holder" className="text-meta font-semibold text-ink">
+              {formatMessage(KEYS.form.holder)}
+            </label>
+            {holders.length === 0 ? (
+              <DialogGroup divided={false}>
+                <DialogNote kind="wait" data-testid="ai-personal-issue-no-holder">
+                  {formatMessage(KEYS.form.noHolder)}
+                </DialogNote>
+              </DialogGroup>
+            ) : (
+              <ListboxSelect
+                id="ai-personal-issue-holder"
+                aria-labelledby="ai-personal-issue-holder-label"
+                value={holder}
+                onValueChange={(next) => {
+                  setHolder(next);
+                  setHolderError(null);
+                }}
+                aria-invalid={holderError ? true : undefined}
+                placeholder={formatMessage(KEYS.form.holderPlaceholder)}
+                options={[
+                  { value: "", label: formatMessage(KEYS.form.holderPlaceholder) },
+                  ...holders.map((row) => ({ value: row.id, label: row.name })),
+                ]}
+                data-testid="ai-personal-issue-holder"
+              />
+            )}
+            {holderError && (
+              <p className="break-keep text-meta text-danger" role="alert">
+                {formatMessage(holderError)}
+              </p>
+            )}
+          </div>
+
+          <DialogGroup
+            title={formatMessage(KEYS.form.provider)}
+            divided={false}
+            wellClassName={presets.length === 0 ? undefined : "p-3"}
+          >
+            {presets.length === 0 ? (
+              <DialogNote kind="wait" data-testid="ai-personal-issue-no-presets">
+                {formatMessage(KEYS.form.noProviders)}
+              </DialogNote>
+            ) : (
+              <fieldset className="flex min-w-0 flex-wrap gap-2">
+                <legend className="sr-only">{formatMessage(KEYS.form.provider)}</legend>
+                {presets.map((row) => (
+                  <label key={row.id} className="press relative inline-flex">
+                    <input
+                      type="radio"
+                      name="ai-personal-issue-provider"
+                      value={row.id}
+                      checked={presetId === row.id}
+                      onChange={() => setPresetId(row.id)}
+                      className="peer sr-only"
+                      data-testid={`ai-personal-issue-preset-${row.id}`}
+                    />
+                    <span className="tap-target inline-flex h-control-sm min-w-0 max-w-full cursor-pointer items-center rounded-full border border-line px-3 text-meta font-semibold text-ink-muted peer-checked:border-ink peer-checked:bg-surface peer-checked:text-ink peer-focus-visible:focus-ring">
+                      {row.label}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+          </DialogGroup>
+
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="ai-personal-issue-key" className="text-meta font-semibold text-ink">
+              {formatMessage(KEYS.form.key)}
+            </label>
+            <SecretInput
+              id="ai-personal-issue-key"
+              ref={keyRef}
+              name="personal-api-key"
+              autoComplete="new-password"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              data-1p-ignore=""
+              data-lpignore="true"
+              data-bwignore=""
+              data-form-type="other"
+              placeholder={formatMessage(KEYS.form.keyPlaceholder)}
+              className="font-mono"
+              aria-describedby={HINT_ID}
+              aria-invalid={fieldError ? true : undefined}
+              data-testid="ai-personal-issue-key"
+              revealTestId="ai-personal-issue-key-reveal"
             />
-          )}
-          {holderError && (
-            <p className="break-keep text-meta text-danger" role="alert">
-              {formatMessage(holderError)}
+            {fieldError && (
+              <p className="break-keep text-meta text-danger" role="alert">
+                {formatMessage(fieldError)}
+              </p>
+            )}
+            <p id={HINT_ID} className="break-keep text-meta text-ink-muted">
+              {formatMessage(KEYS.form.keyHint)}
+            </p>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="ai-personal-issue-label" className="text-meta font-semibold text-ink">
+              {formatMessage(KEYS.form.label)}
+            </label>
+            <Input
+              id="ai-personal-issue-label"
+              ref={labelRef}
+              name="personal-key-label"
+              autoComplete="off"
+              maxLength={100}
+              data-testid="ai-personal-issue-label"
+            />
+            <p className="break-keep text-meta text-ink-muted">{formatMessage(KEYS.form.labelHint)}</p>
+          </div>
+
+          <DialogGroup data-testid="ai-personal-issue-guidance">
+            <DialogNote kind="scope">{formatMessage(KEYS.form.addressFixed)}</DialogNote>
+            {offline && (
+              <DialogNote kind="wait">{formatMessage(PERSONAL_KEY_MINE_KEYS.offlineForm)}</DialogNote>
+            )}
+          </DialogGroup>
+
+          {issue.isError && (
+            <p className="break-keep text-meta text-danger" role="alert" data-testid="ai-personal-issue-error">
+              {formatMessage(personalKeyErrorKey(issue.error, "issue"))} {formatMessage(KEYS.form.keyCleared)}
             </p>
           )}
-        </div>
-
-        <fieldset className="flex min-w-0 flex-wrap gap-2">
-          <legend className="mb-1 w-full text-meta font-semibold text-ink">{formatMessage(KEYS.form.provider)}</legend>
-          {presets.length === 0 ? (
-            <p className="break-keep text-meta text-ink-muted" data-testid="ai-personal-issue-no-presets">
-              {formatMessage(KEYS.form.noProviders)}
-            </p>
-          ) : (
-            presets.map((row) => (
-              <label key={row.id} className="press relative inline-flex">
-                <input
-                  type="radio"
-                  name="ai-personal-issue-provider"
-                  value={row.id}
-                  checked={presetId === row.id}
-                  onChange={() => setPresetId(row.id)}
-                  className="peer sr-only"
-                  data-testid={`ai-personal-issue-preset-${row.id}`}
-                />
-                <span className="tap-target inline-flex h-control-sm min-w-0 max-w-full cursor-pointer items-center rounded-full border border-line px-3 text-meta font-semibold text-ink-muted peer-checked:border-ink peer-checked:bg-surface peer-checked:text-ink peer-focus-visible:focus-ring">
-                  {row.label}
-                </span>
-              </label>
-            ))
-          )}
-        </fieldset>
-
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor="ai-personal-issue-key" className="text-meta font-semibold text-ink">
-            {formatMessage(KEYS.form.key)}
-          </label>
-          <SecretInput
-            id="ai-personal-issue-key"
-            ref={keyRef}
-            name="personal-api-key"
-            autoComplete="new-password"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            data-1p-ignore=""
-            data-lpignore="true"
-            data-bwignore=""
-            data-form-type="other"
-            placeholder={formatMessage(KEYS.form.keyPlaceholder)}
-            className="font-mono"
-            aria-describedby={HINT_ID}
-            aria-invalid={fieldError ? true : undefined}
-            data-testid="ai-personal-issue-key"
-            revealTestId="ai-personal-issue-key-reveal"
-          />
-          {fieldError && (
-            <p className="break-keep text-meta text-danger" role="alert">
-              {formatMessage(fieldError)}
-            </p>
-          )}
-          <p id={HINT_ID} className="break-keep text-meta text-ink-muted">
-            {formatMessage(KEYS.form.keyHint)}
-          </p>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor="ai-personal-issue-label" className="text-meta font-semibold text-ink">
-            {formatMessage(KEYS.form.label)}
-          </label>
-          <Input
-            id="ai-personal-issue-label"
-            ref={labelRef}
-            name="personal-key-label"
-            autoComplete="off"
-            maxLength={100}
-            data-testid="ai-personal-issue-label"
-          />
-          <p className="break-keep text-meta text-ink-muted">{formatMessage(KEYS.form.labelHint)}</p>
-        </div>
-
-        <p className="break-keep text-meta text-ink-muted">{formatMessage(KEYS.form.addressFixed)}</p>
-
-        {issue.isError && (
-          <p className="break-keep text-meta text-danger" role="alert" data-testid="ai-personal-issue-error">
-            {formatMessage(personalKeyErrorKey(issue.error, "issue"))} {formatMessage(KEYS.form.keyCleared)}
-          </p>
-        )}
-        {offline && <p className="break-keep text-meta text-ink-muted">{formatMessage(PERSONAL_KEY_MINE_KEYS.offlineForm)}</p>}
-
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="tap-target"
-            onClick={() => onOpenChange(false)}
-            data-testid="ai-personal-issue-cancel"
-          >
-            {formatMessage(KEYS.form.cancel)}
-          </Button>
-          <Button
-            type="submit"
-            size="sm"
-            className={cn("tap-target", locked && !issue.isPending && "opacity-50 hover:opacity-50")}
-            aria-disabled={locked || undefined}
-            aria-busy={issue.isPending || undefined}
-            data-testid="ai-personal-issue-submit"
-          >
-            {issue.isPending ? formatMessage(KEYS.form.submitting) : formatMessage(KEYS.form.submit)}
-          </Button>
-        </div>
-      </form>
+        </form>
+      </DialogBody>
+      <DialogFooter
+        cancelLabel={formatMessage(KEYS.form.cancel)}
+        onCancel={() => onOpenChange(false)}
+        cancelTestId="ai-personal-issue-cancel"
+      >
+        <Button
+          type="submit"
+          form={ISSUE_FORM_ID}
+          className={cn(locked && !issue.isPending && "opacity-50 hover:opacity-50")}
+          aria-disabled={locked || undefined}
+          aria-busy={issue.isPending || undefined}
+          data-testid="ai-personal-issue-submit"
+        >
+          {issue.isPending ? formatMessage(KEYS.form.submitting) : formatMessage(KEYS.form.submit)}
+        </Button>
+      </DialogFooter>
     </>
   );
 }

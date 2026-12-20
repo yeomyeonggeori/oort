@@ -1,3 +1,4 @@
+import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
 import {
   getHostedConnection,
   getMyPersonalExternalRegistration,
@@ -6,6 +7,7 @@ import {
   listOwnHostedAgentSeatRequests,
   personalExternalRegistrationQueryKey,
 } from '@momo/core/features/hostedAgents/api';
+import {ApiError} from '@momo/core/lib/api';
 import type {HostedSeatRequestRow} from '@momo/core/features/hostedAgents/seatRequest';
 import {parseHostedConnections} from '@momo/core/features/hostedAgents/model';
 import {
@@ -13,7 +15,7 @@ import {
   type HostedConnectionDetail,
 } from '@momo/core/features/hostedAgents/disconnect';
 import type {HostedAgentConnection} from '@momo/core/features/hostedAgents/model';
-import {QueryClient, QueryClientContext, skipToken, useQuery} from '@tanstack/react-query';
+import {QueryClient, QueryClientContext, skipToken} from '@tanstack/react-query';
 import {useContext} from 'react';
 
 // =============================================================================
@@ -57,7 +59,7 @@ const hostedKeys = {
  * 화면이 문장으로 답한다.
  */
 export function useHostedConnections(workspaceId: string) {
-  return useQuery<HostedAgentConnection[]>({
+  return useGuardedCachedQuery<HostedAgentConnection[]>({
     queryKey: hostedKeys.connections(workspaceId),
     queryFn: async () => parseHostedConnections(await listHostedConnections(workspaceId)),
     retry: false,
@@ -68,7 +70,7 @@ export function useHostedConnections(workspaceId: string) {
  * 단건 조회 — 커넥션 한 줄과 cleanup 장부 전체. 해제 전에는 장부가 빈 목록이다.
  */
 export function useHostedConnection(workspaceId: string, connectionId: string) {
-  return useQuery<HostedConnectionDetail>({
+  return useGuardedCachedQuery<HostedConnectionDetail>({
     queryKey: hostedKeys.detail(workspaceId, connectionId),
     queryFn: async () =>
       parseHostedConnectionDetail(await getHostedConnection(workspaceId, connectionId)),
@@ -81,8 +83,9 @@ const noProviderClient = new QueryClient({defaultOptions: {queries: {gcTime: 0}}
 
 export function useRegistrationEnabled(viewer?: {workspaceId: string; id: string}): boolean | undefined {
   const client = useContext(QueryClientContext);
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: personalExternalRegistrationQueryKey(viewer?.workspaceId ?? '', viewer?.id ?? ''),
+    enabled: !!(client && viewer?.workspaceId && viewer.id),
     queryFn: client && viewer?.workspaceId && viewer.id
       ? () => getMyPersonalExternalRegistration(viewer.workspaceId)
       : skipToken,
@@ -102,12 +105,22 @@ export function useOwnHostedSeatRequests(
   connectionId: string | undefined,
 ): readonly HostedSeatRequestRow[] | undefined {
   const client = useContext(QueryClientContext);
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: hostedSeatRequestsQueryKey(viewer?.workspaceId ?? '', viewer?.id ?? '', connectionId ?? ''),
+    enabled: !!(client && viewer?.workspaceId && viewer.id && connectionId),
     queryFn: client && viewer?.workspaceId && viewer.id && connectionId
-      ? () => listOwnHostedAgentSeatRequests(viewer.workspaceId, connectionId)
+      ? async () => {
+          const result = await listOwnHostedAgentSeatRequests(viewer.workspaceId, connectionId);
+          // This endpoint returns failures as values. Only a 200 can unlock a read.
+          if (result.kind === 'notFound') throw new ApiError(404, 'not found');
+          if (result.kind === 'failed') {
+            if (result.status !== undefined) throw new ApiError(result.status, 'seat request failed');
+            throw new Error('seat request failed');
+          }
+          return result;
+        }
       : skipToken,
     retry: false,
   }, client ?? noProviderClient);
-  return query.isSuccess && query.data.kind === 'ok' ? query.data.requests : undefined;
+  return query.isSuccess && query.data?.kind === 'ok' ? query.data.requests : undefined;
 }

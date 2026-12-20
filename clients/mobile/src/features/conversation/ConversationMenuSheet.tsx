@@ -58,6 +58,7 @@ export function ConversationMenuSheet({
   pinLabel,
   onOpenPins,
   onOpenInfo,
+  onOpenMedia,
   onDelegateWork,
   items,
   confirmingLeave,
@@ -87,6 +88,8 @@ export function ConversationMenuSheet({
    * 종류를 모르는 동안에도 서지 않는다(무엇이라 부를지 모른다).
    */
   onOpenInfo?: () => void;
+  /** 「사진 · 동영상」 문(#7678). 보관된 대화 · 꺼진 서버에서는 주지 않아 숨긴다. */
+  onOpenMedia?: () => void;
   /** 「작업 맡기기」 문. 일대일 에이전트 DM 에서만 준다. */
   onDelegateWork?: () => void;
   /** 코어 표의 알림 · 닫기 · 나가기(`conversationMenuActionItems`). 채널을 아직 모르면 비어 있다. */
@@ -214,6 +217,16 @@ export function ConversationMenuSheet({
                   onPress={onOpenInfo}
                   closesSheet
                   testID="conversation-menu-info"
+                />
+              ) : null}
+              {onOpenMedia !== undefined ? (
+                <ListRow
+                  title={formatMessage('chat.menu.media')}
+                  accessory="chevron"
+                  accessibilityHint={formatMessage('chat.menu.openMediaHint')}
+                  onPress={onOpenMedia}
+                  closesSheet
+                  testID="conversation-menu-media"
                 />
               ) : null}
               <ListRow

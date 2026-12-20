@@ -1,0 +1,4 @@
+# member-appearance-lockdown (#6667; ADR-0174 S3 · S4 · S9 2):
+# momo_app alone holds SELECT/INSERT/UPDATE/DELETE; every other role holds nothing.
+member_appearance
+allow member_appearance momo_app SELECT,INSERT,UPDATE,DELETE
