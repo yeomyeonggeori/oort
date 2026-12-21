@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -13,6 +14,8 @@ import {
   getMemoryItemEvents,
   getMemoryNotice,
   getMemorySettings,
+  readChannelMemoryTopicsPage,
+  readWorkspaceMemoryTopicsPage,
   resetWorkspaceMemory,
   listMemoryItems,
   listMemoryProposals,
@@ -24,6 +27,8 @@ import {
   patchMyMemorySettings,
   patchWorkspaceMemorySettings,
 } from "@momo/core/features/memory/api";
+import { mergeMemoryTopicGroups, type ChannelMemoryTopicsGroup } from "@momo/core/features/memory/topics";
+import { createGuardedQuery } from "@momo/core/lib/guardedQuery";
 import {
   agentTeamMemoryGrantQueryKey,
   agentTeamMemoryGrantsQueryKey,
@@ -306,6 +311,34 @@ export function useEvidenceMessages(
     staleTime: 60_000,
     retry: false,
   });
+}
+
+// ---- 기억 주제 목록 (ADR-0196 증보 기2, #7903) --------------------------------
+interface MemoryTopicsSnapshot { readonly groups: readonly ChannelMemoryTopicsGroup[]; readonly nextCursor?: string; readonly hasMore: boolean }
+export function useMemoryTopics(workspaceId: string, memberId: string, channelId: string, enabled: boolean) {
+  const scopeKey = `${workspaceId.toLowerCase()}:${memberId.toLowerCase()}:${channelId.toLowerCase()}`;
+  const [controller] = useState(() => createGuardedQuery<MemoryTopicsSnapshot>());
+  const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
+  const fetchPage = useCallback(async (signal: AbortSignal, cursor?: string): Promise<MemoryTopicsSnapshot> => {
+    const opts = { ...(cursor ? { cursor } : {}), signal };
+    if (channelId !== "") { const r = await readChannelMemoryTopicsPage(workspaceId, channelId, opts); return { groups: r.topics.length > 0 ? [{ channelId, topics: r.topics }] : [], ...(r.nextCursor ? { nextCursor: r.nextCursor } : {}), hasMore: r.hasMore }; }
+    const r = await readWorkspaceMemoryTopicsPage(workspaceId, opts);
+    return { groups: r.channels, ...(r.nextCursor ? { nextCursor: r.nextCursor } : {}), hasMore: r.hasMore };
+  }, [workspaceId, channelId]);
+  const reload = useCallback(() => controller.run(({ signal }) => fetchPage(signal), { scopeKey }), [controller, fetchPage, scopeKey]);
+  const loadMore = useCallback(() => {
+    const cur = controller.getState();
+    if (cur.status !== "granted" || cur.scopeKey !== scopeKey || !cur.data.hasMore || !cur.data.nextCursor || cur.fetching) return;
+    const base = cur.data;
+    return controller.run(async ({ signal }) => {
+      const next = await fetchPage(signal, base.nextCursor);
+      const dup = next.nextCursor === base.nextCursor;
+      return { groups: mergeMemoryTopicGroups(base.groups, next.groups), ...(!dup && next.nextCursor ? { nextCursor: next.nextCursor } : {}), hasMore: !dup && next.hasMore };
+    }, { scopeKey });
+  }, [controller, fetchPage, scopeKey]);
+  useEffect(() => { if (!enabled) { controller.purgeScope(scopeKey); return; } void reload(); }, [enabled, controller, scopeKey, reload]);
+  const cur = state.scopeKey === scopeKey ? state : null, absent = cur?.status === "denied" && serverSaysAbsent(cur.error);
+  return { groups: cur?.status === "granted" ? cur.data.groups : [], hasMore: cur?.status === "granted" && cur.data.hasMore, isFetchingMore: cur?.status === "granted" && cur.fetching, isPending: enabled && (cur === null || cur.status === "checking"), isError: cur?.status === "error", denied: cur?.status === "denied" && !absent, absent, reload, loadMore };
 }
 
 // ---- 기억 브라우저 (#3170) ----------------------------------------------------
