@@ -3911,17 +3911,21 @@ BEGIN
 END $$;
 -- END shared-runner-profile-lockdown
 
--- BEGIN workspace-provider-link-lockdown (#7794, ADR-0228 D3/D4 발1). Identical in
--- 306_workspace_team_provider_link.sql, infra/rust/sql/bootstrap_roles.sql,
+-- BEGIN workspace-provider-link-lockdown (#7852, ADR-0228 D3/D4 발1 · 금2). Identical in
+-- 307_workspace_team_key_epoch_revoke.sql, infra/rust/sql/bootstrap_roles.sql,
 -- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
--- BYPASSRLS momo_worker holds zero privileges on workspace_provider_link; worker vault writes and
--- reads drop via `SET LOCAL ROLE momo_workspace_key_worker` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS,
--- INHERIT FALSE, SET TRUE) inside a tenant transaction under FORCE RLS.
--- momo_workspace_key_worker holds table-level SELECT/INSERT on workspace_provider_link (no UPDATE,
--- no DELETE) plus narrow column-level SELECT on workspace_membership/member, column-level INSERT
--- and SELECT(id) on audit_log, and SELECT on model_pricing (all under FORCE RLS).
+-- BYPASSRLS momo_worker holds zero privileges on workspace_provider_link; worker vault writes,
+-- reads, revocations, and restore reconciliations drop via `SET LOCAL ROLE momo_workspace_key_worker`
+-- (NOLOGIN, NOSUPERUSER, NOBYPASSRLS, INHERIT FALSE, SET TRUE) inside a tenant transaction under
+-- FORCE RLS.
+-- momo_workspace_key_worker holds table-level SELECT/INSERT and narrow revoke-only column-level
+-- UPDATE (enabled, revision, updated_by, updated_at, revoked_by, revoked_at) on
+-- workspace_provider_link (zero table-level UPDATE/DELETE, zero sealed_envelope UPDATE), plus
+-- narrow column-level SELECT on workspace_membership/member, column-level INSERT and SELECT(id) on
+-- audit_log, and SELECT on model_pricing (all under FORCE RLS).
 -- momo_app holds column-level SELECT on non-secret metadata and column-level UPDATE on mutable
--- non-secret columns under FORCE RLS (zero sealed_envelope privilege, zero INSERT/DELETE).
+-- non-secret PATCH columns under FORCE RLS (zero sealed_envelope privilege, zero revoked_by/revoked_at
+-- UPDATE, zero INSERT/DELETE).
 -- All other runtime roles and PUBLIC hold zero privileges. Zero new BYPASSRLS roles.
 DO $$
 DECLARE
@@ -3930,7 +3934,8 @@ DECLARE
   t text;
   rel regclass;
   sel_cols text;
-  upd_cols text;
+  app_upd_cols text;
+  worker_upd_cols text;
   allowed text[];
 BEGIN
   rel := to_regclass('public.workspace_provider_link');
@@ -3984,12 +3989,19 @@ BEGIN
        'created_at', 'updated_at', 'revoked_at'
      );
 
-  SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO upd_cols
+  SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO app_upd_cols
     FROM pg_attribute
    WHERE attrelid = rel AND attnum > 0 AND NOT attisdropped
      AND attname IN (
        'position', 'billing_org', 'allowed_models', 'pricing_version',
        'use_team_agent_reply', 'use_automated_work', 'use_voice_transcription',
+       'enabled', 'revision', 'updated_by', 'updated_at'
+     );
+
+  SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO worker_upd_cols
+    FROM pg_attribute
+   WHERE attrelid = rel AND attnum > 0 AND NOT attisdropped
+     AND attname IN (
        'enabled', 'revision', 'updated_by', 'updated_at', 'revoked_by', 'revoked_at'
      );
 
@@ -4014,9 +4026,12 @@ BEGIN
     IF cardinality(allowed) > 0 THEN
       EXECUTE format('GRANT %s ON TABLE public.workspace_provider_link TO %I', array_to_string(allowed, ', '), r);
     END IF;
+    IF r = 'momo_workspace_key_worker' THEN
+      EXECUTE format('GRANT UPDATE (%s) ON TABLE public.workspace_provider_link TO momo_workspace_key_worker', worker_upd_cols);
+    END IF;
     IF r = 'momo_app' THEN
       EXECUTE format('GRANT SELECT (%s) ON TABLE public.workspace_provider_link TO momo_app', sel_cols);
-      EXECUTE format('GRANT UPDATE (%s) ON TABLE public.workspace_provider_link TO momo_app', upd_cols);
+      EXECUTE format('GRANT UPDATE (%s) ON TABLE public.workspace_provider_link TO momo_app', app_upd_cols);
     END IF;
 
     FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
@@ -4035,7 +4050,22 @@ BEGIN
     IF has_column_privilege(r, rel, 'sealed_envelope', 'UPDATE') THEN
       RAISE EXCEPTION 'unexpected sealed_envelope UPDATE for % on workspace_provider_link', r;
     END IF;
+    IF has_column_privilege(r, rel, 'revoked_at', 'UPDATE') IS DISTINCT FROM (r = 'momo_workspace_key_worker') THEN
+      RAISE EXCEPTION 'unexpected revoked_at UPDATE for % on workspace_provider_link', r;
+    END IF;
+    IF has_column_privilege(r, rel, 'revoked_by', 'UPDATE') IS DISTINCT FROM (r = 'momo_workspace_key_worker') THEN
+      RAISE EXCEPTION 'unexpected revoked_by UPDATE for % on workspace_provider_link', r;
+    END IF;
   END LOOP;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_attribute a
+     WHERE a.attrelid = rel AND a.attnum > 0 AND NOT a.attisdropped
+       AND a.attname NOT IN ('enabled', 'revision', 'updated_by', 'updated_at', 'revoked_by', 'revoked_at')
+       AND has_column_privilege('momo_workspace_key_worker', a.attrelid, a.attnum, 'UPDATE')
+  ) THEN
+    RAISE EXCEPTION 'momo_workspace_key_worker must hold UPDATE only on revoke columns of workspace_provider_link';
+  END IF;
 
   REVOKE ALL ON TABLE public.workspace_membership, public.member, public.audit_log, public.model_pricing
     FROM momo_workspace_key_worker;

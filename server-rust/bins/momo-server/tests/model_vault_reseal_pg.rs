@@ -101,6 +101,7 @@ async fn clear_vault_tables(su: &PgPool) {
         "provider_link_chain",
         "provider_link",
         "personal_provider_link",
+        "workspace_provider_link",
         "model_vault_cutover_state",
         "model_vault_change_epoch",
     ] {
@@ -1930,5 +1931,656 @@ async fn slice5_failover_cutoff_operator_env_pin_and_http_epoch_ledger_7793() {
         "legacy format 1 backup key must receive 0 calls when MODEL_VAULT_LEGACY_READ_ENABLED=false"
     );
 
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL with migrations 001..307 and bootstrap_roles.sql"]
+async fn slice6_workspace_team_key_epoch_ledger_restore_and_issuance_7852() {
+    use momo_agent_worker::WorkspaceTeamTransport;
+    use momo_provider_probe::{HttpModelVaultSealClient, DEFAULT_VAULT_SEAL_TIMEOUT};
+    use momo_server::config::SettingsConfig;
+    use momo_server::{build_app, AppState};
+    use momo_settings::{
+        ExternalVaultEpochLedger, KeyUsagePurpose, RevokedWorkspaceTeamKey,
+        WORKSPACE_TEAM_KEY_SOURCE,
+    };
+
+    const HTTP_AUTH_7852: &str = "a-7852-internal-door-value-32bytes-ok";
+    const JWT_SIGN_7852: &str = "momo-reseal-slice6-jwt-sign-val-7852";
+    const SAMPLE_WS_VAL_A: &str = "oort-ws-7852-sample-a-1111";
+    const SAMPLE_WS_VAL_B: &str = "oort-ws-7852-sample-b-2222";
+
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_vault_tables(&su).await;
+
+    let tmp_dir =
+        std::env::temp_dir().join(format!("momo-slice6-7852-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+    let epoch_path = tmp_dir.join("epoch-ledger.json");
+
+    let init_ledger = initialize_epoch_ledger_in_pg(&worker_pool, INST_ID, &epoch_path)
+        .await
+        .expect("initialize empty epoch ledger");
+    assert_eq!(init_ledger.change_epoch, 0);
+    assert!(init_ledger.revoked_workspace_team_keys.is_empty());
+
+    let (ws, owner, _member, ch) = seed_ws_and_humans(&su, "s6").await;
+    let owner_email = format!("s6-owner-{}@test.invalid", &owner.simple().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO human (member_id, workspace_id, email, email_verified) \
+         VALUES ($1, $2, $3, true)",
+    )
+    .bind(owner)
+    .bind(ws)
+    .bind(&owner_email)
+    .execute(&su)
+    .await
+    .unwrap();
+    let owner_jwt = momo_auth::sign_access(owner, ws, &[], JWT_SIGN_7852)
+        .unwrap()
+        .token;
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'session', $2, digest($3::text, 'sha256'), ARRAY[]::text[], 's6-owner')",
+    )
+    .bind(ws)
+    .bind(owner)
+    .bind(&owner_jwt)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Seed a guest member in the same workspace to confirm guest calls remain rejected (0 bumps).
+    let guest = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'human', 'guest', $3)",
+    )
+    .bind(guest)
+    .bind(ws)
+    .bind(format!("gu{}", &guest.simple().to_string()[..10]))
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'guest'::membership_role)",
+    )
+    .bind(ws)
+    .bind(guest)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO human (member_id, workspace_id, email, email_verified) \
+         VALUES ($1, $2, $3, true)",
+    )
+    .bind(guest)
+    .bind(ws)
+    .bind(format!(
+        "s6-guest-{}@test.invalid",
+        &guest.simple().to_string()[..8]
+    ))
+    .execute(&su)
+    .await
+    .unwrap();
+    let guest_jwt = momo_auth::sign_access(guest, ws, &[], JWT_SIGN_7852)
+        .unwrap()
+        .token;
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'session', $2, digest($3::text, 'sha256'), ARRAY[]::text[], 's6-guest')",
+    )
+    .bind(ws)
+    .bind(guest)
+    .bind(&guest_jwt)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Seed a second workspace without workspace team keys to verify default issuance=false
+    // preserves the existing installation-key path unchanged (AC3).
+    let (ws_install, owner_install, _m_install, ch_install) = seed_ws_and_humans(&su, "s6i").await;
+    let install_team_ag = seed_team_agent(&su, ws_install, owner_install, ch_install).await;
+    let team_ag = seed_team_agent(&su, ws, owner, ch).await;
+
+    let v2_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.into()),
+        master_key_ref: "m-ref-v2".into(),
+        wrap_generation: 2,
+    };
+    let door_state = VaultSealDoorState::new(
+        worker_pool.clone(),
+        Some(MASTER_B.into()),
+        v2_cfg.clone(),
+        Some(HTTP_AUTH_7852.into()),
+    )
+    .with_legacy_read_enabled(false)
+    .with_epoch_ledger_path(epoch_path.clone());
+    let (door_base, door_stop) = spawn_door(door_state).await;
+    let sealer = Arc::new(
+        HttpModelVaultSealClient::new(
+            &door_base,
+            INST_ID,
+            HTTP_AUTH_7852,
+            DEFAULT_VAULT_SEAL_TIMEOUT,
+        )
+        .unwrap(),
+    );
+    let api_state = AppState::new(
+        app_pool,
+        JWT_SIGN_7852.to_string(),
+        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+    )
+    .with_settings(SettingsConfig {
+        env_provider: ProviderConfig::default(),
+        platform_admin_emails: vec![owner_email.clone()],
+        environment: "local".to_string(),
+    })
+    .with_model_vault(v2_cfg.clone())
+    .with_model_vault_sealer(sealer);
+    let api_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_addr = api_listener.local_addr().unwrap();
+    let api_base = format!("http://{api_addr}");
+    tokio::spawn(async move {
+        let _ = axum::serve(api_listener, build_app(api_state)).await;
+    });
+
+    let http = reqwest::Client::new();
+    let ws_keys_url = format!("{api_base}/v1/workspaces/{ws}/team-keys");
+
+    let assert_epoch = |expected: u64| {
+        let path = epoch_path.clone();
+        let pool = worker_pool.clone();
+        async move {
+            let status = verify_vault_epoch_gate_in_pg(&pool, Some(INST_ID), &path)
+                .await
+                .expect("epoch gate must stay aligned");
+            assert_eq!(status.change_epoch, expected);
+            let ledger = ExternalVaultEpochLedger::load(&path).unwrap();
+            assert_eq!(ledger.change_epoch, expected);
+            assert!(ledger.pending_epoch.is_none());
+            ledger
+        }
+    };
+
+    // Seed an installation primary key via HTTP PUT -> epoch 1 (used for AC3 fallback check).
+    let put_install = http
+        .put(format!("{api_base}/v1/provider/link"))
+        .bearer_auth(&owner_jwt)
+        .json(&json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "oort-inst-7852-val-0000",
+            "format": "openai"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_install.status(), StatusCode::OK);
+    assert_epoch(1).await;
+
+    // Guest registration must be rejected with 403 and 0 epoch bump (AC4).
+    let guest_create = http
+        .post(&ws_keys_url)
+        .bearer_auth(&guest_jwt)
+        .json(&json!({
+            "slotKind": "primary",
+            "provider": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "billingOrg": "org-s6",
+            "apiKey": SAMPLE_WS_VAL_A
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(guest_create.status(), StatusCode::FORBIDDEN);
+    assert_epoch(1).await;
+
+    // AC1: POST /v1/workspaces/{ws}/team-keys advances DB + external epoch (1 -> 2).
+    let idem_a = format!("idem-7852-{}", Uuid::new_v4().simple());
+    let create_body = json!({
+        "slotKind": "primary",
+        "provider": "openai",
+        "baseUrl": "https://api.openai.com/v1",
+        "billingOrg": "org-s6",
+        "apiKey": SAMPLE_WS_VAL_A
+    });
+    let r_create = http
+        .post(&ws_keys_url)
+        .bearer_auth(&owner_jwt)
+        .header("idempotency-key", &idem_a)
+        .json(&create_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_create.status(), StatusCode::CREATED);
+    let created_json: Value = r_create.json().await.unwrap();
+    let key_a_id = Uuid::parse_str(created_json["id"].as_str().unwrap()).unwrap();
+    let ledger_after_create = assert_epoch(2).await;
+    assert!(ledger_after_create.revoked_workspace_team_keys.is_empty());
+
+    // AC4: Idempotent replay returns 200 with the same key ID and 0 extra epoch bumps.
+    let r_replay = http
+        .post(&ws_keys_url)
+        .bearer_auth(&owner_jwt)
+        .header("idempotency-key", &idem_a)
+        .json(&create_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_replay.status(), StatusCode::OK);
+    let replay_json: Value = r_replay.json().await.unwrap();
+    assert_eq!(replay_json["id"], json!(key_a_id.to_string()));
+    assert_epoch(2).await;
+
+    // Blank ledger initialization must be refused once keys exist.
+    assert!(matches!(
+        initialize_epoch_ledger_in_pg(&worker_pool, INST_ID, &epoch_path).await,
+        Err(EpochLedgerError::ExistingInstallationRefused)
+    ));
+
+    // AC3: With default issuance=false, workspace with team keys is blocked (0 sends),
+    // while workspace without team keys still uses the installation key unchanged.
+    let provider_off = Arc::new(MockChatProvider::echo());
+    let mut cfg_off = WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+    cfg_off.provider_link_master_key = Some(MASTER_B.into());
+    cfg_off.model_vault = v2_cfg.clone();
+    cfg_off.model_vault_legacy_read_enabled = false;
+    cfg_off.model_vault_epoch_ledger_path = Some(epoch_path.clone());
+    assert!(
+        !cfg_off.model_key_issuance_enabled,
+        "issuance switch must default to false"
+    );
+    let worker_off = AgentWorker::new(worker_pool.clone(), provider_off.clone(), cfg_off);
+    assert!(matches!(
+        worker_off
+            .resolve_workspace_team_transport_for_purpose(
+                ws,
+                KeyUsagePurpose::TeamAgentReply,
+                Some("syn-m1")
+            )
+            .await,
+        WorkspaceTeamTransport::Blocked("model_key_issuance_disabled")
+    ));
+    enqueue_mention_job(&su, ws, ch, owner, team_ag).await;
+    enqueue_mention_job(&su, ws_install, ch_install, owner_install, install_team_ag).await;
+    let stats_off = drain_jobs(&worker_off).await;
+    assert_eq!(stats_off.claimed, 2);
+    assert_eq!(stats_off.answered, 1);
+    let off_bearers: Vec<String> = provider_off.calls().into_iter().map(|c| c.bearer).collect();
+    assert_eq!(
+        off_bearers,
+        vec!["oort-inst-7852-val-0000".to_string()],
+        "issuance=false must send 0 workspace team calls and keep installation key path"
+    );
+
+    // Positive control with issuance=true: workspace team key is selected and answers.
+    let provider_on = Arc::new(MockChatProvider::echo());
+    let mut cfg_on = WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+    cfg_on.provider_link_master_key = Some(MASTER_B.into());
+    cfg_on.model_vault = v2_cfg.clone();
+    cfg_on.model_vault_legacy_read_enabled = false;
+    cfg_on.model_vault_epoch_ledger_path = Some(epoch_path.clone());
+    cfg_on.model_key_issuance_enabled = true;
+    let worker_on = AgentWorker::new(worker_pool.clone(), provider_on.clone(), cfg_on.clone());
+    let selected = worker_on
+        .resolve_workspace_team_transport_for_purpose(
+            ws,
+            KeyUsagePurpose::TeamAgentReply,
+            Some("syn-m1"),
+        )
+        .await;
+    match selected {
+        WorkspaceTeamTransport::Selected(t) => {
+            assert_eq!(t.endpoint.source, WORKSPACE_TEAM_KEY_SOURCE);
+            assert_eq!(t.endpoint.bearer, SAMPLE_WS_VAL_A);
+        }
+        WorkspaceTeamTransport::Blocked(reason) => {
+            panic!("expected workspace team key selected, got Blocked({reason})")
+        }
+        WorkspaceTeamTransport::NoWorkspaceKeys => {
+            panic!("expected workspace team key selected, got NoWorkspaceKeys")
+        }
+        WorkspaceTeamTransport::ReadFailed(reason) => {
+            panic!("expected workspace team key selected, got ReadFailed({reason})")
+        }
+    }
+    enqueue_mention_job(&su, ws, ch, owner, team_ag).await;
+    let stats_on = drain_jobs(&worker_on).await;
+    assert_eq!(stats_on.answered, 1);
+    assert_eq!(provider_on.calls().len(), 1);
+    assert_eq!(provider_on.calls()[0].bearer, SAMPLE_WS_VAL_A);
+
+    // Snapshot the pre-revocation sealed_envelope so we can simulate an isolated DB backup
+    // restore to epoch 2 right after revoking key_a_id.
+    let saved_envelope: Vec<u8> =
+        sqlx::query_scalar("SELECT sealed_envelope FROM workspace_provider_link WHERE id = $1")
+            .bind(key_a_id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let pre_revoke_digest = ledger_after_create.revocation_digest();
+
+    // Guest revoke must be refused with 403 and 0 epoch bump (AC4).
+    let revoke_a_url = format!("{ws_keys_url}/{key_a_id}/revoke");
+    let guest_revoke = http
+        .post(&revoke_a_url)
+        .bearer_auth(&guest_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(guest_revoke.status(), StatusCode::FORBIDDEN);
+    assert_epoch(2).await;
+
+    // AC1: POST /v1/workspaces/{ws}/team-keys/{key_id}/revoke advances epoch (2 -> 3)
+    // and records RevokedWorkspaceTeamKey { workspace_id, key_id } in the external ledger.
+    let r_revoke = http
+        .post(&revoke_a_url)
+        .bearer_auth(&owner_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_revoke.status(), StatusCode::OK);
+    let revoked_json: Value = r_revoke.json().await.unwrap();
+    assert_eq!(revoked_json["status"], json!("revoked"));
+    let ledger_after_revoke = assert_epoch(3).await;
+    assert!(
+        ledger_after_revoke
+            .revoked_workspace_team_keys
+            .contains(&RevokedWorkspaceTeamKey {
+                workspace_id: ws,
+                key_id: key_a_id,
+            }),
+        "external epoch ledger must record revoked workspace team key"
+    );
+    assert_ne!(
+        ledger_after_revoke.revocation_digest(),
+        pre_revoke_digest,
+        "revocation digest must change after workspace team key revocation"
+    );
+
+    // AC4: Second identical revoke returns 200 idempotently with 0 extra epoch bumps & 1 audit row.
+    let r_revoke_again = http
+        .post(&revoke_a_url)
+        .bearer_auth(&owner_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_revoke_again.status(), StatusCode::OK);
+    assert_epoch(3).await;
+    let revoke_audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'workspace_team_key.revoked' AND target_id = $2",
+    )
+    .bind(ws)
+    .bind(key_a_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(revoke_audit_count, 1);
+
+    // AC2: Simulate DB restore to older backup (epoch = 2, pre-revocation digest, and key_a_id
+    // back as active with revoked_at IS NULL, enabled = true) while external ledger stays at 3!
+    sqlx::query("DELETE FROM workspace_provider_link WHERE id = $1")
+        .bind(key_a_id)
+        .execute(&su)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_provider_link ( \
+            id, workspace_id, slot_kind, position, provider, provider_format, \
+            base_url, is_direct_url, billing_org, allowed_models, pricing_version, \
+            key_source, use_team_agent_reply, use_automated_work, use_voice_transcription, \
+            enabled, envelope_format, envelope_body_generation, envelope_wrap_generation, \
+            envelope_master_key_ref, sealed_envelope, bearer_kind, bearer_last4, bearer_unsafe, \
+            revision, idempotency_key, created_by, updated_by \
+         ) VALUES ( \
+            $1, $2, 'primary', 0, 'openai', 'openai', \
+            'https://api.openai.com/v1', false, 'org-s6', '{}'::text[], NULL, \
+            'workspace_team', true, true, true, \
+            true, 2, 1, 2, 'm-ref-v2', $3, 'bearer', '1111', false, \
+            1, $4, $5, $5 \
+         )",
+    )
+    .bind(key_a_id)
+    .bind(ws)
+    .bind(&saved_envelope)
+    .bind(&idem_a)
+    .bind(owner)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE model_vault_change_epoch \
+            SET change_epoch = 2, last_revocation_digest = $1 \
+          WHERE id = true",
+    )
+    .bind(&pre_revoke_digest)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Restore gate MUST detect DbEpochBehind and block reads, reverification, and outbound sends!
+    assert_eq!(
+        verify_vault_epoch_gate_in_pg(&worker_pool, Some(INST_ID), &epoch_path).await,
+        Err(VaultEpochBlocked::DbEpochBehind {
+            db_epoch: 2,
+            external_epoch: 3,
+        })
+    );
+    let provider_restored = Arc::new(MockChatProvider::echo());
+    let worker_restored = AgentWorker::new(
+        worker_pool.clone(),
+        provider_restored.clone(),
+        cfg_on.clone(),
+    );
+    assert!(matches!(
+        worker_restored
+            .resolve_workspace_team_transport_for_purpose(
+                ws,
+                KeyUsagePurpose::TeamAgentReply,
+                Some("syn-m1"),
+            )
+            .await,
+        WorkspaceTeamTransport::Blocked("vault_restore_sync_required")
+    ));
+    assert!(matches!(
+        worker_restored
+            .reverify_workspace_team_key_before_send(
+                ws,
+                Some(key_a_id),
+                KeyUsagePurpose::TeamAgentReply,
+                "syn-m1",
+            )
+            .await,
+        WorkspaceTeamTransport::Blocked("vault_restore_sync_required")
+    ));
+    enqueue_mention_job(&su, ws, ch, owner, team_ag).await;
+    let stats_blocked = drain_jobs(&worker_restored).await;
+    assert_eq!(stats_blocked.answered, 0);
+    assert_eq!(
+        provider_restored.calls().len(),
+        0,
+        "restored DB behind external epoch must make 0 outbound calls"
+    );
+
+    // Even if DB epoch & digest are tampered to match epoch 3 without re-revoking the row,
+    // `count_unapplied_revocations_in_conn` MUST catch the active revoked workspace team key!
+    sqlx::query(
+        "UPDATE model_vault_change_epoch \
+            SET change_epoch = 3, last_revocation_digest = $1 \
+          WHERE id = true",
+    )
+    .bind(ledger_after_revoke.revocation_digest())
+    .execute(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        verify_vault_epoch_gate_in_pg(&worker_pool, Some(INST_ID), &epoch_path).await,
+        Err(VaultEpochBlocked::UnappliedRevocations { count: 1 })
+    );
+    assert!(matches!(
+        worker_restored
+            .resolve_workspace_team_transport_for_purpose(
+                ws,
+                KeyUsagePurpose::TeamAgentReply,
+                Some("syn-m1"),
+            )
+            .await,
+        WorkspaceTeamTransport::Blocked("vault_restore_sync_required")
+    ));
+
+    // Reconcile restored DB -> re-applies workspace team key revocation under FORCE RLS!
+    let reconciled = reconcile_restored_vault_in_pg(
+        &worker_pool,
+        INST_ID,
+        &epoch_path,
+        "local",
+        false,
+        &EgressPolicy::default(),
+    )
+    .await
+    .expect("reconcile restored vault");
+    assert_eq!(reconciled.aligned_epoch, 3);
+    assert_eq!(reconciled.workspace_team_revocations_applied, 1);
+    assert_epoch(3).await;
+
+    let (revoked_ts_opt, enabled_after): (Option<chrono::DateTime<chrono::Utc>>, bool) =
+        sqlx::query_as("SELECT revoked_at, enabled FROM workspace_provider_link WHERE id = $1")
+            .bind(key_a_id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(revoked_ts_opt.is_some(), "reconcile must set revoked_at");
+    assert!(!enabled_after, "reconcile must set enabled = false");
+
+    // After reconciliation, the revoked key stays blocked (0 sends)...
+    assert!(matches!(
+        worker_restored
+            .resolve_workspace_team_transport_for_purpose(
+                ws,
+                KeyUsagePurpose::TeamAgentReply,
+                Some("syn-m1"),
+            )
+            .await,
+        WorkspaceTeamTransport::Blocked("no_eligible_workspace_team_key")
+    ));
+    enqueue_mention_job(&su, ws, ch, owner, team_ag).await;
+    let stats_after_reconcile_revoked = drain_jobs(&worker_restored).await;
+    assert_eq!(stats_after_reconcile_revoked.answered, 0);
+    assert_eq!(provider_restored.calls().len(), 0);
+
+    // ...and registering a fresh replacement workspace team key (epoch 3 -> 4) resumes sends,
+    // while archived and private-without-membership channels remain refused (AC4).
+    let r_create_b = http
+        .post(&ws_keys_url)
+        .bearer_auth(&owner_jwt)
+        .json(&json!({
+            "slotKind": "primary",
+            "provider": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "billingOrg": "org-s6",
+            "apiKey": SAMPLE_WS_VAL_B
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_create_b.status(), StatusCode::CREATED);
+    assert_epoch(4).await;
+
+    enqueue_mention_job(&su, ws, ch, owner, team_ag).await;
+    let stats_resumed = drain_jobs(&worker_restored).await;
+    assert_eq!(stats_resumed.answered, 1);
+    assert_eq!(provider_restored.calls().len(), 1);
+    assert_eq!(provider_restored.calls()[0].bearer, SAMPLE_WS_VAL_B);
+
+    // Archived channel remains rejected (0 extra sends).
+    let ch_archived = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name) \
+         VALUES ($1, $2, 'public', 'ch-s6-arch')",
+    )
+    .bind(ch_archived)
+    .bind(ws)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(ch_archived)
+        .bind(ws)
+        .execute(&su)
+        .await
+        .unwrap();
+    for m in [owner, team_ag] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws)
+        .bind(ch_archived)
+        .bind(m)
+        .execute(&su)
+        .await
+        .unwrap();
+    }
+    enqueue_mention_job(&su, ws, ch_archived, owner, team_ag).await;
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(ch_archived)
+        .execute(&su)
+        .await
+        .unwrap();
+    let stats_arch = drain_jobs(&worker_restored).await;
+    assert_eq!(stats_arch.claimed, 1);
+    assert_eq!(stats_arch.answered, 0);
+    assert_eq!(
+        provider_restored.calls().len(),
+        1,
+        "archived channel must produce 0 outbound calls"
+    );
+
+    // Private channel without agent membership remains rejected (0 extra sends).
+    let ch_priv = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name) \
+         VALUES ($1, $2, 'private', 'ch-s6-priv')",
+    )
+    .bind(ch_priv)
+    .bind(ws)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(ch_priv)
+        .bind(ws)
+        .execute(&su)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'member')",
+    )
+    .bind(ws)
+    .bind(ch_priv)
+    .bind(owner)
+    .execute(&su)
+    .await
+    .unwrap();
+    enqueue_mention_job(&su, ws, ch_priv, owner, team_ag).await;
+    let stats_priv = drain_jobs(&worker_restored).await;
+    assert_eq!(stats_priv.claimed, 1);
+    assert_eq!(stats_priv.answered, 0);
+    assert_eq!(
+        provider_restored.calls().len(),
+        1,
+        "private channel without membership must produce 0 outbound calls"
+    );
+
+    let _ = door_stop.send(());
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
