@@ -13,6 +13,11 @@ import {
   markOwnerOnboardingPending,
 } from "@/features/onboarding/ownerOnboardingStore";
 import { clearS1Draft, readS1Draft, writeS1Draft } from "@/features/onboarding/s1Draft";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+
+// 화면 문장을 한국어로 단정한다: 공급자가 없으면 번들된 영어로 물러난다.
+const ko = await koreanLocale();
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
@@ -87,14 +92,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function rosterMember(displayName = "곽성재"): RosterMember {
+function rosterMember(displayName = "한지후"): RosterMember {
   return {
     id: MEMBER_ID,
     workspaceId: WS,
     kind: "human",
     status: "active",
     displayName,
-    handle: "seongjae",
+    handle: "jihu",
     role: "owner",
     channelCount: 0,
     channelIds: [],
@@ -104,13 +109,13 @@ function rosterMember(displayName = "곽성재"): RosterMember {
   };
 }
 
-function sessionMember(displayName = "곽성재"): Member {
+function sessionMember(displayName = "한지후"): Member {
   return {
     id: MEMBER_ID,
     workspaceId: WS,
     kind: "human",
     displayName,
-    handle: "seongjae",
+    handle: "jihu",
   };
 }
 
@@ -124,6 +129,8 @@ function setInputValue(input: HTMLInputElement, value: string) {
 }
 
 function mountSection(options?: {
+  /** 끄면 공급자 없이 번들된 영어로 그린다(영어 화면을 재는 시험). */
+  korean?: boolean;
   client?: QueryClient;
   offline?: boolean;
   logout?: () => void;
@@ -145,7 +152,7 @@ function mountSection(options?: {
     ["roster", WS],
     [{ ...rosterMember(), ...(options?.avatarUrl ? { avatarUrl: options.avatarUrl } : {}) }]
   );
-  fetchRoster.mockResolvedValue([rosterMember("성재")]);
+  fetchRoster.mockResolvedValue([rosterMember("지후")]);
   const replaceSessionMember = vi.fn();
   const session: SessionContextValue = {
     session: {
@@ -173,13 +180,17 @@ function mountSection(options?: {
       createElement(ProfileSection, { offline: options?.offline ?? false })
     )
   );
-  act(() => mountedRoot?.render(tree));
+  act(() =>
+    mountedRoot?.render(
+      (options?.korean ?? true) ? createElement(LocaleProvider, { locale: ko, children: tree }) : tree
+    )
+  );
   return { host, client, replaceSessionMember };
 }
 
 describe("ProfileSection", () => {
   it("표시 이름 저장은 PATCH 1회이고 성공 시에만 invalidate한다", async () => {
-    const member = sessionMember("성재");
+    const member = sessionMember("지후");
     changeMyProfile.mockResolvedValue(member);
     const { host, client, replaceSessionMember } = mountSection();
     const invalidate = vi.spyOn(client, "invalidateQueries");
@@ -188,7 +199,7 @@ describe("ProfileSection", () => {
     const input = host.querySelector(
       '[data-testid="profile-display-name"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(input, "성재"));
+    act(() => setInputValue(input, "지후"));
     const save = host.querySelector(
       '[data-testid="profile-save"]'
     ) as HTMLButtonElement;
@@ -199,7 +210,7 @@ describe("ProfileSection", () => {
     await vi.waitFor(() => {
       expect(changeMyProfile).toHaveBeenCalledTimes(1);
     });
-    expect(changeMyProfile).toHaveBeenCalledWith(WS, { displayName: "성재" });
+    expect(changeMyProfile).toHaveBeenCalledWith(WS, { displayName: "지후" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["roster", WS] });
     expect(replaceSessionMember).toHaveBeenCalledTimes(1);
     expect(replaceSessionMember).toHaveBeenCalledWith(member);
@@ -208,13 +219,13 @@ describe("ProfileSection", () => {
         (call) =>
           JSON.stringify(call[0]) === JSON.stringify(["roster", WS]) &&
           Array.isArray(call[1]) &&
-          (call[1] as RosterMember[])[0]?.displayName === "성재"
+          (call[1] as RosterMember[])[0]?.displayName === "지후"
       )
     ).toBe(false);
     expect(
       (host.querySelector('[data-testid="profile-handle"]') as HTMLInputElement)
         .value
-    ).toBe("seongjae");
+    ).toBe("jihu");
     expect(host.querySelectorAll('[data-testid="profile-save"]').length).toBe(1);
   });
 
@@ -229,7 +240,7 @@ describe("ProfileSection", () => {
     const input = host.querySelector(
       '[data-testid="profile-display-name"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(input, "성재"));
+    act(() => setInputValue(input, "지후"));
     await act(async () => {
       (
         host.querySelector('[data-testid="profile-save"]') as HTMLButtonElement
@@ -240,10 +251,10 @@ describe("ProfileSection", () => {
     expect(replaceSessionMember).not.toHaveBeenCalled();
     expect(
       (client.getQueryData(["roster", WS]) as RosterMember[])[0].displayName
-    ).toBe("곽성재");
+    ).toBe("한지후");
 
     await act(async () => {
-      resolvePatch?.(sessionMember("성재"));
+      resolvePatch?.(sessionMember("지후"));
     });
     await vi.waitFor(() => {
       expect(replaceSessionMember).toHaveBeenCalledTimes(1);
@@ -280,7 +291,7 @@ describe("ProfileSection", () => {
     const input = host.querySelector(
       '[data-testid="profile-display-name"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(input, "성재"));
+    act(() => setInputValue(input, "지후"));
     await act(async () => {
       (
         host.querySelector('[data-testid="profile-save"]') as HTMLButtonElement
@@ -319,12 +330,12 @@ describe("ProfileSection", () => {
 
   it("핸들 저장은 E2 PATCH 1회이고 성공 시에만 세션을 갱신한다", async () => {
     const member = sessionMember();
-    changeMyProfile.mockResolvedValue({ ...member, handle: "kwak" });
+    changeMyProfile.mockResolvedValue({ ...member, handle: "han" });
     const { host, replaceSessionMember } = mountSection();
     const input = host.querySelector(
       '[data-testid="profile-handle"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(input, "kwak"));
+    act(() => setInputValue(input, "han"));
     await act(async () => {
       (
         host.querySelector('[data-testid="profile-save"]') as HTMLButtonElement
@@ -333,10 +344,10 @@ describe("ProfileSection", () => {
     await vi.waitFor(() => {
       expect(changeMyProfile).toHaveBeenCalledTimes(1);
     });
-    expect(changeMyProfile).toHaveBeenCalledWith(WS, { handle: "kwak" });
+    expect(changeMyProfile).toHaveBeenCalledWith(WS, { handle: "han" });
     expect(replaceSessionMember).toHaveBeenCalledWith({
       ...member,
-      handle: "kwak",
+      handle: "han",
     });
   });
 
@@ -410,8 +421,8 @@ describe("ProfileSection", () => {
 
   it("표시 이름과 핸들을 같이 바꾸면 PATCH 1회 (M-R3-5)", async () => {
     changeMyProfile.mockResolvedValue({
-      ...sessionMember("곽성재2"),
-      handle: "kwak",
+      ...sessionMember("한지후2"),
+      handle: "han",
     });
     const { host } = mountSection();
     const display = host.querySelector(
@@ -420,8 +431,8 @@ describe("ProfileSection", () => {
     const handle = host.querySelector(
       '[data-testid="profile-handle"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(display, "곽성재2"));
-    act(() => setInputValue(handle, "kwak"));
+    act(() => setInputValue(display, "한지후2"));
+    act(() => setInputValue(handle, "han"));
     await act(async () => {
       (host.querySelector('[data-testid="profile-save"]') as HTMLButtonElement).click();
     });
@@ -429,8 +440,8 @@ describe("ProfileSection", () => {
       expect(changeMyProfile).toHaveBeenCalledTimes(1);
     });
     expect(changeMyProfile).toHaveBeenCalledWith(WS, {
-      displayName: "곽성재2",
-      handle: "kwak",
+      displayName: "한지후2",
+      handle: "han",
     });
   });
 
@@ -443,8 +454,8 @@ describe("ProfileSection", () => {
     const handle = host.querySelector(
       '[data-testid="profile-handle"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(display, "곽성재2"));
-    act(() => setInputValue(handle, "kwak"));
+    act(() => setInputValue(display, "한지후2"));
+    act(() => setInputValue(handle, "han"));
     await act(async () => {
       (host.querySelector('[data-testid="profile-save"]') as HTMLButtonElement).click();
     });
@@ -494,15 +505,15 @@ describe("ProfileSection", () => {
     markOwnerOnboardingPending();
     writeS1Draft({
       workspaceName: "여명거리",
-      displayName: "곽성재",
-      handle: "seongjae",
+      displayName: "한지후",
+      handle: "jihu",
     });
-    changeMyProfile.mockResolvedValue({ ...sessionMember(), handle: "kwak" });
+    changeMyProfile.mockResolvedValue({ ...sessionMember(), handle: "han" });
     const { host } = mountSection();
     const input = host.querySelector(
       '[data-testid="profile-handle"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(input, "kwak"));
+    act(() => setInputValue(input, "han"));
     await act(async () => {
       (host.querySelector('[data-testid="profile-save"]') as HTMLButtonElement).click();
     });
@@ -539,16 +550,16 @@ async function pickPng(host: HTMLElement) {
 describe("ProfileSection 한 페이지", () => {
   it("히어로가 이름·핸들·역할을 큰 글씨로 말하고 계정 정보 카드는 두 ID만 든다", () => {
     const { host } = mountSection();
-    expect(tid(host, "profile-hero-name")?.textContent).toBe("곽성재");
-    expect(tid(host, "profile-hero-handle")?.textContent).toContain("@seongjae");
+    expect(tid(host, "profile-hero-name")?.textContent).toBe("한지후");
+    expect(tid(host, "profile-hero-handle")?.textContent).toContain("@jihu");
     expect(tid(host, "profile-hero-role")?.textContent).toBe("소유자");
     expect(tid(host, "profile-avatar")?.getAttribute("data-avatar-size")).toBe("hero");
     const account = tid(host, "profile-account-card")!;
     expect(account.textContent).toContain(WS);
     expect(account.textContent).toContain(MEMBER_ID);
     // 이름·핸들은 프로필 카드와 히어로가 이미 말한다: 계정 카드에서 되풀이하지 않는다.
-    expect(account.textContent).not.toContain("곽성재");
-    expect(account.textContent).not.toContain("@seongjae");
+    expect(account.textContent).not.toContain("한지후");
+    expect(account.textContent).not.toContain("@jihu");
   });
 
   it("로그아웃은 로그인 카드의 한 행이고 누르면 세션 logout을 한 번 부른다", () => {
@@ -670,5 +681,54 @@ describe("ProfileSection 한 페이지", () => {
     await vi.waitFor(() => {
       expect((tid(host, "profile-hero-camera") as HTMLButtonElement).disabled).toBe(true);
     });
+  });
+});
+
+/** 영어 화면에 남은 한글 낱말(글 · 접근 이름 · 툴팁 · 자리표시). 사람이 정한 이름(`allowed`)은 뺀다. */
+function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
+  const parts = [root.textContent ?? ""];
+  for (const el of root.querySelectorAll("*")) {
+    for (const name of ["aria-label", "title", "placeholder", "aria-description", "alt"]) {
+      const value = el.getAttribute(name);
+      if (value) parts.push(value);
+    }
+  }
+  let text = parts.join("\n");
+  for (const name of allowed) text = text.split(name).join("");
+  return text.match(/\p{Script=Hangul}+/gu) ?? [];
+}
+
+describe("영어 화면 (#6848): 설정 › 프로필에 한글이 없다", () => {
+  it("사진 지우기 확인에서 취소까지 영어다", async () => {
+    const { host } = mountSection({ korean: false, avatarUrl: "/v1/avatar?v=m" });
+    await act(async () => tid(host, "profile-avatar-remove")!.click());
+    const question = tid(host, "profile-avatar-remove-question")!;
+    expect([...question.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+      "Remove", "Cancel",
+    ]);
+    expect(hangulLeft(question)).toEqual([]);
+  });
+
+  it("프로필 저장 실패 배너도 영어다", async () => {
+    changeMyProfile.mockRejectedValue(new ApiError(500, "failed"));
+    const { host } = mountSection({ korean: false });
+    act(() => setInputValue(tid(host, "profile-display-name") as HTMLInputElement, "River"));
+    await act(async () => tid(host, "profile-save")!.click());
+    await vi.waitFor(() => expect(tid(host, "profile-save-error")).not.toBeNull());
+    expect(tid(host, "profile-save-error")?.textContent).toBe(
+      "Couldn't complete the request. Please try again in a moment."
+    );
+    expect(hangulLeft(tid(host, "profile-save-error")!)).toEqual([]);
+  });
+
+  it("히어로 · 사진 · 프로필 · 계정 정보 · 로그인 · 나가기가 영어 사전에서 나온다(사람 이름만 그대로)", async () => {
+    const { host } = mountSection({ korean: false, avatarUrl: "https://example.test/a.png" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const names = [rosterMember().displayName, rosterMember("지후").displayName, sessionMember().displayName];
+    expect(host.querySelector('[data-testid="profile-hero-role"]')?.textContent).toMatch(/^[A-Za-z]+$/);
+    // 아바타 자리의 이름 첫 글자도 사람이 정한 값이다.
+    expect(hangulLeft(host, [...names, ...names.map((name) => name.slice(0, 1))])).toEqual([]);
   });
 });

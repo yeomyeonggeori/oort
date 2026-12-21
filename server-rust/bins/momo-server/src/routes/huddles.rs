@@ -13,7 +13,8 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::{Extension, Json};
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
 use momo_auth::Principal;
 use momo_messaging::{
     active_huddle, join_huddle, leave_huddle, start_huddle, EditedFrameRefs, Huddle, HuddleActor,
@@ -26,7 +27,32 @@ use crate::error::ApiError;
 use crate::livekit::issue_livekit_token;
 use crate::routes::auth_routes::MEMBERSHIP_BUSY_RETRY_SECONDS;
 use crate::routes::shared::{audit_via_token_id, path_uuid, workspace_scope};
-use crate::AppState;
+use crate::{rate_limit, routes, AppState};
+
+/// Merged into the protected router before `auth::require_principal` wraps it.
+pub(crate) fn router(state: &AppState) -> Router<AppState> {
+    let member_write = |surface| {
+        axum::middleware::from_fn_with_state((state.clone(), surface), rate_limit::member_write)
+    };
+    Router::new()
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/huddles",
+            post(routes::huddles::start)
+                .route_layer(member_write(rate_limit::MemberWrite::HuddleStart)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/huddles/active",
+            get(routes::huddles::active),
+        )
+        .route(
+            "/v1/workspaces/{ws}/huddles/{huddle}/join",
+            post(routes::huddles::join),
+        )
+        .route(
+            "/v1/workspaces/{ws}/huddles/{huddle}/leave",
+            post(routes::huddles::leave),
+        )
+}
 
 #[derive(Debug, Serialize)]
 pub(crate) struct HuddleResponse {
@@ -200,6 +226,63 @@ pub(crate) async fn active(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::Method;
+    use uuid::Uuid;
+
+    async fn serve(app: Router) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn huddle_routes_require_auth_and_only_start_spends_the_budget() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .unwrap();
+        pool.close().await;
+        let state = AppState::new(pool, "test-secret".into(), "ws://127.0.0.1").with_rate_limit(
+            crate::config::RateLimitConfig {
+                huddle_start_per_member_limit: 1,
+                ..Default::default()
+            },
+        );
+        let app = serve(crate::build_app(state.clone())).await;
+
+        // Supply the principal only on the inner router. With LiveKit unset, a
+        // 503 proves the request reached the handler without needing PostgreSQL.
+        let ws = Uuid::new_v4();
+        let principal = Principal {
+            member_id: Uuid::new_v4(),
+            workspace_id: ws,
+            token_id: None,
+            scopes: vec![],
+            kind: momo_auth::PrincipalKind::Human,
+        };
+        let member = serve(router(&state).layer(Extension(principal)).with_state(state)).await;
+        let client = reqwest::Client::new();
+        let request =
+            |base: &str, method, path: &str| client.request(method, format!("{base}{path}")).send();
+        let start = format!("/v1/workspaces/{ws}/channels/{}/huddles", Uuid::new_v4());
+        let huddle = format!("/v1/workspaces/{ws}/huddles/{}", Uuid::new_v4());
+        for (method, path) in [
+            (Method::POST, start.clone()),
+            (Method::GET, format!("{start}/active")),
+            (Method::POST, format!("{huddle}/join")),
+            (Method::POST, format!("{huddle}/leave")),
+        ] {
+            let denied = request(&app, method.clone(), &path).await.unwrap();
+            assert_eq!(denied.status(), StatusCode::UNAUTHORIZED, "{path}");
+            let response = request(&member, method, &path).await.unwrap();
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{path}");
+            let body: serde_json::Value = response.json().await.unwrap();
+            assert_eq!(body["error"]["message"], "허들 미구성", "{path}");
+        }
+        let limited = request(&member, Method::POST, &start).await.unwrap();
+        assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(limited.headers().contains_key("retry-after"));
+    }
 
     #[test]
     fn missing_livekit_is_the_swift_503() {

@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "syntheticNote": "All coordinates, device names, XMP markers, and trailing bytes are fabricated for tests (0°01'23\"S 0°04'56\"W ocean near Null Island, OortTestCam-9000). No real location or personal information.",
+  "fixtures": [
+    {
+      "file": "photo-gps-meta.jpg",
+      "cleanFile": "clean/photo-clean.jpg",
+      "format": "jpeg",
+      "valid": true,
+      "rawWidth": 24,
+      "rawHeight": 16,
+      "displayWidth": 24,
+      "displayHeight": 16,
+      "exifOrientation": null,
+      "frameCount": 1,
+      "plantedMarkers": [
+        "exif-gps",
+        "device-name",
+        "xmp",
+        "trailing-bytes"
+      ]
+    },
+    {
+      "file": "photo-gps-meta.png",
+      "cleanFile": "clean/photo-clean.png",
+      "format": "png",
+      "valid": true,
+      "rawWidth": 24,
+      "rawHeight": 16,
+      "displayWidth": 24,
+      "displayHeight": 16,
+      "exifOrientation": null,
+      "frameCount": 1,
+      "plantedMarkers": [
+        "exif-gps",
+        "device-name",
+        "xmp",
+        "trailing-bytes"
+      ]
+    },
+    {
+      "file": "photo-gps-meta.webp",
+      "cleanFile": "clean/photo-clean.webp",
+      "format": "webp-static",
+      "valid": true,
+      "rawWidth": 24,
+      "rawHeight": 16,
+      "displayWidth": 24,
+      "displayHeight": 16,
+      "exifOrientation": null,
+      "frameCount": 1,
+      "plantedMarkers": [
+        "exif-gps",
+        "device-name",
+        "xmp",
+        "trailing-bytes"
+      ]
+    },
+    {
+      "file": "anim-gps-meta.webp",
+      "cleanFile": "clean/anim-clean.webp",
+      "format": "webp-animated",
+      "valid": true,
+      "rawWidth": 16,
+      "rawHeight": 16,
+      "displayWidth": 16,
+      "displayHeight": 16,
+      "exifOrientation": null,
+      "frameCount": 3,
+      "plantedMarkers": [
+        "exif-gps",
+        "device-name",
+        "xmp",
+        "trailing-bytes"
+      ]
+    },
+    {
+      "file": "anim-gps-meta.gif",
+      "cleanFile": "clean/anim-clean.gif",
+      "format": "gif-animated",
+      "valid": true,
+      "rawWidth": 16,
+      "rawHeight": 16,
+      "displayWidth": 16,
+      "displayHeight": 16,
+      "exifOrientation": null,
+      "frameCount": 3,
+      "plantedMarkers": [
+        "exif-gps",
+        "device-name",
+        "xmp",
+        "trailing-bytes"
+      ]
+    },
+    {
+      "file": "photo-gps-meta.heic",
+      "cleanFile": "clean/photo-clean.jpg",
+      "format": "heic",
+      "valid": true,
+      "rawWidth": 24,
+      "rawHeight": 16,
+      "displayWidth": 24,
+      "displayHeight": 16,
+      "exifOrientation": null,
+      "frameCount": 1,
+      "plantedMarkers": [
+        "exif-gps",
+        "device-name",
+        "xmp",
+        "trailing-bytes"
+      ]
+    },
+    {
+      "file": "portrait-orientation-6.jpg",
+      "cleanFile": "clean/portrait-baked-16x24.jpg",
+      "format": "jpeg",
+      "valid": true,
+      "rawWidth": 24,
+      "rawHeight": 16,
+      "displayWidth": 16,
+      "displayHeight": 24,
+      "exifOrientation": 6,
+      "frameCount": 1,
+      "plantedMarkers": [
+        "exif-gps",
+        "device-name"
+      ]
+    },
+    {
+      "file": "text-fixed-copy.png",
+      "cleanFile": "clean/text-fixed-copy-clean.png",
+      "format": "png",
+      "valid": true,
+      "rawWidth": 146,
+      "rawHeight": 34,
+      "displayWidth": 146,
+      "displayHeight": 34,
+      "exifOrientation": null,
+      "frameCount": 1,
+      "fixedText": "OORT 7344",
+      "plantedMarkers": [
+        "device-name",
+        "xmp"
+      ]
+    },
+    {
+      "file": "corrupt.jpg",
+      "cleanFile": null,
+      "format": "jpeg",
+      "valid": false,
+      "rawWidth": 0,
+      "rawHeight": 0,
+      "displayWidth": 0,
+      "displayHeight": 0,
+      "exifOrientation": null,
+      "frameCount": 1,
+      "plantedMarkers": []
+    }
+  ]
+}

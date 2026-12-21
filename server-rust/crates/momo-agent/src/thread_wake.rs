@@ -1,4 +1,4 @@
-//! ADR-0162 증보 5 W1~W2 (#3851, 성재 결재 「깨우기 (추천)」 2026-10-15) — the
+//! ADR-0162 증보 5 W1~W2 (#3851, 스레드 후속 답글 자동 깨우기) — the
 //! reads behind "a human's plain reply in a thread an agent opened wakes that
 //! agent".
 //!
@@ -65,8 +65,21 @@ pub async fn load_thread_wake_target_in_tx(
              WHERE r.workspace_id = $1 AND r.channel_id = $2 AND r.id = $3 \
                AND r.root_id IS NULL \
                AND r.type = 'text' AND NOT (r.props ? 'notice_thread_key') \
-               AND m.kind = 'agent') AS root_agent, \
-           (SELECT CASE WHEN m.kind = 'agent' THEN f.author_member_id END \
+               AND m.kind = 'agent' \
+               AND NOT EXISTS ( \
+                 SELECT 1 FROM team_agent_lifecycle tal \
+                  WHERE tal.workspace_id = r.workspace_id \
+                    AND tal.agent_member_id = r.author_member_id \
+                    AND tal.archived_at IS NOT NULL \
+               )) AS root_agent, \
+           (SELECT CASE WHEN m.kind = 'agent' \
+                          AND NOT EXISTS ( \
+                            SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id = f.workspace_id \
+                               AND tal.agent_member_id = f.author_member_id \
+                               AND tal.archived_at IS NOT NULL \
+                          ) \
+                        THEN f.author_member_id END \
               FROM message f \
               JOIN member m ON m.workspace_id = f.workspace_id AND m.id = f.author_member_id \
              WHERE f.workspace_id = $1 AND f.channel_id = $2 AND f.root_id = $3 \

@@ -99,7 +99,7 @@
    * **고도 단이 아니다.** ADR-0179 D6의 고도는 rest·float 두 단이고 3단을 들이지 않는다(§2.6). 이 값은 떠 있는
    * 표면의 높이를 말하지 않고 머리와 타임라인의 경계만 긋는 구분 장치라서, `@theme` 밖의 `:root` 역할로 두어
    * `--elevation-*` 이름도 `shadow-*` 클래스도 만들지 않는다(`designSystem.test.ts`의 그림자 어휘가 그대로 둘이다).
-   * 읽는 곳은 웹 넓은 창의 `channel-head` 하나다. 폰은 이 머리를 그리지 않는다.
+   * 읽는 곳은 웹 넓은 창의 `channel-head`와 관리 화면 머리의 `admin-head-edge`다. 폰은 이 머리를 그리지 않는다.
    * 다크는 어두운 그림자가 어두운 판 위에서 보이지 않으므로 가장자리의 층이 밝은 1px 하이라이트로 바뀐다
    * (`--shadow-sm`이 다크에서 안쪽 하이라이트로 층을 나누는 것과 같은 이유). 수치는 시안 A `--sh1`의 첫 층을 줄인 값이고,
    * 캡처로 확정한다(2단계). */
@@ -308,6 +308,14 @@
   /* 설정 > 모양의 테마 미리보기 카드 폭 (#3578 S3a). 3:2 한 장의 기준 폭이고, S3b가
    * 세 장을 한 줄에 놓을 때 열 최소 폭이다(900px 창에서 3열이 들어가는 값). */
   --spacing-theme-tile-min: 160px;
+  /* 창 몸의 사실 타일(`DialogFacts`, #7486 모달 재디자인 M4) 한 칸의 최소 폭.
+   * `--spacing-theme-tile-min`(160)과 같은 꼴로, 최대 2열에서 칸당 140px 미만이면
+   * 1열로 내려 좁은 창(320)과 큰 글자에서도 가로 넘침 없이 읽힌다. */
+  --spacing-dialog-fact-min: 140px;
+  /* 창 본문(`DialogBody`, #7486 r2 M6)의 최소 높이 바닥. 좁은 폭(320) · 큰 글자 · 아주 긴 제목에서
+   * 머리와 발이 판 높이를 잠식해 본문 높이가 120px 미만으로 눌리면, 판 자체가 단일 스크롤 영역으로
+   * 전환돼 머리도 함께 스크롤하고 발은 아래에 붙어 판과 화면 안에 남는다. */
+  --spacing-dialog-body-min: 120px;
 
   /* 드로어로 설 때의 사이드바 (B6). 폰에서는 사이드바가 행을 나눠 갖지 않고 채널
    * 표면을 **덮으므로**, 열을 좁게 유지할 이유가 사라진다. 280px는 390px 폰
@@ -336,7 +344,7 @@
    * 왜 dvh로 부족한가: iOS 사파리의 하단 툴바는 레이아웃 뷰포트를 줄이지 않는다.
    * 844px 화면에서 `100dvh`도 `height: 100%`도 844px을 답하는데 실제로 보이는 것은
    * 744px이고, 나머지 100px은 주소 줄이 덮는다. 셸의 마지막 줄인 컴포저가 정확히
-   * 그 100px 안에 들어가 가려졌다(성재 iPhone 실캡처 2026-08-02 22:54). 가상
+   * 그 100px 안에 들어가 가려졌다(owner iPhone 실캡처 2026-08-02 22:54). 가상
    * 키보드가 올라오면 같은 일이 300px 규모로 한 번 더 일어난다 —
    * `interactive-widget=resizes-content`(index.html)는 크로미움만 읽는다. */
   --app-viewport-height: 100dvh;
@@ -444,6 +452,10 @@
    * pixels is a state marker; the 1px hairline reads as a border artifact. */
   --spacing-marker: 2px;
 
+  /* 허들 참가자 판의 「내 소리」 띠 (#2765, 시안 19 U3): 막대 3px · 간격 3px. 스케일(4 단위)에 3이 없고 이 띠의
+   * 막대 두께와 간격이 같은 한 값이라 이름 하나를 둔다. `w-meter` · `gap-meter`. */
+  --spacing-meter: 3px;
+
   /* 타임라인 행이 자기 몫으로 무는 세로 여백 (U4-4R W-1). 이 값은 「행 사이의
    * 거리」가 아니라 그 거리의 **절반**이다 — 웹에서 두 행 사이에 남는 거리는 위 행의
    * padding-bottom + 아래 행의 padding-top이므로, 코어가 정한 거리를 화면에 만들려면
@@ -486,6 +498,9 @@
    * 설정 미리보기뿐이다 — 디렉터리·받은편지함의 아바타는 대화 밀도를 따르지 않는다. */
   --spacing-message-avatar: 32px;
 
+  /* 말풍선 꼴의 상대 사진 한 변 28 (ADR-0189 증보 8 D-2). 대화 밀도를 따르지 않는다. `size-bubble-avatar`. */
+  --spacing-bubble-avatar: 28px;
+
   /* 마크다운 블록(문단·목록·코드) 사이 간격 (AP-2a #4189). 지금까지 `gap-2`(8)였고 밀도가
    * 6·10으로 바꾼다. 같은 말을 `--spacing-2`로 쓰면 8px가 모든 곳에서 밀도를 따라야 하므로
    * 이름이 필요하다. */
@@ -524,6 +539,37 @@
   --spacing-field: 36px;
   --spacing-icon-button: 34px;
   --spacing-card: 14px;
+
+  /* 대화 머리 멤버 수 단추의 세 자리 예약 가로 (#6644 · #6680).
+   * 좌우 안쪽 여백(16) + 아이콘(16) + 틈(4)에 `text-meta` 고정 폭 숫자(`tabular-nums`)
+   * 세 자리(크게 단계 약 25px, 999까지)를 담아 0 → 한 자리 → 두 자리 → 세 자리 전환에서도
+   * 단추 폭과 왼쪽 이웃 단추의 x가 변하지 않게 한다. 넓은 머리
+   * (`@container channel-head (inline-size >= 29rem)`)에서만 걸고, 좁은 머리(폰 폭 320·390 ·
+   * 사이드바가 열린 600~768 창)에서는 숫자를 접어 그릇 안 다른 아이콘 단추(`--spacing-control`,
+   * 32px 정사각)와 맞춰 제목 칸을 넓히면서 숫자 응답 지연 이동도 0으로 닫는다. */
+  --spacing-header-count: 66px;
+
+  /* 관리 화면 한 줄 밑줄 탭의 기하 (시안 10 H1, ADR-0198 증보 3, #6488).
+   * 탭 높이 36은 리듬 스케일과 컨트롤 사다리(28/32/40) 어느 것도 아니고 입력 그릇
+   * (`--spacing-field`)과 다른 축이라 이름을 따로 둔다. 탭 이름 옆 「챙길 것」 점
+   * 지름 6은 리듬 스케일(4의 배수) 밖이며 온보딩 점(`--spacing-onboarding-dot`)과
+   * 다른 자리라 따로 이름을 준다. 손가락 기기의 44px 하한은 `underline-tab-height`가 진다. */
+  --spacing-tab: 36px;
+  --spacing-tab-dot: 6px;
+
+  /* 관리 화면 부품 ②와 AI 화면 바탕 · 머리의 기하 (시안 10 H2 · H9, #6625).
+   * 상태 칩 높이 20, 카드 머리 아이콘 칸 36, 안내 띠 세로 안쪽 여백 10, 구획 카드 안
+   * 사이 10, 본문 안쪽 · 머리 좌우 여백 20, 제목 줄과 탭 줄 사이 6, 본문 폭 천장 960,
+   * 개요 머리 카드 얼굴 44는 모두 리듬 스케일(0/1/4/8/12/16/24/32) 밖이며 다른 자리의
+   * 치수 토큰과 축이 달라 각각 이름으로 둔다. */
+  --spacing-admin-chip: 20px;
+  --spacing-admin-tile: 36px;
+  --spacing-admin-band-y: 10px;
+  --spacing-admin-card-gap: 10px;
+  --spacing-admin-body: 20px;
+  --spacing-admin-head-gap: 6px;
+  --spacing-admin-max: 960px;
+  --spacing-admin-hero-avatar: 44px;
 
   /* 첫 대화 채널의 코메토 띠 (#2818, ADR-0193 D7). 값은 온보딩 2.0 시안 D5
    * `.kband`에서 그대로 옮겼다: 코메토 52, 띠 버튼 높이 34. 온보딩 머리(72)·
@@ -612,9 +658,41 @@
    * 한계는 「그 안의 내용이 아직 목록으로 읽히는 폭」이고, 그것이 이 레포에서
    * 이미 목록 하나의 측정값으로 서 있는 숫자다. 이 아래로는 양보가 아니라 파괴다. */
   --spacing-pane-sm: 192px;
+  /* 넓은 메뉴 판 (#6082, 2026-11-30 시안 3 S1). 프로필 메뉴는 머리 카드(사진 32 · 이름 · 「@핸들 · 워크스페이스」)와
+   * 키캡이 끝에 붙는 줄(「설정 ⌘,」)을 한 줄에 담는다. 192 에서는 둘째 줄이 말줄임으로 잘렸다. 240 은 시안이 정한
+   * 값이고 `--spacing-action-band`(240)와 숫자만 같다(뜻이 달라 이름을 따로 둔다). 좁은 창에서는 판이 가용 폭에서
+   * 멈춘다(`max-w-menu-available`). */
+  --spacing-menu-wide: 240px;
+  /* 고르개(`ListboxSelect`) 열린 목록 판의 폭 바닥 · 천장 (시안 10 H3 · #6590).
+   * 단추가 좁아도(215px 등) 항목 글과 선택 표식이 비좁지 않게 바닥 240을 지키고,
+   * 넓은 폼 단추(480px+)에서도 시선이 한 줄 끝에 걸리지 않게 천장 360에서 멈춘다.
+   * 좁은 창에서는 `listbox-panel-width`가 가용 폭 안에서 멈춘다. */
+  --spacing-select-list-min: 240px;
+  --spacing-select-list-max: 360px;
+  /* 「보낸 곳」 카드의 폭 상한(시안 2 R3, #7209). 값은 고르개 천장과 같은 360이지만 뜻이 달라 따로 둔다 —
+   * 고르개 천장이 바뀌어도 스레드 패널 안 카드 폭(발췌 한 줄 + 「글 보기」 단추)은 그대로여야 한다. */
+  --spacing-sent-place-card: 360px;
+  /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
+   * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
+   * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
+   * 입력창 위 띠(28px 보조 단추 + 위아래 4)의 높이다. 모두 리듬 단계(4의 배수 0~32) 밖의 시안 확정 값이라 이름을 둔다. */
+  --spacing-menu-schedule: 272px;
+  --spacing-menu-two-line: 44px;
+  --spacing-tooltip-reason: 228px;
+  --spacing-composer-banner: 36px;
   --spacing-pane: 320px; /* thread panel, command list */
   --spacing-pane-md: 512px; /* the overlay measure: dialog panel, ⌘K palette */
+  /* 달력과 30분 시각 목록을 나란히 싣는 대화 상자 폭 (시안 7 D7 · #6492). 안쪽 24 × 2 = 48과
+   * 테두리 2를 뺀 510px 안에 테두리 없는 달력(7 × 36 = 252)과 틈 16, 시각 열(242)이 넘침 없이 선다.
+   * pane-md(512)와 pane-lg(640) 사이의 시안 확정 값이라 이름을 준다. */
+  --spacing-pane-calendar: 560px;
   --spacing-pane-lg: 640px; /* agent card measure: a card is not a banner */
+
+  /* 달력 날 칸과 30분 시각 목록 높이 (시안 7 D7 · #6492). 36px는 7열 격자가 252px에 들어가면서
+   * 14px 숫자와 오늘 안쪽 1px 테두리를 겹치지 않게 담는 날 칸 치수이고, 220px는 시각 입력 칸(36) ·
+   * 라벨 · 틈을 더해 달력 높이와 바닥을 맞추는 목록 스크롤 상자 높이다. */
+  --spacing-calendar-day: 36px;
+  --spacing-calendar-list: 220px;
 
   /* 이모지 피커 패널 (#1742). 8칸 size-control(32) + gap-1×7 + p-3×2 = 308 이고,
    * 검색·카테고리 탭·스킨톤이 같은 폭을 쓰므로 패널은 그 그리드보다 넓어야 한다.
@@ -697,6 +775,9 @@
    * 빼고 남는 본문 1108 중 408을 쓰면 표가 700을 지킨다. 그보다 좁은 창은 드로어가 표를
    * 대신한다(`team-board-layout`). */
   --spacing-work-board-drawer: 408px;
+  /* 업무 상세의 오른쪽 칸 폭과 그 칸의 이름 열 (#7270, 업무 화면 시안 W7 `.dt` 236 · `.prp` 64). */
+  --spacing-work-item-props: 236px;
+  --spacing-work-item-key: 64px;
 
   /* Diff body measure (MOMO-620 / ADR-0126 D2). A diff scrolls INSIDE its card
    * at this height, the same 400px cap the mac card uses, so a 500 line change
@@ -814,7 +895,7 @@
    * 개수와 상관없이 이 값 하나다. 80 은 리듬 스케일(최대 32) 밖이고, 앞 판의 `--spacing-tray-thumb`
    * (64)와 다른 축이다: 64 는 이름·상태·막대가 두 줄로 서는 칩에 맞춘 값이었고, 이 줄은 줄바꿈이
    * 없어 그림이 알아볼 만큼 커야 한다. 처음 판은 Codex 캡처(134px)에 비례해 96 으로 잡았는데, 첨부를 넣는 순간 입력창이
-   * 126px 자라(owner 2026-11-05 「너무 위로 커진다」) 같은 창에서 대화를 읽는 자리를 먹었다. 80 이면 파일 카드가 아이콘(24)
+   * 126px 자라(입력창이 위로 과도하게 커짐) 같은 창에서 대화를 읽는 자리를 먹었다. 80 이면 파일 카드가 아이콘(24)
    * + 이름(18) + 크기(16) + 아래 여백(8)을 담고도 아이콘 칸이 38 남고, 그림 카드는 알아볼 만하며, 제거 X(16)가 카드 높이의
    * 20% 이하(캡처 레인의 「X 가 작다」 규칙)에 든다 — 더 줄이면 그 비율이 먼저 깨진다. 썸네일 캔버스는 이 값의 두 배로
    * 그린다(draftThumbnail.ts, 시험이 두 값이 같은지 묻는다). */
@@ -882,6 +963,14 @@
   --spacing-onboarding-wide: 720px;
   --spacing-onboarding-aside: 250px;
   --spacing-onboarding-aside-gap: 28px;
+
+  /* 오브제 자리의 한 변 (#6726). 큰 · 중간 · 작은 세 단이고 정본은 코어
+   * `OBJET_SIDE_PX`(오브제 카탈로그의 크기 표 L 96 · M 56 · S 32)다. 그림이 있든
+   * 없든 자리는 이 크기로 서서 둘레 글 · 단추가 밀리지 않는다. 작은 단은 --spacing-8과
+   * 값만 같고 뜻이 다르다. `size-objet-large` 처럼 쓴다. */
+  --spacing-objet-large: 96px;
+  --spacing-objet-medium: 56px;
+  --spacing-objet-small: 32px;
 
   /* --- radius: the web platform ladder (ADR-0189 D6) ---------------------
    * 6 · 10 · 14 · 18 · 20 · pill. 이름만 폰과 공유하고 값은 대조하지 않는다
@@ -971,7 +1060,6 @@
   --color-sheet: var(--sheet);
   --color-pane: var(--pane);
   --color-glass: var(--glass);
-  --color-glass-line: var(--glass-line);
   --color-icon: var(--icon);
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
@@ -1016,13 +1104,6 @@
   --color-on-danger-fill: var(--on-danger-fill);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
-  --color-onboarding-space: var(--onboarding-space);
-  --color-onboarding-star: var(--onboarding-star);
-  --color-onboarding-ink: var(--onboarding-ink);
-  --color-onboarding-ink-faint: var(--onboarding-ink-faint);
-  --color-onboarding-accent: var(--onboarding-accent);
-  --color-onboarding-on-accent: var(--onboarding-on-accent);
-  --color-onboarding-line: var(--onboarding-line);
   --color-term-bg: var(--term-bg);
   --color-term-fg: var(--term-fg);
   --color-term-selection: var(--term-selection);
@@ -1161,12 +1242,12 @@
  * 포커스 표시는 옛 집 패턴(포커스 시 2px accent 아웃라인을 +2px offset 으로 컨트롤
  * 테두리 **바깥** 2px 에)이 63파일 108곳에 **복붙**되어 있었다 — 프리미티브
  * button·input·select 조차 각자 문자열을 들어서 한 곳 수리로 전파되지 않았다.
- * 양수 offset 은 링을 컨트롤에서 떨어뜨려 띄운다. 피드백은 그것을 "테두리 바깥
- * 아웃라인 말고 테두리(엣지)에 붙는 표시로" 였다.
+ * 양수 offset 은 링을 컨트롤에서 떨어뜨려 띄운다. 포커스 표시는 바깥으로 띄우지 않고
+ * 컨트롤 테두리(엣지)에 밀착해 그려야 한다.
  *
  * ## 왜 literal border-color 가 아니라 인셋 아웃라인인가
  *
- * 피드백은 "border 색상 변경"으로 적혔지만 border-color 를 직접 --accent 로 바꾸면
+ * 테두리 색(border-color)을 직접 --accent 로 바꾸면
  * 두 가지가 깨진다. 그래서 같은 목표(엣지에 붙는 표시)를 아웃라인으로 달성한다:
  *   1. **다시 페이드한다.** border-color 는 hover 를 위해 `transition-colors` 목록에
  *      남아 있다(#1210 D3 은 outline-color 하나만 뺐다 — 바로 위 블록). 포커스가
@@ -1229,20 +1310,63 @@
 }
 @utility focus-ring {
   outline: 2px solid var(--focus-ring-ink, var(--accent));
-  outline-offset: -2px;
+  outline-offset: var(--focus-ring-offset, -2px);
 }
+/* 채움 위 인셋 링(#6447): 전경색(--on-accent · --on-primary)이 바깥 면(--surface)과 색이 같아
+ * offset -2px로 가장자리에 붙이면 바깥 2px이 면에 섞여 알약이 작아진 것처럼 보인다.
+ * offset을 -4px로 안쪽으로 더 당겨 바깥 2px 채움 테두리를 남긴다(모든 채움 단추 공통 규칙). */
 @utility focus-ring-on-fill {
   --focus-ring-ink: var(--on-accent);
+  --focus-ring-offset: -4px;
 }
-/* 잉크 채움(주 버튼·보내기) 위의 링 (ADR-0189 D6, DS2-1). 신호색 링은 잉크 위에서
- * 대비가 모자라지 않지만, 채움 안쪽에 서는 인셋 링은 그 채움의 전경색이어야
- * 채움 가장자리와 갈린다 — --on-accent 규칙과 같은 이유다. */
+/* 잉크 · 상태 채움(주 버튼 · 보내기 · 허들 참가 알약) 위의 링 (ADR-0189 D6, DS2-1, #6447).
+ * 신호색 링은 채움 위에서 묻히거나 가장자리가 깎여 보이므로, 채움의 전경색을 -4px 안쪽에 그린다. */
 @utility focus-ring-on-primary {
   --focus-ring-ink: var(--on-primary);
+  --focus-ring-offset: -4px;
+}
+
+/* 단추 모양 (ADR-0186 증보 v10 C10-16 3 · 4, `design/buttonShape.ts`). 공용 단추가 모서리를 이 두 유틸로 읽는다.
+ * 폴백은 `rounded-full`과 같은 값이라 고르지 않은 기기의 반경은 이전과 같다(`--radius-*` 사다리에 더하지 않는다).
+ * 로그인 전 화면 · 온보딩 틀(`.onboarding-frame` · `.onboarding-landing`)이 문서에 있으면 값을 세우지 않는다(포털 단추 포함). */
+@utility rounded-button {
+  border-radius: var(--button-radius, calc(infinity * 1px));
+}
+@utility rounded-button-sm {
+  border-radius: var(--button-radius-sm, calc(infinity * 1px));
+}
+:root[data-button-shape="rounded"]:not(:has(.onboarding-frame, .onboarding-landing)) {
+  --button-radius: 10px;
+  --button-radius-sm: 8px;
+}
+:root[data-button-shape="square"]:not(:has(.onboarding-frame, .onboarding-landing)) {
+  --button-radius: 4px;
+  --button-radius-sm: 4px;
+}
+
+/* 목록 묶음 첫 줄·마지막 줄의 초점 고리 모서리 (#6486, README §2.14 ②).
+ * 묶음 그릇(`overflow-hidden`)은 본문 판 위 카드(`--radius-2xl`, `card-edge` 1px) 또는
+ * 시트 채움(`--radius-lg`, 테두리 없음)의 둥근 모서리로 안쪽 줄을 자른다. 줄 단추 모서리가
+ * 직각이면 인셋 초점 고리(`focus-ring`)가 위·아래 양 모서리에서 끊겨 잘린다. 첫 줄 위
+ * 모서리와 마지막 줄(`after` 문장이 없을 때) 아래 모서리에 그릇 안쪽 반경을 맞춰 초점 고리가
+ * 둥근 모서리를 따라 끊기지 않게 잇는다. */
+[data-list-surface="pane"] {
+  --list-surface-radius: calc(var(--radius-2xl) - 1px);
+}
+[data-list-surface="sheet"] {
+  --list-surface-radius: var(--radius-lg);
+}
+[data-list-surface] > ul > li:first-child > button:first-child {
+  border-top-left-radius: var(--list-surface-radius);
+  border-top-right-radius: var(--list-surface-radius);
+}
+[data-list-surface] > ul > li:last-child > button:last-child {
+  border-bottom-left-radius: var(--list-surface-radius);
+  border-bottom-right-radius: var(--list-surface-radius);
 }
 
 /* =============================================================================
- * 포인터 모달리티에서는 링이 서지 않는다 (#2938 ②, 성재 0.1.12 실사용).
+ * 포인터 모달리티에서는 링이 서지 않는다 (#2938 ②, owner 0.1.12 실사용).
  *
  * `:focus-visible` 은 「키보드로 왔는가」를 다 가르지 못한다. 두 엔진(Chromium·
  * WebKit, 데스크탑 셸은 WKWebView)은 포커스가 있는 채로 **아무 키**나 눌리면 그
@@ -1285,8 +1409,8 @@
 /* `data-focus-ring="always"`: 캐럿이 있는 곳이 곧 **키가 가는 곳**이라 어떻게
  * 잡았든 보여야 하는 표면(원격 조작 화면, DisplayController design-review H-2). */
 
-/* 포인터로 연 행 메뉴는 열림 윤곽을 그리지 않는다 (#3963, 성재 2026-10-16 「우클릭하면 보더가
- * 표시되는 것」). 사이드바 행의 우클릭 메뉴 트리거(`SidebarRowContextMenu`)는 열려 있는 동안
+/* 포인터로 연 행 메뉴는 열림 윤곽을 그리지 않는다 (#3963 — 우클릭 시 불필요한 테두리가
+ * 남지 않게 한다). 사이드바 행의 우클릭 메뉴 트리거(`SidebarRowContextMenu`)는 열려 있는 동안
  * 인셋 1px 윤곽(`data-[state=open]:outline`)을 입는다 - design-review #1937 N-4 가 세운, **키보드로
  * 연 메뉴가 어느 행의 것인지 말하는 유일한 표식**이다. 포인터로 연 메뉴에는 그 이유가 없다(사람이
  * 방금 그 행을 눌렀고, 배경 한 겹이 이미 말한다). 실측(Chromium·WebKit): 우클릭 직후 트리거가
@@ -1385,6 +1509,15 @@
   }
 }
 
+/* 오브제 자리의 색 셋 (#6726). 오브제 그림은 색을 적지 않고 이 셋만 부른다:
+ * 선 = 글자색, 면 = 종이색(카드 면), 포인트 = 신호색. 자리(`design/objet/ObjetSlot`)가
+ * 이 유틸을 들고, 그 안의 그림이 상속한다. 테마 · 밝기를 바꾸면 그대로 따라간다. */
+@utility objet-colors {
+  --objet-ink: var(--ink);
+  --objet-paper: var(--surface);
+  --objet-accent: var(--signal);
+}
+
 /* ADR-0179 D1 소비 유틸. 표면은 duration-[0-9]+ 를 적지 않고 이 이름을 든다.
  * `.press` 는 위 @layer utilities 블록(transition-colors 뒤)이 소유한다. */
 @utility motion-instant {
@@ -1477,26 +1610,6 @@
 .skel.is-resetting .skel-content,
 .skel.is-resetting .skel-bars {
   transition: none;
-}
-
-@utility onboarding-focus {
-  --focus-ring-ink: var(--onboarding-accent);
-}
-
-@utility onboarding-focus-on-fill {
-  --focus-ring-ink: var(--onboarding-on-accent);
-}
-
-/* S0 star field: sparse 1px dots. Lives here so the component never names a
- * gradient or a raw colour. 48px is the gap that keeps the field sparse
- * rather than a texture; it is not a rhythm step. */
-@utility onboarding-starfield {
-  background-color: var(--onboarding-space);
-  background-image: radial-gradient(
-    var(--onboarding-star) 1px,
-    transparent 1px
-  );
-  background-size: 48px 48px;
 }
 
 /* Two-pane shell geometry as a named utility, so no component needs an
@@ -1602,8 +1715,8 @@
     --shell-layer-wallpaper: none;
     /* 띠 층의 모양 (#4591). 층은 넷이다: 띠 ① · 띠 ② · 바닥 · 배경화면. 띠가 있는 테마(노을띠)에서 판 바깥(위·오른쪽·
      * 아래 여백, 판의 둥근 모서리 뒤)은 **사이드바와 같은 색**이어야 한다: 판이 떠 있는 화면에서는 띠 ①이 창 전체(`100%`)
-     * 를 덮어 창 바닥 전체가 띠 색이고 판이 그 위에 뜬다(Buzz: 상단 크롬·사이드바·여백이 한 색, owner 2026-10-26
-     * 「테마가 바뀌었을 때 우측 부분이 UI가 좀 이상해」: 남색 사이드바 옆 판의 오른쪽·아래 여백만 밝은 바닥이었다).
+     * 를 덮어 창 바닥 전체가 띠 색이고 판이 그 위에 뜬다(Buzz: 상단 크롬·사이드바·여백이 한 색 —
+     * 테마 전환 시 남색 사이드바 옆 판의 오른쪽·아래 여백만 밝은 바닥으로 남던 어긋남을 해소).
      * 띠가 없는 테마에서는 두 층이 `transparent` 한 장이라 아무것도 칠하지 않고, 사이드바가 바닥 위에 녹는 예전
      * 모양 그대로다. 판이 없는 「내 작업」(`data-work-rail`)은 바닥 위에 칸이 곧바로 서므로 띠 ①이 사이드바 열(접히면
      * 레일)만 덮고, 데스크탑 셸에서는 띠 ②가 윗줄 40을 전폭으로 덮는다(아래 `[data-work-rail]`). 그 밖에는 띠 ②의
@@ -1735,7 +1848,7 @@
   }
 
   /* 폰 (B6). 240px 열은 390px 화면의 62%를 남기고, 그 남은 150px 안에 채널
-   * 제목·타임라인·컴포저가 전부 들어가야 했다(성재 iPhone 실캡처). 그래서 이
+   * 제목·타임라인·컴포저가 전부 들어가야 했다(owner iPhone 실캡처). 그래서 이
    * 폭에서는 사이드바가 행을 나눠 갖지 않는다: 격자는 한 열이 되고 사이드바는
    * 그 위를 덮는 서랍이 된다(sidebar-drawer). 셸이 창이라는 계약은 그대로다 —
    * `overflow: clip`이 닫힌 서랍을 잘라내므로 가로 스크롤은 생기지 않는다. */
@@ -1930,6 +2043,7 @@
   --surface-hover-base: var(--surface-hover);
   --surface-pressed-base: var(--surface-pressed);
   --status-ok-base: var(--ok);
+  --band-mark-edge-base: transparent;
   --band-fill: color-mix(in srgb, var(--on-band) 10%, transparent);
   --band-fill-strong: color-mix(in srgb, var(--on-band) 16%, transparent);
   --band-line: color-mix(in srgb, var(--on-band) 12%, transparent);
@@ -1940,6 +2054,7 @@
   --band-glass: color-mix(in srgb, var(--on-band) 0%, var(--surface));
 }
 
+.settings-nav,
 .sidebar-drawer,
 .app-shell:not([data-sidebar-collapsed]) > .app-titlebar,
 .app-shell[data-desktop-shell] > .app-titlebar {
@@ -1974,7 +2089,20 @@
    * 2.5:1 이었다. 루트 값을 섞으면 불투명한 띠 6.1:1 · 유리 띠(하한 79%) 3.2:1 이다. */
   --band-status-ok: color-mix(in srgb, var(--status-ok-base) 55%, var(--on-band));
   --status-ok: var(--band-status-ok, var(--ok));
+  /* 띠 위 호박 표식의 가장자리(아래 「띠 위의 표식」). 띠가 없으면 원래 값(투명)이다. */
+  --band-mark-edge: var(--on-band, var(--band-mark-edge-base));
   color: var(--ink);
+}
+
+/* 설정 목록(`settings-nav`)은 넓은 창(≥600)에서 사이드바 열 자리, 곧 띠 위에 선다(띠가 없으면 위 묶음이 아무것도 바꾸지 않는다).
+ * 고른 줄(흰 면)은 원래 역할을 되찾고, 폰 폭에서는 본문 판 위의 가로 한 줄이라 띠 위가 아니다: 목록 전체가 원래 역할을 되찾는다. */
+.settings-nav :is(.sidebar-row-selected, .bg-surface, .bg-surface-muted, .bg-surface-raised) {
+  @apply band-surface;
+}
+@media (width < 600px) {
+  .settings-nav {
+    @apply band-surface;
+  }
 }
 
 @utility band-surface {
@@ -1991,6 +2119,7 @@
   --surface-hover: var(--surface-hover-base);
   --surface-pressed: var(--surface-pressed-base);
   --status-ok: var(--status-ok-base);
+  --band-mark-edge: var(--band-mark-edge-base);
 }
 
 /* 흰 면 채움을 가진 자식은 클래스로 알 수 있다: 사이드바 안에서 그 채움을 든
@@ -2011,6 +2140,22 @@
   --surface-hover: var(--surface-hover-base);
   --surface-pressed: var(--surface-pressed-base);
   --status-ok: var(--status-ok-base);
+  --band-mark-edge: var(--band-mark-edge-base);
+}
+
+/* 띠 위의 표식 (#6186 r2 H1). 사이드바 줄의 표식은 띠의 정지 · 가리킴(on-band 10%) · 눌림(16%) 세 면 위에 선다.
+ *   · 안 본 끝남의 초록 점은 아바타 상태 점과 같은 `--status-ok`(띠가 있으면 on-band를 섞은 초록)를 읽는다: `--ok`는 띠에서 다시
+ *     묶이지 않아 띠 위에서 3:1이 안 된다. 그 초록이 세 면에서 3:1을 넘는지는 엔진이 띠를 받아들일 때 잰다(`statusDotHoldsOnBand`).
+ *     띠가 없으면 `--status-ok`가 이 자리의 `--ok`라 전과 같다.
+ *   · 호박 알약 · 점(`--signal`)은 띠 자체에서만 3:1을 넘게 정해져(엔진 `signalHoldsOnBand`) 가리킴 · 눌림 면에서는 모자랄 수 있다.
+ *     채움 색은 그대로 두고(숫자 글자의 대비가 그 채움에 맞춰져 있다) 안쪽 1px 가장자리를 on-band로 긋는다: on-band는 세 면 모두에서
+ *     4.5를 넘게 맞춘 글자색이라 그 가장자리가 면과 표식을 가른다. 흰 면(`band-surface`)과 띠 없는 테마에서는 투명이다. */
+.sidebar-dot.bg-ok {
+  background-color: var(--status-ok, var(--ok));
+}
+:is(.sidebar-badge, .sidebar-dot).bg-signal {
+  outline: 1px solid var(--band-mark-edge, transparent);
+  outline-offset: -1px;
 }
 
 /* 레일의 「현재」 마커. 타일 밖 바닥 위에 서므로 바닥의 글자 역할을 쓴다: 띠가
@@ -2046,7 +2191,7 @@
 @utility sidebar-list-cue {
   @media (height <= 780px) {
     /* #3574: 예전 그늘은 ::after 로 잉크 9%의 **칠한 띠**를 목록 아래에 얹었고, 낮은 창에서 그
-     * 띠가 「채널」 머리 위에 떠 있는 회색 구분 블록으로 읽혔다(성재 2026-10-07, 데스크탑 0.1.18).
+     * 띠가 「채널」 머리 위에 떠 있는 회색 구분 블록으로 읽혔다(owner 2026-10-07, 데스크탑 0.1.18).
      * 이제 단서는 칠하지 않는다: 열의 아래 16px을 마스크로 투명하게 녹여 「더 있다」를 말하고,
      * 같은 16px을 끝 여백으로 채워 끝까지 스크롤하면 마지막 줄이 녹는 구간 위에 온전히 선다.
      * 마스크는 알파만 읽으므로 색 토큰이 아무 색이어도 같다. 바탕이 그라데이션이어도 이음매가 없다. */
@@ -2251,6 +2396,42 @@
     var(--elevation-rest),
     inset 0 0 0 1px var(--selected-edge);
 }
+/* 다중 워크스페이스 레일 막대 · 타일 (시안 5 K1 · #6657).
+ * 타일이 둘 이상일 때만 쓴다(하나일 때는 기존 `rail-tile-current` + `w-marker` 그대로, ADR-0227 I-6).
+ *   - 막대: 왼쪽 바깥 3 × 24(모서리 6 · 본문 글자색). 3px는 기존 토큰 합(--spacing-marker + --spacing-px)으로
+ *     표현해 새 측정값이나 다른 축 토큰을 빌리지 않는다.
+ *   - 타일: 아바타 색 짝 바탕. 지금 타일은 안쪽 1px 선(--line-base), 호버는 안쪽 1px 진한 선(--line-strong),
+ *     초점은 공용 `focus-visible:focus-ring`(안쪽 2px 신호색 고리). inset box-shadow와 absolute 막대라
+ *     상태가 바뀌어도 타일과 이웃의 자리 이동 0px. 동작 줄이기에서는 전이 0. */
+@utility rail-marker-multi {
+  inline-size: calc(var(--spacing-marker) + var(--spacing-px));
+  block-size: var(--spacing-rail-marker);
+  border-radius: var(--radius-sm);
+  background-color: var(--on-band, var(--ink-base));
+}
+@utility rail-tile-multi {
+  box-shadow: none;
+  transition-property: transform, box-shadow, color, background-color, border-color;
+  transition-duration: var(--motion-instant);
+  transition-timing-function: var(--motion-ease-standard);
+
+  &[aria-current="true"] {
+    box-shadow: inset 0 0 0 var(--spacing-px) var(--line-base);
+  }
+
+  &:hover,
+  &:active {
+    box-shadow: inset 0 0 0 var(--spacing-px) var(--line-strong);
+  }
+
+  @media (prefers-contrast: more) {
+    box-shadow: inset 0 0 0 var(--spacing-px) var(--line-strong);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
 @utility rail-item-selected {
   background-color: var(--surface);
   box-shadow:
@@ -2322,21 +2503,6 @@
   box-shadow: var(--elevation-rest);
   color: var(--ink);
 }
-@utility sidebar-now-agent {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 26px;
-  block-size: 26px;
-  border-radius: 8px;
-  background-color: var(--agent-soft);
-  color: var(--agent);
-
-  & svg {
-    inline-size: 0.875rem;
-    block-size: 0.875rem;
-  }
-}
 @utility sidebar-now-name {
   font-size: var(--text-label);
   line-height: var(--text-label--line-height);
@@ -2378,7 +2544,7 @@
   gap: var(--spacing-3);
   padding-inline: var(--spacing-4);
   border-block-end: 1px solid var(--line);
-  /* 머리 폭에 따라 서고 숨는 것이 있다(`channel-head-live-joined`). 머리는 세로 flex의 자식이라 폭이 늘 부모에서 정해져 안전하다. */
+  /* 머리 폭에 따라 서고 숨는 것이 있다(꼬리 칸의 이름 글 등). 머리는 세로 flex의 자식이라 폭이 늘 부모에서 정해져 안전하다. */
   container: channel-head / inline-size;
 
   @media (width >= 600px) {
@@ -2398,6 +2564,21 @@
       inline-size: 1.125rem;
       block-size: 1.125rem;
     }
+  }
+}
+
+/* 관리 화면 머리 구분 그림자 (시안 10 H2 · H9, #6625). `channel-head`와 같은 `--head-edge`로
+ * 아래 1px 가는 선을 대신하고, 그림자가 뒤따르는 본문 위로 드리우도록 이름 있는 층 `--layer-content-float`를
+ * 진다(`z-10` 금지, `overlayLayers.test.ts`). 고대비(`prefers-contrast: more`)에서는 3:1 선이 돌아온다. */
+@utility admin-head-edge {
+  position: relative;
+  z-index: var(--layer-content-float);
+  border-block-end: 0;
+  box-shadow: var(--head-edge);
+
+  @media (prefers-contrast: more) {
+    border-block-end: 1px solid var(--line-strong);
+    box-shadow: none;
   }
 }
 /* 판 안의 한 선 (시안 `.a-mbody { padding: 18px 24px 0 }`). 메시지 행·날짜
@@ -2532,23 +2713,49 @@
       display: block;
     }
   }
+}
 
-  /* 참가 중(`data-joined`)에는 칩과 함께 머리가 좁으면 양보한다(아래 `channel-head-live-joined`와 같은 문턱): 칩 없이 이름만 남지
-   * 않게. 속성 선택자라 위의 `display: block`보다 특이도가 높아 소스 순서와 상관없이 늘 이긴다. */
-  &[data-joined] {
-    @container channel-head (inline-size < 26rem) {
+/* 서 있는 허들의 머리 「참가」 · 「가득 찼어요」 알약 (#2766, 시안 19 U1 · U8-5).
+ * 넓은 머리(시안 500px 이상, 29rem = 464px 이상)에서는 아이콘 + 글자 알약으로 서고,
+ * 좁은 머리(폰 폭 320~390 · 사이드바가 열린 600~768 창, inline-size < 29rem)에서는
+ * 아이콘만 남는 원형 알약(32px)으로 접혀 다른 단추 · 제목과 겹치거나 3줄로 밀리지 않는다. */
+@utility channel-head-join-pill {
+  @container channel-head (inline-size < 29rem) {
+    inline-size: var(--spacing-control);
+    padding-inline: 0;
+    gap: 0;
+
+    & [data-join-label] {
       display: none;
     }
   }
 }
-/* 참가 중의 Live 칩 (#5184): 마이크 묶음·나가기가 이미 「참가 중」을 말하므로 머리가 좁으면 칩이 먼저 양보한다(폰 폭 규칙과 같은 취지,
- * #1886 B-1; 참가자 이름 글은 위 `channel-head-names`의 `[data-joined]`가 같은 문턱에서 함께 양보한다). 계획 독 + 참가 중의 컨트롤
- * 묶음은 칩까지 한 줄에 387px(글자 크게 약 400)라 판 안쪽 폭 346(데스크탑 최소 창 720)에 안 들어가 머리가 세 줄로 접혔다. 머리 안쪽 폭이
- * 26rem(416px) 밑이면 칩이 빠져 305px + 틈이라 두 줄 이내다. **서 있는 허들에 참가하기 전**의 칩(참가 단추 옆)은 이 규칙을 받지 않는다:
- * 그 칩이 「지금 허들이 열려 있다」는 유일한 표지다. 컨테이너 폭은 머리의 안쪽(패딩 뺀) 폭이다. */
-@utility channel-head-live-joined {
-  @container channel-head (inline-size < 26rem) {
-    display: none;
+
+/* 대화 머리 숫자 단추(멤버 수)의 가로 규칙 (#6644 · #6680).
+ * 넓은 머리(`@container channel-head (inline-size >= 29rem)`, `channel-head-join-pill`과
+ * 같은 기준: 사이드바가 열린 840px+ 창 · 사이드바를 접은 600px+ 창)에서는
+ * 0 → 한 자리 → 두 자리 → 세 자리(999까지) 전환과 응답 지연 중에도 단추 폭이
+ * 흔들리지 않도록 `--spacing-header-count`를 최소 폭으로 미리 잡는다.
+ * 좁은 머리(폰 폭 320 · 390 · 사이드바가 열린 600~768 창, `inline-size < 29rem`)에서는
+ * 숫자를 화면에 그리지 않고 그릇 안 다른 아이콘 단추와 같은 `--spacing-control`(32px 정사각)으로
+ * 맞춰 숫자 응답 지연 이동을 0으로 막고 제목 칸을 넓힌다(숫자는 낭독 이름과 툴팁에 남는다). */
+@utility channel-head-count-button {
+  @container channel-head (inline-size >= 29rem) {
+    min-inline-size: var(--spacing-header-count);
+  }
+
+  @container channel-head (inline-size < 29rem) {
+    /* 같은 `@layer utilities` 안에서 `.px-2` · `.gap-1` 뒤에 정렬되지 않을 수 있어
+     * 특이도 `(0,2,0)`으로 32px 정사각 · 여백 0 · 틈 0을 확정한다. */
+    && {
+      inline-size: var(--spacing-control);
+      padding-inline: 0;
+      gap: 0;
+    }
+
+    & [data-numeric] {
+      display: none;
+    }
   }
 }
 
@@ -2639,6 +2846,7 @@
  * 데이터 속성이라 CSP 와 무관하다. `overscroll-behavior-x: contain` 은 끝까지 민 뒤의 가로
  * 제스처가 뒤로 가기가 되지 않게 한다. */
 @utility tray-strip {
+  --strip-fade: var(--spacing-4);
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -2649,19 +2857,19 @@
   }
 
   &[data-fade="start"] {
-    mask-image: linear-gradient(to right, transparent, var(--ink) var(--spacing-4));
+    mask-image: linear-gradient(to right, transparent, var(--ink) var(--strip-fade));
   }
 
   &[data-fade="end"] {
-    mask-image: linear-gradient(to left, transparent, var(--ink) var(--spacing-4));
+    mask-image: linear-gradient(to left, transparent, var(--ink) var(--strip-fade));
   }
 
   &[data-fade="both"] {
     mask-image: linear-gradient(
       to right,
       transparent,
-      var(--ink) var(--spacing-4),
-      var(--ink) calc(100% - var(--spacing-4)),
+      var(--ink) var(--strip-fade),
+      var(--ink) calc(100% - var(--strip-fade)),
       transparent
     );
   }
@@ -2982,6 +3190,12 @@
   inline-size: 4ch;
 }
 
+/* 이름 칸 + 값 칸의 두 열 (허들 참가자 판 #2765): 「내 소리」 · 「입력」 · 「출력」 세 줄이 한 열을 나눠 값이 같은 선에서
+ * 시작한다. 이름 칸은 가장 긴 이름만큼(언어마다 다르다), 값 칸은 나머지. 고정 글자 수 폭(`w-numeric-4`)은 「내 소리」를 접는다. */
+@utility grid-cols-label-field {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
 /* 폭이 아니라 **입력 장치**로 가르는 자리 (B11 R2 · #1743).
  *
  * 메시지 행의 호버 툴바는 hover로 마운트된다. hover가 없는 기기에서 그것은
@@ -3010,10 +3224,13 @@
  * 막는다). 밀지 않는 막대는 이 규칙 그대로다.
  *
  * `--hover-toolbar-nudge`(단위 없는 px, 없으면 0)는 두 straddle이 모두 읽는 가로 비끼기다:
- * 글줄 끝이 막대 왼쪽 끝을 1~2px 넘는 경계에서 막대를 오른쪽으로 비껴 세운다(#5179). */
+ * 글줄 끝이 막대 왼쪽 끝을 1~2px 넘는 경계에서 막대를 오른쪽으로 비껴 세운다(#5179).
+ *
+ * `--hover-toolbar-depth`(없으면 `--spacing-row`)는 막대가 자기 칸 안으로 들어오는 깊이다. 말풍선에서는 글자를 가리지 않도록 위아래 안 여백에 맞춘다(#7054).
+ * 위 · 아래 자리가 같은 깊이를 읽는다 — 자리 계산(`belowStraddleRect` · `restToolbarRect`)이 그 대칭을 서 있는 상자에서 잰다. */
 @utility hover-toolbar-straddle {
   top: 0;
-  translate: calc(var(--hover-toolbar-nudge, 0) * 1px) calc(-100% + var(--spacing-row) + var(--hover-toolbar-slide, 0) * 1px);
+  translate: calc(var(--hover-toolbar-nudge, 0) * 1px) calc(-100% + var(--hover-toolbar-depth, var(--spacing-row)) + var(--hover-toolbar-slide, 0) * 1px);
 }
 
 /* 위쪽 여유가 없을 때의 대칭 (#1743 H-4).
@@ -3024,7 +3241,7 @@
 @utility hover-toolbar-straddle-below {
   top: auto;
   bottom: 0;
-  translate: calc(var(--hover-toolbar-nudge, 0) * 1px) calc(100% - var(--spacing-row));
+  translate: calc(var(--hover-toolbar-nudge, 0) * 1px) calc(100% - var(--hover-toolbar-depth, var(--spacing-row)));
 }
 
 /* 메시지 줄·인박스 줄의 옅은 호버 (#4324). 가리킨 줄과 키보드 초점 줄은 `--surface-hover`를
@@ -3092,11 +3309,19 @@
   line-height: 1;
 }
 
-/* 줄 도구 막대의 알약 재료 (#4324). 테두리는 `--line`의 70%, 면은 `--surface-raised` 95%
- * (블러가 서면 85% + 4px 블러), 그림자는 `--shadow-sm` 한 단계다. 사이드바 유리(`glass`, #4190)와는
- * 다른 재료다: 유리는 창 뒤 네이티브 층을 비치게 하는 셸 면이고, 이 막대는 본문 판 위에 뜨는
- * 작은 면이라 뒤에 있는 것은 메시지 글자뿐이다. 그래서 `glass`의 22px 블러가 아니라 4px이다. 투명도 줄이기와
- * 고대비에서는 `glass`와 같이 불투명 면으로 물러난다(고대비는 `--line-strong` 테두리). */
+/* 큰 이모지(R-9, #6768): 이모지만 1 ~ 3개 보낸 글. 본문 글자 역할(`--text-body`)의 두 배라 기본 30px이고 글자 크기 설정
+ * (`--type-rem`)을 그대로 따른다. 줄 높이는 시안 그대로 글자의 38/30배(기본 38px) — 처음 그릴 때부터 이 높이로 서서 도착한 뒤
+ * 행 높이가 바뀌지 않는다. 대화 목록 · 스레드 패널의 글 줄만 쓴다(인용 카드 · 미리 보기 · 받은함 · 검색은 보통 크기). */
+@utility message-big-emoji {
+  font-size: calc(var(--text-body) * 2);
+  line-height: calc(var(--text-body) * 2 * 38 / 30);
+}
+
+/* 떠 있는 작은 알약(줄 도구 막대 #4324 · 이동 알약 · 고른 글 서식 막대 #6505, 시안 7 D1·D2·D9)의 공용 재료.
+ * 테두리는 `--line`의 70%, 면은 `--surface-raised` 95%(블러가 서면 85% + 4px 블러), 그림자는 `--shadow-sm` 한 단계다.
+ * 사이드바 유리(`glass`, #4190)와는 다른 재료다: 유리는 창 뒤 네이티브 층을 비치게 하는 셸 면이고, 이 알약들은 본문 판 위에
+ * 뜨는 작은 면이라 뒤에 있는 것은 메시지 글자뿐이다. 그래서 `glass`의 22px 블러가 아니라 4px이다. 투명도 줄이기와 고대비에서는
+ * `glass`와 같이 불투명 면으로 물러난다(고대비는 `--line-strong` 테두리). */
 @utility toolbar-float {
   border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   background-color: color-mix(in srgb, var(--surface-raised) 95%, transparent);
@@ -3156,6 +3381,17 @@
     margin-inline: 0;
   }
 
+  /* 막힌 까닭 툴팁(#6586, 시안 7 D6 답 가 · #6598): 면(`--muted-soft`)은 그대로 두고 폭 228 안에서 어절로 줄바꿈하며,
+   * `text-wrap: balance`로 마지막 줄에 낱말 하나만 홀로 남지 않게 줄 끝을 고른다.
+   * 아래 `[data-capped]`가 뒤에 오므로 판이 228보다 더 좁으면 판 폭으로 한 번 더 줄어든다. */
+  &[data-max-width="reason"] {
+    inline-size: max-content;
+    max-inline-size: var(--spacing-tooltip-reason);
+    white-space: normal;
+    word-break: keep-all;
+    text-wrap: balance;
+  }
+
   &[data-capped] {
     inline-size: max-content;
     max-inline-size: calc(var(--tooltip-max) * 1px);
@@ -3164,10 +3400,27 @@
   }
 }
 
+/* 공용 툴팁 안의 자판 단축키 칩(#6505, 시안 7 D2). 툴팁 면(`--muted-soft`) 위에서 갈라지도록
+ * 기본 면(`--surface`)을 깔고, 글자색은 부모 툴팁(`--ink-base`)을 그대로 물려받아 띠 범위 안에서도 대비를 지킨다. */
+@utility tooltip-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  padding-inline: var(--spacing-1);
+  padding-block: var(--spacing-px);
+  font-family: var(--font-mono);
+  font-size: var(--text-timestamp);
+  line-height: var(--text-timestamp--line-height);
+  font-weight: 600;
+}
+
 /* 컴포저 선택 서식 트레이 (#1902). 선택 영역 위(여유 없으면 아래)에 고정한다.
  * 좌표는 JS가 --composer-format-left/top/shift 로 넣고, 뷰포트 클램프는
  * composerFormatPosition.ts 가 진다. 인라인 style= 는 CSP/프리플라이트가 막는다.
- * 모션은 없다: prefers-reduced-motion 에서도 같은 즉시 등장.
+ * 나타남은 줄 도구 막대와 같은 `motion-fast-enter`(--motion-fast 180ms 페이드)이고 사라짐은 즉시이며,
+ * prefers-reduced-motion 에서는 `motion-reduce:animate-none`·`--motion-fast: 0ms`로 0ms 즉시 등장한다(#6505, 시안 7 D2·D9).
  *
  * 층은 `--layer-overlay-surface` 다 — 떠 있는 **본문**이 아니라 떠 있는
  * **표면**이기 때문이다 (#2485 R1 B-1). 이 트레이는 `createPortal(…,
@@ -3175,8 +3428,8 @@
  * `<html>` 이고, 900px 미만에서 스레드 판은 `--layer-overlay-scrim` 에 선
  * 오버레이 드로어다. content-float 에 두면 자기 textarea 를 담은 판 **아래**로
  * 내려가 보이지도 눌리지도 않는 채 키보드로만 닿는 role=toolbar 가 된다.
- * 모양도 판 쪽이다: shadow-lg(`--elevation-float`) + border + surface-raised,
- * 즉 팝오버와 같은 떠 있는 표면이고 §2.6 D6 표의 그 줄이 이 트레이의 자리다.
+ * 모양은 줄 도구 막대·이동 알약과 같은 `toolbar-float` 알약이다(#6505, 시안 7 D2·D9):
+ * 완전 알약 · 안쪽 4 · 사이 2 · 단추 32 원 · 테두리 `--line` 70% · `--shadow-sm`.
  * 다른 오버레이와 겹치는 일은 없다: useComposerFormat 의 focusin 감시가
  * 컴포저 셸 밖으로 포커스가 나가는 순간 닫으므로, 다이얼로그·팔레트·시트가
  * 열리면 트레이는 이미 사라진 뒤다. */
@@ -3235,6 +3488,24 @@
   );
 }
 
+/* 고르개(`ListboxSelect`) 열린 목록 판의 폭 계산 (시안 10 H3 · #6590).
+ * 바닥 240(`--spacing-select-list-min`) · 천장 360(`--spacing-select-list-max`) 사이에서
+ * 단추 폭과 항목 내용에 맞춰 자라고, 좁은 창에서는 Radix 가용 폭 안에서 멈춘다. */
+@utility listbox-panel-width {
+  min-inline-size: min(
+    clamp(
+      var(--spacing-select-list-min),
+      var(--radix-popover-trigger-width, var(--spacing-select-list-min)),
+      var(--spacing-select-list-max)
+    ),
+    var(--radix-popover-content-available-width, var(--spacing-select-list-max))
+  );
+  max-inline-size: min(
+    var(--spacing-select-list-max),
+    var(--radix-popover-content-available-width, var(--spacing-select-list-max))
+  );
+}
+
 /* 44px 손가락 타깃 (B6). 폰에서만 커진다: 포인터에는 28px 아이콘 버튼이 맞고,
  * 데스크탑 밀도를 손가락 크기로 올리면 사이드바 한 화면에 들어가던 채널 수가
  * 절반이 된다. 커지는 것은 타깃이지 아이콘이 아니다 — 그려지는 글리프는 그대로
@@ -3246,7 +3517,7 @@
   }
 }
 
-/* BF-A2 M-3: 상·하단 점프 필. 포인터는 28px(`h-control-sm`), 손가락은 44px.
+/* BF-A2 M-3 · #6505 D1: 상·하단 이동 알약. 포인터는 32px(`h-control`), 손가락은 44px.
  * 문턱은 `tap-target`의 폭이 아니라 `hover: none` — 이 필은 자기 줄을 갖는
  * 1급 컨트롤이라 `--touch-target`(24)이 아니라 `--tap-target`(44)이다.
  * 폭 600 미만은 위 `tap-target` 유틸이 같은 수를 판다. */
@@ -3276,6 +3547,78 @@
   }
 }
 
+/* 관리 화면 한 줄 밑줄 탭(시안 10 H1, #6488). 포인터 기기에서는 폭이 580·320으로
+ * 좁아져도 시안 높이 36(`--spacing-tab`)을 지키고, 손가락 기기(`hover: none` ·
+ * `pointer: coarse`)에서만 44(`--tap-target`)까지 자란다. */
+@utility underline-tab-height {
+  min-block-size: var(--spacing-tab);
+
+  @media (hover: none), (pointer: coarse) {
+    min-block-size: var(--tap-target);
+  }
+}
+
+/* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488 · #6528 · #6582). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
+ * 스크롤바를 숨기는 대신 `tray-strip`(#5200)과 같은 `--strip-fade` 문법으로 넘치는 쪽
+ * 가장자리만 흐린다(`data-fade="start|end|both"`). 넘치지 않으면 속성을 찍지 않아 흐림이 0이다.
+ * 넘치는 쪽 끝 16px(`--strip-chevron: var(--spacing-4)`)은 꾸밈 갈매기(`w-4`) 자리로 완전 투명하게
+ * 비워 뒤로 잘린 글자 조각이 비치지 않게 하고, 그 안쪽 8px(`--strip-fade: var(--spacing-6)` 24px까지)
+ * 을 부드럽게 흐린다. 글꼴 · 글자 크기에 따라 「챙길 것」 점이 흐림 띠(16~24px)에 걸리면
+ * `data-fade-tight`가 해당 쪽 흐림만 `--strip-chevron`(16px)으로 한 단계 물려 점이 옅어지지 않게 한다.
+ * `scroll-padding-inline`도 `--strip-fade`를 읽어 초점·선택 노출이 갈매기와 흐림 폭 밖까지 비켜 서게 맞춘다.
+ * `overscroll-behavior-x: contain`으로 끝까지 민 뒤의 제스처가 뒤로 가기로 새지 않게 한다. */
+@utility underline-tab-strip {
+  --strip-chevron: var(--spacing-4);
+  --strip-fade: var(--spacing-6);
+  --strip-fade-start: var(--strip-fade);
+  --strip-fade-end: var(--strip-fade);
+  scroll-padding-inline: var(--strip-fade);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &[data-fade-tight="start"],
+  &[data-fade-tight="both"] {
+    --strip-fade-start: var(--strip-chevron);
+  }
+
+  &[data-fade-tight="end"],
+  &[data-fade-tight="both"] {
+    --strip-fade-end: var(--strip-chevron);
+  }
+
+  &[data-fade="start"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent var(--strip-chevron),
+      var(--ink) var(--strip-fade-start)
+    );
+  }
+
+  &[data-fade="end"] {
+    mask-image: linear-gradient(
+      to left,
+      transparent var(--strip-chevron),
+      var(--ink) var(--strip-fade-end)
+    );
+  }
+
+  &[data-fade="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent var(--strip-chevron),
+      var(--ink) var(--strip-fade-start),
+      var(--ink) calc(100% - var(--strip-fade-end)),
+      transparent calc(100% - var(--strip-chevron))
+    );
+  }
+}
+
 /* 보이지 않는 라디오가 눈에 보이는 칸(라벨) 전체를 덮는다 (#5783, 설정 › 모양 검수 r1~r3). `sr-only` 대신 라벨에 쓴다.
  *
  * `sr-only` 라디오는 1×1 절대 배치라 그 포함 블록이 라벨이 아니라 먼 조상이다(위 MOMO-628과 같은 원리). 초점이 든 상자가 눈에 보이는
@@ -3299,6 +3642,18 @@
     margin: 0;
     opacity: 0;
     pointer-events: none;
+  }
+}
+
+/* 비활성일 때 반투명해지는 묶음 안의 `radio-cover`(세그먼트 컨트롤, #7045). 라벨에 `radio-cover`와 함께 단다.
+ *
+ * 비활성 묶음(`opacity`) 안의 `radio-cover` 라벨은 리눅스 크로미엄에서 수리 전 판(`sr-only` 라디오)과 묶음의 픽셀이 달랐다(#7040 · #7045
+ * 탐침: 다른 픽셀 9531 · 최대 차이 33). 라디오를 불투명도 1로 두거나 잘라 감추거나 1×1로 줄여도 그대로였고, 라벨 안의 다른 내용(아이콘 · 글자)을
+ * 배치된 요소(`position: relative`)로 두면 차이 0이었다(맥 크로미엄 · WebKit도 0). 그래서 라디오가 비활성일 때만 라벨 내용을 배치된 요소로 둔다.
+ * 자리 · 크기 · 활성 상태는 바뀌지 않는다. */
+@utility radio-cover-dimmable {
+  &:has(> input[type="radio"]:disabled) > :not(input) {
+    position: relative;
   }
 }
 
@@ -3511,20 +3866,35 @@
   --status-bleed: 0px;
 
   &[data-status-face="24"] {
-    --status-dot: 8px;
     --status-gap: 2px;
     --status-glyph-shift: 1px;
   }
   &[data-status-face="32"] {
-    --status-dot: 12px;
     --status-gap: 2px;
     --status-glyph-shift: 0px;
   }
   &[data-status-face="112"] {
-    --status-dot: 28px;
     --status-gap: 4px;
     --status-glyph-shift: 0px;
     --status-bleed: var(--spacing-8);
+  }
+
+  /* 코어에서 고른 지름을 점과 마스크에 함께 전달한다. */
+  &[data-status-dot-size="6"] {
+    --status-dot: 6px;
+  }
+  &[data-status-dot-size="8"] {
+    --status-dot: 8px;
+    --status-moon-radius: 2.5px;
+  }
+  &[data-status-dot-size="12"] {
+    --status-dot: 12px;
+  }
+  &[data-status-dot-size="20"] {
+    --status-dot: 20px;
+  }
+  &[data-status-dot-size="28"] {
+    --status-dot: 28px;
   }
 
   & > [data-avatar-status-face] {
@@ -3543,7 +3913,7 @@
   }
   /* 글자 아바타의 이니셜만: 오른쪽·아래 안쪽 여백 = 옮김 × 2 → 가운데 정렬된 글자가 왼쪽 위로 옮김만큼 간다. 옮김이 있는
    * 크기(24)에만 건다 — 다른 크기의 아바타가 가진 여백을 0 으로 덮지 않는다. */
-  &[data-status-face="24"][data-status-cut] > [data-avatar-status-face] > :not(:has(img, svg)) {
+  &[data-status-face="24"]:is([data-status-cut], [data-status-kind="agent"]) > [data-avatar-status-face] > :not(:has(img, svg)) {
     padding-right: calc(var(--status-glyph-shift) * 2);
     padding-bottom: calc(var(--status-glyph-shift) * 2);
   }
@@ -3565,24 +3935,30 @@
   & > [data-avatar-status-dot][data-tone="danger"] {
     background-color: var(--danger);
   }
+  /* 사람의 오프라인 = 회색으로 채운 원(이슈 6023 — 이 규칙 안에는 # 숫자를 적지 않는다: 색 시험이 16진수 색으로 읽는다). 에이전트 꺼짐(같은 톤)은 채움 없는 고리라 모양이 채운 원일 때만 칠한다. 색은
+   * 고리 선과 같은 역할(`--ink-muted`, 띠 위에서는 on-band-muted)이라 대비 표가 그대로 잰다. */
+  & > [data-avatar-status-dot][data-tone="muted"][data-shape="fill"] {
+    background-color: var(--ink-muted);
+  }
 }
 
 /* 상태 표식의 모양 (#5786) — 아바타 모서리 점(`avatar-status`)과 「내 상태」 메뉴의 표지(`status-mark`)가 같은 규칙을 읽는다.
  * 크기는 둘러싼 규칙의 `--status-dot`·`--status-gap` 이다. 모양은 코어 `statusBadgeShape` 가 뜻으로 고른다:
  *
- *   (클래스 없음)        채운 원      온라인 · 에이전트 살아 있음 · 에이전트 경고(owner/admin, 채운 주황)
+ *   (클래스 없음)        채운 원      온라인 · 오프라인(회색, #6023) · 에이전트 살아 있음 · 에이전트 경고(owner/admin, 채운 주황)
  *   status-shape-moon    초승달       자리 비움(사람만) — 왼쪽 위를 둥글게 덜어 낸다
  *   status-shape-bar     가로 줄      방해 금지 — 가운데 줄(폭 = 점 - 틈×2, 높이 = 틈)이 빠진 원
- *   status-shape-ring    속 빈 고리   오프라인 · 에이전트 꺼짐 — 굵기 = 틈
+ *   status-shape-ring    속 빈 고리   에이전트 꺼짐 — 굵기 = 틈
  *
  * 초승달·가로 줄·고리 속의 빈 곳도 도려낸 틈처럼 바탕이 비친다(면색 채움이 없다). 고리의 선은 `--ink-muted` 다: 예전
  * `--line-strong` 은 아바타 색 위에서 3:1 미만이었고(#4725 M2), 틈 안에서도 가리킨·눌린 줄 위에서 2.6~2.9:1 이었다. 띠
  * 위에서는 on-band-muted 로 묶인다. */
 @utility status-shape-moon {
+  --moon-cut: var(--status-moon-radius, calc(var(--status-dot) * 0.375));
   mask-image: radial-gradient(
     circle at 25% 25%,
-    transparent calc(var(--status-dot) * 0.375),
-    var(--ink) calc(var(--status-dot) * 0.375 + 0.5px)
+    transparent var(--moon-cut),
+    var(--ink) calc(var(--moon-cut) + 0.5px)
   );
 }
 @utility status-shape-bar {
@@ -3599,6 +3975,7 @@
 /* 「내 상태」 메뉴의 표지(`PresenceControl` 의 선택지 점, r1 M1): 배지와 같은 모양을 같은 규칙으로 그린다 — 메뉴가 새
  * 모양(초승달·가로 줄)을 가르쳐 주는 자리다. 크기는 표지 칸(`size-2`, 8px)이고 값은 가장 작은 배지(24 얼굴: 점 8 · 틈 2)와 같다. */
 @utility status-mark {
+  --status-moon-radius: 2.5px;
   --status-dot: var(--spacing-2);
   --status-gap: 2px;
 }
@@ -3678,9 +4055,7 @@
 @utility theme-preview-layer {
   grid-area: 1 / 1;
   display: grid;
-  grid-template-columns: 30% 1fr;
-  gap: var(--spacing-2);
-  padding: var(--spacing-2);
+  grid-template-columns: calc(30% + var(--spacing-3)) 1fr;
   min-inline-size: 0;
   color: var(--ink);
 
@@ -3942,6 +4317,30 @@
 @container (width >= 520px) {
   .ai-default-row > [data-slot="who"] { justify-self: start; }
 }
+/* 「모델과 키」의 「무엇에 어느 AI를 쓰나」 줄 (시안 10 H4, #6741): 이름 / 고르개 두 칸, 그 밑에 까닭 띠(있을 때).
+ * 폭 판정은 묶음 목록(`@container`)이다: 640 아래(창 900의 본문 카드)에서는 이름 위 · 고르개 아래 두 층으로 접힌다.
+ * 누구 몫인지는 줄이 아니라 묶음 머리가 말해서 「누구」 칸이 없다. */
+@utility ai-default-row-hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "feature"
+    "choice"
+    "band";
+  column-gap: var(--spacing-4);
+  row-gap: var(--spacing-2);
+  align-items: start;
+
+  @container (width >= 640px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-areas:
+      "feature choice"
+      "band band";
+  }
+}
+.ai-default-row-hub > [data-slot="feature"] { grid-area: feature; }
+.ai-default-row-hub > [data-slot="choice"] { grid-area: choice; }
+.ai-default-row-hub > [data-slot="band"] { grid-area: band; }
 /* 로고 칸 36 / 곁판 머리 44 (시안 `.lg`, `.ah .lg`). */
 @utility ai-logo {
   inline-size: 36px;
@@ -4154,6 +4553,17 @@
       flex: 1;
     }
   }
+
+  /* 카드와 상세를 함께 보일 때 두 장의 최소 폭과 상세 본문 자리를 함께 확보한다. */
+  @container jobs (min-width: 900px) {
+    &[data-card-layout][data-drawer] > [data-team-board-list] {
+      display: flex;
+    }
+    &[data-card-layout][data-drawer] > [data-team-board-drawer] {
+      width: min(var(--spacing-work-board-drawer), calc(100% - 572px));
+      flex: none;
+    }
+  }
 }
 
 /* 보드 표의 한 줄. 머리 줄과 데이터 줄이 같은 열을 쓴다. 상태 열 120, 활동 열 80, 채널 열 96.
@@ -4189,6 +4599,13 @@
  * 한 글자로 잘린다(design-review B-1). */
 @utility work-jobs-list {
   container-type: inline-size;
+  /* 굴림 맞추기의 위 여백 = 붙은 열 머리(`work-jobs-head`) 높이 — py-2 + 글줄 + 아래 선 1px, 폰 폭은 머리가 tap-target(44)이라
+   * 그 값. 키보드 초점 · 「보기」 뒤 맞추기가 머리 밑에 숨지 않게(#5738 검수 r7). */
+  scroll-padding-top: calc(var(--spacing-2) * 2 + var(--text-timestamp--line-height) + 1px);
+
+  @media (width < 600px) {
+    scroll-padding-top: max(var(--tap-target), calc(var(--spacing-2) * 2 + var(--text-timestamp--line-height) + 1px));
+  }
 }
 
 /* 「작업」 한 화면의 줄. 작업 | 결과 | 상태 120 | 작업 시간 104 | 요청 채널 96. 목록 상자가 900보다
@@ -4233,6 +4650,200 @@
     > [data-col="duration"] {
       display: none;
     }
+  }
+}
+
+/* 작업 카드의 열 수는 서랍을 뺀 목록 폭으로 정한다. 양쪽 여백 각 20, 두 열의 카드 최소 폭 258, 사이 12. */
+@utility work-job-grid {
+  display: grid;
+  gap: var(--spacing-3);
+  padding-inline: var(--spacing-3);
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+
+  @container (min-width: 568px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @container (min-width: 844px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@utility work-job-grid-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-row-fixed);
+}
+
+@utility work-view-switch {
+  > label {
+    gap: var(--spacing-1);
+    border-radius: var(--radius-md);
+    font-weight: 500;
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  @container jobs (width < 480px) {
+    > label > span {
+      @apply sr-only;
+    }
+
+    > label {
+      min-width: var(--tap-target);
+    }
+
+    > label::after {
+      position: absolute;
+      inset-inline: 0;
+      inset-block: calc((var(--spacing-control-sm) - var(--tap-target)) / 2);
+      content: "";
+    }
+  }
+}
+
+@utility work-jobs-toolbar {
+  height: var(--spacing-work-board-bar);
+  @container jobs (width < 480px) {
+    .work-jobs-running, h1 > svg {
+      display: none;
+    }
+  }
+  @container jobs (width < 360px) {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: var(--spacing-1);
+  }
+}
+
+@utility work-job-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--spacing-row-fixed);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-3);
+  background-color: var(--color-surface-muted);
+
+  /* 줄 단추가 카드 전체를 연다. 결정과 링크만 그 위에서 각자의 누름을 받는다. */
+  > button::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+  }
+
+  & :is(.bg-muted-soft, .bg-surface-muted) {
+    background-color: var(--color-surface);
+  }
+  & :is(a, button.bg-surface-muted):hover {
+    background-color: var(--color-surface-hover);
+  }
+  & :is(a, button.bg-surface-muted):active {
+    background-color: var(--color-surface-pressed);
+  }
+  & .work-job-card-actions :is(a, button, input, label), & a {
+    position: relative;
+  }
+}
+
+@utility work-job-card-body {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "state duration" "task task" "result result";
+  align-items: center;
+  gap: var(--spacing-row-fixed) var(--spacing-2);
+
+  [data-col="state"] {
+    display: flex;
+    grid-area: state;
+  }
+  [data-col="duration"] {
+    grid-area: duration;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-col="task"] {
+    grid-area: task;
+    gap: var(--spacing-row-fixed);
+  }
+  [data-col="task"] > :first-child {
+    height: calc(2 * var(--text-body--line-height));
+    overflow-wrap: anywhere;
+  }
+  [data-col="result"] {
+    grid-area: result;
+    align-self: start;
+    min-height: calc(var(--text-timestamp--line-height) + 2px + var(--spacing-1) + 2 * var(--text-meta--line-height));
+  }
+  [data-kind="reported"], [data-kind="approval"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: var(--spacing-1) var(--spacing-2);
+  }
+  .work-job-summary {
+    display: -webkit-box;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  /* 대기·기한·처리 시각은 요약 두 줄(시안 W1) 아래 한 줄로 서고, 그 자리를 미리 잡는다. */
+  [data-col="result"][data-card-meta] {
+    min-height: calc(2 * var(--text-timestamp--line-height) + 2px + var(--spacing-1) + 2 * var(--text-meta--line-height));
+  }
+  .work-job-caution {
+    @apply truncate;
+    max-width: 100%;
+    grid-row: 1;
+    grid-column: 2;
+    font-size: var(--text-timestamp);
+    line-height: var(--text-timestamp--line-height);
+  }
+}
+
+@utility work-job-card-actions {
+  /* 실패 문장은 남는 폭에서 말줄임하고 결정 단추와 같은 줄에 둔다. */
+  div:has(> p[data-tone][title]) {
+    flex-wrap: nowrap;
+  }
+
+  min-height: calc(max(var(--spacing-control-sm), var(--text-meta--line-height)) + 2 * var(--spacing-1));
+  @media (width < 600px) {
+    min-height: calc(max(var(--tap-target), var(--text-meta--line-height)) + 2 * var(--spacing-1));
+  }
+}
+
+@utility work-job-card-footer {
+  margin-top: auto;
+  padding-top: var(--spacing-marker);
+  min-height: calc(var(--text-meta--line-height) + var(--spacing-marker));
+
+  > a {
+    min-height: var(--text-meta--line-height);
+    padding-block: 0;
+  }
+  /* 발치 글줄은 18px, 링크의 세로 누름 영역은 최소 24px이다. */
+  > a::after {
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0px, calc((var(--text-meta--line-height) - var(--spacing-6)) / 2));
+    content: "";
+  }
+  /* 채널과 PR은 자리가 모자랄 때만 함께 준다. PR 번호가 보이는 폭은 남긴다. */
+  > a:last-child {
+    flex: 0 1 auto;
+    min-width: 9ch;
+    margin-inline-start: auto;
   }
 }
 
@@ -4296,6 +4907,74 @@
   display: none;
   @media (width >= 512px) {
     display: block;
+  }
+}
+
+/* 채널 멤버 패널의 일하는 에이전트 둘째 층 양보 규칙.
+ * 좁아질 때 ① 핸들(바닥 3em, 말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 → ④ 핸들(과 그 뒤 가운뎃점) 통째로 접힘 →
+ * ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘(요청 글은 바닥 아래로 접힘) 차례로 양보하고, 작업·생존 낱말과 경과 시간은
+ * 어느 폭·글자 크기에서도 온전하다(간격은 4px 유지, 접힌 핸들과 조각은 화면 낭독에 남는다).
+ * 예외(#6614): 같은 패널에 이름이 같은 에이전트가 둘 이상이면 그 줄에서는 ④ 핸들 통째 접힘을 건너뛰고 핸들을 말줄임으로
+ * 남긴다. 세부 글(단계·요청)이 서는 폭에서는 핸들에 바닥 8em(말줄임)을 주어 두 줄을 가를 글자까지 보이게 하므로 단계 글·표지는
+ * 28.25em, 요청 글은 26em 아래에서 먼저 접히고, 세부 글이 접힌 폭에서는 핸들이 남는 폭을 모두 받는다(실측: 360 · 390에서
+ * 3em 바닥만 주면 두 줄 모두 「@de…」로만 보여 가려낼 수 없었다).
+ * 컨테이너(`@container text-meta`)의 1em = var(--text-meta) = calc(var(--type-rem) * 0.75) 이므로 문턱이 글자 크기 설정
+ * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대(150% = 18px 등)를 함께 따른다.
+ * - agent-now-handle (3em = 33.6 · 36 · 38.4px): ① 「@ + 앞 글자 + …」 바닥 유지.
+ * - agent-now-more (width < 24.5em = 274.4 · 294 · 313.6px): ③ +N을 먼저 접어 단계 글 바닥 폭을 지킨다.
+ * - agent-now-handle-collapse (width < 23.25em = 260.4 · 279 · 297.6px): ④ 단계 글이 접히기 전에 핸들과 그 뒤 가운뎃점을
+ *   통째로 접는다(첫 층에 이름이 있어 누구인지 알 수 있고, 360 보통·크게 · 390 크게 · 1280 150%에서도 단계 글과 표지가 선다).
+ * - agent-now-stage-collapse (width < 19.25em = 215.6 · 231 · 246.4px): ⑤ 핸들을 접고도 단계 글이 바닥(3em) 아래로
+ *   내려가기 전에 앞 가운뎃점·단계 글·「에이전트 보고」 표지를 함께 접는다(표지는 단계 글을 꾸미므로 홀로 남지 않는다).
+ * - agent-now-request-collapse (width < 16.5em = 184.8 · 198 · 211.2px): 승인 대기 등 긴 작업 낱말과 두 자릿수 경과가 함께 설 때
+ *   핸들을 접고도 요청 글이 바닥(3em) 아래로 내려가거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다.
+ * - agent-now-stage-collapse-with-handle / agent-now-request-collapse-with-handle / agent-now-handle-keep-*:
+ *   이름이 겹쳐 핸들을 남기는 줄(#6614) 전용 문턱(단계 28.25em · 요청 26em, 핸들 바닥 8em). */
+@utility agent-now-handle {
+  min-width: 3em;
+}
+@utility agent-now-more {
+  @container (width < 24.5em) {
+    display: none;
+  }
+}
+@utility agent-now-handle-collapse {
+  @container (width < 23.25em) {
+    display: none;
+  }
+}
+@utility agent-now-handle-keep-stage {
+  min-width: 3em;
+  @container (width >= 28.25em) {
+    min-width: 8em;
+    max-width: 20%;
+  }
+}
+@utility agent-now-handle-keep-request {
+  min-width: 3em;
+  @container (width >= 26em) {
+    min-width: 8em;
+    max-width: 20%;
+  }
+}
+@utility agent-now-stage-collapse {
+  @container (width < 19.25em) {
+    display: none;
+  }
+}
+@utility agent-now-stage-collapse-with-handle {
+  @container (width < 28.25em) {
+    display: none;
+  }
+}
+@utility agent-now-request-collapse {
+  @container (width < 16.5em) {
+    display: none;
+  }
+}
+@utility agent-now-request-collapse-with-handle {
+  @container (width < 26em) {
+    display: none;
   }
 }
 
@@ -4703,15 +5382,187 @@
  * minus that step twice. The rhythm scale has no viewport-relative step and
  * max-h-[calc(...)] does not compile, so the measure gets a NAME, exactly as
  * app-shell does for the two-pane grid. The panel body scrolls inside it; the
- * document must never scroll (MOMO-610). */
+ * document must never scroll (MOMO-610). Height cap stays separate from the
+ * width utility below so caller `w-*` overrides evict only the default width
+ * via `cn()` without dropping the height cap (#7486). */
 @utility dialog-panel {
   max-block-size: calc(100dvh - var(--spacing-8) * 2);
 }
 
+/* 모든 가운데 창(`dialog` · `alertdialog`)이 512 + 32 미만 폭에서 좌우 16px을 남긴다(#7486, M4 Q9).
+ * 390px 화면에서 기본 폭은 358px이다. `cn.ts`의 `w` 묶음에 등록돼 호출부가 `w-*` · `sheet-panel` ·
+ * `dialog-panel-full` · `lightbox-panel`을 넘기면 캐스케이드 순서에 기대지 않고 `cn()`이 교체한다. */
+@utility dialog-panel-width {
+  inline-size: calc(100% - var(--spacing-4) * 2);
+}
+
+/* 화면 아래 가장자리에 붙어 올라오는 시트(`left-0 max-w-none`, 메시지 동작 · 이모지)는
+ * 가운데 창이 아니다. 좁은 창 좌우 16px 여백은 가운데 창에만 걸고, 이 역할이 폭을 화면 전체(100%)로
+ * 덮는다(#7486 r1 H1). */
+@utility sheet-panel {
+  inline-size: 100%;
+}
+
+/* 채널 멤버 패널(`ChannelMemberPanel`)은 모달이 아니라 옆 패널이라 Q9 「모든 창 좌우 16」의 예외다
+ * (planner 결정, #7486). 512px 미만에서 화면 폭 전체(100%)를 전제로 발치 실패 문턱(#5711)과
+ * 둘째 층 `@container` 양보 문턱(#6527 · #6571 · #6614)이 맞춰져 있다. */
+@utility dialog-panel-full {
+  inline-size: 100%;
+}
+
+/* 좁은 창(320) · 큰 글자 · 아주 긴 제목에서 본문(`DialogBody`)이 `--spacing-dialog-body-min`(120px)
+ * 미만으로 눌리면 `DialogContent`가 `data-dialog-header-scroll="true"`를 찍어 판 자체를 단일
+ * 스크롤 영역으로 전환한다(#7486 r2 M6). 머리도 본문과 함께 스크롤하고, 본문과 그 바깥 고정 높이
+ * 껍데기(`[data-dialog-body-shell]`)는 최소 바닥을 확보한 자연 높이로 펼쳐지며, 발은 아래에 고정돼
+ * 판과 화면 안에 남는다. 바깥 판이 굴러갈 때는 판 자체의 `data-scroll-top` · `data-scroll-bottom`으로
+ * 가려진 쪽 1px `--line`을 판 상단과 고정 발 위(발 없는 창은 판 하단)에 띄우고, 발 높이만큼
+ * `scroll-padding-block-end`를 비워 초점이 발에 가려지지 않게 한다(#7490 r2 M1). */
+@utility dialog-panel-header-scroll {
+  &[data-dialog-header-scroll="true"] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-start: var(--spacing-2);
+
+    &:has([data-dialog-footer]) {
+      scroll-padding-block-end: calc(var(--spacing-6) * 2 + var(--spacing-control) + var(--spacing-2));
+    }
+
+    &::before {
+      content: "";
+      position: sticky;
+      inset-block-start: 0;
+      z-index: var(--layer-content-float);
+      display: block;
+      flex-shrink: 0;
+      inline-size: 100%;
+      block-size: var(--spacing-px);
+      margin-block-end: calc(var(--spacing-px) * -1);
+      background-color: var(--line);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    &[data-scroll-top="true"]::before {
+      opacity: 1;
+    }
+
+    &:not(:has([data-dialog-footer]))::after {
+      content: "";
+      position: sticky;
+      inset-block-end: 0;
+      z-index: var(--layer-content-float);
+      display: block;
+      flex-shrink: 0;
+      inline-size: 100%;
+      block-size: var(--spacing-px);
+      margin-block-start: calc(var(--spacing-px) * -1);
+      background-color: var(--line);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    &[data-scroll-bottom="true"]:not(:has([data-dialog-footer]))::after {
+      opacity: 1;
+    }
+
+    & [data-dialog-body-shell] {
+      flex: 1 0 auto;
+      block-size: auto;
+      overflow: visible;
+    }
+
+    & [data-dialog-body] {
+      flex: 1 0 auto;
+      min-block-size: min(var(--spacing-dialog-body-min), 100%);
+
+      &::before,
+      &::after {
+        opacity: 0;
+      }
+    }
+
+    & [data-dialog-scrollport] {
+      flex: 1 0 auto;
+      overflow-y: visible;
+    }
+
+    & [data-dialog-footer] {
+      position: sticky;
+      inset-block-end: 0;
+      z-index: var(--layer-content-float);
+      background-color: var(--surface-raised);
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline: 0;
+        block-size: var(--spacing-px);
+        background-color: var(--line);
+        opacity: 0;
+        pointer-events: none;
+      }
+    }
+
+    &[data-scroll-bottom="true"] [data-dialog-footer]::before {
+      opacity: 1;
+    }
+  }
+}
+
+/* 창 몸(`DialogBody`)의 위 · 아래 스크롤 가장자리 선(#7486, M4 Q10).
+ * 넘침이 없으면 선 0개, 가려진 쪽(`data-scroll-top="true"` · `data-scroll-bottom="true"`)에만
+ * 1px `--line`을 띄운다. 절대 위치 가상 요소라 머리 · 발의 위치 변화는 0px이고,
+ * `isolation: isolate`로 내부 겹침을 몸 안에 가둔다. */
+@utility dialog-scroll-edge {
+  position: relative;
+  isolation: isolate;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    block-size: var(--spacing-px);
+    background-color: var(--line);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &::before {
+    inset-block-start: var(--spacing-4);
+  }
+
+  &::after {
+    inset-block-end: 0;
+  }
+
+  &[data-scroll-top="true"]::before {
+    opacity: 1;
+  }
+
+  &[data-scroll-bottom="true"]::after {
+    opacity: 1;
+  }
+}
+
+/* 창 몸의 사실 타일 격자(`DialogFacts`, #7486 M4). 최대 2열에서 칸당
+ * `--spacing-dialog-fact-min`(140px) 미만이면 1열로 내린다. */
+@utility dialog-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(var(--spacing-dialog-fact-min), 50%)), 1fr)
+  );
+}
+
 /* 이미지 라이트박스는 다이얼로그의 포커스·Esc 계약을 쓰되, 패널이 아니라 화면
  * 자체가 뷰어다. dialog-panel의 32px 인셋 상한을 이름 없는 important 값으로
- * 덮지 않고 이 역할이 자기 viewport 상한을 가진다(#1686). */
+ * 덮지 않고 이 역할이 자기 viewport 상한을 가진다(#1686). `cn.ts`에서
+ * `lightbox-panel`이 `w`(`dialog-panel-width`)와 `max-h`(`dialog-panel`) 두 축을
+ * 함께 교체하므로 빌드 CSS 순서와 무관하게 화면 전체(100% × 100dvh)를 채운다(#7486 r2 H1). */
 @utility lightbox-panel {
+  inline-size: 100%;
   max-block-size: 100dvh;
 }
 
@@ -5258,7 +6109,7 @@
 
 /* =============================================================================
  * 오르트 로더 (#3961), 시안 A 「공전」.
- * owner 2026-10-17: 「A가 심플하고 좋아보이네. A 방향으로 가자.」
+ * 간결한 시안 A 「공전」을 브랜드 로더로 채택했다.
  *
  * 링(사람·팀)은 가만히 있고, 위성(에이전트)이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다.
  * 한 주기 1.8초: 홈에서 나오기 14% · 도는 동안 72% · 꽂히기 14%. 큰 자리(`-hero`)는
@@ -5553,76 +6404,6 @@
   animation: onboarding-fade-in 300ms ease-out 1.4s backwards;
 }
 
-.onboarding-cloud-body {
-  position: absolute;
-  top: var(--onboarding-body-top);
-  left: var(--onboarding-body-left);
-  width: var(--onboarding-body-size);
-  color: var(--onboarding-ink-faint);
-  transform: translate(
-      calc(-50% + var(--onboarding-wander-x, 0px)),
-      calc(-50% + var(--onboarding-wander-y, 0px))
-    )
-    rotate(var(--onboarding-body-rotate, 0deg));
-  animation: onboarding-twinkle 3.8s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-.onboarding-cloud-body[data-onboarding-tone="accent"] {
-  color: var(--onboarding-accent);
-}
-
-.onboarding-cloud-body:nth-child(3n) {
-  animation-duration: 3.2s;
-}
-
-.onboarding-cloud-body:nth-child(3n + 1) {
-  animation-duration: 4.1s;
-}
-
-.onboarding-cloud-body:nth-child(3n + 2) {
-  animation-duration: 3.6s;
-}
-
-.onboarding-cloud-body:nth-child(odd) {
-  animation-delay: 0.45s;
-}
-
-/* Named consumer only (UX-R2b M7): the S0 cloud. The welcome constellation
-   that shared these poses left with #2817 (the kickoff is a Kometto band now).
-   A bare [data-onboarding-body] selector is a global leak; the compiled-CSS
-   guard in welcomeKickoff.motion.test.ts goes red if one returns. */
-.onboarding-cloud-body[data-onboarding-body="0"] { --onboarding-body-top: 50%; --onboarding-body-left: 96%; --onboarding-body-size: 22px; --onboarding-body-rotate: -24deg; }
-.onboarding-cloud-body[data-onboarding-body="1"] { --onboarding-body-top: 64%; --onboarding-body-left: 91%; --onboarding-body-size: 24px; --onboarding-body-rotate: -7deg; }
-.onboarding-cloud-body[data-onboarding-body="2"] { --onboarding-body-top: 77%; --onboarding-body-left: 86%; --onboarding-body-size: 26px; --onboarding-body-rotate: 10deg; }
-.onboarding-cloud-body[data-onboarding-body="3"] { --onboarding-body-top: 81%; --onboarding-body-left: 88%; --onboarding-body-size: 28px; --onboarding-body-rotate: -22deg; }
-.onboarding-cloud-body[data-onboarding-body="4"] { --onboarding-body-top: 78%; --onboarding-body-left: 10%; --onboarding-body-size: 30px; --onboarding-body-rotate: -5deg; }
-.onboarding-cloud-body[data-onboarding-body="5"] { --onboarding-body-top: 79%; --onboarding-body-left: 90%; --onboarding-body-size: 32px; --onboarding-body-rotate: 12deg; }
-.onboarding-cloud-body[data-onboarding-body="6"] { --onboarding-body-top: 62%; --onboarding-body-left: 5%; --onboarding-body-size: 34px; --onboarding-body-rotate: -20deg; }
-.onboarding-cloud-body[data-onboarding-body="7"] { --onboarding-body-top: 76%; --onboarding-body-left: 93%; --onboarding-body-size: 36px; --onboarding-body-rotate: -3deg; }
-.onboarding-cloud-body[data-onboarding-body="8"] { --onboarding-body-top: 58%; --onboarding-body-left: 6%; --onboarding-body-size: 22px; --onboarding-body-rotate: 14deg; }
-.onboarding-cloud-body[data-onboarding-body="9"] { --onboarding-body-top: 70%; --onboarding-body-left: 16%; --onboarding-body-size: 24px; --onboarding-body-rotate: -18deg; }
-.onboarding-cloud-body[data-onboarding-body="10"] { --onboarding-body-top: 73%; --onboarding-body-left: 8%; --onboarding-body-size: 26px; --onboarding-body-rotate: -1deg; }
-.onboarding-cloud-body[data-onboarding-body="11"] { --onboarding-body-top: 66%; --onboarding-body-left: 12%; --onboarding-body-size: 28px; --onboarding-body-rotate: 16deg; }
-.onboarding-cloud-body[data-onboarding-body="12"] { --onboarding-body-top: 67%; --onboarding-body-left: 11%; --onboarding-body-size: 30px; --onboarding-body-rotate: -16deg; }
-.onboarding-cloud-body[data-onboarding-body="13"] { --onboarding-body-top: 54%; --onboarding-body-left: 4%; --onboarding-body-size: 32px; --onboarding-body-rotate: 1deg; }
-.onboarding-cloud-body[data-onboarding-body="14"] { --onboarding-body-top: 40%; --onboarding-body-left: 4%; --onboarding-body-size: 34px; --onboarding-body-rotate: 18deg; }
-.onboarding-cloud-body[data-onboarding-body="15"] { --onboarding-body-top: 50%; --onboarding-body-left: 4%; --onboarding-body-size: 36px; --onboarding-body-rotate: -14deg; }
-.onboarding-cloud-body[data-onboarding-body="16"] { --onboarding-body-top: 35%; --onboarding-body-left: 4%; --onboarding-body-size: 22px; --onboarding-body-rotate: 3deg; }
-.onboarding-cloud-body[data-onboarding-body="17"] { --onboarding-body-top: 20%; --onboarding-body-left: 10%; --onboarding-body-size: 24px; --onboarding-body-rotate: 20deg; }
-.onboarding-cloud-body[data-onboarding-body="18"] { --onboarding-body-top: 16%; --onboarding-body-left: 26%; --onboarding-body-size: 26px; --onboarding-body-rotate: -12deg; }
-.onboarding-cloud-body[data-onboarding-body="19"] { --onboarding-body-top: 8%; --onboarding-body-left: 37%; --onboarding-body-size: 28px; --onboarding-body-rotate: 5deg; }
-.onboarding-cloud-body[data-onboarding-body="20"] { --onboarding-body-top: 11%; --onboarding-body-left: 27%; --onboarding-body-size: 30px; --onboarding-body-rotate: 22deg; }
-.onboarding-cloud-body[data-onboarding-body="21"] { --onboarding-body-top: 4%; --onboarding-body-left: 41%; --onboarding-body-size: 32px; --onboarding-body-rotate: -10deg; }
-.onboarding-cloud-body[data-onboarding-body="22"] { --onboarding-body-top: 2%; --onboarding-body-left: 56%; --onboarding-body-size: 34px; --onboarding-body-rotate: 7deg; }
-.onboarding-cloud-body[data-onboarding-body="23"] { --onboarding-body-top: 5%; --onboarding-body-left: 71%; --onboarding-body-size: 36px; --onboarding-body-rotate: 24deg; }
-.onboarding-cloud-body[data-onboarding-body="24"] { --onboarding-body-top: 19%; --onboarding-body-left: 79%; --onboarding-body-size: 22px; --onboarding-body-rotate: -8deg; }
-.onboarding-cloud-body[data-onboarding-body="25"] { --onboarding-body-top: 12%; --onboarding-body-left: 72%; --onboarding-body-size: 24px; --onboarding-body-rotate: 9deg; }
-.onboarding-cloud-body[data-onboarding-body="26"] { --onboarding-body-top: 20%; --onboarding-body-left: 84%; --onboarding-body-size: 26px; --onboarding-body-rotate: -23deg; }
-.onboarding-cloud-body[data-onboarding-body="27"] { --onboarding-body-top: 32%; --onboarding-body-left: 96%; --onboarding-body-size: 28px; --onboarding-body-rotate: -6deg; }
-.onboarding-cloud-body[data-onboarding-body="28"] { --onboarding-body-top: 46%; --onboarding-body-left: 96%; --onboarding-body-size: 30px; --onboarding-body-rotate: 11deg; }
-.onboarding-cloud-body[data-onboarding-body="29"] { --onboarding-body-top: 61%; --onboarding-body-left: 96%; --onboarding-body-size: 32px; --onboarding-body-rotate: -21deg; }
-
 .onboarding-transition-line[data-onboarding-effect="fade"]
   > .onboarding-transition-content {
   animation: onboarding-fade-in 300ms ease-out backwards;
@@ -5693,16 +6474,6 @@
   }
   50% {
     transform: translateY(-6px) rotate(1.5deg);
-  }
-}
-
-@keyframes onboarding-twinkle {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
   }
 }
 
@@ -5803,7 +6574,6 @@
   .onboarding-mark img,
   .onboarding-wordmark,
   .onboarding-tagline,
-  .onboarding-cloud-body,
   .onboarding-transition-content {
     animation: none;
     filter: none;
@@ -5816,12 +6586,6 @@
   .onboarding-tagline,
   .onboarding-transition-content {
     transform: none;
-  }
-
-  /* Static pose stays; only wander/twinkle die. transform:none here would
-     also drop --onboarding-body-rotate and leave edge glyphs uncentered. */
-  .onboarding-cloud-body {
-    transform: translate(-50%, -50%) rotate(var(--onboarding-body-rotate, 0deg));
   }
 
   .onboarding-mark img {
@@ -6070,60 +6834,8 @@
   background-color: transparent;
 }
 
-/* --- D4 AI 연결 (#2814 OB2-8, 시안 D4 `.opt`·`.pill`·`.note`·`.term`) ------
- * 값은 시안 CSS 그대로다. 사다리 밖 값만 사다리로 옮겼다(PR 「시안과의 차이」):
- *   col 600 · gap 12   `.col` max-width:600 · gap:12 (틀의 440보다 넓다)
- *   opt 14 16 · r14    `.opt` padding · radius → --radius-lg(14)
- *   mark 40 · r11      `.opt .lg` → 반경 --radius-md(10)
- *   radio 18 · dot 9   `.radio`
- *   pill 5 8 · 11/600  `.pill` → 글자 --text-timestamp(11)
- *   note 12 14 · r12   `.note` → 반경 --radius-md(10)
- *   term 8 10 · r8     `.term` → 반경 --radius-sm(6)
- * 머리 줄 아래 본문은 위에서 시작한다(시안 `justify-content:flex-start;padding-top:18px`). */
-.onboarding-frame-body:has(.ai-connect-col) {
-  justify-content: flex-start;
-  padding-block-start: 18px;
-}
-
-.ai-connect-col {
-  max-inline-size: 600px;
-  gap: var(--spacing-3);
-}
-
-.ai-connect-opt {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--line);
-  background-color: var(--surface);
-  box-shadow: var(--elevation-rest);
-}
-
-.ai-connect-opt[data-selected="true"] {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink), var(--elevation-rest);
-}
-
-.ai-connect-opt[data-selectable="true"]:not([data-selected="true"]):hover {
-  background-color: var(--surface-hover);
-}
-
-.ai-connect-opt-label {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 14px;
-  min-inline-size: 0;
-  cursor: pointer;
-}
-
-.ai-connect-opt[data-selectable="false"] .ai-connect-opt-label {
-  cursor: default;
-}
-
-/* 시안 `.radio`: 18 원, 1.5 테두리 --line-strong, 켜지면 잉크 테두리 + 9 점. */
+/* --- AI 연결 공용 컨트롤 (#2814, 라디오 · 명령 줄 · 보조 단추) ---------------
+ * 시안 `.radio`: 18 원, 1.5 테두리 --line-strong, 켜지면 잉크 테두리 + 9 점. */
 .ai-connect-radio {
   appearance: none;
   display: grid;
@@ -6151,130 +6863,6 @@
 
 .ai-connect-radio:disabled {
   opacity: 0.5;
-}
-
-.ai-connect-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 40px;
-  block-size: 40px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  font-weight: 700;
-}
-
-/* 시안의 글자 타일 색. Claude는 시안 #F3E6DC/#9A4A1E, Codex는 #E2E6EC/#2B3440,
- * 그록봇은 #E6E6E6/#222. 다크 값은 같은 색상을 바닥 쪽으로 내린 것이다
- * (시안 다크에 D4 프레임이 없다). 글자 대비는 두 스킴 모두 4.5:1 이상. */
-.ai-connect-mark[data-mark="claude"] {
-  background-color: light-dark(#f3e6dc, #3a2a21);
-  color: light-dark(#9a4a1e, #eaa47a);
-}
-
-.ai-connect-mark[data-mark="codex"] {
-  background-color: light-dark(#e2e6ec, #262c36);
-  color: light-dark(#2b3440, #c9d2de);
-}
-
-.ai-connect-mark[data-mark="api-key"] {
-  background-color: var(--agent-soft);
-  color: var(--agent);
-}
-
-.ai-connect-mark[data-mark="grok"] {
-  background-color: light-dark(#e6e6e6, #2a2a2c);
-  color: light-dark(#222222, #e4e4e6);
-}
-
-.ai-connect-title {
-  display: block;
-  color: var(--ink);
-  font-size: var(--text-heading);
-  font-weight: 600;
-  line-height: var(--text-heading--line-height);
-  word-break: keep-all;
-}
-
-.ai-connect-detail {
-  color: var(--ink-muted);
-  font-size: var(--text-meta);
-  line-height: var(--text-meta--line-height);
-  word-break: keep-all;
-}
-
-.ai-connect-pill {
-  flex: none;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: 999px;
-  font-size: var(--text-timestamp);
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.ai-connect-pill[data-tone="ok"] {
-  background-color: var(--ok-soft);
-  color: var(--ok);
-}
-
-.ai-connect-pill[data-tone="warn"] {
-  background-color: var(--warn-soft);
-  color: var(--warn);
-}
-
-.ai-connect-pill[data-tone="mute"] {
-  background-color: var(--muted-soft);
-  color: var(--ink-muted);
-}
-
-.ai-connect-pill[data-tone="sig"] {
-  background-color: var(--signal-soft);
-  color: var(--signal-text);
-}
-
-/* 알약이 행동일 때(설치 필요·다시 확인): 톤은 mute 그대로(오렌지는 진행 점과
- * 포커스만, D11), 눌리는 것은 테두리와 밑줄로 보인다. 포인터 최소 24를 받고
- * 600 미만에서는 tap-target까지 자란다(design-review H2·M1·M2). */
-.ai-connect-pill-action {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 24px;
-  border: 1px solid var(--line-strong);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-
-  &:hover {
-    background-color: var(--surface-hover);
-  }
-
-  @media (width < 600px) {
-    min-block-size: var(--tap-target);
-    padding-inline: var(--spacing-3);
-  }
-}
-
-.ai-connect-note {
-  display: flex;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background-color: var(--agent-soft);
-  color: var(--ink);
-  font-size: var(--text-meta);
-  line-height: var(--text-meta--line-height);
-  word-break: keep-all;
-}
-
-.ai-connect-note-icon {
-  flex: none;
-  inline-size: 16px;
-  block-size: 16px;
-  margin-block-start: 1px;
-  color: var(--agent);
 }
 
 /* 시안 `.term`: 모노 12.5, --surface2 바탕, 안쪽 8 10. */
@@ -6340,22 +6928,6 @@
   gap: var(--spacing-1);
   margin-inline-start: auto;
   font-family: var(--font-sans);
-}
-
-/* 로그인이 필요한 줄 아래 한 줄(#2816): 짧은 안내 + [Claude Code로 로그인].
- * 명령 줄(.ai-connect-term)과 같은 들여쓰기·반경이되 바탕이 없다. 기본 흐름에
- * 터미널 글꼴·명령 문자열을 보이지 않는다. */
-.ai-connect-login {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-  /* .ai-connect-term 의 가로 안쪽 여백(10px)과 같은 들여쓰기. */
-  padding-inline: 10px;
-
-  @media (width < 600px) {
-    flex-wrap: wrap;
-  }
 }
 
 /* 로그인 모달(#2816). 패널 폭은 dialog-panel의 max-w-pane-md 그대로. */
@@ -6715,7 +7287,7 @@
    * 하나도 없으므로 flex/grid 자식의 **자동 최소 크기**(`min-width: auto`, 즉
    * min-content)를 자기 폭만큼 밀어올리고, 그 자식은 390px 화면에서 1171px이 된다
    * (실측: 타임라인 스크롤러 +781px). 결과는 좌우로 끌리는 채널 표면 —
-   * 아바타와 왼쪽 여백이 화면 밖으로 밀려 나간 성재 실캡처의 그 화면이다.
+   * 아바타와 왼쪽 여백이 화면 밖으로 밀려 나간 owner 실캡처의 그 화면이다.
    *
    * `overflow-wrap: break-word`로는 이것을 막을 수 없다. break-word는 **줄을 그릴
    * 때** 넘칠 낱말을 쪼개지만 min-content 계산에는 참여하지 않아서, 상자가 이미
@@ -6810,7 +7382,7 @@
   @media (width < 600px) {
     /* `height: 100%`는 iOS 사파리에서 **주소창이 접힌** 큰 뷰포트를 가리킨다.
      * 그래서 셸의 마지막 줄(컴포저)이 주소창 뒤로 들어가 잘렸다. B6은 이것을
-     * `100dvh`로 바꿨는데, 그것으로도 부족하다는 것이 성재 실캡처에서 드러났다:
+     * `100dvh`로 바꿨는데, 그것으로도 부족하다는 것이 owner 실캡처에서 드러났다:
      * 사파리의 하단 툴바가 서 있는 동안에도 `100dvh`는 844px을 답하고 실제로
      * 보이는 것은 744px이라, 컴포저는 여전히 88px만큼 툴바 뒤에 있었다(실측).
      *
@@ -6848,7 +7420,7 @@
    * base`이고, 입력 칸이 다는 역할 클래스(`text-body`의 `font-size:
    * var(--text-body)`)는 `@layer utilities`에 있어서, 뒤 레이어가 특정도와
    * 무관하게 이긴다. 폰의 로그인 칸·claim 칸·컴포저가 전부 14px였다(WebKit
-   * iPhone 프로필 실측). 성재가 owner claim을 폰으로 하다 만난 확대가 이것이다.
+   * iPhone 프로필 실측). 모바일에서 소유자 등록(owner claim) 입력 시 발생하던 자동 확대의 원인이다.
    *
    * 그래서 크기를 덮어쓰지 않고 **역할을 다시 묶는다**. 입력 칸 안에서는
    * 바닥보다 작은 역할(timestamp·meta·code·label·body)이 바닥을 답한다. `text-body`는
@@ -6960,6 +7532,214 @@
 @media (hover: none) {
   [data-row-chip] {
     display: none;
+  }
+}
+
+/* 이어지는 행의 시각이 줄 오른쪽 빈자리에 설 때 (#6026) --------------------------------------------------------------------------
+ *
+ * 올림 · 키보드 초점에서 시각은 그 행의 맨 아래 줄부터 오른끝이 빈 첫 줄에 선다(`features/timeline/rowClockPlacement.ts`). 자리는 잰 값이라
+ * 스크립트가 거터 칸 기준의 px을 CSS 변수로 건네고(호버 막대의 `--hover-toolbar-slide`와 같은 나눔), 놓는 규칙은 여기 하나다. 표지가
+ * 없으면 클래스가 정한 거터 자리(`right-0 top-0`) 그대로다. 절대 배치라 서고 져도 글은 움직이지 않는다. */
+[data-row-clock][data-row-clock-side="end"] {
+  left: calc(var(--row-clock-x, 0) * 1px);
+  right: auto;
+  top: calc(var(--row-clock-y, 0) * 1px);
+}
+
+@import "./styles/bubbles.css";
+/* 줄 보기의 반응 칩 높이(2판 R-4, #6986): 26. 600 미만의 누르는 자리는 `tap-target`(44)이 그대로 진다. */
+.reaction-chip {
+  height: 26px;
+}
+@import "./styles/reaction-pills.css";
+
+/* 보내기 표시 — 글 오른쪽의 시계 · 차오르는 점 · 실패 아이콘 둘 (#6852, 보내기 시안 12-10 3판 W-1 ~ W-12, owner 확정 2026-12-11) ------
+ *
+ * 자리는 `features/timeline/sendMark.ts`(값) · `useSendMarkPlacement.ts`(재기)가 정하고, 놓는 규칙은 여기 하나다(`[data-row-clock]`과
+ * 같은 나눔 — JSX `style`은 쓰지 않는다). 단위 px:
+ *
+ *   글 옆(`[data-send-layer="beside"]`)  폭 0 · 높이 0의 닻이 글의 마지막 줄 끝 · 그 줄의 가운데에 선다(스크립트가 본문 칸 기준의 px을
+ *                                       `--send-mark-x` · `--send-mark-y`로 건넨다). 절대 배치라 서고 져도 줄 높이가 변하지 않는다.
+ *     시계 16      닻에서 16(가운데가 다시 보내기 아이콘의 가운데와 같다). 점은 시계 오른쪽 4, 점 3 · 사이 2.
+ *     아이콘 둘    넓은 창: 면 24, 닻 ↔ 면 12 · 면 사이 20. 600 미만: 면 44(`tap-target`), 닻 ↔ 면 2 · 맞닿음.
+ *                  어느 폭이든 글 끝 ↔ 첫 아이콘 16 · 아이콘 사이 28이다.
+ *   글 아래(`[data-send-below]`)       글의 마지막 줄 아래, 오른쪽 끝. 흐름 안의 한 줄이라 넓은 창 +22 · 좁은 창 +44.
+ *     아이콘 둘    오른쪽 끝에 붙는다. 시계는 그때 다시 보내기 아이콘이 설 자리(가운데가 같다): 넓은 창 오른쪽 끝에서 64, 좁은 창 74.
+ *
+ * 움직임은 불투명도만(이름 붙인 움직임): 시계 · 점 나타남 `--motion-fast`, 실패로 바뀔 때 시계 · 점 사라짐 `--motion-fast` + 아이콘 둘 ·
+ * 본문 색 `--motion-standard`. 점 한 바퀴는 「답하는 중」 점(`responding-dot`)과 같은 1.2초, 0.4초마다 하나씩 켜지고 한 점이 켜지는 데
+ * 사다리 「즉시」(120ms = 한 바퀴의 10%)다. 동작 줄이기에서는 사다리가 0이고 점 셋이 가만히 서 있다. */
+[data-send-layer="beside"] {
+  position: absolute;
+  left: calc(var(--send-mark-x, 0) * 1px);
+  top: calc(var(--send-mark-y, 0) * 1px);
+  inline-size: 0;
+  block-size: 0;
+}
+
+[data-send-below] {
+  position: relative;
+  block-size: 22px;
+
+  @media (width < 600px) {
+    block-size: var(--tap-target);
+  }
+}
+
+[data-send-pending] {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  block-size: 16px;
+  color: var(--ink-muted);
+  animation: motion-fade-in var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+[data-send-layer="beside"] > [data-send-pending] {
+  left: 16px;
+  top: -8px;
+}
+
+[data-send-below] > [data-send-pending] {
+  left: calc(100% - 64px);
+  top: 3px;
+
+  @media (width < 600px) {
+    left: calc(100% - 74px);
+    top: 14px;
+  }
+}
+
+/* 실패로 바뀐 순간: 같은 자리에서 사라진다(아이콘 둘이 나타나는 동안). 눌리지도 읽히지도 않는다. */
+[data-send-pending][data-leaving] {
+  pointer-events: none;
+  animation: motion-fade-out var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+/* 보내진 글의 시계 · 점(#6852): 내려간 대기 줄의 표시를 같은 화면 자리에 복제해 `--motion-fast`로 흐리게 한 뒤 뗀다(`sendMarkFade.ts`). */
+[data-send-fade] {
+  position: fixed;
+  left: calc(var(--send-fade-x, 0) * 1px);
+  top: calc(var(--send-fade-y, 0) * 1px);
+  z-index: var(--layer-content-float);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  animation: motion-fade-out var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+[data-send-fade] [data-send-dots] {
+  animation: none;
+}
+
+[data-send-dots] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  animation: motion-fade-in var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+[data-send-dots] > i {
+  inline-size: 3px;
+  block-size: 3px;
+  border-radius: 9999px;
+  background-color: currentcolor;
+  animation: send-dot-fill-1 1.2s linear infinite;
+}
+
+[data-send-dots] > i:nth-child(2) {
+  animation-name: send-dot-fill-2;
+}
+
+[data-send-dots] > i:nth-child(3) {
+  animation-name: send-dot-fill-3;
+}
+
+/* `:nth-child(n)`: 둘째 · 셋째 점의 이름 규칙(같은 특이도)보다 뒤에 서서 이긴다 — 셋 다 멈춘다. */
+@media (prefers-reduced-motion: reduce) {
+  [data-send-dots] > i:nth-child(n) {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+@keyframes send-dot-fill-1 {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes send-dot-fill-2 {
+  0%,
+  33.333% {
+    opacity: 0;
+  }
+  43.333%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes send-dot-fill-3 {
+  0%,
+  66.667% {
+    opacity: 0;
+  }
+  76.667%,
+  100% {
+    opacity: 1;
+  }
+}
+
+[data-send-actions] {
+  position: absolute;
+  display: flex;
+  gap: 20px;
+  color: var(--ink-muted);
+  animation: motion-fade-in var(--motion-standard) var(--motion-ease-standard) both;
+
+  @media (width < 600px) {
+    gap: 0;
+  }
+}
+
+[data-send-layer="beside"] > [data-send-actions] {
+  left: 12px;
+  top: -12px;
+
+  @media (width < 600px) {
+    left: 2px;
+    top: -22px;
+  }
+}
+
+[data-send-below] > [data-send-actions] {
+  right: 0;
+  top: -1px;
+
+  @media (width < 600px) {
+    top: 0;
+  }
+}
+
+/* 실패한 글의 본문이 흐려지는 색 바뀜(아이콘 둘과 같은 길이). 정상 전송은 색이 바뀌지 않는다(흐림은 실패한 줄만). */
+[data-send-body] :is(p, [data-testid="message-markdown"]) {
+  transition: color var(--motion-standard) var(--motion-ease-standard);
+}
+
+/* 좁은 창(600 미만): 줄 간격(34)이 누르는 면(44)보다 작아서, 실패한 줄이 잇달아 있으면 둘째 줄부터 위 여백 +10(면끼리 위아래로 맞닿고
+ * 겹치지 않는다). 혼자 실패한 줄 · 이름 줄 · 아이콘이 글 아래로 내려간 줄은 그대로다. */
+/* 여백은 밀도 변수(`--spacing-row`)를 읽지 않고 덧붙인다(밀도 변수를 읽는 곳은 닫힌 목록이다 — `densityTokens.test.ts`): 투명한 위 테두리라
+ * 행의 높이에 들고(가상 목록이 재는 상자 안 — 바깥 여백처럼 부모 밖으로 새지 않는다) 행의 올림 · 누름 채움도 그 자리까지 칠해진다. */
+@media (width < 600px) {
+  [data-send-row][data-send-stacked]:not([data-send-fail-place="below"], .bubble-row) {
+    border-block-start: 10px solid transparent;
   }
 }
 
@@ -7077,7 +7857,6 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   --session-icon-button: 34px;
   --session-badge-height: 18px;
   /* 안쪽 여백과 들여쓰기. */
-  --session-head-pad: 14px;
   --session-head-pad-bottom: 10px;
   --session-inset: 12px;
   --session-row-pad: 6px;
@@ -7096,8 +7875,7 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   --session-radius-vessel: 10px;
   --session-radius-chip: 13px;
   --session-radius-badge: 9px;
-  /* 글자: 목록 제목 17 · 줄 13 · worktree 12.5 · 하네스·부제 11.5 · 「기본」 10.5. */
-  --session-text-title: var(--text-heading);
+  /* 글자: 줄 13 · worktree 12.5 · 하네스·부제 11.5 · 「기본」 10.5. */
   --session-text-row: var(--text-label);
   --session-text-worktree: var(--text-meta);
   --session-text-mono: var(--text-timestamp);
@@ -7141,3 +7919,454 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   inset: 0;
   pointer-events: none;
 }
+
+/* =============================================================================
+ * 첫 실행 「내 컴퓨터의 에이전트」 (#6616, 시안 12 L1 · ADR-0228 로2).
+ *
+ * 시안 12 L1 값을 그대로 토큰으로 옮긴다:
+ *   제목            17 / 600 (--text-title)
+ *   윗글 · 보조 문구 12 (--text-meta · --ink-muted)
+ *   섹션 머리       15 / 600 (--text-body)
+ *   아이콘 칸       36 × 36 · 반경 10 (--radius-md)
+ *   도구 줄         높이 바닥 52 · 안쪽 8 × 14 · 줄 사이 선 1 (--line)
+ *   도구 이름       14 / 600 (--text-label)
+ *   상태 칩         높이 20 · 반경 10 (--radius-md) · 12 / 500 (--text-meta)
+ *   알림 띠         반경 14 (--radius-lg) · 안쪽 10 × 12 · 면 --surface-muted
+ * ========================================================================== */
+.onboarding-frame-body:has(.local-agent-stage) {
+  justify-content: flex-start;
+  padding-block-start: 18px;
+}
+
+.local-agent-stage {
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  inline-size: 100%;
+  max-inline-size: var(--spacing-pane-lg);
+  min-inline-size: 0;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--line);
+  background-color: var(--sheet);
+  box-shadow: var(--elevation-rest);
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.local-agent-head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 20px 10px;
+  background-color: var(--pane);
+  box-shadow: var(--head-edge);
+}
+
+.local-agent-eyebrow {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+.local-agent-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 28px;
+  min-inline-size: 0;
+}
+
+.local-agent-title-icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--ink);
+}
+
+.local-agent-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  min-inline-size: 0;
+}
+
+.local-agent-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-inline-size: 0;
+}
+
+.local-agent-hero-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.local-agent-hero-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-sub {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+.local-agent-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  color: var(--ink);
+}
+
+.local-agent-tile-agent {
+  background-color: var(--agent-soft);
+  color: var(--agent);
+}
+
+.local-agent-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.local-agent-section-title {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 52px;
+  padding: 8px 14px;
+  min-inline-size: 0;
+}
+
+.local-agent-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.local-agent-row-name {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-row-detail {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+.local-agent-row-action {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.local-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  block-size: 20px;
+  padding-inline: 8px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.local-agent-chip[data-tone="ok"] {
+  background-color: var(--ok-soft);
+  color: var(--ok);
+}
+
+.local-agent-chip[data-tone="warn"] {
+  background-color: var(--warn-soft);
+  color: var(--warn);
+}
+
+.local-agent-chip[data-tone="mute"] {
+  background-color: var(--muted-soft);
+  color: var(--ink-muted);
+}
+
+.local-agent-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-muted);
+  color: var(--ink);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  min-inline-size: 0;
+}
+
+.local-agent-note-icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--ink-muted);
+}
+
+.local-agent-note-text {
+  flex: 1;
+  min-inline-size: 0;
+  word-break: keep-all;
+}
+
+.local-agent-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-block-start: 2px;
+}
+
+.local-agent-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.local-agent-empty-title {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+/* 온보딩 O4 「마」 걸음 카드 (MA1~MA7 · MA9, #7463) */
+.onboarding-readiness-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-done {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-check-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 9999px;
+  background-color: var(--ok-soft);
+  color: var(--ok);
+}
+
+.onboarding-readiness-title {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.onboarding-readiness-detail {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-readiness-counter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.onboarding-readiness-current {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background-color: var(--pane);
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-current-title {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.onboarding-readiness-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-inline-start: 18px;
+  list-style: disc;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.onboarding-readiness-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.onboarding-readiness-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  min-inline-size: 0;
+  word-break: keep-all;
+}
+
+.onboarding-readiness-item-done {
+  color: var(--ink-muted);
+}
+
+.onboarding-readiness-item-upcoming {
+  color: var(--ink-muted);
+}
+
+.onboarding-readiness-bullet {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 9999px;
+  background-color: var(--line);
+}
+
+.local-agent-empty-detail {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+@media (width < 600px) {
+  .local-agent-head {
+    padding-inline: 14px;
+  }
+
+  .local-agent-body {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .local-agent-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .local-agent-row-main {
+    flex-basis: var(--spacing-theme-tile-min);
+    min-inline-size: var(--spacing-theme-tile-min);
+  }
+
+  .local-agent-row-action {
+    margin-inline-start: auto;
+  }
+}
+
+@import "./styles/onboarding-flow.css";

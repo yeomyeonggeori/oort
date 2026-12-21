@@ -65,6 +65,30 @@ pub const HOSTED_LEASE_SECONDS_DEFAULT: i64 = 30 * 60;
 pub const HOSTED_LEASE_SECONDS_MIN: i64 = 5 * 60;
 pub const HOSTED_LEASE_SECONDS_MAX: i64 = 120 * 60;
 
+/// ADR-0235 D4 (#7742): an expired signal job is re-exposed up to 2 times; the 3rd expiry fails it.
+pub const SIGNAL_LEASE_MAX_REQUEUES: i32 = 2;
+pub const SIGNAL_LEASE_EXPIRED_LAST_ERROR: &str = "signal lease expired";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalLeaseExpiryAction {
+    Requeue,
+    Fail,
+}
+
+pub fn signal_lease_expiry_action(requeues_so_far: i32) -> SignalLeaseExpiryAction {
+    if requeues_so_far < SIGNAL_LEASE_MAX_REQUEUES {
+        SignalLeaseExpiryAction::Requeue
+    } else {
+        SignalLeaseExpiryAction::Fail
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SignalLeaseSweep {
+    pub requeued: i64,
+    pub failed: i64,
+}
+
 /// Clamp an operator-supplied hosted lease into `[5 min, 120 min]`. The claim
 /// and renew statements both go through this, so an out-of-range value cannot
 /// reach SQL whichever caller built the number.
@@ -444,12 +468,48 @@ o.workspace_id = $1 \
               AND o.partition_key = $2 \
               AND lower(o.payload->>'agent_member_id') = lower($2::text) \
               AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= now()) \
+              AND NOT ( \
+                COALESCE(o.payload->>'wake_reason' = 'signal', false) \
+                AND o.lease_owner IS NOT NULL \
+                AND o.lease_expires_at <= now() \
+                AND o.attempts >= 2 \
+              ) \
               AND NOT EXISTS ( \
                 SELECT 1 FROM agent_run r \
                  WHERE r.workspace_id = o.workspace_id \
                    AND r.id::text = lower(o.payload->>'run_id') \
                    AND r.status::text IN ('awaiting_approval', 'succeeded', 'failed', \
                                           'cancelled', 'timed_out') \
+              ) \
+              AND NOT EXISTS ( \
+                SELECT 1 FROM team_agent_lifecycle tal \
+                 WHERE tal.workspace_id = o.workspace_id \
+                   AND tal.agent_member_id = o.partition_key \
+                   AND tal.archived_at IS NOT NULL \
+              ) \
+              AND NOT EXISTS ( \
+                SELECT 1 \
+                  FROM team_subscription_turn tst \
+                 WHERE tst.workspace_id = o.workspace_id \
+                   AND lower(tst.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+                   AND tst.status = 'waiting' \
+                   AND ( \
+                     SELECT count(*) \
+                       FROM team_subscription_turn active_tst \
+                       JOIN agent_run active_r \
+                         ON active_r.workspace_id = active_tst.workspace_id \
+                        AND active_r.id = active_tst.run_id \
+                      WHERE active_tst.workspace_id = tst.workspace_id \
+                        AND active_tst.login_key = tst.login_key \
+                        AND active_tst.requester_member_id = tst.requester_member_id \
+                        AND active_tst.status = 'running' \
+                        AND active_r.status IN ('queued', 'running', 'awaiting_approval') \
+                   ) >= GREATEST(1, COALESCE( \
+                     (SELECT p.max_concurrent_per_requester \
+                        FROM team_subscription_turn_policy p \
+                       WHERE p.workspace_id = tst.workspace_id), \
+                     1 \
+                   )) \
               ) \
               AND NOT EXISTS ( \
                 SELECT 1 FROM agent ca \
@@ -468,6 +528,44 @@ o.workspace_id = $1 \
                         OR ", personal_registration_hold_sql!(), ") \
               ) \
               AND NOT ", archived_channel_job_sql!(), " \
+              AND ( \
+                NOT ( \
+                  COALESCE(o.payload->>'wake_reason' = 'signal' OR jsonb_typeof(o.payload->'signal') = 'object', false) \
+                  OR EXISTS ( \
+                    SELECT 1 FROM agent_run srx \
+                     WHERE srx.workspace_id = o.workspace_id \
+                       AND srx.id::text = lower(o.payload->>'run_id') \
+                       AND (srx.input->>'wake_reason' = 'signal' OR jsonb_typeof(srx.input->'signal') = 'object') \
+                  ) \
+                ) \
+                OR EXISTS ( \
+                  SELECT 1 \
+                    FROM agent_run sr \
+                    JOIN webhook_installation swi \
+                      ON swi.workspace_id = sr.workspace_id \
+                     AND swi.id::text = lower(sr.input->'signal'->>'address_id') \
+                     AND swi.channel_id = sr.channel_id \
+                     AND swi.assigned_agent_id = $2 \
+                     AND swi.ingress_status = 'active' \
+                     AND swi.revoked_at IS NULL \
+                    JOIN message sm \
+                      ON sm.workspace_id = sr.workspace_id \
+                     AND sm.id = sr.trigger_message_id \
+                     AND sm.channel_id = sr.channel_id \
+                     AND sm.deleted_at IS NULL \
+                    JOIN membership sms \
+                      ON sms.workspace_id = sr.workspace_id \
+                     AND sms.channel_id = sr.channel_id \
+                     AND sms.member_id = $2 \
+                     AND sms.left_at IS NULL \
+                   WHERE sr.workspace_id = o.workspace_id \
+                     AND sr.id::text = lower(o.payload->>'run_id') \
+                     AND sr.agent_member_id = $2 \
+                     AND sr.input->>'wake_reason' = 'signal' \
+                     AND sr.input->'signal'->>'address_id' IS NOT NULL \
+                     AND sr.input->'signal'->>'id' IS NOT NULL \
+                ) \
+              ) \
               AND EXISTS ( \
                 SELECT 1 \
                   FROM member m \
@@ -814,6 +912,141 @@ pub async fn close_archived_channel_jobs_in_tx(
     .await
 }
 
+/// ADR-0229 R18 (#7658): close pending gateway jobs belonging to an archived team agent.
+pub async fn close_archived_agent_jobs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "WITH closed AS ( \
+           UPDATE outbox o \
+              SET status = 'done', processed_at = now(), last_error = 'team_agent_archived', \
+                  lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+            WHERE o.workspace_id = $1 \
+              AND o.kind = 'agent_job' \
+              AND o.method = 'gateway' \
+              AND o.status = 'pending' \
+              AND o.partition_key = $2 \
+              AND lower(o.payload->>'agent_member_id') = lower($2::text) \
+              AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= now()) \
+              AND EXISTS ( \
+                SELECT 1 FROM team_agent_lifecycle tal \
+                 WHERE tal.workspace_id = o.workspace_id \
+                   AND tal.agent_member_id = o.partition_key \
+                   AND tal.archived_at IS NOT NULL \
+              ) \
+           RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
+         ), cancelled AS ( \
+           UPDATE agent_run r \
+              SET status = 'cancelled'::run_status, \
+                  error = jsonb_build_object('code', 'team_agent_archived', \
+                                             'reason', 'the team agent was archived'), \
+                  deadline_at = NULL, updated_at = now(), finished_at = now() \
+             FROM closed c \
+            WHERE r.workspace_id = c.workspace_id AND r.id::text = c.run_id \
+              AND r.status IN ('queued', 'running', 'paused') \
+           RETURNING r.id \
+         ) \
+         SELECT count(*) FROM cancelled",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_one(&mut *conn)
+    .await
+}
+
+/// ADR-0235 D4 (#7742): handle expired leases on signal gateway jobs.
+/// Up to [`SIGNAL_LEASE_MAX_REQUEUES`] (2) expiries re-expose the job (`attempts` + 1, lease
+/// cleared, `signal_state` back to `received`); the 3rd expiry fails the outbox job and
+/// `signal_state`, returning the failed run IDs so the caller closes each `agent_run` and
+/// removes its status reaction in the same transaction.
+pub async fn reclaim_expired_signal_jobs_with_runs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(SignalLeaseSweep, Vec<Uuid>), sqlx::Error> {
+    let expired_run_ids: Vec<Option<String>> = sqlx::query_scalar(
+        "WITH expired AS ( \
+           UPDATE outbox o \
+              SET status = 'failed', attempts = o.attempts + 1, processed_at = now(), \
+                  last_error = $4, lease_owner = NULL, lease_acquired_at = NULL, \
+                  lease_expires_at = NULL \
+            WHERE o.workspace_id = $1 AND o.kind = 'agent_job' AND o.method = 'gateway' \
+              AND o.status = 'pending' AND o.partition_key = $2 \
+              AND lower(o.payload->>'agent_member_id') = lower($2::text) \
+              AND o.payload->>'wake_reason' = 'signal' \
+              AND o.lease_owner IS NOT NULL AND o.lease_expires_at <= now() \
+              AND o.attempts >= $3 \
+           RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
+         ), failed_signals AS ( \
+           UPDATE signal_state s \
+              SET status = 'failed', updated_at = now() \
+             FROM expired e \
+             JOIN agent_run r ON r.workspace_id = e.workspace_id AND r.id::text = e.run_id \
+            WHERE s.workspace_id = e.workspace_id AND s.message_id = r.trigger_message_id \
+              AND s.status NOT IN ('resolved', 'dismissed', 'handed_off', 'failed') \
+           RETURNING 1 \
+         ) \
+         SELECT e.run_id FROM expired e",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(SIGNAL_LEASE_MAX_REQUEUES)
+    .bind(SIGNAL_LEASE_EXPIRED_LAST_ERROR)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let failed = expired_run_ids.len() as i64;
+    let failed_run_ids: Vec<Uuid> = expired_run_ids
+        .into_iter()
+        .flatten()
+        .filter_map(|raw| Uuid::parse_str(&raw).ok())
+        .collect();
+
+    let requeued: i64 = sqlx::query_scalar(
+        "WITH requeued AS ( \
+           UPDATE outbox o \
+              SET attempts = o.attempts + 1, \
+                  lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+            WHERE o.workspace_id = $1 AND o.kind = 'agent_job' AND o.method = 'gateway' \
+              AND o.status = 'pending' AND o.partition_key = $2 \
+              AND lower(o.payload->>'agent_member_id') = lower($2::text) \
+              AND o.payload->>'wake_reason' = 'signal' \
+              AND o.lease_owner IS NOT NULL AND o.lease_expires_at <= now() \
+              AND o.attempts < $3 \
+           RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
+         ), reset_signals AS ( \
+           UPDATE signal_state s \
+              SET status = 'received', updated_at = now() \
+             FROM requeued q \
+             JOIN agent_run r ON r.workspace_id = q.workspace_id AND r.id::text = q.run_id \
+            WHERE s.workspace_id = q.workspace_id AND s.message_id = r.trigger_message_id \
+              AND s.status = 'triaging' \
+           RETURNING 1 \
+         ) \
+         SELECT count(*)::bigint FROM requeued",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(SIGNAL_LEASE_MAX_REQUEUES)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok((SignalLeaseSweep { requeued, failed }, failed_run_ids))
+}
+
+/// Outbox/signal-only wrapper around [`reclaim_expired_signal_jobs_with_runs_in_tx`].
+pub async fn reclaim_expired_signal_jobs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<SignalLeaseSweep, sqlx::Error> {
+    let (sweep, _) =
+        reclaim_expired_signal_jobs_with_runs_in_tx(conn, workspace_id, agent_member_id).await?;
+    Ok(sweep)
+}
+
 async fn claim_gateway_jobs(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -830,6 +1063,11 @@ async fn claim_gateway_jobs(
     // ADR-0229 R22 (#6666): jobs of an archived channel are closed too; the predicate
     // below refuses them regardless.
     close_archived_channel_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
+    // ADR-0229 R18 (#7658): jobs of an archived team agent are closed too; the predicate
+    // below refuses them regardless.
+    close_archived_agent_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
+    // ADR-0235 D4 (#7742): expired signal leases re-expose up to 2 times and fail on the 3rd.
+    reclaim_expired_signal_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
     // `$3 IS NULL` selects the managed branch, so both callers execute one
     // prepared statement whose only difference is which hosted predicate is
     // live. Two SQL literals would be two things to keep in step.
@@ -838,7 +1076,17 @@ async fn claim_gateway_jobs(
            SELECT o.id \
              FROM outbox o \
             WHERE {CLAIMABLE_JOB_PREDICATE} \
-            ORDER BY o.id ASC \
+            ORDER BY ( \
+              SELECT max(prev.started_at) \
+                FROM team_subscription_turn cur \
+                JOIN team_subscription_turn prev \
+                  ON prev.workspace_id = cur.workspace_id \
+                 AND prev.login_key = cur.login_key \
+                 AND prev.requester_member_id = cur.requester_member_id \
+                 AND prev.started_at IS NOT NULL \
+               WHERE cur.workspace_id = o.workspace_id \
+                 AND lower(cur.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+            ) ASC NULLS FIRST, o.id ASC \
             FOR UPDATE OF o SKIP LOCKED \
             LIMIT $4 \
          ), claimed AS ( \
@@ -863,7 +1111,8 @@ async fn claim_gateway_jobs(
         .fetch_all(&mut *conn)
         .await?;
 
-    rows.iter()
+    let claimed: Vec<ClaimedGatewayJob> = rows
+        .iter()
         .map(|row| {
             Ok(ClaimedGatewayJob {
                 id: row.try_get("id")?,
@@ -873,7 +1122,31 @@ async fn claim_gateway_jobs(
                 lease_expires_at: row.try_get("lease_expires_at")?,
             })
         })
-        .collect()
+        .collect::<Result<_, sqlx::Error>>()?;
+
+    // ADR-0235 D5 (#7742): server-owned transition to `triaging` + claiming agent on take.
+    let signal_run_ids: Vec<Uuid> = claimed
+        .iter()
+        .filter(|job| job.payload.get("wake_reason").and_then(Value::as_str) == Some("signal"))
+        .filter_map(|job| Uuid::parse_str(job.run_id_field()).ok())
+        .collect();
+    if !signal_run_ids.is_empty() {
+        sqlx::query(
+            "UPDATE signal_state s \
+                SET status = 'triaging', agent_member_id = $2, updated_at = now() \
+               FROM agent_run r \
+              WHERE s.workspace_id = $1 AND r.workspace_id = s.workspace_id \
+                AND r.id = ANY($3) AND s.message_id = r.trigger_message_id \
+                AND s.status = 'received'",
+        )
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(&signal_run_ids)
+        .execute(&mut *conn)
+        .await?;
+    }
+
+    Ok(claimed)
 }
 
 /// One claimable job, as the queue-position read needs it: nothing leased, nothing
@@ -1119,6 +1392,8 @@ pub async fn renew_hosted_gateway_lease_in_tx(
             AND partition_key = $2 \
             AND lower(payload->>'agent_member_id') = lower($2::text) \
             AND lease_owner = $4 \
+            AND (NOT COALESCE(payload->>'wake_reason' = 'signal' OR jsonb_typeof(payload->'signal') = 'object', false) \
+                 OR lease_expires_at > now()) \
         RETURNING lease_expires_at",
     )
     .bind(workspace_id)
@@ -1156,7 +1431,9 @@ pub async fn read_hosted_leased_job_in_tx(
             AND partition_key = $2 \
             AND lower(payload->>'agent_member_id') = lower($2::text) \
             AND lease_owner = $4 \
-            AND lease_expires_at IS NOT NULL",
+            AND lease_expires_at IS NOT NULL \
+            AND (NOT COALESCE(payload->>'wake_reason' = 'signal' OR jsonb_typeof(payload->'signal') = 'object', false) \
+                 OR lease_expires_at > now())",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
@@ -1585,5 +1862,19 @@ mod tests {
             ..job
         };
         assert_eq!(with_run.run_id_field(), "abc");
+    }
+
+    #[test]
+    fn signal_lease_expiry_requeues_twice_and_fails_on_third() {
+        assert_eq!(
+            signal_lease_expiry_action(0),
+            SignalLeaseExpiryAction::Requeue
+        );
+        assert_eq!(
+            signal_lease_expiry_action(1),
+            SignalLeaseExpiryAction::Requeue
+        );
+        assert_eq!(signal_lease_expiry_action(2), SignalLeaseExpiryAction::Fail);
+        assert_eq!(signal_lease_expiry_action(3), SignalLeaseExpiryAction::Fail);
     }
 }

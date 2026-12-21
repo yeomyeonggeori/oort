@@ -26,7 +26,7 @@ const ROOT_ID = "00000000-0000-7000-8000-00000000d001";
 const PHONE_ID = "00000000-0000-7000-8000-00000000d002";
 const MAC_KEY = "Al5MJdwsIiT7groXgUDS9kC6VMwSS1QutnuZEZlbxi5S";
 const PHONE_KEY = "A2sX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW";
-const PHONE_LABEL = "성재의 iPhone 16 Pro";
+const PHONE_LABEL = "지후의 iPhone 16 Pro";
 
 const desktop = vi.hoisted(() => ({
   isDesktop: vi.fn(() => true),
@@ -184,8 +184,11 @@ afterEach(() => {
   resetEscapeLayers();
 });
 
-/** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). */
-function mount(korean = false): HTMLElement {
+/**
+ * 화면은 한국어 언어 객체 아래에서 그린다. 이 시험은 사전에서 오는 기기 키 실패 문장(#6064 이전에는 코어가 돌려주던 글)을
+ * 한국어 그대로 단정한다. 공급자가 없으면 번들된 영어로 물러나므로 `korean = false`는 영어 대체를 보는 시험 전용이다.
+ */
+function mount(korean = true): HTMLElement {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { retry: false } },
   });
@@ -917,5 +920,47 @@ describe("#3129 — QR 아님 · 승인 불가 · 작업 호스트 서명 검증
     host = mount();
     await waitFor(() => q(host, "device-keys") !== null, "body");
     expect(q(host, "device-key-host-signatures")).toBeNull();
+  });
+});
+
+/** 영어 화면에 남은 한글 낱말(글 · 접근 이름 · 툴팁 · 자리표시). 사람이 정한 이름(`allowed`)은 뺀다. */
+function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
+  const parts = [root.textContent ?? ""];
+  for (const el of root.querySelectorAll("*")) {
+    for (const name of ["aria-label", "title", "placeholder", "aria-description", "alt"]) {
+      const value = el.getAttribute(name);
+      if (value) parts.push(value);
+    }
+  }
+  let text = parts.join("\n");
+  for (const name of allowed) text = text.split(name).join("");
+  return text.match(/\p{Script=Hangul}+/gu) ?? [];
+}
+
+describe("영어 화면 (#6848): 설정 › 기기의 네 카드에 한글이 없다", () => {
+  it("연결 해제 확인에서 취소 단추와 기기별 낭독 이름도 영어다", async () => {
+    core.listLinkedDevices.mockResolvedValue({
+      devices: [{ id: "link-1", label: "Tablet", platform: "ios", linkedAt: 1, current: false }],
+    });
+    const host = mount(false);
+    await waitFor(() => q(host, "linked-device-disconnect") !== null, "linked row");
+    await click(q(host, "linked-device-disconnect"), "ask");
+    const question = q(host, "linked-device-disconnect-question")!;
+    expect(question.querySelector('[aria-label="Tablet Disconnect Cancel"]')?.textContent).toBe("Cancel");
+    expect(hangulLeft(q(host, "linked-devices-card")!)).toEqual([]);
+  });
+
+  it("지시 서명 · 승인 패널 · 연결된 기기 · 폰 연결이 영어 사전에서 나온다(폰이 정한 이름만 그대로)", async () => {
+    const host = mount(false);
+    await waitFor(() => q(host, "device-key-endorse-start") !== null, "phone row");
+    await click(q(host, "device-key-endorse-start"), "endorse start");
+    await waitFor(() => q(host, "device-key-endorse-registered") !== null, "approve panel");
+    await waitFor(() => q(host, "linked-devices-empty") !== null, "linked list");
+    expect(q(host, "device-key-endorse-registered")?.textContent).toMatch(/^Registered /);
+    for (const id of ["device-keys-card", "linked-devices-card", "device-link-section"]) {
+      const card = q(host, id);
+      expect(card, id).not.toBeNull();
+      expect(hangulLeft(card!, [PHONE_LABEL]), id).toEqual([]);
+    }
   });
 });

@@ -5,7 +5,7 @@ import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 import {QUICK_REACTIONS} from '@momo/core/features/timeline/reactions';
 import {ApiError, type Message} from '@momo/core/lib/api';
-import {NetworkError, REQUEST_TIMEOUT_MS} from '@momo/core/lib/http';
+import {formatFailureWithReason, NetworkError, REQUEST_TIMEOUT_MS} from '@momo/core/lib/http';
 import {
   act,
   cleanup,
@@ -36,6 +36,7 @@ import {
   usePageSheetClose,
   usePageSheetHandoff,
 } from '../src/design/PageSheet';
+import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {SheetHeader} from '../src/design/SheetChrome';
 import {sheetFrame, sheetTop, type SheetHeight} from '../src/design/sheetModel';
 import {
@@ -56,7 +57,8 @@ import {
   space,
   TOUCH_TARGET,
 } from '../src/design/tokens';
-import {DEVICE_KEY_TITLE} from '../src/features/deviceKey/copy';
+import {DEVICE_KEY_TITLE_KEY} from '../src/features/deviceKey/copy';
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {DeviceKeyPanel} from '../src/features/deviceKey/DeviceKeyPanel';
 import {LinkSheetBody} from '../src/features/deviceKey/DeviceKeyLinkSheet';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
@@ -73,6 +75,8 @@ import {describeCloseContract} from './fixtures/sheetContract';
 // 위에 있다는 것으로 잰다(입력은 시트 안에 있으므로 시트 바닥보다 아래일 수 없다). 입력이 실제로 안 가려
 // 지는지는 시뮬레이터 캡처(`measure/captures/4318/`)가 증거다.
 // =============================================================================
+
+const DEVICE_KEY_TITLE = formatIsolatedKoreanMessage(DEVICE_KEY_TITLE_KEY);
 
 const a11y = AccessibilityInfo as unknown as {isReduceMotionEnabled: jest.Mock};
 const BASE_WINDOW = Dimensions.get('window');
@@ -1273,11 +1277,17 @@ describe('메시지 행동 시트: 고르면 곧 닫히는 행동은 슬라이�
     expect(handlers.onDelete).not.toHaveBeenCalled();
   });
 
-  it('확인의 「지우기」는 바로 부른다 - 왕복 중 시트가 「지우는 중…」을 말해야 하므로 닫는 길로 보내지 않는다', async () => {
+  it('확인의 「지우기」는 500ms 가드 뒤에 바로 부른다 - 왕복 중 시트가 「지우는 중…」을 말해야 하므로 닫는 길로 보내지 않는다 (#5913)', async () => {
     const calls: string[] = [];
     const {handlers, ui} = messageSheet(calls);
     await mount(ui, false);
     fireEvent.press(screen.getByTestId('sheet-delete'));
+    // 서자마자 눌린 확정은 무시된다(음성 대조).
+    fireEvent.press(screen.getByTestId('delete-confirm-button'));
+    expect(handlers.onDelete).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, CONFIRM_ARM_MS + 40));
+    });
     fireEvent.press(screen.getByTestId('delete-confirm-button'));
     expect(handlers.onDelete).toHaveBeenCalledTimes(1);
     expect(handlers.onClose).not.toHaveBeenCalled();
@@ -1470,7 +1480,7 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
   const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog});
   const channelLeaveFailureMessage = (error: unknown) => {
     const failure = channelLeaveFailure(error);
-    return ko.formatMessage(failure.key, failure.values as never);
+    return formatFailureWithReason(ko.formatMessage, failure);
   };
 
   it('표의 실패 문장은 서로 다르다 - 같은 문장을 다섯 번 훑는 표가 아니다', () => {

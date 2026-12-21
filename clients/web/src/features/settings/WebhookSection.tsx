@@ -5,43 +5,68 @@ import { Input } from "@/design/ui/input";
 import { useEscapeGuard, useEscapeLayer } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
-import { channelLabel, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import {
+  channelLabel,
+  useChannels,
+  useDirectory,
+} from "@/features/workspace/useWorkspace";
 import { resolveServerBaseUrl } from "@momo/core/features/settings/api";
+import { formatDay } from "@momo/core/features/settings/model";
 import {
   createWebhookInstallation,
+  respondWebhookAssignee,
   revokeWebhookInstallation,
   rotateWebhookSecret,
+  sendTestWebhookSignal,
+  updateWebhookInstallation,
+  type CreateWebhookInput,
+  type UpdateWebhookInput,
 } from "@momo/core/features/webhooks/api";
 import {
+  buildConfirmationAuditEvents,
+  canManageInboundWebhooks,
+  eligibleAgentsForChannel,
+  eligibleHumansForChannel,
+  evaluatePrStageReadiness,
+  formatAutomationPausedReason,
+  formatRevealDetailRows,
+  formatRevealHeadline,
+  formatRevealWarning,
+  formatWebhookDateLabel,
+  formatWebhookFailureMessage,
+  formatWebhookIngressNotes,
+  formatWebhookLabelIssue,
+  formatWebhookModeName,
+  formatWebhookStatusChip,
   installationReceiveUrl,
+  isExecutionRiskVerifiable,
+  isInboundWebhookAutomationProvided,
+  isSelectableWebhookChannel,
+  isUrlSecretMode,
   isWebhookOperatorDenied,
+  normalizeExcludedPaths,
   normalizeWebhookLabel,
+  overlapSecondsForChoice,
   parseRevealedCredential,
   parseRevokedInstallation,
+  parseTestWebhookSignal,
+  parseUpdatedInstallation,
+  parseUpdatedInstallationWithAudit,
+  requiredConfirmationsForSave,
+  resolveAssigneeHuman,
   resolveReceiveUrl,
-  revealDetailRows,
-  revealHeadline,
-  revealWarning,
-  revokeConfirmQuestion,
-  rotateConfirmQuestion,
-  SLACK_URL_RECOVERY_HINT,
-  UNRESOLVABLE_RECEIVE_URL_NOTICE,
-  webhookCreatedLabel,
-  webhookFailureMessage,
-  webhookIngressNotes,
+  verifySavedWebhookAutomation,
   webhookLabelIssue,
-  webhookLabelIssueMessage,
-  webhookModeName,
-  webhookRevokedLabel,
-  webhookStatusChip,
-  WEBHOOK_DELIVERY_RECORD_NOTE,
-  WEBHOOK_INGRESS_NOTES_LABEL,
+  webhookModeChoices,
   WEBHOOK_LABEL_MAX,
-  WEBHOOK_MODES,
-  WEBHOOK_ROTATE_OVERLAP_SECONDS,
+  type PrRepoCandidate,
   type RevealedWebhookCredential,
+  type TestWebhookSignalResult,
   type WebhookInstallation,
   type WebhookMode,
+  type WebhookRosterCandidate,
+  type WebhookRotateOverlapChoice,
 } from "@momo/core/features/webhooks/model";
 import {
   ChoiceRadios,
@@ -59,65 +84,160 @@ import {
 import {
   CREDENTIAL_MUTATION_SCOPE,
   purgeWebhookCredentials,
+  webhookDeliveriesQueryKey,
+  webhookGithubReposQuery,
+  webhookHostedConnectionsQuery,
   webhookListQuery,
   webhookListQueryKey,
 } from "./webhookCredentialScope";
+import {
+  WebhookAutomationFields,
+  type WebhookAutomationDraft,
+} from "./WebhookAutomationFields";
+import {
+  WebhookConfirmCard,
+  type WebhookConfirmStep,
+} from "./WebhookConfirmCard";
+import { WebhookDetailPanel } from "./WebhookDetailPanel";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
 
 // =============================================================================
-// 웹훅 (#1202): 외부 서비스가 이 워크스페이스의 채널로 알림을 보내도록 수신
-// 주소를 발급하고, 폐기하고, 비밀값을 회전한다.
+// 들어오는 주소 (#1202 · #7469, ADR-0115 증보 1, ADR-0235 D2~D3 · D6~D10, S5~S7).
 //
-// 이식 원본은 macOS의 MomoWebhookSettingsView / MomoWebhookModels / …RESTClient
-// 세 파일이다. 가져온 것은 코드가 아니라 **규율**이다:
-//
-//   1. 비밀값은 발급 직후 이 화면에서 한 번만 보인다. 서버는 원문을 보관하지
-//      않으므로 이 판이 유일한 기회이고, 그래서 발급 카드는 포커스를 받아 폴드
-//      아래에서 조용히 사라지지 않는다.
-//   2. 폐기는 되돌릴 수 없으므로 두 단계다. 한 번의 무방비 클릭으로 살아 있는
-//      수신 주소가 죽는 일은 없다.
-//   3. 권한은 서버가 판정한다. 목록 GET이 403이면 "누가 할 수 있는가"를 말하고,
-//      역할을 클라이언트가 추측해서 폼을 미리 잠그지 않는다.
-//
-// mac이 시트로 하던 것을 웹은 인라인 카드로 한다. 모달은 이 셸의 어휘가 아니다.
-//
-// ## 비밀값을 붙잡을 수 있는 것이 이 화면보다 오래 살지 않는다 (리뷰 B1 · R2)
-//
-// 이 자리에 두 번 틀린 문장이 있었다. 1차는 "섹션을 벗어나면 언마운트되며
-// 비밀값도 함께 사라진다" — mutation 결과가 세션 수명 MutationCache 에 5분
-// 남았다. 2차는 그 캐시를 닫고 "화면보다 오래 사는 것을 막는다"고 적었는데,
-// 힙 스냅샷은 원문이 **여전히 5분을 살고 있다**고 답했다. 붙잡고 있던 것은
-// 캐시에 담긴 본문이 아니라 캐시에 얹힌 **클로저**였다: 컴포넌트 안에서 만든
-// 목록 쿼리의 `queryFn` 이 렌더 스코프를 통째로 캡처했고, 그 쿼리가 관찰자 0
-// 이후 자기 gcTime 타이머에 붙잡혀 있었다.
-//
-// 그래서 지금 규율은 둘이고, 둘 다 ./webhookCredentialScope.ts 가 소유한다:
-//   - 쿼리 옵션은 **모듈 스코프**에서 만든다(`webhookListQuery`). 이 컴포넌트는
-//     쿼리 함수를 짓지 않는다 — 지으면 그 클로저가 이 렌더 스코프를 캡처한다.
-//   - 이 표면의 mutation 셋은 전부 `CREDENTIAL_MUTATION_SCOPE`(gcTime 0 + 전용
-//     키)를 달고, 언마운트에서 `purgeWebhookCredentials` 가 동기로 비운다.
-//
-// 이 문장들이 참인지는 파일 안에서 증명되지 않는다. 힙에서 잰다:
-// `npm run build && npm run gate:webhook` — 카드가 떠 있는 동안 원문이 힙에
-// 있고(측정이 볼 수 있다는 증명), 떠난 뒤에는 강제 GC 후 없다.
-//
-// ## Esc 는 이 화면의 것이 아니다 (리뷰 R2 신규 H)
-//
-// 되돌릴 수 없는 것 둘이 이 표면에 있다: 파괴 확인과, 서버가 원문을 보관하지
-// 않는 발급 카드. 설정 셸의 Esc 는 라우트를 닫으므로, 확인 중의 Esc 도 카드가
-// 떠 있는 중의 Esc 도 그 값을 아무 확인 없이 없앴다(실측). 이제 두 상태가 각각
-// Esc 층을 잡는다 — 확인은 취소로 닫히고(확인 프롬프트의 표준 의미), 카드는
-// **삼킨다**(다시 만들 수 없는 값 앞에서 Esc 의 올바른 뜻은 무반응이다).
-//
-// 계약 정본은 docs/api/openapi.yaml의 `webhooks` 태그다. 새로 만든 와이어는 없다.
+// 1. 모든 쿼리 옵션은 모듈 스코프(./webhookCredentialScope.ts)에서 가져온다.
+// 2. 모든 mutation은 CREDENTIAL_MUTATION_SCOPE를 달고 언마운트 시 동기 purge한다.
+// 3. 한 번만 보이는 주소·서명 비밀은 닫힌 뒤 재노출 0건, Esc는 카드를 닫지 않는다.
+// 4. 바깥 실행 자리 확인과 PR까지 확인은 별개 단계이며 취소 시 변경 0건, 확인 시 각 감사 1건.
 // =============================================================================
-
-/** 회전한 이전 비밀값이 만료되기까지. 스펙 기본값이자 mac이 쓰던 값. */
-const ROTATE_OVERLAP = WEBHOOK_ROTATE_OVERLAP_SECONDS;
 
 interface Revealed {
   credential: RevealedWebhookCredential;
   from: "create" | "rotate";
+  automationMismatch?: boolean;
+}
+
+class AutomationUpdateMismatchError extends Error {
+  constructor() {
+    super("automation_update_mismatch");
+    this.name = "AutomationUpdateMismatchError";
+  }
+}
+
+interface RotateVariables {
+  id: string;
+  installation: WebhookInstallation;
+  overlapSeconds: number;
+}
+
+type CreateChannelSelection =
+  | { workspaceId: string; kind: "uninitialized" }
+  | { workspaceId: string; kind: "selected"; channelId: string }
+  | { workspaceId: string; kind: "lost" };
+
+interface PendingSaveConfirmation {
+  confirmationKey: string;
+  mode: "create" | "edit";
+  channelId: string;
+  installationId?: string;
+  assignedAgentId: string;
+  assignedHumanId: string;
+  automationStage: WebhookAutomationDraft["automationStage"];
+  allowedRepoIds: number[];
+  createInput?: CreateWebhookInput;
+  updateInput?: UpdateWebhookInput;
+  agentName: string;
+  writePermissionApproved: boolean;
+  branchProtectionVerified: boolean;
+  needsExternal: boolean;
+  needsPr: boolean;
+  confirmedExternal: boolean;
+  confirmedPr: boolean;
+  step: WebhookConfirmStep;
+  submitting: boolean;
+}
+
+function buildConfirmationKey(params: {
+  mode: "create" | "edit";
+  channelId: string;
+  installationId?: string;
+  webhookMode?: WebhookMode;
+  label?: string;
+  draft: WebhookAutomationDraft;
+}): string {
+  const sortedRepos = [...params.draft.allowedRepoIds].sort((a, b) => a - b);
+  return JSON.stringify({
+    mode: params.mode,
+    channelId: params.channelId,
+    installationId: params.installationId ?? "",
+    webhookMode: params.webhookMode ?? "",
+    label: params.label ?? "",
+    assignedAgentId: params.draft.assignedAgentId,
+    assignedHumanId: params.draft.assignedHumanId,
+    signalType: params.draft.signalType,
+    signalSeverity: params.draft.signalSeverity,
+    groupKeyPath: params.draft.groupKeyPath.trim(),
+    automationStage: params.draft.automationStage,
+    allowedRepoIds: sortedRepos,
+    excludedPaths: normalizeExcludedPaths(params.draft.excludedPathsText),
+  });
+}
+
+function isDraftValidForChannel(params: {
+  channelId: string;
+  draft: WebhookAutomationDraft;
+  agents: readonly WebhookRosterCandidate[];
+  humans: readonly WebhookRosterCandidate[];
+  eligibleChannels: readonly { id: string }[];
+  githubRepos: readonly PrRepoCandidate[];
+}): boolean {
+  if (!params.eligibleChannels.some((c) => c.id === params.channelId)) {
+    return false;
+  }
+  if (!params.draft.assignedAgentId) return true;
+  const assignedAgent =
+    params.agents.find((a) => a.id === params.draft.assignedAgentId) ?? null;
+  if (!assignedAgent) return false;
+  if (!isExecutionRiskVerifiable(assignedAgent)) return false;
+  if (
+    params.draft.assignedHumanId !== "" &&
+    !params.humans.some((h) => h.id === params.draft.assignedHumanId)
+  ) {
+    return false;
+  }
+  if (params.draft.automationStage === "pull_request") {
+    const readiness = evaluatePrStageReadiness({
+      selectedRepoIds: params.draft.allowedRepoIds,
+      repos: params.githubRepos,
+    });
+    return readiness.canEnablePrStage;
+  }
+  return true;
+}
+
+function emptyAutomationDraft(): WebhookAutomationDraft {
+  return {
+    assignedAgentId: "",
+    assignedHumanId: "",
+    signalType: "other",
+    signalSeverity: "normal",
+    groupKeyPath: "",
+    automationStage: "notify_only",
+    allowedRepoIds: [],
+    excludedPathsText: "",
+  };
+}
+
+function draftFromInstallation(installation: WebhookInstallation): WebhookAutomationDraft {
+  return {
+    assignedAgentId: installation.assignedAgentId ?? "",
+    assignedHumanId: installation.assignedHumanId ?? "",
+    signalType: installation.signalType ?? "other",
+    signalSeverity: installation.signalSeverity ?? "normal",
+    groupKeyPath: installation.groupKeyPath ?? "",
+    automationStage: installation.automationStage ?? (installation.assignedAgentId ? "open_work" : "notify_only"),
+    allowedRepoIds: installation.allowedRepoIds ? [...installation.allowedRepoIds] : [],
+    excludedPathsText: (installation.excludedPaths ?? []).join(", "),
+  };
 }
 
 export function WebhookSection({
@@ -130,101 +250,261 @@ export function WebhookSection({
   offline: boolean;
 }) {
   const client = useQueryClient();
-  // 옵션이 모듈 스코프에서 오는 이유는 머리말에 있다: 여기서 `queryFn` 을 지으면
-  // 그 클로저가 이 렌더 스코프(= `revealed` 가 사는 곳)를 캡처하고, 쿼리는
-  // 관찰자가 떨어진 뒤에도 자기 gcTime 만큼 그것을 붙잡는다.
   const webhooks = useQuery(webhookListQuery(workspaceId));
   const { groups } = useChannels(workspaceId);
-  const { directory } = useDirectory(workspaceId);
+  const { directory, data: rosterData } = useDirectory(workspaceId);
+  const formatMessage = useFormatMessage();
 
-  const [channelId, setChannelId] = useState("");
+  const [channelSelection, setChannelSelection] =
+    useState<CreateChannelSelection>(() => ({
+      workspaceId,
+      kind: "uninitialized",
+    }));
   const [label, setLabel] = useState("");
   const [mode, setMode] = useState<WebhookMode>("native");
+  const [automation, setAutomation] = useState<WebhookAutomationDraft>(
+    emptyAutomationDraft
+  );
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<WebhookAutomationDraft>(
+    emptyAutomationDraft
+  );
+  const [pendingConfirm, setPendingConfirm] =
+    useState<PendingSaveConfirmation | null>(null);
   const [labelError, setLabelError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Revealed | null>(null);
-  /** 폐기 직후 그 행으로 포커스를 보낸다: 바뀐 것을 읽어 주는 자리가 그 행이다. */
   const [changedRowId, setChangedRowId] = useState<string | null>(null);
+  const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<
+    Record<string, TestWebhookSignalResult>
+  >({});
 
-  // 발급 카드는 폴드 아래에 렌더될 수 있는데, 그 카드가 비밀값을 볼 수 있는
-  // 유일한 순간이다. 나타나는 즉시 포커스를 옮겨 시각·키보드 사용자 모두에게
-  // 착지시킨다.
   const revealRef = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLInputElement | null>(null);
+  const confirmSubmittingRef = useRef(false);
+  const automationSupported = isInboundWebhookAutomationProvided();
+
   useEffect(() => {
     if (revealed && revealRef.current) {
       revealRef.current.focus({ preventScroll: true });
-      revealRef.current.scrollIntoView({ block: "nearest" });
+      revealRef.current.scrollIntoView?.({ block: "nearest" });
     }
   }, [revealed]);
 
-  // B1: 언마운트(섹션 전환·설정 닫기·라우트 이탈)에서 캐시에 남은 원문을 비운다.
-  // 「저장했습니다」를 누르지 않고 떠나는 경로가 정확히 이것이고, 그 경로에만
-  // 보장이 없었다.
   useEffect(() => () => void purgeWebhookCredentials(client), [client]);
 
-  // 카드가 떠 있는 동안 Esc 는 아무 일도 하지 않는다 (R2 신규 H). 삼키지 않으면
-  // 설정 셸이 그 Esc 로 라우트를 닫고, 서버가 보관하지 않는 값이 확인 한 번 없이
-  // 사라진다. 나가는 길은 이 카드가 이미 이름으로 갖고 있다 — 「저장했습니다」.
   useEscapeGuard(revealed !== null);
 
-  const channelChoices = useMemo(() => {
-    const named = groups.channels.map((channel) => ({
-      id: channel.id,
-      label: `#${channelLabel(channel, directory, memberId)}`,
-    }));
-    const dms = groups.dms.map((channel) => ({
-      id: channel.id,
-      label: channelLabel(channel, directory, memberId),
-    }));
-    return [...named, ...dms];
-  }, [groups.channels, groups.dms, directory, memberId]);
+  const rosterMembers = useMemo<WebhookRosterCandidate[]>(
+    () => (rosterData ?? []) as WebhookRosterCandidate[],
+    [rosterData]
+  );
 
-  // 고른 값이 없으면 첫 채널. 파생이라 효과가 필요 없고, 목록이 늦게 도착해도
-  // "선택 없음"으로 굳지 않는다.
-  const targetChannelId = channelId || channelChoices[0]?.id || "";
+  const callerMember = useMemo(
+    () =>
+      rosterMembers.find(
+        (m) => m.id.toLowerCase() === memberId.toLowerCase()
+      ) ?? null,
+    [rosterMembers, memberId]
+  );
+
+  const operatorAllowed = canManageInboundWebhooks(callerMember);
+  const viewerChannelIds = callerMember?.channelIds;
+
+  const hostedConnectionsQuery = useQuery(
+    webhookHostedConnectionsQuery(
+      workspaceId,
+      automationSupported && operatorAllowed && !webhooks.isPending && !webhooks.isError
+    )
+  );
+  const hostedConnections = useMemo(
+    () => hostedConnectionsQuery.data ?? [],
+    [hostedConnectionsQuery.data]
+  );
+
+  // DM · 그룹 DM · 기밀 채널 · 보관 채널 · 미가입 비공개 채널은 0건으로 걸러낸다.
+  // 비공개 채널 가입 여부는 channels.memberIds([]) 대신 활성 명부의 viewerChannelIds를 쓴다.
+  const eligibleChannels = useMemo(
+    () =>
+      groups.channels.filter((channel) =>
+        isSelectableWebhookChannel(channel, memberId, {
+          workspaceId,
+          viewerChannelIds,
+        })
+      ),
+    [groups.channels, memberId, workspaceId, viewerChannelIds]
+  );
+
+  const channelChoices = useMemo(
+    () =>
+      eligibleChannels.map((channel) => ({
+        id: channel.id,
+        label: `#${channelLabel(formatMessage, channel, directory, memberId)}`,
+      })),
+    [eligibleChannels, formatMessage, directory, memberId]
+  );
+
+  const formVisible =
+    !webhooks.isPending && !webhooks.isError && operatorAllowed;
+
+  const activeChannelSelection: CreateChannelSelection =
+    channelSelection.workspaceId === workspaceId
+      ? channelSelection
+      : { workspaceId, kind: "uninitialized" };
+
+  const firstEligibleChannelId = channelChoices[0]?.id ?? "";
+
+  const selectedChannelStillEligible =
+    activeChannelSelection.kind === "selected" &&
+    eligibleChannels.some((c) => c.id === activeChannelSelection.channelId);
+
+  const channelSelectionLost =
+    activeChannelSelection.kind === "lost" ||
+    (activeChannelSelection.kind === "selected" &&
+      !selectedChannelStillEligible);
+
+  const targetChannelId = selectedChannelStillEligible
+    ? activeChannelSelection.channelId
+    : activeChannelSelection.kind === "uninitialized"
+      ? firstEligibleChannelId
+      : "";
+
+  useEffect(() => {
+    if (channelSelection.workspaceId !== workspaceId) {
+      setChannelSelection(
+        formVisible && firstEligibleChannelId
+          ? {
+              workspaceId,
+              kind: "selected",
+              channelId: firstEligibleChannelId,
+            }
+          : { workspaceId, kind: "uninitialized" }
+      );
+      setAutomation(emptyAutomationDraft());
+      setCreateError(null);
+      setPendingConfirm((cur) =>
+        cur && cur.mode === "create" && !cur.submitting ? null : cur
+      );
+      return;
+    }
+    if (!formVisible) return;
+    if (channelSelection.kind === "uninitialized") {
+      if (firstEligibleChannelId) {
+        setChannelSelection({
+          workspaceId,
+          kind: "selected",
+          channelId: firstEligibleChannelId,
+        });
+      }
+      return;
+    }
+    if (channelSelection.kind === "selected" && !selectedChannelStillEligible) {
+      setChannelSelection({ workspaceId, kind: "lost" });
+      setAutomation(emptyAutomationDraft());
+      setPendingConfirm((cur) =>
+        cur && cur.mode === "create" && !cur.submitting ? null : cur
+      );
+    }
+  }, [
+    workspaceId,
+    formVisible,
+    channelSelection,
+    firstEligibleChannelId,
+    selectedChannelStillEligible,
+  ]);
+
+  const channelAgents = useMemo(
+    () =>
+      eligibleAgentsForChannel(rosterMembers, targetChannelId, {
+        workspaceId,
+        hostedConnections,
+      }),
+    [rosterMembers, targetChannelId, workspaceId, hostedConnections]
+  );
+
+  const channelHumans = useMemo(
+    () =>
+      eligibleHumansForChannel(rosterMembers, targetChannelId, {
+        workspaceId,
+      }),
+    [rosterMembers, targetChannelId, workspaceId]
+  );
+
+  const needsGithubQuery =
+    automationSupported &&
+    (automation.assignedAgentId !== "" || editingRowId !== null);
+  const githubReposQuery = useQuery(
+    webhookGithubReposQuery(workspaceId, needsGithubQuery)
+  );
+  const githubRepos = useMemo(
+    () => githubReposQuery.data?.repos ?? [],
+    [githubReposQuery.data?.repos]
+  );
 
   const serverBaseUrl = resolveServerBaseUrl();
 
   const create = useMutation({
     ...CREDENTIAL_MUTATION_SCOPE,
-    mutationFn: async () => {
-      const wire = await createWebhookInstallation(workspaceId, {
-        channelId: targetChannelId,
-        mode,
-        label: normalizeWebhookLabel(label),
+    mutationFn: async (input: CreateWebhookInput) => {
+      const wire = await createWebhookInstallation(workspaceId, input);
+      const credential = parseRevealedCredential(wire, {
+        channelId: input.channelId,
+        mode: input.mode as WebhookMode,
       });
-      return parseRevealedCredential(wire, { channelId: targetChannelId, mode });
+      const mismatches = verifySavedWebhookAutomation({
+        requested: input,
+        saved: credential.installation,
+        recordedAuditEvents: credential.recordedAuditEvents,
+      });
+      return { credential, mismatches };
     },
-    onSuccess: (credential) => {
-      setRevealed({ credential, from: "create" });
-      setCreateError(null);
-      setLabel("");
+    onSuccess: ({ credential, mismatches }) => {
+      const hasMismatch = mismatches.length > 0;
+      setRevealed({
+        credential,
+        from: "create",
+        automationMismatch: hasMismatch,
+      });
+      setPendingConfirm(null);
+      if (hasMismatch) {
+        setCreateError(
+          formatMessage("inboundWebhooks.error.automationNotSaved")
+        );
+      } else {
+        setCreateError(null);
+        setLabel("");
+        setAutomation(emptyAutomationDraft());
+      }
       void client.invalidateQueries({
         queryKey: webhookListQueryKey(workspaceId),
       });
     },
-    // 실패는 열려 있던 카드를 지우지 않는다. 아무것도 발급되지 않았으므로 앞선
-    // 비밀값은 여전히 유효하고, 저장하지 못한 사람에게서 그것을 빼앗을 이유가 없다.
-    onError: (error) => setCreateError(webhookFailureMessage("create", error)),
+    onError: (error) => {
+      setPendingConfirm(null);
+      setCreateError(formatWebhookFailureMessage(formatMessage, "create", error));
+    },
+    onSettled: () => {
+      confirmSubmittingRef.current = false;
+    },
   });
 
   const rotate = useMutation({
     ...CREDENTIAL_MUTATION_SCOPE,
-    // 한 번에 한 값만 화면에 둔다: 새 비밀값을 받으러 가는 순간, 앞선 카드는
-    // 곧 대체될 값을 저장하라고 말하는 판이 된다. 지우는 것은 화면만이 아니다.
     onMutate: () => {
       setRevealed(null);
       purgeWebhookCredentials(client);
     },
-    mutationFn: async (installation: WebhookInstallation) => {
+    mutationFn: async (vars: RotateVariables) => {
       const wire = await rotateWebhookSecret(
         workspaceId,
-        installation.id,
-        ROTATE_OVERLAP
+        vars.installation.id,
+        vars.overlapSeconds
       );
-      return parseRevealedCredential(wire, { installationId: installation.id });
+      return parseRevealedCredential(wire, {
+        installationId: vars.installation.id,
+      });
     },
     onSuccess: (credential) => {
       setRevealed({ credential, from: "rotate" });
@@ -233,17 +513,123 @@ export function WebhookSection({
         queryKey: webhookListQueryKey(workspaceId),
       });
     },
-    onError: (error) => setRowError(webhookFailureMessage("rotate", error)),
+    onError: (error) =>
+      setRowError(formatWebhookFailureMessage(formatMessage, "rotate", error)),
   });
 
-  /** 저장을 마쳤다는 신호. 상태와 캐시 두 사본을 함께 놓고 포커스를 돌려준다. */
+  const revoke = useMutation({
+    ...CREDENTIAL_MUTATION_SCOPE,
+    mutationFn: async (installation: WebhookInstallation) =>
+      parseRevokedInstallation(
+        await revokeWebhookInstallation(workspaceId, installation.id),
+        installation.id
+      ),
+    onSuccess: (installation) => {
+      setRowError(null);
+      if (revealed?.credential.installation.id === installation.id) {
+        setRevealed(null);
+        purgeWebhookCredentials(client);
+      }
+      setChangedRowId(installation.id);
+      void client.invalidateQueries({
+        queryKey: webhookListQueryKey(workspaceId),
+      });
+    },
+    onError: (error) =>
+      setRowError(formatWebhookFailureMessage(formatMessage, "revoke", error)),
+  });
+
+  const update = useMutation({
+    ...CREDENTIAL_MUTATION_SCOPE,
+    mutationFn: async (vars: { id: string; input: UpdateWebhookInput }) => {
+      const { installation, recordedAuditEvents } =
+        parseUpdatedInstallationWithAudit(
+          await updateWebhookInstallation(workspaceId, vars.id, vars.input),
+          vars.id
+        );
+      const mismatches = verifySavedWebhookAutomation({
+        requested: vars.input,
+        saved: installation,
+        recordedAuditEvents,
+      });
+      if (mismatches.length > 0) {
+        throw new AutomationUpdateMismatchError();
+      }
+      return installation;
+    },
+    onSuccess: () => {
+      setRowError(null);
+      setEditingRowId(null);
+      setPendingConfirm(null);
+      void client.invalidateQueries({
+        queryKey: webhookListQueryKey(workspaceId),
+      });
+    },
+    onError: (error) => {
+      setPendingConfirm(null);
+      if (error instanceof AutomationUpdateMismatchError) {
+        setRowError(
+          formatMessage("inboundWebhooks.error.automationUpdateNotVerified")
+        );
+        void client.invalidateQueries({
+          queryKey: webhookListQueryKey(workspaceId),
+        });
+        return;
+      }
+      setRowError(formatWebhookFailureMessage(formatMessage, "update", error));
+    },
+    onSettled: () => {
+      confirmSubmittingRef.current = false;
+    },
+  });
+
+  const testSignal = useMutation({
+    ...CREDENTIAL_MUTATION_SCOPE,
+    mutationFn: async (installation: WebhookInstallation) => ({
+      id: installation.id,
+      result: parseTestWebhookSignal(
+        await sendTestWebhookSignal(workspaceId, installation.id)
+      ),
+    }),
+    onSuccess: ({ id, result }) => {
+      setRowError(null);
+      setTestResults((prev) => ({ ...prev, [id]: result }));
+      void client.invalidateQueries({
+        queryKey: webhookDeliveriesQueryKey(workspaceId, id),
+      });
+      void client.invalidateQueries({
+        queryKey: webhookListQueryKey(workspaceId),
+      });
+    },
+    onError: (error) =>
+      setRowError(formatWebhookFailureMessage(formatMessage, "test", error)),
+  });
+
+  const assigneeDecision = useMutation({
+    ...CREDENTIAL_MUTATION_SCOPE,
+    mutationFn: async (vars: {
+      id: string;
+      decision: "accept" | "decline";
+    }) =>
+      parseUpdatedInstallation(
+        await respondWebhookAssignee(workspaceId, vars.id, vars.decision),
+        vars.id
+      ),
+    onSuccess: () => {
+      setRowError(null);
+      void client.invalidateQueries({
+        queryKey: webhookListQueryKey(workspaceId),
+      });
+    },
+    onError: (error) =>
+      setRowError(formatWebhookFailureMessage(formatMessage, "assignee", error)),
+  });
+
   function forgetCredential() {
     const from = revealed?.from;
     const installationId = revealed?.credential.installation.id;
     setRevealed(null);
     purgeWebhookCredentials(client);
-    // 온 길로 돌려보낸다: 회전은 그 행의 트리거로, 발급은 다음 발급을 시작할
-    // 이름 칸으로. 카드가 사라진 자리에 포커스를 버리면 <body> 로 떨어진다.
     if (from === "rotate" && installationId) {
       const trigger = document.querySelector<HTMLElement>(
         `[data-testid="webhook-rotate-${installationId}"]`
@@ -256,109 +642,620 @@ export function WebhookSection({
     labelRef.current?.focus();
   }
 
-  const revoke = useMutation({
-    // 폐기는 비밀값을 실어 나르지 않는다. 그래도 같은 스코프를 다는 이유는
-    // 아래 `onSuccess` 가 `revealed` 를 읽기 때문이다 — 이 콜백이 세션 수명
-    // 캐시에 남으면 그 렌더 스코프가, 따라서 원문이 함께 남는다. 캐시가 붙잡는
-    // 것은 본문만이 아니다(./webhookCredentialScope.ts 머리말).
-    ...CREDENTIAL_MUTATION_SCOPE,
-    mutationFn: async (installation: WebhookInstallation) =>
-      parseRevokedInstallation(
-        await revokeWebhookInstallation(workspaceId, installation.id),
-        installation.id
-      ),
-    onSuccess: (installation) => {
-      setRowError(null);
-      // 폐기한 웹훅의 비밀값이 화면에 남아 있으면, 그 값은 이미 아무것도 열지
-      // 못하는데 저장할 가치가 있는 것처럼 보인다.
-      if (revealed?.credential.installation.id === installation.id) {
-        setRevealed(null);
-        purgeWebhookCredentials(client);
-      }
-      setChangedRowId(installation.id);
-      void client.invalidateQueries({
-        queryKey: webhookListQueryKey(workspaceId),
-      });
-    },
-    onError: (error) => setRowError(webhookFailureMessage("revoke", error)),
-  });
-
-  const busy = create.isPending || rotate.isPending || revoke.isPending;
-  // 진행과 잠금은 다른 축이다 (#1486 회전 · #1541 · #1558 · #1559 회전 1).
-  //
-  // 이 폼은 `submitBlocked = offline || busy || 채널 없음` 한 식으로 그 둘을
-  // 접고 있었다. `busy` 가 자기 `create.isPending` 을 포함하므로, **자기 발급이
-  // 날고 있는 동안** 이 버튼은 「만드는 중」과 `aria-busy` 를 들면서 동시에
-  // `aria-disabled` 와 `opacity-50` 을 걸었다 — #1558 이 정본 `SaveButton` 에서
-  // 걷어낸 바로 그 프레임이, 그 파도가 지나간 자리 옆에서 별칭(`submitBlocked`)
-  // 뒤에 숨어 살아남았다. 아래 `rotateLocked`/`revokeLocked` 와 같은 모양으로
-  // 가른다: 잠그는 것은 오프라인·받을 채널 없음·**남의** 쓰기뿐이다.
+  const busy =
+    create.isPending ||
+    rotate.isPending ||
+    revoke.isPending ||
+    update.isPending ||
+    testSignal.isPending ||
+    assigneeDecision.isPending;
   const creating = create.isPending;
   const noChannels = channelChoices.length === 0;
   const createLocked = offline || noChannels || (busy && !creating);
-  // 지금 날고 있는 쓰기가 **어느 줄의 것**인가 (#1559). `busy` 는 섹션 전체의
-  // 사실이라 그대로 줄에 넘기면 스무 줄이 함께 진행 낱말을 든다. 좁히는 열쇠는
-  // 뮤테이션이 들고 있는 인자다 — #1502 가 삭제에, #1541 이 켜고 끄기에 쓴 것과
-  // 같은 좁히기(`variables`).
   const rotatingId = rotate.isPending ? rotate.variables?.id : undefined;
   const revokingId = revoke.isPending ? revoke.variables?.id : undefined;
+  const testingId = testSignal.isPending ? testSignal.variables?.id : undefined;
   const offlineReasonId = useId();
   const busyReasonId = useId();
-  // 만들기의 사유 셋. 목록의 두 문장과 **다른 노드**인 이유는 문장이 다르기
-  // 때문이다: 목록의 것은 「이어서 회전하거나 폐기할 수 있습니다」라고 끝나고,
-  // 이 폼이 못 하는 일은 만들기다. 그리고 목록의 두 문장은 `rows.length > 0`
-  // 에서만 서므로, 웹훅이 하나도 없는 빈 상태에서 그것을 가리키면 화면에 없는
-  // id 를 가리키게 된다 — 이 표면의 주 CTA 가 무사유 회색으로 서 있던 자리가
-  // 정확히 그 프레임이다 (design-review #1595 H2 · design-system §4).
   const createOfflineReasonId = useId();
   const createNoChannelReasonId = useId();
   const createBusyReasonId = useId();
 
-  /**
-   * 한 잠금에 한 문장 (#1542 규율). 오프라인이 먼저인 것은 이 파일의
-   * `WebhookRow.lockReason` 이 이미 그렇게 정한 것과 같은 이유다 — 오프라인이면
-   * 채널을 만드는 일도 앞선 쓰기도 어차피 도착하지 못하고, 한 파일의 같은 자리가
-   * 다른 순서를 쓰면 다음 사람은 그 차이가 의도인지 알 수 없다. 자기 발급이 날고
-   * 있는 동안에는 사유를 들지 않는다: 진행 중에 「왜 못 하는지」를 읽어 주면 지금
-   * 그것을 하지 못한다는 뜻이 된다.
-   */
   function createLockReason(): string | undefined {
     if (offline) return createOfflineReasonId;
     if (noChannels) return createNoChannelReasonId;
     return busy && !creating ? createBusyReasonId : undefined;
   }
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    // aria-disabled 는 클릭도 Enter 도 막지 않는다(그것이 요점이다 - 포커스를
-    // 잃지 않는다). 그래서 거절은 여기서 한다. 이름 칸에서 누른 Enter(암묵적
-    // 제출)도 같은 발급을 내므로 가드는 `onClick` 이 아니라 폼이 진다.
-    if (createLocked || creating) return;
-    const issue = webhookLabelIssue(label);
-    if (issue) {
-      setLabelError(webhookLabelIssueMessage(issue));
-      labelRef.current?.focus();
+  function invalidatePendingConfirmIfIdle() {
+    if (confirmSubmittingRef.current) return;
+    setPendingConfirm((cur) => (cur && !cur.submitting ? null : cur));
+  }
+
+  function handleChannelChange(nextChannelId: string) {
+    if (!eligibleChannels.some((c) => c.id === nextChannelId)) {
+      setChannelSelection({ workspaceId, kind: "lost" });
+      setAutomation(emptyAutomationDraft());
+      setCreateError(formatMessage("inboundWebhooks.form.channelLostNotice"));
+      invalidatePendingConfirmIfIdle();
       return;
     }
-    if (!targetChannelId) {
-      setCreateError("받을 채널을 먼저 고르세요.");
+    setChannelSelection({
+      workspaceId,
+      kind: "selected",
+      channelId: nextChannelId,
+    });
+    setAutomation(emptyAutomationDraft());
+    setCreateError(null);
+    invalidatePendingConfirmIfIdle();
+  }
+
+  function handleAutomationChange(next: WebhookAutomationDraft) {
+    setAutomation(next);
+    setCreateError(null);
+    invalidatePendingConfirmIfIdle();
+  }
+
+  function handleEditDraftChange(next: WebhookAutomationDraft) {
+    setEditDraft(next);
+    setRowError(null);
+    invalidatePendingConfirmIfIdle();
+  }
+
+  function validateAutomationDraft(params: {
+    channelId: string;
+    draft: WebhookAutomationDraft;
+    agents: readonly WebhookRosterCandidate[];
+    humans: readonly WebhookRosterCandidate[];
+  }):
+    | {
+        ok: true;
+        assignedAgent: WebhookRosterCandidate | null;
+        readiness: ReturnType<typeof evaluatePrStageReadiness> | null;
+      }
+    | { ok: false; error: string } {
+    if (!eligibleChannels.some((c) => c.id === params.channelId)) {
+      return {
+        ok: false,
+        error: formatMessage("inboundWebhooks.form.channelRequired"),
+      };
+    }
+    if (!params.draft.assignedAgentId) {
+      return { ok: true, assignedAgent: null, readiness: null };
+    }
+    const assignedAgent =
+      params.agents.find((a) => a.id === params.draft.assignedAgentId) ?? null;
+    if (!assignedAgent) {
+      return {
+        ok: false,
+        error: formatMessage("inboundWebhooks.form.agentIneligibleNotice"),
+      };
+    }
+    if (!isExecutionRiskVerifiable(assignedAgent)) {
+      return {
+        ok: false,
+        error: formatMessage("inboundWebhooks.form.unknownExecutionPlaceNotice"),
+      };
+    }
+    if (
+      params.draft.assignedHumanId !== "" &&
+      !params.humans.some((h) => h.id === params.draft.assignedHumanId)
+    ) {
+      return {
+        ok: false,
+        error: formatMessage("inboundWebhooks.form.humanIneligibleNotice"),
+      };
+    }
+    if (params.draft.automationStage === "pull_request") {
+      const readiness = evaluatePrStageReadiness({
+        selectedRepoIds: params.draft.allowedRepoIds,
+        repos: githubRepos,
+      });
+      if (readiness.missingRepoIds.length > 0) {
+        return {
+          ok: false,
+          error: formatMessage("inboundWebhooks.form.missingSelectedRepos"),
+        };
+      }
+      if (!readiness.canEnablePrStage) {
+        return {
+          ok: false,
+          error: formatMessage("inboundWebhooks.form.prReadinessBlocked"),
+        };
+      }
+      return { ok: true, assignedAgent, readiness };
+    }
+    return { ok: true, assignedAgent, readiness: null };
+  }
+
+  const pendingConfirmValid = useMemo(() => {
+    if (!pendingConfirm || pendingConfirm.submitting) return true;
+    if (!automationSupported) return false;
+    if (pendingConfirm.mode === "create") {
+      const expectedKey = buildConfirmationKey({
+        mode: "create",
+        channelId: targetChannelId,
+        webhookMode: mode,
+        label: normalizeWebhookLabel(label),
+        draft: automation,
+      });
+      if (expectedKey !== pendingConfirm.confirmationKey) return false;
+      return isDraftValidForChannel({
+        channelId: targetChannelId,
+        draft: automation,
+        agents: channelAgents,
+        humans: channelHumans,
+        eligibleChannels,
+        githubRepos,
+      });
+    }
+    if (editingRowId !== pendingConfirm.installationId) return false;
+    const expectedKey = buildConfirmationKey({
+      mode: "edit",
+      channelId: pendingConfirm.channelId,
+      installationId: pendingConfirm.installationId,
+      draft: editDraft,
+    });
+    if (expectedKey !== pendingConfirm.confirmationKey) return false;
+    const editAgents = eligibleAgentsForChannel(
+      rosterMembers,
+      pendingConfirm.channelId,
+      { workspaceId, hostedConnections }
+    );
+    const editHumans = eligibleHumansForChannel(
+      rosterMembers,
+      pendingConfirm.channelId,
+      { workspaceId }
+    );
+    return isDraftValidForChannel({
+      channelId: pendingConfirm.channelId,
+      draft: editDraft,
+      agents: editAgents,
+      humans: editHumans,
+      eligibleChannels,
+      githubRepos,
+    });
+  }, [
+    pendingConfirm,
+    automationSupported,
+    targetChannelId,
+    mode,
+    label,
+    automation,
+    channelAgents,
+    channelHumans,
+    eligibleChannels,
+    githubRepos,
+    editingRowId,
+    editDraft,
+    rosterMembers,
+    workspaceId,
+    hostedConnections,
+  ]);
+
+  useEffect(() => {
+    if (!pendingConfirmValid) {
+      setPendingConfirm(null);
+    }
+  }, [pendingConfirmValid]);
+
+  function buildCreateInputFromDraft(
+    draft: WebhookAutomationDraft,
+    assignedAgent: WebhookRosterCandidate | null,
+    confirmations?: CreateWebhookInput["confirmations"]
+  ): CreateWebhookInput {
+    const base: CreateWebhookInput = {
+      channelId: targetChannelId,
+      mode,
+      label: normalizeWebhookLabel(label),
+    };
+    if (!automationSupported || !assignedAgent) return base;
+    const resolved = resolveAssigneeHuman({
+      selectedHumanId: draft.assignedHumanId || undefined,
+      assignedAgent,
+      eligibleHumans: channelHumans,
+      actorMemberId: memberId,
+      actorDisplayName: callerMember?.displayName,
+    });
+    const isPrStage = draft.automationStage === "pull_request";
+    return {
+      ...base,
+      assignedAgentId: assignedAgent.id,
+      assignedHumanId: resolved.humanId,
+      signalType: draft.signalType,
+      signalSeverity: draft.signalSeverity,
+      groupKeyPath: draft.groupKeyPath.trim() || undefined,
+      automationStage: draft.automationStage,
+      ...(isPrStage ? { allowedRepoIds: [...draft.allowedRepoIds] } : {}),
+      ...(isPrStage
+        ? { excludedPaths: normalizeExcludedPaths(draft.excludedPathsText) }
+        : {}),
+      ...(confirmations ? { confirmations } : {}),
+    };
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (createLocked || creating) return;
+    if (!targetChannelId || !eligibleChannels.some((c) => c.id === targetChannelId)) {
+      setCreateError(
+        formatMessage(
+          channelSelectionLost
+            ? "inboundWebhooks.form.channelLostNotice"
+            : "inboundWebhooks.form.channelRequired"
+        )
+      );
+      return;
+    }
+    const issue = webhookLabelIssue(label);
+    if (issue) {
+      setLabelError(formatWebhookLabelIssue(formatMessage, issue));
+      labelRef.current?.focus();
       return;
     }
     setLabelError(null);
     setCreateError(null);
+
+    if (!automationSupported) {
+      setRevealed(null);
+      purgeWebhookCredentials(client);
+      create.mutate({
+        channelId: targetChannelId,
+        mode,
+        label: normalizeWebhookLabel(label),
+      });
+      return;
+    }
+
+    const validation = validateAutomationDraft({
+      channelId: targetChannelId,
+      draft: automation,
+      agents: channelAgents,
+      humans: channelHumans,
+    });
+    if (!validation.ok) {
+      setCreateError(validation.error);
+      return;
+    }
+
+    const assignedAgent = validation.assignedAgent;
+    const effectiveAllowedRepos =
+      automation.automationStage === "pull_request"
+        ? [...automation.allowedRepoIds]
+        : [];
+    const required = requiredConfirmationsForSave({
+      assignedAgent,
+      automationStage: automation.automationStage,
+      allowedRepoIds: effectiveAllowedRepos,
+    });
+    const input = buildCreateInputFromDraft(automation, assignedAgent);
+
+    if (required.needsExternalConfirm || required.needsPrConfirm) {
+      const readiness =
+        validation.readiness ??
+        evaluatePrStageReadiness({
+          selectedRepoIds: effectiveAllowedRepos,
+          repos: githubRepos,
+        });
+      const confirmationKey = buildConfirmationKey({
+        mode: "create",
+        channelId: targetChannelId,
+        webhookMode: mode,
+        label: normalizeWebhookLabel(label),
+        draft: automation,
+      });
+      setPendingConfirm({
+        confirmationKey,
+        mode: "create",
+        channelId: targetChannelId,
+        assignedAgentId: assignedAgent?.id ?? "",
+        assignedHumanId: automation.assignedHumanId,
+        automationStage: automation.automationStage,
+        allowedRepoIds: effectiveAllowedRepos,
+        createInput: input,
+        agentName: assignedAgent?.displayName ?? "",
+        writePermissionApproved: readiness.writePermissionApproved,
+        branchProtectionVerified: readiness.allSelectedReposProtected,
+        needsExternal: required.needsExternalConfirm,
+        needsPr: required.needsPrConfirm,
+        confirmedExternal: false,
+        confirmedPr: false,
+        step: required.needsExternalConfirm ? "external" : "pull_request",
+        submitting: false,
+      });
+      return;
+    }
+
     setRevealed(null);
     purgeWebhookCredentials(client);
-    create.mutate();
+    create.mutate(input);
+  }
+
+  function startEditSave(installation: WebhookInstallation) {
+    if (!automationSupported || offline || busy) return;
+    setRowError(null);
+    const editAgents = eligibleAgentsForChannel(
+      rosterMembers,
+      installation.channelId,
+      { workspaceId, hostedConnections }
+    );
+    const editHumans = eligibleHumansForChannel(
+      rosterMembers,
+      installation.channelId,
+      { workspaceId }
+    );
+    const validation = validateAutomationDraft({
+      channelId: installation.channelId,
+      draft: editDraft,
+      agents: editAgents,
+      humans: editHumans,
+    });
+    if (!validation.ok) {
+      setRowError(validation.error);
+      return;
+    }
+    const assignedAgent = validation.assignedAgent;
+    const resolved = assignedAgent
+      ? resolveAssigneeHuman({
+          selectedHumanId: editDraft.assignedHumanId || undefined,
+          assignedAgent,
+          eligibleHumans: editHumans,
+          actorMemberId: memberId,
+          actorDisplayName: callerMember?.displayName,
+        })
+      : null;
+
+    const isPrStage =
+      assignedAgent !== null && editDraft.automationStage === "pull_request";
+    const effectiveAllowedRepos = isPrStage ? [...editDraft.allowedRepoIds] : [];
+    const updateInput: UpdateWebhookInput = {
+      assignedAgentId: assignedAgent ? assignedAgent.id : null,
+      assignedHumanId: resolved ? resolved.humanId : null,
+      signalType: editDraft.signalType,
+      signalSeverity: editDraft.signalSeverity,
+      groupKeyPath: editDraft.groupKeyPath.trim() || null,
+      automationStage: assignedAgent ? editDraft.automationStage : "notify_only",
+      allowedRepoIds: effectiveAllowedRepos,
+      excludedPaths: isPrStage
+        ? normalizeExcludedPaths(editDraft.excludedPathsText)
+        : [],
+    };
+
+    const alreadyConfirmedExternal =
+      installation.assignedAgentId === assignedAgent?.id &&
+      installation.executionSiteConfirmedAtMs !== undefined;
+    const alreadyConfirmedPr =
+      installation.automationStage === "pull_request" &&
+      installation.prStageConfirmedAtMs !== undefined;
+
+    const required = requiredConfirmationsForSave({
+      assignedAgent,
+      automationStage: assignedAgent ? editDraft.automationStage : "notify_only",
+      alreadyConfirmedExternal,
+      alreadyConfirmedPr,
+      previousAllowedRepoIds: installation.allowedRepoIds ?? [],
+      allowedRepoIds: effectiveAllowedRepos,
+    });
+
+    if (required.needsExternalConfirm || required.needsPrConfirm) {
+      const readiness =
+        validation.readiness ??
+        evaluatePrStageReadiness({
+          selectedRepoIds: effectiveAllowedRepos,
+          repos: githubRepos,
+        });
+      const confirmationKey = buildConfirmationKey({
+        mode: "edit",
+        channelId: installation.channelId,
+        installationId: installation.id,
+        draft: editDraft,
+      });
+      setPendingConfirm({
+        confirmationKey,
+        mode: "edit",
+        channelId: installation.channelId,
+        installationId: installation.id,
+        assignedAgentId: assignedAgent?.id ?? "",
+        assignedHumanId: editDraft.assignedHumanId,
+        automationStage: assignedAgent ? editDraft.automationStage : "notify_only",
+        allowedRepoIds: effectiveAllowedRepos,
+        updateInput,
+        agentName: assignedAgent?.displayName ?? "",
+        writePermissionApproved: readiness.writePermissionApproved,
+        branchProtectionVerified: readiness.allSelectedReposProtected,
+        needsExternal: required.needsExternalConfirm,
+        needsPr: required.needsPrConfirm,
+        confirmedExternal: false,
+        confirmedPr: false,
+        step: required.needsExternalConfirm ? "external" : "pull_request",
+        submitting: false,
+      });
+      return;
+    }
+
+    update.mutate({ id: installation.id, input: updateInput });
+  }
+
+  function finishPendingConfirm(confirmedExternal: boolean, confirmedPr: boolean) {
+    if (
+      !pendingConfirm ||
+      pendingConfirm.submitting ||
+      confirmSubmittingRef.current ||
+      offline ||
+      busy
+    ) {
+      return;
+    }
+
+    if (
+      pendingConfirm.mode === "create" &&
+      (!targetChannelId || pendingConfirm.channelId !== targetChannelId)
+    ) {
+      setPendingConfirm(null);
+      setCreateError(
+        formatMessage(
+          channelSelectionLost
+            ? "inboundWebhooks.form.channelLostNotice"
+            : "inboundWebhooks.form.channelRequired"
+        )
+      );
+      return;
+    }
+
+    // Re-validate channel, agent, human, execution risk, and PR readiness right before sending.
+    const liveAgents = eligibleAgentsForChannel(
+      rosterMembers,
+      pendingConfirm.channelId,
+      { workspaceId, hostedConnections }
+    );
+    const liveHumans = eligibleHumansForChannel(
+      rosterMembers,
+      pendingConfirm.channelId,
+      { workspaceId }
+    );
+    const liveDraft =
+      pendingConfirm.mode === "create" ? automation : editDraft;
+    const liveCheck = validateAutomationDraft({
+      channelId: pendingConfirm.channelId,
+      draft: liveDraft,
+      agents: liveAgents,
+      humans: liveHumans,
+    });
+    if (!liveCheck.ok) {
+      setPendingConfirm(null);
+      if (pendingConfirm.mode === "create") setCreateError(liveCheck.error);
+      else setRowError(liveCheck.error);
+      return;
+    }
+
+    const auditEvents = buildConfirmationAuditEvents({
+      confirmedExternal,
+      confirmedPr,
+    });
+    const sortedConfirmedRepos = [...pendingConfirm.allowedRepoIds].sort(
+      (a, b) => a - b
+    );
+    const confirmations: CreateWebhookInput["confirmations"] = {
+      ...(confirmedExternal ? { externalExecutionConfirmed: true } : {}),
+      ...(confirmedPr
+        ? {
+            prStageConfirmed: true,
+            prWorkflowSecretsConfirmed: true,
+            confirmedRepoIds: sortedConfirmedRepos,
+          }
+        : {}),
+      auditEvents,
+    };
+
+    confirmSubmittingRef.current = true;
+    setPendingConfirm((cur) => (cur ? { ...cur, submitting: true } : null));
+
+    if (pendingConfirm.mode === "create" && pendingConfirm.createInput) {
+      setRevealed(null);
+      purgeWebhookCredentials(client);
+      create.mutate({
+        ...pendingConfirm.createInput,
+        confirmations,
+      });
+      return;
+    }
+    if (
+      pendingConfirm.mode === "edit" &&
+      pendingConfirm.installationId &&
+      pendingConfirm.updateInput
+    ) {
+      update.mutate({
+        id: pendingConfirm.installationId,
+        input: {
+          ...pendingConfirm.updateInput,
+          confirmations,
+        },
+      });
+      return;
+    }
+    confirmSubmittingRef.current = false;
+  }
+
+  function handleConfirmExternal() {
+    if (
+      !pendingConfirm ||
+      pendingConfirm.submitting ||
+      confirmSubmittingRef.current ||
+      offline ||
+      busy
+    ) {
+      return;
+    }
+    if (
+      pendingConfirm.mode === "create" &&
+      (!targetChannelId || pendingConfirm.channelId !== targetChannelId)
+    ) {
+      setPendingConfirm(null);
+      setCreateError(
+        formatMessage(
+          channelSelectionLost
+            ? "inboundWebhooks.form.channelLostNotice"
+            : "inboundWebhooks.form.channelRequired"
+        )
+      );
+      return;
+    }
+    if (pendingConfirm.needsPr && !pendingConfirm.confirmedPr) {
+      setPendingConfirm({
+        ...pendingConfirm,
+        confirmedExternal: true,
+        step: "pull_request",
+      });
+      return;
+    }
+    finishPendingConfirm(true, pendingConfirm.confirmedPr);
+  }
+
+  function handleConfirmPr() {
+    if (
+      !pendingConfirm ||
+      pendingConfirm.submitting ||
+      confirmSubmittingRef.current ||
+      offline ||
+      busy
+    ) {
+      return;
+    }
+    if (
+      pendingConfirm.mode === "create" &&
+      (!targetChannelId || pendingConfirm.channelId !== targetChannelId)
+    ) {
+      setPendingConfirm(null);
+      setCreateError(
+        formatMessage(
+          channelSelectionLost
+            ? "inboundWebhooks.form.channelLostNotice"
+            : "inboundWebhooks.form.channelRequired"
+        )
+      );
+      return;
+    }
+    finishPendingConfirm(pendingConfirm.confirmedExternal, true);
+  }
+
+  function handleCancelConfirm() {
+    if (pendingConfirm?.submitting || confirmSubmittingRef.current || busy) {
+      return;
+    }
+    setPendingConfirm(null);
   }
 
   const lines = [
-    "외부 서비스가 이 워크스페이스의 채널로 알림을 보내도록 수신 주소를 발급해요.",
-    "비밀값은 발급 직후 한 번만 보여요. 서버는 원문을 보관하지 않아요.",
+    formatMessage("inboundWebhooks.section.introLine1"),
+    formatMessage("inboundWebhooks.section.introLine2"),
   ];
 
   if (webhooks.isPending) {
     return (
-      <SectionShell title="웹훅" lines={lines}>
+      <SectionShell
+        title={formatMessage("inboundWebhooks.section.title")}
+        lines={lines}
+      >
         <Skeleton ready={false} rows={4} />
       </SectionShell>
     );
@@ -366,16 +1263,23 @@ export function WebhookSection({
 
   if (webhooks.isError) {
     return (
-      <SectionShell title="웹훅" lines={lines}>
+      <SectionShell
+        title={formatMessage("inboundWebhooks.section.title")}
+        lines={lines}
+      >
         {isWebhookOperatorDenied(webhooks.error) ? (
           <OperatorNotice
-            who="채널로 들어오는 주소는 소유자·관리자만 만들고 폐기할 수 있어요."
-            contact="수신 주소가 필요하면 소유자·관리자에게 요청하세요."
+            who={formatMessage("inboundWebhooks.section.operatorOnlyWho")}
+            contact={formatMessage("inboundWebhooks.section.operatorOnlyContact")}
           />
         ) : (
           <InlineBanner
-            message={webhookFailureMessage("list", webhooks.error)}
-            actionLabel="다시 시도"
+            message={formatWebhookFailureMessage(
+              formatMessage,
+              "list",
+              webhooks.error
+            )}
+            actionLabel={formatMessage("common.action.retry")}
             onAction={() => void webhooks.refetch()}
             testId="webhook-error"
           />
@@ -384,10 +1288,35 @@ export function WebhookSection({
     );
   }
 
+  if (!operatorAllowed) {
+    return (
+      <SectionShell
+        title={formatMessage("inboundWebhooks.section.title")}
+        lines={lines}
+      >
+        <OperatorNotice
+          who={formatMessage("inboundWebhooks.section.operatorOnlyWho")}
+          contact={formatMessage("inboundWebhooks.section.operatorOnlyContact")}
+        />
+      </SectionShell>
+    );
+  }
+
   const rows = webhooks.data;
 
+  function memberNameById(id?: string): string | undefined {
+    if (!id) return undefined;
+    const found = rosterMembers.find(
+      (m) => m.id.toLowerCase() === id.toLowerCase()
+    );
+    return found?.displayName;
+  }
+
   return (
-    <SectionShell title="웹훅" lines={lines}>
+    <SectionShell
+      title={formatMessage("inboundWebhooks.section.title")}
+      lines={lines}
+    >
       <div className="flex min-w-0 flex-col gap-4" data-testid="webhook-section">
         {revealed && (
           <RevealCard
@@ -395,6 +1324,22 @@ export function WebhookSection({
             revealed={revealed}
             serverBaseUrl={serverBaseUrl}
             onDone={forgetCredential}
+          />
+        )}
+
+        {pendingConfirm && (
+          <WebhookConfirmCard
+            key={pendingConfirm.confirmationKey}
+            confirmationKey={pendingConfirm.confirmationKey}
+            step={pendingConfirm.step}
+            agentName={pendingConfirm.agentName}
+            writePermissionApproved={pendingConfirm.writePermissionApproved}
+            branchProtectionVerified={pendingConfirm.branchProtectionVerified}
+            busy={offline || busy || pendingConfirm.submitting}
+            submitting={pendingConfirm.submitting || create.isPending || update.isPending}
+            onConfirmExternal={handleConfirmExternal}
+            onConfirmPr={handleConfirmPr}
+            onCancel={handleCancelConfirm}
           />
         )}
 
@@ -406,8 +1351,8 @@ export function WebhookSection({
 
         {rows.length === 0 ? (
           <EmptyInvite
-            headline="아직 만든 주소가 없어요."
-            detail="아래에서 받을 채널과 수신 방식을 정하면 수신 주소가 발급돼요."
+            headline={formatMessage("inboundWebhooks.section.emptyHeadline")}
+            detail={formatMessage("inboundWebhooks.section.emptyDetail")}
             className="px-0"
             testId="webhook-empty"
           />
@@ -416,41 +1361,118 @@ export function WebhookSection({
             className="flex flex-col rounded-md border border-line"
             data-testid="webhook-list"
           >
-            {rows.map((installation) => (
-              <WebhookRow
-                key={installation.id}
-                installation={installation}
-                workspaceId={workspaceId}
-                serverBaseUrl={serverBaseUrl}
-                channelName={
-                  channelChoices.find((choice) => choice.id === installation.channelId)
-                    ?.label ?? "채널을 찾을 수 없음"
-                }
-                busy={busy}
-                rotating={rotatingId === installation.id}
-                revoking={revokingId === installation.id}
-                offline={offline}
-                offlineReasonId={offlineReasonId}
-                busyReasonId={busyReasonId}
-                takeFocus={changedRowId === installation.id}
-                onFocusTaken={() => setChangedRowId(null)}
-                onRotate={() => rotate.mutate(installation)}
-                onRevoke={() => revoke.mutate(installation)}
-              />
-            ))}
+            {rows.map((installation) => {
+              const rowAgents = eligibleAgentsForChannel(
+                rosterMembers,
+                installation.channelId,
+                { workspaceId, hostedConnections }
+              );
+              const rowHumans = eligibleHumansForChannel(
+                rosterMembers,
+                installation.channelId,
+                { workspaceId }
+              );
+              return (
+                <WebhookRow
+                  key={installation.id}
+                  installation={installation}
+                  automationSupported={automationSupported}
+                  workspaceId={workspaceId}
+                  memberId={memberId}
+                  serverBaseUrl={serverBaseUrl}
+                  channelName={
+                    channelChoices.find(
+                      (choice) => choice.id === installation.channelId
+                    )?.label ??
+                    formatMessage("inboundWebhooks.form.channelNotFound")
+                  }
+                  agentName={memberNameById(installation.assignedAgentId)}
+                  humanName={memberNameById(installation.assignedHumanId)}
+                  tempAdminName={memberNameById(
+                    installation.temporaryAdminMemberId ??
+                      installation.authorMemberId
+                  )}
+                  busy={busy}
+                  rotating={rotatingId === installation.id}
+                  revoking={revokingId === installation.id}
+                  testing={testingId === installation.id}
+                  testResult={testResults[installation.id] ?? null}
+                  expanded={automationSupported && expandedRowId === installation.id}
+                  editing={automationSupported && editingRowId === installation.id}
+                  editDraft={editDraft}
+                  editAgents={rowAgents}
+                  editHumans={rowHumans}
+                  actorDisplayName={callerMember?.displayName}
+                  githubRepos={githubRepos}
+                  offline={offline}
+                  offlineReasonId={offlineReasonId}
+                  busyReasonId={busyReasonId}
+                  takeFocus={changedRowId === installation.id}
+                  onFocusTaken={() => setChangedRowId(null)}
+                  onToggleExpanded={() =>
+                    setExpandedRowId((cur) =>
+                      cur === installation.id ? null : installation.id
+                    )
+                  }
+                  onStartEdit={() => {
+                    invalidatePendingConfirmIfIdle();
+                    setRowError(null);
+                    setEditingRowId(installation.id);
+                    setEditDraft(draftFromInstallation(installation));
+                  }}
+                  onCancelEdit={() => {
+                    if (confirmSubmittingRef.current || pendingConfirm?.submitting) {
+                      return;
+                    }
+                    setEditingRowId(null);
+                    setPendingConfirm(null);
+                  }}
+                  onEditDraftChange={handleEditDraftChange}
+                  onSaveEdit={() => startEditSave(installation)}
+                  onToggleIngressPause={() =>
+                    update.mutate({
+                      id: installation.id,
+                      input: {
+                        ingressStatus:
+                          installation.status === "paused" ? "active" : "paused",
+                      },
+                    })
+                  }
+                  onToggleAutomationPause={() =>
+                    update.mutate({
+                      id: installation.id,
+                      input: {
+                        automationPaused: !installation.automationPaused,
+                      },
+                    })
+                  }
+                  onSendTest={() => testSignal.mutate(installation)}
+                  onAcceptAssignee={() =>
+                    assigneeDecision.mutate({
+                      id: installation.id,
+                      decision: "accept",
+                    })
+                  }
+                  onDeclineAssignee={() =>
+                    assigneeDecision.mutate({
+                      id: installation.id,
+                      decision: "decline",
+                    })
+                  }
+                  onRotate={(overlapSeconds) =>
+                    rotate.mutate({
+                      id: installation.id,
+                      installation,
+                      overlapSeconds,
+                    })
+                  }
+                  onRevoke={() => revoke.mutate(installation)}
+                />
+              );
+            })}
           </ul>
         )}
 
-        {/* 잠긴 줄들이 가리키는 두 사유 (#1542 동형 · #1559). 같은 자리에 서고 한
-            번에 하나만 그려진다 — 한 잠금에 두 이유를 대면 어느 쪽도 답이 아니다.
-
-            줄 **안**이 아니라 목록 바로 아래인 것은 이 파일의 구조 때문이다:
-            확인 프롬프트가 열리면 그 줄의 액션 스트립을 통째로 대체하므로(위
-            docstring 의 리뷰 H1·H2), 문장을 스트립 안에 두면 누군가 묻기 시작하는
-            순간 나머지 줄들의 `aria-describedby` 가 화면에 없는 id 를 가리키게
-            된다 — 없는 문장을 가리키는 describedby 는 사유가 아니라 침묵이다.
-            목록 밖에 한 번 쓰면 스무 줄이 같은 문장을 스무 번 되풀이하지도
-            않는다. */}
         {rows.length > 0 && offline && (
           <p
             id={offlineReasonId}
@@ -466,19 +1488,9 @@ export function WebhookSection({
             className="break-keep text-meta text-ink-muted"
             data-testid="webhook-rows-busy"
           >
-            {BUSY_ROW_REASON}
+            {formatMessage("settings.webhook.busyRowReason")}
           </p>
         )}
-
-        {/* 이 표면에 전송 기록이 없다는 사실은 접힌 자리에 두지 않는다 (리뷰 H4).
-            목록 바로 아래인 것은, 「이 웹훅이 조용한데」라고 생각하는 사람의 눈이
-            그 순간 목록에 있기 때문이다. */}
-        <p
-          className="break-keep text-meta text-ink-muted"
-          data-testid="webhook-delivery-record-note"
-        >
-          {WEBHOOK_DELIVERY_RECORD_NOTE}
-        </p>
 
         <form
           className="flex min-w-0 flex-col gap-3"
@@ -486,32 +1498,44 @@ export function WebhookSection({
           data-testid="webhook-create-form"
         >
           <Subsection
-            title="주소 만들기"
-            lines={["발급된 비밀값은 이 화면을 벗어나면 다시 볼 수 없어요."]}
+            title={formatMessage("inboundWebhooks.form.createTitle")}
+            lines={[formatMessage("inboundWebhooks.form.createLead")]}
           >
             <div className="flex min-w-0 flex-col gap-3">
-              {/* 발급이 도는 동안 `disabled` 를 쓰지 않는다: 포커스를 가진 컨트롤이
-                  disabled 가 되면 포커스가 <body> 로 떨어져, 키보드 사용자가 저장
-                  때마다 패널 꼭대기로 튕긴다(SettingsFields 의 SaveButton 주석이
-                  같은 실패를 기록해 두었다). 대신 진행 중임을 말한다. */}
               <SelectField
                 id="webhook-channel"
-                label="받을 채널"
+                label={formatMessage("inboundWebhooks.form.channelLabel")}
+                hint={
+                  channelSelectionLost
+                    ? formatMessage("inboundWebhooks.form.channelLostNotice")
+                    : formatMessage("inboundWebhooks.form.channelHint")
+                }
+                hintTone={channelSelectionLost ? "danger" : "muted"}
                 value={targetChannelId}
                 choices={
                   channelChoices.length > 0
                     ? channelChoices
-                    : [{ id: "", label: "받을 수 있는 채널이 없어요", disabled: true }]
+                    : [
+                        {
+                          id: "",
+                          label: formatMessage(
+                            "inboundWebhooks.form.noAvailableChannels"
+                          ),
+                          disabled: true,
+                        },
+                      ]
                 }
-                onChange={setChannelId}
+                onChange={handleChannelChange}
                 busy={create.isPending}
                 testId="webhook-channel"
               />
 
               <Field
-                label="이름"
+                label={formatMessage("inboundWebhooks.form.nameLabel")}
                 htmlFor="webhook-label"
-                hint={`목록에서 이 주소를 구별하는 값이에요. ${WEBHOOK_LABEL_MAX}자까지.`}
+                hint={formatMessage("inboundWebhooks.form.nameHint", {
+                  max: String(WEBHOOK_LABEL_MAX),
+                })}
                 error={labelError}
               >
                 <Input
@@ -519,8 +1543,14 @@ export function WebhookSection({
                   name="label"
                   ref={labelRef}
                   value={label}
-                  onChange={(event) => setLabel(event.target.value)}
-                  placeholder="배포 알림 (GitHub Actions)"
+                  onChange={(event) => {
+                    setLabel(event.target.value);
+                    if (labelError) setLabelError(null);
+                    invalidatePendingConfirmIfIdle();
+                  }}
+                  placeholder={formatMessage(
+                    "inboundWebhooks.form.namePlaceholder"
+                  )}
                   className="w-full max-w-pane"
                   data-testid="webhook-label"
                 />
@@ -528,16 +1558,38 @@ export function WebhookSection({
 
               <ChoiceRadios
                 name="webhook-mode"
-                legend="수신 방식"
-                choices={WEBHOOK_MODES.map((choice) => ({ ...choice }))}
+                legend={formatMessage("inboundWebhooks.form.modeLegend")}
+                choices={webhookModeChoices(formatMessage)}
                 value={mode}
-                onChange={(next) => setMode(next as WebhookMode)}
+                onChange={(next) => {
+                  setMode(next as WebhookMode);
+                  invalidatePendingConfirmIfIdle();
+                }}
                 busy={create.isPending}
                 testId="webhook-mode"
               />
 
-              {/* 실패는 그것을 만든 컨트롤 옆에서 말한다 (리뷰 M3). 패널 꼭대기의
-                  한 줄은, 폼 바닥에서 버튼을 누른 사람이 보지 못하는 자리다. */}
+              {automationSupported ? (
+                <WebhookAutomationFields
+                  idPrefix="webhook"
+                  draft={automation}
+                  onChange={handleAutomationChange}
+                  agents={channelAgents}
+                  humans={channelHumans}
+                  actorMemberId={memberId}
+                  actorDisplayName={callerMember?.displayName}
+                  repos={githubRepos}
+                  busy={create.isPending}
+                />
+              ) : (
+                <p
+                  className="break-keep rounded-md border border-line bg-surface-muted px-3 py-2 text-meta text-ink-muted"
+                  data-testid="webhook-automation-unavailable"
+                >
+                  {formatMessage("inboundWebhooks.form.automationUnavailableNote")}
+                </p>
+              )}
+
               {createError && (
                 <p className="break-keep text-meta text-danger" role="alert">
                   {createError}
@@ -545,9 +1597,6 @@ export function WebhookSection({
               )}
 
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {/* 잠금은 오프라인·받을 채널 없음·**남의** 쓰기 셋이고, 셋 다
-                    가리킬 문장을 갖는다. 자기 발급은 잠금이 아니라 진행이므로
-                    낱말과 `aria-busy` 만 든다. */}
                 <Button
                   type="submit"
                   size="sm"
@@ -557,11 +1606,10 @@ export function WebhookSection({
                   className={cn(createLocked && "opacity-50")}
                   data-testid="webhook-create"
                 >
-                  {creating ? "만드는 중" : "주소 만들기"}
+                  {creating
+                    ? formatMessage("common.state.creating")
+                    : formatMessage("inboundWebhooks.form.createTitle")}
                 </Button>
-                {/* 한 번에 하나만 그려진다. 서는 조건은 `createLockReason` 이 그
-                    id 를 고르는 조건과 같은 것이어야 하고, 그래야 가리키는 곳에
-                    문장이 있다. */}
                 {offline && (
                   <span
                     id={createOfflineReasonId}
@@ -577,7 +1625,7 @@ export function WebhookSection({
                     className="break-keep text-meta text-ink-muted"
                     data-testid="webhook-create-no-channel"
                   >
-                    {NO_CHANNEL_CREATE_REASON}
+                    {formatMessage("settings.webhook.noChannelCreateReason")}
                   </span>
                 )}
                 {!offline && !noChannels && busy && !creating && (
@@ -586,7 +1634,7 @@ export function WebhookSection({
                     className="break-keep text-meta text-ink-muted"
                     data-testid="webhook-create-busy"
                   >
-                    {BUSY_CREATE_REASON}
+                    {formatMessage("settings.webhook.busyCreateReason")}
                   </span>
                 )}
               </div>
@@ -600,122 +1648,103 @@ export function WebhookSection({
   );
 }
 
-// --- 목록의 두 사유 (#1542 동형 · #1559) --------------------------------------
-
-/** 뒷절의 동사 둘은 이 줄이 실제로 내놓는 두 행동 그대로다 — 회전과 폐기. */
 const OFFLINE_ROW_REASON: BlockedFrame = "rotateOrRevoke";
-
-/**
- * 낱말이 「회전」이나 「폐기」가 아니라 「누른 것」인 이유는 형제 표면
- * (`EventSubscriptionSection.BUSY_ROW_REASON`)이 적어 둔 것과 같다: 이 잠금을
- * 켜는 쓰기는 셋이고(만들기·회전·폐기) 그중 무엇이 날고 있는지 이 문장은 알지
- * 못한다. 아는 줄은 자기 낱말로 이미 말하고 있고, 이 문장은 **모르는 줄들**의
- * 것이다.
- */
-const BUSY_ROW_REASON =
-  "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 회전하거나 폐기할 수 있어요.";
-
-// --- 만들기의 세 사유 (#1559 회전 1 · design-review #1595 H2) ------------------
-//
-// 목록의 두 문장을 재사용하지 않는 이유 둘. (1) 뒷절의 동사가 다르다 — 목록은
-// 회전과 폐기를, 이 폼은 만들기를 못 한다. (2) 목록의 두 문장은 `rows.length > 0`
-// 에서만 서므로, 웹훅이 하나도 없는 프레임에서 가리키면 화면에 없는 id 가 된다.
-// 그 프레임이 정확히 빈 상태이고, 빈 상태의 주 CTA 가 이 버튼이다.
-
-/**
- * 발급은 큐에 쌓이지 않는다 — 이 클라이언트에 오프라인 큐(`networkMode` ·
- * `onlineManager`)는 존재하지 않고, 위 `submit` 은 `create.mutate()` 앞에서 하드
- * 리턴한다. 그러므로 「다시 연결되면 그대로 보내집니다」라고 약속하지 않는다:
- * 다시 연결된 뒤 이 사람이 한 번 더 눌러야 하고, 문장은 그 사실을 말한다
- * (`InviteSection.OFFLINE_CREATE_REASON` 이 같은 판정을 적는다).
- */
 const OFFLINE_CREATE_REASON: BlockedFrame = "createWebhookUrl";
 
-/**
- * 받을 채널이 없다는 사실은 위 `SelectField` 의 유일한 선택지가 이미 말하지만,
- * 그것은 고르는 목록의 빈 자리일 뿐 **버튼이 왜 회색인지**는 아니다. 그래서
- * 뒷문장이 다음 행동을 든다 — 사유는 막다른 길이 아니라 다음 한 걸음이다.
- */
-const NO_CHANNEL_CREATE_REASON =
-  "받을 수 있는 채널이 없어 아직 만들 수 없어요. 채널을 하나 만든 뒤 여기로 돌아오세요.";
-
-/** 낱말이 「누른 것」인 이유는 위 `BUSY_ROW_REASON` 과 같다. */
-const BUSY_CREATE_REASON =
-  "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 만들 수 있어요.";
-
-/**
- * 한 줄 = 한 웹훅. 행마다 상자를 두르지 않는다: 카드는 묶음을 뜻하고 여기서
- * 묶이는 것은 목록 전체다.
- *
- * ## 확인 프롬프트는 액션 스트립 **밖**에 산다 (리뷰 H1·H2)
- *
- * 처음에는 공용 `ConfirmButton` 을 행의 `flex-wrap` 안에 그대로 두 개 놓았다.
- * 1280 에서 실측한 결과가 이 구조를 못 쓰게 만든다: 질문(432px 스팬)이 무관한
- * [수신 URL 복사] 오른쪽에 끼고, [폐기]가 줄바꿈되어 질문 **바로 아래** 앉아
- * 질문의 세 번째 답처럼 읽혔다. 그 프레임에서는 회전의 긍정 버튼이 폐기보다
- * 약한 경계(1.32:1 vs 3.59:1)를 갖는 것도 함께 드러난다.
- *
- * 그래서 묻는 동안에는 스트립 자체를 프롬프트가 **대체한다**. 질문은 자기 줄을
- * 갖고, 그 아래에는 그 질문의 답 둘만 있다. 긍정 버튼은 폐기면 --danger-fill,
- * 회전이면 `outline`(--line-strong, tokens.css:33 이 컨트롤에 요구하는 3:1)이다.
- * 위계는 채움으로 말하고, 경계는 어느 쪽에서도 포기하지 않는다.
- */
 function WebhookRow({
   installation,
+  automationSupported,
   workspaceId,
+  memberId,
   serverBaseUrl,
   channelName,
+  agentName,
+  humanName,
+  tempAdminName,
   busy,
   rotating,
   revoking,
+  testing,
+  testResult,
+  expanded,
+  editing,
+  editDraft,
+  editAgents,
+  editHumans,
+  actorDisplayName,
+  githubRepos,
   offline,
   offlineReasonId,
   busyReasonId,
   takeFocus,
   onFocusTaken,
+  onToggleExpanded,
+  onStartEdit,
+  onCancelEdit,
+  onEditDraftChange,
+  onSaveEdit,
+  onToggleIngressPause,
+  onToggleAutomationPause,
+  onSendTest,
+  onAcceptAssignee,
+  onDeclineAssignee,
   onRotate,
   onRevoke,
 }: {
   installation: WebhookInstallation;
+  automationSupported: boolean;
   workspaceId: string;
+  memberId: string;
   serverBaseUrl: string;
   channelName: string;
-  /** 이 섹션의 어떤 쓰기든 날고 있다 — 목록 전체의 사실. */
+  agentName?: string;
+  humanName?: string;
+  tempAdminName?: string;
   busy: boolean;
-  /** 날고 있는 회전이 **이 줄의 것**인가. 진행 낱말은 이 줄만 든다. */
   rotating: boolean;
-  /** 날고 있는 폐기가 **이 줄의 것**인가. */
   revoking: boolean;
+  testing: boolean;
+  testResult: TestWebhookSignalResult | null;
+  expanded: boolean;
+  editing: boolean;
+  editDraft: WebhookAutomationDraft;
+  editAgents: readonly WebhookRosterCandidate[];
+  editHumans: readonly WebhookRosterCandidate[];
+  actorDisplayName?: string;
+  githubRepos: readonly PrRepoCandidate[];
   offline: boolean;
-  /** 목록 아래에 한 번 쓰인 두 사유. 이 줄의 컨트롤은 가리키기만 한다. */
   offlineReasonId: string;
   busyReasonId: string;
-  /** 이 행이 방금 바뀌었다. 포커스가 여기 착지해 새 상태를 읽어 준다. */
   takeFocus: boolean;
   onFocusTaken: () => void;
-  onRotate: () => void;
+  onToggleExpanded: () => void;
+  onStartEdit: () => void;
+  onCancelEdit: () => void;
+  onEditDraftChange: (next: WebhookAutomationDraft) => void;
+  onSaveEdit: () => void;
+  onToggleIngressPause: () => void;
+  onToggleAutomationPause: () => void;
+  onSendTest: () => void;
+  onAcceptAssignee: () => void;
+  onDeclineAssignee: () => void;
+  onRotate: (overlapSeconds: number) => void;
   onRevoke: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [asking, setAsking] = useState<null | "rotate" | "revoke">(null);
+  const [overlapChoice, setOverlapChoice] =
+    useState<WebhookRotateOverlapChoice>("overlap_24h");
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const rowRef = useRef<HTMLLIElement | null>(null);
   const returnTo = useRef<"rotate" | "revoke" | null>(null);
 
-  /** 취소와 Esc 는 같은 것을 한다: 묻기 전으로 돌아가고 포커스를 트리거에 돌려준다. */
   function cancelAsking() {
     returnTo.current = asking;
     setAsking(null);
   }
 
-  // 확인 프롬프트가 열려 있는 동안 Esc 는 이 층의 것이다 (R2 신규 H). 층을
-  // 잡지 않으면 설정 셸이 그 Esc 로 라우트를 닫는다 — 확인 프롬프트에서 Esc 의
-  // 표준 의미는 취소이고, 하물며 그 확인이 지키던 것이 되돌릴 수 없는 폐기다.
   useEscapeLayer(asking !== null, cancelAsking);
 
-  // 물음이 열리면 포커스가 그 안으로 들어간다. 그래야 그룹 이름(= 질문 전문)이
-  // 낭독된다 - 이름만 붙이고 포커스를 <body> 에 두면 2단계 가드가 스크린리더에
-  // 존재하지 않는 것과 같다. 착지 지점은 취소다: 되돌릴 수 없는 쪽의 기본 답이
-  // Enter 한 번으로 실행되는 것이어서는 안 된다.
   useEffect(() => {
     if (asking) {
       cancelRef.current?.focus();
@@ -738,7 +1767,7 @@ function WebhookRow({
     }
   }, [takeFocus, onFocusTaken]);
 
-  const status = webhookStatusChip(installation.status);
+  const status = formatWebhookStatusChip(formatMessage, installation.status);
   const receiveUrl = installationReceiveUrl(
     installation,
     workspaceId,
@@ -746,38 +1775,46 @@ function WebhookRow({
   );
   const question =
     asking === "revoke"
-      ? revokeConfirmQuestion(installation.label)
-      : rotateConfirmQuestion(installation.label);
+      ? formatMessage("inboundWebhooks.row.revokeQuestion", {
+          label: installation.label,
+        })
+      : formatMessage("inboundWebhooks.row.recreateQuestion", {
+          label: installation.label,
+        });
 
-  // 낱말은 한 곳에서 지어진다. 낭독되는 이름이 그 낱말을 따라 움직여야 하므로
-  // (label-in-name, WCAG 2.5.3) 글자와 이름이 같은 값을 읽는다 — 형제 표면의
-  // `toggleText` 와 같은 모양이다. 「회전」·「폐기」는 한자어 동작명사라 「명사 +
-  // 중」이다 (#1501 정본).
-  const rotateText = rotating ? "회전 중" : "비밀값 회전";
-  const revokeText = revoking ? "폐기 중" : "폐기";
+  const rotateText = rotating
+    ? formatMessage("inboundWebhooks.row.recreating")
+    : formatMessage("inboundWebhooks.row.recreateAction");
+  const revokeText = revoking
+    ? formatMessage("settings.webhook.revoking")
+    : formatMessage("settings.webhook.revokeAction");
 
-  // 잠금은 오프라인과 **남의 쓰기**뿐이다. 자기 쓰기가 날고 있는 컨트롤은 잠긴
-  // 것이 아니라 진행 중이고, 그 사실은 낱말과 `aria-busy` 가 말한다 (#1486 회전 ·
-  // #1541 · #1559).
-  //
-  // 줄이 아니라 **컨트롤**마다 재는 이유: 회전이 날고 있는 동안 같은 줄의 폐기는
-  // 진행 중이 아니라 잠긴 것이다. 줄 단위로 재면 그 폐기가 열린 채 남아, 날고
-  // 있는 회전 밑에서 같은 웹훅을 폐기하는 길이 그대로 열린다.
   const rotateLocked = offline || (busy && !rotating);
   const revokeLocked = offline || (busy && !revoking);
-  // 확인 그룹의 확정은 자기 진행을 가질 수 없다: 쓰기를 내기 전에
-  // `setAsking(null)` 이 이 그룹을 걷어낸다. 여기 `busy` 는 언제나 남의 쓰기다.
   const confirmLocked = offline || busy;
+  const secondaryActionLocked = offline || busy;
 
-  /**
-   * 한 잠금에 한 문장. 오프라인이 이기는 이유는 형제 표면과 같다: 오프라인이면
-   * 앞선 쓰기도 어차피 도착하지 못한다. 자기 진행 중에는 사유를 들지 않는다 —
-   * 진행 중에 「왜 못 하는지」를 읽어 주면 지금 그것을 하지 못한다는 뜻이 된다.
-   */
   function lockReason(mine: boolean): string | undefined {
     if (offline) return offlineReasonId;
     return busy && !mine ? busyReasonId : undefined;
   }
+
+  const lastReceivedValue = installation.lastReceivedAtMs
+    ? formatDay(installation.lastReceivedAtMs)
+    : formatMessage("inboundWebhooks.row.lastReceivedNever");
+
+  const overlapChoices = [
+    {
+      id: "overlap_24h",
+      label: formatMessage("inboundWebhooks.row.recreateOverlap24h"),
+      detail: formatMessage("inboundWebhooks.row.recreateOverlap24hDetail"),
+    },
+    {
+      id: "immediate",
+      label: formatMessage("inboundWebhooks.row.recreateOverlapImmediate"),
+      detail: formatMessage("inboundWebhooks.row.recreateOverlapImmediateDetail"),
+    },
+  ];
 
   return (
     <li
@@ -791,41 +1828,99 @@ function WebhookRow({
           {installation.label}
         </span>
         <StatusChip tone={status.tone}>{status.label}</StatusChip>
+        {installation.status !== "revoked" && installation.automationPaused && (
+          <span data-testid={`webhook-automation-paused-chip-${installation.id}`}>
+            <StatusChip tone="warn">
+              {formatMessage("inboundWebhooks.row.automationPausedChip")}
+            </StatusChip>
+          </span>
+        )}
+        {!installation.assignedAgentId && installation.status !== "revoked" && (
+          <StatusChip tone="muted">
+            {formatMessage("inboundWebhooks.row.manualChip")}
+          </StatusChip>
+        )}
         <span className="text-meta text-ink-muted">
-          {webhookModeName(installation.mode)}
+          {formatWebhookModeName(formatMessage, installation.mode)}
         </span>
         <span className="min-w-0 truncate text-meta text-ink-muted">
           {channelName}
         </span>
         <span className="text-meta text-ink-muted" data-numeric>
-          {installation.status === "revoked"
-            ? webhookRevokedLabel(installation.updatedAtMs)
-            : webhookCreatedLabel(installation.createdAtMs)}
+          {formatWebhookDateLabel(formatMessage, installation)}
         </span>
       </div>
 
-      {installation.mode === "slack_compatible" &&
-        installation.status === "active" && (
-          <p className="break-keep text-meta text-ink-muted">
-            {SLACK_URL_RECOVERY_HINT}
-          </p>
+      <div className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-ink-muted">
+        <span data-testid={`webhook-last-received-${installation.id}`} data-numeric>
+          {formatMessage("inboundWebhooks.row.lastReceivedLabel", {
+            value: lastReceivedValue,
+          })}
+        </span>
+        <span data-testid={`webhook-today-count-${installation.id}`} data-numeric>
+          {formatMessage("inboundWebhooks.row.todayCountLabel", {
+            count: installation.todayCount ?? 0,
+          })}
+        </span>
+        {installation.assignedAgentId && agentName && (
+          <span>
+            {formatMessage("inboundWebhooks.row.assignedAgentMeta", {
+              name: agentName,
+            })}
+          </span>
         )}
+        {installation.assignedHumanStatus === "pending" && (
+          <StatusChip tone="warn">
+            {formatMessage("inboundWebhooks.row.assigneePendingBadge")}
+          </StatusChip>
+        )}
+      </div>
 
-      {installation.status === "active" &&
+      {installation.status !== "revoked" && installation.automationPaused && (
+        <div
+          className="flex min-w-0 flex-col gap-1 rounded-sm border border-warn bg-surface-hover px-3 py-2"
+          data-testid={`webhook-automation-paused-banner-${installation.id}`}
+        >
+          <p className="break-keep text-meta font-medium text-ink">
+            {formatMessage("inboundWebhooks.row.automationPausedBanner")}
+          </p>
+          <p className="break-keep text-meta text-ink-muted">
+            {formatAutomationPausedReason(
+              formatMessage,
+              installation.automationPausedReason
+            )}
+          </p>
+        </div>
+      )}
+
+      {isUrlSecretMode(installation.mode) && installation.status !== "revoked" && (
+        <p className="break-keep text-meta text-ink-muted">
+          {formatMessage("inboundWebhooks.row.urlSecretRecoveryHint")}
+        </p>
+      )}
+
+      {installation.status !== "revoked" &&
         (asking ? (
           <div
             role="group"
             aria-label={question}
-            className="flex min-w-0 flex-col gap-2 rounded-sm border border-line bg-surface-hover p-3"
+            className="flex min-w-0 flex-col gap-3 rounded-sm border border-line bg-surface-hover p-3"
             data-testid={`webhook-ask-${installation.id}`}
           >
             <p className="break-keep text-body text-ink">{question}</p>
+            {asking === "rotate" && (
+              <ChoiceRadios
+                name={`webhook-overlap-${installation.id}`}
+                legend={formatMessage("inboundWebhooks.row.recreateOverlapLegend")}
+                choices={overlapChoices}
+                value={overlapChoice}
+                onChange={(next) =>
+                  setOverlapChoice(next as WebhookRotateOverlapChoice)
+                }
+                testId={`webhook-overlap-${installation.id}`}
+              />
+            )}
             <div className="flex flex-wrap items-center gap-2">
-              {/* 이 확정은 자기 진행을 가질 수 없다: 쓰기를 내기 전에
-                  `setAsking(null)` 이 이 그룹을 걷어낸다. 그래서 여기 `busy` 는
-                  언제나 **남의 쓰기**이고, 잠그는 사실은 오프라인과 그것뿐이다.
-                  취소는 잠기지 않는다: 되돌릴 수 없는 쪽만 남기고 나가는 길을
-                  막으면 그것은 확인이 아니라 덫이다. */}
               <Button
                 type="button"
                 size="sm"
@@ -836,18 +1931,16 @@ function WebhookRow({
                 onClick={() => {
                   if (confirmLocked) return;
                   const kind = asking;
+                  const chosenOverlap = overlapSecondsForChoice(overlapChoice);
                   setAsking(null);
                   if (kind === "revoke") onRevoke();
-                  else onRotate();
+                  else onRotate(chosenOverlap);
                 }}
-                // `-commit` 은 이름이 아니라 **옵트인**이다 (리뷰 R2 M5):
-                // tokens.css 는 폰(<600px)에서 `-approve|-reject|-commit|-cancel`
-                // 로 끝나는 testid 에 44px 최소 높이를 준다. 처음에는 `-confirm`
-                // 이라고 지어 확정만 그 규칙 밖에 있었고, 그래서 한 확인 그룹
-                // 안에서 되돌릴 수 없는 쪽이 28px, 취소가 44px 로 갈렸다.
                 data-testid={`webhook-${asking}-${installation.id}-commit`}
               >
-                {asking === "revoke" ? "폐기" : "회전"}
+                {asking === "revoke"
+                  ? formatMessage("inboundWebhooks.row.revokeAction")
+                  : formatMessage("inboundWebhooks.row.recreateConfirmLabel")}
               </Button>
               <Button
                 type="button"
@@ -857,53 +1950,102 @@ function WebhookRow({
                 onClick={cancelAsking}
                 data-testid={`webhook-${asking}-${installation.id}-cancel`}
               >
-                취소
+                {formatMessage("common.action.cancel")}
               </Button>
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {receiveUrl && (
               <CopyButton
                 value={receiveUrl}
-                label="수신 URL 복사"
+                label={formatMessage("inboundWebhooks.row.copyAddressAction")}
                 subject={installation.label}
                 testId={`webhook-copy-${installation.id}`}
               />
             )}
-            {/* 이 줄의 두 트리거는 #1541 이 지나갈 때 파일군 밖이었다 (#1559).
-                native `disabled` 였던 동안 이 목록에서 회전 하나가 나가면 스무 줄이
-                통째로 회색이 되고 tab order 에서 사라졌으며, 진행 중인 그 줄조차
-                자기가 무엇을 하고 있는지 말하지 못했다 — 낱말도 `aria-busy` 도
-                없었으므로. 이제 잠금은 오프라인과 남의 쓰기뿐이고, 자기 쓰기는
-                낱말로 말한다.
-
-                이름은 **줄을 지고 낱말을 따라 움직인다** (#1559 회전 1). 처음에는
-                `aria-label` 을 아예 달지 않았다 — 이름을 고정하면 글자가 「회전
-                중」이 된 뒤에도 이름이 「비밀값 회전」으로 남아 label-in-name(WCAG
-                2.5.3)을 깨기 때문이고, 줄은 행 제목이 이미 진다고 보았다. 그
-                제목은 그러나 이 버튼에 **연결되어 있지 않다**: 같은 줄의
-                `CopyButton` 이 `subject` 로 푸는 문제가 여기서만 안 풀린 채,
-                스무 줄이 「비밀값 회전」이라는 같은 이름의 탭 스톱 스무 개가 된다.
-                2.5.3 이 요구하는 것은 보이는 글자를 **포함**하는 것뿐이므로,
-                `${label} ${낱말}` 은 둘을 함께 만족한다 — 형제 `toggleText` 와 같이
-                낱말이 한 곳에서 지어져 글자와 이름이 같은 값을 읽는다.
-
-                폭도 상태를 따라 움직이지 않는다: 「비밀값 회전」 -> 「회전 중」은
-                파괴적 형제(폐기)를 포인터 아래에서 밀어낸다. `--spacing-action-sm`
-                이 tokens.css §4 에 있는 이유가 그 실패이고(MOMO-676 M-3), 96px 는
-                이 짝의 가장 긴 낱말을 담는다. */}
+            {automationSupported && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-expanded={expanded}
+                onClick={onToggleExpanded}
+                data-testid={`webhook-details-toggle-${installation.id}`}
+              >
+                {formatMessage("inboundWebhooks.row.detailsToggle")}
+              </Button>
+            )}
+            {automationSupported && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-disabled={secondaryActionLocked || undefined}
+                aria-describedby={lockReason(false)}
+                className={cn(secondaryActionLocked && "opacity-50")}
+                onClick={() => {
+                  if (secondaryActionLocked) return;
+                  onToggleIngressPause();
+                }}
+                data-testid={`webhook-ingress-pause-${installation.id}`}
+              >
+                {installation.status === "paused"
+                  ? formatMessage("inboundWebhooks.row.resumeIngressAction")
+                  : formatMessage("inboundWebhooks.row.pauseIngressAction")}
+              </Button>
+            )}
+            {automationSupported && installation.assignedAgentId && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-disabled={secondaryActionLocked || undefined}
+                aria-describedby={lockReason(false)}
+                className={cn(secondaryActionLocked && "opacity-50")}
+                onClick={() => {
+                  if (secondaryActionLocked) return;
+                  onToggleAutomationPause();
+                }}
+                data-testid={`webhook-automation-pause-${installation.id}`}
+              >
+                {installation.automationPaused
+                  ? formatMessage("inboundWebhooks.row.resumeAutomationAction")
+                  : formatMessage("inboundWebhooks.row.pauseAutomationAction")}
+              </Button>
+            )}
+            {automationSupported && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-disabled={secondaryActionLocked || undefined}
+                aria-describedby={lockReason(false)}
+                className={cn(secondaryActionLocked && "opacity-50")}
+                onClick={() => {
+                  if (secondaryActionLocked) return;
+                  onStartEdit();
+                }}
+                data-testid={`webhook-edit-${installation.id}`}
+              >
+                {formatMessage("inboundWebhooks.row.editSettingsAction")}
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="secondary"
               aria-disabled={rotateLocked || undefined}
               aria-busy={rotating || undefined}
               aria-describedby={lockReason(rotating)}
-              aria-label={`${installation.label} ${rotateText}`}
+              aria-label={formatMessage("settings.webhook.rowActionAria", {
+                label: installation.label,
+                action: rotateText,
+              })}
               className={cn("min-w-action-sm", rotateLocked && "opacity-50")}
               onClick={() => {
                 if (rotateLocked || rotating) return;
+                setOverlapChoice("overlap_24h");
                 setAsking("rotate");
               }}
               data-testid={`webhook-rotate-${installation.id}`}
@@ -913,11 +2055,14 @@ function WebhookRow({
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="secondary"
               aria-disabled={revokeLocked || undefined}
               aria-busy={revoking || undefined}
               aria-describedby={lockReason(revoking)}
-              aria-label={`${installation.label} ${revokeText}`}
+              aria-label={formatMessage("settings.webhook.rowActionAria", {
+                label: installation.label,
+                action: revokeText,
+              })}
               className={cn("min-w-action-sm", revokeLocked && "opacity-50")}
               onClick={() => {
                 if (revokeLocked || revoking) return;
@@ -929,23 +2074,82 @@ function WebhookRow({
             </Button>
           </div>
         ))}
+
+      {automationSupported && editing && installation.status !== "revoked" && (
+        <div
+          className="flex min-w-0 flex-col gap-3 rounded-sm border border-line bg-surface-raised p-3"
+          data-testid={`webhook-edit-panel-${installation.id}`}
+        >
+          <p className="text-body font-medium text-ink">
+            {formatMessage("inboundWebhooks.form.editTitle")}
+          </p>
+          <WebhookAutomationFields
+            idPrefix={`webhook-edit-${installation.id}`}
+            draft={editDraft}
+            onChange={onEditDraftChange}
+            agents={editAgents}
+            humans={editHumans}
+            actorMemberId={memberId}
+            actorDisplayName={actorDisplayName}
+            repos={githubRepos}
+            busy={busy}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              aria-disabled={secondaryActionLocked || undefined}
+              aria-describedby={lockReason(false)}
+              className={cn(secondaryActionLocked && "opacity-50")}
+              onClick={() => {
+                if (secondaryActionLocked) return;
+                onSaveEdit();
+              }}
+              data-testid={`webhook-edit-save-${installation.id}`}
+            >
+              {formatMessage("inboundWebhooks.form.saveAction")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-disabled={busy || undefined}
+              aria-describedby={lockReason(false)}
+              className={cn(busy && "opacity-50")}
+              onClick={() => {
+                if (busy) return;
+                onCancelEdit();
+              }}
+              data-testid={`webhook-edit-cancel-${installation.id}`}
+            >
+              {formatMessage("inboundWebhooks.form.cancelEdit")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {automationSupported && expanded && (
+        <WebhookDetailPanel
+          workspaceId={workspaceId}
+          memberId={memberId}
+          installation={installation}
+          receiveUrl={receiveUrl}
+          agentName={agentName}
+          humanName={humanName}
+          tempAdminName={tempAdminName}
+          offline={offline}
+          busy={busy}
+          testing={testing}
+          testResult={testResult}
+          onSendTest={onSendTest}
+          onAcceptAssignee={onAcceptAssignee}
+          onDeclineAssignee={onDeclineAssignee}
+        />
+      )}
     </li>
   );
 }
 
-/**
- * 한 번만 보이는 값.
- *
- * 서명 비밀과 수신 URL은 각자 이름표가 붙은 자기 블록을 갖는다. `revealDetailRows`
- * 가 돌려주는 일반 행 목록에는 둘 다 들어 있지 않고(코어 테스트가 그 부재를 단정),
- * 그래서 "행을 하나 더 추가"하는 습관만으로 비밀값이 일반 목록에 섞이지 않는다.
- *
- * `role="status"` 가 아니라 이름 붙은 `group` 인 이유 (리뷰 M2): status 는 암묵적
- * live region 이라 카드가 뜨는 순간 33자 비밀값이 **자동으로 낭독된다.** 값이
- * 도착했다는 사실과 그 값이 어디 있는지를 알리는 데 값 자체를 읽을 필요는 없다.
- * 포커스가 이 컨테이너로 들어오면 이름(= 저장하라는 지시)이 낭독되고, 비밀값은
- * 사용자가 그 줄로 이동할 때 읽힌다.
- */
 function RevealCard({
   innerRef,
   revealed,
@@ -957,34 +2161,57 @@ function RevealCard({
   serverBaseUrl: string;
   onDone: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { credential, from } = revealed;
   const mode = credential.installation.mode;
   const receiveUrl = resolveReceiveUrl(credential.url, serverBaseUrl);
+  const immediateCut =
+    from === "rotate" &&
+    credential.overlapSeconds !== undefined &&
+    credential.overlapSeconds <= 0;
+
   return (
     <div
       ref={innerRef}
       tabIndex={-1}
       role="group"
-      aria-label={revealHeadline(mode)}
+      aria-label={formatRevealHeadline(formatMessage, mode)}
       className="flex min-w-0 flex-col gap-3 rounded-md border border-ok bg-surface-raised p-4 focus-visible:focus-ring"
       data-testid="webhook-revealed"
     >
       <p className="break-keep text-body font-medium text-ink">
-        {revealHeadline(mode)}
+        {formatRevealHeadline(formatMessage, mode)}
       </p>
-      <p className="break-keep text-body text-ink-muted">{revealWarning(mode)}</p>
+      <p className="break-keep text-body text-ink-muted">
+        {formatRevealWarning(formatMessage, mode)}
+      </p>
+      {revealed.automationMismatch && (
+        <p
+          className="break-keep rounded-sm border border-danger bg-surface-hover px-3 py-2 text-meta text-danger"
+          role="alert"
+          data-testid="webhook-create-automation-mismatch"
+        >
+          {formatMessage("inboundWebhooks.error.automationNotSaved")}
+        </p>
+      )}
       {from === "rotate" && (
-        <p className="break-keep text-meta text-ink-muted">
-          이전 비밀값은 아래 만료 시각까지 계속 받아요. 보내는 쪽을 그 전에
-          바꾸세요.
+        <p
+          className="break-keep text-meta text-ink-muted"
+          data-testid="webhook-reveal-overlap-note"
+        >
+          {immediateCut
+            ? formatMessage("inboundWebhooks.reveal.overlapImmediateNote")
+            : formatMessage("inboundWebhooks.reveal.overlap24hNote")}
         </p>
       )}
 
       <KeyValueRows
         rows={[
           {
-            key: "수신 URL",
-            value: receiveUrl ?? UNRESOLVABLE_RECEIVE_URL_NOTICE,
+            key: formatMessage("inboundWebhooks.reveal.addressLabel"),
+            value:
+              receiveUrl ??
+              formatMessage("inboundWebhooks.reveal.unresolvableUrlNotice"),
             numeric: receiveUrl !== null,
             prose: receiveUrl === null,
           },
@@ -993,24 +2220,30 @@ function RevealCard({
 
       {credential.secret && (
         <KeyValueRows
-          rows={[{ key: "서명 비밀", value: credential.secret, numeric: true }]}
+          rows={[
+            {
+              key: formatMessage("inboundWebhooks.reveal.secretLabel"),
+              value: credential.secret,
+              numeric: true,
+            },
+          ]}
         />
       )}
 
-      <KeyValueRows rows={revealDetailRows(credential)} />
+      <KeyValueRows rows={formatRevealDetailRows(formatMessage, credential)} />
 
       <div className="flex flex-wrap items-center gap-2">
         {receiveUrl && (
           <CopyButton
             value={receiveUrl}
-            label="수신 URL 복사"
+            label={formatMessage("inboundWebhooks.reveal.copyAddressAction")}
             testId="webhook-copy-revealed-url"
           />
         )}
         {credential.secret && (
           <CopyButton
             value={credential.secret}
-            label="서명 비밀 복사"
+            label={formatMessage("inboundWebhooks.reveal.copySecretAction")}
             testId="webhook-copy-secret"
           />
         )}
@@ -1020,45 +2253,39 @@ function RevealCard({
           onClick={onDone}
           data-testid="webhook-reveal-done"
         >
-          저장했어요
+          {formatMessage("inboundWebhooks.reveal.doneAction")}
         </Button>
       </div>
     </div>
   );
 }
 
-/**
- * 보낸 쪽이 받은 거절 코드.
- *
- * 인바운드 웹훅에는 전송 시도 기록 리소스가 없다(openapi의 `webhooks` 태그에
- * 그런 경로가 없고, `deliveryFailureCount`는 이벤트 구독이라는 다른 표면의
- * 필드다). 그 사실 자체는 위쪽 평문이 말하고, 여기에는 참고표만 남는다.
- * 접어 두는 이유는 이것이 평소에 필요 없는 자료이고, 필요해지는 순간에는 바로
- * 이 화면에 있기 때문이다.
- *
- * 모드 이름을 `h4` 가 아니라 굵은 문단으로 두는 이유 (리뷰 N2): `summary` 는
- * 제목이 아니므로 h4 는 존재하지 않는 h3 아래 중첩을 문서 구조에 주장하게 된다.
- * 이 둘은 목록의 이름표이지 문서의 절이 아니다.
- */
 function IngressNotes() {
+  const formatMessage = useFormatMessage();
+  const modeChoices = webhookModeChoices(formatMessage);
   return (
     <details
       className={SETTINGS_COLLAPSIBLE_CARD_CLASS}
       data-testid="webhook-ingress-notes"
     >
       <summary className={SETTINGS_COLLAPSIBLE_SUMMARY_CLASS}>
-        {WEBHOOK_INGRESS_NOTES_LABEL}
+        {formatMessage("inboundWebhooks.notes.summaryLabel")}
       </summary>
       <div className="flex flex-col gap-3 border-t border-line p-3">
-        {WEBHOOK_MODES.map((choice) => (
+        {modeChoices.map((choice) => (
           <div key={choice.id} className="flex min-w-0 flex-col gap-1">
             <p className="text-meta font-medium text-ink">{choice.label}</p>
             <ul className="flex list-disc flex-col gap-1 pl-4">
-              {webhookIngressNotes(choice.id).map((note) => (
-                <li key={note} className="break-keep text-meta text-ink-muted">
-                  {note}
-                </li>
-              ))}
+              {formatWebhookIngressNotes(formatMessage, choice.id).map(
+                (note) => (
+                  <li
+                    key={note}
+                    className="break-keep text-meta text-ink-muted"
+                  >
+                    {note}
+                  </li>
+                )
+              )}
             </ul>
           </div>
         ))}

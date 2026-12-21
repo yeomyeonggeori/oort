@@ -51,7 +51,7 @@ function sessionValue(): SessionContextValue {
     session: {
       accessToken: "a",
       refreshToken: "r",
-      member: { id: "m", workspaceId: WS, kind: "human", displayName: "곽성재", handle: "seongjae" },
+      member: { id: "m", workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
     workspaceId: WS,
@@ -72,7 +72,7 @@ function LocationProbe() {
 
 let ko: AppLocale;
 /** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). */
-function mount(offline = false, korean = false): HTMLElement {
+function mount(offline = false, korean = false, variant: "default" | "overview" = "default"): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
   document.body.append(host);
@@ -86,7 +86,7 @@ function mount(offline = false, korean = false): HTMLElement {
       createElement(
         SessionProvider,
         { value: sessionValue() },
-        createElement(CohostedAgentCard, { offline, workspaceId: WS }),
+        createElement(CohostedAgentCard, { offline, workspaceId: WS, variant }),
         createElement(LocationProbe)
       )
     )
@@ -135,6 +135,21 @@ describe("CohostedAgentCard", () => {
       note.querySelector("button")?.click();
     });
     await waitFor(() => expect(api.request.mock.calls.length).toBeGreaterThan(reads));
+    expect(note.className.split(/\s+/)).toContain("border-b");
+  });
+
+  it("개요 머리 카드(variant=overview) 오류 안내는 카드 안 여백과 아래 구분선 없이 정렬된다", async () => {
+    api.request.mockRejectedValue(new ApiError(500, "boom", "internal"));
+    mount(false, true, "overview");
+    const note = await until("ai-cohosted-error");
+    const card = q("ai-cohosted");
+    expect(card?.getAttribute("role")).toBe("group");
+    expect(card?.getAttribute("aria-labelledby")).toBe("ai-cohosted-title");
+    const classes = note.className.split(/\s+/);
+    expect(classes).toContain("px-0");
+    expect(classes).toContain("py-0");
+    expect(classes).not.toContain("px-4");
+    expect(classes).not.toContain("border-b");
   });
 
   it("draws nothing for a stranger, an old server or an undeclared instance, and never probes", async () => {
@@ -321,7 +336,7 @@ describe("CohostedAgentCard", () => {
     it("DM을 못 열면 그 자리에 문장으로 말하고 이동하지 않는다", async () => {
       dm.open.mockRejectedValue(new ApiError(403, "no"));
       api.request.mockImplementation(attested(true));
-      mount();
+      mount(false, true);
       await until("ai-cohosted-connected");
       await act(async () => q("ai-cohosted-open-dm")?.click());
       const banner = await until("ai-cohosted-dm-error");
@@ -425,18 +440,28 @@ describe("CohostedAgentCard", () => {
 
     it("asks once, then stays quiet after 'later' on a fresh mount; the card stays", async () => {
       api.request.mockImplementation((path: string) => attested(path));
-      mount();
+      mount(false, true);
       await waitFor(() => expect(promptEl()).not.toBeNull());
       expect(promptEl()?.textContent).toContain("같은 서버에서 Hermes를 찾았어요. 연결할까요?");
+      expect(promptEl()?.textContent).toContain("개요");
+      expect(promptEl()?.textContent).toContain("모델과 키");
+      expect(promptEl()?.textContent).not.toContain("맨 위에서");
       await press("ai-cohosted-prompt-later");
       await waitFor(() => expect(promptEl()).toBeNull());
       expect(calls().some((c) => c.startsWith("POST") && c.endsWith("/connect"))).toBe(false);
       act(() => root?.unmount());
       host?.remove();
-      mount();
+      mount(false, true);
       await until("ai-cohosted-found");
       await act(async () => undefined);
       expect(promptEl()).toBeNull();
+    });
+
+    it("explains the new Overview and Models and keys placement in English locale too (#6554)", async () => {
+      api.request.mockImplementation((path: string) => attested(path));
+      mount(false, false);
+      await waitFor(() => expect(promptEl()).not.toBeNull());
+      expect(promptEl()?.textContent).toContain("Overview or Models and keys");
     });
 
     it("does not ask again after Esc, and asks again for another Hermes address", async () => {

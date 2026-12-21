@@ -18,7 +18,7 @@ import {darkPalette, lightPalette, type Palette} from '../src/design/tokens';
 import {conversationFloor, otherBubbleFill} from '../src/features/conversation/bubble';
 
 // =============================================================================
-// #5421 (폰 디자인 검수 6a M1, owner 2026-11-06 「추천대로」) — 밝은 테마에서도 상대 말풍선이 대화 바탕과 갈려 보인다.
+// #5421 (폰 디자인 검수 6a M1) — 밝은 테마에서도 상대 말풍선이 대화 바탕과 갈려 보인다.
 //
 // 뿌리: `otherBubbleFill` 은 「바닥(`bg`)에서 더 도드라지는 쪽」을 골랐는데, 대화 목록이 **실제로 서는 바닥**은 라이트에서 `surface`(위 25% 에서
 // `canvasTop` 이 `surface` 로 건너가고 그 아래는 평평한 `surface`)였다. dawnsky 라이트에서 고른 면이 `surface`(#fffefc)라 말풍선이 바탕과 같은 값이 되었고,

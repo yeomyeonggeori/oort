@@ -79,6 +79,21 @@ describe("컴포저 공용 표면 (#1688)", () => {
     expect(shell.match(/channels=\{channelsQuery\.groups\.channels\}/g)).toHaveLength(2);
   });
 
+  it("채널에서 오프라인 그림 붙여넣기를 막으면 기존 문구를 보이고 확인·재연결로 지운다 (#6153)", () => {
+    expect(channel).toMatch(
+      /useComposerDropZone\(onFiles, !offline, \(\) =>\s*setPasteOfflineNotice\(true\)\s*\)/
+    );
+    expect(channel).toMatch(
+      /setPasteOfflineNotice\(false\);\s*\}, \[offline, trayKey\]\);/
+    );
+    expect(channel).toMatch(
+      /pasteOfflineNotice\s*\? formatMessage\(CONNECTION_KEYS\.uploadFailedOffline\)\s*:\s*null/
+    );
+    expect(channel).toMatch(
+      /onAcknowledgeNotices=\{\(\) => \{[\s\S]*?setPasteOfflineNotice\(false\);[\s\S]*?\}\}/
+    );
+  });
+
   it("채널과 스레드가 같은 선택 서식 트레이를 쓰고 초안 저장 경로를 우회하지 않는다 (#1902)", () => {
     for (const composer of [channel, thread]) {
       expect(composer).toContain("useComposerFormat");
@@ -91,7 +106,7 @@ describe("컴포저 공용 표면 (#1688)", () => {
     }
     expect(channel).toContain('testIdPrefix="composer-format"');
     expect(thread).toContain('testIdPrefix="thread-composer-format"');
-    expect(channel).toContain("writeDraft(workspaceId, channelId, next)");
+    expect(channel).toContain("writeDraft(workspaceId, channelId, next, Date.now(), accountSlot)");
     expect(channel).toMatch(
       /useComposerFormat\([\s\S]*?onValueChange: autocomplete\.replaceValue/
     );
@@ -230,12 +245,11 @@ describe("컴포저 공용 표면 (#1688)", () => {
       /onInsertMention=\{\(\) => \{\s*autocomplete\.insertTrigger\(\);\s*typing\.onInput\(\)/
     );
     // 접근 이름은 이제 트리거 표의 데이터다(#1930). 목록은 그 표만 읽는다.
-    expect(machine).toContain('listLabel: "멘션 선택"');
-    expect(machine).not.toContain('listLabel: "멤버 언급"');
+    expect(machine).toContain('listLabelKey: "chat.autocomplete.mentionLabel"');
     // 목록은 트리거 표에서 읽은 그 spec 하나만 본다(접근 이름도, 비동기
     // 소스의 문장도 — #1930 H-2 로 spec 이 문장을 하나 더 든다).
     expect(list).toContain("const spec = composerTriggerSpec(kind);");
-    expect(list).toContain("aria-label={spec.listLabel}");
+    expect(list).toContain("aria-label={formatMessage(spec.listLabelKey)}");
     expect(list).not.toMatch(/aria-label="[^"]/);
   });
 });

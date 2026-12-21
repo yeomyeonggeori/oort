@@ -6068,3 +6068,128 @@ async fn two_final_writes_racing_to_close_one_stream_enqueue_one_candidate() {
         "the stream was closed once, by whichever writer got the lock first"
     );
 }
+
+/// LA-T8: the signer only receives a purpose-bound activity target from the app transaction.
+#[tokio::test]
+#[ignore = "needs isolated PG18 with momo_app and migration 265"]
+async fn live_activity_only_signs_the_bound_activity_token_in_its_tenant() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use ed25519_dalek::SigningKey;
+    use momo_notifier::push_relay::live_activity::{ActivityOutcome, LiveActivityRelay};
+    use momo_push::{
+        live_activity_dispatch::LiveActivityTarget, LiveActivityContentState, LiveActivityStatus,
+    };
+    use momo_push_relay::{build_router, AppState, RelayConfig};
+
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_test_support::momo_app_pool().await;
+    let room = seed_approval_room(&su).await;
+    let ws = room.workspace_id;
+    let owner = room.id(Who::Owner);
+    let device = seed_device_for(&su, ws, owner).await;
+    let run = room.run_id;
+    let registration = Uuid::new_v4();
+    let token = Uuid::new_v4().simple().to_string().repeat(2);
+    let selected_at: i64 = sqlx::query_scalar(
+        "INSERT INTO live_activity_registration
+          (id, workspace_id, device_id, member_id, session_id, run_id, channel_id,
+           activity_id, activity_push_token, token_hash, token_suffix, apns_env, apns_topic, expires_at)
+         VALUES ($1, $2, $3, $4, gen_random_uuid(), $5, $6, 'activity', $7,
+                 sha256(convert_to($7, 'UTF8')), right($7, 8), 'sandbox',
+                 'app.momo.ios.push-type.liveactivity', now() + interval '1 hour')
+         RETURNING floor(extract(epoch FROM selected_at))::bigint",
+    )
+    .bind(registration).bind(ws).bind(device).bind(owner).bind(run).bind(room.channel_id)
+    .bind(&token).fetch_one(&su).await.unwrap();
+    let state = LiveActivityContentState {
+        status: LiveActivityStatus::Running,
+        selected_at,
+        last_confirmed_at: selected_at,
+    };
+    let load = |tenant, run_id| {
+        with_tenant_tx(&app, tenant, move |conn| {
+            Box::pin(LiveActivityTarget::load_in_tx(
+                conn,
+                ws,
+                registration,
+                run_id,
+                state,
+                None,
+            ))
+        })
+    };
+    assert!(load(Uuid::new_v4(), run).await.unwrap().is_none());
+    assert!(load(ws, Uuid::new_v4()).await.unwrap().is_none());
+    let target = load(ws, run).await.unwrap().unwrap();
+
+    let seed = [8; 32];
+    let public = STANDARD.encode(SigningKey::from_bytes(&seed).verifying_key().to_bytes());
+    let config = RelayConfig::load(
+        &HashMap::from([
+            (
+                "MOMO_RELAY_SERVERS".into(),
+                json!({"srv":public}).to_string(),
+            ),
+            ("MOMO_APNS_ENV".into(), "sandbox".into()),
+            ("MOMO_APNS_IOS_BUNDLE_ID".into(), "app.momo.ios".into()),
+            ("MOMO_APNS_SENDER".into(), "stub".into()),
+            ("MOMO_APNS_ALLOW_STUB".into(), "1".into()),
+        ]),
+        |_| true,
+    )
+    .unwrap();
+    let router = build_router(AppState::stub_from_config(&config));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/push", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let sender = momo_notifier::RelayHttpDispatcher::new(url, "srv", Some(seed)).unwrap();
+    let relay = LiveActivityRelay::new(&sender, true, "sandbox", "app.momo.ios").unwrap();
+    assert_eq!(relay.dispatch(target).await, ActivityOutcome::Delivered);
+
+    // Simulate inconsistent storage. A valid hash with a non-activity purpose is insufficient.
+    sqlx::query(
+        "UPDATE apns_token_purpose SET purpose = 'alert'
+                 WHERE workspace_id = $1 AND token_hash = sha256(convert_to($2, 'UTF8'))",
+    )
+    .bind(ws)
+    .bind(&token)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert!(load(ws, run).await.unwrap().is_none());
+    sqlx::query(
+        "UPDATE apns_token_purpose SET purpose = 'live_activity'
+                 WHERE workspace_id = $1 AND token_hash = sha256(convert_to($2, 'UTF8'))",
+    )
+    .bind(ws)
+    .bind(&token)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert!(load(ws, run).await.unwrap().is_some());
+    // Substituting the ordinary device token cannot produce a signable target.
+    sqlx::query(
+        "UPDATE live_activity_registration la SET activity_push_token = t.apns_token
+                 FROM push_token t WHERE la.id = $1 AND t.device_id = la.device_id",
+    )
+    .bind(registration)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert!(load(ws, run).await.unwrap().is_none());
+    sqlx::query(
+        "UPDATE live_activity_registration SET activity_push_token = $2,
+                 ended_at = now(), end_reason = 'run_finished' WHERE id = $1",
+    )
+    .bind(registration)
+    .bind(&token)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert!(load(ws, run).await.unwrap().is_none());
+}
+
+#[path = "push_conformance_pg/live_activity_delivery.rs"]
+mod live_activity_delivery;

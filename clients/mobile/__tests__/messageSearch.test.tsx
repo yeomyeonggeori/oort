@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -26,6 +27,7 @@ import {
 } from '../src/features/search/searchRecents';
 import {useMessageSearch} from '../src/features/search/useMessageSearch';
 import SearchScreen from '../src/screens/SearchScreen';
+import {SearchFallthrough} from '../src/screens/SidebarScreen';
 import {SessionProvider} from '../src/session/useSession';
 import {
   callsTo,
@@ -271,7 +273,7 @@ describe('넘겨받은 질의', () => {
 
 describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르기 (#5365)', () => {
   const t = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
-  const ME = selfMember({displayName: '곽성재', handle: 'seongjae'});
+  const ME = selfMember({displayName: '한지후', handle: 'jihu'});
   const LUNA = member({id: OTHER_ID, workspaceId: WS_ID, displayName: '루나', handle: 'luna'});
   const HELPER = member({
     id: 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
@@ -280,7 +282,7 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     displayName: '루나 도우미',
     handle: 'luna-helper',
   });
-  const ROSTER = [member({id: SELF_ID, workspaceId: WS_ID, displayName: '곽성재', handle: 'seongjae'}), LUNA, HELPER];
+  const ROSTER = [member({id: SELF_ID, workspaceId: WS_ID, displayName: '한지후', handle: 'jihu'}), LUNA, HELPER];
   const channel = (id: string, name: string, kind: Channel['kind'] = 'public'): Channel => ({
     id,
     workspaceId: WS_ID,
@@ -335,7 +337,7 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
         return dmGate.then(() => jsonResponse(200, {channel: DM_LUNA, created: false}));
       }
       if (url.includes('/channels')) {
-        return jsonResponse(200, {channels: [CH_PROJECT, CH_DESIGN, CH_LAUNCH]});
+        return jsonResponse(200, {channels: [CH_PROJECT, CH_DESIGN, CH_LAUNCH, DM_LUNA]});
       }
       return undefined;
     });
@@ -343,25 +345,25 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
 
   async function mountSearch() {
     const onOpenResult = jest.fn();
-    const onClose = jest.fn();
     const view = renderWithQuery(
       <SessionProvider member={ME}>
-        <SearchScreen onOpenResult={onOpenResult} onClose={onClose} />
+        <SearchScreen onOpenResult={onOpenResult} />
       </SessionProvider>,
     );
     await settle(50);
-    return {...view, onOpenResult, onClose};
+    return {...view, onOpenResult};
   }
 
-  it('처음 열면 X(홈으로)와 칩 넷이 서고, 최근이 없으면 안내 한 줄이며 서버는 부르지 않는다', async () => {
+  it('처음 열면 큰 제목 「검색」(30/36pt)과 칩 넷이 서고 왼쪽 위 X 는 없으며, 최근이 없으면 제안과 2자 안내가 서고 서버 메시지 검색은 부르지 않는다', async () => {
     await mountSearch();
-    expect(screen.getByTestId('search-exit')).toHaveProp(
-      'accessibilityLabel',
-      t('search.input.exitLabel'),
-    );
+    expect(screen.getByTestId('search-title')).toHaveTextContent(t('search.header.title'));
+    expect(screen.queryByTestId('search-exit')).toBeNull();
+    expect(screen.queryByTestId('search-clear')).toBeNull();
     expect(screen.getAllByTestId(/^search-kind-/)).toHaveLength(4);
     expect(selected('all')).toBe(true);
-    expect(screen.getByTestId('search-idle')).toHaveTextContent(t('search.recent.empty'));
+    expect(screen.getByTestId('search-suggest-channels')).toBeTruthy();
+    expect(screen.getByTestId('search-suggest-people')).toBeTruthy();
+    expect(screen.getByTestId('search-idle')).toHaveTextContent(t('search.state.shortHintMessages'));
     expect(searchMessages).not.toHaveBeenCalled();
   });
 
@@ -382,8 +384,8 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     fireEvent.press(rows[0]);
     expect(input().props.value).toBe('루나');
 
-    // X 로 입력을 비우면 최근 목록이 돌아오고, 「모두 지우기」는 검색어만 지운다.
-    press('search-exit');
+    // 칸 안 지우기로 입력을 비우면 최근 목록이 돌아오고, 「모두 지우기」는 검색어만 지운다.
+    press('search-clear');
     expect(screen.getByTestId('search-recent-searches')).toBeTruthy();
     press('search-recent-clear');
     expect(screen.queryByTestId('search-recent-searches')).toBeNull();
@@ -416,6 +418,23 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
       'search-group-messages',
     ].map(id => JSON.stringify(screen.toJSON()).indexOf(id));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('#7511 검색 결과 출처는 인박스와 같은 공용 줄 규칙을 쓴다 — 채널은 #이름, DM 은 상대 이름을 반복하지 않고 DM', async () => {
+    searchMessages.mockResolvedValue({
+      hits: [hit(1, CH_LAUNCH.id), hit(2, DM_LUNA.id)],
+    });
+    await mountSearch();
+    press('search-kind-messages');
+    enter('루나');
+    await searched();
+
+    const rows = screen.getAllByTestId('search-result');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByTestId('feed-row-source')).toHaveTextContent('#출시-준비');
+    // DM 안의 글: 제목이 「루나」일 때 출처는 「루나」를 반복하지 않고 「DM」이다.
+    expect(within(rows[1]).getByTestId('feed-row-source')).toHaveTextContent('DM');
+    expect(within(rows[1]).getByTestId('feed-row-source')).not.toHaveTextContent('루나');
   });
 
   it('칩이 종류를 좁힌다 — 「전체」의 메시지 묶음은 셋까지이고 「더 보기」는 「메시지」 칩으로, 「채널」·「사람」은 서버를 다시 부르지 않는다', async () => {
@@ -464,7 +483,9 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     press(`search-picker-item-${CH_PROJECT.id}`);
     await settle(600);
 
-    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(CH_PROJECT.name as string);
+    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(
+      t('search.scope.chosenChip', {name: CH_PROJECT.name as string}),
+    );
     await searched();
     expect(searchMessages.mock.lastCall?.[2]).toEqual(
       expect.objectContaining({channelId: CH_PROJECT.id}),
@@ -490,7 +511,7 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     expect(recentsFor(scope).searches).toEqual([{query: '롤백', channelId: CH_PROJECT.id}]);
 
     // 입력을 비우고 범위도 풀어 처음 모양으로 돌아오면 그 줄이 범위 칩(대화 이름)과 함께 선다.
-    press('search-exit');
+    press('search-clear');
     press('search-scope-all');
     press('search-kind-all');
     expect(screen.getByTestId('search-recent-search')).toHaveTextContent(/롤백/);
@@ -506,7 +527,9 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     fireEvent.press(screen.getByTestId('search-recent-search'));
     expect(input().props.value).toBe('롤백');
     expect(selected('messages')).toBe(true);
-    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(CH_PROJECT.name as string);
+    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(
+      t('search.scope.chosenChip', {name: CH_PROJECT.name as string}),
+    );
     await settle(100);
     expect(screen.getAllByTestId('search-result')).toHaveLength(1);
     expect(searchMessages.mock.lastCall?.[2]).toEqual(expect.objectContaining({channelId: CH_PROJECT.id}));
@@ -525,19 +548,25 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     expect(screen.queryByTestId('search-scope-chosen')).toBeNull();
   });
 
-  it('X 는 입력이 있으면 입력을 지우고, 비어 있으면 홈으로 돌려보낸다', async () => {
-    const {onClose} = await mountSearch();
+  it('입력 중에는 칸 안 지우기 1개만 서고, 누르면 검색어만 지우며 왼쪽 위 X 는 없다(Q10 · #7513)', async () => {
+    await mountSearch();
+    expect(screen.queryByTestId('search-exit')).toBeNull();
+    expect(screen.queryByTestId('search-clear')).toBeNull();
+    expect(screen.getByTestId('search-title')).toBeTruthy();
+
     enter('루나');
-    expect(screen.getByTestId('search-exit')).toHaveProp(
+    expect(screen.queryByTestId('search-exit')).toBeNull();
+    expect(screen.queryByTestId('search-title')).toBeNull();
+    expect(screen.getAllByTestId('search-clear')).toHaveLength(1);
+    expect(screen.getByTestId('search-clear')).toHaveProp(
       'accessibilityLabel',
       t('search.input.clearLabel'),
     );
-    press('search-exit');
-    expect(input().props.value).toBe('');
-    expect(onClose).not.toHaveBeenCalled();
 
-    press('search-exit');
-    expect(onClose).toHaveBeenCalledTimes(1);
+    press('search-clear');
+    expect(input().props.value).toBe('');
+    expect(screen.queryByTestId('search-clear')).toBeNull();
+    expect(screen.getByTestId('search-title')).toBeTruthy();
   });
 
   it('결과를 누르면 메시지는 그 메시지로, 채널은 그 채널로, 사람은 DM 으로 가고, 친 말이 최근 검색에 남는다', async () => {
@@ -703,53 +732,20 @@ describe('메시지 검색이라는 목적지는 이름이 하나다 (이슈 #11
     return stripProse(readFileSync(join(__dirname, '../src/screens', file), 'utf8'));
   }
 
-  /** 이 소스가 그 낱말을 **손으로** 갖고 있는가. 문법을 묻지 않는다. */
-  function handWrites(source: string, name: string): boolean {
-    return stripProse(source).includes(name);
-  }
-
-  it('이름을 짓지 않고 표면 판정표에서 받아 온다', () => {
+  it('두 화면이 같은 사전 키에서 표면 이름을 읽는다', () => {
+    const key = 'search.entry.phoneTitle';
+    expect(koFormat(key)).toBe(serverSurface('messageSearch').label);
     for (const file of SCREENS) {
-      expect(code(file)).toContain("serverSurface('messageSearch')");
+      expect(code(file)).toContain(key);
     }
   });
 
-  it('문을 여는 쪽도 도착한 쪽도 낱말을 손으로 적지 않는다', () => {
-    // 판정표의 낱말을 다시 적은 화면이 하나라도 있으면, 표를 고치는 날 그 화면만
-    // 옛 이름으로 남는다. 이름이 갈라지는 유일한 경로다.
-    const name = serverSurface('messageSearch').label;
-    const offenders = SCREENS.filter(file => handWrites(code(file), name));
-    expect(offenders).toEqual([]);
-  });
-
-  it('가드가 보는 문법이 이 화면들이 쓰는 문법이다 (이슈 #1170 N1)', () => {
-    // 위 단정이 무엇을 잡는지 산문으로 주장하지 않고 **씨앗으로** 보인다. 인용형
-    // 둘만 보던 1차라면 아래 넷 중 마지막 넷이 통과했다 — 그것이 N1 이 가리킨 구멍
-    // 이고, 이 케이스 표가 그 구멍을 다시 열지 못하게 한다.
-    const name = serverSurface('messageSearch').label;
-    const shapes: ReadonlyArray<readonly [string, string]> = [
-      ['홑따옴표', `accessibilityLabel='${name}'`],
-      ['쌍따옴표', `accessibilityLabel="${name}"`],
-      ['백틱', 'const l = `' + name + '`;'],
-      ['백틱 + 치환', 'const l = `' + name + ' ${q}`;'],
-      ['JSX 맨글자', `<Text>${name}</Text>`],
-      ['JSX 맨글자, 줄바꿈', `<Text>\n  ${name}\n</Text>`],
-    ];
-    const missed = shapes
-      .filter(([, snippet]) => !handWrites(snippet, name))
-      .map(([shape]) => shape);
-    expect(missed).toEqual([]);
-
-    // 그리고 산문은 여전히 통과한다 — 가드를 넓히면서 글을 좁히지 않았다.
-    expect(handWrites(`// 이 문은 ${name}을 연다`, name)).toBe(false);
-    expect(handWrites(`/**\n * ${name} 으로 가는 문.\n */`, name)).toBe(false);
-  });
-
-  it('1차의 둘째 이름은 어디에도 남지 않는다', () => {
-    // 「메시지 찾기」는 사이드바 헤더 액션의 **보이는 글자**였고, 같은 컨트롤의
-    // 낭독 라벨은 판정표의 이름이었다. 눈과 귀가 갈린 자리다.
-    for (const file of SCREENS) {
-      expect(code(file)).not.toContain('메시지 찾기');
-    }
+  it.each([
+    ['grok', "'grok'이 오간 메시지 검색"],
+    ['공원', "'공원'이 오간 메시지 검색"],
+    ['나무', "'나무'가 오간 메시지 검색"],
+  ])('이름 검색에서 %s의 조사를 그대로 읽는다', (query, label) => {
+    render(<SearchFallthrough query={query} onPress={jest.fn()} />);
+    expect(screen.getByRole('button', {name: label})).toHaveTextContent(label);
   });
 });

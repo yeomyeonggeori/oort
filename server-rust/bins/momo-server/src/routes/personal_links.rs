@@ -1,5 +1,5 @@
 //! Personal API keys — the organisation's BYOK issued to one person
-//! (#3396, ADR-0147 증보 2026-10-03, 성재 결재 2026-10-03).
+//! (#3396, ADR-0147 증보 2026-10-03, owner 결재 2026-10-03).
 //!
 //! ```text
 //! POST /v1/workspaces/{ws}/personal-keys                 issue (workspace admin)
@@ -46,10 +46,10 @@ use momo_messaging::{active_workspace_role, WorkspaceRole};
 use momo_settings::{
     find_personal_link_in_tx, holder_has_personal_agent_in_tx, is_handle_banned_in_tx,
     list_personal_links_in_tx, normalized_join_display_name, normalized_requested_handle,
-    redacted_endpoint_label, revoke_personal_link_in_tx, url_host, validated_base_url,
-    EgressPolicy, LinkCredential, ModelCredentialPurpose, ModelVaultSealRequest,
-    ModelVaultSealResponse, PersonalLinkInfo, ProviderFormat, RevokeOutcome, SealAuditContext,
-    SealPayload, SealPlaintext, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_REVOKED_ACTION,
+    redacted_endpoint_label, url_host, validated_base_url, EgressPolicy, LinkCredential,
+    ModelCredentialPurpose, ModelVaultRevokeRequest, ModelVaultRevokeResponse,
+    ModelVaultSealRequest, ModelVaultSealResponse, PersonalLinkInfo, ProviderFormat, RevokeTarget,
+    SealAuditContext, SealPayload, SealPlaintext,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -87,18 +87,6 @@ fn dto(info: &PersonalLinkInfo) -> PersonalKeyDto {
         issued_at_ms: info.issued_at_ms,
         revoked_at_ms: info.revoked_at_ms,
     }
-}
-
-/// What the audit rows say about a key: ids, format, endpoint label, and
-/// whether a label exists. Never the key, never its fingerprint.
-fn audit_detail(info: &PersonalLinkInfo) -> serde_json::Value {
-    json!({
-        "link_id": info.id.to_string(),
-        "owner_member_id": info.owner_member_id.to_string(),
-        "format": info.format,
-        "endpoint_label": redacted_endpoint_label(&info.base_url),
-        "has_label": info.label.is_some(),
-    })
 }
 
 /// The key as the body carries it: one plain API key, nothing else.
@@ -187,6 +175,11 @@ pub async fn issue(
         ));
     }
     let label = requested_label(request.label.as_deref())?;
+    if request.replace_link_id.is_some_and(|id| id.is_nil()) {
+        return Err(ApiError::bad_request(
+            "replaceLinkId must be a non-nil UUID",
+        ));
+    }
 
     let sealer = require_model_vault_sealer(&state)?;
     let installation_id = require_seal_installation_id(&state)?;
@@ -206,6 +199,7 @@ pub async fn issue(
             allowed_destination: base_url,
             label,
             plaintext: SealPlaintext::new(credential.presentable_bearer()),
+            replace_link_id: request.replace_link_id,
         },
     };
     drop(credential);
@@ -321,8 +315,8 @@ pub async fn revoke(
     let link_id = path_uuid(&key, "invalid personal key id")?;
     let actor = principal.member_id;
     let via_token = audit_via_token_id(&principal);
-    let revoked = settle_db(
-        "personal_link.revoke",
+    settle_db(
+        "personal_link.revoke.auth",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let Some(existing) = find_personal_link_in_tx(conn, workspace_id, link_id).await?
@@ -336,30 +330,55 @@ pub async fn revoke(
                 if !(is_admin || (role.is_some() && existing.owner_member_id == actor)) {
                     return Ok(Err(ApiError::not_found("personal key not found")));
                 }
-                match revoke_personal_link_in_tx(conn, workspace_id, link_id, actor).await? {
-                    RevokeOutcome::NotFound => {
-                        Ok(Err(ApiError::not_found("personal key not found")))
-                    }
-                    RevokeOutcome::AlreadyRevoked(info) => Ok(Ok(info)),
-                    RevokeOutcome::Revoked(info) => {
-                        write_audit(
-                            conn,
-                            &AuditEntry::new(workspace_id, PERSONAL_LINK_REVOKED_ACTION)
-                                .by(actor)
-                                .about(info.owner_member_id)
-                                .target("personal_provider_link", info.id)
-                                .via_token(via_token)
-                                .with_schema(PERSONAL_LINK_AUDIT_SCHEMA, audit_detail(&info)),
-                        )
-                        .await?;
-                        Ok(Ok(info))
-                    }
-                }
+                Ok(Ok(()))
             })
         })
         .await,
     )?;
-    Ok(Json(dto(&revoked)))
+
+    let sealer = require_model_vault_sealer(&state)?;
+    let installation_id = require_seal_installation_id(&state)?;
+    let revoke_request = ModelVaultRevokeRequest {
+        installation_id: installation_id.to_string(),
+        audit: SealAuditContext {
+            audit_workspace_id: workspace_id,
+            actor_member_id: actor,
+            via_token_id: via_token,
+        },
+        target: RevokeTarget::PersonalAssigned {
+            workspace_id,
+            link_id,
+        },
+    };
+    let revoked = sealer
+        .revoke(&revoke_request)
+        .await
+        .map_err(|error| map_seal_client_error("personal_link.revoke", error))?;
+    let ModelVaultRevokeResponse::PersonalAssigned(result) = revoked else {
+        tracing::error!(
+            "internal model vault revoke returned mismatched variant for personal_assigned"
+        );
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당 응답 형식이 맞지 않아 개인 키 회수를 확인할 수 없어요.",
+        ));
+    };
+    Ok(Json(PersonalKeyDto {
+        id: result.link_id.to_string(),
+        owner_member_id: result.owner_member_id.to_string(),
+        format: result.format,
+        endpoint_label: result.endpoint_label,
+        label: result.label,
+        status: if result.revoked_at_ms.is_some() {
+            "revoked"
+        } else {
+            "active"
+        },
+        issued_by: result.issued_by.map(|id| id.to_string()),
+        issued_at_ms: result.issued_at_ms,
+        revoked_at_ms: result.revoked_at_ms,
+    }))
 }
 
 /// `POST /v1/workspaces/{ws}/personal-keys/{key}/agent` — create the agent that

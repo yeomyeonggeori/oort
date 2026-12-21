@@ -1,8 +1,13 @@
 import {CLAUDE_SUBSCRIPTION_AGENT_PAUSED} from '@momo/core/features/ai/aiHubModel';
-import {composerAgentNotice, MENTION_LOCKED_HINT, mentionAnnotation} from '@momo/core/features/ai/aiMention';
+import {composerAgentNotice, MENTION_LOCKED_HINT_KEY, mentionAnnotation} from '@momo/core/features/ai/aiMention';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+
+// 코어 문장은 사전 키로 만든다(#6831). 시험은 폰이 쓰는 같은 한국어 생성물로 풀어 화면과 맞춘다.
+const koFm = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 import type {RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
 import {AccessibilityInfo, Dimensions, Platform, StyleSheet} from 'react-native';
 
@@ -17,6 +22,8 @@ import {
   mentionRowHeight,
   mentionSheetMaxHeight,
 } from '../src/features/conversation/Composer';
+import * as policy from '../src/features/hostedAgents/queries';
+import {entryRosterState} from '../src/features/hostedAgents/PhoneEntry';
 import {line} from '../src/design/tokens';
 import {__setNonSecretStore} from '../src/storage/kv';
 import {measureComposerText} from './fixtures/composerMeasurement';
@@ -49,7 +56,7 @@ function member(over: Partial<RosterMember> & {handle: string}): RosterMember {
   } as unknown as RosterMember;
 }
 
-const human = member({handle: 'seongjae', kind: 'human', displayName: '곽성재'});
+const human = member({handle: 'jihu', kind: 'human', displayName: '한지후'});
 const teamKey = member({
   handle: 'intern',
   displayName: '김인턴',
@@ -67,20 +74,20 @@ const mineSub = member({
 });
 const otherSub = member({
   handle: 'sj',
-  displayName: '성재의 Claude Code',
+  displayName: '지후의 Claude Code',
   brain: 'subscription',
   callableBy: 'owner_only',
   ownerHumanId: OWNER,
-  owner: {id: OWNER, displayName: '성재'},
+  owner: {id: OWNER, displayName: '지후'},
   hostOnline: false,
 });
 const otherKey = member({
   handle: 'sjkey',
-  displayName: '성재 키',
+  displayName: '지후 키',
   brain: 'personal_key',
   callableBy: 'owner_only',
   ownerHumanId: OWNER,
-  owner: {id: OWNER, displayName: '성재'},
+  owner: {id: OWNER, displayName: '지후'},
 });
 const pausedMine = member({
   handle: 'pm',
@@ -115,8 +122,8 @@ afterEach(() => {
   Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW});
 });
 
-function composer(members: RosterMember[], props: Partial<React.ComponentProps<typeof Composer>> = {}) {
-  return render(
+function composerElement(members: RosterMember[], props: Partial<React.ComponentProps<typeof Composer>> = {}) {
+  return (
     <Composer
       recipient="place"
       channelLabel="배포"
@@ -124,8 +131,12 @@ function composer(members: RosterMember[], props: Partial<React.ComponentProps<t
       viewerHumanId={VIEWER}
       onSend={() => {}}
       {...props}
-    />,
+    />
   );
+}
+
+function composer(...args: Parameters<typeof composerElement>) {
+  return render(composerElement(...args));
 }
 
 // 표지는 스크린리더에서 숨긴 도형이다 — 트리에는 있다.
@@ -136,6 +147,122 @@ function openSheet(text = '@') {
   fireEvent.changeText(screen.getByTestId('composer-input'), text);
 }
 
+describe('E-5a · E-5a2', () => {
+  const self = {...human, id: VIEWER, role: 'member' as const};
+  const readRegistration = policy.useRegistrationEnabled;
+  const registration = jest.spyOn(policy, 'useRegistrationEnabled');
+  beforeEach(() => { registration.mockReturnValue(true); });
+  afterAll(() => registration.mockRestore());
+
+  it('등록 허용을 모르면 후보만 보인다', () => {
+    registration.mockImplementation(readRegistration);
+    composer([self]);
+    openSheet();
+    expect(screen.getByTestId('mention-list')).toBeTruthy();
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+  });
+
+  it.each(['member', 'admin'] as const)('등록이 꺼지면 %s에게 잠긴 까닭을 보인다', role => {
+    registration.mockReturnValue(false);
+    composer([{...self, role}]);
+    openSheet();
+    const row = screen.getByTestId('phone-entry');
+    expect(row).toBeDisabled();
+    expect(within(row).getByText(koFm(role === 'admin'
+      ? 'hostedAgents.entry.disabledAdmin' : 'hostedAgents.entry.disabledMember'))).toBeTruthy();
+    fireEvent.press(row);
+    expect(screen.queryByTestId('desktop-guide')).toBeNull();
+  });
+
+  it('게스트에게 명부 상태 줄을 세우지 않는다', () => {
+    composer([{...self, role: 'guest'}]);
+    openSheet();
+    expect(screen.getByTestId('mention-list')).toBeTruthy();
+    expect(screen.queryByText(koFm('common.state.loading'))).toBeNull();
+    expect(screen.queryByText(koFm('connection.load.membersTitle'))).toBeNull();
+  });
+
+  it('명부 오류는 저장된 목록이 없을 때만 보인다', () => {
+    const failed = {isError: true, isPending: false};
+    expect(entryRosterState({...failed, data: undefined})).toBe('error');
+    expect(entryRosterState({...failed, data: []})).toBe('ready');
+  });
+
+  it('후보가 없으면 입구만으로 시트를 열지 않는다', () => {
+    composer([self]);
+    openSheet('@nomatch');
+    expect(screen.queryByTestId('mention-list')).toBeNull();
+    expect(screen.getByTestId('composer-input').props.value).toBe('@nomatch');
+  });
+
+  it('입구를 누르면 안내 한 장만 열리고 쓰던 글로 돌아온다', async () => {
+    composer([self]);
+    openSheet('글 @');
+    expect(flat(screen.getByTestId('phone-entry-chip'))).toMatchObject({minHeight: 20, borderRadius: 10});
+    expect(flat(screen.getByText(koFm('hostedAgents.entry.desktop')))).toMatchObject({fontSize: 12, lineHeight: 18});
+    fireEvent.press(screen.getByTestId('phone-entry'));
+    const guide = within(screen.getByTestId('desktop-guide'));
+    expect(flat(guide.getByText(koFm('hostedAgents.entry.guideTitle')))).toMatchObject({fontSize: 15, lineHeight: 22});
+    for (const key of ['guideReason', 'guideChannel', 'guideMention', 'guideCard'] as const) {
+      expect(guide.getByText(koFm(`hostedAgents.entry.${key}`))).toBeTruthy();
+    }
+    fireEvent.press(screen.getByTestId('desktop-guide-close'));
+    await waitFor(() => expect(screen.queryByTestId('desktop-guide')).toBeNull());
+    expect(screen.getByTestId('composer-input').props.value).toBe('글 @');
+    expect(screen.getByTestId('phone-entry')).toBeTruthy();
+  });
+
+  it('안내를 보는 중 등록이 꺼지면 닫히고 다시 켜도 직접 눌러야 열린다', () => {
+    const draft = '글 @';
+    const view = composer([self]);
+    openSheet(draft);
+    fireEvent.press(screen.getByTestId('phone-entry'));
+    expect(screen.queryAllByTestId('desktop-guide')).toHaveLength(1);
+
+    registration.mockReturnValue(false);
+    view.rerender(composerElement([self]));
+    expect(screen.queryAllByTestId('desktop-guide')).toHaveLength(0);
+    expect(screen.getByTestId('phone-entry')).toBeDisabled();
+    expect(screen.getByTestId('composer-input').props.value).toBe(draft);
+
+    registration.mockReturnValue(true);
+    view.rerender(composerElement([self]));
+    expect(screen.queryAllByTestId('desktop-guide')).toHaveLength(0);
+    expect(screen.getByTestId('phone-entry')).toBeEnabled();
+    expect(screen.getByTestId('composer-input').props.value).toBe(draft);
+
+    fireEvent.press(screen.getByTestId('phone-entry'));
+    expect(screen.queryAllByTestId('desktop-guide')).toHaveLength(1);
+    view.unmount();
+  });
+
+  it('오프라인은 까닭만 보이고 안내를 열지 않는다', () => {
+    composer([self]);
+    openSheet();
+    const net = jest.requireMock('@react-native-community/netinfo').default;
+    act(() => net.__emit({isConnected: false, isInternetReachable: false}));
+    expect(screen.getByText(koFm('hostedAgents.entry.offline'))).toBeTruthy();
+    fireEvent.press(screen.getByTestId('phone-entry'));
+    expect(screen.queryByTestId('desktop-guide')).toBeNull();
+  });
+
+  it.each(['guest', undefined] as const)('역할 %s 에게 입구가 없다', role => {
+    composer([{...self, role}]);
+    openSheet();
+    expect(screen.getByTestId('mention-list')).toBeTruthy();
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+  });
+
+  it('명부가 없을 때는 입구와 상태 줄을 숨긴다', () => {
+    composer([]);
+    openSheet();
+    expect(screen.queryByText(koFm('common.state.loading'))).toBeNull();
+    expect(screen.queryByText(koFm('connection.load.membersTitle'))).toBeNull();
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+    expect(screen.queryByTestId('mention-list')).toBeNull();
+  });
+});
+
 describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => {
   it('보조 줄과 칩은 코어가 만든 문장 그대로다 — 폰에 새 문장이 없다', () => {
     composer([human, teamKey, mineSub, otherSub, otherKey, pausedMine]);
@@ -143,14 +270,14 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     const lines = screen.getAllByTestId('mention-agent-line').map(n => n.props.children);
     const badges = screen.getAllByTestId('mention-badge').map(n => n.props.children);
     const agents = [teamKey, mineSub, otherSub, otherKey, pausedMine];
-    expect(lines).toEqual(agents.map(a => mentionAnnotation(a, VIEWER)?.line));
-    expect(badges).toEqual(agents.map(a => mentionAnnotation(a, VIEWER)?.badge));
+    expect(lines).toEqual(agents.map(a => mentionAnnotation(koFm, a, VIEWER)?.line));
+    expect(badges).toEqual(agents.map(a => mentionAnnotation(koFm, a, VIEWER)?.badge));
     // 코어가 비어 가는 경우를 막는 못: 문자열로도 한 번 못 박는다.
     expect(lines).toEqual([
-      '팀 키 · 누구나',
+      '팀 API 키 · 팀원 누구나',
       '내 구독 · 나만 부를 수 있어요',
-      '성재 님 개인 구독 · 성재 님만 부를 수 있어요 · 맥 꺼짐',
-      '개인 키 · 성재 님만',
+      '지후 님의 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐',
+      '개인 API 키 · 지후 님만',
       '내 구독 · 나만 부를 수 있어요 · 문의 중',
     ]);
   });
@@ -206,7 +333,7 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     composer([otherSub]);
     openSheet();
     const label = screen.getByTestId('mention-option').props.accessibilityLabel as string;
-    expect(label).toContain(mentionAnnotation(otherSub, VIEWER)?.line);
+    expect(label).toContain(mentionAnnotation(koFm, otherSub, VIEWER)?.line);
     expect(label).toContain('에이전트');
   });
 
@@ -313,9 +440,9 @@ describe('입력창 위 한 줄 — 답하지 않을 에이전트를 부르는 �
     composer([teamKey, otherSub]);
     fireEvent.changeText(screen.getByTestId('composer-input'), '@sj 배포 확인해 줘');
     const notice = screen.getByTestId('composer-agent-notice');
-    expect(notice.props.children).toBe(composerAgentNotice([otherSub], VIEWER));
+    expect(notice.props.children).toBe(composerAgentNotice(koFm, [otherSub], VIEWER));
     expect(notice.props.children).toBe(
-      '성재의 Claude Code는 성재 님만 부를 수 있어요. 보내도 답하지 않아요.',
+      '지후의 Claude Code는 지후 님만 부를 수 있어요. 보내도 답하지 않아요.',
     );
   });
 
@@ -323,13 +450,13 @@ describe('입력창 위 한 줄 — 답하지 않을 에이전트를 부르는 �
     composer([pausedMine]);
     fireEvent.changeText(screen.getByTestId('composer-input'), '@pm 안녕 ');
     expect(screen.getByTestId('composer-agent-notice').props.children).toBe(
-      composerAgentNotice([pausedMine], VIEWER),
+      composerAgentNotice(koFm, [pausedMine], VIEWER),
     );
   });
 
   it('부를 수 있는 에이전트·사람만 부르면 없다 (실패할 수 있는 가드)', () => {
     composer([teamKey, mineSub, human, otherSub]);
-    fireEvent.changeText(screen.getByTestId('composer-input'), '@intern @mine @seongjae 안녕 ');
+    fireEvent.changeText(screen.getByTestId('composer-input'), '@intern @mine @jihu 안녕 ');
     expect(screen.queryByTestId('composer-agent-notice')).toBeNull();
   });
 
@@ -422,25 +549,25 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     composer([otherSub, pausedMine, teamKey]);
     openSheet();
     const lines = screen.getAllByTestId('mention-agent-line').map(n => n.props.children);
-    expect(lines).toEqual([otherSub, pausedMine, teamKey].map(a => mentionAnnotation(a, VIEWER)?.lineStatusFirst));
+    expect(lines).toEqual([otherSub, pausedMine, teamKey].map(a => mentionAnnotation(koFm, a, VIEWER)?.lineStatusFirst));
     // 못 박는 문자열: 꼬리에서 앞으로 옮겼을 뿐 사실은 같다.
     expect(lines).toEqual([
-      '맥 꺼짐 · 성재 님 개인 구독 · 성재 님만 부를 수 있어요',
+      '맥 꺼짐 · 지후 님의 개인 구독 · 지후 님만 부를 수 있어요',
       '문의 중 · 내 구독 · 나만 부를 수 있어요',
-      '팀 키 · 누구나',
+      '팀 API 키 · 팀원 누구나',
     ]);
     // 말줄임이 어디서 자르든 앞 12자 안에 둘을 가르는 말이 있다.
     expect(lines[0].slice(0, 5)).toBe('맥 꺼짐 ');
     expect(lines[1].slice(0, 5)).toBe('문의 중 ');
     const label = screen.getAllByTestId('mention-option')[1].props.accessibilityLabel as string;
-    expect(label).toContain(mentionAnnotation(pausedMine, VIEWER)?.line);
+    expect(label).toContain(mentionAnnotation(koFm, pausedMine, VIEWER)?.line);
   });
 
   it('두 줄 크기에서는 본래 순서다', () => {
     composer([pausedMine]);
     openSheet();
     expect(screen.getByTestId('mention-agent-line').props.children).toBe(
-      mentionAnnotation(pausedMine, VIEWER)?.line,
+      mentionAnnotation(koFm, pausedMine, VIEWER)?.line,
     );
   });
 
@@ -483,17 +610,17 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     const large = composer([otherSub]);
     fireEvent.changeText(screen.getByTestId('composer-input'), '@sj 안녕 ');
     const notice = screen.getByTestId('composer-agent-notice');
-    expect(notice.props.children).toBe(composerAgentNotice([otherSub], VIEWER, {essentialFirst: true}));
+    expect(notice.props.children).toBe(composerAgentNotice(koFm, [otherSub], VIEWER, {essentialFirst: true}));
     expect(notice.props.children.startsWith('보내도 답하지 않아요.')).toBe(true);
     // 같은 사실이다: 순서만 다르다.
-    expect(notice.props.children).toContain('성재 님만 부를 수 있어요.');
+    expect(notice.props.children).toContain('지후 님만 부를 수 있어요.');
     // 표준 크기에서는 본래 문장이다.
     large.unmount();
     setWindow({fontScale: 1});
     composer([pausedMine]);
     fireEvent.changeText(screen.getByTestId('composer-input'), '@pm 안녕 ');
     expect(screen.getByTestId('composer-agent-notice').props.children).toBe(
-      composerAgentNotice([pausedMine], VIEWER),
+      composerAgentNotice(koFm, [pausedMine], VIEWER),
     );
   });
 
@@ -506,7 +633,7 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     const input = screen.getByTestId('composer-input');
     fireEvent.changeText(input, '@sj 안');
     expect(announce).toHaveBeenCalledTimes(1);
-    expect(announce).toHaveBeenCalledWith(composerAgentNotice([otherSub], VIEWER));
+    expect(announce).toHaveBeenCalledWith(composerAgentNotice(koFm, [otherSub], VIEWER));
     fireEvent.changeText(input, '@sj 안녕');
     expect(announce).toHaveBeenCalledTimes(1);
     fireEvent.changeText(input, '안녕');
@@ -537,9 +664,9 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     const rows = screen.getAllByTestId('mention-option');
     expect(rows[0].props.accessibilityHint).toBeUndefined();
     expect(rows[3].props.accessibilityHint).toBeUndefined();
-    expect(rows[1].props.accessibilityHint).toBe(MENTION_LOCKED_HINT);
-    expect(rows[2].props.accessibilityHint).toBe(MENTION_LOCKED_HINT);
-    expect(MENTION_LOCKED_HINT).toBe('고를 수는 있어요. 보내도 답하지 않아요.');
+    expect(rows[1].props.accessibilityHint).toBe(koFm(MENTION_LOCKED_HINT_KEY));
+    expect(rows[2].props.accessibilityHint).toBe(koFm(MENTION_LOCKED_HINT_KEY));
+    expect(koFm(MENTION_LOCKED_HINT_KEY)).toBe('고를 수는 있어요. 보내도 답하지 않아요.');
     // `disabled` 로 말하면 VoiceOver 가 「흐림」이라 읽어 선택까지 막힌 것처럼 들린다.
     expect(rows[1].props.accessibilityState?.disabled).not.toBe(true);
     fireEvent.press(rows[1]);

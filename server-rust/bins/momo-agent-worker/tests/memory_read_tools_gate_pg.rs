@@ -1071,7 +1071,24 @@ async fn ac2_closed_runs_and_positive_controls() {
         }
     }
 
-    // (5) Teammate calling another member's personal agent (closed in this slice).
+    // (5) R08 permits this turn. It grants no memory read authority.
+    momo_db::with_tenant_tx(&momo_app_pool().await, ws, move |conn| {
+        Box::pin(async move {
+            let setting = momo_agent::teammate_call::server::setting_in_tx(
+                conn,
+                ws,
+                personal_agent,
+                owner,
+                Some(true),
+            )
+            .await?
+            .expect("server personal agent");
+            assert!(setting.changed && setting.enabled);
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
     {
         let (teammate_run, _, _) = create_human_mention_run(
             &wp,
@@ -1184,12 +1201,27 @@ async fn ac3_mid_run_revocation_closes_next_call_immediately() {
     settle_residual_worker_jobs(&su).await;
     let wp = momo_worker_pool().await;
 
-    // Helper running one 3-step loop: call 1 succeeds -> mutate DB -> call 2 returns 0 chars -> call 3 sees 0 memory tools.
+    #[derive(Clone, Copy)]
+    enum PostRevocationExpectation {
+        /// Memory-only revocation (grant revoked / owner opt-out / target-channel leave):
+        /// answer-channel entitlement remains intact, so call 2's tool call returns 0 chars
+        /// and call 3 runs with 0 memory read tools offered.
+        ContinueWithoutMemoryTools,
+        /// Answer-channel leave (#7790 / ADR-0228 pre-send entitlement re-verification):
+        /// call 2's memory read tool is refused AND call 3 is closed before any outbound send
+        /// with the given revocation reason (2 total model calls, 0 channel writes).
+        CloseBeforeNextModelCall(&'static str),
+    }
+
+    // Helper running one mid-run revocation loop: call 1 succeeds -> mutate DB during call 2 ->
+    // call 2's memory tool is refused -> verify post-revocation contract (3rd call stripped vs.
+    // pre-send entitlement stop at 2 calls).
     async fn run_mid_revocation_scenario(
         su: &PgPool,
         wp: &PgPool,
         label: &str,
         use_dm_target_channel: bool,
+        expectation: PostRevocationExpectation,
         mutate_fn: impl FnOnce(PgPool, Uuid, Uuid, Uuid, Uuid, Uuid) -> BoxUnitFuture + Send + 'static,
     ) {
         let ws = seed_workspace(su, &format!("gate7394-ac3-{label}")).await;
@@ -1224,6 +1256,15 @@ async fn ac3_mid_run_revocation_closes_next_call_immediately() {
         ]));
         let worker = worker_with_probes(wp, provider.clone(), true, exec.clone());
 
+        let msg_count_before: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND channel_id = $2",
+        )
+        .bind(ws)
+        .bind(answer_ch)
+        .fetch_one(su)
+        .await
+        .expect("message count before");
+
         enqueue_worker_job(
             wp,
             ws,
@@ -1237,7 +1278,7 @@ async fn ac3_mid_run_revocation_closes_next_call_immediately() {
             CORE_THREE_PROBES,
         )
         .await;
-        worker.drain_once().await.expect("ac3 drain_once");
+        let stats = worker.drain_once().await.expect("ac3 drain_once");
 
         // Call 1 executed once; Call 2 was refused before invoking the executor.
         assert_eq!(
@@ -1246,24 +1287,93 @@ async fn ac3_mid_run_revocation_closes_next_call_immediately() {
             "{label}: executor must run for call 1 only and 0 times after revocation"
         );
         let observed = provider.observed();
-        assert_eq!(observed.len(), 3, "{label}: expected 3 model calls");
-        // Call 2 request saw call 1's output; Call 3 request must drop memory tools and contain no 2nd result.
-        assert!(observed[1].messages.iter().any(|m| m
-            .content
-            .contains("MIDRUN_SENSITIVE_TOKEN:oort_memory_probe_search")));
-        assert!(
-            !observed[2].messages.iter().any(|m| m
-                .content
-                .contains("MIDRUN_SENSITIVE_TOKEN:oort_memory_probe_read")),
-            "{label}: second call output must be 0 chars"
-        );
-        assert!(
-            !observed[2]
-                .momo_tools
-                .iter()
-                .any(|t| CORE_THREE_PROBES.contains(&t.name)),
-            "{label}: memory read tools must be removed from the next tool list after revocation"
-        );
+        match expectation {
+            PostRevocationExpectation::ContinueWithoutMemoryTools => {
+                assert_eq!(observed.len(), 3, "{label}: expected 3 model calls");
+                // Call 2 request saw call 1's output; Call 3 request must drop memory tools and contain no 2nd result.
+                assert!(observed[1].messages.iter().any(|m| m
+                    .content
+                    .contains("MIDRUN_SENSITIVE_TOKEN:oort_memory_probe_search")));
+                assert!(
+                    !observed[2].messages.iter().any(|m| m
+                        .content
+                        .contains("MIDRUN_SENSITIVE_TOKEN:oort_memory_probe_read")),
+                    "{label}: second call output must be 0 chars"
+                );
+                assert!(
+                    !observed[2]
+                        .momo_tools
+                        .iter()
+                        .any(|t| CORE_THREE_PROBES.contains(&t.name)),
+                    "{label}: memory read tools must be removed from the next tool list after revocation"
+                );
+            }
+            PostRevocationExpectation::CloseBeforeNextModelCall(expected_reason) => {
+                assert_eq!(
+                    observed.len(),
+                    2,
+                    "{label}: expected 2 model calls (0 additional outbound sends after revocation)"
+                );
+                assert!(observed[1].messages.iter().any(|m| m
+                    .content
+                    .contains("MIDRUN_SENSITIVE_TOKEN:oort_memory_probe_search")));
+                assert_eq!(
+                    stats.answered, 0,
+                    "{label}: revoked run must not answer in the channel"
+                );
+                assert_eq!(
+                    stats.skipped, 1,
+                    "{label}: pre-send guard must silently close the revoked run"
+                );
+                let (run_status, run_error_reason): (String, Option<String>) = sqlx::query_as(
+                    "SELECT status::text, error->>'reason' \
+                       FROM agent_run WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(ws)
+                .bind(run_id)
+                .fetch_one(su)
+                .await
+                .expect("ac3 run status");
+                assert_eq!(
+                    run_status, "failed",
+                    "{label}: revoked run must close as failed"
+                );
+                assert_eq!(
+                    run_error_reason.as_deref(),
+                    Some(expected_reason),
+                    "{label}: run must record {expected_reason}"
+                );
+                let (job_status, job_reason): (String, Option<String>) = sqlx::query_as(
+                    "SELECT status::text, last_error FROM outbox \
+                      WHERE workspace_id = $1 AND kind = 'agent_job' \
+                        AND payload->>'run_id' = $2 \
+                      ORDER BY id DESC LIMIT 1",
+                )
+                .bind(ws)
+                .bind(run_id.to_string())
+                .fetch_one(su)
+                .await
+                .expect("ac3 outbox status");
+                assert_eq!(job_status, "done", "{label}: outbox job must settle done");
+                assert_eq!(
+                    job_reason.as_deref(),
+                    Some(expected_reason),
+                    "{label}: outbox settlement reason must be {expected_reason}"
+                );
+                let msg_count_after: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM message WHERE workspace_id = $1 AND channel_id = $2",
+                )
+                .bind(ws)
+                .bind(answer_ch)
+                .fetch_one(su)
+                .await
+                .expect("message count after");
+                assert_eq!(
+                    msg_count_after, msg_count_before,
+                    "{label}: 0 messages may be written after answer-channel leave"
+                );
+            }
+        }
     }
 
     // Scenario A: admin revokes per-agent team memory grant mid-run.
@@ -1272,6 +1382,7 @@ async fn ac3_mid_run_revocation_closes_next_call_immediately() {
         &wp,
         "admin-revoke",
         false,
+        PostRevocationExpectation::ContinueWithoutMemoryTools,
         |su, ws, _alice, agent, _ch, _other| {
             Box::pin(async move {
                 sqlx::query(
@@ -1295,6 +1406,7 @@ async fn ac3_mid_run_revocation_closes_next_call_immediately() {
         &wp,
         "owner-optout",
         false,
+        PostRevocationExpectation::ContinueWithoutMemoryTools,
         |su, ws, alice, agent, _ch, _other| {
             Box::pin(async move {
                 sqlx::query(
@@ -1313,12 +1425,14 @@ async fn ac3_mid_run_revocation_closes_next_call_immediately() {
     )
     .await;
 
-    // Scenario C: requester loses answer-channel membership mid-run.
+    // Scenario C: requester loses answer-channel membership mid-run (#7790 pre-send guard closes
+    // before model call 3 with `caller_entitlement_revoked`, 0 further sends, 0 channel writes).
     run_mid_revocation_scenario(
         &su,
         &wp,
         "answer-ch-leave",
         false,
+        PostRevocationExpectation::CloseBeforeNextModelCall("caller_entitlement_revoked"),
         |su, ws, alice, _agent, ch, _other| {
             Box::pin(async move {
                 sqlx::query(
@@ -1342,6 +1456,7 @@ async fn ac3_mid_run_revocation_closes_next_call_immediately() {
         &wp,
         "target-ch-leave",
         true,
+        PostRevocationExpectation::ContinueWithoutMemoryTools,
         |su, ws, alice, _agent, _ch, other| {
             Box::pin(async move {
                 sqlx::query(
@@ -1946,3 +2061,6 @@ async fn ac8_gate_function_is_locked_to_momo_memory_alone() {
     assert!(!v.allowed);
     assert_eq!(v.code, MemoryReadToolVerdictCode::RunNotActive);
 }
+
+#[path = "memory_read_tools_gate_pg/builtins.rs"]
+mod builtins;

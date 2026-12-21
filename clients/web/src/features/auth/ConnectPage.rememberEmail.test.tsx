@@ -209,7 +209,7 @@ describe("이메일 기억하기: 웹", () => {
     enterServer(SERVER_A);
     click("login-remember");
     await signInWith("typo@example.com");
-    expect(q("login-password-error")).not.toBeNull();
+    expect(q("login-error")).not.toBeNull();
     // 켠 선택은 적혀 있지만(재실행 뒤에도 켬) 이메일은 하나도 없다.
     expect(JSON.parse(stored()!)).toMatchObject({ enabled: true, entries: [] });
     expect(stored()).not.toContain("typo@example.com");

@@ -65,7 +65,7 @@ export const memoryKeys = {
 };
 
 /** 요약을 아직 만드는 중일 때 다시 묻는 간격. */
-export const DIGEST_POLL_MS = 20_000;
+const DIGEST_POLL_MS = 20_000;
 
 export function phaseOf(query: {
   isPending: boolean;

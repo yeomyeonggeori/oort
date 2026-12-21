@@ -1,28 +1,35 @@
 import {devAccessError} from '@momo/core/features/auth/devAccess';
 import {
-  DEV_LIST_SCOPE_LABELS,
+  DEV_LIST_SCOPE_LABEL_KEYS,
   DEV_NOTICES,
-  devAccessErrorText,
+  devAccessErrorMessage,
   devAccessGate,
   devCredentialRow,
+  devPhonePolicyState,
   type DevCredentialRow,
 } from '@momo/core/features/auth/devAccessModel';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Image,
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
 import {Sentence} from '../../design/atoms';
+import {HOME_ICONS} from '../../design/icons';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {ConfirmStep, GroupCard, ListRow} from '../../design/sheetParts';
 import {usePalette, useStyles} from '../../design/theme';
 import {
+  DISABLED_OPACITY,
   font,
   line,
+  PRESSED_OPACITY,
   SAFE_GUTTER,
   SHEET,
   space,
@@ -69,16 +76,8 @@ export const DEV_TOOLS_CREATE_ON_COMPUTER =
   '새 연결은 컴퓨터의 설정 › 명령줄·AI 도구에서 만들어요.';
 export const DEV_TOOLS_ADMIN_NOTE =
   '관리자는 컴퓨터의 설정에서 팀 전체의 연결을 볼 수 있어요.';
-export const DEV_TOOLS_LOADING = '불러오는 중이에요';
-export const DEV_TOOLS_LOAD_FAILED = '연결 목록을 불러오지 못했어요';
-export const DEV_TOOLS_RETRY = '다시 불러오기';
-export const DEV_TOOLS_EMPTY = '만든 연결이 없어요';
 export const DEV_TOOLS_OFFLINE =
   '인터넷 연결이 끊겨 있어요. 다시 연결되면 지울 수 있어요.';
-export const DEV_TOOLS_REVOKE_LABEL = '지우기';
-export const DEV_TOOLS_REVOKE_HINT = '지우기 전에 한 번 더 물어요.';
-export const DEV_TOOLS_REVOKE_PENDING = '지우는 중…';
-export const DEV_TOOLS_REVOKED_RECEIPT = '연결을 지웠어요.';
 
 /** 설정 페이지 행의 오른쪽 값. 연결이 하나도 없으면 값을 달지 않는다. */
 export function devToolsCountLabel(count: number): string {
@@ -93,19 +92,27 @@ interface Piece {
 
 type Target = {id: string; name: string};
 
+const LARGE_TEXT_STACK_SCALE = 1.5;
+
 export function DevToolsPage({
   workspaceId,
   selfId,
+  memberRole,
   onTop,
 }: {
   workspaceId: string;
   /** 내 멤버 id. 목록은 이 사람의 연결만 남긴다. */
   selfId: string;
+  /** 현재 워크스페이스에서의 내 역할. 게스트 읽기 전용·일시 정지 구분에 쓴다. */
+  memberRole?: string;
   /** 확인 단계가 서면 부른다. 목록 중간까지 내려 본 사람의 확인 카드가 화면 밖에 서지 않게 호스트가 맨 위로 올린다. */
   onTop?: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
+  const stackRow = fontScale >= LARGE_TEXT_STACK_SCALE;
   const online = useOnline();
   const now = useNow();
   const policy = useDevAccessPolicy(workspaceId);
@@ -121,12 +128,18 @@ export function DevToolsPage({
   useEffect(() => {
     if (askedName === undefined) return;
     onTop?.();
-    AccessibilityInfo.announceForAccessibility(confirmHeadline(askedName));
-  }, [askedName, onTop]);
+    AccessibilityInfo.announceForAccessibility(
+      formatMessage('auth.devAccessPhone.confirmHeadline', {name: askedName}),
+    );
+  }, [askedName, formatMessage, onTop]);
 
-  const failure = revoke.isError
-    ? devAccessErrorText(devAccessError(revoke.error), 'revoke')
+  const failureMessage = revoke.isError
+    ? devAccessErrorMessage(devAccessError(revoke.error), 'revoke')
     : null;
+  const failure =
+    failureMessage === null
+      ? null
+      : formatMessage(failureMessage.key, failureMessage.values as never);
 
   const ask = (row: DevCredentialRow) => {
     if (!online) return;
@@ -145,7 +158,9 @@ export function DevToolsPage({
     revoke.mutate(target.id, {
       onSuccess: () => {
         setTarget(null);
-        AccessibilityInfo.announceForAccessibility(DEV_TOOLS_REVOKED_RECEIPT);
+        AccessibilityInfo.announceForAccessibility(
+          formatMessage('auth.devAccessPhone.revokedReceipt'),
+        );
       },
       onSettled: () => {
         sending.current = false;
@@ -158,12 +173,13 @@ export function DevToolsPage({
       <View style={styles.page} testID="dev-tools-page">
         <ConfirmStep
           testID="dev-revoke-confirm"
-          headline={confirmHeadline(target.name)}
-          detail={DEV_NOTICES.revokeWarning}
-          error={online ? failure : DEV_TOOLS_OFFLINE}
+          headline={formatMessage('auth.devAccessPhone.confirmHeadline', {name: target.name})}
+          detail={formatMessage(DEV_NOTICES.revokeWarning.key)}
+          error={online ? failure : formatMessage('auth.devAccessPhone.offline')}
           errorTestID="dev-revoke-error"
-          confirmLabel={DEV_TOOLS_REVOKE_LABEL}
-          pendingLabel={DEV_TOOLS_REVOKE_PENDING}
+          confirmLabel={formatMessage('auth.devAccessPhone.revokeLabel')}
+          pendingLabel={formatMessage('auth.devAccessPhone.revokePending')}
+          cancelLabel={formatMessage('common.action.cancel')}
           pending={revoke.isPending}
           confirmDisabled={!online}
           onCancel={cancel}
@@ -176,14 +192,45 @@ export function DevToolsPage({
   }
 
   const gate = policy.data ? devAccessGate(policy.data) : null;
-  // 정책을 못 읽었으면 만들 수 있는지 모르는 것이다. 모르는 것을 약속하지 않고 이 줄만 뺀다(지우는 길은 그대로다).
+  const policyState = devPhonePolicyState(policy.data, memberRole);
+  const guestPaused = policyState === 'guest_paused';
+  const listError = devAccessErrorMessage(devAccessError(list.error), 'list');
+  // 정책을 못 읽었거나 게스트 허용·상한이 불명확하면 만들 수 있다는 약속을 빼고, 지우는 길은 그대로 둔다.
   const intro =
-    gate === null
+    gate === null || policyState === 'unknown'
       ? null
       : gate.state === 'open'
-        ? DEV_TOOLS_CREATE_ON_COMPUTER
-        : gate.text;
-  const rows = list.data?.map(credential => devCredentialRow(credential, {now})) ?? null;
+        ? formatMessage('auth.devAccessPhone.createOnComputer')
+        : formatMessage(gate.message.key, gate.message.values as never);
+  const rows =
+    list.data?.map(credential => devCredentialRow(credential, {now, formatMessage})) ?? null;
+  const emptyText =
+    policyState === 'off'
+      ? formatMessage('auth.devAccessPhone.emptyOff')
+      : policyState === 'read_only'
+        ? formatMessage('auth.devAccessPhone.emptyReadOnly')
+        : formatMessage('auth.devAccessPhone.empty');
+  const stateBanner =
+    policyState === 'off'
+      ? {
+          testID: 'dev-tools-state-off',
+          text: formatMessage('auth.devAccessPhone.stateOff'),
+        }
+      : policyState === 'guest_paused'
+        ? {
+            testID: 'dev-tools-state-guest-paused',
+            text: formatMessage('auth.devAccessPhone.stateGuestPaused'),
+          }
+        : policyState === 'read_only'
+          ? {
+              testID: 'dev-tools-state-read-only',
+              text: formatMessage(
+                memberRole === 'guest'
+                  ? 'auth.devAccessPhone.stateReadOnlyGuest'
+                  : 'auth.devAccessPhone.stateReadOnly',
+              ),
+            }
+          : null;
 
   return (
     <View style={styles.page} testID="dev-tools-page">
@@ -191,32 +238,50 @@ export function DevToolsPage({
         {intro !== null ? (
           <SettingsNote testID="dev-tools-intro">{intro}</SettingsNote>
         ) : null}
+        {stateBanner !== null ? (
+          <View style={styles.stateNotice} testID={stateBanner.testID}>
+            <View style={styles.cappedIconBox}>
+              <Image
+                source={HOME_ICONS.lock}
+                style={styles.cappedIcon}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            </View>
+            <Text lineBreakStrategyIOS="hangul-word" style={styles.cappedText}>
+              {stateBanner.text}
+            </Text>
+          </View>
+        ) : null}
         <SettingsNote testID="dev-tools-logout-note">
-          {DEV_NOTICES.logoutKeepsConnections}
+          {formatMessage(DEV_NOTICES.logoutKeepsConnections.key)}
         </SettingsNote>
       </View>
 
       {online ? null : (
         // 끊긴 이유는 나타나는 순간 읽힌다. 단추를 잠그는 것은 아래 각 줄이다.
         <View accessibilityLiveRegion="polite">
-          <SheetNotice headline={DEV_TOOLS_OFFLINE} testID="dev-tools-offline" />
+          <SheetNotice
+            headline={formatMessage('auth.devAccessPhone.offline')}
+            testID="dev-tools-offline"
+          />
         </View>
       )}
 
       <SettingsSection>
-        <GroupCard label={DEV_LIST_SCOPE_LABELS.mine} testID="dev-tools-list">
+        <GroupCard label={formatMessage(DEV_LIST_SCOPE_LABEL_KEYS.mine)} testID="dev-tools-list">
           {rows === null
             ? list.isError
               ? [
                   <ListRow
                     key="error"
-                    title={DEV_TOOLS_LOAD_FAILED}
-                    detail={devAccessErrorText(devAccessError(list.error), 'list')}
+                    title={formatMessage('auth.devAccessPhone.loadFailed')}
+                    detail={formatMessage(listError.key, listError.values as never)}
                     testID="dev-tools-error"
                   />,
                   <ActionRow
                     key="retry"
-                    title={DEV_TOOLS_RETRY}
+                    title={formatMessage('auth.devAccessPhone.retry')}
                     tone="accent"
                     pending={list.isFetching}
                     onPress={() => void list.refetch()}
@@ -226,7 +291,7 @@ export function DevToolsPage({
               : (
                   <ListRow
                     key="loading"
-                    title={DEV_TOOLS_LOADING}
+                    title={formatMessage('auth.devAccessPhone.loading')}
                     trailing={
                       <ActivityIndicator
                         color={palette.textMuted}
@@ -239,10 +304,17 @@ export function DevToolsPage({
                 )
             : rows.length === 0
               ? (
-                  <ListRow key="empty" title={DEV_TOOLS_EMPTY} testID="dev-tools-empty" />
+                  <ListRow key="empty" title={emptyText} testID="dev-tools-empty" />
                 )
               : rows.map(row => (
-                  <CredentialRow key={row.id} row={row} offline={!online} onRevoke={ask} />
+                  <CredentialRow
+                    key={row.id}
+                    row={row}
+                    offline={!online}
+                    guestPaused={guestPaused}
+                    stackRow={stackRow}
+                    onRevoke={ask}
+                  />
                 ))}
         </GroupCard>
         {failure !== null ? (
@@ -252,10 +324,12 @@ export function DevToolsPage({
           </SettingsNote>
         ) : null}
         <SettingsNote testID="dev-tools-notes">
-          {[DEV_NOTICES.passwordChangeEndsAll, DEV_NOTICES.toolIsOnlyALabel].join(' ')}
+          {formatMessage('auth.devAccessPhone.passwordAndToolNote')}
         </SettingsNote>
         {policy.data?.canManageAll === true ? (
-          <SettingsNote testID="dev-tools-admin-note">{DEV_TOOLS_ADMIN_NOTE}</SettingsNote>
+          <SettingsNote testID="dev-tools-admin-note">
+            {formatMessage('auth.devAccessPhone.adminNote')}
+          </SettingsNote>
         ) : null}
       </SettingsSection>
     </View>
@@ -263,27 +337,25 @@ export function DevToolsPage({
 }
 
 /**
- * 이름은 사람이 쓴 글(80자, 괄호도 올 수 있다)이라 바로 뒤에 조사를 붙이지 않는다: 「…」 뒤의 조사는 줄 머리로 떨어진다
- * (`ConfirmStep` 머리말).
- */
-function confirmHeadline(name: string): string {
-  return `${name} 연결을 지울까요?`;
-}
-
-/**
- * 연결 한 줄: 이름과 「지우기」, 그 밑에 무엇인지·범위·기기·마지막 사용·만료. 줄 전체는 눌리지 않는다(스크롤하다
+ * 연결 한 줄: 이름과 「지우기」, 그 밑에 무엇인지·범위·(직접 고른 범위)·기기·(막힌 범위 호박색 한 줄)·
+ * (게스트 허용 꺼짐 시 「지금은 쓸 수 없어요」)·마지막 사용·만료. 줄 전체는 눌리지 않는다(스크롤하다
  * 지우는 일이 없게): 지우는 것은 「지우기」 단추 하나다. 보조기술에는 글 덩어리가 한 요소로 읽히고 단추가 따로 선다.
  */
 function CredentialRow({
   row,
   offline,
+  guestPaused,
+  stackRow,
   onRevoke,
 }: {
   row: DevCredentialRow;
   offline: boolean;
+  guestPaused: boolean;
+  stackRow: boolean;
   onRevoke: (row: DevCredentialRow) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const base = `dev-credential-${row.id}`;
   // 도구가 없는 줄(로그인 세션)은 종류가 그 자리에 선다. 도구를 지어내지 않는다.
   const what: Piece =
@@ -291,24 +363,41 @@ function CredentialRow({
       ? {key: 'tool', text: row.toolLabel}
       : {key: 'kind', text: row.kindLabel};
   const first: Piece[] = [what, {key: 'scope', text: row.scopeLabel}];
+  const deviceText =
+    row.deviceName !== undefined
+      ? formatMessage('auth.devAccessPhone.deviceLabel', {device: row.deviceName})
+      : null;
+  const unavailableText = guestPaused
+    ? formatMessage('auth.devAccessPhone.unavailableNow')
+    : null;
   const usage: Piece[] = [
     {
       key: 'last-used',
-      text: row.neverUsed ? row.lastUsedLabel : `마지막 사용 ${row.lastUsedLabel}`,
+      text: row.neverUsed
+        ? row.lastUsedLabel
+        : formatMessage('auth.devAccessPhone.lastUsedLabel', {time: row.lastUsedLabel}),
     },
-    {key: 'expiry', text: row.expired ? row.expiryLabel : `${row.expiryLabel} 만료`},
+    {
+      key: 'expiry',
+      text: row.expired
+        ? row.expiryLabel
+        : formatMessage('auth.devAccessPhone.expiryLabel', {expiry: row.expiryLabel}),
+    },
   ];
   const spoken = [
     row.name,
     ...first.map(piece => piece.text),
-    row.deviceName !== undefined ? `기기 ${row.deviceName}` : null,
     row.scopeDetail ?? null,
+    deviceText,
+    row.cappedScopesLabel ?? null,
+    unavailableText,
     ...usage.map(piece => piece.text),
   ]
     .filter((part): part is string => part !== null)
     .join(', ');
+  const revokeLabel = formatMessage('auth.devAccessPhone.revokeLabel');
   return (
-    <View style={styles.row} testID={base}>
+    <View style={[styles.row, stackRow && styles.rowStacked]} testID={base}>
       <View
         accessible
         accessibilityLabel={spoken}
@@ -326,27 +415,64 @@ function CredentialRow({
             {row.scopeDetail}
           </Sentence>
         ) : null}
-        {row.deviceName !== undefined ? (
+        {deviceText !== null ? (
           <Sentence style={styles.meta} testID={`${base}-device`}>
-            {`기기 ${row.deviceName}`}
+            {deviceText}
           </Sentence>
+        ) : null}
+        {row.cappedScopesLabel !== undefined ? (
+          <View style={styles.cappedLine} testID={`${base}-capped`}>
+            <View style={styles.cappedIconBox}>
+              <Image
+                source={HOME_ICONS.lock}
+                style={styles.cappedIcon}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            </View>
+            <Text
+              lineBreakStrategyIOS="hangul-word"
+              style={styles.cappedText}
+              testID={`${base}-capped-text`}>
+              {row.cappedScopesLabel}
+            </Text>
+          </View>
+        ) : null}
+        {unavailableText !== null ? (
+          <View style={styles.cappedLine} testID={`${base}-unavailable`}>
+            <View style={styles.cappedIconBox}>
+              <Image
+                source={HOME_ICONS.lock}
+                style={styles.cappedIcon}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            </View>
+            <Text
+              lineBreakStrategyIOS="hangul-word"
+              style={styles.cappedText}
+              testID={`${base}-unavailable-text`}>
+              {unavailableText}
+            </Text>
+          </View>
         ) : null}
         <MetaLine pieces={usage} base={base} />
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${row.name} ${DEV_TOOLS_REVOKE_LABEL}`}
-        accessibilityHint={DEV_TOOLS_REVOKE_HINT}
+        accessibilityLabel={formatMessage('auth.devAccessPhone.revokeA11yLabel', {name: row.name})}
+        accessibilityHint={formatMessage('auth.devAccessPhone.revokeHint')}
         accessibilityState={{disabled: offline}}
         disabled={offline}
         onPress={() => onRevoke(row)}
         style={({pressed}) => [
           styles.revoke,
+          stackRow && styles.revokeStacked,
           pressed && styles.revokePressed,
           offline && styles.revokeDisabled,
         ]}
         testID={`${base}-revoke`}>
-        <Text style={styles.revokeLabel}>{DEV_TOOLS_REVOKE_LABEL}</Text>
+        <Text style={styles.revokeLabel}>{revokeLabel}</Text>
       </Pressable>
     </View>
   );
@@ -387,6 +513,10 @@ const buildStyles = (color: Palette) =>
       paddingHorizontal: SHEET.cardInset,
       paddingVertical: space.md,
     },
+    rowStacked: {
+      flexDirection: 'column',
+      alignItems: 'stretch',
+    },
     rowText: {flex: 1, gap: space.xs},
     name: {
       fontSize: font.body,
@@ -395,6 +525,34 @@ const buildStyles = (color: Palette) =>
       fontWeight: '600',
     },
     meta: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
+    stateNotice: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: space.xs,
+      paddingHorizontal: space.xs,
+    },
+    cappedLine: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: space.xs,
+    },
+    // 글리프를 첫 줄 상자(line.label) 가운데에 세워 격자 밖 marginTop 리터럴을 쓰지 않는다.
+    cappedIconBox: {
+      height: line.label,
+      justifyContent: 'center',
+    },
+    cappedIcon: {
+      width: 13,
+      height: 13,
+      tintColor: color.warn,
+    },
+    cappedText: {
+      flexShrink: 1,
+      fontSize: font.label,
+      lineHeight: line.label,
+      color: color.warn,
+      fontWeight: '500',
+    },
     // 눌림 영역 44. 글자는 카드 안쪽 가로 여백의 오른쪽 끝에 맞추려고 단추의 안쪽 여백만큼 밖으로 뺀다.
     revoke: {
       minWidth: TOUCH_TARGET,
@@ -404,7 +562,11 @@ const buildStyles = (color: Palette) =>
       paddingHorizontal: space.md,
       marginRight: -space.md,
     },
-    revokePressed: {opacity: 0.6},
-    revokeDisabled: {opacity: 0.55},
+    revokeStacked: {
+      alignSelf: 'flex-end',
+      marginRight: -space.md,
+    },
+    revokePressed: {opacity: PRESSED_OPACITY},
+    revokeDisabled: {opacity: DISABLED_OPACITY},
     revokeLabel: {fontSize: font.body, fontWeight: '600', color: color.danger},
   });

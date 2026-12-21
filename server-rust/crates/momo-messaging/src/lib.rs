@@ -81,6 +81,8 @@ pub mod dm_leave;
 pub mod error;
 /// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
 pub mod file_collection;
+/// ADR-0231 D2 · D4 · D5 · D7 (#7679) — per-channel file policy storage, defaults, and authority.
+pub mod file_policy;
 pub mod hosted_inbox;
 pub mod huddle;
 pub mod huddle_sweep;
@@ -278,6 +280,14 @@ pub use file_collection::{
     VaultFileSource, VaultOriginalPublishError, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT,
     FILE_LIST_PAGE_MAX, FILE_SEARCH_QUERY_MAX_CHARS,
 };
+pub use file_policy::{
+    apply_policy_patch_slice1, can_edit_channel_file_policy, get_channel_file_policy_in_tx,
+    judge_confidential_file_metadata, update_channel_file_policy_in_tx, ChannelFilePolicy,
+    ChannelFilePolicyError, ChannelFilePolicyPatch, ChannelPolicyEditAuth,
+    ConfidentialFileMetadataInput, ConfidentialFileMetadataVerdict, ConfidentialMetadataDenyReason,
+    FileContentReadCeiling, FileExportScope, FileMetadataCallPurpose, FileMetadataExecutionPlace,
+    FileOrganizeMode,
+};
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
     decode_hosted_inbox_cursor, encode_hosted_inbox_cursor, fan_out_message_reference_in_tx,
@@ -381,26 +391,28 @@ pub use mention_renotify::{
 };
 pub use message::{
     agent_auto_reply_streak_in_tx, agent_context_window_for_member_in_tx,
-    agent_context_window_in_tx, build_broadcast_payload, build_thread_updated_payload,
-    cent_channel, clamp_history_limit, clamp_replies_limit, context_message_body,
-    counts_as_thread_reply, fetch_thread_rollup_in_tx, find_client_message_in_tx,
-    find_message_in_tx, guest_redacted_subscription_notice_body,
+    agent_context_window_in_tx, agent_signal_thread_context_window_in_tx, build_broadcast_payload,
+    build_thread_updated_payload, cent_channel, clamp_history_limit, clamp_replies_limit,
+    context_message_body, counts_as_thread_reply, fetch_thread_rollup_in_tx,
+    find_client_message_in_tx, find_message_in_tx, guest_redacted_subscription_notice_body,
     guest_redacted_subscription_notice_body_by_kind, list_channel_page,
-    list_channel_page_within_floor, list_messages, list_thread_replies,
-    list_thread_replies_within_floor, message_ids_within_floor_in_tx, newest_channel_page_sql,
-    parse_replies_cursor, patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
+    list_channel_page_for_thread, list_channel_page_within_floor, list_messages,
+    list_thread_replies, list_thread_replies_within_floor, message_ids_in_thread_in_tx,
+    message_ids_within_floor_in_tx, newest_channel_page_sql, parse_replies_cursor,
+    patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
     redact_paged_messages_for_guest, send_message, send_message_in_tx,
     send_message_with_mentions_and_refs_in_tx, send_message_with_mentions_in_tx,
     send_message_with_mentions_via_in_tx, send_run_line_in_tx, send_signed_message_in_tx,
     send_thread_notice_in_tx, send_thread_notice_with_broadcast_body_in_tx,
-    send_thread_notice_with_run_pictures_in_tx, thread_root_state_in_tx,
-    validate_quote_target_in_tx, validate_replies_root_in_tx, validate_thread_root_in_tx,
-    BeforeBroadcastFuture, ChannelPageReadFloor, HistoryCursor, MessageSignature, MessageType,
-    NewMessage, PagedMessage, QuoteTargetInvalid, QuotedMessage, RepliesCursorInvalid, SendExtras,
-    SendRejected, SentMessage, SentVia, StoredMessage, ThreadReplyPage, ThreadRollup,
-    ThreadRootInvalid, ThreadRootState, GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY,
-    GUEST_NON_OWNER_NOTICE_BODY, HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT,
-    REPLIES_LIMIT_MAX, SUBSCRIPTION_NOTICE_SOURCE, THREAD_SUMMARY_PARTICIPANTS,
+    send_thread_notice_with_run_pictures_in_tx, settle_hosted_seat_request_card_in_tx,
+    thread_root_state_in_tx, validate_quote_target_in_tx, validate_replies_root_in_tx,
+    validate_thread_root_in_tx, BeforeBroadcastFuture, ChannelPageReadFloor, HistoryCursor,
+    MessageSignature, MessageType, NewMessage, PagedMessage, QuoteTargetInvalid, QuotedMessage,
+    RepliesCursorInvalid, SendExtras, SendRejected, SentMessage, SentVia, StoredMessage,
+    ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
+    GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY, GUEST_NON_OWNER_NOTICE_BODY, HISTORY_LIMIT_DEFAULT,
+    HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX, SUBSCRIPTION_NOTICE_SOURCE,
+    THREAD_SUMMARY_PARTICIPANTS,
 };
 pub use message_origin::{
     classify_message_origin, list_message_origins_in_tx, normalized_webhook_label,
@@ -475,9 +487,9 @@ pub use scheduled::{
 };
 pub use search::{
     clamp_search_limit, decode_search_cursor, encode_search_cursor, literal_like_pattern,
-    normalize_query, search_messages, search_messages_within, SearchCursor, SearchHit, SearchPage,
-    SearchRequestInvalid, SearchScope, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX,
-    SEARCH_QUERY_MIN_CHARS,
+    normalize_query, search_messages, search_messages_within, SearchCursor, SearchFilters,
+    SearchHit, SearchPage, SearchRequestInvalid, SearchScope, SEARCH_LIMIT_DEFAULT,
+    SEARCH_LIMIT_MAX, SEARCH_QUERY_MIN_CHARS,
 };
 pub use self_media::{
     bytes_match_mime, canonical_origin, mint_for_attachment_in_tx,

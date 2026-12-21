@@ -7,6 +7,7 @@ import {
   draftFor,
   failUpload,
   INLINE_PREVIEW_MAX_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   progressUpload,
   removeDraft as removeDraftFrom,
   requeueUpload,
@@ -28,7 +29,8 @@ import {
   verdictForTransferFailure,
 } from '@momo/core/features/connection/uploadFailure';
 import {deviceOnlineNow} from '../connection/deviceOnline';
-
+import {discardTemporaryFile} from './clipboardImage';
+import {sanitizePickedAttachment} from './imageSanitize';
 import {measurePickedImage, type ImageSize} from './imageSize';
 import type {PickedAttachmentFile} from './picker';
 import {putAttachmentBytes, type UploadHandle} from './uploadTransport';
@@ -39,15 +41,27 @@ export interface AttachmentTarget {
   rootId?: string;
 }
 
-export interface AttachmentSurface {
+interface AttachmentSurface {
   drafts: AttachmentDraft[];
   pickerIssue: UploadIssue | null;
+  /** 상한(20개)을 넘어 넣지 못한 개수(#6367). 트레이가 기존 상한 거절 문장으로 말한다. */
+  rejected: number;
 }
 
-const EMPTY: AttachmentSurface = {drafts: [], pickerIssue: null};
+const EMPTY: AttachmentSurface = {drafts: [], pickerIssue: null, rejected: 0};
 
 let surfaces: ReadonlyMap<string, AttachmentSurface> = new Map();
 const files = new Map<string, PickedAttachmentFile>();
+
+/**
+ * 고른 파일을 잊는다. 붙여넣기 단추가 만든 임시 파일(`temporary`, #6367)이면 디스크에서도 지운다 —
+ * 첨부를 빼거나 · 보내거나 · 세션이 끝날 때가 모두 이 한 길을 지난다.
+ */
+function forgetFile(localId: string): void {
+  const picked = files.get(localId);
+  files.delete(localId);
+  if (picked !== undefined) discardTemporaryFile(picked);
+}
 const inflight = new Map<string, UploadHandle>();
 const pumping = new Map<string, number>();
 const listeners = new Set<() => void>();
@@ -75,7 +89,11 @@ function read(key: string): AttachmentSurface {
 
 function write(key: string, surface: AttachmentSurface): void {
   const next = new Map(surfaces);
-  if (surface.drafts.length === 0 && surface.pickerIssue === null) {
+  if (
+    surface.drafts.length === 0 &&
+    surface.pickerIssue === null &&
+    surface.rejected === 0
+  ) {
     next.delete(key);
   } else {
     next.set(key, surface);
@@ -94,6 +112,29 @@ function update(
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/**
+ * 이미 올라간 첨부를 입력창에 되돌린다(#6838 — 서버가 거절한 글의 「입력창으로」). 메시지에 묶이지 않은 첨부라 같은 id 로 다시 보낼 수 있다.
+ * 올리기가 끝난 칩(`uploaded`)으로 서고, 고른 파일이 없으니 썸네일 대신 아이콘이다. 상한(20개)을 넘는 것은 기존 거절 문장으로 말한다.
+ */
+export function adoptSentAttachments(key: string, attachments: readonly MessageAttachment[]): void {
+  if (attachments.length === 0) return;
+  const surface = read(key);
+  const incoming: AttachmentDraft[] = attachments
+    .filter(attachment => !surface.drafts.some(draft => draft.attachmentId === attachment.id))
+    .map(attachment => ({
+      localId: `sent-${attachment.id}`,
+      name: attachment.name,
+      mime: attachment.mime,
+      sizeBytes: attachment.sizeBytes,
+      sizeKnown: true,
+      status: 'uploaded',
+      progress: 1,
+      attachmentId: attachment.id,
+    }));
+  const {next, rejected} = admitDrafts(surface.drafts, incoming);
+  write(key, {...surface, drafts: next, rejected: surface.rejected + rejected});
 }
 
 /** null key is the attachment-free Composer shape used by isolated tests. */
@@ -117,13 +158,66 @@ async function uploadOne(
     return;
   }
   update(key, list => beginUpload(list, draft.localId));
+
+  // 올리기 전에 사진을 정리·축소한다(#7346). 「파일」 길(`uploadSource: 'file'`)과 비이미지는
+  // 원본 그대로 통과한다. 깨졌거나 정리하지 못한 사진은 올리기 요청을 0건으로 막고 기존 실패 상태로 둔다.
+  const sanitized = await sanitizePickedAttachment(picked);
+  if (generation !== sessionGeneration) {
+    if (sanitized.ok && sanitized.rewritten) {
+      discardTemporaryFile(sanitized.file);
+    }
+    return;
+  }
+  if (!sanitized.ok) {
+    update(key, list => failUpload(list, draft.localId, 'unavailable'));
+    return;
+  }
+
+  let activePicked = picked;
+  let activeDraft = draft;
+  if (sanitized.rewritten) {
+    activePicked = sanitized.file;
+    // 사용자가 정리 도중 칩을 뺐으면 새 임시 파일을 남기지 않고 곧장 끝낸다.
+    if (!files.has(draft.localId)) {
+      discardTemporaryFile(sanitized.file);
+      return;
+    }
+    files.set(draft.localId, sanitized.file);
+    if (picked.uri !== sanitized.file.uri) {
+      discardTemporaryFile(picked);
+    }
+    activeDraft = {
+      ...draft,
+      name: sanitized.file.name,
+      mime: sanitized.file.mime,
+      sizeBytes: sanitized.file.sizeBytes,
+      sizeKnown: sanitized.file.sizeKnown,
+    };
+    update(key, list =>
+      list.map(item =>
+        item.localId === draft.localId
+          ? {
+              ...item,
+              name: activeDraft.name,
+              mime: activeDraft.mime,
+              sizeBytes: activeDraft.sizeBytes,
+              sizeKnown: activeDraft.sizeKnown,
+            }
+          : item,
+      ),
+    );
+  }
+
   // 사진·GIF 의 표시 크기는 올리는 동안 재 둔다(ADR-0151 증보 9 I7): 업로드가 끝날 때쯤 답이 이미 있어서 아래 선언이 기다리지 않는다.
   // **받는 쪽이 인라인 그림으로 그리는 사진만** 잰다: 닫힌 목록(JPEG·PNG·GIF·WebP) 안이고 인라인 미리보기 한도(`INLINE_PREVIEW_MAX_BYTES`, 받는 쪽
   // `showsInlinePreview` 와 같은 한도) 이하여야 한다. 그 위의 큰 사진은 받는 쪽이 파일 카드로 그리므로 아무도 안 그리는 칸을 재자고 디코드하지도,
   // 선언을 보내지도 않는다. 어떤 실패도 던지지 않는다(`null`).
   const measuring: Promise<ImageSize | null> | null =
-    canDeclareImageSize(draft.mime) && draft.sizeBytes <= INLINE_PREVIEW_MAX_BYTES
-      ? measurePickedImage(picked.uri, draft.mime)
+    canDeclareImageSize(activeDraft.mime) &&
+    activeDraft.sizeBytes <= INLINE_PREVIEW_MAX_BYTES
+      ? sanitized.declaredSize !== null
+        ? Promise.resolve(sanitized.declaredSize)
+        : measurePickedImage(activePicked.uri, activeDraft.mime)
       : null;
 
   let session;
@@ -132,9 +226,9 @@ async function uploadOne(
       target.workspaceId,
       target.channelId,
       {
-        name: draft.name,
-        mime: draft.mime,
-        size: draft.sizeBytes,
+        name: activeDraft.name,
+        mime: activeDraft.mime,
+        size: activeDraft.sizeBytes,
       },
     );
   } catch (error: unknown) {
@@ -155,8 +249,8 @@ async function uploadOne(
   try {
     handle = putAttachmentBytes(
       session.uploadUrl,
-      picked.uri,
-      draft.mime,
+      activePicked.uri,
+      activeDraft.mime,
       fraction =>
         update(key, list => progressUpload(list, draft.localId, fraction)),
     );
@@ -205,7 +299,7 @@ async function uploadOne(
           workspaceId: target.workspaceId,
           channelId: target.channelId,
           attachmentId: row.id,
-          mime: draft.mime,
+          mime: activeDraft.mime,
           measure: () => measuring,
         });
       } catch {
@@ -247,6 +341,18 @@ export function setPickerIssue(key: string, issue: UploadIssue | null): void {
   write(key, {...surface, pickerIssue: issue});
 }
 
+/** 이 입력칸에 더 붙일 수 있는 남은 칸 수(0..MAX_ATTACHMENTS_PER_MESSAGE). */
+export function attachmentRoom(key: string): number {
+  return Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - read(key).drafts.length);
+}
+
+/** 상한을 넘어 넣지 못한 개수를 기록한다(#6367). */
+export function recordAttachmentOverflow(key: string, count: number): void {
+  if (count <= 0) return;
+  const surface = read(key);
+  write(key, {...surface, pickerIssue: null, rejected: surface.rejected + count});
+}
+
 export function addPickedFiles(
   key: string,
   target: AttachmentTarget,
@@ -265,16 +371,16 @@ export function addPickedFiles(
   // 바꾸려면 웹처럼 거절 개수를 말하는 UI를 먼저 만들어야 한다. 그 전에는 일부만
   // 말없이 받아 사람이 전부 붙었다고 믿게 하지 않는다 (#1703 Nit-3).
   if (admitted.rejected !== 0) {
-    for (const draft of incoming) files.delete(draft.localId);
+    for (const draft of incoming) forgetFile(draft.localId);
     throw new Error(
       'attachment picker invariant: rejected files need a visible notice',
     );
   }
   const acceptedIds = new Set(admitted.next.map(draft => draft.localId));
   for (const draft of incoming) {
-    if (!acceptedIds.has(draft.localId)) files.delete(draft.localId);
+    if (!acceptedIds.has(draft.localId)) forgetFile(draft.localId);
   }
-  write(key, {drafts: admitted.next, pickerIssue: null});
+  write(key, {drafts: admitted.next, pickerIssue: null, rejected: 0});
   void pump(key, target);
 }
 
@@ -290,15 +396,20 @@ export function retryDraft(
 export function dropDraft(key: string, localId: string): void {
   inflight.get(localId)?.abort();
   inflight.delete(localId);
-  files.delete(localId);
-  update(key, list => removeDraftFrom(list, localId));
+  forgetFile(localId);
+  const surface = read(key);
+  write(key, {
+    ...surface,
+    drafts: removeDraftFrom(surface.drafts, localId),
+    rejected: 0,
+  });
 }
 
 export function clearSurface(key: string): void {
   for (const draft of read(key).drafts) {
     inflight.get(draft.localId)?.abort();
     inflight.delete(draft.localId);
-    files.delete(draft.localId);
+    forgetFile(draft.localId);
   }
   write(key, EMPTY);
 }
@@ -318,7 +429,7 @@ export function clearChannelSurfaces(workspaceId: string, channelId: string): vo
 export function takeSent(key: string): {attachments: MessageAttachment[]} {
   const drafts = read(key).drafts;
   const attachments = sentAttachmentsOf(drafts);
-  for (const draft of drafts) files.delete(draft.localId);
+  for (const draft of drafts) forgetFile(draft.localId);
   write(key, EMPTY);
   return {attachments};
 }
@@ -332,7 +443,7 @@ export function clearAllAttachmentDrafts(): void {
   sessionGeneration += 1;
   for (const handle of inflight.values()) handle.abort();
   inflight.clear();
-  files.clear();
+  for (const id of [...files.keys()]) forgetFile(id);
   pumping.clear();
   emit(new Map());
 }

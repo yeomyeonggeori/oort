@@ -33,7 +33,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mount(props: { side?: "top" | "bottom"; align?: "center" | "end" } = {}) {
+function mount(props: { side?: "top" | "bottom"; align?: "center" | "end"; shortcut?: readonly string[] } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -222,6 +222,41 @@ describe("공용 툴팁", () => {
     act(() => center.button.focus());
     expect(center.tip()?.className).toContain("-translate-x-1/2");
   });
+
+  it("자판 칩(shortcut)이 붙어도 단추의 낭독 이름은 전후가 같고 kbd 칩만 툴팁 안에 선다 (#6505)", () => {
+    vi.useFakeTimers();
+    const plain = mount();
+    const plainName = plain.button.getAttribute("aria-label");
+    const plainDescribedBy = plain.button.getAttribute("aria-describedby");
+    focusVisible(plain.button, true);
+    act(() => plain.button.focus());
+    expect(plain.tip()?.querySelector("[data-tooltip-shortcut]")).toBeNull();
+    expect(plain.tip()?.querySelectorAll("kbd").length).toBe(0);
+
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+
+    const withChips = mount({ shortcut: ["⌘", "B"] });
+    expect(withChips.button.getAttribute("aria-label")).toBe(plainName);
+    expect(withChips.button.getAttribute("aria-describedby")).toBe(plainDescribedBy);
+    expect(withChips.button.getAttribute("title")).toBeNull();
+    focusVisible(withChips.button, true);
+    act(() => withChips.button.focus());
+    const tip = withChips.tip();
+    expect(tip?.getAttribute("aria-hidden")).toBe("true");
+    const caps = [...(tip?.querySelectorAll("kbd") ?? [])];
+    expect(caps.map((node) => node.textContent)).toEqual(["⌘", "B"]);
+    expect(caps.every((node) => node.className.includes("tooltip-keycap"))).toBe(true);
+    expect(tip?.querySelector("[data-tooltip-shortcut]")).not.toBeNull();
+
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+
+    const emptyChips = mount({ shortcut: [] });
+    focusVisible(emptyChips.button, true);
+    act(() => emptyChips.button.focus());
+    expect(emptyChips.tip()?.querySelector("[data-tooltip-shortcut]")).toBeNull();
+  });
 });
 
 // =============================================================================
@@ -363,5 +398,162 @@ describe("판 안에 머문다 (#4230)", () => {
     expect(capped).toMatch(/word-break: keep-all;/);
     // 기본 면은 그대로 한 줄이다.
     expect(surface.slice(0, surface.indexOf("&[data-capped] {"))).toMatch(/white-space: nowrap;/);
+    // 막힌 까닭 툴팁(#6586, 시안 7 D6): 면(--muted-soft)은 그대로 두고 폭 228 안에서 어절 줄바꿈한다.
+    const reasonIdx = surface.indexOf('&[data-max-width="reason"] {');
+    const cappedIdx = surface.indexOf("&[data-capped] {");
+    expect(reasonIdx).toBeGreaterThan(-1);
+    expect(reasonIdx).toBeLessThan(cappedIdx);
+    const reasonBlock = surface.slice(reasonIdx, cappedIdx);
+    expect(reasonBlock).toMatch(/inline-size: max-content;/);
+    expect(reasonBlock).toMatch(/max-inline-size: var\(--spacing-tooltip-reason\);/);
+    expect(reasonBlock).toMatch(/white-space: normal;/);
+    expect(reasonBlock).toMatch(/word-break: keep-all;/);
+    expect(reasonBlock).toMatch(/text-wrap: balance;/);
+  });
+
+  it("maxWidth=\"reason\"을 넘기면 data-max-width=\"reason\"을 달고, 넘기지 않으면 기존 DOM 그대로다 (#6586)", () => {
+    vi.useFakeTimers();
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() =>
+      root?.render(
+        createElement(Tooltip, {
+          label: "인용 답장은 예약할 수 없어요. 인용을 지우면 예약할 수 있어요.",
+          maxWidth: "reason",
+          children: createElement("button", { type: "button", "aria-label": "예약해서 보내기" }, "x"),
+        })
+      )
+    );
+    const button = host.querySelector("button") as HTMLButtonElement;
+    focusVisible(button, true);
+    act(() => button.focus());
+    const tip = host.querySelector<HTMLElement>('[data-testid="tooltip"]');
+    expect(tip?.getAttribute("data-max-width")).toBe("reason");
+    expect(tip?.className).toContain("tooltip-surface");
+    expect(button.getAttribute("aria-label")).toBe("예약해서 보내기");
+
+    // maxWidth를 넘기지 않은 기본 툴팁은 data-max-width 속성을 달지 않는다.
+    act(() =>
+      root?.render(
+        createElement(Tooltip, {
+          label: "예약해서 보내기",
+          children: createElement("button", { type: "button", "aria-label": "예약해서 보내기" }, "x"),
+        })
+      )
+    );
+    const plainTip = host.querySelector<HTMLElement>('[data-testid="tooltip"]');
+    expect(plainTip?.hasAttribute("data-max-width")).toBe(false);
+  });
+});
+
+/** 세로 자리 (#5966): 판(overflow clip)의 세로 범위와 트리거 · 알약 높이만 가짜다. */
+function mountVertical(layout: { pane: { top: number; bottom: number }; anchor: { top: number; bottom: number }; tipHeight: number }, side: "top" | "bottom") {
+  const rect = (box: { top: number; bottom: number }) =>
+    ({ left: 0, right: 100, top: box.top, bottom: box.bottom, width: 100, height: box.bottom - box.top, x: 0, y: box.top, toJSON: () => ({}) }) as DOMRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-pane")) return rect(layout.pane);
+    if (this.classList.contains("relative")) return rect(layout.anchor);
+    return rect({ top: 0, bottom: 0 });
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute("data-testid") === "tooltip" ? layout.tipHeight : 0;
+  });
+  const real = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation(((el: Element, pseudo?: string | null) =>
+    el.hasAttribute("data-pane")
+      ? ({ overflowX: "clip", overflowY: "auto" } as CSSStyleDeclaration)
+      : real(el, pseudo)) as typeof window.getComputedStyle);
+  const pane = document.createElement("div");
+  pane.setAttribute("data-pane", "");
+  document.body.append(pane);
+  root = createRoot(pane);
+  act(() =>
+    root?.render(
+      createElement(Tooltip, {
+        label: "단축키 도움말",
+        side,
+        children: createElement("button", { type: "button", "aria-label": "단축키 도움말" }, "x"),
+      })
+    )
+  );
+  const button = pane.querySelector("button") as HTMLButtonElement;
+  const tip = () => pane.querySelector<HTMLElement>('[data-testid="tooltip"]');
+  return { button, tip };
+}
+
+describe("자리가 없으면 반대쪽으로 뒤집는다 (#5966, 시안 11 X5-가)", () => {
+  it("아래에 알약 + 틈(34)만큼의 자리가 없고 위에 있으면 위로 선다: data-side와 자리 클래스가 함께 바뀐다", () => {
+    vi.useFakeTimers();
+    // 스크롤 칸 바닥에서 10px 위의 단추(사이드바 발치 · 맨 아래 글): 아래 10 < 34, 위 370 >= 34.
+    const { button, tip } = mountVertical({ pane: { top: 0, bottom: 400 }, anchor: { top: 370, bottom: 390 }, tipHeight: 30 }, "bottom");
+    focusVisible(button, true);
+    act(() => button.focus());
+    expect(tip()?.getAttribute("data-side")).toBe("top");
+    expect(tip()?.className).toContain("bottom-full");
+    expect(tip()?.className).not.toContain("top-full");
+  });
+
+  it("고른 방향에 자리가 있으면 그대로다(위 방향 34 경계: 34는 서고 33은 뒤집는다)", () => {
+    vi.useFakeTimers();
+    const fits = mountVertical({ pane: { top: 100, bottom: 400 }, anchor: { top: 134, bottom: 154 }, tipHeight: 30 }, "top");
+    focusVisible(fits.button, true);
+    act(() => fits.button.focus());
+    expect(fits.tip()?.getAttribute("data-side")).toBe("top");
+    act(() => root?.unmount());
+    root = null;
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+
+    const tight = mountVertical({ pane: { top: 100, bottom: 400 }, anchor: { top: 133, bottom: 153 }, tipHeight: 30 }, "top");
+    focusVisible(tight.button, true);
+    act(() => tight.button.focus());
+    expect(tight.tip()?.getAttribute("data-side")).toBe("bottom");
+    expect(tight.tip()?.className).toContain("top-full");
+  });
+
+  it("양쪽 다 자리가 없으면 고른 방향 그대로이고, 닫았다 다시 열면 고른 방향에서 다시 잰다", () => {
+    vi.useFakeTimers();
+    const layout = { pane: { top: 0, bottom: 40 }, anchor: { top: 10, bottom: 30 }, tipHeight: 30 };
+    const { button, tip } = mountVertical(layout, "bottom");
+    focusVisible(button, true);
+    act(() => button.focus());
+    expect(tip()?.getAttribute("data-side")).toBe("bottom");
+    act(() => button.blur());
+    act(() => void vi.advanceTimersByTime(0));
+    // 칸이 넓어져 위에 자리가 생겨도 아래에 자리가 있으면 아래다(뒤집힘은 남지 않는다).
+    layout.pane = { top: 0, bottom: 400 };
+    act(() => button.focus());
+    expect(tip()?.getAttribute("data-side")).toBe("bottom");
+  });
+});
+
+describe("옆(right) 툴팁: 폭 228에서 줄을 바꾸고 서랍 위 층에 선다 (#5966, 시안 11 X5-가)", () => {
+  it("side=right는 data-max-width=reason(228 상한)과 떠 있는 표면 층을 단다", () => {
+    vi.useFakeTimers();
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() =>
+      root?.render(
+        createElement(Tooltip, {
+          label: "달 바 바람결 협동조합 디자인 시스템 운영 모임 2026 가을 분과",
+          side: "right",
+          children: createElement("button", { type: "button", "aria-label": "현재 워크스페이스" }, "x"),
+        })
+      )
+    );
+    const button = host.querySelector("button") as HTMLButtonElement;
+    focusVisible(button, true);
+    act(() => button.focus());
+    // 오른쪽 갈래는 `body` 바로 아래에 그려진다.
+    const tip = document.body.querySelector<HTMLElement>(':scope > [data-testid="tooltip"]');
+    expect(tip?.getAttribute("data-max-width")).toBe("reason");
+    expect(tip?.className).toContain("layer-overlay-surface");
+    expect(tip?.className).not.toContain("layer-content-float");
+  });
+
+  it("228 상한은 tokens의 막힌 까닭 상한과 같은 값을 읽는다", () => {
+    expect(TOKENS).toMatch(/--spacing-tooltip-reason: 228px;/);
   });
 });

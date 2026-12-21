@@ -6,9 +6,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import type { CreatedInvite, InviteCode } from "@momo/core/features/settings/api";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { inviteStatus } from "@momo/core/features/settings/model";
 import { InviteSection } from "./InviteSection";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -34,10 +36,19 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let korean: AppLocale;
+let english: AppLocale;
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   korean = await koreanLocaleForTest();
+  english = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
 });
 
 function invite(over: Partial<InviteCode> = {}): InviteCode {
@@ -83,7 +94,8 @@ afterEach(() => {
 async function render(
   offline = false,
   settle = true,
-  locale: AppLocale | null = null
+  // 한국어 문장을 단정하는 시험이 기본이다. 영어 사전을 재는 시험만 `english` 또는 `null`(공급자 없음)을 넘긴다.
+  locale: AppLocale | null = korean
 ): Promise<HTMLElement> {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -161,7 +173,7 @@ describe("설정 › 멤버와 초대", () => {
   });
 
   it("오프라인이면 만들기가 잠기고 이유를 말하며 POST하지 않는다", async () => {
-    const h = await render(true);
+    const h = await render(true, true, null);
     const button = byId(h, "invite-create") as HTMLButtonElement;
     expect(button.getAttribute("aria-disabled")).toBe("true");
     expect(button.getAttribute("aria-describedby")).toBe("invite-create-offline-note");
@@ -233,7 +245,7 @@ describe("설정 › 멤버와 초대", () => {
       invite({ id: "g2", codePreview: "GST002", role: "guest", revokedAtMs: NOW - 10 }),
       invite({ id: "m1", codePreview: "MEM001", role: "member" }),
     ]);
-    const h = await render();
+    const h = await render(false, true, korean);
     const rows = [...h.querySelectorAll('[data-testid="invite-list"] li')].map(
       (row) => row.textContent ?? ""
     );
@@ -274,7 +286,79 @@ describe("설정 › 멤버와 초대", () => {
     host?.remove();
     host = null;
     // 제공자가 없는 화면은 영어 사전으로 읽는다(영어 사전은 코어에 실려 있다).
-    const en = await submit(await render());
+    const en = await submit(await render(false, true, null));
     expect(en).toBe("Guest invites are paused until channel-specific invites are available.");
+  });
+
+  it("영어 화면 (#6473): 초대 역할 선택지와 발급 목록의 역할 이름이 영어 사전에서 나오고 한글이 없다", async () => {
+    listInvites.mockResolvedValue([
+      invite({ id: "m1", codePreview: "MEM001", role: "member" }),
+      invite({ id: "a1", codePreview: "ADM001", role: "admin" }),
+      invite({ id: "g1", codePreview: "GST001", role: "guest" }),
+    ]);
+    const h = await render(false, true, english);
+    const radioLabels = [...h.querySelectorAll('input[name="invite-role"]')].map((input) =>
+      input.closest("label")?.textContent ?? ""
+    );
+    expect(radioLabels).toHaveLength(2);
+    expect(radioLabels[0]).toContain("Member");
+    expect(radioLabels[0]).toContain("Read and post in channels.");
+    expect(radioLabels[1]).toContain("Admin");
+    expect(radioLabels[1]).toContain("Manage invites and workspace settings.");
+    for (const text of radioLabels) {
+      expect(text).not.toMatch(/[가-힣]/);
+    }
+
+    const roleTexts = [...h.querySelectorAll('[data-testid="invite-list"] li')].map(
+      (li) => li.querySelectorAll("span")[2]?.textContent ?? ""
+    );
+    expect(roleTexts).toEqual(["Member", "Admin", "Guest"]);
+    for (const text of roleTexts) {
+      expect(text).not.toMatch(/[가-힣]/);
+    }
+  });
+});
+
+/** 영어 화면에 남은 한글 낱말(글 · 접근 이름 · 툴팁 · 자리표시). 사람이 정한 이름(`allowed`)은 뺀다. */
+function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
+  const parts = [root.textContent ?? ""];
+  for (const el of root.querySelectorAll("*")) {
+    for (const name of ["aria-label", "title", "placeholder", "aria-description", "alt"]) {
+      const value = el.getAttribute(name);
+      if (value) parts.push(value);
+    }
+  }
+  let text = parts.join("\n");
+  for (const name of allowed) text = text.split(name).join("");
+  return text.match(/\p{Script=Hangul}+/gu) ?? [];
+}
+
+describe("영어 화면 (#6848): 설정 › 멤버와 초대에 한글이 없다", () => {
+  it("목록 · 만들기 폼 · 방금 만든 카드가 영어 사전에서 나온다", async () => {
+    listInvites.mockResolvedValue([invite({ id: "m1", codePreview: "MEM001", role: "member" })]);
+    const created: CreatedInvite = { invite: invite({ codePreview: "AB12CD" }), code: "oort-AB12CD-secret-sample" };
+    createInvite.mockResolvedValue(created);
+    const h = await render(false, true, english);
+    // 초대 줄의 상태 칩(「사용 가능」 · 「만료됨」 …)은 코어 설정 모형(`inviteStatus`)의 글이라 이 칸 밖이다(코어 설정 모형 조각이 옮긴다).
+    const coreStatus = [inviteStatus(invite({ id: "m1", codePreview: "MEM001", role: "member" })).label];
+    expect(hangulLeft(h, coreStatus)).toEqual([]);
+    await act(async () => {
+      (byId(h, "invite-create") as HTMLButtonElement).click();
+    });
+    await vi.waitFor(() => expect(byId(h, "invite-issued")).not.toBeNull());
+    expect(byId(h, "invite-issued-card")?.querySelector("h2")?.textContent).toBe("Invite link you just created");
+    expect(hangulLeft(h, coreStatus)).toEqual([]);
+  });
+
+  it("빈 목록 · 발급 실패도 영어다", async () => {
+    listInvites.mockResolvedValue([]);
+    createInvite.mockRejectedValue(new ApiError(500, "boom"));
+    const h = await render(false, true, english);
+    await act(async () => {
+      (byId(h, "invite-create") as HTMLButtonElement).click();
+    });
+    await vi.waitFor(() => expect(h.querySelector('[role="alert"]')).not.toBeNull());
+    expect(h.querySelector('[role="alert"]')?.textContent).toBe("Couldn't create the invite link. Try again in Settings › Members & invites.");
+    expect(hangulLeft(h)).toEqual([]);
   });
 });

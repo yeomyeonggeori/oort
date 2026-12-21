@@ -8,8 +8,11 @@ import { waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RosterMember } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { SettingsRoute } from "./SettingsRoute";
-import { SETTINGS_SECTIONS } from "./settingsNav";
+import { SETTINGS_SECTIONS, settingsSectionLabel } from "./settingsNav";
 
 vi.mock("@momo/core/features/auth/linkedDevices", async (importOriginal) => {
   const actual =
@@ -76,10 +79,12 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 };
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
+let ko: AppLocale;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
+  ko = await koreanLocale();
 });
 
 beforeEach(() => {
@@ -111,8 +116,8 @@ function rosterMember(): RosterMember {
     workspaceId: WS,
     kind: "human",
     status: "active",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
     role: "owner",
     channelCount: 0,
     channelIds: [],
@@ -131,8 +136,8 @@ function sessionValue(): SessionContextValue {
         id: MEMBER_ID,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -182,19 +187,22 @@ function mountRoute(path = "/settings"): HTMLElement {
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
-    QueryClientProvider,
-    { client },
-    createElement(
-      SessionProvider,
-      { value: sessionValue() },
+  const tree: ReactElement = createElement(LocaleProvider, {
+    locale: ko,
+    children: createElement(
+      QueryClientProvider,
+      { client },
       createElement(
-        MemoryRouter,
-        { initialEntries: [path] },
-        createElement(SettingsRoute)
+        SessionProvider,
+        { value: sessionValue() },
+        createElement(
+          MemoryRouter,
+          { initialEntries: [path] },
+          createElement(SettingsRoute)
+        )
       )
-    )
-  );
+    ),
+  });
   act(() => mountedRoot?.render(tree));
   return host;
 }
@@ -228,6 +236,7 @@ describe("SettingsRoute 전면 레이아웃", () => {
       "settings-nav-notifications",
       "settings-nav-shortcuts",
       "settings-nav-devices",
+      "settings-nav-security",
       "settings-nav-workspace",
       "settings-nav-members",
       "settings-nav-memory",
@@ -346,6 +355,19 @@ describe("SettingsRoute 전면 레이아웃", () => {
     expect(aiRows).toHaveLength(1);
   });
 
+  it("기억 줄은 「기억 열기」 링크 한 줄만 남고, 누르면 설정에서 들어왔다는 표지와 함께 기억 설정으로 간다 (#6679)", () => {
+    const host = mountRoute("/settings?section=profile");
+    const row = host.querySelector('[data-testid="settings-nav-memory"]') as HTMLButtonElement;
+    expect(row.getAttribute("data-link")).toBe("memory-settings");
+    expect(row.querySelector("svg")).not.toBeNull();
+    act(() => row.click());
+    expect(navigate).toHaveBeenCalledWith("/memory/settings", {
+      state: { memorySettingsOrigin: "settings", memorySettingsCanGoBack: true },
+    });
+    expect(host.querySelector("h1")?.textContent).toBe("프로필");
+    expect(row.getAttribute("aria-current")).toBeNull();
+  });
+
   it("사이드바에서 기존 섹션에 모두 도달한다 (합친 페이지는 옛 본문을 이어 붙인다)", () => {
     const host = mountRoute("/settings?section=profile");
     expect(host.querySelector('[data-testid="logout"]')).not.toBeNull();
@@ -376,7 +398,9 @@ describe("SettingsRoute 전면 레이아웃", () => {
     ["plugins", "/ai/external/apps"],
     ["webhooks", "/ai/external/incoming"],
     ["events", "/ai/external/outgoing"],
-  ])("옛 딥링크 ?section=%s 는 %s 로 바꿔 보낸다 (AIH-8)", (section, target) => {
+    ["memory", "/memory/settings"],
+    ["memory-settings", "/memory/settings"],
+  ])("옛 딥링크 ?section=%s 는 %s 로 바꿔 보낸다 (AIH-8 · #6679)", (section, target) => {
     const client = new QueryClient();
     const host = document.createElement("div");
     document.body.append(host);
@@ -384,24 +408,27 @@ describe("SettingsRoute 전면 레이아웃", () => {
     mountedRoot = createRoot(host);
     act(() =>
       mountedRoot?.render(
-        createElement(
-          QueryClientProvider,
-          { client },
-          createElement(
-            SessionProvider,
-            { value: sessionValue() },
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(
+            QueryClientProvider,
+            { client },
             createElement(
-              MemoryRouter,
-              { initialEntries: [`/settings?section=${section}`] },
+              SessionProvider,
+              { value: sessionValue() },
               createElement(
-                Routes,
-                null,
-                createElement(Route, { path: "/settings", element: createElement(SettingsRoute) }),
-                createElement(Route, { path: "*", element: createElement(LocationProbe) })
+                MemoryRouter,
+                { initialEntries: [`/settings?section=${section}`] },
+                createElement(
+                  Routes,
+                  null,
+                  createElement(Route, { path: "/settings", element: createElement(SettingsRoute) }),
+                  createElement(Route, { path: "*", element: createElement(LocationProbe) })
+                )
               )
             )
-          )
-        )
+          ),
+        })
       )
     );
     expect(host.querySelector('[data-testid="settings-route"]')).toBeNull();
@@ -422,7 +449,8 @@ describe("SettingsRoute 전면 레이아웃", () => {
 
   it("명령줄·AI 도구: 딥링크와 목차 클릭이 같은 페이지에 도착한다 (#4663)", async () => {
     stubDevAccessFetch();
-    const label = SETTINGS_SECTIONS.find((item) => item.id === "devTools")?.label;
+    const devToolsItem = SETTINGS_SECTIONS.find((item) => item.id === "devTools")!;
+    const label = settingsSectionLabel(devToolsItem, ko.service);
     // `?section=devTools`로 열면 그 행이 현재 행이고 머리가 그 이름이다.
     const linked = mountRoute("/settings?section=devTools");
     expect(linked.querySelector('[data-testid="dev-access-page"]')).not.toBeNull();

@@ -67,6 +67,14 @@ function mount(tree: ReactElement): HTMLElement {
   return host;
 }
 
+function mountKorean(): HTMLElement {
+  return mount(
+    <LocaleProvider locale={korean}>
+      <AppearanceSection />
+    </LocaleProvider>
+  );
+}
+
 function pick(host: HTMLElement, testId: string) {
   const input = host.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`);
   expect(input, testId).not.toBeNull();
@@ -111,14 +119,14 @@ describe("AppearanceSection: 색 모드", () => {
         removeEventListener: () => {},
       }));
     stub(true);
-    const host = mount(createElement(AppearanceSection));
+    const host = mountKorean();
     const hint = host.querySelector("#appearance-mode-hint");
     expect(hint?.textContent).toContain("지금 이 기기의 시스템은 다크예요");
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
     mountedHost?.remove();
     stub(false);
-    const again = mount(createElement(AppearanceSection));
+    const again = mountKorean();
     expect(again.querySelector("#appearance-mode-hint")?.textContent).toContain("라이트예요");
     // 고정하면 시스템 문장은 사라지고 고정 문장이 선다.
     pick(again, "theme-choice-dark");
@@ -289,7 +297,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
   const storedRecord = () => JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "{}") as Record<string, unknown>;
 
   it("offers the font size as one radio group: 작게 · 기본 · 크게, 기본이 골라져 있다", () => {
-    const host = mount(createElement(AppearanceSection));
+    const host = mountKorean();
     const group = host.querySelector('[data-testid="font-size-choice"]');
     expect(group?.tagName).toBe("FIELDSET");
     const inputs = radios(host, "font-size-choice");
@@ -327,7 +335,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
   });
 
   it("offers the density as one radio group: 촘촘하게 · 편하게 · 여유롭게, 편하게가 골라져 있다", () => {
-    const host = mount(createElement(AppearanceSection));
+    const host = mountKorean();
     const group = host.querySelector('[data-testid="density-choice"]');
     expect(group?.tagName).toBe("FIELDSET");
     const inputs = radios(host, "density-choice");
@@ -376,7 +384,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
     const host = mount(createElement(AppearanceSection));
     const preview = host.querySelector('[data-testid="conversation-preview"]');
     expect(preview).not.toBeNull();
-    // 세 묶음 머리(성재 · 김 에이전트 · 성재)의 아바타는 타임라인과 같은 밀도 이름 크기를 읽는다.
+    // 세 묶음 머리(지후 · 김 에이전트 · 지후)의 아바타는 타임라인과 같은 밀도 이름 크기를 읽는다.
     const avatars = [...(preview?.querySelectorAll('[data-testid="preview-avatar"]') ?? [])];
     expect(avatars).toHaveLength(3);
     for (const avatar of avatars) {
@@ -394,7 +402,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
   it("lays the preview rows out exactly like timeline rows: group heads open upward, continuations are symmetric", () => {
     const host = mount(createElement(AppearanceSection));
     const rows = [...host.querySelectorAll<HTMLElement>('[data-testid="conversation-preview"] [data-testid="preview-row"]')];
-    // 성재(머리) · 성재(이어지는 행) · 에이전트(머리) · 성재(머리, 링크 카드는 맨 아래).
+    // 지후(머리) · 지후(이어지는 행) · 에이전트(머리) · 지후(머리, 링크 카드는 맨 아래).
     expect(rows.map((row) => row.hasAttribute("data-starts-group"))).toEqual([true, false, true, true]);
     for (const row of rows) {
       const startsGroup = row.hasAttribute("data-starts-group");
@@ -415,7 +423,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
   });
 
   it("draws the preview text with the timeline's body type, author line and 24-hour clock", () => {
-    const host = mount(createElement(AppearanceSection));
+    const host = mountKorean();
     const preview = host.querySelector('[data-testid="conversation-preview"]')!;
     // 본문 문단은 전부 타임라인 본문 클래스(`leading-relaxed`)를 단다(따로 적은 `<p>`가 아니다).
     const paragraphs = [...preview.querySelectorAll("p")].filter((p) => !p.closest('[data-testid="preview-link-card"]'));
@@ -427,7 +435,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
     // 에이전트 행은 실제 행처럼 `@핸들`(에이전트 색) + 「님이 관리」다.
     const agentName = [...preview.querySelectorAll("span")].find((el) => el.textContent === "@kim");
     expect(agentName?.className).toContain("text-agent");
-    expect(preview.textContent).toContain("· 성재 님이 관리");
+    expect(preview.textContent).toContain("· 지후 님이 관리");
     // 링크 카드는 맨 아래 행에 있고(밀도에 민감한 행이 컨트롤 가까이 오게), 미리보기 상자는 카드 전폭이다.
     const rows = [...preview.querySelectorAll('[data-testid="preview-row"]')];
     expect(rows.at(-1)?.querySelector('[data-testid="preview-link-card"]')).not.toBeNull();
@@ -437,7 +445,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
 });
 
 describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)", () => {
-  it("offers exactly the seven live groups and no switch, slider, or text field", async () => {
+  it("shows the available appearance controls and locks the conversation switch without wallpaper", async () => {
     const host = mount(createElement(AppearanceSection));
     // 테마 스타일 격자는 늘 펴져 있다(#5783): 지연 청크가 도착한 뒤에 센다(앞 시험이 청크를 이미 받았는지에 따라 갈리지 않게).
     reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
@@ -451,7 +459,7 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
     }
     const groups = [...host.querySelectorAll("fieldset")].map((f) => f.getAttribute("data-testid"));
     // 글자 크기·대화 밀도는 AP-2a(#4189)가 소비자(타임라인·미리보기)와 같은 PR에서 열었고, 배경화면(AP-4 #4191)은
-    // 카드 「배경」의 라디오 묶음 하나를 더했다(카드 순서: 색상 → 배경 → 대화 표시).
+    // 카드 「배경」의 라디오 묶음 하나를, 스레드 배치(#6602)는 카드 「대화 표시」 끝의 라디오 묶음 하나를 더했다.
     expect(groups).toEqual([
       "theme-choice",
       "theme-style-group",
@@ -460,17 +468,28 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
       "font-size-choice",
       "density-choice",
       "link-preview-choice",
+      "thread-layout-choice",
+      "button-shape-group",
     ]);
-    // 유리 배경(AP-3 #4190)은 열렸다: 브라우저에서는 잠긴 스위치 하나뿐이다(슬라이더는 켜진 동안에만 선다).
-    expect(host.querySelector('[role="switch"]:not([data-testid^="glass-"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
+    // 유리 배경(AP-3 #4190) · 대화 뒤 배경(AP-4) · 배경 움직이기(#6628) · 선택한 항목 강조(#6602) 스위치가 열렸다(슬라이더는 켜진 동안에만 선다).
+    expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"], [data-testid="wallpaper-motion-toggle"], [data-testid="prominent-active-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
+    const prominent = host.querySelector<HTMLButtonElement>('[data-testid="prominent-active-toggle"]');
+    expect(prominent?.disabled).toBe(false);
+    expect(prominent?.getAttribute("aria-checked")).toBe("false");
+    const backdrop = host.querySelector<HTMLButtonElement>('[data-testid="conversation-backdrop-toggle"]');
+    expect(backdrop?.disabled).toBe(true);
+    expect(backdrop?.getAttribute("aria-checked")).toBe("false");
     const glass = host.querySelector<HTMLButtonElement>('[data-testid="glass-background-toggle"]');
     expect(glass?.disabled).toBe(true);
     expect(glass?.getAttribute("aria-checked")).toBe("false");
-    // 글꼴(#3774)은 이름 입력 두 칸까지만 연다.
-    expect([...host.querySelectorAll('input[type="text"]')].map((i) => i.getAttribute("data-testid"))).toEqual([
-      "font-sans-input",
-      "font-mono-input",
+    // 글꼴(#3774 · #6603)은 본문·코드 두 고르개만 두고, 이름으로 적는 입력 칸은 없다.
+    expect([...host.querySelectorAll('[role="combobox"]')].map((i) => i.getAttribute("data-testid"))).toEqual([
+      "font-sans-picker",
+      "font-mono-picker",
     ]);
+    expect(host.querySelector('input[type="text"]')).toBeNull();
+    expect(host.querySelector('[data-testid="font-sans-manual-toggle"]')).toBeNull();
+    expect(host.querySelector('[data-testid="font-mono-manual-toggle"]')).toBeNull();
     for (const closed of ["palette", "hex"]) {
       expect(host.querySelector(`[data-testid*="${closed}"]`), closed).toBeNull();
     }

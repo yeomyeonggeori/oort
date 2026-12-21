@@ -1,0 +1,13 @@
+{
+  "activity.empty.allHeadline": "No agent activity yet.",
+  "activity.empty.allDetail": "Permission requests and completed work appear here, along with the person responsible.",
+  "activity.empty.mineHeadline": "No activity from agents you manage yet.",
+  "activity.empty.mineDetail": "Permission requests and completed work from your agents appear here.",
+  "activity.empty.approvalsHeadline": "No approval history yet.",
+  "activity.empty.approvalsDetail": "Agent permission requests and their outcomes appear here.",
+  "activity.empty.doneHeadline": "No completed work yet.",
+  "activity.empty.doneDetail": "Completed agent work appears here.",
+  "activity.header.title": "Activity",
+  "activity.header.description": "Agent requests and their outcomes",
+  "activity.action.openInbox": "Handle in inbox"
+}

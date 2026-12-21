@@ -546,6 +546,24 @@ SCAN_SCOPE = [
             "reads aggregate push_candidate/push_system counts from outbox (SELECT, already granted)."
         ),
     },
+    {
+        "path": "server-rust/crates/momo-push/src/live_activity_delivery.rs",
+        "mode": "symbols",
+        "symbols": ["delivery_workspaces"],
+        "column_reads": {"live_activity_registration": ["workspace_id", "ended_at"]},
+        "why": "ADR-0204 LA1-4, workspace discovery only. The app pool rereads the binding.",
+    },
+    {
+        # #7453 (ADR-0216 D25): the developer call retention sweep's ONE statement on the notifier
+        # pool is the cross-tenant read of expired workspace ids (two columns only: workspace_id,
+        # called_at). append_in_tx / recent_in_tx / purge_in_tx run on the RLS-bound momo_app pool
+        # and stay out of scope.
+        "path": "server-rust/crates/momo-db/src/dev_calls.rs",
+        "mode": "symbols",
+        "symbols": ["expired_workspaces"],
+        "column_reads": {"dev_credential_call": ["workspace_id", "called_at"]},
+        "why": "dev_call_retention_sweep.rs sweep_expired_calls (read_pool only)",
+    },
 ]
 
 # INVOKER triggers on tables the notifier INSERTs/UPDATEs are derived from
@@ -570,6 +588,7 @@ NOT_SCANNED = [
     "approval.rs create_pending / approval_decision — REST human decision",
     "message.rs thread/attachment/list — REST send extras; notifier uses ThreadPolicy::Skip",
     "momo-expressions store.rs sweep_in_tx / assembly.rs sweep_in_tx — the momo_app tenant transaction's byte DELETE and header UPDATE; only sweep_expired's candidate read runs on the notifier pool",
+    "momo-db dev_calls.rs append_in_tx / recent_in_tx / purge_in_tx — momo_app RLS tenant transactions (#7453); only expired_workspaces runs on the notifier pool",
 ]
 
 SKIP_IDENT = {
@@ -770,7 +789,7 @@ def parse_verbs(sql):
 
 
 COLUMN_GRANT_RE = re.compile(
-    r'GRANT\s+SELECT\s*\(([^)]*)\)\s+ON\s+([a-z][a-z0-9_]*)\s+TO\s+momo_notifier',
+    r'GRANT\s+SELECT\s*\(([^)]*)\)\s+ON\s+(?:public\.)?([a-z][a-z0-9_]*)\s+TO\s+momo_notifier',
     re.I | re.S,
 )
 
@@ -1356,7 +1375,7 @@ NEVER_GRANTED_TO_NOTIFIER = {
     "scheduled_message": "ADR-0208 D3: owner-scoped drafts, sealed from the BYPASSRLS roles",
 }
 ANY_NOTIFIER_GRANT_RE = re.compile(
-    r'GRANT\s+[^;]*?\bON\s+(?:TABLE\s+)?([a-z][a-z0-9_]*)\s+TO\s+momo_notifier\b',
+    r'GRANT\s+[^;]*?\bON\s+(?:TABLE\s+)?(?:public\.)?([a-z][a-z0-9_]*)\s+TO\s+momo_notifier\b',
     re.I,
 )
 
@@ -1533,6 +1552,61 @@ print(
     "[test-notifier-role-grants] ok: expression_draft / expression_assembly are column-scoped reads "
     "of exactly (workspace_id, state, expires_at); table-level SELECT / dropped column / prompt "
     "added / DELETE granted / DELETE or UPDATE in the scanned sweep text → RED"
+)
+
+# (m) ADR-0216 D25 (#7453): dev_credential_call expiry discovery on the notifier pool reads only
+# (workspace_id, called_at), schema-qualified (`ON public.dev_credential_call`) in the lockdown
+# block. Table-level SELECT, a dropped column, adding credential_id/name/result (either directly or
+# through `ON public.dev_credential_call`), DELETE granted, or DELETE/UPDATE in the scanned query
+# must all turn RED.
+DEV_CALL_SWEEP_COLUMNS = {"workspace_id", "called_at"}
+DEV_CALL_SWEEP_SCAN = "server-rust/crates/momo-db/src/dev_calls.rs"
+if "dev_credential_call" not in COLUMN_READS or "dev_credential_call" not in COLUMN_GRANTS:
+    fail("dev_credential_call must be a column-scoped read (scan scope + bootstrap)")
+if COLUMN_GRANTS["dev_credential_call"] != DEV_CALL_SWEEP_COLUMNS:
+    fail(
+        f"dev_credential_call must be granted exactly {sorted(DEV_CALL_SWEEP_COLUMNS)} to "
+        f"momo_notifier, not {sorted(COLUMN_GRANTS['dev_credential_call'])}"
+    )
+grants_m = {t: set(vs) for t, vs in grants.items()}
+grants_m["dev_credential_call"] = {"SELECT"}
+probs_m = compare(used_real, grants_m, real)
+if not any("table-level SELECT dev_credential_call" in p for p in probs_m):
+    fail(f"sabotage table-level SELECT dev_credential_call stayed GREEN (problems={probs_m})")
+col_m2 = {t: set(c) for t, c in COLUMN_GRANTS.items()}
+col_m2.pop("dev_credential_call", None)
+probs_m2 = compare(used_real, grants, real, col_grants=col_m2)
+if not any("column read dev_credential_call." in p for p in probs_m2):
+    fail(f"sabotage drop dev_credential_call column GRANT stayed GREEN (problems={probs_m2})")
+for extra_col in ("credential_id", "name", "result"):
+    col_m3 = parse_column_grants(
+        bootstrap_text
+        + f"\nGRANT SELECT (workspace_id, called_at, {extra_col}) ON public.dev_credential_call TO momo_notifier;\n"
+    )
+    probs_m3 = compare(used_real, grants, real, col_grants=col_m3)
+    if not any(f"over-grant column dev_credential_call.{extra_col}" in p for p in probs_m3):
+        fail(
+            f"sabotage over-granted dev_credential_call.{extra_col} (schema-qualified) "
+            f"stayed GREEN (problems={probs_m3})"
+        )
+grants_m4 = {t: set(vs) for t, vs in grants.items()}
+grants_m4.setdefault("dev_credential_call", set()).add("DELETE")
+probs_m4 = compare(used_real, grants_m4, real)
+if not any("GRANT DELETE ON TABLE dev_credential_call" in p for p in probs_m4):
+    fail(f"sabotage GRANT DELETE ON dev_credential_call stayed GREEN (problems={probs_m4})")
+_, dels_m5 = collect_used(extra_by_path={DEV_CALL_SWEEP_SCAN: "DELETE FROM dev_credential_call"})
+if "dev_credential_call" not in dels_m5:
+    fail("sabotage DELETE FROM dev_credential_call in scanned dev_calls.rs stayed GREEN")
+used_m6, _ = collect_used(
+    extra_by_path={DEV_CALL_SWEEP_SCAN: "UPDATE dev_credential_call SET result = 'success'"}
+)
+probs_m6 = compare({t: v for t, v in used_m6.items() if t in real}, grants, real)
+if not any("statement UPDATE dev_credential_call not in GRANT" in p for p in probs_m6):
+    fail(f"sabotage UPDATE dev_credential_call in scanned dev_calls.rs stayed GREEN (problems={probs_m6})")
+print(
+    "[test-notifier-role-grants] ok: dev_credential_call is a column-scoped read of exactly "
+    "(workspace_id, called_at); table-level SELECT / dropped column / credential_id|name|result "
+    "added / DELETE granted / DELETE or UPDATE in scanned dev_calls.rs → RED"
 )
 
 # (f) #3377: a share-retention DELETE in the scanned notifier source → RED.

@@ -1065,12 +1065,12 @@ mod tests {
             model: "gpt-5.4-codex".to_string(),
             messages: vec![
                 ChatMessage::system("you are hermes"),
-                ChatMessage::user("[성재] 안녕"),
+                ChatMessage::user("[멤버 A] 안녕"),
                 ChatMessage {
                     role: "assistant".to_string(),
                     content: "반가워요".to_string(),
                 },
-                ChatMessage::user("[성재] @hermes 오늘 뭐해?"),
+                ChatMessage::user("[멤버 A] @hermes 오늘 뭐해?"),
             ],
             max_tokens: Some(512),
         }
@@ -1106,7 +1106,7 @@ mod tests {
         assert_eq!(input[0]["type"], json!("message"));
         assert_eq!(input[0]["role"], json!("user"));
         assert_eq!(input[0]["content"][0]["type"], json!("input_text"));
-        assert_eq!(input[0]["content"][0]["text"], json!("[성재] 안녕"));
+        assert_eq!(input[0]["content"][0]["text"], json!("[멤버 A] 안녕"));
         assert_eq!(
             input[1]["content"][0]["type"],
             json!("output_text"),
@@ -1115,7 +1115,7 @@ mod tests {
         assert_eq!(input[1]["role"], json!("assistant"));
         assert_eq!(
             input[2]["content"][0]["text"],
-            json!("[성재] @hermes 오늘 뭐해?")
+            json!("[멤버 A] @hermes 오늘 뭐해?")
         );
     }
 
@@ -1348,19 +1348,19 @@ mod tests {
             "{}{}{}{}",
             sse("response.created", json!({"type": "response.created"})),
             delta("안녕하세"),
-            delta("요, 성재님"),
-            completed("안녕하세요, 성재님", Value::Null)
+            delta("요, 멤버 A님"),
+            completed("안녕하세요, 멤버 A님", Value::Null)
         );
         let bytes = body.as_bytes();
 
         let whole = drive(&[bytes]).expect("one chunk");
-        assert_eq!(whole.text, "안녕하세요, 성재님");
+        assert_eq!(whole.text, "안녕하세요, 멤버 A님");
 
         // Byte at a time: every possible split, including mid-character ones.
         let per_byte: Vec<&[u8]> = bytes.chunks(1).collect();
         assert_eq!(
             drive(&per_byte).expect("byte at a time").text,
-            "안녕하세요, 성재님",
+            "안녕하세요, 멤버 A님",
             "a chunk boundary inside a multi-byte character must not corrupt the answer"
         );
     }
@@ -1723,12 +1723,12 @@ mod tests {
     const STREAMED_ANSWER: &str = concat!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
         "event: response.created\ndata: {\"type\":\"response.created\"}\n\n",
-        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"성재님, \"}\n\n",
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"멤버 A님, \"}\n\n",
         ": keep-alive\n\n",
         "data: {\"type\":\"response.output_text.delta\",\"delta\":\"스트리밍 답입니다\"}\n\n",
         "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",",
         "\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":",
-        "[{\"type\":\"output_text\",\"text\":\"성재님, 스트리밍 답입니다\"}]}],",
+        "[{\"type\":\"output_text\",\"text\":\"멤버 A님, 스트리밍 답입니다\"}]}],",
         "\"usage\":{\"input_tokens\":41,\"output_tokens\":17,",
         "\"input_tokens_details\":{\"cached_tokens\":29},",
         "\"output_tokens_details\":{\"reasoning_tokens\":11}}}}\n\n",
@@ -1746,14 +1746,14 @@ mod tests {
                     tools: Vec::new(),
                     momo_tools: Vec::new(),
                     model: "gpt-5.6-sol".to_string(),
-                    messages: vec![ChatMessage::user("[성재] @hermes 안녕")],
+                    messages: vec![ChatMessage::user("[멤버 A] @hermes 안녕")],
                     max_tokens: Some(512),
                 },
             )
             .await
             .expect("the stream answered");
 
-        assert_eq!(completion.text, "성재님, 스트리밍 답입니다");
+        assert_eq!(completion.text, "멤버 A님, 스트리밍 답입니다");
         assert_eq!(
             completion.usage,
             Some(ChatUsage {

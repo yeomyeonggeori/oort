@@ -1,12 +1,13 @@
 import type { SharedWorkSession } from "@momo/core/lib/api";
 import { isFinishedState, ownedBy } from "@momo/core/features/workbench/teamBoard";
+import type { PlainMessageKey } from "@momo/core/i18n";
 
 export type TeamFilter = "all" | "mine" | "waiting";
 
-export const TEAM_FILTER_LABEL: Readonly<Record<TeamFilter, string>> = {
-  all: "전체",
-  mine: "내 것",
-  waiting: "응답 필요",
+export const TEAM_FILTER_LABEL: Readonly<Record<TeamFilter, PlainMessageKey>> = {
+  all: "sidebar.teamFilter.all",
+  mine: "sidebar.teamFilter.mine",
+  waiting: "sidebar.teamFilter.waiting",
 };
 
 export function filterTeamSessions(

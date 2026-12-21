@@ -136,7 +136,7 @@ async fn seed_tenant(su: &PgPool, app: &PgPool) -> Tenant {
         .execute(su)
         .await
         .expect("seed workspace");
-    let (human, email) = seed_human(su, workspace, "owner", "성재").await;
+    let (human, email) = seed_human(su, workspace, "owner", "멤버 A").await;
     let channel = create_channel(
         app,
         workspace,
@@ -379,6 +379,50 @@ async fn decide(
     .send()
     .await
     .expect("decide approval")
+}
+
+async fn open_and_ack_spawn(
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    tenant: &Tenant,
+    vps: Uuid,
+    control: Uuid,
+) -> Uuid {
+    let created = http
+        .post(format!(
+            "{base}/v1/workspaces/{}/work-sessions",
+            tenant.workspace
+        ))
+        .bearer_auth(token)
+        .json(&json!({
+            "channelId": tenant.channel,
+            "hostId": vps,
+            "tool": TOOL,
+            "label": "리팩터링",
+        }))
+        .send()
+        .await
+        .expect("create work session");
+    assert_eq!(created.status(), 201);
+    let created: Value = created.json().await.expect("session body");
+    let session_id: Uuid = created["workSession"]["id"]
+        .as_str()
+        .and_then(|raw| Uuid::parse_str(raw).ok())
+        .expect("session id");
+
+    let acked = http
+        .post(format!(
+            "{base}/v1/workspaces/{}/work-controls/{control}/ack",
+            tenant.workspace
+        ))
+        .bearer_auth(token)
+        .json(&json!({"ok": true, "sessionId": session_id}))
+        .send()
+        .await
+        .expect("ack the control");
+    assert_eq!(acked.status(), 200, "the registered host owner may ack");
+    session_id
 }
 
 async fn error_message(response: reqwest::Response) -> String {
@@ -676,39 +720,7 @@ async fn ade1_1_a_spawn_waits_for_a_human_then_reaches_the_host_they_chose() {
     );
 
     // ---- the session, and the ack that binds it ----------------------------
-    let created = http
-        .post(format!(
-            "{base}/v1/workspaces/{}/work-sessions",
-            tenant.workspace
-        ))
-        .bearer_auth(&token)
-        .json(&json!({
-            "channelId": tenant.channel,
-            "hostId": vps,
-            "tool": TOOL,
-            "label": "리팩터링",
-        }))
-        .send()
-        .await
-        .expect("create work session");
-    assert_eq!(created.status(), 201);
-    let created: Value = created.json().await.expect("session body");
-    let session_id: Uuid = created["workSession"]["id"]
-        .as_str()
-        .and_then(|raw| Uuid::parse_str(raw).ok())
-        .expect("session id");
-
-    let acked = http
-        .post(format!(
-            "{base}/v1/workspaces/{}/work-controls/{control}/ack",
-            tenant.workspace
-        ))
-        .bearer_auth(&token)
-        .json(&json!({"ok": true, "sessionId": session_id}))
-        .send()
-        .await
-        .expect("ack the control");
-    assert_eq!(acked.status(), 200, "the registered host owner may ack");
+    let session_id = open_and_ack_spawn(&http, &base, &token, &tenant, vps, control).await;
     let (status, _, bound, _) = control_row(&su, control).await;
     assert_eq!(status, "acked");
     assert_eq!(
@@ -1156,6 +1168,71 @@ async fn ade1_4_a_pre_authorised_tool_dispatches_without_a_card() {
         1,
         "still exactly the one dispatch from before"
     );
+
+    seed_tool_profile(&su, tenant.workspace, tenant.human, TOOL, true).await;
+    // A standing grant covers spawn. Only its requester inherits control of
+    // the session the host acknowledged, even for agents with the same owner.
+    let control = Uuid::parse_str(body["workControl"]["id"].as_str().expect("spawn id"))
+        .expect("control uuid");
+    let session = open_and_ack_spawn(&http, &base, &token, &tenant, vps, control).await;
+    let peer = seed_channel_agent(&su, &tenant, "peer").await;
+    let peer_run = seed_run(&su, &tenant, peer, "running").await;
+    let peer_bearer = agent_bearer(&su, &tenant, peer).await;
+    for (kind, payload) in [
+        ("input", json!({"text": "continue"})),
+        ("read", json!({"tail_lines": 20})),
+        ("kill", json!({})),
+    ] {
+        let request = |run_id: Uuid, credential: &str| {
+            http.post(format!(
+                "{base}/v1/workspaces/{}/work-controls",
+                tenant.workspace
+            ))
+            .bearer_auth(credential)
+            .json(&json!({
+                "channelId": tenant.channel,
+                "runId": run_id,
+                "targetHostId": vps,
+                "sessionId": session,
+                "kind": kind,
+                "payload": payload,
+            }))
+        };
+        let denied = request(peer_run, &peer_bearer)
+            .send()
+            .await
+            .expect("peer control");
+        assert_eq!(denied.status(), 403, "{kind}");
+        assert_eq!(
+            error_message(denied).await,
+            "session is outside the approved requester lineage",
+            "{kind}"
+        );
+        let allowed = request(run, &bearer)
+            .send()
+            .await
+            .expect("requester control");
+        assert_eq!(allowed.status(), 201, "{kind}");
+        let reply: Value = allowed.json().await.expect("control");
+        assert_eq!(reply["workControl"]["status"], "dispatched", "{kind}");
+        assert_eq!(reply["workControl"]["sessionId"], session.to_string());
+    }
+    assert!(approvals(&su, tenant.workspace).await.is_empty());
+    let controls: Vec<(String, Uuid, String)> = sqlx::query_as(
+        "SELECT kind, requester_member_id, status FROM work_control \
+          WHERE workspace_id = $1 AND id <> $2 ORDER BY kind",
+    )
+    .bind(tenant.workspace)
+    .bind(control)
+    .fetch_all(&su)
+    .await
+    .expect("all follow-up controls");
+    assert_eq!(
+        controls,
+        ["input", "kill", "read"].map(|kind| (kind.to_string(), agent, "dispatched".to_string()))
+    );
+    let sent = broadcasts(&su, tenant.workspace, "work.control.dispatched").await;
+    assert_eq!(sent.len(), 4, "spawn and three requester controls");
 }
 
 // ---------------------------------------------------------------------------

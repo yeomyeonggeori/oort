@@ -1,11 +1,12 @@
 import {
   type AgentTurnState,
 } from '@momo/core/features/agents/workingSignal';
-import {TURN_STALE_SENTENCE} from '@momo/core/features/agents/turnCopy';
+import {turnStaleSentence} from '@momo/core/features/agents/turnCopy';
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {font, radius, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
 // The 「작업 중」 badge and the stale notice on the phone (goal RN-T2). (대화 화면의 입력창 레일은 `ActivityRail.tsx`다 — #4620.)
@@ -47,9 +48,10 @@ export function AgentTurnBadge({
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const accessibilityLabel = live
     ? label
-    : `${label} ${TURN_STALE_SENTENCE}`;
+    : `${label} ${turnStaleSentence(formatMessage)}`;
   return (
     <View
       style={[
@@ -90,9 +92,10 @@ export function AgentTurnStaleNotice({
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   return (
     <View style={styles.staleNotice} testID={testID}>
-      <Text style={styles.staleText}>{TURN_STALE_SENTENCE}</Text>
+      <Text style={styles.staleText}>{turnStaleSentence(formatMessage)}</Text>
     </View>
   );
 }

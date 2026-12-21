@@ -38,7 +38,6 @@ const MODERN_VERSION: &str = "2026-07-28";
 const AGENT_PORT_PATH: &str = "/v1/mcp/agent-port";
 const AGENT_PORT_AUDIENCE: &str = "/v1/mcp/agent-port";
 const PUBLIC_BASE: &str = "https://oort.origin-test.invalid";
-const TEST_PROVIDER_MASTER_KEY: &str = "agent-read-origin-6710-provider-master-key";
 const TEST_GITHUB_MASTER_KEY: &str = "agent-read-origin-6710-github-master-key";
 const TEST_INGRESS_MASTER_KEY: &str = "agent-read-origin-6710-webhook-ingress-key";
 const TEST_OUTBOUND_MASTER_KEY: &str = "agent-read-origin-6710-webhook-outbound-key";
@@ -92,7 +91,6 @@ async fn start_server(pool: PgPool, operator_email: &str) -> String {
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: momo_settings::ProviderConfig::default(),
         platform_admin_emails: vec![operator_email.to_ascii_lowercase()],
         environment: "local".to_string(),

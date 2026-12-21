@@ -38,9 +38,12 @@ import { openWorkPanelByAddress } from "./work-openers.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import {
   buildExactSourceBeforePreview,
+  evaluateGithubScopeConsentLayout,
+  evaluatePluginScopeConsentLayout,
   matchesInsetFocusRing,
   parseInsetFocusRingContract,
 } from "./gate-shell-layout-contract.mjs";
+import { readComposedTokensCss } from "../scripts/lib/cssSource.mjs";
 
 
 // CSP-safe wait: page.evaluate travels over CDP and is exempt from the page's
@@ -63,7 +66,7 @@ async function waitForPageCondition(page, expression, timeoutMs = 30_000) {
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FOCUS_RING_CONTRACT = parseInsetFocusRingContract(
-  readFileSync(resolve(WEB_ROOT, "src/design/tokens.css"), "utf8")
+  readComposedTokensCss()
 );
 
 // 설정 > 사용량 (MOMO-616) is the tallest settings panel, so it is measured from
@@ -182,8 +185,8 @@ const SESSION = {
     id: ME,
     workspaceId: WORKSPACE_ID,
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: `ws://127.0.0.1:${PORT + 900}/connection/websocket`,
 };
@@ -216,7 +219,7 @@ const TEAM = [
 ];
 
 const ROSTER = [
-  { id: ME, workspaceId: WORKSPACE_ID, kind: "human", status: "active", role: "owner", displayName: "곽성재", handle: "seongjae", channelCount: CHANNEL_IDS.length, channelIds: CHANNEL_IDS, capabilities: [], createdAtMs: 0, updatedAtMs: 0 },
+  { id: ME, workspaceId: WORKSPACE_ID, kind: "human", status: "active", role: "owner", displayName: "한지후", handle: "jihu", channelCount: CHANNEL_IDS.length, channelIds: CHANNEL_IDS, capabilities: [], createdAtMs: 0, updatedAtMs: 0 },
   { id: HERMES, workspaceId: WORKSPACE_ID, kind: "agent", status: "active", role: "member", displayName: "hermes", handle: "hermes", channelCount: CHANNEL_IDS.length, channelIds: CHANNEL_IDS, capabilities: ["code"], ownerHumanId: ME, agentModel: "hermes-agent", createdAtMs: 0, updatedAtMs: 0 },
   ...TEAM.map(([displayName, handle, role], i) => ({
     id: `019f9a01-0000-7000-8000-0000000004${String(i).padStart(2, "0")}`,
@@ -305,7 +308,7 @@ const WORK_HOSTS = [
     scope: "member",
     ownerMemberId: ME,
     type: "app",
-    displayName: "성재 MacBook Pro 16인치, 사무실 창가 자리",
+    displayName: "지후 MacBook Pro 16인치, 사무실 창가 자리",
     publicKey: "gate-only-not-a-credential",
     capabilities: { terminal: true, git: true },
     lastSeenAtMs: Date.now() - 20_000,
@@ -490,7 +493,7 @@ async function installMocks(context) {
       availability: "ok",
       keyConfigured: true,
       updatedAtMs: Date.now(),
-      updatedBy: "곽성재",
+      updatedBy: "한지후",
       diagnostics: [LONG_KO, LONG_KO],
     })
   );
@@ -666,7 +669,7 @@ async function assertShellHeld(page, label, shotName) {
 
 async function signIn(page) {
   await advanceToAccount(page);
-  await page.getByTestId("login-email").fill("seongjae@dawn.example");
+  await page.getByTestId("login-email").fill("jihu@dawn.example");
   await page.getByTestId("login-password").fill("gate-only-not-a-credential");
   await page.getByTestId("login-submit").click();
   await page.getByTestId("channel-list").waitFor({ state: "visible" });
@@ -993,71 +996,111 @@ async function assertPluginScopeConsent(page, size) {
   const dialog = page.getByTestId("plugin-scope-consent");
   const confirm = page.getByTestId("plugin-scope-confirm");
   await dialog.waitFor({ state: "visible" });
-  const layout = await page.evaluate(`(() => {
+  await waitForPageCondition(
+    page,
+    'document.querySelector(\'[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]\')?.getAttribute("tabindex") === "0"'
+  );
+  const rawLayout = await page.evaluate(`(() => {
     const panel = document.querySelector('[data-testid="plugin-scope-consent"]');
-    const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const header = panel?.querySelector('[data-dialog-header]');
+    const body = panel?.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const scrollport = body?.querySelector('[data-dialog-scrollport]');
     const title = document.querySelector('[data-testid="plugin-scope-consent-title"]');
     const installationSignal = document.querySelector(
       '[data-testid="plugin-scope-installation-signal"]'
     );
+    const headerIcon = header?.querySelector('[data-dialog-header-tile]');
+    const descriptionId = panel?.getAttribute("aria-describedby");
+    const description =
+      (descriptionId ? document.getElementById(descriptionId) : null) ??
+      header?.querySelector("p");
     const firstBadges = document.querySelector('[data-testid^="plugin-scope-badges-"]');
-    const momoMark = document.querySelector('[data-testid="plugin-scope-momo-mark"]');
     const buttons = [
       document.querySelector('[data-testid="plugin-scope-cancel"]'),
       document.querySelector('[data-testid="plugin-scope-confirm"]'),
     ];
-    if (!panel || !scrollbox || !title || !installationSignal || !firstBadges || !momoMark || buttons.some((button) => !button)) {
+    if (
+      !panel ||
+      !header ||
+      !body ||
+      !scrollport ||
+      !title ||
+      !installationSignal ||
+      !headerIcon ||
+      !description ||
+      !firstBadges ||
+      buttons.some((button) => !button)
+    ) {
       return { missing: true };
     }
-    const panelRect = panel.getBoundingClientRect();
-    const scrollboxRect = scrollbox.getBoundingClientRect();
-    const titleRect = title.getBoundingClientRect();
-    const installationSignalRect = installationSignal.getBoundingClientRect();
-    const badgeRect = firstBadges.getBoundingClientRect();
-    const buttonRects = buttons.map((button) => button.getBoundingClientRect());
-    const inViewport = (rect) => rect.top >= 0 && rect.bottom <= window.innerHeight + 1;
-    const inPanel = (rect) => rect.top >= panelRect.top && rect.bottom <= panelRect.bottom;
+    const pickRect = (rect) => ({
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height,
+    });
+    const headerIconChild = headerIcon.firstElementChild;
+    const descriptionStyle = getComputedStyle(description);
     return {
-      panel: { top: Math.round(panelRect.top), bottom: Math.round(panelRect.bottom) },
-      titleRect: { top: Math.round(titleRect.top), bottom: Math.round(titleRect.bottom) },
-      buttonRects: buttonRects.map((rect) => ({ top: Math.round(rect.top), bottom: Math.round(rect.bottom) })),
-      scrollboxOverflowY: getComputedStyle(scrollbox).overflowY,
-      scrollboxScrolls: scrollbox.scrollHeight > scrollbox.clientHeight,
-      scrollTop: scrollbox.scrollTop,
-      titleInViewport: inViewport(titleRect),
-      titleInPanel: inPanel(titleRect),
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      panelRect: pickRect(panel.getBoundingClientRect()),
+      scrollportRect: pickRect(scrollport.getBoundingClientRect()),
+      titleRect: pickRect(title.getBoundingClientRect()),
+      installationSignalRect: pickRect(installationSignal.getBoundingClientRect()),
+      headerIconRect: pickRect(headerIcon.getBoundingClientRect()),
+      headerIconChildRect: headerIconChild ? pickRect(headerIconChild.getBoundingClientRect()) : null,
+      descriptionRect: pickRect(description.getBoundingClientRect()),
+      badgeRect: pickRect(firstBadges.getBoundingClientRect()),
+      buttonRects: buttons.map((button) => pickRect(button.getBoundingClientRect())),
+      scrollportOverflowY: getComputedStyle(scrollport).overflowY,
+      scrollportScrolls: scrollport.scrollHeight > scrollport.clientHeight,
+      scrollTop: scrollport.scrollTop,
+      scrollportTabIndex: scrollport.getAttribute("tabindex"),
+      scrollportRole: scrollport.getAttribute("role"),
       installationSignalText: installationSignal.textContent,
-      installationSignalInViewport: inViewport(installationSignalRect),
-      installationSignalInPanel: inPanel(installationSignalRect),
+      headerIconText: headerIcon.textContent?.trim() ?? "",
+      headerIconScrollWidth: headerIcon.scrollWidth,
+      headerIconClientWidth: headerIcon.clientWidth,
+      headerIconScrollHeight: headerIcon.scrollHeight,
+      headerIconClientHeight: headerIcon.clientHeight,
+      descriptionInHeader: header.contains(description),
+      descriptionText: description.textContent?.trim() ?? "",
+      descriptionScrollWidth: description.scrollWidth,
+      descriptionClientWidth: description.clientWidth,
+      descriptionScrollHeight: description.scrollHeight,
+      descriptionClientHeight: description.clientHeight,
+      descriptionTextOverflow: descriptionStyle.textOverflow,
       firstBadgeText: firstBadges.textContent,
-      firstBadgesVisible:
-        badgeRect.top >= scrollboxRect.top &&
-        badgeRect.bottom <= scrollboxRect.bottom &&
-        inViewport(badgeRect) &&
-        inPanel(badgeRect),
-      momoMarkFits: momoMark.scrollWidth <= momoMark.clientWidth,
       contactCopyHonest:
         panel.textContent?.includes("문의할 수 있는 관리자:") === true &&
         panel.textContent?.includes("설치 관리자:") === false,
-      buttonsInViewport: buttonRects.every(inViewport),
-      buttonsInPanel: buttonRects.every(inPanel),
     };
   })()`);
+  const layout = evaluatePluginScopeConsentLayout(rawLayout);
   check(
     `${size.name} 다중-scope 동의 제목과 확인·취소 버튼이 열자마자 함께 보인다`,
     layout.missing !== true &&
-      layout.scrollboxOverflowY === "auto" &&
-      layout.scrollboxScrolls === true &&
+      layout.panelInViewport === true &&
+      layout.scrollportOverflowY === "auto" &&
+      layout.scrollportScrolls === true &&
       layout.scrollTop === 0 &&
+      layout.scrollportTabIndex === "0" &&
+      layout.scrollportRole === "region" &&
       layout.titleInViewport === true &&
       layout.titleInPanel === true &&
       layout.installationSignalText?.includes("워크스페이스 설치됨") &&
       layout.installationSignalInViewport === true &&
       layout.installationSignalInPanel === true &&
+      layout.headerIconText.length > 0 &&
+      layout.headerIconFits === true &&
+      layout.descriptionInHeader === true &&
+      layout.descriptionText.includes("선택한 권한의 도구가 내 사용자 정책에 추가돼요.") &&
+      layout.descriptionFits === true &&
       layout.firstBadgesVisible === true &&
       layout.firstBadgeText?.includes("승인:") &&
       layout.firstBadgeText?.includes("위험도:") &&
-      layout.momoMarkFits === true &&
       layout.contactCopyHonest === true &&
       layout.buttonsInViewport === true &&
       layout.buttonsInPanel === true,
@@ -1185,6 +1228,32 @@ async function assertPluginScopeConsent(page, size) {
     page,
     'document.activeElement === document.querySelector(\'[data-testid="plugin-scope-confirm"]\')'
   );
+  // 본문이 넘치면 DialogBody의 실제 스크롤 영역([data-dialog-scrollport])이 tabindex="0" 키보드
+  // 스크롤 영역이 되므로, 확인 버튼에서 첫 Tab은 스크롤 영역으로, 다음 Tab이 첫 권한 체크박스로 랩된다.
+  await page.keyboard.press("Tab");
+  await waitForPageCondition(
+    page,
+    'document.activeElement === document.querySelector(\'[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]\')'
+  );
+  const scrollportFocus = await page.evaluate(`(() => {
+    const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
+    if (!scrollport) return { missing: true };
+    const style = getComputedStyle(scrollport);
+    return {
+      tabIndex: scrollport.getAttribute("tabindex"),
+      role: scrollport.getAttribute("role"),
+      outlineWidth: style.outlineWidth,
+      outlineOffset: style.outlineOffset,
+    };
+  })()`);
+  check(
+    `${size.name} Tab 랩 첫 정거장은 실제 스크롤 영역이고 인셋 포커스 링이 보인다`,
+    scrollportFocus.missing !== true &&
+      scrollportFocus.tabIndex === "0" &&
+      scrollportFocus.role === "region" &&
+      matchesInsetFocusRing(scrollportFocus, FOCUS_RING_CONTRACT),
+    JSON.stringify(scrollportFocus)
+  );
   await page.keyboard.press("Tab");
   await waitForPageCondition(
     page,
@@ -1197,12 +1266,12 @@ async function assertPluginScopeConsent(page, size) {
   // lands reads the pre-scroll position. Let the scroll settle first.
   await page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
   const wrappedFocus = await page.evaluate(`(() => {
-    const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
     const checkbox = document.querySelector(
       '[data-testid=${JSON.stringify(`plugin-scope-${NOTION_SCOPE_FIXTURE[0][0]}`)}]'
     );
-    if (!scrollbox || !checkbox) return { missing: true };
-    const s = scrollbox.getBoundingClientRect();
+    if (!scrollport || !checkbox) return { missing: true };
+    const s = scrollport.getBoundingClientRect();
     const c = checkbox.getBoundingClientRect();
     const style = getComputedStyle(checkbox);
     return {
@@ -1249,35 +1318,37 @@ async function assertPluginScopeConsent(page, size) {
     await githubGrant.waitFor({ state: "visible" });
     await githubGrant.click();
     await dialog.waitFor({ state: "visible" });
-    const githubLayout = await page.evaluate(`(() => {
+    const rawGithubLayout = await page.evaluate(`(() => {
       const panel = document.querySelector('[data-testid="plugin-scope-consent"]');
       const title = document.querySelector('[data-testid="plugin-scope-consent-title"]');
       const confirm = document.querySelector('[data-testid="plugin-scope-confirm"]');
-      const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+      const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
       const firstBadges = document.querySelector('[data-testid^="plugin-scope-badges-"]');
       const firstTools = document.querySelector('[data-testid="plugin-scope-tools"]');
-      if (!panel || !title || !confirm || !scrollbox || !firstBadges || !firstTools) return { missing: true };
-      const p = panel.getBoundingClientRect();
-      const t = title.getBoundingClientRect();
-      const c = confirm.getBoundingClientRect();
-      const s = scrollbox.getBoundingClientRect();
-      const b = firstBadges.getBoundingClientRect();
-      const tools = firstTools.getBoundingClientRect();
+      if (!panel || !title || !confirm || !scrollport || !firstBadges || !firstTools) return { missing: true };
+      const pickRect = (rect) => ({
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      });
       return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        panelRect: pickRect(panel.getBoundingClientRect()),
+        titleRect: pickRect(title.getBoundingClientRect()),
+        confirmRect: pickRect(confirm.getBoundingClientRect()),
+        scrollportRect: pickRect(scrollport.getBoundingClientRect()),
+        badgeRect: pickRect(firstBadges.getBoundingClientRect()),
+        toolsRect: pickRect(firstTools.getBoundingClientRect()),
         title: title.textContent,
-        titleVisible: t.top >= p.top && t.bottom <= p.bottom && t.top >= 0,
-        confirmVisible: c.top >= p.top && c.bottom <= p.bottom && c.bottom <= window.innerHeight + 1,
         firstBadgeText: firstBadges.textContent,
-        firstBadgesVisible:
-          b.top >= s.top && b.bottom <= s.bottom &&
-          b.top >= p.top && b.bottom <= p.bottom &&
-          b.top >= 0 && b.bottom <= window.innerHeight + 1,
-        badgesBeforeTools: b.bottom <= tools.top + 0.5,
         // 이름은 쉼표로 이어 붙어 있다(「연결된 도구:」 낱말에는 쉼표가 없다).
         toolNameCount: firstTools.textContent.split(",").length,
-        toolsLineHeight: Math.round(tools.height),
       };
     })()`);
+    const githubLayout = evaluateGithubScopeConsentLayout(rawGithubLayout);
     // #5094(#5048 D5): 출하 시드 GitHub의 `github:read`는 연결된 도구가 26개라 「연결된 도구」 줄이 열 몇 줄로 접힌다. 위험도·승인 칩
     // (`plugin-scope-badges-*`)이 그 **뒤**에 서 있을 때는 760x480 창에서 스크롤 상자 아래(폴드 밖)로 밀렸고, 이 게이트는 그 사실을
     // 경고(`KNOWN DEFECT`)로만 남겼다. 이제 칩은 도구 줄보다 **먼저** 선다 — 첫 권한의 칩이 스크롤 없이 보이고(`firstBadgesVisible`)
@@ -1286,6 +1357,7 @@ async function assertPluginScopeConsent(page, size) {
     check(
       `${size.name} 출하 시드 GitHub도 제목과 확인 버튼이 열자마자 함께 보이고, 위험도·승인 칩이 연결된 도구 목록보다 먼저 보인다`,
       githubLayout.missing !== true &&
+        githubLayout.panelInViewport === true &&
         githubLayout.title?.includes("GitHub") &&
         githubLayout.titleVisible === true &&
         githubLayout.confirmVisible === true &&
@@ -1323,6 +1395,7 @@ async function pressOpenSettings(page) {
  */
 async function measureSettingsSurface(browser) {
   const desktop = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 800 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1395,6 +1468,7 @@ async function measureSettingsSurface(browser) {
   await desktop.close();
 
   const phone = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 390, height: 844 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1502,6 +1576,7 @@ async function measureSettingsSurface(browser) {
 
 async function measureSize(browser, size) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: size.width, height: size.height },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1674,6 +1749,7 @@ async function measureSize(browser, size) {
  */
 async function measureSidebarDrawerIndependence(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 760, height: 700 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1839,7 +1915,7 @@ async function measureSidebarDrawerIndependence(browser) {
     toggleName: document.querySelector('[data-testid="sidebar-toggle"]')?.getAttribute("aria-label"),
     stored: (() => { try { return localStorage.getItem("momo.web.shell.listColumn.collapsed.v1"); } catch { return "unreadable"; } })(),
   }))()`);
-  // 접힘은 기기별로 기억한다(#3280, 성재 결재 2026-10-01). #1864는 이 상태를 저장하지 않는 셸 수명 상태로 두었으나
+  // 접힘은 기기별로 기억한다(#3280, owner 결재 2026-10-01). #1864는 이 상태를 저장하지 않는 셸 수명 상태로 두었으나
   // 레일이 고정되고 접기 단추가 하나가 된 범위에서 그 계약이 바뀌었다. 위에서 접은 채 다시 불러오면 접힌 채로 서고,
   // 그 선택은 저장소에 있다 — 저장이 끊기면 새 마운트는 펼침으로 서서 이 단정이 빨개진다(#5048).
   check(
@@ -1857,6 +1933,7 @@ async function measureSidebarDrawerIndependence(browser) {
 /** 1k rows still windowed: virtuoso needs a definite height from the shell. */
 async function measureTimeline(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 800 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1915,6 +1992,7 @@ async function measureTimeline(browser) {
  */
 async function measureConnect(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 900, height: 380 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",

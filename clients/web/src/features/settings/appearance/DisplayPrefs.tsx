@@ -1,6 +1,6 @@
 import type { MessageKey } from "@momo/core/i18n";
 import { SegmentedControl, type SegmentOption } from "@/design/ui/segmented-control";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
 import {
   LINK_PREVIEW_PREFERENCES,
   setLinkPreviewPreference,
@@ -14,6 +14,7 @@ import { DensityRow } from "./DensityRow";
 import { ExpressionSuggestRow } from "./ExpressionSuggestRow";
 import { FontSizeRow } from "./FontSizeRow";
 import { ThreadLayoutRow } from "./ThreadLayoutRow";
+import { APPEARANCE_SECTION_ID, APPEARANCE_SECTION_TITLE_KEY } from "./appearanceSections";
 
 // 카드 「대화 표시」 (#3578 S3a에서 옮김, AP-1a #4186). 링크 미리보기와 대화 미리보기는 그대로
 // 있고, 슬롯(`FontSizeRow`·`DensityRow`·`ThreadLayoutRow`)은 소유 이슈가 열기 전까지 아무것도
@@ -43,18 +44,19 @@ export function DisplayPrefs() {
   );
   return (
     <SettingsSection
-      title="대화 표시"
-      description="이 선택은 서버의 링크 확인이나 다른 멤버의 화면에 영향을 주지 않아요."
+      id={APPEARANCE_SECTION_ID.display}
+      title={formatMessage(APPEARANCE_SECTION_TITLE_KEY.display)}
+      description={formatMessage("settings.appearanceD.displaySectionDescription")}
     >
       <FontSizeRow />
       <DensityRow />
       <SettingsRow
-        label="링크 미리보기"
+        label={formatMessage("settings.appearanceD.linkPreviewLabel")}
         description={formatMessage(LINK_HINT_KEY[linkPreview])}
         labelId="appearance-link-label"
       >
         <SegmentedControl
-          legend="링크 미리보기 모양"
+          legend={formatMessage("settings.appearanceD.linkPreviewLegend")}
           name="link-preview"
           options={linkOptions}
           value={linkPreview}
@@ -62,7 +64,11 @@ export function DisplayPrefs() {
           testId="link-preview-choice"
         />
       </SettingsRow>
-      <SettingsRow label="대화 미리보기" description="고른 글자 크기와 대화 밀도, 링크 카드가 이렇게 보여요." stack>
+      <SettingsRow
+        label={formatMessage("settings.appearanceD.conversationPreviewLabel")}
+        description={formatMessage("settings.appearanceD.conversationPreviewDescription")}
+        stack
+      >
         <ConversationPreview linkPreview={linkPreview} />
       </SettingsRow>
       <ExpressionSuggestRow />

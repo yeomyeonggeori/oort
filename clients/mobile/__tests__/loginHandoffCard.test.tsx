@@ -1,22 +1,18 @@
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
-import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
+import {agentCardModel, formatPayloadRow} from '@momo/core/features/timeline/agentCardModel';
 import {
-  LOGIN_HANDOFF_DECISION,
-  LOGIN_HANDOFF_DEPLOYMENT_COPY,
-  LOGIN_HANDOFF_ELSEWHERE_COPY,
-  LOGIN_HANDOFF_IN_CONTROL_COPY,
-  LOGIN_HANDOFF_IN_CONTROL_LEAD,
+  LOGIN_HANDOFF_ELSEWHERE_KEY,
   LOGIN_HANDOFF_KIND,
-  LOGIN_HANDOFF_OUTCOME_DETAIL,
-  LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL,
-  LOGIN_HANDOFF_STOPPED_COPY,
-  LOGIN_HANDOFF_WAITING_WINDOW_CLOSED,
-  loginHandoffOutcomeDetail,
-  loginHandoffStatusLabel,
-  loginHandoffStoppedCopy,
-  loginHandoffWaitingCopy,
+  LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL_KEY,
+  LOGIN_HANDOFF_STOPPED_KEY,
+  loginHandoffOutcomeDetailKey,
+  loginHandoffStatusKey,
+  loginHandoffStoppedKey,
+  loginHandoffWaitingKey,
 } from '@momo/core/features/timeline/loginHandoffCard';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
 import type {Message} from '@momo/core/lib/api';
 
 // =============================================================================
@@ -39,6 +35,34 @@ import type {Message} from '@momo/core/lib/api';
 // 부재는 밖에서 관측되지 않는다 — 나타났을 때 빨개지는 것이 유일한 방법이다.
 // (`displayStream.test.ts` 머리말의 같은 논증.)
 // =============================================================================
+
+// 문장은 사전에 있다(#6044). 시험은 한국어 사전으로 풀어 예전과 같은 한국어를 단정한다.
+const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+const koPlain = ko as unknown as (
+  key: string,
+) => string;
+const LOGIN_HANDOFF_ELSEWHERE_COPY = koPlain(LOGIN_HANDOFF_ELSEWHERE_KEY);
+const LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL = koPlain(LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL_KEY);
+// 대기 문장 뒤에 이어지는 「창이 닫혔다」 꼬리. 사전은 대기 문장과 꼬리를 한 문장으로 든다.
+const LOGIN_HANDOFF_WAITING_WINDOW_CLOSED = {
+  returned: '직접 조작 창은 닫혔습니다. 필요하면 다시 열 수 있습니다.',
+  expired: '직접 조작 창은 연결이 끊겨 닫혔습니다. 필요하면 다시 열 수 있습니다.',
+  session_ended: '작업 세션이 끝나면서 직접 조작 창도 닫혔습니다.',
+};
+const LOGIN_HANDOFF_STOPPED_COPY = {
+  cancelled: koPlain(LOGIN_HANDOFF_STOPPED_KEY.cancelled),
+  neverStarted: '개입은 시작되지 않았습니다.',
+};
+const loginHandoffStatusLabel = (card: Parameters<typeof loginHandoffStatusKey>[0]) =>
+  koPlain(loginHandoffStatusKey(card));
+const loginHandoffOutcomeDetail = (card: Parameters<typeof loginHandoffOutcomeDetailKey>[0]) => {
+  const key = loginHandoffOutcomeDetailKey(card);
+  return key === null ? null : koPlain(key);
+};
+const loginHandoffStoppedCopy = (card: Parameters<typeof loginHandoffStoppedKey>[0]) =>
+  koPlain(loginHandoffStoppedKey(card));
+const loginHandoffWaitingCopy = (card: Parameters<typeof loginHandoffWaitingKey>[0]) =>
+  koPlain(loginHandoffWaitingKey(card));
 
 const MESSAGE_ROW = readFileSync(
   path.join(__dirname, '../src/features/conversation/MessageRow.tsx'),
@@ -91,14 +115,7 @@ describe('폰은 그리되 결정하지 않는다', () => {
     ).toBe('완료 불확실');
   });
 
-  it('재개·중단 낱말이 폰 소스 어디에도 없다', () => {
-    // 코어에 한 벌로 있고(`LOGIN_HANDOFF_DECISION`), 그 부재를 시험할 수 있는
-    // 것도 한 벌이기 때문이다.
-    for (const verb of [
-      LOGIN_HANDOFF_DECISION.lead,
-    ]) {
-      expect(MESSAGE_ROW_CODE).not.toContain(verb);
-    }
+  it('재개·중단 결정 상수가 폰 소스 어디에도 없다', () => {
     expect(MESSAGE_ROW_CODE).not.toContain('LOGIN_HANDOFF_DECISION');
   });
 
@@ -114,31 +131,21 @@ describe('폰은 그리되 결정하지 않는다', () => {
     // 폰에서 「채팅에서 화면을 여는 동선이 없습니다」를 말하면 거짓 기대를
     // 만든다: 폰에는 그 동선이 배포와 무관하게 없다. 자리의 문제와 배포의
     // 문제를 구분하는 것이 정직 카피 2분법의 전부다.
-    expect(MESSAGE_ROW_CODE).not.toContain(LOGIN_HANDOFF_DEPLOYMENT_COPY);
-    expect(MESSAGE_ROW_CODE).toContain('LOGIN_HANDOFF_ELSEWHERE_COPY');
+    expect(MESSAGE_ROW_CODE).toContain('LOGIN_HANDOFF_ELSEWHERE_KEY');
     expect(LOGIN_HANDOFF_ELSEWHERE_COPY).toContain('데스크탑이나 웹에서');
   });
 
   it('세 결과의 문장을 폰이 다시 쓰지 않는다', () => {
-    expect(MESSAGE_ROW_CODE).toContain('loginHandoffOutcomeDetail(card)');
-    for (const sentence of Object.values(LOGIN_HANDOFF_OUTCOME_DETAIL)) {
-      expect(MESSAGE_ROW_CODE).not.toContain(sentence);
-    }
-    expect(MESSAGE_ROW_CODE).not.toContain(
-      LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL,
-    );
+    expect(MESSAGE_ROW_CODE).toContain('loginHandoffOutcomeDetailKey(card)');
     // 표를 손으로 인덱싱하면 창 없는 `returned` 에서 실행기와 어긋난다
     // (freeze M2) — 조건은 코어의 것이다.
-    expect(MESSAGE_ROW_CODE).not.toContain('LOGIN_HANDOFF_OUTCOME_DETAIL[');
+    expect(MESSAGE_ROW_CODE).not.toContain('LOGIN_HANDOFF_OUTCOME_DETAIL_KEY[');
   });
 
   it('창이 닫힌 뒤에도 대기인 카드가 그 사실을 말한다 (freeze M1)', () => {
     // 폰은 결정 동선이 없어 이 줄이 창의 상태를 말하는 유일한 자리다. 문장도
     // 조건도 코어에서 온다.
-    expect(MESSAGE_ROW_CODE).toContain('loginHandoffWaitingCopy(card)');
-    for (const sentence of Object.values(LOGIN_HANDOFF_WAITING_WINDOW_CLOSED)) {
-      expect(MESSAGE_ROW_CODE).not.toContain(sentence);
-    }
+    expect(MESSAGE_ROW_CODE).toContain('loginHandoffWaitingKey(card)');
     const card = agentCardModel(
       handoffMessage({
         approval_status: 'pending',
@@ -191,18 +198,13 @@ describe('폰은 그리되 결정하지 않는다', () => {
     // 중단할 수 있습니다」가 이 화면에서 거짓이다). 그래서 앞 판은 첫 문장만
     // 손으로 베껴 두었고, 그 순간 같은 낱말이 두 곳에서 늙기 시작했다. 자를
     // 곳은 코어가 정한다(`LOGIN_HANDOFF_IN_CONTROL_LEAD`).
-    expect(MESSAGE_ROW_CODE).not.toContain(LOGIN_HANDOFF_IN_CONTROL_LEAD);
-    expect(MESSAGE_ROW_CODE).not.toContain(LOGIN_HANDOFF_IN_CONTROL_COPY);
     expect(MESSAGE_ROW_CODE).toContain('LOGIN_HANDOFF_IN_CONTROL_LEAD');
   });
 
   it('멈춘 카드의 문장도 조건도 코어에서 온다', () => {
     // 웹과 폰이 각자 적고 있던 두 문장이고, 그래서 코어가 명시적으로 허용한
     // 갈래(`stopped` + 창 기록 있음)에서 **두 화면이 같은 거짓말을 두 번** 했다.
-    for (const sentence of Object.values(LOGIN_HANDOFF_STOPPED_COPY)) {
-      expect(MESSAGE_ROW_CODE).not.toContain(sentence);
-    }
-    expect(MESSAGE_ROW_CODE).toContain('loginHandoffStoppedCopy(card)');
+    expect(MESSAGE_ROW_CODE).toContain('loginHandoffStoppedKey(card)');
     // 그리고 그 조건이 실제로 이 카드에서 갈린다.
     const card = agentCardModel(
       handoffMessage({
@@ -222,7 +224,7 @@ describe('폰은 그리되 결정하지 않는다', () => {
     if (card?.kind !== 'login_handoff') throw new Error('login handoff card');
     expect(card.sessionId).toBe(SESSION_ID);
     for (const row of card.detail.rows) {
-      expect(row.value).not.toContain(SESSION_ID);
+      expect(formatPayloadRow(ko, row).value).not.toContain(SESSION_ID);
     }
     // 그리고 폰 소스에도 id 를 화면에 얹는 자리가 없다.
     expect(MESSAGE_ROW_CODE).not.toContain('card.sessionId');

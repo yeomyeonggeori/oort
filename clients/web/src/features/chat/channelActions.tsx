@@ -1,7 +1,8 @@
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { pruneLeftChannelFromInboxCache } from "@/features/inbox/inboxCache";
 import {
   Bell,
   BellOff,
@@ -35,24 +36,26 @@ import {
   type MembershipRole,
   type ReadState,
 } from "@momo/core/lib/api";
+import { formatFailureWithReason } from "@momo/core/lib/http";
 import { composedUnreadCount } from "@momo/core/features/readState/model";
 import { useChannelNotificationMutation } from "./useChannelNotificationMutation";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
 import {
   channelLeaveConfirmBodyKey,
   channelLeaveFailure,
-  CHANNEL_ACTION_ERROR_GROUP_LABEL,
-  CHANNEL_COPY_FAILURE,
-  CHANNEL_COPY_UNAVAILABLE,
-  CHANNEL_MARK_READ_FAILURE,
-  CHANNEL_MARK_UNREAD_FAILURE,
-  CHANNEL_MUTE_FAILURE,
+  CHANNEL_ACTION_ERROR_GROUP_KEY,
+  CHANNEL_COPY_FAILURE_KEY,
+  CHANNEL_COPY_UNAVAILABLE_KEY,
+  CHANNEL_MARK_READ_FAILURE_KEY,
+  CHANNEL_MARK_UNREAD_FAILURE_KEY,
+  CHANNEL_MUTE_FAILURE_KEY,
 } from "@momo/core/features/channels/model";
 import { canSetBrowseListed } from "@momo/core/features/channels/browse";
 import { canRenameChannel } from "@momo/core/features/channels/rename";
 import { useSetBrowseListed } from "@/features/channels/useSetBrowseListed";
 import { canSetChannelDefault, isOnlyVisibleDefault } from "@momo/core/features/channels/defaultChannel";
 import { useSetChannelDefault } from "@/features/channels/useSetChannelDefault";
+import { channelFailureText } from "@/features/channels/channelFailureText";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
@@ -79,9 +82,10 @@ import { ROUTE_REGION_DOM_ID } from "@/app/shellNav";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { channelShareUrl } from "@/features/inbox/anchor";
 import { openChannelId } from "@/features/sidebar/openChannel";
-import { SECTION_MOVE_TO_BASE_LABEL } from "@momo/core/features/sidebar/sidebarSections";
+import { SECTION_MOVE_TO_BASE_KEY } from "@momo/core/features/sidebar/sidebarSections";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import {
   applyReadStateToCache,
   useInvalidateReadStates,
@@ -202,6 +206,8 @@ export interface ChannelActions {
     error: string | null;
     pending: boolean;
     confirm: () => void;
+    /** 방금 끝난 나가기가 열려 있던 채널(`current`)인지 다른 채널(`other`)인지. 닫힘 초점 착지가 읽는다(#5913). */
+    leftOutcome?: () => "current" | "other" | null;
   };
 }
 
@@ -224,7 +230,8 @@ export function useChannelActions({
   const client = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const invalidateReadStates = useInvalidateReadStates(workspaceId);
   const [error, setErrorState] = useState<string | null>(null);
   const [copyFailure, setCopyFailure] = useState<{
@@ -240,6 +247,7 @@ export function useChannelActions({
   const defaultSwitch = useSetChannelDefault(workspaceId);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  const leaveOutcomeRef = useRef<"current" | "other" | null>(null);
 
   const linkCopy = useClipboardCopy(
     channelShareUrl(channel.id, {
@@ -260,7 +268,7 @@ export function useChannelActions({
       setError(null);
       onActionSucceeded();
     },
-    onError: () => setError(CHANNEL_MUTE_FAILURE),
+    onError: () => setError(formatMessage(CHANNEL_MUTE_FAILURE_KEY)),
   });
 
   // 「읽음 처리」는 새 서버 표면이 아니다: ChatShell 이 채널을 열었을 때 미는 것과
@@ -286,7 +294,7 @@ export function useChannelActions({
       applyReadStateToCache(client, workspaceId, state);
       invalidateReadStates();
     },
-    onError: () => setError(CHANNEL_MARK_READ_FAILURE),
+    onError: () => setError(formatMessage(CHANNEL_MARK_READ_FAILURE_KEY)),
   });
 
   // 「읽지 않음으로 표시」 (#3963). 다 읽은 채널의 **가장 최근 메시지**를 첫 안 읽음으로
@@ -312,7 +320,7 @@ export function useChannelActions({
       applyReadStateToCache(client, workspaceId, state);
       invalidateReadStates();
     },
-    onError: () => setError(CHANNEL_MARK_UNREAD_FAILURE),
+    onError: () => setError(formatMessage(CHANNEL_MARK_UNREAD_FAILURE_KEY)),
   });
 
   // ## 목록에서 지우는 시점 — 낙관이 다이얼로그를 죽였다 (design-review #1937 H-1)
@@ -344,20 +352,25 @@ export function useChannelActions({
   // 만들지 않으면 되돌리기가 필요 없다.
   // 이 채널이 내 것이 아니게 된 뒤의 정리 - 나가기 성공과 「이미 나간 것」(404)이 같은 길이다.
   const leftChannel = () => {
+    // 열려 있던 채널을 떠났는지 다른 채널을 떠났는지 목록 편집 전에 적어 둔다(#5913).
+    const open = openChannelId(location.pathname, null);
+    const leftCurrent = open !== null && uuidEq(open, channel.id);
+    leaveOutcomeRef.current = leftCurrent ? "current" : "other";
     // 서버가 답한 **뒤에** 목록에서 지운다. 무효화만 걸면 재조회가 도착할
     // 때까지 방금 나온 채널이 남아 있으므로, 캐시를 지금 한 번 편집하고
     // 서버가 마지막 말을 하게 둔다.
     client.setQueryData<Channel[]>(["channels", workspaceId], (current) =>
       current?.filter((c) => !uuidEq(c.id, channel.id))
     );
+    // 채널을 떠난 직후 이전 받은함 캐시에 남은 해당 채널의 신호·항목도 즉시 빼고 다시 읽는다(#7471 보안 수리).
+    pruneLeftChannelFromInboxCache(client, workspaceId, channel.id);
     void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
     // 명부의 channelIds 도 이 편집으로 바뀌었다.
     void client.invalidateQueries({ queryKey: ["roster", workspaceId] });
     // 방금 나온 채널에 머무를 수 없다 — 열려 있었다면. 사이드바에서 **읽고
     // 있지 않은** 채널을 나갈 때까지 인덱스로 튕기면, 사람은 자기가 보고 있던
     // 대화를 잃는다. 헤더 메뉴는 정의상 열린 채널이라 예전 그대로 착지한다.
-    const open = openChannelId(location.pathname, null);
-    if (open !== null && uuidEq(open, channel.id)) navigate("/");
+    if (leftCurrent) navigate("/");
   };
   const leaveMutation = useMutation({
     // 본인 나가기 길(#5778). 관리자 전용 `removeChannelMember` 로 자기를 지우면 일반 멤버는 403 이다.
@@ -380,7 +393,7 @@ export function useChannelActions({
       // 목록을 건드리지 않았으므로 되돌릴 것이 없다. 다이얼로그는 그대로 서
       // 있고, 그 안에서 이유를 말한다.
       const failure = channelLeaveFailure(mutationError);
-      setLeaveError(formatMessage(failure.key, failure.values as never));
+      setLeaveError(formatFailureWithReason(formatMessage, failure));
     },
   });
 
@@ -442,12 +455,12 @@ export function useChannelActions({
     // 클립보드 API 자체가 없으면 다시 눌러도 같다. 「다시 시도」라고 말하지
     // 않는 이유이고, `MessageRow.onCopyLink` 가 이미 하는 판정이다.
     if (typeof navigator.clipboard?.writeText !== "function") {
-      setCopyFailure({ key, message: CHANNEL_COPY_UNAVAILABLE });
+      setCopyFailure({ key, message: formatMessage(CHANNEL_COPY_UNAVAILABLE_KEY) });
       return;
     }
     setError(null);
     void copy().then((ok) => {
-      if (!ok) setCopyFailure({ key, message: CHANNEL_COPY_FAILURE });
+      if (!ok) setCopyFailure({ key, message: formatMessage(CHANNEL_COPY_FAILURE_KEY) });
     });
   }
 
@@ -484,7 +497,7 @@ export function useChannelActions({
         setError(null);
         void browseSwitch.run(channel.id, current !== true).then((result) => {
           if (result === null || result.ok) return;
-          setError(formatMessage(result.failure.key, result.failure.values as never));
+          setError(channelFailureText(locale, result.failure));
         });
         return;
       }
@@ -495,7 +508,7 @@ export function useChannelActions({
         setError(null);
         void defaultSwitch.run(channel.id, current !== true).then((result) => {
           if (result === null || result.ok) return;
-          setError(formatMessage(result.failure.key, result.failure.values as never));
+          setError(channelFailureText(locale, result.failure));
         });
         return;
       }
@@ -567,6 +580,7 @@ export function useChannelActions({
       browseListed: channel.browseListed === true,
       confirmOpen: confirmLeave,
       open: () => {
+        leaveOutcomeRef.current = null;
         setLeaveError(null);
         setConfirmLeave(true);
       },
@@ -577,12 +591,13 @@ export function useChannelActions({
       error: leaveError,
       pending: leaveMutation.isPending,
       confirm: () => leaveMutation.mutate(),
+      leftOutcome: () => leaveOutcomeRef.current,
     },
   };
 }
 
 /**
- * 아이콘 뜻 낱말 → Lucide 글리프 (#5777, owner 2026-11-14 「알림 아이콘 정렬 잘 맞춰줘」).
+ * 아이콘 뜻 낱말 → Lucide 글리프 (#5777 — 모든 메뉴 줄의 앞 아이콘 열 정렬을 맞춘다).
  *
  * 모든 줄이 줄 앞에 16px(`size-4`, README §2.8) 글리프 하나를 든다. 줄의 안쪽 여백(`px-2`)과 간격(`gap-2`)이
  * 같으므로 아이콘은 한 세로 줄에, 글자는 그 오른쪽 한 세로 줄에 선다 - 아이콘 없는 줄이 섞이면 그 줄의 글자만
@@ -663,6 +678,7 @@ function ChannelSectionMoveChoices({
   actions: ChannelActions;
   onHandOff: (key: ChannelActionKey) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const choices = item.sections ?? [];
   // 값은 문자열이어야 한다(Radix RadioGroup). 기본 섹션의 `null` 은 채널 id 가
   // 될 수 없는 낱말 하나로 적는다 - 커스텀 섹션 id 는 `sec-<수>` 꼴이라 절대
@@ -681,7 +697,7 @@ function ChannelSectionMoveChoices({
         actions.moveToSection(next === BASE ? null : next);
       }}
     >
-      {[{ id: null, label: SECTION_MOVE_TO_BASE_LABEL }, ...choices].map(
+      {[{ id: null, label: formatMessage(SECTION_MOVE_TO_BASE_KEY) }, ...choices].map(
         (choice) => {
           const value = choice.id ?? BASE;
           return (
@@ -793,6 +809,7 @@ function ChannelActionMenuRow({
   // 줄 폭이 변하지 않는다. 진행 중에는 그 줄만 `aria-busy` 와 돌림으로 말하고 값은 서버가 답할 때까지 그대로다.
   if (item.checked !== undefined && surface === "header") {
     const { tone: _tone, children: _children, ...rest } = props;
+    const rowLabel = busy ? item.busyLabel ?? item.label : item.label;
     const mark = (
       <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
         {busy ? (
@@ -802,14 +819,24 @@ function ChannelActionMenuRow({
         ) : null}
       </span>
     );
-    // 한 줄 설명이 붙는 줄(#5845): 둘째 줄이 글자 시작에 맞춰 서고(아이콘 16px + 간격 8px), 낭독은 `aria-describedby` 로 읽는다.
+    // 한 줄 설명이 붙는 줄(#5845): 둘째 줄이 글자 시작에 맞춰 서고(아이콘 16px + 간격 8px), 이름은 `aria-labelledby` 로 제목만,
+    // 설명은 `aria-describedby` 로 한 번만 읽히게 나눈다(#5959 — `aria-labelledby` 가 없으면 자식의 설명 글자가 이름과 설명으로 두 번 읽힌다).
     if (item.description !== undefined) {
+      const labelId = `${props["data-testid"]}-label`;
       const noteId = `${props["data-testid"]}-note`;
       return (
-        <DropdownMenuCheckboxItem {...rest} layout="stack" aria-describedby={noteId} checked={item.checked}>
+        <DropdownMenuCheckboxItem
+          {...rest}
+          layout="stack"
+          aria-labelledby={labelId}
+          aria-describedby={noteId}
+          checked={item.checked}
+        >
           <span className="flex w-full min-w-0 items-center gap-2">
             <ActionIcon name={item.icon} />
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span id={labelId} className="min-w-0 flex-1 truncate">
+              {rowLabel}
+            </span>
             {mark}
           </span>
           <span id={noteId} className="pl-6 text-meta text-ink-muted" data-testid={noteId}>
@@ -821,7 +848,7 @@ function ChannelActionMenuRow({
     return (
       <DropdownMenuCheckboxItem {...rest} checked={item.checked}>
         <ActionIcon name={item.icon} />
-        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className="min-w-0 flex-1 truncate">{rowLabel}</span>
         {mark}
       </DropdownMenuCheckboxItem>
     );
@@ -849,7 +876,7 @@ function clusterRuns(items: ChannelActionItem[]): ChannelActionItem[][] {
 
 /**
  * 한 무리의 줄들. 하위 메뉴로 접는 무리(복사 · 섹션 이동, 코어 `channelActionClusterSubmenu`)는 **여는 줄
- * 하나 + 하위 판**으로, 나머지는 줄만 선다 (#5777, owner 2026-11-14 「버즈에선 우클릭했을 때 라벨 섹션없이」).
+ * 하나 + 하위 판**으로, 나머지는 섹션 라벨 없이 줄만 선다 (#5777, Buzz 우클릭 메뉴 기준).
  *
  * 예전에는 복사가 「제목 + 화면에 남는 세 줄」이었다(하위 메뉴 금지, #1383). 그 규칙은 「고를 수 없는 줄이
  * 없는 묶음에만 하위 메뉴」로 좁혀졌고(`dropdown-menu.tsx` 머리말), 이 두 무리는 잠긴 줄이 없다. 여는 줄은
@@ -871,6 +898,7 @@ function ChannelActionClusterRows({
   actions: ChannelActions;
   onHandOff: (key: ChannelActionKey) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const rows = run.map((item) =>
     item.sections ? (
       <ChannelSectionMoveChoices
@@ -903,7 +931,7 @@ function ChannelActionClusterRows({
     <Sub>
       <SubTrigger data-testid={`${prefix}-${submenu.testKey}`}>
         <ActionIcon name={submenu.icon} />
-        {submenu.label}
+        {formatMessage(submenu.labelKey)}
       </SubTrigger>
       <SubContent data-testid={`${prefix}-${submenu.testKey}-menu`}>
         {rows}
@@ -950,6 +978,7 @@ export function ChannelActionMenuItems({
    */
   onHandOff: (key: ChannelActionKey) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const Separator =
     surface === "header" ? DropdownMenuSeparator : ContextMenuSeparator;
   const runs = clusterRuns(actions.items(surface));
@@ -973,7 +1002,7 @@ export function ChannelActionMenuItems({
       {actions.copyFailure && (
         // 눈에는 누른 줄이 말하고(위 `ChannelActionMenuRow`), 귀에는 여기가 문장 전체를 읽는다. `sr-only`
         // 는 자리를 차지하지 않으므로 판의 폭도 줄 위치도 움직이지 않는다.
-        <div role="group" aria-label={CHANNEL_ACTION_ERROR_GROUP_LABEL}>
+        <div role="group" aria-label={formatMessage(CHANNEL_ACTION_ERROR_GROUP_KEY)}>
           <p
             role="alert"
             className="sr-only"
@@ -981,20 +1010,6 @@ export function ChannelActionMenuItems({
           >
             {actions.copyFailure.message}
           </p>
-        </div>
-      )}
-      {actions.error && (
-        // `w-0 min-w-full`: 실패 문장이 메뉴 폭을 정하지 않는다. 폭은 줄들이 정하고, 이 상자는 그 폭 안에서 줄바꿈한다(#5958).
-        <div
-          role="group"
-          aria-label={CHANNEL_ACTION_ERROR_GROUP_LABEL}
-          className="w-0 min-w-full"
-        >
-          <InlineBanner
-            className="px-2"
-            message={actions.error}
-            testId={`${prefix}-action-error`}
-          />
         </div>
       )}
       {runs.map((run, index) => (
@@ -1009,6 +1024,25 @@ export function ChannelActionMenuItems({
           />
         </Fragment>
       ))}
+      {actions.error && (
+        // 발치에 세워 실패가 설 때 위 메뉴 줄들이 아래로 밀리지 않게 한다(#5959, 시안 11 X3).
+        // `w-0 min-w-full`: 실패 문장이 메뉴 폭을 정하지 않는다. 폭은 줄들이 정하고, 이 상자는 그 폭 안에서 줄바꿈한다(#5958).
+        <>
+          <Separator />
+          <div
+            role="group"
+            aria-label={formatMessage(CHANNEL_ACTION_ERROR_GROUP_KEY)}
+            className="w-0 min-w-full"
+          >
+            <InlineBanner
+              className="px-2"
+              message={actions.error}
+              separator={false}
+              testId={`${prefix}-action-error`}
+            />
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -1022,24 +1056,39 @@ export function ChannelLeaveConfirmDialog({
   title,
   testId,
   opener,
+  onLeftOtherFocus,
 }: {
   actions: ChannelActions;
   title: string;
   /** 표면별 접두사를 붙인 id. 게이트가 표면을 구별해 누른다(`<id>`·`<id>-confirm`·`<id>-cancel`·`<id>-error`). */
   testId: string;
   opener?: DialogFocusTarget | null;
+  /**
+   * 열려 있지 않은 다른 채널을 나간 뒤(연 줄이 사라졌고 라우트도 바뀌지 않았을 때) 초점을 옮길 자리(#5913).
+   * 좁은 화면 서랍에서 다른 채널을 나가면 서랍이 열린 채 남아 본문 자리(`#app-route`)가 계속 `inert` 다.
+   * 실제로 초점을 옮겼거나 예약을 잡았으면 `true` 를 돌려준다.
+   */
+  onLeftOtherFocus?: () => boolean;
 }) {
   const { leave } = actions;
   const formatMessage = useFormatMessage();
-  // 닫힐 때 초점을 돌려줄 곳: 연 단추·줄이 아직 있으면 그곳, 나가서 사라졌으면 옮겨 간 화면의 본문 자리(`ROUTE_REGION_DOM_ID`,
-  // `tabIndex=-1`) - 문서 몸통으로 떨어지지 않게(#5818 검수 M3). 닫히는 순간(퇴장 모션 뒤)에 읽으므로 그때의 사실로 정한다.
+  // 닫힐 때 초점을 돌려줄 곳: 연 단추·줄이 아직 있으면 그곳(취소·Esc), 다른 채널을 나갔으면 사이드바의 이웃 줄,
+  // 열린 채널을 나가서 사라졌으면 옮겨 간 화면의 본문 자리(`ROUTE_REGION_DOM_ID`, `tabIndex=-1`) - 문서 몸통으로
+  // 떨어지지 않게(#5818 검수 M3 · #5913). 닫히는 순간에 읽으므로 그때의 사실로 정한다.
   const focusLanding: DialogFocusTarget = {
     get isConnected() {
-      return (opener?.isConnected ?? false) || document.getElementById(ROUTE_REGION_DOM_ID) !== null;
+      return (
+        (opener?.isConnected ?? false) ||
+        (leave.leftOutcome?.() === "other" && onLeftOtherFocus !== undefined) ||
+        document.getElementById(ROUTE_REGION_DOM_ID) !== null
+      );
     },
     focus: () => {
       if (opener?.isConnected) {
         opener.focus();
+        return;
+      }
+      if (leave.leftOutcome?.() === "other" && onLeftOtherFocus?.()) {
         return;
       }
       // 폰 폭에서는 줄 메뉴가 서랍 안에 있고, 서랍이 열려 있는 동안 본문 자리는 `inert` 라 `focus()` 가 조용히 거절된다

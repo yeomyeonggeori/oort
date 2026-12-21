@@ -17,7 +17,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { huddleErrorCopy } from "@momo/core/features/huddles/huddleModel";
+import { HUDDLE_ERROR_KEYS } from "@momo/core/features/huddles/huddleModel";
 
 const fetchActiveHuddle = vi.fn();
 const startHuddle = vi.fn();
@@ -50,6 +50,7 @@ vi.mock("./huddleRuntimeLoader", () => ({
 }));
 
 import { useHuddle } from "./useHuddle";
+import { HuddleSessionProvider } from "./huddleSession";
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -110,6 +111,7 @@ beforeEach(() => {
   leaveHuddle.mockResolvedValue({ huddle, ended: false });
   disconnectAudio.mockResolvedValue(undefined);
   connectHuddleAudio.mockResolvedValue({
+    microphonePublished: true,
     disconnect: disconnectAudio,
     setMicrophoneMuted: vi.fn().mockResolvedValue(undefined),
     setMicrophoneDeviceId: vi.fn(),
@@ -163,7 +165,9 @@ async function mountAndJoin(): Promise<HTMLElement> {
   document.body.append(host);
   mountedRoot = createRoot(host);
   await act(async () => {
-    mountedRoot?.render(createElement(Probe));
+    mountedRoot?.render(
+      createElement(HuddleSessionProvider, { workspaceId, realtime: null }, createElement(Probe))
+    );
   });
   await flush();
   await act(async () => {
@@ -213,7 +217,7 @@ describe("useHuddle token expiry (#2757)", () => {
     expect(leaveHuddle).toHaveBeenCalledTimes(1);
     expect(disconnectAudio).toHaveBeenCalledTimes(1);
     expect(text(host, "joined")).toBe("no");
-    expect(text(host, "notice")).toBe(huddleErrorCopy("connection"));
+    expect(text(host, "notice")).toBe(HUDDLE_ERROR_KEYS.connection);
   });
 
   it("ends with the expired copy when the token expired before connecting", async () => {
@@ -229,6 +233,6 @@ describe("useHuddle token expiry (#2757)", () => {
     expect(connectHuddleAudio).not.toHaveBeenCalled();
     expect(leaveHuddle).toHaveBeenCalledTimes(1);
     expect(text(host, "joined")).toBe("no");
-    expect(text(host, "notice")).toBe(huddleErrorCopy("expired"));
+    expect(text(host, "notice")).toBe(HUDDLE_ERROR_KEYS.expired);
   });
 });

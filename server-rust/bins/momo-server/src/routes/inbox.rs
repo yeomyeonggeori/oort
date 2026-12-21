@@ -50,6 +50,11 @@ use momo_messaging::{
     mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx, ChannelRestriction, InboxCursor,
     InboxFilter, InboxItemView, MentionRenotifyView,
 };
+use momo_webhook::{
+    list_event_subscription_notices_in_tx, mark_all_event_subscription_notices_read_in_tx,
+    mark_event_subscription_notice_read_in_tx, unread_event_subscription_notices_in_tx,
+    EventSubscriptionNoticeRow,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -251,6 +256,20 @@ pub struct HostedSeatRequestInboxDto {
     pub callable_audience: &'static str,
 }
 
+/// One outbound event-subscription admin notice surfaced on the first page of a full person
+/// session (`GET /v1/workspaces/{ws}/inbox`, #7733, ADR-0233 D4). Carries zero channel names,
+/// channel ids, destination URLs, signing secrets, or message bodies.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionNoticeDto {
+    pub id: String,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subscription_id: Option<String>,
+    pub created_at: String,
+    pub read_at: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxPageDto {
@@ -277,6 +296,9 @@ pub struct InboxPageDto {
     /// First page of a full person session only (#7381 AC6); omitted when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub team_memory_notices: Vec<TeamMemoryAdminNoticeDto>,
+    /// First page of a full person session only (#7733, ADR-0233 D4); omitted when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub event_subscription_notices: Vec<EventSubscriptionNoticeDto>,
     /// First page of a full person session only (ADR-0199 증보 3 R3 · R4, #7508); omitted when absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mention_renotify: Option<MentionRenotifyDto>,
@@ -335,6 +357,18 @@ fn team_memory_notice_dto(notice: &TeamMemoryAdminNotice) -> TeamMemoryAdminNoti
         agent_member_id: notice.agent_member_id.map(|id| id.to_string()),
         actor_member_id: notice.actor_member_id.map(|id| id.to_string()),
         summary_line: notice.summary_line.clone(),
+        created_at: iso(notice.created_at),
+        read_at: notice.read_at.map(iso),
+    }
+}
+
+fn event_subscription_notice_dto(
+    notice: &EventSubscriptionNoticeRow,
+) -> EventSubscriptionNoticeDto {
+    EventSubscriptionNoticeDto {
+        id: notice.id.to_string(),
+        kind: notice.kind.clone(),
+        subscription_id: notice.subscription_id.map(|id| id.to_string()),
         created_at: iso(notice.created_at),
         read_at: notice.read_at.map(iso),
     }
@@ -954,6 +988,15 @@ async fn load_decidable_hosted_seat_requests_in_tx(
     Ok((out, next_cursor, total_count))
 }
 
+/// Combine unread inbox items and unread team-memory admin notices for the inbox wire count.
+/// Developer tokens (`is_person_session = false`) never see admin notices in their count.
+fn inbox_unread_total(unread_items: i64, unread_notices: i64, is_person_session: bool) -> i64 {
+    let notices = if is_person_session { unread_notices } else { 0 };
+    unread_items
+        .saturating_add(notices)
+        .min(momo_messaging::INBOX_UNREAD_COUNT_CAP)
+}
+
 /// `GET /v1/workspaces/{ws}/inbox`
 ///
 /// **A developer token (ADR-0216 D4 · F17 · R11, #4660)** reads this page as its person,
@@ -1024,6 +1067,7 @@ pub async fn list(
         hosted_seat_requests_next_cursor: Option<String>,
         todo_count: i64,
         team_memory_notices: Vec<TeamMemoryAdminNoticeDto>,
+        event_subscription_notices: Vec<EventSubscriptionNoticeDto>,
         mention_renotify: Option<MentionRenotifyDto>,
         unread_notices: i64,
     }
@@ -1111,6 +1155,20 @@ pub async fn list(
                 } else {
                     Vec::new()
                 };
+                let event_subscription_notices = if with_approvals {
+                    list_event_subscription_notices_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        TEAM_MEMORY_NOTICES_LIMIT,
+                    )
+                    .await?
+                    .iter()
+                    .map(event_subscription_notice_dto)
+                    .collect()
+                } else {
+                    Vec::new()
+                };
                 let mention_renotify = if with_approvals {
                     latest_valid_mention_renotify_in_tx(conn, workspace_id, member_id)
                         .await?
@@ -1121,6 +1179,10 @@ pub async fn list(
                 let unread_notices = if is_person_session {
                     unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id)
                         .await?
+                        .saturating_add(
+                            unread_event_subscription_notices_in_tx(conn, workspace_id, member_id)
+                                .await?,
+                        )
                 } else {
                     0
                 };
@@ -1131,6 +1193,7 @@ pub async fn list(
                     hosted_seat_requests_next_cursor,
                     todo_count,
                     team_memory_notices,
+                    event_subscription_notices,
                     mention_renotify,
                     unread_notices,
                 }))
@@ -1145,13 +1208,11 @@ pub async fn list(
         hosted_seat_requests_next_cursor,
         todo_count,
         team_memory_notices,
+        event_subscription_notices,
         mention_renotify,
         unread_notices,
     } = settle_db("inbox.list", outcome)?;
-    let unread_count = page
-        .unread_count
-        .saturating_add(unread_notices)
-        .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);
+    let unread_count = inbox_unread_total(page.unread_count, unread_notices, is_person_session);
     Ok(Json(InboxPageDto {
         items: page.items.iter().map(item_dto).collect(),
         next_cursor: page.next_cursor.map(|cursor| cursor.encode()),
@@ -1161,6 +1222,7 @@ pub async fn list(
         hosted_seat_requests_next_cursor,
         todo_count,
         team_memory_notices,
+        event_subscription_notices,
         mention_renotify,
     }))
 }
@@ -1169,7 +1231,7 @@ pub async fn list(
 ///
 /// **A developer token (ADR-0216 증보 L14 · D18 3 · D23)**: the item's channel must be one the
 /// person is in today and inside the token's restriction, or it is the missing item's 404; the
-/// `unreadCount` it returns counts inside the restriction.
+/// `unreadCount` it returns counts inside the restriction and excludes admin notices.
 pub async fn read_item(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1182,6 +1244,7 @@ pub async fn read_item(
     let member_id = principal.member_id;
     let dev_credential = dev_credential.map(|Extension(credential)| credential);
     let from_dev = dev_credential.is_some();
+    let is_person_session = !from_dev;
     let restricted_to: Option<Vec<Uuid>> =
         dev_credential.and_then(|credential| credential.channel_ids);
 
@@ -1210,11 +1273,28 @@ pub async fn read_item(
                     mark_inbox_item_read_in_tx(conn, workspace_id, member_id, item_id).await?
                 {
                     read.read_at
-                } else if let Some(notice_read_at) =
-                    mark_team_memory_admin_notice_read_in_tx(conn, workspace_id, member_id, item_id)
-                        .await?
-                {
-                    notice_read_at
+                } else if is_person_session {
+                    if let Some(notice_read_at) = mark_team_memory_admin_notice_read_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        item_id,
+                    )
+                    .await?
+                    {
+                        notice_read_at
+                    } else if let Some(notice_read_at) = mark_event_subscription_notice_read_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        item_id,
+                    )
+                    .await?
+                    {
+                        notice_read_at
+                    } else {
+                        return Ok(Err(ApiError::not_found("inbox item not found")));
+                    }
                 } else {
                     return Ok(Err(ApiError::not_found("inbox item not found")));
                 };
@@ -1226,12 +1306,18 @@ pub async fn read_item(
                     restriction,
                 )
                 .await?;
-                let unread_notices =
+                let unread_notices = if is_person_session {
                     unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id)
-                        .await?;
-                let unread_count = unread_items
-                    .saturating_add(unread_notices)
-                    .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);
+                        .await?
+                        .saturating_add(
+                            unread_event_subscription_notices_in_tx(conn, workspace_id, member_id)
+                                .await?,
+                        )
+                } else {
+                    0
+                };
+                let unread_count =
+                    inbox_unread_total(unread_items, unread_notices, is_person_session);
                 Ok(Ok(InboxItemReadDto {
                     id: item_id.to_string(),
                     read_at: iso(read_at),
@@ -1270,6 +1356,14 @@ pub async fn read_all(
                 let marked_notices = if matches!(filter, InboxFilter::All | InboxFilter::Unread) {
                     mark_all_team_memory_admin_notices_read_in_tx(conn, workspace_id, member_id)
                         .await?
+                        .saturating_add(
+                            mark_all_event_subscription_notices_read_in_tx(
+                                conn,
+                                workspace_id,
+                                member_id,
+                            )
+                            .await?,
+                        )
                 } else {
                     0
                 };
@@ -1277,7 +1371,11 @@ pub async fn read_all(
                     inbox_unread_count_in_tx(conn, workspace_id, member_id, show_muted).await?;
                 let unread_notices =
                     unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id)
-                        .await?;
+                        .await?
+                        .saturating_add(
+                            unread_event_subscription_notices_in_tx(conn, workspace_id, member_id)
+                                .await?,
+                        );
                 let unread_count = unread_items
                     .saturating_add(unread_notices)
                     .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);
@@ -1506,6 +1604,7 @@ mod tests {
             hosted_seat_requests_next_cursor: None,
             todo_count: 1,
             team_memory_notices: Vec::new(),
+            event_subscription_notices: Vec::new(),
             mention_renotify: None,
         };
         let page_wire = serde_json::to_value(&page).unwrap();
@@ -1520,5 +1619,62 @@ mod tests {
         );
         assert_eq!(page_wire["approvalsPending"].as_array().unwrap().len(), 0);
         assert_eq!(page_wire["unreadCount"], 0);
+    }
+
+    #[test]
+    fn inbox_unread_total_excludes_admin_notices_for_dev_tokens_and_caps_sessions() {
+        assert_eq!(inbox_unread_total(1, 3, false), 1);
+        assert_eq!(inbox_unread_total(0, 5, false), 0);
+        assert_eq!(inbox_unread_total(1, 3, true), 4);
+        assert_eq!(
+            inbox_unread_total(momo_messaging::INBOX_UNREAD_COUNT_CAP, 5, true),
+            momo_messaging::INBOX_UNREAD_COUNT_CAP
+        );
+    }
+
+    #[test]
+    fn event_subscription_notice_dto_omits_channel_url_secret_and_hides_sub_id_on_auto_pause() {
+        let orphan = EventSubscriptionNoticeRow {
+            id: Uuid::from_u128(20),
+            workspace_id: Uuid::from_u128(21),
+            kind: momo_webhook::NOTICE_KIND_ORPHANED.to_string(),
+            subscription_id: Some(Uuid::from_u128(22)),
+            created_at: Utc::now(),
+            read_at: None,
+        };
+        let orphan_json = serde_json::to_value(event_subscription_notice_dto(&orphan)).unwrap();
+        assert_eq!(orphan_json["kind"], "orphaned");
+        assert_eq!(
+            orphan_json["subscriptionId"],
+            Uuid::from_u128(22).to_string()
+        );
+
+        let paused = EventSubscriptionNoticeRow {
+            id: Uuid::from_u128(30),
+            workspace_id: Uuid::from_u128(21),
+            kind: momo_webhook::NOTICE_KIND_AUTO_PAUSED_NO_CHANNEL_ADMIN.to_string(),
+            subscription_id: None,
+            created_at: Utc::now(),
+            read_at: None,
+        };
+        let paused_json = serde_json::to_value(event_subscription_notice_dto(&paused)).unwrap();
+        assert_eq!(paused_json["kind"], "auto_paused_no_channel_admin");
+        assert!(paused_json.get("subscriptionId").is_none());
+        for wire in [&orphan_json, &paused_json] {
+            let obj = wire.as_object().expect("json object");
+            for forbidden in [
+                "channelId",
+                "channelName",
+                "url",
+                "secret",
+                "body",
+                "recipientMemberId",
+            ] {
+                assert!(
+                    !obj.contains_key(forbidden),
+                    "event subscription notice DTO must never carry `{forbidden}`: {wire}"
+                );
+            }
+        }
     }
 }

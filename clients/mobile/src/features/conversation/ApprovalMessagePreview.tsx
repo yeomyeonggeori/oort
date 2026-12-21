@@ -2,11 +2,11 @@ import {
   MESSAGE_PREVIEW_LINK_LABEL,
   type MessagePreview,
 } from '@momo/core/features/approvals/messagePreview';
-import type {AgentApprovalCard} from '@momo/core/features/timeline/agentCardModel';
+import type {AgentApprovalCardModel} from '@momo/core/features/timeline/agentCardModel';
 import React from 'react';
 import {Pressable, StyleSheet, Text} from 'react-native';
 import {useStyles} from '../../design/theme';
-import {font, line, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, line, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 
 // =============================================================================
 // 고정·고정 풀기 승인 카드의 「전문 보기」 (ADR-0186 증보 v5 U-e, #4705)
@@ -32,7 +32,7 @@ export const MESSAGE_PREVIEW_ACTION_NAME = 'momoOpenMessagePreview';
  * (`action.messagePreview`), 열 곳을 아는 표면일 때만 값이다.
  */
 export function openableMessagePreview(
-  card: AgentApprovalCard,
+  card: AgentApprovalCardModel,
   settledStatus: string,
   canOpen: boolean,
 ): MessagePreview | null {
@@ -75,5 +75,5 @@ const buildStyles = (color: Palette) =>
       color: color.accentText,
       textDecorationLine: 'underline',
     },
-    pressed: {opacity: 0.6},
+    pressed: {opacity: PRESSED_OPACITY},
   });

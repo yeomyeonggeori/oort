@@ -39,11 +39,21 @@ vi.mock("@/features/chat/advertiseReadState", () => ({
   advertiseReadState: api.advertiseReadState,
 }));
 
-const channelsValue = {
+const channelsValue: {
+  data?: { id: string; kind: string; name: string | null; archivedAtMs?: number }[];
   groups: {
-    channels: [{ id: CH, name: "agent-lab" }],
-    dms: [{ id: DM, name: null }],
+    channels: { id: string; kind?: string; name: string }[];
+    dms: { id: string; kind?: string; name: null }[];
+  };
+  isPending?: boolean;
+  isLoading: boolean;
+  isError: boolean;
+} = {
+  groups: {
+    channels: [{ id: CH, kind: "public", name: "agent-lab" }],
+    dms: [{ id: DM, kind: "dm", name: null }],
   },
+  isPending: false,
   isLoading: false,
   isError: false,
 };
@@ -132,7 +142,7 @@ function session(): SessionContextValue {
     session: {
       accessToken: "a",
       refreshToken: "r",
-      member: { id: ME, workspaceId: WS, kind: "human", displayName: "곽성재", handle: "s" },
+      member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "s" },
       realtimeWebSocketUrl: "wss://x/connection/websocket",
     },
     workspaceId: WS,
@@ -718,5 +728,105 @@ describe("useMailbox: 점은 항목 읽음과 채널 읽음 위치를 합쳐 정
     expect(listCalls()).toHaveLength(2);
     expect(unreadOf()).toEqual({ only: false });
     expect(latest?.serverUnreadCount).toBe(0);
+  });
+
+  it("보안 대조(High 2): 비공개 채널을 떠난 뒤 받은함 재조회가 늦거나 실패(500)해 이전 자료가 남아도 신호를 즉시 숨기고 캐시에서도 뺀다", async () => {
+    const PRIV = "00000000-0000-7000-8000-000000000299";
+    const prevData = channelsValue.data;
+    const prevChannels = channelsValue.groups.channels;
+    const prevError = channelsValue.isError;
+    const prevPending = channelsValue.isPending;
+
+    const privChannel = { id: PRIV, kind: "private", name: "secret-ops" };
+    const pubChannel = { id: CH, kind: "public", name: "agent-lab" };
+    const stalePage = parseInboxPage({
+      items: [],
+      nextCursor: null,
+      unreadCount: 2,
+      signalItems: [
+        {
+          id: "row-priv",
+          signalId: "sig-priv",
+          installationId: "wh-priv",
+          channelId: PRIV,
+          channelName: "secret-ops",
+          messageId: "msg-priv",
+          messageSeq: 12,
+          addressLabel: "비공개 경고",
+          assignedHumanId: ME,
+          status: "paused",
+          severity: "urgent",
+          automationStage: "pull_request",
+          summary: "비공개 방 장애",
+          createdAt: "2026-10-11T03:00:00Z",
+          prUrl: "https://github.com/acme/oort/pull/901",
+          automationPaused: true,
+        },
+        {
+          id: "row-pub",
+          signalId: "sig-pub",
+          installationId: "wh-pub",
+          channelId: CH,
+          channelName: "agent-lab",
+          messageId: "msg-pub",
+          messageSeq: 15,
+          addressLabel: "공개 경고",
+          assignedHumanId: ME,
+          status: "failed",
+          severity: "normal",
+          automationStage: "triage_and_work",
+          summary: "공개 방 실패",
+          createdAt: "2026-10-11T03:05:00Z",
+        },
+      ],
+    });
+
+    try {
+      // 1) 양성 대조: 비공개 채널 멤버일 때는 두 신호가 모두 보인다.
+      channelsValue.data = [privChannel, pubChannel];
+      channelsValue.groups.channels = [privChannel, pubChannel];
+      channelsValue.isPending = false;
+      channelsValue.isError = false;
+
+      let failList = false;
+      api.fetchInbox.mockImplementation((_ws: string, q: { limit?: number }) => {
+        if (q.limit === 1) {
+          return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 }));
+        }
+        if (failList) {
+          return Promise.reject(new ApiError(500, "inbox refresh failed"));
+        }
+        return Promise.resolve(stalePage);
+      });
+
+      await render("all");
+      await settle();
+      expect(latest?.signalItems?.map((s) => s.signalId)).toEqual(["sig-priv", "sig-pub"]);
+
+      // 2) 비공개 채널을 떠남(채널 목록에서 빠짐) + 받은함 재조회 실패(500)로 이전 query.data가 남는 상황.
+      failList = true;
+      channelsValue.data = [pubChannel];
+      channelsValue.groups.channels = [pubChannel];
+      await act(async () => {
+        latest?.refetch();
+      });
+      await render("all");
+      await settle();
+
+      // 비공개 채널 신호는 즉시 빠지고, 남아 있는 공개 채널 신호만 유지된다.
+      expect(latest?.signalItems?.map((s) => s.signalId)).toEqual(["sig-pub"]);
+      // 캐시된 이전 받은함 자료에서도 비공개 채널 신호가 제거됐다.
+      const cached = client.getQueryData<{ pages: Array<{ signalItems?: Array<{ signalId: string }> }> }>([
+        "inbox",
+        WS,
+        "all",
+      ]);
+      expect(cached?.pages[0]?.signalItems?.map((s) => s.signalId)).toEqual(["sig-pub"]);
+    } finally {
+      channelsValue.data = prevData;
+      channelsValue.groups.channels = prevChannels;
+      channelsValue.isError = prevError;
+      channelsValue.isPending = prevPending;
+    }
   });
 });

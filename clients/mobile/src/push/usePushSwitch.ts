@@ -1,3 +1,4 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Linking} from 'react-native';
 
@@ -13,7 +14,7 @@ import {registeredPushDeviceId} from './registration';
 // =============================================================================
 // 프로필 시트의 「푸시 알림」 — 이 폰의 스위치 (#3924, ADR-0204 D1).
 //
-// 성재(2026-10-16): 「푸시알림이 토글형태로 되어야 하고」. 이 줄은 OS 권한을 설명하는
+// 이 기기의 푸시 알림은 설정에서 토글 스위치로 켜고 끌 수 있어야 한다. 이 줄은 OS 권한을 설명하는
 // 글이었다. 이제 스위치이고, 그 뜻은 하나다:
 //
 //   켬   OS 가 허용했고 + 사람이 이 폰을 끄지 않았다. 등록은 `PushProvider` 가 한다.
@@ -45,12 +46,12 @@ import {registeredPushDeviceId} from './registration';
 //                 첫 탭의 뜻이 사라진 것이다.
 // =============================================================================
 
-export const PUSH_SWITCH_LABEL = '푸시 알림';
+export const PUSH_SWITCH_LABEL_KEY = 'notifications.phoneSwitch.title';
 
-export const PUSH_SWITCH_OFF_FAILED =
-  '이 폰의 알림을 끄지 못했어요. 연결을 확인하고 다시 눌러 주세요.';
+export const PUSH_SWITCH_OFF_FAILED_KEY =
+  'notifications.phoneSwitch.offFailed';
 
-export interface PushSwitch {
+interface PushSwitch {
   permission: PushPermissionView;
   /** 스위치 값: OS 허용 **그리고** 사람이 끄지 않음. */
   on: boolean;
@@ -63,20 +64,20 @@ export interface PushSwitch {
 }
 
 /** 줄의 설명 문장. 상태 이름만이 아니라 사람이 할 수 있는 일까지 말한다. */
-export function pushSwitchDetail(
+export function pushSwitchDetailKey(
   state: Pick<PushSwitch, 'permission' | 'on'>,
-): string {
+): PlainMessageKey {
   switch (state.permission) {
     case 'checking':
-      return '확인하는 중이에요.';
+      return 'notifications.phoneSwitch.checking';
     case 'denied':
-      return 'iOS 설정에서 알림이 꺼져 있어요. 스위치를 누르면 설정이 열려요.';
+      return 'notifications.phoneSwitch.denied';
     case 'undetermined':
-      return '아직 허용 여부를 정하지 않았어요. 켜면 iOS 허용 창이 떠요.';
+      return 'notifications.phoneSwitch.undetermined';
     case 'granted':
       return state.on
-        ? '이 폰으로 알림을 받아요.'
-        : '이 폰으로는 보내지 않아요. 데스크탑 알림은 그대로예요.';
+        ? 'notifications.phoneSwitch.on'
+        : 'notifications.phoneSwitch.off';
   }
 }
 

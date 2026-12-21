@@ -31,12 +31,26 @@ use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 
 use super::payload::Summary;
 
+/// Localized cancel button label for native confirmation dialogs across all 7 languages.
+pub(crate) fn cancel_label(locale: &str) -> &'static str {
+    match locale {
+        "ko-KR" => "취소",
+        "en-US" => "Cancel",
+        "ja-JP" => "キャンセル",
+        "zh-Hans" => "取消",
+        "zh-Hant" => "取消",
+        "es-419" => "Cancelar",
+        "fr-FR" => "Annuler",
+        _ => "Cancel",
+    }
+}
+
 /// Ask on the main thread and wait. Must not be called from the main thread
 /// (the signing worker calls it). Anything but an explicit confirm is "no".
-pub fn ask(app: &tauri::AppHandle, summary: Summary) -> bool {
+pub fn ask(app: &tauri::AppHandle, summary: Summary, cancel: &'static str) -> bool {
     let (tx, rx) = mpsc::channel();
     let posted = app.run_on_main_thread(move || {
-        let _ = tx.send(run_alert(&summary));
+        let _ = tx.send(run_alert(&summary, cancel));
     });
     if posted.is_err() {
         return false;
@@ -52,14 +66,14 @@ pub fn counts(after: Duration) -> bool {
     after >= MIN_VISIBLE
 }
 
-fn run_alert(summary: &Summary) -> bool {
+fn run_alert(summary: &Summary, cancel: &str) -> bool {
     let Some(mtm) = MainThreadMarker::new() else {
         return false;
     };
     // Bounded: a person who keeps clicking instantly still gets an answer.
     for _ in 0..5 {
         let shown = Instant::now();
-        let confirmed = show_once(mtm, summary);
+        let confirmed = show_once(mtm, summary, cancel);
         if !confirmed {
             return false;
         }
@@ -83,13 +97,13 @@ fn full_text_view(mtm: MainThreadMarker, text: &str) -> objc2::rc::Retained<NSSc
     scroll
 }
 
-fn show_once(mtm: MainThreadMarker, summary: &Summary) -> bool {
+fn show_once(mtm: MainThreadMarker, summary: &Summary, cancel_title: &str) -> bool {
     let alert = NSAlert::new(mtm);
     alert.setAlertStyle(NSAlertStyle::Warning);
     alert.setMessageText(&NSString::from_str(&summary.title));
     alert.setInformativeText(&NSString::from_str(&summary.body));
     // Cancel first, bound to Escape; the confirm button answers no key.
-    let cancel = alert.addButtonWithTitle(&NSString::from_str("취소"));
+    let cancel = alert.addButtonWithTitle(&NSString::from_str(cancel_title));
     cancel.setKeyEquivalent(&NSString::from_str("\u{1b}"));
     let confirm = alert.addButtonWithTitle(&NSString::from_str(&summary.confirm));
     confirm.setKeyEquivalent(&NSString::from_str(""));

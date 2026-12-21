@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import type { WorkHost, WorkSession } from "../../lib/api";
 import type { AgentWorkingSignal } from "../agents/workingSignal";
 import {
@@ -192,9 +194,11 @@ describe("카드 목록", () => {
   });
 
   it("턴 카드는 생존성을 모른다고 말한다 (호스트가 없다)", () => {
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     const [item] = adeItemsFromTurns(
       [turn("agent-kim", "working", { runId: "RUN1", startedAtMs: 10 })],
-      nameFor
+      nameFor,
+      ko
     );
     expect(item.durability).toBe("unknown");
     expect(item.title).toBe("김인턴(@kim-intern)");
@@ -202,24 +206,29 @@ describe("카드 목록", () => {
   });
 
   it("승인 필요 턴은 헤드라인을 쓰지 않는다", () => {
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     const [item] = adeItemsFromTurns(
       [turn("agent-kim", "awaiting_approval", { headlines: ["빌드 로그 확인"] })],
-      nameFor
+      nameFor,
+      ko
     );
     expect(item.detail).toBe("승인 필요");
   });
 
   it("두 레일의 키는 절대 충돌하지 않는다", () => {
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     const items = adeItems(
       [session("shared-id", "running", "h-cloud")],
       hosts,
       [turn("agent-kim", "working", { runId: "shared-id" })],
-      nameFor
+      nameFor,
+      ko
     );
     expect(new Set(items.map((i) => i.key)).size).toBe(2);
   });
 
   it("대기가 맨 위, 같은 분류 안에서는 오래된 것 먼저", () => {
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     const items = adeItems(
       [
         session("old", "running", "h-cloud", { startedAtMs: 100 }),
@@ -229,7 +238,8 @@ describe("카드 목록", () => {
       ],
       hosts,
       [],
-      nameFor
+      nameFor,
+      ko
     );
     expect(items.map((i) => i.sessionId)).toEqual(["dead", "old", "new", "idle"]);
   });
@@ -237,10 +247,11 @@ describe("카드 목록", () => {
 
 describe("집계", () => {
   const hosts = [host("h-app", "app"), host("h-cloud", "cloud")];
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
   it("total 은 살아 있는 것만 센다 — 유휴는 줄을 켜지 않는다", () => {
     const counts = adeCounts(
-      adeItems([session("i", "idle", "h-app")], hosts, [], nameFor)
+      adeItems([session("i", "idle", "h-app")], hosts, [], nameFor, ko)
     );
     expect(counts).toEqual({ working: 0, blocked: 0, idle: 1, total: 0 });
     expect(adeSummarySegments(counts)).toEqual([]);
@@ -261,7 +272,8 @@ describe("집계", () => {
           turn("agent-kim", "working", { runId: "R1" }),
           turn("hermes", "awaiting_approval", { runId: "R2" }),
         ],
-        nameFor
+        nameFor,
+        ko
       )
     );
     expect(counts).toEqual({ working: 2, blocked: 2, idle: 0, total: 4 });
@@ -348,11 +360,13 @@ describe("diff 자리", () => {
   });
 
   it("오늘의 빌더는 아무도 diff 를 채우지 않는다", () => {
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     const items = adeItems(
       [session("s1", "running", "h-cloud")],
       [host("h-cloud", "cloud")],
       [turn("agent-kim", "working", { runId: "R1" })],
-      nameFor
+      nameFor,
+      ko
     );
     expect(items.every((item) => item.diff === undefined)).toBe(true);
   });
@@ -399,9 +413,11 @@ describe("카드의 이어하기 동사", () => {
   // 턴은 호스트 위의 세션이 아니다. 재개할 히스토리도 인수할 원장 행도 없고,
   // 모든 턴 카드에 동사를 하나씩 달면 그 낱말은 목록의 배경이 된다.
   it("턴 카드에는 동사가 없다", () => {
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     const cards = adeItemsFromTurns(
       [turn("agent-kim", "working", { runId: "R1" })],
-      nameFor
+      nameFor,
+      ko
     );
     expect(cards.every((card) => card.handoff === undefined)).toBe(true);
   });
@@ -437,9 +453,11 @@ describe("발원 대화 앵커 (#1193)", () => {
   // 죽은 버튼 금지. 턴에는 원장 행이 없으므로 발원 메시지도 없고, 없는 것을
   // 빈 문자열로 채우면 화면은 눌러도 아무 데도 안 가는 동사를 그린다.
   it("턴 카드에는 앵커가 없다", () => {
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     const cards = adeItemsFromTurns(
       [turn("agent-kim", "working", { runId: "R1" })],
-      nameFor
+      nameFor,
+      ko
     );
     expect(cards.every((card) => card.anchorMessageId === undefined)).toBe(true);
   });

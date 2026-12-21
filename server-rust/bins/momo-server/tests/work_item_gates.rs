@@ -8,7 +8,7 @@
 //! | test | what it pins | what turns it red |
 //! |---|---|---|
 //! | `layer_two_*` | each handler's own `require_human`, with no middleware in front, before the body is read | delete `require_human(..)` from any handler |
-//! | `a_person_without_the_app_session_marker_*` (#6101) | each handler asks for the full app session marker (`FullPersonSession`), not only a human principal: a developer token and the push tokens are human principals too | drop the marker check from `person_session` |
+//! | `a_person_without_the_app_session_marker_*` (#6101) | a human principal alone is insufficient without a full session or verified work grant | drop the marker check from `person_session` |
 //! | `a_create_body_that_names_a_person_*` | the closed create body: naming requester, on-behalf-of, assignee or an actor is 400 before any connection | drop `deny_unknown_fields` from `CreateWorkItemRequest` |
 //! | the control | the dead pool really is reached by a valid request | (fails if the refusals above were the pool's doing) |
 
@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use axum::routing::{delete, get, post, put};
 use axum::{Extension, Router};
-use momo_auth::{Principal, PrincipalKind};
+use momo_auth::{DevForm, DevIdentity, Principal, PrincipalKind};
 use momo_server::auth::FullPersonSession;
 use momo_server::{routes, AppState};
 use reqwest::{Client, Method, StatusCode};
@@ -27,6 +27,52 @@ use uuid::Uuid;
 const WORKSPACE: Uuid = Uuid::from_u128(0x6066_0000_0000_4000_8000_0000_0000_0001);
 const CHANNEL: Uuid = Uuid::from_u128(0x6066_0000_0000_4000_8000_0000_0000_0002);
 const MEMBER: Uuid = Uuid::from_u128(0x6066_0000_0000_4000_8000_0000_0000_0003);
+
+#[test]
+fn openapi_keeps_the_request_key_optional_and_both_origins_response_only() {
+    let spec = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../docs/api/openapi.yaml"
+    ))
+    .unwrap();
+    let block = |name: &str| {
+        spec.split_once(&format!("\n    {name}:\n"))
+            .unwrap()
+            .1
+            .lines()
+            .take_while(|line| line.is_empty() || line.starts_with("      "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let create = block("CreateWorkItemRequest");
+    assert!(create.contains("required: [title, homeChannelId]"));
+    assert!(create.contains("        clientRequestId:\n          type: string"));
+    let close = block("CloseWorkItemRequest");
+    let item = block("WorkItem");
+    for field in ["createdVia", "closedVia"] {
+        for body in [&create, &close] {
+            assert!(body.contains("additionalProperties: false"));
+            assert!(!body.contains(&format!("{field}:")));
+        }
+        assert!(item.contains(&format!("        - {field}\n")));
+        let property = item
+            .split_once(&format!("        {field}:\n"))
+            .unwrap()
+            .1
+            .lines()
+            .take_while(|line| line.starts_with("          "))
+            .map(str::trim)
+            .collect::<Vec<_>>();
+        for constraint in [
+            "type: string",
+            "nullable: true",
+            "enum: [dev, null]",
+            "readOnly: true",
+        ] {
+            assert!(property.contains(&constraint), "{field} needs {constraint}");
+        }
+    }
+}
 
 fn dead_state() -> AppState {
     let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
@@ -53,6 +99,15 @@ fn principal(kind: PrincipalKind) -> Principal {
 /// The handlers mounted as `build_app` mounts them, with **no auth middleware**. `app_session` adds
 /// the marker the real door inserts for a plain access token (a person's full app session).
 async fn handlers_only(principal: Principal, app_session: bool) -> String {
+    mounted(principal, app_session, None, None).await
+}
+
+async fn mounted(
+    principal: Principal,
+    app_session: bool,
+    dev: Option<DevIdentity>,
+    push: Option<bool>,
+) -> String {
     let app = Router::new()
         .route(
             "/v1/workspaces/{ws}/work-items",
@@ -94,7 +149,21 @@ async fn handlers_only(principal: Principal, app_session: bool) -> String {
             "/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm",
             post(routes::work_item_links::confirm),
         )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/participants",
+            get(routes::work_item_participants::list).post(routes::work_item_participants::add),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
+            delete(routes::work_item_participants::remove),
+        )
         .layer(Extension(principal));
+    let app = match (dev, push) {
+        (Some(identity), _) => app.layer(Extension(identity)),
+        (_, Some(true)) => app.layer(Extension(momo_server::auth::PushActionCredential)),
+        (_, Some(false)) => app.layer(Extension(momo_server::auth::PushFetchCredential)),
+        _ => app,
+    };
     let app = if app_session {
         app.layer(Extension(FullPersonSession))
     } else {
@@ -109,6 +178,178 @@ async fn handlers_only(principal: Principal, app_session: bool) -> String {
         let _ = axum::serve(listener, app).await;
     });
     format!("http://{address}/v1/workspaces/{WORKSPACE}/work-items")
+}
+
+fn work_identity() -> (Principal, DevIdentity) {
+    let token_id = Uuid::new_v4();
+    let mut person = principal(PrincipalKind::Human);
+    person.token_id = Some(token_id);
+    person.scopes = vec![
+        "dev:identity".into(),
+        "dev:work:read".into(),
+        "dev:work:write".into(),
+    ];
+    let dev = DevIdentity {
+        member_id: MEMBER,
+        workspace_id: WORKSPACE,
+        token_id,
+        scopes: person.scopes.clone(),
+        role: "admin".into(),
+        form: DevForm::Card,
+        channel_ids: Some(vec![CHANNEL]),
+        session_id: None,
+        label: String::new(),
+        tool: None,
+        client: None,
+        device_name: None,
+        created_at_ms: 0,
+        expires_at_ms: i64::MAX,
+        last_used_at_ms: None,
+        lineage_expires_at_ms: None,
+    };
+    (person, dev)
+}
+
+// With no middleware a 500 here means the request reached the dead pool.
+async fn check_four(base: &str, read: u16, write: u16) {
+    let http = Client::new();
+    for (request, expected) in [
+        (http.get(base), read),
+        (http.get(format!("{base}/1")), read),
+        (
+            http.post(base)
+                .json(&json!({"title":"t","homeChannelId":CHANNEL,"clientRequestId":"retry-1"})),
+            write,
+        ),
+        (
+            http.post(format!("{base}/1/close"))
+                .json(&json!({"state":"done"})),
+            write,
+        ),
+    ] {
+        let (status, message) = answer(request).await;
+        assert_eq!(status, expected, "{message}");
+    }
+}
+
+#[tokio::test]
+async fn only_the_owners_effective_work_scopes_or_an_app_session_pass_the_four_handlers() {
+    let (person, dev) = work_identity();
+    check_four(
+        &handlers_only(principal(PrincipalKind::Human), true).await,
+        500,
+        500,
+    )
+    .await;
+    let base = mounted(person.clone(), false, Some(dev.clone()), None).await;
+    check_four(&base, 500, 500).await;
+    let mut access = dev.clone();
+    access.form = DevForm::Access;
+    access.session_id = Some(Uuid::new_v4());
+    check_four(
+        &mounted(person.clone(), false, Some(access), None).await,
+        500,
+        500,
+    )
+    .await;
+    let mut reader = person.clone();
+    reader.scopes.pop();
+    check_four(
+        &mounted(reader, false, Some(dev.clone()), None).await,
+        500,
+        403,
+    )
+    .await;
+    for push in [true, false] {
+        check_four(
+            &mounted(person.clone(), false, None, Some(push)).await,
+            403,
+            403,
+        )
+        .await;
+    }
+    for case in [
+        "grant",
+        "effective",
+        "owner",
+        "workspace",
+        "token",
+        "agent",
+        "guest",
+        "refresh",
+    ] {
+        let (mut person, mut dev) = work_identity();
+        match case {
+            "grant" => dev.scopes.clear(),
+            "effective" => person.scopes.retain(|s| s != "dev:work:read"),
+            "owner" => dev.member_id = Uuid::new_v4(),
+            "workspace" => dev.workspace_id = Uuid::new_v4(),
+            "token" => dev.token_id = Uuid::new_v4(),
+            "agent" => person.kind = PrincipalKind::Agent,
+            "guest" => dev.role = "guest".into(),
+            _ => dev.form = DevForm::Refresh,
+        }
+        check_four(&mounted(person, false, Some(dev), None).await, 403, 403).await;
+    }
+
+    let http = Client::new();
+    let handoffs = base.replace("/work-items", "/work-item-handoffs");
+    for request in [
+        http.patch(format!("{base}/1"))
+            .json(&json!({"title":"edit"})),
+        http.put(format!("{base}/1/assignee"))
+            .json(&json!({"memberId":MEMBER})),
+        http.get(format!("{base}/1/events")),
+        http.post(format!("{base}/1/events"))
+            .json(&json!({"kind":"prompt","body":"update"})),
+        http.get(&handoffs),
+        http.get(format!("{handoffs}/notifications")),
+        http.get(format!("{base}/1/participants")),
+        http.post(format!("{base}/1/participants"))
+            .json(&json!({"memberId":MEMBER})),
+        http.delete(format!("{base}/1/participants/{MEMBER}")),
+        http.get(format!("{base}/1/links")),
+        http.post(format!("{base}/1/links"))
+            .json(&json!({"url":"https://github.com/test/test/issues/1"})),
+        http.delete(format!("{base}/1/links/{MEMBER}")),
+        http.post(format!("{base}/1/links/{MEMBER}/confirm")),
+    ] {
+        assert_eq!(answer(request).await.0, 403);
+    }
+}
+
+#[tokio::test]
+async fn work_origin_is_never_client_input_and_channel_precedes_replay() {
+    let (person, dev) = work_identity();
+    let base = mounted(person, false, Some(dev), None).await;
+    let http = Client::new();
+    for url in [
+        &base,
+        &handlers_only(principal(PrincipalKind::Human), true).await,
+    ] {
+        let null_key = json!({"title":"t","homeChannelId":CHANNEL,"clientRequestId":null});
+        assert_eq!(answer(http.post(url).json(&null_key)).await.0, 400);
+        for field in ["createdVia", "closedVia", "created_via", "closed_via"] {
+            for value in [json!("dev"), Value::Null] {
+                let create = json!({"title":"t","homeChannelId":CHANNEL, field:value});
+                let close = json!({"state":"done",field:value});
+                assert_eq!(answer(http.post(url).json(&create)).await.0, 400);
+                assert_eq!(
+                    answer(http.post(format!("{url}/1/close")).json(&close))
+                        .await
+                        .0,
+                    400
+                );
+            }
+        }
+    }
+    for key in ["", "a b", &"x".repeat(129)] {
+        let body = json!({"title":"t","homeChannelId":CHANNEL,"clientRequestId":key});
+        assert_eq!(answer(http.post(&base).json(&body)).await.0, 400);
+    }
+    let body = json!({"title":"t","homeChannelId":MEMBER,"clientRequestId":"same"});
+    assert_eq!(answer(http.post(&base).json(&body)).await.0, 404);
+    assert_eq!(answer(http.get(format!("{base}?view=team"))).await.0, 400);
 }
 
 async fn answer(request: reqwest::RequestBuilder) -> (StatusCode, String) {
@@ -264,7 +505,7 @@ async fn a_create_body_that_names_a_person_is_a_400_before_any_connection() {
         let (status, message) = answer(http.post(&base).json(&body)).await;
         assert_eq!(status, 400, "{field}: {message}");
         assert_eq!(
-            message, "body must be {title, homeChannelId} and nothing else",
+            message, "body must be {title, homeChannelId, clientRequestId?} and nothing else",
             "{field}"
         );
     }

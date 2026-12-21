@@ -3,16 +3,21 @@
 # one file (#6827).
 #
 # Usage (run from inside the repository's work tree):
+#   migration_number.sh reserve BRANCH TTL_SECONDS [options]
+#   migration_number.sh cancel BRANCH [options]
 #   migration_number.sh next          [options]
 #   migration_number.sh check BRANCH  [options]
 #   migration_number.sh move OLD NEW  [options]
 #
-#   next   Print the next free number (stdout, NNN): one above the largest of
+#   reserve  Hold one number per branch in this clone's shared queue.
+#            A retry returns the same number without extending the lease.
+#   cancel   Release only this branch's local hold (never an open PR).
+#   next   Preview the next free number (stdout, NNN): one above the largest of
 #          the target track's migrations and every migration number an open PR
-#          into that track adds. Read only (GitHub and git reads).
+#          into that track adds, including live reservations. Read only.
 #   check  Answer whether the migrations BRANCH adds (names the track does not
 #          have) (a) sit above every number the track already has and (b) do not
-#          share a number with another open PR into the track. On a problem it
+#          share a number with another open PR or reservation. On a problem it
 #          prints one "move OLD NEW" line per file to run. Read only.
 #   move   In this work tree: rename the migration numbered OLD to NEW and
 #          rewrite its old name where this branch's own new files spell it
@@ -30,7 +35,7 @@
 #
 # Order is the invariant: a migration that lands on the track earlier carries a
 # smaller number, so fresh databases apply files in the order the track landed
-# them. next and check read the track tip from GitHub (not from a local ref that
+# them. reserve, next and check read the track tip from GitHub (not from a local ref that
 # may be stale) and fail when GitHub cannot be read: they never answer from the
 # local track alone. move works offline from REMOTE/TRACK and REMOTE/MAIN, so
 # fetch both first; run check again after a move.
@@ -43,7 +48,7 @@ die() {
   exit 1
 }
 usage() {
-  sed -n '4,7p' "$0" >&2
+  sed -n '5,10p' "$0" >&2
   exit 2
 }
 
@@ -51,7 +56,7 @@ CMD=${1:-}
 [ -n "$CMD" ] || usage
 shift
 case "$CMD" in
-  next | check | move) ;;
+  next | reserve | cancel | check | move) ;;
   -h | --help | help) usage ;;
   *)
     say "unknown command: $CMD"
@@ -172,7 +177,7 @@ repo_path() {
 }
 
 github_ready() {
-  command -v gh >/dev/null 2>&1 || die "gh is not on PATH: next/check read the track tip and open PRs from GitHub and never answer from the local track alone"
+  command -v gh >/dev/null 2>&1 || die "gh is not on PATH: reserve/next/check read the track tip and open PRs from GitHub and never answer from the local track alone"
   command -v jq >/dev/null 2>&1 || die "jq is not on PATH"
 }
 
@@ -180,15 +185,19 @@ github_ready() {
 # $TMP_ROOT/track (its migrations) and TRACK_MAX.
 track_from_github() {
   github_ready
-  gh api "$(repo_path "git/ref/heads/$TRACK")" >"$TMP_ROOT/track-ref.json" 2>"$TMP_ROOT/gh.err" ||
-    die "cannot read the tip of $TRACK from GitHub: $(head -c 300 "$TMP_ROOT/gh.err")"
-  TRACK_SHA=$(jq -er '.object.sha | select(type == "string" and test("^[0-9a-f]{40}$"))' \
-    <"$TMP_ROOT/track-ref.json" 2>/dev/null) || die "GitHub answered no commit for $TRACK"
+  TRACK_SHA=$(read_tip)
   git -C "$TOP" cat-file -e "$TRACK_SHA^{commit}" 2>/dev/null ||
     die "$TRACK on GitHub is $TRACK_SHA, which this clone does not have: git fetch $REMOTE $TRACK, then run again"
   tree_migrations "$TRACK_SHA" "$TMP_ROOT/track"
   cut -f2 "$TMP_ROOT/track" >"$TMP_ROOT/track-names"
   TRACK_MAX=$(max_number "$TMP_ROOT/track")
+}
+
+read_tip() {
+  gh api "$(repo_path "git/ref/heads/$TRACK")" >"$TMP_ROOT/track-ref.json" 2>"$TMP_ROOT/gh.err" ||
+    die "cannot read the tip of $TRACK from GitHub: $(head -c 300 "$TMP_ROOT/gh.err")"
+  jq -er '.object.sha | select(type == "string" and test("^[0-9a-f]{40}$"))' \
+    <"$TMP_ROOT/track-ref.json" 2>/dev/null || die "GitHub answered no commit for $TRACK"
 }
 
 # open_pr_migrations: $TMP_ROOT/pr-migrations, one "<number>\t<name>\t<pr>\t<head>"
@@ -203,7 +212,9 @@ open_pr_migrations() {
     --json number,headRefName,changedFiles,files >"$TMP_ROOT/prs.json" 2>"$TMP_ROOT/gh.err" ||
     die "cannot list open PRs into $TRACK from GitHub: $(head -c 300 "$TMP_ROOT/gh.err")"
   jq -e 'type == "array" and all(.[]; (.number | type) == "number" and (.headRefName | type) == "string"
-      and (.changedFiles | type) == "number" and (.files | type) == "array")' \
+      and (.headRefName | length) > 0 and (.changedFiles | type) == "number"
+      and (.files | type) == "array" and .changedFiles >= (.files | length)
+      and all(.files[]; (.path | type) == "string" and (.path | length) > 0))' \
     <"$TMP_ROOT/prs.json" >/dev/null 2>&1 || die "GitHub answered an unreadable open-PR list for $TRACK"
   pr_count=$(jq 'length' <"$TMP_ROOT/prs.json")
   [ "$pr_count" -lt 1000 ] || die "1000 or more open PRs into $TRACK: the list may be cut short"
@@ -216,7 +227,7 @@ open_pr_migrations() {
       # gh pr list carries the first 100 files only: page the rest.
       gh api --paginate "$(repo_path "pulls/$pr/files?per_page=100")" >"$TMP_ROOT/pr-files.json" 2>"$TMP_ROOT/gh.err" ||
         die "cannot read the files of PR #$pr from GitHub: $(head -c 300 "$TMP_ROOT/gh.err")"
-      jq -r '.[].filename' <"$TMP_ROOT/pr-files.json" >"$TMP_ROOT/pr-files" 2>/dev/null ||
+      jq -r '.[] | .filename | if type == "string" and length > 0 then . else error("missing filename") end' <"$TMP_ROOT/pr-files.json" >"$TMP_ROOT/pr-files" 2>/dev/null ||
         die "GitHub answered an unreadable file list for PR #$pr"
       paged=$(wc -l <"$TMP_ROOT/pr-files" | tr -d '[:space:]')
       [ "$paged" -ge "$changed" ] ||
@@ -255,18 +266,121 @@ describe_pr_numbers() {
     awk -F '\t' '{ printf "%s%03d (#%s %s)", (NR > 1 ? ", " : ""), $1, $3, $4 }'
 }
 
+# All linked worktrees share the same queue. Keep the lock on a separate
+# inode: replacing the state file must not release a waiting writer.
+queue_path() {
+  common=$(git rev-parse --git-common-dir)
+  scope=$(printf '%s\0%s' "$TRACK" "$DIR" | git hash-object --stdin)
+  QUEUE="$common/migration-reservations-$scope.json"
+}
+
+# Readers see one complete snapshot. Writers hold fd 9 from before the
+# remote reads through the atomic replacement, including on retries.
+reservations() {
+  python3 - "$QUEUE" "$CMD" "$TMP_ROOT" "${TRACK_MAX:-0}" "$@" <<'PYTHON'
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+path, action, root, floor, *args = sys.argv[1:]
+path = Path(path)
+floor = int(floor)
+now = time.time()
+try:
+    rows = json.loads(path.read_text())
+except FileNotFoundError:
+    rows = {}
+except ValueError:
+    sys.exit("invalid reservation file")
+if not isinstance(rows, dict) or not all(
+    owner and isinstance(pair, list) and len(pair) == 2
+    and type(pair[0]) is int and pair[0] > 0
+    and type(pair[1]) in (float, int) and pair[1] > 0
+    for owner, pair in rows.items()
+):
+    sys.exit("invalid reservation file")
+active = {key: pair for key, pair in rows.items() if pair[1] > now}
+if action in ("next", "check"):
+    for owner, (number, _) in active.items():
+        if number > floor:
+            print(f"{number}\t{owner}")
+    sys.exit()
+
+owner = args[0]
+if action == "cancel":
+    active.pop(owner, None)
+else:
+    prs = []
+    for line in (Path(root) / "pr-migrations").read_text().splitlines():
+        number, _, _, head = line.split("\t")
+        prs.append((int(number), head))
+    own = [n for n, head in prs if head == owner]
+    held = active.get(owner)
+    if len(own) > 1 or (own and held and own[0] != held[0]):
+        sys.exit("PR and reservation do not identify one number; run check")
+    taken = {n for n, head in prs if head != owner}
+    taken.update(n for key, (n, _) in active.items() if key != owner)
+    if held:
+        number = held[0]
+    elif own:
+        number = own[0]
+    else:
+        number = max(taken | {floor}) + 1
+        active[owner] = [number, now + int(args[1])]
+    if number <= floor or number in taken:
+        sys.exit("migration number already taken; run check before reserving again")
+
+if active != rows:
+    tmp = tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False)
+    try:
+        with tmp:
+            json.dump(active, tmp)
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+if action == "reserve":
+    print(f"{number:03d}")
+PYTHON
+}
+
+cmd_queue() {
+  case "$CMD" in
+    reserve)
+      [ "$#" -eq 2 ] || die "reserve takes BRANCH TTL_SECONDS"
+      case "$2" in '' | *[!0-9]*) die "invalid TTL_SECONDS" ;; esac
+      [ "$2" -gt 0 ] || die "TTL_SECONDS must be positive"
+      ;;
+    cancel) [ "$#" -eq 1 ] || die "cancel takes BRANCH" ;;
+  esac
+  [ "$(head_name "$1")" = "$1" ] || die "use the short PR branch name"
+  git check-ref-format "refs/heads/$1" || die "invalid branch"
+  queue_path
+  exec 9>>"$QUEUE.lock"
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+  if [ "$CMD" = reserve ]; then
+    track_from_github
+    open_pr_migrations
+    # A merge can remove a PR between the two reads.
+    tip=$(read_tip)
+    [ "$tip" = "$TRACK_SHA" ] || die "$TRACK advanced during lookup; retry"
+  fi
+  reservations "$@"
+}
+
 cmd_next() {
   [ "$#" -eq 0 ] || die "next takes no arguments"
   track_from_github
   open_pr_migrations
-  pr_max=$(max_number "$TMP_ROOT/pr-migrations")
-  next=$TRACK_MAX
-  [ "$pr_max" -le "$next" ] || next=$pr_max
-  next=$((next + 1))
+  queue_path
+  reservations >"$TMP_ROOT/holds"
+  next=$(max_number "$TMP_ROOT/track" "$TMP_ROOT/pr-migrations" "$TMP_ROOT/holds")
   say "$TRACK on GitHub @ $(printf '%.12s' "$TRACK_SHA"): highest $(printf '%03d' "$TRACK_MAX")"
   say "open PRs into $TRACK add: $(describe_pr_numbers "$TMP_ROOT/pr-migrations")"
-  say "next: $(printf '%03d' "$next") — write it in the issue body; run check before opening the PR"
-  printf '%03d\n' "$next"
+  say "preview only; use reserve BRANCH TTL_SECONDS for assignment"
+  printf '%03d\n' "$((next + 1))"
 }
 
 head_name() {
@@ -284,6 +398,9 @@ cmd_check() {
   track_from_github
   open_pr_migrations
   head=$(head_name "$branch")
+  queue_path
+  reservations >"$TMP_ROOT/holds"
+  awk -F '\t' -v head="$head" '$2 != head' "$TMP_ROOT/holds" >"$TMP_ROOT/other-holds"
 
   tree_migrations "$branch_commit" "$TMP_ROOT/branch"
   : >"$TMP_ROOT/added"
@@ -310,6 +427,10 @@ cmd_check() {
       holder=$(awk -F '\t' -v number="$number" '$1 == number { printf "%s#%s %s", (n++ ? ", " : ""), $3, $4 }' "$TMP_ROOT/others")
       [ -z "$holder" ] || reason="number also added by open PR $holder"
     fi
+    if [ -z "$reason" ]; then
+      owner=$(awk -F '\t' -v number="$number" '$1 == number { print $2 }' "$TMP_ROOT/other-holds")
+      [ -z "$owner" ] || reason="number reserved by $owner"
+    fi
     if [ -z "$reason" ] && awk -F '\t' -v number="$number" '$1 == number { found = 1 } END { exit !found }' "$TMP_ROOT/good"; then
       reason="number shared with another file on this branch"
     fi
@@ -321,7 +442,7 @@ cmd_check() {
   done <"$TMP_ROOT/added"
 
   if [ -s "$TMP_ROOT/bad" ]; then
-    free=$(cat "$TMP_ROOT/good" "$TMP_ROOT/others" | max_number)
+    free=$(max_number "$TMP_ROOT/good" "$TMP_ROOT/others" "$TMP_ROOT/other-holds")
     [ "$free" -ge "$TRACK_MAX" ] || free=$TRACK_MAX
     say "FAIL: $branch over $TRACK @ $(printf '%.12s' "$TRACK_SHA") (highest $(printf '%03d' "$TRACK_MAX")):"
     while IFS="$TAB" read -r number name reason; do
@@ -440,6 +561,7 @@ cmd_move() {
 }
 
 case "$CMD" in
+  reserve | cancel) cmd_queue "$@" ;;
   next) cmd_next "$@" ;;
   check) cmd_check "$@" ;;
   move) cmd_move "$@" ;;

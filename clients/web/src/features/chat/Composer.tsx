@@ -28,10 +28,12 @@ import type { Directory } from "@/features/workspace/useWorkspace";
 import {
   composerKeyIntent,
   isComposingEvent,
+  isWithinJustComposedWindow,
+  keyKeepsCompositionGuard,
 } from "@momo/core/features/chat/composerKeys";
 import type { RecipientKind } from "@momo/core/lib/koreanParticle";
 import {
-  COMPOSER_KEYS_HINT,
+  COMPOSER_KEYS_HINT_KEY,
   HINT_SEPARATOR,
   composerFieldLabel,
 } from "@momo/core/features/chat/composerCopy";
@@ -61,6 +63,7 @@ import { useTypists } from "@/features/chat/typingStore";
 import {
   COMPOSER_SEED_EVENT,
   clearDraft,
+  holdOpenDraftChannel,
   readDraft,
   writeDraft,
 } from "@/features/chat/draftStore";
@@ -70,6 +73,7 @@ import { COMPOSER_MAX_ROWS, useAutoGrow } from "@/features/timeline/useAutoGrow"
 import { useDmDeliveryHint } from "@/features/chat/useDmDeliveryHint";
 import { useOffline } from "@/features/common/useOffline";
 import { useComposerBlockedLine } from "@/features/common/blockedLines";
+import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { AttachmentTray } from "@/features/attachments/AttachmentTray";
 import {
   acknowledgeNotices,
@@ -82,7 +86,7 @@ import {
   useAttachmentSurface,
 } from "@/features/attachments/draftStore";
 import {
-  sendBlockCopy,
+  sendBlockKey,
   sendBlockReason,
 } from "@momo/core/features/attachments/model";
 import { useComposerDropZone } from "@/features/attachments/useComposerDropZone";
@@ -93,6 +97,7 @@ import { hasLocalCardHost, openLocalCardIn } from "@/features/chat/localCards";
 import { caretOnFirstVisualLine } from "@/features/chat/caretLine";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { isDesktop } from "@/lib/tauri";
+import { getCurrentSlot } from "@/lib/session";
 import type {
   Command as RegistryCommand,
   CommandContext,
@@ -125,10 +130,12 @@ import { useComposerEmoji } from "@/features/chat/useComposerEmoji";
 import { useComposerFormat } from "@/features/chat/useComposerFormat";
 import { ComposerFormatTray } from "@/features/chat/ComposerFormatTray";
 import {
-  COMPOSER_FORMAT_LINK_HINT,
+  COMPOSER_FORMAT_LINK_HINT_KEY,
+  COMPOSER_FORMAT_LINK_HREF_KEY,
   composerFormatHasPendingLink,
 } from "@/features/chat/composerFormat";
 import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // Composer (R-1 §3). Send plus the @mention skeleton. ↵ sends, ⇧↵ is a line
@@ -186,6 +193,7 @@ function ComposerHint({
   pendingLink: boolean;
   sharedRow: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const lead = pendingLink || dmHint !== null;
   return (
     <p
@@ -204,7 +212,9 @@ function ComposerHint({
       data-composer-meta-slot={sharedRow ? "" : undefined}
     >
       {pendingLink && (
-        <span data-testid="composer-link-hint">{COMPOSER_FORMAT_LINK_HINT}</span>
+        <span data-testid="composer-link-hint">
+          {formatMessage(COMPOSER_FORMAT_LINK_HINT_KEY)}
+        </span>
       )}
       {dmHint !== null && (
         <span data-testid="composer-dm-hint">
@@ -215,7 +225,7 @@ function ComposerHint({
       {keysHintNeeded && (
         <span className="wide-only @max-md:hidden" data-testid="composer-keys-hint">
           {lead ? HINT_SEPARATOR : ""}
-          {COMPOSER_KEYS_HINT}
+          {formatMessage(COMPOSER_KEYS_HINT_KEY)}
         </span>
       )}
     </p>
@@ -315,10 +325,12 @@ export function Composer({
    */
   onEditLast?: () => boolean;
 }) {
+  // 이 입력창이 마운트된 계정 칸. 계정 전환으로 내려갈 때 정리 함수가 새 칸에 쓰지 않게 잡아 둔다(ADR-0227 I-4, #6368).
+  const [accountSlot] = useState(getCurrentSlot);
   // 초안은 이 채널의 것이다. 첫 렌더에서 바로 읽는 이유는 한 프레임의 빈 입력창이
   // 「초안이 없다」로 읽히기 때문이다 — 그 프레임에 사람이 타이핑을 시작하면 복원이
   // 그 글자를 덮어쓴다.
-  const [text, setText] = useState(() => readDraft(workspaceId, channelId));
+  const [text, setText] = useState(() => readDraft(workspaceId, channelId, Date.now(), accountSlot));
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // 키 모양을 보고 전송을 막은 횟수 (#2942 GC-1). 0이면 경고가 없고, 막은 뒤
   // 글을 고치면 0으로 내려간다. 횟수인 이유: 경고가 떠 있는 채 다시 ↵하면 줄을
@@ -327,6 +339,7 @@ export function Composer({
   const secretBlocked = secretBlocks > 0;
   // 키 차단 줄의 첫 문장은 막은 길이 정한다: 보내기는 「보내지 않았어요」, 예약은 「예약하지 않았어요」(예약 UI 명세 0.4).
   const [secretVia, setSecretVia] = useState<"send" | "schedule">("send");
+  const formatMessage = useFormatMessage();
   const cardAvailable = hasLocalCardHost(channelId);
   const { session, connStatus } = useSession();
   const autocomplete = useComposerAutocomplete({
@@ -339,7 +352,7 @@ export function Composer({
       setText(next);
       setSecretBlocks(0);
       // 키 모양이 든 글은 저장소가 스스로 두지 않는다(`draftStore.writeDraft`).
-      writeDraft(workspaceId, channelId, next);
+      writeDraft(workspaceId, channelId, next, Date.now(), accountSlot);
     },
     onRunCommand: (candidate) => runCommandCandidate(candidate),
     commandCardAvailable: cardAvailable,
@@ -368,12 +381,13 @@ export function Composer({
     onValueChange: autocomplete.replaceValue,
     surfaceKey: `${workspaceId}:${channelId}`,
   });
-  // Raised by `compositionend`, lowered by the next `keyup` (composerKeys.ts).
+  // Stamped on `compositionend`, cleared on `keyup`/`blur` or after
+  // `JUST_COMPOSED_WINDOW_MS` (composerKeys.ts, #6474).
   // In WebKit, which is the Tauri shell's engine, `compositionend` is dispatched
   // BEFORE the keydown of the Enter that committed the composition, so by the
   // time we see that keydown `isComposing` is already false. This ref is the
   // only thing standing between a 한글 sentence and being posted half-written.
-  const justComposedRef = useRef(false);
+  const compositionEndedAtRef = useRef<number | null>(null);
 
   // The clock is mounted for THIS channel's turns, not the workspace's: the
   // store is workspace-wide, and gating on its size alone re-rendered the
@@ -430,7 +444,7 @@ export function Composer({
   // 트레이는 이 컴포넌트 밖에 산다(`draftStore.ts`). 30 MB 를 60% 올려 둔 상태에서
   // 스레드를 열었다 닫는 것이 그 60% 를 버릴 이유가 아니고, 이 컴포넌트는 채널
   // 전환에 언마운트되지 않으므로 상태가 여기 있으면 채널마다 갈라지지도 않는다.
-  const trayKey = surfaceKey(workspaceId, channelId);
+  const trayKey = surfaceKey(workspaceId, channelId, undefined, accountSlot);
   const tray = useAttachmentSurface(trayKey);
   const attachTarget = useMemo(
     () => ({ workspaceId, channelId }),
@@ -438,13 +452,20 @@ export function Composer({
   );
   const onFiles = (files: File[], batch?: { folders?: number }) =>
     addFiles(trayKey, attachTarget, files, batch);
+  const [pasteOfflineNotice, setPasteOfflineNotice] = useState(false);
+  useEffect(() => {
+    setPasteOfflineNotice(false);
+  }, [offline, trayKey]);
   // 오프라인에서는 새 파일을 받지 않는다. 전송과 같은 이유이고 더 직접적이다:
   // 업로드는 네트워크 세 왕복이라, 끊긴 채로 시작하면 세 번 다 실패한다.
-  const drop = useComposerDropZone(onFiles, !offline);
+  const drop = useComposerDropZone(onFiles, !offline, () =>
+    setPasteOfflineNotice(true)
+  );
   const attachBlock = sendBlockReason(tray.drafts);
   // 발치의 문장과 버튼의 툴팁이 **한 곳**에서 난다. 갈라 두면 하나만 고쳐지고,
   // 리뷰 M-1 이 잡은 "없는 버튼을 가리키는 안내"가 툴팁에만 남는다.
-  const attachBlockCopy = sendBlockCopy(tray.drafts);
+  const attachBlockKey = sendBlockKey(tray.drafts);
+  const attachBlockCopy = attachBlockKey === null ? null : formatMessage(attachBlockKey);
 
   // ── 「작성 중」 (ADR-0149) ────────────────────────────────────────────────
   //
@@ -472,7 +493,10 @@ export function Composer({
    */
   const deliveryHint = useDmDeliveryHint({ workspaceId, channelId, directory, dmAgent });
   const dmHint = dmAdmissionHint(text, channel, directory, session.member.id) ?? deliveryHint;
-  const pendingLink = composerFormatHasPendingLink(text);
+  const pendingLink = composerFormatHasPendingLink(
+    text,
+    formatMessage(COMPOSER_FORMAT_LINK_HREF_KEY)
+  );
   const metaMode = composerMetaMode({
     hasDmHint: dmHint !== null,
     keysHintNeeded,
@@ -523,7 +547,7 @@ export function Composer({
   const routing = useMentionRouting(answeringTarget);
   // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9).
   const calledNow = calledAgents(routingTarget);
-  const agentNotice = composerAgentNotice(calledNow, session.member.id);
+  const agentNotice = composerAgentNotice(formatMessage, calledNow, session.member.id);
   // 부른 에이전트가 전부 답하지 않으면 「이번만 바꾸기」 줄은 거짓 약속이다: 한 줄이 그 자리를 대신한다.
   const noneAnswer =
     calledNow.length > 0 && calledNow.every((agent) => agentWillNotAnswer(agent, session.member.id));
@@ -562,14 +586,14 @@ export function Composer({
   const textRef = useRef(text);
   textRef.current = text;
   useEffect(() => {
-    const restored = readDraft(workspaceId, channelId);
+    const restored = readDraft(workspaceId, channelId, Date.now(), accountSlot);
     setText(restored);
     setAutocompleteCaret(restored.length);
     closeAutocomplete();
     setSecretBlocks(0);
     // 미리 보기는 이 대화에서 고른 것이다: 대화를 옮기면 따라가지 않는다(글 초안은 대화마다 따로 남지만 고른 그림은 저장하지 않는다).
     setPendingExpression(null);
-    const save = () => writeDraft(workspaceId, channelId, textRef.current);
+    const save = () => writeDraft(workspaceId, channelId, textRef.current, Date.now(), accountSlot);
     window.addEventListener("pagehide", save);
     // 업데이트로 앱이 스스로 다시 실행하기 직전(#3904)에도 같은 마지막 저장을 한다.
     window.addEventListener(BEFORE_RELAUNCH_EVENT, save);
@@ -578,8 +602,10 @@ export function Composer({
         workspaceId: string;
         channelId: string;
         text: string;
+        slot?: number;
       }>).detail;
       if (!detail) return;
+      if (detail.slot !== undefined && detail.slot !== accountSlot) return;
       if (detail.workspaceId !== workspaceId || detail.channelId !== channelId) {
         return;
       }
@@ -595,7 +621,9 @@ export function Composer({
       window.removeEventListener(COMPOSER_SEED_EVENT, onSeed);
       save();
     };
-  }, [workspaceId, channelId, setAutocompleteCaret, closeAutocomplete]);
+  }, [workspaceId, channelId, accountSlot, setAutocompleteCaret, closeAutocomplete]);
+  // 열어 둔 동안 이 대화의 초안으로는 사이드바 「초안」 줄을 세우지 않는다(#6030 — 첫 글자에 목록이 밀렸다). 떠나면 푼다.
+  useEffect(() => holdOpenDraftChannel(workspaceId, channelId, accountSlot), [workspaceId, channelId, accountSlot]);
 
   /**
    * 지금 이 전송이 나갈 수 있는가.
@@ -640,14 +668,18 @@ export function Composer({
       autocomplete.close();
       format.dismiss();
       routing.reset();
-      clearDraft(workspaceId, channelId);
+      clearDraft(workspaceId, channelId, accountSlot);
     },
     onSecretKey: () => {
       setSecretVia("schedule");
       setSecretBlocks((count) => count + 1);
     },
   });
-  const contextHost = composerContextHost(dmAgent);
+  const contextHost = composerContextHost(
+    dmAgent,
+    undefined,
+    formatMessage("chat.composer.hostOffline")
+  );
   const bandShows = composerContextBandShows({
     quoting: quote !== null,
     host: contextHost,
@@ -674,7 +706,7 @@ export function Composer({
     onCancelQuote();
     // 화면에서 사라진 글은 저장소에서도 사라진다. 여기서 지우지 않으면 이 채널을
     // 다시 열 때 방금 보낸 문장이 입력창에 복원돼 두 번 보내진다.
-    clearDraft(workspaceId, channelId);
+    clearDraft(workspaceId, channelId, accountSlot);
     // 첨부도 이 전송분과 함께 떠난다. 꺼내는 것과 트레이를 비우는 것이 한
     // 함수인 이유는 그 사이에 렌더가 끼면 이미 보낸 파일이 한 프레임 동안 트레이에
     // 남고, 그 프레임에 전송을 한 번 더 누를 수 있기 때문이다.
@@ -726,7 +758,7 @@ export function Composer({
     textRef.current = "";
     setText("");
     setSecretBlocks(0);
-    clearDraft(workspaceId, channelId);
+    clearDraft(workspaceId, channelId, accountSlot);
     autocomplete.close();
     format.dismiss();
     command.run(commandContext, args);
@@ -812,8 +844,15 @@ export function Composer({
     // mid-syllable) could leave the guard raised, and the next deliberate Enter
     // would be swallowed. `justComposed` is not read for these keys, so
     // clearing it before the decision changes nothing about this keystroke.
-    if (event.key !== "Enter" && event.key !== "Tab") {
-      justComposedRef.current = false;
+    if (!keyKeepsCompositionGuard(event.key)) {
+      compositionEndedAtRef.current = null;
+    }
+    const justComposed = isWithinJustComposedWindow(
+      compositionEndedAtRef.current,
+      Date.now()
+    );
+    if (!justComposed) {
+      compositionEndedAtRef.current = null;
     }
     if (format.handleKeyDown(event)) {
       event.preventDefault();
@@ -830,7 +869,7 @@ export function Composer({
       },
       {
         mentionsOpen: autocomplete.visible,
-        justComposed: justComposedRef.current,
+        justComposed,
         enterSends: !isMobile,
         quoteOpen: quote !== null,
         // 입력칸 위에 지울 것이 있다: 링크 카드(저절로 떴다) 또는 미리 본 이모티콘(일부러 골랐다). Esc 는 링크 카드 → 이모티콘 → 인용 차례로 하나씩 치운다.
@@ -1009,13 +1048,6 @@ export function Composer({
         live={railLive}
       />
 
-      {/* 예약 배너(ADR-0208, UI 명세 1.6): 입력창 바로 위, 시간으로 사라지지 않는 지속 카드다. */}
-      <ScheduledBanner
-        place={schedule.place}
-        word={schedule.bannerWord}
-        testId="composer-scheduled-banner"
-      />
-
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은
           이 폭에서 107px라 「10월 26일 (월) 오전 9:00에 보낼게요」(184px)·막힌 ▾의 이유가 잘리는데, 터치에는 `title`이 없고
           낭독 노드는 눈으로 읽는 사람에게 소용이 없어서 이 줄이 「왜 흐린가」·「언제 나가나」의 유일한 눈에 보이는 답이다.
@@ -1049,13 +1081,21 @@ export function Composer({
         // 레일 칸이 윗 여백을 대신한다(칸 24 + 여백 12가 겹쳐 쌓이지 않는다).
         data-rail={railReserved ? "" : undefined}
       >
+        {/* 예약 띠(ADR-0208, UI 명세 1.6, 시안 7 D8 #6586): 카드와 같은 `<form>` 패딩 그릇 안에 서서 왼쪽·오른쪽 끝이
+            카드와 같은 세로줄(0px)이고, `mb-2`로 카드 위 8px 틈을 둔다. */}
+        <ScheduledBanner
+          place={schedule.place}
+          word={schedule.bannerWord}
+          className="mb-2"
+          testId="composer-scheduled-banner"
+        />
         {secretBlocked && (
           <SecretKeyBlockNotice
             key={secretBlocks}
             id="composer-secret-block"
             testId="composer-secret-block"
             cardAvailable={cardAvailable}
-            {...(secretVia === "schedule" ? { lead: SCHEDULED_COPY.secretKey.lead } : {})}
+            {...(secretVia === "schedule" ? { lead: formatMessage(SCHEDULED_COPY.secretKey.lead) } : {})}
           />
         )}
         <ComposerAutocompleteList
@@ -1136,12 +1176,12 @@ export function Composer({
               type="submit"
               disabled={!canSend}
               busy={schedule.busy}
-              label="메시지 보내기"
+              label={formatMessage("chat.composer.sendMessage")}
               title={
                 offline
                   ? blockedLine
-                  : (attachBlockCopy ??
-                    (isMobile ? "메시지 보내기" : "메시지 보내기 (Enter)"))
+                  : attachBlockCopy ??
+                    formatMessage(isMobile ? "chat.composer.sendMessage" : "chat.composer.sendWithEnter")
               }
               showsSchedule={showsSchedule}
               schedule={schedule.menuProps}
@@ -1168,14 +1208,22 @@ export function Composer({
             drafts={tray.drafts}
             rejected={tray.rejected}
             folders={tray.folders}
+            notice={
+              pasteOfflineNotice
+                ? formatMessage(CONNECTION_KEYS.uploadFailedOffline)
+                : null
+            }
             onRemove={(localId) => dropDraft(trayKey, localId)}
             onRetry={(localId) => retryDraft(trayKey, attachTarget, localId)}
             onClear={() => clearSurface(trayKey)}
-            onAcknowledgeNotices={() => acknowledgeNotices(trayKey)}
+            onAcknowledgeNotices={() => {
+              acknowledgeNotices(trayKey);
+              setPasteOfflineNotice(false);
+            }}
             returnFocus={() => inputRef.current?.focus()}
           />
           <label className="sr-only" htmlFor="composer-input">
-            {composerFieldLabel(channelLabel, recipient)}
+            {composerFieldLabel(formatMessage, channelLabel, recipient)}
           </label>
           <textarea
             id="composer-input"
@@ -1211,19 +1259,19 @@ export function Composer({
             // opens it, and any key release closes it again, which bounds the
             // guard to the single keystroke that can sit between those two events.
             onCompositionStart={() => {
-              justComposedRef.current = false;
+              compositionEndedAtRef.current = null;
             }}
             onCompositionEnd={() => {
-              justComposedRef.current = true;
+              compositionEndedAtRef.current = Date.now();
             }}
             onKeyUp={() => {
-              justComposedRef.current = false;
+              compositionEndedAtRef.current = null;
               format.onSelect();
             }}
             // A composition abandoned by clicking away leaves the guard raised;
             // it must not still be raised when the caret comes back.
             onBlur={(event) => {
-              justComposedRef.current = false;
+              compositionEndedAtRef.current = null;
               format.onBlur(event);
             }}
             // 빈 상자는 **어디로 가는지**와 **@가 무엇인지**를 함께 말한다

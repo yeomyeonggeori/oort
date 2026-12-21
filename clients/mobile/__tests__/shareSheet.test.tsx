@@ -5,6 +5,7 @@ import {Share, StyleSheet, type ShareAction} from 'react-native';
 
 import {AttachmentList} from '../src/features/attachments/AttachmentList';
 import {downloadAttachmentFile} from '../src/features/attachments/content';
+import {resetFileCardStoreForTest} from '../src/features/attachments/fileCardStore';
 import {
   isShareSheetHeld,
   presentShareSheet,
@@ -57,6 +58,7 @@ const advance = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
 beforeEach(() => {
   jest.useFakeTimers();
   resetShareSheetForTest();
+  resetFileCardStoreForTest();
 });
 
 afterEach(() => {
@@ -189,7 +191,7 @@ describe('첨부 카드 → 공유 시트 배선', () => {
     );
   }
 
-  it('내려받는 동안은 막이가 없고(앱이 눌려야 한다), 시트를 여는 순간부터 닫힌 뒤 유예까지만 선다', async () => {
+  it('내려받는 동안은 막이가 없고(앱이 눌려야 한다), 받은 뒤 「공유」를 누르는 순간부터 닫힌 뒤 유예까지만 선다', async () => {
     let finishDownload!: (file: {uri: string}) => void;
     (downloadAttachmentFile as jest.Mock).mockImplementation(
       () => new Promise(resolve => (finishDownload = resolve)),
@@ -207,6 +209,12 @@ describe('첨부 카드 → 공유 시트 배선', () => {
     await act(async () => {
       finishDownload({uri: 'file:///cache/oort-attachments/att-video-v1.webm'});
     });
+    // #6675: 받기가 끝나면 장면 ③(열기 · 공유 · 파일에 저장)으로 서고 아직 공유 시트는 열리지 않는다.
+    const shareButton = await screen.findByTestId('attachment-card-share');
+    expect(shares).toHaveLength(0);
+    expect(isShareSheetHeld()).toBe(false);
+
+    fireEvent.press(shareButton);
     await waitFor(() => expect(shares).toHaveLength(1));
     expect(shares[0].heldAtCall).toBe(true); // 시트가 올라오기 전에 섰다.
     expect(screen.getByTestId('share-sheet-touch-shield')).toBeTruthy();
@@ -217,9 +225,9 @@ describe('첨부 카드 → 공유 시트 배선', () => {
     expect(screen.getByTestId('share-sheet-touch-shield')).toBeTruthy(); // 닫힌 직후 유예
     advance(SHARE_SHEET_TAP_GRACE_MS);
     expect(screen.queryByTestId('share-sheet-touch-shield')).toBeNull();
-    // 카드는 처음으로 돌아왔다.
-    await waitFor(() => expect(screen.getByTestId('attachment-download-idle')).toBeTruthy());
-    // 깨뜨리면: `useShareAttachment` 가 `Share.share` 를 곧바로 부르게 되돌리면 시트가 열린 뒤의 막이 단정이 빨갛다(막이가 서지 않는다).
+    // #6675: 시트를 닫아도 카드는 「받았어요」 상태를 지킨다(처음 모습으로 돌아가지 않는다).
+    await waitFor(() => expect(screen.getByTestId('attachment-download-ready')).toBeTruthy());
+    // 깨뜨리면: `filePreview.ts` 가 `Share.share` 를 곧바로 부르게 되돌리면 시트가 열린 뒤의 막이 단정이 빨갛다(막이가 서지 않는다).
   });
 
   it('내려받기가 실패하면 시트가 열리지 않으니 막이도 서지 않는다', async () => {

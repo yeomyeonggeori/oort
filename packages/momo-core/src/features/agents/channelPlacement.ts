@@ -1,5 +1,6 @@
 import { ApiError, type Channel, type RosterMember } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import type { MessageService } from "../../i18n/types";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { attachParticle } from "../../lib/koreanParticle";
 import { normalizedId } from "./hubModel";
 
@@ -80,6 +81,7 @@ export type PlacementAction = "add" | "remove";
  * gone" by status alone, so it says both things and names the one it can check.
  */
 export function placementFailure(
+  formatMessage: MessageService["formatMessage"],
   action: PlacementAction,
   error: unknown
 ): string {
@@ -100,7 +102,7 @@ export function placementFailure(
     return `${verb} 못했습니다. 잠시 뒤에 다시 시도하세요.`;
   }
   if (error instanceof NetworkError) {
-    return `${verb} 못했습니다. ${error.message}`;
+    return `${verb} 못했습니다. ${networkErrorMessage(formatMessage, error)}`;
   }
   return `${verb} 못했습니다. 잠시 뒤에 다시 시도하세요.`;
 }

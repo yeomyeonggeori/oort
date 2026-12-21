@@ -268,10 +268,17 @@ the api seats one team AI member (코메토, handle `kometto`) in that workspace
 default channel. Unset, blank or exactly `true` keeps this on; any other value
 (for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
 start. Existing workspaces never change either way. The password path
-(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Give the api and the
-agent-worker the same `HERMES_API_KEY` and `PROVIDER_LINK_MASTER_KEY`: the
-api records whether the team key opens when it seats, and the worker answers
-by the same rule.
+(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Use the same `HERMES_API_KEY` on api and agent-worker for an environment provider.
+
+**Model master storage (ADR-0228 D4).** On first install the installer generates 32 random bytes once.
+It writes one `PROVIDER_LINK_MASTER_KEY` assignment to `<shared env path>.model.secrets.env`
+owned by the installer account with mode 0600. On upgrade, `scripts/oort upgrade` moves the
+existing value out of the shared env, keeping the same generation and sealed rows. Conflicting
+files stop the upgrade with both originals intact. Use `scripts/self_host_env.sh --compose`
+to supply this file only to agent-worker. Back it up separately from the database. Keep rendered
+Compose configuration and container inspection output private. A missing, empty, short
+(under 32 bytes), placeholder or reused key disables model operations only. Restore the original
+file for this installation before restarting the worker. Generating a replacement loses access to stored keys.
 
 ## 4. Sign in
 
@@ -928,9 +935,8 @@ channel subscriptions arrive in follow-up slices.
   `scripts/oort upgrade` backfills it (add-only, never overwrites a value you
   set, never printed). It is **optional**: when it is empty only the GitHub
   surface answers 503 and every other route is unaffected. It must differ from
-  `JWT_HMAC`, both webhook master keys and `PROVIDER_LINK_MASTER_KEY`; reuse
-  makes the api refuse to boot and `oort doctor` reports it as a blocker.
-  It reaches **api only** — never agent-worker or the Hermes service.
+  `JWT_HMAC` and both webhook master keys or api refuses to boot. Reusing the
+  model master disables model calls. Only api and agent-worker receive the GitHub key.
 
 **Permissions the App asks for** (exactly five lines, ADR-0205 amendment
 2026-12-10): `metadata`, `issues` and `checks` **read**; `contents` and
@@ -1079,6 +1085,42 @@ is refused ([two checkouts](#using-two-checkouts-at-once)).
 
 `GET /metrics` gives Prometheus text from the api process alone (worker numbers come from the heartbeat table each worker writes; no worker opens a port). It is off by default: set `OORT_METRICS_ENABLED=true` **and** `OORT_STATUS_TOKEN` (32+ random bytes, distinct from every other key) in the api's env — the switch without the token refuses to boot. Scrape it over the private network (the compose network, or `api.railway.internal:8080` on Railway), sending the token in the `X-Oort-Status-Token` header (Prometheus: `http_headers` in the scrape config); without it, with a wrong one, or with any `Authorization` header the answer is 401, and repeated failures from one address get 429. Every edge Caddyfile answers `/metrics` with an explicit 403, so it is never reachable from the public origin. Labels are a closed list (`service` · `kind` · `route_group` · `status_class` · `version` and the reserved `format` · `result` · `reason` · `stage`) and never carry a workspace, channel, member or address id. For log shippers, `LOG_FORMAT=json` writes one JSON object per log line (unset keeps the text format; an unreadable value keeps the text format and says so in one line); secrets are hidden the same way in both. `LOG_FORMAT` applies to the api process only (the workers keep the text format). `http_headers` in a Prometheus scrape config needs Prometheus 2.52 or newer; on an older one, put the token through a proxy that adds the header.
 
+### Installation alerts setup and monitoring conditions
+
+Installation alerts run inside `webhook-sender` via an independent monitor loop (`observe_and_send_until`) that gathers health observations on each tick and calls the direct sender (`send_installation_alert_until`) to POST to a single operator URL only when an alert opens or recovers (ADR-0234 D4 · H7 · P4).
+
+- **Off by default and 0 calls when URL is missing.** `MOMO_INSTALLATION_ALERT_ENABLED` defaults to off (`false`) and turns on only for exact lowercase `true` with no extra whitespace (`True`, `1`, `yes`, and blanks stay off). While the switch is off or `MOMO_INSTALLATION_ALERT_URL` is unset or blank, both private status polling and alert delivery make **0 calls** (and 0 audit rows).
+- **Configuring a single operator destination.** Set `MOMO_INSTALLATION_ALERT_ENABLED=true`, one destination URL (`MOMO_INSTALLATION_ALERT_URL`), and the payload format (`MOMO_INSTALLATION_ALERT_FORMAT`: `oort` default, `slack`, or `discord`; any other value refuses to boot) in the `webhook-sender` process environment and restart `webhook-sender`. The base `infra/rust/docker-compose.rust.yml` does not yet pass these variables to `webhook-sender`, so on Compose supply them via a separate override or service environment injection. Regardless of `allow_development_http`, only public `https://` URLs are allowed (plain HTTP, loopback/private IPs, private DNS answers, 3xx redirects, and proxies are rejected; each POST pins the vetted IP). `slack` accepts only `https://hooks.slack.com/services/<workspace>/<bot>/<path>` and `discord` accepts only `https://discord.com/api/webhooks/<id>/<path>` (or `/api/v<n>/webhooks/...`, no explicit port or query).
+- **Optional private status polling conditions.** Private-network polling of `GET /v1/status` activates only when alerts are active **and** both `MOMO_INSTALLATION_ALERT_STATUS_URL` and `MOMO_INSTALLATION_ALERT_STATUS_TOKEN` are non-empty. It sends `X-Oort-Status-Token` with proxies and redirects disabled (`MOMO_INSTALLATION_ALERT_STATUS_TIMEOUT_MS` defaults to 5000 ms, floor 1 ms), reading only `components.scheduler.status` and `components.storage.status` from HTTP `200` or `503` responses (`degraded`/`down` = abnormal; `ok`/`inactive` = normal). If either variable is missing, status polling stays off, both kinds remain `Unknown`, and monitoring continues on the 5 database-backed kinds alone.
+- **Why monitoring continues when normal delivery is blocked.** The monitor loop (`observe_and_send_until`) runs in a task separate from the normal webhook delivery drain every `MOMO_INSTALLATION_ALERT_POLL_INTERVAL_SECONDS` (default 30 s, floor 1 s) and never reads from or writes to the normal delivery queue (`webhook_delivery` / `outbox`). Worker heartbeats for `relay`, `webhook-sender`, `notifier`, and `agent-worker` (stale over 90 s or missing, pending lag ≥ 60 s for the three non-notifier workers, or `recent_failure_count > 0` for `notifier`) and migration count mismatch (`MOMO_MIGRATIONS_DIR` or `/opt/momo/migrations` file count vs. `schema_migrations` row count) are queried straight from Postgres so monitoring keeps running even while `api` is down, and alerts POST directly through `send_installation_alert_until`. Exclude workers this installation does not run via `OORT_STATUS_DISABLED_WORKERS` (comma list of `webhook-sender`, `notifier`, `agent-worker`; `relay` or any unknown name refuses to boot). Because the loop lives in `webhook-sender`, pair it with pull-based `GET /v1/status` to catch a dead sender process.
+
+```text
+# Example webhook-sender process environment (replace placeholders; never commit real secrets)
+MOMO_INSTALLATION_ALERT_ENABLED=true
+MOMO_INSTALLATION_ALERT_URL=https://alerts.example.invalid/oort-alerts
+MOMO_INSTALLATION_ALERT_FORMAT=oort
+MOMO_INSTALLATION_ALERT_STATUS_URL=http://api:8080/v1/status
+MOMO_INSTALLATION_ALERT_STATUS_TOKEN=<OORT_STATUS_TOKEN>
+MOMO_INSTALLATION_ALERT_STATUS_TIMEOUT_MS=5000
+MOMO_INSTALLATION_ALERT_POLL_INTERVAL_SECONDS=30
+OORT_STATUS_DISABLED_WORKERS=notifier
+```
+
+### Firing vs. recovery alerts
+
+`observe_and_send_until` tracks 7 closed alert pairs (14 events) independently: `system.relay.lagging` / `.recovered`, `system.webhook_sender.stalled` / `.recovered`, `system.push.failing` / `.recovered`, `system.agent_worker.stalled` / `.recovered`, `system.scheduler.overdue` / `.recovered`, `system.storage.failing` / `.recovered`, and `system.database.migration_mismatch` / `.recovered` (workspace events such as `system.signal.paused` are not part of installation alerts). Each alert sends `{"kind":"<event>","status":"firing"|"recovered"}` formatted as `oort`, `slack`, or `discord`. The anti-flap sustain window is **120 seconds (2 minutes)**.
+
+1. **Example 1 — Recovery at 119 s:** An abnormal state observed at `0 s` and still abnormal at `119 s` returns to normal at `119 s`. Because duration stayed under 120 s, **0 firing alerts and 0 recovery alerts** are sent and the window resets.
+2. **Example 2 — Sustained for 2 minutes (120 s):** An abnormal state starting at `0 s` and still abnormal at `120 s` emits **1 firing alert** (`status: "firing"`, e.g. `system.relay.lagging`).
+3. **Example 3 — Re-observation while still abnormal:** Repeated abnormal readings after firing (e.g. at `121 s` or `300 s`) or failed observations (`Unknown` from status/DB read errors) emit **0 additional alerts** (a fired alert never repeats until recovery, and `Unknown` neither closes an open alert nor resets a pending sustain window).
+4. **Example 4 — Recovery:** On the first normal observation after an alert has fired, **1 recovery alert** (`status: "recovered"`, e.g. `system.relay.recovered`) is sent. Subsequent normal ticks send 0 alerts, and a later abnormal episode must last a fresh 2-minute window before firing again.
+
+### Turning off, retries on failure, and URL redaction
+
+- **Turning off.** Unset `MOMO_INSTALLATION_ALERT_ENABLED`, set it to `false` (any value other than exact `true`), or clear `MOMO_INSTALLATION_ALERT_URL`, then restart `webhook-sender` to drop status polling and alert sends to 0 calls. On `SIGTERM`/`SIGINT`, `webhook-sender` cancels any in-flight status probe, blocks new alert sends and remaining retries (including retry sleeps), and lets at most one already-started HTTP POST finish and record its outcome before exit (a signal during URL/DNS vetting produces 0 HTTP requests and 0 audit rows).
+- **Retries on failure.** `send_installation_alert_until` tries once plus up to **2 retries (3 attempts total)** with a **1-second** delay between retries and per-request timeout `WEBHOOK_SENDER_TIMEOUT_MS` (default 5000 ms). Only `5xx` server failures, `429` rate limits, and transient network/timeout errors are retried. URL/format/private-IP vetting failures (0 HTTP calls), permanent `4xx` responses, and `3xx` redirects (stopped after 1 attempt) fail immediately without retry. The final outcome (`sent` or `failed`) is recorded as `(event, result)` in `installation_alert_audit`; failed alerts are never queued into the normal delivery queue.
+- **URL redaction.** `MOMO_INSTALLATION_ALERT_URL`, `MOMO_INSTALLATION_ALERT_STATUS_URL`, and `MOMO_INSTALLATION_ALERT_STATUS_TOKEN` are omitted from `Debug` output and logs on `SenderConfig`, `AlertMonitor`, and `StatusProbe`, and the status token header is marked sensitive. Send logs (`event`, `format`, `result`), status-probe failure warnings (closed failure codes `Request`, `Timeout`, `HttpStatus`, `Body`), `installation_alert_audit` rows (`id`, `event`, `result`, `recorded_at`), and alert payloads never include raw alert URLs, tokens, upstream response/error text, or workspace/channel/member IDs.
+
 ## When stuck
 
 | Symptom | Cause and action |
@@ -1094,7 +1136,7 @@ is refused ([two checkouts](#using-two-checkouts-at-once)).
 | Sign-in says `invalid credentials` | Use the values step 2 told you (`grep MOMO_INITIAL_OWNER infra/rust/local.secrets.env`). To change the password, the rotate command below. |
 | The screen comes up but messages do not arrive in realtime | Check outbox first (query below). `broadcast \| done` means the server side is finished; look at the browser (`oort logs api`). `pending`/`failed` is relay (`oort logs relay`). |
 | Settings → AI link is **403** | This instance has no listed operator. `grep PLATFORM_ADMIN_EMAILS infra/rust/local.secrets.env` — if the line is missing, re-run `scripts/self_host_env.sh --local-build` (or the mode you chose) and it appends only that line. Then restart api with `oort up -d`. [§5](#5-make-an-agent-answer-ai-link). |
-| Settings → AI link is **503** | api came up without `PROVIDER_LINK_MASTER_KEY`. The env step 2 wrote has it — if you are using a hand-made env, fill that line and `oort up -d`. |
+| Settings → AI link is **503** | Check the original worker file, its permissions and the internal authentication key, then run `oort up -d`. |
 | `api` or `agent-worker` refuses to boot on `MOMO_INSTANCE_ID` / `MODEL_VAULT_*` | Trailing newlines (`\r`/`\n`) or control characters in `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, or `MODEL_VAULT_WRAP_GENERATION` now stop boot instead of falling back to defaults; strip them (LF line endings, no control chars) and restart both services together. |
 | You created an agent and it does not answer | You have not put the key in yet (§5), or the endpoint you put in does not respond. If the channel shows a 「응답하지 못했습니다」-style message, it is the latter (`oort logs agent-worker`). |
 | `--compose up` refuses because another checkout uses the same project/volume | `down` on that checkout (leave the volume), or change this clone's `COMPOSE_PROJECT_NAME` and `DB_VOLUME_NAME` **together**. [Two checkouts](#using-two-checkouts-at-once). |
@@ -1271,6 +1313,15 @@ old value is lost do the model keys have to be entered again.
   variable `MOMO_INSTANCE_ID` first, then update the `api` and
   `agent-worker` services so both reference `${{shared.MOMO_INSTANCE_ID}}`
   ([`infra/railway/README.md`](../infra/railway/README.md)).
+
+### Enabling and rolling back new-envelope writes (`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`)
+
+`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED` defaults to `false` and is enabled only on isolated verification installs (ADR-0228 D4, #7759). **Never roll back with an old binary or a DB dump alone**: an old binary cannot read format-2 rows whose `bearer_ciphertext` is `NULL`, and restoring a DB dump alone can resurrect keys revoked or suspended after the dump.
+
+- **Pre-enable checks.** Confirm `MOMO_INSTANCE_ID` matches across `api` and `agent-worker`, `PROVIDER_LINK_MASTER_KEY` stays worker-only, `MODEL_VAULT_INTERNAL_AUTH_KEY` is distinct from all master keys, and the `momo_worker` unmigrated legacy inventory and revocation counts match with 0 quarantined rows.
+- **Disable order and two rollback paths (automated coverage: isolated PG in-process compatibility tests with synthetic keys and mocked providers).**
+  1. **Before the first new-format write:** reconcile the unmigrated inventory (primary, fallback, personal) and revocations to confirm 0 format-2 rows before rolling back to a prior reader release. Automated tests (`model_vault_seal_pg::envelope_write_enable_lock_revocation_and_two_rollbacks_7759`, `model_vault_envelope_pg::switch_off_two_restarts_preserve_legacy_three_kinds_and_rollback_reads_all_three`) verify inventory/revocation reconciliation on isolated PG and in-process compatibility by opening all three legacy ciphertexts with `open_bearer` and rebuilding `AgentWorker`/`ModelVaultConfig` under the same master.
+  2. **After any new-format registration, replacement, or revocation:** set `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED=false` (or unset it) on `agent-worker` and restart, staying on the compatible release that understands both formats and latest revocations/suspensions. Automated in-process compatibility tests rebuild the switch-OFF worker and seal door in the same test process to verify that monotonic cutover state (`model_vault_cutover_state`) keeps new registrations and updates held (`503 model_vault_write_held`, 0 seals even after deleting all team keys, 0 concurrent `v2 -> v1` downgrades) while active v1/v2 reads continue and revoked keys send 0 times. **Actual release-binary swaps, OS process restarts, and Docker/production host cutover drills are not exercised by these tests (`runtime-unverified`) and remain a separate operational check.**
 
 ## Platforms
 

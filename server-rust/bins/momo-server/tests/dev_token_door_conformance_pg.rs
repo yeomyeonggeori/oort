@@ -17,7 +17,7 @@
 //! | `a_request_the_router_has_not_matched_is_refused_not_guessed_at` | R3(c): with the matched template stripped, an on-table path is refused (fail closed); the control passes with it | the door admits by the raw path when it has no template |
 //! | `decide_refuses_a_developer_credential_on_the_approval_decision_route` / `…_run_decision_route` | decide(), layer two, each route alone: a person carrying the developer marker gets the 403 receipt `dev_cannot_decide`; the same person without it reaches the database (500 here); a non-person gets another 403 receipt | `decide()` stops reading the marker, or either route stops passing it |
 //! | `the_table_closes_the_approval_decision_route_to_a_developer_token` / `…_run_decision_route_…` | decide(), layer one, each route alone, on the real router and before any lookup | a decision route enters the table |
-//! | `every_scope_the_server_already_knows_stays_out_of_the_dev_namespace` | R4 · 증보 D15: `DEV_SCOPES` is the ADR's ten names (no work scope yet); no scope the server names in code (constants, tool catalog, agent route table) equals one or squats `dev:` | a dev scope is renamed to an existing one, or an existing scope takes `dev:` |
+//! | `every_scope_the_server_already_knows_stays_out_of_the_dev_namespace` | R4 · 증보 D15: `DEV_SCOPES` is the ADR's twelve names; no scope the server names in code (constants, tool catalog, agent route table) equals one or squats `dev:` | a dev scope is renamed to an existing one, or an existing scope takes `dev:` |
 //! | `the_contract_files_and_the_mounted_router_differ_only_by_the_drift_listed_here` | R3(b): `openapi.yaml` against the mounted routes (the allow-list and the operator spec are listed as drift groups, not read), both directions, exact | a route is mounted without a contract entry, a contract entry loses its route, or a listed drift line goes stale |
 //! | `a_token_is_stored_as_the_hash_of_its_whole_envelope` | R2(i): `token_hash` = SHA-256 of the whole envelope (computed with `sha2`), not of the secret alone; the same secret under another prefix matches no row and is refused | the hash input loses the prefix |
 //! | `the_data_door_takes_card_and_access_only_and_the_refresh_door_takes_refresh_only` | R2(ii): at the server and, calling the domain functions directly, in the SQL | the `dev_form` filter of the lookup or of the rotation is dropped |
@@ -80,11 +80,11 @@ use uuid::Uuid;
 // the oracles — written here, independently of the code under test
 // ---------------------------------------------------------------------------
 
-/// ADR-0216 D4's closed table, L1–L8, and 증보 D17's L9–L14 and L19, as the ADRs state them. The tests compare the code's
+/// ADR-0216 D4's closed table, L1–L8, and 증보 D17's L9–L19, as the ADRs state them. The tests compare the code's
 /// `DEV_ROUTE_TABLE` to THIS list, and classify every pair of the sweeps by THIS list — never
 /// by asking `required_dev_scope` — so a pair added to (or dropped from) the table is a red
 /// test, not a moved expectation.
-const TABLE: [(&str, &str, &str); 15] = [
+const TABLE: [(&str, &str, &str); 19] = [
     ("GET", "/v1/workspaces/{ws}/dev-access/self", "dev:identity"),
     (
         "DELETE",
@@ -113,6 +113,18 @@ const TABLE: [(&str, &str, &str); 15] = [
     ("GET", "/v1/workspaces/{ws}/search/messages", "dev:search"),
     ("POST", "/v1/workspaces/{ws}/dms", "dev:dms:open"),
     ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
+    ("GET", "/v1/workspaces/{ws}/work-items", "dev:work:read"),
+    (
+        "GET",
+        "/v1/workspaces/{ws}/work-items/{number}",
+        "dev:work:read",
+    ),
+    ("POST", "/v1/workspaces/{ws}/work-items", "dev:work:write"),
+    (
+        "POST",
+        "/v1/workspaces/{ws}/work-items/{number}/close",
+        "dev:work:write",
+    ),
     // 증보 D17 L10 · L11 · L13 · L14
     (
         "PUT",
@@ -685,7 +697,7 @@ fn the_closed_table_is_exactly_the_eight_pairs_the_adr_names() {
         .collect();
     assert_eq!(
         in_code, in_adr,
-        "DEV_ROUTE_TABLE must be exactly ADR-0216 D4's L1–L8 and 증보 D17's L9 · L12 · L19"
+        "DEV_ROUTE_TABLE must be exactly ADR-0216 D4's L1–L8 and 증보 D17's L9–L19"
     );
     assert_eq!(DEV_ROUTE_TABLE.len(), TABLE.len(), "no duplicated row");
 }
@@ -1346,8 +1358,7 @@ fn named_scopes() -> BTreeSet<String> {
     scopes
 }
 
-/// R4 · 증보 D15: `DEV_SCOPES` is exactly the ADR's ten names (the work scopes come with the work
-/// screen, 증보 R35), and no scope the server already knows — a
+/// R4 · 증보 D15: `DEV_SCOPES` is exactly the ADR's twelve names, and no scope the server already knows — a
 /// named constant in momo-auth or momo-mcp, a scope an Agent Port tool requires, a scope the
 /// agent route table demands of any mounted route — equals one of them or squats `dev:`.
 #[tokio::test]
@@ -1365,6 +1376,8 @@ async fn every_scope_the_server_already_knows_stays_out_of_the_dev_namespace() {
         "dev:dms:open",
         "dev:read-state:write",
         "dev:members:read",
+        "dev:work:read",
+        "dev:work:write",
     ]);
     assert_eq!(
         DEV_SCOPES.iter().copied().collect::<BTreeSet<_>>(),
@@ -1372,11 +1385,8 @@ async fn every_scope_the_server_already_knows_stays_out_of_the_dev_namespace() {
         "DEV_SCOPES is exactly the ADR's vocabulary"
     );
     assert_eq!(DEV_SCOPES.len(), adr_scopes.len(), "no duplicate");
-    for work in ["dev:work:read", "dev:work:write"] {
-        assert!(
-            !DEV_SCOPES.contains(&work),
-            "{work} arrives with the work screen (증보 R35)"
-        );
+    for work in ["dev:work:assign", "dev:work:reopen"] {
+        assert!(!DEV_SCOPES.contains(&work), "{work} remains closed");
     }
     // the 「읽기만」 preset reads and never writes
     assert!(DEV_READ_ONLY_SCOPES
@@ -2264,8 +2274,7 @@ async fn a_non_developer_credential_is_not_a_human_mcp_credential() {
     let missing = post(None).await;
     assert_eq!(missing.status, 401);
 
-    // The controls: the same request, a developer token — admitted, and the catalog is the five
-    // tools (so "refused" above is not an artifact of a dead route or a mistyped body).
+    // With all scopes, both credential forms must list exactly the ADR-0216 D18–D19 tools.
     for (name, bearer) in [
         ("a card", card.secret.clone()),
         ("a login's access half", login.access.clone()),
@@ -2292,6 +2301,10 @@ async fn a_non_developer_credential_is_not_a_human_mcp_credential() {
                 "oort_me_react".to_string(),
                 "oort_me_mark_read".to_string(),
                 "oort_me_inbox_mark_read".to_string(),
+                "oort_me_work_list".to_string(),
+                "oort_me_work_get".to_string(),
+                "oort_me_work_create".to_string(),
+                "oort_me_work_close".to_string(),
             ]),
             "{name}"
         );
@@ -2492,7 +2505,7 @@ const MOUNTED_WITHOUT_CONTRACT: Drift = &[
         ],
     ),
     (
-        "other mounted surfaces listed in neither contract file this test reads (the inbox writes — its L7 read is in openapi.yaml since #7237 —, typing and availability, avatar, connector trial and owner, co-hosted agent connect and probe, work-session reattach)",
+        "other mounted surfaces listed in neither contract file this test reads (inbox read-all — its L7 read is in openapi.yaml since #7237 and its L14 item read since #7450 —, typing and availability, avatar, connector trial and owner, co-hosted agent connect and probe, work-session reattach)",
         &[
             ("PUT", "/v1/workspaces/{}/agents/{}/connector-owner"),
             ("GET", "/v1/workspaces/{}/agents/{}/connector-trial"),
@@ -2506,7 +2519,6 @@ const MOUNTED_WITHOUT_CONTRACT: Drift = &[
             ("POST", "/v1/workspaces/{}/cohosted-agent/connect"),
             ("POST", "/v1/workspaces/{}/cohosted-agent/probe"),
             ("POST", "/v1/workspaces/{}/inbox/read-all"),
-            ("PUT", "/v1/workspaces/{}/inbox/{}/read"),
             ("GET", "/v1/workspaces/{}/work-sessions/{}/reattach"),
         ],
     ),
@@ -2727,11 +2739,11 @@ async fn a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is
         0,
         "a refusal writes nothing under the token"
     );
-    // L1–L7, L9–L14 and L19 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me`.
+    // L1–L7, L9–L19 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me`.
     let l8_mounted = mounted.iter().any(|route| route.template == L8_TEMPLATE);
     assert_eq!(
         sweep.table_pairs.len(),
-        14 + usize::from(l8_mounted),
+        18 + usize::from(l8_mounted),
         "the table's pairs that the router mounts"
     );
 
@@ -3396,7 +3408,7 @@ async fn insert_token_row(
     })
 }
 
-/// R4, in the database: a dev row can carry only the five dev scopes (and always `dev:identity`);
+/// R4, in the database: a dev row can carry only the registered dev scopes (and always `dev:identity`);
 /// a row of any other kind carries no `dev:` scope and no developer column. Each violation departs
 /// from a row that IS accepted by exactly one column, and must be refused by exactly the named
 /// CHECK (SQLSTATE 23514) — so an unrelated mistake in the statement cannot pass for the rule.
@@ -3412,7 +3424,7 @@ async fn the_database_keeps_dev_scopes_on_dev_rows_and_dev_columns_off_every_oth
     // The bases are accepted.
     insert_token_row(&w, w.owner, &RowTry::dev_card(&DEV_SCOPES))
         .await
-        .expect("a dev card with all five scopes goes in");
+        .expect("a dev card with all scopes goes in");
     insert_token_row(&w, w.owner, &RowTry::dev_card(&DEV_READ_ONLY_SCOPES))
         .await
         .expect("a read-only dev card goes in");
@@ -3441,9 +3453,10 @@ async fn the_database_keeps_dev_scopes_on_dev_rows_and_dev_columns_off_every_oth
         ),
         ("no dev:identity", vec!["dev:channels:read"]),
         (
-            "a work scope (it arrives with the work screen, 증보 R35)",
-            vec!["dev:identity", "dev:work:read"],
+            "work write without read",
+            vec!["dev:identity", "dev:work:write"],
         ),
+        ("reopening work", vec!["dev:identity", "dev:work:reopen"]),
         ("a made-up dev scope", vec!["dev:identity", "dev:admin"]),
         ("an empty list", vec![]),
     ] {
@@ -3508,7 +3521,11 @@ async fn the_database_keeps_dev_scopes_on_dev_rows_and_dev_columns_off_every_oth
 
     // The database agrees with the code's constants.
     for scope in DEV_SCOPES {
-        insert_token_row(&w, w.owner, &RowTry::dev_card(&["dev:identity", scope]))
+        let mut scopes = vec!["dev:identity", scope];
+        if scope == "dev:work:write" {
+            scopes.push("dev:work:read");
+        }
+        insert_token_row(&w, w.owner, &RowTry::dev_card(&scopes))
             .await
             .unwrap_or_else(|error| {
                 panic!("DEV_SCOPES lists {scope} but the CHECK refuses it: {error:?}")

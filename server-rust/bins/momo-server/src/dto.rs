@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use momo_messaging::{ReadIntent, SearchScope, SidebarPrefs};
+use momo_messaging::{ReadIntent, SidebarPrefs};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -1106,6 +1106,56 @@ pub struct FileCollectionListResponse {
     pub next_cursor: Option<String>,
     pub total_collections: i64,
     pub total_items: i64,
+}
+
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+/// Response body for `GET` and `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy`
+/// (ADR-0231 D2 · D4 · D5 · D7, #7679).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFilePolicyResponse {
+    pub channel_id: String,
+    pub export_scope: String,
+    pub content_read_ceiling: String,
+    pub is_confidential: bool,
+    pub organize_mode: String,
+    pub organizer_agent_member_id: Option<String>,
+    pub new_attachment_metadata_read: bool,
+    pub allow_exception_requests: bool,
+    pub weekly_digest_enabled: bool,
+    pub revision: i64,
+    pub updated_by_member_id: Option<String>,
+    pub updated_at_ms: Option<i64>,
+}
+
+/// Strict request body for `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy` (#7679).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateChannelFilePolicyRequest {
+    pub expected_revision: i64,
+    #[serde(default)]
+    pub export_scope: Option<String>,
+    #[serde(default)]
+    pub content_read_ceiling: Option<String>,
+    #[serde(default)]
+    pub is_confidential: Option<bool>,
+    #[serde(default)]
+    pub organize_mode: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub organizer_agent_member_id: Option<Option<String>>,
+    #[serde(default)]
+    pub new_attachment_metadata_read: Option<bool>,
+    #[serde(default)]
+    pub allow_exception_requests: Option<bool>,
+    #[serde(default)]
+    pub weekly_digest_enabled: Option<bool>,
 }
 
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` request body (Swift
@@ -4035,6 +4085,20 @@ pub struct DowngradeChannelReadGrantResponse {
     pub grant: Option<ChannelReadGrantDto>,
 }
 
+/// `DELETE /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant`
+/// response (ADR-0229 D2 R28 · D3, #7758).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevokeChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub previous_tier: String,
+    pub effective_tier: String,
+    pub changed: bool,
+    pub revoked_grant: Option<ChannelReadGrantDto>,
+    pub last_revoked_at_ms: Option<i64>,
+}
+
 /// Swift `ChannelMembershipResponse` (`DTOs.swift:553-555`) — the body of both
 /// membership writes. The removal answers with the row it just closed (carrying
 /// `leftAtMs`) rather than an empty 204, so a client can render "removed at …"
@@ -5057,81 +5121,11 @@ impl<'de> Deserialize<'de> for PutDmClosureRequestDto {
 // message search (B1.2 — Swift `SearchRoutes.swift` + `DTOs.swift:266-281`)
 // ---------------------------------------------------------------------------
 
-/// `GET …/search/messages` query string. Parsed leniently like
-/// [`HistoryQuery`]: a garbage `limit` falls back to the default rather than
-/// 400-ing, matching Swift's `Int($0) ?? 20`. `q`, `cursor` and `channel` *are*
-/// validated, because an unusable value there changes which rows come back.
-#[derive(Debug, Deserialize)]
-pub struct SearchQuery {
-    #[serde(default)]
-    pub q: Option<String>,
-    #[serde(default)]
-    pub limit: Option<String>,
-    #[serde(default)]
-    pub cursor: Option<String>,
-    /// Optional channel scope (#1931 / BT-3). Absent — or present and blank —
-    /// is the workspace scope this route has always had.
-    #[serde(default)]
-    pub channel: Option<String>,
-}
-
-impl SearchQuery {
-    pub fn limit(&self) -> Option<i64> {
-        self.limit.as_deref().and_then(|raw| raw.parse().ok())
-    }
-
-    /// The requested scope, or `Err` when `channel` is present but not a UUID.
-    ///
-    /// **`?channel=` with no value is the workspace scope, not a 400.** That is
-    /// what a client sends the moment it clears the chip by emptying the field
-    /// instead of dropping the key, and there is no channel in it to narrow to,
-    /// so widening is the only coherent reading. Nothing rides on the leniency:
-    /// a cursor minted under a channel scope is still refused at the workspace
-    /// scope (`SearchScope::accept_cursor`), so a client that blanks the
-    /// parameter mid-page gets a 400 rather than a silently wider page.
-    ///
-    /// A *malformed* value is a 400, not a 404: it names no channel that could
-    /// exist or not exist, so it is a bad request in the same sense
-    /// `workspace_scope`'s unparseable `{ws}` is — the 404 is reserved for the
-    /// well-formed id the caller may not read.
-    pub fn scope(&self) -> Result<SearchScope, SearchRequestInvalidChannel> {
-        match self.channel.as_deref().map(str::trim) {
-            None | Some("") => Ok(SearchScope::Workspace),
-            Some(raw) => Uuid::parse_str(raw)
-                .map(SearchScope::Channel)
-                .map_err(|_| SearchRequestInvalidChannel),
-        }
-    }
-}
-
-/// `channel=` was present and is not a UUID (#1931). A unit type rather than a
-/// message: the route owns the 400 wording, like every other parse guard here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SearchRequestInvalidChannel;
-
-/// Swift `WorkspaceMessageSearchHitDTO` (:268-276). `createdAtMs` is
-/// milliseconds on the wire even though the cursor keeps microseconds.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceMessageSearchHitDto {
-    pub channel_id: String,
-    pub message_id: String,
-    pub seq: i64,
-    pub author_member_id: String,
-    pub created_at_ms: i64,
-    pub snippet: String,
-    /// Zero-based offset of the match inside `snippet`.
-    pub match_offset: i32,
-}
-
-/// Swift `WorkspaceMessageSearchResponse` (:278-281).
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceMessageSearchResponse {
-    pub hits: Vec<WorkspaceMessageSearchHitDto>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_cursor: Option<String>,
-}
+mod search;
+pub use search::{
+    SearchQuery, SearchRequestInvalidChannel, SearchRequestInvalidFilter,
+    WorkspaceMessageSearchHitDto, WorkspaceMessageSearchResponse,
+};
 
 // ---------------------------------------------------------------------------
 // settings — 설정 표면 (B4.2)
@@ -5245,6 +5239,12 @@ pub struct PutProviderLinkRequest {
     /// sealed as the `anthropic-key` kind, which selects the Messages wire.
     #[serde(default)]
     pub format: Option<String>,
+    /// #7759 (ADR-0228 D4): optional optimistic-concurrency revision guard
+    /// (`updatedAtMs` of the row being replaced). Checked under `FOR UPDATE`
+    /// inside the worker seal door so a stale update or late replacement after
+    /// revocation fails with `409 Conflict`.
+    #[serde(default)]
+    pub expected_updated_at_ms: Option<i64>,
 }
 
 /// The OAuth half of a `PUT /v1/provider/link`.
@@ -5322,6 +5322,12 @@ pub struct ProviderChainResponse {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PutProviderChainRequest {
     pub entries: Vec<PutProviderChainEntry>,
+    /// #7759 (ADR-0228 D4): optional optimistic-concurrency revision guard
+    /// (max `updatedAtMs` across existing chain hops). Checked under
+    /// `FOR UPDATE` inside the worker seal door so a stale update or late
+    /// replacement after revocation fails with `409 Conflict`.
+    #[serde(default)]
+    pub expected_updated_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -5914,11 +5920,12 @@ pub struct AgentProfileInput {
 
 /// A field that tells "absent" (`None`, via `#[serde(default)]`) from "explicitly null"
 /// (`Some(None)`).
-fn present_or_null<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+fn present_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
 {
-    Ok(Some(Option::<String>::deserialize(deserializer)?))
+    Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
 /// `POST /v1/workspaces/{ws}/subscription-agents/register` (#3392 AIH-2,
@@ -6131,6 +6138,12 @@ pub struct IssuePersonalKeyRequest {
     pub base_url: String,
     #[serde(default)]
     pub label: Option<String>,
+    /// #7759 (ADR-0228 D4): optional active personal key id to atomically
+    /// replace in one transaction. Checked under `FOR UPDATE` inside the worker
+    /// seal door so a late replacement after revocation fails with `409
+    /// personal_key_revoked` and writes 0 rows.
+    #[serde(default)]
+    pub replace_link_id: Option<Uuid>,
 }
 
 // The key must not survive a `{:?}` in a log line.
@@ -7408,6 +7421,37 @@ pub struct WebhookInstallationDto {
     pub label: String,
     /// `active` | `revoked`.
     pub status: String,
+    /// `active` | `paused` | `revoked` (ADR-0115 증보 1 · ADR-0235 D2).
+    pub ingress_status: String,
+    /// `false` | `true` (ADR-0235 D2 · D9).
+    pub automation_paused: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assigned_agent_id: Option<String>,
+    pub signal_type: String,
+    pub signal_severity: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_key_path: Option<Vec<String>>,
+    pub automation_stage: String,
+    pub created_by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_accepted_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_nominated_at_ms: Option<i64>,
+    pub pr_deny_paths: Vec<String>,
+    pub effective_pr_deny_paths: Vec<String>,
+    pub max_runs_per_hour: i32,
+    pub max_runs_per_day: i32,
+    pub max_prs_per_day: i32,
+    pub external_payload_confirmed: bool,
+    pub unrestricted_tools_confirmed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_payload_confirmed_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unrestricted_tools_confirmed_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7434,13 +7478,75 @@ pub struct RotateWebhookRequest {
     pub overlap_seconds: Option<i64>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateWebhookRequest {
+    #[serde(default)]
+    pub ingress_status: Option<String>,
+    #[serde(default)]
+    pub automation_paused: Option<bool>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub assigned_agent_id: Option<Option<String>>,
+    #[serde(default)]
+    pub signal_type: Option<String>,
+    #[serde(default)]
+    pub signal_severity: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub group_key_path: Option<Option<Vec<String>>>,
+    #[serde(default)]
+    pub automation_stage: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub assignee_member_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub pr_deny_paths: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_runs_per_hour: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_runs_per_day: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_prs_per_day: Option<Option<i32>>,
+    #[serde(default)]
+    pub confirm_external_payload: Option<bool>,
+    #[serde(default)]
+    pub confirm_unrestricted_tools: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookUpdateResponse {
+    pub installation: WebhookInstallationDto,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebhookAssigneeDecisionRequest {
+    pub decision: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookAssigneeDecisionResponse {
+    pub installation_id: String,
+    pub channel_id: String,
+    pub decision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_accepted_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_nominated_at_ms: Option<i64>,
+    pub automation_paused: bool,
+}
+
 /// The one-time reveal, from create (201) and rotate (200).
 ///
 /// `secret` is native-mode only; in Slack-compatible mode the credential is
 /// *inside* `url`, which is why the client treats the two identically. Every
 /// optional field is omitted rather than null, matching Swift's
 /// `encodeIfPresent`.
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebhookSecretResponse {
     pub installation: WebhookInstallationDto,
@@ -7455,6 +7561,21 @@ pub struct WebhookSecretResponse {
     pub algorithm: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overlap_seconds: Option<i64>,
+}
+
+impl std::fmt::Debug for WebhookSecretResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WebhookSecretResponse")
+            .field("installation", &self.installation)
+            .field("key_id", &self.key_id)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .field("url", &"<redacted>")
+            .field("signature_version", &self.signature_version)
+            .field("algorithm", &self.algorithm)
+            .field("overlap_seconds", &self.overlap_seconds)
+            .finish()
+    }
 }
 
 /// `revoked: false` with a 200 would be a server saying it did not do the
@@ -7485,6 +7606,48 @@ pub struct WebhookRawPayloadResponse {
     pub expires_at_ms: i64,
 }
 
+/// One inbound webhook receive-log entry (#7740, ADR-0115 증보 1 · ADR-0235 D10).
+/// Strictly five fields: timestamp, outcome, body bytes, redacted count, optional signal id.
+/// No request body, headers, URL token, or signing secret field exists on this type.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReceiptDto {
+    pub received_at_ms: i64,
+    pub outcome: String,
+    pub body_bytes: i32,
+    pub redacted_count: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReceiptListResponse {
+    pub receipts: Vec<WebhookReceiptDto>,
+}
+
+/// Dialect-specific sample HTTP request returned with a test signal (#7754).
+/// Never holds a signing secret or raw URL token.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookRequestExampleDto {
+    pub method: &'static str,
+    pub path: String,
+    pub headers: std::collections::BTreeMap<String, String>,
+    pub body: serde_json::Value,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookTestResponse {
+    pub installation_id: String,
+    pub channel_id: String,
+    pub message_id: String,
+    pub seq: i64,
+    pub test: bool,
+    pub request_example: WebhookRequestExampleDto,
+}
+
 // ---------------------------------------------------------------------------
 // event subscriptions — outbound (#1222, openapi `event-subscriptions`)
 // ---------------------------------------------------------------------------
@@ -7499,10 +7662,13 @@ pub struct EventSubscriptionDto {
     pub id: String,
     pub workspace_id: String,
     pub format: &'static str,
+    pub scope: &'static str,
+    pub channel_ids: Vec<String>,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
+    pub include_body: bool,
     pub enabled: bool,
     pub delivery_failure_count: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -7550,9 +7716,17 @@ pub struct CreateEventSubscriptionRequest {
     pub url: String,
     pub event_kinds: Vec<String>,
     #[serde(default)]
+    pub include_body: Option<bool>,
+    #[serde(default)]
     pub enabled: Option<bool>,
     #[serde(default)]
     pub format: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub channel_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
 }
 
 /// Every field optional — `null` means "leave alone", and an entirely empty body
@@ -7570,12 +7744,25 @@ pub struct UpdateEventSubscriptionRequest {
     #[serde(default)]
     pub event_kinds: Option<Vec<String>>,
     #[serde(default)]
+    pub include_body: Option<bool>,
+    #[serde(default)]
     pub enabled: Option<bool>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub channel_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
 }
 
 impl UpdateEventSubscriptionRequest {
     pub fn is_empty(&self) -> bool {
-        self.url.is_none() && self.event_kinds.is_none() && self.enabled.is_none()
+        self.url.is_none()
+            && self.event_kinds.is_none()
+            && self.include_body.is_none()
+            && self.enabled.is_none()
+            && self.scope.is_none()
+            && self.channel_ids.is_none()
     }
 }
 
@@ -7665,8 +7852,12 @@ impl std::fmt::Debug for CreateEventSubscriptionRequest {
         f.debug_struct("CreateEventSubscriptionRequest")
             .field("url", &REDACTED_SUBSCRIPTION_URL)
             .field("event_kinds", &self.event_kinds)
+            .field("include_body", &self.include_body)
             .field("enabled", &self.enabled)
             .field("format", &self.format)
+            .field("scope", &self.scope)
+            .field("channel_ids", &self.channel_ids)
+            .field("client_request_id", &self.client_request_id)
             .finish()
     }
 }
@@ -7676,7 +7867,11 @@ impl std::fmt::Debug for UpdateEventSubscriptionRequest {
         f.debug_struct("UpdateEventSubscriptionRequest")
             .field("url", &self.url.as_ref().map(|_| REDACTED_SUBSCRIPTION_URL))
             .field("event_kinds", &self.event_kinds)
+            .field("include_body", &self.include_body)
             .field("enabled", &self.enabled)
+            .field("scope", &self.scope)
+            .field("channel_ids", &self.channel_ids)
+            .field("client_request_id", &self.client_request_id)
             .finish()
     }
 }
@@ -7789,6 +7984,7 @@ pub struct RemoveUnfurlsResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use momo_messaging::SearchScope;
 
     /// #4375 — both spellings of every usage key reach the same field. Each value
     /// is distinct and non-zero so a key that falls through (→ `None` → billed 0)
@@ -8761,8 +8957,7 @@ mod tests {
         let query = SearchQuery {
             q: Some("needle".into()),
             limit: Some("nonsense".into()),
-            cursor: None,
-            channel: None,
+            ..Default::default()
         };
         assert_eq!(
             query.limit(),
@@ -8770,10 +8965,8 @@ mod tests {
             "garbage limit falls back to the default"
         );
         let sized = SearchQuery {
-            q: None,
             limit: Some("7".into()),
-            cursor: None,
-            channel: None,
+            ..Default::default()
         };
         assert_eq!(sized.limit(), Some(7));
     }
@@ -8785,9 +8978,8 @@ mod tests {
     fn a_malformed_channel_scope_is_refused_while_a_blank_one_widens() {
         let query = |channel: Option<&str>| SearchQuery {
             q: Some("needle".into()),
-            limit: None,
-            cursor: None,
             channel: channel.map(str::to_string),
+            ..Default::default()
         };
         let channel = Uuid::from_u128(0xc0ffee);
         assert_eq!(query(None).scope(), Ok(SearchScope::Workspace));
@@ -8946,27 +9138,27 @@ mod tests {
     #[test]
     fn self_rename_request_is_camel_case_and_closed() {
         let body: RenameSelfMemberRequest =
-            serde_json::from_value(serde_json::json!({"displayName": "  곽성재  "}))
+            serde_json::from_value(serde_json::json!({"displayName": "  멤버 A  "}))
                 .expect("camelCase decodes");
-        assert_eq!(body.display_name.as_deref(), Some("  곽성재  "));
+        assert_eq!(body.display_name.as_deref(), Some("  멤버 A  "));
         assert_eq!(body.handle, None);
 
         let handle_only: RenameSelfMemberRequest =
-            serde_json::from_value(serde_json::json!({"handle": "seongjae"}))
+            serde_json::from_value(serde_json::json!({"handle": "member-a"}))
                 .expect("handle-only decodes");
-        assert_eq!(handle_only.handle.as_deref(), Some("seongjae"));
+        assert_eq!(handle_only.handle.as_deref(), Some("member-a"));
         assert_eq!(handle_only.display_name, None);
 
         assert!(
             serde_json::from_value::<RenameSelfMemberRequest>(serde_json::json!({
-                "display_name": "곽성재"
+                "display_name": "멤버 A"
             }))
             .is_err(),
             "snake_case is not an alias on this surface"
         );
         for smuggled in [
-            serde_json::json!({"displayName": "곽성재", "role": "owner"}),
-            serde_json::json!({"displayName": "곽성재", "avatarUrl": "https://example.invalid/a.png"}),
+            serde_json::json!({"displayName": "멤버 A", "role": "owner"}),
+            serde_json::json!({"displayName": "멤버 A", "avatarUrl": "https://example.invalid/a.png"}),
         ] {
             assert!(
                 serde_json::from_value::<RenameSelfMemberRequest>(smuggled.clone()).is_err(),
@@ -8982,13 +9174,13 @@ mod tests {
                 id: "m".into(),
                 workspace_id: "w".into(),
                 kind: "human".into(),
-                display_name: "곽성재".into(),
-                handle: "seongjae".into(),
+                display_name: "멤버 A".into(),
+                handle: "member-a".into(),
             },
         })
         .expect("serialize");
-        assert_eq!(json["member"]["displayName"], "곽성재");
-        assert_eq!(json["member"]["handle"], "seongjae");
+        assert_eq!(json["member"]["displayName"], "멤버 A");
+        assert_eq!(json["member"]["handle"], "member-a");
         assert_eq!(json["member"]["kind"], "human");
         assert!(json.get("handle").is_none(), "{json}");
     }
@@ -9464,7 +9656,7 @@ pub struct DevCredentialListQuery {
 }
 
 /// One credential in the list: a card, or a login lineage (`id` is then the lineage id).
-/// No secret, no hash, no channel ids.
+/// No secret, no hash, no channel ids or channel names.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevCredentialDto {
@@ -9475,7 +9667,12 @@ pub struct DevCredentialDto {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
+    /// Scopes granted to this credential (unchanged when the workspace cap narrows).
     pub scopes: Vec<String>,
+    /// Subset of `scopes` currently blocked by the workspace's `allowedScopes` ceiling or the
+    /// owner's role ceiling (ADR-0216 D15~D16 · D26). Matches `GET …/dev-access/self`'s
+    /// `cappedScopes`; empty when none of the credential's scopes are blocked.
+    pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,
@@ -9490,6 +9687,19 @@ pub struct DevCredentialDto {
 #[derive(Debug, Serialize)]
 pub struct DevCredentialListResponse {
     pub credentials: Vec<DevCredentialDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevCredentialCall {
+    pub name: String,
+    pub result: String,
+    pub called_at_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DevCredentialCallsResponse {
+    pub calls: Vec<DevCredentialCall>,
 }
 
 /// `DELETE …/dev-access/credentials/{id}` and `DELETE …/dev-access/self` (both idempotent).
@@ -9674,8 +9884,17 @@ impl std::fmt::Debug for DevLoginDecisionResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateWorkItemRequest {
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
     pub title: String,
     pub home_channel_id: String,
+}
+
+// Only omission preserves legacy creation. An explicit null cannot silently disable replay.
+fn work_request_key<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
 }
 
 /// `POST …/work-items/{number}/close` — `done` (완료) or `cancelled` (취소).
@@ -9754,6 +9973,8 @@ pub struct WorkItemPendingHandoffDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkItemDto {
+    pub created_via: Option<String>,
+    pub closed_via: Option<String>,
     pub id: String,
     pub number: i64,
     pub title: String,

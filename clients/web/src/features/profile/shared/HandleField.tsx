@@ -2,6 +2,7 @@ import type { ChangeEvent, FocusEvent, ReactNode, Ref } from "react";
 import { Input } from "@/design/ui/input";
 import { cn } from "@/design/lib/cn";
 import { handleFieldError, isValidHandle, normalizeHandle } from "./identityCopy";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Reading this as: onboarding / settings handle field for internal team users
 // on web+Tauri, density 6/10, motion 2/10.
@@ -21,7 +22,7 @@ export function HandleField({
   previewTestId,
   offline = false,
   inputRef,
-  label = "핸들",
+  label,
   onBlur,
   reserveErrorSlot = false,
   inputClassName,
@@ -43,6 +44,8 @@ export function HandleField({
   /** 입력 그릇에 덧입힐 클래스(온보딩 틀의 44/10 그릇, #2811). */
   inputClassName?: string;
 }) {
+  const formatMessage = useFormatMessage();
+  const resolvedLabel = label ?? formatMessage("workspace.handle.label");
   const normalized = normalizeHandle(value);
   const showPreview =
     value.length > 0 &&
@@ -56,10 +59,10 @@ export function HandleField({
 
   return (
     <label htmlFor={id} className="flex flex-col gap-1 text-body">
-      {typeof label === "string" ? (
-        <span className="text-ink-muted">{label}</span>
+      {typeof resolvedLabel === "string" ? (
+        <span className="text-ink-muted">{resolvedLabel}</span>
       ) : (
-        label
+        resolvedLabel
       )}
       <div className="relative">
         {/* data-field-adornment: 칸 안에 그려지는 글자라 칸의 글자 바닥을 함께
@@ -96,7 +99,9 @@ export function HandleField({
           className="break-keep text-meta text-ink-muted"
           data-testid={previewTestId ?? `${testId}-preview`}
         >
-          저장되는 핸들 @{normalized}
+          {formatMessage("workspace.handle.savedPreview", {
+            handle: normalized,
+          })}
         </p>
       ) : null}
       {error || reserveErrorSlot ? (

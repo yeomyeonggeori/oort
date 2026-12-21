@@ -25,6 +25,11 @@ pub const OTHER_MEMBER: &str = "55555555-5555-4555-8555-555555555555";
 pub const CRED_ID: &str = "11111111-1111-4111-8111-111111111111";
 pub const CHANNEL: &str = "33333333-3333-4333-8333-333333333333";
 pub const ROOT: &str = "44444444-4444-4444-8444-444444444444";
+pub const DM_CHANNEL: &str = "66666666-6666-4666-8666-666666666666";
+pub const INBOX_ITEM: &str = "77777777-7777-4777-8777-777777777777";
+pub const MSG_12: &str = "aaaaaaaa-0000-4000-8000-000000000012";
+pub const WORK_ITEM_2: &str = "bbbbbbbb-0000-4000-8000-000000000002";
+pub const WORK_ITEM_1: &str = "bbbbbbbb-0000-4000-8000-000000000001";
 
 /// 43 characters from the envelope alphabet, distinctive enough to grep for.
 pub const CARD_SECRET: &str = "CARDsecretCARDsecretCARDsecretCARDsecret123";
@@ -308,6 +313,7 @@ fn serve(
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        409 => "Conflict",
         429 => "Too Many Requests",
         _ => "Status",
     };
@@ -482,7 +488,20 @@ pub fn self_info(kind: &str) -> Value {
         "tool": "claude_code",
         "workspaceId": WS,
         "memberId": MEMBER,
-        "scopes": ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read"],
+        "scopes": [
+            "dev:identity",
+            "dev:channels:read",
+            "dev:messages:read",
+            "dev:messages:write",
+            "dev:inbox:read",
+            "dev:search",
+            "dev:reactions:write",
+            "dev:dms:open",
+            "dev:read-state:write",
+            "dev:members:read",
+            "dev:work:read",
+            "dev:work:write",
+        ],
         "channelRestricted": false,
         "createdAtMs": 1_793_179_800_000_i64,
         "expiresAtMs": 1_795_771_800_000_i64,
@@ -538,6 +557,21 @@ pub fn printed_message(
         message["sentVia"] = json!(via);
     }
     message
+}
+
+pub fn work_item_fixture(id: &str, number: i64, title: &str) -> Value {
+    json!({
+        "id": id, "number": number, "title": title, "homeChannelId": CHANNEL, "state": "open",
+        "assigneeMemberId": MEMBER, "requestedByMemberId": MEMBER, "onBehalfOfMemberId": MEMBER,
+        "createdByMemberId": MEMBER, "createdAtMs": 1_793_179_800_000_i64 + number,
+        "openStatus": "planned", "createdVia": "dev", "activity": "none",
+    })
+}
+
+pub fn work_item_detail_fixture(id: &str, number: i64, title: &str) -> Value {
+    let mut item = work_item_fixture(id, number, title);
+    item.as_object_mut().expect("object").remove("activity");
+    item
 }
 
 /// The routes of ADR-0216 D4 L1–L7 for the token `expected`, with fixed answers.
@@ -615,11 +649,11 @@ pub fn dev_api(expected: String) -> impl Fn(&Request) -> Response + Send + Sync 
                 200,
                 &json!({
                     "items": [{
-                        "id": "77777777-7777-4777-8777-777777777777",
+                        "id": INBOX_ITEM,
                         "kind": "mention",
                         "reasons": ["mention"],
                         "channel": {"id": CHANNEL, "name": "general", "kind": "public"},
-                        "message": {"id": "aaaaaaaa-0000-4000-8000-000000000012", "seq": 12, "authorMemberId": OTHER_MEMBER, "preview": "안녕하세요\n두 번째 줄", "deleted": false},
+                        "message": {"id": MSG_12, "seq": 12, "authorMemberId": OTHER_MEMBER, "preview": "안녕하세요\n두 번째 줄", "deleted": false},
                         "actorMemberId": OTHER_MEMBER,
                         "createdAt": "2026-10-28T09:31:00Z",
                         "readAt": null,
@@ -629,6 +663,206 @@ pub fn dev_api(expected: String) -> impl Fn(&Request) -> Response + Send + Sync 
                     "approvalsPending": [],
                 }),
             ),
+            ("GET", p) if p == format!("{base}/search/messages") => Response::json(
+                200,
+                &json!({
+                    "hits": [{
+                        "channelId": CHANNEL,
+                        "messageId": MSG_12,
+                        "seq": 12,
+                        "authorMemberId": OTHER_MEMBER,
+                        "createdAtMs": 1_793_179_860_000_i64,
+                        "snippet": "두 번째 검색 발췌",
+                        "matchOffset": 0,
+                    }],
+                    "nextCursor": "next-search-cursor",
+                    "totalCount": 1,
+                }),
+            ),
+            ("PUT", p) if p == format!("{base}/messages/{MSG_12}/reactions/%F0%9F%91%8D") => {
+                if !request.query.is_empty() || !request.body.is_empty() {
+                    return Response::json(
+                        400,
+                        &json!({"error": {"code": "dev_field_not_allowed", "message": "path only"}}),
+                    );
+                }
+                Response::json(
+                    200,
+                    &json!({
+                        "action": "added",
+                        "messageId": MSG_12.to_uppercase(),
+                        "memberId": MEMBER.to_uppercase(),
+                        "emoji": "👍",
+                    }),
+                )
+            }
+            ("DELETE", p) if p == format!("{base}/messages/{MSG_12}/reactions/%F0%9F%91%8D") => {
+                if !request.query.is_empty() || !request.body.is_empty() {
+                    return Response::json(
+                        400,
+                        &json!({"error": {"code": "dev_field_not_allowed", "message": "path only"}}),
+                    );
+                }
+                Response::json(
+                    200,
+                    &json!({
+                        "action": "removed",
+                        "messageId": MSG_12.to_uppercase(),
+                        "memberId": MEMBER.to_uppercase(),
+                        "emoji": "👍",
+                    }),
+                )
+            }
+            ("POST", p) if p == format!("{base}/dms") => {
+                let body = request.json();
+                let keys: Vec<&str> = body
+                    .as_object()
+                    .map(|obj| obj.keys().map(String::as_str).collect())
+                    .unwrap_or_default();
+                if keys != ["memberId"] {
+                    return Response::json(
+                        400,
+                        &json!({"error": {"code": "dev_field_not_allowed", "message": "memberId only"}}),
+                    );
+                }
+                Response::json(
+                    201,
+                    &json!({
+                        "channel": {
+                            "id": DM_CHANNEL,
+                            "workspaceId": WS,
+                            "kind": "dm",
+                            "muted": false,
+                            "memberIds": [MEMBER, OTHER_MEMBER],
+                        },
+                        "created": true,
+                    }),
+                )
+            }
+            ("GET", p) if p == format!("{base}/roster") => Response::json(
+                200,
+                &json!({
+                    "members": [
+                        {
+                            "id": MEMBER,
+                            "kind": "human",
+                            "displayName": "이도현",
+                            "handle": "dohyeon",
+                            "role": "owner",
+                        },
+                        {
+                            "id": OTHER_MEMBER,
+                            "kind": "agent",
+                            "displayName": "코메토",
+                            "handle": "cometo",
+                            "role": "agent",
+                            "tagline": "팀 도우미",
+                            "roleLabel": "기본",
+                            "paused": false,
+                        },
+                    ],
+                    "humanCount": 1,
+                    "agentCount": 1,
+                }),
+            ),
+            ("PUT", p) if p == format!("{base}/channels/{CHANNEL}/read-state") => {
+                let body = request.json();
+                let keys: Vec<&str> = body
+                    .as_object()
+                    .map(|obj| obj.keys().map(String::as_str).collect())
+                    .unwrap_or_default();
+                if keys != ["last_read_seq"] {
+                    return Response::json(
+                        400,
+                        &json!({"error": {"code": "dev_field_not_allowed", "message": "last_read_seq only"}}),
+                    );
+                }
+                let seq = body["last_read_seq"].as_i64().unwrap_or(0);
+                Response::json(
+                    200,
+                    &json!({
+                        "channel_id": CHANNEL,
+                        "last_read_seq": seq,
+                        "latest_seq": 14,
+                        "unread_count": 0,
+                        "mention_count": 0,
+                        "marked_unread_before_seq": null,
+                    }),
+                )
+            }
+            ("PUT", p) if p == format!("{base}/inbox/{INBOX_ITEM}/read") => {
+                if !request.query.is_empty() || !request.body.is_empty() {
+                    return Response::json(
+                        400,
+                        &json!({"error": {"code": "dev_field_not_allowed", "message": "path only"}}),
+                    );
+                }
+                Response::json(
+                    200,
+                    &json!({
+                        "id": INBOX_ITEM,
+                        "readAt": "2026-10-28T09:32:00Z",
+                        "unreadCount": 0,
+                    }),
+                )
+            }
+            ("GET", p) if p == format!("{base}/work-items") => {
+                let q = request.query_map();
+                if q.keys().any(|k| k != "limit" && k != "cursor") {
+                    return Response::json(400, &json!({"error": {"message": "bad query"}}));
+                }
+                let counts = json!({"open": 2, "done": 0});
+                match q.get("cursor").map(String::as_str) {
+                    None => {
+                        let mut item = work_item_fixture(WORK_ITEM_2, 2, "업무 둘");
+                        item["closedVia"] = Value::Null;
+                        let body =
+                            json!({"workItems": [item], "counts": counts, "nextCursor": "2"});
+                        Response::json(200, &body)
+                    }
+                    Some("2") => {
+                        let item = work_item_fixture(WORK_ITEM_1, 1, "업무 하나");
+                        Response::json(200, &json!({"workItems": [item], "counts": counts}))
+                    }
+                    Some(_) => {
+                        Response::json(400, &json!({"error": {"message": "invalid cursor"}}))
+                    }
+                }
+            }
+            ("GET", p) if p == format!("{base}/work-items/2") => {
+                if !request.query.is_empty() || !request.body.is_empty() {
+                    return Response::json(400, &json!({"error": {"message": "path only"}}));
+                }
+                let mut item = work_item_detail_fixture(WORK_ITEM_2, 2, "업무 둘");
+                item["closedVia"] = Value::Null;
+                Response::json(200, &json!({"workItem": item}))
+            }
+            ("GET", p) if p == format!("{base}/work-items/1") => {
+                let item = work_item_detail_fixture(WORK_ITEM_1, 1, "업무 하나");
+                Response::json(200, &json!({"workItem": item}))
+            }
+            ("POST", p) if p == format!("{base}/work-items") => {
+                let b = request.json();
+                let mut k: Vec<&str> = b
+                    .as_object()
+                    .map(|o| o.keys().map(String::as_str).collect())
+                    .unwrap_or_default();
+                k.sort_unstable();
+                let t = b["title"].as_str().unwrap_or("");
+                if k != ["clientRequestId", "homeChannelId", "title"]
+                    || !(1..=200).contains(&t.chars().count())
+                {
+                    return Response::json(400, &json!({"error": {"message": "bad body"}}));
+                }
+                if b["homeChannelId"].as_str() != Some(CHANNEL) {
+                    return Response::json(404, &json!({"error": {"message": "not found"}}));
+                }
+                if b["clientRequestId"].as_str() == Some("conflict-key") && t != "가" {
+                    return Response::json(409, &json!({"error": {"message": "conflict"}}));
+                }
+                let item = work_item_detail_fixture(WORK_ITEM_2, 2, t);
+                Response::json(201, &json!({"workItem": item}))
+            }
             _ => Response::json(404, &json!({"error": {"message": "not found"}})),
         }
     }

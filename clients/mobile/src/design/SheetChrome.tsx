@@ -16,6 +16,7 @@ import {circleLook} from './sheetModel';
 import {usePalette, useStyles} from './theme';
 import {
   font,
+  line,
   SAFE_GUTTER,
   SHEET,
   slopTo,
@@ -30,7 +31,7 @@ import {
 // 바텀시트 머리: **오른쪽** 떠 있는 원형 X · 가운데 제목 · **왼쪽** 선택적 ✓(확정). ✓ 는 편집
 // 시트에만 서고 입력 전에는 회색이다. 손잡이는 위 가운데이고 그릇(`PageSheet`)이 그린다.
 // 페이지 머리: **오른쪽** 원형 X · 가운데 제목(왼쪽은 비어 있다). **닫기 X 는 시트든 페이지든 어디서나 오른쪽
-// 위다**(#4691, owner 10-27 「X 닫기 버튼이 우측 위에」 — #4457 이 정했던 「페이지의 X 는 왼쪽」을 바꿨다).
+// 위다**(#4691 — 닫기 X 버튼을 시트·페이지 모두 우측 상단으로 통일해 #4457 의 왼쪽 X 규칙을 대체했다).
 // 닫는 자리를 시트와 페이지가 나누지 않는다.
 //
 // 페이지 머리의 나가는 문은 두 모양이다(#4457, planner 결정): **X**(오른쪽)는 「이 페이지 전체를 닫는다」(스택의
@@ -283,6 +284,7 @@ type PageHeaderExit =
  */
 export function PageHeader({
   title,
+  subtitle,
   closeLabel,
   onClose,
   closeTestID,
@@ -290,10 +292,13 @@ export function PageHeader({
   back,
   trailing,
   titleTestID,
+  subtitleTestID,
   testID,
 }: {
   title: string;
+  subtitle?: string;
   titleTestID?: string;
+  subtitleTestID?: string;
   testID?: string;
 } & PageHeaderExit): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -309,7 +314,12 @@ export function PageHeader({
           />
         ) : null}
       </View>
-      <HeaderTitle title={title} testID={titleTestID} />
+      <HeaderTitle
+        title={title}
+        subtitle={subtitle}
+        testID={titleTestID}
+        subtitleTestID={subtitleTestID}
+      />
       <View style={[styles.side, styles.sideEnd]}>
         {back ? (
           (trailing ?? null)
@@ -328,21 +338,46 @@ export function PageHeader({
 
 function HeaderTitle({
   title,
+  subtitle,
   testID,
+  subtitleTestID,
 }: {
   title: string;
+  subtitle?: string;
   testID?: string;
+  subtitleTestID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  if (subtitle === undefined) {
+    return (
+      <Text
+        accessibilityRole="header"
+        style={styles.title}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        testID={testID}>
+        {title}
+      </Text>
+    );
+  }
   return (
-    <Text
-      accessibilityRole="header"
-      style={styles.title}
-      numberOfLines={1}
-      maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-      testID={testID}>
-      {title}
-    </Text>
+    <View style={styles.titleBlock}>
+      <Text
+        accessibilityRole="header"
+        style={styles.titleStacked}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        testID={testID}>
+        {title}
+      </Text>
+      <Text
+        style={styles.subtitle}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        testID={subtitleTestID}>
+        {subtitle}
+      </Text>
+    </View>
   );
 }
 
@@ -365,6 +400,24 @@ const buildStyles = (color: Palette) => {
       fontSize: font.heading,
       fontWeight: '600',
       color: color.text,
+    },
+    titleBlock: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    titleStacked: {
+      textAlign: 'center',
+      fontSize: font.heading,
+      fontWeight: '600',
+      color: color.text,
+    },
+    subtitle: {
+      textAlign: 'center',
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+      fontVariant: ['tabular-nums'],
     },
     circle: {
       width: SHEET.circle,

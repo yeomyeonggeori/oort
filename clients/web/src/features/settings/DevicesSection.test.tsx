@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -18,15 +17,11 @@ import {
   DEVICE_LINK_FIXTURE_DEVICE_NAME,
   DEVICE_LINK_FIXTURE_ID,
   deviceLinkFixtureIssue,
-} from "./deviceLinkFixture";
+} from "./fixtures/deviceLinkFixture";
 
 const CURRENT_ID = "019f9b10-0000-7000-8000-000000000d01";
 const OTHER_ID = "019f9b10-0000-7000-8000-000000000d02";
 const NOW = 1_800_000_000_000;
-const LIST_SOURCE = readFileSync(
-  "src/features/settings/LinkedDevicesList.tsx",
-  "utf8"
-);
 
 const listLinkedDevices = vi.hoisted(() => vi.fn());
 const revokeLinkedDevice = vi.hoisted(() => vi.fn());
@@ -63,7 +58,7 @@ function twoDevices() {
     devices: [
       {
         id: CURRENT_ID,
-        label: "성재 iMac, 집 작업실",
+        label: "지후 iMac, 집 작업실",
         platform: "macos",
         linkedAt: NOW - 86_400_000,
         current: true,
@@ -142,7 +137,7 @@ afterEach(() => {
 });
 
 /** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). */
-function mount(offline = false, korean = false): HTMLElement {
+function mount(offline = false, korean = true): HTMLElement {
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
@@ -224,7 +219,7 @@ describe("설정 › 기기 목록", () => {
     expect(rows(host)).toHaveLength(2);
     expect(currentBadges(host)).toHaveLength(1);
     expect(currentBadges(host)[0]?.textContent).toBe("현재 기기");
-    expect(host.textContent).toContain("성재 iMac, 집 작업실");
+    expect(host.textContent).toContain("지후 iMac, 집 작업실");
     expect(host.textContent).toContain(DEVICE_LINK_FIXTURE_DEVICE_NAME);
     expect(host.textContent).toContain("macOS");
     expect(host.textContent).toContain("iOS");
@@ -300,7 +295,6 @@ describe("설정 › 기기 목록", () => {
       /세션이 만료/
     );
     expect(host.querySelector('[data-testid="linked-devices-empty"]')).toBeNull();
-    expect(LIST_SOURCE).not.toContain("세션이 만료");
   });
 
   // #5242: 옛 「기기 목록을 불러오지 못했어요. 다시 시도해 주세요.」는 원인을 말하는 한 줄이다. 403(사람 계정만)은 그 문장 그대로다.

@@ -2,6 +2,8 @@
 
 /// ADR-0186 D1 — the workspace action catalog and its argument normaliser.
 pub mod actions;
+/// #7659 (ADR-0229 D1-2 · R01 · R02 · ADR-0198 증보 3 D8) — joint confirmation of pending legacy agent classifications.
+pub mod agent_classification;
 pub mod agent_connector_owner;
 pub mod agent_credentials;
 pub mod agent_gateway;
@@ -18,6 +20,8 @@ pub mod agent_port_events;
 pub mod agent_port_memory_gate;
 pub mod agent_port_oauth;
 pub mod agent_port_tools;
+/// #7756 (ADR-0229 D1-4 · R13~R15 · D3) — personal-to-team agent promotion proposals and two-role decisions.
+pub mod agent_promotion;
 pub mod agent_provider_pin;
 pub mod agent_runs;
 /// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
@@ -38,6 +42,8 @@ pub(crate) mod attachment_bytes;
 pub mod attachment_media;
 pub mod attachments;
 pub mod auth_routes;
+/// ADR-0229 R23 · R24 (#7663) — in-channel agent access request cards, approval/decline, and admin notices.
+pub mod channel_access_requests;
 pub mod channels;
 /// ADR-0166 / T-1 — public first-owner claim (unauthenticated write).
 pub mod claim;
@@ -149,11 +155,18 @@ pub mod self_media;
 /// #1873 — BZ-4e self display-name rename (`PATCH …/members/me`).
 pub mod self_profile;
 pub mod shared;
+/// #7702 (ADR-0228 D2 · ADR-0229 R73) — shared-runner personal profile creator designation.
+pub mod shared_runner_profiles;
 /// ADR-0177 / #1932 — member-owned sidebar sections (human-only, no outbox).
 pub mod sidebar_prefs;
 /// ADR-0234 D1 · D2 (#6713) — installation status (`GET /v1/status`).
 pub mod status;
 pub mod subscription_agents;
+/// #7658 (ADR-0229 D1-8 · R17 · R18 · D3) — team agent rest/wake/archive/restore.
+pub mod team_agent_lifecycle;
+/// #7757 (ADR-0228 D3 · 로9 구독 차례) — team subscription turn policy, login reconnect, and
+/// admin departure notifications.
+pub mod team_subscription_turns;
 pub mod terminal_attach;
 /// ADR-0206 증보 1 / #4889 — `PUT`/`DELETE …/messages/{root}/follow`: follow a thread, or stop.
 pub mod thread_follow;
@@ -197,4 +210,6 @@ pub mod work_tool_profiles;
 pub mod workspace_avatar;
 /// #1800 — operator-only `workspace.settings` bag.
 pub mod workspace_settings;
+/// #7794 (ADR-0228 D3/D4 발1 · ADR-0229 R36) — workspace-scoped team provider keys.
+pub mod workspace_team_keys;
 pub mod workspaces;

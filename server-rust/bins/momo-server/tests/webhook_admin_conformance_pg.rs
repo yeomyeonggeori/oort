@@ -1283,3 +1283,988 @@ async fn a_foreign_tenants_guc_sees_neither_family() {
         403
     );
 }
+
+/// #7675 (ADR-0115 증보 1 · ADR-0235 D2 · ADR-0229 R19/R79/R80): owner/admin-only controls,
+/// 5 refused roles, outside-private 404, revoked 409, idempotent audit with 0 secrets, list fields,
+/// DB CHECK constraints, and tenant RLS.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_controls_enforce_roles_private_channel_revoke_audit_and_db_rls() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-ctrl").await;
+    let stranger = seed(&su, "wh-ctrl-other").await;
+
+    let seed_person = |ws_role: &'static str| {
+        let su = su.clone();
+        async move {
+            let id = Uuid::new_v4();
+            let email = format!("{id}@webhook.test");
+            sqlx::query("INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ($1,$2,'human',$3,$3)")
+                .bind(id).bind(f.workspace).bind(id.to_string()).execute(&su).await.unwrap();
+            sqlx::query("INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1,$2,$3::membership_role)")
+                .bind(f.workspace).bind(id).bind(ws_role).execute(&su).await.unwrap();
+            sqlx::query("INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) VALUES ($1,$2,$3,true,momo_password_hash($4))")
+                .bind(id).bind(f.workspace).bind(&email).bind(TEST_PASSWORD).execute(&su).await.unwrap();
+            (id, email)
+        }
+    };
+    let (ch_admin_id, ch_admin_email) = seed_person("member").await;
+    let (guest_id, guest_email) = seed_person("guest").await;
+    let (op_id, op_email) = seed_person("member").await;
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1,$2,$3,'admin')")
+        .bind(f.workspace).bind(f.channel).bind(ch_admin_id).execute(&su).await.unwrap();
+    for m in [f.member, guest_id, op_id] {
+        seat(&su, &f, f.channel, m, false).await;
+    }
+    let agent_id = Uuid::new_v4();
+    sqlx::query("INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ($1,$2,'agent',$3,$3)")
+        .bind(agent_id).bind(f.workspace).bind(agent_id.to_string()).execute(&su).await.unwrap();
+    let agent_tok = format!(
+        "momo_agent_v1.{}.{}{}",
+        f.workspace,
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    sqlx::query("INSERT INTO token (workspace_id, kind, actor_member_id, subject_member_id, token_hash, scopes, label) VALUES ($1,'agent_bearer',$2,NULL,digest($3::text,'sha256'),ARRAY['messages:write']::text[],'t')")
+        .bind(f.workspace).bind(agent_id).bind(&agent_tok).execute(&su).await.unwrap();
+
+    let state = AppState::new(
+        momo_app_pool().await,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(momo_server::config::SettingsConfig {
+        env_provider: Default::default(),
+        platform_admin_emails: vec![op_email.to_ascii_lowercase()],
+        environment: "local".to_string(),
+    })
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+        allow_development_http: false,
+        doorbell_enabled: false,
+        per_installation_limit: 60,
+    });
+    let base = serve_state(state).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, f.workspace, &f.owner_email).await;
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let ch_admin = login(&http, &base, f.workspace, &ch_admin_email).await;
+    let member = login(&http, &base, f.workspace, &f.member_email).await;
+    let guest = login(&http, &base, f.workspace, &guest_email).await;
+    let operator = login(&http, &base, f.workspace, &op_email).await;
+
+    let private = seed_channel(&su, &f, "private", None).await;
+    seat(&su, &f, private, f.owner, false).await;
+    let coll = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+    let pub_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(&json!({"channelId": f.channel.to_string(), "mode": "native", "label": "pub"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let priv_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(
+            &json!({"channelId": private.to_string(), "mode": "slack_compatible", "label": "priv"}),
+        )
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let pub_id = pub_c["installation"]["id"].as_str().unwrap().to_string();
+    let priv_id = priv_c["installation"]["id"].as_str().unwrap().to_string();
+    let native_secret = pub_c["secret"].as_str().unwrap().to_string();
+    let slack_url = priv_c["url"].as_str().unwrap().to_string();
+
+    // List includes ingressStatus & automationPaused with zero credentials.
+    let listed: Value = http
+        .get(&coll)
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        !listed.to_string().contains(&native_secret) && !listed.to_string().contains(&slack_url)
+    );
+    for item in listed["installations"].as_array().unwrap() {
+        assert_eq!(item["ingressStatus"], "active");
+        assert_eq!(item["automationPaused"], false);
+        for k in ["secret", "url", "keyId"] {
+            assert!(item.get(k).is_none());
+        }
+    }
+
+    // 5 rejected roles: channel admin, member, guest, agent, platform operator -> 403, 0 changes.
+    for (who, tok) in [
+        ("ch_admin", &ch_admin),
+        ("member", &member),
+        ("guest", &guest),
+        ("agent", &agent_tok),
+        ("operator", &operator),
+    ] {
+        let r = http
+            .patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(tok)
+            .json(&json!({"ingressStatus": "paused"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 403, "{who} must be refused");
+    }
+    let state_of = |id: &str| {
+        let su = su.clone();
+        let id = id.to_string();
+        async move {
+            let row = sqlx::query("SELECT ingress_status, automation_paused FROM webhook_installation WHERE id = $1::uuid")
+                .bind(&id).fetch_one(&su).await.unwrap();
+            (row.get::<String, _>(0), row.get::<bool, _>(1))
+        }
+    };
+    assert_eq!(state_of(&pub_id).await, ("active".into(), false));
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 0);
+
+    // Private channel outside-admin -> same 404 as missing address, 0 changes.
+    let missing_resp = http
+        .patch(format!("{coll}/{}", Uuid::new_v4()))
+        .bearer_auth(&admin)
+        .json(&json!({"ingressStatus": "paused"}))
+        .send()
+        .await
+        .unwrap();
+    let missing = (
+        missing_resp.status().as_u16(),
+        missing_resp.json::<Value>().await.unwrap(),
+    );
+    assert_eq!(missing.0, 404);
+    let outside_resp = http
+        .patch(format!("{coll}/{priv_id}"))
+        .bearer_auth(&admin)
+        .json(&json!({"ingressStatus": "paused"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            outside_resp.status().as_u16(),
+            outside_resp.json::<Value>().await.unwrap()
+        ),
+        missing
+    );
+    assert_eq!(state_of(&priv_id).await, ("active".into(), false));
+
+    // Positive controls: admin updates public, owner pauses private twice -> 1 audit row, 0 secrets.
+    assert_eq!(
+        http.patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&admin)
+            .json(&json!({"automationPaused": true}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let before = audit_rows(&su, f.workspace, "webhook.updated").await;
+    for _ in 0..2 {
+        let r = http
+            .patch(format!("{coll}/{priv_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"ingressStatus": "paused"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200);
+    }
+    assert_eq!(
+        audit_rows(&su, f.workspace, "webhook.updated").await,
+        before + 1
+    );
+    let details: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = 'webhook.updated'",
+    )
+    .bind(f.workspace)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    let joined = serde_json::to_string(&details).unwrap();
+    assert!(!joined.contains(&native_secret) && !joined.contains(&slack_url));
+
+    // Revoked cannot resume -> 409, state unchanged.
+    let rev: Value = http
+        .delete(format!("{coll}/{priv_id}"))
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rev["installation"]["ingressStatus"], "revoked");
+    assert_eq!(
+        http.patch(format!("{coll}/{priv_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"ingressStatus": "active"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    assert_eq!(state_of(&priv_id).await.0, "revoked");
+
+    // DB CHECK rejects invalid status & un-revoking; RLS returns 0 rows for foreign workspace.
+    for bad_sql in [
+        "UPDATE webhook_installation SET ingress_status = 'bogus' WHERE id = $1::uuid",
+        "UPDATE webhook_installation SET ingress_status = 'active' WHERE id = $1::uuid",
+    ] {
+        let err = sqlx::query(bad_sql)
+            .bind(&priv_id)
+            .execute(&su)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("23514")
+        );
+    }
+    let app = momo_app_pool().await;
+    let foreign_rows: i64 = momo_db::with_tenant_tx(&app, stranger.workspace, move |conn| {
+        let pid = pub_id.clone();
+        Box::pin(async move {
+            Ok(sqlx::query_scalar::<_, i64>(
+                "SELECT count(*)::bigint FROM webhook_installation WHERE id = $1::uuid",
+            )
+            .bind(pid)
+            .fetch_one(&mut *conn)
+            .await?)
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(foreign_rows, 0);
+}
+
+/// #7729 (ADR-0235 D2 · D6 · S1 · S8 · ADR-0229 R79/R80): 5 signal settings, 4 ineligible-agent
+/// rejections, external-agent approved-channel pos/neg, 2-agent rejection, default stage + PR
+/// refusal, 5 refused roles + private-channel 404, audit + server-only channel notice + forgery 0,
+/// DB CHECK constraints, and tenant RLS.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_rls() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-sig").await;
+    let stranger = seed(&su, "wh-sig-other").await;
+
+    let seed_agent = |ws: Uuid, status: &'static str, hosted: bool| {
+        let su = su.clone();
+        async move {
+            let id = Uuid::new_v4();
+            let handle = format!("ag-{}", id.simple());
+            sqlx::query("INSERT INTO member (id, workspace_id, kind, status, display_name, handle) VALUES ($1,$2,'agent',$3::member_status,$4,$4)")
+                .bind(id).bind(ws).bind(status).bind(&handle).execute(&su).await.unwrap();
+            let (model, base_url, cfg) = if hosted {
+                (
+                    "hosted-agent",
+                    "https://hosted-agent.invalid/disabled",
+                    json!({"execution_mode":"hosted_dial_in"}),
+                )
+            } else {
+                ("test-model", "http://127.0.0.1:9/v1", json!({}))
+            };
+            sqlx::query("INSERT INTO agent (member_id, workspace_id, model, base_url, config) VALUES ($1,$2,$3,$4,$5)")
+                .bind(id).bind(ws).bind(model).bind(base_url).bind(cfg).execute(&su).await.unwrap();
+            id
+        }
+    };
+    let active_agent = seed_agent(f.workspace, "active", false).await;
+    let suspended_agent = seed_agent(f.workspace, "suspended", false).await;
+    let outside_agent = seed_agent(f.workspace, "active", false).await;
+    let foreign_agent = seed_agent(stranger.workspace, "active", false).await;
+    let hosted_agent = seed_agent(f.workspace, "active", true).await;
+    for a in [active_agent, suspended_agent, hosted_agent] {
+        seat(&su, &f, f.channel, a, false).await;
+    }
+    let hc_id = Uuid::new_v4();
+    let hc_tok_id = Uuid::new_v4();
+    sqlx::query("INSERT INTO hosted_agent_connection (id, workspace_id, agent_member_id, status, pairing_consumed_at, detected_at, detected_by, approved_channel_ids, approved_scopes, created_by) VALUES ($1,$2,$3,'detected',now(),now(),$4,'{}'::uuid[],ARRAY['agent:port:connect']::text[],$4)")
+        .bind(hc_id).bind(f.workspace).bind(hosted_agent).bind(f.owner).execute(&su).await.unwrap();
+    sqlx::query("INSERT INTO token (id, workspace_id, kind, credential_class, hosted_connection_id, actor_member_id, audience, token_hash, scopes, label) VALUES ($1,$2,'agent_bearer','hosted_active',$3,$4,'/v1/mcp/agent-port',digest($5::text,'sha256'),ARRAY['agent:port:connect']::text[],'hc')")
+        .bind(hc_tok_id).bind(f.workspace).bind(hc_id).bind(hosted_agent).bind(Uuid::new_v4().to_string()).execute(&su).await.unwrap();
+    sqlx::query("UPDATE hosted_agent_connection SET status='active', confirmed_by=$2, confirmed_at=now(), proved_by=$2, proved_at=now(), active_token_id=$3 WHERE id=$1")
+        .bind(hc_id).bind(f.owner).bind(hc_tok_id).execute(&su).await.unwrap();
+
+    let seed_person = |ws_role: &'static str| {
+        let su = su.clone();
+        async move {
+            let id = Uuid::new_v4();
+            let email = format!("{id}@webhook.test");
+            sqlx::query("INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ($1,$2,'human',$3,$3)")
+                .bind(id).bind(f.workspace).bind(id.to_string()).execute(&su).await.unwrap();
+            sqlx::query("INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1,$2,$3::membership_role)")
+                .bind(f.workspace).bind(id).bind(ws_role).execute(&su).await.unwrap();
+            sqlx::query("INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) VALUES ($1,$2,$3,true,momo_password_hash($4))")
+                .bind(id).bind(f.workspace).bind(&email).bind(TEST_PASSWORD).execute(&su).await.unwrap();
+            (id, email)
+        }
+    };
+    let (ch_admin_id, ch_admin_email) = seed_person("member").await;
+    let (guest_id, guest_email) = seed_person("guest").await;
+    let (op_id, op_email) = seed_person("member").await;
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1,$2,$3,'admin')")
+        .bind(f.workspace).bind(f.channel).bind(ch_admin_id).execute(&su).await.unwrap();
+    for m in [f.owner, f.member, guest_id, op_id] {
+        seat(&su, &f, f.channel, m, false).await;
+    }
+    let agent_tok = format!(
+        "momo_agent_v1.{}.{}{}",
+        f.workspace,
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    sqlx::query("INSERT INTO token (workspace_id, kind, actor_member_id, subject_member_id, token_hash, scopes, label) VALUES ($1,'agent_bearer',$2,NULL,digest($3::text,'sha256'),ARRAY['messages:write']::text[],'a')")
+        .bind(f.workspace).bind(active_agent).bind(&agent_tok).execute(&su).await.unwrap();
+
+    let state = AppState::new(
+        momo_app_pool().await,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(momo_server::config::SettingsConfig {
+        env_provider: Default::default(),
+        platform_admin_emails: vec![op_email.to_ascii_lowercase()],
+        environment: "local".to_string(),
+    })
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+        allow_development_http: false,
+        doorbell_enabled: false,
+        per_installation_limit: 60,
+    });
+    let base = serve_state(state).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, f.workspace, &f.owner_email).await;
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let ch_admin = login(&http, &base, f.workspace, &ch_admin_email).await;
+    let member = login(&http, &base, f.workspace, &f.member_email).await;
+    let guest = login(&http, &base, f.workspace, &guest_email).await;
+    let operator = login(&http, &base, f.workspace, &op_email).await;
+
+    let private = seed_channel(&su, &f, "private", None).await;
+    seat(&su, &f, private, f.owner, false).await;
+    let coll = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+    let pub_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(&json!({"channelId": f.channel, "mode": "raw_json", "label": "sig-pub"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let priv_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(&json!({"channelId": private, "mode": "native", "label": "sig-priv"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let pub_id = pub_c["installation"]["id"].as_str().unwrap().to_string();
+    let priv_id = priv_c["installation"]["id"].as_str().unwrap().to_string();
+
+    // Defaults on new address (AC-1).
+    let inst = &pub_c["installation"];
+    assert!(inst.get("assignedAgentId").is_none());
+    assert_eq!(inst["signalType"], "other");
+    assert_eq!(inst["signalSeverity"], "normal");
+    assert!(inst.get("groupKeyPath").is_none());
+    assert_eq!(inst["automationStage"], "notify_only");
+
+    let db_settings = |id: &str| {
+        let su = su.clone();
+        let id = id.to_string();
+        async move {
+            let r = sqlx::query("SELECT assigned_agent_id, signal_type, signal_severity, group_key_path, automation_stage FROM webhook_installation WHERE id = $1::uuid")
+                .bind(&id).fetch_one(&su).await.unwrap();
+            (
+                r.get::<Option<Uuid>, _>(0),
+                r.get::<String, _>(1),
+                r.get::<String, _>(2),
+                r.get::<Option<Vec<String>>, _>(3),
+                r.get::<String, _>(4),
+            )
+        }
+    };
+    let notice_count = |ch: Uuid| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT count(*)::bigint FROM message WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'webhook_settings_changed'")
+                .bind(ch).fetch_one(&su).await.unwrap()
+        }
+    };
+    let baseline = db_settings(&pub_id).await;
+
+    // 4 ineligible agents + unapproved hosted agent -> 400, 0 DB changes (AC-2, AC-3 neg, AC-11).
+    for (why, candidate) in [
+        ("foreign workspace agent", foreign_agent),
+        ("human member", f.member),
+        ("suspended agent", suspended_agent),
+        ("agent outside channel", outside_agent),
+        ("hosted agent unapproved channel", hosted_agent),
+    ] {
+        let r = http
+            .patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"assignedAgentId": candidate}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 400, "{why}");
+    }
+    assert_eq!(db_settings(&pub_id).await, baseline);
+
+    // 2 assigned agents rejected (AC-4), pull_request rejected (AC-5).
+    for bad in [
+        json!({"assignedAgentId": [active_agent, hosted_agent]}),
+        json!({"assignedAgentIds": [active_agent, hosted_agent]}),
+        json!({"assignedAgentId": format!("{active_agent},{hosted_agent}")}),
+        json!({"assignedAgentId": active_agent, "automationStage": "pull_request"}),
+    ] {
+        let st = http
+            .patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&owner)
+            .json(&bad)
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16();
+        assert!((400..500).contains(&st), "must reject {bad}, got {st}");
+    }
+    assert_eq!(db_settings(&pub_id).await, baseline);
+
+    // 5 refused roles -> 403; outside admin on private -> 404 (AC-6).
+    for (who, tok) in [
+        ("ch_admin", &ch_admin),
+        ("member", &member),
+        ("guest", &guest),
+        ("agent", &agent_tok),
+        ("operator", &operator),
+    ] {
+        let r = http
+            .patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(tok)
+            .json(&json!({"assignedAgentId": active_agent}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 403, "{who}");
+    }
+    assert_eq!(
+        http.patch(format!("{coll}/{priv_id}"))
+            .bearer_auth(&admin)
+            .json(&json!({"signalType": "alert"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    assert_eq!(db_settings(&pub_id).await, baseline);
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 0);
+    assert_eq!(notice_count(f.channel).await, 0);
+
+    // Hosted agent positive after channel approval (AC-3 pos) + default stage = open_work (AC-5) + 1 audit & 1 notice (AC-9).
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET approved_channel_ids = ARRAY[$2]::uuid[] WHERE id = $1",
+    )
+    .bind(hc_id)
+    .bind(f.channel)
+    .execute(&su)
+    .await
+    .unwrap();
+    let r: Value = http.patch(format!("{coll}/{pub_id}")).bearer_auth(&admin)
+        .json(&json!({"assignedAgentId": hosted_agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"]}))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(
+        r["installation"]["assignedAgentId"],
+        hosted_agent.to_string()
+    );
+    assert_eq!(r["installation"]["signalType"], "feedback");
+    assert_eq!(r["installation"]["signalSeverity"], "urgent");
+    assert_eq!(r["installation"]["groupKeyPath"], json!(["ticket", "id"]));
+    assert_eq!(r["installation"]["automationStage"], "open_work");
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 1);
+    assert_eq!(notice_count(f.channel).await, 1);
+
+    // Re-saving same values -> 0 new audits, 0 new notices (AC-9).
+    let same = http.patch(format!("{coll}/{pub_id}")).bearer_auth(&admin)
+        .json(&json!({"assignedAgentId": hosted_agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"], "automationStage": "open_work"}))
+        .send().await.unwrap();
+    assert_eq!(same.status(), 200);
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 1);
+    assert_eq!(notice_count(f.channel).await, 1);
+
+    // Lowering stage -> +1 audit, +0 notice; raising stage -> +1 audit, +1 notice (AC-9).
+    assert_eq!(
+        http.patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"automationStage": "notify_only"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 2);
+    assert_eq!(notice_count(f.channel).await, 1);
+    assert_eq!(
+        http.patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"automationStage": "open_work"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 3);
+    assert_eq!(notice_count(f.channel).await, 2);
+
+    // Clearing agent without stage -> defaults back to notify_only + 1 audit + 1 notice (AC-5, AC-9).
+    let cleared: Value = http
+        .patch(format!("{coll}/{pub_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"assignedAgentId": null, "groupKeyPath": null}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(cleared["installation"].get("assignedAgentId").is_none());
+    assert!(cleared["installation"].get("groupKeyPath").is_none());
+    assert_eq!(cleared["installation"]["automationStage"], "notify_only");
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 4);
+    assert_eq!(notice_count(f.channel).await, 3);
+
+    // Forged server-only notice kind over REST is stripped (0 forged notices, AC-9).
+    let forge: Value = http.post(format!("{base}/v1/workspaces/{}/channels/{}/messages", f.workspace, f.channel))
+        .bearer_auth(&member)
+        .json(&json!({"clientMsgId": Uuid::new_v4(), "type": "text", "body": "forged", "props": {"kind": "webhook_settings_changed"}}))
+        .send().await.unwrap().json().await.unwrap();
+    assert!(
+        forge["message"]["props"].get("kind").is_none(),
+        "forged kind must be stripped: {forge}"
+    );
+    assert_eq!(
+        notice_count(f.channel).await,
+        3,
+        "client cannot forge server notice kind"
+    );
+
+    // DB CHECK / FK constraints & RLS (AC-1, AC-12).
+    for (bad_sql, want_code) in [
+        ("UPDATE webhook_installation SET signal_type = 'bogus' WHERE id = $1::uuid", "23514"),
+        ("UPDATE webhook_installation SET signal_severity = 'bogus' WHERE id = $1::uuid", "23514"),
+        ("UPDATE webhook_installation SET automation_stage = 'bogus' WHERE id = $1::uuid", "23514"),
+        ("UPDATE webhook_installation SET group_key_path = '{}'::text[] WHERE id = $1::uuid", "23514"),
+        ("UPDATE webhook_installation SET group_key_path = ARRAY['1','2','3','4','5','6','7','8','9'] WHERE id = $1::uuid", "23514"),
+    ] {
+        let err = sqlx::query(bad_sql).bind(&pub_id).execute(&su).await.unwrap_err();
+        assert_eq!(err.as_database_error().and_then(|e| e.code()).as_deref(), Some(want_code), "{bad_sql}");
+    }
+    let fk_err =
+        sqlx::query("UPDATE webhook_installation SET assigned_agent_id = $2 WHERE id = $1::uuid")
+            .bind(&pub_id)
+            .bind(foreign_agent)
+            .execute(&su)
+            .await
+            .unwrap_err();
+    assert_eq!(
+        fk_err.as_database_error().and_then(|e| e.code()).as_deref(),
+        Some("23503")
+    );
+
+    let app = momo_app_pool().await;
+    let foreign_rows: i64 = momo_db::with_tenant_tx(&app, stranger.workspace, move |conn| {
+        let pid = pub_id.clone();
+        Box::pin(async move {
+            Ok(sqlx::query_scalar::<_, i64>(
+                "SELECT count(*)::bigint FROM webhook_installation WHERE id = $1::uuid",
+            )
+            .bind(pid)
+            .fetch_one(&mut *conn)
+            .await?)
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(foreign_rows, 0);
+}
+
+/// #7762 (ADR-0235 D2 · D8 · S7 · ADR-0229 R79 · R80): per-address PR deny paths preserve
+/// server-fixed `.github/**`, stay isolated between addresses, accept only human owner/admin
+/// (private outside admin -> 404), resist signal-body & agent tampering, and enforce CHECK + FORCE RLS.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_pr_deny_paths_enforce_isolation_roles_signal_immutability_and_rls() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-deny").await;
+    let stranger = seed(&su, "wh-deny-other").await;
+
+    let ch_admin_id = Uuid::new_v4();
+    let ch_admin_email = format!("{ch_admin_id}@webhook.test");
+    sqlx::query("INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ($1,$2,'human',$3,$3)")
+        .bind(ch_admin_id).bind(f.workspace).bind(ch_admin_id.to_string()).execute(&su).await.unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1,$2,'member')",
+    )
+    .bind(f.workspace)
+    .bind(ch_admin_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) VALUES ($1,$2,$3,true,momo_password_hash($4))")
+        .bind(ch_admin_id).bind(f.workspace).bind(&ch_admin_email).bind(TEST_PASSWORD).execute(&su).await.unwrap();
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1,$2,$3,'admin')")
+        .bind(f.workspace).bind(f.channel).bind(ch_admin_id).execute(&su).await.unwrap();
+
+    let agent_id = Uuid::new_v4();
+    let agent_handle = format!("ag-{}", agent_id.simple());
+    sqlx::query("INSERT INTO member (id, workspace_id, kind, status, display_name, handle) VALUES ($1,$2,'agent','active',$3,$3)")
+        .bind(agent_id).bind(f.workspace).bind(&agent_handle).execute(&su).await.unwrap();
+    let agent_bearer = format!(
+        "momo_agent_v1.{}.{}{}",
+        f.workspace,
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    sqlx::query("INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) VALUES ($1,'agent_bearer',$2,digest($3::text,'sha256'),ARRAY['messages:write']::text[],'ag')")
+        .bind(f.workspace).bind(agent_id).bind(&agent_bearer).execute(&su).await.unwrap();
+
+    let private = seed_channel(&su, &f, "private", None).await;
+    seat(&su, &f, private, f.owner, false).await;
+
+    let app = momo_app_pool().await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, f.workspace, &f.owner_email).await;
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let member = login(&http, &base, f.workspace, &f.member_email).await;
+    let ch_admin = login(&http, &base, f.workspace, &ch_admin_email).await;
+    let other_owner = login(&http, &base, stranger.workspace, &stranger.owner_email).await;
+
+    let coll = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+    let create = |ch: Uuid, label: &str| {
+        let (http, coll, owner) = (http.clone(), coll.clone(), owner.clone());
+        let label = label.to_string();
+        async move {
+            let v: Value = http
+                .post(&coll)
+                .bearer_auth(&owner)
+                .json(&json!({"channelId": ch, "mode": "raw_json", "label": label}))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            (
+                v["installation"]["id"].as_str().unwrap().to_string(),
+                v["url"].as_str().unwrap().to_string(),
+                v,
+            )
+        }
+    };
+    let (a_id, a_url, a_created) = create(f.channel, "deny-a").await;
+    let (b_id, _b_url, b_created) = create(f.channel, "deny-b").await;
+    let (p_id, _p_url, _) = create(private, "deny-priv").await;
+    let (a_uuid, b_uuid, p_uuid) = (
+        Uuid::parse_str(&a_id).unwrap(),
+        Uuid::parse_str(&b_id).unwrap(),
+        Uuid::parse_str(&p_id).unwrap(),
+    );
+
+    // AC-1: defaults carry only server-fixed paths.
+    for inst in [&a_created["installation"], &b_created["installation"]] {
+        assert_eq!(inst["prDenyPaths"], json!([]));
+        assert_eq!(
+            inst["effectivePrDenyPaths"],
+            json!(momo_webhook::SERVER_FIXED_PR_DENY_PATHS)
+        );
+    }
+
+    let read_paths = |ws: Uuid, id: Uuid| {
+        let app = app.clone();
+        async move {
+            momo_db::with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(async move {
+                    momo_webhook::load_installation_pr_deny_paths(conn, ws, id).await
+                })
+            })
+            .await
+            .unwrap()
+        }
+    };
+
+    // AC-1 & AC-4: alternating updates on A and B stay isolated and preserve `.github/**`.
+    let ra: Value = http
+        .patch(format!("{coll}/{a_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"prDenyPaths": ["Infra/**"]}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(ra["installation"]["prDenyPaths"], json!(["infra/**"]));
+    assert!(ra["installation"]["effectivePrDenyPaths"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(".github/**")));
+    let st_a = read_paths(f.workspace, a_uuid).await.unwrap();
+    let st_b = read_paths(f.workspace, b_uuid).await.unwrap();
+    assert_eq!(st_a.installation_id, a_uuid);
+    assert_eq!(st_a.extra, vec!["infra/**"]);
+    assert_eq!(st_b.installation_id, b_uuid);
+    assert!(st_b.extra.is_empty());
+
+    let rb: Value = http
+        .patch(format!("{coll}/{b_id}"))
+        .bearer_auth(&admin)
+        .json(&json!({"prDenyPaths": ["**/*.PEM"]}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rb["installation"]["prDenyPaths"], json!(["**/*.pem"]));
+    assert_eq!(
+        read_paths(f.workspace, a_uuid).await.unwrap().extra,
+        vec!["infra/**"]
+    );
+    assert_eq!(
+        read_paths(f.workspace, b_uuid).await.unwrap().extra,
+        vec!["**/*.pem"]
+    );
+
+    // Reject malformed paths; clear A -> `.github/**` remains while B keeps its rule.
+    for bad in ["../escape", "/abs", "a\\b", "a\0b", "."] {
+        assert_eq!(
+            http.patch(format!("{coll}/{a_id}"))
+                .bearer_auth(&owner)
+                .json(&json!({"prDenyPaths": [bad]}))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            400
+        );
+    }
+    let cleared: Value = http
+        .patch(format!("{coll}/{a_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"prDenyPaths": []}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(cleared["installation"]["prDenyPaths"], json!([]));
+    assert!(cleared["installation"]["effectivePrDenyPaths"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(".github/**")));
+    assert_eq!(
+        read_paths(f.workspace, b_uuid).await.unwrap().extra,
+        vec!["**/*.pem"]
+    );
+    assert_eq!(
+        http.patch(format!("{coll}/{a_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"prDenyPaths": ["infra/**"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let audits_before = audit_rows(&su, f.workspace, "webhook.updated").await;
+    assert_eq!(
+        http.patch(format!("{coll}/{a_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"prDenyPaths": ["infra/**"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        audit_rows(&su, f.workspace, "webhook.updated").await,
+        audits_before
+    );
+
+    // AC-2 & AC-3: only human owner/admin may edit; private outside admin -> 404; 0 changes.
+    for (who, url, tok, want) in [
+        ("channel_admin", format!("{coll}/{a_id}"), &ch_admin, 403),
+        ("member", format!("{coll}/{a_id}"), &member, 403),
+        ("agent", format!("{coll}/{a_id}"), &agent_bearer, 403),
+        (
+            "foreign_ws_scope",
+            format!("{coll}/{a_id}"),
+            &other_owner,
+            403,
+        ),
+        (
+            "foreign_ws_id",
+            format!(
+                "{base}/v1/workspaces/{}/webhooks/{a_id}",
+                stranger.workspace
+            ),
+            &other_owner,
+            404,
+        ),
+        (
+            "private_outside_admin",
+            format!("{coll}/{p_id}"),
+            &admin,
+            404,
+        ),
+    ] {
+        let st = http
+            .patch(&url)
+            .bearer_auth(tok)
+            .json(&json!({"prDenyPaths": []}))
+            .send()
+            .await
+            .unwrap()
+            .status();
+        assert_eq!(st, want, "{who}");
+    }
+    assert_eq!(
+        audit_rows(&su, f.workspace, "webhook.updated").await,
+        audits_before
+    );
+    assert_eq!(
+        read_paths(f.workspace, a_uuid).await.unwrap().extra,
+        vec!["infra/**"]
+    );
+    assert!(read_paths(f.workspace, p_uuid)
+        .await
+        .unwrap()
+        .extra
+        .is_empty());
+    assert_eq!(
+        http.patch(format!("{coll}/{p_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"prDenyPaths": ["ops/**"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+
+    // AC-3: inbound signal body cannot overwrite admin-added paths.
+    assert_eq!(
+        http.post(format!("{base}{a_url}"))
+            .json(&json!({"text": "alert", "prDenyPaths": [], "effectivePrDenyPaths": []}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        201
+    );
+    assert_eq!(
+        read_paths(f.workspace, a_uuid).await.unwrap().extra,
+        vec!["infra/**"]
+    );
+
+    // AC-4: list maps each installation id to its own deny paths.
+    let list: Value = http
+        .get(&coll)
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let find_row = |id: &str| {
+        list["installations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+    };
+    assert_eq!(find_row(&a_id)["prDenyPaths"], json!(["infra/**"]));
+    assert_eq!(find_row(&b_id)["prDenyPaths"], json!(["**/*.pem"]));
+
+    // AC-5: DB CHECK constraints and FORCE RLS cross-tenant 0 read / 0 update.
+    let over: Vec<String> = (0..65).map(|i| format!("p{i}")).collect();
+    for bad in [vec!["".to_string()], over] {
+        let err = sqlx::query("UPDATE webhook_installation SET pr_deny_paths = $2 WHERE id = $1")
+            .bind(a_uuid)
+            .bind(bad)
+            .execute(&su)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("23514")
+        );
+    }
+    let null_err = sqlx::query(
+        "UPDATE webhook_installation SET pr_deny_paths = ARRAY[NULL::text] WHERE id = $1",
+    )
+    .bind(a_uuid)
+    .execute(&su)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        null_err
+            .as_database_error()
+            .and_then(|e| e.code())
+            .as_deref(),
+        Some("23514")
+    );
+
+    let (foreign_read, foreign_updated) = momo_db::with_tenant_tx(&app, stranger.workspace, move |conn| {
+        Box::pin(async move {
+            let r1 = momo_webhook::load_installation_pr_deny_paths(conn, f.workspace, a_uuid).await?;
+            let r2 = momo_webhook::load_installation_pr_deny_paths(conn, stranger.workspace, a_uuid).await?;
+            let upd = sqlx::query("UPDATE webhook_installation SET pr_deny_paths = ARRAY['evil/**'] WHERE id = $1")
+                .bind(a_uuid).execute(&mut *conn).await?.rows_affected();
+            Ok((r1.is_some() || r2.is_some(), upd))
+        })
+    }).await.unwrap();
+    assert!(!foreign_read);
+    assert_eq!(foreign_updated, 0);
+    assert_eq!(
+        read_paths(f.workspace, a_uuid).await.unwrap().extra,
+        vec!["infra/**"]
+    );
+}

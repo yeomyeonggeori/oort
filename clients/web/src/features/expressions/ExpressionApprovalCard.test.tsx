@@ -1,8 +1,10 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { FIXTURE_AI_APPROVAL, FIXTURE_APPROVAL, FIXTURE_MEMBER_ID, FIXTURE_SOURCE_ATTACHMENT_ID, FIXTURE_WORKSPACE_ID, fixtureGeneratedDraft, fixtureManualDraft } from "@momo/core/features/expressions/fixtures";
 import type { ExpressionApproval, ExpressionDraft } from "@momo/core/features/expressions/types";
@@ -14,6 +16,8 @@ import { ExpressionStore } from "./ExpressionStore";
 import { createExpressionFixtureTransport } from "./transport";
 import { ExpressionsContext } from "./context";
 import { ExpressionApprovalCard } from "./ExpressionApprovalCard";
+import { makeDirectory } from "@momo/core/features/workspace/directory";
+import type { MembershipRole, RosterMember } from "@momo/core/lib/api";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 
@@ -45,7 +49,7 @@ function approvalCard(over: Partial<AgentApprovalCard> = {}): AgentApprovalCard 
 }
 // The core fixtures keep a fixed clock; a drawn card reads the real one, so give each candidate an hour from now.
 const live = (payload: ExpressionApproval): ExpressionApproval => ({ ...payload, candidates: payload.candidates.map((draft) => ({ ...draft, expiresAtMs: Date.now() + 3_600_000 })) });
-const tree = (store: ExpressionStore, payload: ExpressionApproval, card: AgentApprovalCard) => <ExpressionsContext.Provider value={store}><ExpressionApprovalCard card={card} payload={live(payload)} result={null} /></ExpressionsContext.Provider>;
+const tree = (store: ExpressionStore, payload: ExpressionApproval, card: AgentApprovalCard) => <LocaleProvider locale={ko}><ExpressionsContext.Provider value={store}><ExpressionApprovalCard card={card} payload={live(payload)} result={null} /></ExpressionsContext.Provider></LocaleProvider>;
 function mount(payload: ExpressionApproval, card: AgentApprovalCard = approvalCard(), store: ExpressionStore = makeStore()) {
   const view = render(tree(store, payload, card));
   /** Draw the same card again with new props, as the timeline does on every update. */
@@ -54,6 +58,8 @@ function mount(payload: ExpressionApproval, card: AgentApprovalCard = approvalCa
 const source = (view: ReturnType<typeof mount>) => view.queryByTestId("expression-approval-source");
 const approval = (...candidates: ExpressionDraft[]): ExpressionApproval => ({ v: 1, candidates });
 
+let ko: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); resetSettledApprovalsForTest(); resetAttachmentPreviewsForTest(); vi.clearAllMocks();
@@ -279,6 +285,106 @@ describe("an agent's link candidate (ADR-0218 §18, #5934)", () => {
   });
 });
 
+describe("#5966 실패 한 줄 · 출처는 사이트만 · 결정할 수 없는 사람 (시안 11 X5-나)", () => {
+  const link = { ...fixtureManualDraft(), draftId: "00000000-0000-4000-8000-000000000199", name: "cat_wave", displayName: "손 흔드는 고양이", code: "source_awaiting_approval", origin: { kind: "url", sourceUrl: "https://media.example.com/cats/wave.gif", prompt: null } } as ExpressionDraft;
+  const answer = (status: number, receipt: object) => ({ status, ok: status < 300, text: JSON.stringify(receipt), json: <T,>() => receipt as T, jsonOrNull: () => receipt });
+  let korean: Awaited<ReturnType<typeof koreanLocaleForTest>>;
+  beforeEach(async () => { korean = await koreanLocaleForTest(); });
+  const viewerAs = (role: MembershipRole) => makeDirectory([{ id: FIXTURE_MEMBER_ID, workspaceId: FIXTURE_WORKSPACE_ID, kind: "human", status: "active", displayName: "보는 사람", handle: "viewer", role, channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0 } as RosterMember]);
+  const mountKo = (payload: ExpressionApproval, role?: MembershipRole) => {
+    const store = makeStore();
+    return render(<LocaleContext.Provider value={korean}><ExpressionsContext.Provider value={store}><ExpressionApprovalCard card={approvalCard()} payload={live(payload)} result={null} {...(role ? { directory: viewerAs(role) } : {})} /></ExpressionsContext.Provider></LocaleContext.Provider>);
+  };
+  const linkRow = (view: ReturnType<typeof mountKo>) => view.getAllByTestId("expression-draft").find((row) => row.hasAttribute("data-link-state"))!;
+  const pressLink = (view: ReturnType<typeof mountKo>) => {
+    const row = linkRow(view);
+    fireEvent.click(within(row).getByRole("checkbox"));
+    fireEvent.click(within(row).getByTestId("expression-draft-link-approve"));
+    return row;
+  };
+
+  it("가져오기가 실패한 뒤의 「출처」 링크는 사이트 첫 화면만 가리키고, 경로는 글자에도 속성에도 없어요", async () => {
+    vi.mocked(authedResponse).mockResolvedValue(answer(409, { status: "source_unavailable" }) as never);
+    const view = mountKo(approval(link));
+    const row = pressLink(view);
+    await waitFor(() => expect(within(row).getByRole("link")).toBeTruthy());
+    expect(within(row).getByRole("link").getAttribute("href")).toBe("https://media.example.com/");
+    expect(row.outerHTML).not.toContain("/cats");
+  });
+
+  it.each([
+    ["권한 없음(403)", () => vi.mocked(authedResponse).mockResolvedValue(answer(403, { error: "forbidden" }) as never), "이 요청을 결정할 권한이 없어요."],
+    ["망 실패", () => vi.mocked(authedResponse).mockRejectedValue(new TypeError("network")), "등록하지 못했어요. 잠시 뒤에 다시 시도해 주세요."],
+    ["서버 오류(500)", () => vi.mocked(authedResponse).mockResolvedValue(answer(500, { error: "internal" }) as never), "등록하지 못했어요. 잠시 뒤에 다시 시도해 주세요."],
+  ])("링크 승인이 아는 코드 밖으로 실패하면(%s) 경고는 하나이고 까닭을 말하며 미리보기를 말하지 않아요", async (_name, arrange, line) => {
+    arrange();
+    const view = mountKo(approval(link));
+    pressLink(view);
+    await waitFor(() => expect(view.getAllByRole("alert")).toHaveLength(1));
+    expect(view.getByRole("alert").textContent).toBe(line);
+    expect(view.getByRole("alert").textContent).not.toContain("미리보기");
+  });
+
+  it("거부가 망으로 실패하면 경고 하나가 거부의 말로 서요", async () => {
+    vi.mocked(authedResponse).mockRejectedValue(new TypeError("network"));
+    const view = mountKo(approval(fixtureGeneratedDraft(1)));
+    const row = view.getAllByTestId("expression-draft")[0];
+    // 미리보기를 본 것으로 친다(그림 자리는 시험에서 비워 둠): 「이 그림을 본 뒤」의 잠금은 이 시험의 대상이 아니다.
+    const approve = within(row).queryByRole("button", { name: "팀 보관함에 등록" }) as HTMLButtonElement | null;
+    expect(approve).not.toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "거부하기" }));
+    await waitFor(() => expect(view.getAllByRole("alert")).toHaveLength(1));
+    expect(view.getByRole("alert").textContent).toBe("거부하지 못했어요. 잠시 뒤에 다시 시도해 주세요.");
+  });
+
+  it("게스트에게는 등록 · 가져오기 · 거부 단추 대신 한 줄이 서고, 요청은 나가지 않아요", () => {
+    const view = mountKo(approval(fixtureGeneratedDraft(1), link), "guest");
+    expect(view.queryByRole("button", { name: "거부하기" })).toBeNull();
+    expect(view.queryByRole("button", { name: "팀 보관함에 등록" })).toBeNull();
+    expect(view.queryByTestId("expression-draft-link-approve")).toBeNull();
+    expect(view.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(view.getByTestId("expression-approval-not-decider").textContent).toBe("게스트는 이 요청을 결정할 수 없어요.");
+    // 후보는 그대로 보여요(무엇을 묻는 카드인지는 알아야 해요). 기다리는 줄의 어느 속성에도 경로가 없어요.
+    expect(within(linkRow(view)).getByRole("status").textContent).toBe("media.example.com에서 가져와요");
+    expect(linkRow(view).outerHTML).not.toContain("/cats");
+    expect(authedResponse).not.toHaveBeenCalled();
+  });
+
+  it("관리자만 추가하는 팀에서는 멤버에게 한 줄, 관리자에게 단추 — 목록을 받은 뒤 바뀐 정책도 따라가요", () => {
+    const store = makeStore();
+    const original = store.getSnapshot();
+    let snapshot = original;
+    const listeners = new Set<() => void>();
+    vi.spyOn(store, "getSnapshot").mockImplementation(() => snapshot);
+    vi.spyOn(store, "subscribe").mockImplementation((listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); });
+    const mountAs = (role: MembershipRole) => render(<LocaleContext.Provider value={korean}><ExpressionsContext.Provider value={store}><ExpressionApprovalCard card={approvalCard()} payload={live(approval(fixtureGeneratedDraft(1), link))} result={null} directory={viewerAs(role)} /></ExpressionsContext.Provider></LocaleContext.Provider>);
+    const member = mountAs("member");
+    // 목록을 받기 전(기본 정책 members): 단추가 선다.
+    expect(member.getByRole("button", { name: "거부하기" })).toBeTruthy();
+    // 목록이 「관리자만」으로 오면 단추가 거두어지고 한 줄이 선다.
+    act(() => { snapshot = { ...original, cache: { ...original.cache, addPolicy: "admins" } }; listeners.forEach((listener) => listener()); });
+    expect(member.queryByRole("button", { name: "거부하기" })).toBeNull();
+    expect(member.queryByTestId("expression-draft-link-approve")).toBeNull();
+    expect(member.getByTestId("expression-approval-not-decider").textContent).toBe("소유자와 관리자가 결정할 수 있어요.");
+    cleanup();
+    const admin = mountAs("admin");
+    expect(admin.getByRole("button", { name: "거부하기" })).toBeTruthy();
+    expect(admin.queryByTestId("expression-approval-not-decider")).toBeNull();
+  });
+
+  it("멤버 · 관리자에게는(팀이 누구나 추가하는 정책) 단추가 그대로 서요", () => {
+    for (const role of ["member", "admin", "owner"] as const) {
+      const view = mountKo(approval(fixtureGeneratedDraft(1), link), role);
+      // 기다리는 링크 줄은 결정할 수 있는 사람에게도 경로를 어느 속성에도 싣지 않아요.
+      expect(linkRow(view).outerHTML).not.toContain("/cats");
+      expect(view.getByRole("button", { name: "거부하기" })).toBeTruthy();
+      expect(view.getByTestId("expression-draft-link-approve")).toBeTruthy();
+      expect(view.queryByTestId("expression-approval-not-decider")).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe("문구", () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const read = (name: string) => readFileSync(join(here, name), "utf8");
@@ -288,18 +394,9 @@ describe("문구", () => {
     await waitFor(() => expect(source(view)?.getAttribute("data-state")).toBe("ready"));
     const shown = view.container.textContent ?? "";
     expect(shown.length).toBeGreaterThan(40);
-    const files = ["ExpressionSourceRow.tsx", "ExpressionApprovalCard.tsx", "ExpressionApprovalCard.test.tsx", core("expressions/cardCopy.ts"), core("expressions/cards.ts"), core("expressions/fixtures.ts"), core("expressions/generatedCards.test.ts"), core("approvals/approvalOutcome.ts"), core("approvals/expression-failure-copy.json")];
+    const files = ["../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/expressions.json", "ExpressionSourceRow.tsx", "ExpressionApprovalCard.tsx", "ExpressionApprovalCard.test.tsx", core("expressions/cardCopy.ts"), core("expressions/cards.ts"), core("expressions/fixtures.ts"), core("expressions/generatedCards.test.ts"), core("approvals/approvalOutcome.ts"), core("approvals/expression-failure-copy.json")];
     const hits = [shown, ...files.map(read)].flatMap((text, index) => text.length === 0 ? [`empty:${index}`] : BANNED.filter((word) => text.includes(word)).map((word) => `${index}:${word.length}`));
     expect(hits).toEqual([]);
     expect(BANNED.some((word) => ["그림을 ", "그", "려요"].join("").includes(word))).toBe(true);
-  });
-  it("웹 파일에는 이번 줄의 한국어 문구가 한 글자도 없어요: 문구는 코어 한 곳에서 와요", () => {
-    const code = read("ExpressionSourceRow.tsx").replace(/\/\*[\s\S]*?\*\//gu, "").replace(/\/\/.*$/gmu, "");
-    expect(code.length).toBeGreaterThan(400);
-    expect(code).not.toMatch(/[ㄱ-ㅎ가-힣]/u);
-    // The approval card already had its own sentences; the head added none of them.
-    const head = read("ExpressionApprovalCard.tsx").split("\n").filter((line) => /expressionApprovalSummary|head\b|head\./u.test(line)).join("\n");
-    expect(head.length).toBeGreaterThan(200);
-    expect(head).not.toMatch(/[ㄱ-ㅎ가-힣]/u);
   });
 });

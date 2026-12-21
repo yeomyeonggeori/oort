@@ -18,6 +18,7 @@ import { ApiError } from "@momo/core/lib/api";
 export type PersonalAgentListResult =
   | { state: "ok"; agents: PersonalAgentSummary[] }
   | { state: "unavailable" }
+  | { state: "forbidden" }
   | { state: "error" };
 
 export class PersonalAgentError extends Error {
@@ -52,6 +53,9 @@ export function createPersonalAgentPort(workspaceId: string): PersonalAgentPort 
       } catch (error) {
         if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
           return { state: "unavailable" };
+        }
+        if (error instanceof ApiError && error.status === 403) {
+          return { state: "forbidden" };
         }
         return { state: "error" };
       }

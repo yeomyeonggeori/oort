@@ -242,8 +242,16 @@ digest 모드 claim은 `--published-image … --claim` 그다음
 정확히 `true`면 켬이고, 그 밖의 값(예: `MOMO_DEFAULT_IDENTITY_SEAT=false`)은
 끔이다. api가 시작할 때 한 번 읽는다. 이미 있는 워크스페이스는 어느 쪽이든
 바뀌지 않는다. 비밀번호 길(`MOMO_INITIAL_OWNER_PASSWORD`)로는 앉지 않는다.
-api와 agent-worker에는 같은 `HERMES_API_KEY` · `PROVIDER_LINK_MASTER_KEY`를
-둔다: api는 앉힐 때 팀 키가 풀리는지를 적어 두고, 워커는 같은 규칙으로 답한다.
+환경 제공자를 쓰면 api와 agent-worker에 같은 `HERMES_API_KEY`를 둔다.
+
+**모델 마스터 보관(ADR-0228 D4).** 새 설치는 설치기가 독립 난수 32바이트를 한 번 만들어
+`<공용 env 경로>.model.secrets.env`에 `PROVIDER_LINK_MASTER_KEY` 한 줄로 쓴다.
+설치 계정 소유, 권한 0600이다. `scripts/oort upgrade`는 기존 공용 env의 값을 그대로
+옮긴다. 값과 세대가 같아 다시 봉인하지 않는다. 두 파일의 값이 다르면 원본을 모두 보존하고 멈춘다.
+`scripts/self_host_env.sh --compose`는 전용 파일을 agent-worker에만 연결한다.
+원본은 DB 사본과 분리해 보관한다. Compose 설정 출력이나 컨테이너 검사 결과를 공유하지 않는다.
+파일이 없거나 값이 비었거나 32바이트보다 짧거나 자리표시·중복 값이면 모델 기능만 닫힌다.
+복원할 때는 같은 설치의 전용 파일을 되살리고 담당을 다시 띄운다. 새 키로 덮어쓰지 않는다.
 
 ## 4. 로그인
 
@@ -814,9 +822,8 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
   새 설치는 생성기가 쓰고, 기존 설치는 `scripts/oort upgrade`가 백필한다(없을
   때만 추가, 이미 있는 값은 덮어쓰지 않고 출력하지 않는다). **선택**이다: 비어
   있으면 GitHub 표면만 503이고 나머지 라우트는 그대로다. `JWT_HMAC`, 웹훅
-  마스터키 두 개, `PROVIDER_LINK_MASTER_KEY`와 같은 값이면 api가 기동을
-  거부하고 `oort doctor`가 blocker로 알린다. **api에만** 전달한다 —
-  agent-worker와 Hermes에는 넘기지 않는다.
+  마스터키 두 개와 같은 값이면 api가 기동을 거부한다. 모델 마스터와 같으면
+  모델 기능을 닫는다. GitHub 키는 api와 agent-worker에만 전달한다.
 
 **앱이 요청하는 권한**(정확히 다섯 줄, ADR-0205 증보 2026-12-10): `metadata`,
 `issues`, `checks`는 **읽기**, `contents`와 `pull_requests`는 **쓰기**다 —
@@ -908,6 +915,42 @@ oort down -v
 
 `GET /metrics`는 api 프로세스 한 곳에서 프로메테우스 글 꼴로 지표를 낸다(워커 숫자는 각 워커가 쓰는 심장 박동 표에서 읽고, 워커는 포트를 열지 않는다). 기본은 꺼져 있다: api env에 `OORT_METRICS_ENABLED=true`와 `OORT_STATUS_TOKEN`(32바이트 이상 무작위 값, 다른 키와 모두 달라야 한다)을 **함께** 넣는다 — 토큰 없이 스위치만 켜면 기동을 거부한다. 긁기는 사설망(compose 네트워크, Railway는 `api.railway.internal:8080`)에서 `X-Oort-Status-Token` 헤더에 토큰을 실어 한다(프로메테우스는 긁기 설정의 `http_headers`). 토큰이 없거나 틀리거나 `Authorization` 헤더가 있으면 401이고, 한 주소에서 실패가 이어지면 429다. 엣지 Caddyfile 네 벌 모두 `/metrics`를 명시적 403으로 막으므로 공개 오리진에서는 열리지 않는다. 딱지는 닫힌 목록(`service` · `kind` · `route_group` · `status_class` · `version`, 자리만 잡아 둔 `format` · `result` · `reason` · `stage`)뿐이고 워크스페이스 · 채널 · 멤버 · 주소 id를 싣지 않는다. 로그 수집기를 쓰면 `LOG_FORMAT=json`으로 한 줄에 JSON 하나씩 낸다(비우면 지금의 글 꼴, 읽을 수 없는 값이면 글 꼴로 뜨고 그 사실을 한 줄로 알린다). 비밀을 가리는 규칙은 두 꼴에서 같다. `LOG_FORMAT`은 api 프로세스에만 적용된다(워커는 글 꼴 그대로). 프로메테우스 긁기 설정의 `http_headers`는 Prometheus 2.52 이상에서만 쓸 수 있으니, 더 낮은 판이면 헤더를 붙여 주는 프록시를 거친다.
 
+### 설치 경보 설정과 감시 조건
+
+설치 경보는 `webhook-sender` 안의 독립 감시 루프(`observe_and_send_until`)가 주기마다 상태를 모아 판정하고, 경보가 열리거나 풀릴 때만 직접 발송기(`send_installation_alert_until`)로 운영자 주소 한 곳에 POST한다(ADR-0234 D4 · H7 · P4).
+
+- **기본 꺼짐과 주소 누락 시 호출 0회.** `MOMO_INSTALLATION_ALERT_ENABLED`는 기본 꺼짐(`false`)이며 앞뒤 공백 없이 정확히 소문자 `true`일 때만 켜진다(`True` · `1` · `yes` 등은 꺼짐). 스위치가 꺼져 있거나 `MOMO_INSTALLATION_ALERT_URL`이 비어·빠져 있으면 사설 상태 조회도, 경보 전송도 **호출 0회**(감사 기록 0건)다.
+- **운영자 주소 한 곳 설정.** `webhook-sender` 프로세스 환경변수에 `MOMO_INSTALLATION_ALERT_ENABLED=true`, 운영자 경보 주소 한 곳(`MOMO_INSTALLATION_ALERT_URL`), 형식(`MOMO_INSTALLATION_ALERT_FORMAT`: 기본 `oort` · `slack` · `discord`, 그 밖의 값은 기동 거부)을 넣고 `webhook-sender`를 재시작한다. 기본 `infra/rust/docker-compose.rust.yml`은 아직 이 변수들을 `webhook-sender`로 자동 전달하지 않으므로, Compose 스택에서는 별도 override나 서비스 환경 주입으로 `webhook-sender`에 건넨다. 주소는 `allow_development_http` 설정과 무관하게 항상 공개 `https://`만 허용하며(평문 HTTP · 루프백/사설 IP · DNS 사설 IP 풀이 · 3xx 리디렉션 · 프록시 모두 거절, 검증한 IP에 고정해 POST), `slack`은 `https://hooks.slack.com/services/<워크스페이스>/<봇>/<경로>`, `discord`는 `https://discord.com/api/webhooks/<번호>/<경로>`(또는 `/api/v<판>/webhooks/...`, 포트·쿼리 금지) 형식만 받는다.
+- **선택한 사설 상태 조회 조건.** 경보가 켜져 있고 `MOMO_INSTALLATION_ALERT_STATUS_URL`과 `MOMO_INSTALLATION_ALERT_STATUS_TOKEN`을 **둘 다** 비어 있지 않게 설정했을 때만 `webhook-sender`가 사설망 `GET /v1/status`를 `X-Oort-Status-Token` 헤더로 조회한다(프록시·리디렉션 차단, 시간 제한 `MOMO_INSTALLATION_ALERT_STATUS_TIMEOUT_MS` 기본 5000ms · 최소 1ms). HTTP `200`·`503` 응답에서 `components.scheduler.status`와 `components.storage.status` 두 값만 읽는다(`degraded` · `down`은 이상, `ok` · `inactive`는 정상). 둘 중 하나라도 비어 있으면 사설 상태 조회를 끄고 두 항목을 `Unknown`으로 둔 채 DB 기반 5종만 감시한다.
+- **일반 발송이 막혀도 감시가 이어지는 조건.** 감시 루프(`observe_and_send_until`)는 `webhook-sender`의 일반 웹훅 전달 루프와 분리된 태스크로 `MOMO_INSTALLATION_ALERT_POLL_INTERVAL_SECONDS`(기본 30초 · 최소 1초)마다 실행되며, 일반 전달 대기열(`webhook_delivery` · `outbox`)을 전혀 읽거나 쓰지 않는다. 워커 4종(`relay` · `webhook-sender` · `notifier` · `agent-worker`) 심장 박동(90초 초과·누락, `notifier` 외 3종은 대기 60초 이상 밀림, `notifier`는 최근 실패 1건 이상)과 DB 마이그레이션 수 불일치(`MOMO_MIGRATIONS_DIR` 또는 `/opt/momo/migrations`의 파일 수 대 `schema_migrations` 행 수)는 DB에서 직접 조회해 `api`가 멈춰 있어도 감시가 이어지고, 경보는 `send_installation_alert_until`로 운영자 주소에 바로 보낸다. 이 설치에서 돌리지 않는 워커는 `OORT_STATUS_DISABLED_WORKERS`(`webhook-sender` · `notifier` · `agent-worker` 중 쉼표 목록; `relay`나 모르는 이름은 기동 거부)로 감시에서 뺀다. 단, `webhook-sender` 프로세스 자체가 멈추면 감시 루프도 함께 멈추므로 끌어가는 `GET /v1/status`로 함께 확인한다.
+
+```text
+# webhook-sender 프로세스 환경변수 예시 (실제 비밀·주소로 교체, 커밋 금지)
+MOMO_INSTALLATION_ALERT_ENABLED=true
+MOMO_INSTALLATION_ALERT_URL=https://alerts.example.invalid/oort-alerts
+MOMO_INSTALLATION_ALERT_FORMAT=oort
+MOMO_INSTALLATION_ALERT_STATUS_URL=http://api:8080/v1/status
+MOMO_INSTALLATION_ALERT_STATUS_TOKEN=<OORT_STATUS_TOKEN>
+MOMO_INSTALLATION_ALERT_STATUS_TIMEOUT_MS=5000
+MOMO_INSTALLATION_ALERT_POLL_INTERVAL_SECONDS=30
+OORT_STATUS_DISABLED_WORKERS=notifier
+```
+
+### 최초 경보와 회복 경보 구분
+
+`observe_and_send_until`은 닫힌 7쌍(14개) 경보 종류 — `system.relay.lagging` / `.recovered`, `system.webhook_sender.stalled` / `.recovered`, `system.push.failing` / `.recovered`, `system.agent_worker.stalled` / `.recovered`, `system.scheduler.overdue` / `.recovered`, `system.storage.failing` / `.recovered`, `system.database.migration_mismatch` / `.recovered` — 를 종류마다 독립 추적한다(`system.signal.paused` 같은 워크스페이스 사건은 대상이 아니다). 발송 본문은 `{"kind":"<이벤트>","status":"firing"|"recovered"}`를 선택한 형식(`oort` · `slack` · `discord`)으로 변환한 값이다. 흔들림 막기 지속 창은 **120초(2분)** 다.
+
+1. **예시 1 — 119초 후 회복:** `0초`에 이상을 관측하고 `119초`에도 이상이다가 `119초`에 정상으로 돌아오면, 지속 시간이 120초 미만이라 **최초 경보 0건 · 회복 경보 0건**으로 끝나고 지속 창이 초기화된다.
+2. **예시 2 — 2분(120초) 지속:** `0초`에 시작된 이상이 `120초` 시점에도 이어지면 그 순간 **최초 경보 1건**(`status: "firing"`, 예: `system.relay.lagging`)을 보낸다.
+3. **예시 3 — 이상 지속 중 재관측:** 최초 경보가 나간 뒤 `121초` · `300초` 등에 계속 이상으로 관측되거나 사설 상태 조회·DB 읽기가 실패(`Unknown`)해도 **추가 발송 0건**이다(정상으로 돌아올 때까지 같은 경보를 다시 보내지 않으며, `Unknown`은 열린 경보를 닫지도 지속 창을 초기화하지도 않는다).
+4. **예시 4 — 회복:** 최초 경보가 열린 항목이 처음 정상으로 관측되면 **회복 경보 1건**(`status: "recovered"`, 예: `system.relay.recovered`)을 보낸다. 이후 정상이 이어져도 추가 발송은 0건이며, 나중에 이상이 다시 생기면 새 2분 지속 창을 처음부터 센다.
+
+### 끄기 · 실패 시 재시도 · 주소 가림
+
+- **끄기.** `MOMO_INSTALLATION_ALERT_ENABLED`를 지우거나 `false`(정확히 `true` 외의 값)로 바꾸거나 `MOMO_INSTALLATION_ALERT_URL`을 비운 뒤 `webhook-sender`를 재시작하면 감시 · 상태 조회 · 발송 호출이 모두 0회가 된다. `webhook-sender`에 종료 신호(`SIGTERM`/`SIGINT`)가 오면 진행 중인 상태 조회를 중단하고 새 경보 발송과 남은 재시도(대기 포함)를 즉시 멈추며, 이미 나간 HTTP 요청 1건만 마무리해 결과를 기록한 뒤 종료한다(주소·DNS 검사 중에 신호가 오면 요청과 기록 모두 0건).
+- **실패 시 재시도.** `send_installation_alert_until`은 최초 1회 + 최대 **2회 재시도(총 3회)** 를 시도하며, 재시도 사이 **1초** 기다리고 요청당 제한 시간은 `WEBHOOK_SENDER_TIMEOUT_MS`(기본 5000ms)를 쓴다. `5xx` 서버 오류 · `429` 속도 제한 · 일시 전송/시간 초과 오류만 재시도한다. 주소/형식/사설 IP 검증 실패(HTTP 호출 0회)와 `4xx` 영구 오류 · `3xx` 리디렉션(1회 시도 후 중단)은 재시도 없이 `failed`로 마친다. 끝난 전송 결과(`sent` · `failed`)는 `installation_alert_audit` 표에 `(event, result)`만 남기고 종료하며, 실패한 경보를 일반 전달 대기열에 넣지 않는다.
+- **주소 가림.** `MOMO_INSTALLATION_ALERT_URL` · `MOMO_INSTALLATION_ALERT_STATUS_URL` · `MOMO_INSTALLATION_ALERT_STATUS_TOKEN`은 `SenderConfig` · `AlertMonitor` · `StatusProbe`의 `Debug` 출력과 로그에서 제외되며, 상태 토큰 헤더는 민감 헤더로 표시한다. 발송 로그(`event` · `format` · `result`), 상태 조회 실패 경고(닫힌 사유 코드 `Request` · `Timeout` · `HttpStatus` · `Body`), `installation_alert_audit` 표(`id` · `event` · `result` · `recorded_at`), 경보 본문 어디에도 경보 주소 원문 · 토큰 · 오류 원문 · 워크스페이스/채널/멤버 id를 싣지 않는다.
+
 ## 막히면
 
 | 증상 | 원인과 조치 |
@@ -919,7 +962,7 @@ oort down -v
 | 로그인이 `invalid credentials` | 2단계가 알려 준 값을 쓴다(`grep MOMO_INITIAL_OWNER infra/rust/local.secrets.env`). 비밀번호를 바꾸려면 아래 회전 명령. |
 | 화면은 뜨는데 메시지가 실시간으로 안 온다 | outbox가 빠졌는지 먼저 본다(아래 질의). `broadcast \| done` 이면 서버 쪽은 끝난 것이고 브라우저 쪽을 본다(`oort logs api`). `pending`/`failed` 면 relay다(`oort logs relay`). |
 | 설정 › AI 연결이 **403** | 이 인스턴스에 등재된 운영자가 없다. `grep PLATFORM_ADMIN_EMAILS infra/rust/local.secrets.env` — 줄이 없으면 `scripts/self_host_env.sh --local-build`(또는 자신이 고른 모드)를 다시 실행하면 그 줄만 덧붙는다. 그 뒤 `oort up -d`로 api 재시작. [§5](#5-에이전트가-대답하게-하기-ai-연결). |
-| 설정 › AI 연결이 **503** | api가 `PROVIDER_LINK_MASTER_KEY` 없이 떴다. 2단계가 만든 env에는 있다 — 손으로 만든 env를 쓰고 있다면 그 줄을 채우고 `oort up -d`. |
+| 설정 › AI 연결이 **503** | agent-worker 전용 파일의 권한·원본과 내부 인증 키를 확인하고 `oort up -d`로 다시 띄운다. |
 | `MOMO_INSTANCE_ID` · `MODEL_VAULT_*` 오류로 `api`·`agent-worker`가 부팅을 멈춤 | `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, `MODEL_VAULT_WRAP_GENERATION` 설정값 끝의 줄바꿈(`\r`/`\n`)이나 제어 문자는 이제 기본값으로 넘어가지 않고 부팅을 멈춘다. 제어 문자를 없애고 두 서비스를 함께 재시작한다. |
 | 에이전트를 만들었는데 대답이 없다 | 키를 아직 안 넣었거나(§5), 넣은 엔드포인트가 응답하지 않는 것이다. 채널에 「응답하지 못했습니다」류 메시지가 뜨면 후자다(`oort logs agent-worker`). |
 | `--compose up` 이 다른 체크아웃이 같은 프로젝트/볼륨을 쓴다고 거절 | 그 체크아웃에서 `down`(볼륨은 남김) 하거나, 이 클론의 `COMPOSE_PROJECT_NAME` 과 `DB_VOLUME_NAME` 을 **함께** 바꾼다. [두 체크아웃](#두-체크아웃을-같이-쓸-때). |
@@ -1074,6 +1117,15 @@ docker compose --env-file "$ENV_FILE" \
   만든 뒤 `api`와 `agent-worker` 서비스를 갱신해 두 서비스 모두
   `${{shared.MOMO_INSTANCE_ID}}`를 가리키게 한다
   ([`infra/railway/README.md`](../infra/railway/README.md)).
+
+### 새 봉투 쓰기 (`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`) 켜기와 되돌리기
+
+`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`는 기본 꺼짐(`false`)이며 격리 검증 설치에서만 켠다(ADR-0228 D4 금1-3, #7759). **옛 실행 파일이나 DB 사본만으로 되감지 않는다**: 옛 실행 파일은 `bearer_ciphertext`가 비어 있는 형식 2 행을 읽지 못하고, 과거 DB 사본만 복원하면 그 뒤의 회수·중지가 되살아날 수 있다.
+
+- **켜기 전 확인.** `api`와 `agent-worker`의 `MOMO_INSTANCE_ID` 일치, `PROVIDER_LINK_MASTER_KEY`의 워커 전용 격리, `MODEL_VAULT_INTERNAL_AUTH_KEY`의 분리, 그리고 `momo_worker` 기준 미이전 원장·회수 상태(격리 행 0건)를 먼저 확인한다.
+- **끄는 순서와 두 되돌리기 절차(자동 확인 범위: 격리 PG 안 동일 프로세스 호환성 시험 · 합성 키 · 모의 제공자 기준).**
+  1. **첫 새 쓰기 전:** 미이전 원장(기본·예비·개인)과 회수 상태를 대조해 형식 2 행이 0건임을 확인한 뒤에만 이전 읽기판으로 돌아갈 수 있다. 자동 시험(`model_vault_seal_pg::envelope_write_enable_lock_revocation_and_two_rollbacks_7759`, `model_vault_envelope_pg::switch_off_two_restarts_preserve_legacy_three_kinds_and_rollback_reads_all_three`)에서는 격리 PG에서 원장·회수 0건을 대조하고, 같은 시험 프로세스 안에서 현행 `open_bearer`와 `AgentWorker`·`ModelVaultConfig` 재구성으로 옛 키 세 종류가 같은 마스터로 열리는 호환성까지 확인했다.
+  2. **새 등록·교체·회수 뒤:** `agent-worker`에서 `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`를 `false`로 바꾸거나 지운 뒤 재시작하되, 두 형식과 최신 회수·중지를 아는 호환판까지만 돌아간다. 자동 시험에서는 같은 프로세스 안에서 스위치를 끈 `AgentWorker`·봉인 문을 다시 구성해 전환 이력(`model_vault_cutover_state`) 기반 새 등록·갱신 보류(`503 model_vault_write_held`, 팀 키 전체 삭제 뒤 포함 봉인 0회·동시 강등 0건), 활성 옛·새 키 읽기, 회수한 키 전송 0건의 호환성을 확인했다. **실제 이전·호환 바이너리 판 전환, OS 프로세스 2회 재시작, Docker/운영 호스트 전환 실측은 이 자동 시험에 포함되지 않으며(`runtime-unverified`) 별도 운영 점검 대상이다.**
 
 ## Platforms
 

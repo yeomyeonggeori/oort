@@ -43,10 +43,32 @@ printf '%s\n' "$*" >>"$FAKE_GH_LOG"
 case "$1 $2" in
   "pr list")
     [ "${FAKE_GH_FAIL:-}" = prs ] && { echo "HTTP 502" >&2; exit 1; }
+    # Probe from a separate open file description so a missing lock fails
+    # deterministically even when the scheduler serializes both processes.
+    if [ -n "${FAKE_GH_QUEUE_DIR:-}" ]; then
+      python3 - "$FAKE_GH_QUEUE_DIR"/migration-reservations-*.json.lock <<'PROBE' || exit 1
+import fcntl
+import sys
+with open(sys.argv[1]) as lock:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pass
+    else:
+        sys.exit("reservation writer lock missing during remote lookup")
+PROBE
+    fi
     cat "$FAKE_GH_PRS"
     ;;
   "api repos/{owner}/{repo}/git/ref/heads/"*)
     [ "${FAKE_GH_FAIL:-}" = ref ] && { echo "gh: Could not resolve to a Repository" >&2; exit 1; }
+    if [ -n "${FAKE_GH_ADVANCE:-}" ]; then
+      if [ -f "$FAKE_GH_ADVANCE" ]; then
+        FAKE_GH_SHA=$(cat "$FAKE_GH_ADVANCE")
+      else
+        printf '%s\n' "$FAKE_GH_NEW_SHA" >"$FAKE_GH_ADVANCE"
+      fi
+    fi
     printf '{"ref":"refs/heads/track/engine","object":{"sha":"%s","type":"commit"}}\n' "$FAKE_GH_SHA"
     ;;
   "api --paginate")
@@ -259,6 +281,83 @@ FAKE_GH_FAIL='prs' run_tool "$R" check feat/a
 expect_red "check: GitHub unreadable" "cannot list open PRs"
 
 [ "$(snapshot "$R")" = "$BEFORE" ] || fail "check changed the repository"
+
+# ---- shared reservations ---------------------------------------------------
+# Two processes in different worktrees must see one queue before either PR opens.
+W="$SANDBOX/linked"
+fgit -C "$R" worktree add -q --detach "$W" "$TRACK_SHA"
+(cd "$R" && FAKE_GH_QUEUE_DIR="$R/.git" sh "$TOOL" reserve feat/one 600) >"$SANDBOX/one" &
+first=$!
+(cd "$W" && sh "$TOOL" reserve feat/two-live 600) >"$SANDBOX/two" &
+second=$!
+# Keep the fake gh and the fixture alive until both children have exited.
+failed=0
+wait "$first" || failed=1
+wait "$second" || failed=1
+[ "$failed" = 0 ] || fail "concurrent reservation process failed"
+[ "$(sort "$SANDBOX/one" "$SANDBOX/two")" = $'006\n007' ] || fail "concurrent assignments"
+echo "[migration-number-test] ok: concurrent assignments across worktrees"
+queue=("$R"/.git/migration-reservations-*.json)
+before=$(cat "${queue[0]}")
+run_tool "$W" reserve feat/one 900
+expect_ok "retry across worktrees"
+cmp "$OUT" "$SANDBOX/one" || fail "retry changed number"
+[ "$(cat "${queue[0]}")" = "$before" ] || fail "retry changed lease"
+run_tool "$R" next
+expect_ok "preview includes reservations"
+[ "$(cat "$OUT")" = 008 ] || fail "preview missed a reservation"
+run_tool "$R" check feat/d
+expect_red "move suggestion skips holds" "move 004 008"
+
+FAKE_GH_ADVANCE="$SANDBOX/advance" FAKE_GH_NEW_SHA="$LANDED_SHA" run_tool "$R" reserve feat/new 600
+expect_red "track advanced during PR lookup" "advanced during lookup"
+[ "$(cat "${queue[0]}")" = "$before" ] || fail "moving tip changed queue"
+for endpoint in ref prs files; do
+  FAKE_GH_FAIL="$endpoint" run_tool "$R" reserve feat/one 600
+  expect_red "retry fails closed on $endpoint failure" "cannot"
+  [ "$(cat "${queue[0]}")" = "$before" ] || fail "failed lookup changed queue"
+done
+run_tool "$R" cancel feat/one
+expect_ok "cancel one reservation"
+run_tool "$W" reserve feat/two-live 600
+expect_ok "other reservation survives"
+cmp "$OUT" "$SANDBOX/two" || fail "cancel released another branch"
+run_tool "$R" cancel feat/two-live
+expect_ok "cancel last reservation"
+run_tool "$R" reserve feat/invalid 0
+expect_red "no zero lifetime" "TTL_SECONDS must be positive"
+
+# Expire a real lease deterministically, without sleeping or a production clock override.
+FAKE_GH_PRS="$EMPTY_PRS" run_tool "$W" reserve feat/a 600
+expect_ok "cancelled numbers available"
+[ "$(cat "$OUT")" = 004 ] || fail "cancel did not free numbers"
+jq '.["feat/a"][1] = 1' "${queue[0]}" >"$SANDBOX/expired"
+cp "$SANDBOX/expired" "${queue[0]}"
+FAKE_GH_PRS="$EMPTY_PRS" run_tool "$R" reserve feat/d 600
+expect_ok "expired number reused"
+[ "$(cat "$OUT")" = 004 ] || fail "expiry did not free number"
+FAKE_GH_SHA="$LANDED_SHA" FAKE_GH_PRS="$EMPTY_PRS" run_tool "$R" reserve feat/d 600
+expect_red "landed number blocks stale retry" "number already taken"
+FAKE_GH_PRS="$EMPTY_PRS" run_tool "$W" check origin/feat/a
+expect_red "check blocks another branch's reservation" "004_a.sql: number reserved by feat/d"
+FAKE_GH_PRS="$EMPTY_PRS" run_tool "$W" check feat/d
+expect_ok "own reservation is not a collision"
+
+# The late PR now claims the reassigned number. Neither side can silently win.
+run_tool "$R" reserve feat/d 600
+expect_red "late PR blocks retry" "number already taken"
+run_tool "$R" check feat/d
+expect_red "late PR blocks holder" "number also added by open PR #11"
+run_tool "$W" check feat/a
+expect_red "late PR still sees new holder" "number reserved by feat/d"
+run_tool "$R" cancel feat/d
+expect_ok "release conflicting hold"
+run_tool "$R" reserve feat/a 600
+expect_ok "visible PR retry"
+[ "$(cat "$OUT")" = 004 ] || fail "visible PR got another number"
+run_tool "$R" next
+expect_ok "PR still occupies released number"
+[ "$(cat "$OUT")" = 006 ] || fail "wrong next after release"
 
 # ---- move ------------------------------------------------------------------
 # Work on feat/d: its own migration names itself, its own new test names it,

@@ -30,7 +30,7 @@ import {Linking} from 'react-native';
 // =============================================================================
 
 /** Parse a URL as a join link. Null when it is not one, or carries nothing. */
-export function joinPrefillFromUrl(url: string | null): JoinPrefill | null {
+function joinPrefillFromUrl(url: string | null): JoinPrefill | null {
   if (!url) {
     return null;
   }

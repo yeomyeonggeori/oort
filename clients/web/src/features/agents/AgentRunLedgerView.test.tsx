@@ -11,6 +11,8 @@ import {
 } from "@momo/core/lib/api";
 import { ledgerRows, runList } from "@momo/core/features/agents/runLedger";
 import type { Directory } from "@/features/workspace/useWorkspace";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import {
   ApprovalLink,
   ApprovalMissing,
@@ -57,6 +59,7 @@ const directory = { members: [], byId: new Map() } as unknown as Directory;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+const ko = await koreanLocale();
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -73,7 +76,7 @@ function render(ui: ReactElement): HTMLElement {
   document.body.appendChild(host);
   root = createRoot(host);
   act(() => {
-    root?.render(createElement(MemoryRouter, null, ui));
+    root?.render(createElement(LocaleProvider, { locale: ko, children: createElement(MemoryRouter, null, ui) }));
   });
   return host;
 }
@@ -199,7 +202,7 @@ describe("기록 줄과 승인 링크", () => {
     { ordinal: 2, kind: "claimed", createdAtMs: T - MIN },
     { ordinal: 3, kind: "stage", stage: "<img src=x onerror=alert(1)>", createdAtMs: T - 30_000 },
     { ordinal: 4, kind: "approval_requested", approvalId: "ap-1", createdAtMs: T - 10_000 },
-  ]);
+  ], koreanFormatMessage);
 
   it("에이전트가 쓴 단계는 마크업이 아니라 글자로 선다", () => {
     const el = render(
@@ -221,7 +224,7 @@ describe("기록 줄과 승인 링크", () => {
         { ordinal: 5, kind: "claimed", createdAtMs: T - MIN },
       ],
     });
-    const el = render(createElement(LedgerView, { rows: ledgerRows(ledger.events), nowMs: T }));
+    const el = render(createElement(LedgerView, { rows: ledgerRows(ledger.events, koreanFormatMessage), nowMs: T }));
     const kinds = [...el.querySelectorAll('[data-testid="agent-work-panel-ledger-row"]')].map((row) =>
       row.getAttribute("data-kind")
     );
@@ -239,7 +242,7 @@ describe("기록 줄과 승인 링크", () => {
         { ordinal: 3, kind: "claimed", createdAtMs: T - MIN },
       ],
     });
-    const el = render(createElement(LedgerView, { rows: ledgerRows(ledger.events), nowMs: T }));
+    const el = render(createElement(LedgerView, { rows: ledgerRows(ledger.events, koreanFormatMessage), nowMs: T }));
     const kinds = [...el.querySelectorAll('[data-testid="agent-work-panel-ledger-row"]')].map((row) =>
       row.getAttribute("data-kind")
     );

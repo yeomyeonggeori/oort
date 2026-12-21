@@ -341,7 +341,8 @@ describe("로그아웃하면 이 기기에 쓰다 만 글이 남지 않는다 (#
   it("다른 사람이 같은 탭에 들어온 뒤에 끝난 앞 사람의 보내기는 남지 않는다 — 같은 사람이면 평소처럼 남는다", async () => {
     if (rigs.length === 0) return;
     for (const rig of rigs) {
-      // 대조: 같은 사람이 다시 들어온 뒤에 실패하면 평소처럼 「못 보낸 글」 1건이고, 그 대화를 다시 열면 실패 행이 보인다.
+      // 대조: 같은 사람이 다시 들어오면 쓰기는 다시 열린다 - 그 사람이 새로 보낸 글이 거절되면 「못 보낸 글」 1건이고, 그 대화를 다시 열면 실패 행이
+      // 보인다. #6804: 로그아웃 전에 날아가던 요청은 세션의 보내기 줄이 로그아웃과 함께 멈춰 늦은 답을 버린다(로그아웃이 지운 글을 되살리지 않는다).
       {
         const { context, page, heldPosts } = await openApp(rig, { holdPosts: true });
         try {
@@ -353,6 +354,13 @@ describe("로그아웃하면 이 기기에 쓰다 만 글이 남지 않는다 (#
           await page.getByTestId("login-email").waitFor({ state: "visible" });
           await signIn(page, "dohyeon");
           for (const route of heldPosts.splice(0)) await route.fulfill({ status: 500, contentType: "application/json", body: "{}" });
+          await page.waitForTimeout(SETTLE_MS);
+          expect((await deviceDrafts(page)).length, `${rig.engine}: 로그아웃 전 요청의 늦은 실패`).toBe(0);
+          await openChannel(page, CH1);
+          await typeInComposer(page, "같은 사람의 글");
+          await page.keyboard.press("Enter");
+          await expect.poll(() => heldPosts.length, { message: `${rig.engine}: 다시 들어온 뒤 보내기` }).toBe(1);
+          for (const route of heldPosts.splice(0)) await route.fulfill({ status: 400, contentType: "application/json", body: "{}" });
           await page.waitForTimeout(SETTLE_MS);
           expect((await deviceDrafts(page)).length, `${rig.engine}: 같은 사람이 다시 들어온 뒤 실패`).toBe(1);
           await openChannel(page, CH2);
@@ -371,15 +379,17 @@ describe("로그아웃하면 이 기기에 쓰다 만 글이 남지 않는다 (#
             await typeInComposer(page, body);
             await page.keyboard.press("Enter");
           }
-          await expect.poll(() => heldPosts.length, { message: `${rig.engine}: 보내기 셋` }).toBe(3);
+          // #6804: 한 대화에 한 줄 - 앞 글이 끝나기 전에는 뒤 글의 요청이 나가지 않는다(셋 중 하나만 날아가는 중).
+          await expect.poll(() => heldPosts.length, { message: `${rig.engine}: 보내기 셋 중 첫 요청` }).toBe(1);
           const sentAt = Date.now();
           await logoutFromProfileMenu(page);
           await page.getByTestId("login-email").waitFor({ state: "visible" });
           await signIn(page, "seoyeon");
-          const [failed, dropped] = heldPosts.splice(0, 2);
+          const [failed] = heldPosts.splice(0, 1);
           await failed.fulfill({ status: 500, contentType: "application/json", body: "{}" });
-          await dropped.abort("connectionreset");
           await page.waitForTimeout(Math.max(SETTLE_MS, PAST_REQUEST_TIMEOUT_MS - (Date.now() - sentAt)));
+          // 로그아웃과 함께 앞 사람의 보내기 줄은 멈췄다: 줄 서 있던 둘째 · 셋째도, 첫째의 다시 보내기도 나가지 않는다.
+          expect(heldPosts, `${rig.engine}: 로그아웃 뒤 앞 사람의 요청`).toEqual([]);
           expect(await deviceDrafts(page), `${rig.engine}: 다른 사람이 들어온 뒤 늦은 실패`).toEqual([]);
           expect(await keysHolding(page, "앞 사람의 글"), `${rig.engine}: 앞 사람의 글`).toEqual([]);
         } finally {

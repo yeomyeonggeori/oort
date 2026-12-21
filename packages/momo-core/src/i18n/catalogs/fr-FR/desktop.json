@@ -1,1 +1,16 @@
-{}
+{
+  "desktop.adeDrawer.close": "Fermer la liste des tâches",
+  "desktop.agentWorkPanel.close": "Fermer le panneau de travail",
+  "desktop.terminalDock.expand": "Agrandir le terminal",
+  "desktop.terminalDock.shortNotice": "Le terminal est replié car la fenêtre est trop basse",
+  "desktop.terminalDock.timelineAtMin": "La chronologie est déjà à sa hauteur minimale",
+  "desktop.terminalDock.close": "Fermer le terminal",
+  "desktop.workPanel.expandWide": "Élargir le panneau",
+  "desktop.workPanel.narrowPanel": "Rétrécir le panneau",
+  "desktop.workPanel.close": "Fermer les sessions de travail",
+  "desktop.workConsole.expandDetail": "Agrandir les détails de la session",
+  "desktop.workConsole.showSessionList": "Afficher la liste des sessions",
+  "desktop.sessionList.search": "Rechercher des sessions",
+  "desktop.sessionList.groupByRepo": "Regrouper par : Dépôt",
+  "desktop.sessionList.groupByStatus": "Regrouper par : Statut"
+}

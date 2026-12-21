@@ -146,6 +146,7 @@ async fn clear_model_vault_tables(su: &PgPool) {
         "provider_link_chain",
         "provider_link",
         "personal_provider_link",
+        "model_vault_cutover_state",
     ] {
         sqlx::query(&format!("DELETE FROM {table}"))
             .execute(su)
@@ -270,14 +271,13 @@ async fn boot_server(
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(MASTER_KEY.to_string()),
         env_provider,
         platform_admin_emails: vec![operator_email.to_ascii_lowercase()],
         environment: "local".to_string(),
     })
     .with_model_vault(model_vault)
     .with_provider_probe(Arc::new(CountingProbe { calls: probe_calls }));
-    serve_state(common::with_real_worker_sealer(state).await).await
+    serve_state(common::with_real_worker_sealer(state, Some(MASTER_KEY)).await).await
 }
 
 fn build_worker(
@@ -1295,8 +1295,8 @@ async fn legacy_inventory_counts_synthetic_pg_rows_quarantines_mismatches_and_ke
 
     let tenant_sees_team = with_tenant_tx(&app_pool, fx.workspace, |conn| {
         Box::pin(async move {
-            let link = momo_settings::read_link(conn).await?;
-            let chain = momo_settings::read_chain(conn).await?;
+            let link = momo_settings::read_link_metadata(conn).await?;
+            let chain = momo_settings::read_chain_metadata(conn).await?;
             Ok((link.is_some(), chain.len()))
         })
     })

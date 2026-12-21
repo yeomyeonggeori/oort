@@ -1,5 +1,7 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { FIXTURE_EXPRESSIONS, FIXTURE_LIST, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
@@ -16,7 +18,7 @@ import { tooltipTextOf } from "@/design/ui/tooltipTestKit";
 vi.mock("@momo/core/lib/api", async (actual) => ({ ...await actual<object>(), fetchRoster: vi.fn().mockResolvedValue([]), authedResponse: vi.fn() }));
 
 // 이모티콘·GIF 탭의 그림 격자 (owner 2026-11-07, #5453): 구역(최근 -> 즐겨찾기 -> 세트별 -> 기타) · 세트 띠 · 칸 메뉴의 즐겨찾기 · 방향키.
-// 이 시험은 제공자 없는 고정 영어 사전으로 돈다: 구역·띠의 이름은 「Frequent & recent」(이모티콘 보기 맨 위 칸, #5503)·「Favorites」·「Other」·「Add」이고 세트 이름표는 등록된 표현의 데이터다.
+// 칸의 낭독 이름과 구역·띠의 이름을 한국어로 확인한다. 세트 이름표는 등록된 표현의 데이터다.
 
 const WS = FIXTURE_WORKSPACE_ID;
 const ME = FIXTURE_MEMBER_ID;
@@ -48,7 +50,7 @@ function storeOf(items: Expression[], seed: { used?: string[]; starred?: string[
 }
 async function mount(store: ExpressionStore, onPick = vi.fn(), onPickExpression?: (item: Expression) => void) {
   await store.refresh();
-  const view = render(<ExpressionsContext.Provider value={store}><TeamExpressionsPanel purpose="insert" view="emoticon" onPick={onPick} {...(onPickExpression ? { onPickExpression } : {})} /></ExpressionsContext.Provider>);
+  const view = render(<LocaleProvider locale={ko}><ExpressionsContext.Provider value={store}><TeamExpressionsPanel purpose="insert" view="emoticon" onPick={onPick} {...(onPickExpression ? { onPickExpression } : {})} /></ExpressionsContext.Provider></LocaleProvider>);
   await act(async () => {});
   return { view, onPick };
 }
@@ -58,6 +60,8 @@ const shape = (view: ReturnType<typeof render>) => sectionsOf(view).map((section
 const stripOf = (view: ReturnType<typeof render>) => view.getByTestId("expression-set-strip");
 const stripLabels = (view: ReturnType<typeof render>) => [...stripOf(view).querySelectorAll<HTMLElement>("[data-strip]")].map((button) => button.getAttribute("aria-label"));
 
+let ko: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); vi.clearAllMocks();
@@ -70,11 +74,11 @@ describe("그림 격자: 구역과 칸", () => {
   it("구역은 최근 -> 즐겨찾기 -> 세트별 -> 기타이고, 세트 이름표는 공통 태그(없으면 앞머리)다", async () => {
     const { view } = await mount(storeOf(ITEMS, { used: ["solo", "dam_b"], starred: ["chi_b", "dam_c"] }));
     expect(shape(view)).toEqual([
-      ["recent", "Frequent & recent", ["dam_b", "solo"]],
-      ["favorites", "Favorites", ["chi_b", "dam_c"]],
+      ["recent", "자주·최근", ["dam_b", "solo"]],
+      ["favorites", "즐겨찾기", ["chi_b", "dam_c"]],
       ["set:chi", "chi", ["chi_a", "chi_b"]],
       ["set:dam", "농담곰", ["dam_a", "dam_b", "dam_c"]],
-      ["other", "Other", ["solo"]],
+      ["other", "기타", ["solo"]],
     ]);
   });
 
@@ -113,11 +117,11 @@ describe("그림 격자: 구역과 칸", () => {
 
   it("검색어가 있으면 구역 없이 결과 하나이고(관련도 차례), 세트 단추는 서지 않지만 ＋는 남는다", async () => {
     const { view } = await mount(storeOf(ITEMS, { used: ["solo"], starred: ["dam_a"] }));
-    fireEvent.change(view.getByLabelText("Search emoticons"), { target: { value: "dam_b" } });
+    fireEvent.change(view.getByLabelText("이모티콘 검색"), { target: { value: "dam_b" } });
     expect(shape(view)).toEqual([["results", null, ["dam_b"]]]);
     expect(stripLabels(view)).toEqual([]);
     expect(view.getByTestId("expression-add-menu")).toBeTruthy();
-    fireEvent.change(view.getByLabelText("Search emoticons"), { target: { value: "zzzz" } });
+    fireEvent.change(view.getByLabelText("이모티콘 검색"), { target: { value: "zzzz" } });
     expect(sectionsOf(view)).toHaveLength(0);
     expect(view.container.textContent).toContain("맞는 팀 그림이 없어요");
     expect(view.getByTestId("expression-add-menu")).toBeTruthy();
@@ -135,7 +139,7 @@ describe("네 상태에서도 ＋는 닿는다(예전 머리 줄의 「추가하
   const failing = (store: ExpressionStore) => { store.transport.json = vi.fn().mockRejectedValue(new Error("down")); return store; };
   it("불러오는 중: 스켈레톤이 서고 ＋도 서 있다", async () => {
     const store = storeOf(ITEMS); // refresh 전 = loading
-    const view = render(<ExpressionsContext.Provider value={store}><TeamExpressionsPanel purpose="insert" view="emoticon" onPick={() => {}} /></ExpressionsContext.Provider>);
+    const view = render(<LocaleProvider locale={ko}><ExpressionsContext.Provider value={store}><TeamExpressionsPanel purpose="insert" view="emoticon" onPick={() => {}} /></ExpressionsContext.Provider></LocaleProvider>);
     await act(async () => {});
     expect(store.getSnapshot().status).toBe("loading");
     expect(view.queryByTestId("expression-grid")).toBeNull();
@@ -171,7 +175,7 @@ describe("세트 띠", () => {
 
   it("최근 · 즐겨찾기 · 세트마다 첫 그림 · 기타 순이고 끝에 ＋가 선다. 별표가 없으면 ★ 칸은 숨는다", async () => {
     const { view } = await mount(storeOf(ITEMS, { used: ["solo"], starred: ["dam_a"] }));
-    expect(stripLabels(view)).toEqual(["Frequent & recent", "Favorites", "chi", "농담곰", "Other"]);
+    expect(stripLabels(view)).toEqual(["자주·최근", "즐겨찾기", "chi", "농담곰", "기타"]);
     const strip = stripOf(view);
     const last = [...strip.querySelectorAll("button")].at(-1)!;
     expect(last.getAttribute("data-testid")).toBe("expression-add-menu");
@@ -179,7 +183,7 @@ describe("세트 띠", () => {
     expect(strip.querySelector("[data-strip='set:dam'] [data-expression-name]")?.getAttribute("data-expression-name")).toBe("dam_a");
     cleanup(); localStorage.clear();
     const bare = await mount(storeOf(ITEMS));
-    expect(stripLabels(bare.view)).toEqual(["chi", "농담곰", "Other"]);
+    expect(stripLabels(bare.view)).toEqual(["chi", "농담곰", "기타"]);
     expect(bare.view.container.querySelector("[data-strip='favorites']")).toBeNull();
     expect(bare.view.container.querySelector("[data-strip='recent']")).toBeNull();
   });
@@ -211,7 +215,7 @@ describe("세트 띠", () => {
     fireEvent.click(stripOf(view).querySelector("[data-strip='favorites']")!);
     expect(grid.scrollTop).toBe(TOPS.favorites);
     expect(current()).toEqual(["favorites"]);
-    fireEvent.click(within(stripOf(view)).getByLabelText("Other"));
+    fireEvent.click(within(stripOf(view)).getByLabelText("기타"));
     expect(grid.scrollTop).toBe(TOPS.other);
     expect(current()).toEqual(["other"]);
   });
@@ -221,7 +225,7 @@ describe("세트 띠", () => {
     fireEvent.click(stripOf(view).querySelector("[data-strip='favorites']")!);
     expect(stripOf(view).querySelector("[aria-current='true']")?.getAttribute("data-strip")).toBe("favorites");
     fireEvent.contextMenu(view.getAllByRole("button", { name: "dam_a 메시지에 넣기" })[0]!);
-    fireEvent.click(await view.findByRole("menuitem", { name: "Remove from favorites" }));
+    fireEvent.click(await view.findByRole("menuitem", { name: "즐겨찾기에서 빼기" }));
     expect(view.container.querySelector("[data-strip='favorites']")).toBeNull();
     expect([...stripOf(view).querySelectorAll("[aria-current='true']")].map((button) => button.getAttribute("data-strip"))).toEqual(["recent"]);
   });
@@ -273,7 +277,7 @@ describe("방향키", () => {
 
   it("검색 칸에서 아래 화살표를 누르면 탭 순서에 있는 칸으로 들어간다 - 다른 키와 빈 격자에서는 아무 일도 없다", async () => {
     const { view } = await mount(storeOf(ITEMS));
-    const search = view.getByLabelText("Search emoticons");
+    const search = view.getByLabelText("이모티콘 검색");
     search.focus();
     fireEvent.keyDown(search, { key: "ArrowUp" });
     expect(document.activeElement).toBe(search);
@@ -286,7 +290,7 @@ describe("방향키", () => {
     expect(focused()).toBe("chi_b");
     cleanup();
     const empty = await mount(storeOf([]));
-    const box = empty.view.getByLabelText("Search emoticons");
+    const box = empty.view.getByLabelText("이모티콘 검색");
     box.focus();
     fireEvent.keyDown(box, { key: "ArrowDown" });
     expect(document.activeElement).toBe(box);
@@ -315,16 +319,16 @@ describe("칸 메뉴와 즐겨찾기", () => {
     expect(sectionsOf(view).map((section) => section.getAttribute("data-section"))).toEqual(["set:chi", "set:dam", "other"]);
     const cell = () => view.getByRole("button", { name: "dam_b 메시지에 넣기" });
     fireEvent.contextMenu(cell());
-    expect((await view.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Add to favorites", "신고하기", "삭제하기"]);
-    fireEvent.click(view.getByRole("menuitem", { name: "Add to favorites" }));
+    expect((await view.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["즐겨찾기에 추가", "신고하기", "삭제하기"]);
+    fireEvent.click(view.getByRole("menuitem", { name: "즐겨찾기에 추가" }));
     // 저장: 이 기기 · 이 워크스페이스 · 이 사람의 키에, 서버로는 아무것도 나가지 않는다.
     expect(JSON.parse(localStorage.getItem(favoritesKey)!)).toEqual({ v: 1, workspaceId: WS, memberId: ME, ids: [idOf("dam_b")] });
-    expect(shape(view)[0]).toEqual(["favorites", "Favorites", ["dam_b"]]);
-    expect(stripLabels(view)[0]).toBe("Favorites");
+    expect(shape(view)[0]).toEqual(["favorites", "즐겨찾기", ["dam_b"]]);
+    expect(stripLabels(view)[0]).toBe("즐겨찾기");
     // 같은 그림이 즐겨찾기와 세트에 한 번씩 선다. 세트 쪽 칸의 메뉴는 이제 「빼기」다.
     expect(view.getAllByRole("button", { name: "dam_b 메시지에 넣기" })).toHaveLength(2);
     fireEvent.contextMenu(view.getAllByRole("button", { name: "dam_b 메시지에 넣기" })[1]!);
-    fireEvent.click(await view.findByRole("menuitem", { name: "Remove from favorites" }));
+    fireEvent.click(await view.findByRole("menuitem", { name: "즐겨찾기에서 빼기" }));
     expect(JSON.parse(localStorage.getItem(favoritesKey)!).ids).toEqual([]);
     expect(sectionsOf(view).map((section) => section.getAttribute("data-section"))).toEqual(["set:chi", "set:dam", "other"]);
     expect(view.container.querySelector("[data-strip='favorites']")).toBeNull();
@@ -355,7 +359,7 @@ describe("칸 메뉴의 키보드 길 (jsdom 층, #5486 H1)", () => {
     const summon = createEvent.keyDown(cell, { key: "F10", shiftKey: true });
     fireEvent(cell, summon);
     expect(summon.defaultPrevented).toBe(true);
-    expect((await view.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Add to favorites", "신고하기", "삭제하기"]);
+    expect((await view.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["즐겨찾기에 추가", "신고하기", "삭제하기"]);
     await waitFor(() => expect(view.getByRole("menu").contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => expect(view.queryByRole("menu")).toBeNull());
@@ -367,7 +371,7 @@ describe("칸 메뉴의 키보드 길 (jsdom 층, #5486 H1)", () => {
     const cell = view.getByRole("button", { name: "solo 메시지에 넣기" });
     cell.focus();
     fireEvent.keyDown(cell, { key: "ContextMenu" });
-    expect((await view.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Add to favorites", "신고하기", "삭제하기"]);
+    expect((await view.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["즐겨찾기에 추가", "신고하기", "삭제하기"]);
   });
 });
 

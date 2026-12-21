@@ -1,1 +1,13 @@
-{}
+{
+  "connect.phoneWelcome.line": "Commencer avec oort",
+  "connect.phoneWelcome.scan": "Se connecter par QR",
+  "connect.phoneWelcome.enterByAddressOrInvite": "Accéder par adresse ou lien d’invitation",
+  "connect.phoneWelcome.scannerClose": "Fermer le scanner",
+  "connect.phoneWelcome.entryTitle": "Accéder avec une adresse",
+  "connect.phoneWelcome.entryDetail": "Saisissez l’adresse de l’espace de travail ou un lien d’invitation.",
+  "connect.phoneWelcome.entryPlaceholder": "team.example.com ou lien d’invitation",
+  "connect.phoneWelcome.entryClaimUnsupported": "Ouvrez les liens de réclamation sur le web ou dans l’app Mac. Saisissez ici une adresse ou un lien d’invitation.",
+  "connect.phoneWelcome.backToEntryHint": "Revient à l’écran d’adresse et de lien d’invitation.",
+  "connect.phoneWelcome.cameraDeniedDetail": "Vous pouvez accéder immédiatement avec une adresse ou un lien d’invitation.",
+  "connect.phoneWelcome.cameraHint": "Active l’appareil photo."
+}

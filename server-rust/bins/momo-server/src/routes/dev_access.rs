@@ -8,6 +8,7 @@
 //! POST   /v1/workspaces/{ws}/dev-access/preview            admin   read-only impact preview for a proposed policy change
 //! GET    /v1/workspaces/{ws}/dev-access/credentials        person  mine; ?scope=all → everyone's (owner/admin)
 //! POST   /v1/workspaces/{ws}/dev-access/credentials        person  + current password → a card, secret once
+//! GET    /v1/workspaces/{ws}/dev-access/credentials/{id}/calls  person  recent calls, mine or down the ladder
 //! DELETE /v1/workspaces/{ws}/dev-access/credentials/{id}   person  mine, or down the ladder; idempotent
 //! POST   /v1/workspaces/{ws}/dev-access/credentials/revoke-member  admin  one member's all (증보 D25)
 //! GET    /v1/workspaces/{ws}/dev-access/self               dev     L1 whoami (granted + capped scopes)
@@ -105,8 +106,9 @@ use crate::config::RateLimitConfig;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
     CreateDevCredentialRequest, CreateDevCredentialResponse, DevAccessPolicyPreviewResponse,
-    DevAccessPolicyResponse, DevAccessPolicySnapshotDto, DevAccessSelfResponse, DevCredentialDto,
-    DevCredentialListQuery, DevCredentialListResponse, OptionalPatch, RevokeDevCredentialResponse,
+    DevAccessPolicyResponse, DevAccessPolicySnapshotDto, DevAccessSelfResponse, DevCredentialCall,
+    DevCredentialCallsResponse, DevCredentialDto, DevCredentialListQuery,
+    DevCredentialListResponse, OptionalPatch, RevokeDevCredentialResponse,
     RevokeMemberDevCredentialsRequest, RevokeMemberDevCredentialsResponse,
     UpdateDevAccessPolicyRequest, UpdateDevAccessPolicyResponse,
 };
@@ -407,6 +409,15 @@ fn validated_policy_update(
                 }
                 DevScopeCapError::InvalidScope => invalid_field("allowedScopes"),
             })?;
+            if normalized
+                .iter()
+                .any(|s| s == momo_auth::SCOPE_DEV_WORK_WRITE)
+                && !normalized
+                    .iter()
+                    .any(|s| s == momo_auth::SCOPE_DEV_WORK_READ)
+            {
+                return Err(scope_combination_bad_request());
+            }
             Some(normalized)
         }
         OptionalPatch::Set(None) => return Err(invalid_field("allowedScopes")),
@@ -574,6 +585,7 @@ fn credential_dto(record: &DevCredentialRecord) -> DevCredentialDto {
         name: record.label.clone(),
         tool: record.tool.clone(),
         scopes: record.scopes.clone(),
+        capped_scopes: record.capped_scopes.clone(),
         channel_restricted: record.channel_restricted,
         device_name: record.device_name.clone(),
         created_at_ms: record.created_at_ms,
@@ -1209,6 +1221,10 @@ pub async fn issue(
 }
 
 /// `GET /v1/workspaces/{ws}/dev-access/credentials[?scope=all]` → `no-store`.
+///
+/// Runs inside a `REPEATABLE READ, READ ONLY` tenant transaction so the caller's role check,
+/// the workspace's `allowedScopes` policy read and the live credential list all observe one
+/// atomic snapshot with zero writes or revocations.
 pub async fn list(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1223,8 +1239,20 @@ pub async fn list(
     let all = list_scope_is_all(query.scope.as_deref())?;
     let member_id = principal.member_id;
 
-    let outcome: DbRejectable<Vec<DevCredentialRecord>> =
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+    let outcome: DbRejectable<Vec<DevCredentialRecord>> = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |conn| {
+            Box::pin(async move {
+                sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
+                Ok(())
+            })
+        },
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
             Box::pin(async move {
                 let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
                     return Ok(Err(ApiError::forbidden("not a workspace member")));
@@ -1241,14 +1269,78 @@ pub async fn list(
                     list_dev_credentials_in_tx(conn, workspace_id, scope).await?
                 ))
             })
-        })
-        .await;
+        },
+    )
+    .await;
     let records = settle_db("dev_access.list", outcome)?;
     Ok(no_store(
         Json(DevCredentialListResponse {
             credentials: records.iter().map(credential_dto).collect(),
         })
         .into_response(),
+    ))
+}
+
+/// D25. The same ladder as revoke, with one indistinguishable 404 for every
+/// hidden credential. Ownership survives revocation for the retention period.
+pub async fn calls(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    dev_credential: Option<Extension<DevCredential>>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path((workspace, id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    refuse_developer_token(dev_credential.is_some())?;
+    require_human(&principal, "only a person can read developer calls")?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden("a person's app session is required"));
+    }
+    let workspace = workspace_scope(&workspace, &principal)?;
+    let id = path_uuid(&id, "invalid developer credential id")?;
+    let caller = principal.member_id;
+    let session = principal
+        .token_id
+        .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
+    let outcome = agent_tenant_tx(&state.pool, workspace, move |conn| {
+        Box::pin(async move {
+            if !try_share_membership_state(conn, workspace).await? {
+                return Ok(Err(ApiError::busy(MEMBERSHIP_BUSY_RETRY_SECONDS)));
+            }
+            if !has_active_realtime_credential(conn, session, caller, workspace).await? {
+                return Ok(Err(ApiError::unauthorized("invalid or expired token")));
+            }
+            let Some(role) = active_workspace_role(conn, workspace, caller).await? else {
+                return Ok(Err(ApiError::forbidden("not a workspace member")));
+            };
+            let Some((owner, _)) = dev_credential_owner_in_tx(conn, workspace, id).await? else {
+                return Ok(Err(credential_not_found()));
+            };
+            let target = if caller != owner && role == WorkspaceRole::Admin {
+                active_workspace_role(conn, workspace, owner).await?
+            } else {
+                None
+            };
+            if !matches!(
+                revoke_ladder(caller == owner, role, target),
+                Ladder::Revoke(_)
+            ) {
+                return Ok(Err(credential_not_found()));
+            }
+            let rows = momo_db::dev_calls::recent_in_tx(conn, workspace, id).await?;
+            Ok(Ok(rows))
+        })
+    })
+    .await;
+    let calls = settle_db("dev_access.calls", outcome)?
+        .into_iter()
+        .map(|(name, result, called_at_ms)| DevCredentialCall {
+            name,
+            result,
+            called_at_ms,
+        })
+        .collect();
+    Ok(no_store(
+        Json(DevCredentialCallsResponse { calls }).into_response(),
     ))
 }
 
@@ -1485,7 +1577,8 @@ mod tests {
     use axum::body::Body;
     use axum::extract::FromRequest;
     use momo_auth::{
-        PrincipalKind, DEV_READ_ONLY_SCOPES, SCOPE_DEV_IDENTITY, SCOPE_DEV_MESSAGES_WRITE,
+        PrincipalKind, DEV_READ_ONLY_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
+        SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
     };
     use serde_json::Value;
 
@@ -1679,8 +1772,8 @@ mod tests {
         assert_400(validated(body_with(json!({ "scopes": [] }))), "[]");
         assert_400(validated(body_with(json!({ "scopes": null }))), "null");
         assert_400(
-            validated(body_with(json!({ "scopes": ["dev:work:read"] }))),
-            "a work scope (it arrives with the work screen, ADR-0216 증보 R35)",
+            validated(body_with(json!({ "scopes": ["dev:work:reopen"] }))),
+            "reopening work stays closed",
         );
         assert_400(
             validated(body_with(json!({ "scopes": ["messages:read"] }))),
@@ -1848,6 +1941,7 @@ mod tests {
             label: "달무리 노트북".to_string(),
             tool: Some("cli".to_string()),
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+            capped_scopes: Vec::new(),
             channel_restricted: true,
             device_name: None,
             created_at_ms: 1_000,
@@ -1863,6 +1957,7 @@ mod tests {
             .map(String::as_str)
             .collect();
         let expected: BTreeSet<&str> = [
+            "cappedScopes",
             "channelRestricted",
             "createdAtMs",
             "expiresAtMs",
@@ -1877,7 +1972,117 @@ mod tests {
         .into_iter()
         .collect();
         assert_eq!(keys, expected, "no token, no hash, no channel ids");
+        assert_eq!(listed["cappedScopes"], json!([]));
         assert_eq!(listed["channelRestricted"], true);
+    }
+
+    #[test]
+    fn list_projection_capped_scopes_match_whoami_across_cap_states() {
+        let granted = vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_CHANNELS_READ.to_string(),
+            SCOPE_DEV_MESSAGES_READ.to_string(),
+            SCOPE_DEV_MESSAGES_WRITE.to_string(),
+            SCOPE_DEV_INBOX_READ.to_string(),
+        ];
+        let unset = WorkspaceDevAccessPolicy::default_unconfigured();
+        let empty_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(Vec::new()),
+            guests_allowed: true,
+        };
+        let partial_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(vec![
+                SCOPE_DEV_IDENTITY.to_string(),
+                SCOPE_DEV_CHANNELS_READ.to_string(),
+                SCOPE_DEV_MESSAGES_READ.to_string(),
+                SCOPE_DEV_INBOX_READ.to_string(),
+            ]),
+            guests_allowed: true,
+        };
+        let restored = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(
+                momo_auth::DEV_SCOPES
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect(),
+            ),
+            guests_allowed: true,
+        };
+
+        for (label, policy, expected_capped) in [
+            ("unset", &unset, vec![]),
+            (
+                "empty_allow_list",
+                &empty_cap,
+                vec![
+                    SCOPE_DEV_CHANNELS_READ,
+                    SCOPE_DEV_MESSAGES_READ,
+                    SCOPE_DEV_MESSAGES_WRITE,
+                    SCOPE_DEV_INBOX_READ,
+                ],
+            ),
+            (
+                "partial_allow_list",
+                &partial_cap,
+                vec![SCOPE_DEV_MESSAGES_WRITE],
+            ),
+            ("restored", &restored, vec![]),
+        ] {
+            let (effective, capped) =
+                crate::dev_access::apply_scope_cap(&granted, policy, "member");
+            assert!(
+                effective.iter().any(|s| s == SCOPE_DEV_IDENTITY),
+                "{label}: dev:identity must remain effective"
+            );
+            assert!(
+                !capped.iter().any(|s| s == SCOPE_DEV_IDENTITY),
+                "{label}: dev:identity must never be capped"
+            );
+            let record = DevCredentialRecord {
+                id: DEV_TOKEN,
+                member_id: MEMBER,
+                kind: DEV_CREDENTIAL_KIND_CARD,
+                label: "달무리 노트북".to_string(),
+                tool: Some("cli".to_string()),
+                scopes: granted.clone(),
+                capped_scopes: policy.blocked_scopes_for_role(&granted, "member"),
+                channel_restricted: true,
+                device_name: None,
+                created_at_ms: 1_000,
+                last_used_at_ms: None,
+                expires_at_ms: 2_000,
+                lineage_expires_at_ms: None,
+            };
+            let mut card = identity(DevForm::Card, None, Some(vec![Uuid::from_u128(7)]));
+            card.scopes = granted.clone();
+
+            let listed = serde_json::to_value(credential_dto(&record)).expect("serializes");
+            let whoami = serde_json::to_value(self_response(&card, &capped)).expect("serializes");
+
+            assert_eq!(
+                listed["scopes"],
+                json!(granted),
+                "{label}: granted scopes unchanged"
+            );
+            assert_eq!(
+                listed["scopes"], whoami["scopes"],
+                "{label}: scopes match whoami"
+            );
+            assert_eq!(
+                listed["cappedScopes"],
+                json!(expected_capped),
+                "{label}: expected cappedScopes"
+            );
+            assert_eq!(
+                listed["cappedScopes"], whoami["cappedScopes"],
+                "{label}: list cappedScopes must equal whoami cappedScopes"
+            );
+            assert!(listed.get("channelIds").is_none());
+            assert!(listed.get("channelNames").is_none());
+        }
     }
 
     #[test]
@@ -2002,7 +2207,8 @@ mod tests {
             json!({ "allowedScopes": null }),
             json!({ "allowedScopes": [] }),
             json!({ "allowedScopes": ["dev:channels:read", "dev:messages:read"] }),
-            json!({ "allowedScopes": ["dev:identity", "dev:work:read"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:reopen"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:write"] }),
             json!({ "allowedScopes": ["dev:identity", "messages:read"] }),
             json!({ "guestsAllowed": null }),
         ] {
@@ -2306,6 +2512,38 @@ mod tests {
                 "{role:?} → self"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn calls_require_a_full_person_session_even_without_the_outer_door() {
+        let call = |principal: Principal, marker, full: bool| {
+            calls(
+                State(lazy_state()),
+                Extension(principal),
+                marker,
+                full.then_some(Extension(FullPersonSession)),
+                Path((WORKSPACE.to_string(), DEV_TOKEN.to_string())),
+            )
+        };
+        let mut agent = person();
+        agent.kind = PrincipalKind::Agent;
+        for error in [
+            refusal(call(person(), developer_marker(), true).await),
+            refusal(call(person(), None, false).await),
+            refusal(call(agent, None, true).await),
+        ] {
+            assert_eq!(error.status, StatusCode::FORBIDDEN);
+        }
+        // A full person session reaches path validation instead of being refused.
+        let control = calls(
+            State(lazy_state()),
+            Extension(person()),
+            None,
+            Some(Extension(FullPersonSession)),
+            Path((WORKSPACE.to_string(), "invalid".into())),
+        )
+        .await;
+        assert_eq!(refusal(control).status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

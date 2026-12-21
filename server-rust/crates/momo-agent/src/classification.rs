@@ -165,6 +165,18 @@ impl AgentExecutionPlace {
             Self::ExternalConnection => "external_connection",
         }
     }
+
+    /// True when the agent executes outside the oort server (owner's local
+    /// machine or an external connection, ADR-0229 R24).
+    pub const fn is_outside_server(self) -> bool {
+        matches!(self, Self::LocalMachine | Self::ExternalConnection)
+    }
+
+    /// True when the agent executes inside the oort server (`same_server`,
+    /// `shared_runner`, or `dedicated_runner`).
+    pub const fn is_inside_server(self) -> bool {
+        !self.is_outside_server()
+    }
 }
 
 /// Where model authentication credentials live (ADR-0228 D1 「인증 위치」).
@@ -210,6 +222,8 @@ pub enum ClassificationSource {
     LegacyTeamRegistration,
     LegacyCohostedHermes,
     LegacyTeamHosted,
+    PromotedFromPersonal,
+    RevertedFromTeam,
 }
 
 impl ClassificationSource {
@@ -224,6 +238,8 @@ impl ClassificationSource {
             Self::LegacyTeamRegistration => "legacy_team_registration",
             Self::LegacyCohostedHermes => "legacy_cohosted_hermes",
             Self::LegacyTeamHosted => "legacy_team_hosted",
+            Self::PromotedFromPersonal => "promoted_from_personal",
+            Self::RevertedFromTeam => "reverted_from_team",
         }
     }
 }
@@ -240,6 +256,15 @@ pub enum ClassificationPendingReason {
 }
 
 impl ClassificationPendingReason {
+    pub const ALL: [Self; 6] = [
+        Self::MissingEvidence,
+        Self::MissingOwner,
+        Self::OwnerMismatch,
+        Self::ProxyRegistration,
+        Self::ConflictingSignals,
+        Self::NonAdminTeamEvidence,
+    ];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::MissingEvidence => "missing_evidence",
@@ -249,6 +274,24 @@ impl ClassificationPendingReason {
             Self::ConflictingSignals => "conflicting_signals",
             Self::NonAdminTeamEvidence => "non_admin_team_evidence",
         }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "missing_evidence" => Some(Self::MissingEvidence),
+            "missing_owner" => Some(Self::MissingOwner),
+            "owner_mismatch" => Some(Self::OwnerMismatch),
+            "proxy_registration" => Some(Self::ProxyRegistration),
+            "conflicting_signals" => Some(Self::ConflictingSignals),
+            "non_admin_team_evidence" => Some(Self::NonAdminTeamEvidence),
+            _ => None,
+        }
+    }
+
+    /// Fail-closed mapping for stored pending reasons so API responses always
+    /// emit one of the six closed values.
+    pub fn from_stored_or_default(raw: Option<&str>) -> Self {
+        raw.and_then(Self::parse).unwrap_or(Self::MissingEvidence)
     }
 }
 
@@ -644,6 +687,57 @@ pub async fn member_qualification_in_tx(
     }))
 }
 
+/// Lock the member's `workspace_membership` and `member` rows `FOR SHARE` in
+/// deterministic order (`workspace_membership` first, then `member`) and read
+/// their current qualification facts inside a tenant-scoped transaction.
+///
+/// The two-statement order matches `membership_lifecycle::load_target`
+/// (`FOR UPDATE OF wm FOR NO KEY UPDATE OF m`),
+/// `momo_auth::active_workspace_role_for_update`, and
+/// `terminate_workspace_membership_in_tx` (`DELETE workspace_membership` before
+/// `UPDATE member`), so concurrent guest conversions (`UPDATE workspace_membership`)
+/// and suspensions (`UPDATE member SET status = 'suspended'`) serialize cleanly
+/// with creation transactions without deadlocking. `FOR SHARE` conflicts with
+/// `FOR NO KEY UPDATE`/`FOR UPDATE` while permitting FK `FOR KEY SHARE` locks.
+pub async fn lock_member_qualification_for_share_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<MemberQualificationFacts>, DbError> {
+    let role_raw: Option<String> = sqlx::query_scalar(
+        "SELECT role::text \
+           FROM workspace_membership \
+          WHERE workspace_id = $1 AND member_id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let member_row = sqlx::query(
+        "SELECT (kind = 'human') AS is_human, \
+                (status = 'active') AS is_active, \
+                (deleted_at IS NULL) AS is_not_deleted \
+           FROM member \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(member_row) = member_row else {
+        return Ok(None);
+    };
+    Ok(Some(MemberQualificationFacts {
+        is_human: member_row.try_get("is_human")?,
+        is_active: member_row.try_get("is_active")?,
+        is_not_deleted: member_row.try_get("is_not_deleted")?,
+        role: role_raw.as_deref().and_then(RegistrationCallerRole::parse),
+    }))
+}
+
 /// Returns `true` only when `member_id` is currently an active, non-deleted,
 /// non-guest human member of `workspace_id`.
 pub async fn is_active_non_guest_human_in_tx(
@@ -656,18 +750,19 @@ pub async fn is_active_non_guest_human_in_tx(
         .is_some_and(MemberQualificationFacts::is_active_non_guest_human))
 }
 
-/// Use-time resolution of a team agent's active co-managing owner (#6521).
-///
-/// Re-verifies at read/authorization time that the agent is `Classified` +
-/// `Team` and that `agent.co_managing_owner_id` currently qualifies as an
-/// active, non-deleted, non-guest human workspace member. Returns `Ok(None)`
-/// for suspended, deleted/withdrawn, guest, or agent members, or for `Pending`
-/// / `Personal` agents.
-pub async fn active_co_managing_owner_in_tx(
+/// Raw classification + co-managing-owner qualification row for one agent.
+struct StoredCoManagingOwnerRow {
+    classification_status: AgentClassificationStatus,
+    classification: Option<AgentClassification>,
+    co_managing_owner_id: Option<Uuid>,
+    qualification: Option<MemberQualificationFacts>,
+}
+
+async fn load_co_managing_owner_row_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
-) -> Result<Option<Uuid>, DbError> {
+) -> Result<Option<StoredCoManagingOwnerRow>, DbError> {
     let row = sqlx::query(
         "SELECT a.classification, a.classification_status, a.co_managing_owner_id, \
                 (cm.kind = 'human') AS cm_is_human, \
@@ -692,12 +787,9 @@ pub async fn active_co_managing_owner_in_tx(
     };
     let stored_classification: Option<String> = row.try_get("classification")?;
     let stored_status: String = row.try_get("classification_status")?;
-    let (classification, status) =
+    let (classification, classification_status) =
         parse_stored_classification(stored_classification.as_deref(), &stored_status);
-    let co_id: Option<Uuid> = row.try_get("co_managing_owner_id")?;
-    let Some(co_id) = co_id else {
-        return Ok(None);
-    };
+    let co_managing_owner_id: Option<Uuid> = row.try_get("co_managing_owner_id")?;
     let is_human: Option<bool> = row.try_get("cm_is_human")?;
     let is_active: Option<bool> = row.try_get("cm_is_active")?;
     let is_not_deleted: Option<bool> = row.try_get("cm_is_not_deleted")?;
@@ -711,10 +803,119 @@ pub async fn active_co_managing_owner_in_tx(
         }),
         _ => None,
     };
-    Ok(
-        co_managing_owner_authorizes(status, classification, Some(co_id), co_id, qualification)
-            .then_some(co_id),
+    Ok(Some(StoredCoManagingOwnerRow {
+        classification_status,
+        classification,
+        co_managing_owner_id,
+        qualification,
+    }))
+}
+
+/// Use-time resolution of a team agent's active co-managing owner (#6521).
+///
+/// Re-verifies at read/authorization time that the agent is `Classified` +
+/// `Team` and that `agent.co_managing_owner_id` currently qualifies as an
+/// active, non-deleted, non-guest human workspace member. Returns `Ok(None)`
+/// for suspended, deleted/withdrawn, guest, or agent members, or for `Pending`
+/// / `Personal` agents.
+pub async fn active_co_managing_owner_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    let Some(row) = load_co_managing_owner_row_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(None);
+    };
+    let Some(co_id) = row.co_managing_owner_id else {
+        return Ok(None);
+    };
+    Ok(co_managing_owner_authorizes(
+        row.classification_status,
+        row.classification,
+        Some(co_id),
+        co_id,
+        row.qualification,
     )
+    .then_some(co_id))
+}
+
+/// Recipient resolution for a team-agent profile change owner notice
+/// (#7681 · ADR-0186 증보 v11 Q2 · ADR-0229 R10 · D3).
+///
+/// Always keyed on `agent.co_managing_owner_id` with [`co_managing_owner_authorizes`] —
+/// never falls back to `owner_human_id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamCoOwnerNoticeResolution {
+    /// Target is not a settled `Classified + Team` agent.
+    NotTeam,
+    /// Acting editor is the team agent's active co-managing owner (0 self-notices).
+    SelfAction { co_owner_member_id: Uuid },
+    /// Team agent has no active non-guest human co-managing owner (empty,
+    /// transferred, departed, suspended, or guest).
+    NoActiveCoOwner { recorded_co_owner_id: Option<Uuid> },
+    /// Active non-guest human co-managing owner distinct from `actor_member_id`.
+    Notify { recipient_member_id: Uuid },
+}
+
+/// Pure recipient verdict for a team-agent profile change notification (#7681).
+pub fn decide_team_co_owner_notice_recipient(
+    classification_status: AgentClassificationStatus,
+    classification: Option<AgentClassification>,
+    co_managing_owner_id: Option<Uuid>,
+    co_owner_qualification: Option<MemberQualificationFacts>,
+    actor_member_id: Uuid,
+) -> TeamCoOwnerNoticeResolution {
+    if classification_status != AgentClassificationStatus::Classified
+        || classification != Some(AgentClassification::Team)
+    {
+        return TeamCoOwnerNoticeResolution::NotTeam;
+    }
+    let Some(co_id) = co_managing_owner_id else {
+        return TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+            recorded_co_owner_id: None,
+        };
+    };
+    if !co_managing_owner_authorizes(
+        classification_status,
+        classification,
+        Some(co_id),
+        co_id,
+        co_owner_qualification,
+    ) {
+        return TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+            recorded_co_owner_id: Some(co_id),
+        };
+    }
+    if co_id == actor_member_id {
+        return TeamCoOwnerNoticeResolution::SelfAction {
+            co_owner_member_id: co_id,
+        };
+    }
+    TeamCoOwnerNoticeResolution::Notify {
+        recipient_member_id: co_id,
+    }
+}
+
+/// Resolve the team-agent profile change notice recipient inside the mutation
+/// transaction using `agent.co_managing_owner_id` + [`co_managing_owner_authorizes`].
+pub async fn resolve_team_co_owner_notice_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<TeamCoOwnerNoticeResolution, DbError> {
+    let Some(row) = load_co_managing_owner_row_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(TeamCoOwnerNoticeResolution::NotTeam);
+    };
+    Ok(decide_team_co_owner_notice_recipient(
+        row.classification_status,
+        row.classification,
+        row.co_managing_owner_id,
+        row.qualification,
+        actor_member_id,
+    ))
 }
 
 /// Use-time authorization check: returns `true` only when `actor_member_id` is
@@ -1345,6 +1546,1113 @@ pub fn classify_legacy_agent_row(e: &LegacyAgentEvidence) -> LegacyClassificatio
     LegacyClassificationDecision::Pending {
         reason: ClassificationPendingReason::ConflictingSignals,
     }
+}
+
+// ---------------------------------------------------------------------------
+// Joint confirmation of pending legacy classifications (#7659 · 아10 ②)
+// ADR-0229 D1-2 · R01 · R02 · 「아10 · 분류 이관」 · ADR-0198 증보 3 D8
+// ---------------------------------------------------------------------------
+
+/// Closed 400 error code when `evidence` does not belong to `classification`.
+pub const CODE_CLASSIFICATION_EVIDENCE_MISMATCH: &str = "classification_evidence_mismatch";
+
+/// Closed 409 error code when a caller tries to classify an ownerless (or
+/// unqualified-owner) pending agent as `personal`.
+pub const CODE_CLASSIFICATION_OWNER_REQUIRED: &str = "classification_owner_required";
+
+/// Closed 409 error code when a caller tries to turn an already-classified team
+/// agent (with no promotion history) into `personal` through this path.
+pub const CODE_CLASSIFICATION_REVERT_NOT_ALLOWED: &str = "classification_revert_not_allowed";
+
+/// Closed 409 error code when a caller submits a new confirmation on an agent
+/// whose classification is already settled.
+pub const CODE_CLASSIFICATION_ALREADY_SETTLED: &str = "classification_already_settled";
+
+/// Audit log action written once when two matching confirmations settle a pending row.
+pub const AUDIT_ACTION_AGENT_CLASSIFICATION_SETTLED: &str = "agent.classification.settled";
+
+/// Audit log detail schema for [`AUDIT_ACTION_AGENT_CLASSIFICATION_SETTLED`].
+pub const AUDIT_SCHEMA_AGENT_CLASSIFICATION_SETTLED: &str = "momo.agent.classification.settled.v1";
+
+/// Closed evidence vocabulary that a workspace admin and designated manager
+/// select when confirming a pending legacy agent (ADR-0198 증보 3 D8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClassificationEvidence {
+    LegacyPersonalAlias,
+    LegacyAssignedKey,
+    LegacyOwnerSubscription,
+    LegacyTeamRegistration,
+    LegacyCohostedHermes,
+    LegacyTeamHosted,
+}
+
+impl ClassificationEvidence {
+    pub const ALL: [Self; 6] = [
+        Self::LegacyPersonalAlias,
+        Self::LegacyAssignedKey,
+        Self::LegacyOwnerSubscription,
+        Self::LegacyTeamRegistration,
+        Self::LegacyCohostedHermes,
+        Self::LegacyTeamHosted,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::LegacyPersonalAlias => "legacy_personal_alias",
+            Self::LegacyAssignedKey => "legacy_assigned_key",
+            Self::LegacyOwnerSubscription => "legacy_owner_subscription",
+            Self::LegacyTeamRegistration => "legacy_team_registration",
+            Self::LegacyCohostedHermes => "legacy_cohosted_hermes",
+            Self::LegacyTeamHosted => "legacy_team_hosted",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "legacy_personal_alias" => Some(Self::LegacyPersonalAlias),
+            "legacy_assigned_key" => Some(Self::LegacyAssignedKey),
+            "legacy_owner_subscription" => Some(Self::LegacyOwnerSubscription),
+            "legacy_team_registration" => Some(Self::LegacyTeamRegistration),
+            "legacy_cohosted_hermes" => Some(Self::LegacyCohostedHermes),
+            "legacy_team_hosted" => Some(Self::LegacyTeamHosted),
+            _ => None,
+        }
+    }
+
+    pub const fn expected_classification(self) -> AgentClassification {
+        match self {
+            Self::LegacyPersonalAlias | Self::LegacyAssignedKey | Self::LegacyOwnerSubscription => {
+                AgentClassification::Personal
+            }
+            Self::LegacyTeamRegistration | Self::LegacyCohostedHermes | Self::LegacyTeamHosted => {
+                AgentClassification::Team
+            }
+        }
+    }
+
+    pub const fn matches_classification(self, classification: AgentClassification) -> bool {
+        matches!(
+            (self.expected_classification(), classification),
+            (AgentClassification::Personal, AgentClassification::Personal)
+                | (AgentClassification::Team, AgentClassification::Team)
+        )
+    }
+
+    pub const fn to_classification_source(self) -> ClassificationSource {
+        match self {
+            Self::LegacyPersonalAlias => ClassificationSource::LegacyPersonalAlias,
+            Self::LegacyAssignedKey => ClassificationSource::LegacyAssignedKey,
+            Self::LegacyOwnerSubscription => ClassificationSource::LegacyOwnerSubscription,
+            Self::LegacyTeamRegistration => ClassificationSource::LegacyTeamRegistration,
+            Self::LegacyCohostedHermes => ClassificationSource::LegacyCohostedHermes,
+            Self::LegacyTeamHosted => ClassificationSource::LegacyTeamHosted,
+        }
+    }
+}
+
+/// Which of the two joint-confirmation slots a confirmation record fills.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmationRole {
+    /// Active workspace owner or admin confirming a pending row.
+    WorkspaceAdmin,
+    /// Active non-guest human designated as `agent.owner_human_id`.
+    DesignatedManager,
+    /// Second distinct active workspace owner or admin, used only for ownerless
+    /// (or unqualified-owner) rows being settled as `team`.
+    SecondWorkspaceAdmin,
+}
+
+impl ConfirmationRole {
+    pub const ALL: [Self; 3] = [
+        Self::WorkspaceAdmin,
+        Self::DesignatedManager,
+        Self::SecondWorkspaceAdmin,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::WorkspaceAdmin => "workspace_admin",
+            Self::DesignatedManager => "designated_manager",
+            Self::SecondWorkspaceAdmin => "second_workspace_admin",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "workspace_admin" => Some(Self::WorkspaceAdmin),
+            "designated_manager" => Some(Self::DesignatedManager),
+            "second_workspace_admin" => Some(Self::SecondWorkspaceAdmin),
+            _ => None,
+        }
+    }
+}
+
+/// Closed confirmation progress summary returned on list and confirm responses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmationState {
+    AwaitingBoth,
+    AwaitingSecond,
+    Conflicting,
+    Settled,
+}
+
+impl ConfirmationState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::AwaitingBoth => "awaiting_both",
+            Self::AwaitingSecond => "awaiting_second",
+            Self::Conflicting => "conflicting",
+            Self::Settled => "settled",
+        }
+    }
+}
+
+/// Durable record of one party's confirmation on a pending agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassificationConfirmationRecord {
+    pub role: ConfirmationRole,
+    pub confirmed_by_member_id: Uuid,
+    pub classification: AgentClassification,
+    pub evidence: ClassificationEvidence,
+    pub confirmed_at_ms: i64,
+}
+
+/// A confirmation record paired with whether its confirmer currently satisfies
+/// the live qualification for its slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QualifiedConfirmation {
+    pub record: ClassificationConfirmationRecord,
+    pub is_live_qualified: bool,
+}
+
+/// Outcome of evaluating the current confirmations for a pending agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettlementVerdict {
+    AwaitingBoth,
+    AwaitingSecond,
+    Conflicting,
+    Settle {
+        classification: AgentClassification,
+        evidence: ClassificationEvidence,
+        team_co_owner: Option<Uuid>,
+    },
+}
+
+/// Why a pending-classification read or confirm call was refused before writing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClassificationConfirmRefusal {
+    Forbidden,
+    AgentNotFound,
+    EvidenceMismatch,
+    OwnerRequiredForPersonal,
+    RevertNotAllowedWithoutPromotionHistory,
+    AlreadySettled,
+}
+
+/// Read model for one pending agent returned by [`list_pending_classifications_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingClassificationAgentView {
+    pub agent_id: Uuid,
+    pub handle: String,
+    pub display_name: String,
+    pub pending_reason: ClassificationPendingReason,
+    pub axes: AgentReadAxes,
+    pub designated_manager: Option<(Uuid, String)>,
+    pub required_roles: [ConfirmationRole; 2],
+    pub confirmations: Vec<ClassificationConfirmationRecord>,
+    pub confirmation_state: ConfirmationState,
+}
+
+/// Result returned by [`confirm_agent_classification_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassificationConfirmationOutcome {
+    pub agent_id: Uuid,
+    pub classification: Option<AgentClassification>,
+    pub classification_status: AgentClassificationStatus,
+    pub classification_source: Option<String>,
+    pub pending_reason: Option<ClassificationPendingReason>,
+    pub previous_pending_reason: ClassificationPendingReason,
+    team_co_owner: Option<Uuid>,
+    pub settled: bool,
+    /// `true` ONLY for the single call that transitioned `pending` -> `classified`.
+    pub settled_now: bool,
+    pub changed: bool,
+    pub confirmation_state: ConfirmationState,
+    pub confirmations: Vec<ClassificationConfirmationRecord>,
+}
+
+impl ClassificationConfirmationOutcome {
+    /// Active co-managing owner assigned when a team classification settles.
+    pub const fn team_co_owner(&self) -> Option<Uuid> {
+        self.team_co_owner
+    }
+}
+
+/// Build the structured `audit_log.detail` payload written once when two
+/// matching confirmations settle a pending legacy agent (#7659 Acceptance #8).
+pub fn classification_settlement_audit_detail(
+    outcome: &ClassificationConfirmationOutcome,
+) -> serde_json::Value {
+    let confirmations: Vec<serde_json::Value> = outcome
+        .confirmations
+        .iter()
+        .map(|c| {
+            serde_json::json!({
+                "role": c.role.as_str(),
+                "confirmed_by_member_id": c.confirmed_by_member_id,
+                "classification": c.classification.as_str(),
+                "evidence": c.evidence.as_str(),
+                "confirmed_at_ms": c.confirmed_at_ms,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "classification": outcome.classification.map(AgentClassification::as_str),
+        "classification_source": outcome.classification_source,
+        "previous_pending_reason": outcome.previous_pending_reason.as_str(),
+        "co_managing_owner_id": outcome.team_co_owner,
+        "confirmations": confirmations,
+    })
+}
+
+/// Pure read-list gate (#7659 Acceptance #1 · #7):
+///
+/// * Active non-deleted human workspace admins (`owner` | `admin`) may always read.
+/// * Active non-deleted non-guest human members who are designated as
+///   `owner_human_id` on at least one pending row may read their own rows.
+/// * Ordinary non-designated members, guests, suspended/deleted humans, and
+///   non-humans are refused.
+pub fn authorize_pending_list_viewer(
+    caller: Option<MemberQualificationFacts>,
+    designated_pending_count: usize,
+) -> bool {
+    let Some(qual) = caller else {
+        return false;
+    };
+    if !qual.is_active_non_guest_human() {
+        return false;
+    }
+    let Some(role) = qual.role else {
+        return false;
+    };
+    role.is_admin() || designated_pending_count > 0
+}
+
+/// Pure confirmation-role resolver (#7659 Acceptance #2 · #6 · #7).
+pub fn resolve_caller_confirmation_role(
+    caller_member_id: Uuid,
+    caller_qualification: Option<MemberQualificationFacts>,
+    active_designated_manager: Option<Uuid>,
+    requested_classification: AgentClassification,
+    existing_confirmations: &[QualifiedConfirmation],
+) -> Result<ConfirmationRole, ClassificationConfirmRefusal> {
+    let Some(qual) = caller_qualification else {
+        return Err(ClassificationConfirmRefusal::Forbidden);
+    };
+    if !qual.is_active_non_guest_human() {
+        return Err(ClassificationConfirmRefusal::Forbidden);
+    }
+    let Some(caller_role) = qual.role else {
+        return Err(ClassificationConfirmRefusal::Forbidden);
+    };
+
+    if let Some(manager_id) = active_designated_manager {
+        if caller_member_id == manager_id {
+            return Ok(ConfirmationRole::DesignatedManager);
+        }
+        if caller_role.is_admin() {
+            return Ok(ConfirmationRole::WorkspaceAdmin);
+        }
+        return Err(ClassificationConfirmRefusal::Forbidden);
+    }
+
+    // No active non-guest designated manager exists on this pending row.
+    if !caller_role.is_admin() {
+        return Err(ClassificationConfirmRefusal::Forbidden);
+    }
+    if requested_classification == AgentClassification::Personal {
+        return Err(ClassificationConfirmRefusal::OwnerRequiredForPersonal);
+    }
+
+    // Reuse the caller's existing slot so re-sending stays idempotent and never
+    // occupies both admin slots as the same person.
+    if let Some(existing) = existing_confirmations
+        .iter()
+        .find(|c| c.record.confirmed_by_member_id == caller_member_id)
+    {
+        return Ok(existing.record.role);
+    }
+
+    let first_admin_occupied_by_live_admin = existing_confirmations.iter().any(|c| {
+        c.record.role == ConfirmationRole::WorkspaceAdmin
+            && c.is_live_qualified
+            && c.record.confirmed_by_member_id != caller_member_id
+    });
+    if first_admin_occupied_by_live_admin {
+        Ok(ConfirmationRole::SecondWorkspaceAdmin)
+    } else {
+        Ok(ConfirmationRole::WorkspaceAdmin)
+    }
+}
+
+/// Pure two-party settlement evaluator (#7659 Acceptance #2 · #3 · #4 · #6).
+///
+/// A single confirmation NEVER settles a pending agent. Both required roles must
+/// hold live-qualified confirmations from two distinct humans agreeing on both
+/// `classification` and `evidence`.
+pub fn evaluate_classification_settlement(
+    active_designated_manager: Option<Uuid>,
+    confirmations: &[QualifiedConfirmation],
+) -> SettlementVerdict {
+    let (first, second) = match active_designated_manager {
+        Some(manager_id) => {
+            let admin_conf = confirmations.iter().find(|c| {
+                c.is_live_qualified
+                    && c.record.role == ConfirmationRole::WorkspaceAdmin
+                    && c.record.confirmed_by_member_id != manager_id
+            });
+            let manager_conf = confirmations.iter().find(|c| {
+                c.is_live_qualified
+                    && c.record.role == ConfirmationRole::DesignatedManager
+                    && c.record.confirmed_by_member_id == manager_id
+            });
+            (admin_conf, manager_conf)
+        }
+        None => {
+            let first_admin = confirmations
+                .iter()
+                .find(|c| c.is_live_qualified && c.record.role == ConfirmationRole::WorkspaceAdmin);
+            let second_admin = confirmations.iter().find(|c| {
+                c.is_live_qualified && c.record.role == ConfirmationRole::SecondWorkspaceAdmin
+            });
+            (first_admin, second_admin)
+        }
+    };
+
+    let Some(primary) = first.or(second) else {
+        return SettlementVerdict::AwaitingBoth;
+    };
+
+    if first.and(second).is_none() {
+        return SettlementVerdict::AwaitingSecond;
+    }
+
+    if let (Some(a), Some(b)) = (first, second) {
+        if a.record.confirmed_by_member_id == b.record.confirmed_by_member_id {
+            return SettlementVerdict::AwaitingSecond;
+        }
+        if a.record.classification != b.record.classification
+            || a.record.evidence != b.record.evidence
+        {
+            return SettlementVerdict::Conflicting;
+        }
+    }
+
+    if primary.record.classification == AgentClassification::Personal
+        && active_designated_manager.is_none()
+    {
+        return SettlementVerdict::Conflicting;
+    }
+
+    let team_co_owner = match primary.record.classification {
+        AgentClassification::Team => active_designated_manager,
+        AgentClassification::Personal => None,
+    };
+
+    SettlementVerdict::Settle {
+        classification: primary.record.classification,
+        evidence: primary.record.evidence,
+        team_co_owner,
+    }
+}
+
+async fn load_confirmations_for_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    active_designated_manager: Option<Uuid>,
+) -> Result<Vec<QualifiedConfirmation>, DbError> {
+    let rows = sqlx::query(
+        "SELECT c.confirmation_role, c.confirmed_by_member_id, \
+                c.proposed_classification, c.evidence_code, c.confirmed_at, \
+                (m.kind = 'human') AS cm_is_human, \
+                (m.status = 'active') AS cm_is_active, \
+                (m.deleted_at IS NULL) AS cm_is_not_deleted, \
+                wm.role::text AS cm_role \
+           FROM agent_classification_confirmation c \
+           LEFT JOIN member m \
+             ON m.workspace_id = c.workspace_id \
+            AND m.id = c.confirmed_by_member_id \
+           LEFT JOIN workspace_membership wm \
+             ON wm.workspace_id = c.workspace_id \
+            AND wm.member_id = c.confirmed_by_member_id \
+          WHERE c.workspace_id = $1 AND c.agent_member_id = $2 \
+          ORDER BY c.confirmed_at ASC, c.confirmation_role ASC",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let role_raw: String = row.try_get("confirmation_role")?;
+        let class_raw: String = row.try_get("proposed_classification")?;
+        let evidence_raw: String = row.try_get("evidence_code")?;
+        let (Some(role), Some(classification), Some(evidence)) = (
+            ConfirmationRole::parse(&role_raw),
+            AgentClassification::parse(&class_raw),
+            ClassificationEvidence::parse(&evidence_raw),
+        ) else {
+            continue;
+        };
+        let confirmed_by_member_id: Uuid = row.try_get("confirmed_by_member_id")?;
+        let confirmed_at: chrono::DateTime<chrono::Utc> = row.try_get("confirmed_at")?;
+        let is_human: Option<bool> = row.try_get("cm_is_human")?;
+        let is_active: Option<bool> = row.try_get("cm_is_active")?;
+        let is_not_deleted: Option<bool> = row.try_get("cm_is_not_deleted")?;
+        let member_role_raw: Option<String> = row.try_get("cm_role")?;
+        let qual = match (is_human, is_active, is_not_deleted) {
+            (Some(is_human), Some(is_active), Some(is_not_deleted)) => {
+                Some(MemberQualificationFacts {
+                    is_human,
+                    is_active,
+                    is_not_deleted,
+                    role: member_role_raw
+                        .as_deref()
+                        .and_then(RegistrationCallerRole::parse),
+                })
+            }
+            _ => None,
+        };
+        let is_live_qualified = match role {
+            ConfirmationRole::WorkspaceAdmin | ConfirmationRole::SecondWorkspaceAdmin => qual
+                .is_some_and(|q| {
+                    q.is_active_non_guest_human()
+                        && q.role.is_some_and(RegistrationCallerRole::is_admin)
+                }),
+            ConfirmationRole::DesignatedManager => {
+                active_designated_manager == Some(confirmed_by_member_id)
+                    && qual.is_some_and(MemberQualificationFacts::is_active_non_guest_human)
+            }
+        };
+        out.push(QualifiedConfirmation {
+            record: ClassificationConfirmationRecord {
+                role,
+                confirmed_by_member_id,
+                classification,
+                evidence,
+                confirmed_at_ms: confirmed_at.timestamp_millis(),
+            },
+            is_live_qualified,
+        });
+    }
+    Ok(out)
+}
+
+/// List pending-classification agents visible to `actor_member_id` inside a
+/// tenant-scoped transaction (RLS enforced, #7659 Acceptance #1 · #7).
+pub async fn list_pending_classifications_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Result<Vec<PendingClassificationAgentView>, ClassificationConfirmRefusal>, DbError> {
+    let caller_qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
+    let Some(qual) = caller_qual.filter(|q| q.is_active_non_guest_human()) else {
+        return Ok(Err(ClassificationConfirmRefusal::Forbidden));
+    };
+    let is_admin = qual.role.is_some_and(RegistrationCallerRole::is_admin);
+
+    let rows = if is_admin {
+        sqlx::query(
+            "SELECT a.member_id, m.handle, m.display_name, \
+                    a.classification, a.classification_status, a.classification_pending_reason, \
+                    a.invocation_scope, a.subscription_harness, a.personal_agent, a.uses_owner_key, \
+                    COALESCE(a.config->>'execution_mode', '') AS execution_mode, \
+                    a.base_url, a.owner_human_id, \
+                    om.display_name AS owner_display_name, \
+                    (om.kind = 'human') AS om_is_human, \
+                    (om.status = 'active') AS om_is_active, \
+                    (om.deleted_at IS NULL) AS om_is_not_deleted, \
+                    owm.role::text AS om_role, \
+                    EXISTS ( \
+                      SELECT 1 FROM agent_provider_pin p \
+                       WHERE p.workspace_id = a.workspace_id \
+                         AND p.agent_member_id = a.member_id \
+                         AND p.kind = 'operator_env' \
+                    ) AS has_operator_env_pin, \
+                    EXISTS ( \
+                      SELECT 1 FROM hosted_agent_connection hc \
+                       WHERE hc.workspace_id = a.workspace_id \
+                         AND hc.agent_member_id = a.member_id \
+                    ) AS has_hosted_connection, \
+                    EXISTS ( \
+                      SELECT 1 FROM agent_card_registration acr \
+                       WHERE acr.workspace_id = a.workspace_id \
+                         AND acr.agent_member_id = a.member_id \
+                         AND acr.status = 'confirmed' \
+                    ) AS is_card \
+               FROM agent a \
+               JOIN member m \
+                 ON m.workspace_id = a.workspace_id AND m.id = a.member_id \
+               LEFT JOIN member om \
+                 ON om.workspace_id = a.workspace_id AND om.id = a.owner_human_id \
+               LEFT JOIN workspace_membership owm \
+                 ON owm.workspace_id = a.workspace_id AND owm.member_id = a.owner_human_id \
+              WHERE a.workspace_id = $1 \
+                AND a.classification_status = 'pending' \
+                AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
+              ORDER BY m.created_at ASC, a.member_id ASC",
+        )
+        .bind(workspace_id)
+        .fetch_all(&mut *conn)
+        .await?
+    } else {
+        sqlx::query(
+            "SELECT a.member_id, m.handle, m.display_name, \
+                    a.classification, a.classification_status, a.classification_pending_reason, \
+                    a.invocation_scope, a.subscription_harness, a.personal_agent, a.uses_owner_key, \
+                    COALESCE(a.config->>'execution_mode', '') AS execution_mode, \
+                    a.base_url, a.owner_human_id, \
+                    om.display_name AS owner_display_name, \
+                    (om.kind = 'human') AS om_is_human, \
+                    (om.status = 'active') AS om_is_active, \
+                    (om.deleted_at IS NULL) AS om_is_not_deleted, \
+                    owm.role::text AS om_role, \
+                    EXISTS ( \
+                      SELECT 1 FROM agent_provider_pin p \
+                       WHERE p.workspace_id = a.workspace_id \
+                         AND p.agent_member_id = a.member_id \
+                         AND p.kind = 'operator_env' \
+                    ) AS has_operator_env_pin, \
+                    EXISTS ( \
+                      SELECT 1 FROM hosted_agent_connection hc \
+                       WHERE hc.workspace_id = a.workspace_id \
+                         AND hc.agent_member_id = a.member_id \
+                    ) AS has_hosted_connection, \
+                    EXISTS ( \
+                      SELECT 1 FROM agent_card_registration acr \
+                       WHERE acr.workspace_id = a.workspace_id \
+                         AND acr.agent_member_id = a.member_id \
+                         AND acr.status = 'confirmed' \
+                    ) AS is_card \
+               FROM agent a \
+               JOIN member m \
+                 ON m.workspace_id = a.workspace_id AND m.id = a.member_id \
+               LEFT JOIN member om \
+                 ON om.workspace_id = a.workspace_id AND om.id = a.owner_human_id \
+               LEFT JOIN workspace_membership owm \
+                 ON owm.workspace_id = a.workspace_id AND owm.member_id = a.owner_human_id \
+              WHERE a.workspace_id = $1 \
+                AND a.classification_status = 'pending' \
+                AND a.owner_human_id = $2 \
+                AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
+              ORDER BY m.created_at ASC, a.member_id ASC",
+        )
+        .bind(workspace_id)
+        .bind(actor_member_id)
+        .fetch_all(&mut *conn)
+        .await?
+    };
+
+    if !authorize_pending_list_viewer(Some(qual), rows.len()) {
+        return Ok(Err(ClassificationConfirmRefusal::Forbidden));
+    }
+
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let agent_id: Uuid = row.try_get("member_id")?;
+        let handle: String = row.try_get("handle")?;
+        let display_name: String = row.try_get("display_name")?;
+        let stored_classification: Option<String> = row.try_get("classification")?;
+        let stored_status: String = row.try_get("classification_status")?;
+        let pending_reason_raw: Option<String> = row.try_get("classification_pending_reason")?;
+        let invocation_scope: String = row.try_get("invocation_scope")?;
+        let harness_raw: Option<String> = row.try_get("subscription_harness")?;
+        let personal_agent: bool = row.try_get("personal_agent")?;
+        let uses_owner_key: bool = row.try_get("uses_owner_key")?;
+        let execution_mode: String = row.try_get("execution_mode")?;
+        let base_url: String = row.try_get("base_url")?;
+        let has_operator_env_pin: bool = row.try_get("has_operator_env_pin")?;
+        let has_hosted_connection: bool = row.try_get("has_hosted_connection")?;
+        let is_card: bool = row.try_get("is_card")?;
+
+        let axes = resolve_agent_axes(&AgentAxisInput {
+            stored_classification: stored_classification.as_deref(),
+            stored_classification_status: &stored_status,
+            invocation_scope: &invocation_scope,
+            subscription_harness: harness_raw.as_deref().and_then(SubscriptionHarness::parse),
+            personal_agent,
+            uses_owner_key,
+            execution_mode: &execution_mode,
+            base_url: &base_url,
+            has_operator_env_pin,
+            has_hosted_connection,
+            is_card,
+        });
+
+        let owner_id: Option<Uuid> = row.try_get("owner_human_id")?;
+        let owner_display_name: Option<String> = row.try_get("owner_display_name")?;
+        let om_is_human: Option<bool> = row.try_get("om_is_human")?;
+        let om_is_active: Option<bool> = row.try_get("om_is_active")?;
+        let om_is_not_deleted: Option<bool> = row.try_get("om_is_not_deleted")?;
+        let om_role: Option<String> = row.try_get("om_role")?;
+        let owner_qual = match (om_is_human, om_is_active, om_is_not_deleted) {
+            (Some(is_human), Some(is_active), Some(is_not_deleted)) => {
+                Some(MemberQualificationFacts {
+                    is_human,
+                    is_active,
+                    is_not_deleted,
+                    role: om_role.as_deref().and_then(RegistrationCallerRole::parse),
+                })
+            }
+            _ => None,
+        };
+        let designated_manager = match (owner_id, owner_display_name) {
+            (Some(id), Some(name))
+                if owner_qual.is_some_and(MemberQualificationFacts::is_active_non_guest_human) =>
+            {
+                Some((id, name))
+            }
+            _ => None,
+        };
+        let active_manager_id = designated_manager.as_ref().map(|(id, _)| *id);
+        let required_roles = if active_manager_id.is_some() {
+            [
+                ConfirmationRole::WorkspaceAdmin,
+                ConfirmationRole::DesignatedManager,
+            ]
+        } else {
+            [
+                ConfirmationRole::WorkspaceAdmin,
+                ConfirmationRole::SecondWorkspaceAdmin,
+            ]
+        };
+
+        let qualified_confs =
+            load_confirmations_for_agent_in_tx(conn, workspace_id, agent_id, active_manager_id)
+                .await?;
+        let confirmation_state =
+            match evaluate_classification_settlement(active_manager_id, &qualified_confs) {
+                SettlementVerdict::AwaitingBoth => ConfirmationState::AwaitingBoth,
+                SettlementVerdict::AwaitingSecond => ConfirmationState::AwaitingSecond,
+                SettlementVerdict::Conflicting => ConfirmationState::Conflicting,
+                SettlementVerdict::Settle { .. } => ConfirmationState::Settled,
+            };
+
+        items.push(PendingClassificationAgentView {
+            agent_id,
+            handle,
+            display_name,
+            pending_reason: ClassificationPendingReason::from_stored_or_default(
+                pending_reason_raw.as_deref(),
+            ),
+            axes,
+            designated_manager,
+            required_roles,
+            confirmations: qualified_confs.into_iter().map(|c| c.record).collect(),
+            confirmation_state,
+        });
+    }
+
+    Ok(Ok(items))
+}
+
+/// Submit one party's classification confirmation and settle the `agent` row
+/// atomically ONLY when both required live-qualified parties agree on the exact
+/// same `(classification, evidence)` (#7659 Acceptance #2~#9).
+pub async fn confirm_agent_classification_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+    requested_classification: AgentClassification,
+    requested_evidence: ClassificationEvidence,
+) -> Result<Result<ClassificationConfirmationOutcome, ClassificationConfirmRefusal>, DbError> {
+    if !requested_evidence.matches_classification(requested_classification) {
+        return Ok(Err(ClassificationConfirmRefusal::EvidenceMismatch));
+    }
+
+    let caller_qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
+    let Some(qual) = caller_qual.filter(|q| q.is_active_non_guest_human()) else {
+        return Ok(Err(ClassificationConfirmRefusal::Forbidden));
+    };
+    let is_admin = qual.role.is_some_and(RegistrationCallerRole::is_admin);
+
+    // Serialize concurrent confirmations on this agent row.
+    let agent_row = sqlx::query(
+        "SELECT a.classification, a.classification_status, a.classification_source, \
+                a.classification_pending_reason, a.owner_human_id, a.co_managing_owner_id \
+           FROM agent a \
+           JOIN member m ON m.workspace_id = a.workspace_id AND m.id = a.member_id \
+          WHERE a.workspace_id = $1 AND a.member_id = $2 \
+            AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
+            FOR UPDATE OF a",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(agent_row) = agent_row else {
+        return Ok(Err(if is_admin {
+            ClassificationConfirmRefusal::AgentNotFound
+        } else {
+            ClassificationConfirmRefusal::Forbidden
+        }));
+    };
+
+    let stored_classification_raw: Option<String> = agent_row.try_get("classification")?;
+    let stored_status_raw: String = agent_row.try_get("classification_status")?;
+    let stored_source: Option<String> = agent_row.try_get("classification_source")?;
+    let stored_pending_reason_raw: Option<String> =
+        agent_row.try_get("classification_pending_reason")?;
+    let owner_human_id: Option<Uuid> = agent_row.try_get("owner_human_id")?;
+    let existing_co_owner: Option<Uuid> = agent_row.try_get("co_managing_owner_id")?;
+
+    let active_designated_manager = match owner_human_id {
+        Some(oid) if is_active_non_guest_human_in_tx(conn, workspace_id, oid).await? => Some(oid),
+        _ => None,
+    };
+
+    let (stored_classification, stored_status) =
+        parse_stored_classification(stored_classification_raw.as_deref(), &stored_status_raw);
+    let previous_pending_reason =
+        ClassificationPendingReason::from_stored_or_default(stored_pending_reason_raw.as_deref());
+
+    // Refuse non-admin callers who are not the active designated manager before
+    // leaking whether the agent is already settled or ownerless.
+    if !is_admin && active_designated_manager != Some(actor_member_id) {
+        return Ok(Err(ClassificationConfirmRefusal::Forbidden));
+    }
+
+    let existing_confs = load_confirmations_for_agent_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        active_designated_manager,
+    )
+    .await?;
+
+    if stored_status == AgentClassificationStatus::Classified {
+        let same_settled_replay = stored_classification == Some(requested_classification)
+            && stored_source.as_deref() == Some(requested_evidence.as_str())
+            && existing_confs.iter().any(|c| {
+                c.record.confirmed_by_member_id == actor_member_id
+                    && c.record.classification == requested_classification
+                    && c.record.evidence == requested_evidence
+            });
+        if same_settled_replay {
+            let live_co_owner = match existing_co_owner {
+                Some(co_id)
+                    if is_active_non_guest_human_in_tx(conn, workspace_id, co_id).await? =>
+                {
+                    Some(co_id)
+                }
+                _ => None,
+            };
+            return Ok(Ok(ClassificationConfirmationOutcome {
+                agent_id: agent_member_id,
+                classification: stored_classification,
+                classification_status: AgentClassificationStatus::Classified,
+                classification_source: stored_source,
+                pending_reason: None,
+                previous_pending_reason,
+                team_co_owner: live_co_owner,
+                settled: true,
+                settled_now: false,
+                changed: false,
+                confirmation_state: ConfirmationState::Settled,
+                confirmations: existing_confs.into_iter().map(|c| c.record).collect(),
+            }));
+        }
+
+        // Acceptance #6: team rows without promotion history cannot revert to
+        // personal through the pending-classification confirmation path.
+        if stored_classification == Some(AgentClassification::Team)
+            && requested_classification == AgentClassification::Personal
+        {
+            return Ok(Err(
+                ClassificationConfirmRefusal::RevertNotAllowedWithoutPromotionHistory,
+            ));
+        }
+        return Ok(Err(ClassificationConfirmRefusal::AlreadySettled));
+    }
+
+    let role = match resolve_caller_confirmation_role(
+        actor_member_id,
+        Some(qual),
+        active_designated_manager,
+        requested_classification,
+        &existing_confs,
+    ) {
+        Ok(role) => role,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+
+    let duplicate_same_value = existing_confs.iter().any(|c| {
+        c.record.role == role
+            && c.record.confirmed_by_member_id == actor_member_id
+            && c.record.classification == requested_classification
+            && c.record.evidence == requested_evidence
+    });
+
+    let mut changed = false;
+    if !duplicate_same_value {
+        sqlx::query(
+            "INSERT INTO agent_classification_confirmation ( \
+               workspace_id, agent_member_id, confirmation_role, \
+               confirmed_by_member_id, proposed_classification, evidence_code, confirmed_at \
+             ) \
+             VALUES ($1, $2, $3, $4, $5, $6, NOW()) \
+             ON CONFLICT (workspace_id, agent_member_id, confirmation_role) \
+             DO UPDATE SET \
+               confirmed_by_member_id = EXCLUDED.confirmed_by_member_id, \
+               proposed_classification = EXCLUDED.proposed_classification, \
+               evidence_code = EXCLUDED.evidence_code, \
+               confirmed_at = EXCLUDED.confirmed_at",
+        )
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(role.as_str())
+        .bind(actor_member_id)
+        .bind(requested_classification.as_str())
+        .bind(requested_evidence.as_str())
+        .execute(&mut *conn)
+        .await?;
+        changed = true;
+    }
+
+    let updated_confs = load_confirmations_for_agent_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        active_designated_manager,
+    )
+    .await?;
+
+    match evaluate_classification_settlement(active_designated_manager, &updated_confs) {
+        SettlementVerdict::Settle {
+            classification,
+            evidence,
+            team_co_owner,
+        } => {
+            let source_str = evidence.to_classification_source().as_str();
+            let res = sqlx::query(
+                "UPDATE agent \
+                    SET classification = $3, \
+                        classification_status = 'classified', \
+                        classification_source = $4, \
+                        classification_pending_reason = NULL, \
+                        co_managing_owner_id = $5, \
+                        classified_at = NOW() \
+                  WHERE workspace_id = $1 \
+                    AND member_id = $2 \
+                    AND classification_status = 'pending'",
+            )
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .bind(classification.as_str())
+            .bind(source_str)
+            .bind(team_co_owner)
+            .execute(&mut *conn)
+            .await?;
+            if res.rows_affected() != 1 {
+                return Ok(Err(ClassificationConfirmRefusal::AlreadySettled));
+            }
+            Ok(Ok(ClassificationConfirmationOutcome {
+                agent_id: agent_member_id,
+                classification: Some(classification),
+                classification_status: AgentClassificationStatus::Classified,
+                classification_source: Some(source_str.to_string()),
+                pending_reason: None,
+                previous_pending_reason,
+                team_co_owner,
+                settled: true,
+                settled_now: true,
+                changed: true,
+                confirmation_state: ConfirmationState::Settled,
+                confirmations: updated_confs.into_iter().map(|c| c.record).collect(),
+            }))
+        }
+        SettlementVerdict::AwaitingBoth => Ok(Ok(ClassificationConfirmationOutcome {
+            agent_id: agent_member_id,
+            classification: None,
+            classification_status: AgentClassificationStatus::Pending,
+            classification_source: None,
+            pending_reason: Some(previous_pending_reason),
+            previous_pending_reason,
+            team_co_owner: None,
+            settled: false,
+            settled_now: false,
+            changed,
+            confirmation_state: ConfirmationState::AwaitingBoth,
+            confirmations: updated_confs.into_iter().map(|c| c.record).collect(),
+        })),
+        SettlementVerdict::AwaitingSecond => Ok(Ok(ClassificationConfirmationOutcome {
+            agent_id: agent_member_id,
+            classification: None,
+            classification_status: AgentClassificationStatus::Pending,
+            classification_source: None,
+            pending_reason: Some(previous_pending_reason),
+            previous_pending_reason,
+            team_co_owner: None,
+            settled: false,
+            settled_now: false,
+            changed,
+            confirmation_state: ConfirmationState::AwaitingSecond,
+            confirmations: updated_confs.into_iter().map(|c| c.record).collect(),
+        })),
+        SettlementVerdict::Conflicting => Ok(Ok(ClassificationConfirmationOutcome {
+            agent_id: agent_member_id,
+            classification: None,
+            classification_status: AgentClassificationStatus::Pending,
+            classification_source: None,
+            pending_reason: Some(previous_pending_reason),
+            previous_pending_reason,
+            team_co_owner: None,
+            settled: false,
+            settled_now: false,
+            changed,
+            confirmation_state: ConfirmationState::Conflicting,
+            confirmations: updated_confs.into_iter().map(|c| c.record).collect(),
+        })),
+    }
+}
+
+/// Transition a classified `personal` agent in place to `team` with
+/// `co_managing_owner_id = owner_member_id` as part of personal-to-team
+/// promotion (#7756 · ADR-0229 D1-4 · ADR-0228 D1).
+///
+/// Clears `connector_owner_human_id` while classified as `team` so retained
+/// personal apps cannot be read on anyone's request (owner or teammate), and
+/// optionally detaches the personal subscription link fields.
+pub(crate) async fn apply_personal_to_team_promotion_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    owner_member_id: Uuid,
+    detach_subscription: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'team', \
+                classification_status = 'classified', \
+                classification_source = $3, \
+                classification_pending_reason = NULL, \
+                co_managing_owner_id = $4, \
+                classified_at = now(), \
+                connector_owner_human_id = NULL, \
+                personal_agent = CASE WHEN $5 THEN false ELSE personal_agent END, \
+                personal_disabled_at = CASE WHEN $5 THEN NULL ELSE personal_disabled_at END, \
+                subscription_device_id = CASE WHEN $5 THEN NULL ELSE subscription_device_id END \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(ClassificationSource::PromotedFromPersonal.as_str())
+    .bind(owner_member_id)
+    .bind(detach_subscription)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Complete transfer of a co-managed team agent to full team ownership (#7787 · 승3):
+/// clears `co_managing_owner_id`, closes personal app binding (`connector_owner_human_id`),
+/// and optionally detaches personal subscription fields. Never alters `member.id` or
+/// `owner_only` final-guard columns.
+pub(crate) async fn apply_team_transfer_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    detach_subscription: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET co_managing_owner_id = NULL, \
+                connector_owner_human_id = NULL, \
+                personal_agent = CASE WHEN $3 THEN false ELSE personal_agent END, \
+                personal_disabled_at = CASE WHEN $3 THEN NULL ELSE personal_disabled_at END, \
+                subscription_device_id = CASE WHEN $3 THEN NULL ELSE subscription_device_id END, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(detach_subscription)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Detach a retained personal subscription on a transferred team agent (#7787 · 승3).
+pub(crate) async fn detach_personal_subscription_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET personal_agent = false, \
+                personal_disabled_at = NULL, \
+                subscription_device_id = NULL, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Revert a promoted team agent back to `personal` (#7787 · 승3):
+/// restores `classification = 'personal'`, records `classification_source = 'reverted_from_team'`,
+/// clears `co_managing_owner_id`, detaches team default AI (`model_source = 'agent'`), and
+/// restores `connector_owner_human_id` only when the owner had retained a suspended personal app.
+pub(crate) async fn apply_revert_to_personal_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    restored_connector_owner_id: Option<Uuid>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'personal', \
+                classification_status = 'classified', \
+                classification_source = $3, \
+                classification_pending_reason = NULL, \
+                co_managing_owner_id = NULL, \
+                model_source = 'agent', \
+                connector_owner_human_id = $4, \
+                classified_at = now(), \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(ClassificationSource::RevertedFromTeam.as_str())
+    .bind(restored_connector_owner_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Build the structured `audit_log.detail` payload written once when personal-to-team
+/// promotion settles (#7756).
+pub fn promotion_promoted_audit_detail(
+    proposal_id: Uuid,
+    team_co_owner: Option<Uuid>,
+    sole_admin_self_promotion: bool,
+    connections: serde_json::Value,
+) -> serde_json::Value {
+    serde_json::json!({
+        "proposal_id": proposal_id,
+        "co_managing_owner_id": team_co_owner,
+        "sole_admin_self_promotion": sole_admin_self_promotion,
+        "connections": connections,
+    })
 }
 
 #[cfg(test)]
@@ -2363,6 +3671,488 @@ mod tests {
                 true
             ),
             PersonalPauseDecision::RefusedForbidden
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // #7659 joint confirmation of pending classifications — pure unit tests
+    // -----------------------------------------------------------------------
+
+    fn qual(role: RegistrationCallerRole) -> MemberQualificationFacts {
+        MemberQualificationFacts {
+            is_human: true,
+            is_active: true,
+            is_not_deleted: true,
+            role: Some(role),
+        }
+    }
+
+    fn qconf(
+        role: ConfirmationRole,
+        actor: Uuid,
+        classification: AgentClassification,
+        evidence: ClassificationEvidence,
+        is_live_qualified: bool,
+    ) -> QualifiedConfirmation {
+        QualifiedConfirmation {
+            record: ClassificationConfirmationRecord {
+                role,
+                confirmed_by_member_id: actor,
+                classification,
+                evidence,
+                confirmed_at_ms: 1_766_000_000_000,
+            },
+            is_live_qualified,
+        }
+    }
+
+    #[test]
+    fn pending_reason_and_evidence_vocabularies_are_closed_and_fail_closed() {
+        for reason in ClassificationPendingReason::ALL {
+            assert_eq!(
+                ClassificationPendingReason::parse(reason.as_str()),
+                Some(reason)
+            );
+            assert_eq!(
+                ClassificationPendingReason::from_stored_or_default(Some(reason.as_str())),
+                reason
+            );
+        }
+        assert_eq!(ClassificationPendingReason::parse("free_form_reason"), None);
+        assert_eq!(
+            ClassificationPendingReason::from_stored_or_default(None),
+            ClassificationPendingReason::MissingEvidence
+        );
+        assert_eq!(
+            ClassificationPendingReason::from_stored_or_default(Some("unexpected")),
+            ClassificationPendingReason::MissingEvidence
+        );
+
+        for ev in ClassificationEvidence::ALL {
+            assert_eq!(ClassificationEvidence::parse(ev.as_str()), Some(ev));
+            assert_eq!(ev.to_classification_source().as_str(), ev.as_str());
+            let expected = ev.expected_classification();
+            assert!(ev.matches_classification(expected));
+            let opposite = match expected {
+                AgentClassification::Personal => AgentClassification::Team,
+                AgentClassification::Team => AgentClassification::Personal,
+            };
+            assert!(!ev.matches_classification(opposite));
+        }
+        assert_eq!(ClassificationEvidence::parse("revert_to_personal"), None);
+    }
+
+    #[test]
+    fn pending_list_viewer_allows_only_admins_and_designated_non_guest_humans() {
+        assert!(authorize_pending_list_viewer(
+            Some(qual(RegistrationCallerRole::Owner)),
+            0
+        ));
+        assert!(authorize_pending_list_viewer(
+            Some(qual(RegistrationCallerRole::Admin)),
+            0
+        ));
+        assert!(authorize_pending_list_viewer(
+            Some(qual(RegistrationCallerRole::Member)),
+            1
+        ));
+        assert!(!authorize_pending_list_viewer(
+            Some(qual(RegistrationCallerRole::Member)),
+            0
+        ));
+        assert!(!authorize_pending_list_viewer(
+            Some(qual(RegistrationCallerRole::Guest)),
+            1
+        ));
+        assert!(!authorize_pending_list_viewer(None, 2));
+        let suspended = MemberQualificationFacts {
+            is_human: true,
+            is_active: false,
+            is_not_deleted: true,
+            role: Some(RegistrationCallerRole::Admin),
+        };
+        assert!(!authorize_pending_list_viewer(Some(suspended), 2));
+        let agent_member = MemberQualificationFacts {
+            is_human: false,
+            is_active: true,
+            is_not_deleted: true,
+            role: Some(RegistrationCallerRole::Member),
+        };
+        assert!(!authorize_pending_list_viewer(Some(agent_member), 2));
+    }
+
+    #[test]
+    fn single_confirmation_never_settles_and_two_matching_confirmations_settle_once() {
+        let admin = Uuid::new_v4();
+        let manager = Uuid::new_v4();
+
+        // 0 confirmations -> AwaitingBoth.
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &[]),
+            SettlementVerdict::AwaitingBoth
+        );
+
+        // Admin alone -> AwaitingSecond (MUST NOT settle!).
+        let admin_only = vec![qconf(
+            ConfirmationRole::WorkspaceAdmin,
+            admin,
+            AgentClassification::Personal,
+            ClassificationEvidence::LegacyAssignedKey,
+            true,
+        )];
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &admin_only),
+            SettlementVerdict::AwaitingSecond
+        );
+
+        // Designated manager alone -> AwaitingSecond (MUST NOT settle!).
+        let manager_only = vec![qconf(
+            ConfirmationRole::DesignatedManager,
+            manager,
+            AgentClassification::Personal,
+            ClassificationEvidence::LegacyAssignedKey,
+            true,
+        )];
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &manager_only),
+            SettlementVerdict::AwaitingSecond
+        );
+
+        // Both matching -> settles as Personal with co_owner = None.
+        let both_personal = vec![admin_only[0].clone(), manager_only[0].clone()];
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &both_personal),
+            SettlementVerdict::Settle {
+                classification: AgentClassification::Personal,
+                evidence: ClassificationEvidence::LegacyAssignedKey,
+                team_co_owner: None,
+            }
+        );
+
+        // Both matching as Team -> settles as Team with co_owner = Some(manager).
+        let both_team = vec![
+            qconf(
+                ConfirmationRole::WorkspaceAdmin,
+                admin,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamRegistration,
+                true,
+            ),
+            qconf(
+                ConfirmationRole::DesignatedManager,
+                manager,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamRegistration,
+                true,
+            ),
+        ];
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &both_team),
+            SettlementVerdict::Settle {
+                classification: AgentClassification::Team,
+                evidence: ClassificationEvidence::LegacyTeamRegistration,
+                team_co_owner: Some(manager),
+            }
+        );
+    }
+
+    #[test]
+    fn mismatching_classification_or_evidence_stays_pending_and_same_actor_never_settles() {
+        let admin = Uuid::new_v4();
+        let manager = Uuid::new_v4();
+
+        // Different classification -> Conflicting.
+        let diff_class = vec![
+            qconf(
+                ConfirmationRole::WorkspaceAdmin,
+                admin,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamRegistration,
+                true,
+            ),
+            qconf(
+                ConfirmationRole::DesignatedManager,
+                manager,
+                AgentClassification::Personal,
+                ClassificationEvidence::LegacyAssignedKey,
+                true,
+            ),
+        ];
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &diff_class),
+            SettlementVerdict::Conflicting
+        );
+
+        // Same classification, different evidence -> Conflicting.
+        let diff_evidence = vec![
+            qconf(
+                ConfirmationRole::WorkspaceAdmin,
+                admin,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamRegistration,
+                true,
+            ),
+            qconf(
+                ConfirmationRole::DesignatedManager,
+                manager,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamHosted,
+                true,
+            ),
+        ];
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &diff_evidence),
+            SettlementVerdict::Conflicting
+        );
+
+        // Same person in both slots -> never settles!
+        let same_person = vec![
+            qconf(
+                ConfirmationRole::WorkspaceAdmin,
+                manager,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamRegistration,
+                true,
+            ),
+            qconf(
+                ConfirmationRole::DesignatedManager,
+                manager,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamRegistration,
+                true,
+            ),
+        ];
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &same_person),
+            SettlementVerdict::AwaitingSecond
+        );
+
+        // Counterpart lost live qualification -> AwaitingSecond, never settles!
+        let revoked_admin = vec![
+            qconf(
+                ConfirmationRole::WorkspaceAdmin,
+                admin,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamRegistration,
+                false,
+            ),
+            qconf(
+                ConfirmationRole::DesignatedManager,
+                manager,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyTeamRegistration,
+                true,
+            ),
+        ];
+        assert_eq!(
+            evaluate_classification_settlement(Some(manager), &revoked_admin),
+            SettlementVerdict::AwaitingSecond
+        );
+    }
+
+    #[test]
+    fn ownerless_rows_refuse_personal_and_require_two_distinct_admins_for_team() {
+        let admin_a = Uuid::new_v4();
+        let admin_b = Uuid::new_v4();
+        let member = Uuid::new_v4();
+
+        // Ownerless + Personal -> refused with OwnerRequiredForPersonal.
+        assert_eq!(
+            resolve_caller_confirmation_role(
+                admin_a,
+                Some(qual(RegistrationCallerRole::Admin)),
+                None,
+                AgentClassification::Personal,
+                &[],
+            ),
+            Err(ClassificationConfirmRefusal::OwnerRequiredForPersonal)
+        );
+        // Non-admin on ownerless row -> Forbidden.
+        assert_eq!(
+            resolve_caller_confirmation_role(
+                member,
+                Some(qual(RegistrationCallerRole::Member)),
+                None,
+                AgentClassification::Team,
+                &[],
+            ),
+            Err(ClassificationConfirmRefusal::Forbidden)
+        );
+
+        // First admin gets WorkspaceAdmin.
+        assert_eq!(
+            resolve_caller_confirmation_role(
+                admin_a,
+                Some(qual(RegistrationCallerRole::Admin)),
+                None,
+                AgentClassification::Team,
+                &[],
+            ),
+            Ok(ConfirmationRole::WorkspaceAdmin)
+        );
+        let first_conf = vec![qconf(
+            ConfirmationRole::WorkspaceAdmin,
+            admin_a,
+            AgentClassification::Team,
+            ClassificationEvidence::LegacyCohostedHermes,
+            true,
+        )];
+        // Repeating as admin_a reuses WorkspaceAdmin (idempotent) and stays pending.
+        assert_eq!(
+            resolve_caller_confirmation_role(
+                admin_a,
+                Some(qual(RegistrationCallerRole::Admin)),
+                None,
+                AgentClassification::Team,
+                &first_conf,
+            ),
+            Ok(ConfirmationRole::WorkspaceAdmin)
+        );
+        assert_eq!(
+            evaluate_classification_settlement(None, &first_conf),
+            SettlementVerdict::AwaitingSecond
+        );
+
+        // Second distinct admin gets SecondWorkspaceAdmin and settles as Team (co_owner = None).
+        assert_eq!(
+            resolve_caller_confirmation_role(
+                admin_b,
+                Some(qual(RegistrationCallerRole::Owner)),
+                None,
+                AgentClassification::Team,
+                &first_conf,
+            ),
+            Ok(ConfirmationRole::SecondWorkspaceAdmin)
+        );
+        let both_admins = vec![
+            first_conf[0].clone(),
+            qconf(
+                ConfirmationRole::SecondWorkspaceAdmin,
+                admin_b,
+                AgentClassification::Team,
+                ClassificationEvidence::LegacyCohostedHermes,
+                true,
+            ),
+        ];
+        assert_eq!(
+            evaluate_classification_settlement(None, &both_admins),
+            SettlementVerdict::Settle {
+                classification: AgentClassification::Team,
+                evidence: ClassificationEvidence::LegacyCohostedHermes,
+                team_co_owner: None,
+            }
+        );
+    }
+
+    #[test]
+    fn team_co_owner_notice_recipient_uses_co_managing_owner_authorizes_only() {
+        let admin = Uuid::from_u128(0x101);
+        let co_owner = Uuid::from_u128(0x102);
+
+        let qual = |role: Option<RegistrationCallerRole>,
+                    is_human: bool,
+                    is_active: bool,
+                    is_not_deleted: bool| {
+            Some(MemberQualificationFacts {
+                is_human,
+                is_active,
+                is_not_deleted,
+                role,
+            })
+        };
+        let active_member = qual(Some(RegistrationCallerRole::Member), true, true, true);
+        let active_admin = qual(Some(RegistrationCallerRole::Admin), true, true, true);
+        let guest = qual(Some(RegistrationCallerRole::Guest), true, true, true);
+        let departed = qual(None, true, false, false);
+        let suspended = qual(Some(RegistrationCallerRole::Member), true, false, true);
+        let bot = qual(Some(RegistrationCallerRole::Member), false, true, true);
+
+        // Positive: distinct active non-guest human co-owner is notified.
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Team),
+                Some(co_owner),
+                active_member,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::Notify {
+                recipient_member_id: co_owner,
+            }
+        );
+        // Self-action (admin who is co-owner, or member co-owner editing directly) -> 0 notices.
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Team),
+                Some(admin),
+                active_admin,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::SelfAction {
+                co_owner_member_id: admin,
+            }
+        );
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Team),
+                Some(co_owner),
+                active_member,
+                co_owner,
+            ),
+            TeamCoOwnerNoticeResolution::SelfAction {
+                co_owner_member_id: co_owner,
+            }
+        );
+        // Absent / transferred co-owner (None).
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Team),
+                None,
+                None,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+                recorded_co_owner_id: None,
+            }
+        );
+        // Disqualified co-owner (guest / departed / suspended / non-human / missing membership).
+        for bad_qual in [guest, departed, suspended, bot, None] {
+            assert_eq!(
+                decide_team_co_owner_notice_recipient(
+                    AgentClassificationStatus::Classified,
+                    Some(AgentClassification::Team),
+                    Some(co_owner),
+                    bad_qual,
+                    admin,
+                ),
+                TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+                    recorded_co_owner_id: Some(co_owner),
+                }
+            );
+        }
+        // Non-team agents (Personal or Pending) are never routed through the team branch.
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Personal),
+                Some(co_owner),
+                active_member,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::NotTeam
+        );
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Pending,
+                None,
+                None,
+                None,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::NotTeam
         );
     }
 }

@@ -3,5 +3,10 @@
   "expressions.draft.linkHint": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo.",
   "expressions.draft.linkApprove": "Obtener y registrar en la biblioteca",
   "expressions.draft.linkFetching": "Obteniendo",
-  "expressions.draft.linkBusy": "Se están obteniendo muchas imágenes. Vuelve a pulsar en un momento."
+  "expressions.draft.linkBusy": "Se están obteniendo muchas imágenes. Vuelve a pulsar en un momento.",
+  "expressions.approval.approveRetry": "No se pudo registrar. Inténtalo de nuevo en un momento.",
+  "expressions.approval.declineRetry": "No se pudo rechazar. Inténtalo de nuevo en un momento.",
+  "expressions.approval.decisionForbidden": "No tienes permiso para decidir esta solicitud.",
+  "expressions.approval.adminsDecide": "Los propietarios y administradores pueden decidirlo.",
+  "expressions.approval.guestsCannotDecide": "Los invitados no pueden decidir esta solicitud."
 }

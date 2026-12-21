@@ -18,6 +18,8 @@
 //! | `team_agent_regression_and_pending_classification_guard_remain_intact` (`#[ignore]`) | AC #8 | break admin/co-owner team editing or weaken `#6521` pending guards |
 //! | `agent_owner_notification_rls_force_and_role_lockdown` (`#[ignore]`) | RLS FORCE & role lockdown | weaken RLS FORCE or grant `agent_owner_notification` privileges to BYPASSRLS roles |
 
+#[path = "common/apps_pg.rs"]
+mod apps_pg;
 mod common;
 
 use common::{login, TEST_PASSWORD};
@@ -160,7 +162,6 @@ async fn start_test_server_with_surfaces(app_pool: PgPool, operator_emails: Vec<
         per_installation_limit: 60,
     })
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some("p6651-test-provider-master-key".to_string()),
         env_provider: ProviderConfig {
             mode: ProviderMode::ExternalHermes,
             base_url: TEST_ENV_PROVIDER_URL.to_string(),
@@ -3610,3 +3611,6 @@ async fn personal_provider_pin_clear_and_expression_grant_write_enforce_owner_on
         "expression_role_required"
     );
 }
+
+#[path = "personal_agent_management/teammate_call_7657.rs"]
+mod teammate_call_7657;

@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import type {Member} from '@momo/core/lib/api';
 import {
   MARK_ABOVE_CURSOR,
@@ -78,8 +79,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const LOGIN_BODY = {
@@ -106,7 +107,7 @@ function rosterMember(over: Record<string, unknown>) {
 }
 
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({
     id: KIM_AGENT,
     kind: 'agent',
@@ -386,7 +387,7 @@ describe('사이드바 행은 D3 합성 수를 그린다 — 서버 unread_count
 
   function rowFor(read: ReturnType<typeof markAt3Cursor10>, openChannelId: string | null = null) {
     const sections = buildSidebarSections({
-      groups: {channels: [channel], dms: []},
+      formatMessage: koFormat,      groups: {channels: [channel], dms: []},
       agents: [],
       directory,
       selfMemberId: SELF_ID,

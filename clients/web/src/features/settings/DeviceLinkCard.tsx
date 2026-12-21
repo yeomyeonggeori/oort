@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
+import type { MessageService } from "@momo/core/i18n/types";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { encodeQr, qrModulePath } from "@momo/core/lib/qr";
 import {
   confirmDeviceLinkSas,
@@ -13,6 +15,8 @@ import {
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { CopyButton } from "./SettingsFields";
+import { currentAccountKey } from "@/app/queryClient";
+import { getCurrentSlot } from "@/lib/session";
 import { readDeviceLinkLive, writeDeviceLinkLive } from "./deviceLinkLive";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
@@ -26,23 +30,23 @@ const ANNOUNCE_SECONDS = 30;
 const POLL_BACKOFF_CAP_MS = 16_000;
 const OFFLINE_REASON_ID = "device-link-offline-reason";
 
-function failureCopy(error: unknown): string {
-  if (error instanceof NetworkError) return error.message;
+function failureCopy(formatMessage: MessageService["formatMessage"], error: unknown): string {
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (error instanceof ApiError) {
     if (error.status === 409) {
-      return "아직 폰이 이 코드를 쓰지 않았거나, 이 연결은 확인이 필요 없어요. 폰에서 먼저 찍은 뒤 다시 시도해 주세요.";
+      return formatMessage("settings.deviceLink.confirmNotUsed");
     }
     if (error.status === 400) {
-      return "서버가 확인 요청을 거절했어요. 다시 시도해 주세요.";
+      return formatMessage("settings.deviceLink.confirmRejected");
     }
     if (error.status === 403) {
-      return "사람 계정만 폰을 연결할 수 있어요.";
+      return formatMessage("settings.deviceLink.humanOnly");
     }
     if (error.status === 429) {
-      return "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.";
+      return formatMessage("settings.deviceLink.tooMany");
     }
   }
-  return "서버가 연결을 만들지 못했어요. 다시 시도해 주세요.";
+  return formatMessage("settings.deviceLink.createFailed");
 }
 
 function announceBand(remaining: number): number {
@@ -65,29 +69,36 @@ function toIssued(live: {
   };
 }
 
-function persistLiveWithoutVoucher(extra?: {
-  sas?: string;
-  confirmed?: boolean;
-}): void {
-  const live = readDeviceLinkLive();
+function persistLiveWithoutVoucher(
+  slot: number,
+  extra?: {
+    sas?: string;
+    confirmed?: boolean;
+  }
+): void {
+  const live = readDeviceLinkLive(slot);
   if (!live) return;
-  writeDeviceLinkLive({
-    id: live.id,
-    expiresAt: live.expiresAt,
-    ...(extra?.sas ?? live.sas ? { sas: extra?.sas ?? live.sas } : {}),
-    ...(extra?.confirmed || live.confirmed ? { confirmed: true } : {}),
-  });
+  writeDeviceLinkLive(
+    {
+      id: live.id,
+      expiresAt: live.expiresAt,
+      ...(extra?.sas ?? live.sas ? { sas: extra?.sas ?? live.sas } : {}),
+      ...(extra?.confirmed || live.confirmed ? { confirmed: true } : {}),
+    },
+    slot
+  );
 }
 
 // icon-system-exception(ADR-0172): this SVG is a data matrix of the deep link,
 // not a function glyph. Lucide `QrCode` is a 16px icon and cannot encode a payload.
 function DeviceLinkQr({ payload }: { payload: string }) {
+  const formatMessage = useFormatMessage();
   const encoded = useMemo(() => encodeQr(payload), [payload]);
   const path = useMemo(() => qrModulePath(encoded.modules), [encoded]);
   return (
     <svg
       role="img"
-      aria-label="폰 연결 QR"
+      aria-label={formatMessage("settings.deviceLink.qrAria")}
       viewBox={`0 0 ${path.viewBox} ${path.viewBox}`}
       className="qr-well shrink-0"
       data-qr-modules={String(path.viewBox)}
@@ -122,6 +133,10 @@ export function DeviceLinkCard({
   /** 채널 카드 안: 머리 「폰 연결」은 카드 문장이 이미 말하므로 뺀다. */
   embedded?: boolean;
 }) {
+  const [accountSlot] = useState(getCurrentSlot);
+  const formatMessage = useFormatMessage();
+  const formatMessageRef = useRef(formatMessage);
+  formatMessageRef.current = formatMessage;
   const [phase, setPhase] = useState<Phase>("idle");
   const [issued, setIssued] = useState<DeviceLinkIssue | null>(null);
   const [device, setDevice] = useState<DeviceLinkDevice | undefined>(undefined);
@@ -138,8 +153,8 @@ export function DeviceLinkCard({
   const embeddedRef = useRef(embedded);
   embeddedRef.current = embedded;
 
-  function markLinked(nextDevice?: DeviceLinkDevice): void {
-    writeDeviceLinkLive(null);
+  function markLinked(nextDevice?: DeviceLinkDevice, slot: number = accountSlot): void {
+    writeDeviceLinkLive(null, slot);
     if (nextDevice) setDevice(nextDevice);
     setConfirmed(true);
     setPhase("connected");
@@ -147,7 +162,8 @@ export function DeviceLinkCard({
   }
 
   useEffect(() => {
-    const live = readDeviceLinkLive();
+    const slot = accountSlot;
+    const live = readDeviceLinkLive(slot);
     if (!live) return;
     let cancelled = false;
     liveIdRef.current = live.id;
@@ -158,7 +174,7 @@ export function DeviceLinkCard({
         if (status.status === "consumed") {
           setDevice(status.device);
           if (live.sas && !live.confirmed) {
-            persistLiveWithoutVoucher({
+            persistLiveWithoutVoucher(slot, {
               ...(live.sas ? { sas: live.sas } : {}),
             });
             setConfirmed(false);
@@ -167,11 +183,11 @@ export function DeviceLinkCard({
             // Confirmed (or no SAS) belongs on GET /v1/auth/devices. Clearing
             // live and staying idle is what makes reload read the list, not
             // a component-local connected card (ADR-0182 D3).
-            writeDeviceLinkLive(null);
+            writeDeviceLinkLive(null, slot);
             onLinkedRef.current?.();
           }
         } else if (status.status === "expired" || Date.now() >= live.expiresAt) {
-          writeDeviceLinkLive(null);
+          writeDeviceLinkLive(null, slot);
           setPhase("expired");
         } else {
           setConfirmed(false);
@@ -184,19 +200,19 @@ export function DeviceLinkCard({
       .catch((error: unknown) => {
         if (cancelled) return;
         if (Date.now() >= live.expiresAt) {
-          writeDeviceLinkLive(null);
+          writeDeviceLinkLive(null, slot);
           setPhase("expired");
         } else if (embeddedRef.current) {
           // 채널 카드 안에는 자기 「QR 만들기」가 없다. 복원이 실패한 채 idle로
           // 두면 「만들고 있습니다」가 끝없이 거짓이 된다. 사유를 말하고 다시
           // 만들기를 세운다(#2818 design-review R3 M3-1).
-          setBanner(failureCopy(error));
+          setBanner(failureCopy(formatMessageRef.current, error));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountSlot]);
 
   useEffect(() => {
     if (!autoCreate || autoCreatedRef.current) return;
@@ -204,14 +220,15 @@ export function DeviceLinkCard({
     // 이 effect가 다시 돌아 한 번 발급한다.
     if (offline) return;
     autoCreatedRef.current = true;
-    if (readDeviceLinkLive()) return;
+    if (readDeviceLinkLive(accountSlot)) return;
     void create();
     // create는 매 렌더 새 함수라 의존에 넣으면 다시 발급한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offline]);
+  }, [offline, accountSlot]);
 
   useEffect(() => {
     if (phase !== "pending" || !issued) return;
+    const slot = accountSlot;
     const id = issued.id;
     liveIdRef.current = id;
     let cancelled = false;
@@ -228,27 +245,27 @@ export function DeviceLinkCard({
         if (status.status === "consumed") {
           setDevice(status.device);
           if (issued.sas && !confirmed) {
-            persistLiveWithoutVoucher({
+            persistLiveWithoutVoucher(slot, {
               ...(issued.sas ? { sas: issued.sas } : {}),
             });
             setPhase("awaitingConfirm");
           } else {
-            markLinked(status.device);
+            markLinked(status.device, slot);
           }
           return;
         }
         if (status.status === "expired") {
-          writeDeviceLinkLive(null);
+          writeDeviceLinkLive(null, slot);
           setPhase("expired");
           return;
         }
       } catch (error) {
         if (cancelled || liveIdRef.current !== id) return;
         failures += 1;
-        const copy = failureCopy(error);
+        const copy = failureCopy(formatMessageRef.current, error);
         setBanner((prev) => (prev === copy ? prev : copy));
         if (Date.now() >= issued.expiresAt) {
-          writeDeviceLinkLive(null);
+          writeDeviceLinkLive(null, slot);
           setPhase("expired");
           return;
         }
@@ -266,38 +283,46 @@ export function DeviceLinkCard({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [phase, issued, confirmed]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, issued, confirmed, accountSlot]);
 
   useEffect(() => {
     if (phase !== "pending" || !issued) return;
+    const slot = accountSlot;
     const tick = () => {
       const left = Math.max(0, Math.ceil((issued.expiresAt - Date.now()) / 1_000));
       setRemaining(left);
       if (left <= 0) {
-        writeDeviceLinkLive(null);
+        writeDeviceLinkLive(null, slot);
         setPhase("expired");
       }
     };
     tick();
     const timer = window.setInterval(tick, COUNTDOWN_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [phase, issued]);
+  }, [phase, issued, accountSlot]);
 
   const liveBand = phase === "pending" ? announceBand(remaining) : null;
 
   async function create(): Promise<void> {
     if (offline || busy) return;
+    const startedAccountKey = currentAccountKey();
+    const startedSlot = getCurrentSlot();
     setBanner(null);
     setBusy(true);
     try {
       const next = await issueDeviceLink();
+      if (currentAccountKey() !== startedAccountKey) return;
       liveIdRef.current = next.id;
-      writeDeviceLinkLive({
-        id: next.id,
-        expiresAt: next.expiresAt,
-        deepLink: next.deepLink,
-        ...(next.sas ? { sas: next.sas } : {}),
-      });
+      writeDeviceLinkLive(
+        {
+          id: next.id,
+          expiresAt: next.expiresAt,
+          deepLink: next.deepLink,
+          ...(next.sas ? { sas: next.sas } : {}),
+        },
+        startedSlot
+      );
       setIssued(next);
       setDevice(undefined);
       setConfirmed(false);
@@ -306,23 +331,31 @@ export function DeviceLinkCard({
         Math.max(0, Math.ceil((next.expiresAt - Date.now()) / 1_000))
       );
     } catch (error) {
-      setBanner(failureCopy(error));
+      if (currentAccountKey() !== startedAccountKey) return;
+      setBanner(failureCopy(formatMessage, error));
     } finally {
-      setBusy(false);
+      if (currentAccountKey() === startedAccountKey) setBusy(false);
     }
   }
 
   async function confirm(): Promise<void> {
     if (!issued || confirmBusy) return;
+    const startedAccountKey = currentAccountKey();
+    const startedSlot = getCurrentSlot();
     setBanner(null);
     setConfirmBusy(true);
     try {
       await confirmDeviceLinkSas(issued.id);
-      markLinked(device);
+      if (currentAccountKey() !== startedAccountKey) {
+        writeDeviceLinkLive(null, startedSlot);
+        return;
+      }
+      markLinked(device, startedSlot);
     } catch (error) {
-      setBanner(failureCopy(error));
+      if (currentAccountKey() !== startedAccountKey) return;
+      setBanner(failureCopy(formatMessage, error));
     } finally {
-      setConfirmBusy(false);
+      if (currentAccountKey() === startedAccountKey) setConfirmBusy(false);
     }
   }
 
@@ -330,29 +363,29 @@ export function DeviceLinkCard({
   const showSas =
     Boolean(issued?.sas) && !confirmed && phase === "awaitingConfirm";
   const createLabel = busy
-    ? "생성 중"
+    ? formatMessage("settings.deviceLink.creating")
     : phase === "expired"
-      ? "다시 만들기"
-      : "QR 만들기";
+      ? formatMessage("settings.deviceLink.recreate")
+      : formatMessage("settings.deviceLink.create");
   const body =
     phase === "connected"
       ? device
-        ? `연결됨: ${device.name}`
-        : "연결됨"
+        ? formatMessage("settings.deviceLink.connectedNamed", { name: device.name })
+        : formatMessage("common.state.connected")
       : phase === "awaitingConfirm"
         ? device
-          ? `코드를 쓴 기기: ${device.name}. 폰에 같은 숫자가 보이면 확인하세요.`
-          : "폰이 코드를 썼어요. 폰에 같은 숫자가 보이면 확인하세요."
+          ? formatMessage("settings.deviceLink.usedByNamed", { name: device.name })
+          : formatMessage("settings.deviceLink.used")
         : phase === "expired"
-          ? "이 코드는 만료됐어요. 다시 만들면 새 QR이 나와요."
+          ? formatMessage("settings.deviceLink.expired")
           : phase === "pending"
-            ? "이 QR은 지금 쓸 수 있어요. 폰 카메라로 찍으세요."
+            ? formatMessage("settings.deviceLink.pending")
             : embedded && !banner
               ? // 띠의 [QR 만들기]가 이미 발급을 걸었다. 여기서 버튼을 약속하지 않는다.
                 offline
-                ? "다시 연결되면 QR을 만들어요."
-                : "QR을 만들고 있어요."
-              : "이 계정을 폰에서도 쓰려면 QR을 만드세요.";
+                ? formatMessage("settings.deviceLink.embeddedOffline")
+                : formatMessage("settings.deviceLink.embeddedCreating")
+              : formatMessage("settings.deviceLink.idle");
 
   return (
     <div
@@ -409,20 +442,25 @@ export function DeviceLinkCard({
             data-testid="device-link-countdown"
             aria-hidden="true"
           >
-            남은 시간 {remaining}초
+            {formatMessage("settings.deviceLink.remaining", { seconds: remaining })}
           </p>
           <p
             className="sr-only"
             aria-live="polite"
             data-testid="device-link-countdown-live"
           >
-            {liveBand ? `남은 시간 ${liveBand}초` : ""}
+            {liveBand ? formatMessage("settings.deviceLink.remaining", { seconds: liveBand }) : ""}
           </p>
           <div className="self-start">
             <CopyButton
               value={issued.deepLink}
-              label="복사"
-              subject="연결 주소"
+              words={{
+                label: formatMessage("settings.copy.label"),
+                copiedLabel: formatMessage("settings.copy.copied"),
+                name: formatMessage("settings.deviceLink.copyName"),
+                copiedName: formatMessage("settings.deviceLink.copiedName"),
+                failed: formatMessage("settings.copy.failed"),
+              }}
               testId="device-link-copy"
             />
           </div>
@@ -435,7 +473,7 @@ export function DeviceLinkCard({
             role="group"
             className="flex items-center gap-2"
             data-testid="device-link-sas"
-            aria-label={`확인 숫자 ${issued.sas}`}
+            aria-label={formatMessage("settings.deviceLink.sasAria", { sas: issued.sas })}
           >
             {issued.sas.split("").map((digit, index) => (
               <span
@@ -455,7 +493,7 @@ export function DeviceLinkCard({
             aria-busy={confirmBusy || undefined}
             data-testid="device-link-confirm-sas"
           >
-            {confirmBusy ? "확인 중" : "폰에 같은 숫자가 보이면 확인"}
+            {confirmBusy ? formatMessage("common.state.checking") : formatMessage("settings.deviceLink.confirmSas")}
           </Button>
         </div>
       )}

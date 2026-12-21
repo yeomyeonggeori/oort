@@ -6,7 +6,7 @@
 //!
 //! | scope | granted when | connected sources today | `no_data` rows (future slices) |
 //! |---|---|---|---|
-//! | `installation` | active non-guest human with `platform:read` OR (`role.is_admin()` AND verified email in `PLATFORM_ADMIN_EMAILS`) | `provider_link` + `provider_link_chain` + `env_provider` metadata and 1-byte envelope format counts | `installation.key_generations` (금1·금3), `installation.reseal_status` (금2·금7), `installation.last_inspection_and_restore` (금2·금7) |
+//! | `installation` | active non-guest human with `platform:read` OR (`role.is_admin()` AND verified email in `PLATFORM_ADMIN_EMAILS`) | `provider_link` + `provider_link_chain` + `env_provider` metadata and stored envelope format counts | `installation.key_generations` (금1·금3), `installation.reseal_status` (금2·금7), `installation.last_inspection_and_restore` (금2·금7) |
 //! | `workspace` | active `owner`/`admin` of THIS workspace (never granted by `platform:read` alone) | visible server-config team key references (`origin = server_config`), `personal_provider_link` assignment/revocation status (no personal alias) | `workspace.owned_team_keys` (발1), `workspace.key_issuance` (발2·로7), `workspace.direct_personal_key_suspensions` (로6) |
 //! | `personal` | authenticated active human caller (own rows only, `owner_member_id = caller`) | own `personal_provider_link` rows with status, own `alias`, `lastUsedAtMs = null`, `checkedAtMs` | `personal.direct_keys` (로6), `personal.app_connections` (금5) |
 //!
@@ -325,6 +325,7 @@ pub struct VaultInstallationTeamKeyItemDto {
 pub struct VaultEnvelopeFormatsValue {
     pub total_sealed: usize,
     pub legacy_v1: usize,
+    pub envelope_v2: usize,
     pub unknown_format: usize,
 }
 
@@ -549,7 +550,6 @@ pub struct VaultStatusInput<'a> {
     pub workspace_role: WorkspaceRole,
     pub observed_at_ms: i64,
     pub env_provider: &'a ProviderConfig,
-    pub master_key_configured: bool,
     pub installation: InstallationScopeInput<'a>,
     pub workspace: WorkspaceScopeInput<'a>,
     pub self_legacy_keys: &'a SelfLegacyAssignedKeys,
@@ -564,18 +564,11 @@ fn workspace_role_label(role: WorkspaceRole) -> &'static str {
     }
 }
 
-fn db_key_state(
-    envelope_format: EnvelopeFormatKind,
-    enabled: bool,
-    master_key_configured: bool,
-    mode: &str,
-) -> &'static str {
+fn db_key_state(envelope_format: EnvelopeFormatKind, enabled: bool, mode: &str) -> &'static str {
     if envelope_format == EnvelopeFormatKind::Unknown {
         "unreadable_envelope"
     } else if !enabled {
         "disabled"
-    } else if !master_key_configured {
-        "master_key_missing"
     } else if mode != ProviderMode::ExternalHermes.as_str() {
         "mock"
     } else {
@@ -590,13 +583,13 @@ fn env_primary_is_usable(env_provider: &ProviderConfig) -> bool {
 fn build_installation_section(
     observed_at_ms: i64,
     env_provider: &ProviderConfig,
-    master_key_configured: bool,
     installation_team_keys: &InstallationVaultTeamKeys,
 ) -> VaultInstallationSectionDto {
     let mut items = Vec::new();
     let mut primary_count = 0usize;
     let mut total_sealed = 0usize;
     let mut legacy_v1 = 0usize;
+    let mut envelope_v2 = 0usize;
     let mut unknown_format = 0usize;
 
     if let Some(primary) = installation_team_keys.primary() {
@@ -604,6 +597,7 @@ fn build_installation_section(
         total_sealed += 1;
         match primary.envelope_format {
             EnvelopeFormatKind::LegacyV1 => legacy_v1 += 1,
+            EnvelopeFormatKind::EnvelopeV2 => envelope_v2 += 1,
             EnvelopeFormatKind::Unknown => unknown_format += 1,
         }
         items.push(VaultInstallationTeamKeyItemDto {
@@ -614,12 +608,7 @@ fn build_installation_section(
             endpoint_label: primary.endpoint_label.clone(),
             mode: primary.mode.clone(),
             enabled: true,
-            state: db_key_state(
-                primary.envelope_format,
-                true,
-                master_key_configured,
-                &primary.mode,
-            ),
+            state: db_key_state(primary.envelope_format, true, &primary.mode),
             updated_at_ms: Some(primary.updated_at_ms),
         });
     } else if env_primary_is_usable(env_provider) {
@@ -647,6 +636,7 @@ fn build_installation_section(
         total_sealed += 1;
         match backup.envelope_format {
             EnvelopeFormatKind::LegacyV1 => legacy_v1 += 1,
+            EnvelopeFormatKind::EnvelopeV2 => envelope_v2 += 1,
             EnvelopeFormatKind::Unknown => unknown_format += 1,
         }
         if backup.enabled {
@@ -662,12 +652,7 @@ fn build_installation_section(
             endpoint_label: backup.endpoint_label.clone(),
             mode: backup.mode.clone(),
             enabled: backup.enabled,
-            state: db_key_state(
-                backup.envelope_format,
-                backup.enabled,
-                master_key_configured,
-                &backup.mode,
-            ),
+            state: db_key_state(backup.envelope_format, backup.enabled, &backup.mode),
             updated_at_ms: Some(backup.updated_at_ms),
         });
     }
@@ -697,6 +682,7 @@ fn build_installation_section(
         VaultEnvelopeFormatsValue {
             total_sealed,
             legacy_v1,
+            envelope_v2,
             unknown_format,
         },
     ));
@@ -894,12 +880,7 @@ pub fn build_vault_status(input: VaultStatusInput<'_>) -> VaultStatusResponse {
     let (is_installation_operator, installation) = match input.installation {
         InstallationScopeInput::Allowed { team_keys } => (
             true,
-            build_installation_section(
-                input.observed_at_ms,
-                input.env_provider,
-                input.master_key_configured,
-                team_keys,
-            ),
+            build_installation_section(input.observed_at_ms, input.env_provider, team_keys),
         ),
         InstallationScopeInput::NoPermission => {
             (false, VaultInstallationSectionDto::no_permission())
@@ -1068,7 +1049,7 @@ pub async fn get(
 
     let tenant = settle_db("vault_status.read_tenant", tenant_outcome)?;
     let env_provider = &state.settings.env_provider;
-    let master_key_configured = state.settings.provider_link_master_key.is_some();
+    // Status describes recorded configuration only. Worker readiness is not measured here.
 
     let response = match tenant.scope {
         TenantVaultScope::PersonalOnly => build_vault_status(VaultStatusInput {
@@ -1077,7 +1058,6 @@ pub async fn get(
             workspace_role: tenant.workspace_role,
             observed_at_ms: epoch_ms(Utc::now()),
             env_provider,
-            master_key_configured,
             installation: InstallationScopeInput::NoPermission,
             workspace: WorkspaceScopeInput::NoPermission,
             self_legacy_keys: &tenant.self_legacy_keys,
@@ -1091,7 +1071,6 @@ pub async fn get(
             workspace_role: tenant.workspace_role,
             observed_at_ms: epoch_ms(Utc::now()),
             env_provider,
-            master_key_configured,
             installation: InstallationScopeInput::NoPermission,
             workspace: WorkspaceScopeInput::Allowed {
                 server_team_keys: &server_team_keys,
@@ -1107,7 +1086,6 @@ pub async fn get(
                 workspace_role: tenant.workspace_role,
                 observed_at_ms: epoch_ms(Utc::now()),
                 env_provider,
-                master_key_configured,
                 installation: InstallationScopeInput::Allowed { team_keys: &inst },
                 workspace: WorkspaceScopeInput::NoPermission,
                 self_legacy_keys: &tenant.self_legacy_keys,
@@ -1122,7 +1100,6 @@ pub async fn get(
                 workspace_role: tenant.workspace_role,
                 observed_at_ms: epoch_ms(Utc::now()),
                 env_provider,
-                master_key_configured,
                 installation: InstallationScopeInput::Allowed { team_keys: &inst },
                 workspace: WorkspaceScopeInput::Allowed {
                     server_team_keys: &ws_server,
@@ -1478,7 +1455,6 @@ mod tests {
             workspace_role: op_caps.workspace_role,
             observed_at_ms: now,
             env_provider: &fx.env_provider,
-            master_key_configured: true,
             installation: op_caps.installation_scope(&fx.installation_keys),
             // Deliberately pass workspace snapshots through the capability gate to prove it drops them.
             workspace: op_caps.workspace_scope(&fx.ws1_server_keys, &fx.ws1_legacy_keys),
@@ -1516,6 +1492,7 @@ mod tests {
         assert_eq!(env_fmt["status"], "ok");
         assert_eq!(env_fmt["value"]["totalSealed"], 3);
         assert_eq!(env_fmt["value"]["legacyV1"], 2);
+        assert_eq!(env_fmt["value"]["envelopeV2"], 0);
         assert_eq!(env_fmt["value"]["unknownFormat"], 1);
 
         // 2. Workspace Admin ONLY: installation = 0 rows, workspace OK, personal = own only (0 others).
@@ -1526,7 +1503,6 @@ mod tests {
             workspace_role: admin_caps.workspace_role,
             observed_at_ms: now,
             env_provider: &fx.env_provider,
-            master_key_configured: true,
             // Deliberately pass installation snapshot through the capability gate to prove it drops it.
             installation: admin_caps.installation_scope(&fx.installation_keys),
             workspace: admin_caps.workspace_scope(&fx.ws1_server_keys, &fx.ws1_legacy_keys),
@@ -1589,7 +1565,6 @@ mod tests {
             workspace_role: alice_caps.workspace_role,
             observed_at_ms: now,
             env_provider: &fx.env_provider,
-            master_key_configured: true,
             installation: alice_caps.installation_scope(&fx.installation_keys),
             workspace: alice_caps.workspace_scope(&fx.ws1_server_keys, &fx.ws1_legacy_keys),
             self_legacy_keys: &fx.alice_self_keys,
@@ -1640,7 +1615,6 @@ mod tests {
             workspace_role: WorkspaceRole::Member,
             observed_at_ms: now,
             env_provider: &fx.env_provider,
-            master_key_configured: true,
             installation: InstallationScopeInput::NoPermission,
             workspace: WorkspaceScopeInput::NoPermission,
             self_legacy_keys: &fx.bob_self_keys,
@@ -1675,7 +1649,6 @@ mod tests {
             workspace_role: WorkspaceRole::Owner,
             observed_at_ms: now,
             env_provider: &unconfigured_env,
-            master_key_configured: false,
             installation: InstallationScopeInput::Allowed {
                 team_keys: &empty_inst,
             },
@@ -1735,7 +1708,6 @@ mod tests {
             workspace_role: WorkspaceRole::Member,
             observed_at_ms: now,
             env_provider: &unconfigured_env,
-            master_key_configured: false,
             installation: InstallationScopeInput::NoPermission,
             workspace: WorkspaceScopeInput::NoPermission,
             self_legacy_keys: &empty_self_legacy,
@@ -1824,7 +1796,6 @@ mod tests {
                     workspace_role: role,
                     observed_at_ms: 1_765_000_003_000 + i as i64,
                     env_provider: &fx.env_provider,
-                    master_key_configured: true,
                     installation: inst,
                     workspace: ws,
                     self_legacy_keys: self_leg,
@@ -2019,7 +1990,6 @@ mod tests {
             workspace_role: WorkspaceRole::Member,
             observed_at_ms: 1_765_000_005_000,
             env_provider: &fx.env_provider,
-            master_key_configured: true,
             installation: InstallationScopeInput::NoPermission,
             workspace: WorkspaceScopeInput::NoPermission,
             self_legacy_keys: &fx.alice_self_keys,
@@ -2081,7 +2051,6 @@ mod tests {
             workspace_role: WorkspaceRole::Owner,
             observed_at_ms: now,
             env_provider: &env_provider,
-            master_key_configured: true,
             installation: InstallationScopeInput::Allowed {
                 team_keys: &empty_db_inst,
             },
@@ -2124,5 +2093,68 @@ mod tests {
         assert!(!serialized.contains("secret-pass"));
         assert!(!serialized.contains("leak-me"));
         assert_no_secret_material(&serialized, None);
+    }
+
+    /// #7793 Goal & AC1: `build_vault_status` reports v2 envelopes as configured/disabled
+    /// (never `unreadable_envelope`) and matches `ModelVaultLegacyInventory` remaining counts.
+    #[test]
+    fn build_vault_status_envelope_v2_and_remaining_counts_match_inventory() {
+        let ws = Uuid::from_u128(0x0077_9301);
+        let op = Uuid::from_u128(0x0077_9302);
+        let b1 = Uuid::from_u128(0x0077_9303);
+        let b2 = Uuid::from_u128(0x0077_9304);
+        let now = 1_765_000_005_000;
+        let inst = InstallationVaultTeamKeys::from_parts_for_test(
+            Some(InstallationPrimaryKeyMeta {
+                endpoint_label: "https://api.openai.com/v1".into(),
+                mode: "external-hermes".into(),
+                envelope_format: EnvelopeFormatKind::EnvelopeV2,
+                updated_at_ms: now - 10,
+            }),
+            vec![
+                InstallationBackupKeyMeta {
+                    id: b1,
+                    position: 1,
+                    endpoint_label: "https://api.anthropic.com/v1".into(),
+                    mode: "external-hermes".into(),
+                    enabled: false,
+                    envelope_format: EnvelopeFormatKind::EnvelopeV2,
+                    updated_at_ms: now - 20,
+                },
+                InstallationBackupKeyMeta {
+                    id: b2,
+                    position: 2,
+                    endpoint_label: "https://unknown.example.test/v1".into(),
+                    mode: "external-hermes".into(),
+                    enabled: false,
+                    envelope_format: EnvelopeFormatKind::Unknown,
+                    updated_at_ms: now - 30,
+                },
+            ],
+        );
+        let empty_self = SelfLegacyAssignedKeys::from_rows_for_test(Vec::new());
+        let resp = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: ws,
+            viewer_member_id: op,
+            workspace_role: WorkspaceRole::Member,
+            observed_at_ms: now,
+            env_provider: &ProviderConfig::default(),
+            installation: InstallationScopeInput::Allowed { team_keys: &inst },
+            workspace: WorkspaceScopeInput::NoPermission,
+            self_legacy_keys: &empty_self,
+        }))
+        .expect("serialize v2 status");
+        assert_row_state_invariants(&resp);
+        let items = resp["sections"]["installation"]["rows"][0]["value"]["items"]
+            .as_array()
+            .unwrap();
+        assert_eq!(items[0]["state"], "configured");
+        assert_eq!(items[1]["state"], "disabled");
+        assert_eq!(items[2]["state"], "unreadable_envelope");
+        let fmt = &resp["sections"]["installation"]["rows"][1]["value"];
+        assert_eq!(fmt["totalSealed"], 3);
+        assert_eq!(fmt["legacyV1"], 0);
+        assert_eq!(fmt["envelopeV2"], 2);
+        assert_eq!(fmt["unknownFormat"], 1);
     }
 }

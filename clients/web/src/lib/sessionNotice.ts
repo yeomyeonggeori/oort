@@ -77,3 +77,16 @@ export function clearSessionNotices(options: { keepServerSwitch?: boolean } = {}
   if (dropSwitch) switchedFrom = null;
   notify();
 }
+
+/**
+ * 사전 문장을 첫 문장과 나머지로 나눈다. 앞 조각은 문장 끝 부호 **뒤의 빈칸까지** 가지므로 `lead + rest`는 원문과 같다
+ * (읽어 주는 글과 `textContent`가 바뀌지 않는다). 빈칸이 뒤따르는 마침표에서만 나눠 주소 안의 점에서는
+ * 나누지 않는다. 전각 부호(。！？)는 빈칸 없이 나눈다. 나눌 곳이 없거나 뒤가 비면 한 문장 그대로다.
+ */
+export function splitNoticeSentence(text: string): { lead: string; rest: string | null } {
+  const match = /[.!?]\s+|[。！？]\s*/u.exec(text);
+  if (match === null) return { lead: text, rest: null };
+  const cut = match.index + match[0].length;
+  if (cut >= text.length) return { lead: text, rest: null };
+  return { lead: text.slice(0, cut), rest: text.slice(cut) };
+}

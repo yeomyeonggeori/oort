@@ -26,6 +26,8 @@
 //! ```
 
 mod common;
+#[path = "login_by_workspace_name_pg/own_database.rs"]
+mod own_database;
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -36,6 +38,7 @@ use momo_db::PgPool;
 use momo_server::config::RateLimitConfig;
 use momo_server::AppState;
 use momo_test_support::{database_url, momo_app_pool, superuser_pool_with_max};
+use own_database::OwnDatabase;
 use serde_json::{json, Value};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -53,79 +56,14 @@ async fn superuser_pool() -> PgPool {
     superuser_pool_with_max(4).await
 }
 
-async fn superuser_pool_at(url: &str) -> PgPool {
-    momo_test_support::superuser_pool_at(url, 4).await
-}
-
-async fn momo_app_pool_at(url: &str) -> PgPool {
-    momo_test_support::momo_app_pool_at(url, 8).await
-}
-
 fn ensure_schema_and_roles() {
     static READY: Mutex<bool> = Mutex::new(false);
     let mut ready = READY.lock().unwrap();
     if *ready {
         return;
     }
-    apply_schema_and_roles(&database_url());
+    own_database::prepare(&database_url(), false);
     *ready = true;
-}
-
-/// One database at a time: the migrations and `bootstrap_roles.sql` alter cluster-wide roles,
-/// and two databases doing that at once collide.
-fn apply_schema_and_roles(url: &str) {
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _turn = ONE_AT_A_TIME
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    momo_test_support::apply_schema_and_roles(url);
-}
-
-/// A database of its own, for a test that changes what every login in its database sees (a
-/// swapped function, a tenant on the placeholder id): made from the superuser URL, migrated and
-/// bootstrapped, dropped by [`OwnDatabase::drop_now`].
-struct OwnDatabase {
-    name: String,
-    url: String,
-}
-
-impl OwnDatabase {
-    async fn create(label: &str) -> OwnDatabase {
-        ensure_schema_and_roles();
-        let name = format!(
-            "login6175_{label}_{}",
-            &Uuid::new_v4().simple().to_string()[..10]
-        );
-        sqlx::query(&format!("CREATE DATABASE {name}"))
-            .execute(&superuser_pool().await)
-            .await
-            .expect("create a database of its own");
-        let url = own_database_url(&name);
-        let migrate_url = url.clone();
-        tokio::task::spawn_blocking(move || apply_schema_and_roles(&migrate_url))
-            .await
-            .expect("migrate the database of its own");
-        OwnDatabase { name, url }
-    }
-
-    async fn drop_now(self) {
-        sqlx::query(&format!(
-            "DROP DATABASE IF EXISTS {} WITH (FORCE)",
-            self.name
-        ))
-        .execute(&superuser_pool().await)
-        .await
-        .expect("drop the database of its own");
-    }
-}
-
-/// `DATABASE_URL` with its database name swapped for `name`.
-fn own_database_url(name: &str) -> String {
-    let base = database_url();
-    let (head, tail) = base.split_once("://").expect("a postgres URL");
-    let (authority, rest) = tail.split_once('/').unwrap_or((tail, ""));
-    let query = rest.split_once('?').map(|(_, query)| format!("?{query}"));
-    format!("{head}://{authority}/{name}{}", query.unwrap_or_default())
 }
 
 async fn server(config: RateLimitConfig) -> String {
@@ -484,20 +422,17 @@ impl CountedComparisons {
 async fn every_path_compares_one_password() {
     // Its own database: the counter swaps `momo_password_verify` for every login in it, and
     // another test's logins must neither be counted here nor run on the swapped function.
-    let own = OwnDatabase::create("count").await;
-    let su = superuser_pool_at(&own.url).await;
+    OwnDatabase::run("count", check_count).await;
+}
+
+async fn check_count(su: PgPool, app: PgPool) {
     ensure_demo_workspace(&su).await;
     let ws = seed_workspace(&su, "once").await;
     let right = seed_account(&su, ws.id, "right", Stored::Right).await;
     let sso = seed_account(&su, ws.id, "sso", Stored::Null).await;
     let empty = seed_account(&su, ws.id, "empty", Stored::Empty).await;
     let malformed = seed_account(&su, ws.id, "malformed", Stored::Malformed).await;
-    let base = server_on(
-        momo_app_pool_at(&own.url).await,
-        RateLimitConfig::default(),
-        true,
-    )
-    .await;
+    let base = server_on(app, RateLimitConfig::default(), true).await;
     let http = reqwest::Client::new();
     // Make the decoy before counting (one hash per process, by `momo_password_hash`).
     login(&http, &base, None, "warm-up@login-name.test", WRONG).await;
@@ -615,8 +550,6 @@ async fn every_path_compares_one_password() {
         }
     }
     counter.restore().await;
-    su.close().await;
-    own.drop_now().await;
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
@@ -627,8 +560,10 @@ async fn every_path_compares_one_password() {
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn a_name_no_workspace_has_signs_nobody_in() {
-    let own = OwnDatabase::create("placeholder").await;
-    let su = superuser_pool_at(&own.url).await;
+    OwnDatabase::run("placeholder", check_placeholder).await;
+}
+
+async fn check_placeholder(su: PgPool, app: PgPool) {
     sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, 'placeholder-6175', 'p')")
         .bind(PLACEHOLDER_WORKSPACE)
         .execute(&su)
@@ -644,12 +579,7 @@ async fn a_name_no_workspace_has_signs_nobody_in() {
     .execute(&su)
     .await
     .expect("suspend one");
-    let base = server_on(
-        momo_app_pool_at(&own.url).await,
-        RateLimitConfig::default(),
-        true,
-    )
-    .await;
+    let base = server_on(app, RateLimitConfig::default(), true).await;
     let http = reqwest::Client::new();
     // The tenant is real: its id signs the active account in.
     let by_id = login(
@@ -695,8 +625,6 @@ async fn a_name_no_workspace_has_signs_nobody_in() {
         "no token row for a login by a name no workspace has"
     );
     assert_eq!(tokens(suspended.clone()).await, 0);
-    su.close().await;
-    own.drop_now().await;
 }
 
 /// ADR-0227 D9: a workspace's name, its id and (for the default workspace) the blank box are

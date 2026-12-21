@@ -77,7 +77,12 @@ function RoleRow({
           {formatMessage(copy.name)}
         </span>
         <span id={hintId} className="break-keep text-meta text-ink-muted">
-          {locked ? `${hint} ${formatMessage("teamAi.roles.alwaysOn")}` : hint}
+          {locked
+            ? formatMessage("settings.teamRoles.hintWithAlwaysOn", {
+                hint,
+                alwaysOn: formatMessage("teamAi.roles.alwaysOn"),
+              })
+            : hint}
         </span>
         {noticeKey === null ? null : (
           <span id={noticeId} className="break-keep text-meta text-ink-muted" data-testid={noticeTestId}>
@@ -136,7 +141,10 @@ export function TeamAiRolesList({
       ? null
       : hermesClosed.reason === null
         ? formatMessage("teamAi.delegation.unavailable")
-        : `${formatMessage("teamAi.delegation.unavailable")} ${formatMessage(hermesClosed.reason)}`;
+        : formatMessage("settings.teamRoles.unavailableWithReason", {
+            unavailable: formatMessage("teamAi.delegation.unavailable"),
+            reason: formatMessage(hermesClosed.reason),
+          });
   return (
     <ul className="flex min-w-0 flex-col" aria-labelledby={labelledBy} data-testid={listTestId}>
       {TEAM_AI_BUNDLES.map((id) => (

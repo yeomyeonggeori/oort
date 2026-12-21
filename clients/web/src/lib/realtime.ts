@@ -2,7 +2,8 @@ import type { ExpressionChanged, ExpressionChangedDetail } from "@momo/core/feat
 import { readExpressionChangeDetail } from "@momo/core/features/expressions/changeNotice";
 import { matchesExpressionContract } from "@momo/core/features/expressions/contracts";
 import { Centrifuge, type Subscription } from "centrifuge";
-import { fetchRealtimeToken } from "@momo/core/lib/api";
+import { fetchRealtimeTokenAs } from "@momo/core/lib/api";
+import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
 import {
   asCascadeFallbackFrame,
   asHuddleLifecycleFrame,
@@ -181,8 +182,12 @@ export function createRealtime(
   const websocket = heardWebSocket(() => {
     heardAt = Date.now();
   });
+  // The account this connection is made for (ADR-0227 D6 · 마3-17, #6176): a
+  // reconnect asks for that account's token only, and nothing it delivers after
+  // the app moved to another account (or signed out) reaches a handler.
+  const createdAs = sessionStamp();
   const client = new Centrifuge(realtimeWebSocketUrl, {
-    getToken: fetchRealtimeToken,
+    getToken: () => fetchRealtimeTokenAs(createdAs),
     minReconnectDelay: 500,
     maxReconnectDelay: 20_000,
     ...(websocket === null ? {} : { websocket }),
@@ -208,6 +213,40 @@ export function createRealtime(
   });
   client.on("disconnected", () => onStatus("disconnected"));
   client.connect();
+
+  /**
+   * `sub` as the handlers see it: every listener they add runs only while this
+   * connection's account is still the current one (ADR-0227 I-3, #6176).
+   */
+  function ownSessionOnly(sub: Subscription): Subscription {
+    const guards = new Map<string, Map<unknown, (...args: unknown[]) => void>>();
+    return new Proxy(sub, {
+      get(target, prop) {
+        if (prop === "on") {
+          return (event: string, listener: (...args: unknown[]) => void) => {
+            const guard = (...args: unknown[]) => {
+              if (isCurrentSession(createdAs)) listener(...args);
+            };
+            let byListener = guards.get(event);
+            if (!byListener) guards.set(event, (byListener = new Map()));
+            byListener.set(listener, guard);
+            (target.on as (e: string, l: (...a: unknown[]) => void) => unknown)(event, guard);
+            return target;
+          };
+        }
+        if (prop === "off") {
+          return (event: string, listener: (...args: unknown[]) => void) => {
+            const guard = guards.get(event)?.get(listener);
+            guards.get(event)?.delete(listener);
+            (target.off as (e: string, l: (...a: unknown[]) => void) => unknown)(event, guard ?? listener);
+            return target;
+          };
+        }
+        const value: unknown = Reflect.get(target, prop, target);
+        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+  }
 
   // One Centrifugo subscription per channel, shared by however many callers
   // want it, torn down when the last one lets go. Without the count the first
@@ -235,7 +274,7 @@ export function createRealtime(
     }
     entry.refs += 1;
     const sub = entry.sub;
-    const detach = wire(sub);
+    const detach = wire(ownSessionOnly(sub));
     if (sub.state !== "subscribed") sub.subscribe();
 
     let released = false;
@@ -478,6 +517,7 @@ export function createRealtime(
       onShareChanged?: (frame: WorkSessionShareChangedFrame) => void;
       /** 팀 보드(#3518): 호스팅 에이전트 작업 실행의 보드 상태 전환. 신호일 뿐이다. */
       onRunUpdated?: (frame: WorkRunUpdatedFrame) => void;
+      onWorkItem?: (frame: unknown) => void;
       onResync: () => void;
     }
   ): () => void {
@@ -537,6 +577,12 @@ export function createRealtime(
           const runUpdated = asWorkRunUpdatedFrame(ctx.data);
           if (runUpdated) {
             handlers.onRunUpdated?.(runUpdated);
+            return;
+          }
+          // 업무 얇은 프레임(#7271): 신호일 뿐이라 봉투째 넘긴다. ACP 파서는 이 봉투를 어차피 거절한다.
+          const type = (ctx.data as { type?: unknown } | null | undefined)?.type;
+          if (type === "work_item.event" || type === "work_item.changed") {
+            handlers.onWorkItem?.(ctx.data);
             return;
           }
           const acp = asWorkSessionACPFrame(ctx.data);
@@ -741,7 +787,34 @@ export function createRealtime(
     );
   }
 
+  // ADR-0122 증보 D-H6 (#2763, #2766): 채널의 허들 수명 프레임이 **같은 모양으로** 내 개인 채널에도 온다(`room_channel` 키 없이, 그 채널의
+  // 살아 있는 활성 멤버에게만). 사이드바가 채널마다 방을 구독하지 않고도 어디서 통화 중인지 알게 하는 길이다. 프레임은 무효화 신호일 뿐이라
+  // 값(`active_huddle`)은 채널 목록을 다시 읽어 얻는다. `attach`가 개인 채널 구독을 다른 신호와 나눠 쓴다.
+  function subscribeHuddleSignals(
+    memberId: string,
+    handlers: { onSignal: (frame: HuddleLifecycleFrame) => void; onResync: () => void }
+  ): () => void {
+    return attach(
+      readStateRailChannelName(memberId),
+      { recoverable: true, positioned: true },
+      (sub) => {
+        const onSubscribed = () => handlers.onResync();
+        const onPublication = (ctx: { data?: unknown }) => {
+          const frame = asHuddleLifecycleFrame(ctx.data);
+          if (frame) handlers.onSignal(frame);
+        };
+        sub.on("subscribed", onSubscribed);
+        sub.on("publication", onPublication);
+        return () => {
+          sub.off("subscribed", onSubscribed);
+          sub.off("publication", onPublication);
+        };
+      }
+    );
+  }
+
   const handle: RealtimeHandle = {
+    subscribeHuddleSignals,
     subscribeInbox,
     subscribeFollowedUnread,
     subscribeScheduled,

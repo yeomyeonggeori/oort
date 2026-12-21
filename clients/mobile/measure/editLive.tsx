@@ -2,13 +2,13 @@ import type {Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {ReactionMap} from '@momo/core/features/timeline/reactions';
 import React, {useRef, useState} from 'react';
-import {TextInput, View} from 'react-native';
+import {TextInput, useWindowDimensions, View} from 'react-native';
 import {Screen} from '../src/design/atoms';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
-import {CONV} from '../src/features/conversation/convDesign';
 import {Timeline} from '../src/features/conversation/Timeline';
+import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 import type {MessageRowActions} from '../src/features/conversation/MessageRow';
 
 // =============================================================================
@@ -82,6 +82,7 @@ const ALL: Message[] = [
 const NO_REACTIONS: ReactionMap = {};
 
 export function EditLiveSurface(): React.JSX.Element {
+  const {fontScale} = useWindowDimensions();
   const inputRef = useRef<TextInput | null>(null);
   const [messages, setMessages] = useState<Message[]>(ALL);
   const actions = useRef<MessageRowActions>({
@@ -125,7 +126,7 @@ export function EditLiveSurface(): React.JSX.Element {
             actions={actions}
             pending={[]}
             reactions={NO_REACTIONS}
-            tailGap={CONV.conversationTail}
+            tailGap={conversationTailHeight(fontScale)}
             jumpPills
           />
         }

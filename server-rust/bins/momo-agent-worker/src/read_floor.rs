@@ -56,6 +56,27 @@ pub async fn read_floor_snapshot_in_tx(
     if helper.member_id == Some(agent_member_id) {
         return Ok(ReadFloorSnapshot::Exempt);
     }
+    seat_read_floor_snapshot_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        access_layer_enabled,
+    )
+    .await
+}
+
+/// Read the raw channel read-floor snapshot for `(channel_id, agent_member_id)` through
+/// `public.agent_channel_read_floor_for_worker`, without the helper-window `Exempt` short-circuit
+/// (#7788): used to detect approval revocation or tier narrowing on channels read by helper tools
+/// between read time and reply publish time.
+pub async fn seat_read_floor_snapshot_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<ReadFloorSnapshot, DbError> {
     let tiered: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM channel \
           WHERE workspace_id = $1 AND id = $2 AND kind IN ('public', 'private'))",
@@ -162,12 +183,14 @@ pub async fn hold_recent_messages_to_read_floor(
 ) -> Result<ReadFloorSnapshot, DbError> {
     let agent_member_id = payload.agent_member_id;
     let channel_id = payload.channel_id;
+    let run_id = payload.run_id;
+    let payload_is_signal = payload.is_signal();
     let ids: Vec<Uuid> = payload
         .recent_messages
         .iter()
         .filter_map(|message| message.message_id)
         .collect();
-    let (snapshot, readable) = with_tenant_tx(pool, workspace_id, move |conn| {
+    let (snapshot, readable, is_signal) = with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             let snapshot = read_floor_snapshot_in_tx(
                 conn,
@@ -177,14 +200,50 @@ pub async fn hold_recent_messages_to_read_floor(
                 access_layer_enabled,
             )
             .await?;
+            // ADR-0235 D8 · ADR-0229 R84 (#7755): signal runs narrow `payload.recent_messages`
+            // strictly to the signal's own thread regardless of read tier or access-layer switch
+            // (and sync from `agent_run.input` so a payload omitting `wake_reason` cannot widen).
+            let is_signal = payload_is_signal
+                || match run_id {
+                    Some(rid) => {
+                        momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, rid).await?
+                    }
+                    None => false,
+                };
+            if is_signal {
+                let Some(rid) = run_id else {
+                    return Ok((snapshot, Some(std::collections::HashSet::new()), true));
+                };
+                let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    rid,
+                )
+                .await?
+                else {
+                    return Ok((snapshot, Some(std::collections::HashSet::new()), true));
+                };
+                if ids.is_empty() {
+                    return Ok((snapshot, Some(std::collections::HashSet::new()), true));
+                }
+                let in_thread = momo_messaging::message_ids_in_thread_in_tx(
+                    conn,
+                    sig.channel_id,
+                    sig.thread_root_id,
+                    &ids,
+                )
+                .await?;
+                return Ok((snapshot, Some(in_thread), true));
+            }
             let ReadFloorSnapshot::Checked {
                 floor: Some(floor), ..
             } = snapshot
             else {
-                return Ok((snapshot, None));
+                return Ok((snapshot, None, false));
             };
             if ids.is_empty() {
-                return Ok((snapshot, Some(std::collections::HashSet::new())));
+                return Ok((snapshot, Some(std::collections::HashSet::new()), false));
             }
             let floor = match floor {
                 AgentPortReadFloor::MentionThreads => {
@@ -200,12 +259,19 @@ pub async fn hold_recent_messages_to_read_floor(
             let readable =
                 momo_messaging::message_ids_within_floor_in_tx(conn, channel_id, &ids, floor)
                     .await?;
-            Ok((snapshot, Some(readable)))
+            Ok((snapshot, Some(readable), false))
         })
     })
     .await?;
+    if is_signal && !payload.is_signal() {
+        payload.wake_reason = Some(momo_agent::SIGNAL_WAKE_REASON.to_string());
+    }
     if let Some(readable) = readable {
-        let trigger = payload.trigger_message_id;
+        let trigger = if is_signal {
+            None
+        } else {
+            payload.trigger_message_id
+        };
         payload.recent_messages.retain(|message| {
             message
                 .message_id

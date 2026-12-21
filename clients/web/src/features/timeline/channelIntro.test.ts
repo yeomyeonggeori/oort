@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
-  EMPTY_ADD_MEMBER_ACTION_LABEL,
-  EMPTY_WRITE_ACTION_LABEL,
+  EMPTY_ADD_MEMBER_ACTION_KEY,
+  EMPTY_WRITE_ACTION_KEY,
 } from "@momo/core/features/timeline/model";
 import {
-  buildChannelIntro,
-  CHANNEL_INTRO_STARTED,
-  DM_INTRO_STARTED,
+  buildChannelIntro as buildIntro,
   shouldShowChannelIntro,
 } from "./channelIntro";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageCopy } from "@momo/core/testkit";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const buildChannelIntro = (input: Omit<Parameters<typeof buildIntro>[0], "formatMessage">) =>
+  buildIntro({ ...input, formatMessage: ko });
+const EMPTY_ADD_MEMBER_ACTION_LABEL = ko(EMPTY_ADD_MEMBER_ACTION_KEY);
+const EMPTY_WRITE_ACTION_LABEL = ko(EMPTY_WRITE_ACTION_KEY);
+const CHANNEL_INTRO_STARTED = ko("timeline.channelIntro.channelStarted");
+const DM_INTRO_STARTED = ko("timeline.channelIntro.dmStarted");
 
 const DM_DETAIL = "여기 쓴 메시지는 둘만 봅니다. 참여자는 이 둘로 고정됩니다.";
 
@@ -176,8 +184,8 @@ describe("buildChannelIntro", () => {
   it("drops first-message copy on a non-empty DM and keeps the contract", () => {
     const intro = buildChannelIntro({
       kind: "dm",
-      name: "곽성재",
-      peer: { displayName: "곽성재", kind: "human" },
+      name: "한지후",
+      peer: { displayName: "한지후", kind: "human" },
       canAddMember: false,
       empty: false,
     });
@@ -212,9 +220,9 @@ describe("buildChannelIntro", () => {
   });
 
   it("keeps the pair sentence when the group facts say two people or nothing (#4912)", () => {
-    const peer = { displayName: "곽성재", kind: "human" as const };
+    const peer = { displayName: "한지후", kind: "human" as const };
     for (const dmGroup of [undefined, null, { count: 2, agentCount: 0 }]) {
-      const intro = buildChannelIntro({ kind: "dm", name: "곽성재", peer, canAddMember: false, dmGroup, empty: false });
+      const intro = buildChannelIntro({ kind: "dm", name: "한지후", peer, canAddMember: false, dmGroup, empty: false });
       expect(intro.body).toContain(DM_DETAIL);
     }
   });

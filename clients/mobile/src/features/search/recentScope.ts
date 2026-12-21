@@ -1,3 +1,4 @@
+import type {LocaleService} from '@momo/core/i18n/context';
 import {channelLabel, type Directory} from '@momo/core/features/workspace/directory';
 import {uuidEq, type Channel} from '@momo/core/lib/api';
 
@@ -11,7 +12,7 @@ import {uuidEq, type Channel} from '@momo/core/lib/api';
 // (「대화 고르기」 시트가 같은 목록에서 고르므로 그곳에 없는 대화는 범위로 쓸 수 없는 대화다).
 // =============================================================================
 
-export interface RecentScope {
+interface RecentScope {
   channelId: string;
   /** 칩에 적는 이름. 채널은 채널 이름, DM 은 상대 이름이다. */
   title: string;
@@ -20,6 +21,7 @@ export interface RecentScope {
 }
 
 export function recentScopeOf(
+  formatMessage: LocaleService['formatMessage'],
   groups: {channels: readonly Channel[]; dms: readonly Channel[]},
   directory: Directory,
   selfMemberId: string,
@@ -29,7 +31,7 @@ export function recentScopeOf(
   const channel = [...groups.channels, ...groups.dms].find(candidate => uuidEq(candidate.id, channelId));
   if (channel === undefined) return null;
   if (channel.kind === 'dm') {
-    return {channelId: channel.id, title: channelLabel(channel, directory, selfMemberId), isPrivate: null};
+    return {channelId: channel.id, title: channelLabel(formatMessage, channel, directory, selfMemberId), isPrivate: null};
   }
   return {
     channelId: channel.id,

@@ -280,6 +280,7 @@ pub async fn register_failure(
         momo_db::audit::write_audit(conn, &entry).await?;
         return Ok(RegisteredFailure::AutoDisabled {
             failure_count: next,
+            reason,
         });
     }
 

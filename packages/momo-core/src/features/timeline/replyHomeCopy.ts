@@ -2,7 +2,7 @@ import type { MessageService } from "../../i18n/types";
 import { uuidEq } from "../../lib/api";
 import {
   memberNameParts,
-  missingMemberLabel,
+  missingMemberLabelKey,
   type Directory,
 } from "../workspace/directory";
 import type { MessageExcerpt, ReplyHomeLine } from "./threadHome";
@@ -59,7 +59,11 @@ export function replyHomeCopy(
       : uuidEq(line.rootAuthorMemberId, myMemberId)
         ? formatMessage("reply.home.headerSelf")
         : formatMessage("reply.home.header", {
-            name: memberNameParts(directory, line.rootAuthorMemberId, missingMemberLabel(directory)).name,
+            name: memberNameParts(
+              directory,
+              line.rootAuthorMemberId,
+              formatMessage(missingMemberLabelKey(directory))
+            ).name,
           });
   const excerpt =
     line.kind === "unloaded"

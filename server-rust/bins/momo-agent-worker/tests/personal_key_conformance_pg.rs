@@ -890,3 +890,143 @@ async fn a_key_on_an_operator_exempt_host_or_asked_by_a_non_holder_is_refused() 
     assert_eq!(provider.calls().len(), 1);
     assert_eq!(provider.calls()[0].bearer, KEY_M2);
 }
+
+/// R08 + ADR-0228 D3 / ADR-0147 증보 2026-12-02:
+/// - A legacy admin-assigned personal key (`t.pm`, `uses_owner_key = true`) stays strictly
+///   owner-only even when teammate calling is enabled on the agent (0 sends for colleague,
+///   owner still succeeds on `KEY_M`).
+/// - On a shared-allowed server personal agent (team credit, `uses_owner_key = false`), even a
+///   job already outside the API's pending queue rechecks the current teammate-call grant before
+///   calling a model (enabled -> answered; disabled -> queued teammate runs fail while owner run
+///   succeeds; off-then-on -> runs queued under the prior grant still fail).
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn server_teammate_call_rechecks_queued_runs_before_spending_the_owner_key() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    issue_key(&su, &t, t.m, KEY_M, BASE_M).await;
+    let provider = Arc::new(MockChatProvider::echo());
+    let worker = worker_with(&provider, Some(TEAM_ENV_BEARER), momo_worker_pool().await);
+    let app = momo_test_support::momo_app_pool().await;
+    let (ws, legacy_agent, owner) = (t.workspace_id, t.pm, t.m);
+
+    // 1. Legacy admin-assigned personal key remains strictly owner-only even with teammate call ON.
+    let change_for = |target_agent: Uuid, enabled: bool| {
+        let pool = app.clone();
+        async move {
+            with_tenant_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    let setting = momo_agent::teammate_call::server::setting_in_tx(
+                        conn,
+                        ws,
+                        target_agent,
+                        owner,
+                        Some(enabled),
+                    )
+                    .await?
+                    .unwrap();
+                    assert!(setting.changed);
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        }
+    };
+    change_for(legacy_agent, true).await;
+    let legacy_colleague = job(&su, &t, legacy_agent, t.n, "종전 배정 키 동료 호출", false).await;
+    assert_eq!(drain(&worker).await.answered, 0);
+    assert_eq!(run_status(&su, legacy_colleague).await, "failed");
+    assert_eq!(provider.calls().len(), 0);
+    let legacy_owner = job(
+        &su,
+        &t,
+        legacy_agent,
+        owner,
+        "종전 배정 키 주인 호출",
+        false,
+    )
+    .await;
+    assert_eq!(drain(&worker).await.answered, 1);
+    assert_eq!(run_status(&su, legacy_owner).await, "succeeded");
+    assert_eq!(provider.calls().len(), 1);
+    assert_eq!(provider.calls()[0].bearer, KEY_M);
+
+    // 2. R08 queued-run recheck on a shared-allowed server personal agent (team credit).
+    let shared_agent = Uuid::new_v4();
+    let handle = format!("shared-{}", &shared_agent.simple().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'agent'::member_kind, 'active', $3, $3)",
+    )
+    .bind(shared_agent)
+    .bind(ws)
+    .bind(&handle)
+    .execute(&su)
+    .await
+    .expect("shared personal member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(ws)
+    .bind(shared_agent)
+    .execute(&su)
+    .await
+    .expect("shared personal ws_membership");
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
+                            owner_human_id, invocation_scope, uses_owner_key, \
+                            classification, classification_status, classification_source, \
+                            classified_at, max_concurrent_runs, max_run_steps) \
+         VALUES ($1, $2, 'hermes-agent', 'agent', 'https://gateway.invalid/v1', \
+                 $3, 'workspace', false, 'personal', 'classified', 'team_registration', \
+                 now(), 4, 50)",
+    )
+    .bind(shared_agent)
+    .bind(ws)
+    .bind(owner)
+    .execute(&su)
+    .await
+    .expect("shared personal agent");
+    sqlx::query(
+        "INSERT INTO agent_profile (agent_member_id, workspace_id, updated_by, paused) \
+         VALUES ($1, $2, $3, false)",
+    )
+    .bind(shared_agent)
+    .bind(ws)
+    .bind(owner)
+    .execute(&su)
+    .await
+    .expect("shared personal profile");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(ws)
+        .bind(t.channel_id)
+        .bind(shared_agent)
+        .execute(&su)
+        .await
+        .expect("shared personal channel membership");
+
+    change_for(shared_agent, true).await;
+    job(&su, &t, shared_agent, t.n, "허용 중", false).await;
+    assert_eq!(drain(&worker).await.answered, 1);
+    assert_eq!(provider.calls().len(), 2);
+    assert_eq!(provider.calls()[1].bearer, TEAM_ENV_BEARER);
+    let first = job(&su, &t, shared_agent, t.n, "대기 하나", false).await;
+    let second = job(&su, &t, shared_agent, t.n, "대기 둘", false).await;
+    let mine = job(&su, &t, shared_agent, owner, "주인 요청", false).await;
+    change_for(shared_agent, false).await;
+    assert_eq!(drain(&worker).await.answered, 1);
+    assert_eq!(run_status(&su, first).await, "failed");
+    assert_eq!(run_status(&su, second).await, "failed");
+    assert_eq!(run_status(&su, mine).await, "succeeded");
+    assert_eq!(provider.calls().len(), 3);
+    change_for(shared_agent, true).await;
+    job(&su, &t, shared_agent, t.n, "이전 권한", false).await;
+    change_for(shared_agent, false).await;
+    change_for(shared_agent, true).await;
+    assert_eq!(drain(&worker).await.answered, 0);
+    assert_eq!(provider.calls().len(), 3);
+}

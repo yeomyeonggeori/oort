@@ -23,7 +23,9 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::{Principal, PrincipalKind};
 use momo_server::auth::FullPersonSession;
-use momo_server::routes::agent_team_memory_grants::{self, PutOwnerTeamMemoryOptOutRequest};
+use momo_server::routes::agent_team_memory_grants::{
+    self, PutOwnerTeamMemoryOptOutRequest, PutTeammateDeviceDeliveryRequest,
+};
 use momo_server::AppState;
 use uuid::Uuid;
 
@@ -64,11 +66,13 @@ fn agent_and_dev_tables_exclude_all_agent_team_memory_grant_routes() {
         format!("/v1/workspaces/{WORKSPACE}/memory/agent-grants"),
         format!("/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant"),
         format!("/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant/owner-opt-out"),
+        format!("/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant/teammate-device-delivery"),
     ];
     let templates = [
         "/v1/workspaces/{ws}/memory/agent-grants",
         "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
         "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
+        "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery",
     ];
     for method in ["GET", "PUT", "POST", "DELETE", "PATCH"] {
         for path in &concrete_paths {
@@ -166,13 +170,26 @@ async fn non_human_narrow_session_foreign_workspace_and_bad_ids_are_refused_befo
         assert_eq!(
             agent_team_memory_grants::put_owner_opt_out(
                 State(state.clone()),
-                Extension(p),
+                Extension(p.clone()),
                 full_session(full),
                 Path((ws.clone(), ag.clone())),
                 Json(PutOwnerTeamMemoryOptOutRequest { opted_out: true }),
             )
             .await
             .expect_err("owner-opt-out must refuse non-human / narrow session")
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            agent_team_memory_grants::put_teammate_device_delivery(
+                State(state.clone()),
+                Extension(p),
+                full_session(full),
+                Path((ws.clone(), ag.clone())),
+                Json(PutTeammateDeviceDeliveryRequest { allowed: true }),
+            )
+            .await
+            .expect_err("teammate-device-delivery must refuse non-human / narrow session")
             .status,
             StatusCode::FORBIDDEN
         );
@@ -233,11 +250,24 @@ async fn non_human_narrow_session_foreign_workspace_and_bad_ids_are_refused_befo
             State(state.clone()),
             Extension(human.clone()),
             full_session(true),
-            Path((other_ws, ag.clone())),
+            Path((other_ws.clone(), ag.clone())),
             Json(PutOwnerTeamMemoryOptOutRequest { opted_out: true }),
         )
         .await
         .expect_err("foreign ws opt-out")
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        agent_team_memory_grants::put_teammate_device_delivery(
+            State(state.clone()),
+            Extension(human.clone()),
+            full_session(true),
+            Path((other_ws, ag.clone())),
+            Json(PutTeammateDeviceDeliveryRequest { allowed: true }),
+        )
+        .await
+        .expect_err("foreign ws teammate-device-delivery")
         .status,
         StatusCode::FORBIDDEN
     );
@@ -428,11 +458,13 @@ fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
         "/v1/workspaces/{workspaceId}/memory/agent-grants:",
         "/v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant:",
         "/v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/owner-opt-out:",
+        "/v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/teammate-device-delivery:",
         "operationId: listAgentTeamMemoryGrants",
         "operationId: getAgentTeamMemoryGrant",
         "operationId: grantAgentTeamMemory",
         "operationId: revokeAgentTeamMemory",
         "operationId: putAgentTeamMemoryOwnerOptOut",
+        "operationId: putAgentTeamMemoryTeammateDeviceDelivery",
         "AgentTeamMemoryGrant:",
         "grantState:",
         "modelLicenseOwner:",
@@ -446,6 +478,8 @@ fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
         "AgentTeamMemoryGrantResponse:",
         "AgentTeamMemoryGrantMutationResponse:",
         "PutOwnerTeamMemoryOptOutRequest:",
+        "PutTeammateDeviceDeliveryRequest:",
+        "teammateDeviceDeliveryAllowed:",
     ] {
         assert!(
             yaml.contains(required),

@@ -46,10 +46,6 @@ import {
   type SettingsSubPage,
 } from '../src/features/profile/SettingsPage';
 import {
-  PUSH_PREVIEW_DETAIL,
-  PUSH_PREVIEW_LABEL,
-  PUSH_SHOW_SENDER_DETAIL,
-  PUSH_SHOW_SENDER_LABEL,
 } from '../src/push/presentation';
 import AppShell from '../src/shell/AppShell';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
@@ -63,10 +59,8 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 // =============================================================================
 // #2702 · #4457 — 내 계정은 머리의 아바타에서 열린다 (Buzz 식 설정 페이지).
 //
-// 성재 피드백(2026-09-25): 「버즈처럼 프로필 위치를 바꿔주고, 누르면 안에서 테마나
-// 로그아웃이나 그런걸 할 수 있는 구조… 지금 화면 하단 UI랑 UX가 너무 구려」.
-// 2026-10-25: 「버즈 기준으로 홈의 우측 위 프로필을 누르면 저런식으로 보여… 닫기 텍스트 대신에
-// x버튼」 — 시트였던 프로필이 **전체 화면 설정 페이지**(셸의 층)가 되었다.
+// 홈 목록 하단에 붙박여 있던 계정·테마·로그아웃 영역을 홈 우측 상단 아바타로 옮기고,
+// 닫기 글자 대신 원형 X 버튼을 둔 **전체 화면 설정 페이지**(셸의 층)로 개편했다.
 //
 // 이 파일이 지는 것은 **구조**다:
 //   1. 대화 목록 발치에 계정 줄·테마 칸·로그아웃이 더는 없다
@@ -80,6 +74,11 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 //
 // 서버 뒤는 `shell.test.tsx` 와 같은 방식으로 fetch 하나만 가짜다.
 // =============================================================================
+
+const PUSH_PREVIEW_LABEL = '메시지 미리보기';
+const PUSH_PREVIEW_DETAIL = '알림에 메시지 내용을 보여요. 끄면 「새 메시지」라고만 보여요. 이름과 사진은 그대로예요.';
+const PUSH_SHOW_SENDER_LABEL = '보낸 사람 표시';
+const PUSH_SHOW_SENDER_DETAIL = '알림에 보낸 사람의 이름과 사진을 보여요. 끄면 미리보기도 없이 「새 메시지」로만 알려요.';
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const SELF_ID = '11111111-1111-4111-8111-111111111111';
@@ -1121,8 +1120,8 @@ describe('버전 줄', () => {
 // =============================================================================
 // #4316 (ADR-0204 증보 5) — 설정 › 알림의 두 줄: 「메시지 미리보기」「보낸 사람 표시」.
 //
-// owner(2026-10-24): 「프로필이미지랑 메세지 미리보기도 포함해서 푸시알림 UI쪽 설계도 해줘. 슬랙과 버즈, 카카오톡과
-// 같은 메신저들의 UI 레퍼런스를 확인하고 참고해서」. 카카오톡은 「미리보기」와 「프로필 표시」를 따로 켜고 끈다.
+// 푸시 알림 UI에 프로필 이미지와 메시지 미리보기 표시 여부를 제어하는 옵션을 둔다(카카오톡처럼
+// 「미리보기」와 「프로필 표시」를 각각 켜고 끌 수 있는 구조).
 // 이 두 줄은 이 폰의 선택이고(서버를 부르지 않는다), 알림 확장은 MMKV 를 읽지 못해서 바꿀 때 네이티브가 App
 // Group 으로도 쓴다. 이 블록이 재는 것: 줄의 자리·처음 상태·눌렀을 때 저장과 확장 쪽 쓰기·접근성.
 // =============================================================================
@@ -1376,6 +1375,96 @@ describe('「연결」 카드의 「명령줄·AI 도구」 행 (#4663)', () => 
     await waitFor(() => expect(screen.getByTestId('dev-tools-empty')).toBeTruthy());
     fireEvent.press(screen.getByTestId('settings-back'));
     await waitFor(() => expect(within(page).queryByTestId(ROW)).toBeNull());
+  });
+
+  it('전체 꺼짐(policy: off)이면 연결이 0개여도 설정에 행과 꺼짐 표시가 서고, 눌러서 꺼짐 사유를 본다 (#7456)', async () => {
+    devAccess.policy = {
+      status: 200,
+      body: {policy: 'off', guestsAllowed: false, canCreate: false, canManageAll: false},
+    };
+    devAccess.list = {status: 200, body: {credentials: []}};
+    const page = await openPage();
+    const row = await within(page).findByTestId(ROW);
+    expect(within(page).getByTestId(`${ROW}-value`)).toHaveTextContent('꺼짐');
+
+    fireEvent.press(row);
+    expect(await screen.findByTestId('dev-tools-page')).toBeTruthy();
+    expect(await screen.findByTestId('dev-tools-state-off')).toHaveTextContent('꺼져 있어요', {
+      exact: false,
+    });
+    expect(screen.getByTestId('dev-tools-empty')).toHaveTextContent('연결이 꺼져 있어요', {
+      exact: false,
+    });
+    expect(screen.queryByTestId('dev-tools-state-read-only')).toBeNull();
+  });
+
+  it('설정부터 시작해 읽기까지만과 일반 빈 목록을 전체 꺼짐과 대조하고, 게스트 정지 빈 목록은 숨김을 유지한다 (#7456)', async () => {
+    // 1. 읽기까지만(상한) + 빈 목록: 설정에 행은 서되 꺼짐 표시는 없고, 안쪽 장에서 읽기 전용 안내를 본다.
+    devAccess.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: ['dev:identity', 'dev:channels:read', 'dev:messages:read', 'dev:inbox:read'],
+        guestsAllowed: true,
+        canCreate: true,
+        canManageAll: false,
+      },
+    };
+    devAccess.list = {status: 200, body: {credentials: []}};
+    const readOnlyPage = await openPage();
+    fireEvent.press(await within(readOnlyPage).findByTestId(ROW));
+    expect(within(readOnlyPage).queryByTestId(`${ROW}-value`)).toBeNull();
+    expect(await screen.findByTestId('dev-tools-state-read-only')).toHaveTextContent('읽기까지만', {
+      exact: false,
+    });
+    expect(screen.getByTestId('dev-tools-empty')).toHaveTextContent('읽기까지만', {exact: false});
+    expect(screen.queryByTestId('dev-tools-state-off')).toBeNull();
+    screen.unmount();
+    queryClient?.clear();
+
+    // 2. 일반 빈 목록: 설정에 행은 서되 값 없이 열리고, 안쪽 장은 일반 빈 목록만 보인다.
+    devAccess.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: [
+          'dev:identity',
+          'dev:channels:read',
+          'dev:messages:read',
+          'dev:inbox:read',
+          'dev:messages:write',
+        ],
+        guestsAllowed: true,
+        canCreate: true,
+        canManageAll: false,
+      },
+    };
+    devAccess.list = {status: 200, body: {credentials: []}};
+    const openEmptyPage = await openPage();
+    fireEvent.press(await within(openEmptyPage).findByTestId(ROW));
+    expect(within(openEmptyPage).queryByTestId(`${ROW}-value`)).toBeNull();
+    expect(await screen.findByTestId('dev-tools-empty')).toHaveTextContent('만든 연결이 없어요');
+    expect(screen.queryByTestId('dev-tools-state-off')).toBeNull();
+    expect(screen.queryByTestId('dev-tools-state-read-only')).toBeNull();
+    expect(screen.queryByTestId('dev-tools-state-guest-paused')).toBeNull();
+    screen.unmount();
+    queryClient?.clear();
+
+    // 3. 음성 대조: 일반 권한 거절(members에서 canCreate: false, 연결 0개)은 기존 숨김 조건을 유지한다.
+    devAccess.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: ['dev:identity', 'dev:channels:read', 'dev:messages:read', 'dev:inbox:read'],
+        guestsAllowed: false,
+        canCreate: false,
+        canManageAll: false,
+      },
+    };
+    devAccess.list = {status: 200, body: {credentials: []}};
+    const deniedPage = await openPage();
+    await devAccessSettled();
+    expect(within(deniedPage).queryByTestId(ROW)).toBeNull();
   });
 });
 

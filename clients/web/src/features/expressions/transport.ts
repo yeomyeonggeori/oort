@@ -1,6 +1,7 @@
-import { authedRequest, rotateAfterUnauthorized } from "@momo/core/lib/api";
+import { authedRequest, holdRefusedRequest, refusedRequestHeld, refusedRequestKey, rotateAfterUnauthorized } from "@momo/core/lib/api";
 import { sessionStamp } from "@momo/core/lib/sessionStamp";
-import { apiBase, coreSession } from "@momo/core/runtime/host";
+import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
+import { AUTHED_REDIRECT, bearerHeaders, bindCredential, credentialUrl, isRedirectAnswer } from "@momo/core/lib/requestBinding";
 import { createExpressionFixtureServer } from "@momo/core/features/expressions/fixtureServer";
 import { errorCodeOf } from "@momo/core/features/expressions/photo";
 import { FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
@@ -35,18 +36,29 @@ async function binaryRequest(path: string, init: RequestInit = {}, timeoutMs = 1
   if (!/^\/v1\/workspaces\/[^/]+\/(expressions|expression-drafts)(\/|\?|$)/.test(path)) throw new Error("expression path");
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
-  const send = () => {
-    const headers = new Headers(init.headers);
-    const token = coreSession().getAccessToken();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(`${apiBase()}${path}`, { ...init, headers, signal: controller.signal, cache: "no-store" });
-  };
-  // Sent again only as the session that sent it (#5816).
+  // Sent again only as the session that sent it (#5816), to the server and pin read with it (ADR-0227 I-1 · I-2).
   const sentAs = sessionStamp();
+  const bound = bindCredential();
+  const send = async () => {
+    // Its own account's token, whichever account is current by now (ADR-0227 I-2).
+    const token = sentAs.account.getAccessToken();
+    const url = credentialUrl({ token, base: bound.base, pin: bound.pin }, path);
+    const response = await fetch(url, { ...init, headers: bearerHeaders(token, init.headers), signal: controller.signal, cache: "no-store", ...(token ? { redirect: AUTHED_REDIRECT } : {}) });
+    if (token && isRedirectAnswer(response)) throw new ExpressionHttpError(0, undefined);
+    return response;
+  };
   try {
     let response = await send();
-    if (response.status === 401 && coreSession().getRefreshToken() && await rotateAfterUnauthorized(sentAs)) response = await send();
-    if (response.status === 401) coreSession().markAuthExpired();
+    // `live`: a rotation was accepted, or this same request was refused right after one moments ago (ADR-0227 D7).
+    const key = refusedRequestKey(path, init);
+    let live = response.status === 401 && refusedRequestHeld(sentAs, key);
+    if (!live && response.status === 401 && sentAs.account.getRefreshToken() && await rotateAfterUnauthorized(sentAs)) {
+      live = true;
+      response = await send();
+      if (response.status === 401) holdRefusedRequest(sentAs, key);
+    }
+    // On a live session a 401 is this request's answer, not the session's end (ADR-0227 D7).
+    if (response.status === 401 && !live) sentAs.account.markAuthExpired();
     if (!response.ok) throw new ExpressionHttpError(response.status, errorCodeOf(await response.text()));
     // Read bytes inside the request deadline as well.
     return await response.blob();
@@ -55,9 +67,12 @@ async function binaryRequest(path: string, init: RequestInit = {}, timeoutMs = 1
 export const expressionHttpTransport: ExpressionTransport = {
   async json(request) {
     if (request.file) {
+      // 사진은 서버(와 모델 제공자)로 가기 전에 정리한다. 정리하지 못하면 요청 0건으로 기존 실패 처리에 맡긴다(#7359).
+      const sanitized = await sanitizeImageFile(request.file);
+      if (!sanitized.ok) throw new ExpressionHttpError(0, undefined);
       const form = new FormData();
       if (request.body) form.append("metadata", new Blob([JSON.stringify(request.body)], { type: "application/json" }));
-      form.append("file", request.file);
+      form.append("file", sanitized.file);
       const blob = await binaryRequest(request.path, { method: request.method, body: form }, request.timeoutMs);
       return JSON.parse(await blob.text()) as unknown;
     }

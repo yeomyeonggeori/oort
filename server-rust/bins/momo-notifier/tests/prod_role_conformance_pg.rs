@@ -63,6 +63,7 @@ use momo_messaging::{
 };
 use momo_notifier::attachment_reclaim::AttachmentReclaimer;
 use momo_notifier::avatar_reclaim::AvatarReclaimer;
+use momo_notifier::dev_call_retention_sweep::sweep_expired_calls;
 use momo_notifier::inbox_retention_sweep::sweep_read_inbox_items;
 use momo_notifier::mention_renotify_retention_sweep::sweep_expired_mention_renotify_requests;
 use momo_notifier::push::PushDrain;
@@ -547,6 +548,19 @@ async fn seed_stop_notice_work(
         .execute(su)
         .await
         .expect("channel_seq past the seeded roots");
+    // #7453: one expired + one fresh row so the dev call retention sweep exercises both the
+    // notifier's column-scoped workspace discovery and momo_app's RLS-bound delete.
+    let dev_cred = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO dev_credential_call (workspace_id, credential_id, name, result, called_at) \
+         VALUES ($1, $2, 'oort_me_read', 'success', now() - interval '721 hours'), \
+                ($1, $2, 'oort_me_read', 'success', now() - interval '1 hour')",
+    )
+    .bind(workspace)
+    .bind(dev_cred)
+    .execute(su)
+    .await
+    .expect("seed dev_credential_call rows");
 }
 
 #[tokio::test]
@@ -617,6 +631,12 @@ async fn every_notifier_job_iteration_runs_as_its_production_role() {
         "mention renotify retention sweep",
         "momo_notifier + momo_app",
         sweep_expired_mention_renotify_requests(&notifier, &app, 32).await,
+    );
+    // loop 2c''-c — developer call retention (#7453): column-scoped candidate read (notifier) + RLS delete (app).
+    report.check(
+        "dev call retention sweep",
+        "momo_notifier + momo_app",
+        sweep_expired_calls(&notifier, &app, 32).await,
     );
     // loop 2c''' — webhook raw payload retention (#6711): candidate read (notifier, column-scoped) + delete (app, RLS).
     report.check(
@@ -719,6 +739,22 @@ async fn every_notifier_job_iteration_runs_as_its_production_role() {
         .fetch_one(&db.su)
         .await
         .expect("count attachments");
+    let dev_calls_left: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_credential_call")
+        .fetch_one(&db.su)
+        .await
+        .expect("count dev_credential_call");
+    let dev_call_privileges: (bool, bool, bool, bool, bool, bool, bool) = sqlx::query_as(
+        "SELECT has_column_privilege('momo_notifier', 'public.dev_credential_call', 'workspace_id', 'SELECT'), \
+                has_column_privilege('momo_notifier', 'public.dev_credential_call', 'called_at', 'SELECT'), \
+                has_column_privilege('momo_notifier', 'public.dev_credential_call', 'credential_id', 'SELECT'), \
+                has_column_privilege('momo_notifier', 'public.dev_credential_call', 'name', 'SELECT'), \
+                has_column_privilege('momo_notifier', 'public.dev_credential_call', 'result', 'SELECT'), \
+                has_table_privilege('momo_notifier', 'public.dev_credential_call', 'SELECT'), \
+                has_table_privilege('momo_notifier', 'public.dev_credential_call', 'DELETE')",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("read dev_credential_call privileges");
     // The notifier's grant on `attachment` is column-scoped (#4443): the candidate columns
     // are readable, the Drive id, the file name, the mime and the uploader are not — and
     // the dev bootstrap, which holds table-level grants, cannot show that.
@@ -808,6 +844,15 @@ async fn every_notifier_job_iteration_runs_as_its_production_role() {
     assert_eq!(
         attachments_left, 0,
         "the idle unbound attachment was reclaimed (workspace ids read as the notifier, listing and delete as momo_app)"
+    );
+    assert_eq!(
+        dev_calls_left, 1,
+        "#7453: the expired dev_credential_call row was deleted by momo_app after momo_notifier discovered its workspace, leaving the fresh row"
+    );
+    assert_eq!(
+        dev_call_privileges,
+        (true, true, false, false, false, false, false),
+        "#7453: momo_notifier reads only (workspace_id, called_at) on dev_credential_call — never credential_id, name, result, table SELECT or DELETE"
     );
     assert_eq!(
         dry_run_tally,
@@ -2153,20 +2198,21 @@ const LOCKDOWN_TABLE_PRIVS: [&str; 7] = [
 const LOCKDOWN_COL_PRIVS: [&str; 4] = ["SELECT", "INSERT", "UPDATE", "REFERENCES"];
 
 /// Roles that must always exist in a provisioned `ProdDb` (never silently skipped).
-const LOCKDOWN_REQUIRED_ROLES: [&str; 6] = [
+const LOCKDOWN_REQUIRED_ROLES: [&str; 7] = [
     "momo_app",
     "momo_relay",
     "momo_worker",
     "momo_notifier",
     "momo_helper_read",
     "momo_memory",
+    "momo_workspace_key_worker",
 ];
 
 /// Roles checked whenever present in `pg_roles` on the cluster.
 const LOCKDOWN_OPTIONAL_ROLES: [&str; 1] = ["momo_platform_admin"];
 
 /// Every role name accepted inside a `lockdown_tables.d/<block>.txt` directive.
-const LOCKDOWN_KNOWN_ROLES: [&str; 8] = [
+const LOCKDOWN_KNOWN_ROLES: [&str; 9] = [
     "momo_app",
     "momo_relay",
     "momo_worker",
@@ -2174,6 +2220,7 @@ const LOCKDOWN_KNOWN_ROLES: [&str; 8] = [
     "momo_platform_admin",
     "momo_helper_read",
     "momo_memory",
+    "momo_workspace_key_worker",
     "public",
 ];
 
@@ -3832,7 +3879,7 @@ async fn seed_personal_agent(su: &PgPool) -> (Uuid, Uuid, Uuid) {
     let agent = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
-         VALUES ($1, $2, 'agent', 'kwak-claude', 'kwak-claude')",
+         VALUES ($1, $2, 'agent', 'owner-claude', 'owner-claude')",
     )
     .bind(agent)
     .bind(workspace)

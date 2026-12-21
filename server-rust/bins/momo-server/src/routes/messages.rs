@@ -166,6 +166,7 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
                 | "webhook_has_raw_payload"
                 | "webhook_redacted_count"
                 | "webhook_truncated_string_count"
+                | "webhook_test"
         )
         // ADR-0201 증보 2026-12-10 (#6773, KM-V3): `scripted` is the default identity's 「정해진 말」
         // block (line, word key, place values, doors). A screen draws the 「정해진 말」 chip and the
@@ -274,7 +275,7 @@ pub(crate) fn is_server_provenance_entry(key: &str, value: &str) -> bool {
 /// **Keeping it whole.** A kind the server starts writing onto a message joins this list in the
 /// same change; `every_kind_the_server_writes_is_server_only` pins each writer this list was drawn
 /// from, and the PG suite `props_kind_forgery_conformance_pg` holds its own copy of the list.
-pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 21] = [
+pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 23] = [
     // Cards the core draws.
     "completion_report", // the worker's report (`momo_agent_worker::completion_report`)
     momo_agent::approval::LOGIN_HANDOFF_PROPS_KIND, // an approval card variant (LIVE-4)
@@ -298,6 +299,8 @@ pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 21] = [
     "a2a_blocked",                    // the worker's A2A refusal line
     "team_ai.delegate.v1",            // the helper's fallback line (`team_ai::fallback_props`)
     momo_messaging::huddle::HUDDLE_RECORD_KIND, // a huddle's record line (ADR-0122 D-H5, #2762)
+    momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND, // private-channel outbound notice (ADR-0233 D4, #7732)
+    momo_webhook::WEBHOOK_SETTINGS_NOTICE_KIND, // webhook agent/stage change notice (ADR-0235 D2, #7729)
 ];
 
 /// `momo.instruction` — see [`crate::routes::work_instructions`].
@@ -1078,6 +1081,14 @@ pub async fn send(
     // scheduler (ADR-0208 D4); only the refine audit below is REST's alone.
     let sent = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if author_is_agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Err(SendFailure::Rejected(ApiError::forbidden(
+                    "archived team agent cannot send messages",
+                )));
+            }
             // ADR-0216 D4 · R11 — a channel outside a developer token's restriction is
             // refused where, and exactly as, a channel the author is not a member of is
             // (or one that does not exist): the same `None`, so the same 403 below, byte
@@ -1377,6 +1388,14 @@ pub async fn replies(
     // channel mid-flight cannot still receive the page their check passed for.
     let replied = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if principal.kind == PrincipalKind::Agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Err(SendFailure::Rejected(ApiError::forbidden(
+                    "archived team agent cannot read messages",
+                )));
+            }
             // ADR-0216 D4 · R11 — the reach is the restriction ∩ today's membership, and
             // a channel outside it takes the non-member branch itself: same status, same
             // sentence, same point in the order (after the shape checks above, before the
@@ -1535,6 +1554,12 @@ pub async fn history(
 
     let page = with_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if principal.kind == PrincipalKind::Agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Ok(None);
+            }
             // ADR-0216 D4 · R11 — restriction ∩ today's membership, refused through the
             // very branch a non-member (or a channel that does not exist) takes.
             if !channel_in_reach
@@ -2885,6 +2910,14 @@ mod tests {
             (
                 "huddle record line (#2762)",
                 Value::from(momo_messaging::huddle::HUDDLE_RECORD_KIND),
+            ),
+            (
+                "private-channel event subscription notice (#7732)",
+                Value::from(momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND),
+            ),
+            (
+                "webhook settings notice (#7729)",
+                Value::from(momo_webhook::WEBHOOK_SETTINGS_NOTICE_KIND),
             ),
             (
                 "dm agent membership line (#4792)",

@@ -7,7 +7,12 @@ import {
   channelLabelParts,
 } from "../workspace/directory";
 import { parseApprovalAction } from "../timeline/agentCardModel";
-import { approvalCardNote } from "../timeline/approvalNote";
+import { approvalCardNote as buildApprovalCardNote } from "../timeline/approvalNote";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const approvalCardNote = (input: Parameters<typeof buildApprovalCardNote>[0]) => buildApprovalCardNote(input, ko);
 import {
   dmAdmissionCandidates,
   dmAdmissionHint,
@@ -115,7 +120,7 @@ describe("consented agent DM", () => {
     const group = { ...channel, memberIds: [...channel.memberIds!, agent.id] };
     expect(dmPeer(group, directory, self.id)).toBeNull();
     expect(dmAutoReplyAgent(group, directory, self.id)).toBeNull();
-    expect(channelLabelParts(group, directory, self.id)).toMatchObject({
+    expect(channelLabelParts(ko, group, directory, self.id)).toMatchObject({
       kind: "group",
       text: "Peer, grok · 3명",
       isAgent: false,

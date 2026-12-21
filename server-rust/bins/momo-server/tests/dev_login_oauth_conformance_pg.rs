@@ -81,8 +81,8 @@ const REDIRECTS: [&str; 5] = [
 const REDIRECT: &str = REDIRECTS[0];
 
 /// `DEV_SCOPES` in the order of the contract: the order every list in an answer or a row is in
-/// (ADR-0216 증보 D15 added the last five).
-const SCOPE_ORDER: [&str; 10] = [
+/// (ADR-0216 증보 D15 added the last seven).
+const SCOPE_ORDER: [&str; 12] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
@@ -93,6 +93,8 @@ const SCOPE_ORDER: [&str; 10] = [
     "dev:dms:open",
     "dev:read-state:write",
     "dev:members:read",
+    "dev:work:read",
+    "dev:work:write",
 ];
 const ALL_SCOPES: &str =
     "dev:identity dev:channels:read dev:messages:read dev:messages:write dev:inbox:read";
@@ -2610,6 +2612,30 @@ async fn the_issued_scopes_are_the_request_intersected_with_the_choice_and_the_t
         rows_before,
         "a refused combination stored a row"
     );
+
+    // Work read stands alone. Work write always depends on it, including OAuth.
+    let request = w
+        .start(&Authz::standard(&Pkce::fresh()).set("scope", "dev:work:read dev:work:write"))
+        .await;
+    let denied = w
+        .approve_as(&owner, &request, PASSWORD, Some(&["dev:work:write"]))
+        .await;
+    expect_code(
+        &denied,
+        400,
+        "dev_scope_combination",
+        "work write without work read",
+    );
+    assert_eq!(w.ledger_count().await, rows_before);
+    let grant = w
+        .grant(
+            &owner,
+            "dev:work:read dev:work:write",
+            Some(&["dev:work:read", "dev:work:write"]),
+        )
+        .await;
+    let work = Tokens::from_reply(&w.exchange(&grant).await);
+    assert_eq!(work.scope, "dev:identity dev:work:read dev:work:write");
 
     // (c) A choice outside the request is a 400 and stores nothing — and the same request is still
     // there to be approved properly afterwards.
@@ -5129,7 +5155,7 @@ async fn the_server_metadata_follows_the_arms_that_are_open() {
     assert_eq!(
         scopes_supported(&document),
         names(&SCOPE_ORDER),
-        "exactly the ten dev scopes — a dev-only server advertises no hosted scope"
+        "exactly the twelve dev scopes — a dev-only server advertises no hosted scope"
     );
     assert_eq!(
         document["code_challenge_methods_supported"],
@@ -5756,33 +5782,76 @@ async fn a_guest_is_held_to_read_only_at_every_browser_login_step() {
         "the same refresh once a member again",
     );
 
-    // (d) 「게스트의 연결 허용」 off: the guest's read-only lineage does not rotate
-    sqlx::query(
-        "INSERT INTO workspace_dev_access_policy (workspace_id, guests_allowed) VALUES ($1, false) \
-         ON CONFLICT (workspace_id) DO UPDATE SET guests_allowed = false",
-    )
-    .bind(w.workspace)
-    .execute(&w.su)
-    .await
-    .expect("guests off");
+    // (d) A pause preserves the read-only lineage. An attempted exchange burns only its code.
+    let owner = w.person("owner", "owner").await;
+    let session = w.session_of(&guest_tokens.access).await;
+    let waiting = w.grant_all(&guest).await;
+    w.keep_code_alive(&waiting.code).await;
+    let policy = dev_path(w.workspace, "");
+    let pause = w
+        .send(
+            Method::PATCH,
+            &policy,
+            &owner.jwt,
+            Some(json!({"guestsAllowed": false})),
+        )
+        .await;
+    expect_status(&pause, 200, "guests off");
+    assert_eq!(pause.json()["revokedTokens"], 0);
+    let digest = sha256_hex(&waiting.code);
+    let waiting_status = |rows: Vec<LedgerRow>| {
+        rows.into_iter()
+            .find(|row| row.code_hash_hex.as_ref() == Some(&digest))
+            .expect("waiting guest code")
+            .status
+    };
+    assert_eq!(waiting_status(w.ledger_of(guest.id).await), "approved");
+    expect_code(
+        &w.whoami(&guest_tokens.access).await,
+        403,
+        "dev_access_denied",
+        "a paused guest login",
+    );
+    expect_oauth_error(
+        &w.exchange(&waiting).await,
+        400,
+        "invalid_grant",
+        "a guest exchanging while guests are off",
+    );
+    assert_eq!(waiting_status(w.ledger_of(guest.id).await), "revoked");
     expect_oauth_error(
         &w.refresh(&guest_tokens.refresh).await,
         400,
         "invalid_grant",
         "a guest rotating while guests are off",
     );
-    sqlx::query(
-        "UPDATE workspace_dev_access_policy SET guests_allowed = true WHERE workspace_id = $1",
-    )
-    .bind(w.workspace)
-    .execute(&w.su)
-    .await
-    .expect("guests on");
+    assert_eq!(w.lineage_rows(session).await, (2, 2));
     expect_status(
-        &w.refresh(&guest_tokens.refresh).await,
+        &w.send(
+            Method::PATCH,
+            &policy,
+            &owner.jwt,
+            Some(json!({"guestsAllowed": true})),
+        )
+        .await,
         200,
-        "guests on again",
+        "guests on",
     );
+    expect_oauth_error(
+        &w.exchange(&waiting).await,
+        400,
+        "invalid_grant",
+        "the refused code stays burned",
+    );
+    expect_status(
+        &w.whoami(&guest_tokens.access).await,
+        200,
+        "same access after pause",
+    );
+    let resumed = w.refresh(&guest_tokens.refresh).await;
+    expect_status(&resumed, 200, "guests on again");
+    let rotated = Tokens::from_reply(&resumed);
+    assert_eq!(w.session_of(&rotated.access).await, session);
 }
 
 /// ADR-0216 D15~D16 · D29 (#7448) — browser-login preview compares requested scopes against the

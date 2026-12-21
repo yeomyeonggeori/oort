@@ -25,26 +25,32 @@
 
 use std::time::Duration;
 
-use axum::body::{to_bytes, Body};
+use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{header, Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use futures::StreamExt;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{MessageType, NewMessage};
 use momo_webhook::{
-    attach_receipt_message, canonical_signature_base, channel_accepts_installation_by,
-    deterministic_client_message_id, ingress_signature, insert_raw_json_unfurl_tombstone_in_tx,
+    attach_receipt_message, canonical_signature_base, deterministic_client_message_id,
+    ingress_signature, insert_ingress_log, insert_raw_json_unfurl_tombstone_in_tx,
     insert_raw_payload_in_tx, insert_receipt, load_native_ingress, load_native_receipt,
     load_url_token_ingress, load_url_token_receipt, parse_native, parse_raw_json,
-    parse_slack_compatible, sha256_hex, signatures_equal, slack_dedupe_window_start, token_hash,
-    valid_delivery_id, workspace_id_from_slack_token, IngressReceipt, IngressTarget, NewRawPayload,
-    ParsedRawJson, PayloadError, RawJsonError, RenderedMessage, WebhookMode, MAXIMUM_BODY_BYTES,
-    RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
+    parse_slack_compatible, signatures_equal, slack_dedupe_window_start, token_hash,
+    valid_delivery_id, workspace_id_from_slack_token, BodyHasher, IngressReceipt, IngressTarget,
+    NewIngressLog, NewRawPayload, ParsedRawJson, PayloadError, RawJsonError, ReceiptOutcome,
+    RenderedMessage, WebhookMode, MAXIMUM_BODY_BYTES, RAW_JSON_MAX_BODY_BYTES,
+    RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
 use momo_webhook::{
-    decide_signal_job_in_tx, ingress_gate, AddressGateState, AutomationStage, IngressGate,
-    IngressStatus, RemainingChecks, SignalAddress, SignalDispatch,
+    author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_signal_in_tx,
+    execution_site_confirmed_for_target_in_tx, human_eligible_for_webhook_channel, ingress_gate,
+    insert_signal_state_in_tx, is_self_outbound_reentry, is_signal_group_idle_in_tx,
+    outbound_delivery_exists_in_tx, record_signal_paused_with_inbox_in_tx, AddressGateState,
+    IngressGate, OutboundReentryHeaders, RemainingChecks, SignalAddress, SignalDispatch,
+    SignalGroupInput,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -158,20 +164,126 @@ fn header<'a>(request: &'a Request<Body>, name: &str) -> Option<&'a str> {
         .and_then(|value| value.to_str().ok())
 }
 
-async fn collect_body(request: Request<Body>) -> Result<axum::body::Bytes, ApiError> {
+const HARD_INGRESS_BODY_BYTES: usize = 2 * 1024 * 1024;
+
+struct CollectedBody {
+    bytes: axum::body::Bytes,
+    body_bytes: usize,
+    oversized: bool,
+    sha256_hex: String,
+}
+
+fn body_bytes_i32(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
+
+async fn record_ingress_log(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+    outcome: ReceiptOutcome,
+    body_bytes: usize,
+    redacted_count: usize,
+) -> Result<(), momo_db::DbError> {
+    insert_ingress_log(
+        conn,
+        workspace_id,
+        NewIngressLog {
+            installation_id,
+            outcome,
+            body_bytes: body_bytes_i32(body_bytes),
+            redacted_count: body_bytes_i32(redacted_count),
+            signal_id: None,
+        },
+    )
+    .await
+}
+
+async fn collect_body_hashed(request: Request<Body>) -> Result<CollectedBody, ApiError> {
     if let Some(length) = request
         .headers()
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<usize>().ok())
     {
-        if length > MAXIMUM_BODY_BYTES {
+        if length > HARD_INGRESS_BODY_BYTES {
             return Err(body_too_large());
         }
     }
-    to_bytes(request.into_body(), MAXIMUM_BODY_BYTES)
-        .await
-        .map_err(|_| body_too_large())
+    let mut stream = request.into_body().into_data_stream();
+    let mut hasher = BodyHasher::default();
+    let mut buf = Vec::new();
+    let mut total = 0usize;
+    let mut oversized = false;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| body_too_large())?;
+        total = total.saturating_add(chunk.len());
+        if total > HARD_INGRESS_BODY_BYTES {
+            return Err(body_too_large());
+        }
+        hasher.update(&chunk);
+        if total <= MAXIMUM_BODY_BYTES {
+            buf.extend_from_slice(&chunk);
+        } else if !oversized {
+            oversized = true;
+            buf.clear();
+        }
+    }
+    Ok(CollectedBody {
+        bytes: axum::body::Bytes::from(buf),
+        body_bytes: total,
+        oversized,
+        sha256_hex: hasher.finish_hex(),
+    })
+}
+
+enum NativeGateRejection {
+    Unauthenticated(ApiError),
+    Authenticated(ReceiptOutcome, ApiError),
+}
+
+/// Native verification order (ADR-0115 증보 1): signature -> receive status -> body size.
+fn check_native_auth_then_gate(
+    expected_sig: &str,
+    presented_sig: &str,
+    gate_state: &AddressGateState,
+    oversized: bool,
+) -> Result<(), NativeGateRejection> {
+    let sig_ok = signatures_equal(expected_sig, presented_sig);
+    let rejected = ingress_gate(gate_state) == IngressGate::Reject;
+    if !sig_ok {
+        return Err(NativeGateRejection::Unauthenticated(
+            ApiError::unauthorized(INVALID_AUTH),
+        ));
+    }
+    if rejected {
+        return Err(NativeGateRejection::Authenticated(
+            ReceiptOutcome::Paused,
+            ApiError::new(StatusCode::NOT_FOUND, ADDRESS_NOT_RECEIVING),
+        ));
+    }
+    if oversized {
+        return Err(NativeGateRejection::Authenticated(
+            ReceiptOutcome::BodyTooLarge,
+            body_too_large(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+fn verify_native_auth_then_gate(
+    expected_sig: &str,
+    presented_sig: &str,
+    gate_state: &AddressGateState,
+    oversized: bool,
+) -> Result<(), ApiError> {
+    check_native_auth_then_gate(expected_sig, presented_sig, gate_state, oversized).map_err(|r| {
+        match r {
+            NativeGateRejection::Unauthenticated(err)
+            | NativeGateRejection::Authenticated(_, err) => err,
+        }
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -210,6 +322,37 @@ fn webhook_props(
         }
         // #6711 — never allow a caller prop to overwrite webhook provenance (`source`).
         if key.trim().eq_ignore_ascii_case("source") {
+            continue;
+        }
+        // #7742 · #7760 (ADR-0235 D2 · D4 · S4): caller props cannot forge wake_reason or assignee fields.
+        // #7761 (ADR-0235 D2 · D4): caller props cannot substitute for admin execution-site confirmations.
+        if matches!(
+            key.trim(),
+            "wake_reason"
+                | "wakeReason"
+                | "assigned_agent_id"
+                | "assignedAgentId"
+                | "assignee_member_id"
+                | "assigneeMemberId"
+                | "pending_assignee_member_id"
+                | "pendingAssigneeMemberId"
+                | "confirm_external_payload"
+                | "confirmExternalPayload"
+                | "confirm_unrestricted_tools"
+                | "confirmUnrestrictedTools"
+                | "external_payload_confirmed"
+                | "externalPayloadConfirmed"
+                | "unrestricted_tools_confirmed"
+                | "unrestrictedToolsConfirmed"
+                | "execution_site_confirmed"
+                | "executionSiteConfirmed"
+                | "max_runs_per_hour"
+                | "maxRunsPerHour"
+                | "max_runs_per_day"
+                | "maxRunsPerDay"
+                | "max_prs_per_day"
+                | "maxPrsPerDay"
+        ) {
             continue;
         }
         props.insert(key.clone(), json!(value));
@@ -355,63 +498,183 @@ fn release_rate_reservation_on_failure<T>(
     }
 }
 
-/// The address settings the receive gate reads (ADR-0235 D2). Nothing stores them yet (the address
-/// settings and the signal state land with #7082 / IN2), so every address answers the closed state:
-/// receiving, notify-only, no assigned agent — the post stands and no run is made, as before.
-fn address_gate_state(_target: &IngressTarget) -> AddressGateState {
+/// Stored receive/automation pause flags, assigned agent, and automation stage (ADR-0235 D2, #7729).
+pub fn address_gate_state(target: &IngressTarget) -> AddressGateState {
     AddressGateState {
-        ingress_status: IngressStatus::Active,
-        automation_paused: false,
-        assigned_agent_id: None,
-        automation_stage: AutomationStage::NotifyOnly,
+        ingress_status: target.ingress_status,
+        automation_paused: target.automation_paused,
+        assigned_agent_id: target.assigned_agent_id,
+        automation_stage: target.automation_stage,
     }
 }
 
 /// The D4 checks nothing can answer yet. Closed, never assumed open: being under every ceiling
 /// is not a permission to run.
-const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
+pub const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
     assignee_person_valid: false,
     execution_site_confirmed: false,
     switches_on: false,
     group_idle: false,
 };
 
-/// ADR-0235 D4 (#7175): gate → address / agent lock → ceilings → remaining checks → one run, in the
-/// receive transaction, bound to the signal message (`agent_run.trigger_message_id`, the row the
-/// ceilings count). The run's `agent_job` (the mention path's payload, `wake_reason = signal`) is
-/// the next slice; while [`address_gate_state`] is closed this branch is never reached.
-async fn signal_run_in_tx(
+/// Populate `assignee_person_valid` (ADR-0235 D2 · D4 · D9, #7832), `execution_site_confirmed`
+/// (#7761), and `group_idle` (#7833) from live tenant DB state while leaving `switches_on` closed
+/// via `UNANSWERED_CHECKS`. Missing or blank `group_key` fails closed (`group_idle = false`).
+pub async fn remaining_checks_for_ingress_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    target: &IngressTarget,
+    group_key: Option<&str>,
+) -> Result<RemainingChecks, momo_db::DbError> {
+    let assignee_person_valid = match target.assignee_member_id {
+        Some(assignee_id) => {
+            human_eligible_for_webhook_channel(conn, workspace_id, target.channel_id, assignee_id)
+                .await?
+        }
+        None => false,
+    };
+    let execution_site_confirmed =
+        execution_site_confirmed_for_target_in_tx(conn, workspace_id, target).await?;
+    let group_idle = match group_key.filter(|k| !k.trim().is_empty()) {
+        Some(key) => {
+            is_signal_group_idle_in_tx(conn, workspace_id, target.installation_id, key).await?
+        }
+        None => false,
+    };
+    Ok(RemainingChecks {
+        assignee_person_valid,
+        execution_site_confirmed,
+        group_idle,
+        ..UNANSWERED_CHECKS
+    })
+}
+
+/// Server runtime settings needed to enqueue a signal job through `routes/agent_mentions.rs`.
+#[derive(Debug, Clone)]
+pub struct SignalDispatchRuntime {
+    pub gateway_enabled: bool,
+    pub hosted_delivery_enabled: bool,
+    pub context_max_messages: i64,
+    pub instance_id: Option<String>,
+}
+
+impl SignalDispatchRuntime {
+    pub fn from_state(state: &AppState) -> Self {
+        Self {
+            gateway_enabled: state.agent_gateway.enabled(),
+            hosted_delivery_enabled: state.agent_port.config.hosted_delivery_enabled,
+            context_max_messages: state.mentions.context_max_messages,
+            instance_id: state.device_keys.instance_id.clone(),
+        }
+    }
+}
+
+/// Signal message facts passed to [`signal_run_in_tx`] inside the receive transaction.
+#[derive(Debug, Clone)]
+pub struct SignalMessageContext<'a> {
+    pub signal_id: Uuid,
+    pub message_id: Uuid,
+    pub message_seq: i64,
+    pub author_member_id: Uuid,
+    pub body: &'a str,
+    pub hlc_ts: i64,
+    pub group_key: &'a str,
+    pub self_reentry: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+struct RawOutboundHeaders {
+    delivery_id: Option<String>,
+    event_kind: Option<String>,
+    signature: Option<String>,
+    instance_id: Option<String>,
+}
+
+impl RawOutboundHeaders {
+    fn from_request(request: &Request<Body>) -> Self {
+        Self {
+            delivery_id: header(request, "x-momo-delivery").map(str::to_string),
+            event_kind: header(request, "x-momo-event").map(str::to_string),
+            signature: header(request, "x-momo-signature").map(str::to_string),
+            instance_id: header(request, "x-oort-instance-id").map(str::to_string),
+        }
+    }
+}
+
+/// ADR-0235 D4 (#7175 · #7742): gate → loop breakers → address / agent lock → ceilings →
+/// live `group_idle` → remaining checks → `signal_state` + run + `agent_job` (reusing
+/// `routes/agent_mentions.rs::enqueue_signal_turn_in_tx`, 0 new SQL triggers) in one tx.
+pub async fn signal_run_in_tx(
     conn: &mut momo_db::PgConnection,
     at: SignalAddress,
-    signal_message_id: Uuid,
+    msg: SignalMessageContext<'_>,
     state: &AddressGateState,
     remaining: RemainingChecks,
+    runtime: &SignalDispatchRuntime,
 ) -> Result<SignalDispatch, momo_db::DbError> {
-    let dispatch = decide_signal_job_in_tx(conn, at, state, remaining).await?;
-    if let SignalDispatch::CreateRun {
-        agent_member_id,
-        max_steps,
-    } = dispatch
-    {
-        momo_agent::create_agent_run_in_tx(
-            conn,
-            at.workspace_id,
-            momo_agent::NewAgentRun {
-                channel_id: at.channel_id,
-                trigger: momo_agent::RunTrigger::Signal {
-                    message_id: signal_message_id,
+    signal_run_for_signal_in_tx(conn, at, msg, state, remaining, runtime, false).await
+}
+
+/// Same as [`signal_run_in_tx`] with server-owned `is_test` (#7754): test signals never create runs.
+pub async fn signal_run_for_signal_in_tx(
+    conn: &mut momo_db::PgConnection,
+    at: SignalAddress,
+    msg: SignalMessageContext<'_>,
+    state: &AddressGateState,
+    remaining: RemainingChecks,
+    runtime: &SignalDispatchRuntime,
+    is_test: bool,
+) -> Result<SignalDispatch, momo_db::DbError> {
+    let dispatch = decide_signal_job_for_signal_in_tx(
+        conn,
+        at,
+        state,
+        remaining,
+        Some(msg.group_key),
+        Some(msg.author_member_id),
+        msg.self_reentry,
+        is_test,
+    )
+    .await?;
+    match dispatch {
+        SignalDispatch::CreateRun {
+            agent_member_id, ..
+        } => {
+            insert_signal_state_in_tx(conn, at.workspace_id, msg.signal_id, msg.message_id).await?;
+            crate::routes::agent_mentions::enqueue_signal_turn_in_tx(
+                conn,
+                crate::routes::agent_mentions::SignalTurnInput {
+                    workspace_id: at.workspace_id,
+                    channel_id: at.channel_id,
+                    message_id: msg.message_id,
+                    message_seq: msg.message_seq,
+                    author_member_id: msg.author_member_id,
                     agent_member_id,
+                    body: msg.body,
+                    hlc_ts: msg.hlc_ts,
+                    gateway_enabled: runtime.gateway_enabled,
+                    hosted_delivery_enabled: runtime.hosted_delivery_enabled,
+                    context_max_messages: runtime.context_max_messages,
+                    signal: crate::routes::agent_mentions::SignalTurnMeta {
+                        signal_id: msg.signal_id,
+                        address_id: at.address_id,
+                        group_key: msg.group_key.to_string(),
+                    },
                 },
-                parent_run_id: None,
-                max_steps,
-                depth: 0,
-                input: json!({
-                    "wake_reason": "signal",
-                    "signal": { "address_id": at.address_id.to_string() },
-                }),
-            },
-        )
-        .await?;
+            )
+            .await?;
+        }
+        SignalDispatch::HoldJob(_) => {
+            record_signal_paused_with_inbox_in_tx(
+                conn,
+                at,
+                msg.signal_id,
+                msg.message_id,
+                msg.message_seq,
+            )
+            .await?;
+        }
+        SignalDispatch::Reject | SignalDispatch::PostOnly(_) | SignalDispatch::Blocked(_) => {}
     }
     Ok(dispatch)
 }
@@ -423,18 +686,23 @@ async fn commit_ingress(
     target: &IngressTarget,
     mode: WebhookMode,
     delivery_id: Option<&str>,
+    body_sha256: &str,
     body_hash: &str,
+    body_bytes: usize,
     window_start: Option<chrono::DateTime<chrono::Utc>>,
     client_msg_id: Uuid,
     rendered: RenderedMessage,
     raw_payload: Option<&ParsedRawJson>,
+    raw_body_json: Option<&Value>,
+    outbound_headers: &RawOutboundHeaders,
+    runtime: &SignalDispatchRuntime,
 ) -> Result<Result<IngressOutcome, ApiError>, momo_db::DbError> {
-    // #7102 (R79 · ADR-0235 D2): the bound channel must still be one an address may
-    // feed — the create-time predicate, asked with the dedicated author as actor. An
-    // address bound to a DM or group DM (made before #7086) or to an archived channel
-    // writes nothing, not even a receipt, and gets the sentence an archived channel
-    // always got.
-    if !channel_accepts_installation_by(
+    // #7102 · #7826 (R79 · ADR-0235 D2 · ADR-0231 D5/D6): the bound channel must still
+    // be one an address may feed — checked under shared row locks on `channel` and
+    // `channel_file_policy` with the dedicated author as actor. An address bound to a
+    // DM, group DM, archived channel, or confidential channel writes nothing — no
+    // receipt, no message, no outbox, no job — and returns the same 404.
+    if !momo_webhook::installations::channel_accepts_new_installation_by(
         conn,
         workspace_id,
         target.channel_id,
@@ -501,7 +769,18 @@ async fn commit_ingress(
                 }
             };
             return Ok(match existing {
-                Some(existing) => Ok(IngressOutcome::Duplicate(existing)),
+                Some(existing) => {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::Duplicate,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
+                    Ok(IngressOutcome::Duplicate(existing))
+                }
                 None => Err(ApiError::new(
                     StatusCode::CONFLICT,
                     "webhook receipt conflict",
@@ -510,10 +789,63 @@ async fn commit_ingress(
         }
     };
 
+    let signal_id = Uuid::new_v4();
+    let empty_obj = Value::Object(Map::new());
+    let payload_for_group = raw_payload
+        .map(|raw| &raw.redacted_payload)
+        .or(raw_body_json)
+        .unwrap_or(&empty_obj);
+    let path_refs: Option<Vec<&str>> = target
+        .group_key_path
+        .as_ref()
+        .map(|path| path.iter().map(String::as_str).collect());
+    let computed_group_key = compute_signal_group_key(&SignalGroupInput {
+        workspace_id,
+        address_id: target.installation_id,
+        path: path_refs.as_deref(),
+        redacted_payload: payload_for_group,
+        body_sha256,
+        received_at: chrono::Utc::now(),
+        previous_same_body: None,
+    })
+    .ok()
+    .map(|computed| computed.key);
+    let group_key = computed_group_key
+        .clone()
+        .unwrap_or_else(|| format!("siggrp:{body_sha256}"));
+
     let raw_meta = raw_payload.map(|raw| RawPayloadPropsMeta {
         redacted_count: raw.redacted_count,
         truncated_string_count: raw.truncated_string_count,
     });
+    let mut props = webhook_props(
+        target.installation_id,
+        mode,
+        &target.label,
+        &rendered.client_props,
+        raw_meta,
+    );
+    if target.assigned_agent_id.is_some() {
+        if let Some(object) = props.as_object_mut() {
+            object.insert(
+                "signal".into(),
+                json!({
+                    "v": 1,
+                    "id": signal_id.to_string(),
+                    "origin": {
+                        "kind": "webhook",
+                        "address_id": target.installation_id.to_string(),
+                        "label": &target.label,
+                    },
+                    "type": target.signal_type.as_db_label(),
+                    "severity": target.signal_severity.as_db_label(),
+                    "group_key": &group_key,
+                    "trust": "external",
+                }),
+            );
+        }
+    }
+    let body_for_signal = rendered.body.clone();
     let sent = match momo_messaging::send_message_in_tx(
         conn,
         workspace_id,
@@ -522,13 +854,7 @@ async fn commit_ingress(
             author_member_id: target.author_member_id,
             message_type: MessageType::Text,
             body: Some(rendered.body),
-            props: webhook_props(
-                target.installation_id,
-                mode,
-                &target.label,
-                &rendered.client_props,
-                raw_meta,
-            ),
+            props,
             root_id: None,
             reply_to_id: None,
             client_msg_id: Some(client_msg_id),
@@ -589,8 +915,46 @@ async fn commit_ingress(
         .await?;
     }
 
-    // The ground (post-only reason · held ceiling · closed check) goes to the signal state row
-    // once it exists (#7082); a failure here is an `Err`, so the post rolls back with it.
+    let delivery_matches_workspace = match (
+        outbound_headers.delivery_id.as_deref(),
+        outbound_headers.event_kind.as_deref(),
+    ) {
+        (Some(delivery), Some(_)) => {
+            outbound_delivery_exists_in_tx(conn, workspace_id, delivery).await?
+        }
+        _ => false,
+    };
+    let reentry_headers = OutboundReentryHeaders {
+        delivery_id: outbound_headers.delivery_id.as_deref(),
+        event_kind: outbound_headers.event_kind.as_deref(),
+        signature: outbound_headers.signature.as_deref(),
+        instance_id: outbound_headers.instance_id.as_deref(),
+        delivery_matches_workspace,
+    };
+    let self_reentry = is_self_outbound_reentry(
+        workspace_id,
+        target.installation_id,
+        runtime.instance_id.as_deref(),
+        &reentry_headers,
+        raw_payload
+            .map(|raw| &raw.redacted_payload)
+            .or(raw_body_json),
+    );
+    if target.assigned_agent_id.is_some()
+        && !author_is_agent_in_tx(conn, workspace_id, target.author_member_id).await?
+    {
+        insert_signal_state_in_tx(conn, workspace_id, signal_id, sent.message.id).await?;
+    }
+
+    // #7761 · #7832 · #7833: evaluate live assignee eligibility, execution-site confirmation, and
+    // group_idle for the computed group key while keeping `switches_on` closed via `UNANSWERED_CHECKS`.
+    let remaining = remaining_checks_for_ingress_in_tx(
+        conn,
+        workspace_id,
+        target,
+        computed_group_key.as_deref(),
+    )
+    .await?;
     let _ground = signal_run_in_tx(
         conn,
         SignalAddress {
@@ -598,9 +962,29 @@ async fn commit_ingress(
             address_id: target.installation_id,
             channel_id: target.channel_id,
         },
-        sent.message.id,
+        SignalMessageContext {
+            signal_id,
+            message_id: sent.message.id,
+            message_seq: sent.message.seq,
+            author_member_id: target.author_member_id,
+            body: &body_for_signal,
+            hlc_ts: sent.message.hlc_ts,
+            group_key: computed_group_key.as_deref().unwrap_or(""),
+            self_reentry,
+        },
         &gate_state,
-        UNANSWERED_CHECKS,
+        remaining,
+        runtime,
+    )
+    .await?;
+
+    record_ingress_log(
+        conn,
+        workspace_id,
+        target.installation_id,
+        ReceiptOutcome::Accepted,
+        body_bytes,
+        raw_payload.map_or(0, |raw| raw.redacted_count),
     )
     .await?;
 
@@ -644,8 +1028,14 @@ pub async fn receive_native(
         return Err(ApiError::unauthorized(TIMESTAMP_WINDOW));
     }
 
-    let raw_body = collect_body(request).await?;
-    let body_sha256 = sha256_hex(&raw_body);
+    let outbound_headers = RawOutboundHeaders::from_request(&request);
+    let signal_runtime = SignalDispatchRuntime::from_state(&state);
+    let CollectedBody {
+        bytes: raw_body,
+        body_bytes,
+        oversized,
+        sha256_hex: body_sha256,
+    } = collect_body_hashed(request).await?;
     let body_hash = format!("sha256:{body_sha256}");
     let base = canonical_signature_base(
         workspace_id,
@@ -671,12 +1061,29 @@ pub async fn receive_native(
                         Some(target) => target,
                         None => return Ok(Err(ApiError::not_found(UNKNOWN_INSTALLATION))),
                     };
+                let gate_state = address_gate_state(&target);
                 let secret_ref = target.secret_ref.as_deref().unwrap_or("");
                 let expected =
                     ingress_signature(&momo_webhook::native_secret(&master, secret_ref), &base);
                 // #1265-order: signature check (must stay above parse)
-                if !signatures_equal(&expected, &signature) {
-                    return Ok(Err(ApiError::unauthorized(INVALID_AUTH)));
+                if let Err(rejection) =
+                    check_native_auth_then_gate(&expected, &signature, &gate_state, oversized)
+                {
+                    return Ok(Err(match rejection {
+                        NativeGateRejection::Unauthenticated(err) => err,
+                        NativeGateRejection::Authenticated(outcome, err) => {
+                            record_ingress_log(
+                                conn,
+                                workspace_id,
+                                target.installation_id,
+                                outcome,
+                                body_bytes,
+                                0,
+                            )
+                            .await?;
+                            err
+                        }
+                    }));
                 }
                 if let Some(denial) = check_install_rate(
                     &limiter.limiter,
@@ -689,6 +1096,15 @@ pub async fn receive_native(
                         target.installation_id,
                         &denial,
                     );
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::RateLimited,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Ok(deny_with_audit(
                         conn,
                         workspace_id,
@@ -704,29 +1120,55 @@ pub async fn receive_native(
                 if let Some(existing) =
                     load_native_receipt(conn, workspace_id, installation_id, &delivery_id).await?
                 {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::Duplicate,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Ok(IngressOutcome::Duplicate(existing)));
                 }
                 // #1265-order: parse
                 let rendered = match parse_native(&raw_body) {
                     Ok(rendered) => rendered,
-                    Err(error) => return Ok(Err(payload_error(error))),
+                    Err(error) => {
+                        record_ingress_log(
+                            conn,
+                            workspace_id,
+                            target.installation_id,
+                            ReceiptOutcome::InvalidPayload,
+                            body_bytes,
+                            0,
+                        )
+                        .await?;
+                        return Ok(Err(payload_error(error)));
+                    }
                 };
                 let client_msg_id = deterministic_client_message_id(&[
                     &workspace_id.to_string(),
                     &installation_id.to_string(),
                     &delivery_id,
                 ]);
+                let raw_body_json: Option<Value> = serde_json::from_slice(&raw_body).ok();
                 commit_ingress(
                     conn,
                     workspace_id,
                     &target,
                     WebhookMode::Native,
                     Some(&delivery_id),
+                    &body_sha256,
                     &body_hash,
+                    body_bytes,
                     None,
                     client_msg_id,
                     rendered,
                     None,
+                    raw_body_json.as_ref(),
+                    &outbound_headers,
+                    &signal_runtime,
                 )
                 .await
             })
@@ -745,8 +1187,14 @@ pub async fn receive_slack(
     let workspace_id = workspace_id_from_slack_token(&token)
         .ok_or_else(|| ApiError::not_found(UNKNOWN_INSTALLATION))?;
     let presented_hash = token_hash(&token);
-    let raw_body = collect_body(request).await?;
-    let body_sha256 = sha256_hex(&raw_body);
+    let outbound_headers = RawOutboundHeaders::from_request(&request);
+    let signal_runtime = SignalDispatchRuntime::from_state(&state);
+    let CollectedBody {
+        bytes: raw_body,
+        body_bytes,
+        oversized,
+        sha256_hex: body_sha256,
+    } = collect_body_hashed(request).await?;
     let body_hash = format!("sha256:{body_sha256}");
     let now = chrono::Utc::now().timestamp();
     let window_start = slack_dedupe_window_start(now);
@@ -766,8 +1214,45 @@ pub async fn receive_slack(
                         None => return Ok(Err(ApiError::not_found(UNKNOWN_INSTALLATION))),
                     };
                 let mode = target.mode;
+                let gate_state = address_gate_state(&target);
+                if ingress_gate(&gate_state) == IngressGate::Reject {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::Paused,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
+                    return Ok(Err(ApiError::new(
+                        StatusCode::NOT_FOUND,
+                        ADDRESS_NOT_RECEIVING,
+                    )));
+                }
                 // #6711-order: 2) mode-specific body size check (before rate limit, replay, parse)
+                if oversized {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::BodyTooLarge,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
+                    return Ok(Err(body_too_large()));
+                }
                 if mode == WebhookMode::RawJson && raw_body.len() > RAW_JSON_MAX_BODY_BYTES {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::BodyTooLarge,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Err(raw_json_error(RawJsonError::BodyTooLarge)));
                 }
                 // #6711-order: 3) per-installation rate limit
@@ -782,6 +1267,15 @@ pub async fn receive_slack(
                         target.installation_id,
                         &denial,
                     );
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::RateLimited,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Ok(deny_with_audit(
                         conn,
                         workspace_id,
@@ -804,13 +1298,33 @@ pub async fn receive_slack(
                 )
                 .await?
                 {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::Duplicate,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Ok(IngressOutcome::Duplicate(existing)));
                 }
                 // #6711-order: 5) parse (bounds + redact + truncate + summarize for raw_json)
                 let (rendered, raw_payload) = match mode {
                     WebhookMode::SlackCompatible => match parse_slack_compatible(&raw_body) {
                         Ok(rendered) => (rendered, None),
-                        Err(error) => return Ok(Err(payload_error(error))),
+                        Err(error) => {
+                            record_ingress_log(
+                                conn,
+                                workspace_id,
+                                target.installation_id,
+                                ReceiptOutcome::InvalidPayload,
+                                body_bytes,
+                                0,
+                            )
+                            .await?;
+                            return Ok(Err(payload_error(error)));
+                        }
                     },
                     WebhookMode::RawJson => match parse_raw_json(&raw_body, &target.label) {
                         Ok(parsed) => {
@@ -820,7 +1334,18 @@ pub async fn receive_slack(
                             };
                             (rendered, Some(parsed))
                         }
-                        Err(error) => return Ok(Err(raw_json_error(error))),
+                        Err(error) => {
+                            record_ingress_log(
+                                conn,
+                                workspace_id,
+                                target.installation_id,
+                                ReceiptOutcome::InvalidPayload,
+                                body_bytes,
+                                0,
+                            )
+                            .await?;
+                            return Ok(Err(raw_json_error(error)));
+                        }
                     },
                     WebhookMode::Native => {
                         return Ok(Err(ApiError::bad_request(
@@ -834,17 +1359,27 @@ pub async fn receive_slack(
                     &body_sha256,
                     &window_start.timestamp().to_string(),
                 ]);
+                let raw_body_json: Option<Value> = if raw_payload.is_none() {
+                    serde_json::from_slice(&raw_body).ok()
+                } else {
+                    None
+                };
                 commit_ingress(
                     conn,
                     workspace_id,
                     &target,
                     mode,
                     None,
+                    &body_sha256,
                     &body_hash,
+                    body_bytes,
                     Some(window_start),
                     client_msg_id,
                     rendered,
                     raw_payload.as_ref(),
+                    raw_body_json.as_ref(),
+                    &outbound_headers,
+                    &signal_runtime,
                 )
                 .await
             })
@@ -858,40 +1393,136 @@ pub async fn receive_slack(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use momo_webhook::{AutomationStage, IngressStatus};
     use std::collections::BTreeMap;
 
-    /// #7175 (review M-1): until address settings are stored, every address reads the closed
-    /// state and every remaining check is closed, so a delivery posts and makes no run. Opening
-    /// either value turns this red.
+    /// #7729 (ADR-0235 D2 · S8): the receive gate reads the stored assigned agent and automation
+    /// stage; only an active address with an assigned agent and stage != notify_only reaches
+    /// `NextChecks`, while every remaining check stays closed (0 runs).
     #[test]
-    fn every_address_reads_the_closed_state_until_settings_are_stored() {
+    fn address_gate_state_reads_stored_agent_and_stage_while_remaining_checks_stay_closed() {
+        let agent = Uuid::from_u128(0x7729);
         let target = IngressTarget {
             installation_id: Uuid::from_u128(1),
             channel_id: Uuid::from_u128(2),
             author_member_id: Uuid::from_u128(3),
             label: "address".into(),
             mode: WebhookMode::RawJson,
+            ingress_status: IngressStatus::Active,
+            automation_paused: false,
+            assigned_agent_id: None,
+            assignee_member_id: None,
+            signal_type: momo_webhook::SignalType::Other,
+            signal_severity: momo_webhook::SignalSeverity::Normal,
+            group_key_path: None,
+            automation_stage: AutomationStage::NotifyOnly,
+            max_runs_per_hour: 6,
+            max_runs_per_day: 30,
+            max_prs_per_day: 5,
+            execution_site_confirmed_agent_id: None,
+            external_payload_confirmed: false,
+            unrestricted_tools_confirmed: false,
             secret_ref: None,
         };
-        let state = address_gate_state(&target);
-        assert_eq!(ingress_gate(&state), IngressGate::PostOnly);
-        assert_eq!(state.ingress_status, IngressStatus::Active);
-        assert!(!state.automation_paused);
-        assert_eq!(state.assigned_agent_id, None);
-        assert_eq!(state.automation_stage, AutomationStage::NotifyOnly);
+        assert_eq!(
+            ingress_gate(&address_gate_state(&target)),
+            IngressGate::PostOnly
+        );
+        let mut with_agent_notify = target.clone();
+        with_agent_notify.assigned_agent_id = Some(agent);
+        assert_eq!(
+            ingress_gate(&address_gate_state(&with_agent_notify)),
+            IngressGate::PostOnly
+        );
+        let mut with_agent_open = with_agent_notify;
+        with_agent_open.automation_stage = AutomationStage::OpenWork;
+        let open_state = address_gate_state(&with_agent_open);
+        assert_eq!(open_state.assigned_agent_id, Some(agent));
+        assert_eq!(open_state.automation_stage, AutomationStage::OpenWork);
+        assert_eq!(ingress_gate(&open_state), IngressGate::NextChecks);
+        let mut paused = with_agent_open.clone();
+        paused.ingress_status = IngressStatus::Paused;
+        assert_eq!(
+            ingress_gate(&address_gate_state(&paused)),
+            IngressGate::Reject
+        );
+        let mut auto_paused = with_agent_open;
+        auto_paused.automation_paused = true;
+        assert_eq!(
+            ingress_gate(&address_gate_state(&auto_paused)),
+            IngressGate::PostOnly
+        );
         let RemainingChecks {
             assignee_person_valid,
             execution_site_confirmed,
             switches_on,
             group_idle,
         } = UNANSWERED_CHECKS;
-        let open = [
-            assignee_person_valid,
-            execution_site_confirmed,
-            switches_on,
-            group_idle,
-        ];
-        assert_eq!(open, [false; 4], "every remaining check stays closed");
+        assert_eq!(
+            [
+                assignee_person_valid,
+                execution_site_confirmed,
+                switches_on,
+                group_idle
+            ],
+            [false; 4],
+            "every remaining check stays closed"
+        );
+    }
+
+    #[test]
+    fn native_verification_order_checks_signature_before_status_and_status_before_size() {
+        let paused = AddressGateState {
+            ingress_status: IngressStatus::Paused,
+            automation_paused: false,
+            assigned_agent_id: None,
+            automation_stage: AutomationStage::NotifyOnly,
+        };
+        let active = AddressGateState {
+            ingress_status: IngressStatus::Active,
+            ..paused
+        };
+        let sig = "deadbeef";
+        let wrong = "00000000";
+        // Wrong signature on paused address answers the same 401 as on active (no status oracle).
+        let paused_bad = verify_native_auth_then_gate(sig, wrong, &paused, false).unwrap_err();
+        let active_bad = verify_native_auth_then_gate(sig, wrong, &active, false).unwrap_err();
+        assert_eq!(paused_bad.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(paused_bad.status, active_bad.status);
+        assert_eq!(paused_bad.message, active_bad.message);
+        assert_eq!(
+            verify_native_auth_then_gate(sig, wrong, &paused, true)
+                .unwrap_err()
+                .status,
+            StatusCode::UNAUTHORIZED
+        );
+        // Valid signature + oversized body on paused address answers receive-stop 404, not 413.
+        let paused_big = verify_native_auth_then_gate(sig, sig, &paused, true).unwrap_err();
+        assert_eq!(paused_big.status, StatusCode::NOT_FOUND);
+        assert_eq!(paused_big.message, ADDRESS_NOT_RECEIVING);
+        // Active + valid signature + oversized body answers 413.
+        let active_big = verify_native_auth_then_gate(sig, sig, &active, true).unwrap_err();
+        assert_eq!(active_big.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(active_big.message, BODY_TOO_LARGE);
+        assert!(verify_native_auth_then_gate(sig, sig, &active, false).is_ok());
+        assert!(matches!(
+            check_native_auth_then_gate(sig, wrong, &paused, true),
+            Err(NativeGateRejection::Unauthenticated(_))
+        ));
+        assert!(matches!(
+            check_native_auth_then_gate(sig, sig, &paused, true),
+            Err(NativeGateRejection::Authenticated(
+                ReceiptOutcome::Paused,
+                _
+            ))
+        ));
+        assert!(matches!(
+            check_native_auth_then_gate(sig, sig, &active, true),
+            Err(NativeGateRejection::Authenticated(
+                ReceiptOutcome::BodyTooLarge,
+                _
+            ))
+        ));
     }
 
     /// #4054 — an external sender cannot print a blocked-app sentence or a 「쓴 앱」
@@ -972,6 +1603,7 @@ mod tests {
             "webhook_has_raw_payload",
             "webhook_redacted_count",
             "webhook_truncated_string_count",
+            "webhook_test",
             "signal",
         ];
         let mut client = BTreeMap::new();
@@ -1134,5 +1766,102 @@ mod tests {
         assert_eq!(props["webhook_truncated_string_count"], json!(1));
         assert!(props.get("mention_member_ids").is_none());
         assert!(props.get("kind").is_none());
+    }
+
+    /// #7742 · #7760 (AC 8 / 검수): forged wake_reason / assignee / signal keys in caller props are stripped.
+    #[test]
+    fn a_webhook_cannot_forge_wake_reason_or_assignee_props() {
+        let mut forged = BTreeMap::new();
+        forged.insert("wake_reason".into(), "mention".into());
+        forged.insert("wakeReason".into(), "mention".into());
+        forged.insert("assigned_agent_id".into(), Uuid::nil().to_string());
+        forged.insert("assignedAgentId".into(), Uuid::nil().to_string());
+        forged.insert("assignee_member_id".into(), Uuid::nil().to_string());
+        forged.insert("assigneeMemberId".into(), Uuid::nil().to_string());
+        forged.insert("pending_assignee_member_id".into(), Uuid::nil().to_string());
+        forged.insert("pendingAssigneeMemberId".into(), Uuid::nil().to_string());
+        forged.insert("signal".into(), "forged".into());
+        forged.insert("keep".into(), "ok".into());
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "sig", &forged, None);
+        for key in [
+            "wake_reason",
+            "wakeReason",
+            "assigned_agent_id",
+            "assignedAgentId",
+            "assignee_member_id",
+            "assigneeMemberId",
+            "pending_assignee_member_id",
+            "pendingAssigneeMemberId",
+            "signal",
+        ] {
+            assert!(props.get(key).is_none(), "{key} must be stripped: {props}");
+        }
+        assert_eq!(props["keep"], json!("ok"));
+    }
+
+    /// #7761 (AC 4): delivery body keys cannot spoof execution-site confirmation fields.
+    #[test]
+    fn a_webhook_cannot_forge_execution_site_confirmation_props() {
+        let mut forged = BTreeMap::new();
+        for key in [
+            "confirm_external_payload",
+            "confirmExternalPayload",
+            "confirm_unrestricted_tools",
+            "confirmUnrestrictedTools",
+            "external_payload_confirmed",
+            "externalPayloadConfirmed",
+            "unrestricted_tools_confirmed",
+            "unrestrictedToolsConfirmed",
+            "execution_site_confirmed",
+            "executionSiteConfirmed",
+        ] {
+            forged.insert(key.into(), "true".into());
+        }
+        forged.insert("keep".into(), "ok".into());
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "sig", &forged, None);
+        for key in [
+            "confirm_external_payload",
+            "confirmExternalPayload",
+            "confirm_unrestricted_tools",
+            "confirmUnrestrictedTools",
+            "external_payload_confirmed",
+            "externalPayloadConfirmed",
+            "unrestricted_tools_confirmed",
+            "unrestrictedToolsConfirmed",
+            "execution_site_confirmed",
+            "executionSiteConfirmed",
+        ] {
+            assert!(props.get(key).is_none(), "{key} must be stripped: {props}");
+        }
+        assert_eq!(props["keep"], json!("ok"));
+    }
+
+    /// #7786 (ADR-0235 D1 · 불변식 1): delivery body keys cannot spoof address run/PR limits.
+    #[test]
+    fn a_webhook_cannot_forge_signal_limit_props() {
+        let mut forged = BTreeMap::new();
+        for key in [
+            "max_runs_per_hour",
+            "maxRunsPerHour",
+            "max_runs_per_day",
+            "maxRunsPerDay",
+            "max_prs_per_day",
+            "maxPrsPerDay",
+        ] {
+            forged.insert(key.into(), "99".into());
+        }
+        forged.insert("keep".into(), "ok".into());
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "sig", &forged, None);
+        for key in [
+            "max_runs_per_hour",
+            "maxRunsPerHour",
+            "max_runs_per_day",
+            "maxRunsPerDay",
+            "max_prs_per_day",
+            "maxPrsPerDay",
+        ] {
+            assert!(props.get(key).is_none(), "{key} must be stripped: {props}");
+        }
+        assert_eq!(props["keep"], json!("ok"));
     }
 }

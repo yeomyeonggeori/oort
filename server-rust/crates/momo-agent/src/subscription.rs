@@ -913,6 +913,16 @@ pub async fn load_agent_read_facts_in_tx(
                 (SELECT o.display_name FROM member o \
                   WHERE o.workspace_id = m.workspace_id AND o.id = a.owner_human_id) \
                   AS owner_display_name, \
+                EXISTS (SELECT 1 FROM shared_runner_profile srp \
+                         WHERE srp.workspace_id = m.workspace_id \
+                           AND srp.agent_member_id = m.id) \
+                  AS is_shared_runner_profile, \
+                EXISTS (SELECT 1 FROM agent_teammate_call atc \
+                         WHERE atc.workspace_id = m.workspace_id \
+                           AND atc.agent_member_id = m.id \
+                           AND atc.owner_member_id = a.owner_human_id \
+                           AND atc.enabled_since IS NOT NULL) \
+                  AS shared_runner_teammate_call_enabled, \
                 {HOSTED_RECENTLY_SEEN_SQL} AS host_online \
            FROM member m \
            JOIN agent a ON a.member_id = m.id AND a.workspace_id = m.workspace_id \
@@ -971,11 +981,23 @@ pub async fn load_agent_read_facts_in_tx(
             has_hosted_connection: has_connection,
             is_card,
         });
+        let is_shared_runner_profile: bool = row.try_get("is_shared_runner_profile")?;
+        let shared_runner_teammate_call_enabled: bool =
+            row.try_get("shared_runner_teammate_call_enabled")?;
+        let effective_callable_by = if is_shared_runner_profile {
+            if shared_runner_teammate_call_enabled {
+                CALLABLE_BY_EVERYONE
+            } else {
+                CALLABLE_BY_OWNER_ONLY
+            }
+        } else {
+            callable_by(&scope)
+        };
         facts.push(AgentReadFacts {
             agent_member_id: row.try_get("agent_id")?,
             brain: derive_brain(&scope, hosted, is_card, &model_source, uses_owner_key),
-            callable_by: callable_by(&scope),
-            owner: match (owner_only, owner_id, owner_name) {
+            callable_by: effective_callable_by,
+            owner: match (owner_only || is_shared_runner_profile, owner_id, owner_name) {
                 (true, Some(id), Some(name)) => Some((id, name)),
                 _ => None,
             },
@@ -1219,7 +1241,7 @@ mod tests {
     fn scope(owner: Uuid) -> OwnerOnlyScope {
         OwnerOnlyScope {
             owner_member_id: owner,
-            owner_display_name: "성재".into(),
+            owner_display_name: "멤버 A".into(),
             harness: SubscriptionHarness::ClaudeCode,
             recently_seen: true,
             reconnectable: false,
@@ -1424,7 +1446,7 @@ mod tests {
         let s = scope(Uuid::from_u128(1));
         assert_eq!(
             subscription_notice_body(SubscriptionNoticeKind::NonOwner, &s),
-            "성재의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
+            "멤버 A의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
         );
         assert_eq!(
             subscription_notice_body(SubscriptionNoticeKind::OfflineNotQueued, &s),
@@ -1587,23 +1609,23 @@ mod tests {
         assert!(!valid_device_id("has space in it"));
         assert!(!valid_device_id("emoji-\u{1F600}-aaaaaaaa"));
         assert!(!valid_device_id(&"a".repeat(65)));
-        assert_eq!(device_slug("성재의 MacBook Pro 14\""), "macbookpro14");
+        assert_eq!(device_slug("작업실 MacBook Pro 14\""), "macbookpro14");
         assert_eq!(device_slug("맥북"), "");
     }
 
     #[test]
     fn default_names_follow_the_owner_decision_and_stay_inside_the_handle_limit() {
         let names =
-            default_name_candidates("성재", "seongjae", SubscriptionHarness::ClaudeCode, None, 3);
-        assert_eq!(names[0], ("성재-claude".into(), "seongjae-claude".into()));
+            default_name_candidates("운영자", "owner", SubscriptionHarness::ClaudeCode, None, 3);
+        assert_eq!(names[0], ("운영자-claude".into(), "owner-claude".into()));
         assert_eq!(
             names[1],
-            ("성재-claude-2".into(), "seongjae-claude-2".into())
+            ("운영자-claude-2".into(), "owner-claude-2".into())
         );
-        assert_eq!(names[2].1, "seongjae-claude-3");
+        assert_eq!(names[2].1, "owner-claude-3");
         let codex = default_name_candidates(
-            "성재",
-            "seongjae",
+            "운영자",
+            "owner",
             SubscriptionHarness::Codex,
             Some("macbookpro"),
             2,
@@ -1611,8 +1633,8 @@ mod tests {
         assert_eq!(
             codex[0],
             (
-                "성재-codex-macbookpro".into(),
-                "seongjae-codex-macbookpro".into()
+                "운영자-codex-macbookpro".into(),
+                "owner-codex-macbookpro".into()
             )
         );
         let long = default_name_candidates(

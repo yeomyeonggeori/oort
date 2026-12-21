@@ -49,9 +49,12 @@
 
 pub mod agent_events;
 pub mod alert_gate;
+pub mod alert_monitor;
 pub mod alert_probe;
+pub mod alert_sender;
 pub mod alert_status;
 pub mod config;
+pub mod deadman;
 pub mod delivery;
 pub mod doorbell;
 pub mod format;
@@ -78,7 +81,10 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
+pub use alert_monitor::AlertMonitor;
+pub use alert_sender::{send_installation_alert, ALERT_MAX_RETRIES};
 pub use config::SenderConfig;
+pub use deadman::{DeadmanGate, EmptyPulse, PulseOutcome};
 pub use delivery::{
     classify_adapter_response, DeliveryResult, DoorbellTransport, OutboundRequest, RateLimitHint,
     SafeWebhookTransport, WebhookTransport,
@@ -104,6 +110,7 @@ struct WebhookDeliveryPayload {
     schema: String,
     subscription_id: Uuid,
     event: serde_json::Value,
+    occurrence_id: Option<Uuid>,
     /// #6746: set when an admin re-queued a failed delivery — the original
     /// delivery id. The receiver sees `X-Momo-Redelivery: true`.
     #[serde(default)]
@@ -294,7 +301,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
             return Settlement::Failed;
         }
 
-        let target = match self.load_target(payload.subscription_id).await {
+        let (target, context) = match self.load_target(&payload).await {
             Ok(Some(target)) => target,
             // Deleted between enqueue and drain. Settled, not sent, not an error.
             Ok(None) => {
@@ -360,11 +367,12 @@ impl<T: WebhookTransport> WebhookSender<T> {
             .await;
             return Settlement::Failed;
         }
+        let occurrence_id = payload.occurrence_id.or(event_id);
         let log = LogKey {
             outbox_id: row.id,
             workspace_id: target.workspace_id,
             subscription_id: target.id,
-            event_id,
+            event_id: occurrence_id,
             redelivery_of: payload.redelivery_of,
             is_test,
             attempts: row.attempts,
@@ -385,6 +393,17 @@ impl<T: WebhookTransport> WebhookSender<T> {
             }
             return Settlement::Skipped;
         }
+        if target.channel_scoped && !self.config.channel_subscriptions_enabled {
+            return self
+                .settle_without_send(
+                    &row,
+                    &log,
+                    &event_kind,
+                    Terminal::Done("channel subscriptions disabled".to_string()),
+                    Settlement::Skipped,
+                )
+                .await;
+        }
         if target.format.seals_url() && !self.config.adapters_enabled {
             return self
                 .settle_without_send(
@@ -392,6 +411,35 @@ impl<T: WebhookTransport> WebhookSender<T> {
                     &log,
                     &event_kind,
                     Terminal::Done("outbound adapters disabled".to_string()),
+                    Settlement::Skipped,
+                )
+                .await;
+        }
+        if event_kind == momo_webhook::MESSAGE_CREATED_EVENT_KIND
+            && !self.config.message_created_enabled
+        {
+            return self
+                .settle_without_send(
+                    &row,
+                    &log,
+                    &event_kind,
+                    Terminal::Done("message.created disabled".to_string()),
+                    Settlement::Skipped,
+                )
+                .await;
+        }
+        if matches!(
+            event_kind.as_str(),
+            momo_webhook::APPROVAL_RESOLVED_EVENT_KIND
+                | momo_webhook::SUBSCRIPTION_DISABLED_EVENT_KIND
+        ) && !self.config.lifecycle_events_enabled
+        {
+            return self
+                .settle_without_send(
+                    &row,
+                    &log,
+                    &event_kind,
+                    Terminal::Done(format!("{event_kind} disabled")),
                     Settlement::Skipped,
                 )
                 .await;
@@ -444,7 +492,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
             // (2/2): re-query Postgres through the single canonical predicate so a
             // channel that turned private/archived or a message that became
             // connector-marked/deleted while queued is never sent.
-            match self.check_delivery_eligibility(&scope).await {
+            match self.check_delivery_eligibility(&scope, target.id).await {
                 Ok(true) => {}
                 Ok(false) => {
                     return self
@@ -602,7 +650,27 @@ impl<T: WebhookTransport> WebhookSender<T> {
             }
         };
 
-        let formatted = match format_delivery_body(target.format, &payload.event) {
+        // Keep the original entity id for both eligibility checks and legacy adapters.
+        let mut event = payload.event;
+        let mut wire_kind = event_kind.as_str();
+        let mut audit_id = event_id;
+        if let Some(context) = context {
+            audit_id = occurrence_id;
+            wire_kind = match wire_kind {
+                "mention" => "mention.created",
+                "approval_request" => "approval.requested",
+                "work.status_changed" => "work.session.status_changed",
+                other => other,
+            };
+            event = build_v1_envelope(
+                target.workspace_id,
+                wire_kind,
+                occurrence_id,
+                &event,
+                &context,
+            );
+        }
+        let formatted = match format_delivery_body(target.format, &event) {
             Ok(formatted) => formatted,
             Err(error) => {
                 return self
@@ -713,7 +781,9 @@ impl<T: WebhookTransport> WebhookSender<T> {
                     }
                     let request = OutboundRequest {
                         delivery_id: &delivery_id,
-                        event_kind: &event_kind,
+                        event_kind: wire_kind,
+                        event_id: occurrence_id,
+                        attempt: row.attempts,
                         secrets: &secrets,
                         body: &formatted.body,
                         redelivery: payload.redelivery_of.is_some(),
@@ -745,7 +815,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
         // an external host; without this line that egress leaves no trace in the
         // workspace at all. The ledger takes no body by construction (063).
         if let Some(status) = result.delivered_status() {
-            self.record_audit(&row, &target, &url.host, &event_kind, event_id, status)
+            self.record_audit(&row, &target, &url.host, &event_kind, audit_id, status)
                 .await;
         }
 
@@ -945,10 +1015,10 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
     async fn load_target(
         &self,
-        subscription_id: Uuid,
-    ) -> Result<Option<DeliveryTarget>, momo_db::DbError> {
+        payload: &WebhookDeliveryPayload,
+    ) -> Result<Option<(DeliveryTarget, Option<serde_json::Value>)>, momo_db::DbError> {
         let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
-        momo_webhook::load_delivery_target(&mut conn, subscription_id).await
+        momo_webhook::load_delivery_target(&mut conn, payload.subscription_id, &payload.event).await
     }
 
     /// #6746 × #6690: settle a row the send-time double-check refused, and close its
@@ -976,9 +1046,10 @@ impl<T: WebhookTransport> WebhookSender<T> {
     async fn check_delivery_eligibility(
         &self,
         scope: &DeliveryEventScope,
+        subscription_id: Uuid,
     ) -> Result<bool, momo_db::DbError> {
         let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
-        momo_webhook::is_delivery_eligible(&mut conn, scope).await
+        momo_webhook::is_delivery_eligible(&mut conn, scope, subscription_id).await
     }
 
     async fn record_audit(
@@ -1126,16 +1197,31 @@ impl<T: WebhookTransport> WebhookSender<T> {
                     .await?,
                     Settlement::Skipped,
                 ),
-                RegisteredFailure::AutoDisabled { .. } => (
-                    mark_failed_in_tx(
+                RegisteredFailure::AutoDisabled {
+                    reason: disabled_reason,
+                    ..
+                } => {
+                    momo_outbox::enqueue_subscription_disabled_in_tx(
                         &mut tx,
-                        outbox_id,
-                        lease_owner,
-                        &format!("webhook auto-disabled after {reason}"),
+                        target.workspace_id,
+                        subscription_id,
+                        disabled_reason,
+                        chrono::Utc::now(),
+                        self.config.lifecycle_events_enabled,
                     )
-                    .await?,
-                    Settlement::Failed,
-                ),
+                    .await
+                    .map_err(momo_db::DbError::from)?;
+                    (
+                        mark_failed_in_tx(
+                            &mut tx,
+                            outbox_id,
+                            lease_owner,
+                            &format!("webhook auto-disabled after {reason}"),
+                        )
+                        .await?,
+                        Settlement::Failed,
+                    )
+                }
                 RegisteredFailure::Counted { .. } => {
                     if !retryable {
                         (
@@ -1438,6 +1524,62 @@ async fn heartbeat_loop(pool: PgPool, mut stop: watch::Receiver<bool>) {
     }
 }
 
+fn build_v1_envelope(
+    workspace_id: Uuid,
+    wire_kind: &str,
+    occurrence_id: Option<Uuid>,
+    event: &serde_json::Value,
+    context: &serde_json::Value,
+) -> serde_json::Value {
+    let raw = &event["data"];
+    let data = if wire_kind == momo_webhook::MESSAGE_CREATED_EVENT_KIND {
+        let mut obj = serde_json::Map::new();
+        for key in ["message_id", "channel_id", "seq"] {
+            if let Some(value) = raw.get(key) {
+                obj.insert(key.to_string(), value.clone());
+            }
+        }
+        if let Some(body) = context
+            .get("message_body")
+            .filter(|value| value.is_string())
+        {
+            obj.insert("body".to_string(), body.clone());
+        }
+        serde_json::Value::Object(obj)
+    } else if wire_kind == momo_webhook::APPROVAL_RESOLVED_EVENT_KIND {
+        let mut obj = serde_json::Map::new();
+        for key in ["approval_id", "channel_id", "result"] {
+            if let Some(value) = raw.get(key) {
+                obj.insert(key.to_string(), value.clone());
+            }
+        }
+        serde_json::Value::Object(obj)
+    } else if wire_kind == momo_webhook::SUBSCRIPTION_DISABLED_EVENT_KIND {
+        let mut obj = serde_json::Map::new();
+        for key in ["subscription_id", "reason"] {
+            if let Some(value) = raw.get(key) {
+                obj.insert(key.to_string(), value.clone());
+            }
+        }
+        serde_json::Value::Object(obj)
+    } else {
+        raw.clone()
+    };
+    let channel_kind = context["channel_kind"].as_str().unwrap_or("public");
+    let channel = if wire_kind == momo_webhook::SUBSCRIPTION_DISABLED_EVENT_KIND {
+        None
+    } else {
+        raw.get("channel_id")
+            .map(|id| serde_json::json!({"id":id,"kind":channel_kind}))
+    };
+    serde_json::json!({
+        "schema": "oort.event.v1", "id": occurrence_id, "type": wire_kind,
+        "workspace_id": workspace_id, "occurred_at": event["occurred_at"],
+        "channel": channel,
+        "actor": context["actor"], "origin": context["origin"], "seq": raw["seq"], "data": data,
+    })
+}
+
 /// How often the running loop sweeps expired `processing` rows so a live
 /// replica reclaims a crashed peer's stuck rows without restarting.
 pub fn reclaim_poll_interval(processing_timeout: Duration) -> Duration {
@@ -1566,7 +1708,7 @@ mod tests {
             .find("momo_webhook::extract_delivery_event_scope(")
             .expect("scope extraction must stay in process()");
         let check_pos = source
-            .find("self.check_delivery_eligibility(&scope)")
+            .find("self.check_delivery_eligibility(&scope, target.id)")
             .expect("DB eligibility double-check must stay in process()");
         let deliver_pos = source
             .find(".deliver_with(&url,")
@@ -1582,5 +1724,139 @@ mod tests {
             source.contains("        if let Some(status) = result.delivered_status() {"),
             "verify_webhook_rust.sh red-proof audit anchor must stay intact"
         );
+    }
+
+    #[test]
+    fn v1_message_created_omits_body_unless_context_supplies_it() {
+        let ws = Uuid::from_u128(1);
+        let occ = Uuid::from_u128(2);
+        let msg = Uuid::from_u128(3);
+        let ch = Uuid::from_u128(4);
+        let raw_event = serde_json::json!({
+            "occurred_at": "2026-12-20T00:00:00Z",
+            "data": {
+                "message_id": msg, "channel_id": ch, "seq": 9,
+                "body": "FORGED_BODY_MARKER_7720"
+            }
+        });
+        let off = build_v1_envelope(
+            ws,
+            momo_webhook::MESSAGE_CREATED_EVENT_KIND,
+            Some(occ),
+            &raw_event,
+            &serde_json::json!({
+                "actor": {"member_id": Uuid::from_u128(5), "kind": "human"},
+                "origin": null,
+                "message_body": null
+            }),
+        );
+        assert!(
+            !off.to_string().contains("FORGED_BODY_MARKER_7720"),
+            "{off}"
+        );
+        assert_eq!(
+            off["data"],
+            serde_json::json!({"message_id": msg, "channel_id": ch, "seq": 9})
+        );
+        let on = build_v1_envelope(
+            ws,
+            momo_webhook::MESSAGE_CREATED_EVENT_KIND,
+            Some(occ),
+            &raw_event,
+            &serde_json::json!({
+                "actor": {"member_id": Uuid::from_u128(5), "kind": "human"},
+                "origin": null,
+                "message_body": "OPTED_IN_BODY_7720"
+            }),
+        );
+        assert_eq!(on["data"]["body"], "OPTED_IN_BODY_7720");
+    }
+
+    #[test]
+    fn v1_envelope_uses_context_channel_kind_and_defaults_to_public() {
+        let (ws, occ, msg, ch) = (
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            Uuid::from_u128(4),
+        );
+        let raw_event = serde_json::json!({
+            "occurred_at": "2026-12-20T00:00:00Z",
+            "data": { "message_id": msg, "channel_id": ch, "seq": 1 }
+        });
+        let priv_env = build_v1_envelope(
+            ws,
+            "mention.created",
+            Some(occ),
+            &raw_event,
+            &serde_json::json!({"actor": null, "origin": null, "channel_kind": "private"}),
+        );
+        assert_eq!(
+            priv_env["channel"],
+            serde_json::json!({"id": ch, "kind": "private"})
+        );
+        let default_env = build_v1_envelope(
+            ws,
+            "mention.created",
+            Some(occ),
+            &raw_event,
+            &serde_json::json!({"actor": null, "origin": null}),
+        );
+        assert_eq!(
+            default_env["channel"],
+            serde_json::json!({"id": ch, "kind": "public"})
+        );
+    }
+
+    #[test]
+    fn v1_approval_resolved_and_subscription_disabled_keep_strict_allowlists() {
+        let ws = Uuid::from_u128(1);
+        let occ = Uuid::from_u128(2);
+        let id = Uuid::from_u128(3);
+        let ch = Uuid::from_u128(4);
+        let ctx = serde_json::json!({"actor": null, "origin": null});
+        let approval_env = build_v1_envelope(
+            ws,
+            momo_webhook::APPROVAL_RESOLVED_EVENT_KIND,
+            Some(occ),
+            &serde_json::json!({
+                "occurred_at": "2026-12-20T00:00:00Z",
+                "data": {
+                    "approval_id": id, "channel_id": ch, "result": "approved",
+                    "body": "FORGED_APPROVAL_BODY_7734", "decision_reason": "FORGED_FREE_TEXT_7734"
+                }
+            }),
+            &ctx,
+        );
+        assert_eq!(
+            approval_env["data"],
+            serde_json::json!({"approval_id": id, "channel_id": ch, "result": "approved"})
+        );
+        assert!(!approval_env
+            .to_string()
+            .contains("FORGED_APPROVAL_BODY_7734"));
+        assert!(!approval_env.to_string().contains("FORGED_FREE_TEXT_7734"));
+
+        let disabled_env = build_v1_envelope(
+            ws,
+            momo_webhook::SUBSCRIPTION_DISABLED_EVENT_KIND,
+            Some(occ),
+            &serde_json::json!({
+                "occurred_at": "2026-12-20T00:00:00Z",
+                "data": {
+                    "subscription_id": id, "reason": "destination_gone",
+                    "channel_id": ch, "url": "https://forged.example/path",
+                    "signing_val": "FORGED_SIGNING_VAL_7734"
+                }
+            }),
+            &ctx,
+        );
+        assert_eq!(
+            disabled_env["data"],
+            serde_json::json!({"subscription_id": id, "reason": "destination_gone"})
+        );
+        assert!(disabled_env["channel"].is_null());
+        assert!(!disabled_env.to_string().contains("forged.example"));
+        assert!(!disabled_env.to_string().contains("FORGED_SIGNING_VAL_7734"));
     }
 }

@@ -14,6 +14,7 @@
 //!     pool and fails 500, proving the refusals above are the handlers' own gates.
 //!   * `docs/api/openapi.yaml` documents both routes and `UnarchiveChannelRequest`.
 
+use super::route_inventory::{mounted, scan_with, Route};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -281,99 +282,55 @@ async fn foreign_workspace_bad_channel_id_and_bad_unarchive_body_fail_before_db(
     );
 }
 
-/// Locate the `.route("<route_path>", ...)` call in `src/lib.rs` (with `//` comments
-/// stripped and balanced parentheses) and verify it mounts
-/// `.route_layer(member_write(rate_limit::MemberWrite::ChannelEdit))`.
-fn route_mounts_channel_edit_rate_limit(lib_src: &str, route_path: &str) -> bool {
-    let code: String = lib_src
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let quoted = format!("\"{route_path}\"");
-    let Some(path_pos) = code.find(&quoted) else {
-        return false;
-    };
-    let Some(route_start) = code[..path_pos].rfind(".route(") else {
-        return false;
-    };
-    let after_open = route_start + ".route(".len();
-    let mut depth = 1usize;
-    let mut route_end = None;
-    for (offset, ch) in code[after_open..].char_indices() {
-        match ch {
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    route_end = Some(after_open + offset);
-                    break;
-                }
-            }
-            _ => {}
-        }
-    }
-    let Some(route_end) = route_end else {
-        return false;
-    };
-    let call_compact: String = code[route_start..=route_end]
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .collect();
-    call_compact.contains(".route_layer(member_write(rate_limit::MemberWrite::ChannelEdit))")
+fn route_mounts_channel_edit_rate_limit(routes: &[Route], method: &str, path: &str) -> bool {
+    routes.iter().any(|route| {
+        route.method == method
+            && route.path == path
+            && route
+                .layers
+                .iter()
+                .any(|gate| gate == "member_write(rate_limit::MemberWrite::ChannelEdit)")
+    })
 }
 
 #[test]
 fn channel_archive_and_unarchive_routes_share_channel_edit_rate_limit_layer() {
-    let lib_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs");
-    let lib_src = std::fs::read_to_string(&lib_path).expect("read src/lib.rs");
-
-    for path in [
-        "/v1/workspaces/{ws}/channels/{ch}",
-        "/v1/workspaces/{ws}/channels/{ch}/archive",
-        "/v1/workspaces/{ws}/channels/{ch}/unarchive",
-    ] {
+    let channel = "/v1/workspaces/{ws}/channels/{ch}";
+    assert!(route_mounts_channel_edit_rate_limit(
+        mounted(),
+        "PATCH",
+        channel
+    ));
+    for action in ["archive", "unarchive"] {
+        let path = format!("{channel}/{action}");
         assert!(
-            route_mounts_channel_edit_rate_limit(&lib_src, path),
+            route_mounts_channel_edit_rate_limit(mounted(), "POST", &path),
             "{path} must mount `.route_layer(member_write(rate_limit::MemberWrite::ChannelEdit))`"
         );
+
+        // Remove just this handler's layer in memory, wherever it was registered.
+        let without_layer = scan_with(move |source| {
+            let handler = format!("post(routes::channels::{action})");
+            if let Some((_, tail)) = source.split_once(&handler) {
+                let gate = ".route_layer(member_write(rate_limit::MemberWrite::ChannelEdit))";
+                let start = source.len() - tail.trim_start().len();
+                assert!(
+                    source[start..].starts_with(gate),
+                    "mutation must match {action}"
+                );
+                source.replace_range(start..start + gate.len(), "");
+            }
+        });
+        assert!(
+            !route_mounts_channel_edit_rate_limit(&without_layer, "POST", &path),
+            "dropping MemberWrite::ChannelEdit from /{action} must be caught"
+        );
+        assert!(route_mounts_channel_edit_rate_limit(
+            &without_layer,
+            "PATCH",
+            channel
+        ));
     }
-
-    // Negative controls: dropping the layer from either new route must turn the guard red,
-    // even while the sibling PATCH route still carries the layer.
-    let without_archive_layer = lib_src.replacen(
-        "post(routes::channels::archive)\n                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),",
-        "post(routes::channels::archive),",
-        1,
-    );
-    assert_ne!(
-        without_archive_layer, lib_src,
-        "mutation must match src/lib.rs"
-    );
-    assert!(
-        !route_mounts_channel_edit_rate_limit(
-            &without_archive_layer,
-            "/v1/workspaces/{ws}/channels/{ch}/archive"
-        ),
-        "dropping MemberWrite::ChannelEdit from /archive must be caught"
-    );
-
-    let without_unarchive_layer = lib_src.replacen(
-        "post(routes::channels::unarchive)\n                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),",
-        "post(routes::channels::unarchive),",
-        1,
-    );
-    assert_ne!(
-        without_unarchive_layer, lib_src,
-        "mutation must match src/lib.rs"
-    );
-    assert!(
-        !route_mounts_channel_edit_rate_limit(
-            &without_unarchive_layer,
-            "/v1/workspaces/{ws}/channels/{ch}/unarchive"
-        ),
-        "dropping MemberWrite::ChannelEdit from /unarchive must be caught"
-    );
 }
 
 #[test]
@@ -406,4 +363,16 @@ fn openapi_documents_channel_archive_and_unarchive_endpoints_and_schema() {
         2,
         "both archiveChannel and unarchiveChannel 404 descriptions must include `{m4_needle}`"
     );
+
+    // #7680 (ADR-0229 D1-8 · R20): listChannels and searchWorkspaceMessages must document
+    // how archived channels appear.
+    for needle in [
+        "Archived channels are omitted by default and included with `archivedAtMs`",
+        "Messages in archived channels remain",
+    ] {
+        assert!(
+            spec.contains(needle),
+            "docs/api/openapi.yaml must document archived-channel read/search behavior: `{needle}`"
+        );
+    }
 }

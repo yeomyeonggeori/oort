@@ -133,6 +133,9 @@ unicode-properties.workspace = true
 # a persisted message travels.
 
 [dev-dependencies]
+# Parse the router for the source guards only. Both crates are already in Cargo.lock.
+syn = { version = "2", features = ["full", "visit"] }
+quote = "1"
 # Shared DB integration-test harness (dev-only; never linked into production binaries).
 momo-test-support = { path = "../../crates/momo-test-support" }
 # #1222 conformance only: `tests/webhook_admin_conformance_pg.rs` recomputes the

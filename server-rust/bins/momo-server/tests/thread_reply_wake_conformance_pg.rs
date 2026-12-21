@@ -1,4 +1,4 @@
-//! ADR-0162 증보 5 W1~W3 (#3851, 성재 결재 「깨우기 (추천)」 2026-10-15) — a
+//! ADR-0162 증보 5 W1~W3 (#3851, 스레드 후속 답글 자동 깨우기) — a
 //! person's reply without a mention, in a thread an agent opened, wakes that
 //! agent as a job. End to end through the real Axum router on a `momo_app`
 //! (NOBYPASSRLS) pool; the hosted agent claims through the real Agent Port.

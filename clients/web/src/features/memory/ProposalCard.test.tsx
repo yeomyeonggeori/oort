@@ -128,13 +128,18 @@ describe("제안 카드: 대기", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("박지훈");
     expect(rows[0]?.textContent).toContain(TEXT_A);
-    expect(rows[1]?.textContent).toContain("곽성재");
+    expect(rows[1]?.textContent).toContain("한지후");
     expect(rows[1]?.textContent).toContain(TEXT_B);
     // 근거 본문은 API가 아니라 일반 메시지 읽기 경로에서 온다(seq 구간 한 번).
     expect(fetchMessages).toHaveBeenCalledTimes(1);
     expect(fetchMessages).toHaveBeenCalledWith(WS, CH, { after: 40, limit: 2 });
     expect(byTestId(host, "memory-proposal-accept")).not.toBeNull();
     expect(byTestId(host, "memory-proposal-reject")).not.toBeNull();
+    expect(
+      [...host.querySelectorAll<HTMLButtonElement>('button[data-testid^="memory-proposal-"]')]
+        .map((button) => button.dataset.testid)
+        .filter((testId) => testId === "memory-proposal-accept" || testId === "memory-proposal-reject")
+    ).toEqual(["memory-proposal-accept", "memory-proposal-reject"]);
     expect(host.textContent).toContain("기억하기를 누르기 전에는 아무것도 저장되지 않아요.");
   });
 

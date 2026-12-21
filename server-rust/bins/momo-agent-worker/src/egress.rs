@@ -502,4 +502,78 @@ pub(crate) mod tests {
             "a notation variant was dialled"
         );
     }
+
+    /// #7794 AC2 (ADR-0228 D4): a workspace team key direct HTTPS destination that rebinds to an
+    /// internal address at connect time produces **0 transmissions**, even when the worker runs
+    /// with operator `allow_local`, `local_hosts`, and `operator_hosts` exemptions enabled.
+    #[tokio::test]
+    async fn workspace_team_key_connect_time_rebind_has_zero_transmissions_even_when_operator_exemptions_are_on(
+    ) {
+        let (port, hits) = internal_service().await;
+        let permissive_operator_policy = EgressPolicy {
+            allow_local: true,
+            local_hosts: vec!["rebind.example".to_string()],
+            operator_hosts: vec!["rebind.example".to_string()],
+        };
+        // First lookup (precheck) returns public IP; second lookup (connect-time resolver) rebinds to 127.0.0.1!
+        let lookup = ScriptedLookup::new(&[&["93.184.216.34"], &["127.0.0.1"]]);
+        let ws_endpoint = ProviderEndpoint {
+            base_url: format!("https://rebind.example:{port}/v1"),
+            bearer: "oort-ws-egress-test-7794".into(),
+            source: momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+            wire: ProviderWire::ChatCompletions,
+            account_id: None,
+        };
+        let result = provider(permissive_operator_policy.clone(), lookup.clone())
+            .complete(&ws_endpoint, &request())
+            .await;
+        assert_eq!(
+            lookup.calls(),
+            2,
+            "both precheck (public) and connect-time resolver (rebound 127.0.0.1) must run"
+        );
+        assert!(
+            matches!(result, Err(ProviderError::Unreachable(_))),
+            "connect-time rebind must be refused by strict GuardedResolver, got {result:?}"
+        );
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            0,
+            "internal service must receive 0 connections on workspace team key DNS rebind"
+        );
+
+        // Precheck seeing an internal IP directly is refused as EgressDenied even when listed
+        // in local_hosts and operator_hosts.
+        let precheck_refused = provider(
+            permissive_operator_policy.clone(),
+            ScriptedLookup::new(&[&["127.0.0.1"]]),
+        )
+        .complete(&ws_endpoint, &request())
+        .await;
+        assert!(
+            matches!(precheck_refused, Err(ProviderError::EgressDenied(_))),
+            "precheck must refuse internal IP on exempt host, got {precheck_refused:?}"
+        );
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+        // Plaintext HTTP on workspace team key is also refused with 0 hits even under allow_local.
+        let http_ws_endpoint = ProviderEndpoint {
+            base_url: format!("http://rebind.example:{port}/v1"),
+            bearer: "oort-ws-egress-test-7794".into(),
+            source: momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+            wire: ProviderWire::ChatCompletions,
+            account_id: None,
+        };
+        let http_result = provider(
+            permissive_operator_policy,
+            ScriptedLookup::new(&[&["127.0.0.1"]]),
+        )
+        .complete(&http_ws_endpoint, &request())
+        .await;
+        assert!(
+            matches!(http_result, Err(ProviderError::EgressDenied(_))),
+            "plaintext http workspace team key must be refused, got {http_result:?}"
+        );
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+    }
 }

@@ -29,7 +29,9 @@
 //      it back, and no other response carries it.
 // =============================================================================
 
+import type { MessageService } from "../../i18n/types";
 import { ApiError, uuidEq } from "../../lib/api";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import {
   bool,
   num,
@@ -417,6 +419,7 @@ export const UNVERIFIED_CREATE_MESSAGE =
   "구독이 만들어졌는지 확인하지 못했어요. 서명 비밀은 다시 받을 수 없으니, 목록을 새로 불러와 같은 주소가 있으면 지운 뒤 다시 만드세요.";
 
 function failureDetail(
+  formatMessage: MessageService["formatMessage"],
   action: EventSubscriptionAction,
   error: unknown
 ): string {
@@ -425,9 +428,10 @@ function failureDetail(
       ? UNVERIFIED_CREATE_MESSAGE
       : "서버 응답을 읽지 못했어요. 목록을 다시 불러오세요.";
   }
+  if (error instanceof NetworkError) {
+    return networkErrorMessage(formatMessage, error);
+  }
   if (!(error instanceof ApiError)) {
-    // NetworkError already carries Korean copy that names the next move; an
-    // unknown throw falls back rather than leaking a wire string.
     return error instanceof Error && error.message
       ? error.message
       : "잠시 뒤에 다시 시도하세요.";
@@ -450,10 +454,11 @@ function failureDetail(
 
 /** "{무엇이 안 됐는지}. {왜, 그리고 다음에 뭘 할지}" — macOS와 같은 조립. */
 export function eventSubscriptionErrorMessage(
+  formatMessage: MessageService["formatMessage"],
   action: EventSubscriptionAction,
   error: unknown
 ): string {
-  const detail = failureDetail(action, error);
+  const detail = failureDetail(formatMessage, action, error);
   return detail === UNVERIFIED_CREATE_MESSAGE
     ? detail
     : `${actionFailed(action)} ${detail}`;

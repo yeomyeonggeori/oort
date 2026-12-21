@@ -58,6 +58,17 @@ pub const MAX_KEY_LIMIT_MICRO_USD: i64 = 1_000_000_000_000;
 pub const MODEL_KEY_LIMIT_AUDIT_ACTION: &str = "model_key_limit.updated";
 /// Audit detail schema version.
 pub const MODEL_KEY_LIMIT_AUDIT_SCHEMA: &str = "momo.model_key_limit.audit.v1";
+/// Audit action recorded in the same transaction as every workspace monthly cap change (#7737).
+pub const WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION: &str =
+    "workspace_model_key_monthly_cap.updated";
+/// Audit detail schema version for workspace monthly cap changes (#7737).
+pub const WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_SCHEMA: &str =
+    "momo.workspace_model_key_monthly_cap.audit.v1";
+/// Audit action recorded in the same transaction when an authorized human confirms an unknown hold (#7792).
+pub const MODEL_KEY_UNKNOWN_HOLD_CONFIRM_AUDIT_ACTION: &str = "model_key.unknown_hold.confirmed";
+/// Audit detail schema version for unknown-hold confirmations (#7792).
+pub const MODEL_KEY_UNKNOWN_HOLD_CONFIRM_AUDIT_SCHEMA: &str =
+    "momo.model_key_unknown_hold_confirm.v1";
 /// Explicit non-balance scope marker carried on read/write responses (AC10).
 pub const WORKSPACE_ESTIMATE_SCOPE_NOTE: &str = "workspace_recorded_estimate_only";
 
@@ -511,10 +522,78 @@ pub enum LimitWriteDenied {
     WorkspaceMismatch,
     #[error("active non-guest workspace membership required")]
     ActiveMemberRequired,
+    #[error("workspace owner or admin role required")]
+    WorkspaceAdminRequired,
     /// Uniform refusal returned for missing references, cross-workspace references, and any
     /// reference the caller is not permitted to manage so existence and scope never leak.
     #[error("model key not found")]
     KeyNotAccessible,
+}
+
+/// Strict authorization rule for reading or changing the workspace-wide monthly team-key cap
+/// (ADR-0147 증보 D1 · D2 「로18 · 공간 전체 월 상한」, #7737):
+/// * ONLY an active `Owner` or `Admin` of `target_workspace_id` on a human full app session.
+/// * Regular members, guests, agents, non-full sessions, admins of another workspace, and
+///   installation-operator-only credentials are all refused.
+pub fn authorize_workspace_monthly_cap_access(
+    actor: &LimitWriteActor,
+    target_workspace_id: Uuid,
+) -> Result<(), LimitWriteDenied> {
+    if !actor.is_human || !actor.has_full_person_session {
+        return Err(LimitWriteDenied::HumanFullSessionRequired);
+    }
+    if actor.principal_workspace_id != target_workspace_id {
+        return Err(LimitWriteDenied::WorkspaceMismatch);
+    }
+    // Deliberately ignore `actor.is_installation_operator`: installation operator privileges
+    // must NEVER elevate into per-workspace monthly cap reads or writes.
+    let _ = actor.is_installation_operator;
+
+    match actor.workspace_role {
+        Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => Ok(()),
+        _ => Err(LimitWriteDenied::WorkspaceAdminRequired),
+    }
+}
+
+/// Persisted workspace-wide monthly team-key spend cap (`workspace.model_key_monthly_cap_micro_usd`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspaceMonthlyCapRecord {
+    pub workspace_id: Uuid,
+    pub monthly_cap: OptionalKeyLimit,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Outcome of `set_workspace_monthly_cap_with_audit_in_tx`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SetWorkspaceMonthlyCapOutcome {
+    pub record: WorkspaceMonthlyCapRecord,
+    pub changed: bool,
+    pub audit_id: Option<Uuid>,
+}
+
+/// Build the `audit_log` entry written inside the same transaction as every workspace monthly cap
+/// change (#7737). Contains actor, timestamp, and before/after values — zero secrets or provider
+/// response bodies.
+pub fn build_workspace_monthly_cap_audit(
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+    changed_at: DateTime<Utc>,
+    before: OptionalKeyLimit,
+    after: OptionalKeyLimit,
+) -> AuditEntry {
+    AuditEntry::new(workspace_id, WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION)
+        .by(actor_member_id)
+        .target("workspace", workspace_id)
+        .via_token(via_token_id)
+        .with_schema(
+            WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_SCHEMA,
+            json!({
+                "changed_at_ms": changed_at.timestamp_millis(),
+                "before_monthly_cap_micro_usd": before.as_opt_micro_usd(),
+                "after_monthly_cap_micro_usd": after.as_opt_micro_usd(),
+            }),
+        )
 }
 
 /// Strict authorization rule for key-limit writes (ADR-0147 증보 D1, #6510 AC9):
@@ -1007,6 +1086,393 @@ pub struct ReleaseAttemptResult {
     pub confirmed_spent_micro_usd: i64,
     pub active_reserved_micro_usd: i64,
     pub unknown_reserved_micro_usd: i64,
+}
+
+/// Closed outcome returned by `model_key_ledger_mark_unknown`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkUnknownOutcome {
+    MarkedUnknown,
+    AlreadyUnknown,
+}
+
+impl MarkUnknownOutcome {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "marked_unknown" => Some(Self::MarkedUnknown),
+            "already_unknown" => Some(Self::AlreadyUnknown),
+            _ => None,
+        }
+    }
+}
+
+/// Output row returned by `model_key_ledger_mark_unknown(uuid, uuid, uuid, uuid)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkUnknownAttemptResult {
+    pub outcome: MarkUnknownOutcome,
+    pub attempt_id: Uuid,
+    pub period_start: DateTime<Utc>,
+    pub period_end: DateTime<Utc>,
+    pub confirmed_spent_micro_usd: i64,
+    pub active_reserved_micro_usd: i64,
+    pub unknown_reserved_micro_usd: i64,
+    pub unknown_marked_at: DateTime<Utc>,
+}
+
+/// Per-(workspace, key, requester) unknown-attempt and persisted confirmation-hold snapshot
+/// returned by `model_key_ledger_unknown_hold_state` for the worker role (#7701 · #7792).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkerKeyUnknownState {
+    pub pending_unknown_count: i32,
+    pub last_unknown_at: Option<DateTime<Utc>>,
+    pub confirmation_hold: bool,
+    pub active_hold_id: Option<Uuid>,
+    pub held_at: Option<DateTime<Utc>>,
+    pub server_now: DateTime<Utc>,
+}
+
+/// Read-only workspace period and per-run task budget totals returned by
+/// `model_key_ledger_budget_totals` for the worker role (#7790).
+///
+/// Aggregates the exact same tables and filters as `model_key_ledger_reserve`
+/// (`model_key_period_balance` across all keys in the workspace's open period, and
+/// `model_key_attempt` across all attempts of `run_id`), with 0 reservations made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkerKeyBudgetTotals {
+    pub ws_confirmed_spent_micro_usd: i64,
+    pub ws_active_reserved_micro_usd: i64,
+    pub ws_unknown_reserved_micro_usd: i64,
+    pub task_confirmed_spent_micro_usd: i64,
+    pub task_active_reserved_micro_usd: i64,
+    pub task_unknown_reserved_micro_usd: i64,
+    pub server_now: DateTime<Utc>,
+}
+
+/// Open-period totals from [`read_model_key_budget_totals_in_worker_tx`] with workspace & period (#7943).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspaceBudgetTotalsSnapshot {
+    pub workspace_id: Uuid,
+    pub period_start: DateTime<Utc>,
+    pub period_end: DateTime<Utc>,
+    pub totals: WorkerKeyBudgetTotals,
+}
+
+/// Alert candidate when a priced settlement moves workspace confirmed spend from `< cap` to `>= cap` (#7943).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspaceMonthlyCapReachedCandidate {
+    pub workspace_id: Uuid,
+    pub period_start: DateTime<Utc>,
+    pub period_end: DateTime<Utc>,
+    pub attempt_id: Uuid,
+    pub workspace_monthly_cap_micro_usd: i64,
+    pub before_confirmed_spent_micro_usd: i64,
+    pub after_confirmed_spent_micro_usd: i64,
+    pub settled_actual_cost_micro_usd: i64,
+}
+
+/// Pure judgment for whether a settlement crossed the workspace monthly cap (ADR-0147 로18, #7943).
+pub fn evaluate_workspace_monthly_cap_crossing(
+    cap: OptionalKeyLimit,
+    before: &WorkspaceBudgetTotalsSnapshot,
+    after: &WorkspaceBudgetTotalsSnapshot,
+    settlement: Option<(Uuid, &SettleAttemptResult)>,
+) -> Option<WorkspaceMonthlyCapReachedCandidate> {
+    let OptionalKeyLimit::Capped(cap) = cap else {
+        return None;
+    };
+    let (ws_settle, settle) = settlement?;
+    let actual = settle.actual_cost_micro_usd?;
+    let span = (settle.period_start, settle.period_end);
+    if cap <= 0
+        || cap > MAX_KEY_LIMIT_MICRO_USD
+        || settle.outcome != SettleOutcome::Settled
+        || settle.cost_state != AttemptCostState::Priced
+        || actual <= 0
+        || before.workspace_id.is_nil()
+        || before.workspace_id != after.workspace_id
+        || before.workspace_id != ws_settle
+        || span.0 >= span.1
+        || (before.period_start, before.period_end) != span
+        || (after.period_start, after.period_end) != span
+    {
+        return None;
+    }
+    let (bt, at) = (&before.totals, &after.totals);
+    let in_period = |t| span.0 <= t && t < span.1;
+    let non_neg = |t: &WorkerKeyBudgetTotals| {
+        t.ws_confirmed_spent_micro_usd >= 0
+            && t.ws_active_reserved_micro_usd >= 0
+            && t.ws_unknown_reserved_micro_usd >= 0
+    };
+    let (b_conf, a_conf) = (
+        bt.ws_confirmed_spent_micro_usd,
+        at.ws_confirmed_spent_micro_usd,
+    );
+    if !in_period(bt.server_now)
+        || !in_period(at.server_now)
+        || at.server_now < bt.server_now
+        || !non_neg(bt)
+        || !non_neg(at)
+        || i128::from(a_conf) - i128::from(b_conf) < i128::from(actual)
+    {
+        return None;
+    }
+    (b_conf < cap && a_conf >= cap).then_some(WorkspaceMonthlyCapReachedCandidate {
+        workspace_id: before.workspace_id,
+        period_start: span.0,
+        period_end: span.1,
+        attempt_id: settle.attempt_id,
+        workspace_monthly_cap_micro_usd: cap,
+        before_confirmed_spent_micro_usd: b_conf,
+        after_confirmed_spent_micro_usd: a_conf,
+        settled_actual_cost_micro_usd: actual,
+    })
+}
+
+/// Closed outcome returned by `model_key_ledger_record_shortfall_alert` (#7792).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShortfallAlertOutcome {
+    Recorded,
+    AlreadyRecorded,
+}
+
+impl ShortfallAlertOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Recorded => "recorded",
+            Self::AlreadyRecorded => "already_recorded",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "recorded" => Some(Self::Recorded),
+            "already_recorded" => Some(Self::AlreadyRecorded),
+            _ => None,
+        }
+    }
+}
+
+/// Worker request to record a deduplicated shortfall alert when a request stops because of
+/// bound `unknown_reserved_micro_usd` (#7792).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordShortfallAlertRequest {
+    pub workspace_id: Uuid,
+    pub key_ref_id: Uuid,
+    pub key_scope: KeyLimitScope,
+    pub owner_member_id: Option<Uuid>,
+    pub requester_member_id: Option<Uuid>,
+    pub period_start: DateTime<Utc>,
+    pub unknown_reserved_micro_usd: i64,
+}
+
+/// Output row returned by `model_key_ledger_record_shortfall_alert` (#7792).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordShortfallAlertResult {
+    pub outcome: ShortfallAlertOutcome,
+    pub alert_id: Uuid,
+}
+
+/// Closed alert reason persisted in `model_key_unknown_alert` (#7792).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelKeyUnknownAlertReason {
+    UnknownThresholdHold,
+    UnknownReservationShortfall,
+}
+
+impl ModelKeyUnknownAlertReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::UnknownThresholdHold => "unknown_threshold_hold",
+            Self::UnknownReservationShortfall => "unknown_reservation_shortfall",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "unknown_threshold_hold" => Some(Self::UnknownThresholdHold),
+            "unknown_reservation_shortfall" => Some(Self::UnknownReservationShortfall),
+            _ => None,
+        }
+    }
+}
+
+/// Closed target audience persisted in `model_key_unknown_alert` (#7792).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelKeyUnknownAlertAudience {
+    WorkspaceAdmins,
+    KeyOwner,
+}
+
+impl ModelKeyUnknownAlertAudience {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WorkspaceAdmins => "workspace_admins",
+            Self::KeyOwner => "key_owner",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "workspace_admins" => Some(Self::WorkspaceAdmins),
+            "key_owner" => Some(Self::KeyOwner),
+            _ => None,
+        }
+    }
+}
+
+/// Persisted `model_key_unknown_hold` row (#7792). Holds zero secret key material.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelKeyUnknownHoldRecord {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub key_ref_id: Uuid,
+    pub key_scope: KeyLimitScope,
+    pub owner_member_id: Option<Uuid>,
+    pub requester_member_id: Option<Uuid>,
+    pub trigger_attempt_id: Uuid,
+    pub held_at: DateTime<Utc>,
+    pub confirmed_at: Option<DateTime<Utc>>,
+    pub confirmed_by: Option<Uuid>,
+}
+
+/// Persisted `model_key_unknown_alert` row (#7792). Holds zero secret key material.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelKeyUnknownAlertRecord {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub key_ref_id: Uuid,
+    pub key_scope: KeyLimitScope,
+    pub owner_member_id: Option<Uuid>,
+    pub requester_member_id: Option<Uuid>,
+    pub reason: ModelKeyUnknownAlertReason,
+    pub target_audience: ModelKeyUnknownAlertAudience,
+    pub hold_id: Option<Uuid>,
+    pub period_start: Option<DateTime<Utc>>,
+    pub pending_unknown_count: i32,
+    pub unknown_reserved_micro_usd: i64,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Visible holds and deduplicated alerts returned by `list_model_key_unknown_holds_and_alerts_in_tx`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelKeyUnknownHoldsAndAlerts {
+    pub holds: Vec<ModelKeyUnknownHoldRecord>,
+    pub alerts: Vec<ModelKeyUnknownAlertRecord>,
+}
+
+/// Closed outcome of confirming one `model_key_unknown_hold` row (#7792).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmUnknownHoldOutcome {
+    Confirmed,
+    AlreadyConfirmed,
+}
+
+impl ConfirmUnknownHoldOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Confirmed => "confirmed",
+            Self::AlreadyConfirmed => "already_confirmed",
+        }
+    }
+}
+
+/// Result of `confirm_model_key_unknown_hold_with_audit_in_tx` (#7792).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfirmUnknownHoldResult {
+    pub outcome: ConfirmUnknownHoldOutcome,
+    pub changed: bool,
+    pub hold: ModelKeyUnknownHoldRecord,
+    pub audit_id: Option<Uuid>,
+}
+
+/// Failure modes for confirming a `model_key_unknown_hold` row (#7792).
+#[derive(Debug, thiserror::Error)]
+pub enum ConfirmUnknownHoldError {
+    #[error("{0}")]
+    Denied(#[from] LimitWriteDenied),
+    #[error(
+        "cannot confirm hold while {pending_unknown_count} unknown attempts remain unresolved"
+    )]
+    PendingUnresolved { pending_unknown_count: i32 },
+    #[error("database error: {0}")]
+    Db(#[from] DbError),
+}
+
+/// Strict authorization rule for confirming a persisted 4-unknown confirmation hold
+/// (ADR-0147 389·444·538줄, ADR-0228 281줄, R77, #7792):
+/// * **Team key**: ONLY an active human `Owner` or `Admin` of `target_workspace_id`.
+///   Regular members, channel admins, guests, agents, foreign-workspace admins, and
+///   installation-operator-only credentials are refused.
+/// * **Personal key**: ONLY the active non-guest human `owner_member_id` matching both the hold
+///   and the server-side `personal_provider_link` record in `target_workspace_id`. Even workspace
+///   owners/admins who are not the key owner are refused.
+pub fn authorize_unknown_hold_confirm(
+    actor: &LimitWriteActor,
+    target_workspace_id: Uuid,
+    hold_key_scope: KeyLimitScope,
+    hold_owner_member_id: Option<Uuid>,
+    personal_key_owner_member_id: Option<Uuid>,
+) -> Result<(), LimitWriteDenied> {
+    if !actor.is_human || !actor.has_full_person_session {
+        return Err(LimitWriteDenied::HumanFullSessionRequired);
+    }
+    if actor.principal_workspace_id != target_workspace_id {
+        return Err(LimitWriteDenied::WorkspaceMismatch);
+    }
+    // Deliberately ignore `actor.is_installation_operator`: installation operator status
+    // must NEVER elevate into workspace hold confirmations (ADR-0229 R77).
+    let _ = actor.is_installation_operator;
+
+    let role = match actor.workspace_role {
+        Some(role @ (WorkspaceRole::Owner | WorkspaceRole::Admin | WorkspaceRole::Member)) => role,
+        _ => return Err(LimitWriteDenied::ActiveMemberRequired),
+    };
+
+    match (hold_key_scope, hold_owner_member_id) {
+        (KeyLimitScope::Team, None) => match role {
+            WorkspaceRole::Owner | WorkspaceRole::Admin => Ok(()),
+            WorkspaceRole::Member | WorkspaceRole::Guest => Err(LimitWriteDenied::KeyNotAccessible),
+        },
+        (KeyLimitScope::Personal, Some(owner_id)) => {
+            if owner_id == actor.actor_member_id
+                && personal_key_owner_member_id == Some(actor.actor_member_id)
+            {
+                Ok(())
+            } else {
+                Err(LimitWriteDenied::KeyNotAccessible)
+            }
+        }
+        _ => Err(LimitWriteDenied::KeyNotAccessible),
+    }
+}
+
+/// Build the `audit_log` entry written inside the same transaction as an allowed confirmation of
+/// a persisted 4-unknown hold (#7792). Contains zero secrets, fingerprints, or provider bodies.
+pub fn build_unknown_hold_confirm_audit(
+    hold: &ModelKeyUnknownHoldRecord,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+    confirmed_at: DateTime<Utc>,
+) -> AuditEntry {
+    AuditEntry::new(
+        hold.workspace_id,
+        MODEL_KEY_UNKNOWN_HOLD_CONFIRM_AUDIT_ACTION,
+    )
+    .by(actor_member_id)
+    .about_optional(hold.requester_member_id)
+    .target("model_key_unknown_hold", hold.id)
+    .via_token(via_token_id)
+    .with_schema(
+        MODEL_KEY_UNKNOWN_HOLD_CONFIRM_AUDIT_SCHEMA,
+        json!({
+            "hold_id": hold.id.to_string(),
+            "key_ref_id": hold.key_ref_id.to_string(),
+            "key_scope": hold.key_scope.as_str(),
+            "requester_member_id": hold.requester_member_id.map(|id| id.to_string()),
+            "held_at_ms": hold.held_at.timestamp_millis(),
+            "confirmed_at_ms": confirmed_at.timestamp_millis(),
+        }),
+    )
 }
 
 /// Snapshot returned by `model_key_ledger_period_state` for the worker role.
@@ -1718,6 +2184,441 @@ pub async fn read_model_key_period_state_in_worker_tx(
     })
 }
 
+/// Move one in-flight priced reservation into `unknown_reserved` and stamp its immutable
+/// `unknown_marked_at` timestamp (ADR-0147 D2 4 · 6, #7701). Must run inside
+/// [`momo_db::with_worker_key_ledger_tx`].
+pub async fn mark_unknown_model_key_attempt_in_worker_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    attempt_id: Uuid,
+    requester_member_id: Option<Uuid>,
+) -> Result<MarkUnknownAttemptResult, DbError> {
+    let row = sqlx::query(
+        "SELECT outcome, attempt_id, period_start, period_end, \
+                confirmed_spent_micro_usd, active_reserved_micro_usd, \
+                unknown_reserved_micro_usd, unknown_marked_at \
+           FROM model_key_ledger_mark_unknown($1, $2, $3, $4)",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .bind(attempt_id)
+    .bind(requester_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let outcome_raw: String = row.try_get("outcome")?;
+    let outcome = MarkUnknownOutcome::parse(&outcome_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown mark_unknown outcome: {outcome_raw}").into(),
+        ))
+    })?;
+
+    Ok(MarkUnknownAttemptResult {
+        outcome,
+        attempt_id: row.try_get("attempt_id")?,
+        period_start: row.try_get("period_start")?,
+        period_end: row.try_get("period_end")?,
+        confirmed_spent_micro_usd: row.try_get("confirmed_spent_micro_usd")?,
+        active_reserved_micro_usd: row.try_get("active_reserved_micro_usd")?,
+        unknown_reserved_micro_usd: row.try_get("unknown_reserved_micro_usd")?,
+        unknown_marked_at: row.try_get("unknown_marked_at")?,
+    })
+}
+
+/// Read the pending unknown count, latest `unknown_marked_at`, and persisted confirmation-hold
+/// state for `(workspace, key, requester)` without direct table privileges (#7701 · #7792).
+/// Must run inside [`momo_db::with_worker_key_ledger_tx`].
+pub async fn read_model_key_unknown_state_in_worker_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    key_ref_id: Uuid,
+    requester_member_id: Option<Uuid>,
+) -> Result<WorkerKeyUnknownState, DbError> {
+    let row = sqlx::query(
+        "SELECT pending_unknown_count, last_unknown_at, confirmation_hold, \
+                active_hold_id, held_at, server_now \
+           FROM model_key_ledger_unknown_hold_state($1, $2, $3)",
+    )
+    .bind(workspace_id)
+    .bind(key_ref_id)
+    .bind(requester_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(WorkerKeyUnknownState {
+        pending_unknown_count: row.try_get("pending_unknown_count")?,
+        last_unknown_at: row.try_get("last_unknown_at")?,
+        confirmation_hold: row.try_get("confirmation_hold")?,
+        active_hold_id: row.try_get("active_hold_id")?,
+        held_at: row.try_get("held_at")?,
+        server_now: row.try_get("server_now")?,
+    })
+}
+
+/// Read the workspace-wide open-period totals and per-run cumulative task totals without direct
+/// table privileges (read-only, 0 reservations; #7790). Must run inside
+/// [`momo_db::with_worker_key_ledger_tx`].
+pub async fn read_model_key_budget_totals_in_worker_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<WorkerKeyBudgetTotals, DbError> {
+    let row = sqlx::query(
+        "SELECT ws_confirmed_spent_micro_usd, ws_active_reserved_micro_usd, \
+                ws_unknown_reserved_micro_usd, task_confirmed_spent_micro_usd, \
+                task_active_reserved_micro_usd, task_unknown_reserved_micro_usd, \
+                server_now \
+           FROM model_key_ledger_budget_totals($1, $2)",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(WorkerKeyBudgetTotals {
+        ws_confirmed_spent_micro_usd: row.try_get("ws_confirmed_spent_micro_usd")?,
+        ws_active_reserved_micro_usd: row.try_get("ws_active_reserved_micro_usd")?,
+        ws_unknown_reserved_micro_usd: row.try_get("ws_unknown_reserved_micro_usd")?,
+        task_confirmed_spent_micro_usd: row.try_get("task_confirmed_spent_micro_usd")?,
+        task_active_reserved_micro_usd: row.try_get("task_active_reserved_micro_usd")?,
+        task_unknown_reserved_micro_usd: row.try_get("task_unknown_reserved_micro_usd")?,
+        server_now: row.try_get("server_now")?,
+    })
+}
+
+/// Record a deduplicated alert when a request stops for the first time due to bound
+/// `unknown_reserved_micro_usd` in `(workspace, key, requester, period_start)` (#7792).
+/// Counted separately from 4-unknown threshold hold alerts. Must run inside
+/// [`momo_db::with_worker_key_ledger_tx`].
+pub async fn record_unknown_shortfall_alert_in_worker_tx(
+    conn: &mut PgConnection,
+    req: &RecordShortfallAlertRequest,
+) -> Result<RecordShortfallAlertResult, DbError> {
+    let row = sqlx::query(
+        "SELECT outcome, alert_id \
+           FROM model_key_ledger_record_shortfall_alert($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(req.workspace_id)
+    .bind(req.key_ref_id)
+    .bind(req.key_scope.as_str())
+    .bind(req.owner_member_id)
+    .bind(req.requester_member_id)
+    .bind(req.period_start)
+    .bind(req.unknown_reserved_micro_usd)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let outcome_raw: String = row.try_get("outcome")?;
+    let outcome = ShortfallAlertOutcome::parse(&outcome_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown shortfall alert outcome: {outcome_raw}").into(),
+        ))
+    })?;
+    Ok(RecordShortfallAlertResult {
+        outcome,
+        alert_id: row.try_get("alert_id")?,
+    })
+}
+
+fn parse_unknown_hold_row(
+    row: &sqlx::postgres::PgRow,
+) -> Result<ModelKeyUnknownHoldRecord, DbError> {
+    let scope_raw: String = row.try_get("key_scope")?;
+    let key_scope = KeyLimitScope::parse(&scope_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown model_key_unknown_hold.key_scope: {scope_raw}").into(),
+        ))
+    })?;
+    Ok(ModelKeyUnknownHoldRecord {
+        id: row.try_get("id")?,
+        workspace_id: row.try_get("workspace_id")?,
+        key_ref_id: row.try_get("key_ref_id")?,
+        key_scope,
+        owner_member_id: row.try_get("owner_member_id")?,
+        requester_member_id: row.try_get("requester_member_id")?,
+        trigger_attempt_id: row.try_get("trigger_attempt_id")?,
+        held_at: row.try_get("held_at")?,
+        confirmed_at: row.try_get("confirmed_at")?,
+        confirmed_by: row.try_get("confirmed_by")?,
+    })
+}
+
+fn parse_unknown_alert_row(
+    row: &sqlx::postgres::PgRow,
+) -> Result<ModelKeyUnknownAlertRecord, DbError> {
+    let scope_raw: String = row.try_get("key_scope")?;
+    let key_scope = KeyLimitScope::parse(&scope_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown model_key_unknown_alert.key_scope: {scope_raw}").into(),
+        ))
+    })?;
+    let reason_raw: String = row.try_get("reason")?;
+    let reason = ModelKeyUnknownAlertReason::parse(&reason_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown model_key_unknown_alert.reason: {reason_raw}").into(),
+        ))
+    })?;
+    let audience_raw: String = row.try_get("target_audience")?;
+    let target_audience = ModelKeyUnknownAlertAudience::parse(&audience_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown model_key_unknown_alert.target_audience: {audience_raw}").into(),
+        ))
+    })?;
+    Ok(ModelKeyUnknownAlertRecord {
+        id: row.try_get("id")?,
+        workspace_id: row.try_get("workspace_id")?,
+        key_ref_id: row.try_get("key_ref_id")?,
+        key_scope,
+        owner_member_id: row.try_get("owner_member_id")?,
+        requester_member_id: row.try_get("requester_member_id")?,
+        reason,
+        target_audience,
+        hold_id: row.try_get("hold_id")?,
+        period_start: row.try_get("period_start")?,
+        pending_unknown_count: row.try_get("pending_unknown_count")?,
+        unknown_reserved_micro_usd: row.try_get("unknown_reserved_micro_usd")?,
+        created_at: row.try_get("created_at")?,
+    })
+}
+
+/// List persisted unknown-hold records and deduplicated alerts visible to `caller_member_id`
+/// in `workspace_id` under FORCE RLS (`momo_app`, #7792):
+/// * Active workspace owner/admin (`include_team_keys = true`): team keys in this workspace plus
+///   the caller's own personal keys (never another member's personal keys).
+/// * Active regular member (`include_team_keys = false`): ONLY the caller's own personal keys.
+pub async fn list_model_key_unknown_holds_and_alerts_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller_member_id: Uuid,
+    include_team_keys: bool,
+) -> Result<ModelKeyUnknownHoldsAndAlerts, DbError> {
+    let hold_rows = sqlx::query(
+        "SELECT id, workspace_id, key_ref_id, key_scope, owner_member_id, \
+                requester_member_id, trigger_attempt_id, held_at, confirmed_at, confirmed_by \
+           FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 \
+            AND ( \
+              ($3::boolean AND key_scope = 'team' AND owner_member_id IS NULL) \
+              OR (key_scope = 'personal' AND owner_member_id = $2) \
+            ) \
+          ORDER BY held_at DESC, id DESC",
+    )
+    .bind(workspace_id)
+    .bind(caller_member_id)
+    .bind(include_team_keys)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let alert_rows = sqlx::query(
+        "SELECT id, workspace_id, key_ref_id, key_scope, owner_member_id, \
+                requester_member_id, reason, target_audience, hold_id, period_start, \
+                pending_unknown_count, unknown_reserved_micro_usd, created_at \
+           FROM model_key_unknown_alert \
+          WHERE workspace_id = $1 \
+            AND ( \
+              ($3::boolean AND key_scope = 'team' AND owner_member_id IS NULL) \
+              OR (key_scope = 'personal' AND owner_member_id = $2) \
+            ) \
+          ORDER BY created_at DESC, id DESC",
+    )
+    .bind(workspace_id)
+    .bind(caller_member_id)
+    .bind(include_team_keys)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut holds = Vec::with_capacity(hold_rows.len());
+    for row in &hold_rows {
+        holds.push(parse_unknown_hold_row(row)?);
+    }
+    let mut alerts = Vec::with_capacity(alert_rows.len());
+    for row in &alert_rows {
+        alerts.push(parse_unknown_alert_row(row)?);
+    }
+    Ok(ModelKeyUnknownHoldsAndAlerts { holds, alerts })
+}
+
+/// Atomically verify authorization against server-resolved hold/key ownership, check that pending
+/// unknown attempts are below the threshold (< 4), confirm the hold once, and write one
+/// `audit_log` row in the SAME tenant transaction (#7792).
+///
+/// * Touches **0** balance rows (`model_key_period_balance`), **0** attempt rows
+///   (`model_key_attempt`), and **0** outbox rows (never replays stopped/queued runs).
+/// * Idempotent: concurrent or repeat confirms on an already-confirmed hold return
+///   [`ConfirmUnknownHoldOutcome::AlreadyConfirmed`] with `changed: false` and 0 extra audit rows.
+/// * Caller must already have locked `workspace_membership` (`active_workspace_role_for_update`)
+///   so concurrent permission revocations serialize before any hold write.
+pub async fn confirm_model_key_unknown_hold_with_audit_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor: &LimitWriteActor,
+    via_token_id: Option<Uuid>,
+    hold_id: Uuid,
+) -> Result<ConfirmUnknownHoldResult, ConfirmUnknownHoldError> {
+    if !actor.is_human || !actor.has_full_person_session {
+        return Err(LimitWriteDenied::HumanFullSessionRequired.into());
+    }
+    if actor.principal_workspace_id != workspace_id {
+        return Err(LimitWriteDenied::WorkspaceMismatch.into());
+    }
+    if !matches!(
+        actor.workspace_role,
+        Some(WorkspaceRole::Owner | WorkspaceRole::Admin | WorkspaceRole::Member)
+    ) {
+        return Err(LimitWriteDenied::ActiveMemberRequired.into());
+    }
+
+    // Lock actor's `member` row FOR SHARE so concurrent suspension/deletion serializes.
+    let active_human: Option<bool> = sqlx::query_scalar(
+        "SELECT (kind = 'human' AND status = 'active' AND deleted_at IS NULL) \
+           FROM member \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(actor.actor_member_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    if active_human != Some(true) {
+        return Err(LimitWriteDenied::ActiveMemberRequired.into());
+    }
+
+    let meta_row = sqlx::query(
+        "SELECT id, workspace_id, key_ref_id, key_scope, owner_member_id, \
+                requester_member_id, trigger_attempt_id, held_at, confirmed_at, confirmed_by \
+           FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(hold_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(meta_row) = meta_row else {
+        return Err(LimitWriteDenied::KeyNotAccessible.into());
+    };
+    let meta = parse_unknown_hold_row(&meta_row)?;
+
+    let personal_owner: Option<Uuid> = if meta.key_scope == KeyLimitScope::Personal {
+        sqlx::query_scalar(
+            "SELECT owner_member_id \
+               FROM personal_provider_link \
+              WHERE workspace_id = $1 AND id = $2 \
+              FOR SHARE",
+        )
+        .bind(workspace_id)
+        .bind(meta.key_ref_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(DbError::from)?
+    } else {
+        None
+    };
+
+    authorize_unknown_hold_confirm(
+        actor,
+        workspace_id,
+        meta.key_scope,
+        meta.owner_member_id,
+        personal_owner,
+    )?;
+
+    // Acquire the canonical per-key advisory lock BEFORE locking the hold row FOR UPDATE so lock
+    // order matches `model_key_ledger_mark_unknown` and `model_key_ledger_close_unknown`.
+    sqlx::query(
+        "SELECT pg_catalog.pg_advisory_xact_lock(\
+           pg_catalog.hashtextextended('momo.model_key_ref:' || $1::text || ':' || $2::text, 0))",
+    )
+    .bind(workspace_id)
+    .bind(meta.key_ref_id)
+    .execute(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+
+    let locked_row = sqlx::query(
+        "SELECT id, workspace_id, key_ref_id, key_scope, owner_member_id, \
+                requester_member_id, trigger_attempt_id, held_at, confirmed_at, confirmed_by \
+           FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(hold_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(locked_row) = locked_row else {
+        return Err(LimitWriteDenied::KeyNotAccessible.into());
+    };
+    let locked = parse_unknown_hold_row(&locked_row)?;
+
+    if locked.confirmed_at.is_some() {
+        return Ok(ConfirmUnknownHoldResult {
+            outcome: ConfirmUnknownHoldOutcome::AlreadyConfirmed,
+            changed: false,
+            hold: locked,
+            audit_id: None,
+        });
+    }
+
+    let pending_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) \
+           FROM model_key_attempt \
+          WHERE workspace_id = $1 \
+            AND key_ref_id = $2 \
+            AND requester_member_id IS NOT DISTINCT FROM $3 \
+            AND status = 'unknown'",
+    )
+    .bind(workspace_id)
+    .bind(locked.key_ref_id)
+    .bind(locked.requester_member_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    if pending_count >= i64::from(crate::model_key_policy::UNKNOWN_CONFIRMATION_HOLD_THRESHOLD) {
+        return Err(ConfirmUnknownHoldError::PendingUnresolved {
+            pending_unknown_count: i32::try_from(pending_count).unwrap_or(i32::MAX),
+        });
+    }
+
+    let updated_row = sqlx::query(
+        "UPDATE model_key_unknown_hold \
+            SET confirmed_at = now(), \
+                confirmed_by = $3, \
+                updated_at = now() \
+          WHERE workspace_id = $1 \
+            AND id = $2 \
+            AND confirmed_at IS NULL \
+          RETURNING id, workspace_id, key_ref_id, key_scope, owner_member_id, \
+                    requester_member_id, trigger_attempt_id, held_at, confirmed_at, confirmed_by",
+    )
+    .bind(workspace_id)
+    .bind(hold_id)
+    .bind(actor.actor_member_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+
+    let confirmed = parse_unknown_hold_row(&updated_row)?;
+    let confirmed_at = confirmed.confirmed_at.unwrap_or_else(Utc::now);
+    let audit = build_unknown_hold_confirm_audit(
+        &confirmed,
+        actor.actor_member_id,
+        via_token_id,
+        confirmed_at,
+    );
+    let audit_id = write_audit(conn, &audit).await?;
+
+    Ok(ConfirmUnknownHoldResult {
+        outcome: ConfirmUnknownHoldOutcome::Confirmed,
+        changed: true,
+        hold: confirmed,
+        audit_id: Some(audit_id),
+    })
+}
+
 /// DB-stored workspace monthly cap and per-run task budget caps read by the worker
 /// before evaluating candidates (enforced authoritatively inside `model_key_ledger_reserve`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1808,6 +2709,125 @@ pub async fn read_workspace_and_task_caps_in_tx(
         workspace_monthly_cap_micro_usd: ws_cap.flatten(),
         task_limit_micro_usd: task_cap.flatten(),
     })
+}
+
+/// Read the workspace-wide monthly team-key spend cap for an authorized workspace owner/admin
+/// inside a workspace-scoped tenant transaction (`with_tenant_tx`).
+pub async fn read_workspace_monthly_cap_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor: &LimitWriteActor,
+) -> Result<Option<WorkspaceMonthlyCapRecord>, KeyLimitWriteError> {
+    authorize_workspace_monthly_cap_access(actor, workspace_id)?;
+    let row = sqlx::query(
+        "SELECT model_key_monthly_cap_micro_usd, updated_at \
+           FROM workspace \
+          WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let raw_cap: Option<i64> = row
+        .try_get("model_key_monthly_cap_micro_usd")
+        .map_err(DbError::from)?;
+    let monthly_cap = OptionalKeyLimit::from_opt_micro_usd(raw_cap)?;
+    let updated_at: DateTime<Utc> = row.try_get("updated_at").map_err(DbError::from)?;
+    Ok(Some(WorkspaceMonthlyCapRecord {
+        workspace_id,
+        monthly_cap,
+        updated_at,
+    }))
+}
+
+/// Atomically update `workspace.model_key_monthly_cap_micro_usd` and write one `audit_log` row in
+/// the **same** tenant transaction (#7737).
+///
+/// * If the stored cap already equals `new_cap`, performs 0 updates and 0 audit writes (sending
+///   the same value twice yields 1 change and 1 audit row total).
+/// * If `write_audit` fails for any reason, returns `Err(KeyLimitWriteError::Db(_))` so the
+///   enclosing transaction rolls back with 0 changes persisted.
+pub async fn set_workspace_monthly_cap_with_audit_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor: &LimitWriteActor,
+    via_token_id: Option<Uuid>,
+    new_cap: OptionalKeyLimit,
+) -> Result<Option<SetWorkspaceMonthlyCapOutcome>, KeyLimitWriteError> {
+    authorize_workspace_monthly_cap_access(actor, workspace_id)?;
+    let existing = sqlx::query(
+        "SELECT model_key_monthly_cap_micro_usd, updated_at \
+           FROM workspace \
+          WHERE id = $1 AND deleted_at IS NULL \
+          FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(existing_row) = existing else {
+        return Ok(None);
+    };
+    let raw_before: Option<i64> = existing_row
+        .try_get("model_key_monthly_cap_micro_usd")
+        .map_err(DbError::from)?;
+    let before = OptionalKeyLimit::from_opt_micro_usd(raw_before)?;
+    let existing_updated_at: DateTime<Utc> =
+        existing_row.try_get("updated_at").map_err(DbError::from)?;
+
+    if before == new_cap {
+        return Ok(Some(SetWorkspaceMonthlyCapOutcome {
+            record: WorkspaceMonthlyCapRecord {
+                workspace_id,
+                monthly_cap: before,
+                updated_at: existing_updated_at,
+            },
+            changed: false,
+            audit_id: None,
+        }));
+    }
+
+    let updated = sqlx::query(
+        "UPDATE workspace \
+            SET model_key_monthly_cap_micro_usd = $2, \
+                updated_at = now() \
+          WHERE id = $1 AND deleted_at IS NULL \
+          RETURNING model_key_monthly_cap_micro_usd, updated_at",
+    )
+    .bind(workspace_id)
+    .bind(new_cap.as_opt_micro_usd())
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+
+    let saved_raw: Option<i64> = updated
+        .try_get("model_key_monthly_cap_micro_usd")
+        .map_err(DbError::from)?;
+    let saved_cap = OptionalKeyLimit::from_opt_micro_usd(saved_raw)?;
+    let saved_updated_at: DateTime<Utc> = updated.try_get("updated_at").map_err(DbError::from)?;
+
+    let audit = build_workspace_monthly_cap_audit(
+        workspace_id,
+        actor.actor_member_id,
+        via_token_id,
+        saved_updated_at,
+        before,
+        saved_cap,
+    );
+    let audit_id = write_audit(conn, &audit).await?;
+
+    Ok(Some(SetWorkspaceMonthlyCapOutcome {
+        record: WorkspaceMonthlyCapRecord {
+            workspace_id,
+            monthly_cap: saved_cap,
+            updated_at: saved_updated_at,
+        },
+        changed: true,
+        audit_id: Some(audit_id),
+    }))
 }
 
 #[cfg(test)]
@@ -2981,7 +4001,23 @@ mod tests {
             .expect("production half");
         assert!(src.contains("pub async fn reserve_model_key_attempt_in_worker_tx("));
         assert!(src.contains("pub async fn settle_model_key_attempt_in_worker_tx("));
+        assert!(src.contains("pub async fn mark_unknown_model_key_attempt_in_worker_tx("));
+        assert!(src.contains("pub async fn read_model_key_unknown_state_in_worker_tx("));
+        assert!(src.contains("pub async fn record_unknown_shortfall_alert_in_worker_tx("));
+        assert!(src.contains("pub async fn list_model_key_unknown_holds_and_alerts_in_tx("));
+        assert!(src.contains("pub async fn confirm_model_key_unknown_hold_with_audit_in_tx("));
         assert!(src.contains("pub async fn set_model_key_limit_with_audit_in_tx("));
+        assert!(src.contains("pub async fn read_workspace_monthly_cap_in_tx("));
+        assert!(src.contains("pub async fn set_workspace_monthly_cap_with_audit_in_tx("));
+        assert_eq!(
+            MarkUnknownOutcome::parse("marked_unknown"),
+            Some(MarkUnknownOutcome::MarkedUnknown)
+        );
+        assert_eq!(
+            MarkUnknownOutcome::parse("already_unknown"),
+            Some(MarkUnknownOutcome::AlreadyUnknown)
+        );
+        assert_eq!(MarkUnknownOutcome::parse("other"), None);
         for forbidden in [
             "bearer_ciphertext",
             "open_bearer",
@@ -2996,6 +4032,373 @@ mod tests {
                 !src.contains(forbidden),
                 "model_key_ledger.rs production code must not contain `{forbidden}`"
             );
+        }
+    }
+
+    #[test]
+    fn workspace_monthly_cap_auth_allows_only_same_ws_owner_or_admin_and_audits_before_after() {
+        let a = ws_a();
+        let b = ws_b();
+        let member_id = Uuid::from_u128(0x9001);
+        let mk = |is_human, full, p_ws, role, install_op| LimitWriteActor {
+            is_human,
+            has_full_person_session: full,
+            principal_workspace_id: p_ws,
+            actor_member_id: member_id,
+            workspace_role: role,
+            is_installation_operator: install_op,
+        };
+
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, a, Some(WorkspaceRole::Owner), false),
+                a
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, a, Some(WorkspaceRole::Admin), false),
+                a
+            ),
+            Ok(())
+        );
+        // Four negative controls + install-operator non-elevation.
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, a, Some(WorkspaceRole::Member), true),
+                a
+            ),
+            Err(LimitWriteDenied::WorkspaceAdminRequired)
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, a, Some(WorkspaceRole::Guest), false),
+                a
+            ),
+            Err(LimitWriteDenied::WorkspaceAdminRequired)
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(false, true, a, Some(WorkspaceRole::Admin), false),
+                a
+            ),
+            Err(LimitWriteDenied::HumanFullSessionRequired)
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, false, a, Some(WorkspaceRole::Owner), false),
+                a
+            ),
+            Err(LimitWriteDenied::HumanFullSessionRequired)
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, b, Some(WorkspaceRole::Admin), true),
+                a
+            ),
+            Err(LimitWriteDenied::WorkspaceMismatch)
+        );
+
+        let ts = Utc.with_ymd_and_hms(2026, 12, 20, 4, 0, 0).unwrap();
+        let audit = build_workspace_monthly_cap_audit(
+            a,
+            member_id,
+            None,
+            ts,
+            OptionalKeyLimit::Unlimited,
+            OptionalKeyLimit::Capped(10 * USD),
+        );
+        assert_eq!(audit.action, WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION);
+        assert_eq!(audit.actor_member_id, Some(member_id));
+        assert_eq!(audit.target_type.as_deref(), Some("workspace"));
+        assert_eq!(audit.target_id, Some(a));
+        assert_eq!(audit.detail["changed_at_ms"], ts.timestamp_millis());
+        assert!(audit.detail["before_monthly_cap_micro_usd"].is_null());
+        assert_eq!(audit.detail["after_monthly_cap_micro_usd"], 10 * USD);
+    }
+
+    #[test]
+    fn unknown_hold_confirm_auth_matches_r77_matrix_for_team_and_personal_keys() {
+        let a = ws_a();
+        let b = ws_b();
+        let owner_id = human(1);
+        let other_id = human(2);
+        let mk = |is_human, full, p_ws, actor_id, role, install_op| LimitWriteActor {
+            is_human,
+            has_full_person_session: full,
+            principal_workspace_id: p_ws,
+            actor_member_id: actor_id,
+            workspace_role: role,
+            is_installation_operator: install_op,
+        };
+
+        // Team key hold: ONLY active human Owner/Admin in same workspace.
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Owner), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+                None,
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Admin), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+                None,
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Member), true),
+                a,
+                KeyLimitScope::Team,
+                None,
+                None,
+            ),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Guest), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+                None,
+            ),
+            Err(LimitWriteDenied::ActiveMemberRequired)
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(false, true, a, other_id, Some(WorkspaceRole::Admin), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+                None,
+            ),
+            Err(LimitWriteDenied::HumanFullSessionRequired)
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, false, a, other_id, Some(WorkspaceRole::Owner), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+                None,
+            ),
+            Err(LimitWriteDenied::HumanFullSessionRequired)
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, b, other_id, Some(WorkspaceRole::Owner), true),
+                a,
+                KeyLimitScope::Team,
+                None,
+                None,
+            ),
+            Err(LimitWriteDenied::WorkspaceMismatch)
+        );
+
+        // Personal key hold: ONLY the active non-guest human key owner (NOT workspace owner/admin).
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, owner_id, Some(WorkspaceRole::Member), false),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+                Some(owner_id),
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Owner), true),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+                Some(owner_id),
+            ),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Admin), false),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+                Some(owner_id),
+            ),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, owner_id, Some(WorkspaceRole::Guest), false),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+                Some(owner_id),
+            ),
+            Err(LimitWriteDenied::ActiveMemberRequired)
+        );
+        assert_eq!(
+            authorize_unknown_hold_confirm(
+                &mk(true, true, a, owner_id, Some(WorkspaceRole::Member), false),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+                None,
+            ),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+
+        // Parsers & confirm audit entry.
+        assert_eq!(
+            ShortfallAlertOutcome::parse("recorded"),
+            Some(ShortfallAlertOutcome::Recorded)
+        );
+        assert_eq!(
+            ShortfallAlertOutcome::parse("already_recorded"),
+            Some(ShortfallAlertOutcome::AlreadyRecorded)
+        );
+        assert_eq!(ShortfallAlertOutcome::parse("x"), None);
+        assert_eq!(
+            ModelKeyUnknownAlertReason::parse("unknown_threshold_hold"),
+            Some(ModelKeyUnknownAlertReason::UnknownThresholdHold)
+        );
+        assert_eq!(
+            ModelKeyUnknownAlertReason::parse("unknown_reservation_shortfall"),
+            Some(ModelKeyUnknownAlertReason::UnknownReservationShortfall)
+        );
+        assert_eq!(
+            ModelKeyUnknownAlertAudience::parse("workspace_admins"),
+            Some(ModelKeyUnknownAlertAudience::WorkspaceAdmins)
+        );
+        assert_eq!(
+            ModelKeyUnknownAlertAudience::parse("key_owner"),
+            Some(ModelKeyUnknownAlertAudience::KeyOwner)
+        );
+
+        let ts = Utc.with_ymd_and_hms(2026, 12, 20, 6, 0, 0).unwrap();
+        let hold = ModelKeyUnknownHoldRecord {
+            id: Uuid::from_u128(0x5001),
+            workspace_id: a,
+            key_ref_id: key_ref(1),
+            key_scope: KeyLimitScope::Team,
+            owner_member_id: None,
+            requester_member_id: Some(owner_id),
+            trigger_attempt_id: Uuid::from_u128(0x5002),
+            held_at: ts,
+            confirmed_at: Some(ts),
+            confirmed_by: Some(other_id),
+        };
+        let audit = build_unknown_hold_confirm_audit(&hold, other_id, None, ts);
+        assert_eq!(audit.action, MODEL_KEY_UNKNOWN_HOLD_CONFIRM_AUDIT_ACTION);
+        assert_eq!(audit.actor_member_id, Some(other_id));
+        assert_eq!(audit.target_type.as_deref(), Some("model_key_unknown_hold"));
+        assert_eq!(audit.target_id, Some(hold.id));
+        assert_eq!(audit.detail["key_scope"], "team");
+        assert_eq!(audit.detail["confirmed_at_ms"], ts.timestamp_millis());
+    }
+
+    #[test]
+    fn workspace_monthly_cap_crossing_matches_confirmed_boundaries_and_rejects_noise() {
+        use AttemptCostState::{Priced, UnknownUnpriced};
+        use OptionalKeyLimit::{Capped, Unlimited};
+        use SettleOutcome::{AlreadySettled, DuplicateSettlementKey, Settled};
+        let p0 = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap();
+        let (p1, p2) = (
+            p0 + chrono::Duration::days(31),
+            p0 + chrono::Duration::days(62),
+        );
+        let (t0, t1) = (
+            p0 + chrono::Duration::days(19),
+            p0 + chrono::Duration::days(20),
+        );
+        let (wa, wb, cap10) = (ws_a(), ws_b(), Capped(10 * USD));
+        let snap = |ws, s, e, c, a, u, now| WorkspaceBudgetTotalsSnapshot {
+            workspace_id: ws,
+            period_start: s,
+            period_end: e,
+            totals: WorkerKeyBudgetTotals {
+                ws_confirmed_spent_micro_usd: c,
+                ws_active_reserved_micro_usd: a,
+                ws_unknown_reserved_micro_usd: u,
+                task_confirmed_spent_micro_usd: 0,
+                task_active_reserved_micro_usd: 0,
+                task_unknown_reserved_micro_usd: 0,
+                server_now: now,
+            },
+        };
+        let mk_s = |outcome, cost_state, actual| SettleAttemptResult {
+            outcome,
+            attempt_id: Uuid::from_u128(0x7943),
+            cost_state,
+            period_start: p0,
+            period_end: p1,
+            max_reserved_micro_usd: Some(2 * USD),
+            actual_cost_micro_usd: actual,
+            overage_micro_usd: 0,
+            confirmed_spent_micro_usd: 6 * USD,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+        };
+        let b8 = snap(wa, p0, p1, 8 * USD, 2 * USD, 0, t0);
+        let a9 = snap(wa, p0, p1, 9 * USD, 0, 0, t1);
+        let a10 = snap(wa, p0, p1, 10 * USD, 0, 0, t1);
+        let a11 = snap(wa, p0, p1, 11 * USD, 0, 0, t1);
+        let b8_u2 = snap(wa, p0, p1, 8 * USD, 0, 2 * USD, t0);
+        let a9_u2 = snap(wa, p0, p1, 9 * USD, 0, 2 * USD, t1);
+        let b8_u3 = snap(wa, p0, p1, 8 * USD, 2 * USD, 3 * USD, t0);
+        let a10_u3 = snap(wa, p0, p1, 10 * USD, 0, 3 * USD, t1);
+        let a10_wsb = snap(wb, p0, p1, 10 * USD, 0, 0, t1);
+        let a10_next = snap(wa, p1, p2, 10 * USD, 0, 0, p1);
+        let a10_roll = snap(wa, p0, p1, 10 * USD, 0, 0, p1);
+        let b8_late = snap(wa, p0, p1, 8 * USD, 2 * USD, 0, t1);
+        let a10_early = snap(wa, p0, p1, 10 * USD, 0, 0, t0);
+        let b8_nil = snap(Uuid::nil(), p0, p1, 8 * USD, 2 * USD, 0, t0);
+        let a10_nil = snap(Uuid::nil(), p0, p1, 10 * USD, 0, 0, t1);
+        let s1 = mk_s(Settled, Priced, Some(USD));
+        let s2 = mk_s(Settled, Priced, Some(2 * USD));
+        let s3 = mk_s(Settled, Priced, Some(3 * USD));
+        let s0 = mk_s(Settled, Priced, Some(0));
+        let s_rep = mk_s(AlreadySettled, Priced, Some(2 * USD));
+        let s_dup = mk_s(DuplicateSettlementKey, Priced, Some(2 * USD));
+        let s_unp = mk_s(Settled, UnknownUnpriced, None);
+        let eval = evaluate_workspace_monthly_cap_crossing;
+        let hit10 = eval(cap10, &b8, &a10, Some((wa, &s2))).expect("8->10");
+        assert_eq!(hit10.before_confirmed_spent_micro_usd, 8 * USD);
+        assert_eq!(hit10.after_confirmed_spent_micro_usd, 10 * USD);
+        assert_eq!(hit10.settled_actual_cost_micro_usd, 2 * USD);
+        assert_eq!(eval(cap10, &b8, &a10, Some((wa, &s2))), Some(hit10));
+        let hit11 = eval(cap10, &b8, &a11, Some((wa, &s3))).expect("8->11");
+        assert_eq!(hit11.after_confirmed_spent_micro_usd, 11 * USD);
+        assert!(eval(cap10, &b8_u3, &a10_u3, Some((wa, &s2))).is_some());
+        for (label, cap, before, after, s) in [
+            ("reserve only", cap10, &b8, &b8, None),
+            ("ends at 9", cap10, &b8, &a9, Some((wa, &s1))),
+            ("zero actual", cap10, &b8, &a10, Some((wa, &s0))),
+            ("replay", cap10, &b8, &a10, Some((wa, &s_rep))),
+            ("dup key", cap10, &b8, &a10, Some((wa, &s_dup))),
+            ("unpriced", cap10, &b8, &a10, Some((wa, &s_unp))),
+            ("already 10->11", cap10, &a10, &a11, Some((wa, &s1))),
+            ("unknown+confirmed", cap10, &b8_u2, &a9_u2, Some((wa, &s1))),
+            ("unlimited", Unlimited, &b8, &a10, Some((wa, &s2))),
+            ("zero cap", Capped(0), &b8, &a10, Some((wa, &s2))),
+            ("nil ws", cap10, &b8_nil, &a10_nil, Some((Uuid::nil(), &s2))),
+            ("mixed after ws", cap10, &b8, &a10_wsb, Some((wa, &s2))),
+            ("mixed settle ws", cap10, &b8, &a10, Some((wb, &s2))),
+            ("mixed month", cap10, &b8, &a10_next, Some((wa, &s2))),
+            ("rolled server_now", cap10, &b8, &a10_roll, Some((wa, &s2))),
+            ("reversed ts", cap10, &b8_late, &a10_early, Some((wa, &s2))),
+            ("actual > delta", cap10, &b8, &a10, Some((wa, &s3))),
+        ] {
+            assert_eq!(eval(cap, before, after, s), None, "{label}");
         }
     }
 }

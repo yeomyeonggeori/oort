@@ -55,6 +55,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
+import { readSharedTokensCss } from "../scripts/lib/cssSource.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.DISPLAY_CONTROL_GATE_PORT || 5193);
@@ -100,8 +101,8 @@ const auth = {
     id: memberId,
     workspaceId,
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: "ws://display-control-gate.invalid/connection/websocket",
 };
@@ -125,7 +126,7 @@ function member(id, kind, displayName, handle, over = {}) {
 }
 
 const roster = [
-  member(memberId, "human", "곽성재", "seongjae"),
+  member(memberId, "human", "한지후", "jihu"),
   member(agentId, "agent", "김인턴", "kim-intern", {
     capabilities: ["work.observe"],
     ownerHumanId: memberId,
@@ -1422,10 +1423,7 @@ async function captureOverlayMockup(browser, colorScheme) {
   // import 할 수 없고 값을 손으로 옮겨 적는데, 그 값이 낡으면 목업은 제품이 아닌
   // 팔레트를 리뷰에 보여 준다 — 그리고 리뷰가 판단하려는 것이 정확히 「이 팔레트
   // 안에서 이 컨트롤이 화면을 얼마나 가리는가」다. 그래서 사본을 대조한다.
-  const tokens = readFileSync(
-    resolve(webRoot, "src/design/tokens.css"),
-    "utf8"
-  );
+  const tokens = readSharedTokensCss();
   const copied = [...html.matchAll(/light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/g)];
   if (copied.length === 0) fail("the overlay mockup carries no tokens to check");
   for (const [pair] of copied) {

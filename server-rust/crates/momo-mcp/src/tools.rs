@@ -57,7 +57,7 @@ pub struct ToolDescriptor {
 /// a read-only tool can be waved through, a writing one asked about. They are
 /// **hints** — the server's own scope check is what enforces anything — so the
 /// only thing that matters here is that they never disagree with that check. They
-/// cannot: the human catalog builds this from the tool's `required_scope` alone.
+/// cannot: the human catalog builds this from the tool's scope and operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ToolAnnotations {
     /// `readOnlyHint`: the tool changes nothing.
@@ -74,20 +74,27 @@ pub struct ToolAnnotations {
 impl ToolAnnotations {
     /// The annotations of a tool whose only requirement is `scope`: that scope's row of
     /// the human scope table ([`crate::human::HUMAN_SCOPE_TABLE`], ADR-0216 증보 D18 6). A
-    /// pure function of the scope, and `const` so a catalog entry cannot carry any other
+    /// pure function of the scope and operation, and `const` so a catalog entry cannot carry any other
     /// value — the scope and the annotation come from one place (ADR-0216 D5). Nothing
     /// leaves the workspace (`openWorldHint` is false). A scope outside the table gets the
     /// most cautious hints (writes, not idempotent, irreversible).
     pub const fn for_scope(scope: &str) -> ToolAnnotations {
+        Self::for_operation(scope, "")
+    }
+
+    const fn for_operation(scope: &str, name: &str) -> Self {
         let table = &crate::human::HUMAN_SCOPE_TABLE;
         let mut index = 0;
         while index < table.len() {
             let row = &table[index];
             if const_str_eq(scope, row.scope) {
+                // D18: create and close share a scope. Only create requires a replay key.
+                let keyed = const_str_eq(scope, crate::human::SCOPE_WORK_WRITE)
+                    && const_str_eq(name, crate::human::TOOL_WORK_CREATE);
                 return ToolAnnotations {
                     read_only: row.read_only,
-                    destructive: row.destructive,
-                    idempotent: row.idempotent,
+                    destructive: !keyed && row.destructive,
+                    idempotent: keyed || row.idempotent,
                     open_world: false,
                 };
             }
@@ -211,7 +218,7 @@ impl ToolDescriptor {
             description,
             required_scope,
             schema,
-            annotations: Some(ToolAnnotations::for_scope(required_scope)),
+            annotations: Some(ToolAnnotations::for_operation(required_scope, name)),
         }
     }
 }
@@ -220,7 +227,7 @@ pub const TOOL_INBOX_READ: &str = "oort_inbox_read";
 pub const TOOL_CONVERSATION_READ: &str = "oort_conversation_read";
 pub const TOOL_MESSAGE_POST: &str = "oort_message_post";
 pub const TOOL_JOBS_CLAIM: &str = "oort_jobs_claim";
-/// ADR-0162 증보 4 (#3831, 성재 결재 「둘 다 (추천)」 2026-10-14) — claim one job, send the
+/// ADR-0162 증보 4 (#3831, 시작 보고와 최근 대화 읽기를 수령 호출에 통합) — claim one job, send the
 /// start report and read the recent conversation in ONE call. Opened by `agent:jobs:read`
 /// like the claim; the start report additionally needs `agent:runs:callback` and the
 /// conversation additionally needs `messages:read` (both re-proved inside the call).
@@ -247,7 +254,7 @@ pub const TOOL_ACTION_INITIATE: &str = "oort_action_initiate";
 /// who asked. Opened by `messages:write`: it writes one message in the run's
 /// own channel and grants nothing more (G5).
 pub const TOOL_CARD_SUGGEST: &str = "oort_card_suggest";
-/// ADR-0200 D4-5 (#3742, 성재 결재 2026-10-13) — "I am alive", and nothing else.
+/// ADR-0200 D4-5 (#3742) — liveness heartbeat only, reporting reachability and nothing else.
 /// It rides the existing `agent:inbox:read` scope (no new scope) and writes one
 /// column pair on the caller's own connection, throttled to one write per 30 s.
 /// It proves the runtime is up, never that it takes work: the derived liveness
@@ -1557,12 +1564,13 @@ const AI_CONNECT_SCOPES: [&str; 2] = ["mine", "team"];
 // against `momo_agent::card_suggest::SETTINGS_OPEN_SECTIONS`. The domain
 // normaliser makes `section` required for this command (this schema cannot
 // express "required when commandId is settings.open").
-const SETTINGS_OPEN_SECTIONS: [&str; 12] = [
+const SETTINGS_OPEN_SECTIONS: [&str; 13] = [
     "profile",
     "appearance",
     "notifications",
     "shortcuts",
     "devices",
+    "security",
     "workspace",
     "members",
     "memory",
@@ -2463,8 +2471,8 @@ fn has_scope(scopes: &[String], required: &str) -> bool {
 /// per-cause code: which rule a call broke is not something an unauthorized
 /// caller should be able to enumerate.
 ///
-/// **One exception, by decision (ADR-0162 증보 5 C3, 결재 「정해진 칸으로 보고
-/// (추천)」 2026-10-15):** a fault inside `oort_run_complete.artifacts` answers
+/// **One exception, by decision (ADR-0162 증보 5 C3, structured field-error
+/// reporting):** a fault inside `oort_run_complete.artifacts` answers
 /// [`ToolFailure::InvalidArtifacts`], which names the field and the closed rule
 /// (never the value) so the agent can fix exactly that field and send again.
 /// It reveals nothing the published `inputSchema` does not already state, and it

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * 사진 뷰어 캡처용 첨부 스텁 (#4293). 의존성 0 — `origin-stub.mjs` 와 같은 종류다.
+ * 사진 장면 캡처용 첨부 스텁 (#4293 · #6560). 의존성 0 — `origin-stub.mjs` 와 같은 종류다.
  *
- * 폰의 사진 뷰어는 첨부 바이트를 `GET {apiBase}/v1/workspaces/{ws}/channels/{ch}/attachments/{id}/content`
+ * 폰의 사진 행·사진 뷰어는 첨부 바이트를
+ * `GET {apiBase}/v1/workspaces/{ws}/channels/{ch}/attachments/{id}/content`
  * 로 받아 앱 캐시에 쓴다(`src/features/attachments/content.ts`). 하네스에는 서버가 없으므로 이 스텁이
  * 그 한 길만 대신 답한다. 그래서 **배송되는 내려받기 코드가 그대로 돈다** — 앱 코드에 시험용 틈을
  * 내지 않았다.
@@ -21,15 +22,16 @@
  *
  * 그 밖의 id 는 404 다 — 실패 상태를 찍을 때 쓴다.
  *
- * Run:  node measure/photo-stub.mjs            (포트 18993, `PHOTO_STUB_PORT` 로 바꾼다)
+ * Run:  node clients/mobile/measure/photo-stub.mjs   (포트 18993, `PHOTO_STUB_PORT` 로 바꾼다)
  */
 import {createServer} from 'node:http';
-import {execFile} from 'node:child_process';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {deflateSync} from 'node:zlib';
 
-const PORT = Number(process.env.PHOTO_STUB_PORT ?? 18993);
+export const DEFAULT_PHOTO_STUB_PORT = 18993;
 
-const PICTURES = {
+export const PICTURES = {
   'photo-solo': {width: 900, height: 1200, rgb: [62, 142, 134]},
   'photo-a': {width: 1200, height: 900, rgb: [217, 123, 79]},
   'photo-b': {width: 1200, height: 900, rgb: [108, 123, 217]},
@@ -85,7 +87,7 @@ function chunk(type, data) {
 const clamp = value => Math.max(0, Math.min(255, Math.round(value)));
 
 /** 8비트 RGB 그라데이션 PNG 한 장(위 머리말의 하늘·땅·해). */
-function picturePng({width, height, rgb, ticks, ink}) {
+export function picturePng({width, height, rgb, ticks, ink}) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -130,47 +132,63 @@ function picturePng({width, height, rgb, ticks, ink}) {
 }
 
 const CONTENT = /\/attachments\/([^/]+)\/content$/;
+const MAX_LOG_BYTES = 16 * 1024;
 
-createServer((request, response) => {
+export function handlePhotoStubRequest(
+  request,
+  response,
+  {log = line => process.stdout.write(`${line}\n`)} = {},
+) {
   const url = new URL(request.url ?? '/', 'http://stub');
-  // #4775 test-only native double tap. Unlike Maestro's two XCTest calls, one macOS dc event has no RPC gap.
-  // Opt in with PHOTO_NATIVE_TAP_X/Y (desktop points over the foreground simulator's photo).
-  // Never enabled in the app; browser-origin requests cannot drive host input.
-  if (url.pathname === '/test/native-double-tap' && request.method === 'POST') {
-    const x = Number(process.env.PHOTO_NATIVE_TAP_X);
-    const y = Number(process.env.PHOTO_NATIVE_TAP_Y);
-    if (request.headers.origin || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) {
-      response.writeHead(412).end('Set PHOTO_NATIVE_TAP_X/Y to the foreground simulator photo');
-      return;
-    }
-    execFile('cliclick', [`dc:${x},${y}`], {timeout: 2000}, error => {
-      response.writeHead(error ? 500 : 200).end(error ? 'Native double tap failed (cliclick/accessibility)' : 'ok');
-    });
-    return;
-  }
 
   // #5224 measure-only: the harness posts where each finger landed so an automated pinch can be checked against the picture.
   if (url.pathname === '/log' && request.method === 'POST') {
     let body = '';
-    request.on('data', chunk => { body += chunk; });
+    let size = 0;
+    request.on('data', part => {
+      size += part.length;
+      if (size <= MAX_LOG_BYTES) body += part;
+    });
     request.on('end', () => {
-      process.stdout.write(`LOG ${body}\n`);
+      log(`LOG ${body}`);
       response.writeHead(204).end();
     });
     return;
   }
 
   const id = CONTENT.exec(url.pathname)?.[1];
-  const picture = id === undefined ? undefined : PICTURES[decodeURIComponent(id)];
+  let picture;
+  if (id !== undefined) {
+    try {
+      picture = PICTURES[decodeURIComponent(id)];
+    } catch {
+      picture = undefined;
+    }
+  }
   if (picture === undefined) {
-    process.stdout.write(`404 ${url.pathname}\n`);
+    log(`404 ${url.pathname}`);
     response.writeHead(404).end();
     return;
   }
   const png = picturePng(picture);
-  process.stdout.write(`200 ${url.pathname} (${png.length} bytes)\n`);
+  log(`200 ${url.pathname} (${png.length} bytes)`);
   response.writeHead(200, {'Content-Type': 'image/png', 'Content-Length': png.length});
   response.end(png);
-}).listen(PORT, '127.0.0.1', () => {
-  process.stdout.write(`photo stub on 127.0.0.1:${PORT}\n`);
-});
+}
+
+export function createPhotoStubServer(options = {}) {
+  return createServer((request, response) =>
+    handlePhotoStubRequest(request, response, options),
+  );
+}
+
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  const port = Number(process.env.PHOTO_STUB_PORT ?? DEFAULT_PHOTO_STUB_PORT);
+  createPhotoStubServer().listen(port, '127.0.0.1', () => {
+    process.stdout.write(`photo stub on 127.0.0.1:${port}\n`);
+  });
+}

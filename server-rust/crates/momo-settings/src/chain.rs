@@ -385,8 +385,27 @@ pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>
     )
     .fetch_all(&mut *conn)
     .await?;
-    Ok(rows
-        .into_iter()
+    Ok(chain_from_rows(rows))
+}
+
+/// API projection. Keep the row layout without selecting either sealed column.
+pub async fn read_chain_metadata(
+    conn: &mut PgConnection,
+) -> Result<Vec<StoredChainEntry>, DbError> {
+    let rows: Vec<ChainRow> = sqlx::query_as(
+        "SELECT id, position, base_url, ''::bytea, mode, enabled, provider_format, \
+                envelope_format, envelope_body_generation, envelope_wrap_generation, \
+                envelope_master_key_ref, NULL::bytea, updated_by, \
+                floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link_chain ORDER BY position ASC",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(chain_from_rows(rows))
+}
+
+fn chain_from_rows(rows: Vec<ChainRow>) -> Vec<StoredChainEntry> {
+    rows.into_iter()
         .map(
             |(
                 id,
@@ -424,7 +443,7 @@ pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>
                 }
             },
         )
-        .collect())
+        .collect()
 }
 
 /// Replace the entire chain with explicit row ids and envelope columns, so
@@ -434,6 +453,15 @@ pub async fn replace_chain_entries(
     entries: &[ChainWriteEntry],
     updated_by: Uuid,
 ) -> Result<Vec<StoredChainEntry>, DbError> {
+    let next_updated_at_ms: i64 = sqlx::query_scalar(
+        "SELECT greatest( \
+             floor(extract(epoch from clock_timestamp()) * 1000)::bigint, \
+             coalesce(max(floor(extract(epoch from updated_at) * 1000)::bigint) + 1, 1) \
+           ) \
+           FROM provider_link_chain",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
     sqlx::query("DELETE FROM provider_link_chain")
         .execute(&mut *conn)
         .await?;
@@ -443,7 +471,8 @@ pub async fn replace_chain_entries(
                (id, position, base_url, bearer_ciphertext, mode, enabled, provider_format, \
                 envelope_format, envelope_body_generation, envelope_wrap_generation, \
                 envelope_master_key_ref, sealed_envelope, updated_by, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, \
+                     timestamptz 'epoch' + ($14::bigint * interval '1 millisecond'))",
         )
         .bind(entry.id)
         .bind(entry.position)
@@ -458,6 +487,7 @@ pub async fn replace_chain_entries(
         .bind(entry.envelope.master_key_ref.as_deref())
         .bind(entry.envelope.sealed_envelope.as_deref())
         .bind(updated_by)
+        .bind(next_updated_at_ms)
         .execute(&mut *conn)
         .await?;
     }
@@ -496,10 +526,17 @@ pub async fn replace_chain(
 
 /// Drop every fallback hop; returns how many were removed.
 pub async fn delete_all_chain_entries(conn: &mut PgConnection) -> Result<u64, DbError> {
-    let removed = sqlx::query("DELETE FROM provider_link_chain")
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
+    let removed = delete_all_chain_entries_returning_ids(conn).await?;
+    Ok(removed.len() as u64)
+}
+
+/// Drop every fallback hop and return the removed row IDs.
+pub async fn delete_all_chain_entries_returning_ids(
+    conn: &mut PgConnection,
+) -> Result<Vec<Uuid>, DbError> {
+    let removed: Vec<Uuid> = sqlx::query_scalar("DELETE FROM provider_link_chain RETURNING id")
+        .fetch_all(&mut *conn)
+        .await?;
     Ok(removed)
 }
 

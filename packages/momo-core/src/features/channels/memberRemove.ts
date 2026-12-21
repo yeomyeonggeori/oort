@@ -1,5 +1,5 @@
 import { ApiError, uuidEq, type MembershipRole, type RosterMember } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorRef, type NetworkErrorRef } from "../../lib/http";
 import type { MessageKey } from "../../i18n/generated/messages";
 
 // =============================================================================
@@ -58,14 +58,14 @@ export type ChannelMemberRemoveFailureKey = Extract<MessageKey, `timeline.member
  */
 export function channelMemberRemoveFailure(error: unknown): {
   key: ChannelMemberRemoveFailureKey;
-  values?: { reason: string };
+  reasonRef?: NetworkErrorRef;
 } {
   if (error instanceof ApiError) {
     if (error.status === 403) return { key: "timeline.memberPanel.removeErrorForbidden" };
     if (error.status === 404) return { key: "timeline.memberPanel.removeErrorNotFound" };
   }
   if (error instanceof NetworkError) {
-    return { key: "timeline.memberPanel.removeErrorNetwork", values: { reason: error.message } };
+    return { key: "timeline.memberPanel.removeErrorNetwork", reasonRef: networkErrorRef(error) };
   }
   return { key: "timeline.memberPanel.removeErrorGeneric" };
 }

@@ -9,6 +9,9 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { ThreadComposer } from "@/features/timeline/ThreadComposer";
 import { ComposerAutocompleteList } from "./ComposerAutocompleteList";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
 import { memberCandidates } from "./composerAutocomplete";
 
 // =============================================================================
@@ -39,11 +42,11 @@ const MEMBERS: RosterMember[] = [
   agent({ handle: "intern", displayName: "김인턴", brain: "team_key", callableBy: "everyone" }),
   agent({
     handle: "sj",
-    displayName: "성재의 Claude Code",
+    displayName: "지후의 Claude Code",
     brain: "subscription",
     callableBy: "owner_only",
     ownerHumanId: OWNER,
-    owner: { id: OWNER, displayName: "성재" },
+    owner: { id: OWNER, displayName: "지후" },
     hostOnline: false,
   }),
   agent({ handle: "legacy", displayName: "옛 서버 에이전트" }),
@@ -54,8 +57,11 @@ const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENV
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 
-beforeAll(() => {
+// 작성 중 한 줄은 코어 사전 키를 화면 언어로 푼다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
+let koLocale: AppLocale;
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
 });
 afterEach(() => {
   if (mountedRoot) act(() => mountedRoot?.unmount());
@@ -74,12 +80,12 @@ function mount(node: ReactElement): HTMLElement {
 
 describe("memberCandidates", () => {
   it("carries the core line, badge and lock for agents only", () => {
-    const rows = memberCandidates(MEMBERS, "", undefined, VIEWER);
+    const rows = memberCandidates(koreanFormatMessage, MEMBERS, "", undefined, VIEWER);
     const byId = new Map(rows.map((row) => [row.id, row]));
-    expect(byId.get("id-intern")?.agent).toEqual({ line: "팀 키 · 누구나", badge: "팀 키", locked: false });
+    expect(byId.get("id-intern")?.agent).toEqual({ line: "팀 API 키 · 팀원 누구나", badge: "팀 API 키", locked: false });
     expect(byId.get("id-sj")?.agent).toEqual({
-      line: "성재 님 개인 구독 · 성재 님만 부를 수 있어요 · 맥 꺼짐",
-      badge: "성재 님만",
+      line: "지후 님의 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐",
+      badge: "지후 님만",
       locked: true,
     });
     // 서버가 쓰는 AI를 말하지 않은 에이전트와 사람은 줄이 없다.
@@ -94,7 +100,7 @@ describe("ComposerAutocompleteList with agent annotations", () => {
       createElement(ComposerAutocompleteList, {
         id: "l",
         kind: "mention",
-        candidates: memberCandidates(MEMBERS, "", undefined, VIEWER),
+        candidates: memberCandidates(koreanFormatMessage, MEMBERS, "", undefined, VIEWER),
         highlight: 0,
         onChoose: () => undefined,
         testId: "l",
@@ -109,9 +115,9 @@ describe("ComposerAutocompleteList with agent annotations", () => {
     expect(options).toHaveLength(4);
     const sj = options.find((o) => o.textContent?.includes("@sj"));
     expect(sj?.querySelector("[data-testid='mention-agent-line']")?.textContent).toBe(
-      "성재 님 개인 구독 · 성재 님만 부를 수 있어요 · 맥 꺼짐"
+      "지후 님의 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐"
     );
-    expect(sj?.querySelector("[data-testid='mention-badge']")?.textContent).toBe("성재 님만");
+    expect(sj?.querySelector("[data-testid='mention-badge']")?.textContent).toBe("지후 님만");
     expect(sj?.querySelector("[data-testid='mention-locked-mark']")).not.toBeNull();
     expect(sj?.hasAttribute("data-locked")).toBe(true);
     const intern = options.find((o) => o.textContent?.includes("@intern"));
@@ -124,17 +130,17 @@ describe("ComposerAutocompleteList with agent annotations", () => {
   it("keeps the chip in its own column so a long wrapped name cannot push it to another line", () => {
     const long = agent({
       handle: "long",
-      displayName: "성재의 아주 긴 이름을 가진 Claude Code 에이전트 (개발팀 공용 아님)",
+      displayName: "지후의 아주 긴 이름을 가진 Claude Code 에이전트 (개발팀 공용 아님)",
       brain: "subscription",
       callableBy: "owner_only",
       ownerHumanId: OWNER,
-      owner: { id: OWNER, displayName: "성재" },
+      owner: { id: OWNER, displayName: "지후" },
     });
     mount(
       createElement(ComposerAutocompleteList, {
         id: "l",
         kind: "mention",
-        candidates: memberCandidates([long], "", undefined, VIEWER),
+        candidates: memberCandidates(koreanFormatMessage, [long], "", undefined, VIEWER),
         highlight: 0,
         onChoose: () => undefined,
         testId: "l",
@@ -162,7 +168,7 @@ describe("ComposerAutocompleteList with agent annotations", () => {
       createElement(ComposerAutocompleteList, {
         id: "l",
         kind: "mention",
-        candidates: memberCandidates(MEMBERS, "sj", undefined, VIEWER),
+        candidates: memberCandidates(koreanFormatMessage, MEMBERS, "sj", undefined, VIEWER),
         highlight: 0,
         onChoose: (c) => chosen.push(c.insert),
         testId: "l",
@@ -181,7 +187,7 @@ describe("ComposerAutocompleteList with agent annotations", () => {
       createElement(ComposerAutocompleteList, {
         id: "l",
         kind: "mention",
-        candidates: memberCandidates([MEMBERS[3]], "", undefined, VIEWER),
+        candidates: memberCandidates(koreanFormatMessage, [MEMBERS[3]], "", undefined, VIEWER),
         highlight: 0,
         onChoose: () => undefined,
         testId: "l",
@@ -220,22 +226,25 @@ describe("ThreadComposer one-liner", () => {
   function open() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return mount(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          SessionProvider,
-          { value: session() },
-          createElement(ThreadComposer, {
-            workspaceId: "w",
-            channelId: "c",
-            rootId: "r",
-            directory: makeDirectory(MEMBERS),
-            channels: [],
-            onSent: vi.fn(),
-          })
-        )
-      )
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            SessionProvider,
+            { value: session() },
+            createElement(ThreadComposer, {
+              workspaceId: "w",
+              channelId: "c",
+              rootId: "r",
+              directory: makeDirectory(MEMBERS),
+              channels: [],
+              onSent: vi.fn(),
+            })
+          )
+        ),
+      })
     );
   }
 
@@ -246,7 +255,7 @@ describe("ThreadComposer one-liner", () => {
     expect(root.querySelector("[data-testid='thread-composer-agent-notice']")).toBeNull();
     type(root, "@sj 배포 요약 부탁해요");
     expect(root.querySelector("[data-testid='thread-composer-agent-notice']")?.textContent).toBe(
-      "성재의 Claude Code는 성재 님만 부를 수 있어요. 보내도 답하지 않아요."
+      "지후의 Claude Code는 지후 님만 부를 수 있어요. 보내도 답하지 않아요."
     );
     type(root, "배포 요약 부탁해요");
     expect(root.querySelector("[data-testid='thread-composer-agent-notice']")).toBeNull();

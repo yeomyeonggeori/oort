@@ -603,6 +603,7 @@ pub async fn pending_controls_for_host_in_tx(
                WHERE h.id = work_control.target_host_id \
                  AND h.workspace_id = work_control.workspace_id \
                  AND h.revoked_at IS NULL \
+                 AND (work_control.kind = '{KIND_KILL}' OR {scope_allows}) \
             ) \
             AND ( \
               (work_control.kind = '{KIND_KILL}' AND EXISTS ( \
@@ -630,11 +631,7 @@ pub async fn pending_controls_for_host_in_tx(
                WHERE h.id = work_control.target_host_id \
                  AND h.workspace_id = work_control.workspace_id \
                  AND h.scope = '{HOST_SCOPE_MEMBER}' \
-                 AND work_control.kind <> '{KIND_KILL}' \
-                 AND ( \
-                   work_control.requester_member_id <> h.owner_member_id \
-                   OR (work_control.kind = '{KIND_SPAWN}' AND {shell}) \
-                 ) \
+                 AND work_control.kind = '{KIND_SPAWN}' AND {shell} \
             ) \
             AND ($4 OR NOT EXISTS ( \
               SELECT 1 FROM work_host h \
@@ -668,6 +665,7 @@ pub async fn pending_controls_for_host_in_tx(
             ) \
           ORDER BY created_at, id \
           LIMIT 100",
+        scope_allows = target_host_scope_allows_sql("work_control.requester_member_id"),
         shell = shell_tool_sql(
             "work_control.workspace_id",
             "(work_control.payload->>'tool')",
@@ -1064,28 +1062,66 @@ pub async fn target_work_host_in_tx(
     workspace_id: Uuid,
     host_id: Uuid,
 ) -> Result<Option<TargetWorkHost>, T3Error> {
+    Ok(load_target_in_tx(conn, workspace_id, host_id, None)
+        .await?
+        .map(|(host, _)| host))
+}
+
+/// ADR-0188 D3 (#7319). Use the same test on the locked target before any
+/// write and on every queued request before the poll's LIMIT. Only internal
+/// SQL expressions are interpolated. A new scope must opt in explicitly.
+fn target_host_scope_allows_sql(requester: &str) -> String {
+    format!(
+        "(h.scope = 'workspace' OR \
+          (h.scope = '{HOST_SCOPE_MEMBER}' AND h.owner_member_id = {requester}))"
+    )
+}
+
+/// Returns the live host and whether it accepts work from this member.
+/// Keep a missing host distinct so callers can preserve non-disclosing errors.
+pub async fn work_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    host_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<(TargetWorkHost, bool)>, T3Error> {
+    load_target_in_tx(conn, workspace_id, host_id, Some(member_id)).await
+}
+
+async fn load_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    host_id: Uuid,
+    member_id: Option<Uuid>,
+) -> Result<Option<(TargetWorkHost, bool)>, T3Error> {
     use sqlx::Row as _;
     let sql = format!(
         "SELECT scope, owner_member_id, type AS host_type, display_name, \
-                {online} AS online \
-           FROM work_host \
+                {online} AS online, {scope_allows} AS scope_allows \
+           FROM work_host h \
           WHERE id = $2 AND workspace_id = $1 AND revoked_at IS NULL \
           FOR SHARE",
-        online = momo_wire::work_host_online_sql("")
+        online = momo_wire::work_host_online_sql("h"),
+        scope_allows = target_host_scope_allows_sql("$3"),
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
         .bind(host_id)
+        .bind(member_id)
         .fetch_optional(&mut *conn)
         .await?;
     let Some(row) = row else { return Ok(None) };
-    Ok(Some(TargetWorkHost {
+    let host = TargetWorkHost {
         scope: row.try_get("scope")?,
         owner_member_id: row.try_get("owner_member_id")?,
         host_type: row.try_get("host_type")?,
         display_name: row.try_get("display_name")?,
         online: row.try_get("online")?,
-    }))
+    };
+    let allowed = row
+        .try_get::<Option<bool>, _>("scope_allows")?
+        .unwrap_or(false);
+    Ok(Some((host, allowed)))
 }
 
 /// Swift `validateTargetHostScope` (:990-1005): a workspace-scoped host serves
@@ -1197,8 +1233,7 @@ pub async fn session_is_local_pty_in_tx(
 }
 /// A shell was asked of a remote host.
 pub const REFUSAL_REMOTE_HOST_SHELL: &str = "remote_host_shell_refused";
-/// Somebody other than the remote host's owner tried to decide work headed to
-/// it.
+/// Somebody other than the remote host's owner requested or decided work there.
 pub const REFUSAL_REMOTE_HOST_OWNER_REQUIRED: &str = "remote_host_owner_required";
 /// ADR-0188 R0.1 (#2582) — a member who is not a workspace admin asked to
 /// register a workspace-scoped host. Every refusal above keys on
@@ -1320,7 +1355,7 @@ pub async fn remote_host_refuses_tool_in_tx(
     Ok(refused)
 }
 
-/// #3431 (ADR-0193 D18, 성재 결재 2026-10-03): the profile key migration 029
+/// #3431 (ADR-0193 D18, owner 결재 2026-10-03): the profile key migration 029
 /// seeds for Claude Code.
 pub const TOOL_CLAUDE: &str = "claude";
 
@@ -1655,10 +1690,12 @@ pub async fn resume_target_rejection_in_tx(
     policy_mode: &str,
     policy_auto_target: Option<&str>,
 ) -> Result<Option<ResumeTargetRejection>, T3Error> {
-    let Some(host) = target_work_host_in_tx(conn, workspace_id, target_host_id).await? else {
+    let Some((host, allowed)) =
+        work_target_in_tx(conn, workspace_id, target_host_id, member_id).await?
+    else {
         return Ok(Some(ResumeTargetRejection::HostUnavailable));
     };
-    if !target_host_scope_allows(&host, member_id) {
+    if !allowed {
         return Ok(Some(ResumeTargetRejection::OtherMemberHost));
     }
     if policy_mode == "auto" {
@@ -1828,9 +1865,14 @@ pub async fn dispatched_spawn_owner_in_tx(
     tool: &str,
     label: &str,
 ) -> Result<Option<Uuid>, T3Error> {
-    let owner: Option<Uuid> = sqlx::query_scalar(
+    // An old agent dispatch can name the host owner's own agent. Check the
+    // actual requester, as the poll does, before resolving its human owner.
+    let sql = format!(
         "SELECT a.owner_human_id \
            FROM work_control wc \
+           JOIN work_host h \
+             ON h.workspace_id = wc.workspace_id AND h.id = wc.target_host_id \
+            AND {scope_allows} \
            JOIN member requester \
              ON requester.id = wc.requester_member_id \
             AND requester.workspace_id = wc.workspace_id \
@@ -1856,15 +1898,17 @@ pub async fn dispatched_spawn_owner_in_tx(
             AND wc.payload->>'tool' = $5 \
             AND wc.payload->>'label' = $6 \
           FOR SHARE OF wc",
-    )
-    .bind(control_id)
-    .bind(workspace_id)
-    .bind(channel_id)
-    .bind(host_id)
-    .bind(tool)
-    .bind(label)
-    .fetch_optional(&mut *conn)
-    .await?;
+        scope_allows = target_host_scope_allows_sql("wc.requester_member_id"),
+    );
+    let owner: Option<Uuid> = sqlx::query_scalar(&sql)
+        .bind(control_id)
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(host_id)
+        .bind(tool)
+        .bind(label)
+        .fetch_optional(&mut *conn)
+        .await?;
     if owner.is_some() {
         return Ok(owner);
     }
@@ -1936,8 +1980,8 @@ pub struct SpawnCall {
 /// alias (T5 확정 6). `None` when the control is not a signed new-work spawn of
 /// `owner_member_id` (an agent-requested spawn, a resume).
 ///
-/// The alias need not be a member of the channel (결재 2026-10-08, 「소유자면
-/// 어디서나」), so no membership is read. A switched-off alias still speaks for
+/// The alias need not be a member of the channel (소유자는 어느 채널에서나 개인 에이전트를
+/// 호출할 수 있음), so no membership is read. A switched-off alias still speaks for
 /// a session the owner started before switching it off.
 pub async fn spawn_call_in_tx(
     conn: &mut PgConnection,

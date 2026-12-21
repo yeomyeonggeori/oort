@@ -280,6 +280,22 @@ fn from_row(row: ProviderLinkRow) -> StoredProviderLink {
     }
 }
 
+/// API projection. Keep the row layout, but neither secret column appears in SQL.
+pub async fn read_link_metadata(
+    conn: &mut PgConnection,
+) -> Result<Option<StoredProviderLink>, DbError> {
+    let row: Option<ProviderLinkRow> = sqlx::query_as(
+        "SELECT credential_id, base_url, ''::bytea, mode, provider_format, \
+                envelope_format, envelope_body_generation, envelope_wrap_generation, \
+                envelope_master_key_ref, NULL::bytea, updated_by, \
+                floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link WHERE id = true LIMIT 1",
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.map(from_row))
+}
+
 /// Read the singleton, or `None` when the operator has configured no link.
 pub async fn read_link(conn: &mut PgConnection) -> Result<Option<StoredProviderLink>, DbError> {
     let row: Option<ProviderLinkRow> = sqlx::query_as(&format!(
@@ -493,11 +509,17 @@ pub async fn reseal_link_envelope(
 /// which is what decides whether an audit row is written — a DELETE that removed
 /// nothing changed nothing.
 pub async fn delete_link(conn: &mut PgConnection) -> Result<bool, DbError> {
-    let removed: Option<bool> =
-        sqlx::query_scalar("DELETE FROM provider_link WHERE id = true RETURNING true")
+    let removed = delete_link_returning_id(conn).await?;
+    Ok(removed.is_some())
+}
+
+/// Delete the singleton team primary link and return its `credential_id` when a row existed.
+pub async fn delete_link_returning_id(conn: &mut PgConnection) -> Result<Option<Uuid>, DbError> {
+    let removed: Option<Uuid> =
+        sqlx::query_scalar("DELETE FROM provider_link WHERE id = true RETURNING credential_id")
             .fetch_optional(&mut *conn)
             .await?;
-    Ok(removed.unwrap_or(false))
+    Ok(removed)
 }
 
 #[cfg(test)]

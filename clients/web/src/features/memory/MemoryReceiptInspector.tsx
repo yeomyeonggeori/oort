@@ -1,9 +1,12 @@
 import { Link } from "react-router-dom";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
 } from "@/design/ui/dialog";
 import { Button } from "@/design/ui/button";
 import {
@@ -61,36 +64,37 @@ export function MemoryReceiptInspector({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent opener={opener} data-testid="memory-inspector">
-        <div className="flex max-h-pane-lg flex-col gap-4 overflow-y-auto p-4">
-          <div className="flex flex-col gap-1">
-            <DialogTitle>{INSPECTOR_TITLE}</DialogTitle>
-            <DialogDescription data-testid="memory-inspector-summary">
+        <DialogHeader
+          title={INSPECTOR_TITLE}
+          description={
+            <span data-testid="memory-inspector-summary">
               <span data-numeric="">
                 {receiptSummaryLabel(model.servedCount)}
               </span>
-            </DialogDescription>
-            <p
-              className="break-keep text-meta text-ink-muted"
-              data-testid="memory-inspector-budget"
-            >
-              <span data-numeric="">
-                {inspectorBudgetLabel(model.usedChars, model.budgetChars)}
-              </span>
-            </p>
-          </div>
+            </span>
+          }
+        >
+          <p
+            className="break-keep text-meta text-ink-muted"
+            data-testid="memory-inspector-budget"
+          >
+            <span data-numeric="">
+              {inspectorBudgetLabel(model.usedChars, model.budgetChars)}
+            </span>
+          </p>
+        </DialogHeader>
 
+        <DialogBody>
           {model.digests.length > 0 && (
-            <section
+            <DialogGroup
+              title={INSPECTOR_DIGESTS_HEADING}
               aria-label={INSPECTOR_DIGESTS_HEADING}
-              className="flex flex-col gap-2"
               data-testid="memory-inspector-digests"
+              divided={false}
             >
-              <h3 className="text-meta font-medium text-ink-muted">
-                {INSPECTOR_DIGESTS_HEADING}
-              </h3>
-              <ul className="flex flex-col gap-3">
+              <ul className="flex flex-col divide-y divide-line">
                 {model.digests.map((digest) => (
-                  <li key={digest.id} data-testid="memory-inspector-digest">
+                  <li key={digest.id} className="p-3" data-testid="memory-inspector-digest">
                     <p className="whitespace-pre-line break-keep text-body text-ink">
                       {digest.body}
                     </p>
@@ -112,23 +116,21 @@ export function MemoryReceiptInspector({
                   </li>
                 ))}
               </ul>
-            </section>
+            </DialogGroup>
           )}
 
           {model.items.length > 0 && (
-            <section
+            <DialogGroup
+              title={INSPECTOR_ITEMS_HEADING}
               aria-label={INSPECTOR_ITEMS_HEADING}
-              className="flex flex-col gap-2"
               data-testid="memory-inspector-items"
+              divided={false}
             >
-              <h3 className="text-meta font-medium text-ink-muted">
-                {INSPECTOR_ITEMS_HEADING}
-              </h3>
-              <ul className="flex flex-col gap-3">
+              <ul className="flex flex-col divide-y divide-line">
                 {model.items.map((item) => (
                   <li
                     key={item.id}
-                    className="flex flex-col gap-1"
+                    className="flex flex-col gap-1 p-3"
                     data-testid="memory-inspector-item"
                   >
                     <span className="flex flex-wrap items-center gap-2">
@@ -149,19 +151,20 @@ export function MemoryReceiptInspector({
                       )}
                     </p>
                     <div>
-                      <Link
-                        to={`/memory?item=${encodeURIComponent(item.id)}`}
-                        onClick={() => onOpenChange(false)}
-                        className="tap-target inline-flex h-control-sm items-center rounded-md bg-surface-muted px-3 text-meta text-ink press hover:bg-surface-hover focus-visible:focus-ring"
-                        data-testid="memory-inspector-item-link"
-                      >
-                        {INSPECTOR_OPEN_ITEM}
-                      </Link>
+                      <Button asChild variant="secondary" size="sm" className="tap-target">
+                        <Link
+                          to={`/memory?item=${encodeURIComponent(item.id)}`}
+                          onClick={() => onOpenChange(false)}
+                          data-testid="memory-inspector-item-link"
+                        >
+                          {INSPECTOR_OPEN_ITEM}
+                        </Link>
+                      </Button>
                     </div>
                   </li>
                 ))}
               </ul>
-            </section>
+            </DialogGroup>
           )}
 
           {nothingListed && (
@@ -173,51 +176,36 @@ export function MemoryReceiptInspector({
             </p>
           )}
           {model.unlistedCount > 0 && (
-            <p
-              className="break-keep text-meta text-ink-muted"
-              data-testid="memory-inspector-unlisted"
-            >
+            <DialogNote kind="unknown" data-testid="memory-inspector-unlisted">
               <span data-numeric="">
                 {inspectorUnlistedLabel(model.unlistedCount)}
               </span>
-            </p>
+            </DialogNote>
           )}
-          <p className="break-keep text-meta text-ink-muted">
-            {RECEIPT_ONLY_READABLE}
-          </p>
-          <p className="break-keep text-meta text-ink-muted">
-            {INSPECTOR_NOTE}
-          </p>
+          <DialogNote kind="scope">
+            <span>{RECEIPT_ONLY_READABLE}</span>
+            <span className="text-meta text-ink-muted">{INSPECTOR_NOTE}</span>
+          </DialogNote>
 
           {model.withheldCount !== null && (
-            <div
-              className="flex flex-col gap-1 border-t border-line pt-3"
-              data-testid="memory-inspector-withheld"
-            >
-              <p className="break-keep text-body text-ink">
-                <span data-numeric="">
+            <DialogGroup divided={false} data-testid="memory-inspector-withheld">
+              <DialogNote kind="unknown">
+                <span className="text-body text-ink" data-numeric="">
                   {withheldLabel(model.withheldCount)}
                 </span>
-              </p>
-              <p className="break-keep text-meta text-ink-muted">
-                {WITHHELD_EXPLAIN_COPY}
-              </p>
-            </div>
+                <span className="text-meta text-ink-muted">
+                  {WITHHELD_EXPLAIN_COPY}
+                </span>
+              </DialogNote>
+            </DialogGroup>
           )}
+        </DialogBody>
 
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="tap-target"
-              onClick={() => onOpenChange(false)}
-              data-testid="memory-inspector-close"
-            >
-              {INSPECTOR_CLOSE}
-            </Button>
-          </div>
-        </div>
+        <DialogFooter
+          cancelLabel={INSPECTOR_CLOSE}
+          cancelTestId="memory-inspector-close"
+          onCancel={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

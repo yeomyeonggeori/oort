@@ -367,7 +367,9 @@ async fn install_sealed_subscription(
             url_sealed: &sealed,
             url_masked: &masked,
         },
+        &[],
         &kinds_vec,
+        false,
         true,
         tenant.member,
     )
@@ -440,7 +442,7 @@ async fn slack_and_discord_deliver_formatted_bounded_mention_safe_bodies_without
 
     let slack_marker = "SLK_DELIVER_MARKER_4321";
     let discord_marker = "DSC_DELIVER_MARKER_8765";
-    let _slack_sub = install_sealed_subscription(
+    let slack = install_sealed_subscription(
         &su,
         &tenant,
         SubscriptionFormat::Slack,
@@ -497,6 +499,18 @@ async fn slack_and_discord_deliver_formatted_bounded_mention_safe_bodies_without
     // Verify Discord deliveries.
     let discord_calls = discord_mock.calls();
     assert_eq!(discord_calls.len(), 2);
+    let original: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload->'event' FROM outbox WHERE kind='webhook_delivery' AND partition_key=$1 ORDER BY id",
+    ).bind(slack).fetch_all(&su).await.unwrap();
+    assert_eq!(original.len(), 2);
+    for (i, source) in original.iter().enumerate() {
+        use momo_webhook_sender::format_delivery_body;
+        let bytes = |format| format_delivery_body(format, source).unwrap().body;
+        let slack = bytes(SubscriptionFormat::Slack);
+        let discord = bytes(SubscriptionFormat::Discord);
+        assert_eq!(slack_calls[i].body.as_bytes(), slack);
+        assert_eq!(discord_calls[i].body.as_bytes(), discord);
+    }
     for call in &discord_calls {
         assert!(
             !call.has_momo_signature,
@@ -901,20 +915,25 @@ async fn legacy_oort_subscription_keeps_signed_verbatim_delivery_and_safe_transp
 
     let secret_ref = momo_webhook::random_reference();
     let mut conn = su.acquire().await.expect("conn");
-    create_subscription(
+    let fresh = create_subscription(
         &mut conn,
         tenant.workspace,
         SubscriptionDestination::Oort {
             url: &format!("http://{oort_addr}/mock"),
             secret_ref: &secret_ref,
         },
+        &[],
         &["mention".to_string()],
-        true,
+        false,
+        false,
         tenant.member,
     )
     .await
     .expect("create oort");
 
+    sqlx::query("INSERT INTO event_subscription (workspace_id,url,secret_ref,event_kinds,created_by,updated_by,envelope_version)
+                 SELECT workspace_id,url,secret_ref,event_kinds,created_by,updated_by,'v0' FROM event_subscription WHERE id=$1")
+        .bind(fresh.id).execute(&mut *conn).await.unwrap();
     post_mention(&su, &tenant, 1, "legacy oort body").await;
 
     let sender = WebhookSender::new(

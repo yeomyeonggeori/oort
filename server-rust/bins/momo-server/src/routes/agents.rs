@@ -54,15 +54,19 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_agent::{
     agent_editor_authorizes, allowed_agent_models, authorize_agent_registration,
-    create_agent_identity_in_tx, decide_personal_agent_pause, default_enabled_tools,
-    load_agent_edit_subject_in_tx, load_agent_model_policy_in_tx, load_agent_profile_in_tx,
-    lock_agent_pause_state_in_tx, member_qualification_in_tx, normalized_model,
+    create_agent_identity_in_tx, decide_personal_agent_pause, decide_team_agent_lifecycle,
+    default_enabled_tools, load_agent_edit_subject_in_tx, load_agent_model_policy_in_tx,
+    load_agent_profile_in_tx, load_agent_subject_any_status_in_tx, lock_agent_pause_state_in_tx,
+    lock_team_agent_lifecycle_in_tx, member_qualification_in_tx, normalized_model,
     normalized_system_prompt, set_agent_model_source_in_tx, set_agent_paused_with_admin_flag_in_tx,
-    set_agent_thread_reply_wake_in_tx, upsert_agent_profile_in_tx, validate_agent_profile,
-    validated_config, AgentClassification, AgentCreation, AgentProfile, AgentProfileSpec,
+    set_agent_thread_reply_wake_in_tx, sync_team_agent_rest_lifecycle_in_tx,
+    upsert_agent_profile_in_tx, validate_agent_profile, validated_config, AgentClassification,
+    AgentClassificationStatus, AgentCreation, AgentProfile, AgentProfileSpec,
     AgentRegistrationPlan, AgentSpecInvalid, ModelSource, NewAgentMember, PersonalPauseDecision,
-    RegistrationCallerRole, RegistrationRefusal, CODE_PERSONAL_AGENT_ADMIN_PAUSED,
-    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+    RegistrationCallerRole, RegistrationRefusal, TeamAgentLifecycleAction,
+    TeamAgentLifecycleDecision, CODE_PERSONAL_AGENT_ADMIN_PAUSED,
+    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, CODE_TEAM_AGENT_ARCHIVED,
+    CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE,
 };
 use momo_auth::{is_hosted_agent_activated_in_tx, Principal, HOSTED_CONNECTION_MANAGED_CODE};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -89,8 +93,11 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::agent_owner_notifications::{
-    record_personal_agent_owner_notification_in_tx, resolve_owner_notification_target_in_tx,
-    OwnerNoticeAction,
+    merge_owner_notice_audit_fields, record_personal_agent_owner_notification_in_tx,
+    record_team_agent_owner_notification_in_tx, record_team_profile_owner_notification_in_tx,
+    resolve_owner_notification_target_in_tx, resolve_team_agent_owner_notification_target_in_tx,
+    resolve_team_profile_owner_notification_target_in_tx, OwnerNoticeAction,
+    TeamProfileChangedItem,
 };
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
@@ -100,6 +107,74 @@ use crate::AppState;
 
 fn spec_error(invalid: AgentSpecInvalid) -> ApiError {
     ApiError::bad_request(invalid.to_string())
+}
+
+/// Compute which profile facets actually changed between the pre-write state
+/// and the stored `AgentProfile` (#7681). Returns an empty vector on a no-op
+/// save so duplicate/unchanged PUTs emit 0 owner notifications.
+fn diff_agent_profile_changes(
+    before: Option<&AgentProfile>,
+    before_agent_flags: Option<&(ModelSource, bool, Option<String>)>,
+    after: &AgentProfile,
+) -> Vec<TeamProfileChangedItem> {
+    let default_triggers = json!({ "mention": true });
+    let (
+        prev_instructions,
+        prev_model_pref,
+        prev_effort_pref,
+        prev_tools,
+        prev_triggers,
+        prev_model_source,
+        prev_wake,
+        prev_reactions,
+    ) = match before {
+        Some(prev) => (
+            prev.instructions.as_str(),
+            prev.model_pref.as_deref(),
+            prev.effort_pref.as_deref(),
+            prev.enabled_tools.as_slice(),
+            &prev.triggers,
+            prev.model_source,
+            prev.thread_reply_wake,
+            prev.agent_reactions.as_deref(),
+        ),
+        None => {
+            let (src, wake, react) = match before_agent_flags {
+                Some((src, wake, react)) => (*src, *wake, react.as_deref()),
+                None => (after.model_source, after.thread_reply_wake, None),
+            };
+            ("", None, None, &[][..], &default_triggers, src, wake, react)
+        }
+    };
+    let mut items = Vec::new();
+    if prev_instructions != after.instructions.as_str() {
+        items.push(TeamProfileChangedItem::Instructions);
+    }
+    if prev_model_pref != after.model_pref.as_deref()
+        || prev_effort_pref != after.effort_pref.as_deref()
+    {
+        items.push(TeamProfileChangedItem::Model);
+    }
+    if prev_model_source != after.model_source {
+        items.push(TeamProfileChangedItem::Connection);
+    }
+    let prev_tool_set: std::collections::BTreeSet<&str> =
+        prev_tools.iter().map(String::as_str).collect();
+    let after_tool_set: std::collections::BTreeSet<&str> =
+        after.enabled_tools.iter().map(String::as_str).collect();
+    if prev_tool_set != after_tool_set {
+        items.push(TeamProfileChangedItem::Tools);
+    }
+    if prev_triggers != &after.triggers {
+        items.push(TeamProfileChangedItem::Triggers);
+    }
+    if prev_wake != after.thread_reply_wake {
+        items.push(TeamProfileChangedItem::ThreadReplyWake);
+    }
+    if prev_reactions != after.agent_reactions.as_deref() {
+        items.push(TeamProfileChangedItem::Reactions);
+    }
+    items
 }
 
 fn profile_dto(profile: &AgentProfile) -> AgentProfileDto {
@@ -555,6 +630,20 @@ pub async fn rename(
                     // (`all`, `admin`, `모두`, …) — the write refused it before touching anything.
                     Err(rejected) => return Ok(Err(ApiError::bad_request(rejected.to_string()))),
                 };
+                let name_changed = applied.previous_display_name != applied.member.display_name;
+                let team_notice_target = if name_changed {
+                    Some(
+                        resolve_team_profile_owner_notification_target_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                            actor_member_id,
+                        )
+                        .await?,
+                    )
+                } else {
+                    None
+                };
                 let mut detail = json!({
                     "old": applied.previous_display_name,
                     "new": applied.member.display_name,
@@ -564,7 +653,10 @@ pub async fn rename(
                 if let Some(alias) = &applied.alias_sync {
                     detail["alias"] = alias.audit_detail();
                 }
-                write_audit(
+                if let Some(target) = &team_notice_target {
+                    merge_owner_notice_audit_fields(&mut detail, target);
+                }
+                let audit_log_id = write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, "member.renamed")
                         .by(actor_member_id)
@@ -574,6 +666,21 @@ pub async fn rename(
                         .with_schema("momo.member.renamed.v1", detail),
                 )
                 .await?;
+                if let Some(target) = &team_notice_target {
+                    record_team_profile_owner_notification_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        actor_member_id,
+                        audit_log_id,
+                        target,
+                        &[TeamProfileChangedItem::DisplayName {
+                            before: applied.previous_display_name,
+                            after: applied.member.display_name.clone(),
+                        }],
+                    )
+                    .await?;
+                }
                 Ok(Ok(SelfMemberResponse {
                     member: MemberDto {
                         id: applied.member.id.to_string(),
@@ -693,6 +800,7 @@ pub async fn put_profile(
     };
     let actor_member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let runner_models = state.shared_runner_allowed_models.clone();
 
     let profile = settle_db(
         "agents.put_profile",
@@ -708,13 +816,61 @@ pub async fn put_profile(
                 {
                     return Ok(Err(rejection));
                 }
+                let is_shared_runner =
+                    momo_agent::is_shared_runner_profile_in_tx(conn, workspace_id, agent_member_id)
+                        .await?;
+                if is_shared_runner && !spec.enabled_tools.is_empty() {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::BAD_REQUEST,
+                        crate::routes::shared_runner_profiles::CODE_TOOLS_FORBIDDEN,
+                        "shared runner personal profiles do not allow tools or arbitrary code",
+                    )));
+                }
+                let previous_profile =
+                    load_agent_profile_in_tx(conn, workspace_id, agent_member_id).await?;
+                let previous_agent_flags = if previous_profile.is_none() {
+                    momo_db::sqlx::query_as::<_, (String, bool, Option<String>)>(
+                        "SELECT model_source, thread_reply_wake, agent_reactions \
+                           FROM agent WHERE workspace_id = $1 AND member_id = $2",
+                    )
+                    .bind(workspace_id)
+                    .bind(agent_member_id)
+                    .fetch_optional(&mut *conn)
+                    .await
+                    .map_err(momo_db::DbError::from)?
+                    .map(|(src, wake, react)| (ModelSource::from_column(&src), wake, react))
+                } else {
+                    None
+                };
                 if let Some(model_pref) = spec.model_pref.as_deref() {
                     let Some((base, settings)) =
                         load_agent_model_policy_in_tx(conn, workspace_id, agent_member_id).await?
                     else {
                         return Ok(Err(ApiError::not_found("agent profile target not found")));
                     };
-                    if !allowed_agent_models(&base, &settings)
+                    if is_shared_runner {
+                        if !momo_agent::shared_runner_model_is_allowed(
+                            model_pref,
+                            &runner_models,
+                            &settings,
+                        ) {
+                            return Ok(Err(ApiError::coded(
+                                StatusCode::BAD_REQUEST,
+                                crate::routes::shared_runner_profiles::CODE_MODEL_NOT_ALLOWED,
+                                "model is not offered by the shared runner",
+                            )));
+                        }
+                        momo_db::sqlx::query(
+                            "UPDATE agent SET model = $3, updated_at = now() \
+                              WHERE workspace_id = $1 AND member_id = $2",
+                        )
+                        .bind(workspace_id)
+                        .bind(agent_member_id)
+                        .bind(model_pref)
+                        .execute(&mut *conn)
+                        .await
+                        .map_err(momo_db::DbError::from)?;
+                    } else if !allowed_agent_models(&base, &settings)
                         .iter()
                         .any(|entry| entry == model_pref)
                     {
@@ -768,6 +924,24 @@ pub async fn put_profile(
                 else {
                     return Ok(Err(ApiError::not_found("agent profile target not found")));
                 };
+                let changed_items = diff_agent_profile_changes(
+                    previous_profile.as_ref(),
+                    previous_agent_flags.as_ref(),
+                    &stored,
+                );
+                let team_notice_target = if !changed_items.is_empty() {
+                    Some(
+                        resolve_team_profile_owner_notification_target_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                            actor_member_id,
+                        )
+                        .await?,
+                    )
+                } else {
+                    None
+                };
                 // Swift :247 — the action is derived from the version the write
                 // returned, so an operator reading the audit log can tell the
                 // first configuration from the tenth edit.
@@ -776,28 +950,46 @@ pub async fn put_profile(
                 } else {
                     "agent.profile.updated"
                 };
-                write_audit(
+                let changed_keys: Vec<&'static str> = changed_items
+                    .iter()
+                    .map(TeamProfileChangedItem::audit_key)
+                    .collect();
+                let mut detail = json!({
+                    "version": stored.version,
+                    "enabled_tool_count": stored.enabled_tools.len(),
+                    "has_model_pref": stored.model_pref.is_some(),
+                    "has_effort_pref": stored.effort_pref.is_some(),
+                    "model_source": stored.model_source.as_str(),
+                    "mention_enabled": true,
+                    "thread_reply_wake": stored.thread_reply_wake,
+                    "agent_reactions_changed": agent_reactions.is_some(),
+                    "changed_fields": changed_keys,
+                });
+                if let Some(target) = &team_notice_target {
+                    merge_owner_notice_audit_fields(&mut detail, target);
+                }
+                let audit_log_id = write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, action)
                         .by(actor_member_id)
                         .about(agent_member_id)
                         .target("agent_profile", agent_member_id)
                         .via_token(via_token_id)
-                        .with_schema(
-                            "momo.agent_profile.updated.v1",
-                            json!({
-                                "version": stored.version,
-                                "enabled_tool_count": stored.enabled_tools.len(),
-                                "has_model_pref": stored.model_pref.is_some(),
-                                "has_effort_pref": stored.effort_pref.is_some(),
-                                "model_source": stored.model_source.as_str(),
-                                "mention_enabled": true,
-                                "thread_reply_wake": stored.thread_reply_wake,
-                                "agent_reactions_changed": agent_reactions.is_some(),
-                            }),
-                        ),
+                        .with_schema("momo.agent_profile.updated.v1", detail),
                 )
                 .await?;
+                if let Some(target) = &team_notice_target {
+                    record_team_profile_owner_notification_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        actor_member_id,
+                        audit_log_id,
+                        target,
+                        &changed_items,
+                    )
+                    .await?;
+                }
                 Ok(Ok(stored))
             })
         })
@@ -852,6 +1044,206 @@ pub async fn put_pause(
                 {
                     return Ok(Err(ApiError::forbidden("not an active workspace member")));
                 }
+                let Some(locked) =
+                    lock_team_agent_lifecycle_in_tx(conn, workspace_id, agent_member_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("active agent not found")));
+                };
+
+                // Classified Team agents share the exact R17 lifecycle state machine
+                // with `POST .../rest` and `POST .../wake` (#7658): authorization is
+                // checked before archived/higher-stop state, transferred former owners
+                // cannot bypass, admin stop (`paused_by_admin`) and `member_suspended`
+                // cannot be cleared by a non-admin co-owner, `team_agent_lifecycle`
+                // stays synchronized, and admin actions notify the active co-owner.
+                if locked.snapshot.classification_status == AgentClassificationStatus::Classified
+                    && locked.snapshot.classification == Some(AgentClassification::Team)
+                {
+                    let action = if paused {
+                        TeamAgentLifecycleAction::Rest
+                    } else {
+                        TeamAgentLifecycleAction::Wake
+                    };
+                    let decision = decide_team_agent_lifecycle(
+                        &locked.snapshot,
+                        actor_member_id,
+                        Some(actor_qual),
+                        action,
+                    );
+                    let can_read_full_profile =
+                        load_agent_subject_any_status_in_tx(conn, workspace_id, agent_member_id)
+                            .await?
+                            .is_some_and(|subject| {
+                                agent_editor_authorizes(&subject, actor_member_id, Some(actor_qual))
+                            });
+                    let (target_paused, set_admin_flag, notify_co_owner, notice_action) =
+                        match decision {
+                            TeamAgentLifecycleDecision::ApplyRest {
+                                set_admin_stop,
+                                notify_co_owner,
+                            } => (
+                                true,
+                                set_admin_stop,
+                                notify_co_owner,
+                                OwnerNoticeAction::Paused,
+                            ),
+                            TeamAgentLifecycleDecision::ApplyWake { notify_co_owner } => {
+                                (false, false, notify_co_owner, OwnerNoticeAction::Resumed)
+                            }
+                            TeamAgentLifecycleDecision::NoOp => {
+                                if let Some(existing) =
+                                    load_agent_profile_in_tx(conn, workspace_id, agent_member_id)
+                                        .await?
+                                {
+                                    return Ok(Ok((existing, can_read_full_profile)));
+                                }
+                                let Some(mutation) = set_agent_paused_with_admin_flag_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    agent_member_id,
+                                    actor_member_id,
+                                    locked.snapshot.paused,
+                                    locked.snapshot.paused_by_admin,
+                                )
+                                .await?
+                                else {
+                                    return Ok(Err(ApiError::not_found(
+                                        "agent profile target not found",
+                                    )));
+                                };
+                                return Ok(Ok((mutation.profile, can_read_full_profile)));
+                            }
+                            TeamAgentLifecycleDecision::RefusedArchived => {
+                                return Ok(Err(ApiError::coded(
+                                    StatusCode::CONFLICT,
+                                    CODE_TEAM_AGENT_ARCHIVED,
+                                    "team agent is archived; restore it first",
+                                )));
+                            }
+                            TeamAgentLifecycleDecision::RefusedHigherStopActive => {
+                                return Ok(Err(ApiError::coded(
+                                    StatusCode::CONFLICT,
+                                    CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE,
+                                    "a higher-level stop is active on this team agent",
+                                )));
+                            }
+                            TeamAgentLifecycleDecision::RefusedForbidden
+                            | TeamAgentLifecycleDecision::RefusedNotTeam
+                            | TeamAgentLifecycleDecision::RefusedClassificationPending
+                            | TeamAgentLifecycleDecision::ApplyArchive { .. }
+                            | TeamAgentLifecycleDecision::ApplyRestore { .. } => {
+                                return Ok(Err(ApiError::forbidden(
+                                    "workspace admin or active co-managing owner required",
+                                )));
+                            }
+                        };
+                    if !target_paused
+                        && matches!(
+                            is_hosted_agent_activated_in_tx(conn, workspace_id, agent_member_id)
+                                .await?,
+                            Some(false)
+                        )
+                    {
+                        write_audit(
+                            conn,
+                            &AuditEntry::new(workspace_id, "hosted_agent.connection.resume_denied")
+                                .by(actor_member_id)
+                                .about(agent_member_id)
+                                .target("agent_profile", agent_member_id)
+                                .via_token(via_token_id)
+                                .with_schema(
+                                    "momo.hosted_agent.connection.resume_denied.v1",
+                                    json!({ "code": HOSTED_CONNECTION_MANAGED_CODE }),
+                                ),
+                        )
+                        .await?;
+                        return Ok(Err(ApiError::new(
+                            StatusCode::CONFLICT,
+                            HOSTED_CONNECTION_MANAGED_CODE,
+                        )));
+                    }
+                    let Some(mutation) = set_agent_paused_with_admin_flag_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        actor_member_id,
+                        target_paused,
+                        set_admin_flag,
+                    )
+                    .await?
+                    else {
+                        return Ok(Err(ApiError::not_found("agent profile target not found")));
+                    };
+                    sync_team_agent_rest_lifecycle_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        actor_member_id,
+                        target_paused,
+                    )
+                    .await?;
+                    let notice_target = if notify_co_owner {
+                        Some(
+                            resolve_team_agent_owner_notification_target_in_tx(
+                                conn,
+                                workspace_id,
+                                agent_member_id,
+                                actor_member_id,
+                            )
+                            .await?,
+                        )
+                    } else {
+                        None
+                    };
+                    let mut detail = json!({
+                        "paused": target_paused,
+                        "paused_by_admin": mutation.profile.paused_by_admin,
+                        "version": mutation.profile.version,
+                    });
+                    if let Some(extra) = notice_target
+                        .as_ref()
+                        .and_then(|target| target.audit_fields())
+                    {
+                        if let (Some(dst), Some(src)) = (detail.as_object_mut(), extra.as_object())
+                        {
+                            for (key, value) in src {
+                                dst.insert(key.clone(), value.clone());
+                            }
+                        }
+                    }
+                    let audit_log_id = write_audit(
+                        conn,
+                        &AuditEntry::new(
+                            workspace_id,
+                            if target_paused {
+                                "agent.profile.paused"
+                            } else {
+                                "agent.profile.resumed"
+                            },
+                        )
+                        .by(actor_member_id)
+                        .about(agent_member_id)
+                        .target("agent_profile", agent_member_id)
+                        .via_token(via_token_id)
+                        .with_schema("momo.agent_profile.pause.v1", detail),
+                    )
+                    .await?;
+                    if let Some(target) = &notice_target {
+                        record_team_agent_owner_notification_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                            actor_member_id,
+                            notice_action,
+                            audit_log_id,
+                            target,
+                        )
+                        .await?;
+                    }
+                    return Ok(Ok((mutation.profile, can_read_full_profile)));
+                }
+
+                // Personal / Pending agents keep their existing active-only lookup.
                 let Some(subject) =
                     load_agent_edit_subject_in_tx(conn, workspace_id, agent_member_id).await?
                 else {
@@ -860,8 +1252,6 @@ pub async fn put_pause(
                 let can_read_full_profile =
                     agent_editor_authorizes(&subject, actor_member_id, Some(actor_qual));
 
-                // Serialise concurrent pause/resume writes on this agent before
-                // reading current `(paused, paused_by_admin)`.
                 let Some(current_pause) =
                     lock_agent_pause_state_in_tx(conn, workspace_id, agent_member_id).await?
                 else {
@@ -1132,6 +1522,7 @@ pub async fn allowed_models(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let agent_member_id = path_uuid(&agent, "invalid agent id")?;
     let actor_member_id = principal.member_id;
+    let runner_models = state.shared_runner_allowed_models.clone();
 
     let models = settle_db(
         "agents.allowed_models",
@@ -1175,6 +1566,14 @@ pub async fn allowed_models(
                 else {
                     return Ok(Err(ApiError::not_found("agent profile target not found")));
                 };
+                if momo_agent::is_shared_runner_profile_in_tx(conn, workspace_id, agent_member_id)
+                    .await?
+                {
+                    return Ok(Ok(momo_agent::shared_runner_allowed_models(
+                        &runner_models,
+                        &settings,
+                    )));
+                }
                 Ok(Ok(allowed_agent_models(&base, &settings)))
             })
         })
@@ -1527,5 +1926,47 @@ mod tests {
         assert_eq!(editor["profile"]["modelSource"], json!("agent"));
         assert_eq!(editor["profile"]["paused"], json!(true));
         assert_eq!(editor["profile"]["pausedByAdmin"], json!(true));
+    }
+
+    #[test]
+    fn diff_agent_profile_changes_detects_each_facet_and_returns_empty_on_noop() {
+        let base = AgentProfile {
+            agent_member_id: Uuid::from_u128(1),
+            workspace_id: Uuid::from_u128(2),
+            instructions: "초기 지시".into(),
+            model_pref: Some("model-a".into()),
+            effort_pref: Some("medium".into()),
+            enabled_tools: vec!["search".into(), "read".into()],
+            triggers: json!({ "mention": true }),
+            paused: false,
+            paused_by_admin: false,
+            version: 1,
+            updated_by: Uuid::from_u128(3),
+            updated_at_ms: 1_700_000_000_000,
+            model_source: ModelSource::Agent,
+            thread_reply_wake: true,
+            agent_reactions: None,
+        };
+
+        // Identical (including reordered tools) -> empty diff (0 notifications).
+        let mut reordered = base.clone();
+        reordered.enabled_tools = vec!["read".into(), "search".into()];
+        assert!(diff_agent_profile_changes(Some(&base), None, &reordered).is_empty());
+
+        // Changing instructions + model + model_source + reactions detects every facet.
+        let mut edited = base.clone();
+        edited.instructions = "새 지시".into();
+        edited.model_pref = Some("model-b".into());
+        edited.model_source = ModelSource::InstanceDefault;
+        edited.agent_reactions = Some("status".into());
+        assert_eq!(
+            diff_agent_profile_changes(Some(&base), None, &edited),
+            vec![
+                TeamProfileChangedItem::Instructions,
+                TeamProfileChangedItem::Model,
+                TeamProfileChangedItem::Connection,
+                TeamProfileChangedItem::Reactions,
+            ]
+        );
     }
 }

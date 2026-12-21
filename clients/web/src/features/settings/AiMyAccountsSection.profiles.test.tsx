@@ -21,9 +21,15 @@ import {
   type HarnessProfileRef,
   type ProfileRemoveOutcome,
 } from "@momo/core/features/settings/harnessProfiles";
+import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import type { PtyExit } from "@/lib/tauri";
 import { AiMyAccountsSection } from "./AiMyAccountsSection";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+
+// 로그인 단추의 낱말은 사전(`onboarding.json`)에 있다(#6064). 화면은 한국어 언어 객체 아래에서 그린다.
+const koLocale = await koreanLocale();
 
 // #2878 AA-4: 내 계정 줄의 연결 지점. 가짜 셸·가짜 PTY로 잰다.
 // - 기본 로그인 줄: 「목록에서 빼기」는 PTY도 셸 호출도 없이 이 기기 설정만 바꾼다.
@@ -151,8 +157,8 @@ const owner: RosterMember = {
   workspaceId: WS,
   kind: "human",
   status: "active",
-  displayName: "곽성재",
-  handle: "seongjae",
+  displayName: "한지후",
+  handle: "jihu",
   role: "owner",
   channelCount: 0,
   channelIds: [],
@@ -169,8 +175,8 @@ const session: SessionContextValue = {
       id: ME,
       workspaceId: WS,
       kind: "human",
-      displayName: "곽성재",
-      handle: "seongjae",
+      displayName: "한지후",
+      handle: "jihu",
     },
     realtimeWebSocketUrl: "wss://example.test/connection/websocket",
   },
@@ -196,15 +202,18 @@ function mount(props: { onAddApiKey?: () => void } = {}) {
   root = createRoot(host);
   act(() => {
     root?.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          SessionProvider,
-          { value: session },
-          createElement(AiMyAccountsSection, props),
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            SessionProvider,
+            { value: session },
+            createElement(AiMyAccountsSection, props),
+          ),
         ),
-      ),
+      }),
     );
   });
 }
@@ -219,6 +228,17 @@ async function until(testId: string): Promise<HTMLElement> {
     if (!el) throw new Error(`missing ${testId}`);
     return el;
   });
+}
+
+async function untilArmed(testId: string): Promise<HTMLElement> {
+  return waitFor(
+    () => {
+      const el = q(testId);
+      if (!el || el.dataset.armed !== "true") throw new Error(`not armed ${testId}`);
+      return el;
+    },
+    { timeout: CONFIRM_ARM_MS * 3 },
+  );
 }
 
 async function flush() {
@@ -306,7 +326,8 @@ describe("기본 로그인 줄: 목록에서만 뺀다 (Q2)", () => {
     expect(q("my-account-unlink-body")?.textContent).toContain(
       "로그아웃하지 않아요",
     );
-    await act(async () => q("my-account-unlink-confirm")!.click());
+    const confirm = await untilArmed("my-account-unlink-confirm");
+    await act(async () => confirm.click());
     await flush();
     expect(q("my-account-claude")).toBeNull();
     expect(q("my-account-codex")).not.toBeNull();
@@ -366,7 +387,8 @@ describe("프로필 줄: #2816 모달과 해제 (ADR-0190 D3-f)", () => {
     );
     // 확인 전에는 아무것도 돌지 않는다.
     expect(shell.spawns).toEqual([]);
-    await act(async () => q("my-account-unlink-confirm")!.click());
+    const confirm = await untilArmed("my-account-unlink-confirm");
+    await act(async () => confirm.click());
     await waitFor(() => expect(shell.spawns).toHaveLength(1));
     expect(shell.spawns[0]!.program).toEqual({
       kind: "logout",
@@ -396,7 +418,7 @@ describe("프로필 줄: #2816 모달과 해제 (ADR-0190 D3-f)", () => {
       await act(async () => el.click());
     }
     {
-      const el = await until("my-account-unlink-confirm");
+      const el = await untilArmed("my-account-unlink-confirm");
       await act(async () => el.click());
     }
     await waitFor(() => expect(shell.spawns).toHaveLength(1));
@@ -427,7 +449,7 @@ describe("프로필 줄: #2816 모달과 해제 (ADR-0190 D3-f)", () => {
       await act(async () => el.click());
     }
     {
-      const el = await until("my-account-unlink-confirm");
+      const el = await untilArmed("my-account-unlink-confirm");
       await act(async () => el.click());
     }
     await waitFor(() => expect(shell.spawns).toHaveLength(1));

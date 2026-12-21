@@ -33,7 +33,7 @@ use apps_pg::{
     ensure_schema_and_roles, momo_app_pool, seed_channel, seed_human, seed_workspace,
     superuser_pool, TEST_JWT_SECRET,
 };
-use common::{code, json_of, stderr, stdout, Home};
+use common::{assert_no_leak, code, json_of, leak_needles, stderr, stdout, Home};
 use momo_auth::{issue_dev_card_in_tx, DevTool, NewDevCard, DEV_FIXED_POLICY, DEV_SCOPES};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
@@ -74,6 +74,7 @@ struct World {
     jwt: String,
     /// 박서연 — writes what the CLI reads.
     peer: Uuid,
+    peer_jwt: String,
     general: Uuid,
     http: Client,
 }
@@ -153,7 +154,7 @@ impl World {
         .execute(&su)
         .await
         .expect("set the password");
-        let (peer, _) = seed_human(&su, ws, "member", "seoyeon").await;
+        let (peer, peer_jwt) = seed_human(&su, ws, "member", "seoyeon").await;
         let general = seed_channel(&su, ws, "public", &[person, peer]).await;
         sqlx::query("UPDATE channel SET name = 'general' WHERE id = $1")
             .bind(general)
@@ -168,6 +169,7 @@ impl World {
             person,
             jwt,
             peer,
+            peer_jwt,
             general,
             http: Client::builder()
                 .redirect(Policy::none())
@@ -176,17 +178,14 @@ impl World {
         }
     }
 
-    /// A developer card with every scope, issued through the domain function the route uses.
-    async fn card(&self) -> String {
-        let (ws, member) = (self.ws, self.person);
+    /// A developer card issued through the domain function the route uses.
+    async fn card_for(&self, member: Uuid, scopes: &[&str], ch: Option<Vec<Uuid>>) -> String {
+        let ws = self.ws;
         let card = NewDevCard {
             label: "달무리 시험 CLI".to_string(),
             tool: DevTool::Cli,
-            scopes: DEV_SCOPES
-                .iter()
-                .map(|scope| (*scope).to_string())
-                .collect(),
-            channel_ids: None,
+            scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
+            channel_ids: ch,
             expires_in_days: 30,
         };
         with_tenant_tx(&self.app, ws, move |conn| {
@@ -198,8 +197,31 @@ impl World {
         })
         .await
         .expect("the card transaction")
-        .expect("an owner may hold a card")
+        .expect("member may hold a card")
         .secret
+    }
+
+    async fn card_with(&self, scopes: &[&str], ch: Option<Vec<Uuid>>) -> String {
+        self.card_for(self.person, scopes, ch).await
+    }
+
+    /// A developer card with every scope, issued through the domain function the route uses.
+    async fn card(&self) -> String {
+        self.card_with(&DEV_SCOPES, None).await
+    }
+
+    async fn seed_work_item_as(&self, jwt: &str, ch: Uuid, title: &str) -> i64 {
+        let url = format!("{}/v1/workspaces/{}/work-items", self.origin, self.ws);
+        let body = json!({"title": title, "homeChannelId": ch});
+        let req = self.http.post(url).bearer_auth(jwt).json(&body);
+        let r = req.send().await.expect("seed");
+        assert_eq!(r.status().as_u16(), 201);
+        let v: Value = r.json().await.expect("json");
+        v["workItem"]["number"].as_i64().expect("num")
+    }
+
+    async fn seed_work_item(&self, ch: Uuid, title: &str) -> i64 {
+        self.seed_work_item_as(&self.jwt, ch, title).await
     }
 
     /// A message written by the peer (with a mention of the person, so the inbox has a row).
@@ -248,6 +270,27 @@ impl World {
         .expect("messages")
     }
 
+    async fn work_stats(&self) -> (i64, i64) {
+        let q1 = "SELECT count(*) FROM work_item WHERE workspace_id = $1";
+        let q2 = "SELECT last_number FROM work_item_counter WHERE workspace_id = $1";
+        (self.rows(q1).await, self.rows(q2).await)
+    }
+
+    async fn wc(
+        &self,
+        h: &Arc<Home>,
+        tok: &str,
+        ch: &str,
+        t: &str,
+        k: Option<&str>,
+    ) -> std::process::Output {
+        let mut a = vec!["work", "create", ch, t, "--json"];
+        if let Some(id) = k {
+            a.extend(["--client-request-id", id]);
+        }
+        oort_tok(h, tok, &self.origin, &a).await
+    }
+
     fn dev_path(&self, tail: &str) -> String {
         format!("{}/v1/workspaces/{}/dev-access{tail}", self.origin, self.ws)
     }
@@ -266,6 +309,21 @@ async fn oort(home: &Arc<Home>, args: &[&str], stdin: Option<&str>) -> std::proc
     })
     .await
     .expect("join")
+}
+
+async fn oort_tok(h: &Arc<Home>, tok: &str, orig: &str, a: &[&str]) -> std::process::Output {
+    let (h, tok) = (h.clone(), tok.to_string());
+    let mut full: Vec<String> = a.iter().map(|s| (*s).into()).collect();
+    full.extend(["--server".into(), orig.into()]);
+    tokio::task::spawn_blocking(move || {
+        h.command()
+            .env("OORT_TOKEN", tok)
+            .args(&full)
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap()
 }
 
 /// The error document: the last line of standard error (earlier lines are the CLI talking to the
@@ -422,6 +480,300 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
         inbox["items"].is_array() && inbox["unreadCount"].is_number(),
         "{inbox}"
     );
+    let inbox_item_id = inbox["items"][0]["id"]
+        .as_str()
+        .expect("peer mention created an inbox item")
+        .to_string();
+
+    // search (L9)
+    let searched = ok_json(
+        "search",
+        &oort(
+            &home,
+            &["search", "서연의", "--channel", "#general", "--json"],
+            None,
+        )
+        .await,
+    );
+    assert_eq!(searched["schema"], "oort.cli.search.v1");
+    assert!(
+        searched["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|hit| hit["messageId"] == first_id),
+        "{searched}"
+    );
+
+    // react add (L10) and remove (L11)
+    let added = ok_json(
+        "react add",
+        &oort(&home, &["react", &first_id, "👍", "--json"], None).await,
+    );
+    assert_eq!(added["schema"], "oort.cli.react.v1");
+    assert_eq!(added["action"], "added");
+    assert_eq!(added["emoji"], "👍");
+    let removed = ok_json(
+        "react remove",
+        &oort(
+            &home,
+            &["react", &first_id, "👍", "--remove", "--json"],
+            None,
+        )
+        .await,
+    );
+    assert_eq!(removed["schema"], "oort.cli.react.v1");
+    assert_eq!(removed["action"], "removed");
+    assert_eq!(removed["emoji"], "👍");
+
+    // dm open (L12): first creates, second finds the same room
+    let peer_str = w.peer.to_string();
+    let dm_first = ok_json(
+        "dm open (create)",
+        &oort(&home, &["dm", "open", &peer_str, "--json"], None).await,
+    );
+    assert_eq!(dm_first["schema"], "oort.cli.dm.open.v1");
+    assert_eq!(dm_first["created"], true);
+    assert_eq!(dm_first["channel"]["kind"], "dm");
+    let dm_second = ok_json(
+        "dm open (existing)",
+        &oort(&home, &["dm", "open", &peer_str, "--json"], None).await,
+    );
+    assert_eq!(dm_second["created"], false);
+    assert_eq!(dm_second["channel"]["id"], dm_first["channel"]["id"]);
+
+    // members (L19): narrowed roster only
+    let roster = ok_json(
+        "members",
+        &oort(&home, &["members", "--kind", "human", "--json"], None).await,
+    );
+    assert_eq!(roster["schema"], "oort.cli.members.v1");
+    let listed_members = roster["members"].as_array().expect("members");
+    let member_ids: Vec<&str> = listed_members
+        .iter()
+        .filter_map(|m| m["id"].as_str())
+        .collect();
+    assert!(
+        member_ids.contains(&w.person.to_string().as_str())
+            && member_ids.contains(&peer_str.as_str()),
+        "{roster}"
+    );
+    for row in listed_members {
+        assert!(row.get("email").is_none() && row.get("channelIds").is_none());
+    }
+
+    // mark-read inbox item (L14) and channel (L13)
+    let inbox_read = ok_json(
+        "mark-read inbox",
+        &oort(
+            &home,
+            &["mark-read", "--inbox", &inbox_item_id, "--json"],
+            None,
+        )
+        .await,
+    );
+    assert_eq!(inbox_read["schema"], "oort.cli.mark-read.v1");
+    assert_eq!(inbox_read["target"], "inbox");
+    assert_eq!(inbox_read["itemId"], inbox_item_id);
+    assert!(inbox_read["readAt"].is_string(), "{inbox_read}");
+    assert_eq!(inbox_read["unreadCount"], 0);
+
+    let latest_seq = reply["message"]["seq"].as_i64().expect("reply seq");
+    let latest_seq_str = latest_seq.to_string();
+    let ch_read = ok_json(
+        "mark-read channel",
+        &oort(
+            &home,
+            &["mark-read", "#general", "--seq", &latest_seq_str, "--json"],
+            None,
+        )
+        .await,
+    );
+    assert_eq!(ch_read["schema"], "oort.cli.mark-read.v1");
+    assert_eq!(ch_read["target"], "channel");
+    assert_eq!(ch_read["channelId"], w.general.to_string());
+    assert_eq!(ch_read["lastReadSeq"], latest_seq);
+    assert_eq!(ch_read["unreadCount"], 0);
+
+    // work list (L15): pagination, limit/cursor errors, and channel restriction
+    let other_ch = seed_channel(&w.su, w.ws, "public", &[w.person, w.peer]).await;
+    let n1 = w.seed_work_item(w.general, "일반 업무 1").await;
+    let n2 = w.seed_work_item(other_ch, "다른 채널 업무").await;
+    let n3 = w.seed_work_item(w.general, "일반 업무 2").await;
+    let nums = |v: &Value| -> Vec<i64> {
+        let a = v["workItems"].as_array().unwrap();
+        a.iter().filter_map(|i| i["number"].as_i64()).collect()
+    };
+    let a1 = ["work", "list", "--limit", "1", "--json"];
+    let p1 = ok_json("work p1", &oort(&home, &a1, None).await);
+    assert_eq!(p1["schema"], "oort.cli.work.list.v1");
+    assert_eq!(p1["counts"]["open"], 3);
+    assert_eq!(nums(&p1), [n3]);
+    let cur = p1["nextCursor"].as_str().expect("nextCursor");
+    let a2 = ["work", "list", "--limit", "100", "--cursor", cur, "--json"];
+    let p2 = ok_json("work p2", &oort(&home, &a2, None).await);
+    assert_eq!(nums(&p2), [n2, n1]);
+    assert!(p2.get("nextCursor").is_none());
+    for lim in ["0", "101"] {
+        let al = ["work", "list", "--limit", lim, "--json"];
+        assert_eq!(code(&oort(&home, &al, None).await), 2);
+    }
+    let bad = oort(&home, &["work", "list", "--cursor", "bad", "--json"], None).await;
+    assert_eq!(code(&bad), 1);
+    assert_eq!(json_of(&stderr(&bad))["status"], 400);
+    let wr = ["dev:identity", "dev:work:read"];
+    let scoped = w.card_with(&wr, Some(vec![w.general])).await;
+    let list_a = ["work", "list", "--limit", "100", "--json"];
+    let sc_out = oort_tok(&home, &scoped, &origin, &list_a).await;
+    let sc_doc = ok_json("work scoped", &sc_out);
+    assert!(!stdout(&sc_out).contains(&scoped));
+    let other_s = other_ch.to_string();
+    let sc_items = sc_doc["workItems"].as_array().unwrap();
+    assert!(!sc_items.iter().any(|i| i["homeChannelId"] == other_s));
+    assert_eq!(sc_doc["counts"]["open"], 2);
+    assert_eq!(nums(&sc_doc), [n3, n1]);
+
+    // work get (L16): allowed item twice, 404 parity (out-of-scope / private / archived / missing),
+    // guest role ceiling, and 0-byte stdout after revocation
+    let (n1_s, n2_s) = (n1.to_string(), n2.to_string());
+    let is_404 = |o: &std::process::Output, want: &Value| {
+        assert_eq!(code(o), 5);
+        assert!(stdout(o).is_empty() && &json_of(&stderr(o)) == want);
+    };
+    let g_a = ["work", "get", &n1_s, "--json"];
+    let g1 = ok_json("work get 1", &oort_tok(&home, &scoped, &origin, &g_a).await);
+    let g2 = ok_json("work get 2", &oort_tok(&home, &scoped, &origin, &g_a).await);
+    assert_eq!(g1["schema"], "oort.cli.work.get.v1");
+    assert_eq!(g1["workItem"]["number"], n1);
+    assert_eq!(g1["workItem"]["homeChannelId"], w.general.to_string());
+    assert_eq!(g1, g2);
+    let miss_a = ["work", "get", "999999", "--json"];
+    let missing_sc = oort_tok(&home, &scoped, &origin, &miss_a).await;
+    let e_miss = json_of(&stderr(&missing_sc));
+    assert_eq!(e_miss["status"], 404);
+    is_404(&missing_sc, &e_miss);
+    let out_a = ["work", "get", &n2_s, "--json"];
+    is_404(&oort_tok(&home, &scoped, &origin, &out_a).await, &e_miss);
+
+    let hidden = seed_channel(&w.su, w.ws, "private", &[w.peer]).await;
+    let n_hid = w.seed_work_item_as(&w.peer_jwt, hidden, "비공개").await;
+    let miss_un = oort(&home, &miss_a, None).await;
+    let e_un = json_of(&stderr(&miss_un));
+    is_404(&miss_un, &e_un);
+    let hid_a = ["work", "get", &n_hid.to_string(), "--json"];
+    is_404(&oort(&home, &hid_a, None).await, &e_un);
+
+    let arch_ch = seed_channel(&w.su, w.ws, "public", &[w.person]).await;
+    let n_arch = w.seed_work_item(arch_ch, "보관").await;
+    let q = "UPDATE channel SET archived_at = now() WHERE id = $1";
+    sqlx::query(q).bind(arch_ch).execute(&w.su).await.unwrap();
+    let arch_a = ["work", "get", &n_arch.to_string(), "--json"];
+    is_404(&oort(&home, &arch_a, None).await, &e_un);
+
+    let (gm, _) = seed_human(&w.su, w.ws, "member", "sonnim").await;
+    let q = "INSERT INTO membership(workspace_id, channel_id, member_id) VALUES($1,$2,$3)";
+    let stmt = sqlx::query(q).bind(w.ws).bind(w.general).bind(gm);
+    stmt.execute(&w.su).await.unwrap();
+    let gs = [
+        "dev:identity",
+        "dev:channels:read",
+        "dev:work:read",
+        "dev:work:write",
+    ];
+    let (g_card, gen_s) = (w.card_for(gm, &gs, None).await, w.general.to_string());
+    ok_json("member ok", &oort_tok(&home, &g_card, &origin, &g_a).await);
+    let gm_k = Some("req-gm-1");
+    ok_json(
+        "gm c",
+        &w.wc(&home, &g_card, &gen_s, "멤버생성", gm_k).await,
+    );
+    let q = "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id=$1 AND member_id=$2";
+    let stmt = sqlx::query(q).bind(w.ws).bind(gm);
+    stmt.execute(&w.su).await.unwrap();
+    let g_ch = oort_tok(&home, &g_card, &origin, &["channels", "--json"]).await;
+    ok_json("guest ch ok", &g_ch);
+    let gd = oort_tok(&home, &g_card, &origin, &g_a).await;
+    assert_eq!(code(&gd), 4);
+    assert!(stdout(&gd).is_empty() && json_of(&stderr(&gd))["code"] == "dev_scope_denied");
+    let before_g = w.work_stats().await;
+    for (t, k) in [("멤버생성", "req-gm-1"), ("게스트", "req-gm-2")] {
+        let o = w.wc(&home, &g_card, &gen_s, t, Some(k)).await;
+        let e = json_of(&stderr(&o));
+        assert!(code(&o) == 4 && e["status"] == 403 && e["code"] == "dev_scope_denied");
+        assert!(stdout(&o).is_empty() && !stderr(&o).contains("멤버생성"));
+        assert_no_leak("guest create", &stderr(&o), &leak_needles(&g_card));
+    }
+    let ro_c = w.wc(&home, &scoped, &gen_s, "읽기거절", None).await;
+    let ro_e = json_of(&stderr(&ro_c));
+    assert!(code(&ro_c) == 4 && stdout(&ro_c).is_empty() && ro_e["code"] == "dev_scope_denied");
+    assert_no_leak("ro create", &stderr(&ro_c), &leak_needles(&scoped));
+    assert_eq!(w.work_stats().await, before_g);
+
+    let del = w.http.delete(w.dev_path("/self")).bearer_auth(&scoped);
+    assert_eq!(del.send().await.unwrap().status().as_u16(), 200);
+    for a in [&g_a[..], &g_a[..3]] {
+        let ro = oort_tok(&home, &scoped, &origin, a).await;
+        assert_eq!(code(&ro), 3, "{a:?}: {}", stderr(&ro));
+        assert!(stdout(&ro).is_empty(), "{a:?}");
+    }
+
+    // work create (L17): title 0/1/200/201, concurrent idempotency + 409, 404 parity, revocation
+    let ws3 = ["dev:identity", "dev:work:read", "dev:work:write"];
+    let w_sc = w.card_with(&ws3, Some(vec![w.general])).await;
+    let (wn, me_s) = (leak_needles(&w_sc), w.person.to_string());
+    for bad in ["", &"가".repeat(201)] {
+        let o = w.wc(&home, &w_sc, &gen_s, bad, None).await;
+        assert!(code(&o) == 2 && stdout(&o).is_empty());
+        assert_no_leak("bad title", &stderr(&o), &wn);
+    }
+    assert_eq!(w.work_stats().await, before_g);
+    for ok_t in ["가", &"나".repeat(200)] {
+        let o = w.wc(&home, &w_sc, &gen_s, ok_t, None).await;
+        let d = ok_json("create bound", &o);
+        let wi = &d["workItem"];
+        assert!(d["schema"] == "oort.cli.work.create.v1" && wi["title"] == ok_t);
+        assert!(wi["createdVia"] == "dev" && wi["assigneeMemberId"] == me_s);
+        assert_eq!(wi["requestedByMemberId"], me_s);
+        assert_no_leak("create ok", &stdout(&o), &wn);
+    }
+    let ((bc, bn), k1) = (w.work_stats().await, Some("req-conc-1"));
+    let f1 = w.wc(&home, &w_sc, &gen_s, "동시 업무", k1);
+    let f2 = w.wc(&home, &w_sc, &gen_s, "동시 업무", k1);
+    let (r1, r2) = tokio::join!(f1, f2);
+    let (d1, d2) = (ok_json("conc 1", &r1), ok_json("conc 2", &r2));
+    let cid = d1["workItem"]["id"].as_str().expect("id");
+    assert!(d2["workItem"]["id"] == cid && d1["workItem"]["number"] == d2["workItem"]["number"]);
+    assert_eq!(w.work_stats().await, (bc + 1, bn + 1));
+    let c409 = w.wc(&home, &w_sc, &gen_s, "다른 업무", k1).await;
+    let e409 = json_of(&stderr(&c409));
+    assert!(code(&c409) == 1 && stdout(&c409).is_empty() && e409["status"] == 409);
+    assert_no_leak("create 409", &stderr(&c409), &wn);
+
+    let m_ch = Uuid::new_v4().to_string();
+    let m404 = w.wc(&home, &w_sc, &m_ch, "없", None).await;
+    let e_ch = json_of(&stderr(&m404));
+    assert_eq!(e_ch["status"], 404);
+    is_404(&m404, &e_ch);
+    is_404(&w.wc(&home, &w_sc, &other_s, "한정", None).await, &e_ch);
+    for ch in [arch_ch.to_string(), hidden.to_string()] {
+        let a = ["work", "create", &ch, "닫힘", "--json"];
+        is_404(&oort(&home, &a, None).await, &e_ch);
+    }
+
+    let del_w = w.http.delete(w.dev_path("/self")).bearer_auth(&w_sc);
+    assert_eq!(del_w.send().await.unwrap().status().as_u16(), 200);
+    let mut rev_t = vec!["work", "create", &gen_s, "동시 업무"];
+    rev_t.extend(["--client-request-id", "req-conc-1"]);
+    let k2 = Some("req-rev-2");
+    let r_a = w.wc(&home, &w_sc, &gen_s, "동시 업무", k1).await;
+    let r_b = oort_tok(&home, &w_sc, &origin, &rev_t).await;
+    let r_c = w.wc(&home, &w_sc, &gen_s, "회수후", k2).await;
+    for ro in [r_a, r_b, r_c] {
+        let (so, se) = (stdout(&ro), stderr(&ro));
+        assert!(code(&ro) == 3 && so.is_empty() && !se.contains("동시 업무") && !se.contains(cid));
+        assert_no_leak("revoked create", &se, &wn);
+    }
+    assert_eq!(w.work_stats().await, (bc + 1, bn + 1));
 
     // text forms
     for args in [
@@ -429,6 +781,12 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
         vec!["channels"],
         vec!["read", "#general"],
         vec!["inbox"],
+        vec!["search", "서연의"],
+        vec!["members"],
+        vec!["dm", "open", &peer_str],
+        vec!["work", "list"],
+        vec!["work", "get", &n1_s],
+        vec!["work", "create", "#general", "텍스트 업무"],
     ] {
         let out = oort(&home, &args, None).await;
         assert_eq!(code(&out), 0, "{args:?}: {}", stderr(&out));
@@ -436,7 +794,6 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
     }
 
     // a channel the person is not in is a refusal with exit 5, whatever the reason
-    let hidden = seed_channel(&w.su, w.ws, "private", &[w.peer]).await;
     let out = oort(&home, &["read", &hidden.to_string(), "--json"], None).await;
     assert_eq!(code(&out), 5, "{}", stderr(&out));
 
@@ -453,6 +810,14 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
     assert_eq!(after.status().as_u16(), 401);
     let out = oort(&home, &["whoami", "--json"], None).await;
     assert_eq!(code(&out), 3);
+    let out = oort(&home, &["work", "list", "--json"], None).await;
+    assert_eq!(code(&out), 3);
+    let out = oort(&home, &["work", "get", &n1_s, "--json"], None).await;
+    assert_eq!(code(&out), 3);
+    assert!(stdout(&out).is_empty());
+    let lo_c = ["work", "create", &gen_s, "로그아웃", "--json"];
+    let out = oort(&home, &lo_c, None).await;
+    assert!(code(&out) == 3 && stdout(&out).is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -566,7 +931,12 @@ async fn the_stdio_bridge_works_against_the_real_door() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    assert_eq!(tools.len(), 11, "{tools:?}");
+    let expected: Vec<&str> = momo_mcp::human::HUMAN_TOOL_CATALOG
+        .iter()
+        .map(|tool| tool.name)
+        .collect();
+    assert_eq!(tools.len(), 15, "{tools:?}");
+    assert_eq!(tools, expected, "{tools:?}");
     assert!(
         tools.iter().all(|name| name.starts_with("oort_me_")),
         "{tools:?}"
@@ -802,6 +1172,25 @@ async fn a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing
     assert_eq!(code(&post), 4, "{}", stderr(&post));
     assert_eq!(json_of(&stderr(&post))["code"], "dev_scope_denied");
     assert!(w.messages_with("읽기만으로는 못 보내요").await.is_empty());
+    let members_denied = oort(&home, &["members", "--json"], None).await;
+    assert_eq!(code(&members_denied), 4, "{}", stderr(&members_denied));
+    assert_eq!(
+        json_of(&stderr(&members_denied))["code"],
+        "dev_scope_denied"
+    );
+    let work_denied = oort(&home, &["work", "list", "--json"], None).await;
+    assert_eq!(code(&work_denied), 4, "{}", stderr(&work_denied));
+    assert_eq!(json_of(&stderr(&work_denied))["code"], "dev_scope_denied");
+    let n_br = w.seed_work_item(w.general, "브라우저 업무").await;
+    let br_s = n_br.to_string();
+    let br_a = ["work", "get", &br_s, "--json"];
+    let wg_d = oort(&home, &br_a, None).await;
+    assert_eq!(code(&wg_d), 4, "{}", stderr(&wg_d));
+    assert!(stdout(&wg_d).is_empty() && json_of(&stderr(&wg_d))["code"] == "dev_scope_denied");
+    let br_c = ["work", "create", "#general", "브라우저 생성", "--json"];
+    let wc_d = oort(&home, &br_c, None).await;
+    assert_eq!(code(&wc_d), 4, "{}", stderr(&wc_d));
+    assert!(stdout(&wc_d).is_empty() && json_of(&stderr(&wc_d))["code"] == "dev_scope_denied");
     ok_json(
         "read works",
         &oort(&home, &["read", "#general", "--json"], None).await,
@@ -814,6 +1203,12 @@ async fn a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing
     w.visit(&callback).await;
     let login = ok_json("browser login (all)", &pending.finish().await);
     assert_eq!(login["scopes"], json!(REQUESTED_SCOPES));
+    let w_out = oort(&home, &["work", "list", "--json"], None).await;
+    ok_json("work list after approval", &w_out);
+    let wg_ok = ok_json("work get after approval", &oort(&home, &br_a, None).await);
+    assert_eq!(wg_ok["workItem"]["number"], n_br);
+    let wc_ok = ok_json("work create ok", &oort(&home, &br_c, None).await);
+    assert_eq!(wc_ok["workItem"]["createdVia"], "dev");
     let posted = ok_json(
         "post",
         &oort(

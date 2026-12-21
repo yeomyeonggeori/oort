@@ -1,10 +1,20 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {AccessibilityInfo, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  AccessibilityInfo,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import {ds2Radius, font, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {CONV} from './convDesign';
+import {conversationTailHeight} from './TypingBar';
 import {usePalette, useStyles} from '../../design/theme';
 import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 
 // =============================================================================
 // 폰에서 액션이 있다는 것을 말해 주는 한 줄.
@@ -28,7 +38,7 @@ import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
 // (반응도 답글도 없는 새 채널)을 위한 것이다.
 // =============================================================================
 
-const HINT = '메시지를 길게 누르면 답글·반응·고치기';
+const HINT_KEY = 'chat.longPressHint.text' as const;
 
 /** Has the gesture been used before? Read once, synchronously, at mount. */
 export function longPressLearned(): boolean {
@@ -81,6 +91,9 @@ export function LongPressHint({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const {fontScale} = useWindowDimensions();
+  const formatMessage = useFormatMessage();
+  const hint = formatMessage(HINT_KEY);
   useEffect(() => {
     if (!visible) return;
     let alive = true;
@@ -92,7 +105,7 @@ export function LongPressHint({
       reader => {
         if (!alive) return;
         if (reader) {
-          AccessibilityInfo.announceForAccessibility(HINT);
+          AccessibilityInfo.announceForAccessibility(hint);
         } else {
           timer = setTimeout(onDismiss, LONG_PRESS_HINT_MS);
         }
@@ -105,17 +118,22 @@ export function LongPressHint({
       alive = false;
       if (timer !== null) clearTimeout(timer);
     };
-  }, [visible, onDismiss]);
+  }, [hint,visible, onDismiss]);
   if (!visible) return null;
   return (
-    <View style={styles.anchor} pointerEvents="box-none" testID="long-press-hint">
+    <View
+      style={[styles.anchor, {paddingBottom: conversationTailHeight(fontScale)}]}
+      pointerEvents="box-none"
+      testID="long-press-hint">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${HINT}. 안내 닫기`}
+        accessibilityLabel={formatMessage('chat.longPressHint.dismiss', {
+          hint,
+        })}
         onPress={onDismiss}
         style={({pressed}) => [styles.coach, pressed && styles.pressed]}
         testID="long-press-hint-dismiss">
-        <Text style={styles.text}>{HINT}</Text>
+        <Text style={styles.text}>{hint}</Text>
         <Image
           source={CONV_ICONS.cross}
           style={[styles.close, {tintColor: palette.onPrimary}]}

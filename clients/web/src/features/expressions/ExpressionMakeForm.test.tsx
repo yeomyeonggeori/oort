@@ -3,7 +3,7 @@ import { StrictMode, useState, type ReactNode } from "react";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from "@testing-library/react";
 import { createPortal } from "react-dom";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -63,9 +63,10 @@ function makeStore() {
   return new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, createExpressionFixtureTransport(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID));
 }
 function Where() { return <span data-testid="where">{useLocation().pathname}</span>; }
-function mount(ui: ReactNode, store = makeStore()) {
+function mount(ui: ReactNode, store = makeStore(), locale: AppLocale | null = ko) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/"]}><ExpressionsContext.Provider value={store}>{ui}<Where /></ExpressionsContext.Provider></MemoryRouter></QueryClientProvider>);
+  const tree = <QueryClientProvider client={client}><MemoryRouter initialEntries={["/"]}><ExpressionsContext.Provider value={store}>{ui}<Where /></ExpressionsContext.Provider></MemoryRouter></QueryClientProvider>;
+  const view = render(locale === null ? tree : <LocaleProvider locale={locale}>{tree}</LocaleProvider>);
   return { view, store, client };
 }
 const form = (onClose?: () => void, onImport: () => void = () => {}) => <ExpressionMakeForm onImport={onImport} onClose={onClose} />;
@@ -90,6 +91,8 @@ const hiddenOf = (view: RenderResult, id: string) => (view.getByTestId(id) as HT
 /** 「AI와 만들기」는 사진 양식에서 시작한다(#4941): 에이전트에게 부탁하는 길은 그 안의 단추 하나다. 이 시험들의 서버는 사진 길을 모르는 고정 서버라 확인이 실패하는 쪽으로 서고, 그 줄에도 같은 단추가 있다. */
 const toAgentPath = async (view: RenderResult) => { fireEvent.click(await view.findByTestId("expression-photo-agent")); };
 
+let ko: AppLocale;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal("matchMedia", vi.fn().mockImplementation(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
@@ -399,7 +402,7 @@ describe("보내는 순서", () => {
     expect(outer).not.toHaveBeenCalled();
   });
   it("오프라인이면 보내기를 막고 이유를 말해요", async () => {
-    const { view, store } = mount(form());
+    const { view, store } = mount(form(), makeStore(), null);
     await fill(view);
     await act(async () => { store.setOffline(true); });
     const button = view.getByTestId(SUBMIT) as HTMLButtonElement;
@@ -671,8 +674,8 @@ describe("＋ 메뉴", () => {
     await openMenu(view);
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["가져오기", "AI와 만들기"]);
     expect(hasBanned(document.body.textContent ?? "")).toBe(false);
-    // 「추가하기」는 세트 띠 끝의 글자 없는 작은 ＋다(owner 2026-11-07, #5453): 이름은 사전의 낭독 이름이다(이 시험은 제공자 없는 고정 영어 사전으로 돈다).
-    expect(view.getByTestId("expression-add-menu").getAttribute("aria-label")).toBe("Add");
+    // 「추가하기」는 세트 띠 끝의 글자 없는 작은 ＋다(owner 2026-11-07, #5453): 이름은 한국어 사전의 낭독 이름이다.
+    expect(view.getByTestId("expression-add-menu").getAttribute("aria-label")).toBe("추가하기");
     expect(view.getByTestId("expression-add-menu").textContent).toBe("");
   });
   it("Escape로 닫으면 초점이 「추가하기」로 돌아와요", async () => {
@@ -714,6 +717,19 @@ describe("＋ 메뉴", () => {
     for (const label of ["표시 이름", "태그 (쉼표로 구분)", "사람 얼굴", "출처 링크 (선택)", "직접 올릴 그림"]) expect(view.getByLabelText(label)).toBeTruthy();
     expect(view.queryByTestId("expression-make-form")).toBeNull();
   });
+  it("uses English throughout the upload registration form", async () => {
+    const store = makeStore();
+    await store.refresh();
+    const { view } = mount(panel(), store, null);
+    await openMenu(view);
+    fireEvent.keyDown(view.getAllByRole("menuitem")[0], { key: "Enter" });
+    const form = (await view.findByLabelText("Fixed name")).closest("form");
+    expect(form).not.toBeNull();
+    expect(view.getByRole("button", { name: "Create preview" })).toBeTruthy();
+    expect(view.getByLabelText("Display name")).toBeTruthy();
+    const copy = [form?.textContent, ...Array.from(form?.querySelectorAll("[placeholder]") ?? []).map((input) => input.getAttribute("placeholder"))].join(" ");
+    expect(copy).not.toMatch(/[ㄱ-ㅎ가-힣]|expressions\./u);
+  });
   it("요청을 보내면 고르개를 닫는 onClose 가 불려요", async () => {
     const onClose = vi.fn();
     const { view } = await mountPanel(onClose);
@@ -749,7 +765,7 @@ describe("이모티콘 고르개 안에서", () => {
     const store = makeStore();
     await store.refresh();
     const mounted = mount(<Host onOpenChange={onOpenChange} />, store);
-    fireEvent.click(await mounted.view.findByRole("button", { name: "Emoticons" }));
+    fireEvent.click(await mounted.view.findByRole("button", { name: "이모티콘" }));
     const trigger = await mounted.view.findByTestId("expression-add-menu");
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.keyDown((await mounted.view.findAllByRole("menuitem"))[1], { key: "Enter" });
@@ -801,7 +817,7 @@ describe("이모티콘 고르개 안에서", () => {
     const store = makeStore();
     await store.refresh();
     const mounted = mount(<Host onOpenChange={onOpenChange} />, store);
-    fireEvent.click(await mounted.view.findByRole("button", { name: "Emoticons" }));
+    fireEvent.click(await mounted.view.findByRole("button", { name: "이모티콘" }));
     const trigger = await mounted.view.findByTestId("expression-add-menu");
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.keyDown(await mounted.view.findByRole("menu"), { key: "Escape" });
@@ -840,9 +856,31 @@ describe("문구", () => {
     expect(seen.filter(hasBanned)).toEqual([]);
   });
   it("주석과 시험 이름까지 포함해 소스 어디에도 그 말이 없어요", () => {
-    const files = ["ExpressionMakeForm.tsx", "ExpressionMakePreview.tsx", "makeFlow.ts", "makeFixtures.ts", "TeamExpressionsPanel.tsx", "expressions.css", "ExpressionMakeForm.test.tsx", "ExpressionMakePreview.test.tsx", "../../../../../packages/momo-core/src/features/expressions/make.ts", "../../../../../packages/momo-core/src/features/expressions/make.test.ts"];
+    const files = ["../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/expressions.json", "ExpressionMakeForm.tsx", "ExpressionMakePreview.tsx", "makeFlow.ts", "makeFixtures.ts", "TeamExpressionsPanel.tsx", "expressions.css", "ExpressionMakeForm.test.tsx", "ExpressionMakePreview.test.tsx", "../../../../../packages/momo-core/src/features/expressions/make.ts", "../../../../../packages/momo-core/src/features/expressions/make.test.ts"];
     const hits = files.flatMap((name) => { const text = read(name); return text.length > 0 ? BANNED.filter((word) => text.includes(word)).map((word) => `${name}:${word.length}`) : [`${name}:empty`]; });
     expect(hits).toEqual([]);
     expect(BANNED.some((word) => ["그림을 ", "그", "려요"].join("").includes(word))).toBe(true);
   });
+});
+
+it("keeps the Korean motion hint and switches the open make form and its standing failure to English", async () => {
+  const locale = await koreanLocale();
+  api.openDirectMessage.mockRejectedValueOnce(new Error("offline"));
+  const { view } = mount(form(), makeStore(), locale);
+  expect(view.getByTestId("expression-make-form").textContent).toContain("최대 4개까지 고를 수 있어요. 미리보기는 비슷한 움직임이고, 실제 결과는 승인 카드에서 확인해요.");
+  await fill(view);
+  send(view);
+  const error = await view.findByTestId("expression-make-error");
+  expect(error.textContent).toBe("에이전트와 대화를 열지 못했어요. 연결을 확인하고 다시 시도해 주세요.");
+
+  await act(async () => { await locale.setPreference("en-US"); });
+
+  const makeForm = view.getByTestId("expression-make-form");
+  expect(makeForm.getAttribute("aria-label")).toBe("Make with AI");
+  expect(error.textContent).toBe("Could not open the conversation with the agent. Check your connection and try again.");
+  const copy = [makeForm.textContent, ...Array.from(makeForm.querySelectorAll("[aria-label], [placeholder], [alt]")).flatMap((element) => [
+    element.getAttribute("aria-label"), element.getAttribute("placeholder"), element.getAttribute("alt"),
+  ])].join(" ");
+  expect(copy.replaceAll(MAKE_FIXTURE_AGENT.displayName, "")).not.toMatch(/[ㄱ-ㅎ가-힣]|expressions\./u);
+  expect(api.openDirectMessage).toHaveBeenCalledTimes(1);
 });

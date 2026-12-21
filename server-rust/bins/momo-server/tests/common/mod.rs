@@ -73,14 +73,11 @@ pub async fn spawn_worker_seal_door_with_probe(
     (format!("http://{addr}"), door_state)
 }
 
-/// Attach a real `momo-agent-worker` internal seal door to `state` when
-/// `provider_link_master_key` is set (#6665). Preserves explicit fail-closed
-/// tests where `provider_link_master_key` is `None` or where
-/// `new_envelope_write_enabled == true` without `installation_id`.
-pub async fn with_real_worker_sealer(mut state: AppState) -> AppState {
-    if state.settings.provider_link_master_key.is_none() {
+/// Pass a test master only to the worker, never through API settings.
+pub async fn with_real_worker_sealer(mut state: AppState, master: Option<&str>) -> AppState {
+    let Some(master) = master else {
         return state;
-    }
+    };
     let mut vault_cfg = (*state.model_vault).clone();
     if vault_cfg.installation_id.is_none() && !vault_cfg.new_envelope_write_enabled {
         vault_cfg.installation_id = Some(TEST_DEFAULT_INSTALLATION_ID.to_string());
@@ -96,7 +93,7 @@ pub async fn with_real_worker_sealer(mut state: AppState) -> AppState {
     );
     let (origin, _) = spawn_worker_seal_door_with_probe(
         worker_pool,
-        state.settings.provider_link_master_key.clone(),
+        Some(master.to_owned()),
         vault_cfg,
         Some(TEST_VAULT_INTERNAL_AUTH_KEY.to_string()),
         Some(probe_deps),

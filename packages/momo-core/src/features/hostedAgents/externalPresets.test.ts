@@ -37,10 +37,11 @@ describe("externalPresetCards (#3523)", () => {
   });
 });
 
-describe("도어벨 사전 점검 문구 (#3523)", () => {
-  it("켜졌다고 단정하지 않고 준비물 셋과 서버는 저장 때 안다는 한 줄을 둔다", () => {
+describe("초인종 사전 점검 문구 (#3523 · #7467)", () => {
+  it("켜졌다고 단정하지 않고 준비물 셋과 서버는 미리 확인할 수 없다는 한 줄을 둔다", () => {
     expect(DOORBELL_PRECHECK_ITEMS).toHaveLength(3);
     expect(DOORBELL_PRECHECK_ITEMS[0]).toContain("MOMO_DOORBELL_ENABLED");
-    expect(DOORBELL_PRECHECK_NOTE).toContain("미리 알 수 없어요");
+    expect(DOORBELL_PRECHECK_NOTE).toContain("초인종");
+    expect(DOORBELL_PRECHECK_NOTE).toContain("미리 확인할 수 없어요");
   });
 });

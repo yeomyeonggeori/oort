@@ -40,7 +40,7 @@ export const DEVICE_REBIND_SCHEMA = 'momo.human.device_rebind.v1';
 /** Face ID's reason line for a rebind. 해요체 (ADR-0193 D11). */
 export const DEVICE_REBIND_REASON = '이 폰의 지시 키를 새 로그인에 다시 연결해요';
 
-export interface DeviceRebindFields {
+interface DeviceRebindFields {
   workspaceId: string;
   memberId: string;
   keyId: string;

@@ -1,4 +1,5 @@
 import {ApiError} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 import {act, cleanup, render} from '@testing-library/react-native';
 import React from 'react';
 
@@ -54,17 +55,6 @@ jest.mock('@momo/core/lib/api', () => {
 const WS = '22222222-2222-4222-8222-222222222222';
 const CH = '33333333-3333-4333-8333-333333333333';
 
-/** 손으로 푸는 promise — 같은 tick 에 답하지 않기 위한 장치. */
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return {promise, resolve, reject};
-}
-
 let type: () => void;
 
 function Host({enabled = true}: {enabled?: boolean}): React.JSX.Element | null {
@@ -100,7 +90,7 @@ async function flush() {
 
 describe('첫 타 — 자격을 받고 바로 한 번 보낸다', () => {
   it('grant 가 아직 안 왔으면 발행하지 않는다', async () => {
-    const gate = deferred<typeof GRANT_WIRE>();
+    const gate = createDeferred<typeof GRANT_WIRE>();
     mockGrant.mockReturnValue(gate.promise);
     mockPublish.mockResolvedValue({});
     render(<Host />);
@@ -118,7 +108,7 @@ describe('첫 타 — 자격을 받고 바로 한 번 보낸다', () => {
   });
 
   it('자격을 기다리는 동안 더 쳐도 요청이 겹치지 않는다', async () => {
-    const gate = deferred<typeof GRANT_WIRE>();
+    const gate = createDeferred<typeof GRANT_WIRE>();
     mockGrant.mockReturnValue(gate.promise);
     mockPublish.mockResolvedValue({});
     render(<Host />);

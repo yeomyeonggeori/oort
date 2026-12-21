@@ -15,6 +15,9 @@ import {
   updateAppearance,
 } from "@/design/theme";
 import { paintFor, presetsFor, defaultSignalFor } from "@/design/themes/derived";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { AppearanceSection } from "../AppearanceSection";
 import { tileTestId } from "./tileIds";
 
@@ -28,9 +31,11 @@ import { tileTestId } from "./tileIds";
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
+let ko: AppLocale;
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
   // 지연 청크의 첫 `import()`는 vite-node가 카탈로그·엔진을 변환하는 동안 느리다. 시험마다 기다리지 않게 미리 데운다.
   await Promise.all([import("./ThemeGallery"), import("./AccentGroup")]);
 }, 60_000);
@@ -86,7 +91,7 @@ function mountOnly(): HTMLElement {
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(createElement(AppearanceSection));
+    mountedRoot?.render(createElement(LocaleProvider, { locale: ko, children: createElement(AppearanceSection) }));
   });
   return host;
 }
@@ -300,6 +305,29 @@ describe("갤러리: 색 모드가 목록을 정한다 (탭이 모드를 따른�
     const nord = paintOf(host, tileTestId("catalog:nord"));
     expect(nord).toHaveLength(1);
     expect(nord[0]).toEqual(paintFor("catalog:nord", "dark", null));
+  });
+
+  it("띠가 있는 첫 파티(노을띠) 타일은 띠 · 위 글자 변수를 받고, 띠가 없는 테마(새벽하늘 · 흑연 · 카탈로그)는 받지 않는다 (#6491)", async () => {
+    const host = await mountSection();
+    const noeul = paintOf(host, tileTestId("noeul"));
+    expect(noeul).toHaveLength(2);
+    expect([noeul[0]["--band"], noeul[0]["--on-band"], noeul[0]["--on-band-muted"]]).toEqual([
+      THEMES.noeul.light.band!.band,
+      THEMES.noeul.light.band!["on-band"],
+      THEMES.noeul.light.band!["on-band-muted"],
+    ]);
+    expect([noeul[1]["--band"], noeul[1]["--on-band"], noeul[1]["--on-band-muted"]]).toEqual([
+      THEMES.noeul.dark.band!.band,
+      THEMES.noeul.dark.band!["on-band"],
+      THEMES.noeul.dark.band!["on-band-muted"],
+    ]);
+    for (const ref of ["dawnsky", "graphite", "catalog:github"] as const) {
+      for (const layer of paintOf(host, tileTestId(ref))) {
+        expect(layer["--band"], ref).toBeUndefined();
+        expect(layer["--on-band"], ref).toBeUndefined();
+        expect(layer["--on-band-muted"], ref).toBeUndefined();
+      }
+    }
   });
 
   it("타일의 알약은 고른 강조색을 그 테마에 올린 색이다 (거절되면 그 테마의 기본 신호)", async () => {

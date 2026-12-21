@@ -18,7 +18,12 @@ import {
   deviceLinkFixtureDeepLink,
   deviceLinkFixtureIssue,
   deviceLinkFixtureToken,
-} from "./deviceLinkFixture";
+} from "./fixtures/deviceLinkFixture";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+
+// 카드의 문장을 한국어로 단정한다: 공급자가 없으면 번들된 영어로 물러난다.
+const ko = await koreanLocale();
 
 const TOKENS_CSS = readFileSync("src/design/tokens.css", "utf8");
 const CARD_SOURCE = readFileSync(
@@ -93,13 +98,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount(tree: ReactElement = createElement(DeviceLinkCard)): HTMLElement {
+/** `korean` 끔: 번들된 영어를 단정하는 시험(공급자 없이 마운트한다). */
+function mount(tree: ReactElement = createElement(DeviceLinkCard), korean = true): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(tree);
+    mountedRoot?.render(korean ? createElement(LocaleProvider, { locale: ko, children: tree }) : tree);
   });
   return host;
 }
@@ -414,7 +420,7 @@ describe("DeviceLinkCard R2 proofs", () => {
   });
 
   it("describes the offline-locked create control with the reason sentence", () => {
-    const host = mount(createElement(DeviceLinkCard, { offline: true }));
+    const host = mount(createElement(DeviceLinkCard, { offline: true }), false);
     const create = testId("device-link-create");
     const describedBy = create.getAttribute("aria-describedby");
     expect(describedBy).toBeTruthy();
@@ -526,7 +532,7 @@ describe("DeviceLinkCard R2 proofs", () => {
       vi.advanceTimersByTime(0);
     });
     await flush();
-    expect(testId("device-link-banner").textContent).toMatch(/unreachable|서버|연결/);
+    expect(testId("device-link-banner").textContent).toMatch(/unreachable|reach the server|서버|연결/);
     const afterFirst = getDeviceLink.mock.calls.length;
     await act(async () => {
       vi.advanceTimersByTime(2_000);
@@ -613,5 +619,60 @@ describe("DeviceLinkCard R2 proofs", () => {
     clearSession();
     expect(liveDeepLink()).toBeUndefined();
     expect(sessionStorage.getItem(DEVICE_LINK_LIVE_KEY)).toBeNull();
+  });
+});
+
+/** 영어 화면에 남은 한글 낱말(글 · 접근 이름 · 툴팁 · 자리표시). 사람이 정한 이름(`allowed`)은 뺀다. */
+function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
+  const parts = [root.textContent ?? ""];
+  for (const el of root.querySelectorAll("*")) {
+    for (const name of ["aria-label", "title", "placeholder", "aria-description", "alt"]) {
+      const value = el.getAttribute(name);
+      if (value) parts.push(value);
+    }
+  }
+  let text = parts.join("\n");
+  for (const name of allowed) text = text.split(name).join("");
+  return text.match(/\p{Script=Hangul}+/gu) ?? [];
+}
+
+describe("영어 화면 (#6848)", () => {
+  it("링크 복사가 거절되면 영어로 실패를 알린다", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const host = mount(createElement(DeviceLinkCard), false);
+    await createLink();
+    await act(async () => testId("device-link-copy").click());
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't copy");
+    expect(hangulLeft(host)).toEqual([]);
+  });
+
+  it("링크 발급 실패 배너도 영어다", async () => {
+    issueDeviceLink.mockRejectedValue(new Error("failed"));
+    const host = mount(createElement(DeviceLinkCard), false);
+    await createLink();
+    expect(testId("device-link-banner").textContent).toContain("The server couldn't create the link.");
+    expect(hangulLeft(host)).toEqual([]);
+  });
+
+  it("QR · 남은 시간 · 확인 숫자 · 만료까지 영어 사전에서 나오고 한글이 없다(폰이 알린 이름만 그대로)", async () => {
+    const host = mount(createElement(DeviceLinkCard), false);
+    expect(hangulLeft(host)).toEqual([]);
+    await createLink();
+    expect(testId("device-link-countdown").textContent).toMatch(/seconds left$/);
+    expect(hangulLeft(host)).toEqual([]);
+    getDeviceLink.mockResolvedValue(consumedDevice());
+    await act(async () => {
+      vi.advanceTimersByTime(2_000);
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="device-link-awaiting-confirm"]')).not.toBeNull();
+    expect(hangulLeft(host, [DEVICE_LINK_FIXTURE_DEVICE_NAME])).toEqual([]);
+    await act(async () => {
+      vi.advanceTimersByTime(120_000);
+    });
+    await flush();
+    expect(hangulLeft(host, [DEVICE_LINK_FIXTURE_DEVICE_NAME])).toEqual([]);
   });
 });

@@ -5,6 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/i18n/useFormatMessage", async () => {
+  const { koreanFormatMessage } = await import("@/testing/koLocale");
+  return { useFormatMessage: () => koreanFormatMessage };
+});
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
 import type { MessageNewEvent } from "@momo/core/lib/realtimeEvents";
@@ -28,6 +32,7 @@ const IDS = vi.hoisted(() => ({
   self: "00000000-0000-7000-8000-000000000101",
   other: "00000000-0000-7000-8000-0000000005d1",
   agent: "00000000-0000-7000-8000-000000000103",
+  listedAgent: "00000000-0000-7000-8000-000000000104",
   channel: "00000000-0000-7000-8000-00000000020a",
   dm: "00000000-0000-7000-8000-00000000020b",
 }));
@@ -90,8 +95,21 @@ vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => {
           workspaceId: IDS.ws,
           kind: "human",
           status: "active",
-          displayName: "곽성재",
-          handle: "seongjae",
+          displayName: "한지후",
+          handle: "jihu",
+          channelCount: 1,
+          channelIds: [IDS.channel],
+          capabilities: [],
+          createdAtMs: 0,
+          updatedAtMs: 0,
+        },
+        {
+          id: IDS.listedAgent,
+          workspaceId: IDS.ws,
+          kind: "agent",
+          status: "active",
+          displayName: "김인턴",
+          handle: "kim-intern",
           channelCount: 1,
           channelIds: [IDS.channel],
           capabilities: [],
@@ -313,7 +331,7 @@ describe("DesktopNotifications", () => {
       await Promise.resolve();
     });
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(showNotification.mock.calls[0]?.[0]).toBe("곽성재");
+    expect(showNotification.mock.calls[0]?.[0]).toBe("한지후");
   });
 
   it("honours this-device kind toggles on the live rail", async () => {
@@ -433,7 +451,7 @@ describe("DesktopNotifications", () => {
       await Promise.resolve();
     });
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(String(showNotification.mock.calls[0]?.[0])).toBe("나간 멤버");
+    expect(String(showNotification.mock.calls[0]?.[0])).toBe("Former member");
     expect(String(showNotification.mock.calls[0]?.[1])).toBe("채널 만들기");
   });
 
@@ -720,7 +738,7 @@ describe("도우미 초대 링크 DM의 배너에는 링크가 없다 (#5025)", 
   it("서버 preview가 배너 본문이고, 링크는 제목에도 본문에도 없다", async () => {
     await deliver(linkEvent({ kind: "team_ai_invite_link", preview: "초대 링크를 올렸어요" }));
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(showNotification.mock.calls[0]).toEqual(["곽성재", "초대 링크를 올렸어요"]);
+    expect(showNotification.mock.calls[0]).toEqual(["한지후", "초대 링크를 올렸어요"]);
     expect(JSON.stringify(showNotification.mock.calls)).not.toContain("join?code");
   });
 
@@ -732,7 +750,58 @@ describe("도우미 초대 링크 DM의 배너에는 링크가 없다 (#5025)", 
     expect(dictionary.trim()).not.toBe("");
     await deliver(linkEvent({ kind: "team_ai_invite_link" }));
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(showNotification.mock.calls[0]).toEqual(["곽성재", dictionary]);
+    expect(showNotification.mock.calls[0]).toEqual(["한지후", dictionary]);
     expect(JSON.stringify(showNotification.mock.calls)).not.toContain("join?code");
+  });
+});
+
+// =============================================================================
+// #7511 받은함 밖 변화 — 공유 `actorToken` 이 에이전트 표시 이름을 쓰면서 데스크탑 OS 알림
+// 제목도 `@핸들` 이 아닌 표시 이름(「김인턴」)으로 선다.
+// =============================================================================
+
+describe("에이전트 OS 알림 제목은 표시 이름을 쓴다 (#7511)", () => {
+  async function deliver(event: MessageNewEvent): Promise<void> {
+    setDesktopNotificationKind("mention", true, localStorage);
+    setDesktopNotificationKind("approval", true, localStorage);
+    mountRail();
+    await act(async () => {
+      onMessage?.(event);
+      osNotifier().flush();
+      await Promise.resolve();
+    });
+  }
+
+  it("에이전트가 보낸 멘션과 승인 요청 알림 제목이 핸들이 아닌 표시 이름이다", async () => {
+    const base = mentionEvent("019F96A4-E717-7F82-9750-58B2D7D28330");
+    await deliver({
+      ...base,
+      payload: {
+        ...base.payload,
+        author_member_id: IDS.listedAgent,
+        body: "@한지후 배포 체크리스트 확인 부탁해요",
+      },
+    });
+    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(showNotification.mock.calls[0]?.[0]).toBe("김인턴");
+    expect(showNotification.mock.calls[0]?.[0]).not.toContain("@kim-intern");
+
+    showNotification.mockReset();
+    showNotification.mockResolvedValue(true);
+
+    const approvalBase = mentionEvent("019F96A4-E717-7F82-9750-58B2D7D28331");
+    await deliver({
+      ...approvalBase,
+      payload: {
+        ...approvalBase.payload,
+        type: "approval_request",
+        author_member_id: IDS.listedAgent,
+        body: "작업 세션을 종료할까요?",
+        props: { approval_id: "019F8338-025E-7873-93A3-C1FBA9149185" },
+      },
+    });
+    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(showNotification.mock.calls[0]?.[0]).toBe("김인턴");
+    expect(showNotification.mock.calls[0]?.[0]).not.toContain("@kim-intern");
   });
 });

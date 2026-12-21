@@ -18,6 +18,7 @@ import {
   type GithubSubscription,
   type GithubWorkspaceOverview,
 } from "@momo/core/features/github/model";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { channelLabel, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { StatusChip, Subsection } from "@/features/settings/SettingsFields";
 import { isDesktop } from "@/lib/tauri";
@@ -153,6 +154,7 @@ function ConnectBlock({
   offline: boolean;
   data: GithubWorkspaceOverview;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const [link, setLink] = useState<GithubLinkStart | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -162,7 +164,7 @@ function ConnectBlock({
       setMessage(null);
       setLink(started);
     },
-    onError: (error) => setMessage(githubFailureMessage("link", error)),
+    onError: (error) => setMessage(githubFailureMessage(formatMessage, "link", error)),
   });
 
   // 설치 연결의 state 토큰은 만료 시각에 끝난다: 지나면 링크를 치운다.
@@ -289,6 +291,7 @@ function SubscriptionsBlock({
   offline: boolean;
   data: GithubWorkspaceOverview;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const channels = useChannels(workspaceId);
   const { directory } = useDirectory(workspaceId);
@@ -296,17 +299,17 @@ function SubscriptionsBlock({
   const nameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const channel of [...channels.groups.channels, ...channels.groups.dms]) {
-      map.set(channel.id.toLowerCase(), channelLabel(channel, directory, memberId));
+      map.set(channel.id.toLowerCase(), channelLabel(formatMessage, channel, directory, memberId));
     }
     return map;
-  }, [channels.groups, directory, memberId]);
+  }, [formatMessage, channels.groups, directory, memberId]);
   const remove = useMutation({
     mutationFn: (subscriptionId: string) => unsubscribeGithub(workspaceId, subscriptionId),
     onSuccess: () => {
       setMessage(null);
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
-    onError: (error) => setMessage(githubFailureMessage("unsubscribe", error)),
+    onError: (error) => setMessage(githubFailureMessage(formatMessage, "unsubscribe", error)),
   });
 
   const reconfirm = useMutation({
@@ -316,7 +319,7 @@ function SubscriptionsBlock({
       setMessage(null);
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
-    onError: (error) => setMessage(githubFailureMessage("subscribe", error)),
+    onError: (error) => setMessage(githubFailureMessage(formatMessage, "subscribe", error)),
   });
 
   return (

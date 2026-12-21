@@ -70,8 +70,8 @@
     "totalRows": 99,
     "roleCount": 7,
     "totalCells": 693,
-    "verifiedRows": 12,
-    "unverifiedRows": 87
+    "verifiedRows": 17,
+    "unverifiedRows": 82
   },
   "rows": [
     {
@@ -425,9 +425,12 @@
         "self_agent": "×",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "승2·승3 · 승격·양도"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r16_co_owner_transfer_and_revert_matrix"
+        ],
+        "evidence": "POST /v1/workspaces/{ws}/agents/{agent}/transfer-to-team 및 /revert-to-personal 실제 입구에서 7역할(공간 관리자·채널 관리자·일반 멤버·게스트·자신·설치 운영자[대상 공간 일반 멤버+운영자 자격 및 공간 밖 설치 운영자] × 403, 주인 ◐: 함께 관리하는 활성 주인은 양도·승격 에이전트 되돌리기 200, 양도 뒤 옛 주인의 재양도·되돌리기 403, 게스트·정지 주인 403, 팀으로 처음 등록한 에이전트의 되돌리기 409 promotion_history_required) 검증"
       }
     },
     {
@@ -519,9 +522,12 @@
         "self_agent": "×",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "채널 보관"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r20_archived_channel_read_and_search_matrix"
+        ],
+        "evidence": "GET /v1/workspaces/{ws}/channels(기본 0건 · include_archived=true 2건+archivedAtMs · 나간 멤버/비공개 비멤버 0건 · limit은 보이는 채널만), GET .../messages 및 .../replies(나간 멤버·비공개 비멤버는 보관 전후 같은 403), GET .../search/messages(현재 멤버 1건 · 나간 멤버·비공개 비멤버 0건 및 nextCursor 없음 · 판정 뒤 쪽 나누기 · channel= 404), 첨부 내용 읽기 비확대(ADR-0151 VA4·ADR-0229 D3: 보관 중 현재 멤버·나간 멤버 403 활성 멤버십 거절 동등 · 에이전트 403 유지 · 되살린 뒤 현재 멤버 200 복원), 읽기로 인한 저장 변화 0건, MOMO_CHANNEL_ARCHIVE_ENABLED 꺼짐 동등, 되살린 뒤 보관 전 동등, 사람의 개발자 연결(멤버 목록·읽기·검색 통과 및 채널 한정 축소 · 게스트 연결은 목록·글·스레드 통과 및 검색 403)을 일곱 역할(5 사람 역할 ◐, 자신 × 403, 운영자 × 403/0건)로 실제 입구에서 검증"
       }
     },
     {
@@ -542,9 +548,12 @@
         "self_agent": "◐",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "채널 보관"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r21_archived_channel_agent_read_matrix"
+        ],
+        "evidence": "접근 권한 층을 켠 구성에서 에이전트 자격 REST 읽기 입구(routes::messages::history · routes::messages::replies)와 바깥 연결 oort_conversation_read 모두에서 보관 채널의 ②(승인 1ms 전 0건 · 1ms 후 1건) · ③(지난 글 허용) · ①(부른 스레드만 허용, 호출 없는 채널 0건) · 비멤버(보관 전후 같은 거절)를 검증하고, 게이트웨이 pending_jobs 및 바깥 연결 oort_inbox_read에서 보관 채널 줄 선 일감 0건 및 가려진 항목의 쪽 크기(limit=1)·hasMore 제외, 첨부 내용 읽기 403 불변, 읽기로 인한 저장 변화 0건, 보관 스위치 꺼짐 동등, 되살린 뒤 동등, 비에이전트 여섯 역할 × 거절을 검증"
       }
     },
     {
@@ -879,9 +888,12 @@
         "self_agent": "×",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "팀 키 표시·쓸 곳"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r36_workspace_team_keys_matrix"
+        ],
+        "evidence": "GET·POST·PATCH·POST/revoke /v1/workspaces/{ws}/team-keys 실제 입구에서 공간 관리자 ○(등록·청구 조직 누락 400·조회·세 용도 전환·회수)와 채널 관리자·멤버·게스트·주인·자신·설치 운영자 단독 ×(403, 쓰기 0건) 검증 (#7794)"
       }
     },
     {
@@ -1972,9 +1984,12 @@
         "self_agent": "◐",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "SG2 · 신호 실행"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r84_signal_execution_matrix"
+        ],
+        "evidence": "POST /v1/mcp/agent-port(oort_jobs_claim · oort_conversation_read · oort_message_post) 실제 입구에서 자신(◐: 주소의 활성 담당 에이전트 + 채널 활성 멤버 + 바깥 연결 승인 채널 + 실행 자리 확인 + 채널 미보관 + 유효 신호 임대의 양성 대조 및 담당 아닌 에이전트 · 승인 채널/멤버십 누락 · 채널 보관 · 만료 임대 · 잘못된 답 자리의 조건 누락 거절)과 공간 관리자·채널 관리자·멤버·게스트·주인·운영자(공간 밖 설치 운영자 및 대상 공간 멤버·게스트+운영자 자격) ×(401/403 거절, 일감 소비 0 · 글 쓰기 0) 검증"
       }
     },
     {

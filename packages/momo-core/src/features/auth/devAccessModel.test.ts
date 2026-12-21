@@ -12,45 +12,113 @@ import {
 } from "./devAccess";
 import {
   commandTabsFor,
+  DEV_ALL_KNOWN_SCOPES,
+  DEV_BASE_SCOPES,
   DEV_CARD_LIMIT,
-  DEV_CHANNEL_ONLY_LABEL,
-  DEV_CHANNEL_RESTRICTION_COPY,
-  DEV_COMMANDS_UNAVAILABLE_TEXT,
+  DEV_CHANNEL_RESTRICTION_COPY as DEV_CHANNEL_RESTRICTION_KEYS,
+  DEV_COMMANDS_UNAVAILABLE_KEY,
+  DEV_TERMINAL_LABEL_KEY,
   DEV_DEFAULT_PRESET,
   DEV_EXPIRY_CHOICES,
   DEV_EXPIRY_DEFAULT_DAYS,
   DEV_EXPIRY_MAX_DAYS,
-  DEV_LIST_SCOPE_LABELS,
-  DEV_NOTICES,
-  DEV_ONE_TIME_COPY,
+  DEV_LIST_SCOPE_LABEL_KEYS,
+  DEV_NOTICES as DEV_NOTICE_MESSAGES,
+  DEV_ONE_TIME_COPY as DEV_ONE_TIME_KEYS,
   DEV_PRESETS,
+  DEV_SCOPE_GROUPS_BASE,
+  DEV_SCOPE_GROUPS_WITH_WORK,
   DEV_TOOL_CHOICES,
+  DEV_WORK_SCOPES,
   defaultDevCredentialName,
-  devAccessErrorText,
-  devAccessGate,
+  devAccessErrorMessage,
+  devAccessGate as devAccessGateModel,
+  devCappedScopeNames,
+  devCappedScopesLabel,
   devCommandOptions,
   devCredentialRow,
-  devExpiry,
-  devExpiryChoiceLabel,
+  devExpiry as devExpiryModel,
+  devExpiryChoiceMessage,
+  devPhonePolicyState,
   devScopeDetail,
   devScopeKind,
-  devScopeLabel,
-  devScopeName,
-  devToolLabel,
+  devScopeLabelKey,
+  normalizeDevServerOrigin,
+  devScopeNameKey,
+  devToolLabelKey,
   isOwnDevCredential,
   OORT_CLI_VERIFIED,
-  retryAfterPhrase,
+  retryAfterWait,
   validateChannelSelection,
   validateDevName,
   validateExpiryDays,
   validatePassword,
   type DevAccessAction,
   type DevCommandContext,
+  type DevCommandLabel,
   type DevCommandOption,
+  type DevMessage,
 } from "./devAccessModel";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as jaCatalog } from "../../i18n/generated/ja-JP";
+import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
+import { catalog as esCatalog } from "../../i18n/generated/es-419";
+import { catalog as frCatalog } from "../../i18n/generated/fr-FR";
+import { createLocaleService, resolveLocaleContext } from "../../i18n";
+import { createMessageCopy } from "../../testkit";
+
+// 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 // #4663: the developer access model (ADR-0216 D2 to D10). Pure: nothing here touches the
 // network, a clock or a DOM. People and ids are made up.
+
+// 문장은 사전(`auth.json`)에 있다(#6064). 시험은 제품과 같은 한국어 생성물로 문장을 풀어 예전 한국어를 그대로 단정한다.
+const { formatMessage } = createLocaleService({
+  ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"] }),
+  catalog: koCatalog,
+});
+const t = (message: DevMessage): string => formatMessage(message.key, message.values as never);
+const devScopeLabel = (scopes: readonly string[], restricted: boolean): string =>
+  formatMessage(devScopeLabelKey(scopes, restricted));
+const devScopeName = (scope: string): string => formatMessage(devScopeNameKey(scope));
+const devToolLabel = (tool: DevTool): string => formatMessage(devToolLabelKey(tool));
+const devExpiry = (expiresAtMs: number, nowMs: number): { label: string; expired: boolean } => {
+  const expiry = devExpiryModel(expiresAtMs, nowMs);
+  return { label: t(expiry.message), expired: expiry.expired };
+};
+const devAccessGate = (policy: DevAccessPolicy) => {
+  const gate = devAccessGateModel(policy);
+  return { state: gate.state, text: t(gate.message) };
+};
+const devAccessErrorText = (failure: DevAccessFailure, action: DevAccessAction): string =>
+  t(devAccessErrorMessage(failure, action));
+const DEV_LIST_SCOPE_LABELS = {
+  mine: formatMessage(DEV_LIST_SCOPE_LABEL_KEYS.mine),
+  all: formatMessage(DEV_LIST_SCOPE_LABEL_KEYS.all),
+};
+const DEV_NOTICES = Object.fromEntries(
+  Object.entries(DEV_NOTICE_MESSAGES).map(([name, message]) => [name, t(message)])
+) as Record<keyof typeof DEV_NOTICE_MESSAGES, string>;
+const DEV_ONE_TIME_COPY = {
+  warning: formatMessage(DEV_ONE_TIME_KEYS.warningKey),
+  caution: formatMessage(DEV_ONE_TIME_KEYS.cautionKey),
+  confirmLabel: formatMessage(DEV_ONE_TIME_KEYS.confirmKey),
+};
+const DEV_CHANNEL_RESTRICTION_COPY = {
+  label: formatMessage(DEV_CHANNEL_RESTRICTION_KEYS.labelKey),
+  help: formatMessage(DEV_CHANNEL_RESTRICTION_KEYS.helpKey),
+};
+const DEV_COMMANDS_UNAVAILABLE_TEXT = formatMessage(DEV_COMMANDS_UNAVAILABLE_KEY);
+const DEV_CHANNEL_ONLY_LABEL = "고른 채널만";
+const commandLabelText = (label: DevCommandLabel | undefined): string | undefined =>
+  label === undefined
+    ? undefined
+    : label.kind === "terminal"
+      ? formatMessage(DEV_TERMINAL_LABEL_KEY)
+      : label.path;
 
 const WS = "019f9b10-0000-7000-8000-00000000a001";
 const DOHYUN = "019f9b10-0000-7000-8000-00000000b001";
@@ -119,7 +187,7 @@ describe("scope presets and labels", () => {
   it("offers read-only first and as the default, then read and send", () => {
     expect(DEV_PRESETS.map((preset) => preset.id)).toEqual(["read", "read_write"]);
     expect(DEV_DEFAULT_PRESET).toBe(DEV_PRESETS[0]?.id);
-    expect(DEV_PRESETS.map((preset) => preset.label)).toEqual(["읽기만", "읽기 + 보내기"]);
+    expect(DEV_PRESETS.map((preset) => formatMessage(preset.labelKey))).toEqual(["읽기만", "읽기 + 보내기"]);
   });
 
   it("describes the same scopes the create body sends for each preset", () => {
@@ -163,7 +231,7 @@ describe("scope presets and labels", () => {
   });
 
   it("spells out every power of a custom list, and an unknown name as unknown", () => {
-    const detail = devScopeDetail(["dev:identity", "dev:messages:write", "dev:future:admin"]);
+    const detail = devScopeDetail(formatMessage, ["dev:identity", "dev:messages:write", "dev:future:admin"]);
     expect(detail).toContain(devScopeName("dev:identity"));
     expect(detail).toContain(devScopeName("dev:messages:write"));
     expect(detail).toContain(devScopeName("dev:future:admin"));
@@ -175,7 +243,7 @@ describe("scope presets and labels", () => {
 describe("tools", () => {
   it("labels the four tools, and offers the first three", () => {
     expect(devToolLabel("claude_code")).toBe("Claude Code");
-    expect(devToolLabel("codex")).toBe("Codex");
+    expect(devToolLabel("codex")).toBe("Codex CLI");
     expect(devToolLabel("cli")).toBe("직접 명령");
     expect(devToolLabel("other")).toBe("기타");
     expect(DEV_TOOL_CHOICES).toEqual(["claude_code", "codex", "cli"]);
@@ -183,7 +251,7 @@ describe("tools", () => {
   });
 
   it("starts the name field with the tool's own name, never an invented device name", () => {
-    for (const tool of DEV_TOOLS) expect(defaultDevCredentialName(tool)).toBe(devToolLabel(tool));
+    for (const tool of DEV_TOOLS) expect(defaultDevCredentialName(formatMessage, tool)).toBe(devToolLabel(tool));
   });
 });
 
@@ -193,7 +261,7 @@ describe("expiry", () => {
     expect(DEV_EXPIRY_MAX_DAYS).toBe(90);
     expect(DEV_EXPIRY_CHOICES).toContain(30);
     expect(DEV_EXPIRY_CHOICES.every((days) => days >= 1 && days <= 90)).toBe(true);
-    expect(devExpiryChoiceLabel(30)).toBe("30일");
+    expect(t(devExpiryChoiceMessage(30))).toBe("30일");
   });
 
   it.each<[string | number, number]>([
@@ -212,7 +280,7 @@ describe("expiry", () => {
     (raw) => {
       const result = validateExpiryDays(raw);
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.message.length).toBeGreaterThan(0);
+      if (!result.ok) expect(t(result.message).length).toBeGreaterThan(0);
     }
   );
 
@@ -222,8 +290,8 @@ describe("expiry", () => {
     expect(over.ok).toBe(false);
     expect(word.ok).toBe(false);
     if (!over.ok && !word.ok) {
-      expect(over.message).toContain("90");
-      expect(over.message).not.toBe(word.message);
+      expect(t(over.message)).toContain("90");
+      expect(t(over.message)).not.toBe(t(word.message));
     }
     expect(validateExpiryDays(100_000).ok).toBe(false);
   });
@@ -267,7 +335,7 @@ describe("field validation", () => {
     for (const result of [empty, long, control, envelope, refreshEnvelope, upper]) {
       expect(result.ok).toBe(false);
     }
-    const messages = [empty, long, control, envelope].map((result) => (result.ok ? "" : result.message));
+    const messages = [empty, long, control, envelope].map((result) => (result.ok ? "" : t(result.message)));
     expect(new Set(messages).size).toBe(4);
     expect(messages.every((message) => message.length > 0)).toBe(true);
     expect(validateDevName("a\nb").ok).toBe(false);
@@ -283,11 +351,11 @@ describe("field validation", () => {
     expect(validateChannelSelection(ids(50)).ok).toBe(true);
     const tooMany = validateChannelSelection(ids(51));
     expect(tooMany.ok).toBe(false);
-    if (!tooMany.ok) expect(tooMany.message).toContain("50");
+    if (!tooMany.ok) expect(t(tooMany.message)).toContain("50");
     const repeated = validateChannelSelection([...ids(49), ...ids(49).map((id) => id.toUpperCase()), ...ids(1)]);
     expect(repeated).toEqual({ ok: true, value: ids(49) });
     const none = validateChannelSelection([]);
-    if (!none.ok && !tooMany.ok) expect(none.message).not.toBe(tooMany.message);
+    if (!none.ok && !tooMany.ok) expect(t(none.message)).not.toBe(t(tooMany.message));
   });
 
   it("takes a password of 1 to 1024 characters exactly as typed", () => {
@@ -300,13 +368,13 @@ describe("field validation", () => {
     expect(validatePassword("😀".repeat(1025)).ok).toBe(false);
     const empty = validatePassword("");
     const long = validatePassword("a".repeat(1025));
-    if (!empty.ok && !long.ok) expect(empty.message).not.toBe(long.message);
+    if (!empty.ok && !long.ok) expect(t(empty.message)).not.toBe(t(long.message));
   });
 });
 
 describe("list rows", () => {
   it("shows a card with what it carries and nothing it does not", () => {
-    const row = devCredentialRow(CARD, { now: NOW });
+    const row = devCredentialRow(CARD, { now: NOW, formatMessage: ko });
     expect(row).toMatchObject({
       id: CARD.id,
       kind: "card",
@@ -328,7 +396,7 @@ describe("list rows", () => {
   });
 
   it("shows a login session with its device, no tool and the channel limit", () => {
-    const row = devCredentialRow(SESSION, { now: NOW, memberName: "박서연" });
+    const row = devCredentialRow(SESSION, { now: NOW, formatMessage: ko, memberName: "박서연" });
     expect(row.kind).toBe("session");
     expect(row.kindLabel).toBe("로그인 세션");
     expect(row.deviceName).toBe("oort CLI · macOS");
@@ -339,23 +407,23 @@ describe("list rows", () => {
 
   it("says a token that was never used has not been used", () => {
     const { lastUsedAtMs: _never, ...unused } = CARD;
-    const row = devCredentialRow(unused, { now: NOW });
+    const row = devCredentialRow(unused, { now: NOW, formatMessage: ko });
     expect(row.neverUsed).toBe(true);
     expect(row.lastUsedLabel).toBe("아직 안 썼어요");
     // A use a moment ago is not the same statement.
-    const justNow = devCredentialRow({ ...CARD, lastUsedAtMs: NOW - 1000 }, { now: NOW });
+    const justNow = devCredentialRow({ ...CARD, lastUsedAtMs: NOW - 1000 }, { now: NOW, formatMessage: ko });
     expect(justNow.neverUsed).toBe(false);
     expect(justNow.lastUsedLabel).toBe("방금");
   });
 
   it("spells out a custom scope list on the row, and only then", () => {
-    const custom = devCredentialRow({ ...CARD, scopes: ["dev:identity", "dev:messages:write"] }, { now: NOW });
+    const custom = devCredentialRow({ ...CARD, scopes: ["dev:identity", "dev:messages:write"] }, { now: NOW, formatMessage: ko });
     expect(custom.scopeDetail).toContain(devScopeName("dev:messages:write"));
-    expect(devCredentialRow(CARD, { now: NOW }).scopeDetail).toBeUndefined();
+    expect(devCredentialRow(CARD, { now: NOW, formatMessage: ko }).scopeDetail).toBeUndefined();
   });
 
   it("marks a row whose time has passed", () => {
-    const row = devCredentialRow({ ...CARD, expiresAtMs: NOW - 1 }, { now: NOW });
+    const row = devCredentialRow({ ...CARD, expiresAtMs: NOW - 1 }, { now: NOW, formatMessage: ko });
     expect(row.expired).toBe(true);
     expect(row.expiryLabel).toBe(devExpiry(NOW - 1, NOW).label);
   });
@@ -466,6 +534,11 @@ describe("failure sentences", () => {
   });
 
   it("rounds a wait up so it never promises less than the server asked", () => {
+    // The wait as the sentence says it: 「… 막았어요. <wait>에 다시 해 주세요.」
+    const retryAfterPhrase = (seconds?: number): string =>
+      text("rate_limited", "create", seconds).match(/막았어요\. (.+)에 다시 해 주세요\./)?.[1] ?? "";
+    expect(retryAfterWait(0)).toEqual({ unit: "soon", amount: 0 });
+    expect(retryAfterWait(61)).toEqual({ unit: "minute", amount: 2 });
     expect(retryAfterPhrase(undefined)).toBe("잠시 뒤");
     expect(retryAfterPhrase(0)).toBe("잠시 뒤");
     expect(retryAfterPhrase(1)).toBe("1초 뒤");
@@ -505,11 +578,13 @@ function secretShapeViolations(step: string): string[] {
 }
 
 function everyStep(options: DevCommandOption[]): string[] {
-  return options.flatMap((option) => option.steps.map((step) => step.text));
+  return options.flatMap((option) =>
+    option.steps.map((step) => (step.kind === "code" ? step.text : t(step.message)))
+  );
 }
 
 function codeSteps(option: DevCommandOption): string[] {
-  return option.steps.filter((step) => step.kind === "code").map((step) => step.text);
+  return option.steps.flatMap((step) => (step.kind === "code" ? [step.text] : []));
 }
 
 describe("command snippets", () => {
@@ -518,13 +593,19 @@ describe("command snippets", () => {
       const options = devCommandOptions(tool, CONTEXT);
       expect(options.map((option) => option.id)).toEqual(["stdio", "helper", "env"]);
       expect(options.map((option) => option.rank)).toEqual([1, 2, 3]);
-      expect(options.every((option) => option.steps.length > 0 && option.title.length > 0)).toBe(true);
+      expect(options.every((option) => option.steps.length > 0 && formatMessage(option.titleKey).length > 0)).toBe(true);
     }
     for (const tool of ["cli", "other"] as const) {
       const options = devCommandOptions(tool, CONTEXT);
       expect(options.map((option) => option.id)).toEqual(["helper", "env"]);
       expect(options.map((option) => option.rank)).toEqual([2, 3]);
     }
+    const antigravity = devCommandOptions("antigravity", CONTEXT);
+    expect(antigravity.map((option) => option.id)).toEqual(["stdio"]);
+    expect(antigravity.map((option) => option.rank)).toEqual([1]);
+    expect(everyStep(antigravity).join("\n")).toContain("agy mcp add oort oort mcp");
+    expect(everyStep(antigravity).join("\n")).not.toContain("curl");
+    expect(devCommandOptions("grok_build", CONTEXT)).toEqual([]);
   });
 
   it("turns the two CLI ways on and off with one constant, and the environment way is always on", () => {
@@ -540,7 +621,7 @@ describe("command snippets", () => {
   // turns the constant on after #4662 checks the real clients must change it deliberately.
   it("shows only the available option, so a way that is not available never reaches the screen", () => {
     expect(OORT_CLI_VERIFIED).toBe(false);
-    for (const tool of ALL_TOOLS) {
+    for (const tool of ["claude_code", "codex", "cli", "other"] as const) {
       const all = devCommandOptions(tool, CONTEXT);
       const shown = commandTabsFor(tool, CONTEXT);
       expect(all.some((option) => !option.available)).toBe(true);
@@ -550,21 +631,35 @@ describe("command snippets", () => {
         expect(shown.map((option) => option.id)).not.toContain(hidden.id);
       }
     }
+    // Unverified before release: Antigravity exposes stdio only after cliVerified, Grok Build never emits curl.
+    expect(commandTabsFor("antigravity", CONTEXT)).toEqual([]);
+    expect(commandTabsFor("grok_build", CONTEXT)).toEqual([]);
+    const antigravityPost = commandTabsFor("antigravity", CONTEXT, { cliVerified: true });
+    expect(antigravityPost.map((option) => option.id)).toEqual(["stdio"]);
+    expect(everyStep(antigravityPost).join("\n")).toContain("agy mcp add oort oort mcp");
+    expect(everyStep(antigravityPost).join("\n")).not.toContain("curl");
+    expect(commandTabsFor("grok_build", CONTEXT, { cliVerified: true })).toEqual([]);
+    // Direct curl commands stay strictly on direct-command tools, never on coding-tool tabs.
+    for (const tool of ["claude_code", "codex", "grok_build", "antigravity"] as const) {
+      expect(everyStep(devCommandOptions(tool, CONTEXT, { cliVerified: true })).join("\n")).not.toContain("curl");
+    }
   });
 
   it("starts the environment way by reading the value in, never by writing it into a command", () => {
-    for (const tool of ALL_TOOLS) {
+    for (const tool of ["claude_code", "codex", "cli", "other"] as const) {
       const env = commandTabsFor(tool, CONTEXT)[0];
       const first = env?.steps.find((step) => step.kind === "code");
-      expect(first?.text).toBe("read -rs OORT_TOKEN && export OORT_TOKEN");
+      expect(first?.kind === "code" ? first.text : undefined).toBe("read -rs OORT_TOKEN && export OORT_TOKEN");
     }
   });
 
   it("points Claude Code at the people's MCP address with a reference to the variable", () => {
     const env = commandTabsFor("claude_code", CONTEXT)[0];
-    const file = env?.steps.find((step) => step.kind === "code" && step.label === ".mcp.json");
+    const file = env?.steps.find(
+      (step) => step.kind === "code" && commandLabelText(step.label) === ".mcp.json"
+    );
     expect(file).toBeDefined();
-    const parsed = JSON.parse(file?.text ?? "null") as {
+    const parsed = JSON.parse(file?.kind === "code" ? file.text : "null") as {
       mcpServers: { oort: { type: string; url: string; headers: { Authorization: string } } };
     };
     expect(parsed.mcpServers.oort.type).toBe("http");
@@ -575,8 +670,10 @@ describe("command snippets", () => {
 
   it("points Codex at the same address and names the variable to read", () => {
     const env = commandTabsFor("codex", CONTEXT)[0];
-    const file = env?.steps.find((step) => step.kind === "code" && step.label?.endsWith("config.toml"));
-    expect(file?.text.split("\n")).toEqual([
+    const file = env?.steps.find(
+      (step) => step.kind === "code" && commandLabelText(step.label)?.endsWith("config.toml")
+    );
+    expect(file?.kind === "code" ? file.text.split("\n") : undefined).toEqual([
       "[mcp_servers.oort]",
       'url = "https://oort.example.com/v1/mcp/me"',
       'bearer_token_env_var = "OORT_TOKEN"',
@@ -586,7 +683,7 @@ describe("command snippets", () => {
   it("asks the server who the token is, without the value ever being an argument", () => {
     const cli = commandTabsFor("cli", CONTEXT)[0];
     const command = cli?.steps.filter((step) => step.kind === "code")[1];
-    expect(command?.text).toBe(
+    expect(command?.kind === "code" ? command.text : undefined).toBe(
       `printf 'header = "Authorization: Bearer %s"\\n' "$OORT_TOKEN" | curl -sS -K - "https://oort.example.com/v1/workspaces/${WS}/dev-access/self"`
     );
   });
@@ -601,8 +698,16 @@ describe("command snippets", () => {
       expect(text).toContain("https://oort.example.com/v1/mcp/me");
       expect(text).not.toContain("com//v1");
     }
-    const local = everyStep(devCommandOptions("cli", { serverOrigin: "http://127.0.0.1:18000/", workspaceId: WS }));
-    expect(local.join("\n")).toContain(`http://127.0.0.1:18000/v1/workspaces/${WS}/dev-access/self`);
+    for (const localOrigin of [
+      "http://127.0.0.1:18000/",
+      "http://localhost:3000",
+      "http://[::1]:3000",
+    ]) {
+      const expected = localOrigin.replace(/\/+$/, "");
+      expect(normalizeDevServerOrigin(localOrigin), localOrigin).toBe(expected);
+      const local = everyStep(devCommandOptions("cli", { serverOrigin: localOrigin, workspaceId: WS }));
+      expect(local.join("\n")).toContain(`${expected}/v1/workspaces/${WS}/dev-access/self`);
+    }
   });
 
   it.each([
@@ -613,10 +718,21 @@ describe("command snippets", () => {
     ["an address with a quote", 'https://oort.example.com/"x'],
     ["an address that would expand in a shell", "https://oort.example.com/$(id)"],
     ["an address with a backtick", "https://oort.example.com/`id`"],
+    ["a remote plaintext http host", "http://oort.example.com"],
+    ["a LAN plaintext http IPv4 address", "http://192.168.1.10:28000"],
+    ["a private 10.x plaintext http address", "http://10.0.0.5:8080"],
+    ["an mDNS .local plaintext http address", "http://mac-mini.local:28000"],
+    ["a spoofed loopback prefix domain over http", "http://127.0.0.1.evil.example"],
+    ["a spoofed localhost subdomain over http", "http://localhost.evil.example"],
+    ["unspecified 0.0.0.0 over http", "http://0.0.0.0:3000"],
+    ["unspecified IPv6 [::] over http", "http://[::]:3000"],
+    ["IPv4-mapped IPv6 loopback over http", "http://[::ffff:127.0.0.1]:3000"],
   ])("writes nothing for %s", (_name, serverOrigin) => {
+    expect(normalizeDevServerOrigin(serverOrigin)).toBeNull();
     for (const tool of ALL_TOOLS) {
       expect(devCommandOptions(tool, { serverOrigin, workspaceId: WS })).toEqual([]);
       expect(commandTabsFor(tool, { serverOrigin, workspaceId: WS })).toEqual([]);
+      expect(commandTabsFor(tool, { serverOrigin, workspaceId: WS }, { cliVerified: true })).toEqual([]);
     }
     expect(DEV_COMMANDS_UNAVAILABLE_TEXT.length).toBeGreaterThan(0);
   });
@@ -668,8 +784,10 @@ describe("command snippets", () => {
       expect(secretShapeViolations(code)).toEqual([]);
     }
     const helper = devCommandOptions("claude_code", CONTEXT).find((option) => option.id === "helper");
-    const file = helper?.steps.find((step) => step.label === ".mcp.json");
-    const parsed = JSON.parse(file?.text ?? "null") as { mcpServers: { oort: Record<string, string> } };
+    const file = helper?.steps.find(
+      (step) => step.kind === "code" && commandLabelText(step.label) === ".mcp.json"
+    );
+    const parsed = JSON.parse(file?.kind === "code" ? file.text : "null") as { mcpServers: { oort: Record<string, string> } };
     expect(parsed.mcpServers.oort["headersHelper"]).toBe("oort token --headers");
     expect(parsed.mcpServers.oort["headers"]).toBeUndefined();
   });
@@ -701,9 +819,14 @@ function copyViolations(text: string): string[] {
 describe("copy hygiene of the sentences built at run time", () => {
   function sentences(): string[] {
     const out: string[] = [];
-    for (const preset of DEV_PRESETS) out.push(preset.label, preset.description);
+    for (const preset of DEV_PRESETS) {
+      out.push(formatMessage(preset.labelKey), formatMessage(preset.descriptionKey));
+    }
     out.push(...Object.values(DEV_CHANNEL_RESTRICTION_COPY), ...Object.values(DEV_NOTICES));
     out.push(...Object.values(DEV_ONE_TIME_COPY), ...Object.values(DEV_LIST_SCOPE_LABELS));
+    for (const scopeSet of [DEV_READ_SCOPES, DEV_READ_WRITE_SCOPES, ["dev:identity"]]) {
+      for (const restricted of [false, true]) out.push(devScopeLabel(scopeSet, restricted));
+    }
     out.push(DEV_COMMANDS_UNAVAILABLE_TEXT, DEV_CHANNEL_ONLY_LABEL);
     for (const tool of DEV_TOOLS) out.push(devToolLabel(tool));
     for (const kind of ALL_FAILURES) {
@@ -719,7 +842,7 @@ describe("copy hygiene of the sentences built at run time", () => {
         out.push(devAccessGate({ policy, canCreate, canManageAll: false }).text);
       }
     }
-    const bad: Array<{ message: string } | { value: unknown }> = [
+    const bad: Array<{ message: DevMessage } | { value: unknown }> = [
       validateDevName(""),
       validateDevName("가".repeat(81)),
       validateDevName("a\tb"),
@@ -732,17 +855,20 @@ describe("copy hygiene of the sentences built at run time", () => {
       validateExpiryDays("x"),
       validateExpiryDays("91"),
     ];
-    for (const result of bad) if ("message" in result) out.push(result.message);
+    for (const result of bad) if ("message" in result) out.push(t(result.message));
     for (const label of [devExpiry(NOW - 1, NOW).label, devExpiry(NOW, NOW - 1).label, devExpiry(NOW + 5 * DAY, NOW).label]) {
       out.push(label);
     }
     for (const credential of [CARD, SESSION, { ...CARD, scopes: ["dev:identity", "dev:future:admin"] }]) {
-      const row = devCredentialRow(credential, { now: NOW });
+      const row = devCredentialRow(credential, { now: NOW, formatMessage: ko });
       out.push(row.kindLabel, row.scopeLabel, row.lastUsedLabel, row.expiryLabel, row.scopeDetail ?? "");
     }
     for (const tool of ALL_TOOLS) {
       for (const option of devCommandOptions(tool, CONTEXT)) {
-        out.push(option.title, ...option.steps.filter((step) => step.kind === "prose").map((step) => step.text));
+        out.push(
+          formatMessage(option.titleKey),
+          ...option.steps.flatMap((step) => (step.kind === "prose" ? [t(step.message)] : []))
+        );
       }
     }
     return out.filter((entry) => entry !== "");
@@ -762,5 +888,249 @@ describe("copy hygiene of the sentences built at run time", () => {
     expect(copyViolations("Claude Code 는 도구예요")).toContain("spaced particle after a latin word");
     expect(copyViolations("Claude Code는 도구예요")).toEqual([]);
     expect(copyViolations("연결이 끊겨요")).toEqual([]);
+  });
+});
+
+describe("phone scope catalog, capped scopes and policy states (#7456)", () => {
+  it("matches base seven selectable groups and nine groups once work scopes are added", () => {
+    expect(DEV_SCOPE_GROUPS_BASE).toHaveLength(7);
+    expect(DEV_SCOPE_GROUPS_WITH_WORK).toHaveLength(9);
+    expect(DEV_BASE_SCOPES).toHaveLength(10);
+    expect(DEV_WORK_SCOPES).toEqual(["dev:work:read", "dev:work:write"]);
+    expect(DEV_ALL_KNOWN_SCOPES).toHaveLength(12);
+
+    const baseFlat = ["dev:identity", ...DEV_SCOPE_GROUPS_BASE.flatMap((group) => group.scopes)];
+    expect(new Set(baseFlat)).toEqual(new Set(DEV_BASE_SCOPES));
+    const withWorkFlat = ["dev:identity", ...DEV_SCOPE_GROUPS_WITH_WORK.flatMap((group) => group.scopes)];
+    expect(new Set(withWorkFlat)).toEqual(new Set(DEV_ALL_KNOWN_SCOPES));
+
+    const unknownLabel = devScopeName("dev:future:unknown");
+    const names = DEV_ALL_KNOWN_SCOPES.map(devScopeName);
+    expect(new Set(names).size).toBe(12);
+    expect(names).not.toContain(unknownLabel);
+
+    const baseDetail = devScopeDetail(formatMessage, [
+      "dev:identity",
+      "dev:search",
+      "dev:reactions:write",
+      "dev:dms:open",
+      "dev:read-state:write",
+      "dev:members:read",
+    ]);
+    expect(baseDetail).toContain("검색");
+    expect(baseDetail).toContain("반응");
+    expect(baseDetail).toContain("새 DM 열기");
+    expect(baseDetail).toContain("읽음 처리");
+    expect(baseDetail).toContain("멤버 보기");
+
+    const workDetail = devScopeDetail(formatMessage, ["dev:identity", "dev:work:read", "dev:work:write"]);
+    expect(workDetail).toContain("업무 보기");
+    expect(workDetail).toContain("업무 만들기 · 닫기");
+  });
+
+  it("summarises two or more capped scopes into one deduplicated line and ignores identity", () => {
+    const names = devCappedScopeNames(formatMessage, [
+      "dev:identity",
+      "dev:search",
+      "dev:messages:write",
+      "dev:search",
+    ]);
+    expect(names).toEqual(["메시지 보내기", "검색"]);
+
+    const label = devCappedScopesLabel(formatMessage, ["dev:messages:write", "dev:search"]);
+    expect(label).toBe("메시지 보내기, 검색 지금 막혀 있어요");
+
+    const readCollapsed = devCappedScopeNames(formatMessage, [
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:work:write",
+    ]);
+    expect(readCollapsed).toEqual(["읽기", "업무 만들기 · 닫기"]);
+
+    const row = devCredentialRow(
+      { ...CARD, cappedScopes: ["dev:work:read", "dev:work:write"] },
+      { now: NOW, formatMessage: ko }
+    );
+    expect(row.cappedScopeNames).toEqual(["업무 보기", "업무 만들기 · 닫기"]);
+    expect(row.cappedScopesLabel).toBe("업무 보기, 업무 만들기 · 닫기 지금 막혀 있어요");
+
+    const uncapped = devCredentialRow({ ...CARD, cappedScopes: [] }, { now: NOW, formatMessage: ko });
+    expect("cappedScopeNames" in uncapped).toBe(false);
+    expect("cappedScopesLabel" in uncapped).toBe(false);
+  });
+
+  it("distinguishes off, read-only, guest-paused and open states with positive and negative controls", () => {
+    expect(
+      devPhonePolicyState({ policy: "off", guestsAllowed: false, canCreate: false, canManageAll: false }, "guest")
+    ).toBe("off");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: false, canCreate: false, canManageAll: false },
+        "guest"
+      )
+    ).toBe("guest_paused");
+    // Negative control: pausing guests must never mark an ordinary member as guest_paused.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_BASE_SCOPES], guestsAllowed: false, canCreate: true, canManageAll: false },
+        "member"
+      )
+    ).toBe("open");
+    // Read-only by workspace ceiling for a member.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "member"
+      )
+    ).toBe("read_only");
+    // Read-only by guest role when guest access is enabled.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_BASE_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState({ policy: "admins", canCreate: false, canManageAll: false }, "member")
+    ).toBe("needs_admin");
+    expect(devPhonePolicyState(undefined, "member")).toBe("unknown");
+  });
+
+  it("never promises guest read access when ceiling lacks read overlap or legacy/refusal leaves allowance unclear", () => {
+    // Identity-only ceiling (#7450 noChoices): guest read scopes do not overlap.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+    // Ceiling with only non-read scopes or empty array: still no overlap with guest read scopes.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity", "dev:search"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+
+    // Legacy responses (missing guestsAllowed / allowedScopes): never assume guest read access.
+    expect(
+      devPhonePolicyState({ policy: "admins", canCreate: false, canManageAll: false }, "guest")
+    ).toBe("needs_admin");
+    expect(
+      devPhonePolicyState({ policy: "members", canCreate: false, canManageAll: false }, "guest")
+    ).toBe("needs_admin");
+    expect(
+      devPhonePolicyState({ policy: "members", canCreate: true, canManageAll: false }, "guest")
+    ).toBe("unknown");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+
+    // Positive controls: confirmed guest read allowance (full, read-only, partial read) and guest pause.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_BASE_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity", "dev:channels:read"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: false, canCreate: false, canManageAll: false },
+        "guest"
+      )
+    ).toBe("guest_paused");
+  });
+
+  it("carries every new phone and scope key across all seven locales with zero Hangul outside ko-KR", () => {
+    const keys = [
+      "auth.devAccessScope.readGroup",
+      "auth.devAccessScope.search",
+      "auth.devAccessScope.reactionsWrite",
+      "auth.devAccessScope.dmsOpen",
+      "auth.devAccessScope.readStateWrite",
+      "auth.devAccessScope.membersRead",
+      "auth.devAccessScope.workRead",
+      "auth.devAccessScope.workWrite",
+      "auth.devAccessTool.grokBuild",
+      "auth.devAccessTool.antigravity",
+      "auth.devAccessRow.cappedScopes",
+      "auth.devAccessPhone.title",
+      "auth.devAccessPhone.rowHint",
+      "auth.devAccessPhone.count",
+      "auth.devAccessPhone.createOnComputer",
+      "auth.devAccessPhone.adminNote",
+      "auth.devAccessPhone.loading",
+      "auth.devAccessPhone.loadFailed",
+      "auth.devAccessPhone.retry",
+      "auth.devAccessPhone.empty",
+      "auth.devAccessPhone.emptyOff",
+      "auth.devAccessPhone.emptyReadOnly",
+      "auth.devAccessPhone.offline",
+      "auth.devAccessPhone.revokeLabel",
+      "auth.devAccessPhone.revokeHint",
+      "auth.devAccessPhone.revokePending",
+      "auth.devAccessPhone.revokedReceipt",
+      "auth.devAccessPhone.confirmHeadline",
+      "auth.devAccessPhone.revokeA11yLabel",
+      "auth.devAccessPhone.deviceLabel",
+      "auth.devAccessPhone.lastUsedLabel",
+      "auth.devAccessPhone.expiryLabel",
+      "auth.devAccessPhone.unavailableNow",
+      "auth.devAccessPhone.stateOff",
+      "auth.devAccessPhone.stateReadOnly",
+      "auth.devAccessPhone.stateReadOnlyGuest",
+      "auth.devAccessPhone.stateGuestPaused",
+      "auth.devAccessPhone.entryOff",
+    ] as const;
+
+    const catalogs = [
+      ["ko-KR", koCatalog],
+      ["en-US", enCatalog],
+      ["ja-JP", jaCatalog],
+      ["zh-Hans", zhHansCatalog],
+      ["zh-Hant", zhHantCatalog],
+      ["es-419", esCatalog],
+      ["fr-FR", frCatalog],
+    ] as const;
+    const hangul = /[\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f]/;
+
+    for (const [locale, catalog] of catalogs) {
+      const svc = createLocaleService({
+        ...resolveLocaleContext(locale, { languages: [locale] }),
+        catalog,
+      });
+      for (const key of keys) {
+        const rendered = svc.formatMessage(
+          key,
+          { scopes: "Search", count: 2, name: "CLI", device: "Mac", time: "2m", expiry: "5d" } as never
+        );
+        expect(rendered.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+        if (locale !== "ko-KR") {
+          expect(hangul.test(rendered), `${locale}:${key} => ${rendered}`).toBe(false);
+        }
+      }
+    }
   });
 });

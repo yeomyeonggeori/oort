@@ -46,19 +46,42 @@
 // =============================================================================
 
 /** 한 쪽에 요청하는 줄 수의 상한 — 서버의 최대(200)다. */
-export const SEEK_PAGE_LIMIT = 200;
+const SEEK_PAGE_LIMIT = 200;
 
 /** 한 번의 이동에서 읽는 쪽 수의 상한. 값과 이유는 위 머리말. */
 export const SEEK_MAX_PAGES = 2;
 
 /** 마지막 쪽이 목적지 위로 더 가져오는 줄 수 — 착지가 가운데 정렬이라 위에도 줄이 있어야 한다. */
-export const SEEK_CONTEXT_ROWS = 20;
+const SEEK_CONTEXT_ROWS = 20;
 
 /**
  * 이 거리(줄 수)를 넘으면 읽지 않고 고지로 물러난다. 값은 쪽 수에서 나오지 않고 **점프 착지의 실측**에서 나온다(위 머리말) - 거리 + 맥락 줄이
  * 쪽 상한(`SEEK_MAX_PAGES`) 안에 들어가는지는 아래 `planSeek` 의 짝 단정이 아니라 이 값 자체가 지킨다(300 + 20 ≤ 2 × 200).
  */
 export const SEEK_MAX_ROWS = 300;
+
+/**
+ * 대화 안 검색에서 300줄 경계 밖의 오래된 결과로 갈 때, 목적지 주변만 한 창으로 띄우는 크기(#6028).
+ *
+ * 목록 전체를 수백 줄 이어 합치지 않고 목적지 아래 20줄 · 위 6줄(합 27줄)만 `before=` 한 번으로 받는다.
+ * 합친 줄이 작아 `FlatList` 가 즉시 목적지를 앉히고 강조한다.
+ */
+export const AROUND_ABOVE_ROWS = 6;
+export const AROUND_BELOW_ROWS = 20;
+export const AROUND_MAX_PAGES = 3;
+
+/** `targetSeq` 주변 창을 읽기 시작할 첫 `before` 커서(`seq < cursor` 이므로 +1). */
+export function seekAroundStartCursor(targetSeq: number): number {
+  return targetSeq + AROUND_BELOW_ROWS + 1;
+}
+
+/** 주변 창 읽기에서 다음 쪽에 요청할 줄 수. 남은 거리 + 위쪽 맥락 줄이되 서버 최대를 넘지 않는다. */
+export function seekAroundPageLimit(cursor: number, untilSeq: number): number {
+  return Math.min(
+    SEEK_PAGE_LIMIT,
+    Math.max(1, cursor - untilSeq + AROUND_ABOVE_ROWS),
+  );
+}
 
 /**
  * 읽기 계획. `Read` 만 실제로 읽는다.

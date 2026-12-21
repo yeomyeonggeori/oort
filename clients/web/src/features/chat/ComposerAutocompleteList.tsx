@@ -4,6 +4,7 @@ import { Keycaps } from "@/app/ShortcutHelpDialog";
 import { cn } from "@/design/lib/cn";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   composerTriggerSpec,
   type ComposerCandidate,
@@ -74,6 +75,7 @@ export function ComposerAutocompleteList({
   offline?: boolean;
   onRetry?: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   if (kind === null) return null;
   if (kind === "command") {
     return (
@@ -117,8 +119,8 @@ export function ComposerAutocompleteList({
           <Skeleton ready={false} rows={3} className="p-0" />
         ) : status === "error" ? (
           <InlineBanner
-            message={offline ? copy.offline : copy.error}
-            actionLabel={copy.retry}
+            message={formatMessage(offline ? copy.offline : copy.error)}
+            actionLabel={formatMessage(copy.retry)}
             onAction={onRetry}
             separator={false}
             // 배너의 기본 `px-4` 는 자기 상자에 혼자 설 때의 자다. 여기서는 후보
@@ -128,8 +130,8 @@ export function ComposerAutocompleteList({
           />
         ) : (
           <EmptyInvite
-            headline={copy.emptyHeadline}
-            detail={copy.emptyDetail}
+            headline={formatMessage(copy.emptyHeadline)}
+            detail={formatMessage(copy.emptyDetail)}
             className="px-2 py-3"
             testId={`${testId}-empty`}
           />
@@ -150,7 +152,7 @@ export function ComposerAutocompleteList({
     <ul
       id={id}
       role="listbox"
-      aria-label={spec.listLabel}
+      aria-label={formatMessage(spec.listLabelKey)}
       data-testid={testId}
       data-composer-popover="list"
       className={cn(PANEL_CLASS, wide ? "w-pane max-w-full" : "w-pane-sm", className)}
@@ -257,7 +259,12 @@ const COMMAND_LIST_ICONS: Partial<Record<CommandIcon, LucideIcon>> = {
 };
 
 /** 목록 발치의 키 안내(시안 ① `.mf`). */
-const COMMAND_LIST_FOOT = ["↑↓ 고르기", "↵ 열기", "Esc 닫기", "메시지 맨 앞에서만 열려요"];
+const COMMAND_LIST_FOOT = [
+  "chat.autocomplete.chooseHint",
+  "chat.autocomplete.openHint",
+  "chat.autocomplete.closeHint",
+  "chat.autocomplete.commandPositionHint",
+] as const;
 
 /**
  * `/` 명령 목록 (#2942 GC-1, 시안 `chat-genui-connect/mockups.html` ① `.menu`).
@@ -287,6 +294,7 @@ function CommandList({
   optionTestId: string;
   className?: string;
 }) {
+  const formatMessage = useFormatMessage();
   if (candidates.length === 0) return null;
   // 접근 이름과 머리글은 트리거 표의 데이터다(#1930 규율 그대로).
   const spec = composerTriggerSpec("command");
@@ -304,9 +312,14 @@ function CommandList({
       onMouseDown={(event) => event.preventDefault()}
     >
       <p className="px-3 pb-1 pt-row-fixed text-timestamp font-semibold text-ink-muted" aria-hidden="true">
-        {spec.listLabel}
+        {formatMessage(spec.listLabelKey)}
       </p>
-      <ul id={id} role="listbox" aria-label={spec.listLabel} data-testid={testId}>
+      <ul
+        id={id}
+        role="listbox"
+        aria-label={formatMessage(spec.listLabelKey)}
+        data-testid={testId}
+      >
         {candidates.map((candidate, index) => {
           const command = candidate.command;
           const Icon = (command && COMMAND_LIST_ICONS[command.icon]) ?? Plug;
@@ -365,7 +378,7 @@ function CommandList({
         data-testid={`${testId}-foot`}
       >
         {COMMAND_LIST_FOOT.map((line) => (
-          <span key={line}>{line}</span>
+          <span key={line}>{formatMessage(line)}</span>
         ))}
       </p>
     </div>

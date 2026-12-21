@@ -7,7 +7,7 @@
 //!
 //! | 시험 | 자리 | 고정하는 것 |
 //! |---|---|---|
-//! | `a_dm_answer_lands_in_the_main_flow_quoting_the_message` | 1:1 DM: 본류 + 인용 | 「1:1 DM만 예외」(owner 11-05 R1). 이 시험이 붉으면 DM 예외 줄이 깨진 거예요 |
+//! | `a_dm_answer_lands_in_the_main_flow_quoting_the_message` | 1:1 DM: 본류 + 인용 | 1:1 DM만 본류 응답 예외(R1). 이 시험이 붉으면 DM 예외 줄이 깨진 거예요 |
 //! | `a_top_level_channel_mention_is_answered_in_a_new_thread_under_it` | **채널 최상위: 트리거 자신이 root인 새 스레드 + 인용**, 요청의 「답글 N개」·참여자·`thread.updated`가 같이 움직여요 | #4646(ADR-0148 증보 2026-11-05, ADR-0186 증보 v6 R-c). 구현 전에 `(None, Some(asked))`로 붉었어요 |
 //! | `a_mention_inside_a_thread_is_answered_inside_that_thread` | 같은 스레드 + 인용, root의 롤업·`thread.updated` | #4622 정렬 1차(ADR-0148 증보 2026-10-27) |
 //! | `a_thread_whose_root_was_deleted_since_is_answered_in_the_main_flow` | 본류 + 인용, 롤업 불변 | 사람이 못 올릴 자리(지워진 root)에는 답도 안 올려요. 턴을 실패시키지 않고 본류로 돌아가요 |

@@ -19,7 +19,7 @@ import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {useAppUpdateOffer} from '../src/features/appUpdate/useAppUpdateOffer';
 
-// 새 버전 배너가 서는 두 자리(성재 결재 2026-10-16): 홈 맨 위, 프로필 시트의 「내 상태」 위.
+// 새 버전 배너가 서는 두 자리(owner 결재 2026-10-16): 홈 맨 위, 프로필 시트의 「내 상태」 위.
 // 훅은 전역 설정(jest.setup.js)이 기본 null 로 막아 두므로 여기서는 제안을 쥐어 준다.
 jest.mock('../src/features/appUpdate/useAppUpdateOffer', () => ({
   useAppUpdateOffer: jest.fn(),
@@ -28,7 +28,7 @@ const offerHook = useAppUpdateOffer as jest.Mock;
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const SELF_ID = '11111111-1111-4111-8111-111111111111';
-const SELF: Member = {id: SELF_ID, workspaceId: WS, kind: 'human', displayName: '곽성재', handle: 'seongjae'};
+const SELF: Member = {id: SELF_ID, workspaceId: WS, kind: 'human', displayName: '한지후', handle: 'jihu'};
 const OFFER = {version: '0.1.29', latestBuild: 3036, currentBuild: 3035, testflight: true};
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -85,7 +85,7 @@ beforeEach(() => {
     if (url.includes('/roster')) {
       return jsonResponse(200, {
         members: [
-          {id: SELF_ID, workspaceId: WS, kind: 'human', status: 'active', displayName: '곽성재', handle: 'seongjae', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0},
+          {id: SELF_ID, workspaceId: WS, kind: 'human', status: 'active', displayName: '한지후', handle: 'jihu', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0},
         ],
       });
     }

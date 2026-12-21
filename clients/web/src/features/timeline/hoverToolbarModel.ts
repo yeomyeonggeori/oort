@@ -355,13 +355,25 @@ export function readToolbarPlacement(bar: HTMLElement): ToolbarPlacement {
 
 /** `placeToolbar`의 결과를 막대의 변수로 건다. 안 밀고 안 비끼면 변수를 지운다(다시 잴 때 옛 값이 남지 않게). `below`는 렌더 상태(`data-straddle`·클래스)가 말한다. */
 export function applyToolbarPlacement(bar: HTMLElement, placement: ToolbarPlacement): void {
-  if (placement.nudge > 0) bar.style.setProperty(HOVER_TOOLBAR_NUDGE_VAR, String(placement.nudge));
+  if (placement.nudge !== 0) bar.style.setProperty(HOVER_TOOLBAR_NUDGE_VAR, String(placement.nudge));
   else bar.style.removeProperty(HOVER_TOOLBAR_NUDGE_VAR);
   if (!placement.below && placement.slide > 0) {
     bar.style.setProperty(HOVER_TOOLBAR_SLIDE_VAR, String(Number(placement.slide.toFixed(2))));
   } else {
     bar.style.removeProperty(HOVER_TOOLBAR_SLIDE_VAR);
   }
+}
+
+/**
+ * 막대가 스크롤러 가로 밖으로 나가면 안쪽으로 비껴 세운다(#6966, 말풍선 꼴 D-3b): 말풍선 닻에서 화면 가운데 쪽으로 뻗는 막대가 좁은 창(400)에서 창 끝을
+ * 넘지 않게 한다. `bar`는 비끼기 전(위 자리) 상자, `nudge`는 `placeToolbar`가 정한 비끼기다. 돌려주는 값은 그 위에 더한 최종 비끼기(음수면 왼쪽)다.
+ */
+export function clampToolbarNudge(bar: ToolbarRect, scroller: Pick<DOMRect, "left" | "right">, nudge: number): number {
+  const left = bar.left + nudge;
+  const right = bar.right + nudge;
+  if (right > scroller.right) return nudge - Math.min(right - scroller.right, left - scroller.left);
+  if (left < scroller.left) return nudge + (scroller.left - left);
+  return nudge;
 }
 
 /** 같은 목록(`root`) 안에서 문서 순서로 센 앞·뒤 한 칸(행·시스템 줄). */
@@ -395,6 +407,8 @@ export function neighborTextRects(item: Element | null): DOMRect[] {
   while (walker.nextNode()) {
     const node = walker.currentNode;
     if (!(node.textContent ?? "").trim()) continue;
+    // 말풍선 꼴에서는 막대가 본문 상자 안(말풍선 닻)에 선다(#6966): 막대 자신의 글자는 벽이 아니다.
+    if (node.parentElement?.closest('[role="toolbar"]')) continue;
     const range = doc.createRange();
     range.selectNodeContents(node);
     if ((range as Partial<Range>).getClientRects === undefined) return rects;

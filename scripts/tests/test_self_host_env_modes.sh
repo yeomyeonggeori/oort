@@ -25,9 +25,9 @@ printf -v DOTENV_DOLLAR '\x24'
 
 hash_file() {
   if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1"
+    shasum -a 256 "$1" | awk '{ print $1 }'
   else
-    sha256sum "$1"
+    sha256sum "$1" | awk '{ print $1 }'
   fi
 }
 
@@ -952,6 +952,7 @@ ambient_marker="review-ambient-secret-marker"
     MOMO_CENTRIFUGO_WS_URL="wss://$ambient_marker.invalid/connection" \
     MOMO_WEB_PORT=59990 MOMO_RUST_API_PORT=59991 CENT_HOST_PORT=59992 \
     MOMO_RUST_IMAGE=busybox:latest MOMO_CADDY_IMAGE=busybox:latest \
+    PROVIDER_LINK_MASTER_KEY="$ambient_marker" OORT_MODEL_VAULT_ENV_FILE=/does/not/exist \
     MOMO_INSTANCE_ID="$ambient_marker" \
     COMPOSE_PROJECT_NAME=ambient-project COMPOSE_FILE=/does/not/exist \
     COMPOSE_ENV_FILES=/also/missing COMPOSE_PROFILES=ambient-profile \
@@ -960,14 +961,10 @@ ambient_marker="review-ambient-secret-marker"
 expected_jwt="$(sed -n 's/^JWT_HMAC=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_db_url="$(sed -n 's/^MOMO_APP_DATABASE_URL=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_ws_url="$(sed -n 's/^MOMO_CENTRIFUGO_WS_URL=//p' "$published_fixture/infra/rust/local.secrets.env")"
-# #1534 — the two keys whose absence from the api service made the self-host
-# path unable to reach a first agent answer: without the master key the AI-연결
-# routes answer 503, and without the allow-list they answer 403 to the operator
-# who installed the instance. Reading them off `docker compose config` (rather
-# than off the env file) is the point: F1a was precisely "the value is in the
-# env file and never reaches the container".
+# Check the effective environment. The operator allow-list belongs to
+# the API and only the worker may receive the private file's value.
 expected_operator="$(sed -n 's/^PLATFORM_ADMIN_EMAILS=//p' "$published_fixture/infra/rust/local.secrets.env")"
-expected_master_key="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$published_fixture/infra/rust/local.secrets.env")"
+expected_master_key="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$published_fixture/infra/rust/local.secrets.env.model.secrets.env")"
 expected_instance_id="$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_cors="$(sed -n 's/^MOMO_CORS_ALLOWED_ORIGINS=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_centrifugo="$(sed -n 's/^CENTRIFUGO_ALLOWED_ORIGINS=//p' "$published_fixture/infra/rust/local.secrets.env")"
@@ -1007,7 +1004,7 @@ jq -e \
     .services.migrate.environment.MOMO_PITR_EVIDENCE_REQUIRED == "0" and
     .services.migrate.environment.MOMO_PITR_BOOTSTRAP_EMPTY == "0" and
     .services.api.environment.PLATFORM_ADMIN_EMAILS == $operator and
-    .services.api.environment.PROVIDER_LINK_MASTER_KEY == $master and
+    ([.services | to_entries[] | select((.value.environment // {}) | has("PROVIDER_LINK_MASTER_KEY")) | .key] == ["agent-worker"]) and
     .services.api.environment.MOMO_INSTANCE_ID == $instance_id and
     .services.api.environment.MOMO_CORS_ALLOWED_ORIGINS == $cors and
     .services["agent-worker"].environment.PROVIDER_LINK_MASTER_KEY == $master and
@@ -1763,12 +1760,12 @@ canonical_keys_from_generator >"$TMP_ROOT/canonical.keys"
 claim_swapped_canonical_keys >"$TMP_ROOT/claim.canonical.keys"
 canon_count="$(grep -c . "$TMP_ROOT/canonical.keys" | tr -d ' ')"
 claim_canon_count="$(grep -c . "$TMP_ROOT/claim.canonical.keys" | tr -d ' ')"
-[ "$canon_count" = "48" ] || {
-  echo "canonical key set must stay 48, got $canon_count" >&2
+[ "$canon_count" = "47" ] || {
+  echo "canonical key set must stay 47, got $canon_count" >&2
   exit 1
 }
-[ "$claim_canon_count" = "48" ] || {
-  echo "claim-swapped canonical key set must stay 48, got $claim_canon_count" >&2
+[ "$claim_canon_count" = "47" ] || {
+  echo "claim-swapped canonical key set must stay 47, got $claim_canon_count" >&2
   exit 1
 }
 # #2066 — the two webhook master keys are part of the contract, not incidental.
@@ -1778,7 +1775,11 @@ grep -Fxq 'OUTBOUND_WEBHOOK_MASTER_KEY' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'GITHUB_APP_MASTER_KEY' "$TMP_ROOT/canonical.keys"
 # #6552 — MOMO_INSTANCE_ID (ADR-0146 / ADR-0228 D4) is shared by api and agent-worker: 46 → 47.
 grep -Fxq 'MOMO_INSTANCE_ID' "$TMP_ROOT/canonical.keys"
-# #6665 — MODEL_VAULT_INTERNAL_AUTH_KEY (ADR-0228 D4 금1 ②-1) is shared by api and agent-worker: 47 → 48.
+# #7662 moves the master out of the shared set. The internal auth key stays shared.
+if grep -Fxq 'PROVIDER_LINK_MASTER_KEY' "$TMP_ROOT/canonical.keys"; then
+  echo "model master in shared environment" >&2
+  exit 1
+fi
 grep -Fxq 'MODEL_VAULT_INTERNAL_AUTH_KEY' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'MOMO_INITIAL_OWNER_PASSWORD' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'MOMO_BOOTSTRAP_CLAIM' "$TMP_ROOT/claim.canonical.keys"
@@ -2070,12 +2071,12 @@ echo "instance id backfill: 생성·add-only·멱등·줄바꿈 거절"
 
 # #6665 / ADR-0228 D4 금1 ②-1 — MODEL_VAULT_INTERNAL_AUTH_KEY 생성·백필:
 # 1) 정적 계약: fake openssl 픽스처는 모든 호출에 같은 문자열을 돌려주므로,
-#    생성기가 PROVIDER_LINK_SECRET과 MODEL_VAULT_INTERNAL_AUTH_SECRET을 서로 다른
-#    독립 $(gen) 호출로 만들어 heredoc에 싣는지 확인한다.
+#    생성기가 모델 마스터와 MODEL_VAULT_INTERNAL_AUTH_SECRET을 서로 다른
+#    독립 난수로 만들어 서로 다른 파일에 싣는지 확인한다.
 for mv_contract in \
-  'PROVIDER_LINK_SECRET="$(gen)"' \
+  'model_secret="$(openssl rand -hex 32)"' \
   'MODEL_VAULT_INTERNAL_AUTH_SECRET="$(gen)"' \
-  'PROVIDER_LINK_MASTER_KEY=$PROVIDER_LINK_SECRET' \
+  'install_model_env "$model_secret"' \
   'MODEL_VAULT_INTERNAL_AUTH_KEY=$MODEL_VAULT_INTERNAL_AUTH_SECRET'
 do
   grep -Fq "$mv_contract" "$ROOT/scripts/self_host_env.sh" || {
@@ -2102,7 +2103,7 @@ $(cat "$mv_real/create-output")" >&2
 }
 mv_real_env="$mv_real/infra/rust/local.secrets.env"
 mv_real_auth="$(sed -n 's/^MODEL_VAULT_INTERNAL_AUTH_KEY=//p' "$mv_real_env")"
-mv_real_pl="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$mv_real_env")"
+mv_real_pl="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$mv_real_env.model.secrets.env")"
 mv_real_jwt="$(sed -n 's/^JWT_HMAC=//p' "$mv_real_env")"
 mv_real_gh="$(sed -n 's/^GITHUB_APP_MASTER_KEY=//p' "$mv_real_env")"
 mv_real_wi="$(sed -n 's/^WEBHOOK_INGRESS_MASTER_KEY=//p' "$mv_real_env")"
@@ -2125,8 +2126,9 @@ grep -q '^MODEL_VAULT_INTERNAL_AUTH_KEY=.' "$whk_env" || {
   exit 1
 }
 pl_pre="pre6665-""provider-link-""master-key-""0a1b2c3d4e5f"
-grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk_env" | \
-  sed -e "s/^PROVIDER_LINK_MASTER_KEY=.*/PROVIDER_LINK_MASTER_KEY=$pl_pre/" >"$whk/pre6665.env"
+mv "$whk_env.model.secrets.env" "$whk/pre6665.saved"
+grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk_env" >"$whk/pre6665.env"
+printf 'PROVIDER_LINK_MASTER_KEY=%s\n' "$pl_pre" >>"$whk/pre6665.env"
 cp "$whk/pre6665.env" "$whk_env"
 run_generator "$whk" "$whk/mv-backfill-output" 49770 --ensure-managed-keys || {
   echo "--ensure-managed-keys failed (model vault internal auth key):
@@ -2190,7 +2192,8 @@ fi
 # 먼저 말한다. 실패는 아니고(가짜 openssl 픽스처는 모든 키가 같다), env는 고치지 않고 값은 찍지 않는다.
 grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk/pre6665.env" >"$whk_env"
 printf 'MODEL_VAULT_INTERNAL_AUTH_KEY=%s\n' "$pl_pre" >>"$whk_env"
-mv_same_hash="$(hash_file "$whk_env")"
+grep -v '^PROVIDER_LINK_MASTER_KEY=' "$whk_env" >"$whk/mv-after.env"
+mv_same_hash="$(hash_file "$whk/mv-after.env")"
 run_generator "$whk" "$whk/mv-same-file-output" 49770 --ensure-managed-keys || {
   echo "backfill with an existing MODEL_VAULT_INTERNAL_AUTH_KEY == PROVIDER_LINK_MASTER_KEY failed instead of warning" >&2
   exit 1
@@ -2206,6 +2209,30 @@ if grep -F -- "$pl_pre" "$whk/mv-same-file-output" >/dev/null; then
 fi
 test "$mv_same_hash" = "$(hash_file "$whk_env")" || {
   echo "same-as-master warning rewrote the env" >&2
+  exit 1
+}
+# 이전 뒤 재실행(#7751): PROVIDER_LINK_MASTER_KEY가 전용 파일에만 남은 상태에서도
+# 같은 값 경고가 다시 울리고, 공용 env와 전용 파일 모두 그대로이며 값은 찍지 않는다.
+mv_same_model_hash="$(hash_file "$whk_env.model.secrets.env")"
+run_generator "$whk" "$whk/mv-same-file-again" 49770 --ensure-managed-keys || {
+  echo "post-migration same-as-master warning failed instead of warning" >&2
+  exit 1
+}
+grep -Fq '경고: ' "$whk/mv-same-file-again" &&
+  grep -Fq 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$whk/mv-same-file-again" || {
+  echo "post-migration same-as-master warning did not name the two keys" >&2
+  exit 1
+}
+if grep -F -- "$pl_pre" "$whk/mv-same-file-again" >/dev/null; then
+  echo "post-migration same-as-master warning printed the key value" >&2
+  exit 1
+fi
+test "$mv_same_hash" = "$(hash_file "$whk_env")" || {
+  echo "post-migration same-as-master warning rewrote the env" >&2
+  exit 1
+}
+test "$mv_same_model_hash" = "$(hash_file "$whk_env.model.secrets.env")" || {
+  echo "post-migration same-as-master warning rewrote the model env" >&2
   exit 1
 }
 echo "model vault internal auth key backfill: 독립 난수·add-only·멱등·값 비유입·동일키 거절"
@@ -2353,8 +2380,8 @@ grep -Eq '^MODEL_VAULT_INTERNAL_AUTH_KEY=[0-9a-f]{48}$' "$alias_fixture/platform
   echo "--platform railway stdout missing MODEL_VAULT_INTERNAL_AUTH_KEY" >&2
   exit 1
 }
-grep -Fq -e '--platform railway 키 49개를 stdout에 썼다' "$alias_fixture/platform.err"
-# #2438 — --railway --claim ≡ --platform railway --claim; 1:1 key swap; count 49 (#6552: +1, #6665: +1).
+grep -Fq -e '--platform railway 키 48개를 stdout에 썼다' "$alias_fixture/platform.err"
+# #2438 — --railway --claim ≡ --platform railway --claim; 1:1 key swap; count 48 (#6552: +1, #6665: +1).
 run_platform_stdout "$alias_fixture" "$alias_fixture/railway-claim.out" \
   "$alias_fixture/railway-claim.err" --railway --claim || {
   cat "$alias_fixture/railway-claim.err" >&2
@@ -2388,12 +2415,12 @@ if ! diff -u "$alias_fixture/claim.expected.keys" "$alias_fixture/claim.keys" \
   exit 1
 fi
 claim_t2_count="$(grep -c . "$alias_fixture/claim.keys" | tr -d ' ')"
-[ "$claim_t2_count" = "49" ] || {
-  echo "--railway --claim key-set count expected 49 got $claim_t2_count" >&2
+[ "$claim_t2_count" = "48" ] || {
+  echo "--railway --claim key-set count expected 48 got $claim_t2_count" >&2
   exit 1
 }
-grep -Fq -e '--platform railway 키 49개를 stdout에 썼다' "$alias_fixture/platform-claim.err"
-echo "T2 --claim stdout count=$claim_t2_count (password variant 49; 1:1 swap)"
+grep -Fq -e '--platform railway 키 48개를 stdout에 썼다' "$alias_fixture/platform-claim.err"
+echo "T2 --claim stdout count=$claim_t2_count (password variant 48; 1:1 swap)"
 # The hand-set keys and the internal hostname suffix come from the same row.
 grep -Fq 'CENT_API_URL,WORKER_DATABASE_URL,CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_HTTP_STATIC_HEADERS' "$alias_fixture/platform.err"
 grep -Fq '.railway.internal' "$alias_fixture/platform.err"

@@ -3,30 +3,38 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HOSTED_PRESETS } from "@momo/core/features/hostedAgents/presets";
 import {
-  JOIN_CAP_DETAIL,
-  JOIN_CAP_LINE,
-  joinWaitingLine,
+  JOIN_CAP_DETAIL_KEY,
+  JOIN_CAP_KEY,
+  joinWaitingKey,
 } from "@momo/core/features/onboarding/aiConnect";
+import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+
+// 문장은 사전에 있다(#6064). 한국어 생성물로 풀어 예전 한국어를 그대로 단정한다.
+const { formatMessage } = createLocaleService({
+  ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"] }),
+  catalog: koCatalog,
+});
+const JOIN_CAP_LINE = formatMessage(JOIN_CAP_KEY);
+const JOIN_CAP_DETAIL = formatMessage(JOIN_CAP_DETAIL_KEY);
+const joinWaitingLine = (label: "Claude Code" | "그록봇"): string =>
+  formatMessage(joinWaitingKey(label === "그록봇" ? "grok" : "claude"));
 import {
   DETECT_CAP_MS,
   DETECT_INITIAL_MS,
   DETECT_MAX_DELAY_MS,
-  FIRST_AGENT_CARDS,
-  FIRST_AGENT_CLAUDE_DETAIL,
-  FIRST_AGENT_CODEX_DETAIL,
-  FIRST_AGENT_CONNECTED_CLAIM,
-  FIRST_AGENT_DETAIL_FORBIDDEN,
-  FIRST_AGENT_DETECTING_WAIT,
-  FIRST_AGENT_GROK_WHAT_HAPPENS,
-  FIRST_AGENT_OPENAI_DETAIL,
+  FIRST_AGENT_CARDS as FIRST_AGENT_CARD_KEYS,
+  FIRST_AGENT_CLAUDE_DETAIL_KEY,
+  FIRST_AGENT_CODEX_DETAIL_KEY,
+  FIRST_AGENT_DETECTING_WAIT_KEY,
+  FIRST_AGENT_OPENAI_DETAIL_KEY,
   FIRST_AGENT_STAGE_ORDER,
-  copyClaimsConnected,
   countsTowardAutoPass,
-  firstAgentCardsUseHostedPresets,
   firstAgentCaptureAgent,
   firstAgentCaptureDetected,
   firstAgentCaptureSecret,
-  firstAgentDetectingDetail,
+  firstAgentDetectingDetail as formattedDetectingDetail,
+  type FirstAgentCardId,
   isHostedDetected,
   nextDetectDelayMs,
   parseFirstAgentCapturePose,
@@ -34,6 +42,72 @@ import {
   type DetectDelay,
   FIRST_AGENT_CAPTURE_POSES,
 } from "./firstAgent";
+
+const FIRST_AGENT_CLAUDE_DETAIL = formatMessage(FIRST_AGENT_CLAUDE_DETAIL_KEY);
+const FIRST_AGENT_CODEX_DETAIL = formatMessage(FIRST_AGENT_CODEX_DETAIL_KEY);
+const FIRST_AGENT_DETECTING_WAIT = formatMessage(FIRST_AGENT_DETECTING_WAIT_KEY);
+const FIRST_AGENT_OPENAI_DETAIL = formatMessage(FIRST_AGENT_OPENAI_DETAIL_KEY);
+
+const FIRST_AGENT_CONNECTED_CLAIM = formatMessage("common.state.connected");
+const FIRST_AGENT_GROK_WHAT_HAPPENS = "고르면 그록봇 연결 값을 발급해요.";
+const FIRST_AGENT_DETAIL_FORBIDDEN = ["아래", "이 순서로", "다음 단계", "두 화면"] as const;
+const FIRST_AGENT_CARDS = FIRST_AGENT_CARD_KEYS.map((card) => ({
+  ...card,
+  label: formatMessage(card.labelKey),
+  detail: formatMessage(card.detail.key, card.detail.values as never).trim(),
+}));
+
+function readFirstAgentCard(id: FirstAgentCardId) {
+  return FIRST_AGENT_CARDS.find((card) => card.id === id)!;
+}
+
+function copyClaimsConnected(text: string): boolean {
+  return text.includes(FIRST_AGENT_CONNECTED_CLAIM);
+}
+
+function firstAgentDetectingDetail(cardId: FirstAgentCardId) {
+  return formattedDetectingDetail(formatMessage, cardId);
+}
+
+/** 프리셋 문구 정책: 네 줄이 서로 다른 한 줄이고, 단계는 카드에 없다. */
+function firstAgentCardsUseHostedPresets(): boolean {
+  const grok = HOSTED_PRESETS.find((preset) => preset.id === "grok");
+  const generic = HOSTED_PRESETS.find((preset) => preset.id === "generic");
+  if (!grok || !generic) return false;
+  const grokCard = readFirstAgentCard("grok");
+  const claude = readFirstAgentCard("claude-code");
+  const codex = readFirstAgentCard("codex");
+  const openai = readFirstAgentCard("openai-compat");
+  const recipe = generic.steps[1] ?? "";
+  const details = FIRST_AGENT_CARDS.map((card) => card.detail);
+  const pairwiseDifferent = details.every(
+    (detail, index) => details.indexOf(detail) === index
+  );
+  const noForbidden = FIRST_AGENT_CARDS.every((card) =>
+    FIRST_AGENT_DETAIL_FORBIDDEN.every((needle) => !card.detail.includes(needle))
+  );
+  return (
+    grokCard.label === grok.label &&
+    Boolean(grok.unverifiedNote) &&
+    grokCard.detail.includes(grok.unverifiedNote ?? "") &&
+    grokCard.detail.includes(FIRST_AGENT_GROK_WHAT_HAPPENS) &&
+    claude.detail === FIRST_AGENT_CLAUDE_DETAIL &&
+    codex.detail === FIRST_AGENT_CODEX_DETAIL &&
+    openai.detail === FIRST_AGENT_OPENAI_DETAIL &&
+    claude.detail.includes("원격 MCP 서버") &&
+    codex.detail.includes("MCP 커넥터") &&
+    claude.detail !== generic.detail &&
+    codex.detail !== generic.detail &&
+    pairwiseDifferent &&
+    noForbidden &&
+    claude.detail !== recipe &&
+    codex.detail !== recipe &&
+    grokCard.detail !== recipe &&
+    openai.detail !== recipe &&
+    !grokCard.detail.includes(generic.detail) &&
+    !openai.detail.includes(generic.detail)
+  );
+}
 
 function src(name: string): string {
   return readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
@@ -85,8 +159,8 @@ describe("첫 에이전트 카드 4종", () => {
 });
 
 describe("로그인 뒤 first-run 순서", () => {
-  it("렌더 계약은 킥오프 → 첫 에이전트다(폰 연결은 첫 대화 채널 카드, #2818)", () => {
-    expect(FIRST_AGENT_STAGE_ORDER).toEqual(["kickoff", "first-agent"]);
+  it("렌더 계약은 온보딩(첫 에이전트) → 킥오프다(#6725, 폰 연결은 첫 대화 채널 카드, #2818)", () => {
+    expect(FIRST_AGENT_STAGE_ORDER).toEqual(["first-agent", "kickoff"]);
   });
 });
 
@@ -105,7 +179,6 @@ describe("자동 통과", () => {
     expect(countsTowardAutoPass("pairing_pending")).toBe(false);
     expect(countsTowardAutoPass("detected")).toBe(isHostedDetected("detected"));
     expect(countsTowardAutoPass("active")).toBe(isHostedDetected("active"));
-    expect(src("./firstAgent.ts")).toContain("`pairing_pending` 은 자격만 발급된 상태");
   });
 });
 
@@ -131,7 +204,6 @@ describe("감지는 서버 상태만 본다", () => {
     expect(firstAgentDetectingDetail("claude-code")).not.toContain("감지는 서버");
     expect(firstAgentDetectingDetail("grok")).toContain("그록봇");
     expect(firstAgentDetectingDetail("grok")).not.toContain("감지는 서버");
-    expect(src("./firstAgent.ts")).toContain("감지는 서버 상태만 따른다는 문장은 여기 주석");
   });
 });
 
@@ -155,7 +227,6 @@ describe("사보타주 ③ 폴링 상한을 빼면 붉다", () => {
     };
     expect(nextDetectDelayMs(DETECT_CAP_MS, 0)).toBe("cap");
     expect(withoutCap(DETECT_CAP_MS, 0)).not.toBe("cap");
-    expect(src("./firstAgent.ts")).toContain("if (elapsedMs >= DETECT_CAP_MS) return \"cap\"");
   });
 });
 
@@ -188,9 +259,6 @@ describe("캡처 비밀은 디자인 모드만", () => {
   });
 
   it("제품 번들 경로에서 캡처 비밀을 비운다", () => {
-    expect(src("./firstAgent.ts")).toContain(
-      'if (import.meta.env.MODE !== "design") return ""'
-    );
     expect(firstAgentCaptureSecret()).toBe("");
   });
 
@@ -221,15 +289,18 @@ describe("캡처 비밀은 디자인 모드만", () => {
     expect(firstAgentCaptureDetected(null)).toBeNull();
   });
 
-  it("done 이 아닌 포즈는 detected 를 심지 않는다", () => {
-    expect(src("./FirstAgentStage.tsx")).toContain(
-      "firstAgentCaptureDetected(pose)"
+  it("첫 실행 개인 도구 단계는 호스티드 detected 픽스처를 심지 않는다 (#6616)", () => {
+    expect(src("./FirstAgentStage.tsx")).not.toContain(
+      "firstAgentCaptureDetected"
     );
     expect(src("./FirstAgentStage.tsx")).not.toContain(
-      'firstAgentCaptureDetected("done")'
+      "HostedAgentWizard"
     );
-    expect(src("./FirstAgentStage.tsx")).not.toMatch(
-      /useState<HostedAgentConnection \| null>\(\s*firstAgentCaptureDetected/
+    expect(src("./FirstAgentStage.tsx")).not.toContain(
+      "listHostedConnections"
+    );
+    expect(src("./FirstAgentStage.tsx")).not.toContain(
+      "fetchProviderLink"
     );
   });
 

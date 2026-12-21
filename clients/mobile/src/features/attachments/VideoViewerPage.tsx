@@ -207,6 +207,7 @@ export function VideoViewerPage({
   blankResponder,
   active,
   autoPlay,
+  posterEnabled = true,
   onActiveVideo,
 }: {
   workspaceId: string;
@@ -220,10 +221,12 @@ export function VideoViewerPage({
   blankResponder: GestureResponderHandlers;
   active: boolean;
   autoPlay: boolean;
+  posterEnabled?: boolean;
   onActiveVideo: (handle: ActiveVideoHandle | null) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const posterUri = useAttachmentPoster(workspaceId, channelId, attachment, true);
+  const formatMessage = useFormatMessage();
+  const posterUri = useAttachmentPoster(workspaceId, channelId, attachment, posterEnabled);
 
   return (
     <View style={{ width, height }} {...blankResponder}>
@@ -232,7 +235,7 @@ export function VideoViewerPage({
         // 레이아웃 속성만 있는 View 는 평탄화되어 네이티브 뷰가 사라질 수 있다 — 그러면 닿는 대상이 못 된다.
         collapsable={false}
         accessible={!active}
-        accessibilityLabel={attachmentDisplayName(attachment)}
+        accessibilityLabel={attachmentDisplayName(formatMessage, attachment)}
         testID="attachment-viewer-page"
         {...responder}
       >

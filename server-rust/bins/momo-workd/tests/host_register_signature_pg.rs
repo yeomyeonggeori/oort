@@ -43,7 +43,7 @@ const WORKD: &str = env!("CARGO_BIN_EXE_momo-workd");
 const JWT_SECRET: &str = "hostreg-3120-conformance-secret";
 const PASSWORD: &str = "hostreg-3120-password";
 const INSTANCE_ID: &str = "inst_3120_hostreg";
-const LABEL: &str = "성재의 맥";
+const LABEL: &str = "작업실 맥";
 
 fn ensure_schema_and_roles() {
     momo_test_support::apply_schema_and_roles(&database_url());

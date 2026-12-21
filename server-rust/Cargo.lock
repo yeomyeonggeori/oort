@@ -1945,6 +1945,7 @@ dependencies = [
  "momo-settings",
  "momo-t3",
  "momo-test-support",
+ "momo-webhook",
  "momo-workspace-actions",
  "reqwest",
  "rlimit",
@@ -2291,6 +2292,7 @@ dependencies = [
  "momo-db",
  "momo-expressions",
  "momo-messaging",
+ "momo-outbox",
  "momo-t3",
  "momo-test-support",
  "serde",
@@ -2379,10 +2381,12 @@ dependencies = [
  "momo-wire",
  "momo-workspace-actions",
  "p256",
+ "quote",
  "reqwest",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "syn 2.0.119",
  "thiserror 1.0.69",
  "tokio",
  "tracing",
@@ -2440,6 +2444,7 @@ name = "momo-test-support"
 version = "0.0.0"
 dependencies = [
  "momo-db",
+ "sha2 0.10.9",
  "tokio",
 ]
 

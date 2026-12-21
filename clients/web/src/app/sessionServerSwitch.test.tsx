@@ -160,6 +160,24 @@ describe("저장된 로그인이 있는 채 서버를 바꾸면 로그인 화면
     expect(sent.filter((call) => call.origin === NEXT)).toEqual([]);
   });
 
+  // 지키는 것(#6879, 위쪽 띠 시안 12-11 B-2): 세션 안내는 창 맨 위가 아니라 로그인 열 안, 서버 칩 아래 · 이메일 칸 위에 선다.
+  // 그래서 창 단추 · 머리 줄(뒤로 · 언어 칩)을 덮지 않고, 키보드 차례도 「바꾸기」 뒤 · 이메일 앞이다.
+  it("서버 안 닿음 안내는 로그인 열 안, 서버 칩 아래 · 이메일 칸 위에 서고 머리 줄 밖이다", async () => {
+    refreshAnswer = async () => reply(503, { error: { message: "busy" } });
+    applyLogin(LOGIN);
+    await mountApp();
+    await advance(200);
+    const row = q("boot-unreachable-notice");
+    const column = q("onboarding-sign-in");
+    const chip = q("connect-server-chip");
+    const email = q("login-email");
+    expect(row).not.toBeNull();
+    expect(column?.contains(row)).toBe(true);
+    expect(q("onboarding-step-chrome")?.contains(row)).toBe(false);
+    expect(chip && row ? chip.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
+    expect(row && email ? row.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
+  });
+
   // 지키는 것: 복원이 닿지 않고 끝나 「다시 시도」가 도는 동안 서버를 바꿔도, 그 다시 시도가 아무것도 남기지 않고 끝나면서 문장을 걷지 않는다.
   it("다시 시도가 도는 동안 바꾸면, 다시 시도가 끝나도 앞 서버의 로그인이 끝났다는 문장이 남는다", async () => {
     refreshAnswer = async () => reply(503, { error: { message: "busy" } });

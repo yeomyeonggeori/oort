@@ -2,9 +2,10 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { BlockedReason } from "@/features/common/BlockedReason";
@@ -29,15 +30,21 @@ function LeaveWorkspacePanel({
   workspaceName,
   onClose,
   opener,
+  body,
+  onLeft,
+  send,
 }: {
   workspaceId: string;
   workspaceName?: string;
   onClose: () => void;
   opener?: DialogFocusTarget | null;
+  body?: string;
+  onLeft?: () => void;
+  send?: () => Promise<unknown>;
 }) {
   const formatMessage = useFormatMessage();
   const offline = useOffline();
-  const { leave, lastOwner, otherError } = useLeaveWorkspace(workspaceId);
+  const { leave, lastOwner, otherError } = useLeaveWorkspace(workspaceId, onLeft, send);
   const pending = leave.isPending;
   const cancelRef = useRef<HTMLButtonElement>(null);
   // 마지막 소유자 거절 뒤에는 같은 「나가기」가 같은 거절이라 잠근다. 눌렀던 단추가 잠기면 초점이 body로
@@ -49,7 +56,6 @@ function LeaveWorkspacePanel({
   return (
     <DialogContent
       opener={opener}
-      className="gap-4 p-4"
       data-testid="workspace-leave-dialog"
       onEscapeKeyDown={(event) => {
         if (pending) event.preventDefault();
@@ -58,50 +64,50 @@ function LeaveWorkspacePanel({
         if (pending) event.preventDefault();
       }}
     >
-      <div className="flex flex-col gap-1">
-        <DialogTitle className="break-words">
-          {workspaceName
+      <DialogHeader
+        title={
+          workspaceName
             ? formatMessage("workspace.leave.title", { name: workspaceName })
-            : formatMessage("workspace.leave.titleUnnamed")}
-        </DialogTitle>
-        <DialogDescription className="break-keep">
-          {formatMessage("workspace.leave.body")}
-        </DialogDescription>
-      </div>
-      {offline && (
-        <p
-          className="text-meta text-ink-muted"
-          data-testid="workspace-leave-dialog-offline"
-        >
-          <BlockedReason frame="doThisLater" />
-        </p>
-      )}
-      {lastOwner && (
-        <p
-          className="break-keep text-meta text-danger"
-          role="alert"
-          data-testid="workspace-leave-dialog-last-owner"
-        >
-          {formatMessage("workspace.leave.lastOwner")}{" "}
-          {formatMessage("workspace.leave.lastOwnerNext")}
-        </p>
-      )}
-      {otherError && (
-        <p
-          className="text-meta text-danger"
-          role="alert"
-          data-testid="workspace-leave-dialog-error"
-        >
-          {otherError}
-        </p>
-      )}
+            : formatMessage("workspace.leave.titleUnnamed")
+        }
+        description={body ?? formatMessage("workspace.leave.body")}
+      />
+      <DialogBody>
+        {offline && (
+          <p
+            className="text-meta text-ink-muted"
+            data-testid="workspace-leave-dialog-offline"
+          >
+            <BlockedReason frame="doThisLater" />
+          </p>
+        )}
+        {lastOwner && (
+          <p
+            className="break-keep text-meta text-danger"
+            role="alert"
+            data-testid="workspace-leave-dialog-last-owner"
+          >
+            {formatMessage("workspace.leave.lastOwner")}{" "}
+            {formatMessage("workspace.leave.lastOwnerNext")}
+          </p>
+        )}
+        {otherError && (
+          <p
+            className="text-meta text-danger"
+            role="alert"
+            data-testid="workspace-leave-dialog-error"
+          >
+            {otherError}
+          </p>
+        )}
+      </DialogBody>
       {/* 표준 테두리 버튼, 후행 정렬, 기본(파괴) 액션이 마지막(§8). 진행은 잠금이 아니다: 낱말과
           `aria-busy`가 말하고 두 번째 누름은 아래에서 막는다(#1403 리뷰 H-1). 잠그는 것은 오프라인뿐이다. */}
-      <div className="flex items-center justify-end gap-2">
+      <DialogFooter>
         <Button
           ref={cancelRef}
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           aria-disabled={pending || undefined}
           className={pending ? "cursor-not-allowed opacity-50" : undefined}
@@ -128,7 +134,7 @@ function LeaveWorkspacePanel({
             ? formatMessage("workspace.leave.busy")
             : formatMessage("workspace.leave.confirm")}
         </Button>
-      </div>
+      </DialogFooter>
     </DialogContent>
   );
 }
@@ -139,12 +145,21 @@ export function LeaveWorkspaceDialog({
   workspaceId,
   workspaceName,
   opener,
+  body,
+  onLeft,
+  send,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceId: string;
   workspaceName?: string;
   opener?: DialogFocusTarget | null;
+  /** 본문을 바꾼다(레일 타일 메뉴: 「멤버가 아니게 되고 이 기기에서도 빠져요」, #7173). 없으면 프로필 메뉴의 문장. */
+  body?: string;
+  /** 나간 뒤 로그아웃 대신 할 일(`useLeaveWorkspace`). */
+  onLeft?: () => void;
+  /** 쓰기를 바꾼다(레일 타일 메뉴: 그 칸의 자격으로, #7188). 없으면 지금 칸의 `leaveWorkspace`. */
+  send?: () => Promise<unknown>;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -155,6 +170,9 @@ export function LeaveWorkspaceDialog({
           workspaceName={workspaceName}
           onClose={() => onOpenChange(false)}
           opener={opener}
+          body={body}
+          onLeft={onLeft}
+          send={send}
         />
       )}
     </Dialog>

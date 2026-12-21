@@ -46,7 +46,6 @@ async fn start_server(pool: PgPool) -> String {
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(MASTER_KEY.to_string()),
         env_provider: momo_settings::ProviderConfig {
             base_url: OPERATOR_BASE.to_string(),
             ..momo_settings::ProviderConfig::default()
@@ -70,7 +69,8 @@ async fn start_server(pool: PgPool) -> String {
         subscription_agents_enabled: false,
         ..AgentPortConfig::default()
     });
-    serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await
+    serve_state_with_connect_info(common::with_real_worker_sealer(state, Some(MASTER_KEY)).await)
+        .await
 }
 
 struct World {
@@ -887,4 +887,74 @@ async fn deleting_the_member_who_revoked_a_key_does_not_trip_the_one_way_trigger
             .execute(&su)
             .await;
     assert!(undone.is_err(), "a revoked key was un-revoked");
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (7945-*)"]
+async fn direct_personal_key_input_enforces_catalog_self_owner_and_live_membership_7945() {
+    use momo_settings::{
+        evaluate_direct_personal_key_input as eval, read_direct_personal_key_actor_in_tx as read,
+        DirectPersonalKeyInput as Inp, DirectPersonalKeyProvider as P,
+        DirectPersonalKeyRefusal as R,
+    };
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool().await);
+    let (w, other) = (seed_world(&su).await, seed_world(&su).await);
+    let (ws, ows, bot) = (w.workspace, other.workspace, Uuid::new_v4());
+    let (guest, _) = insert_human(&su, ws, "게스트", "guest").await;
+    let bot_q = "INSERT INTO member(id, workspace_id, kind, display_name, handle) \
+                 VALUES($1,$2,'agent','봇','bot-7945')";
+    sqlx::query(bot_q)
+        .bind(bot)
+        .bind(ws)
+        .execute(&su)
+        .await
+        .unwrap();
+    let load = |id| {
+        let app = app.clone();
+        async move {
+            let r = momo_db::with_tenant_tx(&app, ws, move |c| Box::pin(read(c, ws, id))).await;
+            r.unwrap().expect("actor")
+        }
+    };
+    let i = |w, o, p, u| Inp {
+        workspace_id: w,
+        owner_member_id: o,
+        provider: p,
+        direct_base_url: u,
+    };
+    let (ma, aa) = (load(w.m).await, load(w.admin).await);
+    let (ga, ba) = (load(guest).await, load(bot).await);
+    let m_ok = i(ws, w.m, "openai", None);
+    let c1 = eval(&ma, &m_ok).unwrap();
+    assert_eq!((eval(&ma, &m_ok), c1.provider), (Ok(c1), P::Openai));
+    assert!(eval(&aa, &i(ws, w.admin, "openrouter", None)).is_ok());
+    for (actor, inp, err) in [
+        (ma, i(ws, w.m, "openai", Some(BASE)), R::DirectUrlNotAllowed),
+        (ma, i(ws, w.m, "custom", None), R::ProviderNotInCatalog),
+        (aa, m_ok, R::CallerOrScopeDenied),
+        (ma, i(ows, w.m, "openai", None), R::CallerOrScopeDenied),
+        (ga, i(ws, guest, "openai", None), R::CallerOrScopeDenied),
+        (ba, i(ws, bot, "openai", None), R::CallerOrScopeDenied),
+    ] {
+        assert_eq!(eval(&actor, &inp), Err(err));
+    }
+    let to_guest = "UPDATE workspace_membership SET role = 'guest' WHERE member_id = $1";
+    for (sql, id) in [
+        ("UPDATE member SET status = 'suspended' WHERE id = $1", w.m),
+        (to_guest, w.n),
+        ("UPDATE member SET deleted_at = now() WHERE id = $1", w.m),
+    ] {
+        sqlx::query(sql).bind(id).execute(&su).await.unwrap();
+        let res = eval(&load(id).await, &i(ws, id, "openai", None));
+        assert_eq!(res, Err(R::CallerOrScopeDenied));
+    }
+    let cnt = "SELECT (SELECT count(*) FROM personal_provider_link WHERE workspace_id = ANY($1)) \
+             + (SELECT count(*) FROM audit_log WHERE workspace_id = ANY($1))";
+    let n: i64 = sqlx::query_scalar(cnt)
+        .bind(vec![ws, ows])
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "0 writes and 0 seals");
 }

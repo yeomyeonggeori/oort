@@ -1,0 +1,6 @@
+{
+  "name": "momo-file-preview-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module (#6675). Wraps iOS QuickLook (QLPreviewController) for in-app file preview, UIDocumentInteractionController for open-in-another-app fallback, and UIScene-safe presenter readiness checks. Uses Apple system frameworks only (no third-party dependencies). Callers use requireOptionalNativeModule('MomoFilePreview') from src/features/attachments/filePreview.ts."
+}

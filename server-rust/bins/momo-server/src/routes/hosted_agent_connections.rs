@@ -4,6 +4,7 @@
 //! on — a waiting `oauth` connection that carries no secret and is completed by
 //! the resource owner's consent and the code exchange (`agent_port_oauth`).
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -38,6 +39,7 @@ use momo_settings::{
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::dto::{
     AcknowledgeHostedCleanupArtifactRequest, AcknowledgeHostedCleanupArtifactResponse,
     AgentLivenessDto, CompleteHostedAgentDisconnectResponse, ConfirmHostedAgentConnectionRequest,
@@ -1579,7 +1581,12 @@ async fn said_read_tier_in_tx(
 }
 
 /// `message.props.source` of the seat-request card a personal connection's owner raises (PX2).
-pub(crate) const SEAT_REQUEST_CARD_SOURCE: &str = "server.hosted_seat_request.v1";
+pub const SEAT_REQUEST_CARD_SOURCE: &str = "server.hosted_seat_request.v1";
+const SEAT_REQUEST_CARD_PENDING_BODY: &str =
+    "개인 에이전트를 이 채널에 앉히는 요청이에요. 공간 관리자가 결정해요.";
+const SEAT_REQUEST_CARD_WITHDRAWN_BODY: &str = "개인 에이전트를 이 채널에 앉히는 요청을 거뒀어요.";
+const SEAT_REQUEST_CARD_APPROVED_BODY: &str = "개인 에이전트를 이 채널에 앉히는 요청이 승인됐어요.";
+const SEAT_REQUEST_CARD_DECLINED_BODY: &str = "개인 에이전트를 이 채널에 앉히는 요청이 거부됐어요.";
 
 /// `POST /v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests` (#6760,
 /// ADR-0162 증보 13 PX2 · ADR-0229 R91).
@@ -1637,10 +1644,7 @@ pub async fn request_seat(
                                 channel_id,
                                 author_member_id: actor,
                                 message_type: momo_messaging::MessageType::System,
-                                body: Some(
-                                    "개인 에이전트를 이 채널에 앉히는 요청이에요. 공간 관리자가 결정해요."
-                                        .to_string(),
-                                ),
+                                body: Some(SEAT_REQUEST_CARD_PENDING_BODY.to_string()),
                                 props: json!({
                                     "source": SEAT_REQUEST_CARD_SOURCE,
                                     "seat_request_id": id,
@@ -1648,6 +1652,8 @@ pub async fn request_seat(
                                     "agent_member_id": row.agent_member_id,
                                     "requested_by_member_id": actor,
                                     "has_guests": has_guests,
+                                    "status": momo_agent::teammate_call::SEAT_REQUEST_STATUS_PENDING,
+                                    "decided_at": serde_json::Value::Null,
                                 }),
                                 root_id: None,
                                 reply_to_id: None,
@@ -1753,6 +1759,173 @@ pub async fn list_own_seat_requests(
                     .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
             }))
             .collect::<Vec<_>>(),
+    })))
+}
+
+#[derive(Debug)]
+enum WithdrawSeatTxError {
+    Api(ApiError),
+    Db(momo_db::DbError),
+}
+
+impl From<momo_db::DbError> for WithdrawSeatTxError {
+    fn from(err: momo_db::DbError) -> Self {
+        Self::Db(err)
+    }
+}
+
+/// Strictly accept either an empty request body or an empty JSON object `{}`.
+/// Rejects any extra keys (for example batch arrays or override flags) with `400 invalid_request`.
+pub(crate) fn parse_withdraw_seat_request_body(bytes: &[u8]) -> Result<(), ApiError> {
+    if bytes.iter().all(|b| b.is_ascii_whitespace()) {
+        return Ok(());
+    }
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| {
+        ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "withdraw request body must be empty or an empty JSON object",
+        )
+    })?;
+    let Some(object) = value.as_object() else {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "withdraw request body must be empty or an empty JSON object",
+        ));
+    };
+    if !object.is_empty() {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "withdraw request accepts no body fields",
+        ));
+    }
+    Ok(())
+}
+
+/// `POST /v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests/{request}/withdraw`
+/// (#7527, AI-E3).
+///
+/// The requester withdraws **one** of their own still-pending personal seat requests.
+/// Checks full person session (`FullPersonSession`), workspace, connection id, current active
+/// non-guest connection owner, requester id, and request id. Locks the single `hosted_seat_request`
+/// row (`FOR UPDATE OF r`), transitions only `pending` -> `withdrawn` with `decided_by_member_id =
+/// NULL` and `decided_at = now()`, updates that request's in-channel card in place (zero new
+/// messages, zero notifications, zero jobs, zero membership/permission changes), and writes one
+/// audit row. Withdrawing the same already-`withdrawn` request a second time is idempotent (0 DB
+/// writes, 0 extra audits); an already `approved`/`declined`/`cancelled` request returns
+/// `409 seat_request_already_decided` without altering the settled decision.
+pub async fn withdraw_own_seat_request(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path((workspace, connection, seat_request)): Path<(String, String, String)>,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_human(&principal, "the connection's owner is required")?;
+    if full_person_session.is_none() {
+        return Err(ApiError::coded(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "a full human session is required",
+        ));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let connection_id = path_uuid(&connection, "invalid hosted connection id")?;
+    let request_id = path_uuid(&seat_request, "invalid seat request id")?;
+    parse_withdraw_seat_request_body(&body)?;
+
+    let actor = principal.member_id;
+    let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
+
+    let outcome = momo_db::with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |_conn| Box::pin(async move { Ok(()) }),
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                use momo_agent::teammate_call::{
+                    WithdrawSeatRequestOutcome, CODE_SEAT_REQUEST_ALREADY_DECIDED,
+                    SEAT_REQUEST_STATUS_WITHDRAWN,
+                };
+                match momo_agent::teammate_call::withdraw_own_seat_request_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    request_id,
+                    actor,
+                )
+                .await?
+                {
+                    WithdrawSeatRequestOutcome::Withdrawn(row) => {
+                        momo_messaging::settle_hosted_seat_request_card_in_tx(
+                            conn,
+                            workspace_id,
+                            row.channel_id,
+                            row.id,
+                            SEAT_REQUEST_STATUS_WITHDRAWN,
+                            row.decided_at,
+                            Some(SEAT_REQUEST_CARD_WITHDRAWN_BODY),
+                            momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+                        )
+                        .await?;
+                        write_audit(
+                            conn,
+                            &AuditEntry::new(workspace_id, "hosted_agent.seat.withdrawn")
+                                .by(actor)
+                                .about(row.agent_member_id)
+                                .target("hosted_agent_connection", connection_id)
+                                .via_token(via_token_id)
+                                .with_schema(
+                                    "momo.hosted_agent.seat_withdraw.v1",
+                                    json!({
+                                        "seat_request_id": row.id,
+                                        "channel_id": row.channel_id,
+                                    }),
+                                ),
+                        )
+                        .await?;
+                        Ok(row)
+                    }
+                    WithdrawSeatRequestOutcome::AlreadyWithdrawn(row) => Ok(row),
+                    WithdrawSeatRequestOutcome::AlreadyDecided { .. } => {
+                        Err(WithdrawSeatTxError::Api(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            CODE_SEAT_REQUEST_ALREADY_DECIDED,
+                            "this seat request has already been decided",
+                        )))
+                    }
+                    WithdrawSeatRequestOutcome::NotFound => Err(WithdrawSeatTxError::Api(
+                        ApiError::not_found("seat request not found"),
+                    )),
+                }
+            })
+        },
+    )
+    .await;
+
+    let row = match outcome {
+        Ok(row) => row,
+        Err(WithdrawSeatTxError::Api(err)) => return Err(err),
+        Err(WithdrawSeatTxError::Db(err)) => {
+            return Err(settle_db::<()>(
+                "hosted_agent_connections.withdraw_own_seat_request",
+                Err(err),
+            )
+            .unwrap_err());
+        }
+    };
+
+    Ok(Json(json!({
+        "seatRequestId": row.id,
+        "channelId": row.channel_id,
+        "status": momo_agent::teammate_call::SEAT_REQUEST_STATUS_WITHDRAWN,
+        "decidedAt": row
+            .decided_at
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
     })))
 }
 
@@ -1933,6 +2106,7 @@ pub async fn decide_seat_request(
     let actor = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
     let access_layer_enabled = state.channel_access_layer_enabled;
+    let message_refs_enabled = state.message_refs_enabled;
     let status = settle_db(
         "hosted_agent_connections.decide_seat_request",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -2126,12 +2300,30 @@ pub async fn decide_seat_request(
                 } else {
                     "declined"
                 };
-                momo_agent::teammate_call::settle_seat_request_in_tx(
+                let Some(decided_at) = momo_agent::teammate_call::settle_seat_request_in_tx(
                     conn,
                     workspace_id,
                     &seat,
                     actor,
                     status,
+                )
+                .await?
+                else {
+                    return Err(momo_db::DbError::from(momo_db::sqlx::Error::RowNotFound));
+                };
+                momo_messaging::settle_hosted_seat_request_card_in_tx(
+                    conn,
+                    workspace_id,
+                    seat.channel_id,
+                    seat.id,
+                    status,
+                    decided_at,
+                    Some(if approve {
+                        SEAT_REQUEST_CARD_APPROVED_BODY
+                    } else {
+                        SEAT_REQUEST_CARD_DECLINED_BODY
+                    }),
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
                 )
                 .await?;
                 write_audit(
@@ -3583,5 +3775,29 @@ mod tests {
                 .status,
             StatusCode::BAD_REQUEST
         );
+    }
+
+    #[test]
+    fn withdraw_seat_request_body_accepts_only_empty_or_empty_object() {
+        // Positive controls: empty, whitespace, or `{}`.
+        parse_withdraw_seat_request_body(b"").expect("empty body");
+        parse_withdraw_seat_request_body(b"  \n\t ").expect("whitespace body");
+        parse_withdraw_seat_request_body(b"{}").expect("empty object");
+        parse_withdraw_seat_request_body(b" { } ").expect("spaced empty object");
+
+        // Negative controls: any field (e.g. batch ids, flags) or non-object JSON is 400.
+        for bad in [
+            br#"{"requestIds":["a"]}"#.as_slice(),
+            br#"{"all":true}"#.as_slice(),
+            br#"{"approve":false}"#.as_slice(),
+            br#"[]"#.as_slice(),
+            br#"null"#.as_slice(),
+            br#""withdraw""#.as_slice(),
+            br#"{"#.as_slice(),
+        ] {
+            let err = parse_withdraw_seat_request_body(bad).expect_err("must reject");
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{bad:?}");
+            assert_eq!(err.code, Some("invalid_request"), "{bad:?}");
+        }
     }
 }

@@ -80,6 +80,20 @@ pub struct AvailableUpdate {
     /// rather than reformatted, so the string the operator published is the
     /// string the tester sees.
     pub published_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oort_notes: Option<serde_json::Value>,
+}
+
+/// Keep the IPC payload bounded. The web card owns the schema and locale rules.
+fn bounded_oort_notes(manifest: &serde_json::Value) -> Option<serde_json::Value> {
+    let notes = manifest.get("oort_notes")?;
+    let mut buffer = [0; 4096];
+    if serde_json::to_writer(&mut buffer[..], notes).is_err() {
+        // Drop the payload but distinguish it from a missing field: only absence
+        // lets the card fall back to a bundled note for the same version.
+        return Some(serde_json::Value::Null);
+    }
+    Some(notes.clone())
 }
 
 #[derive(Serialize, Clone)]
@@ -168,6 +182,7 @@ pub async fn updater_check(app: AppHandle) -> Result<Option<AvailableUpdate>, St
             .get("pub_date")
             .and_then(|value| value.as_str())
             .map(str::to_owned),
+        oort_notes: bounded_oort_notes(&update.raw_json),
     };
     *state.pending.lock().expect("updater state poisoned") = Some(update);
     Ok(Some(info))
@@ -229,7 +244,52 @@ pub fn updater_relaunch(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::update_check_disabled;
+    use super::{bounded_oort_notes, update_check_disabled, AvailableUpdate};
+    use serde_json::json;
+
+    #[test]
+    fn oort_notes_are_optional_and_bounded_by_serialized_bytes() {
+        let bridge = |manifest| {
+            serde_json::to_value(AvailableUpdate {
+                version: "0.1.49".into(),
+                current_version: "0.1.48".into(),
+                notes: Some("Readable notes".into()),
+                published_at: None,
+                oort_notes: bounded_oort_notes(&manifest),
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            bridge(json!({})),
+            json!({"version":"0.1.49", "currentVersion":"0.1.48", "notes":"Readable notes", "publishedAt":null})
+        );
+        let notes = json!({"v": 1, "ko": ["소식"], "en": ["News"]});
+        assert_eq!(bridge(json!({"oort_notes": notes}))["oortNotes"], notes);
+        // JSON string quotes add two bytes. The bridge only measures size.
+        let fits = "가".repeat(1364) + "ab";
+        assert_eq!(bridge(json!({"oort_notes": fits}))["oortNotes"], fits);
+        assert_eq!(
+            bridge(json!({"oort_notes": fits + "c"})).get("oortNotes"),
+            Some(&serde_json::Value::Null)
+        );
+    }
+
+    #[test]
+    fn both_updater_manifest_formats_accept_oort_notes() {
+        let platform = json!({"url": "https://example.org/update", "signature": "fixture"});
+        for mut manifest in [platform.clone(), json!({"platforms": {"test": platform}})] {
+            manifest["version"] = json!("0.1.49");
+            manifest["notes"] = json!("Readable release notes");
+            manifest["oort_notes"] = json!({"v": 1, "ko": ["소식"], "en": ["News"]});
+            let parsed: tauri_plugin_updater::RemoteRelease =
+                serde_json::from_value(manifest).unwrap();
+            assert_eq!(parsed.notes.as_deref(), Some("Readable release notes"));
+            assert_eq!(
+                parsed.download_url("test").unwrap().as_str(),
+                "https://example.org/update"
+            );
+        }
+    }
 
     // The channel guard's whole truth table (#1281 / W-B2-5). The one row that
     // must stay `false` is a published channel artifact — everything else is a

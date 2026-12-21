@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Member} from '@momo/core/lib/api';
 import * as memoryApi from '@momo/core/features/memory/api';
 import {
@@ -784,23 +785,21 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
     fireEvent.changeText(screen.getByTestId('composer-input'), '소켓만 끊겼어요');
     expect(screen.getByTestId('composer-send').props.accessibilityState).toEqual({disabled: false});
 
-    // 기기가 꺼지면 막고, 원인(오프라인)의 해요체 문장이 선다. 쓰던 글은 그대로다.
+    // #6027: 기기가 꺼져도 입력창 안내 문장이 서지 않고 보내기 단추도 열려 있다. 대화 머리 띠는 회전 로더와 「연결 중…」을 보인다.
     act(() => {
       (NetInfo as unknown as {__emit: (state: unknown) => void}).__emit({isConnected: false, isInternetReachable: false});
     });
-    expect(screen.getByTestId('composer-offline')).toHaveTextContent(
-      '오프라인이라 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요.',
-    );
-    expect(screen.getByTestId('composer-send').props.accessibilityState).toEqual({disabled: true});
+    expect(screen.queryByTestId('composer-offline')).toBeNull();
+    expect(screen.getByTestId('composer-send').props.accessibilityState).toEqual({disabled: false});
     expect(screen.getByTestId('composer-input').props.value).toBe('소켓만 끊겼어요');
-    expect(screen.getByTestId('connection-banner')).toHaveTextContent(/^오프라인이에요/);
+    expect(screen.getByTestId('connection-banner')).toHaveTextContent(/^연결 중…/);
     act(() => {
       (NetInfo as unknown as {__emit: (state: unknown) => void}).__emit({isConnected: true, isInternetReachable: true});
     });
     expect(screen.queryByTestId('composer-offline')).toBeNull();
   });
 
-  it('서버에 닿지 못하면(서로 다른 요청 셋이 연달아 응답 없이 실패) 컴포저는 원인(서버) 문장으로 잠기고, 응답 한 건에 다시 열린다 (#5222)', async () => {
+  it('서버에 닿지 못하면(서로 다른 요청 셋이 연달아 응답 없이 실패) 띠는 「서버에 닿지 못했어요」지만 컴포저 안내·잠금은 없다 (#6027)', async () => {
     await openDm();
     await settle(HEALED_MS);
     fireEvent.changeText(screen.getByTestId('composer-input'), '서버가 내려갔어요');
@@ -815,10 +814,8 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
         await fetchWithDeadline(`https://api.example.com/v1${path}`).catch(() => undefined);
       }
     });
-    expect(screen.getByTestId('composer-offline')).toHaveTextContent(
-      '서버에 닿지 못해 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요.',
-    );
-    expect(screen.getByTestId('composer-send').props.accessibilityState).toEqual({disabled: true});
+    expect(screen.queryByTestId('composer-offline')).toBeNull();
+    expect(screen.getByTestId('composer-send').props.accessibilityState).toEqual({disabled: false});
     expect(screen.getByTestId('composer-input').props.value).toBe('서버가 내려갔어요');
     expect(screen.getByTestId('connection-banner')).toHaveTextContent(/^서버에 닿지 못했어요/);
 
@@ -1017,3 +1014,6 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
     expect(climbed.filter(zIndex => zIndex !== undefined)).toEqual([]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

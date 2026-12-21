@@ -1,5 +1,6 @@
 import type { ThemeRef } from "@momo/core/design/themeResolve";
 import { cn } from "@/design/lib/cn";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
 
 // 테마 미리보기 (#3578 S3a, AP-1b #4188): 미니 앱 화면 한 장. 바닥 + 목록 열 + 본문 판 + 신호 알약 + 에이전트 점으로
 // 「이 테마·이 모드의 앱」을 그린다. 큰 미리보기 카드는 글자가 몇 줄뿐이고 나머지는 막대다(색을 보는 자리이지 글을 읽는
@@ -36,6 +37,7 @@ export function PreviewLayer({
   /** 글자 없는 미니어처(갤러리 타일). 큰 미리보기 카드는 글자가 있는 층을 쓴다. */
   bare?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div
       className="theme-preview-layer canvas-gradient"
@@ -44,7 +46,7 @@ export function PreviewLayer({
       data-bare={bare ? "" : undefined}
       data-testid={testIds ? `theme-preview-layer-${mode}` : undefined}
     >
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="theme-preview-sidebar flex min-w-0 flex-col gap-1">
         <span className="h-2 w-2/3 rounded-full bg-ink" />
         <span className="flex h-4 items-center rounded-full bg-surface px-1">
           <span className="h-1 w-3/4 rounded-full bg-ink-muted" />
@@ -71,13 +73,13 @@ export function PreviewLayer({
                 className="truncate text-timestamp font-semibold text-ink"
                 data-testid={testIds ? "theme-preview-title" : undefined}
               >
-                오늘 배포
+                {formatMessage("settings.shellD.themePreviewTitle")}
               </span>
               <span
                 className="shrink-0 rounded-full bg-signal px-1 text-timestamp font-semibold text-on-signal"
                 data-testid={testIds ? "theme-preview-pill" : undefined}
               >
-                새 글 3
+                {formatMessage("settings.shellD.themePreviewPill")}
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -86,7 +88,7 @@ export function PreviewLayer({
                 className="truncate text-timestamp text-ink-muted"
                 data-testid={testIds ? "theme-preview-muted" : undefined}
               >
-                김인턴 답장
+                {formatMessage("settings.shellD.themePreviewMuted")}
               </span>
             </div>
           </>

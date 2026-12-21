@@ -71,8 +71,10 @@ pub mod backoff;
 pub mod bulk;
 pub mod config;
 pub mod control_window_sweep;
+pub mod dev_call_retention_sweep;
 pub mod huddle_sweep;
 pub mod inbox_retention_sweep;
+pub mod live_activity;
 pub mod mention_renotify_retention_sweep;
 pub mod provider;
 pub mod push;
@@ -185,6 +187,7 @@ pub struct Notifier {
     /// The ADR-0120 push drain. `None` means the drain is switched off — an
     /// explicit state announced at boot, not a loop that quietly finds nothing.
     push: Option<Arc<PushDrain>>,
+    activity: Option<Arc<push_relay::live_activity::LiveActivityRelay>>,
 }
 
 impl Notifier {
@@ -196,7 +199,7 @@ impl Notifier {
             .max_connections(config.max_connections)
             .connect(&config.database_url)
             .await?;
-        let drain = build_push_drain(&pool, &config.push)?;
+        let dispatcher = build_push_dispatcher(&config.push)?;
         // ADR-0156 D4-④: built once, from the process env, so every managed
         // substrate the operator configured is reachable and every one they did
         // not is refused by name (`provider::RegistryAdapterResolver`).
@@ -205,11 +208,17 @@ impl Notifier {
             wired_t3_providers = ?resolver.wired_provider_ids(),
             "cloud lifecycle adapter resolver ready"
         );
-        let notifier = Notifier::new(pool, config, Arc::new(resolver));
-        Ok(match drain {
-            Some(drain) => notifier.with_push(drain),
-            None => notifier,
-        })
+        let mut notifier = Notifier::new(pool, config, Arc::new(resolver));
+        if let Some(dispatcher) = dispatcher {
+            notifier.activity =
+                push_relay::live_activity::LiveActivityRelay::from_env(&dispatcher).map(Arc::new);
+            notifier.push = Some(Arc::new(PushDrain::new(
+                notifier.pool.clone(),
+                notifier.config.push.clone(),
+                Arc::new(dispatcher),
+            )));
+        }
+        Ok(notifier)
     }
 
     /// Build from an existing pool + resolver (conformance tests).
@@ -223,6 +232,7 @@ impl Notifier {
             config,
             resolver,
             push: None,
+            activity: None,
         }
     }
 
@@ -879,6 +889,15 @@ impl Notifier {
                                             "mention renotify retention sweep failed"
                                         );
                                     }
+                                    let dev_calls = dev_call_retention_sweep::sweep_expired_calls(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.claim_batch_size,
+                                    )
+                                    .await;
+                                    if let Err(error) = &dev_calls {
+                                        tracing::error!(%error, "developer call retention sweep failed");
+                                    }
                                     // ADR-0218 D2: restart-safe draft byte TTL sweep,
                                     // using this tick's existing NOBYPASSRLS pool.
                                     if let Err(error) = momo_expressions::sweep_expired(&shares.pool, &write_pool).await {
@@ -955,6 +974,7 @@ impl Notifier {
                                             .and(raw_payloads)
                                             .and(tool_messages)
                                             .and(mention_renotify)
+                                            .and(dev_calls)
                                             .map(|_| ()),
                                     }
                                 },
@@ -1208,6 +1228,8 @@ impl Notifier {
             }
         };
 
+        let activity_task =
+            live_activity::spawn(self.pool.clone(), &self.config, self.activity.clone());
         let heartbeat_pool = self.pool.clone();
         let heartbeat_push_enabled = self.push.is_some();
         let heartbeat_task = tokio::spawn(async move {
@@ -1225,6 +1247,9 @@ impl Notifier {
 
         shutdown.await;
         heartbeat_task.abort();
+        if let Some(task) = activity_task {
+            task.abort();
+        }
         reconcile_task.abort();
         sweep_task.abort();
         lease_task.abort();
@@ -1297,14 +1322,13 @@ async fn beat_notifier_heartbeat(
     Ok(update)
 }
 
-/// Build the push drain for this configuration, or `None` when it is off.
+/// Build the shared relay dispatcher for this configuration, or `None` when it is off.
 ///
 /// The signing posture is resolved here, once, at boot — a missing credential
 /// is a startup failure rather than a per-notification surprise.
-fn build_push_drain(
-    pool: &PgPool,
+fn build_push_dispatcher(
     config: &PushConfig,
-) -> Result<Option<Arc<PushDrain>>, NotifierError> {
+) -> Result<Option<RelayHttpDispatcher>, NotifierError> {
     let posture = config::resolve_signing_posture(
         config.enabled,
         config.signing_key_path.as_deref(),
@@ -1331,11 +1355,7 @@ fn build_push_drain(
 
     let dispatcher = RelayHttpDispatcher::new(&config.relay_url, &config.server_id, seed)
         .map_err(|error| NotifierError::PushConfig(error.to_string()))?;
-    Ok(Some(Arc::new(PushDrain::new(
-        pool.clone(),
-        config.clone(),
-        Arc::new(dispatcher),
-    ))))
+    Ok(Some(dispatcher))
 }
 
 /// Does an `outbox` NOTIFY payload (the new row's kind) concern the push drains? Both feeds do:

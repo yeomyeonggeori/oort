@@ -229,6 +229,21 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
         return Some(SCOPE_AGENT_RUNS_CALLBACK);
     }
 
+    // POST /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/access-requests — #7663 (ADR-0229 R23).
+    // The assigned agent may propose a wider channel read tier for itself (handler proves
+    // `principal.member_id == agent` and an active assigned run in `{ch}`). Reading cards,
+    // deciding cards (`…/decision`), and reading admin notifications stay absent (human only).
+    if method == "POST"
+        && segments.len() == 8
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "channels"
+        && segments[5] == "agents"
+        && segments[7] == "access-requests"
+    {
+        return Some(SCOPE_AGENT_RUNS_CALLBACK);
+    }
+
     None
 }
 
@@ -919,6 +934,46 @@ mod tests {
             assert!(
                 !is_gateway_callback_route(method, &path),
                 "{method} {path} must not be reachable with the gateway shared secret"
+            );
+        }
+    }
+
+    #[test]
+    fn agent_scope_opens_only_post_access_request_and_never_decision_or_admin_views() {
+        let create = format!("/v1/workspaces/{WS}/channels/{RUN}/agents/{AGENT}/access-requests");
+        assert_eq!(
+            required_agent_scope("POST", &create),
+            Some(SCOPE_AGENT_RUNS_CALLBACK)
+        );
+        assert!(
+            !is_gateway_callback_route("POST", &create),
+            "access-request proposal must not be reachable with the shared gateway secret"
+        );
+        for method in ["GET", "PUT", "PATCH", "DELETE"] {
+            assert_eq!(required_agent_scope(method, &create), None);
+        }
+        for (method, path) in [
+            (
+                "GET",
+                format!("/v1/workspaces/{WS}/channel-access-requests/{RUN}"),
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/channel-access-requests/{RUN}/decision"),
+            ),
+            (
+                "GET",
+                format!("/v1/workspaces/{WS}/channel-access-notifications"),
+            ),
+            (
+                "DELETE",
+                format!("/v1/workspaces/{WS}/channels/{RUN}/agents/{AGENT}/read-grant"),
+            ),
+        ] {
+            assert_eq!(
+                required_agent_scope(method, &path),
+                None,
+                "{method} {path} must stay closed to agent bearers"
             );
         }
     }

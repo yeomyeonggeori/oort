@@ -1050,6 +1050,10 @@ async fn team_ai_and_team_memory_do_not_reach_a_human_one_to_one() {
 /// holds of the messages below their floor.
 const COPY_TABLES: &[(&str, &str)] = &[
     (
+        "agent_channel_access_request",
+        "in-channel access request card id only (no message body copy; non-DM public/private channels only, enforced by trigger; #7663)",
+    ),
+    (
         "agent_run",
         "agent runs; no agent sits in a human 1:1 (D20)",
     ),
@@ -1172,7 +1176,7 @@ const COPY_TABLES: &[(&str, &str)] = &[
 const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     (
         "event_subscription_delivery_eligible",
-        "webhook eligibility check, runs as the caller (SECURITY INVOKER); live public channels only, returns boolean (#6690)",
+        "webhook eligibility check, runs as the caller (SECURITY INVOKER); live public/private channels only (scope predicate isolates private to single-channel subs), excludes system notices, returns boolean (#6690, #7732)",
     ),
     (
         "inbox_item_guard_insert",
@@ -1206,6 +1210,7 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_read_topics_core", "team memory"),
     ("mem_record_run_tool_reads", "team memory"),
     ("mem_record_run_window_reads", "team memory"),
+    ("mem_run_read_scope_valid", "team memory"),
     ("mem_run_read_tools_gate", "team memory"),
     ("mem_serve_candidates", "team memory"),
     ("mem_serve_gate", "team memory"),

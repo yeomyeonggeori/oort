@@ -7,7 +7,21 @@
 use std::net::SocketAddr;
 
 use momo_server::config::Config;
+use momo_server::scheduler::{ensure_write_pool_rls_bound, SchedulerError};
 use momo_server::{build_app, AppState};
+
+// The scheduler can retry a failed lookup with its routes disabled. The request
+// pool must be verified before any background work starts or HTTP can bind.
+async fn check_request_pool(pool: &momo_db::PgPool) -> Result<(), &'static str> {
+    ensure_write_pool_rls_bound(pool).await.map_err(|error| match error {
+        SchedulerError::PoolBypassesRls => {
+            "API database role is a superuser or has BYPASSRLS. Use momo_app (NOSUPERUSER NOBYPASSRLS)."
+        }
+        SchedulerError::Db(_) => {
+            "Cannot verify the API database role. Check database access and use momo_app (NOSUPERUSER NOBYPASSRLS)."
+        }
+    })
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -59,9 +73,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // neither Centrifugo secret is ever logged.
         realtime_token_issuable = config.realtime.cent_token_hmac.is_some(),
         realtime_subscribe_proxy = config.realtime.cent_proxy_secret.is_some(),
-        // B4.2: whether the two settings gates are open. A boolean and a count —
-        // never the master key, never an operator's address.
-        provider_link_configurable = config.settings.provider_link_master_key.is_some(),
         // ADR-0205 D1: whether the GitHub surface can seal. A boolean — never the key.
         github_app_configurable = config.github.master_key.is_some(),
         // ADR-0234 D1 (#6713): whether GET /v1/status is mounted and whether the operator status
@@ -389,6 +400,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let pool = momo_db::connect(&config.db).await?;
+    check_request_pool(&pool).await?;
     let state =
         AppState::new(
             pool,
@@ -403,9 +415,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // B4: connection-token issuance and the subscribe proxy stay shut unless the
         // operator supplied CENT_TOKEN_HMAC / CENT_PROXY_SECRET.
         .with_realtime(config.realtime.clone())
-        // B4.2: the AI-연결 family stays 503 unless the operator supplied
-        // PROVIDER_LINK_MASTER_KEY, and the instance-global surfaces admit only a
-        // `platform:read` token unless PLATFORM_ADMIN_EMAILS lists someone.
         .with_settings(config.settings.clone())
         // ADR-0205 D1: the GitHub surface stays 503 unless the operator supplied
         // GITHUB_APP_MASTER_KEY (an independent root; reuse of another master key refused the boot).
@@ -500,12 +509,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // exact `true` (after trimming whitespace) opens both routes. Already-archived state
         // and auto-archive on leave are unchanged.
         .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
+        .with_team_agent_archive_enabled(momo_server::config::team_agent_archive_enabled_from_env())
+        .with_agent_promotion_enabled(momo_server::config::agent_promotion_enabled_from_env())
+        .with_shared_runner_profiles_enabled(
+            momo_server::config::shared_runner_profiles_enabled_from_env(),
+        )
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
         // ADR-0196 증보 2026-12-02 기1 (#6504): human memory topic reads stay off by default; only
         // an exact `MEMORY_TOPIC_READ_ENABLED=true` mounts the four topic routes.
         .with_memory_topic_read_enabled(momo_server::config::memory_topic_read_enabled_from_env())
+        .with_message_created_events_enabled(momo_outbox::message_created_enabled_from_env())
+        .with_lifecycle_events_enabled(momo_outbox::lifecycle_events_enabled_from_env())
         // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): memory read-tools and off-server
         // delivery operator switches (both default off, read via the single shared reader).
         .with_memory_operator_switches(config.memory_operator_switches)
@@ -559,6 +575,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // direct-add read-tier grants while preserving already-stored tiers and revocations.
     let state = state.with_channel_access_layer_enabled(
         momo_server::config::channel_access_layer_enabled_from_env(),
+    );
+    let state = state.with_shared_runner_allowed_models(
+        momo_server::config::shared_runner_allowed_models_from_env(),
     );
     // ADR-0162 증보 17 OD-Q4 · QA2 §4 (#7505): hosted team channel quick-add ships off;
     // exact `true` (together with MOMO_HOSTED_DELIVERY_ENABLED=true) opens the surface,
@@ -711,9 +730,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..config.db.clone()
     })
     .await?;
-    let status_eyes_task = momo_server::status_reaction_sweep::start(
+    let status_eyes_task = momo_server::status_reaction_sweep::start_with_options(
         std::sync::Arc::clone(&state.status_reaction_touched),
         status_eyes_pool,
+        state.channel_access_layer_enabled,
         status_eyes_stop,
     )
     .await;
@@ -795,4 +815,15 @@ async fn shutdown_signal() {
         _ = terminate => {}
     }
     tracing::info!("shutdown signal received; draining");
+}
+
+#[tokio::test]
+async fn control_request_pool_role_lookup_failure_stops_boot() {
+    let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy_with(momo_db::sqlx::postgres::PgConnectOptions::new());
+    pool.close().await;
+    let error = check_request_pool(&pool).await.unwrap_err();
+    assert!(error.contains("Cannot verify the API database role"));
+    assert!(error.contains("momo_app (NOSUPERUSER NOBYPASSRLS)"));
+    assert_eq!(error.lines().count(), 1);
 }

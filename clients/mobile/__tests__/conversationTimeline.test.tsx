@@ -1,10 +1,11 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Member, Message} from '@momo/core/lib/api';
 import {isStrictlyOrdered} from '@momo/core/features/timeline/model';
 import {
   isStreamRunEnded,
-  STREAM_CUT_OFF_MARK,
+  STREAM_CUT_OFF_MARK_KEY,
   STREAM_PROPS_KEY,
-  streamStopMark,
+  streamStopMarkKey,
 } from '@momo/core/features/timeline/streamStop';
 import {centrifugoChannelName} from '@momo/core/lib/realtimeEvents';
 import {act, cleanup, renderHook, waitFor} from '@testing-library/react-native';
@@ -50,8 +51,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 function message(seq: number, over: Partial<Message> = {}): Message {
@@ -953,8 +954,9 @@ describe('보내기 — 낙관적 반영과 화해', () => {
     const log = installFetch({
       send: () => {
         attempt += 1;
+        // 서버가 받지 않은 글(거절)은 곧바로 실패 줄이다. 서버에 닿지 못했거나 5xx 면 보내기 줄이 먼저 스스로 다시 보낸다(#6805).
         return attempt === 1
-          ? jsonResponse(500, {error: {message: 'boom'}})
+          ? jsonResponse(422, {error: {message: 'boom'}})
           : jsonResponse(200, message(100, {authorMemberId: SELF_ID, body: '안녕'}));
       },
     });
@@ -1112,8 +1114,8 @@ describe('#1166 — 페이지 읽기가 run 의 종결을 들고 온다', () => 
     await waitFor(() => expect(result.current.status).toBe('ready'));
     const row = result.current.state.messages[0];
     expect(endedRunIds().has(RUN.toLowerCase())).toBe(true);
-    expect(streamStopMark(row, isStreamRunEnded(row, endedRunIds()))).toBe(
-      STREAM_CUT_OFF_MARK,
+    expect(streamStopMarkKey(row, isStreamRunEnded(row, endedRunIds()))).toBe(
+      STREAM_CUT_OFF_MARK_KEY,
     );
   });
 
@@ -1128,7 +1130,7 @@ describe('#1166 — 페이지 읽기가 run 의 종결을 들고 온다', () => 
     const row = result.current.state.messages[0];
     expect(endedRunIds().size).toBe(0);
     expect(
-      streamStopMark(row, isStreamRunEnded(row, endedRunIds())),
+      streamStopMarkKey(row, isStreamRunEnded(row, endedRunIds())),
     ).toBeNull();
   });
 });
@@ -1284,3 +1286,6 @@ describe('#2633 — 첫 구독이 머리 페이지보다 먼저 와도 방 역�
     );
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

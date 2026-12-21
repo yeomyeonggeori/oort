@@ -252,10 +252,12 @@ fn app_commands_are_gated_by_the_capability() {
         .resolve_access("dock_badge_set", "other", "other", &local)
         .is_none());
     // The banner pair that reports a click (#5059) is the main window's alone too. The click
-    // itself is an event the window listens to, which `core:default` already allows.
+    // itself is an event the window listens to, which `core:default` already allows. So is the
+    // way to 시스템 설정 › 알림 (#2684).
     for command in [
         "notification_click_supported",
         "notification_show_clickable",
+        "notification_settings_open",
     ] {
         assert!(
             authority
@@ -417,7 +419,7 @@ fn the_shipped_csp_runs_only_bundled_scripts() {
 const GLASS_COMMANDS: [&str; 2] = ["window_vibrancy_set", "app_theme_set"];
 const CARGO_TOML: &str = include_str!("../Cargo.toml");
 
-/// The two glass commands are in the ACL manifest, in the desktop handler table only, and
+/// The two glass commands are in the ACL manifest, in the handler table, and
 /// the main window's bundled origin is the only caller Tauri's resolver lets through:
 /// not a remote page loaded into the main window, not another window. A page that could
 /// call them could stack blur views or pin the app's appearance.
@@ -429,10 +431,6 @@ fn tauri_grants_the_window_glass_commands_to_the_local_main_window_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .expect("desktop handler table");
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .expect("mobile handler table");
     let mut context = crate::context();
     let authority = context.runtime_authority_mut();
     let local = tauri::ipc::Origin::Local;
@@ -447,7 +445,6 @@ fn tauri_grants_the_window_glass_commands_to_the_local_main_window_only() {
             "{command} not in build.rs APP_COMMANDS"
         );
         assert!(desktop.iter().any(|c| c == command), "{command} desktop");
-        assert!(!mobile.iter().any(|c| c == command), "{command} mobile");
         assert!(
             authority
                 .resolve_access(command, "main", "main", &local)
@@ -472,8 +469,8 @@ fn tauri_grants_the_window_glass_commands_to_the_local_main_window_only() {
     }
 }
 
-/// The menu-bar icon's one command (#5193) is in the ACL manifest, in the desktop handler table
-/// only, and answers the main window's bundled origin alone: not a remote page loaded into the main
+/// The menu-bar icon's one command (#5193) is in the ACL manifest, in the handler table,
+/// and answers the main window's bundled origin alone: not a remote page loaded into the main
 /// window, not another window. A page that could call it from elsewhere could draw its own text
 /// into the menu bar.
 #[test]
@@ -484,10 +481,6 @@ fn tauri_grants_the_tray_status_command_to_the_local_main_window_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .expect("desktop handler table");
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .expect("mobile handler table");
     let mut context = crate::context();
     let authority = context.runtime_authority_mut();
     let local = tauri::ipc::Origin::Local;
@@ -503,7 +496,6 @@ fn tauri_grants_the_tray_status_command_to_the_local_main_window_only() {
         "{command} not in build.rs APP_COMMANDS"
     );
     assert!(desktop.iter().any(|c| c == command), "{command} desktop");
-    assert!(!mobile.iter().any(|c| c == command), "{command} mobile");
     assert!(authority
         .resolve_access(command, "main", "main", &local)
         .is_some());
@@ -818,7 +810,7 @@ fn all_capabilities() -> Vec<(String, Value)> {
 fn every_registered_command_is_declared_and_granted() {
     let manifest = quoted_list(BUILD_RS, "const APP_COMMANDS");
     let blocks = handler_blocks(LIB_RS);
-    assert_eq!(blocks.len(), 2, "desktop and mobile handler tables");
+    assert_eq!(blocks.len(), 1, "desktop handler table");
     let mut context = crate::context();
     let authority = context.runtime_authority_mut();
     let local = tauri::ipc::Origin::Local;
@@ -840,18 +832,12 @@ fn every_registered_command_is_declared_and_granted() {
             "{command} is declared but not registered"
         );
     }
-    // The PTY commands are desktop-only: the mobile table does not carry them.
     let desktop = blocks
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in PTY_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -929,18 +915,12 @@ fn tauri_grants_the_git_read_to_the_local_main_webview_only() {
     assert!(authority
         .resolve_access(command, "main", "embedded", &local)
         .is_none());
-    // Desktop table only.
     let blocks = handler_blocks(LIB_RS);
     let desktop = blocks
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     assert!(desktop.iter().any(|c| c == command));
-    assert!(!mobile.iter().any(|c| c == command));
 }
 
 const WORKBENCH_START_COMMANDS: [&str; 3] = [
@@ -965,10 +945,6 @@ fn tauri_grants_the_start_location_commands_to_the_local_main_webview_only() {
     let desktop = blocks
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
-        .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
         .unwrap();
     // The dialog plugin's own commands are not granted to anyone.
     for command in [
@@ -1005,7 +981,6 @@ fn tauri_grants_the_start_location_commands_to_the_local_main_webview_only() {
             .resolve_access(command, "main", "embedded", &local)
             .is_none());
         assert!(desktop.iter().any(|c| c == command));
-        assert!(!mobile.iter().any(|c| c == command));
     }
 }
 
@@ -1074,10 +1049,6 @@ fn tauri_grants_the_download_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     // The general file plugins are not granted to anyone: the webview has no
     // path-taking file access, only these five name-taking commands.
     for command in [
@@ -1121,7 +1092,6 @@ fn tauri_grants_the_download_commands_to_the_local_main_webview_only() {
             .resolve_access(command, "main", "embedded", &local)
             .is_none());
         assert!(desktop.iter().any(|c| c == command));
-        assert!(!mobile.iter().any(|c| c == command));
     }
 }
 
@@ -1187,7 +1157,7 @@ fn the_only_git_write_is_worktree_add_in_start_folder() {
     }
 }
 
-const WORK_HOST_COMMANDS: [&str; 8] = [
+const WORK_HOST_COMMANDS: [&str; 9] = [
     "work_host_status",
     "work_host_register",
     "work_host_start",
@@ -1196,8 +1166,9 @@ const WORK_HOST_COMMANDS: [&str; 8] = [
     "work_host_set_remote_profile",
     "work_host_prepare_remote_profile",
     "work_host_share",
+    "work_host_sync_tools",
 ];
-const WORK_HOST_PERMISSIONS: [&str; 8] = [
+const WORK_HOST_PERMISSIONS: [&str; 9] = [
     "allow-work-host-status",
     "allow-work-host-register",
     "allow-work-host-start",
@@ -1206,6 +1177,7 @@ const WORK_HOST_PERMISSIONS: [&str; 8] = [
     "allow-work-host-set-remote-profile",
     "allow-work-host-prepare-remote-profile",
     "allow-work-host-share",
+    "allow-work-host-sync-tools",
 ];
 
 /// Tauri's resolver: the work host commands (ADR-0188 D2, #2778) answer the
@@ -1251,13 +1223,8 @@ fn tauri_grants_the_work_host_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in WORK_HOST_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -1327,13 +1294,8 @@ fn tauri_grants_the_device_key_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in DEVICE_KEY_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -1395,13 +1357,8 @@ fn tauri_grants_the_agent_port_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in AGENT_PORT_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -1462,13 +1419,8 @@ fn tauri_grants_the_profile_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in HARNESS_PROFILE_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -1517,8 +1469,10 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
         [
             "agent-port.json",
             "default.json",
+            "dev-mcp-install.json",
             "device-key.json",
             "downloads.json",
+            "fonts.json",
             "git-read.json",
             "harness-profile.json",
             "pty.json",
@@ -1599,8 +1553,8 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
             assert_eq!(host, WORK_HOST_PERMISSIONS);
             assert_eq!(
                 permission_ids(cap).len(),
-                8,
-                "work-host.json grants eight commands"
+                WORK_HOST_PERMISSIONS.len(),
+                "work-host.json grants only the work host commands"
             );
             assert_eq!(cap["webviews"], serde_json::json!(["main"]));
             assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));
@@ -1681,6 +1635,26 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
             );
         } else {
             assert!(download.is_empty(), "{name} grants {download:?}");
+        }
+        let fonts: Vec<&str> = permission_ids(cap)
+            .into_iter()
+            .filter(|p| p.contains("installed-fonts"))
+            .collect();
+        if name == "fonts.json" {
+            assert_eq!(fonts, ["allow-installed-fonts-list"]);
+            assert_eq!(
+                permission_ids(cap).len(),
+                1,
+                "fonts.json grants one command"
+            );
+            assert_eq!(cap["webviews"], serde_json::json!(["main"]));
+            assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));
+            assert!(
+                cap.get("windows").is_none(),
+                "a window grant covers child webviews"
+            );
+        } else {
+            assert!(fonts.is_empty(), "{name} grants {fonts:?}");
         }
         if name == "pty.json" {
             assert_eq!(
@@ -2498,4 +2472,283 @@ fn the_source_filter_sees_through_comments_and_strings() {
     );
     assert!(strings.contains("invoke('pty_spawn')"), "{strings}");
     assert_eq!(strings.matches("pty_").count(), 1, "{strings}");
+}
+
+// ---------------------------------------------------------------------------
+// Installed font family names (#6603, 시안 8 C9 ④)
+// ---------------------------------------------------------------------------
+
+/// Tauri's resolver: `installed_fonts_list` answers the main webview's bundled
+/// origin only — not a remote page loaded into the main window, not another
+/// window, not a child/embedded webview.
+#[test]
+fn tauri_grants_installed_fonts_list_to_the_local_main_webview_only() {
+    let manifest = quoted_list(BUILD_RS, "const APP_COMMANDS");
+    let blocks = handler_blocks(LIB_RS);
+    let desktop = blocks
+        .iter()
+        .find(|b| b.contains(&"updater_check".to_string()))
+        .expect("desktop handler table");
+    let command = "installed_fonts_list";
+    assert!(
+        manifest.iter().any(|c| c == command),
+        "{command} not in build.rs APP_COMMANDS"
+    );
+    assert!(desktop.iter().any(|c| c == command), "{command} desktop");
+
+    let fonts_cap: Value = serde_json::from_str(include_str!("../capabilities/fonts.json"))
+        .expect("capabilities/fonts.json");
+    assert_eq!(
+        fonts_cap.get("webviews"),
+        Some(&serde_json::json!(["main"]))
+    );
+    assert_eq!(fonts_cap.get("windows"), None);
+    assert_eq!(
+        fonts_cap.get("platforms"),
+        Some(&serde_json::json!(["macOS"]))
+    );
+    assert_eq!(fonts_cap.get("remote"), None);
+    assert_eq!(
+        fonts_cap.get("permissions"),
+        Some(&serde_json::json!(["allow-installed-fonts-list"]))
+    );
+
+    let mut context = crate::context();
+    let authority = context.runtime_authority_mut();
+    let local = tauri::ipc::Origin::Local;
+    assert!(
+        authority
+            .resolve_access(command, "main", "main", &local)
+            .is_some(),
+        "{command} local main webview"
+    );
+    for url in [
+        "https://evil.example/",
+        "https://oort-team.up.railway.app/",
+        "http://127.0.0.1:8080/",
+    ] {
+        let remote = tauri::ipc::Origin::Remote {
+            url: url.parse().unwrap(),
+        };
+        assert!(
+            authority
+                .resolve_access(command, "main", "main", &remote)
+                .is_none(),
+            "{command} from {url}"
+        );
+    }
+    assert!(authority
+        .resolve_access(command, "other", "other", &local)
+        .is_none());
+    assert!(authority
+        .resolve_access(command, "main", "embedded", &local)
+        .is_none());
+}
+
+/// Zero paths outside the webview invoke handler can call `installed_fonts_list`:
+/// the module is private in `lib.rs`, `main.rs` has zero references, and no other
+/// shell module calls into it.
+#[test]
+fn installed_fonts_list_has_zero_callers_outside_the_webview_command_table() {
+    let lib = code_only(LIB_RS);
+    assert!(
+        lib.contains("mod installed_fonts;"),
+        "installed_fonts module missing in lib.rs"
+    );
+    assert!(
+        !lib.contains("pub mod installed_fonts"),
+        "installed_fonts must stay private to the crate"
+    );
+    assert_eq!(
+        lib.matches("installed_fonts_list").count(),
+        1,
+        "installed_fonts_list may appear only in generate_handler!"
+    );
+
+    const MAIN_RS: &str = include_str!("main.rs");
+    assert!(
+        !code_only(MAIN_RS).contains("installed_fonts"),
+        "main.rs must not expose a CLI path to installed_fonts"
+    );
+
+    for (name, src) in crate_sources() {
+        if matches!(
+            name.as_str(),
+            "installed_fonts.rs" | "lib.rs" | "shell_contract.rs"
+        ) {
+            continue;
+        }
+        let code = code_only(&src);
+        assert!(
+            !code.contains("installed_fonts"),
+            "{name} calls installed_fonts outside the webview command table"
+        );
+    }
+}
+
+const DEV_MCP_INSTALL_COMMANDS: [&str; 7] = [
+    "dev_mcp_install_preview",
+    "dev_mcp_install_prepare",
+    "dev_mcp_install_stage_credential",
+    "dev_mcp_install_clear_staged",
+    "dev_mcp_install_execute",
+    "dev_mcp_install_status",
+    "dev_mcp_install_disconnect",
+];
+const DEV_MCP_INSTALL_PERMISSIONS: [&str; 7] = [
+    "allow-dev-mcp-install-preview",
+    "allow-dev-mcp-install-prepare",
+    "allow-dev-mcp-install-stage-credential",
+    "allow-dev-mcp-install-clear-staged",
+    "allow-dev-mcp-install-execute",
+    "allow-dev-mcp-install-status",
+    "allow-dev-mcp-install-disconnect",
+];
+
+/// D3-j / mcp-E9 (#7459): dev_mcp_install commands are granted ONLY to local `main` on macOS.
+#[test]
+fn tauri_grants_dev_mcp_install_commands_to_local_main_webview_only() {
+    let mut context = crate::context();
+    let authority = context.runtime_authority_mut();
+    let local = tauri::ipc::Origin::Local;
+    for command in DEV_MCP_INSTALL_COMMANDS {
+        assert!(
+            authority
+                .resolve_access(command, "main", "main", &local)
+                .is_some(),
+            "{command} local main"
+        );
+        for url in [
+            "https://evil.example/",
+            "https://oort-team.up.railway.app/",
+            "http://127.0.0.1:8080/",
+        ] {
+            let remote = tauri::ipc::Origin::Remote {
+                url: url.parse().unwrap(),
+            };
+            assert!(
+                authority
+                    .resolve_access(command, "main", "main", &remote)
+                    .is_none(),
+                "{command} from {url}"
+            );
+        }
+        assert!(authority
+            .resolve_access(command, "other", "other", &local)
+            .is_none());
+        assert!(authority
+            .resolve_access(command, "main", "embedded", &local)
+            .is_none());
+    }
+
+    let blocks = handler_blocks(LIB_RS);
+    let desktop = blocks
+        .iter()
+        .find(|b| b.contains(&"updater_check".to_string()))
+        .unwrap();
+    for command in DEV_MCP_INSTALL_COMMANDS {
+        assert!(desktop.iter().any(|c| c == command), "{command}");
+    }
+
+    let mut seen_cap = false;
+    for (name, cap) in all_capabilities() {
+        let perms: Vec<&str> = permission_ids(&cap)
+            .into_iter()
+            .filter(|p| p.contains("dev-mcp-install"))
+            .collect();
+        if name == "dev-mcp-install.json" {
+            seen_cap = true;
+            assert_eq!(perms, DEV_MCP_INSTALL_PERMISSIONS);
+            assert_eq!(
+                permission_ids(&cap).len(),
+                DEV_MCP_INSTALL_PERMISSIONS.len()
+            );
+            assert_eq!(cap["webviews"], serde_json::json!(["main"]));
+            assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));
+            assert!(cap.get("windows").is_none());
+            assert!(cap.get("remote").is_none());
+        } else {
+            assert!(perms.is_empty(), "{name} grants {perms:?}");
+        }
+    }
+    assert!(seen_cap, "capabilities/dev-mcp-install.json missing");
+}
+
+/// D3-k #3, #5, #9, #10 (#7459): no shell invocation, no direct tool config/credential
+/// file paths, no dev scope words in shell code, and zero non-UI callers.
+#[test]
+fn d3k_5_9_10_shell_never_uses_sh_or_tool_config_paths_or_dev_scopes() {
+    const SRC: &str = include_str!("dev_mcp_install.rs");
+    let prod = SRC.split("#[cfg(test)]").next().unwrap_or(SRC);
+    let prod_code = code_only(prod);
+    let prod_strings = string_contents(prod);
+
+    // D3-k #5: no `sh -c`, absolute path guard + Stdio::null x 3.
+    assert!(!prod_strings.contains("sh -c"));
+    assert!(!prod_strings.contains("/bin/sh"));
+    assert!(prod_code.contains("program.is_absolute()"));
+    assert!(prod_code.contains(".stdin(Stdio::null())"));
+    assert!(prod_code.contains(".stdout(Stdio::null())"));
+    assert!(prod_code.contains(".stderr(Stdio::null())"));
+
+    // D3-k #9: no tool config or credential file paths in shell production code.
+    for forbidden in [
+        ".claude.json",
+        ".claude/",
+        ".codex/",
+        "config.toml",
+        ".grok/",
+        ".gemini/",
+        "mcp_config.json",
+        "auth.json",
+    ] {
+        assert!(
+            !prod_strings.contains(forbidden),
+            "dev_mcp_install.rs production strings must not reference {forbidden}"
+        );
+    }
+
+    // D3-k #10: no dev scope vocabulary in shell production code.
+    for scope in [
+        "dev:identity",
+        "dev:channels:read",
+        "dev:messages:read",
+        "dev:messages:write",
+        "dev:inbox:read",
+        "dev:search",
+        "dev:reactions:write",
+        "dev:dms:open",
+        "dev:read-state:write",
+        "dev:members:read",
+        "dev:work:read",
+        "dev:work:write",
+    ] {
+        assert!(
+            !prod_strings.contains(scope),
+            "dev_mcp_install.rs must not hardcode scope {scope}"
+        );
+    }
+
+    // D3-j compile-time gate: unverified default build keeps shell mutations closed.
+    const {
+        assert!(
+            !crate::dev_mcp_install::ASSIST_BUILD_ENABLED,
+            "default unverified build must disable dev_mcp_install mutations"
+        );
+    }
+
+    // D3-k #3: no background / deeplink / discovery / work_host / pty callers.
+    for (name, src) in crate_sources() {
+        if matches!(
+            name.as_str(),
+            "dev_mcp_install.rs" | "lib.rs" | "main.rs" | "shell_contract.rs"
+        ) {
+            continue;
+        }
+        let code = code_only(&src);
+        assert!(
+            !code.contains("dev_mcp_install"),
+            "{name} must not call dev_mcp_install"
+        );
+    }
 }

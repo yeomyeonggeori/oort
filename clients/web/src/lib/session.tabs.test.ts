@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
     handle: vi.fn(async (): Promise<string | null> => null),
     store: vi.fn(async () => true),
     clear: vi.fn(async () => true),
+    // ADR-0227 D3 (#6176): the slot sweep's read. Nothing in slots 2..9 here.
+    slotStates: vi.fn(async () => new Map<number, "present" | "absent" | "unreadable">()),
   },
   /** #3106: what the shell presents — the token the keychain holds. */
   shell: {
@@ -63,8 +65,8 @@ const member = {
   id: "0199aaaa-0000-7000-8000-000000000001",
   workspaceId: "00000000-0000-7000-8000-000000000001",
   kind: "human" as const,
-  displayName: "곽성재",
-  handle: "seongjae",
+  displayName: "한지후",
+  handle: "jihu",
 };
 
 const login: LoginResponse = {

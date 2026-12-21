@@ -7,7 +7,7 @@ import {
 import {cancelWordingFor, type CancelOutcome} from '@momo/core/features/agents/runCancel';
 import {serverFactsOf} from '@momo/core/features/agents/runPhase';
 import {doorbellFactOf, wantsDoorbellFact} from '@momo/core/features/agents/runStatusLine';
-import {agentLabel, UNKNOWN_AGENT_NAME} from '@momo/core/features/agents/turnCopy';
+import {agentLabel, unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {memberFor, memberNameParts, type Directory} from '@momo/core/features/workspace/directory';
 import {useQuery} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
@@ -62,6 +62,7 @@ const FRESH_SEND_MS = 15_000;
 const ROW_HEIGHT = line.meta + space.xs * 2;
 
 export function MessageRunStatus({
+  end = false, afterPills,
   messageId,
   channelId,
   createdAtMs,
@@ -71,6 +72,9 @@ export function MessageRunStatus({
   viewerId,
   onOpenProfile,
 }: {
+  /** 내 글 아래의 줄이다(#6365) — 줄 · 단추 · 영수증이 말풍선과 같은 오른쪽 끝에 선다. 누르는 자리(44)는 그대로다. */
+  end?: boolean;
+  afterPills?: () => () => void;
   messageId: string;
   channelId: string;
   createdAtMs: number;
@@ -99,12 +103,21 @@ export function MessageRunStatus({
   const [, setTick] = useState(0);
   const fire = useCallback(() => setTick(tick => tick + 1), []);
   useFireAt(nextUncollectedDeadlineMs(runs, Date.now()), fire);
+  const [shown, setShown] = useState<string[]>([]);
+  const track = useCallback((id: string) => {
+    setShown(ids => [...ids, id]);
+    return () => setShown(ids => ids.filter(item => item !== id));
+  }, []);
   const candidates = runs.filter(mayHaveException);
+  const first = candidates.find(run => shown.includes(run.id));
+  const hasRows = !!first;
+  React.useLayoutEffect(() => hasRows ? afterPills?.() : undefined, [hasRows, afterPills]);
   if (candidates.length === 0) {
     return null;
   }
+  const Wrapper = afterPills ? React.Fragment : View;
   return (
-    <View testID="message-run-status">
+    <Wrapper {...(afterPills ? {} : {testID: 'message-run-status'})}>
       {candidates.map(progress => {
         const common = {
           progress,
@@ -116,6 +129,7 @@ export function MessageRunStatus({
             setReceipts(current => ({...current, [progress.id.toLowerCase()]: outcome})),
           onOpen: () => setOpened(progress),
           onOpenProfile,
+          end, track: afterPills ? track : undefined, flush: progress === first,
         };
         return progress.phase === 'queued' ? (
           <QueuedExceptionRow key={progress.id} {...common} />
@@ -127,10 +141,11 @@ export function MessageRunStatus({
         <RunLedgerSheet
           progress={opened}
           directory={directory}
+          requesterId={requesterId}
           onClose={() => setOpened(null)}
         />
       ) : null}
-    </View>
+    </Wrapper>
   );
 }
 
@@ -149,6 +164,8 @@ export function mayHaveException(run: AgentRunProgress): boolean {
 }
 
 interface RowProps {
+  track?: (id: string) => () => void;
+  flush: boolean;
   progress: AgentRunProgress;
   directory: Directory;
   requesterId?: string;
@@ -157,6 +174,7 @@ interface RowProps {
   onReceipt: (outcome: CancelOutcome) => void;
   onOpen: () => void;
   onOpenProfile?: (memberId: string) => void;
+  end?: boolean;
 }
 
 /**
@@ -184,6 +202,7 @@ function RunExceptionView({
   onReceipt,
   onOpen,
   onOpenProfile,
+  end = false, track, flush,
   doorbell,
   liveness,
 }: RowProps & {
@@ -192,15 +211,18 @@ function RunExceptionView({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const exception = runException(progress, Date.now(), {
+  const exception = runException(formatMessage, progress, Date.now(), {
     ...(doorbell === undefined ? {} : {doorbell}),
     ...(liveness === undefined ? {} : {liveness}),
   });
-  if (exception === null && receipt === undefined) {
+  // 유예 만료·원장 갱신·취소 영수증까지 실제로 서는 줄만 센다.
+  const visible = exception !== null || receipt !== undefined;
+  React.useLayoutEffect(() => visible ? track?.(progress.id) : undefined, [visible, track, progress.id]);
+  if (!visible) {
     return null;
   }
   const name = agentLabel(
-    memberNameParts(directory, progress.agentMemberId, UNKNOWN_AGENT_NAME),
+    memberNameParts(directory, progress.agentMemberId, unknownAgentName(formatMessage)),
   );
   const viewerRole = memberFor(directory, viewerId)?.role;
   const mayAct =
@@ -228,7 +250,7 @@ function RunExceptionView({
             onPress={onOpen}
             // 한 줄(16) + 위아래 여백(4·4)이 상자다. 손가락 높이는 44까지 슬롭으로 채운다.
             hitSlop={{top: slopTo(ROW_HEIGHT), bottom: slopTo(ROW_HEIGHT)}}
-            style={({pressed}) => [styles.row, pressed && styles.pressed]}
+            style={({pressed}) => [styles.row, flush && styles.flush, end && styles.rowEnd, pressed && styles.pressed]}
             testID={`message-run-status-open-${progress.id}`}>
             {icon !== undefined ? (
               <Image
@@ -254,7 +276,7 @@ function RunExceptionView({
             </Text>
           </Pressable>
           {mayAct && exception.open ? (
-            <View style={styles.actions} testID={`message-run-status-actions-${progress.id}`}>
+            <View style={[styles.actions, end && styles.actionsEnd]} testID={`message-run-status-actions-${progress.id}`}>
               {exception.actions.includes('settings') && onOpenProfile !== undefined ? (
                 <Pressable
                   accessibilityRole="button"
@@ -281,7 +303,7 @@ function RunExceptionView({
       {receipt !== undefined ? (
         <Text
           accessibilityLiveRegion="polite"
-          style={[styles.receipt, receipt.kind === 'error' && styles.danger]}
+          style={[styles.receipt, flush && !exception && styles.flush, end && styles.receiptEnd, receipt.kind === 'error' && styles.danger]}
           testID={`run-exception-stop-outcome-${receipt.kind}`}>
           {receipt.sentence}
         </Text>
@@ -292,6 +314,7 @@ function RunExceptionView({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    flush: {marginTop: 0},
     row: {
       alignSelf: 'flex-start',
       flexDirection: 'row',
@@ -301,6 +324,10 @@ const buildStyles = (color: Palette) =>
       paddingVertical: space.xs,
       borderRadius: radius.sm,
     },
+    // 내 글 아래(#6365): 줄 · 단추 · 영수증이 오른쪽 끝에 선다.
+    rowEnd: {alignSelf: 'flex-end'},
+    actionsEnd: {justifyContent: 'flex-end'},
+    receiptEnd: {alignSelf: 'flex-end'},
     pressed: {backgroundColor: color.surfacePressed},
     icon: {width: line.meta, height: line.meta, resizeMode: 'contain'},
     text: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},

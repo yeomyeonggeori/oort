@@ -18,7 +18,7 @@ import.meta.glob("./*.css", { eager: true });
 // theme that is not in this list (or a list row without a file) fails closed.
 //
 // Dawn is always first and the default. The candidate set is a 시안 until
-// 성재 confirms it. Ids are lowercase ASCII letters only — theme-boot.js,
+// owner confirms it. Ids are lowercase ASCII letters only — theme-boot.js,
 // the capture scrape, and the theme gate share ACCENT_ID_CHAR_CLASS, and the
 // catalog test pins the four together.
 // =============================================================================

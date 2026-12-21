@@ -88,6 +88,6 @@ describe("channelDefaultFailure", () => {
     const failure = channelDefaultFailure(new NetworkError("timeout", 15_000));
     expect(failure.kind).toBe("network");
     expect(failure.key).toBe("channels.browse.switchNetwork");
-    expect(failure.values?.reason).toContain("15초");
+    expect(failure.reasonRef).toEqual({ key: "connection.http.timeout", values: { seconds: 15 } });
   });
 });
