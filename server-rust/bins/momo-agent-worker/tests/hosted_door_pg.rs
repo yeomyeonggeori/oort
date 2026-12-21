@@ -1281,6 +1281,17 @@ async fn a_retried_attempt_whose_run_reads_failed_still_raises_the_card() {
     .execute(&su)
     .await
     .unwrap();
+    // A real retry is a job claimed a second time. Since #7790 only a re-claim (`attempts > 1`)
+    // takes the run `failed → running`; a first claim of a `failed` run is refused before the model.
+    // The job here was never claimed, so say it already had one attempt: this claim is the second.
+    sqlx::query(
+        "UPDATE outbox SET attempts = 1 \
+          WHERE kind = 'agent_job' AND (payload->>'run_id')::uuid = $1",
+    )
+    .bind(run)
+    .execute(&su)
+    .await
+    .unwrap();
     let stats = drain(&w).await;
     assert_eq!(stats.claimed, 1, "{stats:?}");
     assert_eq!(provider.calls(), (1, 0), "the model was called");
@@ -2413,10 +2424,18 @@ async fn a_run_that_is_not_live_is_refused_before_the_model_is_called() {
         );
         let (_, job_status, reason) = job_of(&su, run).await;
         assert_eq!(job_status, "done", "{status}");
+        // A run already cancelled is closed one step earlier, by the worker's own liveness check
+        // (#7388, `check_run_liveness`, before the door is even considered): the reason is the
+        // worker's. A run that is over or parked in another way reaches the door's refusal.
+        let expected_reason = if status == "cancelled" {
+            "run cancelled"
+        } else {
+            "hosted_door_run_not_usable"
+        };
         assert_eq!(
             reason.as_deref(),
-            Some("hosted_door_run_not_usable"),
-            "{status}: settled by the door's own refusal"
+            Some(expected_reason),
+            "{status}: settled by the refusal that comes first"
         );
         assert_eq!(ledger_rows(&su, run).await, 0, "{status}: no tokens spent");
     }

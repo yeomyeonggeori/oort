@@ -85,6 +85,8 @@ async fn seed_fixture(su: &PgPool, wp: &PgPool) -> Fx {
            VALUES ('{agent}', '{ws}', 'test-model', 'https://gateway.invalid/v1', 4, 50); \
          INSERT INTO agent_profile (agent_member_id, workspace_id, updated_by, paused) \
            VALUES ('{agent}', '{ws}', '{human}', false); \
+         INSERT INTO agent_team_memory_grant (workspace_id, agent_member_id, granted_by_member_id, granted_at) \
+           VALUES ('{ws}', '{agent}', '{human}', clock_timestamp()); \
          INSERT INTO channel (id, workspace_id, kind, name, created_by) \
            VALUES ('{channel}', '{ws}', 'public', 'sigw-{tag}', '{human}'); \
          INSERT INTO channel_seq (channel_id, workspace_id, last_seq) \
@@ -137,7 +139,9 @@ async fn seed_fixture(su: &PgPool, wp: &PgPool) -> Fx {
                 &mem::NewDigest {
                     channel_id: channel,
                     thread_root_id: None,
-                    level: "channel",
+                    // Digest levels are `window` / `day` / `week` (mem_apply_digest, migration 108); a
+                    // channel-wide window digest is the plain one.
+                    level: "window",
                     from_seq: ev_seq,
                     to_seq: ev_seq,
                     body: CANARY_DIGEST,
@@ -736,10 +740,21 @@ async fn signal_worker_strips_tools_blocks_team_memory_narrows_thread_and_refuse
         let channel = fx.channel;
         let agent = fx.agent;
         let addr1 = fx.addr1;
-        let sig_root = fx.sig_root;
+        let hook1 = fx.hook1;
         with_tenant_tx(&wp, ws, move |conn| {
             Box::pin(async move {
                 let signal_id = Uuid::new_v4();
+                // A fresh signal message of its own: a run is keyed by (trigger message, agent), so
+                // reusing `sig_root` would hand back turn 1's finished run and this turn would be
+                // skipped for being finished, not for the revoked address the section is about.
+                let sig_root = send_message_in_tx(
+                    conn,
+                    ws,
+                    NewMessage::text(channel, hook1, "SIG-ROOT-3-7755 주소1 두 번째 신호".to_string()),
+                )
+                .await?
+                .message
+                .id;
                 let created = create_agent_run_in_tx(
                     conn,
                     ws,
@@ -791,7 +806,10 @@ async fn signal_worker_strips_tools_blocks_team_memory_narrows_thread_and_refuse
         .expect("enqueue signal turn 3")
     };
     sqlx::query(
-        "UPDATE webhook_installation SET ingress_status = 'revoked', revoked_at = now() \
+        // Since migration 014 a revoke is all-or-nothing (`webhook_installation_revoke_ck`):
+        // revoked_at, revoked_by and revoked_audit_id together, as the revoke route writes them.
+        "UPDATE webhook_installation SET ingress_status = 'revoked', revoked_at = now(), \
+                revoked_by = created_by, revoked_audit_id = created_audit_id \
           WHERE workspace_id = $1 AND id = $2",
     )
     .bind(fx.ws)
