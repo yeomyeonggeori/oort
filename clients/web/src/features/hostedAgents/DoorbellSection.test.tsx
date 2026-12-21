@@ -181,6 +181,10 @@ describe("DoorbellSection (#7467)", () => {
     expect(host!.querySelectorAll('[data-testid="hosted-doorbell-precheck"] li')).toHaveLength(3);
     expect(host!.querySelector('[data-testid="hosted-doorbell-cannot-confirm"]')).not.toBeNull();
     expect(host!.querySelector('[data-testid="hosted-doorbell-gate-off"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-form"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-url"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-secret"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-register"]')).toBeNull();
 
     const limitNotice = host!.querySelector('[data-testid="hosted-doorbell-limit-notice"]')?.textContent ?? "";
     expect(limitNotice).toContain("150회");
@@ -756,6 +760,7 @@ describe("DoorbellSection (#7467)", () => {
               loading={false}
               offline={true}
               writesLocked={false}
+              doorbellAvailable={true}
             />
           </ConnectionContext.Provider>
         </QueryClientProvider>
@@ -778,6 +783,7 @@ describe("DoorbellSection (#7467)", () => {
               loading={false}
               offline={true}
               writesLocked={false}
+              doorbellAvailable={true}
             />
           </ConnectionContext.Provider>
         </QueryClientProvider>
@@ -949,5 +955,69 @@ describe("DoorbellSection (#7467)", () => {
       );
       client.clear();
     }
+  });
+
+  it("쓸 수 있음이 확인되지 않으면 등록 양식을 가리고 안내만 남기며, 확인된 설치에서만 양식을 연다 (#7989)", async () => {
+    // 1) 음성 대조(기본 미확인 설치): en-US 에서도 등록 양식·입력·버튼이 없고 안내만 한글 0자로 보인다.
+    const en = await makeLocale("en-US");
+    renderTree(
+      <LocaleProvider locale={en}>
+        <QueryClientProvider client={queryClient}>
+          <DoorbellSection
+            workspaceId={WS}
+            connectionId={CONN}
+            connection={makeConnection()}
+            loading={false}
+            offline={false}
+            writesLocked={false}
+          />
+        </QueryClientProvider>
+      </LocaleProvider>
+    );
+    const unconfirmedText =
+      host!.querySelector('[data-testid="hosted-doorbell-section"]')?.textContent ?? "";
+    expect(host!.querySelector('[data-testid="hosted-doorbell-precheck"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-cannot-confirm"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-empty"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-form"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-url"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-secret"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-register"]')).toBeNull();
+    expect(unconfirmedText).not.toMatch(/[가-힣]/);
+    expect(registerHostedDoorbell).not.toHaveBeenCalled();
+
+    // 2) 양성 대조(사용 가능 확인된 설치): 등록 양식이 열리고, 서버가 빈 404를 돌려주면 다시 닫힌다.
+    const ko = await makeLocale("ko-KR");
+    vi.mocked(registerHostedDoorbell).mockRejectedValueOnce(new ApiError(404, "HTTP 404"));
+    renderTree(
+      <LocaleProvider locale={ko}>
+        <QueryClientProvider client={queryClient}>
+          <DoorbellSection
+            workspaceId={WS}
+            connectionId={CONN}
+            connection={makeConnection()}
+            loading={false}
+            offline={false}
+            writesLocked={false}
+            doorbellAvailable={true}
+          />
+        </QueryClientProvider>
+      </LocaleProvider>
+    );
+    expect(host!.querySelector('[data-testid="hosted-doorbell-form"]')).not.toBeNull();
+    setInputValue(
+      host!.querySelector('[data-testid="hosted-doorbell-url"]') as HTMLInputElement,
+      "https://hooks.example.com/doorbell"
+    );
+    setInputValue(
+      host!.querySelector('[data-testid="hosted-doorbell-secret"]') as HTMLInputElement,
+      "sample-val"
+    );
+    submitForm(host!.querySelector('[data-testid="hosted-doorbell-form"]'));
+    await flushMicrotasks();
+
+    expect(registerHostedDoorbell).toHaveBeenCalledTimes(1);
+    expect(host!.querySelector('[data-testid="hosted-doorbell-gate-off"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-form"]')).toBeNull();
   });
 });

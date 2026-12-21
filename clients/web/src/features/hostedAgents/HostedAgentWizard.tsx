@@ -216,6 +216,7 @@ export function HostedAgentWizard({
   opener,
   launch = null,
   entry = "hub",
+  doorbellAvailable = false,
   onPairingSaved,
 }: {
   open: boolean;
@@ -228,6 +229,11 @@ export function HostedAgentWizard({
    * 허브는 기존처럼 진행 중인 연결을 먼저 보여 준다.
    */
   entry?: "hub" | "settings";
+  /**
+   * 서버가 초인종 사용 가능(`MOMO_DOORBELL_ENABLED=true`)을 확인해 준 경우에만 `true` (#7989).
+   * 기본값 `false`에서는 6단계 등록 양식을 가리고 안내와 건너뛰기만 남긴다.
+   */
+  doorbellAvailable?: boolean;
   /** 연결 값을 저장한 뒤. 호출부가 감지 폴링을 이어받을 때 쓴다. */
   onPairingSaved?: (connectionId: string) => void;
 }) {
@@ -239,6 +245,7 @@ export function HostedAgentWizard({
         opener={opener ?? null}
         launch={launch}
         entry={entry}
+        doorbellAvailable={doorbellAvailable}
         onPairingSaved={onPairingSaved}
       />
     </Dialog>
@@ -250,12 +257,14 @@ function HostedWizardBody({
   opener,
   launch,
   entry,
+  doorbellAvailable,
   onPairingSaved,
 }: {
   onClose: () => void;
   opener: DialogFocusTarget | null;
   launch: HostedWizardLaunch | null;
   entry: "hub" | "settings";
+  doorbellAvailable: boolean;
   onPairingSaved?: (connectionId: string) => void;
 }) {
   const { workspaceId, session } = useSession();
@@ -806,6 +815,7 @@ function HostedWizardBody({
               loading={detail.isPending}
               offline={offline}
               writesLocked={wizardBusy}
+              doorbellAvailable={doorbellAvailable}
               onBusyChange={setDoorbellBusy}
               onRecheck={() => void detail.refetch()}
               rechecking={detail.isFetching}
