@@ -18,7 +18,9 @@ use serde_json::{json, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::github_ingress::{InstallationRecord, RepositoryRecord};
+use crate::github_ingress::{
+    find_installation, find_repository, InstallationRecord, RepositoryRecord,
+};
 
 /// Default lease duration for a claimed delegation row.
 pub const DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS: i32 = 30;
@@ -594,28 +596,63 @@ pub enum SignalRepoRegistrationRefusal {
     SecretsProtectionNotConfirmed,
 }
 
+#[derive(Clone, Copy)]
+struct SignalActorEligibility {
+    actor_active: bool,
+    actor_is_human: bool,
+    actor_role: WorkspaceRole,
+}
+
+fn check_signal_repo_actor(i: SignalActorEligibility) -> Result<(), SignalRepoRegistrationRefusal> {
+    if !i.actor_active || !i.actor_is_human || !i.actor_role.is_admin() {
+        return Err(SignalRepoRegistrationRefusal::ActorNotPermitted);
+    }
+    Ok(())
+}
+
+fn check_signal_repo_channel(
+    channel_kind: SignalChannelKind,
+    actor_in_channel: bool,
+    channel_archived: bool,
+    address_revoked: bool,
+) -> Result<(), SignalRepoRegistrationRefusal> {
+    use SignalChannelKind as K;
+    use SignalRepoRegistrationRefusal as R;
+    if channel_kind == K::Private && !actor_in_channel {
+        return Err(R::ActorNotInPrivateChannel);
+    } else if !matches!(channel_kind, K::Public | K::Private) {
+        return Err(R::ChannelUnsupported);
+    } else if channel_archived {
+        return Err(R::ChannelArchived);
+    } else if address_revoked {
+        return Err(R::AddressRevoked);
+    }
+    Ok(())
+}
+
 /// Pure pre-registration check against a completed `branch_rules` job (ADR-0205 A6, ADR-0235 D2·S1,
 /// ADR-0229 R80·R85). Zero registration, external calls, or permission grants.
 pub fn evaluate_signal_repo_registration(
     i: &SignalRepoRegistrationCheck<'_>,
 ) -> Result<SignalRepoProtectionVerdict, SignalRepoRegistrationRefusal> {
-    use SignalChannelKind as K;
     use SignalRepoRegistrationRefusal as R;
     let ws = i.workspace_id;
     let (inst, repo, job) = (i.installation, i.repository, i.branch_rules_job);
     if i.actor_workspace_id != ws || i.channel_workspace_id != ws {
         return Err(R::WorkspaceMismatch);
-    } else if !i.actor_active || !i.actor_is_human || !i.actor_role.is_admin() {
-        return Err(R::ActorNotPermitted);
-    } else if i.channel_kind == K::Private && !i.actor_in_channel {
-        return Err(R::ActorNotInPrivateChannel);
-    } else if !matches!(i.channel_kind, K::Public | K::Private) {
-        return Err(R::ChannelUnsupported);
-    } else if i.channel_archived {
-        return Err(R::ChannelArchived);
-    } else if i.address_revoked {
-        return Err(R::AddressRevoked);
-    } else if inst.workspace_id.is_some_and(|w| w != ws) {
+    }
+    check_signal_repo_actor(SignalActorEligibility {
+        actor_active: i.actor_active,
+        actor_is_human: i.actor_is_human,
+        actor_role: i.actor_role,
+    })?;
+    check_signal_repo_channel(
+        i.channel_kind,
+        i.actor_in_channel,
+        i.channel_archived,
+        i.address_revoked,
+    )?;
+    if inst.workspace_id.is_some_and(|w| w != ws) {
         return Err(R::WorkspaceMismatch);
     } else if inst.removed {
         return Err(R::InstallationRevoked);
@@ -660,6 +697,155 @@ pub fn evaluate_signal_repo_registration(
         required_approving_review_count: summary.required_approving_review_count,
         secrets_protection_confirmed: true,
     })
+}
+
+/// Fail-closed guard for optional DB rows: any invisible row (`None`) is refused (#7951).
+pub type LoadedRows<'a> = (
+    &'a InstallationRecord,
+    &'a RepositoryRecord,
+    &'a GithubGateJobRow,
+);
+pub fn require_loaded_signal_repo_rows<'a>(
+    inst: Option<&'a InstallationRecord>,
+    repo: Option<&'a RepositoryRecord>,
+    job: Option<&'a GithubGateJobRow>,
+) -> Result<LoadedRows<'a>, SignalRepoRegistrationRefusal> {
+    use SignalRepoRegistrationRefusal as R;
+    let i = inst.ok_or(R::InstallationInactive)?;
+    if i.removed {
+        return Err(R::InstallationRevoked);
+    }
+    Ok((
+        i,
+        repo.ok_or(R::InstallationInactive)?,
+        job.ok_or(R::CheckNotCompleted)?,
+    ))
+}
+
+/// Live-DB re-verification input for [`reverify_signal_repo_registration_in_tx`] (#7951).
+#[derive(Debug, Clone, Copy)]
+pub struct SignalRepoRegistrationDbCheck<'a> {
+    pub workspace_id: Uuid,
+    pub actor_member_id: Uuid,
+    pub channel_id: Uuid,
+    pub address_revoked: bool,
+    pub installation_id: i64,
+    pub repository_full_name: &'a str,
+    pub default_branch: &'a str,
+    pub branch_rules_job_id: Uuid,
+    pub pr_workflow_secrets_confirmed: bool,
+}
+
+/// Re-read live actor, channel, installation, repo, and `branch_rules` job in a tenant tx (#7951).
+///
+/// Lock order matches `file_policy.rs` / `installations.rs` / `subscriptions.rs`:
+/// shared membership advisory lock -> actor check (fail-closed before locking resources) ->
+/// `channel FOR SHARE` -> `channel_file_policy FOR SHARE` -> fresh channel/policy/membership read ->
+/// channel/address check -> `github_app_installation FOR SHARE` -> fresh installation/repo/job read.
+pub async fn reverify_signal_repo_registration_in_tx(
+    conn: &mut PgConnection,
+    i: &SignalRepoRegistrationDbCheck<'_>,
+) -> Result<Result<SignalRepoProtectionVerdict, SignalRepoRegistrationRefusal>, DbError> {
+    use SignalChannelKind as K;
+    use SignalRepoRegistrationRefusal as R;
+    let (ws, a, ch_id) = (i.workspace_id, i.actor_member_id, i.channel_id);
+    crate::workspace::lock_membership_state_shared(conn, ws).await?;
+    let qa = "SELECT m.kind::text,m.status::text,m.deleted_at IS NULL,wm.role::text \
+        FROM member m JOIN workspace_membership wm ON wm.workspace_id=m.workspace_id \
+         AND wm.member_id=m.id WHERE m.workspace_id=$1 AND m.id=$2";
+    let act: Option<(String, String, bool, String)> = sqlx::query_as(qa)
+        .bind(ws)
+        .bind(a)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some((k, s, alive, Some(actor_role))) =
+        act.map(|(k, s, l, r)| (k, s, l, WorkspaceRole::from_db_label(&r)))
+    else {
+        return Ok(Err(R::ActorNotPermitted));
+    };
+    let actor = SignalActorEligibility {
+        actor_active: s == "active" && alive,
+        actor_is_human: k == "human",
+        actor_role,
+    };
+    if let Err(e) = check_signal_repo_actor(actor) {
+        return Ok(Err(e));
+    }
+    let locked_ch = sqlx::query("SELECT 1 FROM channel WHERE workspace_id=$1 AND id=$2 FOR SHARE")
+        .bind(ws)
+        .bind(ch_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if locked_ch.is_none() {
+        return Ok(Err(R::ChannelUnsupported));
+    }
+    let cfp = "SELECT 1 FROM channel_file_policy WHERE workspace_id=$1 AND channel_id=$2 FOR SHARE";
+    sqlx::query(cfp)
+        .bind(ws)
+        .bind(ch_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let qc = "SELECT c.kind::text,c.archived_at IS NOT NULL,\
+        EXISTS(SELECT 1 FROM channel_file_policy p WHERE p.workspace_id=c.workspace_id AND p.channel_id=c.id AND p.is_confidential),\
+        EXISTS(SELECT 1 FROM membership ms WHERE ms.workspace_id=c.workspace_id AND ms.channel_id=c.id AND ms.member_id=$3 AND ms.left_at IS NULL AND ms.role<>'guest') \
+        FROM channel c WHERE c.workspace_id=$1 AND c.id=$2";
+    let ch: Option<(String, bool, bool, bool)> = sqlx::query_as(qc)
+        .bind(ws)
+        .bind(ch_id)
+        .bind(a)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some((ck, channel_archived, conf, actor_in_channel)) = ch else {
+        return Ok(Err(R::ChannelUnsupported));
+    };
+    let channel_kind = match (conf, ck.as_str()) {
+        (true, _) => K::Confidential,
+        (_, "public") => K::Public,
+        (_, "private") => K::Private,
+        (_, "dm") => K::Direct,
+        (_, "group_dm") => K::GroupDm,
+        _ => return Ok(Err(R::ChannelUnsupported)),
+    };
+    if let Err(e) = check_signal_repo_channel(
+        channel_kind,
+        actor_in_channel,
+        channel_archived,
+        i.address_revoked,
+    ) {
+        return Ok(Err(e));
+    }
+    sqlx::query("SELECT 1 FROM github_app_installation WHERE installation_id=$1 FOR SHARE")
+        .bind(i.installation_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let inst = find_installation(conn, i.installation_id).await?;
+    let repo = find_repository(conn, i.installation_id, i.repository_full_name).await?;
+    let job = read_github_gate_job(conn, ws, i.branch_rules_job_id).await?;
+    let (installation, repository, branch_rules_job) =
+        match require_loaded_signal_repo_rows(inst.as_ref(), repo.as_ref(), job.as_ref()) {
+            Ok(v) => v,
+            Err(e) => return Ok(Err(e)),
+        };
+    Ok(evaluate_signal_repo_registration(
+        &SignalRepoRegistrationCheck {
+            workspace_id: ws,
+            actor_workspace_id: ws,
+            actor_role,
+            actor_is_human: actor.actor_is_human,
+            actor_active: actor.actor_active,
+            actor_in_channel,
+            channel_workspace_id: ws,
+            channel_kind,
+            channel_archived,
+            address_revoked: i.address_revoked,
+            installation,
+            repo_installation_id: installation.installation_id,
+            repository,
+            default_branch: i.default_branch,
+            branch_rules_job,
+            pr_workflow_secrets_confirmed: i.pr_workflow_secrets_confirmed,
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -806,13 +992,10 @@ mod tests {
         }
     }
 
-    fn eval_case(
-        er: impl FnOnce(&mut InstallationRecord, &mut GithubGateJobRow),
-        ei: impl FnOnce(&mut SignalRepoRegistrationCheck<'_>),
-    ) -> Result<SignalRepoProtectionVerdict, SignalRepoRegistrationRefusal> {
+    fn sample_rows() -> (Uuid, InstallationRecord, RepositoryRecord, GithubGateJobRow) {
         let ws = Uuid::from_u128(1);
         let ts = DateTime::from_timestamp(1_760_000_000, 0).expect("t");
-        let mut inst = InstallationRecord {
+        let inst = InstallationRecord {
             installation_id: 42,
             account_login: "acme".into(),
             account_type: "Organization".into(),
@@ -827,7 +1010,7 @@ mod tests {
             full_name: "acme/widgets".into(),
             private: true,
         };
-        let mut job = GithubGateJobRow {
+        let job = GithubGateJobRow {
             id: Uuid::from_u128(9),
             workspace_id: ws,
             input: GithubGateJobInput::BranchRules {
@@ -845,6 +1028,14 @@ mod tests {
             updated_at: ts,
             completed_at: Some(ts),
         };
+        (ws, inst, repo, job)
+    }
+
+    fn eval_case(
+        er: impl FnOnce(&mut InstallationRecord, &mut GithubGateJobRow),
+        ei: impl FnOnce(&mut SignalRepoRegistrationCheck<'_>),
+    ) -> Result<SignalRepoProtectionVerdict, SignalRepoRegistrationRefusal> {
+        let (ws, mut inst, repo, mut job) = sample_rows();
         er(&mut inst, &mut job);
         let mut input = SignalRepoRegistrationCheck {
             workspace_id: ws,
@@ -936,5 +1127,121 @@ mod tests {
         er(|_, j| j.input = br("acme/other", "main"), tm);
         er(|_, j| j.input = br("acme/widgets", "dev"), tm);
         er(|_, j| j.input = br("acme/widgets", "Main"), tm);
+        let req = require_loaded_signal_repo_rows;
+        let (_, mut i, r, j) = sample_rows();
+        assert!(req(Some(&i), Some(&r), Some(&j)).is_ok());
+        assert_eq!(req(None, Some(&r), Some(&j)), Err(R::InstallationInactive));
+        assert_eq!(req(Some(&i), None, Some(&j)), Err(R::InstallationInactive));
+        assert_eq!(req(Some(&i), Some(&r), None), Err(R::CheckNotCompleted));
+        i.removed = true;
+        assert_eq!(req(Some(&i), None, Some(&j)), Err(R::InstallationRevoked));
+    }
+
+    #[test]
+    fn reverify_checks_auth_before_resources_and_locks_channel_before_policy_and_installation() {
+        use GithubGateJobState as S;
+        use SignalChannelKind as K;
+        use SignalRepoRegistrationRefusal as R;
+        use WorkspaceRole as W;
+
+        // Refusal precedence: actor -> private channel -> channel kind/archive -> address -> installation/job.
+        assert_eq!(
+            eval_case(
+                |inst, job| {
+                    inst.removed = true;
+                    job.state = S::Failed;
+                },
+                |i| {
+                    i.actor_role = W::Guest;
+                    i.channel_kind = K::Confidential;
+                    i.channel_archived = true;
+                    i.address_revoked = true;
+                },
+            ),
+            Err(R::ActorNotPermitted)
+        );
+        assert_eq!(
+            eval_case(
+                |inst, job| {
+                    inst.removed = true;
+                    job.state = S::Failed;
+                },
+                |i| {
+                    i.actor_in_channel = false;
+                    i.channel_archived = true;
+                    i.address_revoked = true;
+                },
+            ),
+            Err(R::ActorNotInPrivateChannel)
+        );
+        assert_eq!(
+            eval_case(
+                |inst, job| {
+                    inst.removed = true;
+                    job.state = S::Failed;
+                },
+                |i| {
+                    i.channel_archived = true;
+                    i.address_revoked = true;
+                },
+            ),
+            Err(R::ChannelArchived)
+        );
+        assert_eq!(
+            eval_case(
+                |inst, job| {
+                    inst.removed = true;
+                    job.state = S::Failed;
+                },
+                |i| {
+                    i.address_revoked = true;
+                },
+            ),
+            Err(R::AddressRevoked)
+        );
+
+        // Lock and guard ordering in `reverify_signal_repo_registration_in_tx` (#7951 H1/H2/M1).
+        let src = include_str!("github_gate_job.rs");
+        let prod = production_half(src);
+        let body = prod
+            .split("pub async fn reverify_signal_repo_registration_in_tx(")
+            .nth(1)
+            .expect("reverify function body");
+        let pos = |needle: &str| {
+            body.find(needle)
+                .unwrap_or_else(|| panic!("missing `{needle}` in reverify"))
+        };
+        let actor_check = pos("check_signal_repo_actor(");
+        let ch_lock = pos("FROM channel WHERE workspace_id=$1 AND id=$2 FOR SHARE");
+        let cfp_lock =
+            pos("FROM channel_file_policy WHERE workspace_id=$1 AND channel_id=$2 FOR SHARE");
+        let fresh_ch_read = pos("FROM channel c WHERE c.workspace_id=$1 AND c.id=$2\"");
+        let ch_check = pos("check_signal_repo_channel(");
+        let inst_lock = pos("FROM github_app_installation WHERE installation_id=$1 FOR SHARE");
+        let inst_read = pos("find_installation(conn, i.installation_id)");
+        assert!(
+            actor_check < ch_lock,
+            "actor check must precede channel lock"
+        );
+        assert!(
+            ch_lock < cfp_lock,
+            "channel FOR SHARE must precede cfp FOR SHARE"
+        );
+        assert!(
+            cfp_lock < fresh_ch_read,
+            "fresh channel/policy/membership read must follow both FOR SHARE locks"
+        );
+        assert!(
+            fresh_ch_read < ch_check,
+            "channel/address refusal check must follow fresh read"
+        );
+        assert!(
+            ch_check < inst_lock,
+            "channel/address refusal must precede installation lock and lookups"
+        );
+        assert!(
+            inst_lock < inst_read,
+            "github_app_installation FOR SHARE must precede fresh find_installation"
+        );
     }
 }
