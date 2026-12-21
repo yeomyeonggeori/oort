@@ -32,6 +32,88 @@ export const catalog: MessageCatalog = {
       "value": "Puedes aprobar o rechazar solicitudes en la pestaña Por hacer."
     }
   ],
+  "inbox.renotify.metaLine": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " te avisó una vez más · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "inbox.renotify.previewFallback": [
+    {
+      "type": 0,
+      "value": "Ir al mensaje donde te mencionaron"
+    }
+  ],
+  "inbox.renotify.rowAriaLabel": [
+    {
+      "type": 1,
+      "value": "section"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "inbox.renotify.sectionTitle": [
+    {
+      "type": 0,
+      "value": "Avisado de nuevo"
+    }
+  ],
+  "inbox.renotify.sourceMention": [
+    {
+      "type": 0,
+      "value": "Mención · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
   "inbox.row.agentActorAria": [
     {
       "type": 1,

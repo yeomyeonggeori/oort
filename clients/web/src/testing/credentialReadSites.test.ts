@@ -54,6 +54,7 @@ const SITES: Readonly<Record<string, Site>> = {
   "web:features/onboarding/durableSlot.ts": { counts: { getPersistedSession: 1 }, why: NO_TOKEN },
   "web:features/routing/capability.ts": { counts: { apiBase: 1 }, why: NO_TOKEN },
   "web:features/scheduled/useScheduled.ts": { counts: { apiBase: 2 }, why: NO_TOKEN },
+  "web:features/timeline/useMentionRenotify.ts": { counts: { apiBase: 1 }, why: NO_TOKEN },
 };
 
 function scan(root: string, tag: string, rel = "", out: Record<string, Counts> = {}): Record<string, Counts> {

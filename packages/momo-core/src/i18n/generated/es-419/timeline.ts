@@ -657,6 +657,170 @@ export const catalog: MessageCatalog = {
       "value": "Tu solicitud"
     }
   ],
+  "timeline.renotify.accepted": [
+    {
+      "type": 0,
+      "value": "Recibimos tu solicitud. No informamos si se leyó o se entregó."
+    }
+  ],
+  "timeline.renotify.action": [
+    {
+      "type": 0,
+      "value": "Volver a avisar"
+    }
+  ],
+  "timeline.renotify.alreadyRequestedTitle": [
+    {
+      "type": 0,
+      "value": "Ya avisaste de nuevo"
+    }
+  ],
+  "timeline.renotify.dateTime": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.ineligible": [
+    {
+      "type": 0,
+      "value": "No se puede volver a avisar sobre este mensaje"
+    }
+  ],
+  "timeline.renotify.missingMessage": [
+    {
+      "type": 0,
+      "value": "Este mensaje ya no está en este canal. Abrimos la conversación reciente."
+    }
+  ],
+  "timeline.renotify.networkError": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar la solicitud"
+    }
+  ],
+  "timeline.renotify.onceHint": [
+    {
+      "type": 0,
+      "value": "Pide avisar otra vez a @"
+    },
+    {
+      "type": 1,
+      "value": "target"
+    },
+    {
+      "type": 0,
+      "value": " · una vez por mensaje"
+    }
+  ],
+  "timeline.renotify.pending": [
+    {
+      "type": 0,
+      "value": "Enviando solicitud…"
+    }
+  ],
+  "timeline.renotify.rateLimited": [
+    {
+      "type": 0,
+      "value": "Ya lo usaste 3 veces en las últimas 24 horas. Vuelve a intentarlo más tarde."
+    }
+  ],
+  "timeline.renotify.rateLimitedAt": [
+    {
+      "type": 0,
+      "value": "Ya lo usaste 3 veces en las últimas 24 horas. Disponible desde "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.renotify.reasonAlreadyRequested": [
+    {
+      "type": 0,
+      "value": "Ya pediste volver a avisar por este mensaje"
+    }
+  ],
+  "timeline.renotify.reasonEdited": [
+    {
+      "type": 0,
+      "value": "No puedes volver a avisar sobre un mensaje editado"
+    }
+  ],
+  "timeline.renotify.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "Ya lo usaste 3 veces en las últimas 24 horas"
+    }
+  ],
+  "timeline.renotify.reasonRateLimitedAt": [
+    {
+      "type": 0,
+      "value": "Ya lo usaste 3 veces en 24 horas · desde "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.reasonTooEarly": [
+    {
+      "type": 0,
+      "value": "Disponible desde "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · 24 horas después de enviarlo"
+    }
+  ],
+  "timeline.renotify.reasonTooOld": [
+    {
+      "type": 0,
+      "value": "Pasaron 7 días desde el envío; ya no se puede avisar"
+    }
+  ],
+  "timeline.renotify.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "timeline.renotify.unsupported": [
+    {
+      "type": 0,
+      "value": "Este servidor todavía no admite volver a avisar"
+    }
+  ],
   "timeline.requestWord.cancelled": [
     {
       "type": 0,

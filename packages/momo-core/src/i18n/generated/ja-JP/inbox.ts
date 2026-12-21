@@ -32,6 +32,88 @@ export const catalog: MessageCatalog = {
       "value": "やることタブで承認または拒否できます。"
     }
   ],
+  "inbox.renotify.metaLine": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんがもう一度通知しました · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "inbox.renotify.previewFallback": [
+    {
+      "type": 0,
+      "value": "メンションされたメッセージを開きます"
+    }
+  ],
+  "inbox.renotify.rowAriaLabel": [
+    {
+      "type": 1,
+      "value": "section"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "inbox.renotify.sectionTitle": [
+    {
+      "type": 0,
+      "value": "再通知"
+    }
+  ],
+  "inbox.renotify.sourceMention": [
+    {
+      "type": 0,
+      "value": "メンション · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
   "inbox.row.agentActorAria": [
     {
       "type": 1,

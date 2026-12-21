@@ -308,7 +308,7 @@ export function Shell({
     (
       channelId: string,
       title: string,
-      anchor?: {messageId: string; seq: number},
+      anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'},
     ) => {
       dispatch({
         type: 'openConversation',

@@ -1,10 +1,19 @@
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { threadRollup, uuidEq, type Channel, type Message, type RosterMember, type ThreadRollup } from "@momo/core/lib/api";
+import { AlertCircle, Check, Loader2, WifiOff } from "lucide-react";
+import {
+  buildMentionRenotifyInlineCopy,
+  buildMentionRenotifyMenuItem,
+  evaluateMentionRenotify,
+} from "@momo/core/features/timeline/mentionRenotify";
 import { originRefStub, resolvedOriginRef, type ResolvedMessageRef } from "@momo/core/features/timeline/originRef";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { OriginRefLine } from "./OriginRefLine";
+import { useMentionRenotifyForMessage } from "./useMentionRenotify";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
+import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
 import { AgentCard } from "./AgentCard";
@@ -423,6 +432,8 @@ export function MessageRow({
   sendArriveKey,
   runStatus,
   showThought = false,
+  channelKind,
+  channelArchived = false,
   onOpenRemind,
   signalHandlers,
   channels,
@@ -435,6 +446,8 @@ export function MessageRow({
   bubble?: BubbleView;
   directory: Directory;
   actions?: MessageRowActions;
+  channelKind?: Channel["kind"];
+  channelArchived?: boolean;
   /**
    * 이 「일시정지」 알림이 대신하는 알림 수 (goal P3 1-2, model.ts
    * `foldPausedNotices`). 앞선 반복은 그려지지 않고 이 줄 하나만 남으므로, 몇 번이
@@ -660,12 +673,42 @@ export function MessageRow({
       pathname: window.location.pathname,
     })
   );
+  const locale = useLocaleService();
+  const renotifyState = useMentionRenotifyForMessage(message.channelId, message.id);
+  const renotifyNowMs = Date.now();
+  const renotifyEval = actions
+    ? evaluateMentionRenotify({
+        message,
+        selfMemberId: actions.myMemberId,
+        channelKind,
+        channelArchived,
+        directory,
+        nowMs: renotifyNowMs,
+        alreadyRequested: renotifyState.alreadyRequested,
+        rateLimitUntilMs: renotifyState.rateLimitUntilMs,
+      })
+    : ({ status: "hidden" } as const);
+  const renotifyMenuItem = buildMentionRenotifyMenuItem(
+    renotifyEval,
+    locale,
+    renotifyNowMs,
+    {
+      pending: renotifyState.notice?.phase === "pending",
+      unsupported: renotifyState.unsupported,
+    }
+  );
+  const renotifyInline =
+    renotifyState.notice !== null
+      ? buildMentionRenotifyInlineCopy(renotifyState.notice, locale, renotifyNowMs)
+      : null;
+
   const copyState = {
     canCopy,
     copied,
     canCopyLink,
     copiedLink,
     pinned: Boolean(actions?.pinned),
+    renotify: renotifyMenuItem,
   };
   // ADR-0151 — 서버가 완료된 것만 실어 준다. 없으면 빈 배열이고, 빈 배열은
   // `AttachmentList`가 아무것도 그리지 않는다.
@@ -875,6 +918,9 @@ export function MessageRow({
       }
       setRemindError(null);
       setRemindOpen(true);
+    },
+    onRenotify: () => {
+      void renotifyState.submit();
     },
     onMarkUnread: () => {
       setRowError(null);
@@ -1629,6 +1675,45 @@ export function MessageRow({
         {showThought && runStatus !== undefined && (runStatus.length === 0
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => <RequestThoughtLine key={run.id} run={run} directory={directory} />))}
+        {renotifyInline && renotifyState.notice && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="message-renotify-notice"
+            data-phase={renotifyState.notice.phase}
+            className={cn(
+              "mt-1 flex flex-wrap items-start gap-1.5 text-meta leading-snug",
+              renotifyInline.tone === "warn" ? "text-warn" : "text-ink-muted"
+            )}
+          >
+            {renotifyState.notice.phase === "pending" ? (
+              <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : renotifyState.notice.phase === "accepted" ? (
+              <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            ) : renotifyState.notice.phase === "network_error" ? (
+              <WifiOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{renotifyInline.text}</span>
+            {renotifyInline.retryable && (
+              <>
+                <span aria-hidden="true">·</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="message-renotify-retry"
+                  data-row-action=""
+                  onClick={() => void renotifyState.submit()}
+                  className="h-auto px-1 text-meta font-semibold text-ink underline underline-offset-2"
+                >
+                  {formatMessage("timeline.renotify.retry")}
+                </Button>
+              </>
+            )}
+          </div>
+        )}
         {!pillRow && reactionChips(false)}
         {rowError && (
           <div

@@ -304,6 +304,7 @@ type RowAccessory = 'none' | 'chevron' | 'expand' | 'copy' | 'toggle';
 export function ListRow({
   title,
   detail,
+  detailTone = 'default',
   value,
   leading,
   leadingWidth = SHEET.iconSlot,
@@ -325,6 +326,8 @@ export function ListRow({
   title: string;
   /** 이름 아래 보조 줄(회색). */
   detail?: string;
+  /** 보조 줄 강조 톤(예: 다시 알리기 까닭 `warn`). */
+  detailTone?: 'default' | 'warn';
   /** 오른쪽 회색 값. */
   value?: string;
   /**
@@ -411,7 +414,9 @@ export function ListRow({
         ) : null}
         {detail ? (
           // 문장이다 — 어절 가운데서 끊기지 않는다(옛 `GroupRow.detail` 도 `Sentence` 였다).
-          <Sentence style={styles.rowDetail} testID={testID ? `${testID}-detail` : undefined}>
+          <Sentence
+            style={[styles.rowDetail, detailTone === 'warn' && styles.rowDetailWarn]}
+            testID={testID ? `${testID}-detail` : undefined}>
             {detail}
           </Sentence>
         ) : null}
@@ -1059,6 +1064,9 @@ const buildStyles = (color: Palette) =>
       fontSize: font.label,
       lineHeight: line.label,
       color: color.textMuted,
+    },
+    rowDetailWarn: {
+      color: color.warn,
     },
     rowValue: {
       flexShrink: 1,
