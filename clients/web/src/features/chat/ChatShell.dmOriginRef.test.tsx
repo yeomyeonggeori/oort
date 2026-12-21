@@ -154,7 +154,6 @@ vi.mock("@/features/timeline/useTimeline", async () => {
           messages: timelineMessages,
           newestSeq: timelineMessages.at(-1)?.seq ?? null,
         },
-        status: "ready",
       }),
   };
 });
@@ -404,7 +403,7 @@ describe("ChatShell DM 실시간 출처 줄 조회와 신호 판정 분리 (#784
       thread: {
         reply_count: 2,
         last_reply_seq: 13,
-        last_reply_at_ms: 20_000,
+        last_reply_at: 20_000,
         participant_ids: [AGENT],
         unread_reply_count: 0,
       },
@@ -452,10 +451,9 @@ describe("ChatShell DM 실시간 출처 줄 조회와 신호 판정 분리 (#784
       messages: currentReplies,
       following: false,
     }));
-    vi.spyOn(api, "fetchSentPlaces").mockResolvedValue({ sent: [] });
+    vi.spyOn(api, "fetchSentPlaces").mockResolvedValue({ sent: {} });
     vi.spyOn(api, "markThreadRead").mockResolvedValue({
-      channelId: CH_DM,
-      rootId: rootMsg.id,
+      following: true,
       lastReadReplySeq: 13,
       unreadReplyCount: 0,
     });

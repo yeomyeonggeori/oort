@@ -13,6 +13,7 @@ import {
 import {chipsFor, type ReactionMap} from '@momo/core/features/timeline/reactions';
 import {isPinned, type PinMap} from '@momo/core/features/timeline/pins';
 import type {UnfurlMap} from '@momo/core/features/timeline/unfurl';
+import type {ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
 import {
   lookupMessageSignalState,
   signalGroupingKey,
@@ -987,6 +988,9 @@ function TimelineInner({
   reactions,
   pins,
   unfurls,
+  channels,
+  originRefs,
+  onVisibleMessages,
   signalStates,
   approvalGates,
   approvalReceipts,
@@ -1103,6 +1107,9 @@ function TimelineInner({
    * 지도를 통째로 들면 어디서 카드가 바뀌든 붙어 있는 행이 전부 다시 그려진다. 없으면 카드는 그려지지 않는다.
    */
   unfurls?: UnfurlMap;
+  channels?: readonly Channel[];
+  originRefs?: ReadonlyMap<string, readonly ResolvedMessageRef[]>;
+  onVisibleMessages?: (visible: readonly Message[]) => void;
   /**
    * 결정 가능한 대기 승인, `approvalId` 로.
    *
@@ -2001,10 +2008,13 @@ function TimelineInner({
    */
   const onVisibleSeqRangeRef = useRef(onVisibleSeqRange);
   onVisibleSeqRangeRef.current = onVisibleSeqRange;
+  const onVisibleMessagesRef = useRef(onVisibleMessages);
+  onVisibleMessagesRef.current = onVisibleMessages;
   const onViewableItemsChanged = useRef(
     ({viewableItems}: {viewableItems: ViewToken<FoldedTimelineItem>[]}) => {
       const keys = viewableItems.map(token => token.key);
       onVisibleSeqRangeRef.current?.(seqRangeOfTokens(viewableItems));
+      onVisibleMessagesRef.current?.(viewableItems.flatMap(t => (t.item.kind === 'message' ? [t.item.message] : [])));
       // 링크 카드의 사이트 아이콘이 「한 번 보인 줄」을 알 수 있게 알린다(#4883). 이 콜백은 필이 있는 표면에만 걸린다 —
       // 필이 없는 표면(스레드 패널·하네스)은 아래 `value` 가 `null` 이라 줄이 늘 보인 것으로 친다.
       rowViewabilityRef.current?.store.update(keys);
@@ -2019,11 +2029,15 @@ function TimelineInner({
   // 목록이 바뀌어도 자리는 다시 판정한다 — 방을 연 뒤에야 읽음 스냅샷이 도착해
   // 구분선이 새로 서는 경우, 보이는 행 보고는 새로 오지 않는다.
   useEffect(() => {
-    if (!jumpPills) return;
+    if (!jumpPills) { onVisibleMessagesRef.current?.(messages); return; }
     setRelationState(relationFromKeys(items, viewableKeysRef.current));
     const day = floatingDayFor(items, viewableKeysRef.current);
     setFloatingDay(current => (sameFloatingDay(current, day) ? current : day));
-  }, [jumpPills, items]);
+    if (viewableKeysRef.current.length > 0) {
+      const keys = new Set(viewableKeysRef.current), visible = items.flatMap(it => (it.kind === 'message' && keys.has(it.key) ? [it.message] : []));
+      if (visible.length > 0) onVisibleMessagesRef.current?.(visible);
+    }
+  }, [jumpPills, items, messages]);
 
   const unreadJumpCount = countUnreadJump(unreadCount);
   const relation: DividerViewportRelation | null = jumpPills
@@ -3503,6 +3517,8 @@ function TimelineInner({
           chips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)}
           pinned={isPinned(pins ?? NO_PINS, item.message.id)}
           unfurls={unfurlRowsFor(unfurls ?? NO_UNFURL_MAP, item.message.id)}
+          channels={channels}
+          resolvedOriginRefs={originRefs}
           pausedRepeat={item.pausedRepeat}
           deletedRepeat={item.deletedRepeat}
           landed={landedId !== null && uuidEq(item.message.id, landedId)}
@@ -3572,6 +3588,8 @@ function TimelineInner({
       reactions,
       pins,
       unfurls,
+      channels,
+      originRefs,
       signalStates,
       myMemberId,
       nowMs,

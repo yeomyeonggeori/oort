@@ -1997,6 +1997,28 @@ export async function authedRequest(
   return requireSuccessfulResponse(await authedResponse(path, init));
 }
 
+/**
+ * Single-shot `authedRequest`: keeps the same session/account binding, server
+ * origin pin, and manual-redirect refusal, but never rotates or replays on 401.
+ * Only declares `markAuthExpired()` on 401 when the session has no refresh token
+ * to present; when a refresh token exists, skipping rotation leaves session
+ * liveness undecided.
+ */
+export async function authedRequestOnce(
+  path: string,
+  init: RequestInit = {}
+): Promise<HttpResponse> {
+  const sentAs = sessionStamp();
+  const bound = bindCredential();
+  const res = await rawRequest(path, init, bound.token, bound.base, bound.pin);
+  if (res.status === 401 && !sentAs.account.getRefreshToken()) {
+    if (sentAs.account !== currentAccount() || !anotherSessionStored(sentAs)) {
+      sentAs.account.markAuthExpired();
+    }
+  }
+  return requireSuccessfulResponse(res);
+}
+
 function requireSuccessfulResponse(res: HttpResponse): HttpResponse {
   if (!res.ok) throw isRefusedOnLiveSession(res) ? new RequestRefusedError(parseError(res)) : parseError(res);
   return res;
@@ -2667,7 +2689,7 @@ export async function listChannels(workspaceId: string): Promise<Channel[]> {
   const res = await request<{ channels: Channel[] }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels`
   );
-  return (arrayField<Channel>(res, "channels") ?? []).map((row) => {
+  return (arrayField<Channel>(res, "channels") ?? []).filter((row) => record(row)?.archivedAtMs == null).map((row) => {
     // A row that is not an object stays as it was: this decoder adds one field, it does not judge rows.
     if (record(row) === null) return row;
     const { active_huddle: wire, ...channel } = row as Channel & { active_huddle?: unknown };
@@ -4299,9 +4321,9 @@ export async function resolveMessageRefs(
 export function resolveVisibleOriginRefs(
   workspaceId: string, visibleMessages: readonly OriginRefMessageShape[],
   resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]> | ReadonlySet<string>,
-  init?: Pick<RequestInit, "signal">
+  init?: Pick<RequestInit, "signal"> & { readonly ignoreInline?: boolean }
 ): Promise<ResolveMessageRefsResponse> {
-  const ids = pendingOriginRefMessageIds(visibleMessages, resolvedByMessageId);
+  const ids = pendingOriginRefMessageIds(visibleMessages, resolvedByMessageId, init);
   return ids.length === 0 ? Promise.resolve({ refs: {} }) : resolveMessageRefs(workspaceId, ids, init);
 }
 
@@ -9010,6 +9032,261 @@ export async function listAgentOwnerNotifications(
   return agentOwnerNotificationsFromWire(raw, { workspaceId: ws, ...(agentMemberId === undefined ? {} : { agentMemberId }) });
 }
 
+// ---- Agent promotion proposals & decisions (ADR-0229 D1-4·R13~R15·D3, #7879) ---
+export const AGENT_PROMOTION_SCHEMA = "momo.agent.promotion.v1" as const;
+export type AgentPromotionRole = "owner" | "workspace_admin";
+export type AgentPromotionDecisionKind = "approve" | "reject";
+export type AgentPromotionStatus = "pending" | "promoted" | "rejected";
+export type AgentPromotionClassification = "personal" | "team";
+export type AgentPromotionConnectionState = "none" | "detached" | "retained";
+export type AgentPromotionAppState = "none" | "detached" | "retained_suspended";
+const PROMOTION_ROLES = new Set<string>(["owner", "workspace_admin"]);
+const PROMOTION_DECISIONS = new Set<string>(["approve", "reject"]);
+const PROMOTION_STATUSES = new Set<string>(["pending", "promoted", "rejected"]);
+const PROMOTION_CLASSES = new Set<string>(["personal", "team"]);
+const PROMOTION_CONNS = new Set<string>(["none", "detached", "retained"]);
+const PROMOTION_APPS = new Set<string>(["none", "detached", "retained_suspended"]);
+export interface AgentPromotionRetentionInput { keepPersonalSubscription?: boolean; keepPersonalKey?: boolean; keepPersonalApp?: boolean; ownerPaysConfirmed?: boolean }
+export interface CreateAgentPromotionProposalInput extends AgentPromotionRetentionInput { actingRole?: AgentPromotionRole; signal?: AbortSignal }
+export interface DecideAgentPromotionProposalInput extends AgentPromotionRetentionInput { actingRole?: AgentPromotionRole; decision: AgentPromotionDecisionKind; signal?: AbortSignal }
+export interface AgentPromotionDecisionRecord {
+  role: AgentPromotionRole; decidedByMemberId: string; decision: AgentPromotionDecisionKind;
+  keepPersonalSubscription: boolean; keepPersonalKey: boolean; keepPersonalApp: boolean; ownerPaysConfirmed: boolean; decidedAtMs: number;
+}
+export interface AgentPromotionConnections { personalSubscription: AgentPromotionConnectionState; personalKey: AgentPromotionConnectionState; personalApp: AgentPromotionAppState; ownerPaysConfirmed: boolean }
+export interface AgentPromotionProposal {
+  schema: typeof AGENT_PROMOTION_SCHEMA; proposalId: string; agentId: string; status: AgentPromotionStatus; classification: AgentPromotionClassification;
+  coManagingOwnerId: string | null; soleAdminSelfPromotion: boolean; promoted: boolean; promotedNow: boolean; changed: boolean;
+  decisions: AgentPromotionDecisionRecord[]; connections: AgentPromotionConnections | null;
+}
+export interface AgentPromotionExpectedScope { agentId?: string; proposalId?: string }
+
+function requireBoolField(source: Record<string, unknown>, key: string): boolean {
+  const value = bool(source, key);
+  if (value === undefined) throw new WireShapeError();
+  return value;
+}
+function requireBoolOpt(value: boolean | undefined, field: string): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") throw new RangeError(`Invalid ${field}`);
+  return value;
+}
+function buildAgentPromotionBody(input: AgentPromotionRetentionInput & { actingRole?: AgentPromotionRole }, decision?: AgentPromotionDecisionKind): Record<string, unknown> {
+  if (input.actingRole !== undefined && !PROMOTION_ROLES.has(input.actingRole)) throw new RangeError("Invalid actingRole");
+  if (decision !== undefined && !PROMOTION_DECISIONS.has(decision)) throw new RangeError("Invalid decision");
+  const keepPersonalSubscription = requireBoolOpt(input.keepPersonalSubscription, "keepPersonalSubscription");
+  const keepPersonalKey = requireBoolOpt(input.keepPersonalKey, "keepPersonalKey");
+  const keepPersonalApp = requireBoolOpt(input.keepPersonalApp, "keepPersonalApp");
+  const ownerPaysConfirmed = requireBoolOpt(input.ownerPaysConfirmed, "ownerPaysConfirmed");
+  const anyKept = keepPersonalSubscription || keepPersonalKey || keepPersonalApp;
+  if (input.actingRole === "workspace_admin" && (anyKept || ownerPaysConfirmed)) throw new RangeError("Only owner may retain personal connections");
+  if (decision === "reject" && (anyKept || ownerPaysConfirmed)) throw new RangeError("Reject cannot retain personal connections");
+  if (anyKept && !ownerPaysConfirmed) throw new RangeError("ownerPaysConfirmed is required");
+  return { ...(input.actingRole !== undefined ? { actingRole: input.actingRole } : {}), ...(decision !== undefined ? { decision } : {}), keepPersonalSubscription, keepPersonalKey, keepPersonalApp, ownerPaysConfirmed };
+}
+/** Parse `AgentPromotionProposalResponse`: whitelist keys (no raw keys), enforce two-role invariants and id scope. */
+export function agentPromotionProposalFromWire(value: unknown, expected?: AgentPromotionExpectedScope): AgentPromotionProposal {
+  const s = responseRecord(value), status = str(s, "status"), classification = str(s, "classification"), rawDecisions = arrayField(s, "decisions");
+  if (str(s, "schema") !== AGENT_PROMOTION_SCHEMA || !status || !PROMOTION_STATUSES.has(status) || !classification || !PROMOTION_CLASSES.has(classification) || rawDecisions === null) throw new WireShapeError();
+  const proposalId = requiredIdField(s, "proposalId"), agentId = requiredIdField(s, "agentId");
+  if ((expected?.agentId !== undefined && !uuidEq(agentId, expected.agentId)) || (expected?.proposalId !== undefined && !uuidEq(proposalId, expected.proposalId))) throw new WireShapeError();
+  const coManagingOwnerId = s.coManagingOwnerId === null ? null : requiredIdField(s, "coManagingOwnerId");
+  const soleAdminSelfPromotion = requireBoolField(s, "soleAdminSelfPromotion"), promoted = requireBoolField(s, "promoted"), promotedNow = requireBoolField(s, "promotedNow"), changed = requireBoolField(s, "changed");
+  const seenRoles = new Set<string>(), decisions: AgentPromotionDecisionRecord[] = [];
+  for (const entry of rawDecisions) {
+    const d = record(entry), role = str(d, "role"), decision = str(d, "decision"), decidedAtMs = num(d, "decidedAtMs");
+    if (!d || !role || !PROMOTION_ROLES.has(role) || seenRoles.has(role) || !decision || !PROMOTION_DECISIONS.has(decision) || decidedAtMs === undefined || !Number.isSafeInteger(decidedAtMs)) throw new WireShapeError();
+    seenRoles.add(role);
+    decisions.push({ role: role as AgentPromotionRole, decidedByMemberId: requiredIdField(d, "decidedByMemberId"), decision: decision as AgentPromotionDecisionKind, keepPersonalSubscription: requireBoolField(d, "keepPersonalSubscription"), keepPersonalKey: requireBoolField(d, "keepPersonalKey"), keepPersonalApp: requireBoolField(d, "keepPersonalApp"), ownerPaysConfirmed: requireBoolField(d, "ownerPaysConfirmed"), decidedAtMs });
+  }
+  let connections: AgentPromotionConnections | null = null;
+  if (s.connections !== null) {
+    const c = record(s.connections), personalSubscription = str(c, "personalSubscription"), personalKey = str(c, "personalKey"), personalApp = str(c, "personalApp");
+    if (!c || !personalSubscription || !PROMOTION_CONNS.has(personalSubscription) || !personalKey || !PROMOTION_CONNS.has(personalKey) || !personalApp || !PROMOTION_APPS.has(personalApp)) throw new WireShapeError();
+    connections = { personalSubscription: personalSubscription as AgentPromotionConnectionState, personalKey: personalKey as AgentPromotionConnectionState, personalApp: personalApp as AgentPromotionAppState, ownerPaysConfirmed: requireBoolField(c, "ownerPaysConfirmed") };
+  }
+  const bothApproved = decisions.some((d) => d.role === "owner" && d.decision === "approve") && decisions.some((d) => d.role === "workspace_admin" && d.decision === "approve");
+  if (status === "promoted") {
+    if (classification !== "team" || !promoted || connections === null || !bothApproved || (promotedNow && !changed)) throw new WireShapeError();
+  } else if (classification !== "personal" || promoted || promotedNow || soleAdminSelfPromotion || coManagingOwnerId !== null || connections !== null || (status === "rejected" && !decisions.some((d) => d.decision === "reject"))) {
+    throw new WireShapeError();
+  }
+  return { schema: AGENT_PROMOTION_SCHEMA, proposalId, agentId, status: status as AgentPromotionStatus, classification: classification as AgentPromotionClassification, coManagingOwnerId, soleAdminSelfPromotion, promoted, promotedNow, changed, decisions, connections };
+}
+async function postAgentPromotion(path: string, body: Record<string, unknown>, scope: AgentPromotionExpectedScope, signal?: AbortSignal): Promise<AgentPromotionProposal> {
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { method: "POST", cache: "no-store", body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentPromotionProposalFromWire(raw, scope);
+}
+/** OpenAPI `createAgentPromotionProposal`: POST `/promotion-proposals` with closed body and `no-store`. */
+export async function createAgentPromotionProposal(workspaceId: string, agentId: string, input: CreateAgentPromotionProposalInput = {}): Promise<AgentPromotionProposal> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals`, buildAgentPromotionBody(input), { agentId: agent }, input.signal);
+}
+/** OpenAPI `decideAgentPromotionProposal`: POST `/promotion-proposals/{proposalId}/decisions` with closed body and `no-store`. */
+export async function decideAgentPromotionProposal(workspaceId: string, agentId: string, proposalId: string, input: DecideAgentPromotionProposalInput): Promise<AgentPromotionProposal> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase(), proposal = proposalId.trim().toLowerCase();
+  if (!ws || !agent || !proposal) throw new WireShapeError();
+  return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals/${encodeURIComponent(proposal)}/decisions`, buildAgentPromotionBody(input, input.decision), { agentId: agent, proposalId: proposal }, input.signal);
+}
+
+// ---- Team agent archive & restore (ADR-0229 D1-8·R18·D3 · ADR-0228 D1, #7886) ---
+export const TEAM_AGENT_LIFECYCLE_STATUSES = ["active", "resting", "archived"] as const;
+export type TeamAgentLifecycleStatus = (typeof TEAM_AGENT_LIFECYCLE_STATUSES)[number];
+export type TeamAgentArchiveAction = "archive" | "restore";
+export type TeamAgentArchiveFailureKind = "forbidden" | "unavailable" | "conflict" | "error";
+export interface TeamAgentLifecycleResponse {
+  agentMemberId: string; lifecycleStatus: TeamAgentLifecycleStatus; paused: boolean; pausedByAdmin: boolean;
+  archivedAtMs: number | null; restoredAtMs: number | null; changed: boolean;
+}
+export interface TeamAgentArchiveOptions { signal?: AbortSignal }
+export interface TeamAgentArchiveExpectation { agentMemberId?: string; action?: TeamAgentArchiveAction }
+const TEAM_AGENT_ARCHIVE_STATUSES: ReadonlySet<string> = new Set<TeamAgentLifecycleStatus>(["active", "resting", "archived"]);
+
+function requiredNullableSafeIntField(source: Record<string, unknown>, key: string): number | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Archived truth comes from `lifecycleStatus` + `archivedAtMs`, never `paused` alone. */
+export function isTeamAgentArchived(lifecycle: Pick<TeamAgentLifecycleResponse, "lifecycleStatus" | "archivedAtMs">): boolean {
+  return lifecycle.lifecycleStatus === "archived" && lifecycle.archivedAtMs !== null;
+}
+
+/** Distinguish permission revocation / guest refusal (401/403), feature-off/missing (404), and 409 conflicts. */
+export function classifyTeamAgentArchiveFailure(error: unknown): TeamAgentArchiveFailureKind {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) return "forbidden";
+    if (error.status === 404) return "unavailable";
+    if (error.status === 409) return "conflict";
+  }
+  return "error";
+}
+
+/** Parse OpenAPI `TeamAgentLifecycleResponse` with 7-key whitelist and archive/restore invariants. */
+export function teamAgentArchiveLifecycleFromWire(value: unknown, expected?: TeamAgentArchiveExpectation): TeamAgentLifecycleResponse {
+  const s = responseRecord(value), agentMemberId = requiredIdField(s, "agentMemberId"), status = str(s, "lifecycleStatus");
+  if (!status || !TEAM_AGENT_ARCHIVE_STATUSES.has(status)) throw new WireShapeError();
+  const lifecycleStatus = status as TeamAgentLifecycleStatus;
+  const paused = requireBoolField(s, "paused"), pausedByAdmin = requireBoolField(s, "pausedByAdmin");
+  const archivedAtMs = requiredNullableSafeIntField(s, "archivedAtMs"), restoredAtMs = requiredNullableSafeIntField(s, "restoredAtMs");
+  const changed = requireBoolField(s, "changed");
+  if (pausedByAdmin && !paused) throw new WireShapeError();
+  if (expected?.agentMemberId !== undefined && !uuidEq(agentMemberId, expected.agentMemberId)) throw new WireShapeError();
+  if (lifecycleStatus === "archived") { if (archivedAtMs === null) throw new WireShapeError(); }
+  else if (archivedAtMs !== null || (lifecycleStatus === "active" && paused) || (lifecycleStatus === "resting" && !paused)) throw new WireShapeError();
+  if (expected?.action === "archive" && lifecycleStatus !== "archived") throw new WireShapeError();
+  if (expected?.action === "restore" && (lifecycleStatus === "archived" || (changed && restoredAtMs === null))) throw new WireShapeError();
+  return { agentMemberId, lifecycleStatus, paused, pausedByAdmin, archivedAtMs, restoredAtMs, changed };
+}
+
+async function postTeamAgentArchiveAction(workspaceId: string, agentMemberId: string, action: TeamAgentArchiveAction, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${action}`, { method: "POST", cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return teamAgentArchiveLifecycleFromWire(raw, { agentMemberId: agent, action });
+}
+
+/** OpenAPI `archiveTeamAgent` / `restoreTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/{archive|restore}`. */
+export function archiveTeamAgent(workspaceId: string, agentMemberId: string, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  return postTeamAgentArchiveAction(workspaceId, agentMemberId, "archive", options);
+}
+export function restoreTeamAgent(workspaceId: string, agentMemberId: string, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  return postTeamAgentArchiveAction(workspaceId, agentMemberId, "restore", options);
+}
+
+// ---- Channel access request decisions (ADR-0229 R23·R24·R28·R29·R31·D3, #7891) ---
+export const CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE = "access_request_already_decided" as const;
+export const CHANNEL_ACCESS_DECISION_ARCHIVED_CODE = "channel_archived" as const;
+export const CHANNEL_ACCESS_DECISION_LAYER_DISABLED_CODE = "channel_access_layer_disabled" as const;
+export type ChannelAccessDecisionExecutionPlace = "local_machine" | "same_server" | "shared_runner" | "dedicated_runner" | "external_connection";
+export type ChannelAccessDecisionRequestedTier = "since_approved" | "history";
+export type ChannelAccessDecisionReadTier = "mention_thread" | "since_approved" | "history";
+export type ChannelAccessDecisionRequesterKind = "human" | "agent";
+export type ChannelAccessDecisionStatus = "approved" | "declined";
+export type ChannelAccessDecisionMode = "in_channel" | "out_of_channel_fallback";
+export type ChannelAccessDecisionGrantSource = "legacy_team_migration" | "direct_channel_add" | "access_request";
+export type ChannelAccessDecisionFailureKind = "already_decided" | "archived" | "conflict" | "forbidden" | "not_found" | "error";
+export interface DecideChannelAccessRequestBody { approve: boolean }
+export interface DecideChannelAccessRequestOptions { signal?: AbortSignal }
+export interface ChannelAccessDecisionExpectation { workspaceId?: string; requestId?: string; approve?: boolean }
+export interface ChannelAccessDecisionRequest {
+  id: string; workspaceId: string; agentMemberId: string; agentDisplayName: string; agentHandle: string;
+  ownerMemberId: string | null; ownerDisplayName: string | null; executionPlace: ChannelAccessDecisionExecutionPlace;
+  channelId?: string; channelName?: string; requestedTier: ChannelAccessDecisionRequestedTier; ownerIsChannelMember: boolean;
+  requesterKind: ChannelAccessDecisionRequesterKind; requestedByMemberId: string; cardMessageId?: string;
+  status: ChannelAccessDecisionStatus; decidedByMemberId: string; decidedAtMs: number;
+  approvedGrantId: string | null; decidedAsFallback: boolean; decisionMode: ChannelAccessDecisionMode; createdAtMs: number;
+}
+export interface ChannelAccessDecisionGrantSummary {
+  id: string; channelId?: string; agentMemberId: string; tier: ChannelAccessDecisionReadTier;
+  grantSource: ChannelAccessDecisionGrantSource; approvedByMemberId: string | null; approvedAtMs: number;
+}
+export interface DecideChannelAccessRequestResponse { changed: boolean; request: ChannelAccessDecisionRequest; grant?: ChannelAccessDecisionGrantSummary }
+const DECISION_PLACES = new Set(["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"]);
+const DECISION_REQ_TIERS = new Set(["since_approved", "history"]), DECISION_READ_TIERS = new Set(["mention_thread", "since_approved", "history"]), DECISION_GRANT_SOURCES = new Set(["legacy_team_migration", "direct_channel_add", "access_request"]);
+const reqNullableId = (s: Record<string, unknown>, k: string): string | null => { if (!(k in s)) throw new WireShapeError(); const v = s[k]; if (v === null) return null; if (typeof v !== "string" || !v.trim()) throw new WireShapeError(); return v.trim().toLowerCase(); };
+const reqNullableStr = (s: Record<string, unknown>, k: string): string | null => { if (!(k in s)) throw new WireShapeError(); const v = s[k]; if (v === null) return null; if (typeof v !== "string") throw new WireShapeError(); return v; };
+
+/** Closed 1-key body for `decideChannelAccessRequest` preserving boolean `approve` verbatim. */
+export function buildDecideChannelAccessRequestBody(approve: boolean): DecideChannelAccessRequestBody { if (typeof approve !== "boolean") throw new RangeError("Invalid approve flag"); return { approve }; }
+/** True iff the server refused an opposite decision with `409 access_request_already_decided`. */
+export function isChannelAccessAlreadyDecidedError(error: unknown): boolean { return error instanceof ApiError && error.status === 409 && error.code === CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE; }
+/** Classify decision refusals without ever turning archived, revoked, or guest failures into success. */
+export function classifyChannelAccessDecisionFailure(error: unknown): ChannelAccessDecisionFailureKind {
+  if (!(error instanceof ApiError)) return "error";
+  if (error.status === 401 || error.status === 403) return "forbidden";
+  if (error.status === 404) return "not_found";
+  return error.status === 409 ? (error.code === CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE ? "already_decided" : error.code === CHANNEL_ACCESS_DECISION_ARCHIVED_CODE ? "archived" : "conflict") : "error";
+}
+/** Parse OpenAPI `DecideChannelAccessRequestResponse` enforcing request id, status, grant, and fallback redaction. */
+export function decideChannelAccessRequestFromWire(value: unknown, expected?: ChannelAccessDecisionExpectation): DecideChannelAccessRequestResponse {
+  const s = responseRecord(value), changed = requireBoolField(s, "changed"), r = record(s.request);
+  if (r === null) throw new WireShapeError();
+  const id = requiredIdField(r, "id"), workspaceId = requiredIdField(r, "workspaceId"), agentMemberId = requiredIdField(r, "agentMemberId"), requestedByMemberId = requiredIdField(r, "requestedByMemberId");
+  if ((expected?.requestId !== undefined && !uuidEq(id, expected.requestId)) || (expected?.workspaceId !== undefined && !uuidEq(workspaceId, expected.workspaceId))) throw new WireShapeError();
+  const agentDisplayName = str(r, "agentDisplayName"), agentHandle = str(r, "agentHandle"), executionPlace = str(r, "executionPlace"), requestedTier = str(r, "requestedTier"), requesterKind = str(r, "requesterKind"), status = str(r, "status"), decisionMode = str(r, "decisionMode"), createdAtMs = num(r, "createdAtMs"), decidedAtMs = num(r, "decidedAtMs");
+  if (agentDisplayName === undefined || agentHandle === undefined || !executionPlace || !DECISION_PLACES.has(executionPlace) || !requestedTier || !DECISION_REQ_TIERS.has(requestedTier) || (requesterKind !== "human" && requesterKind !== "agent") || (status !== "approved" && status !== "declined") || (decisionMode !== "in_channel" && decisionMode !== "out_of_channel_fallback") || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs) || decidedAtMs === undefined || !Number.isSafeInteger(decidedAtMs)) throw new WireShapeError();
+  if ((expected?.approve === true && status !== "approved") || (expected?.approve === false && status !== "declined")) throw new WireShapeError();
+  const decidedByMemberId = requiredIdField(r, "decidedByMemberId"), approvedGrantId = reqNullableId(r, "approvedGrantId");
+  if ((status === "approved" && approvedGrantId === null) || (status === "declined" && approvedGrantId !== null)) throw new WireShapeError();
+  const ownerMemberId = reqNullableId(r, "ownerMemberId"), ownerDisplayName = reqNullableStr(r, "ownerDisplayName"), ownerIsChannelMember = requireBoolField(r, "ownerIsChannelMember"), decidedAsFallback = requireBoolField(r, "decidedAsFallback");
+  let channelId: string | undefined, channelName: string | undefined, cardMessageId: string | undefined;
+  if (decisionMode === "out_of_channel_fallback") { if (r.channelId !== undefined || r.channelName !== undefined || r.cardMessageId !== undefined) throw new WireShapeError(); }
+  else { channelId = requiredIdField(r, "channelId"); channelName = str(r, "channelName"); if (channelName === undefined) throw new WireShapeError(); if (r.cardMessageId !== undefined) cardMessageId = requiredIdField(r, "cardMessageId"); }
+  let grant: ChannelAccessDecisionGrantSummary | undefined;
+  if (s.grant !== undefined) {
+    if (status !== "approved") throw new WireShapeError();
+    const g = record(s.grant); if (g === null) throw new WireShapeError();
+    const grantId = requiredIdField(g, "id"), grantAgentId = requiredIdField(g, "agentMemberId"), tier = str(g, "tier"), grantSource = str(g, "grantSource"), approvedAtMs = num(g, "approvedAtMs");
+    if (!uuidEq(grantAgentId, agentMemberId) || (changed && (approvedGrantId === null || !uuidEq(grantId, approvedGrantId))) || !tier || !DECISION_READ_TIERS.has(tier) || (changed && tier !== requestedTier) || !grantSource || !DECISION_GRANT_SOURCES.has(grantSource) || approvedAtMs === undefined || !Number.isSafeInteger(approvedAtMs)) throw new WireShapeError();
+    let grantChannelId: string | undefined;
+    if (decisionMode === "out_of_channel_fallback") { if (g.channelId !== undefined) throw new WireShapeError(); }
+    else { grantChannelId = requiredIdField(g, "channelId"); if (!uuidEq(grantChannelId, channelId)) throw new WireShapeError(); }
+    grant = { id: grantId, ...(grantChannelId === undefined ? {} : { channelId: grantChannelId }), agentMemberId: grantAgentId, tier: tier as ChannelAccessDecisionReadTier, grantSource: grantSource as ChannelAccessDecisionGrantSource, approvedByMemberId: reqNullableId(g, "approvedByMemberId"), approvedAtMs };
+  } else if (status === "approved" && changed) throw new WireShapeError();
+  return {
+    changed, ...(grant === undefined ? {} : { grant }),
+    request: { id, workspaceId, agentMemberId, agentDisplayName, agentHandle, ownerMemberId, ownerDisplayName, executionPlace: executionPlace as ChannelAccessDecisionExecutionPlace, ...(channelId === undefined ? {} : { channelId }), ...(channelName === undefined ? {} : { channelName }), requestedTier: requestedTier as ChannelAccessDecisionRequestedTier, ownerIsChannelMember, requesterKind, requestedByMemberId, ...(cardMessageId === undefined ? {} : { cardMessageId }), status, decidedByMemberId, decidedAtMs, approvedGrantId, decidedAsFallback, decisionMode, createdAtMs },
+  };
+}
+/** OpenAPI `decideChannelAccessRequest`: POST `/v1/workspaces/{ws}/channel-access-requests/{requestId}/decision` with closed `{ approve }` body. */
+export async function decideChannelAccessRequest(workspaceId: string, requestId: string, approve: boolean, options: DecideChannelAccessRequestOptions = {}): Promise<DecideChannelAccessRequestResponse> {
+  const ws = workspaceId.trim().toLowerCase(), reqId = requestId.trim().toLowerCase();
+  if (!ws || !reqId) throw new WireShapeError();
+  const body = buildDecideChannelAccessRequestBody(approve), startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channel-access-requests/${encodeURIComponent(reqId)}/decision`, { method: "POST", cache: "no-store", body: JSON.stringify(body), ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return decideChannelAccessRequestFromWire(raw, { workspaceId: ws, requestId: reqId, approve });
+}
+
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------
 //
 // GET 하나로 답할 수 없는 질문이다. `routing`은 `POST .../messages`의 본문 키이고
@@ -9124,4 +9401,793 @@ export function isInboxAbsent(error: unknown): boolean {
 /** ADR-0217: any human DM participant may remove a consented agent. */
 export async function removeDmAgent(workspaceId: string, channelId: string, agentId: string): Promise<void> {
   await request<unknown>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/dm-agents/${encodeURIComponent(agentId)}`, { method: "DELETE" });
+}
+
+// ---- Agent ownership transitions: transfer & revert (ADR-0229 D1-4·R16, #7880) ---
+export const AGENT_OWNERSHIP_TRANSITION_SCHEMA = "momo.agent.ownership_transition.v1" as const;
+export const AGENT_OWNERSHIP_TRANSITION_KINDS = ["transfer_to_team", "revert_to_personal"] as const;
+export type AgentOwnershipTransitionKind = (typeof AGENT_OWNERSHIP_TRANSITION_KINDS)[number];
+export type AgentOwnershipClassification = "personal" | "team";
+export type OwnershipPersonalConnectionState = "none" | "detached" | "retained";
+export type OwnershipPersonalAppState = "none" | "detached" | "retained_suspended" | "restored";
+const OWNERSHIP_CONN_STATES: ReadonlySet<string> = new Set(["none", "detached", "retained"]);
+const OWNERSHIP_APP_STATES: ReadonlySet<string> = new Set(["none", "detached", "retained_suspended", "restored"]);
+export interface OwnershipTransitionConnections { personalSubscription: OwnershipPersonalConnectionState; personalKey: OwnershipPersonalConnectionState; personalApp: OwnershipPersonalAppState; ownerPaysConfirmed: boolean }
+export interface DetachedTeamConnections { providerPinDetached: boolean; modelSourceReset: boolean; executionProfileReset: boolean; waitingTeamTurnsCancelled: number; teammateCallsDisabled: boolean }
+export interface AgentOwnershipTransitionResponse {
+  schema: typeof AGENT_OWNERSHIP_TRANSITION_SCHEMA; transitionId: string; agentId: string;
+  transitionKind: AgentOwnershipTransitionKind; classification: AgentOwnershipClassification;
+  coManagingOwnerId: string | null; sourcePromotionProposalId: string | null;
+  connections: OwnershipTransitionConnections; detachedTeamConnections?: DetachedTeamConnections;
+  teamMemoryAllowed: boolean; remainingGrantCount: number; notifiedRecipientCount: number; changed: boolean;
+}
+export interface TransferAgentToTeamBody { keepPersonalSubscription: boolean; keepPersonalKey: boolean; ownerPaysConfirmed: boolean }
+export interface TransferAgentToTeamOptions { keepPersonalSubscription?: boolean; keepPersonalKey?: boolean; ownerPaysConfirmed?: boolean; signal?: AbortSignal }
+export interface RevertAgentToPersonalOptions { signal?: AbortSignal }
+export interface AgentOwnershipTransitionScope { agentId?: string; transitionKind?: AgentOwnershipTransitionKind }
+const reqBool = (s: Record<string, unknown>, k: string): boolean => { const v = bool(s, k); if (v === undefined) throw new WireShapeError(); return v; };
+const reqNonNegInt = (s: Record<string, unknown>, k: string): number => { const v = num(s, k); if (v === undefined || !Number.isSafeInteger(v) || v < 0) throw new WireShapeError(); return v; };
+
+/** Closed 3-key body for `transferAgentToTeam` without promotion's `keepPersonalApp`. */
+export function buildTransferAgentToTeamBody(options: Omit<TransferAgentToTeamOptions, "signal"> = {}): TransferAgentToTeamBody {
+  const keepPersonalSubscription = options.keepPersonalSubscription ?? false, keepPersonalKey = options.keepPersonalKey ?? false, ownerPaysConfirmed = options.ownerPaysConfirmed ?? false;
+  if (typeof keepPersonalSubscription !== "boolean" || typeof keepPersonalKey !== "boolean" || typeof ownerPaysConfirmed !== "boolean") throw new RangeError("Invalid transfer retention flags");
+  if ((keepPersonalSubscription || keepPersonalKey) && !ownerPaysConfirmed) throw new RangeError("ownerPaysConfirmed is required when retaining personal subscription or key");
+  return { keepPersonalSubscription, keepPersonalKey, ownerPaysConfirmed };
+}
+
+/** Parse OpenAPI `AgentOwnershipTransitionResponse` with strict kind, target, and enum checks. */
+export function agentOwnershipTransitionFromWire(value: unknown, expected?: AgentOwnershipTransitionScope): AgentOwnershipTransitionResponse {
+  const src = responseRecord(value);
+  if (str(src, "schema") !== AGENT_OWNERSHIP_TRANSITION_SCHEMA) throw new WireShapeError();
+  const transitionId = requiredIdField(src, "transitionId"), agentId = requiredIdField(src, "agentId");
+  const kind = str(src, "transitionKind"), classification = str(src, "classification");
+  if ((kind !== "transfer_to_team" && kind !== "revert_to_personal") || (classification !== "personal" && classification !== "team")) throw new WireShapeError();
+  if ((expected?.agentId && !uuidEq(agentId, expected.agentId)) || (expected?.transitionKind && kind !== expected.transitionKind)) throw new WireShapeError();
+  if ((kind === "transfer_to_team" && classification !== "team") || (kind === "revert_to_personal" && classification !== "personal")) throw new WireShapeError();
+  if (src.coManagingOwnerId !== null) throw new WireShapeError();
+  const rawProp = src.sourcePromotionProposalId;
+  const sourcePromotionProposalId = rawProp === null ? null : typeof rawProp === "string" && rawProp.trim() ? rawProp.trim().toLowerCase() : undefined;
+  if (sourcePromotionProposalId === undefined || (kind === "revert_to_personal" && sourcePromotionProposalId === null)) throw new WireShapeError();
+  const conn = record(src.connections);
+  if (conn === null) throw new WireShapeError();
+  const personalSubscription = str(conn, "personalSubscription"), personalKey = str(conn, "personalKey"), personalApp = str(conn, "personalApp");
+  if (!personalSubscription || !OWNERSHIP_CONN_STATES.has(personalSubscription) || !personalKey || !OWNERSHIP_CONN_STATES.has(personalKey) || !personalApp || !OWNERSHIP_APP_STATES.has(personalApp)) throw new WireShapeError();
+  if (kind === "transfer_to_team" && (personalApp === "retained_suspended" || personalApp === "restored")) throw new WireShapeError();
+  const connections: OwnershipTransitionConnections = {
+    personalSubscription: personalSubscription as OwnershipPersonalConnectionState, personalKey: personalKey as OwnershipPersonalConnectionState,
+    personalApp: personalApp as OwnershipPersonalAppState, ownerPaysConfirmed: reqBool(conn, "ownerPaysConfirmed"),
+  };
+  let detachedTeamConnections: DetachedTeamConnections | undefined;
+  if (kind === "revert_to_personal") {
+    const dt = record(src.detachedTeamConnections);
+    if (dt === null) throw new WireShapeError();
+    detachedTeamConnections = {
+      providerPinDetached: reqBool(dt, "providerPinDetached"), modelSourceReset: reqBool(dt, "modelSourceReset"),
+      executionProfileReset: reqBool(dt, "executionProfileReset"), waitingTeamTurnsCancelled: reqNonNegInt(dt, "waitingTeamTurnsCancelled"),
+      teammateCallsDisabled: reqBool(dt, "teammateCallsDisabled"),
+    };
+  } else if (src.detachedTeamConnections !== undefined) throw new WireShapeError();
+  return {
+    schema: AGENT_OWNERSHIP_TRANSITION_SCHEMA, transitionId, agentId, transitionKind: kind, classification, coManagingOwnerId: null,
+    sourcePromotionProposalId, connections, ...(detachedTeamConnections === undefined ? {} : { detachedTeamConnections }),
+    teamMemoryAllowed: reqBool(src, "teamMemoryAllowed"), remainingGrantCount: reqNonNegInt(src, "remainingGrantCount"),
+    notifiedRecipientCount: reqNonNegInt(src, "notifiedRecipientCount"), changed: reqBool(src, "changed"),
+  };
+}
+
+async function postAgentOwnershipTransition(
+  workspaceId: string, agentId: string, transitionKind: AgentOwnershipTransitionKind, body: Record<string, unknown>, signal?: AbortSignal
+): Promise<AgentOwnershipTransitionResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (ws === "" || agent === "") throw new WireShapeError();
+  const slug = transitionKind === "transfer_to_team" ? "transfer-to-team" : "revert-to-personal";
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${slug}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify(body), cache: "no-store", ...(signal ? { signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while applying agent ownership transition.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return agentOwnershipTransitionFromWire(raw, { agentId: agent, transitionKind });
+}
+
+/** OpenAPI `transferAgentToTeam`: closed 3-key body, no `keepPersonalApp`. */
+export async function transferAgentToTeam(workspaceId: string, agentId: string, options: TransferAgentToTeamOptions = {}): Promise<AgentOwnershipTransitionResponse> {
+  return postAgentOwnershipTransition(workspaceId, agentId, "transfer_to_team", { ...buildTransferAgentToTeamBody(options) }, options.signal);
+}
+/** OpenAPI `revertAgentToPersonal`: empty JSON object body only. */
+export async function revertAgentToPersonal(workspaceId: string, agentId: string, options: RevertAgentToPersonalOptions = {}): Promise<AgentOwnershipTransitionResponse> {
+  return postAgentOwnershipTransition(workspaceId, agentId, "revert_to_personal", {}, options.signal);
+}
+
+// ---- Archived channel list separation (ADR-0229 D1-8·R19·R20, #7883) --------
+export const CHANNEL_LIST_MIN_LIMIT = 1;
+export const CHANNEL_LIST_DEFAULT_LIMIT = 200;
+export const CHANNEL_LIST_MAX_LIMIT = 500;
+export interface ListArchivedChannelsOptions { limit?: number; signal?: AbortSignal }
+export interface ChannelListPartition { active: Channel[]; archived: Channel[] }
+
+function optionalTyped<T>(source: Record<string, unknown>, key: string, kind: "string" | "boolean"): T | undefined {
+  const value = source[key];
+  if (value == null) return undefined;
+  if (typeof value !== kind) throw new WireShapeError();
+  return value as T;
+}
+
+function decodeArchivedListChannelRow(value: unknown): Channel {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const kind = str(source, "kind"), muted = bool(source, "muted");
+  if ((kind !== "public" && kind !== "private" && kind !== "dm") || muted === undefined) throw new WireShapeError();
+  const name = optionalTyped<string>(source, "name", "string"), topic = optionalTyped<string>(source, "topic", "string");
+  const dmKey = optionalTyped<string>(source, "dmKey", "string"), archivedAtMs = optionalSafeIntField(source, "archivedAtMs");
+  const browseListed = optionalTyped<boolean>(source, "browseListed", "boolean"), isDefault = optionalTyped<boolean>(source, "isDefault", "boolean");
+  const memberIds = source.memberIds == null ? undefined : stringArrayField(source, "memberIds");
+  if (memberIds === null) throw new WireShapeError();
+  return {
+    id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
+    kind, muted, activeHuddle: channelActiveHuddleFromWire(source.active_huddle),
+    ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }),
+    ...(dmKey === undefined ? {} : { dmKey }), ...(memberIds === undefined ? {} : { memberIds }),
+    ...(archivedAtMs === undefined ? {} : { archivedAtMs }),
+    ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),
+  };
+}
+
+/** Partition `GET .../channels?include_archived=true` into active and archived candidates with 0 duplicates. */
+export function channelsWithArchivedFromWire(value: unknown, expectedWorkspaceId?: string): ChannelListPartition {
+  const rawList = arrayField(responseRecord(value), "channels");
+  if (rawList === null) throw new WireShapeError();
+  let expectedWs = expectedWorkspaceId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), active: Channel[] = [], archived: Channel[] = [];
+  for (const entry of rawList) {
+    const row = decodeArchivedListChannelRow(entry);
+    if (expectedWs === undefined) expectedWs = row.workspaceId;
+    else if (row.workspaceId !== expectedWs) throw new WireShapeError();
+    if (seenIds.has(row.id)) continue;
+    seenIds.add(row.id);
+    if (row.archivedAtMs !== undefined) { if (row.kind !== "dm") archived.push(row); } else active.push(row);
+  }
+  return { active, archived };
+}
+
+/** Return only archived non-DM candidates from an `include_archived=true` wire payload. */
+export function archivedChannelsFromWire(value: unknown, expectedWorkspaceId?: string): Channel[] {
+  return channelsWithArchivedFromWire(value, expectedWorkspaceId).archived;
+}
+
+/** OpenAPI `listChannels` with `include_archived=true`, separated from default `listChannels`. */
+export async function listArchivedChannels(workspaceId: string, options: ListArchivedChannelsOptions = {}): Promise<Channel[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams({ include_archived: "true" });
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid channel list limit");
+    query.set("limit", String(Math.min(CHANNEL_LIST_MAX_LIMIT, Math.max(CHANNEL_LIST_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channels?${query.toString()}`, {
+    cache: "no-store", ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while reading archived channels.";
+    throw typeof DOMException === "function" ? new DOMException(msg, "AbortError") : Object.assign(new Error(msg), { name: "AbortError" });
+  }
+  return archivedChannelsFromWire(raw, ws);
+}
+
+// ---- Team agent rest & wake (ADR-0229 D1-8 · R17 · D3, ADR-0228 D1, #7885) -
+// Shares `TEAM_AGENT_LIFECYCLE_STATUSES`, `TeamAgentLifecycleStatus`, and `TeamAgentLifecycleResponse` declared above (#7886).
+const TEAM_AGENT_LIFECYCLE_STATUS_SET: ReadonlySet<string> = new Set(TEAM_AGENT_LIFECYCLE_STATUSES);
+export const TEAM_AGENT_HIGHER_STOP_ACTIVE_CODE = "team_agent_higher_stop_active" as const;
+export const TEAM_AGENT_ARCHIVED_CODE = "team_agent_archived" as const;
+export const TEAM_AGENT_REQUIRED_CODE = "team_agent_required" as const;
+export interface TeamAgentRestWakeOptions { signal?: AbortSignal }
+export interface TeamAgentLifecycleExpectation { agentMemberId?: string; action?: "rest" | "wake" }
+
+/** True when wake was refused because a higher-level stop (`paused_by_admin` or suspension) is active. */
+export function isTeamAgentHigherStopError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 409 && error.code === TEAM_AGENT_HIGHER_STOP_ACTIVE_CODE;
+}
+function nullableSafeIntField(source: Record<string, unknown>, key: string): number | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Parse OpenAPI `TeamAgentLifecycleResponse` with whitelist copy and action/state consistency checks. */
+export function teamAgentLifecycleFromWire(value: unknown, expected?: TeamAgentLifecycleExpectation): TeamAgentLifecycleResponse {
+  const source = responseRecord(value), agentMemberId = requiredIdField(source, "agentMemberId");
+  const expectedAgent = expected?.agentMemberId?.trim().toLowerCase() || undefined;
+  if (expectedAgent !== undefined && agentMemberId !== expectedAgent) throw new WireShapeError();
+  const lifecycleStatus = str(source, "lifecycleStatus"), paused = bool(source, "paused");
+  const pausedByAdmin = bool(source, "pausedByAdmin"), changed = bool(source, "changed");
+  if (!lifecycleStatus || !TEAM_AGENT_LIFECYCLE_STATUS_SET.has(lifecycleStatus) || paused === undefined || pausedByAdmin === undefined || changed === undefined) throw new WireShapeError();
+  const archivedAtMs = nullableSafeIntField(source, "archivedAtMs"), restoredAtMs = nullableSafeIntField(source, "restoredAtMs");
+  if ((!paused && pausedByAdmin) || (lifecycleStatus === "active" && (paused || archivedAtMs !== null)) ||
+    (lifecycleStatus === "resting" && (!paused || archivedAtMs !== null)) || (lifecycleStatus === "archived" && archivedAtMs === null) ||
+    (expected?.action === "rest" && lifecycleStatus !== "resting") || (expected?.action === "wake" && lifecycleStatus !== "active")) {
+    throw new WireShapeError();
+  }
+  return { agentMemberId, lifecycleStatus: lifecycleStatus as TeamAgentLifecycleStatus, paused, pausedByAdmin, archivedAtMs, restoredAtMs, changed };
+}
+
+async function postTeamAgentRestWake(
+  workspaceId: string, agentMemberId: string, action: "rest" | "wake", options: TeamAgentRestWakeOptions = {}
+): Promise<TeamAgentLifecycleResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${action}`,
+    { method: "POST", cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) }
+  );
+  if (!isCurrentSession(startedAs)) {
+    throw typeof DOMException === "function" ? new DOMException("Session changed during team agent action.", "AbortError") : Object.assign(new Error("Session changed during team agent action."), { name: "AbortError" });
+  }
+  return teamAgentLifecycleFromWire(raw, { agentMemberId: agent, action });
+}
+
+/** OpenAPI `restTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/rest` (separate from `putAgentPause`). */
+export const restTeamAgent = (workspaceId: string, agentMemberId: string, options?: TeamAgentRestWakeOptions): Promise<TeamAgentLifecycleResponse> =>
+  postTeamAgentRestWake(workspaceId, agentMemberId, "rest", options);
+/** OpenAPI `wakeTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/wake` (separate from `putAgentPause`). */
+export const wakeTeamAgent = (workspaceId: string, agentMemberId: string, options?: TeamAgentRestWakeOptions): Promise<TeamAgentLifecycleResponse> =>
+  postTeamAgentRestWake(workspaceId, agentMemberId, "wake", options);
+
+// ---- Channel archive & unarchive (ADR-0229 D1-8·R19·D3 · ADR-0225, #7884) --
+export const CHANNEL_ARCHIVE_CONFLICT_CODES = [
+  "default_channel_not_archivable", "channel_not_archived", "channel_name_conflict", "general_channel_locked",
+] as const;
+export type ChannelArchiveConflictCode = (typeof CHANNEL_ARCHIVE_CONFLICT_CODES)[number];
+export type ChannelArchiveAction = "archive" | "unarchive";
+export interface ChannelArchiveRequestOptions { signal?: AbortSignal }
+export interface UnarchiveChannelOptions extends ChannelArchiveRequestOptions { name?: string }
+export interface UnarchiveChannelBody { name?: string }
+export interface ChannelArchiveWireExpected { action: ChannelArchiveAction; workspaceId?: string; channelId?: string }
+
+/** Closed 1-key body for `POST .../unarchive`: omits `name` when unnamed, never appends suffixes. */
+export function buildUnarchiveChannelBody(options?: Pick<UnarchiveChannelOptions, "name">): UnarchiveChannelBody {
+  if (options === undefined || options.name === undefined) return {};
+  if (typeof options.name !== "string" || options.name.trim() === "") throw new RangeError("Replacement channel name must be a non-empty string");
+  return { name: options.name };
+}
+
+function optionalWireField<T>(source: Record<string, unknown>, key: string, kind: "string" | "boolean"): T | undefined {
+  const v = source[key];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== kind) throw new WireShapeError();
+  return v as T;
+}
+
+/** Parse `UpdateChannelResponse` (`{ channel }`) for archive/unarchive; whitelist-copies permitted `Channel` keys. */
+export function channelArchiveResultFromWire(value: unknown, expected: ChannelArchiveWireExpected): Channel {
+  const raw = record(responseRecord(value).channel);
+  if (raw === null) throw new WireShapeError();
+  const id = requiredIdField(raw, "id"), workspaceId = requiredIdField(raw, "workspaceId"), kind = str(raw, "kind"), muted = bool(raw, "muted");
+  if ((kind !== "public" && kind !== "private") || muted === undefined || raw.isGroup === true || (raw.dmKey !== undefined && raw.dmKey !== null)) throw new WireShapeError();
+  const expectedWs = expected.workspaceId?.trim().toLowerCase() || undefined, expectedCh = expected.channelId?.trim().toLowerCase() || undefined;
+  if ((expectedWs !== undefined && workspaceId !== expectedWs) || (expectedCh !== undefined && id !== expectedCh)) throw new WireShapeError();
+  const archivedAtMs = optionalSafeIntField(raw, "archivedAtMs"), isDefault = optionalWireField<boolean>(raw, "isDefault", "boolean");
+  if ((expected.action === "archive" && (archivedAtMs === undefined || isDefault === true)) || (expected.action === "unarchive" && archivedAtMs !== undefined)) throw new WireShapeError();
+  const name = optionalWireField<string>(raw, "name", "string"), topic = optionalWireField<string>(raw, "topic", "string"), browseListed = optionalWireField<boolean>(raw, "browseListed", "boolean");
+  const parsedIds = raw.memberIds === undefined || raw.memberIds === null ? undefined : stringArrayField(raw, "memberIds");
+  if (parsedIds === null) throw new WireShapeError();
+  const memberIds = parsedIds?.map((entry) => entry.toLowerCase());
+  return {
+    id, workspaceId, kind, muted, activeHuddle: channelActiveHuddleFromWire(raw.active_huddle),
+    ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }), ...(memberIds === undefined ? {} : { memberIds }),
+    ...(archivedAtMs === undefined ? {} : { archivedAtMs }), ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),
+  };
+}
+
+async function postChannelArchiveAction(
+  workspaceId: string, channelId: string, action: ChannelArchiveAction, options: UnarchiveChannelOptions = {}
+): Promise<Channel> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase();
+  if (!ws || !ch) throw new WireShapeError();
+  const body = action === "unarchive" ? buildUnarchiveChannelBody(options) : undefined;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/${action}`, {
+    method: "POST", cache: "no-store", ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed during channel archive request.";
+    throw typeof DOMException === "function" ? new DOMException(msg, "AbortError") : Object.assign(new Error(msg), { name: "AbortError" });
+  }
+  return channelArchiveResultFromWire(raw, { action, workspaceId: ws, channelId: ch });
+}
+
+/** OpenAPI `archiveChannel`: archives a public/private channel without leaving or removing members (#7884). */
+export const archiveChannel = (workspaceId: string, channelId: string, options?: ChannelArchiveRequestOptions): Promise<Channel> => postChannelArchiveAction(workspaceId, channelId, "archive", options);
+/** OpenAPI `unarchiveChannel`: restores an archived channel under its same id; omits `name` unless explicitly given (#7884). */
+export const unarchiveChannel = (workspaceId: string, channelId: string, options?: UnarchiveChannelOptions): Promise<Channel> => postChannelArchiveAction(workspaceId, channelId, "unarchive", options);
+
+// ---- Channel agent read grant (ADR-0229 D3·R23·R24·R28·R29·R31, #7887) -----
+export const CHANNEL_READ_TIERS = ["mention_thread", "since_approved", "history"] as const;
+export type ChannelReadTier = (typeof CHANNEL_READ_TIERS)[number];
+const CHANNEL_READ_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_READ_TIERS);
+export const CHANNEL_READ_GRANT_SOURCES = ["legacy_team_migration", "direct_channel_add", "access_request"] as const;
+export type ChannelReadGrantSource = (typeof CHANNEL_READ_GRANT_SOURCES)[number];
+const CHANNEL_READ_GRANT_SOURCE_SET: ReadonlySet<string> = new Set(CHANNEL_READ_GRANT_SOURCES);
+export interface ChannelReadGrant {
+  id: string; workspaceId: string; channelId: string; agentMemberId: string; tier: ChannelReadTier;
+  grantSource: ChannelReadGrantSource; approvedByMemberId: string | null; approvedAtMs: number;
+  revokedByMemberId: string | null; revokedAtMs: number | null;
+}
+export interface ChannelReadGrantResponse {
+  channelId: string; agentMemberId: string; effectiveTier: ChannelReadTier;
+  grant: ChannelReadGrant | null; lastRevokedAtMs: number | null;
+}
+export interface GetChannelAgentReadGrantOptions { signal?: AbortSignal }
+export interface ChannelReadGrantExpectedScope { workspaceId?: string; channelId?: string; agentMemberId?: string }
+
+function nullableIdField(source: Record<string, unknown>, key: string): string | null {
+  if (!(key in source)) throw new WireShapeError();
+  return source[key] === null ? null : requiredIdField(source, key);
+}
+function readGrantSessionAbortError(): Error {
+  const msg = "Session changed while reading channel agent read grant.";
+  if (typeof DOMException === "function") return new DOMException(msg, "AbortError");
+  const err = new Error(msg); err.name = "AbortError"; return err;
+}
+/** Parse live `ChannelReadGrant` row (OpenAPI 10-key whitelist; rejects revoked rows). */
+export function channelReadGrantFromWire(value: unknown): ChannelReadGrant {
+  const s = record(value);
+  if (s === null) throw new WireShapeError();
+  const tier = str(s, "tier"), grantSource = str(s, "grantSource"), approvedAtMs = num(s, "approvedAtMs");
+  if (!tier || !CHANNEL_READ_TIER_SET.has(tier) || !grantSource || !CHANNEL_READ_GRANT_SOURCE_SET.has(grantSource) || approvedAtMs === undefined || !Number.isSafeInteger(approvedAtMs)) throw new WireShapeError();
+  const revokedByMemberId = nullableIdField(s, "revokedByMemberId"), revokedAtMs = nullableSafeIntField(s, "revokedAtMs");
+  if (revokedByMemberId !== null || revokedAtMs !== null) throw new WireShapeError();
+  return { id: requiredIdField(s, "id"), workspaceId: requiredIdField(s, "workspaceId"), channelId: requiredIdField(s, "channelId"), agentMemberId: requiredIdField(s, "agentMemberId"), tier: tier as ChannelReadTier, grantSource: grantSource as ChannelReadGrantSource, approvedByMemberId: nullableIdField(s, "approvedByMemberId"), approvedAtMs, revokedByMemberId, revokedAtMs };
+}
+/** Parse `ChannelReadGrantResponse`: keeps `effectiveTier` and `grant` separate with OpenAPI 5-key whitelist. */
+export function channelReadGrantResponseFromWire(value: unknown, expected?: ChannelReadGrantExpectedScope): ChannelReadGrantResponse {
+  const s = responseRecord(value), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId"), effectiveTier = str(s, "effectiveTier");
+  if (!effectiveTier || !CHANNEL_READ_TIER_SET.has(effectiveTier) || !("grant" in s)) throw new WireShapeError();
+  if ((expected?.channelId !== undefined && !uuidEq(channelId, expected.channelId)) || (expected?.agentMemberId !== undefined && !uuidEq(agentMemberId, expected.agentMemberId))) throw new WireShapeError();
+  const grant = s.grant === null ? null : channelReadGrantFromWire(s.grant);
+  if (grant !== null && (grant.channelId !== channelId || grant.agentMemberId !== agentMemberId || (expected?.workspaceId !== undefined && !uuidEq(grant.workspaceId, expected.workspaceId)))) throw new WireShapeError();
+  return { channelId, agentMemberId, effectiveTier: effectiveTier as ChannelReadTier, grant, lastRevokedAtMs: nullableSafeIntField(s, "lastRevokedAtMs") };
+}
+/** OpenAPI `getChannelAgentReadGrant`: GET read-grant with `no-store`, 0 query params, and session-switch abort. */
+export async function getChannelAgentReadGrant(workspaceId: string, channelId: string, agentId: string, options: GetChannelAgentReadGrantOptions = {}): Promise<ChannelReadGrantResponse> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !ch || !agent) throw new WireShapeError();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/agents/${encodeURIComponent(agent)}/read-grant`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw readGrantSessionAbortError();
+  return channelReadGrantResponseFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent });
+}
+
+// ---- Channel agent read-grant downgrade & direct revoke (ADR-0229 R24·R28·D3, #7888) ---
+// Shares `CHANNEL_READ_TIERS`, `ChannelReadTier`, `CHANNEL_READ_GRANT_SOURCES`, `ChannelReadGrantSource`, `CHANNEL_READ_GRANT_SOURCE_SET`, and `ChannelReadGrant` declared above (#7887).
+export const CHANNEL_READ_TIER_UPGRADE_NOT_ALLOWED_CODE = "read_tier_upgrade_not_allowed" as const;
+export const CHANNEL_READ_GRANT_ARCHIVED_CODE = "channel_archived" as const;
+export const CHANNEL_ACCESS_LAYER_DISABLED_CODE = "channel_access_layer_disabled" as const;
+export const CHANNEL_READ_GRANT_UPGRADE_409_CODES = [CHANNEL_READ_TIER_UPGRADE_NOT_ALLOWED_CODE, CHANNEL_READ_GRANT_ARCHIVED_CODE, CHANNEL_ACCESS_LAYER_DISABLED_CODE] as const;
+const CHANNEL_READ_TIER_RANK: Record<ChannelReadTier, number> = { mention_thread: 1, since_approved: 2, history: 3 };
+const CHANNEL_READ_GRANT_UPGRADE_409_SET: ReadonlySet<string> = new Set(CHANNEL_READ_GRANT_UPGRADE_409_CODES);
+export interface DowngradeChannelAgentReadGrantInput { tier: ChannelReadTier; signal?: AbortSignal }
+export interface RevokeChannelAgentReadGrantOptions { signal?: AbortSignal }
+export interface DowngradeChannelReadGrantResponse { channelId: string; agentMemberId: string; previousTier: ChannelReadTier; effectiveTier: ChannelReadTier; changed: boolean; grant: ChannelReadGrant | null }
+export interface RevokeChannelReadGrantResponse { channelId: string; agentMemberId: string; previousTier: ChannelReadTier; effectiveTier: ChannelReadTier; changed: boolean; revokedGrant: ChannelReadGrant | null; lastRevokedAtMs: number | null }
+export interface ChannelReadGrantMutationScope { workspaceId?: string; channelId?: string; agentMemberId?: string; tier?: ChannelReadTier; priorGrant?: Pick<ChannelReadGrant, "id" | "approvedByMemberId" | "approvedAtMs"> }
+export const isWideChannelReadTier = (tier: ChannelReadTier): boolean => tier === "since_approved" || tier === "history";
+export const isChannelReadGrantUpgradeConflict = (error: unknown): boolean => error instanceof ApiError && error.status === 409 && error.code !== undefined && CHANNEL_READ_GRANT_UPGRADE_409_SET.has(error.code);
+const reqReadTier = (s: Record<string, unknown>, k: string): ChannelReadTier => { const raw = str(s, k); if (!raw || !(raw in CHANNEL_READ_TIER_RANK)) throw new WireShapeError(); return raw as ChannelReadTier; };
+const optIdField = (s: Record<string, unknown>, k: string): string | null => (s[k] === null ? null : requiredIdField(s, k));
+const optIntField = (s: Record<string, unknown>, k: string): number | null => { if (s[k] === null) return null; const v = num(s, k); if (v === undefined || !Number.isSafeInteger(v)) throw new WireShapeError(); return v; };
+function parseChannelReadGrantRow(value: unknown, expected: { workspaceId?: string; channelId: string; agentMemberId: string }, expectRevoked: boolean): ChannelReadGrant {
+  const s = record(value); if (!s) throw new WireShapeError();
+  const id = requiredIdField(s, "id"), workspaceId = requiredIdField(s, "workspaceId"), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId");
+  const tier = reqReadTier(s, "tier"), grantSource = str(s, "grantSource"), approvedAtMs = num(s, "approvedAtMs");
+  const approvedByMemberId = optIdField(s, "approvedByMemberId"), revokedByMemberId = optIdField(s, "revokedByMemberId"), revokedAtMs = optIntField(s, "revokedAtMs");
+  if (!grantSource || !CHANNEL_READ_GRANT_SOURCE_SET.has(grantSource) || approvedAtMs === undefined || !Number.isSafeInteger(approvedAtMs)) throw new WireShapeError();
+  if ((expected.workspaceId && !uuidEq(workspaceId, expected.workspaceId)) || !uuidEq(channelId, expected.channelId) || !uuidEq(agentMemberId, expected.agentMemberId)) throw new WireShapeError();
+  if (expectRevoked ? (revokedAtMs === null || revokedAtMs < approvedAtMs) : (revokedAtMs !== null || revokedByMemberId !== null)) throw new WireShapeError();
+  return { id, workspaceId, channelId, agentMemberId, tier, grantSource: grantSource as ChannelReadGrantSource, approvedByMemberId, approvedAtMs, revokedByMemberId, revokedAtMs };
+}
+/** Parse OpenAPI `DowngradeChannelReadGrantResponse`: 6-key whitelist, non-widening & immutable approval origin. */
+export function downgradeChannelReadGrantFromWire(value: unknown, expected?: ChannelReadGrantMutationScope): DowngradeChannelReadGrantResponse {
+  const s = responseRecord(value), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId"), previousTier = reqReadTier(s, "previousTier"), effectiveTier = reqReadTier(s, "effectiveTier"), changed = reqBool(s, "changed");
+  if ((expected?.channelId && !uuidEq(channelId, expected.channelId)) || (expected?.agentMemberId && !uuidEq(agentMemberId, expected.agentMemberId)) || (expected?.tier && effectiveTier !== expected.tier) || CHANNEL_READ_TIER_RANK[effectiveTier] > CHANNEL_READ_TIER_RANK[previousTier]) throw new WireShapeError();
+  const grant = s.grant === null ? null : parseChannelReadGrantRow(s.grant, { workspaceId: expected?.workspaceId, channelId, agentMemberId }, false);
+  if (changed ? (CHANNEL_READ_TIER_RANK[effectiveTier] >= CHANNEL_READ_TIER_RANK[previousTier] || grant === null) : effectiveTier !== previousTier) throw new WireShapeError();
+  if (grant === null ? effectiveTier !== "mention_thread" : grant.tier !== effectiveTier) throw new WireShapeError();
+  const prior = expected?.priorGrant;
+  if (prior && grant && uuidEq(grant.id, prior.id) && (!(prior.approvedByMemberId === null ? grant.approvedByMemberId === null : uuidEq(prior.approvedByMemberId, grant.approvedByMemberId ?? undefined)) || grant.approvedAtMs !== prior.approvedAtMs)) throw new WireShapeError();
+  return { channelId, agentMemberId, previousTier, effectiveTier, changed, grant };
+}
+/** Parse OpenAPI `RevokeChannelReadGrantResponse`: 7-key whitelist, strict `mention_thread` post-revoke invariant. */
+export function revokeChannelReadGrantFromWire(value: unknown, expected?: ChannelReadGrantMutationScope): RevokeChannelReadGrantResponse {
+  const s = responseRecord(value), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId"), previousTier = reqReadTier(s, "previousTier"), effectiveTier = reqReadTier(s, "effectiveTier"), changed = reqBool(s, "changed"), lastRevokedAtMs = optIntField(s, "lastRevokedAtMs");
+  if ((expected?.channelId && !uuidEq(channelId, expected.channelId)) || (expected?.agentMemberId && !uuidEq(agentMemberId, expected.agentMemberId)) || effectiveTier !== "mention_thread") throw new WireShapeError();
+  const revokedGrant = s.revokedGrant === null ? null : parseChannelReadGrantRow(s.revokedGrant, { workspaceId: expected?.workspaceId, channelId, agentMemberId }, true);
+  if (changed ? (revokedGrant === null || lastRevokedAtMs === null || revokedGrant.tier !== previousTier || lastRevokedAtMs !== revokedGrant.revokedAtMs) : (previousTier !== "mention_thread" || revokedGrant !== null)) throw new WireShapeError();
+  return { channelId, agentMemberId, previousTier, effectiveTier, changed, revokedGrant, lastRevokedAtMs };
+}
+async function requestChannelReadGrantMutation(workspaceId: string, channelId: string, agentId: string, init: RequestInit): Promise<{ raw: unknown; ws: string; ch: string; agent: string }> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !ch || !agent) throw new WireShapeError();
+  const startedAs = sessionStamp(), raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/agents/${encodeURIComponent(agent)}/read-grant`, { ...init, cache: "no-store" });
+  if (!isCurrentSession(startedAs)) { const msg = "Session changed while mutating channel agent read grant."; if (typeof DOMException === "function") throw new DOMException(msg, "AbortError"); const err = new Error(msg); err.name = "AbortError"; throw err; }
+  return { raw, ws, ch, agent };
+}
+/** OpenAPI `downgradeChannelAgentReadGrant`: `PATCH .../read-grant` with closed `{ tier }` body and `no-store`. */
+export async function downgradeChannelAgentReadGrant(workspaceId: string, channelId: string, agentId: string, input: DowngradeChannelAgentReadGrantInput): Promise<DowngradeChannelReadGrantResponse> {
+  if (!(input.tier in CHANNEL_READ_TIER_RANK)) throw new RangeError("Invalid channel read tier");
+  const { raw, ws, ch, agent } = await requestChannelReadGrantMutation(workspaceId, channelId, agentId, { method: "PATCH", body: JSON.stringify({ tier: input.tier }), ...(input.signal ? { signal: input.signal } : {}) });
+  return downgradeChannelReadGrantFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent, tier: input.tier });
+}
+/** OpenAPI `revokeChannelAgentReadGrant`: `DELETE .../read-grant` with no body and `no-store`. */
+export async function revokeChannelAgentReadGrant(workspaceId: string, channelId: string, agentId: string, options: RevokeChannelAgentReadGrantOptions = {}): Promise<RevokeChannelReadGrantResponse> {
+  const { raw, ws, ch, agent } = await requestChannelReadGrantMutation(workspaceId, channelId, agentId, { method: "DELETE", ...(options.signal ? { signal: options.signal } : {}) });
+  return revokeChannelReadGrantFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent });
+}
+
+// ---- Channel agent access requests: human session only (ADR-0229 R23·R24·D3, #7889) ---
+export const REQUESTABLE_CHANNEL_READ_TIERS = ["since_approved", "history"] as const;
+export type RequestableChannelReadTier = (typeof REQUESTABLE_CHANNEL_READ_TIERS)[number];
+export const CHANNEL_ACCESS_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessExecutionPlace = (typeof CHANNEL_ACCESS_EXECUTION_PLACES)[number];
+export type ChannelAccessRequesterKind = "human" | "agent";
+export const CHANNEL_ACCESS_REQUEST_STATUSES = ["pending", "approved", "declined"] as const;
+export type ChannelAccessRequestStatus = (typeof CHANNEL_ACCESS_REQUEST_STATUSES)[number];
+// Shares `ChannelAccessDecisionMode` declared above (#7891).
+const CHANNEL_ACCESS_EXECUTION_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_EXECUTION_PLACES);
+const CHANNEL_ACCESS_REQUEST_STATUS_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_STATUSES);
+export interface CreateChannelAccessRequestBody { requestedTier: RequestableChannelReadTier }
+export interface CreateChannelAccessRequestOptions { signal?: AbortSignal }
+export interface ChannelAccessRequest {
+  id: string; workspaceId: string; agentMemberId: string; agentDisplayName: string; agentHandle: string;
+  ownerMemberId: string | null; ownerDisplayName: string | null; executionPlace: ChannelAccessExecutionPlace;
+  channelId?: string; channelName?: string; requestedTier: RequestableChannelReadTier;
+  ownerIsChannelMember: boolean; requesterKind: ChannelAccessRequesterKind; requestedByMemberId: string;
+  cardMessageId?: string; status: ChannelAccessRequestStatus; decidedByMemberId: string | null;
+  decidedAtMs: number | null; approvedGrantId: string | null; decidedAsFallback: boolean;
+  decisionMode: ChannelAccessDecisionMode; createdAtMs: number;
+}
+export interface CreateChannelAccessRequestResponse { created: boolean; request: ChannelAccessRequest }
+export interface ChannelAccessRequestExpectedScope { workspaceId?: string; channelId?: string; agentMemberId?: string; requestedTier?: RequestableChannelReadTier }
+// Reuses `nullableIdField` (#7887) and `nullableSafeIntField` (#7885) declared above.
+const nullableStrField = (s: Record<string, unknown>, k: string): string | null => { if (s[k] === null) return null; const v = str(s, k); if (v === undefined) throw new WireShapeError(); return v; };
+
+/** Closed 1-key body for human `createChannelAgentAccessRequest` (no `runId`, no requester override). */
+export function buildCreateChannelAccessRequestBody(requestedTier: RequestableChannelReadTier): CreateChannelAccessRequestBody {
+  if (requestedTier !== "since_approved" && requestedTier !== "history") throw new RangeError("Invalid requestedTier");
+  return { requestedTier };
+}
+
+/** Parse OpenAPI `ChannelAccessRequest` with closed enums, whitelist copy, and cross-workspace checks. */
+export function channelAccessRequestFromWire(value: unknown, expected?: ChannelAccessRequestExpectedScope): ChannelAccessRequest {
+  const s = responseRecord(value);
+  const id = requiredIdField(s, "id"), workspaceId = requiredIdField(s, "workspaceId"), agentMemberId = requiredIdField(s, "agentMemberId");
+  const agentDisplayName = str(s, "agentDisplayName"), agentHandle = str(s, "agentHandle"), executionPlace = str(s, "executionPlace");
+  const requestedTier = str(s, "requestedTier"), requesterKind = str(s, "requesterKind"), status = str(s, "status"), decisionMode = str(s, "decisionMode");
+  const createdAtMs = num(s, "createdAtMs");
+  if (
+    agentDisplayName === undefined || agentHandle === undefined || !executionPlace || !CHANNEL_ACCESS_EXECUTION_PLACE_SET.has(executionPlace) ||
+    (requestedTier !== "since_approved" && requestedTier !== "history") || (requesterKind !== "human" && requesterKind !== "agent") ||
+    !status || !CHANNEL_ACCESS_REQUEST_STATUS_SET.has(status) || (decisionMode !== "in_channel" && decisionMode !== "out_of_channel_fallback") ||
+    createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)
+  ) throw new WireShapeError();
+  const channelId = s.channelId === undefined ? undefined : requiredIdField(s, "channelId");
+  const channelName = s.channelName === undefined ? undefined : str(s, "channelName");
+  if (s.channelName !== undefined && channelName === undefined) throw new WireShapeError();
+  const cardMessageId = s.cardMessageId === undefined ? undefined : requiredIdField(s, "cardMessageId");
+  if (
+    (expected?.workspaceId && !uuidEq(workspaceId, expected.workspaceId)) ||
+    (expected?.channelId && channelId !== undefined && !uuidEq(channelId, expected.channelId)) ||
+    (expected?.agentMemberId && !uuidEq(agentMemberId, expected.agentMemberId)) ||
+    (expected?.requestedTier && requestedTier !== expected.requestedTier)
+  ) throw new WireShapeError();
+  return {
+    id, workspaceId, agentMemberId, agentDisplayName, agentHandle,
+    ownerMemberId: nullableIdField(s, "ownerMemberId"), ownerDisplayName: nullableStrField(s, "ownerDisplayName"),
+    executionPlace: executionPlace as ChannelAccessExecutionPlace, ...(channelId === undefined ? {} : { channelId }),
+    ...(channelName === undefined ? {} : { channelName }), requestedTier, ownerIsChannelMember: reqBool(s, "ownerIsChannelMember"),
+    requesterKind, requestedByMemberId: requiredIdField(s, "requestedByMemberId"),
+    ...(cardMessageId === undefined ? {} : { cardMessageId }), status: status as ChannelAccessRequestStatus,
+    decidedByMemberId: nullableIdField(s, "decidedByMemberId"), decidedAtMs: nullableSafeIntField(s, "decidedAtMs"),
+    approvedGrantId: nullableIdField(s, "approvedGrantId"), decidedAsFallback: reqBool(s, "decidedAsFallback"), decisionMode, createdAtMs,
+  };
+}
+
+/** Parse OpenAPI `CreateChannelAccessRequestResponse` for the human session route (`201`/`200`). */
+export function createChannelAgentAccessRequestResponseFromWire(value: unknown, expected?: ChannelAccessRequestExpectedScope): CreateChannelAccessRequestResponse {
+  const src = responseRecord(value), created = reqBool(src, "created"), req = channelAccessRequestFromWire(src.request, expected);
+  if (req.status !== "pending" || req.decisionMode !== "in_channel" || req.channelId === undefined || req.decidedByMemberId !== null || req.decidedAtMs !== null || req.approvedGrantId !== null || req.decidedAsFallback) throw new WireShapeError();
+  if ((expected?.channelId && !uuidEq(req.channelId, expected.channelId)) || (created && req.requesterKind !== "human")) throw new WireShapeError();
+  return { created, request: req };
+}
+
+/** OpenAPI `createChannelAgentAccessRequest`: human session only, closed body, `no-store`, and session-stamp guard. */
+export async function createChannelAgentAccessRequest(
+  workspaceId: string, channelId: string, agentMemberId: string, requestedTier: RequestableChannelReadTier, options: CreateChannelAccessRequestOptions = {}
+): Promise<CreateChannelAccessRequestResponse> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
+  if (ws === "" || ch === "" || agent === "") throw new WireShapeError();
+  const startedAs = sessionStamp();
+  if (startedAs.member !== null && startedAs.memberKind !== "human") throw new RangeError("Human session required for channel access request");
+  const body = buildCreateChannelAccessRequestBody(requestedTier);
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/agents/${encodeURIComponent(agent)}/access-requests`;
+  const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify(body), cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while creating channel access request.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return createChannelAgentAccessRequestResponseFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent, requestedTier });
+}
+
+// ---- Channel access request read & out-of-channel redaction (ADR-0229 R23·R24·R28·R29·R31·D3, #7890) ---
+// Shares `CHANNEL_ACCESS_REQUEST_STATUSES` and `ChannelAccessRequestStatus` declared above (#7889).
+export const CHANNEL_ACCESS_REQUEST_READ_TIERS = ["since_approved", "history"] as const;
+export type ChannelAccessRequestReadTier = (typeof CHANNEL_ACCESS_REQUEST_READ_TIERS)[number];
+export const CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessRequestExecutionPlace = (typeof CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES)[number];
+export const CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS = ["human", "agent"] as const;
+export type ChannelAccessRequestRequesterKind = (typeof CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS)[number];
+export const CHANNEL_ACCESS_REQUEST_DECISION_MODES = ["in_channel", "out_of_channel_fallback"] as const;
+export type ChannelAccessRequestDecisionMode = (typeof CHANNEL_ACCESS_REQUEST_DECISION_MODES)[number];
+const ACCESS_REQUEST_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_READ_TIERS);
+const ACCESS_REQUEST_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES);
+const ACCESS_REQUEST_STATUS_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_STATUSES);
+const ACCESS_REQUEST_REQUESTER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS);
+const ACCESS_REQUEST_MODE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_DECISION_MODES);
+const OUT_OF_CHANNEL_REDACTED_KEYS = ["channelId", "channelName", "cardMessageId", "body", "messageBody"] as const;
+
+export interface ChannelAccessRequestCommonFields {
+  id: string; workspaceId: string; agentMemberId: string; agentDisplayName: string; agentHandle: string;
+  ownerMemberId: string | null; ownerDisplayName: string | null; executionPlace: ChannelAccessRequestExecutionPlace;
+  requestedTier: ChannelAccessRequestReadTier; ownerIsChannelMember: boolean;
+  requesterKind: ChannelAccessRequestRequesterKind; requestedByMemberId: string;
+  status: ChannelAccessRequestStatus; decidedByMemberId: string | null; decidedAtMs: number | null;
+  approvedGrantId: string | null; decidedAsFallback: boolean; createdAtMs: number;
+}
+export interface InChannelAccessRequestView extends ChannelAccessRequestCommonFields { decisionMode: "in_channel"; channelId: string; channelName: string; cardMessageId?: string }
+export interface OutOfChannelFallbackAccessRequestView extends ChannelAccessRequestCommonFields { decisionMode: "out_of_channel_fallback" }
+export type ChannelAccessRequestView = InChannelAccessRequestView | OutOfChannelFallbackAccessRequestView;
+export interface GetChannelAccessRequestOptions { signal?: AbortSignal }
+export interface ChannelAccessRequestReadScope { workspaceId?: string; requestId?: string }
+
+function requiredNullableStrField(source: Record<string, unknown>, key: string, normalizeId = false): string | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "string" || value.trim() === "") throw new WireShapeError();
+  return normalizeId ? value.trim().toLowerCase() : value;
+}
+
+/** Parse OpenAPI `ChannelAccessRequestResponse`, splitting `in_channel` vs redacted `out_of_channel_fallback`. */
+export function channelAccessRequestViewFromWire(value: unknown, expected?: ChannelAccessRequestReadScope): ChannelAccessRequestView {
+  const s = record(responseRecord(value).request);
+  if (s === null) throw new WireShapeError();
+  const id = requiredIdField(s, "id"), workspaceId = requiredIdField(s, "workspaceId");
+  if ((expected?.workspaceId && !uuidEq(workspaceId, expected.workspaceId)) || (expected?.requestId && !uuidEq(id, expected.requestId))) throw new WireShapeError();
+  const agentDisplayName = str(s, "agentDisplayName"), agentHandle = str(s, "agentHandle"), executionPlace = str(s, "executionPlace");
+  const requestedTier = str(s, "requestedTier"), requesterKind = str(s, "requesterKind"), status = str(s, "status");
+  const decisionMode = str(s, "decisionMode"), createdAtMs = num(s, "createdAtMs");
+  if (
+    !agentDisplayName?.trim() || !agentHandle?.trim() || !executionPlace || !ACCESS_REQUEST_PLACE_SET.has(executionPlace) ||
+    !requestedTier || !ACCESS_REQUEST_TIER_SET.has(requestedTier) || !requesterKind || !ACCESS_REQUEST_REQUESTER_SET.has(requesterKind) ||
+    !status || !ACCESS_REQUEST_STATUS_SET.has(status) || !decisionMode || !ACCESS_REQUEST_MODE_SET.has(decisionMode) ||
+    createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)
+  ) throw new WireShapeError();
+  const ownerMemberId = requiredNullableStrField(s, "ownerMemberId", true), ownerDisplayName = requiredNullableStrField(s, "ownerDisplayName");
+  const ownerIsChannelMember = requireBoolField(s, "ownerIsChannelMember");
+  if (ownerMemberId === null && (ownerDisplayName !== null || ownerIsChannelMember)) throw new WireShapeError();
+  const decidedByMemberId = requiredNullableStrField(s, "decidedByMemberId", true), decidedAtMs = requiredNullableSafeIntField(s, "decidedAtMs");
+  const approvedGrantId = requiredNullableStrField(s, "approvedGrantId", true), decidedAsFallback = requireBoolField(s, "decidedAsFallback");
+  if (status === "pending" && (decidedByMemberId !== null || decidedAtMs !== null || approvedGrantId !== null || decidedAsFallback)) throw new WireShapeError();
+  if (status === "approved" && (decidedByMemberId === null || decidedAtMs === null || approvedGrantId === null)) throw new WireShapeError();
+  if (status === "declined" && (decidedByMemberId === null || decidedAtMs === null || approvedGrantId !== null)) throw new WireShapeError();
+  const common: ChannelAccessRequestCommonFields = {
+    id, workspaceId, agentMemberId: requiredIdField(s, "agentMemberId"), agentDisplayName, agentHandle,
+    ownerMemberId, ownerDisplayName, executionPlace: executionPlace as ChannelAccessRequestExecutionPlace,
+    requestedTier: requestedTier as ChannelAccessRequestReadTier, ownerIsChannelMember,
+    requesterKind: requesterKind as ChannelAccessRequestRequesterKind, requestedByMemberId: requiredIdField(s, "requestedByMemberId"),
+    status: status as ChannelAccessRequestStatus, decidedByMemberId, decidedAtMs, approvedGrantId, decidedAsFallback, createdAtMs,
+  };
+  if (decisionMode === "out_of_channel_fallback") {
+    if (OUT_OF_CHANNEL_REDACTED_KEYS.some((key) => s[key] !== undefined)) throw new WireShapeError();
+    return { ...common, decisionMode: "out_of_channel_fallback" };
+  }
+  const channelId = requiredIdField(s, "channelId"), channelName = str(s, "channelName");
+  if (!channelName?.trim()) throw new WireShapeError();
+  const cardMessageId = s.cardMessageId === undefined ? undefined : requiredIdField(s, "cardMessageId");
+  return { ...common, decisionMode: "in_channel", channelId, channelName, ...(cardMessageId === undefined ? {} : { cardMessageId }) };
+}
+
+/** OpenAPI `getChannelAccessRequest`: GET `/v1/workspaces/{ws}/channel-access-requests/{requestId}` (`no-store`, human session). */
+export async function getChannelAccessRequest(workspaceId: string, requestId: string, options: GetChannelAccessRequestOptions = {}): Promise<ChannelAccessRequestView> {
+  const ws = workspaceId.trim().toLowerCase(), reqId = requestId.trim().toLowerCase();
+  if (!ws || !reqId) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  if (startedAs.member !== null && startedAs.memberKind !== "human") throw new RangeError("Human session required for channel access request");
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channel-access-requests/${encodeURIComponent(reqId)}`, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return channelAccessRequestViewFromWire(raw, { workspaceId: ws, requestId: reqId });
+}
+
+// ---- Channel access notifications (ADR-0229 R23·R24·R28·R29·R31·D3, #7892) ---
+export const CHANNEL_ACCESS_NOTIFICATION_KINDS = ["fallback_decision_needed", "execution_place_moved_outside", "reconfirm_90d"] as const;
+export type ChannelAccessNotificationKind = (typeof CHANNEL_ACCESS_NOTIFICATION_KINDS)[number];
+const CHANNEL_ACCESS_NOTIFICATION_KIND_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_KINDS);
+export const CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS = ["since_approved", "history"] as const;
+export type ChannelAccessNotificationRequestedTier = (typeof CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS)[number];
+const CHANNEL_ACCESS_NOTIFICATION_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS);
+export const CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessNotificationExecutionPlace = (typeof CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES)[number];
+const CHANNEL_ACCESS_NOTIFICATION_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES);
+export const CHANNEL_ACCESS_NOTIFICATION_MIN_LIMIT = 1, CHANNEL_ACCESS_NOTIFICATION_DEFAULT_LIMIT = 50, CHANNEL_ACCESS_NOTIFICATION_MAX_LIMIT = 200;
+export interface ChannelAccessNotification {
+  id: string; kind: ChannelAccessNotificationKind; agentMemberId: string;
+  requestId?: string; grantId?: string; requestedTier?: ChannelAccessNotificationRequestedTier;
+  executionPlace?: ChannelAccessNotificationExecutionPlace; summaryLine: string; createdAtMs: number; readAtMs?: number;
+}
+export interface ListChannelAccessNotificationsOptions { limit?: number; signal?: AbortSignal }
+export interface ChannelAccessNotificationScope { workspaceId?: string }
+
+function optionalIdField(source: Record<string, unknown>, key: string): string | undefined {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !value.trim()) throw new WireShapeError();
+  return value.trim().toLowerCase();
+}
+function optionalEnumField<T extends string>(source: Record<string, unknown>, key: string, allowed: ReadonlySet<string>): T | undefined {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !allowed.has(value)) throw new WireShapeError();
+  return value as T;
+}
+
+/** Parse one OpenAPI `ChannelAccessNotification` row; strips any non-contract channel/body fields. */
+export function channelAccessNotificationFromWire(value: unknown, expected?: ChannelAccessNotificationScope): ChannelAccessNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  if (source.workspaceId !== undefined) {
+    const rawWs = typeof source.workspaceId === "string" ? source.workspaceId.trim().toLowerCase() : "";
+    const expectedWs = expected?.workspaceId?.trim().toLowerCase();
+    if (!rawWs || (expectedWs && rawWs !== expectedWs)) throw new WireShapeError();
+  }
+  const kind = str(source, "kind"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!kind || !CHANNEL_ACCESS_NOTIFICATION_KIND_SET.has(kind) || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) throw new WireShapeError();
+  const requestId = optionalIdField(source, "requestId"), grantId = optionalIdField(source, "grantId"), readAtMs = optionalSafeIntField(source, "readAtMs");
+  const requestedTier = optionalEnumField<ChannelAccessNotificationRequestedTier>(source, "requestedTier", CHANNEL_ACCESS_NOTIFICATION_TIER_SET);
+  const executionPlace = optionalEnumField<ChannelAccessNotificationExecutionPlace>(source, "executionPlace", CHANNEL_ACCESS_NOTIFICATION_PLACE_SET);
+  return {
+    id: requiredIdField(source, "id"), kind: kind as ChannelAccessNotificationKind, agentMemberId: requiredIdField(source, "agentMemberId"),
+    ...(requestId === undefined ? {} : { requestId }), ...(grantId === undefined ? {} : { grantId }),
+    ...(requestedTier === undefined ? {} : { requestedTier }), ...(executionPlace === undefined ? {} : { executionPlace }),
+    summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+  };
+}
+
+/** Parse `ChannelAccessNotificationListResponse`: dedupe by normalized `id` and whitelist OpenAPI fields. */
+export function channelAccessNotificationsFromWire(value: unknown, expected?: ChannelAccessNotificationScope): ChannelAccessNotification[] {
+  const rawList = arrayField(responseRecord(value), "notifications");
+  if (rawList === null) throw new WireShapeError();
+  const seenIds = new Set<string>(), notifications: ChannelAccessNotification[] = [];
+  for (const entry of rawList) {
+    const item = channelAccessNotificationFromWire(entry, expected);
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    notifications.push(item);
+  }
+  return notifications;
+}
+
+/** OpenAPI `listChannelAccessNotifications`: omits `limit` by default (server 50), 0 recipient args. */
+export async function listChannelAccessNotifications(workspaceId: string, options: ListChannelAccessNotificationsOptions = {}): Promise<ChannelAccessNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid channel access notification limit");
+    query.set("limit", String(Math.min(CHANNEL_ACCESS_NOTIFICATION_MAX_LIMIT, Math.max(CHANNEL_ACCESS_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const suffix = query.toString();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channel-access-notifications${suffix ? `?${suffix}` : ""}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while reading channel access notifications.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return channelAccessNotificationsFromWire(raw, { workspaceId: ws });
+}
+
+// ---- Agent ownership transition notifications (ADR-0198 v3 D9 · ADR-0229 R16, #7882) ---
+export const AGENT_OWNERSHIP_NOTIFICATION_SCHEMA = "momo.agent.ownership_notifications.v1" as const;
+export const AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS = ["transfer_to_team", "revert_to_personal"] as const;
+export type AgentOwnershipNotificationTransitionKind = (typeof AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS)[number];
+const AGENT_OWNERSHIP_NOTIFICATION_KIND_SET: ReadonlySet<string> = new Set(AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS);
+export const AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS = ["mention_thread", "since_approved", "history"] as const;
+export type RemainingChannelGrantTier = (typeof AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS)[number];
+const AGENT_OWNERSHIP_NOTIFICATION_TIER_SET: ReadonlySet<string> = new Set(AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS);
+export const AGENT_OWNERSHIP_NOTIFICATION_MIN_LIMIT = 1, AGENT_OWNERSHIP_NOTIFICATION_DEFAULT_LIMIT = 50, AGENT_OWNERSHIP_NOTIFICATION_MAX_LIMIT = 200;
+export interface RemainingChannelGrantNotice {
+  grantId: string; channelId: string | null; channelName: string | null; channelVisible: boolean; tier: RemainingChannelGrantTier;
+}
+export interface AgentOwnershipNotification {
+  id: string; transitionId: string; agentMemberId: string; transitionKind: AgentOwnershipNotificationTransitionKind;
+  teamMemoryAllowed: boolean; remainingGrants: RemainingChannelGrantNotice[]; summaryLine: string; createdAtMs: number; readAtMs: number | null;
+}
+export interface ListAgentOwnershipNotificationsOptions { limit?: number; signal?: AbortSignal }
+
+/** Parse one grant notice: clears channelId/channelName whenever channelVisible is false. */
+export function remainingChannelGrantNoticeFromWire(value: unknown): RemainingChannelGrantNotice {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const grantId = requiredIdField(source, "grantId"), channelVisible = bool(source, "channelVisible"), tier = str(source, "tier");
+  if (channelVisible === undefined || !tier || !AGENT_OWNERSHIP_NOTIFICATION_TIER_SET.has(tier)) throw new WireShapeError();
+  if (!channelVisible) return { grantId, channelId: null, channelName: null, channelVisible: false, tier: tier as RemainingChannelGrantTier };
+  const channelId = requiredIdField(source, "channelId"), rawName = source.channelName;
+  if (rawName !== undefined && rawName !== null && typeof rawName !== "string") throw new WireShapeError();
+  return { grantId, channelId, channelName: typeof rawName === "string" ? rawName : null, channelVisible: true, tier: tier as RemainingChannelGrantTier };
+}
+
+/** Parse one ownership notification: separates grants and teamMemoryAllowed, whitelists keys. */
+export function agentOwnershipNotificationFromWire(value: unknown, expectedWorkspaceId?: string): AgentOwnershipNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  if ("workspaceId" in source && source.workspaceId !== undefined) {
+    const rowWs = str(source, "workspaceId")?.trim().toLowerCase();
+    if (!rowWs || (expectedWorkspaceId !== undefined && rowWs !== expectedWorkspaceId)) throw new WireShapeError();
+  }
+  const transitionKind = str(source, "transitionKind"), teamMemoryAllowed = bool(source, "teamMemoryAllowed");
+  const rawGrants = arrayField(source, "remainingGrants"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!transitionKind || !AGENT_OWNERSHIP_NOTIFICATION_KIND_SET.has(transitionKind) || teamMemoryAllowed === undefined ||
+      rawGrants === null || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) throw new WireShapeError();
+  const seenGrantIds = new Set<string>(), remainingGrants: RemainingChannelGrantNotice[] = [];
+  for (const entry of rawGrants) {
+    const grant = remainingChannelGrantNoticeFromWire(entry);
+    if (!seenGrantIds.has(grant.grantId)) { seenGrantIds.add(grant.grantId); remainingGrants.push(grant); }
+  }
+  return {
+    id: requiredIdField(source, "id"), transitionId: requiredIdField(source, "transitionId"),
+    agentMemberId: requiredIdField(source, "agentMemberId"), transitionKind: transitionKind as AgentOwnershipNotificationTransitionKind,
+    teamMemoryAllowed, remainingGrants, summaryLine, createdAtMs, readAtMs: optionalSafeIntField(source, "readAtMs") ?? null,
+  };
+}
+
+/** Parse list response: validates schema, dedupes ids, preserves summaryLine and server mask. */
+export function agentOwnershipNotificationsFromWire(value: unknown, expectedWorkspaceId?: string): AgentOwnershipNotification[] {
+  const root = responseRecord(value);
+  if (str(root, "schema") !== AGENT_OWNERSHIP_NOTIFICATION_SCHEMA) throw new WireShapeError();
+  const rawList = arrayField(root, "notifications");
+  if (rawList === null) throw new WireShapeError();
+  const expectedWs = expectedWorkspaceId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), notifications: AgentOwnershipNotification[] = [];
+  for (const entry of rawList) {
+    const item = agentOwnershipNotificationFromWire(entry, expectedWs);
+    if (!seenIds.has(item.id)) { seenIds.add(item.id); notifications.push(item); }
+  }
+  return notifications;
+}
+
+/** OpenAPI `listAgentOwnershipNotifications`: omits limit by default (50), sends 0 recipient args. */
+export async function listAgentOwnershipNotifications(
+  workspaceId: string, options: ListAgentOwnershipNotificationsOptions = {}
+): Promise<AgentOwnershipNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid agent ownership notification limit");
+    query.set("limit", String(Math.min(AGENT_OWNERSHIP_NOTIFICATION_MAX_LIMIT, Math.max(AGENT_OWNERSHIP_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const suffix = query.toString(), startedAs = sessionStamp();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-ownership-notifications${suffix ? `?${suffix}` : ""}`;
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentOwnershipNotificationsFromWire(raw, ws);
 }
