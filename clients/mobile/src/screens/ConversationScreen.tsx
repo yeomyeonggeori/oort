@@ -3068,6 +3068,7 @@ export default function ConversationScreen({
           channelId={channelId}
           directory={directory}
           nowMs={nowMs}
+          archived={channel?.archivedAtMs !== undefined}
           onClose={closeMedia}
         />
       ) : null}
