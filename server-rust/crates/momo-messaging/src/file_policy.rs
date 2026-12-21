@@ -268,6 +268,135 @@ pub fn apply_policy_patch_slice1(
     })
 }
 
+/// ADR-0228 D1 execution places evaluated under ADR-0231 D5 confidential-channel rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FileMetadataExecutionPlace {
+    SameServer,
+    SharedRunner,
+    LocalMachine,
+    DedicatedRunner,
+    ExternalConnection,
+}
+
+impl FileMetadataExecutionPlace {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "same_server" => Some(Self::SameServer),
+            "shared_runner" => Some(Self::SharedRunner),
+            "local_machine" => Some(Self::LocalMachine),
+            "dedicated_runner" => Some(Self::DedicatedRunner),
+            "external_connection" => Some(Self::ExternalConnection),
+            _ => None,
+        }
+    }
+
+    /// ADR-0231 D5: only `same_server` and `shared_runner` count as same-server.
+    pub const fn is_same_server_for_confidential(self) -> bool {
+        matches!(self, Self::SameServer | Self::SharedRunner)
+    }
+}
+
+/// Closed call purpose for confidential file-metadata evaluation (ADR-0231 D4 · D5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FileMetadataCallPurpose {
+    OrganizeOnAsk,
+    OrganizeSuggestByName,
+    Other,
+}
+
+/// Closed refusal reasons for [`judge_confidential_file_metadata`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfidentialMetadataDenyReason {
+    BaseReadRevokedOrDenied,
+    ChannelMismatch,
+    PolicyClosed,
+    DisallowedCallPurpose,
+    DisallowedActor,
+    UnknownExecutionPlace,
+    OutsideServerExecutionPlace,
+}
+
+/// Closed confidential-channel disclosure verdict (ADR-0231 D5 · D6, ADR-0228 D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfidentialFileMetadataVerdict {
+    GeneralChannelUseExistingPolicy,
+    AllowConfidentialNameAndKind,
+    Deny(ConfidentialMetadataDenyReason),
+}
+
+impl ConfidentialFileMetadataVerdict {
+    pub const fn allows_confidential_name_and_kind(self) -> bool {
+        matches!(self, Self::AllowConfidentialNameAndKind)
+    }
+
+    /// ADR-0231 D5: confidential calls never open content, summaries, or team memory.
+    pub const fn allows_confidential_content_summary_or_team_memory(self) -> bool {
+        let _ = self;
+        false
+    }
+}
+
+/// Fresh inputs for [`judge_confidential_file_metadata`]; callers must re-read live state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConfidentialFileMetadataInput<'a> {
+    pub policy: &'a ChannelFilePolicy,
+    pub call_channel_id: Uuid,
+    pub base_read_allowed: bool,
+    pub actor_agent_member_id: Uuid,
+    pub is_team_helper: bool,
+    pub execution_place: Option<FileMetadataExecutionPlace>,
+    pub call_purpose: FileMetadataCallPurpose,
+}
+
+/// Pure judgment for confidential file name+kind disclosure (ADR-0231 D5 · D6, ADR-0228 D1).
+pub fn judge_confidential_file_metadata(
+    input: &ConfidentialFileMetadataInput<'_>,
+) -> ConfidentialFileMetadataVerdict {
+    use ConfidentialFileMetadataVerdict as V;
+    use ConfidentialMetadataDenyReason as R;
+    let p = input.policy;
+    if !input.base_read_allowed {
+        return V::Deny(R::BaseReadRevokedOrDenied);
+    }
+    if input.call_channel_id.is_nil() || input.call_channel_id != p.channel_id {
+        return V::Deny(R::ChannelMismatch);
+    }
+    if !p.is_confidential {
+        return V::GeneralChannelUseExistingPolicy;
+    }
+    let mode_ok = matches!(
+        p.organize_mode,
+        FileOrganizeMode::OnAsk | FileOrganizeMode::SuggestByName
+    );
+    if p.export_scope != FileExportScope::ChannelOnly
+        || p.content_read_ceiling != FileContentReadCeiling::None
+        || !mode_ok
+    {
+        return V::Deny(R::PolicyClosed);
+    }
+    let purpose_ok = match input.call_purpose {
+        FileMetadataCallPurpose::OrganizeOnAsk => true,
+        FileMetadataCallPurpose::OrganizeSuggestByName => {
+            p.organize_mode == FileOrganizeMode::SuggestByName && p.new_attachment_metadata_read
+        }
+        FileMetadataCallPurpose::Other => false,
+    };
+    if !purpose_ok {
+        return V::Deny(R::DisallowedCallPurpose);
+    }
+    let actor = input.actor_agent_member_id;
+    if actor.is_nil() || (p.organizer_agent_member_id != Some(actor) && !input.is_team_helper) {
+        return V::Deny(R::DisallowedActor);
+    }
+    match input.execution_place {
+        None => V::Deny(R::UnknownExecutionPlace),
+        Some(pl) if !pl.is_same_server_for_confidential() => {
+            V::Deny(R::OutsideServerExecutionPlace)
+        }
+        Some(_) => V::AllowConfidentialNameAndKind,
+    }
+}
+
 fn decode_policy_row(
     channel_id: Uuid,
     row: &sqlx::postgres::PgRow,
@@ -706,5 +835,82 @@ mod tests {
         assert_eq!(applied.organize_mode, FileOrganizeMode::AutoCollect);
         assert!(applied.new_attachment_metadata_read);
         assert_eq!(applied.revision, 1);
+    }
+
+    #[test]
+    fn confidential_metadata_judgment_enforces_site_actor_purpose_and_reeval() {
+        use ConfidentialFileMetadataVerdict as V;
+        use ConfidentialMetadataDenyReason as R;
+        use FileMetadataCallPurpose as C;
+        use FileMetadataExecutionPlace as P;
+
+        let u = Uuid::from_u128;
+        let (ch, ch2, org, hlp, oth) = (u(1), u(2), u(10), u(11), u(12));
+        let conf = ChannelFilePolicy {
+            is_confidential: true,
+            export_scope: FileExportScope::ChannelOnly,
+            content_read_ceiling: FileContentReadCeiling::None,
+            organize_mode: FileOrganizeMode::OnAsk,
+            organizer_agent_member_id: Some(org),
+            ..ChannelFilePolicy::default_for_channel(ch)
+        };
+        let t = |policy: &ChannelFilePolicy, cid, bok, act, h, pl, cp| {
+            let i = ConfidentialFileMetadataInput {
+                policy,
+                call_channel_id: cid,
+                base_read_allowed: bok,
+                actor_agent_member_id: act,
+                is_team_helper: h,
+                execution_place: pl,
+                call_purpose: cp,
+            };
+            let v = judge_confidential_file_metadata(&i);
+            assert_eq!(v, judge_confidential_file_metadata(&i));
+            assert!(!v.allows_confidential_content_summary_or_team_memory());
+            v
+        };
+        let (ok, d) = (V::AllowConfidentialNameAndKind, V::Deny);
+        let (ask, sug_c, oth_c) = (C::OrganizeOnAsk, C::OrganizeSuggestByName, C::Other);
+        let (same, loc) = (Some(P::SameServer), Some(P::LocalMachine));
+        let out = d(R::OutsideServerExecutionPlace);
+        for (actor, h) in [(org, false), (hlp, true)] {
+            for (pl, exp) in [
+                (P::SameServer, ok),
+                (P::SharedRunner, ok),
+                (P::LocalMachine, out),
+                (P::DedicatedRunner, out),
+                (P::ExternalConnection, out),
+            ] {
+                let v = t(&conf, ch, true, actor, h, Some(pl), ask);
+                assert_eq!((v, v.allows_confidential_name_and_kind()), (exp, exp == ok));
+            }
+        }
+        assert_eq!(P::parse("unknown_runner"), None);
+        for (c, b, a, h, pl, cp, r) in [
+            (ch, true, org, false, None, ask, R::UnknownExecutionPlace),
+            (ch, true, org, false, same, oth_c, R::DisallowedCallPurpose),
+            (ch, true, org, false, same, sug_c, R::DisallowedCallPurpose),
+            (ch, true, oth, false, same, ask, R::DisallowedActor),
+            (ch, true, Uuid::nil(), true, same, ask, R::DisallowedActor),
+            (ch2, true, org, false, same, ask, R::ChannelMismatch),
+            (ch, false, org, false, same, ask, R::BaseReadRevokedOrDenied),
+        ] {
+            assert_eq!(t(&conf, c, b, a, h, pl, cp), d(r));
+        }
+        let (mut off, mut bad, mut sug) = (conf.clone(), conf.clone(), conf.clone());
+        off.organize_mode = FileOrganizeMode::Off;
+        bad.content_read_ceiling = FileContentReadCeiling::GrantedCollections;
+        sug.organize_mode = FileOrganizeMode::SuggestByName;
+        assert_eq!(t(&off, ch, true, org, false, same, ask), d(R::PolicyClosed));
+        assert_eq!(t(&bad, ch, true, org, false, same, ask), d(R::PolicyClosed));
+        let v_s = t(&sug, ch, true, org, false, same, sug_c);
+        assert_eq!(v_s, d(R::DisallowedCallPurpose));
+        sug.new_attachment_metadata_read = true;
+        assert_eq!(t(&sug, ch, true, org, false, same, sug_c), ok);
+        let gp = ChannelFilePolicy::default_for_channel(ch);
+        let gv = t(&gp, ch, true, oth, false, loc, oth_c);
+        assert_eq!(gv, V::GeneralChannelUseExistingPolicy);
+        let rv = t(&gp, ch, false, oth, false, same, ask);
+        assert_eq!(rv, d(R::BaseReadRevokedOrDenied));
     }
 }
