@@ -13,7 +13,7 @@ import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { seedComposerText, seedThreadComposerText } from "@/features/chat/draftStore";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import type { CommandSuggestSlotProps } from "@/features/timeline/commandSuggestSlot";
+import type { CommandCardProps } from "@/features/timeline/commandSuggestSlot";
 import { useChannels } from "@/features/workspace/useWorkspace";
 import { workRequestTarget } from "@/features/work/personalAgentCalling";
 
@@ -69,7 +69,7 @@ export function WorkRequestOpenSuggestion({
   directory,
   channelId,
   rootId,
-}: CommandSuggestSlotProps) {
+}: CommandCardProps) {
   const formatMessage = useFormatMessage();
   const navigate = useNavigate();
   const { workspaceId } = useSession();
