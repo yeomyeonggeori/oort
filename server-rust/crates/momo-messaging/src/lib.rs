@@ -282,8 +282,10 @@ pub use file_collection::{
 };
 pub use file_policy::{
     apply_policy_patch_slice1, can_edit_channel_file_policy, get_channel_file_policy_in_tx,
-    update_channel_file_policy_in_tx, ChannelFilePolicy, ChannelFilePolicyError,
-    ChannelFilePolicyPatch, ChannelPolicyEditAuth, FileContentReadCeiling, FileExportScope,
+    judge_confidential_file_metadata, update_channel_file_policy_in_tx, ChannelFilePolicy,
+    ChannelFilePolicyError, ChannelFilePolicyPatch, ChannelPolicyEditAuth,
+    ConfidentialFileMetadataInput, ConfidentialFileMetadataVerdict, ConfidentialMetadataDenyReason,
+    FileContentReadCeiling, FileExportScope, FileMetadataCallPurpose, FileMetadataExecutionPlace,
     FileOrganizeMode,
 };
 pub use hosted_inbox::{
