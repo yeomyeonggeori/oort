@@ -3477,7 +3477,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "订阅作用于整个工作区，无法仅针对单个频道发送。"
+      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [

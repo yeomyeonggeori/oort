@@ -1,33 +1,69 @@
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
+import { useEscapeGuard } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import {
-  EVENT_SUBSCRIPTION_KINDS,
+  isSubscriptionClientOnline,
+  useNoReplayMutation,
+  useSubscriptionChannels,
+  useSubscriptionDeliveriesQuery,
+} from "./useSubscriptionChannels";
+import { channelLabel, useDirectory } from "@/features/workspace/useWorkspace";
+import {
+  EVENT_SUBSCRIPTION_ROTATE_OVERLAP_SECONDS,
+  OUTBOUND_EVENT_SCOPE_SUPPORTED,
+  SUBSCRIPTION_FORMATS,
+  canRedeliverDelivery,
   createEventSubscription,
   deleteEventSubscription,
-  UNVERIFIED_CREATE_MESSAGE,
-  deliveryFailureLine,
-  destinationError,
-  disabledReasonLine,
-  eventKindLabel,
-  eventKindPayload,
-  eventKindsLabel,
-  eventSubscriptionErrorMessage,
+  effectiveSubscriptionFormat,
   eventSubscriptionState,
-  eventSubscriptionStatus,
+  filterVisibleSubscriptions,
+  formatDeliveryFailureClass,
+  formatDeliveryFailureLine,
+  formatDeliveryOutcome,
+  formatDestinationError,
+  formatDisabledReason,
+  formatEventKindLabel,
+  formatEventKindPayload,
+  formatEventKindsLabel,
+  formatFormatDetail,
+  formatFormatLabel,
+  formatSubscriptionError,
+  formatSubscriptionStatus,
+  hasBodyEgress,
+  isBodyIncludedForKind,
+  isBodyOptionalKind,
+  isChannelScopedSubscription,
+  isSelectableSubscriptionChannel,
   listEventSubscriptions,
+  maskSubscriptionDestination,
+  nextSelectedChannelIds,
   normalizeDestination,
+  offeredOutboundEventKinds,
+  redeliverEventSubscriptionDelivery,
+  rotateEventSubscriptionSecret,
+  sealedProviderOfUrl,
   setEventSubscriptionEnabled,
+  testEventSubscription,
   type CreatedEventSubscription,
   type EventSubscription,
-  type EventSubscriptionKind,
+  type EventSubscriptionDelivery,
+  type EventSubscriptionFormat,
+  type EventSubscriptionScope,
+  type EventSubscriptionTestResult,
+  type OutboundStage1EventKind,
+  type SelectableChannel,
 } from "@momo/core/features/settings/eventSubscriptions";
 import { formatDay, isOperatorDenied } from "@momo/core/features/settings/model";
+import { ApiError, uuidEq } from "@momo/core/lib/api";
+import { WireShapeError } from "@momo/core/lib/wire";
 import {
+  ChoiceRadios,
   ConfirmButton,
   CopyButton,
   Field,
@@ -41,37 +77,34 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
-// 설정 > 이벤트 구독 (#1202 워커 V, macOS MomoEventSubscriptionSettingsView 이식).
+// 설정 > 밖으로 보내는 알림 (ADR-0233 D2~D9 · #7470).
 //
-// The panel governs one thing: which workspace events oort pushes OUT to a
-// third-party HTTPS address. Everything it draws is a projection of the four
-// `event-subscriptions` operations; nothing new was added to the wire.
-//
-// Three things this surface is responsible for saying out loud, none of which
-// the macOS original states in full and none of which is guessable from the UI:
-//
-//   1. 대상 = 워크스페이스. The delivery trigger has no channel predicate
-//      (033_event_subscription.sql), so there is no channel picker to draw and
-//      the scope is written as a sentence instead. Drawing a picker that the
-//      server would ignore is the failure this panel exists to avoid.
-//   2. 나가는 것 = 본문 포함. 멘션/승인 요청 projections carry the message body.
-//      Each checkbox therefore names what that event actually sends, and no
-//      event is pre-selected: opting a workspace's message text out of the
-//      tenant is a decision, not a default.
-//   3. 서명 비밀은 한 번. The secret is derived on create and never stored, so
-//      it exists on this client for exactly one render pass. It lives in React
-//      state, is never written to a query cache, a log, or storage, and the
-//      block that shows it says what happens when it is gone.
-//
-// Permission is the server's answer, not this client's guess: a 403 on the list
-// read swaps in the operator notice rather than a form whose save must fail.
+// Controls what workspace or channel events oort pushes OUT to an external
+// HTTPS address (`oort` signed JSON, `slack`, or `discord`), plus one-time
+// signing secret reveal/rotation (24h overlap), test ping, and metadata-only
+// recent 50 deliveries with 7-day failed redelivery.
 // =============================================================================
 
 type RowIssue = { id: string; message: string };
 
+interface IssuedSecret {
+  subscriptionId: string;
+  url: string;
+  eventKinds: readonly string[];
+  secret: string;
+  signatureVersion: string;
+  algorithm: string;
+  from: "create" | "rotate";
+  isChannelScoped: boolean;
+  listRefAtIssue: readonly EventSubscription[] | undefined;
+  previousSecretExpiresAtMs?: number;
+}
+
 interface SectionProps {
   workspaceId: string;
+  memberId?: string;
   offline: boolean;
+  extendedScopeSupported?: boolean;
 }
 
 export function EventSubscriptionSection(props: SectionProps) {
@@ -81,15 +114,23 @@ export function EventSubscriptionSection(props: SectionProps) {
     queryKey: ["settings", "event-subscriptions", workspaceId],
     queryFn: () => listEventSubscriptions(workspaceId),
     retry: false,
-    onDenied: () => setRevision(value => value + 1),
+    onDenied: () => setRevision((value) => value + 1),
   });
   // Drop one-time secrets and any late create callbacks with the old form.
-  return <SubscriptionPanel key={workspaceId + ":" + revision} {...props} subscriptions={subscriptions} />;
+  return (
+    <SubscriptionPanel
+      key={`${workspaceId}:${revision}`}
+      {...props}
+      subscriptions={subscriptions}
+    />
+  );
 }
 
 function SubscriptionPanel({
   workspaceId,
+  memberId,
   offline,
+  extendedScopeSupported = OUTBOUND_EVENT_SCOPE_SUPPORTED,
   subscriptions,
 }: SectionProps & {
   subscriptions: ReturnType<typeof useGuardedCachedQuery<EventSubscription[]>>;
@@ -97,38 +138,87 @@ function SubscriptionPanel({
   const formatMessage = useFormatMessage();
   const lines = [
     formatMessage("settings.eventSub.introLine1"),
-    formatMessage("settings.eventSub.introLine2"),
+    formatMessage(
+      extendedScopeSupported
+        ? "outboundNotifications.intro.scope"
+        : "outboundNotifications.scope.workspaceOnlyServerNote"
+    ),
   ];
   const client = useQueryClient();
   const queryKey = ["settings", "event-subscriptions", workspaceId];
-  const [issued, setIssued] = useState<CreatedEventSubscription | null>(null);
+  const channelsQuery = useSubscriptionChannels(workspaceId, offline);
+  const { directory } = useDirectory(workspaceId);
+
+  const channelsConfirmed =
+    channelsQuery.isSuccess &&
+    !channelsQuery.isError &&
+    !channelsQuery.isFetching &&
+    !channelsQuery.isPaused &&
+    Array.isArray(channelsQuery.data);
+
+  const allChannels = useMemo<SelectableChannel[]>(
+    () =>
+      channelsConfirmed
+        ? (channelsQuery.data as SelectableChannel[]).filter(
+            (c) => Boolean(c.workspaceId) && uuidEq(c.workspaceId!, workspaceId)
+          )
+        : [],
+    [channelsConfirmed, channelsQuery.data, workspaceId]
+  );
+
+  const selectableChannels = useMemo(
+    () => allChannels.filter((c) => isSelectableSubscriptionChannel(c, memberId, workspaceId)),
+    [allChannels, memberId, workspaceId]
+  );
+
+  const channelNameById = useMemo(() => {
+    const map = new Map<string, { label: string; kind: "public" | "private" }>();
+    for (const ch of selectableChannels) {
+      map.set(ch.id.toLowerCase(), {
+        label: `#${channelLabel(formatMessage, ch as Parameters<typeof channelLabel>[1], directory, memberId ?? "")}`,
+        kind: ch.kind === "private" ? "private" : "public",
+      });
+    }
+    return map;
+  }, [selectableChannels, formatMessage, directory, memberId]);
+
+  const [issued, setIssued] = useState<IssuedSecret | null>(null);
+  const [createdNotice, setCreatedNotice] = useState<string | null>(null);
   const [rowIssue, setRowIssue] = useState<RowIssue | null>(null);
   const [removed, setRemoved] = useState("");
+  const [testResults, setTestResults] = useState<Record<string, EventSubscriptionTestResult>>({});
   const offlineReasonId = useId();
-  // 이 목록이 잠기는 사실은 **둘**이다: 연결이 끊긴 것과, 이 목록이 방금 보낸
-  // 앞선 쓰기. 둘째에는 문장이 없어서 그 이유로 잠긴 이웃 줄들은 사유 없이
-  // 회색이었다 (#1542 · #1540 design-review M①). `HostedConnectionSection` 이
-  // `CLEANUP_BUSY_NOTE` 로 세운 것과 같은 모양이다 — 문장은 한 번 서고, 그것
-  // 때문에 잠긴 컨트롤들이 전부 그 하나를 가리키며, 한 번에 하나만 선다.
   const busyReasonId = useId();
 
-  // The one-time secret can render below the fold on a short window, and it is
-  // the only chance anyone gets to read it. Same landing as the invite code.
+  const mountedRef = useRef(true);
+  const accessEpochRef = useRef(0);
+  const createResetRef = useRef<(() => void) | null>(null);
+  const listDataRef = useRef<readonly EventSubscription[] | undefined>(subscriptions.data);
+  listDataRef.current = subscriptions.data;
+
+  const accessLost =
+    subscriptions.isError &&
+    (isOperatorDenied(subscriptions.error) ||
+      (subscriptions.error instanceof ApiError && subscriptions.error.status === 401));
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      accessEpochRef.current += 1;
+      setIssued(null);
+    };
+  }, []);
+
   const issuedRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!issued || !issuedRef.current) return;
     issuedRef.current.focus({ preventScroll: true });
-    issuedRef.current.scrollIntoView({ block: "nearest" });
+    issuedRef.current.scrollIntoView?.({ block: "nearest" });
   }, [issued]);
 
-  // Where the keyboard goes once a deleted row stops existing (R2 M-R1).
-  //
-  // `ConfirmButton` puts focus back on the trigger, which is right until the
-  // round trip finishes and takes the trigger's row with it. Only this
-  // component knows what the row was NEXT TO, so it picks the landing before
-  // the delete goes out and applies it when the list actually changes: the row
-  // below, else the row above, else the address field of the form — the one
-  // control still on screen when the list empties.
+  useEscapeGuard(issued !== null);
+
   const listRef = useRef<HTMLUListElement | null>(null);
   const createUrlRef = useRef<HTMLInputElement | null>(null);
   const landing = useRef<string | null>(null);
@@ -140,22 +230,37 @@ function SubscriptionPanel({
       createUrlRef.current?.focus({ preventScroll: true });
       return;
     }
+    const escapedTarget =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(target)
+        : target.replace(/["\\]/g, "\\$&");
     listRef.current
       ?.querySelector<HTMLElement>(
-        `[data-row-id="${CSS.escape(target)}"] [data-testid="event-subscription-toggle"]`
+        `[data-row-id="${escapedTarget}"] [data-testid="event-subscription-toggle"]`
       )
       ?.focus({ preventScroll: true });
   }, [subscriptions.data]);
 
   const invalidate = () => void client.invalidateQueries({ queryKey });
 
+  function requireAccess(subscription: EventSubscription) {
+    if (!isChannelScopedSubscription(subscription)) return;
+    const channels = channelsQuery.currentChannels();
+    if (
+      !mountedRef.current || !channels ||
+      !filterVisibleSubscriptions([subscription], channels, true, memberId).length
+    ) throw new WireShapeError();
+  }
+
   const toggle = useMutation({
-    mutationFn: (input: { subscription: EventSubscription; enabled: boolean }) =>
-      setEventSubscriptionEnabled(
+    mutationFn: (input: { subscription: EventSubscription; enabled: boolean }) => {
+      requireAccess(input.subscription);
+      return setEventSubscriptionEnabled(
         workspaceId,
         input.subscription.id,
         input.enabled
-      ),
+      );
+    },
     onMutate: () => {
       setRowIssue(null);
       setRemoved("");
@@ -164,7 +269,7 @@ function SubscriptionPanel({
     onError: (error, input) =>
       setRowIssue({
         id: input.subscription.id,
-        message: eventSubscriptionErrorMessage(
+        message: formatSubscriptionError(
           formatMessage,
           input.enabled ? "enable" : "disable",
           error
@@ -173,41 +278,168 @@ function SubscriptionPanel({
   });
 
   const remove = useMutation({
-    mutationFn: (subscription: EventSubscription) =>
-      deleteEventSubscription(workspaceId, subscription.id),
+    mutationFn: (subscription: EventSubscription) => {
+      requireAccess(subscription);
+      return deleteEventSubscription(workspaceId, subscription.id);
+    },
     onMutate: () => {
       setRowIssue(null);
       setRemoved("");
     },
     onSuccess: (_deleted, subscription) => {
-      // A deleted row's secret is dead material; do not leave it on screen.
       setIssued((current) =>
-        current?.eventSubscription.id === subscription.id ? null : current
+        current?.subscriptionId === subscription.id ? null : current
       );
-      // Nothing on screen says an irreversible thing succeeded — the row simply
-      // stops being there, which a screen reader does not narrate. Say it, and
-      // name the row that went so it is not confusable with any other delete.
       setRemoved(
         formatMessage("settings.eventSub.deletedAnnouncement", {
-          subject: rowSubject(subscription),
+          subject: rowSubject(formatMessage, subscription),
         })
       );
-      const rows = subscriptions.data ?? [];
-      const gone = rows.findIndex((row) => row.id === subscription.id);
-      const next = rows[gone + 1] ?? rows[gone - 1];
+      const visible = filterVisibleSubscriptions(
+        subscriptions.data ?? [],
+        allChannels,
+        channelsConfirmed,
+        memberId
+      );
+      const gone = visible.findIndex((row) => row.id === subscription.id);
+      const next = visible[gone + 1] ?? visible[gone - 1];
       landing.current = next?.id ?? "";
       invalidate();
     },
     onError: (error, subscription) =>
       setRowIssue({
         id: subscription.id,
-        message: eventSubscriptionErrorMessage(formatMessage, "delete", error),
+        message: formatSubscriptionError(formatMessage, "delete", error),
       }),
   });
 
-  // A 403 is the server answering the whole panel, so it replaces the whole
-  // panel: drawing a create form whose save is guaranteed to fail is worse than
-  // saying who can.
+  const testSend = useMutation({
+    mutationFn: (subscription: EventSubscription) => {
+      requireAccess(subscription);
+      return testEventSubscription(workspaceId, subscription.id);
+    },
+    onMutate: () => {
+      setRowIssue(null);
+    },
+    onSuccess: (result, subscription) => {
+      setTestResults((prev) => ({ ...prev, [subscription.id]: result }));
+      void client.invalidateQueries({
+        queryKey: ["settings", "event-subscription-deliveries", workspaceId, subscription.id],
+      });
+    },
+    onError: (error, subscription) =>
+      setRowIssue({
+        id: subscription.id,
+        message: formatSubscriptionError(formatMessage, "test", error),
+      }),
+  });
+
+  const rotate = useMutation({
+    mutationFn: async (subscription: EventSubscription): Promise<{ subscriptionId: string }> => {
+      requireAccess(subscription);
+      const epoch = accessEpochRef.current;
+      const rotated = await rotateEventSubscriptionSecret(
+        workspaceId,
+        subscription.id,
+        EVENT_SUBSCRIPTION_ROTATE_OVERLAP_SECONDS
+      );
+      if (mountedRef.current && accessEpochRef.current === epoch) {
+        setIssued({
+          subscriptionId: subscription.id,
+          url: maskSubscriptionDestination(
+            subscription.url,
+            effectiveSubscriptionFormat(subscription),
+            subscription.urlMasked
+          ),
+          eventKinds: subscription.eventKinds,
+          secret: rotated.secret,
+          signatureVersion: rotated.signatureVersion,
+          algorithm: rotated.algorithm,
+          from: "rotate",
+          isChannelScoped: isChannelScopedSubscription(subscription),
+          listRefAtIssue: listDataRef.current,
+          previousSecretExpiresAtMs: rotated.previousSecretExpiresAtMs,
+        });
+        setCreatedNotice(null);
+      }
+      // Never store signing material in TanStack Query's MutationCache.
+      return { subscriptionId: subscription.id };
+    },
+    onMutate: () => {
+      setRowIssue(null);
+      setIssued(null);
+    },
+    onError: (error, subscription) =>
+      setRowIssue({
+        id: subscription.id,
+        message: formatSubscriptionError(formatMessage, "rotate", error),
+      }),
+  });
+
+  const rotateResetRef = useRef(rotate.reset);
+  rotateResetRef.current = rotate.reset;
+
+  useEffect(() => {
+    accessEpochRef.current += 1;
+    setIssued(null);
+    setCreatedNotice(null);
+    rotateResetRef.current();
+    createResetRef.current?.();
+  }, [workspaceId, memberId, accessLost]);
+
+  const hasChannelScopedRows = useMemo(
+    () => (subscriptions.data ?? []).some(isChannelScopedSubscription),
+    [subscriptions.data]
+  );
+
+  const rows = useMemo(
+    () =>
+      filterVisibleSubscriptions(
+        subscriptions.data ?? [],
+        allChannels,
+        channelsConfirmed,
+        memberId
+      ),
+    [subscriptions.data, allChannels, channelsConfirmed, memberId]
+  );
+
+  useEffect(() => {
+    if (!issued) return;
+    if (accessLost) {
+      setIssued(null);
+      return;
+    }
+    if (issued.isChannelScoped && !channelsConfirmed) {
+      setIssued(null);
+      return;
+    }
+    if (issued.from === "rotate") {
+      if (
+        subscriptions.isSuccess &&
+        !rows.some((row) => uuidEq(row.id, issued.subscriptionId))
+      ) {
+        setIssued(null);
+      }
+      return;
+    }
+    if (
+      subscriptions.isSuccess &&
+      !subscriptions.isFetching &&
+      subscriptions.data !== issued.listRefAtIssue &&
+      !rows.some((row) => uuidEq(row.id, issued.subscriptionId))
+    ) {
+      setIssued(null);
+    }
+  }, [
+    issued,
+    rows,
+    subscriptions.data,
+    subscriptions.isSuccess,
+    subscriptions.isFetching,
+    accessLost,
+    channelsConfirmed,
+  ]);
+
   if (subscriptions.isError && isOperatorDenied(subscriptions.error)) {
     return (
       <SectionShell title={formatMessage("settings.eventSub.title")} lines={lines}>
@@ -219,51 +451,48 @@ function SubscriptionPanel({
     );
   }
 
-  const rows = subscriptions.data ?? [];
-  const busy = toggle.isPending || remove.isPending;
-  // 진행은 잠금이 아니다 (#1403 리뷰 H-1 / #1486 문법). `busy` 는 목록 전체의
-  // 사실이라 그것을 줄의 지우기 버튼에 그대로 넘기면, 지우기를 누른 그 줄이
-  // **자기가 켠 busy 로 자신을 잠근다** — 유일한 진행 낱말이 흐림 아래에서 죽고
-  // 낭독은 「지우는 중, 사용 안 함」이 된다.
-  //
-  // 그래서 진행은 목록이 아니라 **줄**의 사실로 좁힌다: 지금 날고 있는 삭제가
-  // 어느 줄의 것인지는 mutation 이 들고 있는 variables 가 안다. 나머지 줄에게는
-  // 그 쓰기가 여전히 잠금이고, 그것이 옳다 — 그 줄들은 진행 중이 아니라 앞선
-  // 쓰기 때문에 지금 못 하는 것이다.
+  const busy =
+    toggle.isPending ||
+    remove.isPending ||
+    testSend.isPending ||
+    rotate.isPending;
   const removingId = remove.isPending ? (remove.variables?.id ?? null) : null;
-  // 켜고 끄기도 같은 사실이다 (#1541). `ConfirmButton` 이 아니라 raw 트리거라
-  // #1502 의 좌표 밖에 있었고, 그래서 **한 줄 안에서 옆 버튼과 다른 문법**을 쓰고
-  // 있었다: 옆의 지우기는 진행을 낱말로 말하는데 이쪽은 자기가 켠 `busy` 를
-  // native `disabled` 로 되받아, 멈추기를 누른 줄이 멈춘 라벨을 든 채 흐려지고
-  // tab order 에서 빠지며 방금 누른 손에서 초점이 <body> 로 떨어졌다.
   const togglingId = toggle.isPending
     ? (toggle.variables?.subscription.id ?? null)
     : null;
+  const testingId = testSend.isPending ? (testSend.variables?.id ?? null) : null;
+  const rotatingId = rotate.isPending ? (rotate.variables?.id ?? null) : null;
 
-  // Every branch below is the LIST's answer, and only the list's. The form
-  // outlives all of them (design review #1203 M5): a 503 on the read says
-  // nothing about POST /event-subscriptions, and letting one failed GET take
-  // the form away leaves a panel with no action on it at all. It also stops the
-  // panel from jumping a form's height when three skeleton rows resolve.
+  const waitingForChannelVerification =
+    subscriptions.isSuccess &&
+    hasChannelScopedRows &&
+    (channelsQuery.isPending || channelsQuery.isFetching || channelsQuery.isPaused);
+  const channelVerificationFailed =
+    subscriptions.isSuccess &&
+    hasChannelScopedRows &&
+    !channelsQuery.isFetching &&
+    !channelsQuery.isPaused &&
+    channelsQuery.isError;
+
   return (
     <SectionShell title={formatMessage("settings.eventSub.title")} lines={lines}>
-      {subscriptions.isPending ? (
+      {subscriptions.isPending || (waitingForChannelVerification && rows.length === 0) ? (
         <Skeleton ready={false} rows={3} />
       ) : subscriptions.isError ? (
         <InlineBanner
-          message={eventSubscriptionErrorMessage(formatMessage, "load", subscriptions.error)}
+          message={formatSubscriptionError(formatMessage, "load", subscriptions.error)}
           actionLabel={formatMessage("common.action.reload")}
           onAction={() => void subscriptions.refetch()}
           testId="event-subscription-error"
         />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !channelVerificationFailed ? (
         <EmptyInvite
           headline={formatMessage("settings.eventSub.emptyHeadline")}
           detail={formatMessage("settings.eventSub.emptyDetail")}
           className="px-0"
           testId="event-subscription-empty"
         />
-      ) : (
+      ) : rows.length > 0 ? (
         <ul
           ref={listRef}
           className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line"
@@ -272,33 +501,39 @@ function SubscriptionPanel({
           {rows.map((subscription, index) => (
             <SubscriptionRow
               key={subscription.id}
+              workspaceId={workspaceId}
               subscription={subscription}
+              channelNameById={channelNameById}
+              requireAccess={() => requireAccess(subscription)}
               offline={offline}
               busy={busy}
               removing={removingId === subscription.id}
               toggling={togglingId === subscription.id}
-              // The reason a row's controls are grey is one fact, so it is
-              // written once and pointed at from all of them (R2 N-R4). Three
-              // rows made it three sentences; twenty would make it twenty.
-              //
-              // 사실이 둘이므로 문장도 둘이고(오프라인 · 앞선 쓰기), 한 줄이 둘
-              // 다 쓴다 — 한 번에 하나만 서므로 화면에 문장은 언제나 하나다.
+              testing={testingId === subscription.id}
+              rotating={rotatingId === subscription.id}
+              testResult={testResults[subscription.id] ?? null}
               offlineReasonId={offlineReasonId}
               busyReasonId={busyReasonId}
               writesLockReason={index === 0}
               issue={rowIssue?.id === subscription.id ? rowIssue.message : null}
               onToggle={(enabled) => toggle.mutate({ subscription, enabled })}
               onDelete={() => remove.mutate(subscription)}
+              onTest={() => testSend.mutate(subscription)}
+              onRotate={() => rotate.mutate(subscription)}
             />
           ))}
         </ul>
+      ) : null}
+
+      {channelVerificationFailed && (
+        <InlineBanner
+          message={formatMessage("outboundNotifications.scope.channelsLoadError")}
+          actionLabel={formatMessage("common.action.reload")}
+          onAction={() => void channelsQuery.refetch()}
+          testId="event-subscription-channels-error"
+        />
       )}
 
-      {/* A row that stops existing is the only sign the delete worked, and a
-          screen reader does not narrate an absence (R2 M-R1). Not visible: the
-          list already SHOWS the answer, and a standing line repeating it would
-          be an announcement nobody asked to keep. House shape for exactly this
-          — `sr-only` + `role="status"` — as in 사용량's quota block. */}
       <p
         className="sr-only"
         role="status"
@@ -307,18 +542,68 @@ function SubscriptionPanel({
         {removed}
       </p>
 
-      {/* The form is a second thing this panel governs, not more of the list.
-          Without a heading the only word marking the boundary was the commit
-          button's label, at the very bottom (design review #1203 N2). */}
+      {createdNotice && (
+        <p
+          className="break-keep rounded-md border border-ok bg-surface-raised p-3 text-meta text-ink"
+          role="status"
+          data-testid="event-subscription-created-notice"
+        >
+          {createdNotice}
+        </p>
+      )}
+
       <Subsection title={formatMessage("settings.eventSub.createSubsectionTitle")}>
         <CreateForm
+          key={JSON.stringify([workspaceId, memberId, extendedScopeSupported])}
+          currentChannels={channelsQuery.currentChannels}
+          memberId={memberId}
           workspaceId={workspaceId}
           offline={offline}
+          extendedScopeSupported={extendedScopeSupported}
+          channelsConfirmed={channelsConfirmed}
+          selectableChannels={selectableChannels}
+          channelNameById={channelNameById}
           urlRef={createUrlRef}
+          currentSessionEpoch={() => accessEpochRef.current}
+          isCurrentSession={(epoch) =>
+            mountedRef.current && accessEpochRef.current === epoch
+          }
+          registerReset={(resetFn) => {
+            createResetRef.current = resetFn;
+          }}
+          onCreateAttempt={() => {
+            setCreatedNotice(null);
+            setRowIssue(null);
+          }}
           onReloadList={() => void subscriptions.refetch()}
           onCreated={(created) => {
             setRowIssue(null);
-            setIssued(created);
+            const fmt = effectiveSubscriptionFormat(created.eventSubscription);
+            if (fmt === "oort" && created.secret && created.signatureVersion && created.algorithm) {
+              setCreatedNotice(null);
+              setIssued({
+                subscriptionId: created.eventSubscription.id,
+                url: maskSubscriptionDestination(
+                  created.eventSubscription.url,
+                  fmt,
+                  created.eventSubscription.urlMasked
+                ),
+                eventKinds: created.eventSubscription.eventKinds,
+                secret: created.secret,
+                signatureVersion: created.signatureVersion,
+                algorithm: created.algorithm,
+                from: "create",
+                isChannelScoped: isChannelScopedSubscription(created.eventSubscription),
+                listRefAtIssue: listDataRef.current,
+              });
+            } else {
+              setIssued(null);
+              setCreatedNotice(
+                formatMessage("outboundNotifications.format.unsignedCreatedAnnouncement", {
+                  format: formatFormatLabel(formatMessage, fmt),
+                })
+              );
+            }
             invalidate();
           }}
         />
@@ -327,8 +612,12 @@ function SubscriptionPanel({
       {issued && (
         <OneTimeSecret
           focusRef={issuedRef}
-          created={issued}
-          onDismiss={() => setIssued(null)}
+          issued={issued}
+          onDismiss={() => {
+            setIssued(null);
+            rotate.reset();
+            createResetRef.current?.();
+          }}
         />
       )}
     </SectionShell>
@@ -339,99 +628,124 @@ function SubscriptionPanel({
 
 const OFFLINE_ROW_REASON: BlockedFrame = "stopOrDelete";
 
-/**
- * What tells two rows apart, and therefore what every per-row control has to
- * carry in its accessible name.
- *
- * Three "지우기" stops in a tab order are three identical stops, and the row
- * about to be destroyed is not recoverable from the button alone. Module scope
- * because the delete announcement names the row that went, and it has to be the
- * same name the button used (design review #1203 H2, R2 M-R1).
- */
-function rowSubject(subscription: EventSubscription): string {
-  return `${eventKindsLabel(subscription.eventKinds)} ${subscription.url}`;
+function rowSubject(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  subscription: EventSubscription
+): string {
+  const fmt = effectiveSubscriptionFormat(subscription);
+  const displayUrl = maskSubscriptionDestination(
+    subscription.url,
+    fmt,
+    subscription.urlMasked
+  );
+  return `${formatEventKindsLabel(formatMessage, subscription.eventKinds)} ${displayUrl}`;
 }
 
 function SubscriptionRow({
+  workspaceId,
   subscription,
+  channelNameById,
+  requireAccess,
   offline,
   busy,
   removing,
   toggling,
+  testing,
+  rotating,
+  testResult,
   offlineReasonId,
   busyReasonId,
   writesLockReason,
   issue,
   onToggle,
   onDelete,
+  onTest,
+  onRotate,
 }: {
+  workspaceId: string;
   subscription: EventSubscription;
+  channelNameById: Map<string, { label: string; kind: "public" | "private" }>;
+  requireAccess: () => void;
   offline: boolean;
   busy: boolean;
-  /**
-   * 지금 날고 있는 삭제가 **이 줄의 것**인가.
-   *
-   * `busy` 와 갈라져 있는 이유가 이 goal 이다 (#1502): 목록의 사실(`busy`)로
-   * 줄의 버튼을 잠그면 지우기를 누른 줄이 자기가 켠 진행으로 자신을 잠근다.
-   * 진행은 낱말과 `aria-busy` 가 지고, 잠금은 나머지 줄들의 몫이다.
-   */
   removing: boolean;
-  /** 지금 날고 있는 켜고 끄기가 **이 줄의 것**인가. 같은 갈라내기 (#1541). */
   toggling: boolean;
-  /** Id of the one offline sentence this list writes. */
+  testing: boolean;
+  rotating: boolean;
+  testResult: EventSubscriptionTestResult | null;
   offlineReasonId: string;
-  /** Id of the one 「앞선 쓰기」 sentence this list writes (#1542). */
   busyReasonId: string;
-  /** This row is the one that renders both of them. */
   writesLockReason: boolean;
   issue: string | null;
   onToggle: (enabled: boolean) => void;
   onDelete: () => void;
+  onTest: () => void;
+  onRotate: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const status = eventSubscriptionStatus(subscription);
+  const format = effectiveSubscriptionFormat(subscription);
+  const displayUrl = maskSubscriptionDestination(
+    subscription.url,
+    format,
+    subscription.urlMasked
+  );
+  const status = formatSubscriptionStatus(formatMessage, subscription);
   const state = eventSubscriptionState(subscription);
-  const reason = disabledReasonLine(subscription);
-  const failures = deliveryFailureLine(subscription.deliveryFailureCount);
-  const subject = rowSubject(subscription);
-  // A destructive question is being asked about THIS row; nothing else on the
-  // row stands beside it while it is open (design review #1203 N4).
+  const reason = formatDisabledReason(formatMessage, subscription);
+  const failures = formatDeliveryFailureLine(
+    formatMessage,
+    subscription.deliveryFailureCount
+  );
+  const subject = rowSubject(formatMessage, subscription);
+  const bodyEgress = hasBodyEgress(subscription);
   const [confirming, setConfirming] = useState(false);
+  const [showDeliveries, setShowDeliveries] = useState(false);
 
-  /**
-   * 잠긴 컨트롤이 가리키는 문장 하나 (#1542).
-   *
-   * 잠그는 사실이 둘이라 문장도 둘이고, **한 번에 하나만** 선다 — 한 잠금에 두
-   * 이유를 대면 어느 쪽도 답이 아니게 된다. 오프라인이 이기는 이유는 정리 장부의
-   * `lockReasonId` 와 같다: 오프라인이면 앞선 쓰기도 어차피 도착하지 못한다.
-   *
-   * `mine` 은 이 컨트롤 자신의 쓰기가 날고 있는가다. 참이면 이 컨트롤은 잠긴 것이
-   * 아니라 **진행 중**이고, 진행 중에 「왜 못 하는지」를 읽어 주면 하지 못하는
-   * 중이라는 뜻이 된다.
-   *
-   * 질문이 열려 있어 잠긴 경우(`confirming`)에 아무것도 고르지 않는 것은 그
-   * 잠금의 사유가 **바로 옆에 서 있기 때문**이다: 질문 자체가 자기 이름을 가진
-   * 노드로 그 자리에 있고, 그것을 문장으로 한 번 더 적으면 같은 말이 둘이 된다.
-   */
   function lockReason(mine: boolean): string | undefined {
     if (offline) return offlineReasonId;
     return busy && !mine ? busyReasonId : undefined;
   }
 
-  // 진행은 잠금이 아니다 (#1486 회전이 세운 문법 · #1541). 갈라내는 식은 이
-  // 레포가 이미 쓰던 `locked = 잠금들 || (busy && !내_진행)` 이다.
   const toggleLocked = offline || confirming || (busy && !toggling);
-  // 보이는 낱말이 상태를 지므로 낭독되는 이름도 그것을 따라 움직인다 —
-  // `ConfirmButton` 이 `triggerText` 로 하는 것과 같은 규칙이다(WCAG 2.5.3:
-  // 「전송 멈추기」가 이름인 채로 글자만 「멈추는 중」이 되면 label-in-name 이
-  // 깨진다). 낱말꼴은 #1501 정본 — 멈추다·보내다는 고유어라 「-는 중」이다.
+  const testLocked = offline || confirming || (busy && !testing);
   const toggleText = toggling
     ? subscription.enabled
-      ? formatMessage("settings.eventSub.pausing")
-      : formatMessage("settings.eventSub.resuming")
+      ? formatMessage("outboundNotifications.action.pausing")
+      : formatMessage("outboundNotifications.action.resuming")
     : subscription.enabled
-      ? formatMessage("settings.eventSub.pauseDelivery")
-      : formatMessage("settings.eventSub.resumeDelivery");
+      ? formatMessage("outboundNotifications.action.pause")
+      : formatMessage("outboundNotifications.action.resume");
+
+  const scopeInfo = useMemo(() => {
+    if (subscription.scope !== "channels" || !subscription.channelIds?.length) {
+      return {
+        kind: "workspace" as const,
+        label: formatMessage("outboundNotifications.scope.workspaceBadge"),
+      };
+    }
+    const labels = subscription.channelIds
+      .map((id) => channelNameById.get(id.toLowerCase())?.label)
+      .filter((label): label is string => Boolean(label));
+    const isPrivate =
+      subscription.channelKind === "private" ||
+      subscription.channelIds.some(
+        (id) => channelNameById.get(id.toLowerCase())?.kind === "private"
+      );
+    if (isPrivate) {
+      return {
+        kind: "channels" as const,
+        label: formatMessage("outboundNotifications.scope.privateChannelBadge", {
+          channel: labels[0] ?? "",
+        }),
+      };
+    }
+    return {
+      kind: "channels" as const,
+      label: formatMessage("outboundNotifications.scope.channelsBadge", {
+        channels: labels.join(", "),
+      }),
+    };
+  }, [subscription.scope, subscription.channelIds, subscription.channelKind, channelNameById, formatMessage]);
 
   return (
     <li
@@ -439,12 +753,24 @@ function SubscriptionRow({
       data-testid="event-subscription-row"
       data-row-id={subscription.id}
       data-state={state}
+      data-format={format}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 break-keep text-body font-medium text-ink">
-          {eventKindsLabel(subscription.eventKinds)}
+          {formatEventKindsLabel(formatMessage, subscription.eventKinds)}
         </span>
         <StatusChip tone={status.tone}>{status.label}</StatusChip>
+        <StatusChip tone="muted">{formatFormatLabel(formatMessage, format)}</StatusChip>
+        {scopeInfo.kind === "workspace" && (
+          <StatusChip tone="muted">{scopeInfo.label}</StatusChip>
+        )}
+        {bodyEgress && (
+          <span data-testid="event-subscription-row-body-badge">
+            <StatusChip tone="warn">
+              {formatMessage("outboundNotifications.body.badge")}
+            </StatusChip>
+          </span>
+        )}
         <span className="text-meta text-ink-muted" data-numeric>
           {formatMessage("settings.eventSub.createdOn", {
             date: formatDay(subscription.createdAtMs),
@@ -452,22 +778,22 @@ function SubscriptionRow({
         </span>
       </div>
 
-      {/* The address is a token, not prose: it breaks anywhere and keeps the
-          monospace column, so two rows pointing at the same host are told
-          apart by their path rather than by squinting. */}
-      {/* No `data-numeric`: tokens.md §4 gives tabular figures to things that
-          ARE figures (the date below is one), not to everything that happens to
-          be monospaced (design review #1203 N3). */}
+      {scopeInfo.kind === "channels" && (
+        <p
+          className="min-w-0 break-words text-meta text-ink-muted"
+          data-testid="event-subscription-row-scope"
+        >
+          {scopeInfo.label}
+        </p>
+      )}
+
       <p
         className="min-w-0 break-all font-mono text-meta text-ink-muted"
         data-testid="event-subscription-url"
       >
-        {subscription.url}
+        {displayUrl}
       </p>
 
-      {/* The count and the reason are two facts, not one sentence: joined into
-          one line they read as a run-on whose number arrives after the advice
-          it should have preceded. Tight rows (gap-px) so two lines cost one. */}
       {(failures || reason) && (
         <div
           className="flex min-w-0 flex-col gap-px"
@@ -491,6 +817,44 @@ function SubscriptionRow({
         </div>
       )}
 
+      {testResult && (
+        <p
+          className="min-w-0 break-keep rounded bg-surface-raised px-2 py-1 text-meta text-ink"
+          role="status"
+          data-testid="event-subscription-test-result"
+          data-numeric
+        >
+          {testResult.completed
+            ? formatMessage("outboundNotifications.test.result", {
+                outcome: formatDeliveryOutcome(formatMessage, testResult.delivery.outcome),
+                status:
+                  testResult.delivery.httpStatus !== undefined
+                    ? formatMessage("outboundNotifications.test.httpStatus", {
+                        code: String(testResult.delivery.httpStatus),
+                      })
+                    : formatMessage("outboundNotifications.test.noStatus"),
+                duration:
+                  testResult.delivery.durationMs !== undefined
+                    ? formatMessage("outboundNotifications.test.durationMs", {
+                        ms: String(testResult.delivery.durationMs),
+                      })
+                    : formatMessage("outboundNotifications.test.noDuration"),
+              })
+            : formatMessage("outboundNotifications.test.pending")}
+        </p>
+      )}
+
+      {format !== "oort" && (
+        <p
+          className="min-w-0 break-keep text-meta text-ink-muted"
+          data-testid="event-subscription-unsigned-note"
+        >
+          {formatMessage("outboundNotifications.format.noTestNote", {
+            format: formatFormatLabel(formatMessage, format),
+          })}
+        </p>
+      )}
+
       {issue && (
         <p className="break-keep text-meta text-danger" role="alert">
           {issue}
@@ -498,13 +862,6 @@ function SubscriptionRow({
       )}
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {/* 진행은 낱말과 `aria-busy` 가 지고, 잠금은 `aria-disabled` + 흐림 +
-            사유 + 가드가 진다 (#1486 회전 · #1541). native `disabled` 가 아닌
-            이유는 둘이다: ①잠긴 버튼이 tab order 를 떠나면 바로 아래 사유 문장이
-            키보드·AT 로 닿을 수 없는 곳에 놓이고, ②초점을 쥔 채 잠기면 방금 누른
-            손에서 초점이 <body> 로 떨어진다. 옆의 지우기(`ConfirmButton`)가 이미
-            그 문법이라, 이 버튼만 native `disabled` 인 동안 한 줄 안에 두 문법이
-            서 있었다. 클릭을 막는 일은 가드가 진다. */}
         <Button
           type="button"
           variant="secondary"
@@ -525,6 +882,69 @@ function SubscriptionRow({
         >
           {toggleText}
         </Button>
+
+        {format === "oort" && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-disabled={testLocked || undefined}
+            aria-busy={testing || undefined}
+            aria-label={formatMessage("settings.eventSub.rowActionAria", {
+              subject,
+              action: testing
+                ? formatMessage("outboundNotifications.action.testing")
+                : formatMessage("outboundNotifications.action.test"),
+            })}
+            aria-describedby={lockReason(testing)}
+            className={cn(testLocked && "opacity-50")}
+            onClick={() => {
+              if (testLocked || testing) return;
+              onTest();
+            }}
+            data-testid="event-subscription-test"
+          >
+            {testing
+              ? formatMessage("outboundNotifications.action.testing")
+              : formatMessage("outboundNotifications.action.test")}
+          </Button>
+        )}
+
+        {format === "oort" && (
+          <ConfirmButton
+            label={formatMessage("outboundNotifications.action.rotate")}
+            subject={subject}
+            describedBy={lockReason(rotating)}
+            question={formatMessage("outboundNotifications.action.rotateQuestion")}
+            confirmLabel={formatMessage("outboundNotifications.action.rotateConfirm")}
+            disabled={offline || (busy && !rotating)}
+            busy={rotating}
+            busyLabel={formatMessage("outboundNotifications.action.rotating")}
+            onConfirm={onRotate}
+            onAskingChange={setConfirming}
+            testId="event-subscription-rotate"
+          />
+        )}
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={showDeliveries}
+          aria-label={formatMessage("settings.eventSub.rowActionAria", {
+            subject,
+            action: showDeliveries
+              ? formatMessage("outboundNotifications.action.hideDeliveries")
+              : formatMessage("outboundNotifications.action.deliveries"),
+          })}
+          onClick={() => setShowDeliveries((open) => !open)}
+          data-testid="event-subscription-deliveries-toggle"
+        >
+          {showDeliveries
+            ? formatMessage("outboundNotifications.action.hideDeliveries")
+            : formatMessage("outboundNotifications.action.deliveries")}
+        </Button>
+
         <ConfirmButton
           label={formatMessage("settings.eventSub.deleteAction")}
           subject={subject}
@@ -533,32 +953,12 @@ function SubscriptionRow({
           confirmLabel={formatMessage("settings.eventSub.deleteConfirmLabel")}
           disabled={offline || (busy && !removing)}
           busy={removing}
-          // 한자어 동작명사가 없는 자리라 고유어 동사가 「-는 중」을 쓴다 (#1501).
-          // `subject` 가 함께 서 있으므로 목록 한복판에서도 낭독은 「…구독 지우는
-          // 중」 — 어느 줄이 지워지는 중인지가 남는다.
           busyLabel={formatMessage("settings.eventSub.deleting")}
           onConfirm={onDelete}
           onAskingChange={setConfirming}
           testId="event-subscription-delete"
         />
-        {/* Both row controls go grey offline, so the reason stands with them —
-            the same rule this file already applied to the create button, and
-            the one it had not applied here (design review #1203 H3). A control
-            that greys with nothing beside it reads as "you may not", which is a
-            different and wrong sentence about a permission this reader has.
 
-            Written by the first row and pointed at by every row's controls
-            (R2 N-R4): one fact repeated per row is the same sentence three
-            times on a three-row screen and twenty on a twenty-row one, and the
-            control that needs it most is the one whose reader is standing on
-            it — which `aria-describedby` reaches wherever the row sits. Also
-            shown while a question is open, because the 지우기 in that question
-            greys along with everything else (R2 N-R3).
-
-            두 문장이 같은 자리에 서고 한 번에 하나만 그려진다 (#1542): 오프라인이
-            아닐 때에만 「앞선 쓰기」 문장이 설 수 있으므로, 두 사실이 동시에 참인
-            프레임에서도 화면의 사유는 하나다. 형제 정리 장부가 목록 머리에서 같은
-            일을 한다(`OFFLINE_NOTE_ID` / `BUSY_NOTE_ID`). */}
         {offline && writesLockReason && (
           <span
             id={offlineReasonId}
@@ -578,72 +978,441 @@ function SubscriptionRow({
           </span>
         )}
       </div>
+
+      {showDeliveries && (
+        <DeliveryLogPanel
+          workspaceId={workspaceId}
+          subscriptionId={subscription.id}
+          subscriptionEnabled={subscription.enabled}
+          channelScoped={isChannelScopedSubscription(subscription)}
+          requireAccess={requireAccess}
+          offline={offline}
+        />
+      )}
     </li>
+  );
+}
+
+// --- 전달 기록 (최근 50건 · 본문 0건 · 7일 이내 실패 재전달) -------------------
+
+function DeliveryLogPanel({
+  workspaceId,
+  subscriptionId,
+  subscriptionEnabled,
+  channelScoped,
+  requireAccess,
+  offline,
+}: {
+  workspaceId: string;
+  subscriptionId: string;
+  subscriptionEnabled: boolean;
+  channelScoped: boolean;
+  requireAccess: () => void;
+  offline: boolean;
+}) {
+  const formatMessage = useFormatMessage();
+  const client = useQueryClient();
+  const queryKey = [
+    "settings",
+    "event-subscription-deliveries",
+    workspaceId,
+    subscriptionId,
+  ];
+  const deliveries = useSubscriptionDeliveriesQuery(
+    workspaceId,
+    subscriptionId,
+    channelScoped,
+    requireAccess
+  );
+  const [redeliverNotice, setRedeliverNotice] = useState<string | null>(null);
+  const [redeliverError, setRedeliverError] = useState<string | null>(null);
+
+  const redeliver = useMutation({
+    mutationFn: (deliveryId: string) => {
+      requireAccess();
+      return redeliverEventSubscriptionDelivery(workspaceId, subscriptionId, deliveryId);
+    },
+    onMutate: () => {
+      setRedeliverError(null);
+      setRedeliverNotice(null);
+    },
+    onSuccess: () => {
+      setRedeliverNotice(
+        formatMessage("outboundNotifications.deliveries.redeliveredAnnouncement")
+      );
+      void client.invalidateQueries({ queryKey });
+    },
+    onError: (error) => {
+      setRedeliverError(formatSubscriptionError(formatMessage, "redeliver", error));
+    },
+  });
+
+  const redeliveringId = redeliver.isPending ? (redeliver.variables ?? null) : null;
+  const rows: EventSubscriptionDelivery[] = deliveries.data ?? [];
+
+  return (
+    <div
+      className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-raised p-3"
+      data-testid="event-subscription-deliveries-panel"
+    >
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <span className="text-meta font-medium text-ink">
+          {formatMessage("outboundNotifications.deliveries.title")}
+        </span>
+      </div>
+      <p className="break-keep text-meta text-ink-muted">
+        {formatMessage("outboundNotifications.deliveries.noBodyNote")}
+      </p>
+      {!subscriptionEnabled && (
+        <p
+          className="break-keep text-meta text-ink-muted"
+          data-testid="event-subscription-redeliver-disabled-note"
+        >
+          {formatMessage("outboundNotifications.deliveries.disabledRedeliverNote")}
+        </p>
+      )}
+
+      {redeliverNotice && (
+        <p
+          className="break-keep text-meta text-ok"
+          role="status"
+          data-testid="event-subscription-redeliver-notice"
+        >
+          {redeliverNotice}
+        </p>
+      )}
+      {redeliverError && (
+        <p className="break-keep text-meta text-danger" role="alert">
+          {redeliverError}
+        </p>
+      )}
+
+      {deliveries.isPending ? (
+        <Skeleton ready={false} rows={2} />
+      ) : deliveries.isError ? (
+        <InlineBanner
+          message={formatSubscriptionError(
+            formatMessage,
+            "deliveries",
+            deliveries.error
+          )}
+          actionLabel={formatMessage("common.action.reload")}
+          onAction={() => void deliveries.refetch()}
+          testId="event-subscription-deliveries-error"
+        />
+      ) : rows.length === 0 ? (
+        <p
+          className="text-meta text-ink-muted"
+          data-testid="event-subscription-deliveries-empty"
+        >
+          {formatMessage("outboundNotifications.deliveries.empty")}
+        </p>
+      ) : (
+        <ul
+          className="flex min-w-0 flex-col divide-y divide-line"
+          data-testid="event-subscription-deliveries-list"
+        >
+          {rows.map((item) => {
+            const eligible = canRedeliverDelivery(item, { subscriptionEnabled });
+            const isRedelivering = redeliveringId === item.id;
+            const redeliverLocked = offline || (redeliver.isPending && !isRedelivering);
+            const outcomeTone =
+              item.outcome === "delivered"
+                ? "ok"
+                : item.outcome === "failed"
+                  ? "danger"
+                  : item.outcome === "retrying"
+                    ? "warn"
+                    : "muted";
+            return (
+              <li
+                key={item.id}
+                className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                data-testid="event-subscription-delivery-row"
+                data-delivery-id={item.id}
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-meta">
+                  <StatusChip tone={outcomeTone}>
+                    {formatDeliveryOutcome(formatMessage, item.outcome)}
+                  </StatusChip>
+                  <span className="font-medium text-ink">
+                    {formatEventKindLabel(formatMessage, item.eventKind)}
+                  </span>
+                  {item.test && (
+                    <StatusChip tone="muted">
+                      {formatMessage("outboundNotifications.deliveries.testTag")}
+                    </StatusChip>
+                  )}
+                  {item.redeliveryOf && (
+                    <StatusChip tone="muted">
+                      {formatMessage("outboundNotifications.deliveries.redeliveryTag")}
+                    </StatusChip>
+                  )}
+                  {item.httpStatus !== undefined && (
+                    <span className="font-mono text-ink-muted" data-numeric>
+                      {formatMessage("outboundNotifications.test.httpStatus", {
+                        code: String(item.httpStatus),
+                      })}
+                    </span>
+                  )}
+                  {item.durationMs !== undefined && (
+                    <span className="font-mono text-ink-muted" data-numeric>
+                      {formatMessage("outboundNotifications.test.durationMs", {
+                        ms: String(item.durationMs),
+                      })}
+                    </span>
+                  )}
+                  <span className="text-ink-muted" data-numeric>
+                    {formatMessage("outboundNotifications.deliveries.attempts", {
+                      count: String(item.attempts),
+                    })}
+                  </span>
+                  {item.failureClass && (
+                    <span className="text-danger">
+                      {formatDeliveryFailureClass(formatMessage, item.failureClass)}
+                    </span>
+                  )}
+                  <span className="text-ink-muted" data-numeric>
+                    {formatDay(item.createdAtMs)}
+                  </span>
+                </div>
+
+                {eligible && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-disabled={redeliverLocked || undefined}
+                    aria-busy={isRedelivering || undefined}
+                    className={cn(redeliverLocked && "opacity-50")}
+                    onClick={() => {
+                      if (redeliverLocked || isRedelivering) return;
+                      redeliver.mutate(item.id);
+                    }}
+                    data-testid="event-subscription-redeliver"
+                  >
+                    {isRedelivering
+                      ? formatMessage("outboundNotifications.action.redelivering")
+                      : formatMessage("outboundNotifications.action.redeliver")}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
 // --- 만들기 ------------------------------------------------------------------
 
 function CreateForm({
+  currentChannels,
+  memberId,
   workspaceId,
   offline,
+  extendedScopeSupported,
+  channelsConfirmed,
+  selectableChannels,
+  channelNameById,
   urlRef,
+  currentSessionEpoch,
+  isCurrentSession,
+  registerReset,
+  onCreateAttempt,
   onReloadList,
   onCreated,
 }: {
   workspaceId: string;
   offline: boolean;
-  /** Landing for a delete that emptied the list — see `landing` above. */
-  urlRef: React.Ref<HTMLInputElement>;
-  /** The next move the unverified-create sentence names. See below. */
+  memberId?: string;
+  currentChannels: () => readonly SelectableChannel[] | undefined;
+  extendedScopeSupported: boolean;
+  channelsConfirmed: boolean;
+  selectableChannels: readonly SelectableChannel[];
+  channelNameById: Map<string, { label: string; kind: "public" | "private" }>;
+  urlRef: React.RefObject<HTMLInputElement>;
+  currentSessionEpoch: () => number;
+  isCurrentSession: (epoch: number) => boolean;
+  registerReset: (resetFn: () => void) => void;
+  onCreateAttempt: () => void;
   onReloadList: () => void;
   onCreated: (created: CreatedEventSubscription) => void;
 }) {
   const formatMessage = useFormatMessage();
   const urlFieldId = useId();
   const kindsId = useId();
-  // 잠긴 만들기가 가리키는 사유. 아래 오프라인 문장이 이 id 를 진다 — 목록 쪽
-  // 두 사유(`offlineReasonId`/`busyReasonId`)와 같은 배선이고, 여기서 잠그는
-  // 사실은 오프라인 하나뿐이라 문장도 하나다.
+  const scopeId = useId();
+  const bodyToggleId = useId();
   const offlineReasonId = useId();
-  const [url, setUrl] = useState("");
-  const [kinds, setKinds] = useState<EventSubscriptionKind[]>([]);
-  // Only after a submit attempt: complaining about an address while it is still
-  // being typed is a rule stated at the worst possible moment.
+
+  const [scope, setScope] = useState<EventSubscriptionScope>("workspace");
+  const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>([]);
+  const [format, setFormat] = useState<EventSubscriptionFormat>("oort");
+  // Keep the draft in an unnamed password control only. A controlled
+  // value would also serialize the bearer URL into the DOM value attribute.
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [rejectedSealedProvider, setRejectedSealedProvider] = useState<
+    "slack" | "discord" | null
+  >(null);
+  const [kinds, setKinds] = useState<OutboundStage1EventKind[]>([]);
+  const [includeBody, setIncludeBody] = useState(false);
+  const [bodyNoticeShown, setBodyNoticeShown] = useState(false);
   const [attempted, setAttempted] = useState(false);
 
-  const create = useMutation({
-    mutationFn: () =>
-      createEventSubscription(workspaceId, { url, eventKinds: kinds }),
-    onSuccess: (created) => {
-      setUrl("");
-      setKinds([]);
-      setAttempted(false);
-      onCreated(created);
+  const offeredKinds = offeredOutboundEventKinds(format, extendedScopeSupported);
+
+  const effectiveScope: EventSubscriptionScope = extendedScopeSupported
+    ? scope
+    : "workspace";
+
+  const selectableChannelIdSet = useMemo(
+    () => new Set(selectableChannels.map((c) => c.id.toLowerCase())),
+    [selectableChannels]
+  );
+
+  const missingSelectedChannel = useMemo(
+    () =>
+      effectiveScope === "channels" &&
+      selectedChannelIds.some(
+        (id) => !channelsConfirmed || !selectableChannelIdSet.has(id.toLowerCase())
+      ),
+    [effectiveScope, selectedChannelIds, channelsConfirmed, selectableChannelIdSet]
+  );
+
+  const selectedPrivateChannel = useMemo(() => {
+    if (effectiveScope !== "channels" || !channelsConfirmed) return null;
+    for (const id of selectedChannelIds) {
+      const ch = selectableChannels.find((c) => uuidEq(c.id, id));
+      if (ch && ch.kind === "private") return ch;
+    }
+    return null;
+  }, [effectiveScope, channelsConfirmed, selectedChannelIds, selectableChannels]);
+
+  const hasOptionalBodyKindSelected = useMemo(
+    () =>
+      extendedScopeSupported &&
+      format === "oort" &&
+      kinds.some((kind) => isBodyOptionalKind(kind)),
+    [extendedScopeSupported, format, kinds]
+  );
+
+  const create = useNoReplayMutation({
+    // A submit must never resume later with a different draft.
+    mutationFn: async (): Promise<{
+      subscriptionId: string;
+      format: EventSubscriptionFormat;
+    }> => {
+      if (effectiveScope === "channels") {
+        const channels = currentChannels();
+        if (
+          !channelsConfirmed || !channels || selectedChannelIds.length === 0 ||
+          selectedChannelIds.some((id) => !channels.some((channel) =>
+            uuidEq(id, channel.id) && isSelectableSubscriptionChannel(channel, memberId, workspaceId)
+          ))
+        ) throw new WireShapeError();
+      }
+      if (kinds.some((kind) => !offeredKinds.includes(kind))) throw new WireShapeError();
+      const input = urlRef.current;
+      if (!input || rejectedSealedProvider || !isSubscriptionClientOnline()) throw new WireShapeError();
+      const url = input.value;
+      if (format !== "oort") input.value = "";
+      const epoch = currentSessionEpoch();
+      const created = await createEventSubscription(workspaceId, {
+        url,
+        eventKinds: kinds,
+        format,
+        scope: effectiveScope === "channels" ? "channels" : undefined,
+        channelIds: effectiveScope === "channels" ? selectedChannelIds : undefined,
+        includeBody: hasOptionalBodyKindSelected && includeBody ? true : undefined,
+      });
+      if (isCurrentSession(epoch)) {
+        input.value = "";
+        setUrlError(null);
+        setRejectedSealedProvider(null);
+        setKinds([]);
+        setSelectedChannelIds([]);
+        setScope("workspace");
+        setFormat("oort");
+        setIncludeBody(false);
+        setBodyNoticeShown(false);
+        setAttempted(false);
+        onCreated(created);
+      }
+      // Never store signing material or plaintext bearer URLs in MutationCache.
+      return {
+        subscriptionId: created.eventSubscription.id,
+        format: effectiveSubscriptionFormat(created.eventSubscription),
+      };
+    },
+    onMutate: () => {
+      onCreateAttempt();
+    },
+    onError: () => {
+      onCreateAttempt();
     },
   });
 
-  const urlProblem = destinationError(url);
+  useEffect(() => {
+    registerReset(create.reset);
+  }, [registerReset, create.reset]);
+
+  const urlProblem =
+    rejectedSealedProvider === "slack"
+      ? formatMessage("outboundNotifications.url.useSlackFormat")
+      : rejectedSealedProvider === "discord"
+        ? formatMessage("outboundNotifications.url.useDiscordFormat")
+        : urlError;
   const noKinds = kinds.length === 0;
+  const noChannelsSelected =
+    effectiveScope === "channels" && selectedChannelIds.length === 0;
+  const channelsUnavailable =
+    effectiveScope === "channels" && (!channelsConfirmed || missingSelectedChannel);
   const createFailure = create.isError
-    ? eventSubscriptionErrorMessage(formatMessage, "create", create.error)
+    ? formatSubscriptionError(formatMessage, "create", create.error)
     : null;
+  const unverifiedCreate =
+    create.isError && create.error instanceof WireShapeError;
+
+  function rejectMismatchedUrl(input: HTMLInputElement, value = input.value): boolean {
+    const detected = sealedProviderOfUrl(value);
+    // The next edit may be only a token, with no provider left to detect.
+    // Stay locked through further input, pasted fragments and history edits.
+    if (detected && detected !== format) setRejectedSealedProvider(detected);
+    else if (!rejectedSealedProvider) return false;
+    input.value = "";
+    setUrlError(null);
+    setAttempted(true);
+    return true;
+  }
+
+  function resetDestination() {
+    if (urlRef.current) urlRef.current.value = "";
+    setUrlError(null);
+    setRejectedSealedProvider(null);
+    setAttempted(false);
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    // `aria-disabled` 는 클릭도 Enter 도 막지 않는다(그것이 요점이다 — 초점을
-    // 잃지 않는다). 그래서 거절은 여기서 한다. 주소 칸에서 누른 Enter(암묵적
-    // 제출)도 같은 쓰기를 내므로 `onClick` 이 아니라 폼이 가드를 진다.
-    //
-    // 잠금(`offline`)보다 먼저 서면 안 되는 것이 `setAttempted` 다: 보낼 수 없는
-    // 프레임에서 아직 다 적지도 않은 주소에 대고 규칙을 말하는 꼴이 된다.
     if (offline || create.isPending) return;
+    if (!isSubscriptionClientOnline()) return;
+    onCreateAttempt();
     setAttempted(true);
-    if (!normalizeDestination(url) || noKinds) return;
+    const input = urlRef.current;
+    if (!input || rejectMismatchedUrl(input)) return;
+    setUrlError(formatDestinationError(formatMessage, input.value, format));
+    if (
+      !normalizeDestination(input.value, format) ||
+      noKinds ||
+      noChannelsSelected ||
+      channelsUnavailable
+    ) return;
     create.mutate();
   }
 
-  function toggleKind(kind: EventSubscriptionKind, on: boolean) {
+  function toggleKind(kind: OutboundStage1EventKind, on: boolean) {
     setKinds((current) =>
       on
         ? [...current, kind]
@@ -651,33 +1420,238 @@ function CreateForm({
     );
   }
 
+  const destinationPlaceholder =
+    format === "slack"
+      ? formatMessage("outboundNotifications.format.slackPlaceholder")
+      : format === "discord"
+        ? formatMessage("outboundNotifications.format.discordPlaceholder")
+        : formatMessage("settings.eventSub.destinationPlaceholder");
+
+  const destinationHint =
+    format === "slack"
+      ? formatMessage("outboundNotifications.format.slackHint")
+      : format === "discord"
+        ? formatMessage("outboundNotifications.format.discordHint")
+        : formatMessage("settings.eventSub.destinationHint");
+
   return (
     <form
       className="flex min-w-0 flex-col gap-3"
       onSubmit={submit}
       data-testid="event-subscription-create-form"
     >
+      {extendedScopeSupported ? (
+        <ChoiceRadios
+          legend={formatMessage("outboundNotifications.scope.label")}
+          name="scope"
+          value={scope}
+          onChange={(next) => {
+            const parsed: EventSubscriptionScope = next === "channels" ? "channels" : "workspace";
+            setScope(parsed);
+            if (parsed === "workspace") {
+              setSelectedChannelIds([]);
+            }
+          }}
+          choices={[
+            {
+              id: "workspace",
+              label: formatMessage("outboundNotifications.scope.workspace"),
+              detail: formatMessage("outboundNotifications.scope.workspaceDetail"),
+            },
+            {
+              id: "channels",
+              label: formatMessage("outboundNotifications.scope.channels"),
+              detail: formatMessage("outboundNotifications.scope.channelsDetail"),
+            },
+          ]}
+          busy={create.isPending}
+          testId="event-subscription-scope"
+        />
+      ) : (
+        <p
+          className="break-keep rounded-md border border-line bg-surface-raised p-2 text-meta text-ink-muted"
+          data-testid="event-subscription-workspace-only-note"
+        >
+          {formatMessage("outboundNotifications.scope.workspaceOnlyServerNote")}
+        </p>
+      )}
+
+      {effectiveScope === "channels" && (
+        <fieldset
+          className="flex min-w-0 flex-col gap-2"
+          disabled={create.isPending}
+          data-testid="event-subscription-channel-picker"
+        >
+          <legend className="pb-1 text-meta text-ink-muted">
+            {formatMessage("outboundNotifications.scope.channelListLabel")}
+          </legend>
+          {selectableChannels.length === 0 ? (
+            <p className="break-keep text-meta text-ink-muted">
+              {formatMessage("outboundNotifications.scope.noEligibleChannels")}
+            </p>
+          ) : (
+            <div className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line">
+              {selectableChannels.map((ch) => {
+                const id = `${scopeId}-ch-${ch.id}`;
+                const checked = selectedChannelIds.includes(ch.id);
+                const meta = channelNameById.get(ch.id.toLowerCase());
+                const isPrivate = ch.kind === "private";
+                return (
+                  <label
+                    key={ch.id}
+                    htmlFor={id}
+                    className={cn(
+                      "flex min-w-0 cursor-pointer items-center justify-between gap-2 border-b border-line p-2 last:border-b-0",
+                      checked
+                        ? "bg-accent-soft active:bg-surface-pressed"
+                        : "hover:bg-surface-hover active:bg-surface-pressed"
+                    )}
+                    data-testid="event-subscription-channel-option"
+                    data-channel-kind={ch.kind}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id={id}
+                        name="channelIds"
+                        value={ch.id}
+                        checked={checked}
+                        onChange={() =>
+                          setSelectedChannelIds((current) =>
+                            nextSelectedChannelIds(
+                              current.filter((cid) =>
+                                selectableChannelIdSet.has(cid.toLowerCase())
+                              ),
+                              ch,
+                              selectableChannels
+                            )
+                          )
+                        }
+                        className="accent-accent focus-visible:focus-ring"
+                      />
+                      <span className="min-w-0 break-all text-body text-ink">
+                        {meta?.label ?? `#${ch.name ?? ch.id}`}
+                      </span>
+                    </span>
+                    <StatusChip tone={isPrivate ? "warn" : "muted"}>
+                      {isPrivate
+                        ? formatMessage("outboundNotifications.scope.privateTag")
+                        : formatMessage("outboundNotifications.scope.publicTag")}
+                    </StatusChip>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+          <p className="break-keep text-meta text-ink-muted">
+            {formatMessage("outboundNotifications.scope.privateSingleNote")}{" "}
+            {formatMessage("outboundNotifications.scope.dmExcludedNote")}
+          </p>
+          {selectedPrivateChannel && (
+            <p
+              className="break-keep rounded-md border border-warn bg-surface-raised p-2 text-meta text-ink"
+              role="status"
+              data-testid="event-subscription-private-preview"
+            >
+              {formatMessage("outboundNotifications.scope.privatePreviewNotice")}
+            </p>
+          )}
+          {missingSelectedChannel && (
+            <p
+              className="text-meta text-danger"
+              role="alert"
+              data-testid="event-subscription-channel-unavailable-error"
+            >
+              {formatMessage("outboundNotifications.scope.channelUnavailableError")}
+            </p>
+          )}
+          {attempted && noChannelsSelected && (
+            <p className="text-meta text-danger" role="alert">
+              {formatMessage("outboundNotifications.scope.channelRequiredError")}
+            </p>
+          )}
+        </fieldset>
+      )}
+
+      <ChoiceRadios
+        legend={formatMessage("outboundNotifications.format.label")}
+        name="format"
+        value={format}
+        onChange={(next) => {
+          if (
+            (next === "oort" || next === "slack" || next === "discord") &&
+            next !== format
+          ) {
+            setFormat(next);
+            resetDestination();
+            const nextAllowed = offeredOutboundEventKinds(next, extendedScopeSupported);
+            setKinds((current) => current.filter((kind) => nextAllowed.includes(kind)));
+            if (next !== "oort") {
+              setIncludeBody(false);
+              setBodyNoticeShown(false);
+            }
+            create.reset();
+          }
+        }}
+        choices={SUBSCRIPTION_FORMATS.map((fmt) => ({
+          id: fmt,
+          label: formatFormatLabel(formatMessage, fmt),
+          detail: fmt === "oort"
+            ? formatMessage("settings.eventSub.secretOnceHint")
+            : formatFormatDetail(formatMessage, fmt),
+        }))}
+        busy={create.isPending}
+        testId="event-subscription-format"
+      />
+
       <Field
         label={formatMessage("settings.eventSub.destinationLabel")}
         htmlFor={urlFieldId}
-        hint={formatMessage("settings.eventSub.destinationHint")}
+        hint={destinationHint}
         error={attempted ? urlProblem : null}
       >
-        <Input
+        <SecretInput
+          key={format}
           ref={urlRef}
           id={urlFieldId}
-          name="url"
-          type="url"
+          revealable={false}
           inputMode="url"
-          autoComplete="off"
+          autoComplete="new-password"
+          readOnly={create.isPending || rejectedSealedProvider !== null}
           spellCheck={false}
-          placeholder={formatMessage("settings.eventSub.destinationPlaceholder")}
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          placeholder={destinationPlaceholder}
+          onPaste={(event) => {
+            if (rejectMismatchedUrl(event.currentTarget, event.clipboardData.getData("text/plain"))) {
+              event.preventDefault();
+            }
+          }}
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const edit = (event.nativeEvent as InputEvent).inputType;
+            if (edit === "historyUndo" || edit === "historyRedo") input.value = "";
+            if (!rejectMismatchedUrl(input)) {
+              setUrlError(formatDestinationError(formatMessage, input.value, format));
+            }
+          }}
           className="font-mono"
           data-testid="event-subscription-url-input"
         />
       </Field>
+      {rejectedSealedProvider && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="self-start"
+          onClick={() => {
+            resetDestination();
+            urlRef.current?.focus();
+          }}
+          data-testid="event-subscription-url-reset"
+        >
+          {formatMessage("common.action.retry")}
+        </Button>
+      )}
 
       <fieldset
         className="flex min-w-0 flex-col gap-1"
@@ -688,32 +1662,26 @@ function CreateForm({
         <legend className="pb-1 text-meta text-ink-muted">
           {formatMessage("settings.eventSub.eventsLabel")}
         </legend>
-        {/* Native checkboxes in one bordered group: this bundle carries no Radix
-            Checkbox, and the platform control already gives the space toggle,
-            the group a screen reader announces, and a focus ring. A card per
-            option would be the web-card tell and cost the density. */}
         <div className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line">
-          {EVENT_SUBSCRIPTION_KINDS.map((kind) => {
+          {offeredKinds.map((kind) => {
             const id = `${kindsId}-${kind}`;
             const checked = kinds.includes(kind);
-            const payload = eventKindPayload(kind);
+            const payload = formatEventKindPayload(formatMessage, kind, includeBody, format);
+            const sendsBody = isBodyIncludedForKind(kind, includeBody, format);
             return (
               <label
                 key={kind}
                 htmlFor={id}
+                data-testid={`event-subscription-kind-${kind}`}
+                data-sends-body={sendsBody ? "true" : "false"}
                 className={cn(
                   "flex min-w-0 cursor-pointer items-start gap-2 border-b border-line p-2 last:border-b-0",
                   checked
                     ? "bg-accent-soft active:bg-surface-pressed"
-                    : "hover:bg-surface-hover active:bg-surface-pressed"
+                    : "hover:bg-surface-hover active:bg-surface-pressed",
+                  sendsBody && "border-l-2 border-l-warn"
                 )}
               >
-                {/* The NAME is the kind; the two clauses are the DESCRIPTION.
-                    Wrapping everything in the label made the accessible name
-                    the whole block — up to 104 characters that a screen reader
-                    ran together as "승인 요청 메시지 본문과…", so the option lost
-                    the word that identifies it (R2 N-R2). Splitting keeps both
-                    clauses and gives the checkbox back its own name. */}
                 <input
                   type="checkbox"
                   id={id}
@@ -725,17 +1693,18 @@ function CreateForm({
                   onChange={(event) => toggleKind(kind, event.target.checked)}
                   className="mt-1 accent-accent focus-visible:focus-ring"
                 />
-                {/* Two clauses, and every option gets both: what content
-                    leaves, then which identifiers ride along. A partial
-                    enumeration wearing a complete list's grammar was the H1 of
-                    the #1203 review — 멘션 shipped `mention_member_ids` without
-                    saying so, and named 채널/작성자 while 승인 요청 kept quiet
-                    about the identical fields. The shape is the promise: three
-                    options answering the same two questions in the same order
-                    cannot silently answer one of them for only some of them. */}
                 <span className="flex min-w-0 flex-col gap-px">
-                  <span id={`${id}-name`} className="text-body text-ink">
-                    {eventKindLabel(kind)}
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span id={`${id}-name`} className="text-body text-ink">
+                      {formatEventKindLabel(formatMessage, kind)}
+                    </span>
+                    {sendsBody && (
+                      <span data-testid="event-subscription-body-badge">
+                        <StatusChip tone="warn">
+                          {formatMessage("outboundNotifications.body.badge")}
+                        </StatusChip>
+                      </span>
+                    )}
                   </span>
                   <span
                     id={`${id}-content`}
@@ -754,6 +1723,46 @@ function CreateForm({
             );
           })}
         </div>
+
+        {hasOptionalBodyKindSelected && (
+          <div className="mt-2 flex min-w-0 flex-col gap-1 rounded-md border border-line p-2">
+            <label
+              htmlFor={bodyToggleId}
+              className="flex min-w-0 cursor-pointer items-start gap-2 rounded p-1 hover:bg-surface-hover active:bg-surface-pressed"
+            >
+              <input
+                type="checkbox"
+                id={bodyToggleId}
+                checked={includeBody}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  setIncludeBody(next);
+                  if (next) setBodyNoticeShown(true);
+                }}
+                className="mt-1 accent-accent focus-visible:focus-ring"
+                data-testid="event-subscription-include-body"
+              />
+              <span className="flex min-w-0 flex-col gap-px">
+                <span className="text-body text-ink">
+                  {formatMessage("outboundNotifications.body.toggleLabel")}
+                </span>
+                <span className="break-keep text-meta text-ink-muted">
+                  {formatMessage("outboundNotifications.body.toggleHint")}
+                </span>
+              </span>
+            </label>
+            {includeBody && bodyNoticeShown && (
+              <p
+                className="break-keep rounded bg-surface-raised p-2 text-meta text-warn"
+                role="status"
+                data-testid="event-subscription-body-notice"
+              >
+                {formatMessage("outboundNotifications.body.enableNotice")}
+              </p>
+            )}
+          </div>
+        )}
+
         <p id={`${kindsId}-hint`} className="break-keep text-meta text-ink-muted">
           {formatMessage("settings.eventSub.eventsHint")}
         </p>
@@ -773,13 +1782,7 @@ function CreateForm({
           >
             {createFailure}
           </p>
-          {/* The unverified-create sentence tells the reader to re-read the
-              list and delete a row if it is there. That instruction had no
-              control on a panel that loaded fine (design review #1203 M1) —
-              the only 다시 불러오기 lived in the error state, which is exactly
-              the state this is not. It appears for that message alone: a reload
-              button next to a 400 would be advice for a different problem. */}
-          {createFailure === UNVERIFIED_CREATE_MESSAGE && (
+          {unverifiedCreate && (
             <Button
               type="button"
               variant="secondary"
@@ -794,12 +1797,6 @@ function CreateForm({
       )}
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {/* 이 줄의 목록 쪽 형제들은 #1541 에서 이미 갈라졌는데 만들기만 남아
-            있었다 (#1559). native `disabled` 는 진행 프레임에서 두 가지를 한꺼번에
-            한다: 낱말(「만드는 중」)을 흐림 아래에 두어 「지금 일어나는 중」을
-            「당신은 이걸 못 한다」로 바꿔 읽히게 하고, 버튼을 tab order 에서 빼
-            바로 아래 오프라인 사유가 키보드·AT 로 닿지 않는 자리에 놓는다.
-            잠그는 사실은 오프라인 하나이고, 진행은 낱말과 `aria-busy` 가 진다. */}
         <Button
           type="submit"
           size="sm"
@@ -813,31 +1810,6 @@ function CreateForm({
             ? formatMessage("common.state.creating")
             : formatMessage("settings.eventSub.createAction")}
         </Button>
-        {/* The button is disabled offline, so the reason has to be next to it:
-            a control that went grey with no sentence reads as "you may not do
-            this" rather than "this cannot be sent right now".
-
-            Two nodes, not one with a switching role (design review #1203 N1):
-            the standing hint is a static caption and had no business being a
-            live region, while the offline sentence is the one thing here worth
-            announcing. An EMPTY live region that fills is the shape that
-            announces reliably, and it says nothing at all while online. */}
-        {!offline && (
-          <span className="break-keep text-meta text-ink-muted">
-            {formatMessage("settings.eventSub.secretOnceHint")}
-          </span>
-        )}
-        {/* 「다시 연결되면 그대로 보내집니다」였다 — 지키지 못하는 약속이다
-            (#1559 회전 1 · design-review #1595 H4). 이 클라이언트에 오프라인 큐는
-            존재하지 않고(`networkMode` 도 `onlineManager` 도 없다), 위 `submit` 은
-            `create.mutate()` 앞에서 하드 리턴하므로 오프라인에서 누른 것은
-            어디에도 쌓이지 않는다. 다시 연결된 뒤 이 사람이 한 번 더 눌러야 한다.
-
-            이 goal 이 이 span 에 id 를 달고 버튼의 `aria-describedby` 를 물리면서
-            그 문장은 화면의 캡션에서 **AT 사용자가 듣는 권위 있는 사유**로
-            올라갔다 — 거짓말을 승격시키는 배선이었다. 올바른 문장은 같은 커밋의
-            형제 파일이 이미 갖고 있었다(`InviteSection.OFFLINE_CREATE_REASON` 의
-            독스트링이 같은 판정을 적는다). */}
         <span
           id={offlineReasonId}
           className="break-keep text-meta text-ink-muted"
@@ -851,28 +1823,53 @@ function CreateForm({
   );
 }
 
-// --- 서명 비밀 (1회) ---------------------------------------------------------
+// --- 서명 비밀 (1회 — 생성 · 회전 공통) --------------------------------------
 
-/**
- * The create response is the only place this value ever exists on the client:
- * the server derives it from a non-secret reference and stores neither. It is
- * held in component state, never in the query cache, and disappears with the
- * panel. The block therefore has to be findable (it takes focus), copyable in
- * one action, and honest about what happens when it is dismissed.
- */
 function OneTimeSecret({
   focusRef,
-  created,
+  issued,
   onDismiss,
 }: {
-  /** Not named `ref`: React 18 does not hand a bare `ref` prop to a function
-   *  component, so it would silently arrive as `undefined` and the block would
-   *  never take focus. */
   focusRef: React.Ref<HTMLDivElement>;
-  created: CreatedEventSubscription;
+  issued: IssuedSecret;
   onDismiss: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const rows = [
+    {
+      key: formatMessage("settings.eventSub.signingSecretLabel"),
+      value: issued.secret,
+      numeric: true,
+    },
+    {
+      key: formatMessage("settings.eventSub.destinationLabel"),
+      value: issued.url,
+      numeric: true,
+    },
+    {
+      key: formatMessage("settings.eventSub.eventsLabel"),
+      value: formatEventKindsLabel(formatMessage, issued.eventKinds),
+      prose: true,
+    },
+    {
+      key: formatMessage("settings.eventSub.signatureMethodLabel"),
+      value: formatMessage("settings.eventSub.signatureMethodValue", {
+        algorithm: issued.algorithm,
+        version: issued.signatureVersion,
+      }),
+      numeric: true,
+    },
+    ...(issued.from === "rotate" && issued.previousSecretExpiresAtMs !== undefined
+      ? [
+          {
+            key: formatMessage("outboundNotifications.secret.overlapUntil"),
+            value: formatDay(issued.previousSecretExpiresAtMs),
+            numeric: true,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div
       ref={focusRef}
@@ -882,50 +1879,20 @@ function OneTimeSecret({
       data-testid="event-subscription-secret"
     >
       <p className="break-keep text-body text-ink">
-        {formatMessage("settings.eventSub.secretCreatedLead")}
+        {issued.from === "rotate"
+          ? formatMessage("outboundNotifications.secret.rotatedLead")
+          : formatMessage("settings.eventSub.secretCreatedLead")}
       </p>
 
-      <KeyValueRows
-        rows={[
-          {
-            key: formatMessage("settings.eventSub.signingSecretLabel"),
-            value: created.secret,
-            numeric: true,
-          },
-          {
-            key: formatMessage("settings.eventSub.destinationLabel"),
-            value: created.eventSubscription.url,
-            numeric: true,
-          },
-          {
-            key: formatMessage("settings.eventSub.eventsLabel"),
-            value: eventKindsLabel(created.eventSubscription.eventKinds),
-            prose: true,
-          },
-          {
-            key: formatMessage("settings.eventSub.signatureMethodLabel"),
-            value: formatMessage("settings.eventSub.signatureMethodValue", {
-              algorithm: created.algorithm,
-              version: created.signatureVersion,
-            }),
-            numeric: true,
-          },
-        ]}
-      />
+      <KeyValueRows rows={rows} />
 
       <div className="flex flex-wrap items-center gap-2">
         <CopyButton
-          value={created.secret}
+          value={issued.secret}
           label={formatMessage("settings.eventSub.copySecretAction")}
-          subject={created.eventSubscription.url}
+          subject={issued.url}
           testId="event-subscription-copy-secret"
         />
-        {/* "저장했습니다" was a past-tense statement, so it read as a caption
-            beside a copy button rather than the control that destroys the only
-            copy of this value (design review #1203 M3). Ghost is the house
-            shape for 취소·닫기 and those read as controls because they are
-            verbs; this one now is too. The accessible name says which 닫기,
-            since the settings header has one as well. */}
         <Button
           type="button"
           variant="ghost"
@@ -939,7 +1906,9 @@ function OneTimeSecret({
       </div>
 
       <p className="break-keep text-meta text-ink-muted">
-        {formatMessage("settings.eventSub.secretFooterNote")}
+        {issued.from === "rotate"
+          ? formatMessage("outboundNotifications.secret.overlapNote")
+          : formatMessage("settings.eventSub.secretFooterNote")}
       </p>
     </div>
   );

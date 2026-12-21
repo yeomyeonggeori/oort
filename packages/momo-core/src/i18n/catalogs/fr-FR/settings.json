@@ -557,7 +557,7 @@
   "settings.eventSub.eventsLabel": "Événements à envoyer",
   "settings.eventSub.eventsRequiredError": "Sélectionnez au moins un événement à envoyer.",
   "settings.eventSub.introLine1": "Envoyez l’activité de l’espace de travail vers une URL HTTPS externe. Utile pour connecter des alertes Slack, des tableaux de bord internes ou des scripts d’automatisation.",
-  "settings.eventSub.introLine2": "Les abonnements s’appliquent à tout l’espace de travail. Vous ne pouvez pas les limiter à un seul canal.",
+  "settings.eventSub.introLine2": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus.",
   "settings.eventSub.operatorOnlyContact": "Demandez à un propriétaire ou à un administrateur si vous avez besoin d’événements sortants.",
   "settings.eventSub.operatorOnlyWho": "Seuls les propriétaires et les administrateurs peuvent créer ou supprimer des notifications sortantes.",
   "settings.eventSub.pauseDelivery": "Mettre en pause",

@@ -3453,7 +3453,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "サブスクリプションはワークスペース全体に適用されます。特定のチャンネルだけを選ぶことはできません。"
+      "value": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
