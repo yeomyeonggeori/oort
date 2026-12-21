@@ -50,6 +50,7 @@ import {
   OperatorNotice,
   SectionShell,
   Subsection,
+  type KeyValue,
 } from "./SettingsFields";
 import {
   INSTALLATION_ALERT_CONFIG_QUERY_KEY,
@@ -187,7 +188,7 @@ function ComponentCard({
 
   let status: ComponentStatus;
   let reason: string | null = null;
-  const rows: Array<{ key: string; label: string; value: string; mono?: boolean }> = [];
+  const rows: KeyValue[] = [];
 
   if (componentKey === "database") {
     const db = detailed.components.database;
@@ -195,10 +196,9 @@ function ComponentCard({
     reason = errorReasonText(formatMessage, db.lastErrorCode, db.unknownErrorCode);
     if (db.migrationsApplied !== null) {
       rows.push({
-        key: "migrations",
-        label: formatMessage("serverStatus.metric.migrations"),
+        key: formatMessage("serverStatus.metric.migrations"),
         value: formatMessage("serverStatus.metric.count", { count: db.migrationsApplied }),
-        mono: true,
+        numeric: true,
       });
     }
   } else if (componentKey === "storage") {
@@ -206,10 +206,10 @@ function ComponentCard({
     status = storage.status;
     reason = errorReasonText(formatMessage, storage.lastErrorCode, storage.unknownErrorCode);
     rows.push({
-      key: "backend",
-      label: formatMessage("serverStatus.metric.backend"),
+      key: formatMessage("serverStatus.metric.backend"),
       value: storage.backend ?? formatMessage("serverStatus.metric.none"),
-      mono: true,
+      numeric: storage.backend !== null,
+      prose: storage.backend === null,
     });
   } else if (isWorkerKey(componentKey)) {
     const worker: WorkerComponentStatus = detailed.components[componentKey];
@@ -217,31 +217,28 @@ function ComponentCard({
     reason = errorReasonText(formatMessage, worker.lastErrorCode, worker.unknownErrorCode);
     rows.push(
       {
-        key: "pending",
-        label: formatMessage("serverStatus.metric.pending"),
+        key: formatMessage("serverStatus.metric.pending"),
         value: formatMessage("serverStatus.metric.count", { count: worker.pending }),
-        mono: true,
+        numeric: true,
       },
       {
-        key: "oldest",
-        label: formatMessage("serverStatus.metric.oldestPending"),
+        key: formatMessage("serverStatus.metric.oldestPending"),
         value: formatDuration(formatMessage, worker.oldestPendingSeconds, false),
-        mono: true,
+        numeric: true,
       },
       {
-        key: "failures",
-        label: formatMessage("serverStatus.metric.recentFailures"),
+        key: formatMessage("serverStatus.metric.recentFailures"),
         value: formatMessage("serverStatus.metric.count", { count: worker.recentFailures }),
-        mono: true,
+        numeric: true,
       },
       {
-        key: "lastSeen",
-        label: formatMessage("serverStatus.metric.lastSeen"),
+        key: formatMessage("serverStatus.metric.lastSeen"),
         value:
           worker.lastSeenSeconds !== null
             ? formatDuration(formatMessage, worker.lastSeenSeconds, true)
             : formatMessage("serverStatus.metric.noHeartbeat"),
-        mono: true,
+        numeric: worker.lastSeenSeconds !== null,
+        prose: worker.lastSeenSeconds === null,
       }
     );
   } else {
@@ -250,9 +247,9 @@ function ComponentCard({
 
   if (reason) {
     rows.push({
-      key: "reason",
-      label: formatMessage("serverStatus.metric.reason"),
+      key: formatMessage("serverStatus.metric.reason"),
       value: reason,
+      prose: true,
     });
   }
 
@@ -262,7 +259,7 @@ function ComponentCard({
       data-testid={`server-status-component-${componentKey}`}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
           <h4 className="break-keep text-body font-semibold text-ink">{easyName}</h4>
           <span
             className="font-mono text-meta text-ink-muted"
@@ -620,34 +617,33 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
     ),
   }));
 
-  const currentAlertRows: Array<{ key: string; label: string; value: string; mono?: boolean }> = [
+  const currentAlertRows: KeyValue[] = [
     {
-      key: "configured",
-      label: formatMessage("serverStatus.alert.currentLabel"),
+      key: formatMessage("serverStatus.alert.currentLabel"),
       value: formatMessage(
         gate.config.configured
           ? "serverStatus.alert.configured"
           : "serverStatus.alert.notConfigured"
       ),
+      prose: true,
     },
   ];
   if (gate.config.configured && gate.config.maskedTarget) {
     currentAlertRows.push({
-      key: "target",
-      label: formatMessage("serverStatus.alert.targetLabel"),
+      key: formatMessage("serverStatus.alert.targetLabel"),
       value: gate.config.maskedTarget,
-      mono: true,
+      numeric: true,
     });
   }
   if (gate.config.configured && gate.config.updatedAt) {
     currentAlertRows.push({
-      key: "updatedAt",
-      label: formatMessage("serverStatus.alert.updatedAtLabel"),
+      key: formatMessage("serverStatus.alert.updatedAtLabel"),
       value: formatCheckedAt(
         gate.config.updatedAt,
         locale,
         formatMessage("serverStatus.endpoint.notChecked")
       ),
+      prose: true,
     });
   }
 
@@ -683,7 +679,7 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
               >
                 <RefreshCw
                   aria-hidden="true"
-                  className={statusQuery.isFetching ? "size-3.5 animate-spin" : "size-3.5"}
+                  className={statusQuery.isFetching ? "size-4 animate-spin" : "size-4"}
                 />
                 {statusQuery.isFetching
                   ? formatMessage("serverStatus.endpoint.refreshing")
@@ -791,7 +787,7 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
             </ul>
           ) : (
             <p
-              className="break-keep rounded-md border border-line bg-surface-muted px-3 py-2.5 text-meta text-ink-muted"
+              className="break-keep rounded-md border border-line bg-surface-muted px-3 py-2 text-meta text-ink-muted"
               data-testid="server-status-components-prompt"
             >
               {formatMessage("serverStatus.token.prompt")}
@@ -807,10 +803,10 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
           <div className="flex min-w-0 flex-col gap-4">
             <div
               role="note"
-              className="flex min-w-0 items-start gap-2 rounded-md bg-warn-soft px-3 py-2.5 text-meta text-warn"
+              className="flex min-w-0 items-start gap-2 rounded-md bg-warn-soft px-3 py-2 text-meta text-warn"
               data-testid="server-status-sender-warning"
             >
-              <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <AlertTriangle aria-hidden="true" className="mt-px size-4 shrink-0" />
               <p className="min-w-0 break-keep">
                 {formatMessage("serverStatus.alert.senderWarning")}
               </p>

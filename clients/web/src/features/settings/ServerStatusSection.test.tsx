@@ -600,4 +600,146 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
     expect(fullText).toContain("System alert URL");
     expect(/[\uAC00-\uD7A3]/.test(fullText)).toBe(false);
   });
+
+  it("Design Review H1 & H2: KeyValueRows는 내부 열쇠가 아닌 사전 이름을 그리고, 간격 사다리 밖 클래스를 쓰지 않는다", async () => {
+    const rawKeys = [
+      "migrations",
+      "pending",
+      "oldest",
+      "failures",
+      "lastSeen",
+      "reason",
+      "backend",
+      "configured",
+      "target",
+      "updatedAt",
+    ];
+    const configuredAlert: installationStatusApi.InstallationAlertConfig = {
+      configured: true,
+      format: "slack",
+      maskedTarget: "hooks.slack.com/…",
+      updatedAt: "2026-12-19T05:35:00Z",
+      deadMansSwitchConfigured: false,
+      deadMansSwitchMaskedTarget: null,
+    };
+    const offLadderSpacingRe =
+      /\b(?:p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|size|w|h)-(?:0\.5|1\.5|2\.5|3\.5|5|7)\b/;
+
+    // 1) 한국어: 공개 요약(안내 상자 포함) -> 토큰 적용 상세
+    vi.mocked(installationStatusApi.fetchInstallationAlertConfig).mockResolvedValue(
+      configuredAlert
+    );
+    vi.mocked(installationStatusApi.fetchInstallationStatus)
+      .mockResolvedValueOnce({
+        kind: "public",
+        status: "degraded",
+        checkedAt: "2026-12-19T05:30:00Z",
+      })
+      .mockResolvedValueOnce(DETAILED_SNAPSHOT);
+
+    const { host: koEl } = mountSection(koLocale);
+    await waitFor(() =>
+      expect(koEl.querySelector('[data-testid="server-status-components-prompt"]')).not.toBeNull()
+    );
+
+    const promptEl = koEl.querySelector('[data-testid="server-status-components-prompt"]')!;
+    const warningEl = koEl.querySelector('[data-testid="server-status-sender-warning"]')!;
+    const warningIcon = warningEl.querySelector("svg")!;
+    const refreshIcon = koEl.querySelector('[data-testid="server-status-refresh"] svg')!;
+
+    for (const classAttr of [
+      promptEl.getAttribute("class") ?? "",
+      warningEl.getAttribute("class") ?? "",
+      warningIcon.getAttribute("class") ?? "",
+      refreshIcon.getAttribute("class") ?? "",
+    ]) {
+      expect(classAttr).not.toMatch(offLadderSpacingRe);
+    }
+
+    const tokenInput = koEl.querySelector(
+      '[data-testid="server-status-token-input"]'
+    ) as HTMLInputElement;
+    fireEvent.change(tokenInput, { target: { value: "op-token-for-label-check" } });
+    fireEvent.submit(koEl.querySelector('[data-testid="server-status-token-form"]')!);
+
+    await waitFor(() =>
+      expect(koEl.querySelector('[data-testid="server-status-components"]')).not.toBeNull()
+    );
+
+    const nameHeader = koEl.querySelector(
+      '[data-testid="server-status-component-en-webhook-sender"]'
+    )!.parentElement!;
+    expect(nameHeader.getAttribute("class") ?? "").not.toMatch(offLadderSpacingRe);
+
+    const koDtTexts = Array.from(koEl.querySelectorAll("dt")).map((dt) => dt.textContent?.trim());
+    for (const rawKey of rawKeys) {
+      expect(koDtTexts).not.toContain(rawKey);
+    }
+
+    const dbCard = koEl.querySelector('[data-testid="server-status-component-database"]')!;
+    expect(Array.from(dbCard.querySelectorAll("dt")).map((dt) => dt.textContent)).toEqual([
+      "적용된 마이그레이션",
+    ]);
+
+    const senderCard = koEl.querySelector(
+      '[data-testid="server-status-component-webhook-sender"]'
+    )!;
+    expect(Array.from(senderCard.querySelectorAll("dt")).map((dt) => dt.textContent)).toEqual([
+      "대기 수",
+      "가장 오래 기다린 시간",
+      "실패 수",
+      "마지막 박동",
+      "상태 까닭",
+    ]);
+    const senderDds = Array.from(senderCard.querySelectorAll("dd"));
+    expect(senderDds[0]?.hasAttribute("data-numeric")).toBe(true);
+    expect(senderDds[1]?.hasAttribute("data-numeric")).toBe(true);
+    expect(senderDds[2]?.hasAttribute("data-numeric")).toBe(true);
+    expect(senderDds[3]?.hasAttribute("data-numeric")).toBe(true);
+    expect(senderDds[4]?.hasAttribute("data-numeric")).toBe(false);
+    expect(senderDds[4]?.className).toContain("break-keep");
+
+    const notifierCard = koEl.querySelector('[data-testid="server-status-component-notifier"]')!;
+    const notifierDds = Array.from(notifierCard.querySelectorAll("dd"));
+    expect(notifierDds[3]?.textContent).toBe("기록 없음");
+    expect(notifierDds[3]?.hasAttribute("data-numeric")).toBe(false);
+    expect(notifierDds[3]?.className).toContain("break-keep");
+
+    const storageCard = koEl.querySelector('[data-testid="server-status-component-storage"]')!;
+    expect(Array.from(storageCard.querySelectorAll("dt")).map((dt) => dt.textContent)).toEqual([
+      "저장소 방식",
+    ]);
+    expect(storageCard.querySelector("dd")?.hasAttribute("data-numeric")).toBe(true);
+
+    expect(koDtTexts).toEqual(
+      expect.arrayContaining(["현재 설정", "저장된 받는 곳", "마지막 변경 시각"])
+    );
+
+    // 2) 영어(en-US): 내부 열쇠 대신 영어 사전 이름이 그려진다
+    act(() => root?.unmount());
+    koEl.remove();
+    vi.mocked(installationStatusApi.fetchInstallationStatus).mockResolvedValue(DETAILED_SNAPSHOT);
+    const { host: enEl } = mountSection();
+    await waitFor(() =>
+      expect(enEl.querySelector('[data-testid="server-status-components"]')).not.toBeNull()
+    );
+    const enDtTexts = Array.from(enEl.querySelectorAll("dt")).map((dt) => dt.textContent?.trim());
+    for (const rawKey of rawKeys) {
+      expect(enDtTexts).not.toContain(rawKey);
+    }
+    expect(enDtTexts).toEqual(
+      expect.arrayContaining([
+        "Applied migrations",
+        "Pending",
+        "Oldest wait",
+        "Failures",
+        "Last heartbeat",
+        "Status reason",
+        "Storage backend",
+        "Current status",
+        "Saved destination",
+        "Last updated",
+      ])
+    );
+  });
 });
