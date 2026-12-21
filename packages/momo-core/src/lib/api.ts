@@ -9805,11 +9805,10 @@ export async function createChannelAgentAccessRequest(
 ): Promise<CreateChannelAccessRequestResponse> {
   const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
   if (ws === "" || ch === "" || agent === "") throw new WireShapeError();
-  const sessionMember = coreSession().getPersistedSession()?.member;
-  if (sessionMember && sessionMember.kind !== "human") throw new RangeError("Human session required for channel access request");
+  const startedAs = sessionStamp();
+  if (startedAs.member !== null && startedAs.memberKind !== "human") throw new RangeError("Human session required for channel access request");
   const body = buildCreateChannelAccessRequestBody(requestedTier);
   const path = `/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/agents/${encodeURIComponent(agent)}/access-requests`;
-  const startedAs = sessionStamp();
   const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify(body), cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
   if (!isCurrentSession(startedAs)) {
     const msg = "Session changed while creating channel access request.";
