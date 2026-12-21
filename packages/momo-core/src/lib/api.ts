@@ -10104,3 +10104,90 @@ export async function listChannelAccessNotifications(workspaceId: string, option
   }
   return channelAccessNotificationsFromWire(raw, { workspaceId: ws });
 }
+
+// ---- Agent ownership transition notifications (ADR-0198 v3 D9 · ADR-0229 R16, #7882) ---
+export const AGENT_OWNERSHIP_NOTIFICATION_SCHEMA = "momo.agent.ownership_notifications.v1" as const;
+export const AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS = ["transfer_to_team", "revert_to_personal"] as const;
+export type AgentOwnershipNotificationTransitionKind = (typeof AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS)[number];
+const AGENT_OWNERSHIP_NOTIFICATION_KIND_SET: ReadonlySet<string> = new Set(AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS);
+export const AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS = ["mention_thread", "since_approved", "history"] as const;
+export type RemainingChannelGrantTier = (typeof AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS)[number];
+const AGENT_OWNERSHIP_NOTIFICATION_TIER_SET: ReadonlySet<string> = new Set(AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS);
+export const AGENT_OWNERSHIP_NOTIFICATION_MIN_LIMIT = 1, AGENT_OWNERSHIP_NOTIFICATION_DEFAULT_LIMIT = 50, AGENT_OWNERSHIP_NOTIFICATION_MAX_LIMIT = 200;
+export interface RemainingChannelGrantNotice {
+  grantId: string; channelId: string | null; channelName: string | null; channelVisible: boolean; tier: RemainingChannelGrantTier;
+}
+export interface AgentOwnershipNotification {
+  id: string; transitionId: string; agentMemberId: string; transitionKind: AgentOwnershipNotificationTransitionKind;
+  teamMemoryAllowed: boolean; remainingGrants: RemainingChannelGrantNotice[]; summaryLine: string; createdAtMs: number; readAtMs: number | null;
+}
+export interface ListAgentOwnershipNotificationsOptions { limit?: number; signal?: AbortSignal }
+
+/** Parse one grant notice: clears channelId/channelName whenever channelVisible is false. */
+export function remainingChannelGrantNoticeFromWire(value: unknown): RemainingChannelGrantNotice {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const grantId = requiredIdField(source, "grantId"), channelVisible = bool(source, "channelVisible"), tier = str(source, "tier");
+  if (channelVisible === undefined || !tier || !AGENT_OWNERSHIP_NOTIFICATION_TIER_SET.has(tier)) throw new WireShapeError();
+  if (!channelVisible) return { grantId, channelId: null, channelName: null, channelVisible: false, tier: tier as RemainingChannelGrantTier };
+  const channelId = requiredIdField(source, "channelId"), rawName = source.channelName;
+  if (rawName !== undefined && rawName !== null && typeof rawName !== "string") throw new WireShapeError();
+  return { grantId, channelId, channelName: typeof rawName === "string" ? rawName : null, channelVisible: true, tier: tier as RemainingChannelGrantTier };
+}
+
+/** Parse one ownership notification: separates grants and teamMemoryAllowed, whitelists keys. */
+export function agentOwnershipNotificationFromWire(value: unknown, expectedWorkspaceId?: string): AgentOwnershipNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  if ("workspaceId" in source && source.workspaceId !== undefined) {
+    const rowWs = str(source, "workspaceId")?.trim().toLowerCase();
+    if (!rowWs || (expectedWorkspaceId !== undefined && rowWs !== expectedWorkspaceId)) throw new WireShapeError();
+  }
+  const transitionKind = str(source, "transitionKind"), teamMemoryAllowed = bool(source, "teamMemoryAllowed");
+  const rawGrants = arrayField(source, "remainingGrants"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!transitionKind || !AGENT_OWNERSHIP_NOTIFICATION_KIND_SET.has(transitionKind) || teamMemoryAllowed === undefined ||
+      rawGrants === null || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) throw new WireShapeError();
+  const seenGrantIds = new Set<string>(), remainingGrants: RemainingChannelGrantNotice[] = [];
+  for (const entry of rawGrants) {
+    const grant = remainingChannelGrantNoticeFromWire(entry);
+    if (!seenGrantIds.has(grant.grantId)) { seenGrantIds.add(grant.grantId); remainingGrants.push(grant); }
+  }
+  return {
+    id: requiredIdField(source, "id"), transitionId: requiredIdField(source, "transitionId"),
+    agentMemberId: requiredIdField(source, "agentMemberId"), transitionKind: transitionKind as AgentOwnershipNotificationTransitionKind,
+    teamMemoryAllowed, remainingGrants, summaryLine, createdAtMs, readAtMs: optionalSafeIntField(source, "readAtMs") ?? null,
+  };
+}
+
+/** Parse list response: validates schema, dedupes ids, preserves summaryLine and server mask. */
+export function agentOwnershipNotificationsFromWire(value: unknown, expectedWorkspaceId?: string): AgentOwnershipNotification[] {
+  const root = responseRecord(value);
+  if (str(root, "schema") !== AGENT_OWNERSHIP_NOTIFICATION_SCHEMA) throw new WireShapeError();
+  const rawList = arrayField(root, "notifications");
+  if (rawList === null) throw new WireShapeError();
+  const expectedWs = expectedWorkspaceId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), notifications: AgentOwnershipNotification[] = [];
+  for (const entry of rawList) {
+    const item = agentOwnershipNotificationFromWire(entry, expectedWs);
+    if (!seenIds.has(item.id)) { seenIds.add(item.id); notifications.push(item); }
+  }
+  return notifications;
+}
+
+/** OpenAPI `listAgentOwnershipNotifications`: omits limit by default (50), sends 0 recipient args. */
+export async function listAgentOwnershipNotifications(
+  workspaceId: string, options: ListAgentOwnershipNotificationsOptions = {}
+): Promise<AgentOwnershipNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid agent ownership notification limit");
+    query.set("limit", String(Math.min(AGENT_OWNERSHIP_NOTIFICATION_MAX_LIMIT, Math.max(AGENT_OWNERSHIP_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const suffix = query.toString(), startedAs = sessionStamp();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-ownership-notifications${suffix ? `?${suffix}` : ""}`;
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentOwnershipNotificationsFromWire(raw, ws);
+}
