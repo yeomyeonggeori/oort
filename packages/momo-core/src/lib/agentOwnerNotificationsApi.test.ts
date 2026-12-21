@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, selectTeamProfileChangedNotification } from "../features/agents/ownerNotifications";
+import { canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, isTeamProfileNoticeCandidate, selectTeamProfileChangedNotification } from "../features/agents/ownerNotifications";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/host";
 import {
   AGENT_OWNER_NOTIFICATION_ACTIONS, AGENT_OWNER_NOTIFICATION_DEFAULT_LIMIT, ApiError,
@@ -11,7 +11,7 @@ import { WireShapeError } from "./wire";
 const WS_A = "00000000-0000-7000-8000-0000000000a1", WS_B = "00000000-0000-7000-8000-0000000000b1";
 const AGENT_1 = "00000000-0000-7000-8000-000000000101", AGENT_2 = "00000000-0000-7000-8000-000000000102";
 const OWNER = "00000000-0000-7000-8000-000000000201", ADMIN = "00000000-0000-7000-8000-000000000202";
-const AUDIT = "00000000-0000-7000-8000-000000000301", NOTE_1 = "00000000-0000-7000-8000-000000000401";
+const AUDIT = "00000000-0000-7000-8000-000000000301", NOTE_1 = "00000000-0000-7000-8000-0000000004a1", NOTE_OLD = "00000000-0000-7000-8000-0000000004b0";
 
 const row = (overrides: Record<string, unknown> = {}) => ({
   id: NOTE_1, workspaceId: WS_A, agentMemberId: AGENT_1, actorMemberId: ADMIN,
@@ -78,7 +78,7 @@ describe("listAgentOwnerNotifications (#7829)", () => {
     const rawLine = "  관리자가 팀봇 프로필을 바꿨어요: 소개 수정  ";
     const items = AGENT_OWNER_NOTIFICATION_ACTIONS.map((action, i) =>
       row({
-        id: `00000000-0000-7000-8000-00000000050${i}`, action, summaryLine: rawLine,
+        id: `00000000-0000-7000-8000-0000000005a${i}`, action, summaryLine: rawLine,
         ...(i % 2 === 0 ? { readAtMs: 1734700000100 + i } : i === 1 ? { readAtMs: null } : {}),
       })
     );
@@ -158,23 +158,35 @@ describe("listAgentOwnerNotifications (#7829)", () => {
     expect(wsReader.notifications()).toEqual([]);
   });
 
-  it("enforces team owner eligibility, selects single deduped profile_changed, and isolates viewer/archived/guest scopes (#7902)", async () => {
-    const team = { ownerHumanId: OWNER, classification: "team" as const, classificationStatus: "classified" as const };
+  it("enforces live co-managing owner eligibility, selects single latest deduped profile_changed, and isolates viewer/archived/guest scopes (#7902)", async () => {
+    const team = { id: AGENT_1, ownerHumanId: OWNER, classification: "team" as const, classificationStatus: "classified" as const };
+    const liveOwner = { agentId: AGENT_1, classification: "team" as const, classificationStatus: "classified" as const, owner: { id: OWNER } };
+    const transferred = { ...liveOwner, owner: undefined };
+    expect(isTeamProfileNoticeCandidate({ id: OWNER, kind: "human", role: "member" }, team)).toBe(true);
     expect([
-      canReadTeamProfileChangedNotice({ id: OWNER.toUpperCase(), kind: "human", role: "member" }, team),
-      canReadTeamProfileChangedNotice({ id: ADMIN, kind: "human", role: "admin" }, team),
-      canReadTeamProfileChangedNotice({ id: ADMIN, kind: "human", role: "owner" }, team),
-      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "guest" }, team),
-      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: undefined }, team),
-      canReadTeamProfileChangedNotice({ id: OWNER, kind: "agent", role: "member" }, team),
-      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, ownerHumanId: undefined }),
-      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, classification: "personal" }),
-      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, classificationStatus: "pending" }),
-    ]).toEqual([true, false, false, false, false, false, false, false, false]);
+      canReadTeamProfileChangedNotice({ id: OWNER.toUpperCase(), kind: "human", role: "member" }, team, liveOwner),
+      canReadTeamProfileChangedNotice({ id: ADMIN, kind: "human", role: "admin" }, { ...team, ownerHumanId: ADMIN }, { ...liveOwner, owner: { id: ADMIN } }),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, team, transferred),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, team, null),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, team, { ...liveOwner, owner: { id: ADMIN } }),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, team, { ...liveOwner, agentId: AGENT_2 }),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, team, { ...liveOwner, classification: "personal" }),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, team, { ...liveOwner, classificationStatus: "pending" }),
+      canReadTeamProfileChangedNotice({ id: ADMIN, kind: "human", role: "admin" }, team, liveOwner),
+      canReadTeamProfileChangedNotice({ id: ADMIN, kind: "human", role: "owner" }, team, liveOwner),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "guest" }, team, liveOwner),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: undefined }, team, liveOwner),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "agent", role: "member" }, team, liveOwner),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, ownerHumanId: undefined }, liveOwner),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, classification: "personal" }, liveOwner),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, classificationStatus: "pending" }, liveOwner),
+    ]).toEqual([true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false]);
+    expect(NOTE_1.toUpperCase()).not.toBe(NOTE_1);
     const parsed = agentOwnerNotificationsFromWire({ notifications: [
       row({ id: "00000000-0000-7000-8000-000000000499", action: "archived", summaryLine: "보관 알림", createdAtMs: 1734700009000 }),
       row({ id: "00000000-0000-7000-8000-000000000498", agentMemberId: AGENT_2, summaryLine: "타 에이전트", createdAtMs: 1734700008000 }),
       row({ id: "00000000-0000-7000-8000-000000000497", actorMemberId: OWNER, summaryLine: "자기 변경", createdAtMs: 1734700007000 }),
+      row({ id: NOTE_OLD, summaryLine: "이전 변경", createdAtMs: 1734700000500 }),
       row({ id: NOTE_1, createdAtMs: 1734700001000 }), row({ id: NOTE_1.toUpperCase(), summaryLine: "중복-무시", createdAtMs: 1734700005000 }),
     ] }, { workspaceId: WS_A });
     expect(selectTeamProfileChangedNotification(parsed, AGENT_1, OWNER)).toMatchObject({ id: NOTE_1, action: "profile_changed", summaryLine: row().summaryLine });

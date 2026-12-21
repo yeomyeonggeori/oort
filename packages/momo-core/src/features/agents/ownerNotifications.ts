@@ -2,14 +2,36 @@ import { listAgentOwnerNotifications, uuidEq, type AgentOwnerNotification, type 
 import { createGuardedQuery, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
 import { isPersonalAgent, type AgentViewer, type PersonalAgentFacts } from "./hubModel";
 
-export type TeamProfileNoticeAgentFacts = PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">;
+export type TeamProfileNoticeAgentFacts = PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner"> & { readonly id?: string };
 
-/** Active non-guest human co-managing owner of a team agent only (fail-closed, #7902). */
-export function canReadTeamProfileChangedNotice(viewer: AgentViewer | null | undefined, agent: TeamProfileNoticeAgentFacts | null | undefined): boolean {
+export interface TeamCoManagingOwnerFacts {
+  readonly agentId?: string;
+  readonly classification?: "personal" | "team";
+  readonly classificationStatus: "classified" | "pending";
+  readonly owner?: { readonly id: string } | null;
+}
+
+/** Roster pre-filter so non-owners, guests, and personal/pending agents make zero follow-up reads (#7902). */
+export function isTeamProfileNoticeCandidate(
+  viewer: AgentViewer | null | undefined,
+  agent: TeamProfileNoticeAgentFacts | null | undefined
+): boolean {
   if (!viewer || !agent || viewer.kind !== "human") return false;
   if (viewer.role !== "owner" && viewer.role !== "admin" && viewer.role !== "member") return false;
   if (agent.classificationStatus === "pending" || isPersonalAgent(agent)) return false;
   return uuidEq(agent.ownerHumanId ?? agent.owner?.id, viewer.id);
+}
+
+/** Active non-guest human co-managing owner confirmed by server live ownership (never legacy `ownerHumanId` alone, #7902). */
+export function canReadTeamProfileChangedNotice(
+  viewer: AgentViewer | null | undefined,
+  agent: TeamProfileNoticeAgentFacts | null | undefined,
+  liveOwnership: TeamCoManagingOwnerFacts | null | undefined
+): boolean {
+  if (!isTeamProfileNoticeCandidate(viewer, agent)) return false;
+  if (!liveOwnership || liveOwnership.classificationStatus !== "classified" || liveOwnership.classification !== "team") return false;
+  if (agent?.id !== undefined && liveOwnership.agentId !== undefined && !uuidEq(liveOwnership.agentId, agent.id)) return false;
+  return uuidEq(liveOwnership.owner?.id, viewer?.id);
 }
 
 /** Pick one latest `profile_changed` notice for `agentMemberId`, deduped by id, verbatim `summaryLine`. */

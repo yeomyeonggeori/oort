@@ -98,7 +98,9 @@ import {
   type AgentHubSection,
   type AgentViewer,
 } from "@momo/core/features/agents/hubModel";
-import { agentOwnerNotificationsScopeKey, canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, selectTeamProfileChangedNotification, type AgentOwnerNotificationsReader } from "@momo/core/features/agents/ownerNotifications";
+import { agentOwnerNotificationsScopeKey, canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, isTeamProfileNoticeCandidate, selectTeamProfileChangedNotification, type AgentOwnerNotificationsReader } from "@momo/core/features/agents/ownerNotifications";
+import { isAgentTeamMemoryGrantsAbsent } from "@momo/core/features/memory/agentGrantsModel";
+import { useAgentTeamMemoryGrant } from "@/features/memory/useMemory";
 import { AgentChannelsSection } from "./AgentChannelsSection";
 import { AgentProviderPinSection } from "./AgentProviderPinSection";
 import { EnabledToolsSection } from "./EnabledToolsSection";
@@ -648,7 +650,9 @@ export function AgentHubRoute() {
 }
 
 function useTeamProfileChangedNotice(workspaceId: string, viewer: AgentViewer, agent: RosterMember): TeamProfileChangeNoticeView {
-  const eligible = canReadTeamProfileChangedNotice(viewer, agent);
+  const candidate = isTeamProfileNoticeCandidate(viewer, agent);
+  const grantQuery = useAgentTeamMemoryGrant(workspaceId, agent.id, candidate);
+  const eligible = canReadTeamProfileChangedNotice(viewer, agent, grantQuery.data);
   const scopeKey = agentOwnerNotificationsScopeKey(workspaceId, agent.id, viewer.id);
   const readerRef = useRef<AgentOwnerNotificationsReader | null>(null);
   if (readerRef.current === null) readerRef.current = createAgentOwnerNotificationsReader({ scopeKey });
@@ -659,10 +663,16 @@ function useTeamProfileChangedNotice(workspaceId: string, viewer: AgentViewer, a
     void reader.read(workspaceId, { agentMemberId: agent.id, viewerMemberId: viewer.id });
     return () => { reader.purgeScope(); };
   }, [eligible, reader, scopeKey, workspaceId, agent.id, viewer.id]);
+  if (!candidate) return { status: "hidden" };
+  if (grantQuery.isPending) return { status: "loading" };
+  if (grantQuery.isError) {
+    if (grantQuery.denied || isAgentTeamMemoryGrantsAbsent(grantQuery.error)) return { status: "hidden" };
+    return { status: "error", retry: () => { void grantQuery.refetch(); } };
+  }
   if (!eligible) return { status: "hidden" };
   if (state.scopeKey !== scopeKey || state.status === "checking") return { status: "loading" };
   if (state.status === "denied") return { status: "hidden" };
-  if (state.status === "error") return { status: "error", retry: () => { void reader.read(workspaceId, { agentMemberId: agent.id, viewerMemberId: viewer.id }); } };
+  if (state.status === "error") return { status: "error", retry: () => { void grantQuery.refetch().then((r) => { if (!r?.isError) void reader.read(workspaceId, { agentMemberId: agent.id, viewerMemberId: viewer.id }); }); } };
   const notice = selectTeamProfileChangedNotification(state.data, agent.id, viewer.id);
   return notice ? { status: "ready", summaryLine: notice.summaryLine } : { status: "empty" };
 }
@@ -683,7 +693,8 @@ function AgentProfileSection({
   const { workspaceId, session } = useSession();
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
-  const viewer = { id: session.member.id, kind: session.member.kind, role: memberFor(directory, session.member.id)?.role };
+  const viewerRow = memberFor(directory, session.member.id);
+  const viewer = { id: session.member.id, kind: session.member.kind, role: viewerRow?.status === "active" ? viewerRow.role : undefined };
   const profileChangeNotice = useTeamProfileChangedNotice(workspaceId, viewer, agent);
   const canReadPrivate = canReadAgentPrivateSettings(viewer, agent);
   const privateTargetId = canReadPrivate ? agent.id : null;
