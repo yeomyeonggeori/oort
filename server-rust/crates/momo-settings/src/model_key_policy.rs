@@ -26,6 +26,8 @@ use std::fmt;
 
 use uuid::Uuid;
 
+use crate::model_key_ledger::MAX_KEY_LIMIT_MICRO_USD;
+
 /// Maximum enabled fallback keys behind the single primary team key (ADR-0135 D1, ADR-0228 D3).
 pub const MAX_TEAM_FALLBACK_KEYS: usize = 8;
 
@@ -1231,6 +1233,181 @@ pub fn evaluate_candidates_with_issuance(
         }
     }
     evaluate_candidates(input)
+}
+
+/// Half-open monthly period `[start_ms, end_ms)` for per-member issuance carry-over (발2-1 #7944).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IssuancePeriod(pub i64, pub i64);
+
+/// Current workspace membership state for per-member key issuance (ADR-0228 D4 · 266~268줄).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssuanceMemberState {
+    ActiveHuman,
+    SuspendedHuman,
+    LeftOrRemovedHuman,
+    Guest,
+    Agent,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExistingIssuanceStatus {
+    Active(Uuid),
+    Suspended(Uuid),
+    Revoked(Uuid),
+    UnissuedPeriodUsage,
+}
+/// Same-workspace, same-period spent/reserved micro-USD counters carried across rejoin/mode switch.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct IssuancePeriodBalance {
+    pub spent: i64,
+    pub reserved: i64,
+    pub unknown_reserved: i64,
+}
+/// Existing issuance or same-period balance snapshot (zero secrets or fingerprints).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExistingMemberIssuance {
+    pub workspace_id: Uuid,
+    pub member_id: Uuid,
+    pub status: ExistingIssuanceStatus,
+    pub period: IssuancePeriod,
+    pub balance: IssuancePeriodBalance,
+}
+/// Pure input to [`evaluate_member_key_issuance`] (ADR-0228 266~269줄 · 발2-1 #7944).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemberIssuanceInput<'a> {
+    pub workspace_id: Uuid,
+    pub issuance_enabled: bool,
+    pub limit_mode: TeamLimitMode,
+    /// `None` = unconfigured; `Some(0)` = configured $0 cap (distinct from `None`).
+    pub monthly_limit_micro_usd: Option<i64>,
+    pub current_period: IssuancePeriod,
+    pub member_id: Uuid,
+    pub member_state: IssuanceMemberState,
+    pub existing: &'a [ExistingMemberIssuance],
+}
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum IssuanceAction {
+    CreateNew,
+    ReissuePreservingPeriod,
+    ReuseExisting(Uuid),
+    ReactivatePreserved(Uuid),
+    PreserveSuspended(Uuid),
+    RevokeEntitlement(Uuid),
+    #[default]
+    Noop,
+}
+/// Pure, write-free verdict from [`evaluate_member_key_issuance`]. Never grants call authorization
+/// on its own; callers still enforce existing auth, channel, and revocation gates.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct MemberIssuanceDecision {
+    pub action: IssuanceAction,
+    pub additional_creations: usize,
+    pub queued_send_allowed: bool,
+    pub new_send_allowed: bool,
+    pub preserves_record: bool,
+    pub ends_valid_entitlement: bool,
+    pub preserved_balance: IssuancePeriodBalance,
+    pub effective_limit_micro_usd: Option<i64>,
+    pub stop_reason: Option<ModelKeyStopReason>,
+}
+
+impl MemberIssuanceDecision {
+    pub fn to_member_quota_state(self, member_id: Uuid) -> Option<MemberQuotaState> {
+        let limit_micro_usd = self.effective_limit_micro_usd?;
+        let b = self.preserved_balance;
+        Some(MemberQuotaState {
+            member_id,
+            issued_key_active: !self.ends_valid_entitlement && self.new_send_allowed,
+            budget: BudgetWindowState {
+                limit_micro_usd,
+                confirmed_spent_micro_usd: b.spent,
+                active_reserved_micro_usd: b.reserved,
+                unknown_reserved_micro_usd: b.unknown_reserved,
+            },
+        })
+    }
+}
+
+/// Decide per-member team-key issuance, rejoin carry-over, suspension preservation, or entitlement
+/// termination from current membership state and existing records (ADR-0228 266~269줄 · #7944).
+pub fn evaluate_member_key_issuance(input: &MemberIssuanceInput<'_>) -> MemberIssuanceDecision {
+    use {
+        ExistingIssuanceStatus as S, IssuanceAction as A, IssuanceMemberState as M,
+        MemberIssuanceDecision as D, ModelKeyStopReason as R,
+    };
+    let blocked = |r| D {
+        stop_reason: Some(r),
+        ..Default::default()
+    };
+    if input.current_period.0 >= input.current_period.1 {
+        return blocked(R::BudgetExceeded);
+    }
+    let (mut active_id, mut susp_id, mut has_period) = (None, None, false);
+    let mut bal = IssuancePeriodBalance::default();
+    for r in input.existing {
+        if r.workspace_id != input.workspace_id || r.member_id != input.member_id {
+            continue;
+        }
+        match r.status {
+            S::Active(id) => active_id = active_id.or(Some(id)),
+            S::Suspended(id) => susp_id = susp_id.or(Some(id)),
+            S::Revoked(_) | S::UnissuedPeriodUsage => {}
+        }
+        if r.period == input.current_period {
+            let b = r.balance;
+            if b.spent < 0 || b.reserved < 0 || b.unknown_reserved < 0 {
+                return blocked(R::BudgetExceeded);
+            }
+            has_period = true;
+            bal.spent = bal.spent.max(b.spent);
+            bal.reserved = bal.reserved.max(b.reserved);
+            bal.unknown_reserved = bal.unknown_reserved.max(b.unknown_reserved);
+        }
+    }
+    let unrevoked = active_id.or(susp_id);
+    let mut out = D {
+        preserved_balance: bal,
+        ..blocked(R::PermissionDenied)
+    };
+    match input.member_state {
+        M::LeftOrRemovedHuman | M::Guest | M::Agent => {
+            out.action = unrevoked.map_or(A::Noop, A::RevokeEntitlement);
+            out.ends_valid_entitlement =
+                !matches!(input.member_state, M::Agent) || unrevoked.is_some();
+            return out;
+        }
+        M::SuspendedHuman => {
+            out.action = unrevoked.map_or(A::Noop, A::PreserveSuspended);
+            out.preserves_record = unrevoked.is_some();
+            return out;
+        }
+        M::ActiveHuman => out.preserves_record = unrevoked.is_some(),
+    }
+    if !input.issuance_enabled {
+        return out;
+    }
+    if input.limit_mode == TeamLimitMode::Free {
+        out.queued_send_allowed = true;
+        out.new_send_allowed = true;
+        out.stop_reason = None;
+        return out;
+    }
+    let Some(limit) = input
+        .monthly_limit_micro_usd
+        .filter(|v| (0..=MAX_KEY_LIMIT_MICRO_USD).contains(v))
+    else {
+        out.stop_reason = Some(R::MemberLimitReached);
+        return out;
+    };
+    (out.action, out.additional_creations, out.preserves_record) = match (active_id, susp_id) {
+        (Some(id), _) => (A::ReuseExisting(id), 0, true),
+        (None, Some(id)) => (A::ReactivatePreserved(id), 0, true),
+        (None, None) if has_period => (A::ReissuePreservingPeriod, 1, false),
+        (None, None) => (A::CreateNew, 1, false),
+    };
+    (out.queued_send_allowed, out.new_send_allowed) = (limit > 0, limit > 0);
+    out.stop_reason = (limit == 0).then_some(R::MemberLimitReached);
+    out.effective_limit_micro_usd = Some(limit);
+    out
 }
 
 /// Single-place pre-call candidate ordering and decision (아16).
@@ -4098,5 +4275,123 @@ mod tests {
         assert!(dev_after.allowed);
         assert_eq!(dev_after.allowed_device_memory_chars, 240);
         assert!(!dev_after.deliver_team_key_to_device);
+    }
+
+    #[test]
+    fn member_key_issuance_distinguishes_join_rejoin_lifecycle_and_never_bypasses_gates() {
+        use {
+            ExistingIssuanceStatus as S, IssuanceAction as A, IssuanceMemberState as M,
+            ModelKeyStopReason as R, TeamLimitMode as L,
+        };
+        let (f, h) = (evaluate_member_key_issuance, human_1());
+        let pre = evaluate_model_entitlement_pre_send;
+        let (p1, p2) = (IssuancePeriod(1_000, 2_000), IssuancePeriod(2_000, 3_000));
+        let (bad, iss1) = (IssuancePeriod(2_000, 2_000), Uuid::from_u128(0x7944_0001));
+        let rec = |ws, status, spent, reserved| ExistingMemberIssuance {
+            workspace_id: ws,
+            member_id: h,
+            status,
+            period: p1,
+            balance: IssuancePeriodBalance {
+                spent,
+                reserved,
+                unknown_reserved: 0,
+            },
+        };
+        fn mk(st: IssuanceMemberState, ex: &[ExistingMemberIssuance]) -> MemberIssuanceInput<'_> {
+            MemberIssuanceInput {
+                workspace_id: ws_a(),
+                issuance_enabled: model_key_issuance_switch_on(Some("true")),
+                limit_mode: TeamLimitMode::PerMember,
+                monthly_limit_micro_usd: Some(10),
+                current_period: IssuancePeriod(1_000, 2_000),
+                member_id: human_1(),
+                member_state: st,
+                existing: ex,
+            }
+        }
+        let act = |ex: &[ExistingMemberIssuance]| f(&mk(M::ActiveHuman, ex));
+        let act1 = |r| act(&[r]);
+        let chk = |d: MemberIssuanceDecision, action, creates, ok, (s, r)| {
+            assert_eq!((d.action, d.additional_creations), (action, creates));
+            assert!(d.queued_send_allowed == ok && d.new_send_allowed == ok);
+            assert!(d.preserved_balance.spent == s && d.preserved_balance.reserved == r);
+        };
+        let cand = |e: &CandidateEvaluationInput| evaluate_candidates_with_issuance(e, true);
+
+        // AC1 & AC4: create 1 when absent, 0 when active exists; idempotent; None/0/Free/off/bad.
+        chk(act(&[]), A::CreateNew, 1, true, (0, 0));
+        let active = [rec(ws_a(), S::Active(iss1), 0, 0)];
+        let dup = act(&active);
+        chk(dup, A::ReuseExisting(iss1), 0, true, (0, 0));
+        assert_eq!(dup, act(&active));
+        for (en, lim, mode, per, a, c, ok) in [
+            (false, Some(10), L::PerMember, p1, A::Noop, 0, false),
+            (true, None, L::PerMember, p1, A::Noop, 0, false),
+            (true, Some(0), L::PerMember, p1, A::CreateNew, 1, false),
+            (true, Some(10), L::Free, p1, A::Noop, 0, true),
+            (true, Some(10), L::PerMember, bad, A::Noop, 0, false),
+        ] {
+            let mut i = mk(M::ActiveHuman, if en { &[] } else { &active });
+            i.issuance_enabled = en && model_key_issuance_switch_on(Some("true"));
+            (i.monthly_limit_micro_usd, i.limit_mode, i.current_period) = (lim, mode, per);
+            chk(f(&i), a, c, ok, (0, 0));
+        }
+        // AC2: agent/guest 0 targets; suspended keeps record & blocks sends; leave/guest ends it.
+        for st in [M::Agent, M::Guest] {
+            chk(f(&mk(st, &[])), A::Noop, 0, false, (0, 0));
+        }
+        let susp = f(&mk(M::SuspendedHuman, &active));
+        chk(susp, A::PreserveSuspended(iss1), 0, false, (0, 0));
+        assert!(susp.preserves_record && !susp.ends_valid_entitlement);
+        let rein = act1(rec(ws_a(), S::Suspended(iss1), 3, 2));
+        chk(rein, A::ReactivatePreserved(iss1), 0, true, (3, 2));
+        let mut left_in = mk(M::LeftOrRemovedHuman, &active);
+        left_in.issuance_enabled = model_key_issuance_switch_on(None);
+        let (left, gc) = (f(&left_in), f(&mk(M::Guest, &active)));
+        for d in [left, gc] {
+            chk(d, A::RevokeEntitlement(iss1), 0, false, (0, 0));
+            assert!(!d.preserves_record && d.ends_valid_entitlement);
+        }
+        // AC3: same-month rejoin & mode switch keep spent=3, reserved=2; new period & other ws reset.
+        let rev_same = [rec(ws_a(), S::Revoked(iss1), 3, 2)];
+        let rejoin = act(&rev_same);
+        chk(rejoin, A::ReissuePreservingPeriod, 1, true, (3, 2));
+        let mode_sw = act1(rec(ws_a(), S::UnissuedPeriodUsage, 3, 2));
+        chk(mode_sw, A::ReissuePreservingPeriod, 1, true, (3, 2));
+        let mut np_in = mk(M::ActiveHuman, &rev_same);
+        np_in.current_period = p2;
+        let np = f(&np_in);
+        chk(np, A::CreateNew, 1, true, (0, 0));
+        let cross = act1(rec(ws_b(), S::Active(iss1), 3, 2));
+        chk(cross, A::CreateNew, 1, true, (0, 0));
+        let neg = act1(rec(ws_a(), S::Revoked(iss1), -1, 0));
+        chk(neg, A::Noop, 0, false, (0, 0));
+        // AC3+AC4: preserved (3,2) enforces ceiling in `evaluate_candidates_with_issuance`, and
+        // `evaluate_model_entitlement_pre_send` still refuses revocation, guest, archive, private.
+        let src = KeyCandidateSource::WorkspaceTeamPrimary;
+        let k = team_key(key(1), Some(ws_a()), src, true, BillingOrg::Unknown);
+        let mut ev = base_team_input(vec![k]);
+        let attribution = TeamCostAttribution::HumanMember { member_id: h };
+        ev.entitlement = SelectedEntitlement::TeamCredit {
+            limit_mode: L::PerMember,
+            attribution,
+        };
+        ev.member_quota = rejoin.to_member_quota_state(h);
+        ev.estimated_max_cost_micro_usd = Some(5);
+        assert_eq!(cand(&ev).selected_key_id, Some(key(1)));
+        ev.estimated_max_cost_micro_usd = Some(6);
+        assert_eq!(cand(&ev).stop_reason, Some(R::MemberLimitReached));
+        ev.member_quota = np.to_member_quota_state(h);
+        assert_eq!(cand(&ev).selected_key_id, Some(key(1)));
+        let mut ent = entitlement_input(ev, EntitlementAgentClass::Team);
+        ent.member_reservation_confirmed = true;
+        assert!(pre(&ent).allowed);
+        let (mut r_e, mut g_e, mut a_e, mut p_e) = (ent.clone(), ent.clone(), ent.clone(), ent);
+        r_e.evaluation.candidates[0].revoked = true;
+        g_e.evaluation.member_quota = gc.to_member_quota_state(h);
+        a_e.channel_archived = true;
+        p_e.caller_can_read_channel = false;
+        assert!([r_e, g_e, a_e, p_e].iter().all(|d| !pre(d).allowed));
     }
 }
