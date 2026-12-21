@@ -12,14 +12,16 @@
 
 use std::time::Duration;
 
+use chrono::{DateTime, Duration as Td, Utc};
 use momo_db::sqlx;
 use momo_db::PgPool;
 use momo_test_support::{
     ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool_with_max, test_lock,
 };
 use momo_webhook::{
-    decide_signal_job_in_tx, AddressGateState, AutomationStage, IngressStatus, PostOnlyReason,
-    RemainingChecks, SignalAddress, SignalCheck, SignalDispatch, SignalLimitHit,
+    decide_signal_job_in_tx, notify_signal_assignee_inbox_as_of_in_tx,
+    record_signal_paused_with_inbox_in_tx, AddressGateState, AutomationStage, IngressStatus,
+    PostOnlyReason, RemainingChecks, SignalAddress, SignalCheck, SignalDispatch, SignalLimitHit,
 };
 use uuid::Uuid;
 
@@ -453,4 +455,146 @@ async fn a_closed_check_makes_no_run_under_every_ceiling() {
         SignalDispatch::Blocked(SignalCheck::ChannelClosed)
     );
     assert_eq!(signal_runs(&su, s.ws).await, 0);
+}
+
+async fn exec(su: &PgPool, sql: &str) {
+    sqlx::raw_sql(sql).execute(su).await.expect("sql");
+}
+
+async fn seed_sig(
+    su: &PgPool,
+    s: &Space,
+    a: Uuid,
+    st: &str,
+    ag: Option<Uuid>,
+) -> (Uuid, Uuid, i64, DateTime<Utc>) {
+    let (m, sig, w) = (signal_message(su, s, a).await, Uuid::new_v4(), s.ws);
+    let ag = ag.map_or("NULL".into(), |u| format!("'{u}'"));
+    let q = format!(
+        "WITH i AS (INSERT INTO signal_state (workspace_id,signal_id,message_id,status,agent_member_id) \
+         VALUES ('{w}','{sig}','{m}','{st}',{ag}) RETURNING message_id) \
+         SELECT wr.message_seq, wr.received_at FROM webhook_receipt wr JOIN i ON i.message_id=wr.message_id \
+          WHERE wr.workspace_id='{w}'"
+    );
+    let (seq, t) = sqlx::query_as(&q).fetch_one(su).await.expect("sig");
+    (sig, m, seq, t)
+}
+
+async fn counts(su: &PgPool, w: Uuid, m: Uuid, pair: (Uuid, Uuid)) -> (i64, i64, i64) {
+    let (a, b) = pair;
+    let q = format!(
+        "SELECT (SELECT count(*) FROM inbox_item WHERE workspace_id='{w}' AND message_id='{m}' AND member_id='{a}'), \
+         (SELECT count(*) FROM inbox_item WHERE workspace_id='{w}' AND message_id='{m}' AND member_id='{b}'), \
+         (SELECT count(*) FROM outbox o JOIN inbox_item i ON i.workspace_id=o.workspace_id \
+             AND lower(o.payload->'data'->'payload'->>'item_id')=lower(i.id::text) \
+           WHERE o.workspace_id='{w}' AND o.kind='broadcast' \
+             AND o.payload->'data'->>'type'='inbox_item.created' AND i.message_id='{m}')"
+    );
+    sqlx::query_as(&q).fetch_one(su).await.expect("counts")
+}
+
+async fn call(app: &PgPool, a: SignalAddress, mq: (Uuid, i64), t: DateTime<Utc>) -> Option<Uuid> {
+    let (w, ad, c, m, q) = (a.workspace_id, a.address_id, a.channel_id, mq.0, mq.1);
+    let mut tx = begin(app, w).await;
+    let r = notify_signal_assignee_inbox_as_of_in_tx(&mut tx, w, ad, c, m, q, t).await;
+    tx.commit().await.expect("commit");
+    r.expect("notify")
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn signal_assignee_inbox_boundary_claim_severity_dedupe_and_recheck() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let s = seed(&su, "sig-inbox-15m", 2).await;
+    let (norm, info, w, c) = (s.addresses[0], s.addresses[1], s.ws, s.channel);
+    let (asg, bys, an, ai) = (Uuid::new_v4(), Uuid::new_v4(), at(&s, norm), at(&s, info));
+    let (pair, p) = ((asg, bys), &w.simple().to_string()[..8]);
+    let init = format!(
+        "INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ('{asg}','{w}','human','a','a-{p}'),('{bys}','{w}','human','b','b-{p}');\
+         INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{w}','{asg}','member'),('{w}','{bys}','member');\
+         INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ('{w}','{c}','{asg}','member'),('{w}','{c}','{bys}','member');\
+         UPDATE webhook_installation SET assignee_member_id='{asg}',assignee_accepted_at=now() WHERE workspace_id='{w}';\
+         UPDATE webhook_installation SET signal_severity='info' WHERE id='{info}';"
+    );
+    exec(&su, &init).await;
+
+    // 1. Unclaimed received: 14m59s & exact 15m -> 0; >15m -> 1; replay & pause overlap -> 1.
+    let (sig1, m1, q1, t1) = seed_sig(&su, &s, norm, "received", None).await;
+    for sec in [899, 900] {
+        assert_eq!(call(&app, an, (m1, q1), t1 + Td::seconds(sec)).await, None);
+    }
+    assert_eq!(counts(&su, w, m1, pair).await, (0, 0, 0));
+    assert_eq!(
+        call(&app, an, (m1, q1), t1 + Td::seconds(901)).await,
+        Some(asg)
+    );
+    assert_eq!(call(&app, an, (m1, q1), t1 + Td::minutes(20)).await, None);
+    let mut tx = begin(&app, w).await;
+    let ov = record_signal_paused_with_inbox_in_tx(&mut tx, an, sig1, m1, q1).await;
+    tx.commit().await.expect("commit");
+    assert_eq!(
+        (ov.expect("ov"), counts(&su, w, m1, pair).await),
+        (None, (1, 0, 1))
+    );
+
+    // 2. Claimed normal -> 0; failed/paused <15m -> 1 (dedupe on replay); Info -> 0.
+    for (addr, st, ag, mins, want, exp) in [
+        (an, "triaging", Some(s.agent), 20, None, (0, 0, 0)),
+        (an, "received", Some(s.agent), 20, None, (0, 0, 0)),
+        (an, "failed", None, 1, Some(asg), (1, 0, 1)),
+        (an, "paused", None, 1, Some(asg), (1, 0, 1)),
+        (ai, "received", None, 20, None, (0, 0, 0)),
+        (ai, "paused", None, 1, None, (0, 0, 0)),
+        (ai, "failed", None, 1, None, (0, 0, 0)),
+    ] {
+        let (_, m, q, t) = seed_sig(&su, &s, addr.address_id, st, ag).await;
+        assert_eq!(call(&app, addr, (m, q), t + Td::minutes(mins)).await, want);
+        assert_eq!(call(&app, addr, (m, q), t + Td::minutes(25)).await, None);
+        assert_eq!(counts(&su, w, m, pair).await, exp);
+    }
+
+    // 3. Re-check before write: revocation, guest, archive, private loss, confidential.
+    for row in [
+        format!(
+            "webhook_installation|revoked_at=now(),revoked_by=created_by,revoked_audit_id=created_audit_id,ingress_status='revoked'|revoked_at=NULL,revoked_by=NULL,revoked_audit_id=NULL,ingress_status='active'|id='{norm}'"
+        ),
+        format!("member|status='suspended'|status='active'|id='{asg}'"),
+        format!("membership|left_at=now()|left_at=NULL|member_id='{asg}'"),
+        format!("workspace_membership|role='guest'|role='member'|member_id='{asg}'"),
+        format!("membership|role='guest'|role='member'|member_id='{asg}'"),
+        format!("channel|archived_at=now()|archived_at=NULL|id='{c}'"),
+    ] {
+        let p: Vec<_> = row.split('|').collect();
+        exec(&su, &format!("UPDATE {} SET {} WHERE {}", p[0], p[1], p[3])).await;
+        for (st, mins) in [("failed", 1), ("received", 20)] {
+            let (_, m, q, t) = seed_sig(&su, &s, norm, st, None).await;
+            let got = call(&app, an, (m, q), t + Td::minutes(mins)).await;
+            assert_eq!((got, counts(&su, w, m, pair).await), (None, (0, 0, 0)));
+        }
+        exec(&su, &format!("UPDATE {} SET {} WHERE {}", p[0], p[2], p[3])).await;
+    }
+
+    // Private channel: active member passes; non-member and confidential policy are blocked.
+    exec(
+        &su,
+        &format!("UPDATE channel SET kind='private' WHERE id='{c}'"),
+    )
+    .await;
+    let (_, mp, qp, tp) = seed_sig(&su, &s, norm, "failed", None).await;
+    let ok_priv = call(&app, an, (mp, qp), tp + Td::minutes(1)).await;
+    assert_eq!(ok_priv, Some(asg));
+    let left_q =
+        format!("UPDATE membership SET left_at=now() WHERE channel_id='{c}' AND member_id='{asg}'");
+    let conf_q = format!(
+        "UPDATE membership SET left_at=NULL WHERE channel_id='{c}' AND member_id='{asg}';\
+         INSERT INTO channel_file_policy (workspace_id,channel_id,is_confidential,export_scope,content_read_ceiling,organize_mode) \
+         VALUES ('{w}','{c}',true,'channel_only','none','off');"
+    );
+    for (sql, st, mins) in [(left_q, "received", 20), (conf_q, "failed", 1)] {
+        exec(&su, &sql).await;
+        let (_, m, q, t) = seed_sig(&su, &s, norm, st, None).await;
+        let got = call(&app, an, (m, q), t + Td::minutes(mins)).await;
+        assert_eq!((got, counts(&su, w, m, pair).await), (None, (0, 0, 0)));
+    }
 }

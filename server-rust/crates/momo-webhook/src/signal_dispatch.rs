@@ -13,6 +13,7 @@
 //! held until it commits) with the signal message as `agent_run.trigger_message_id`: that row is
 //! exactly what [`count_signal_runs`] counts.
 
+use chrono::{DateTime, Duration, Utc};
 use momo_db::DbError;
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
@@ -22,7 +23,10 @@ use crate::ingress::{
     ingress_gate, ingress_gate_for_signal, AddressGateState, IngressGate, IngressTarget,
     SignalSeverity,
 };
-use crate::installations::{human_eligible_for_webhook_channel, load_installation_signal_limits};
+use crate::installations::{
+    channel_accepts_installation_by, human_eligible_for_webhook_channel,
+    load_installation_signal_limits,
+};
 use crate::signal_limits::{signal_run_limit_with, SignalLimitDecision, SignalLimitHit};
 use crate::signal_run_counts::count_signal_runs;
 
@@ -411,6 +415,48 @@ pub async fn upsert_signal_state_paused_in_tx(
     Ok(())
 }
 
+/// Unclaimed `received` signals alert the assigned person strictly after 15 minutes (ADR-0235 D5 · #7947).
+pub const SIGNAL_UNCLAIMED_NOTIFY_AFTER_SECS: i64 = 15 * 60;
+
+/// Inputs for [`decide_signal_assignee_inbox`] (#7947).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignalAssigneeNotifyInput<'a> {
+    pub severity: SignalSeverity,
+    pub status: &'a str,
+    pub claimed: bool,
+    pub received_at: DateTime<Utc>,
+    pub now: DateTime<Utc>,
+}
+
+/// Why a signal qualifies for an assignee inbox notification (ADR-0235 D5 · D9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalAssigneeNotifyReason {
+    Failed,
+    Paused,
+    UnclaimedTimeout,
+}
+
+/// Pure eligibility gate before [`notify_signal_assignee_inbox_in_tx`] (ADR-0235 D5 · #7947).
+pub fn decide_signal_assignee_inbox(
+    input: SignalAssigneeNotifyInput<'_>,
+) -> Option<SignalAssigneeNotifyReason> {
+    if input.severity == SignalSeverity::Info {
+        return None;
+    }
+    match input.status {
+        "failed" => Some(SignalAssigneeNotifyReason::Failed),
+        "paused" => Some(SignalAssigneeNotifyReason::Paused),
+        "received"
+            if !input.claimed
+                && input.now.signed_duration_since(input.received_at)
+                    > Duration::seconds(SIGNAL_UNCLAIMED_NOTIFY_AFTER_SECS) =>
+        {
+            Some(SignalAssigneeNotifyReason::UnclaimedTimeout)
+        }
+        _ => None,
+    }
+}
+
 /// Single shared inbox notification path for signals needing the assigned person's attention
 /// (`paused` / `failed` / 15m unclaimed — ADR-0235 D1 · D5 · D9, #7786, shared with `wh-SG2 ②`).
 ///
@@ -421,33 +467,61 @@ pub async fn upsert_signal_state_paused_in_tx(
 /// silent (0 inbox items). Replays are idempotent via `ON CONFLICT (member_id, message_id) DO NOTHING`.
 pub async fn notify_signal_assignee_inbox_in_tx(
     conn: &mut PgConnection,
+    ws: Uuid,
+    addr: Uuid,
+    ch: Uuid,
+    msg: Uuid,
+    seq: i64,
+) -> Result<Option<Uuid>, DbError> {
+    let now = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *conn)
+        .await?;
+    notify_signal_assignee_inbox_as_of_in_tx(conn, ws, addr, ch, msg, seq, now).await
+}
+
+/// Same as [`notify_signal_assignee_inbox_in_tx`] evaluated against `now` (#7947 · ADR-0235 D2 · D4 · D5 · D9).
+#[allow(clippy::too_many_arguments)]
+pub async fn notify_signal_assignee_inbox_as_of_in_tx(
+    conn: &mut PgConnection,
     workspace_id: Uuid,
     address_id: Uuid,
     channel_id: Uuid,
     message_id: Uuid,
     message_seq: i64,
+    now: DateTime<Utc>,
 ) -> Result<Option<Uuid>, DbError> {
-    let row = sqlx::query(
-        "SELECT assignee_member_id, signal_severity \
-           FROM webhook_installation \
-          WHERE id = $1 AND workspace_id = $2 AND channel_id = $3 AND revoked_at IS NULL",
-    )
-    .bind(address_id)
-    .bind(workspace_id)
-    .bind(channel_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some(row) = row else {
+    let q = "SELECT wi.assignee_member_id, wi.signal_severity, ss.status, ss.agent_member_id, wr.received_at \
+               FROM webhook_installation wi \
+               JOIN webhook_receipt wr \
+                 ON wr.workspace_id = wi.workspace_id AND wr.installation_id = wi.id AND wr.message_id = $4 \
+               JOIN signal_state ss \
+                 ON ss.workspace_id = wi.workspace_id AND ss.message_id = wr.message_id \
+              WHERE wi.id = $1 AND wi.workspace_id = $2 AND wi.channel_id = $3 AND wi.revoked_at IS NULL";
+    type Row = (Option<Uuid>, String, String, Option<Uuid>, DateTime<Utc>);
+    let row: Option<Row> = sqlx::query_as(q)
+        .bind(address_id)
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(message_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some((Some(assignee_id), sev_raw, status, claimed_agent, received_at)) = row else {
         return Ok(None);
     };
-    let severity_raw: String = row.try_get("signal_severity")?;
-    if SignalSeverity::parse(&severity_raw) == Some(SignalSeverity::Info) {
-        return Ok(None);
-    }
-    let Some(assignee_id): Option<Uuid> = row.try_get("assignee_member_id")? else {
+    let Some(severity) = SignalSeverity::parse(&sev_raw) else {
         return Ok(None);
     };
-    if !human_eligible_for_webhook_channel(conn, workspace_id, channel_id, assignee_id).await? {
+    let input = SignalAssigneeNotifyInput {
+        severity,
+        status: &status,
+        claimed: claimed_agent.is_some() || status != "received",
+        received_at,
+        now,
+    };
+    if decide_signal_assignee_inbox(input).is_none()
+        || !channel_accepts_installation_by(conn, workspace_id, channel_id, assignee_id).await?
+        || !human_eligible_for_webhook_channel(conn, workspace_id, channel_id, assignee_id).await?
+    {
         return Ok(None);
     }
     let inserted = sqlx::query(
@@ -472,11 +546,17 @@ pub async fn notify_signal_assignee_inbox_in_tx(
                      ) \
                      THEN GREATEST(now(), m.created_at) END \
            FROM message m \
+           JOIN channel c \
+             ON c.workspace_id = m.workspace_id \
+            AND c.id = m.channel_id \
+            AND c.archived_at IS NULL \
+            AND c.kind IN ('public', 'private') \
            JOIN membership ms \
              ON ms.workspace_id = m.workspace_id \
             AND ms.channel_id = m.channel_id \
             AND ms.member_id = $4 \
             AND ms.left_at IS NULL \
+            AND ms.role <> 'guest'::membership_role \
            JOIN member rcpt \
              ON rcpt.workspace_id = m.workspace_id \
             AND rcpt.id = $4 \
@@ -494,7 +574,8 @@ pub async fn notify_signal_assignee_inbox_in_tx(
               SELECT 1 FROM signal_state ss \
                WHERE ss.workspace_id = m.workspace_id \
                  AND ss.message_id = m.id \
-                 AND ss.status IN ('received', 'paused', 'failed') \
+                 AND (ss.status IN ('paused', 'failed') \
+                      OR (ss.status = 'received' AND ss.agent_member_id IS NULL)) \
             ) \
             AND EXISTS ( \
               SELECT 1 FROM webhook_receipt wr \
@@ -971,5 +1052,49 @@ mod tests {
                 unrestricted_tools_confirmed: false,
             }
         );
+    }
+
+    #[test]
+    fn decide_signal_assignee_inbox_enforces_fifteen_minute_boundary_claim_and_severity() {
+        use SignalAssigneeNotifyReason as R;
+        let t0 = DateTime::from_timestamp(1_700_000_000, 0).expect("t0");
+        let run = |severity, status, claimed, s, ns| {
+            let now = t0 + Duration::seconds(s) + Duration::nanoseconds(ns);
+            decide_signal_assignee_inbox(SignalAssigneeNotifyInput {
+                severity,
+                status,
+                claimed,
+                received_at: t0,
+                now,
+            })
+        };
+        let others = "triaging work_opened working pr_opened awaiting_merge resolved dismissed handed_off unknown";
+        for sev in [SignalSeverity::Normal, SignalSeverity::Urgent] {
+            for (s, ns) in [(-1, 0), (0, 0), (899, 0), (899, 999_999_999), (900, 0)] {
+                assert_eq!(run(sev, "received", false, s, ns), None);
+            }
+            for (s, ns) in [(900, 1), (901, 0)] {
+                assert_eq!(
+                    run(sev, "received", false, s, ns),
+                    Some(R::UnclaimedTimeout)
+                );
+                assert_eq!(run(sev, "received", true, s, ns), None);
+            }
+            for c in [false, true] {
+                assert_eq!(run(sev, "failed", c, 1, 0), Some(R::Failed));
+                assert_eq!(run(sev, "paused", c, 1, 0), Some(R::Paused));
+                for st in others.split_whitespace() {
+                    assert_eq!(run(sev, st, c, 1800, 0), None, "{st}");
+                }
+            }
+        }
+        for (st, c, s) in [
+            ("received", false, 1800),
+            ("failed", false, 1),
+            ("failed", true, 1800),
+            ("paused", false, 1),
+        ] {
+            assert_eq!(run(SignalSeverity::Info, st, c, s, 0), None);
+        }
     }
 }
