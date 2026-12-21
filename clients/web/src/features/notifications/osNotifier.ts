@@ -1,12 +1,8 @@
 import { isDesktop } from "@/lib/tauri";
 import { showBrowserNotification, type BrowserNotifyTarget } from "./browserNotify";
 import { showDesktopBanner, type BannerArm } from "./bannerClicks";
-import {
-  createLocaleService,
-  resolveLocaleContext,
-  type LocaleService,
-  type PlainMessageKey,
-} from "@momo/core/i18n";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
+import { standaloneLocale } from "@/i18n/standaloneLocale";
 
 // =============================================================================
 // OS 알림의 마지막 관문: 같은 종류를 한 묶음으로 쌓는다 (#3339).
@@ -109,11 +105,7 @@ function summaryTitleFor(
   });
 }
 
-let fallbackLocale: LocaleService | null = null;
-function fallbackFormatMessage(): LocaleService["formatMessage"] {
-  fallbackLocale ??= createLocaleService(resolveLocaleContext("en-US", { languages: [] }));
-  return fallbackLocale.formatMessage;
-}
+const fallbackFormatMessage = (): LocaleService["formatMessage"] => standaloneLocale().formatMessage;
 
 /** 순수: 한 종류의 알림 여럿을 배너 하나로. 하나면 그대로다. */
 export function summarize(

@@ -17,7 +17,7 @@ import {
 } from "@/design/ui/popover";
 import { Button } from "@/design/ui/button";
 import { useExpressions } from "@/features/expressions/context";
-import { TeamExpressionsPanel } from "@/features/expressions/TeamExpressionsPanel";
+import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressionsPanel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { CatalogEmoji } from "./catalog";
 import { loadCatalog } from "./catalog";
