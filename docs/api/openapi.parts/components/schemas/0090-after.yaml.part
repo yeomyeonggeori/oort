@@ -5680,6 +5680,150 @@
         hold:
           $ref: "#/components/schemas/ModelKeyUnknownHold"
 
+    ModelKeyUnknownAttempt:
+      type: object
+      description: >
+        Pending unknown model-key attempt visible to an authorized caller (#7995).
+        Contains zero key material, zero fingerprints, and zero provider response bodies.
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - runId
+        - keyRefId
+        - keyScope
+        - model
+        - periodTz
+        - periodStartMs
+        - periodEndMs
+        - maxReservedMicroUsd
+        - unknownMarkedAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        runId:
+          type: string
+          format: uuid
+        keyRefId:
+          type: string
+          format: uuid
+        keyScope:
+          type: string
+          enum: [team, personal]
+        ownerMemberId:
+          type: string
+          format: uuid
+        requesterMemberId:
+          type: string
+          format: uuid
+        model:
+          type: string
+        periodTz:
+          type: string
+        periodStartMs:
+          type: integer
+          format: int64
+        periodEndMs:
+          type: integer
+          format: int64
+        maxReservedMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        unknownMarkedAtMs:
+          type: integer
+          format: int64
+
+    ModelKeyUnknownAttemptList:
+      type: object
+      description: >
+        Response for `GET /v1/workspaces/{workspaceId}/model-key-unknown-attempts` (#7995).
+      additionalProperties: false
+      required:
+        - schema
+        - attempts
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_unknown_attempts.v0]
+        attempts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelKeyUnknownAttempt"
+
+    CloseModelKeyUnknownAttemptRequest:
+      type: object
+      description: >
+        Request body for `POST /v1/workspaces/{workspaceId}/model-key-unknown-attempts/{attemptId}/close`
+        (#7252, #7995). `billed` requires `actualCostMicroUsd` in `0..=1000000000000`;
+        `not_billed` requires `actualCostMicroUsd` omitted or `null`.
+      additionalProperties: false
+      required:
+        - evidence
+        - evidenceRef
+      properties:
+        evidence:
+          type: string
+          enum: [billed, not_billed]
+        evidenceRef:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: "^[A-Za-z0-9._:#/-]{1,200}$"
+        actualCostMicroUsd:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+          maximum: 1000000000000
+
+    CloseModelKeyUnknownAttemptResponse:
+      type: object
+      description: >
+        Response for `POST /v1/workspaces/{workspaceId}/model-key-unknown-attempts/{attemptId}/close`
+        (#7252, #7995).
+      additionalProperties: false
+      required:
+        - schema
+        - outcome
+        - changed
+        - attemptId
+        - periodStartMs
+        - confirmedSpentMicroUsd
+        - activeReservedMicroUsd
+        - unknownReservedMicroUsd
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_unknown_attempt_close.v0]
+        outcome:
+          type: string
+          enum: [closed, already_closed]
+        changed:
+          type: boolean
+        attemptId:
+          type: string
+          format: uuid
+        periodStartMs:
+          type: integer
+          format: int64
+        confirmedSpentMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        activeReservedMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        unknownReservedMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+
     PutTeamSubscriptionTurnPolicyRequest:
       type: object
       additionalProperties: false

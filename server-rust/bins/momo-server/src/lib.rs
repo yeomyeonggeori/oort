@@ -2560,6 +2560,16 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/model-key-unknown-holds/{hold_id}/confirm",
             post(routes::model_key_limits::confirm_unknown_hold),
         )
+        // #7995 (#7701 · #7252 · ADR-0147 389·392·535–540줄) — 미결 불명 시도 조회와
+        // 청구 근거 기반 건별 정산(model_key_ledger_close_unknown 연결; 정지 해제는 따로 유지).
+        .route(
+            "/v1/workspaces/{ws}/model-key-unknown-attempts",
+            get(routes::model_key_limits::list_unknown_attempts),
+        )
+        .route(
+            "/v1/workspaces/{ws}/model-key-unknown-attempts/{attempt_id}/close",
+            post(routes::model_key_limits::close_unknown_attempt),
+        )
         // #7757 (ADR-0228 D3 · 로9 구독 차례) — 팀 구독 차례 정책 · 로그인 재연결 · 관리자 알림.
         .route(
             "/v1/workspaces/{ws}/team-subscription-turns/policy",

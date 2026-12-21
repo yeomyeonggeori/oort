@@ -4805,6 +4805,104 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-attempts:
+    get:
+      tags: [agents]
+      operationId: listModelKeyUnknownAttempts
+      summary: List pending unknown model-key attempts visible to the caller.
+      description: >
+        ADR-0147 lines 389, 392, 536 and ADR-0228 line 281 (#7995). Requires a
+        human full app session in `{workspaceId}`. An active workspace owner or
+        admin sees team-key unknown attempts plus their own personal-key unknown
+        attempts; an active regular member sees only their own personal-key
+        unknown attempts. Guests, agents, foreign-workspace callers, and
+        installation-operator-only credentials are refused (403). Carries zero
+        key material, zero fingerprints, and zero provider response bodies.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Visible pending unknown attempts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelKeyUnknownAttemptList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-attempts/{attemptId}/close:
+    post:
+      tags: [agents]
+      operationId: closeModelKeyUnknownAttempt
+      summary: Close one pending unknown model-key attempt with verified billing evidence.
+      description: >
+        ADR-0147 lines 389, 392, 535-540, ADR-0228 line 281, and ADR-0229 R77
+        (#7252, #7995). Team-key attempts may be closed only by an active human
+        owner or admin of `{workspaceId}`; personal-key attempts may be closed
+        only by the active non-guest human owner of that personal key. Missing,
+        cross-workspace, and inaccessible attempts return an identical 404
+        response before request body validation. Settles or releases the attempt
+        in its original reservation period via `model_key_ledger_close_unknown`
+        with one atomic `model_key.unknown_attempt.closed` audit entry. Does not
+        clear any persisted 4-unknown confirmation hold (confirm separately once
+        pending unknowns are below 4). Concurrent or repeated closes apply at
+        most once (`already_closed`, `changed: false`, 0 extra audits).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: attemptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseModelKeyUnknownAttemptRequest"
+      responses:
+        "200":
+          description: Unknown attempt closed once (or already closed on idempotent repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloseModelKeyUnknownAttemptResponse"
+        "400":
+          description: Invalid billing evidence, reference format, or actual cost bounds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Attempt not found in this workspace or caller is not permitted to close it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Attempt is not in the pending unknown state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/team-subscription-turns/policy:
     get:
       tags: [workspaces]
