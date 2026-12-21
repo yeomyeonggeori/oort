@@ -78,11 +78,26 @@ function optionalCursor(source: Record<string, unknown>): string | undefined {
   return nextCursor !== undefined && nextCursor !== "" ? nextCursor : undefined;
 }
 
+/** Merge topic channel groups in first-seen order without duplicating repeated pages (#7903). */
+export function mergeMemoryTopicGroups(
+  existing: readonly ChannelMemoryTopicsGroup[],
+  incoming: readonly ChannelMemoryTopicsGroup[]
+): ChannelMemoryTopicsGroup[] {
+  const byCh = new Map<string, { channelId: string; topics: MemoryTopic[]; seen: Set<string> }>();
+  for (const g of [...existing, ...incoming]) {
+    const k = g.channelId.toLowerCase();
+    const b = byCh.get(k) ?? { channelId: g.channelId, topics: [], seen: new Set<string>() };
+    byCh.set(k, b);
+    for (const t of g.topics) { const tk = t.id.toLowerCase(); if (!b.seen.has(tk)) { b.seen.add(tk); b.topics.push(t); } }
+  }
+  return [...byCh.values()].filter((b) => b.topics.length > 0).map(({ channelId, topics }) => ({ channelId, topics }));
+}
+
 export function parseChannelMemoryTopicPage(value: unknown): ChannelMemoryTopicPage {
   const source = record(value), rows = source ? arrayField(source, "topics") : null;
   if (source === null || rows === null) throw new WireShapeError();
   const nextCursor = optionalCursor(source);
-  return { topics: rows.map(requireTopic), ...(nextCursor ? { nextCursor } : {}) };
+  return { topics: mergeMemoryTopicGroups([], [{ channelId: "", topics: rows.map(requireTopic) }])[0]?.topics ?? [], ...(nextCursor ? { nextCursor } : {}) };
 }
 
 export function parseWorkspaceMemoryTopicPage(value: unknown): WorkspaceMemoryTopicPage {
@@ -92,11 +107,10 @@ export function parseWorkspaceMemoryTopicPage(value: unknown): WorkspaceMemoryTo
   for (const row of rows) {
     const channelId = str(row, "channelId"), rawTopics = arrayField(row, "topics");
     if (channelId === undefined || rawTopics === null) throw new WireShapeError();
-    const topics = rawTopics.map(requireTopic);
-    if (topics.length > 0) channels.push({ channelId, topics });
+    channels.push({ channelId, topics: rawTopics.map(requireTopic) });
   }
   const nextCursor = optionalCursor(source);
-  return { channels, ...(nextCursor ? { nextCursor } : {}) };
+  return { channels: mergeMemoryTopicGroups([], channels), ...(nextCursor ? { nextCursor } : {}) };
 }
 
 function withoutCursor<TPage extends { nextCursor?: string }>(page: TPage): TPage {
