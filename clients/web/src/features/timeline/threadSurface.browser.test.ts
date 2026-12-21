@@ -402,7 +402,7 @@ describe("말풍선 아래 요약 줄의 폭 (실제 엔진, #8043)", () => {
                 // 줄이지 않은 제 폭: 같은 칸에 띄운 사본이 말한다.
                 const missing = (el: HTMLElement) => {
                   const free = el.cloneNode(true) as HTMLElement;
-                  free.style.cssText = "position:absolute;width:max-content;max-width:none;white-space:nowrap";
+                  free.classList.add("text-probe");
                   el.after(free);
                   const natural = free.getBoundingClientRect().width;
                   free.remove();
