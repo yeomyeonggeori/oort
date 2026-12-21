@@ -716,9 +716,12 @@ function SubscriptionRow({
       ? formatMessage("outboundNotifications.action.pause")
       : formatMessage("outboundNotifications.action.resume");
 
-  const scopeBadge = useMemo(() => {
+  const scopeInfo = useMemo(() => {
     if (subscription.scope !== "channels" || !subscription.channelIds?.length) {
-      return formatMessage("outboundNotifications.scope.workspaceBadge");
+      return {
+        kind: "workspace" as const,
+        label: formatMessage("outboundNotifications.scope.workspaceBadge"),
+      };
     }
     const labels = subscription.channelIds
       .map((id) => channelNameById.get(id.toLowerCase())?.label)
@@ -729,13 +732,19 @@ function SubscriptionRow({
         (id) => channelNameById.get(id.toLowerCase())?.kind === "private"
       );
     if (isPrivate) {
-      return formatMessage("outboundNotifications.scope.privateChannelBadge", {
-        channel: labels[0] ?? "",
-      });
+      return {
+        kind: "channels" as const,
+        label: formatMessage("outboundNotifications.scope.privateChannelBadge", {
+          channel: labels[0] ?? "",
+        }),
+      };
     }
-    return formatMessage("outboundNotifications.scope.channelsBadge", {
-      channels: labels.join(", "),
-    });
+    return {
+      kind: "channels" as const,
+      label: formatMessage("outboundNotifications.scope.channelsBadge", {
+        channels: labels.join(", "),
+      }),
+    };
   }, [subscription.scope, subscription.channelIds, subscription.channelKind, channelNameById, formatMessage]);
 
   return (
@@ -752,7 +761,9 @@ function SubscriptionRow({
         </span>
         <StatusChip tone={status.tone}>{status.label}</StatusChip>
         <StatusChip tone="muted">{formatFormatLabel(formatMessage, format)}</StatusChip>
-        <StatusChip tone="muted">{scopeBadge}</StatusChip>
+        {scopeInfo.kind === "workspace" && (
+          <StatusChip tone="muted">{scopeInfo.label}</StatusChip>
+        )}
         {bodyEgress && (
           <span data-testid="event-subscription-row-body-badge">
             <StatusChip tone="warn">
@@ -766,6 +777,15 @@ function SubscriptionRow({
           })}
         </span>
       </div>
+
+      {scopeInfo.kind === "channels" && (
+        <p
+          className="min-w-0 break-words text-meta text-ink-muted"
+          data-testid="event-subscription-row-scope"
+        >
+          {scopeInfo.label}
+        </p>
+      )}
 
       <p
         className="min-w-0 break-all font-mono text-meta text-ink-muted"

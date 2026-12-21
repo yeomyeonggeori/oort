@@ -557,7 +557,7 @@
   "settings.eventSub.eventsLabel": "送信するイベント",
   "settings.eventSub.eventsRequiredError": "送信するイベントを1つ以上選択してください。",
   "settings.eventSub.introLine1": "ワークスペースで起きた出来事を外部の HTTPS アドレスへ送信します。Slack 通知、社内ダッシュボード、自動化スクリプトの連携に使います。",
-  "settings.eventSub.introLine2": "サブスクリプションはワークスペース全体に適用されます。特定のチャンネルだけを選ぶことはできません。",
+  "settings.eventSub.introLine2": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。",
   "settings.eventSub.operatorOnlyContact": "外部へのイベント送信が必要な場合は、オーナーまたは管理者に依頼してください。",
   "settings.eventSub.operatorOnlyWho": "外部への通知はオーナーまたは管理者のみが作成・削除できます。",
   "settings.eventSub.pauseDelivery": "送信を一時停止",

@@ -5506,7 +5506,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요."
+      "value": "공간 전체(공개 채널만) 또는 채널 선택(공개 여럿 · 비공개 1개)으로 범위를 나눠요. DM · 그룹 DM · 기밀 채널은 나갈 수 없어요."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [

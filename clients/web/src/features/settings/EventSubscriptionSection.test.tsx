@@ -1236,4 +1236,134 @@ describe("EventSubscriptionSection (#7470)", () => {
 
     expect(container.textContent ?? "").not.toMatch(/[가-힣]/);
   });
+
+  it("B1: renders channel-scoped lists as wrapping full text outside shrink-0 chips so narrow widths never clip channel names", async () => {
+    const longPublicName =
+      "2026-하반기-고객지원-에스컬레이션-및-장애대응-customer-escalation-war-room";
+    const longPrivateName =
+      "2026-비공개-장애대응-전용-에스컬레이션-채널-이름-private-incident-room";
+    const narrowChannels: (Channel & { confidential?: boolean })[] = [
+      { id: "ch-pub-1", workspaceId: WS, kind: "public", name: "general", memberIds: [], muted: false },
+      { id: "ch-pub-2", workspaceId: WS, kind: "public", name: "엔진", memberIds: [], muted: false },
+      { id: "ch-pub-3", workspaceId: WS, kind: "public", name: "release-notes", memberIds: [], muted: false },
+      { id: "ch-pub-4", workspaceId: WS, kind: "public", name: "고객지원", memberIds: [], muted: false },
+      { id: "ch-pub-5", workspaceId: WS, kind: "public", name: "디자인", memberIds: [], muted: false },
+      { id: "ch-pub-6", workspaceId: WS, kind: "public", name: "모바일", memberIds: [], muted: false },
+      { id: "ch-pub-long", workspaceId: WS, kind: "public", name: longPublicName, memberIds: [], muted: false },
+      { id: "ch-priv-long", workspaceId: WS, kind: "private", name: longPrivateName, memberIds: [ME], muted: false },
+    ];
+    const multiId = "019f94e3-7777-7000-8000-000000000001";
+    const longPubId = "019f94e3-7777-7000-8000-000000000002";
+    const longPrivId = "019f94e3-7777-7000-8000-000000000003";
+    const workspaceIdSub = "019f94e3-7777-7000-8000-000000000004";
+
+    vi.mocked(settingsRequest).mockResolvedValue({
+      eventSubscriptions: [
+        wireSub({
+          id: multiId,
+          scope: "channels",
+          channelIds: ["ch-pub-1", "ch-pub-2", "ch-pub-3", "ch-pub-4", "ch-pub-5", "ch-pub-6"],
+        }),
+        wireSub({
+          id: longPubId,
+          scope: "channels",
+          channelIds: ["ch-pub-1", "ch-pub-long"],
+        }),
+        wireSub({
+          id: longPrivId,
+          scope: "channels",
+          channelKind: "private",
+          channelIds: ["ch-priv-long"],
+        }),
+        wireSub({
+          id: workspaceIdSub,
+          scope: "workspace",
+        }),
+      ],
+    });
+    vi.mocked(listChannels).mockResolvedValue(narrowChannels);
+
+    mount(ko);
+    const list = await screen.findByTestId("event-subscription-list");
+    const rows = within(list).getAllByTestId("event-subscription-row");
+    expect(rows).toHaveLength(4);
+
+    function assertWrapsWithinNarrowRow(
+      row: HTMLElement,
+      listEl: HTMLElement,
+      expectedChannelTokens: string[]
+    ) {
+      const scopeEl = within(row).getByTestId("event-subscription-row-scope");
+      expect(scopeEl.tagName).toBe("P");
+      const text = scopeEl.textContent ?? "";
+      for (const token of expectedChannelTokens) {
+        expect(text).toContain(token);
+      }
+      expect(text).not.toContain("…");
+
+      // Scope line must shrink and wrap long channel names instead of living in a non-shrinking chip.
+      const tokens = scopeEl.className.split(/\s+/);
+      expect(tokens).toContain("min-w-0");
+      expect(tokens.some((c) => c === "break-words" || c === "break-all")).toBe(true);
+      expect(tokens).not.toContain("shrink-0");
+      expect(tokens).not.toContain("whitespace-nowrap");
+      expect(tokens).not.toContain("truncate");
+      expect(tokens).not.toContain("overflow-hidden");
+      expect(tokens.some((c) => c.startsWith("line-clamp-"))).toBe(false);
+
+      // Every flex ancestor up to the list container must allow shrinking without nowrap.
+      let cur: HTMLElement | null = scopeEl.parentElement;
+      while (cur && cur !== listEl.parentElement) {
+        const cls = cur.className.split(/\s+/);
+        expect(cls).toContain("min-w-0");
+        expect(cls).not.toContain("shrink-0");
+        expect(cls).not.toContain("whitespace-nowrap");
+        cur = cur.parentElement;
+      }
+
+      // No shrink-0 StatusChip inside the row may hold channel names.
+      const nonShrinkingSpans = [...row.querySelectorAll("span")].filter((el) =>
+        el.className.split(/\s+/).includes("shrink-0")
+      );
+      for (const chip of nonShrinkingSpans) {
+        for (const token of expectedChannelTokens) {
+          expect(chip.textContent ?? "").not.toContain(token);
+        }
+      }
+    }
+
+    const multiRow = rows.find((r) => r.getAttribute("data-row-id") === multiId)!;
+    assertWrapsWithinNarrowRow(multiRow, list, [
+      "#general",
+      "#엔진",
+      "#release-notes",
+      "#고객지원",
+      "#디자인",
+      "#모바일",
+    ]);
+
+    const longPubRow = rows.find((r) => r.getAttribute("data-row-id") === longPubId)!;
+    assertWrapsWithinNarrowRow(longPubRow, list, ["#general", `#${longPublicName}`]);
+
+    const longPrivRow = rows.find((r) => r.getAttribute("data-row-id") === longPrivId)!;
+    assertWrapsWithinNarrowRow(longPrivRow, list, [`#${longPrivateName}`]);
+    expect(within(longPrivRow).getByTestId("event-subscription-row-scope").textContent).toContain(
+      "비공개 채널"
+    );
+
+    const workspaceRow = rows.find((r) => r.getAttribute("data-row-id") === workspaceIdSub)!;
+    expect(within(workspaceRow).queryByTestId("event-subscription-row-scope")).toBeNull();
+    expect(workspaceRow.textContent).toContain("공간 전체(공개 채널)");
+
+    // Verify en-US rendering uses the same non-overflowing scope line.
+    cleanup();
+    mount(en);
+    const enList = await screen.findByTestId("event-subscription-list");
+    const enRows = within(enList).getAllByTestId("event-subscription-row");
+    const enMultiRow = enRows.find((r) => r.getAttribute("data-row-id") === multiId)!;
+    assertWrapsWithinNarrowRow(enMultiRow, enList, ["#general", "#release-notes"]);
+    expect(within(enMultiRow).getByTestId("event-subscription-row-scope").textContent).toMatch(
+      /^Channels: /
+    );
+  });
 });

@@ -3489,7 +3489,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Las suscripciones se aplican a todo el espacio de trabajo. No puedes limitarlas a un solo canal."
+      "value": "Elige entre todo el espacio (solo canales públicos) o canales específicos (varios públicos o un canal privado al que pertenezcas). Nunca se envían MD, MD grupales ni canales confidenciales."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
