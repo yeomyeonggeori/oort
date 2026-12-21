@@ -16,8 +16,10 @@ import { isThemeId, type Mode } from "@momo/core/design/themes";
 import { wallpaperBlocksGlass } from "@momo/core/design/wallpaper";
 import {
   getAppearance,
+  getEffectiveAppearance,
+  isTryOnActive,
+  subscribeEffectiveAppearance,
   subscribeSystemScheme,
-  subscribeTheme,
   systemScheme,
   updateAppearance,
   type AppearanceState,
@@ -214,7 +216,7 @@ let lastSources: {
  * 칠하기 · 알림에서 여러 번 묻는다(파생 엔진을 그때마다 돌리지 않고, 범위 캐시도 같은 원천으로 다시 쓴다). 조회가 새로 꽂히면 다시 푼다.
  */
 function defaultSources(ref: ThemeRef, signal: SignalChoice): GlassSources | null {
-  const key = `${ref}|${JSON.stringify(signal)}|${JSON.stringify(getAppearance().overrides ?? null)}`;
+  const key = `${ref}|${JSON.stringify(signal)}|${JSON.stringify(getEffectiveAppearance().overrides ?? null)}`;
   const list = getUserThemes();
   if (lastSources && lastSources.key === key && lastSources.resolver === extraResolver && lastSources.list === list) return lastSources.value;
   // 첫 파티 위에 사이드바 띠를 깐 모양(#6186)은 정적 표에 없는 띠를 조회가 안다(띠가 없으면 조회는 `null`이고 정적 표를 쓴다).
@@ -450,9 +452,12 @@ function realDeps(): DesktopEffectsDeps {
         document.removeEventListener("visibilitychange", listener);
       };
     },
-    getAppearance,
-    setGlass: (glass) => updateAppearance({ glass }),
-    subscribeAppearance: subscribeTheme,
+    getAppearance: getEffectiveAppearance,
+    // 입어 보기 중 켜기 실패가 나도 저장은 0건이다(#6245): 실패 기억(`failed`)만 남고 복귀하면 저장된 스위치가 그대로다.
+    setGlass: (glass) => {
+      if (!isTryOnActive()) updateAppearance({ glass });
+    },
+    subscribeAppearance: subscribeEffectiveAppearance,
     systemScheme,
     subscribeSystemScheme,
     sources: defaultSources,

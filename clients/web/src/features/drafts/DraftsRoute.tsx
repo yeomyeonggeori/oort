@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import {
   DropdownMenu,
@@ -271,6 +272,7 @@ export function DraftsRoute() {
             {formatMessage("drafts.route.title")}
           </h1>
         </div>
+        <TryOnHeadSlot className="ms-auto" />
         <span className="text-meta text-ink-muted">{formatMessage("drafts.route.subtitle")}</span>
       </header>
       <span id={DRAFT_ROW_HINT_ID} className="sr-only">

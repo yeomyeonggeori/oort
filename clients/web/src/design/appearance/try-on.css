@@ -1,0 +1,276 @@
+/* =============================================================================
+ * 세팅 입어 보기 빛줄기 · 대화 머리 안 알약 (#6245, ADR-0186 C10-3 9 · C10-22 3 ·
+ * 시안 8b C20 · 시안 20 S5 · owner 2026-12-16 확정 ②).
+ *
+ * - 창 네 가장자리를 따라 빛줄기가 한 바퀴(3.8초, 시안 C20 고정값) 돌고,
+ *   동작 줄이기(prefers-reduced-motion: reduce)에서는 옅은 고정 테두리(2px, opacity 0.4)로 물러난다.
+ * - 빛줄기 누름(.try-on-beam-hit)은 넓은 창(>= 600px)의 왼 · 오른 · 아래 세 변(4px)만 둔다
+ *   (위 변은 데스크탑 창 끌기 자리라 뺌, 폰 폭은 DOM에 두지 않음 — Q4 가).
+ * - 알약 · 줄인 알약 · 칩 · 되돌리기 줄은 떠 있는 고정 dock 대신 각 화면 머리 줄 안
+ *   (.try-on-head-slot)에 들어가 레이아웃 밀림 0 · 겹침 0 · 머리 높이 변화 0을 지킨다.
+ * - 색 · 간격 · 층은 디자인 토큰을 쓴다(원색 · 임의 z-index · ms 리터럴 0건).
+ * ============================================================================= */
+
+@property --try-on-beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes try-on-beam-travel {
+  from {
+    --try-on-beam-angle: 0deg;
+  }
+  to {
+    --try-on-beam-angle: 360deg;
+  }
+}
+
+/* 창 네 가장자리를 도는 빛줄기(시안 8b C20 · 시안 20 S5: 두께 3px(--spacing-meter), 한 바퀴 3.8초).
+ * 마스크는 알파만 읽으므로 불투명 정지점에 currentcolor를 써 원색을 두지 않는다(theme-gallery.css와 같은 방식). */
+.try-on-beam-frame {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-content-float);
+  pointer-events: none;
+  padding: var(--spacing-meter);
+  background: conic-gradient(
+    from var(--try-on-beam-angle),
+    transparent 0turn 0.64turn,
+    var(--signal-soft) 0.76turn,
+    var(--signal) 0.94turn,
+    var(--signal) 0.99turn,
+    transparent 1turn
+  );
+  -webkit-mask:
+    linear-gradient(currentcolor 0 0) content-box,
+    linear-gradient(currentcolor 0 0);
+  mask:
+    linear-gradient(currentcolor 0 0) content-box,
+    linear-gradient(currentcolor 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: try-on-beam-travel 3.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .try-on-beam-frame {
+    animation: none;
+    background: var(--signal);
+    opacity: 0.4;
+    padding: var(--spacing-marker);
+  }
+}
+
+/* 넓은 창(>= 600px) 세 변(왼 · 오른 · 아래 4px) 빛줄기 누름 면(Q4 가).
+ * 단추 본체는 아래 변 4px 띠이고, 왼 · 오른 변은 자식 span으로 클릭을 단추로 올린다(Tab 정거장 1개).
+ * 위 변은 데스크탑 창 끌기 · 신호등 자리라 비워 둔다. */
+.try-on-beam-hit {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: var(--layer-content-float);
+  display: block;
+  inline-size: 100%;
+  block-size: var(--spacing-1);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+:root:not([data-focus-modality="pointer"]) .try-on-beam-hit:focus-visible {
+  block-size: var(--spacing-2);
+  background: var(--signal-soft);
+}
+
+.try-on-beam-hit:active {
+  background: var(--surface-pressed);
+}
+
+.try-on-beam-side {
+  position: fixed;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.try-on-beam-side-right {
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--spacing-1);
+}
+
+.try-on-beam-side-left {
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--spacing-1);
+}
+
+@media (width < 600px) {
+  .try-on-beam-hit {
+    display: none;
+  }
+}
+
+/* 대화 · 화면 머리 안 입어 보기 칸(②).
+ * 넓은 창에서는 상하 음수 여백(--spacing-row-fixed = 6px)으로 32px 알약 · 칩의 레이아웃 높이를
+ * 20px로 눌러 어떤 머리(38px 단일 줄 포함)에서도 머리 높이가 1px도 바뀌지 않게 한다. */
+.try-on-head-slot {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+@media (width >= 600px) {
+  .try-on-head-slot {
+    margin-block: calc(var(--spacing-row-fixed) * -1);
+  }
+
+  /* 넓은 창에서 입어 보기 칸이 열려 있는 동안 대화 머리는 한 줄을 지킨다(줄바꿈 0 · 높이 변화 0).
+   * 제목 본래 폭은 tryOnSlot.ts가 남는 폭에서 먼저 빼 알약 → 줄인 알약 → 칩 → 아이콘으로 줄이며,
+   * 짧은 제목(#general · #엔진)이 8자 바닥(--text-heading × 8) 때문에 도구를 둘째 줄로 밀지 않게
+   * 제목 칸의 최소 바닥을 3rem으로 낮춘다. */
+  .channel-head:has([data-try-on-slot]) {
+    flex-wrap: nowrap;
+  }
+
+  .channel-head:has([data-try-on-slot]) .channel-head-body {
+    min-inline-size: 3rem;
+  }
+}
+
+.try-on-head-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  block-size: var(--spacing-control);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding-block: var(--spacing-px);
+  padding-inline: var(--spacing-3) var(--spacing-px);
+  white-space: nowrap;
+}
+
+.try-on-head-pill-compact {
+  gap: var(--spacing-1);
+  padding-inline: var(--spacing-2) var(--spacing-px);
+}
+
+.try-on-head-pill-undo {
+  max-inline-size: var(--spacing-pane-md);
+}
+
+.try-on-pill-subject {
+  min-inline-size: 0;
+  max-inline-size: var(--spacing-pane-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 적용 뒤 되돌리기 줄: 이름 칸(.try-on-undo-name)만 줄임표를 받고, 「적용했어요」 동사와 단추는 줄지 않는다. */
+.try-on-undo-label {
+  min-inline-size: 0;
+}
+
+.try-on-undo-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 넓은 창 칩(78×32 · 되돌리기 92×32). */
+.try-on-head-chip {
+  block-size: var(--spacing-control);
+  padding-inline: var(--spacing-2);
+  gap: var(--spacing-1);
+}
+
+.try-on-head-chip .try-on-chip-icon {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.try-on-head-chip .try-on-chip-chevron {
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+}
+
+/* 넓은 창에서 칩 글자(시간 · 적용됨)조차 자리가 모자랄 때 물러나는 32×32 아이콘 전용 칩. */
+.try-on-head-chip-icon {
+  inline-size: var(--spacing-control);
+  block-size: var(--spacing-control);
+  min-inline-size: var(--spacing-control);
+  padding: 0;
+}
+
+/* 폰 폭(390) 원형 칩: 보이는 면 = 누름 면 = 44×44(--tap-target). */
+.try-on-head-chip-phone {
+  inline-size: var(--tap-target);
+  block-size: var(--tap-target);
+  min-inline-size: var(--tap-target);
+  min-block-size: var(--tap-target);
+  padding: 0;
+}
+
+.try-on-chip-ring {
+  position: absolute;
+  inset: var(--spacing-marker);
+  border-radius: 9999px;
+  pointer-events: none;
+  background: conic-gradient(var(--signal) 0 98%, transparent 98%);
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--spacing-meter)),
+    currentcolor calc(100% - var(--spacing-meter))
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--spacing-meter)),
+    currentcolor calc(100% - var(--spacing-meter))
+  );
+}
+
+.try-on-head-error {
+  position: absolute;
+  inset-block-start: calc(100% + var(--spacing-1));
+  inset-inline-end: 0;
+  z-index: var(--layer-overlay-surface);
+  max-inline-size: var(--spacing-pane-sm);
+}
+
+.try-on-popover {
+  inline-size: auto;
+  min-inline-size: var(--spacing-pane-sm);
+  max-inline-size: var(--spacing-pane-md);
+}
+
+/* 폰 칩 아래 시트(B7): 반경 위쪽만 18, 손잡이 36×4, 단추 높이 48(358×48). */
+.try-on-sheet {
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+}
+
+.try-on-sheet-body {
+  padding-block: var(--spacing-3) var(--spacing-6);
+  padding-inline: var(--spacing-4);
+}
+
+.try-on-sheet-grip {
+  align-self: center;
+  inline-size: var(--spacing-field);
+  block-size: var(--spacing-1);
+  border-radius: 9999px;
+  background: var(--muted-soft);
+}
+
+.try-on-sheet-action {
+  min-block-size: calc(var(--tap-target) + var(--spacing-1));
+}
+
+.try-on-sheet-action:active {
+  transform: none;
+}

@@ -1,10 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { THEME_FILE_MAX_BYTES, themeFileOverrideCount } from "@momo/core/design/themeFile";
+import { formatTryOnRemaining, tryOnRemainingMs } from "@momo/core/design/themeTryOn";
 import type { Mode } from "@momo/core/design/themes";
+import type { UserThemeOrigin } from "@momo/core/design/userTheme";
 import { fetchAttachmentContent } from "@momo/core/lib/api";
 import { currentAccountKey } from "@/app/queryClient";
 import { useAppearance, useSystemScheme } from "@/design/theme";
+import {
+  endThemeTryOn,
+  startThemeTryOn,
+  undoLastAppliedTheme,
+  useAppliedUndo,
+  useThemeTryOn,
+} from "@/design/themeTryOn";
 import { baseModes, deriveUserThemeMode, userPaintFor } from "@/design/themes/derived";
 import { paintElement } from "@/design/themes/paint";
 import { Button } from "@/design/ui/button";
@@ -132,24 +141,44 @@ function Swatch({ state }: { state: Extract<ImportState, { kind: "ready" }> }) {
   );
 }
 
-export default function ThemeFileCardBody({ workspaceId, channelId, attachment, authorName, mine, exportBlocked, fallback }: ThemeFileCardProps) {
+export default function ThemeFileCardBody({ workspaceId, channelId, attachment, authorName, sentAtMs, mine, exportBlocked, fallback }: ThemeFileCardProps) {
   const t = useFormatMessage();
   const fetchedText = useThemeText(workspaceId, channelId, attachment.id);
   const state = useMemo(
     () => (fetchedText === "loading" || fetchedText === null ? null : inspectThemeText(fetchedText.text, attachment.name, fetchedText.bytes, { keepFontSize: true })),
     [fetchedText, attachment.name]
   );
+  const tryOn = useThemeTryOn();
+  const appliedUndo = useAppliedUndo();
   const applyRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<{ mode: "apply" | "save"; state: ImportState; opener: HTMLElement | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sourceKey = `card:${attachment.id}`;
+  const tryingThis = tryOn?.source.key === sourceKey;
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
+  useEffect(() => {
+    if (!tryingThis) return;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [tryingThis]);
 
   if (fetchedText === "loading") return <ThemeFileCardFrame />;
   if (state === null || state.kind !== "ready") return <>{fallback}</>;
+
+  const canUndoThis = appliedUndo?.sourceKey === sourceKey;
+  const tryOnRemaining =
+    tryingThis && tryOn !== null ? formatTryOnRemaining(tryOnRemainingMs(tryOn.expiresAtMs, nowMs)).text : "";
+  const cardOrigin = (): UserThemeOrigin => ({
+    kind: "received",
+    from: authorName,
+    receivedAtMs: sentAtMs ?? Date.now(),
+  });
 
   const heading = mine ? t("attachments.themeCard.mine") : t("attachments.themeCard.from", { name: authorName });
   const overrides = themeFileOverrideCount(state.look.overrides);
@@ -163,6 +192,19 @@ export default function ThemeFileCardBody({ workspaceId, channelId, attachment, 
     if (fetchedText === null) return;
     // 창을 여는 순간 같은 판정을 다시 거친다(그 사이 바뀐 내 모양 위에서).
     setDialog({ mode, state: inspectThemeText(fetchedText.text, attachment.name, fetchedText.bytes, { keepFontSize: true }), opener });
+  };
+  const startTryOn = () => {
+    if (fetchedText === null) return;
+    const fresh = inspectThemeText(fetchedText.text, attachment.name, fetchedText.bytes, { keepFontSize: true });
+    if (fresh.kind !== "ready") return;
+    startThemeTryOn(fresh.plan, fresh.look.name, {
+      key: sourceKey,
+      text: fetchedText.text,
+      fileName: attachment.name,
+      bytes: fetchedText.bytes,
+      keepFontSize: true,
+      origin: cardOrigin(),
+    });
   };
   const say = (text: string) => {
     setNotice(text);
@@ -189,42 +231,77 @@ export default function ThemeFileCardBody({ workspaceId, channelId, attachment, 
           <span className="min-w-0 truncate text-meta text-ink-muted">{summary}</span>
         </span>
       </span>
-      <span className="flex h-control min-w-0 items-center gap-2" data-testid="theme-file-card-actions">
+      <span className="flex min-h-control min-w-0 flex-wrap items-center gap-2" data-testid="theme-file-card-actions">
         {mine ? (
-          <span className="min-w-0 truncate text-meta text-ink-muted">{t("attachments.themeCard.mineHint")}</span>
+          <span className="break-keep text-meta text-ink-muted">{t("attachments.themeCard.mineHint")}</span>
         ) : exportBlocked ? (
-          <span className="min-w-0 truncate text-meta text-ink-muted" data-testid="theme-file-card-blocked">
+          <span className="break-keep text-meta text-ink-muted" data-testid="theme-file-card-blocked">
             {t("attachments.themeCard.blocked")}
           </span>
+        ) : tryingThis ? (
+          <>
+            <Button ref={applyRef} type="button" size="sm" className="tap-target" onClick={() => open("apply", applyRef.current)} data-testid="theme-file-card-apply">
+              {t("settings.thisSetting.apply")}
+            </Button>
+            <Button type="button" variant="secondary" size="sm" className="tap-target" onClick={() => endThemeTryOn()} data-testid="theme-file-card-revert">
+              {t("settings.thisSetting.revert")}
+            </Button>
+          </>
         ) : (
           <>
-            <Button ref={applyRef} type="button" variant="secondary" size="sm" onClick={() => open("apply", applyRef.current)} data-testid="theme-file-card-apply">
+            <Button type="button" size="sm" className="tap-target" onClick={startTryOn} data-testid="theme-file-card-try-on">
+              {t("settings.thisSetting.tryOn")}
+            </Button>
+            <Button ref={applyRef} type="button" variant="secondary" size="sm" className="tap-target" onClick={() => open("apply", applyRef.current)} data-testid="theme-file-card-apply">
               {t("settings.thisSetting.apply")}
             </Button>
             {savable ? (
               <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button ref={moreRef} type="button" variant="ghost" size="icon" aria-label={t("attachments.themeCard.more")} data-testid="theme-file-card-more">
-                  <MoreHorizontal aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem onSelect={() => open("save", moreRef.current)} data-testid="theme-file-card-save">
-                  {t("settings.thisSetting.saveToMine")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
+                <DropdownMenuTrigger asChild>
+                  <Button ref={moreRef} type="button" variant="ghost" size="icon" className="tap-target" aria-label={t("attachments.themeCard.more")} data-testid="theme-file-card-more">
+                    <MoreHorizontal aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => open("save", moreRef.current)} data-testid="theme-file-card-save">
+                    {t("settings.thisSetting.saveToMine")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            <span role="status" className="min-w-0 truncate text-meta text-ink-muted" data-testid="theme-file-card-notice">
-              {notice ?? t("attachments.themeCard.thisDevice")}
-            </span>
           </>
         )}
       </span>
+      {!mine && !exportBlocked ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-2" data-testid="theme-file-card-footer">
+          <span role="status" className="min-w-0 break-keep text-meta text-ink-muted" data-numeric={tryingThis ? "" : undefined} data-testid="theme-file-card-notice">
+            {tryingThis
+              ? t("attachments.themeCard.tryingOnFoot", { remaining: tryOnRemaining })
+              : (notice ?? (canUndoThis ? t("attachments.themeCard.applied") : t("attachments.themeCard.thisDevice")))}
+          </span>
+          {!tryingThis && canUndoThis ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="tap-target"
+              onClick={() => {
+                if (undoLastAppliedTheme()) say(t("settings.thisSetting.reverted"));
+              }}
+              data-testid="theme-file-card-undo"
+            >
+              {t("settings.thisSetting.revert")}
+            </Button>
+          ) : null}
+        </span>
+      ) : null}
       {dialog ? (
         <ImportDialog
           state={dialog.state}
           mode={dialog.mode}
+          origin={cardOrigin()}
+          sourceKey={sourceKey}
+          keepFontSize
           opener={dialog.opener}
           onClose={() => setDialog(null)}
           onApplied={() => say(t(dialog.mode === "save" ? "attachments.themeCard.saved" : "attachments.themeCard.applied"))}
