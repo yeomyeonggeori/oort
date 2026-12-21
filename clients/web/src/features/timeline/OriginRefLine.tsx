@@ -110,5 +110,5 @@ export function OriginRefLine({ resolved, failed = false, channels, directory, s
   const dm = ch.kind === "dm" ? channelLabelParts(t, ch, directory, selfMemberId!) : null;
   const name = dm ? (dm.handle ? `${dm.text} ${dm.handle}` : dm.text) : channelLabel(t, ch, directory, selfMemberId ?? "");
   const target = dm ? (dm.kind === "peer" ? t("timeline.originRef.dm", { name }) : name) : (resolved.rootId ? t("timeline.originRef.channelThread", { channel: name }) : `#${name}`);
-  return <div data-testid="origin-ref-line" data-state="ready" className={cls}><span className="min-w-0 truncate">{requester}</span><span aria-hidden="true" className="shrink-0">·</span><span className="inline-flex min-w-0 items-center gap-1" data-testid="origin-ref-target"><span aria-hidden="true" className="shrink-0">↗</span><span className="min-w-0 truncate">{target}</span></span></div>;
+  return <div data-testid="origin-ref-line" data-state="ready" className={cls}><span className="min-w-0 truncate">{requester}</span><span aria-hidden="true" className="shrink-0">·</span><span className="min-w-0 truncate" data-testid="origin-ref-target">{target}</span></div>;
 }

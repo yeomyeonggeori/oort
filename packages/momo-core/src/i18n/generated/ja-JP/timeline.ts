@@ -550,7 +550,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "・↗ "
+      "value": "・"
     },
     {
       "type": 1,

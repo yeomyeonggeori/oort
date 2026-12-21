@@ -163,7 +163,7 @@
   "timeline.origin.channelThread": "#{channel} › スレッド",
   "timeline.origin.dm": "{name}さんとの会話",
   "timeline.origin.deleted": "削除されたメッセージ",
-  "timeline.origin.lineReady": "{who}・↗ {where}",
+  "timeline.origin.lineReady": "{who}・{where}",
   "timeline.origin.linePlain": "{who}・{where}",
   "timeline.originRef.requestedBy": "{name}さんの依頼",
   "timeline.originRef.requestedSelf": "自分の依頼",

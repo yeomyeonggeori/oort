@@ -163,7 +163,7 @@
   "timeline.origin.channelThread": "#{channel} › 討論串",
   "timeline.origin.dm": "與 {name} 的對話",
   "timeline.origin.deleted": "已刪除的訊息",
-  "timeline.origin.lineReady": "{who} · ↗ {where}",
+  "timeline.origin.lineReady": "{who} · {where}",
   "timeline.origin.linePlain": "{who} · {where}",
   "timeline.originRef.requestedBy": "{name} 的請求",
   "timeline.originRef.requestedSelf": "我的請求",

@@ -163,7 +163,7 @@
   "timeline.origin.channelThread": "#{channel} › Hilo",
   "timeline.origin.dm": "Conversación con {name}",
   "timeline.origin.deleted": "Mensaje eliminado",
-  "timeline.origin.lineReady": "{who} · ↗ {where}",
+  "timeline.origin.lineReady": "{who} · {where}",
   "timeline.origin.linePlain": "{who} · {where}",
   "timeline.originRef.requestedBy": "Solicitud de {name}",
   "timeline.originRef.requestedSelf": "Tu solicitud",
