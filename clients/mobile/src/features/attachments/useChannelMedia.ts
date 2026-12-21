@@ -10,6 +10,7 @@ import {
   reorderChannelMediaItems,
 } from './channelMediaModel';
 import {reportChannelMediaError} from './channelMediaSurface';
+import {isAccessRevokedError} from './saveAttachment';
 
 // =============================================================================
 // 대화 「사진 · 동영상」 목록 읽기 훅 (#7678, ADR-0151 증보 11).
@@ -100,11 +101,15 @@ export interface ChannelMediaFeedState {
   status: 'loading' | 'ready' | 'error';
   loadingMore: boolean;
   loadMoreError: boolean;
+  /** 401 · 403으로 이 대화의 열람 권한이 회수됐는가. */
+  accessRevoked: boolean;
   /** 404 · 405 · 501로 표면 열쇠가 꺼졌는가. */
   surfaceDisabled: boolean;
   retry: () => void;
   loadMore: () => void;
   retryLoadMore: () => void;
+  /** 저장 중 401 · 403 등으로 열람 회수가 확인됐을 때 목록·진행 중 요청을 즉시 닫는다. */
+  revoke: () => void;
 }
 
 /**
@@ -123,6 +128,7 @@ export function useChannelMediaFeed({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState(false);
+  const [accessRevoked, setAccessRevoked] = useState(false);
   const [surfaceDisabled, setSurfaceDisabled] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -132,6 +138,7 @@ export function useChannelMediaFeed({
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const generationRef = useRef(0);
   const hasLoadedRef = useRef(false);
+  const accessRevokedRef = useRef(false);
 
   const feed = useMemo(() => mergeChannelMediaPages(pages), [pages]);
   const items = useMemo(() => reorderChannelMediaItems(feed.items), [feed.items]);
@@ -148,9 +155,11 @@ export function useChannelMediaFeed({
     inFlightCursorRef.current = null;
     requestedCursorsRef.current.clear();
     hasLoadedRef.current = false;
+    accessRevokedRef.current = false;
     setPages([]);
     setLoadingMore(false);
     setLoadMoreError(false);
+    setAccessRevoked(false);
     setSurfaceDisabled(false);
 
     if (!onlineRef.current) {
@@ -174,6 +183,10 @@ export function useChannelMediaFeed({
         if (!stillEnabled) {
           setSurfaceDisabled(true);
         }
+        if (isAccessRevokedError(error)) {
+          accessRevokedRef.current = true;
+          setAccessRevoked(true);
+        }
         setStatus('error');
       });
 
@@ -184,10 +197,10 @@ export function useChannelMediaFeed({
 
   // 오프라인 상태로 열려 아직 첫 쪽을 못 받은 상태에서 다시 연결되면 첫 쪽을 자동으로 받는다.
   useEffect(() => {
-    if (online && !hasLoadedRef.current && status === 'ready' && pages.length === 0) {
+    if (online && !hasLoadedRef.current && !accessRevoked && status === 'ready' && pages.length === 0) {
       setAttempt(n => n + 1);
     }
-  }, [online, status, pages.length]);
+  }, [online, accessRevoked, status, pages.length]);
 
   useEffect(() => {
     return () => {
@@ -195,12 +208,27 @@ export function useChannelMediaFeed({
     };
   }, []);
 
+  const revoke = useCallback(() => {
+    if (accessRevokedRef.current) return;
+    accessRevokedRef.current = true;
+    generationRef.current += 1;
+    loadMoreAbortRef.current?.abort();
+    loadMoreAbortRef.current = null;
+    inFlightCursorRef.current = null;
+    setPages([]);
+    setLoadingMore(false);
+    setLoadMoreError(false);
+    setAccessRevoked(true);
+  }, []);
+
   const retry = useCallback(() => {
+    if (accessRevokedRef.current) return;
     setAttempt(n => n + 1);
   }, []);
 
   const fetchNextCursor = useCallback(
     (cursor: string | null) => {
+      if (accessRevokedRef.current) return;
       if (cursor === null || cursor === '') return;
       if (!onlineRef.current) return;
       if (inFlightCursorRef.current === cursor) return;
@@ -228,25 +256,30 @@ export function useChannelMediaFeed({
         .catch(error => {
           if (generationRef.current !== generation || isAbortError(error)) return;
           inFlightCursorRef.current = null;
-          // 실패한 커서는 명시적 「다시 시도」로 다시 받을 수 있게 집합에서 뺀다.
-          requestedCursorsRef.current.delete(cursor);
           const stillEnabled = reportChannelMediaError(workspaceId, error);
           if (!stillEnabled) {
             setSurfaceDisabled(true);
           }
+          if (isAccessRevokedError(error)) {
+            revoke();
+            return;
+          }
+          // 실패한 커서는 명시적 「다시 시도」로 다시 받을 수 있게 집합에서 뺀다.
+          requestedCursorsRef.current.delete(cursor);
           setLoadingMore(false);
           setLoadMoreError(true);
         });
     },
-    [workspaceId, channelId],
+    [workspaceId, channelId, revoke],
   );
 
   const loadMore = useCallback(() => {
-    if (loadMoreError) return;
+    if (loadMoreError || accessRevokedRef.current) return;
     fetchNextCursor(nextCursor);
   }, [fetchNextCursor, nextCursor, loadMoreError]);
 
   const retryLoadMore = useCallback(() => {
+    if (accessRevokedRef.current) return;
     fetchNextCursor(nextCursor);
   }, [fetchNextCursor, nextCursor]);
 
@@ -258,9 +291,11 @@ export function useChannelMediaFeed({
     status,
     loadingMore,
     loadMoreError,
+    accessRevoked,
     surfaceDisabled,
     retry,
     loadMore,
     retryLoadMore,
+    revoke,
   };
 }

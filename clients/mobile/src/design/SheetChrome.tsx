@@ -391,8 +391,8 @@ const buildStyles = (color: Palette) => {
       paddingHorizontal: SAFE_GUTTER,
       gap: space.sm,
     },
-    // 양쪽 칸이 같은 폭(44)이라 제목이 정확히 가운데다 — Buzz 의 `left:64 right:64` 와 같은 결과.
-    side: {width: TOUCH_TARGET, justifyContent: 'center'},
+    // 양쪽 칸 최소 폭을 44로 맞춰 원형 단추 헤더는 대칭을 지키고, 오른쪽 글자 단추(「선택」 등)는 내용 폭만큼 넓어져 잘리지 않는다.
+    side: {minWidth: TOUCH_TARGET, justifyContent: 'center'},
     sideEnd: {alignItems: 'flex-end'},
     title: {
       flex: 1,
