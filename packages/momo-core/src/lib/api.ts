@@ -9599,3 +9599,61 @@ async function postChannelArchiveAction(
 export const archiveChannel = (workspaceId: string, channelId: string, options?: ChannelArchiveRequestOptions): Promise<Channel> => postChannelArchiveAction(workspaceId, channelId, "archive", options);
 /** OpenAPI `unarchiveChannel`: restores an archived channel under its same id; omits `name` unless explicitly given (#7884). */
 export const unarchiveChannel = (workspaceId: string, channelId: string, options?: UnarchiveChannelOptions): Promise<Channel> => postChannelArchiveAction(workspaceId, channelId, "unarchive", options);
+
+// ---- Channel agent read grant (ADR-0229 D3·R23·R24·R28·R29·R31, #7887) -----
+export const CHANNEL_READ_TIERS = ["mention_thread", "since_approved", "history"] as const;
+export type ChannelReadTier = (typeof CHANNEL_READ_TIERS)[number];
+const CHANNEL_READ_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_READ_TIERS);
+export const CHANNEL_READ_GRANT_SOURCES = ["legacy_team_migration", "direct_channel_add", "access_request"] as const;
+export type ChannelReadGrantSource = (typeof CHANNEL_READ_GRANT_SOURCES)[number];
+const CHANNEL_READ_GRANT_SOURCE_SET: ReadonlySet<string> = new Set(CHANNEL_READ_GRANT_SOURCES);
+export interface ChannelReadGrant {
+  id: string; workspaceId: string; channelId: string; agentMemberId: string; tier: ChannelReadTier;
+  grantSource: ChannelReadGrantSource; approvedByMemberId: string | null; approvedAtMs: number;
+  revokedByMemberId: string | null; revokedAtMs: number | null;
+}
+export interface ChannelReadGrantResponse {
+  channelId: string; agentMemberId: string; effectiveTier: ChannelReadTier;
+  grant: ChannelReadGrant | null; lastRevokedAtMs: number | null;
+}
+export interface GetChannelAgentReadGrantOptions { signal?: AbortSignal }
+export interface ChannelReadGrantExpectedScope { workspaceId?: string; channelId?: string; agentMemberId?: string }
+
+function nullableIdField(source: Record<string, unknown>, key: string): string | null {
+  if (!(key in source)) throw new WireShapeError();
+  return source[key] === null ? null : requiredIdField(source, key);
+}
+function readGrantSessionAbortError(): Error {
+  const msg = "Session changed while reading channel agent read grant.";
+  if (typeof DOMException === "function") return new DOMException(msg, "AbortError");
+  const err = new Error(msg); err.name = "AbortError"; return err;
+}
+/** Parse live `ChannelReadGrant` row (OpenAPI 10-key whitelist; rejects revoked rows). */
+export function channelReadGrantFromWire(value: unknown): ChannelReadGrant {
+  const s = record(value);
+  if (s === null) throw new WireShapeError();
+  const tier = str(s, "tier"), grantSource = str(s, "grantSource"), approvedAtMs = num(s, "approvedAtMs");
+  if (!tier || !CHANNEL_READ_TIER_SET.has(tier) || !grantSource || !CHANNEL_READ_GRANT_SOURCE_SET.has(grantSource) || approvedAtMs === undefined || !Number.isSafeInteger(approvedAtMs)) throw new WireShapeError();
+  const revokedByMemberId = nullableIdField(s, "revokedByMemberId"), revokedAtMs = nullableSafeIntField(s, "revokedAtMs");
+  if (revokedByMemberId !== null || revokedAtMs !== null) throw new WireShapeError();
+  return { id: requiredIdField(s, "id"), workspaceId: requiredIdField(s, "workspaceId"), channelId: requiredIdField(s, "channelId"), agentMemberId: requiredIdField(s, "agentMemberId"), tier: tier as ChannelReadTier, grantSource: grantSource as ChannelReadGrantSource, approvedByMemberId: nullableIdField(s, "approvedByMemberId"), approvedAtMs, revokedByMemberId, revokedAtMs };
+}
+/** Parse `ChannelReadGrantResponse`: keeps `effectiveTier` and `grant` separate with OpenAPI 5-key whitelist. */
+export function channelReadGrantResponseFromWire(value: unknown, expected?: ChannelReadGrantExpectedScope): ChannelReadGrantResponse {
+  const s = responseRecord(value), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId"), effectiveTier = str(s, "effectiveTier");
+  if (!effectiveTier || !CHANNEL_READ_TIER_SET.has(effectiveTier) || !("grant" in s)) throw new WireShapeError();
+  if ((expected?.channelId !== undefined && !uuidEq(channelId, expected.channelId)) || (expected?.agentMemberId !== undefined && !uuidEq(agentMemberId, expected.agentMemberId))) throw new WireShapeError();
+  const grant = s.grant === null ? null : channelReadGrantFromWire(s.grant);
+  if (grant !== null && (grant.channelId !== channelId || grant.agentMemberId !== agentMemberId || (expected?.workspaceId !== undefined && !uuidEq(grant.workspaceId, expected.workspaceId)))) throw new WireShapeError();
+  return { channelId, agentMemberId, effectiveTier: effectiveTier as ChannelReadTier, grant, lastRevokedAtMs: nullableSafeIntField(s, "lastRevokedAtMs") };
+}
+/** OpenAPI `getChannelAgentReadGrant`: GET read-grant with `no-store`, 0 query params, and session-switch abort. */
+export async function getChannelAgentReadGrant(workspaceId: string, channelId: string, agentId: string, options: GetChannelAgentReadGrantOptions = {}): Promise<ChannelReadGrantResponse> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !ch || !agent) throw new WireShapeError();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/agents/${encodeURIComponent(agent)}/read-grant`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw readGrantSessionAbortError();
+  return channelReadGrantResponseFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent });
+}
