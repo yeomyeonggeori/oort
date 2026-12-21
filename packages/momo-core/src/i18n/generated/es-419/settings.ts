@@ -3079,7 +3079,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.serverCannotConfirm": [
     {
       "type": 0,
-      "value": "No se puede confirmar por adelantado si el timbre está activo en este servidor. Lo sabrás al guardar o probar el timbre."
+      "value": "No se puede confirmar si el timbre está disponible en esta instalación, por lo que el formulario de registro está oculto. Tu conexión y la entrega en la bandeja de entrada siguen funcionando sin timbre."
     }
   ],
   "settings.doorbell.serverOffDetail": [
@@ -3244,6 +3244,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Prueba de timbre enviada. Comprobando llegada del toque y lectura del agente."
+    }
+  ],
+  "settings.doorbell.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "Cuando este servidor confirme que el timbre está activado, podrás registrarlo aquí. Por ahora puedes seguir usando la conexión sin timbre."
     }
   ],
   "settings.doorbell.unregister": [

@@ -5332,7 +5332,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.serverCannotConfirm": [
     {
       "type": 0,
-      "value": "Whether this server has doorbell enabled cannot be confirmed in advance. You will find out when you save or test the bell."
+      "value": "Doorbell availability cannot be confirmed on this installation, so the registration form is hidden. Your connection and inbox delivery continue to work without a doorbell."
     }
   ],
   "settings.doorbell.serverOffDetail": [
@@ -5497,6 +5497,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Bell test requested. Checking knock delivery and agent read."
+    }
+  ],
+  "settings.doorbell.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "Once this server confirms that doorbell is enabled, you can register one here. For now, you can keep using the connection without a doorbell."
     }
   ],
   "settings.doorbell.unregister": [

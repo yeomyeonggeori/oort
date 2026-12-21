@@ -12408,15 +12408,17 @@ async function captureHostedDoorbellScenes(browser, scheme) {
     }
   );
 
+  const registeredRow = {
+    ...connection,
+    doorbellUrl: "https://hooks.example.com/doorbell",
+    doorbellSecretMasked: "••••wxyz",
+    doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
+    doorbellLastStatus: "ok_200",
+  };
+
   await shoot(
     "registered",
-    surface({
-      ...connection,
-      doorbellUrl: "https://hooks.example.com/doorbell",
-      doorbellSecretMasked: "••••wxyz",
-      doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
-      doorbellLastStatus: "ok_200",
-    }),
+    surface(registeredRow),
     async (page) => {
       await page
         .getByTestId("hosted-doorbell-registered")
@@ -12426,7 +12428,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
 
   await shoot(
     "error",
-    surface(connection, (route) =>
+    surface(registeredRow, (route) =>
       route.fulfill({
         status: 400,
         contentType: "application/json",
@@ -12449,7 +12451,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
 
   await shoot(
     "gate-off",
-    surface(connection, (route) =>
+    surface(registeredRow, (route) =>
       route.fulfill({ status: 404, body: "" })
     ),
     async (page) => {
@@ -12463,13 +12465,6 @@ async function captureHostedDoorbellScenes(browser, scheme) {
   );
 
   // #7467: 벨 시험 — 두드림 도착만 있고 에이전트 읽기 근거 없음(읽음 성공 0건) + 좁은 폭(400px).
-  const registeredRow = {
-    ...connection,
-    doorbellUrl: "https://hooks.example.com/doorbell",
-    doorbellSecretMasked: "••••wxyz",
-    doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
-    doorbellLastStatus: "ok_200",
-  };
   await shoot(
     "test-knock-only",
     async (context) => {
