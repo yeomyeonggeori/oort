@@ -111,6 +111,7 @@ import type { LocaleService } from '@momo/core/i18n';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useLocaleService} from '../i18n/useLocaleService';
 import {JumpSeekLine} from '../features/conversation/JumpSeekLine';
+import {useClearMobileRenotifyNoticesForChannel} from '../features/conversation/useMentionRenotify';
 import {planSeek, SeekOutcome, SeekPlan,} from '../features/conversation/jumpSeek';
 import {DecisionStageScope} from '../features/decisionStage/DecisionStageScope';
 import {usePendingApprovals} from '../features/conversation/usePendingApprovals';
@@ -407,7 +408,7 @@ export default function ConversationScreen({
    * shipped this surface without it and a search result silently dropped people
    * at the bottom of a channel (B12 R2 High-3) — 모르면 모른다고 말한다.
    */
-  anchor?: {messageId: string; seq: number};
+  anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'};
   /**
    * 알림 본문 탭이 가리킨 자리 (#2569). 답글이면 스레드를 열고 그 안에서,
    * 아니면 채널에서 그 메시지에 착지한다. `token` 이 바뀔 때마다 한 번이다.
@@ -2252,15 +2253,22 @@ export default function ConversationScreen({
   // (`awaitingJump`) — 이 경로에만 달려 있던 두 번째 발을 점프 자체의 성질로
   // 올린 것이 #1209 리뷰 High 의 수리다.
   const firedEntryAnchorRef = useRef<string | null>(null);
+  useClearMobileRenotifyNoticesForChannel(workspaceId, member.id, channelId);
   useEffect(() => {
     if (!anchor || timeline.status !== 'ready') return;
     if (firedEntryAnchorRef.current === anchor.messageId) return;
     firedEntryAnchorRef.current = anchor.messageId;
-    // 검색 결과는 `seq` 를 함께 든다(`MessageSearchHit`). 세션 앵커와 갈리는
-    // 유일한 자리이고, 그래서 못 찾았을 때 「더 위쪽에 있다」를 추측이 아니라
-    // 사실로 말할 수 있다 — `Timeline` 이 로드된 가장 오래된 seq 와 견준다.
-    requestJump('search', anchor.messageId, anchor.seq);
-  }, [anchor, timeline.status, requestJump]);
+    if (anchor.origin === 'renotify') {
+      const matched = timeline.state.messages.find(m => uuidEq(m.id, anchor.messageId));
+      if (matched !== undefined && matched.state === 'deleted') {
+        const notice = jumpMissedNotice('unknown', 'renotify', formatMessage);
+        setJumpMissed(notice);
+        AccessibilityInfo.announceForAccessibility(jumpNoticeSpeech(notice));
+        return;
+      }
+    }
+    requestJump(anchor.origin ?? 'search', anchor.messageId, anchor.seq ?? null);
+  }, [anchor, timeline.status, timeline.state.messages, requestJump, formatMessage]);
 
   // ---- 알림이 가리킨 자리에 **내려앉는다** (#2569) --------------------------
   //
@@ -2717,6 +2725,7 @@ export default function ConversationScreen({
               directory={directory}
               status={timeline.status}
               channelKind={channel?.kind}
+              channelArchived={channel?.archivedAtMs !== undefined}
               viewingThreadId={thread !== null && appForeground ? thread.id : null}
               requestThoughts={dmAgent !== null}
               peer={peer}

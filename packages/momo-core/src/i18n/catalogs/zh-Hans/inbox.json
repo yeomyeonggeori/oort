@@ -43,5 +43,10 @@
   "inbox.signal.resumedReceipt": "已重新开启自动执行。",
   "inbox.signal.actionFailed": "无法处理请求，请稍后再试。",
   "inbox.signal.sectionLabel": "待处理信号",
-  "inbox.signal.unclaimedOverdueHint": "已超过 15 分钟未被认领。"
+  "inbox.signal.unclaimedOverdueHint": "已超过 15 分钟未被认领。",
+  "inbox.renotify.sectionTitle": "再次提醒",
+  "inbox.renotify.sourceMention": "提及 · {channel}",
+  "inbox.renotify.metaLine": "{name} 再次提醒了你 · {time}",
+  "inbox.renotify.previewFallback": "打开提及我的消息",
+  "inbox.renotify.rowAriaLabel": "{section}，{actor}，{source}，{time}，{preview}，{meta}"
 }

@@ -219,5 +219,10 @@
   "inbox.signal.resumedReceipt": "Automation resumed.",
   "inbox.signal.actionFailed": "Could not complete the request. Try again in a moment.",
   "inbox.signal.sectionLabel": "Signals needing attention",
-  "inbox.signal.unclaimedOverdueHint": "Unclaimed for over 15 minutes."
+  "inbox.signal.unclaimedOverdueHint": "Unclaimed for over 15 minutes.",
+  "inbox.renotify.sectionTitle": "Notified again",
+  "inbox.renotify.sourceMention": "Mention · {channel}",
+  "inbox.renotify.metaLine": "{name} notified you once more · {time}",
+  "inbox.renotify.previewFallback": "Open the message where you were mentioned",
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
 }
