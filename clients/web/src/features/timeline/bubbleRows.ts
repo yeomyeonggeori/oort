@@ -7,6 +7,7 @@ import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import { uuidEq, type Message } from "@momo/core/lib/api";
 import { isSystemLineMessage } from "./systemLineRows";
+import { isSignalMessage } from "@momo/core/features/timeline/signal";
 
 // =============================================================================
 // 웹 말풍선 꼴의 자리 판정을 행에 나눠 주는 곳 (ADR-0189 증보 8 D-2 · C-1b · C-2, 기본 배치).
@@ -74,6 +75,8 @@ function toLayoutRow(item: ListItem, facts: BubbleFacts): BubbleLayoutRow {
     kind: "message",
     authorMemberId: message.authorMemberId,
     createdAtMs: message.createdAtMs,
+    props: message.props,
+    state: message.state,
     startsGroup: item.startsGroup,
     content: contentOf(message, facts.authorKindOf(message)),
     hasReactions: facts.hasReactions(message),
@@ -107,7 +110,11 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
     const radius = Math.max(cell.corners.topLeft, cell.corners.topRight, cell.corners.bottomLeft, cell.corners.bottomRight);
     const small = { tl: cell.corners.topLeft, tr: cell.corners.topRight, bl: cell.corners.bottomLeft, br: cell.corners.bottomRight };
     views.set(items[i].key, {
-      side: uuidEq(row.authorMemberId, facts.viewerMemberId) ? "mine" : "other",
+      side:
+        !isSignalMessage({ props: row.props, state: row.state }) &&
+        uuidEq(row.authorMemberId, facts.viewerMemberId)
+          ? "mine"
+          : "other",
       shape: cell.shapePosition,
       joins: (Object.keys(small) as BubbleCorner[]).filter((corner) => small[corner] < radius),
       content: row.content,

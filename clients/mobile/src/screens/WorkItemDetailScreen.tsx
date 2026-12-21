@@ -145,7 +145,12 @@ function fieldValues(
 ): Record<DetailFieldKey, string> {
   const people = item.participants.map(p => nameOf(p.memberId)).filter((n): n is string => n !== null);
   const requester = directory.byId.get(idKey(item.requestedByMemberId));
-  const marker = requestMarker({startedFrom: null, requesterIsAgent: requester?.kind === 'agent', onBehalfOfMemberId: item.onBehalfOfMemberId});
+  const marker = requestMarker({
+    startedFrom: extras.startedFrom ?? item.startedFrom ?? null,
+    createdVia: item.createdVia,
+    requesterIsAgent: requester?.kind === 'agent',
+    onBehalfOfMemberId: item.onBehalfOfMemberId,
+  });
   return {
     status: formatMessage(WORK_ITEM_STATUS_KEY[item.status] as PlainMessageKey),
     assignee: nameOf(item.assigneeMemberId) ?? formatMessage('workItems.field.assigneeNone'),

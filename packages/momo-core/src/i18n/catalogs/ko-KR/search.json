@@ -97,5 +97,8 @@
   "search.state.searchAllConversations": "모든 대화에서 찾기",
   "search.recent.removeLabel": "최근 검색 {query} 지우기",
   "search.recent.removeInLabel": "최근 검색 {query}, {where}, 지우기",
-  "search.row.fileLabel": "{name}, {source}, {date}, {meta}"
+  "search.row.fileLabel": "{name}, {source}, {date}, {meta}",
+  "search.kind.reset": "초기화",
+  "search.kind.resetLabel": "검색 조건 모두 지우기",
+  "search.scope.chosenChip": "{name}에서"
 }

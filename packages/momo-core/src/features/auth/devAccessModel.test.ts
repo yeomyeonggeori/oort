@@ -12,6 +12,8 @@ import {
 } from "./devAccess";
 import {
   commandTabsFor,
+  DEV_ALL_KNOWN_SCOPES,
+  DEV_BASE_SCOPES,
   DEV_CARD_LIMIT,
   DEV_CHANNEL_RESTRICTION_COPY as DEV_CHANNEL_RESTRICTION_KEYS,
   DEV_COMMANDS_UNAVAILABLE_KEY,
@@ -24,17 +26,24 @@ import {
   DEV_NOTICES as DEV_NOTICE_MESSAGES,
   DEV_ONE_TIME_COPY as DEV_ONE_TIME_KEYS,
   DEV_PRESETS,
+  DEV_SCOPE_GROUPS_BASE,
+  DEV_SCOPE_GROUPS_WITH_WORK,
   DEV_TOOL_CHOICES,
+  DEV_WORK_SCOPES,
   defaultDevCredentialName,
   devAccessErrorMessage,
   devAccessGate as devAccessGateModel,
+  devCappedScopeNames,
+  devCappedScopesLabel,
   devCommandOptions,
   devCredentialRow,
   devExpiry as devExpiryModel,
   devExpiryChoiceMessage,
+  devPhonePolicyState,
   devScopeDetail,
   devScopeKind,
   devScopeLabelKey,
+  normalizeDevServerOrigin,
   devScopeNameKey,
   devToolLabelKey,
   isOwnDevCredential,
@@ -51,6 +60,12 @@ import {
   type DevMessage,
 } from "./devAccessModel";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as jaCatalog } from "../../i18n/generated/ja-JP";
+import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
+import { catalog as esCatalog } from "../../i18n/generated/es-419";
+import { catalog as frCatalog } from "../../i18n/generated/fr-FR";
 import { createLocaleService, resolveLocaleContext } from "../../i18n";
 import { createMessageCopy } from "../../testkit";
 
@@ -585,6 +600,12 @@ describe("command snippets", () => {
       expect(options.map((option) => option.id)).toEqual(["helper", "env"]);
       expect(options.map((option) => option.rank)).toEqual([2, 3]);
     }
+    const antigravity = devCommandOptions("antigravity", CONTEXT);
+    expect(antigravity.map((option) => option.id)).toEqual(["stdio"]);
+    expect(antigravity.map((option) => option.rank)).toEqual([1]);
+    expect(everyStep(antigravity).join("\n")).toContain("agy mcp add oort oort mcp");
+    expect(everyStep(antigravity).join("\n")).not.toContain("curl");
+    expect(devCommandOptions("grok_build", CONTEXT)).toEqual([]);
   });
 
   it("turns the two CLI ways on and off with one constant, and the environment way is always on", () => {
@@ -600,7 +621,7 @@ describe("command snippets", () => {
   // turns the constant on after #4662 checks the real clients must change it deliberately.
   it("shows only the available option, so a way that is not available never reaches the screen", () => {
     expect(OORT_CLI_VERIFIED).toBe(false);
-    for (const tool of ALL_TOOLS) {
+    for (const tool of ["claude_code", "codex", "cli", "other"] as const) {
       const all = devCommandOptions(tool, CONTEXT);
       const shown = commandTabsFor(tool, CONTEXT);
       expect(all.some((option) => !option.available)).toBe(true);
@@ -610,10 +631,22 @@ describe("command snippets", () => {
         expect(shown.map((option) => option.id)).not.toContain(hidden.id);
       }
     }
+    // Unverified before release: Antigravity exposes stdio only after cliVerified, Grok Build never emits curl.
+    expect(commandTabsFor("antigravity", CONTEXT)).toEqual([]);
+    expect(commandTabsFor("grok_build", CONTEXT)).toEqual([]);
+    const antigravityPost = commandTabsFor("antigravity", CONTEXT, { cliVerified: true });
+    expect(antigravityPost.map((option) => option.id)).toEqual(["stdio"]);
+    expect(everyStep(antigravityPost).join("\n")).toContain("agy mcp add oort oort mcp");
+    expect(everyStep(antigravityPost).join("\n")).not.toContain("curl");
+    expect(commandTabsFor("grok_build", CONTEXT, { cliVerified: true })).toEqual([]);
+    // Direct curl commands stay strictly on direct-command tools, never on coding-tool tabs.
+    for (const tool of ["claude_code", "codex", "grok_build", "antigravity"] as const) {
+      expect(everyStep(devCommandOptions(tool, CONTEXT, { cliVerified: true })).join("\n")).not.toContain("curl");
+    }
   });
 
   it("starts the environment way by reading the value in, never by writing it into a command", () => {
-    for (const tool of ALL_TOOLS) {
+    for (const tool of ["claude_code", "codex", "cli", "other"] as const) {
       const env = commandTabsFor(tool, CONTEXT)[0];
       const first = env?.steps.find((step) => step.kind === "code");
       expect(first?.kind === "code" ? first.text : undefined).toBe("read -rs OORT_TOKEN && export OORT_TOKEN");
@@ -665,8 +698,16 @@ describe("command snippets", () => {
       expect(text).toContain("https://oort.example.com/v1/mcp/me");
       expect(text).not.toContain("com//v1");
     }
-    const local = everyStep(devCommandOptions("cli", { serverOrigin: "http://127.0.0.1:18000/", workspaceId: WS }));
-    expect(local.join("\n")).toContain(`http://127.0.0.1:18000/v1/workspaces/${WS}/dev-access/self`);
+    for (const localOrigin of [
+      "http://127.0.0.1:18000/",
+      "http://localhost:3000",
+      "http://[::1]:3000",
+    ]) {
+      const expected = localOrigin.replace(/\/+$/, "");
+      expect(normalizeDevServerOrigin(localOrigin), localOrigin).toBe(expected);
+      const local = everyStep(devCommandOptions("cli", { serverOrigin: localOrigin, workspaceId: WS }));
+      expect(local.join("\n")).toContain(`${expected}/v1/workspaces/${WS}/dev-access/self`);
+    }
   });
 
   it.each([
@@ -677,10 +718,21 @@ describe("command snippets", () => {
     ["an address with a quote", 'https://oort.example.com/"x'],
     ["an address that would expand in a shell", "https://oort.example.com/$(id)"],
     ["an address with a backtick", "https://oort.example.com/`id`"],
+    ["a remote plaintext http host", "http://oort.example.com"],
+    ["a LAN plaintext http IPv4 address", "http://192.168.1.10:28000"],
+    ["a private 10.x plaintext http address", "http://10.0.0.5:8080"],
+    ["an mDNS .local plaintext http address", "http://mac-mini.local:28000"],
+    ["a spoofed loopback prefix domain over http", "http://127.0.0.1.evil.example"],
+    ["a spoofed localhost subdomain over http", "http://localhost.evil.example"],
+    ["unspecified 0.0.0.0 over http", "http://0.0.0.0:3000"],
+    ["unspecified IPv6 [::] over http", "http://[::]:3000"],
+    ["IPv4-mapped IPv6 loopback over http", "http://[::ffff:127.0.0.1]:3000"],
   ])("writes nothing for %s", (_name, serverOrigin) => {
+    expect(normalizeDevServerOrigin(serverOrigin)).toBeNull();
     for (const tool of ALL_TOOLS) {
       expect(devCommandOptions(tool, { serverOrigin, workspaceId: WS })).toEqual([]);
       expect(commandTabsFor(tool, { serverOrigin, workspaceId: WS })).toEqual([]);
+      expect(commandTabsFor(tool, { serverOrigin, workspaceId: WS }, { cliVerified: true })).toEqual([]);
     }
     expect(DEV_COMMANDS_UNAVAILABLE_TEXT.length).toBeGreaterThan(0);
   });
@@ -836,5 +888,249 @@ describe("copy hygiene of the sentences built at run time", () => {
     expect(copyViolations("Claude Code 는 도구예요")).toContain("spaced particle after a latin word");
     expect(copyViolations("Claude Code는 도구예요")).toEqual([]);
     expect(copyViolations("연결이 끊겨요")).toEqual([]);
+  });
+});
+
+describe("phone scope catalog, capped scopes and policy states (#7456)", () => {
+  it("matches base seven selectable groups and nine groups once work scopes are added", () => {
+    expect(DEV_SCOPE_GROUPS_BASE).toHaveLength(7);
+    expect(DEV_SCOPE_GROUPS_WITH_WORK).toHaveLength(9);
+    expect(DEV_BASE_SCOPES).toHaveLength(10);
+    expect(DEV_WORK_SCOPES).toEqual(["dev:work:read", "dev:work:write"]);
+    expect(DEV_ALL_KNOWN_SCOPES).toHaveLength(12);
+
+    const baseFlat = ["dev:identity", ...DEV_SCOPE_GROUPS_BASE.flatMap((group) => group.scopes)];
+    expect(new Set(baseFlat)).toEqual(new Set(DEV_BASE_SCOPES));
+    const withWorkFlat = ["dev:identity", ...DEV_SCOPE_GROUPS_WITH_WORK.flatMap((group) => group.scopes)];
+    expect(new Set(withWorkFlat)).toEqual(new Set(DEV_ALL_KNOWN_SCOPES));
+
+    const unknownLabel = devScopeName("dev:future:unknown");
+    const names = DEV_ALL_KNOWN_SCOPES.map(devScopeName);
+    expect(new Set(names).size).toBe(12);
+    expect(names).not.toContain(unknownLabel);
+
+    const baseDetail = devScopeDetail(formatMessage, [
+      "dev:identity",
+      "dev:search",
+      "dev:reactions:write",
+      "dev:dms:open",
+      "dev:read-state:write",
+      "dev:members:read",
+    ]);
+    expect(baseDetail).toContain("검색");
+    expect(baseDetail).toContain("반응");
+    expect(baseDetail).toContain("새 DM 열기");
+    expect(baseDetail).toContain("읽음 처리");
+    expect(baseDetail).toContain("멤버 보기");
+
+    const workDetail = devScopeDetail(formatMessage, ["dev:identity", "dev:work:read", "dev:work:write"]);
+    expect(workDetail).toContain("업무 보기");
+    expect(workDetail).toContain("업무 만들기 · 닫기");
+  });
+
+  it("summarises two or more capped scopes into one deduplicated line and ignores identity", () => {
+    const names = devCappedScopeNames(formatMessage, [
+      "dev:identity",
+      "dev:search",
+      "dev:messages:write",
+      "dev:search",
+    ]);
+    expect(names).toEqual(["메시지 보내기", "검색"]);
+
+    const label = devCappedScopesLabel(formatMessage, ["dev:messages:write", "dev:search"]);
+    expect(label).toBe("메시지 보내기, 검색 지금 막혀 있어요");
+
+    const readCollapsed = devCappedScopeNames(formatMessage, [
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:work:write",
+    ]);
+    expect(readCollapsed).toEqual(["읽기", "업무 만들기 · 닫기"]);
+
+    const row = devCredentialRow(
+      { ...CARD, cappedScopes: ["dev:work:read", "dev:work:write"] },
+      { now: NOW, formatMessage: ko }
+    );
+    expect(row.cappedScopeNames).toEqual(["업무 보기", "업무 만들기 · 닫기"]);
+    expect(row.cappedScopesLabel).toBe("업무 보기, 업무 만들기 · 닫기 지금 막혀 있어요");
+
+    const uncapped = devCredentialRow({ ...CARD, cappedScopes: [] }, { now: NOW, formatMessage: ko });
+    expect("cappedScopeNames" in uncapped).toBe(false);
+    expect("cappedScopesLabel" in uncapped).toBe(false);
+  });
+
+  it("distinguishes off, read-only, guest-paused and open states with positive and negative controls", () => {
+    expect(
+      devPhonePolicyState({ policy: "off", guestsAllowed: false, canCreate: false, canManageAll: false }, "guest")
+    ).toBe("off");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: false, canCreate: false, canManageAll: false },
+        "guest"
+      )
+    ).toBe("guest_paused");
+    // Negative control: pausing guests must never mark an ordinary member as guest_paused.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_BASE_SCOPES], guestsAllowed: false, canCreate: true, canManageAll: false },
+        "member"
+      )
+    ).toBe("open");
+    // Read-only by workspace ceiling for a member.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "member"
+      )
+    ).toBe("read_only");
+    // Read-only by guest role when guest access is enabled.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_BASE_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState({ policy: "admins", canCreate: false, canManageAll: false }, "member")
+    ).toBe("needs_admin");
+    expect(devPhonePolicyState(undefined, "member")).toBe("unknown");
+  });
+
+  it("never promises guest read access when ceiling lacks read overlap or legacy/refusal leaves allowance unclear", () => {
+    // Identity-only ceiling (#7450 noChoices): guest read scopes do not overlap.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+    // Ceiling with only non-read scopes or empty array: still no overlap with guest read scopes.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity", "dev:search"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+
+    // Legacy responses (missing guestsAllowed / allowedScopes): never assume guest read access.
+    expect(
+      devPhonePolicyState({ policy: "admins", canCreate: false, canManageAll: false }, "guest")
+    ).toBe("needs_admin");
+    expect(
+      devPhonePolicyState({ policy: "members", canCreate: false, canManageAll: false }, "guest")
+    ).toBe("needs_admin");
+    expect(
+      devPhonePolicyState({ policy: "members", canCreate: true, canManageAll: false }, "guest")
+    ).toBe("unknown");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+
+    // Positive controls: confirmed guest read allowance (full, read-only, partial read) and guest pause.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_BASE_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity", "dev:channels:read"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: false, canCreate: false, canManageAll: false },
+        "guest"
+      )
+    ).toBe("guest_paused");
+  });
+
+  it("carries every new phone and scope key across all seven locales with zero Hangul outside ko-KR", () => {
+    const keys = [
+      "auth.devAccessScope.readGroup",
+      "auth.devAccessScope.search",
+      "auth.devAccessScope.reactionsWrite",
+      "auth.devAccessScope.dmsOpen",
+      "auth.devAccessScope.readStateWrite",
+      "auth.devAccessScope.membersRead",
+      "auth.devAccessScope.workRead",
+      "auth.devAccessScope.workWrite",
+      "auth.devAccessTool.grokBuild",
+      "auth.devAccessTool.antigravity",
+      "auth.devAccessRow.cappedScopes",
+      "auth.devAccessPhone.title",
+      "auth.devAccessPhone.rowHint",
+      "auth.devAccessPhone.count",
+      "auth.devAccessPhone.createOnComputer",
+      "auth.devAccessPhone.adminNote",
+      "auth.devAccessPhone.loading",
+      "auth.devAccessPhone.loadFailed",
+      "auth.devAccessPhone.retry",
+      "auth.devAccessPhone.empty",
+      "auth.devAccessPhone.emptyOff",
+      "auth.devAccessPhone.emptyReadOnly",
+      "auth.devAccessPhone.offline",
+      "auth.devAccessPhone.revokeLabel",
+      "auth.devAccessPhone.revokeHint",
+      "auth.devAccessPhone.revokePending",
+      "auth.devAccessPhone.revokedReceipt",
+      "auth.devAccessPhone.confirmHeadline",
+      "auth.devAccessPhone.revokeA11yLabel",
+      "auth.devAccessPhone.deviceLabel",
+      "auth.devAccessPhone.lastUsedLabel",
+      "auth.devAccessPhone.expiryLabel",
+      "auth.devAccessPhone.unavailableNow",
+      "auth.devAccessPhone.stateOff",
+      "auth.devAccessPhone.stateReadOnly",
+      "auth.devAccessPhone.stateReadOnlyGuest",
+      "auth.devAccessPhone.stateGuestPaused",
+      "auth.devAccessPhone.entryOff",
+    ] as const;
+
+    const catalogs = [
+      ["ko-KR", koCatalog],
+      ["en-US", enCatalog],
+      ["ja-JP", jaCatalog],
+      ["zh-Hans", zhHansCatalog],
+      ["zh-Hant", zhHantCatalog],
+      ["es-419", esCatalog],
+      ["fr-FR", frCatalog],
+    ] as const;
+    const hangul = /[\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f]/;
+
+    for (const [locale, catalog] of catalogs) {
+      const svc = createLocaleService({
+        ...resolveLocaleContext(locale, { languages: [locale] }),
+        catalog,
+      });
+      for (const key of keys) {
+        const rendered = svc.formatMessage(
+          key,
+          { scopes: "Search", count: 2, name: "CLI", device: "Mac", time: "2m", expiry: "5d" } as never
+        );
+        expect(rendered.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+        if (locale !== "ko-KR") {
+          expect(hangul.test(rendered), `${locale}:${key} => ${rendered}`).toBe(false);
+        }
+      }
+    }
   });
 });

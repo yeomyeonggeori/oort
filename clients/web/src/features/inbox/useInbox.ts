@@ -7,6 +7,7 @@ import {
   fetchMessages,
   uuidEq,
   type ApprovalStatus,
+  type Channel,
   type Message,
 } from "@momo/core/lib/api";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
@@ -102,6 +103,14 @@ export interface Feed {
 
 export interface FeedContext {
   directory: Directory;
+  /** 현재 가입된 채널 원본 목록(신호 접근권 확인용, #7471). */
+  channels?: readonly Channel[];
+  /** 채널 목록 조회가 오류 없이 완료됐는지(pending·error면 false, fail-closed). */
+  channelsReady?: boolean;
+  /** 명부 조회가 오류 없이 완료됐는지(pending·error면 false, fail-closed). */
+  rosterReady?: boolean;
+  /** 명부 조회 오류(401/403 시 관리자 조작 차단). */
+  rosterError?: unknown;
   labelFor: (channelId: string) => string;
   /**
    * 받은함 출처 줄의 장소(#5696, 코어 `mailboxPlace`). 내 채널 목록에 있으면 그 채널로, 없으면 `wire`(서버 항목이 준
@@ -153,12 +162,36 @@ export function useFeedContext(): FeedContext {
   );
 
   const isLoading = channelsQuery.isLoading || directoryQuery.isLoading;
+  const rawChannels = channelsQuery.data;
+  const channelsReady = !channelsQuery.isPending && !channelsQuery.isError;
+  const rosterReady = !directoryQuery.isPending && !directoryQuery.isError;
+  const rosterError = directoryQuery.error;
 
   // Stable identity: every feed below memoises its rows against this object, so
   // a fresh one per render would rebuild the whole list on every keystroke.
   return useMemo(
-    () => ({ directory, labelFor, placeFor, actorFor, isLoading }),
-    [directory, labelFor, placeFor, actorFor, isLoading]
+    () => ({
+      directory,
+      channels: rawChannels,
+      channelsReady,
+      rosterReady,
+      rosterError,
+      labelFor,
+      placeFor,
+      actorFor,
+      isLoading,
+    }),
+    [
+      directory,
+      rawChannels,
+      channelsReady,
+      rosterReady,
+      rosterError,
+      labelFor,
+      placeFor,
+      actorFor,
+      isLoading,
+    ]
   );
 }
 

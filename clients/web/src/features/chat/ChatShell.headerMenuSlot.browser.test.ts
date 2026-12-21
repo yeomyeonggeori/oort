@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
+import { createDeferred } from "@momo/core/testkit";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 
 // =============================================================================
@@ -160,19 +161,6 @@ interface HeaderTrackHandle {
   snapshot: () => FrameSample[];
 }
 
-interface Deferred {
-  promise: Promise<void>;
-  release: () => void;
-}
-
-function deferred(): Deferred {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
-
 type Rig = { engine: EngineName; browser: Browser };
 const rigs: Rig[] = [];
 let vite: ViteDevServer | null = null;
@@ -311,10 +299,10 @@ interface FixtureState {
 }
 
 interface NetworkGates {
-  channels: Deferred | null;
-  roster: Deferred | null;
-  pins: Deferred | null;
-  huddle: Deferred | null;
+  channels: ReturnType<typeof createDeferred<void>> | null;
+  roster: ReturnType<typeof createDeferred<void>> | null;
+  pins: ReturnType<typeof createDeferred<void>> | null;
+  huddle: ReturnType<typeof createDeferred<void>> | null;
   workHostsAnswered: number;
 }
 
@@ -540,10 +528,10 @@ function measureTrack(frames: FrameSample[], keys: readonly string[]): TrackStat
 }
 
 function releaseAll(gates: NetworkGates): void {
-  gates.channels?.release();
-  gates.roster?.release();
-  gates.pins?.release();
-  gates.huddle?.release();
+  gates.channels?.resolve();
+  gates.roster?.resolve();
+  gates.pins?.resolve();
+  gates.huddle?.resolve();
   gates.channels = null;
   gates.roster = null;
   gates.pins = null;
@@ -571,10 +559,10 @@ describe.skipIf(ENGINES.length === 0)(
             const page = await preparePage(context);
             try {
               await signIn(page, async () => {
-                gates.channels = deferred();
-                gates.roster = deferred();
-                gates.pins = deferred();
-                gates.huddle = deferred();
+                gates.channels = createDeferred<void>();
+                gates.roster = createDeferred<void>();
+                gates.pins = createDeferred<void>();
+                gates.huddle = createDeferred<void>();
                 await page.evaluate(() => {
                   (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
                 });
@@ -586,23 +574,23 @@ describe.skipIf(ENGINES.length === 0)(
                 return snaps.filter((f) => Boolean(f["channel-search-slot"]) && !f["channel-title-menu"]).length >= 3;
               });
 
-              gates.channels!.release();
+              gates.channels!.resolve();
               gates.channels = null;
               await page.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               await waitFrames(page, 3);
 
-              gates.pins!.release();
+              gates.pins!.resolve();
               gates.pins = null;
               await waitFrames(page, 3);
 
-              gates.roster!.release();
+              gates.roster!.resolve();
               gates.roster = null;
               await page.locator('[data-testid="channel-member-count"][data-roster-status="ready"]').waitFor({
                 state: "visible",
               });
               await waitFrames(page, 3);
 
-              gates.huddle!.release();
+              gates.huddle!.resolve();
               gates.huddle = null;
               await page.getByTestId("huddle-start").waitFor({ state: "visible" });
               await waitFrames(page, 6);
@@ -639,10 +627,10 @@ describe.skipIf(ENGINES.length === 0)(
             state.pinCount = 100;
             const threeDigitPage = await preparePage(context);
             try {
-              gates.channels = deferred();
-              gates.roster = deferred();
-              gates.pins = deferred();
-              gates.huddle = deferred();
+              gates.channels = createDeferred<void>();
+              gates.roster = createDeferred<void>();
+              gates.pins = createDeferred<void>();
+              gates.huddle = createDeferred<void>();
               const beforeHosts = gates.workHostsAnswered;
 
               await threeDigitPage.goto(`${origin}/#/c/${CH_ID}`, { waitUntil: "domcontentloaded" });
@@ -653,23 +641,23 @@ describe.skipIf(ENGINES.length === 0)(
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(threeDigitPage, 2);
 
-              gates.channels!.release();
+              gates.channels!.resolve();
               gates.channels = null;
               await threeDigitPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               await waitFrames(threeDigitPage, 3);
 
-              gates.pins!.release();
+              gates.pins!.resolve();
               gates.pins = null;
               await waitFrames(threeDigitPage, 3);
 
-              gates.roster!.release();
+              gates.roster!.resolve();
               gates.roster = null;
               await threeDigitPage.locator('[data-testid="channel-member-count"][data-roster-status="ready"]').waitFor({
                 state: "visible",
               });
               await waitFrames(threeDigitPage, 3);
 
-              gates.huddle!.release();
+              gates.huddle!.resolve();
               gates.huddle = null;
               await threeDigitPage.getByTestId("huddle-start").waitFor({ state: "visible" });
               await waitFrames(threeDigitPage, 6);
@@ -704,10 +692,10 @@ describe.skipIf(ENGINES.length === 0)(
             state.pinCount = 0;
             const fiveZeroPage = await preparePage(context);
             try {
-              gates.channels = deferred();
-              gates.roster = deferred();
-              gates.pins = deferred();
-              gates.huddle = deferred();
+              gates.channels = createDeferred<void>();
+              gates.roster = createDeferred<void>();
+              gates.pins = createDeferred<void>();
+              gates.huddle = createDeferred<void>();
               const beforeHosts = gates.workHostsAnswered;
 
               await fiveZeroPage.goto(`${origin}/#/c/${CH_ID}`, { waitUntil: "domcontentloaded" });
@@ -718,19 +706,19 @@ describe.skipIf(ENGINES.length === 0)(
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(fiveZeroPage, 2);
 
-              gates.channels!.release();
+              gates.channels!.resolve();
               gates.channels = null;
               await fiveZeroPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               await waitFrames(fiveZeroPage, 3);
 
-              gates.pins!.release();
+              gates.pins!.resolve();
               gates.pins = null;
-              gates.roster!.release();
+              gates.roster!.resolve();
               gates.roster = null;
               await fiveZeroPage.locator('[data-testid="channel-member-count"][data-roster-status="ready"]').waitFor({
                 state: "visible",
               });
-              gates.huddle!.release();
+              gates.huddle!.resolve();
               gates.huddle = null;
               await fiveZeroPage.getByTestId("huddle-start").waitFor({ state: "visible" });
               await waitFrames(fiveZeroPage, 6);
@@ -787,10 +775,10 @@ describe.skipIf(ENGINES.length === 0)(
             // 재진입(`/`): 채널 목록 · 명단 · 고정 · 허들 응답을 모두 늦춘다.
             const dmIndexPage = await preparePage(context);
             try {
-              gates.channels = deferred();
-              gates.roster = deferred();
-              gates.pins = deferred();
-              gates.huddle = deferred();
+              gates.channels = createDeferred<void>();
+              gates.roster = createDeferred<void>();
+              gates.pins = createDeferred<void>();
+              gates.huddle = createDeferred<void>();
               const beforeHosts = gates.workHostsAnswered;
 
               await dmIndexPage.goto(origin, { waitUntil: "domcontentloaded" });
@@ -801,16 +789,16 @@ describe.skipIf(ENGINES.length === 0)(
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(dmIndexPage, 4);
 
-              gates.channels!.release();
+              gates.channels!.resolve();
               gates.channels = null;
               await dmIndexPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               await waitFrames(dmIndexPage, 3);
 
-              gates.pins!.release();
+              gates.pins!.resolve();
               gates.pins = null;
-              gates.roster!.release();
+              gates.roster!.resolve();
               gates.roster = null;
-              gates.huddle!.release();
+              gates.huddle!.resolve();
               gates.huddle = null;
               await dmIndexPage.getByTestId("huddle-start").waitFor({ state: "visible" });
               await waitFrames(dmIndexPage, 6);
@@ -866,10 +854,10 @@ describe.skipIf(ENGINES.length === 0)(
 
             const groupPage = await preparePage(context);
             try {
-              gates.channels = deferred();
-              gates.roster = deferred();
-              gates.pins = deferred();
-              gates.huddle = deferred();
+              gates.channels = createDeferred<void>();
+              gates.roster = createDeferred<void>();
+              gates.pins = createDeferred<void>();
+              gates.huddle = createDeferred<void>();
               const beforeHosts = gates.workHostsAnswered;
 
               await groupPage.goto(origin, { waitUntil: "domcontentloaded" });
@@ -880,16 +868,16 @@ describe.skipIf(ENGINES.length === 0)(
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(groupPage, 4);
 
-              gates.channels!.release();
+              gates.channels!.resolve();
               gates.channels = null;
               await groupPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               await waitFrames(groupPage, 3);
 
-              gates.pins!.release();
+              gates.pins!.resolve();
               gates.pins = null;
-              gates.roster!.release();
+              gates.roster!.resolve();
               gates.roster = null;
-              gates.huddle!.release();
+              gates.huddle!.resolve();
               gates.huddle = null;
               await groupPage.getByTestId("huddle-start").waitFor({ state: "visible" });
               await waitFrames(groupPage, 6);
@@ -951,10 +939,10 @@ describe.skipIf(ENGINES.length === 0)(
             // 재진입(`/`): 채널 · 명단 · 고정 · 허들(503) 모두 지연.
             const noHuddlePage = await preparePage(context);
             try {
-              gates.channels = deferred();
-              gates.roster = deferred();
-              gates.pins = deferred();
-              gates.huddle = deferred();
+              gates.channels = createDeferred<void>();
+              gates.roster = createDeferred<void>();
+              gates.pins = createDeferred<void>();
+              gates.huddle = createDeferred<void>();
               const beforeHosts = gates.workHostsAnswered;
 
               await noHuddlePage.goto(origin, { waitUntil: "domcontentloaded" });
@@ -965,19 +953,19 @@ describe.skipIf(ENGINES.length === 0)(
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(noHuddlePage, 4);
 
-              gates.channels!.release();
+              gates.channels!.resolve();
               gates.channels = null;
               await noHuddlePage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               await waitFrames(noHuddlePage, 3);
 
-              gates.pins!.release();
+              gates.pins!.resolve();
               gates.pins = null;
-              gates.roster!.release();
+              gates.roster!.resolve();
               gates.roster = null;
               await noHuddlePage.locator('[data-testid="channel-member-count"][data-roster-status="ready"]').waitFor({
                 state: "visible",
               });
-              gates.huddle!.release();
+              gates.huddle!.resolve();
               gates.huddle = null;
               await waitFrames(noHuddlePage, 6);
 
@@ -1031,7 +1019,7 @@ describe.skipIf(ENGINES.length === 0)(
 
             const emptyPage = await preparePage(context);
             try {
-              gates.channels = deferred();
+              gates.channels = createDeferred<void>();
               const beforeHosts = gates.workHostsAnswered;
 
               await emptyPage.goto(origin, { waitUntil: "domcontentloaded" });
@@ -1042,7 +1030,7 @@ describe.skipIf(ENGINES.length === 0)(
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(emptyPage, 4);
 
-              gates.channels!.release();
+              gates.channels!.resolve();
               gates.channels = null;
               await waitFrames(emptyPage, 6);
 
@@ -1137,10 +1125,10 @@ describe.skipIf(ENGINES.length === 0)(
               const page = await preparePage(context);
               try {
                 await page.setViewportSize({ width, height: 800 });
-                gates.channels = deferred();
-                gates.roster = deferred();
-                gates.pins = deferred();
-                gates.huddle = deferred();
+                gates.channels = createDeferred<void>();
+                gates.roster = createDeferred<void>();
+                gates.pins = createDeferred<void>();
+                gates.huddle = createDeferred<void>();
                 const beforeHosts = gates.workHostsAnswered;
 
                 await page.goto(origin, { waitUntil: "domcontentloaded" });
@@ -1151,16 +1139,16 @@ describe.skipIf(ENGINES.length === 0)(
                 await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
                 await waitFrames(page, 4);
 
-                gates.channels!.release();
+                gates.channels!.resolve();
                 gates.channels = null;
                 await page.getByTestId("channel-title-menu").waitFor({ state: "visible" });
                 await waitFrames(page, 3);
 
-                gates.pins!.release();
+                gates.pins!.resolve();
                 gates.pins = null;
                 await waitFrames(page, 3);
 
-                gates.roster!.release();
+                gates.roster!.resolve();
                 gates.roster = null;
                 if (scenario.kind === "channel") {
                   await page
@@ -1169,7 +1157,7 @@ describe.skipIf(ENGINES.length === 0)(
                 }
                 await waitFrames(page, 3);
 
-                gates.huddle!.release();
+                gates.huddle!.resolve();
                 gates.huddle = null;
                 await page.getByTestId("huddle-start").waitFor({ state: "visible" });
                 await waitFrames(page, 6);

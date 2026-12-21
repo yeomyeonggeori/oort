@@ -33,7 +33,10 @@ use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::huddle::{active_participant_ids, settle_departures_in_tx, tenant_tx, HuddleError};
+use crate::huddle::{
+    active_participant_ids, membership_ordered_tenant_tx, settle_departures_in_tx, HuddleError,
+};
+use crate::interaction::EditedFrameRefs;
 
 /// An open participation as the sweep observed it. `joined_at` is part of the
 /// row's identity: a member who re-joins gets a new row, and a settlement aimed
@@ -78,6 +81,10 @@ pub struct SweepSettlement {
     /// The huddle had already ended, or every targeted row had already changed
     /// (a leave or a re-join won the race). Nothing was written.
     pub raced: bool,
+    /// Non-`None` when the huddle ended yet its non-deleted record message could
+    /// not be updated in place (#6436). The huddle still ended so the channel is
+    /// not wedged; the sweeper counts and warns on this.
+    pub unclosed_record_message_id: Option<Uuid>,
 }
 
 /// Why the sweep refused to run or a settlement failed.
@@ -185,17 +192,29 @@ pub async fn active_huddles_for_sweep(
 /// * a crash → re-join reuses the open row, so a `huddle.joined` audit row by
 ///   that member at or after [`SweptDeparture::rejoin_cutoff`] keeps it open;
 /// * the end is re-derived inside the transaction from the rows as they are
-///   now, never from the observation.
+///   now, never from the observation;
+/// * a membership change holding the workspace's membership lock makes it
+///   [`HuddleError::MembershipBusy`] before anything is read or written — the
+///   caller settles on its next tick.
 pub async fn settle_swept_departures(
     pool: &PgPool,
     workspace_id: Uuid,
     huddle_id: Uuid,
     departures: Vec<SweptDeparture>,
     end_if_empty: bool,
+    refs_policy: EditedFrameRefs,
 ) -> Result<SweepSettlement, HuddleError> {
-    tenant_tx(pool, workspace_id, move |conn| {
+    membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
-            settle_in_tx(conn, workspace_id, huddle_id, &departures, end_if_empty).await
+            settle_in_tx(
+                conn,
+                workspace_id,
+                huddle_id,
+                &departures,
+                end_if_empty,
+                refs_policy,
+            )
+            .await
         })
     })
     .await
@@ -207,6 +226,7 @@ async fn settle_in_tx(
     huddle_id: Uuid,
     departures: &[SweptDeparture],
     end_if_empty: bool,
+    refs_policy: EditedFrameRefs,
 ) -> Result<SweepSettlement, HuddleError> {
     let raced = SweepSettlement {
         raced: true,
@@ -262,28 +282,37 @@ async fn settle_in_tx(
         }
     }
 
-    let ended = settle_departures_in_tx(conn, workspace_id, channel_id, huddle_id).await?;
+    let settled =
+        settle_departures_in_tx(conn, workspace_id, channel_id, huddle_id, refs_policy).await?;
 
     // No member decided this, so the actor is NULL — the approval sweep's shape.
+    let mut detail = json!({
+        "channel_id": channel_id.to_string().to_uppercase(),
+        "reason": "livekit_absent",
+        "left_member_ids": marked_left
+            .iter()
+            .map(|id| id.to_string().to_uppercase())
+            .collect::<Vec<_>>(),
+        "ended": settled.ended,
+    });
+    if let Some(record_id) = settled.unclosed_record_message_id {
+        if let Some(map) = detail.as_object_mut() {
+            map.insert("record_message_unclosed".into(), json!(true));
+            map.insert(
+                "record_message_id".into(),
+                json!(record_id.to_string().to_uppercase()),
+            );
+        }
+    }
     let entry = AuditEntry::new(workspace_id, "huddle.sweep_settled")
         .target("huddle", huddle_id)
-        .with_schema(
-            "momo.huddle.sweep_settled.v1",
-            json!({
-                "channel_id": channel_id.to_string().to_uppercase(),
-                "reason": "livekit_absent",
-                "left_member_ids": marked_left
-                    .iter()
-                    .map(|id| id.to_string().to_uppercase())
-                    .collect::<Vec<_>>(),
-                "ended": ended,
-            }),
-        );
+        .with_schema("momo.huddle.sweep_settled.v1", detail);
     write_audit(conn, &entry).await?;
 
     Ok(SweepSettlement {
         marked_left,
-        ended,
+        ended: settled.ended,
         raced: false,
+        unclosed_record_message_id: settled.unclosed_record_message_id,
     })
 }

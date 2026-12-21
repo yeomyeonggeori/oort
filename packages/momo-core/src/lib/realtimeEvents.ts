@@ -1,10 +1,16 @@
 import type { InboxEvent } from "../features/inbox/serverInbox";
 import type { ScheduledMessageFrame } from "../features/scheduled/events";
-import type { Message, MessageAttachment, PinnedMessageWire } from "./api";
+import {
+  messageSentViaFromWire,
+  type Message,
+  type MessageAttachment,
+  type PinnedMessageWire,
+} from "./api";
 import {
   messageUnfurlFromWire,
   type MessageUnfurl,
 } from "../features/timeline/unfurl";
+import { messageRefStubsFromWire } from "../features/timeline/originRef";
 import { attachmentMediaFromWire } from "./attachmentMedia";
 import { num, str } from "./wire";
 
@@ -63,6 +69,13 @@ export interface MessageNewEvent {
      */
     also_in_channel?: boolean;
     /**
+     * ADR-0216 D8 (#4660) · D24 — 서버가 인증된 자격·경로에서 정한 글 보낸 길(`"dev"` · `"server_template"`).
+     *
+     * 값이 있을 때만 키가 실린다(`null`을 싣지 않는다). `message.new` 와 `message.edited` 둘 다
+     * snake_case 키 `sent_via` 로 싣고, 앱 세션 글이나 옛 서버 프레임에는 키가 없다.
+     */
+    sent_via?: string | null;
+    /**
      * Server-decided message properties, forwarded verbatim by the relay
      * (server `MessageRoutes.broadcastPayload`, omitted when empty). This is
      * where `mention_member_ids` and the approval fields live, so a live frame
@@ -94,6 +107,8 @@ export interface MessageNewEvent {
      * `keepHeldProjection`).
      */
     attachments?: unknown;
+    /** ADR-0226 D5 · 수정 프레임 증보: 있으면 현재 자리표 전체, 없으면 기존 자리표 유지. */
+    refs?: unknown;
   };
 }
 
@@ -360,11 +375,15 @@ export function payloadToMessage(p: MessageNewEvent["payload"]): Message {
   if (typeof p.reply_to_id === "string") message.replyToId = p.reply_to_id;
   // #4887 — `=== true` 로만 읽는다: 키가 없거나 다른 값이면 「꺼짐」이고 필드는 만들지 않는다(화면은 그리는 데 쓰지 않는다 — 코어 `threadHome` 머리말).
   if (p.also_in_channel === true) message.alsoInChannel = true;
+  // ADR-0216 D8 (#4660) · #7449 — 닫힌 어휘(`"dev"` · `"server_template"`)만 옮기고, 키가 없거나 모르는 값이면 키를 만들지 않는다(글 손실 0건).
+  const sentVia = messageSentViaFromWire(p.sent_via);
+  if (sentVia !== undefined) message.sentVia = sentVia;
   if (p.props && typeof p.props === "object") message.props = p.props;
   if (typeof p.edited_at_ms === "number") message.editedAtMs = p.edited_at_ms;
   if (typeof p.deleted_at_ms === "number") message.deletedAtMs = p.deleted_at_ms;
   const attachments = attachmentsFromWire(p.attachments);
   if (attachments.length > 0) message.attachments = attachments;
+  if (Array.isArray(p.refs)) message.refs = messageRefStubsFromWire(p.refs);
   return message;
 }
 

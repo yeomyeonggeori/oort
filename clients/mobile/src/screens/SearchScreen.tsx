@@ -75,6 +75,7 @@ import {
   RecentConversations,
   RecentSearches,
   ResultRow,
+  SCOPE_CHIP_TOKEN,
   ScopeChips,
   SearchEmptyState,
   SkeletonRows,
@@ -368,6 +369,11 @@ export default function SearchScreen({
     [search.settledQuery, sourceFor, directory, formatMessage, openMessage],
   );
 
+  const resetFilters = useCallback(() => {
+    setKind('all');
+    setScopeId(null);
+  }, []);
+
   return (
     <Screen onCanvas={clearance > 0}>
       <SearchView
@@ -375,6 +381,7 @@ export default function SearchScreen({
         directory={directory}
         kind={kind}
         onKind={setKind}
+        onResetFilters={resetFilters}
         onSubmit={remember}
         inputLabel={formatMessage('search.entry.phoneTitle')}
         scope={scope}
@@ -445,6 +452,8 @@ interface SearchViewProps {
   directory: Directory;
   kind: SearchKind;
   onKind: (next: SearchKind) => void;
+  /** 좁히기 칩 · 고른 대화를 한꺼번에 푼다(검색어 · 최근 기록은 유지, #7544). */
+  onResetFilters?: () => void;
   onSubmit: () => void;
   inputLabel: string;
   scope: {id: string; title: string; isPrivate: boolean | null} | null;
@@ -493,6 +502,15 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
   const onTopRowLayout = useReportHeaderHeight(
     showLargeTitle ? SEARCH_CHROME.headerMinHeight + TOUCH_TARGET + space.md : TOUCH_TARGET + space.md,
   );
+  const hasActiveFilters = kind !== 'all' || view.scope !== null;
+  const handleResetFilters = () => {
+    if (view.onResetFilters) {
+      view.onResetFilters();
+    } else {
+      onKind('all');
+      view.onClearScope();
+    }
+  };
 
   return (
     <>
@@ -525,6 +543,9 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
         onKind={onKind}
         labels={kindLabels}
         groupLabel={formatMessage('search.kind.groupLabel')}
+        resetLabel={formatMessage('search.kind.reset')}
+        resetAccessibilityLabel={formatMessage('search.kind.resetLabel')}
+        onReset={hasActiveFilters ? handleResetFilters : undefined}
       />
       {kind === 'messages' ? (
         <ScopeChips
@@ -535,6 +556,9 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
           pickAccessibilityLabel={formatMessage('search.scope.pickLabel')}
           chosenAccessibilityLabel={formatMessage('search.scope.chosenLabel', {
             name: view.scope?.title ?? '',
+          })}
+          chosenChipTemplate={formatMessage('search.scope.chosenChip', {
+            name: SCOPE_CHIP_TOKEN,
           })}
           onClear={view.onClearScope}
           onPick={view.onPickScope}

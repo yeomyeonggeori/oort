@@ -572,7 +572,9 @@ pub async fn fetch_work_control_in_tx(
 /// were before — except, while the Claude opt-in is off (#3431, ADR-0193 D18),
 /// a Claude `spawn` and an `input` to a Claude session: the Claude login on a
 /// shared host may be somebody else's, so those rows are withheld (left
-/// `dispatched`) from every non-member host.
+/// `dispatched`) from every non-member host. #7238: a Grok Build or Antigravity
+/// `spawn`/`input` is withheld from every non-member host, opt-in or not (a
+/// member host's rows from anyone but its owner are the R0.1 clause above).
 pub async fn pending_controls_for_host_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -601,6 +603,7 @@ pub async fn pending_controls_for_host_in_tx(
                WHERE h.id = work_control.target_host_id \
                  AND h.workspace_id = work_control.workspace_id \
                  AND h.revoked_at IS NULL \
+                 AND (work_control.kind = '{KIND_KILL}' OR {scope_allows}) \
             ) \
             AND ( \
               (work_control.kind = '{KIND_KILL}' AND EXISTS ( \
@@ -628,11 +631,7 @@ pub async fn pending_controls_for_host_in_tx(
                WHERE h.id = work_control.target_host_id \
                  AND h.workspace_id = work_control.workspace_id \
                  AND h.scope = '{HOST_SCOPE_MEMBER}' \
-                 AND work_control.kind <> '{KIND_KILL}' \
-                 AND ( \
-                   work_control.requester_member_id <> h.owner_member_id \
-                   OR (work_control.kind = '{KIND_SPAWN}' AND {shell}) \
-                 ) \
+                 AND work_control.kind = '{KIND_SPAWN}' AND {shell} \
             ) \
             AND ($4 OR NOT EXISTS ( \
               SELECT 1 FROM work_host h \
@@ -649,8 +648,24 @@ pub async fn pending_controls_for_host_in_tx(
                    )) \
                  ) \
             )) \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM work_host h \
+               WHERE h.id = work_control.target_host_id \
+                 AND h.workspace_id = work_control.workspace_id \
+                 AND h.scope <> '{HOST_SCOPE_MEMBER}' \
+                 AND ( \
+                   (work_control.kind = '{KIND_SPAWN}' AND {personal_spawn}) \
+                   OR (work_control.kind = '{KIND_INPUT}' AND EXISTS ( \
+                     SELECT 1 FROM work_session s \
+                      WHERE s.id = work_control.session_id \
+                        AND s.workspace_id = work_control.workspace_id \
+                        AND {personal_session} \
+                   )) \
+                 ) \
+            ) \
           ORDER BY created_at, id \
           LIMIT 100",
+        scope_allows = target_host_scope_allows_sql("work_control.requester_member_id"),
         shell = shell_tool_sql(
             "work_control.workspace_id",
             "(work_control.payload->>'tool')",
@@ -663,6 +678,14 @@ pub async fn pending_controls_for_host_in_tx(
             "$6"
         ),
         claude_session = claude_tool_sql("work_control.workspace_id", "s.tool", "$5", "$6"),
+        personal_spawn = personal_host_only_tool_sql(
+            "work_control.workspace_id",
+            "(work_control.payload->>'tool')",
+            "$7",
+            "$6"
+        ),
+        personal_session =
+            personal_host_only_tool_sql("work_control.workspace_id", "s.tool", "$7", "$6"),
     );
     let rows = sqlx::query(&sql)
         .bind(workspace_id)
@@ -671,6 +694,7 @@ pub async fn pending_controls_for_host_in_tx(
         .bind(claude_subscription_agents_enabled)
         .bind(claude_launch_commands())
         .bind(claude_launchers())
+        .bind(personal_host_only_tool_keys())
         .fetch_all(&mut *conn)
         .await?;
     rows.iter()
@@ -1038,28 +1062,66 @@ pub async fn target_work_host_in_tx(
     workspace_id: Uuid,
     host_id: Uuid,
 ) -> Result<Option<TargetWorkHost>, T3Error> {
+    Ok(load_target_in_tx(conn, workspace_id, host_id, None)
+        .await?
+        .map(|(host, _)| host))
+}
+
+/// ADR-0188 D3 (#7319). Use the same test on the locked target before any
+/// write and on every queued request before the poll's LIMIT. Only internal
+/// SQL expressions are interpolated. A new scope must opt in explicitly.
+fn target_host_scope_allows_sql(requester: &str) -> String {
+    format!(
+        "(h.scope = 'workspace' OR \
+          (h.scope = '{HOST_SCOPE_MEMBER}' AND h.owner_member_id = {requester}))"
+    )
+}
+
+/// Returns the live host and whether it accepts work from this member.
+/// Keep a missing host distinct so callers can preserve non-disclosing errors.
+pub async fn work_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    host_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<(TargetWorkHost, bool)>, T3Error> {
+    load_target_in_tx(conn, workspace_id, host_id, Some(member_id)).await
+}
+
+async fn load_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    host_id: Uuid,
+    member_id: Option<Uuid>,
+) -> Result<Option<(TargetWorkHost, bool)>, T3Error> {
     use sqlx::Row as _;
     let sql = format!(
         "SELECT scope, owner_member_id, type AS host_type, display_name, \
-                {online} AS online \
-           FROM work_host \
+                {online} AS online, {scope_allows} AS scope_allows \
+           FROM work_host h \
           WHERE id = $2 AND workspace_id = $1 AND revoked_at IS NULL \
           FOR SHARE",
-        online = momo_wire::work_host_online_sql("")
+        online = momo_wire::work_host_online_sql("h"),
+        scope_allows = target_host_scope_allows_sql("$3"),
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
         .bind(host_id)
+        .bind(member_id)
         .fetch_optional(&mut *conn)
         .await?;
     let Some(row) = row else { return Ok(None) };
-    Ok(Some(TargetWorkHost {
+    let host = TargetWorkHost {
         scope: row.try_get("scope")?,
         owner_member_id: row.try_get("owner_member_id")?,
         host_type: row.try_get("host_type")?,
         display_name: row.try_get("display_name")?,
         online: row.try_get("online")?,
-    }))
+    };
+    let allowed = row
+        .try_get::<Option<bool>, _>("scope_allows")?
+        .unwrap_or(false);
+    Ok(Some((host, allowed)))
 }
 
 /// Swift `validateTargetHostScope` (:990-1005): a workspace-scoped host serves
@@ -1171,8 +1233,7 @@ pub async fn session_is_local_pty_in_tx(
 }
 /// A shell was asked of a remote host.
 pub const REFUSAL_REMOTE_HOST_SHELL: &str = "remote_host_shell_refused";
-/// Somebody other than the remote host's owner tried to decide work headed to
-/// it.
+/// Somebody other than the remote host's owner requested or decided work there.
 pub const REFUSAL_REMOTE_HOST_OWNER_REQUIRED: &str = "remote_host_owner_required";
 /// ADR-0188 R0.1 (#2582) — a member who is not a workspace admin asked to
 /// register a workspace-scoped host. Every refusal above keys on
@@ -1452,6 +1513,89 @@ pub async fn shared_host_refuses_claude_session_in_tx(
     shared_host_refuses_claude_in_tx(conn, workspace_id, host_id, &tool).await
 }
 
+/// #7238 (ADR-0188 §8.14 X4) — the wire code a shared (workspace-scoped or
+/// cloud) work host — or somebody else's member host — answers when Grok Build
+/// or Antigravity is asked for. Those two tools run only on their owner's own
+/// member host, so this refusal does not read
+/// `MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED` — it always holds.
+pub const REFUSAL_PERSONAL_HOST_ONLY_TOOL: &str = "personal_host_only_tool";
+
+/// The sentence every [`REFUSAL_PERSONAL_HOST_ONLY_TOOL`] carries (해요체).
+pub const PERSONAL_HOST_ONLY_TOOL_MESSAGE: &str =
+    "Grok Build와 Antigravity는 이 컴퓨터에서 열 수 없어요. 그 컴퓨터에 로그인된 계정이 \
+    누구 것인지 확인할 수 없어서, 주인 본인의 맥에서만 열 수 있어요.";
+
+/// Profile keys migration 241 seeds for the two tools.
+pub const PERSONAL_HOST_ONLY_TOOL_KEYS: &[&str] = &["grok", "antigravity"];
+
+/// The SQL test for 「`tool` is Grok Build or Antigravity in `workspace`」: a
+/// seeded key ([`PERSONAL_HOST_ONLY_TOOL_KEYS`], bound as `keys`), a profile
+/// whose launch command (or its path's last part) is `grok` · `agy` ·
+/// `antigravity`, or a launcher ([`CLAUDE_LAUNCHERS`], bound as `launchers`)
+/// whose arguments mention one. Fail closed, every profile counts, enabled or
+/// not — the same reasoning as [`claude_tool_sql`].
+fn personal_host_only_tool_sql(workspace: &str, tool: &str, keys: &str, launchers: &str) -> String {
+    format!(
+        "({tool} = ANY({keys}) \
+          OR EXISTS ( \
+               SELECT 1 FROM work_tool_profile p \
+                WHERE p.workspace_id = {workspace} \
+                  AND p.tool_key = {tool} \
+                  AND ( \
+                    p.launch_template->>'command' ~* '(^|/)(grok|agy|antigravity)$' \
+                    OR ( \
+                      p.launch_template->>'command' = ANY({launchers}) \
+                      AND EXISTS ( \
+                        SELECT 1 FROM jsonb_array_elements_text(p.launch_template->'arguments') a(value) \
+                         WHERE a.value ~* '(grok|agy|antigravity)' \
+                      ) \
+                    ) \
+                  ) \
+             ))"
+    )
+}
+
+fn personal_host_only_tool_keys() -> Vec<String> {
+    PERSONAL_HOST_ONLY_TOOL_KEYS
+        .iter()
+        .map(|key| (*key).to_string())
+        .collect()
+}
+
+/// #7238 (ADR-0188 §8.14 X4) — is `tool` Grok Build or Antigravity **and**
+/// `host_id` not `requester`'s own machine: a shared host (any scope but
+/// `member`), or a member host somebody else owns. Unlike
+/// [`shared_host_refuses_claude_in_tx`] every caller applies it whatever the
+/// Claude opt-in says.
+pub async fn host_refuses_personal_tool_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    host_id: Uuid,
+    requester_member_id: Uuid,
+    tool: &str,
+) -> Result<bool, T3Error> {
+    let sql = format!(
+        "SELECT EXISTS ( \
+                  SELECT 1 FROM work_host \
+                   WHERE id = $2 AND workspace_id = $1 \
+                     AND (scope <> $4 OR owner_member_id IS DISTINCT FROM $7) \
+                ) \
+            AND {personal}",
+        personal = personal_host_only_tool_sql("$1", "$3", "$5", "$6"),
+    );
+    let refused: bool = sqlx::query_scalar(&sql)
+        .bind(workspace_id)
+        .bind(host_id)
+        .bind(tool)
+        .bind(HOST_SCOPE_MEMBER)
+        .bind(personal_host_only_tool_keys())
+        .bind(claude_launchers())
+        .bind(requester_member_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(refused)
+}
+
 /// The tool a work session runs, for a control that names the session rather
 /// than the tool (`input`).
 pub async fn work_session_tool_in_tx(
@@ -1546,10 +1690,12 @@ pub async fn resume_target_rejection_in_tx(
     policy_mode: &str,
     policy_auto_target: Option<&str>,
 ) -> Result<Option<ResumeTargetRejection>, T3Error> {
-    let Some(host) = target_work_host_in_tx(conn, workspace_id, target_host_id).await? else {
+    let Some((host, allowed)) =
+        work_target_in_tx(conn, workspace_id, target_host_id, member_id).await?
+    else {
         return Ok(Some(ResumeTargetRejection::HostUnavailable));
     };
-    if !target_host_scope_allows(&host, member_id) {
+    if !allowed {
         return Ok(Some(ResumeTargetRejection::OtherMemberHost));
     }
     if policy_mode == "auto" {
@@ -1719,9 +1865,14 @@ pub async fn dispatched_spawn_owner_in_tx(
     tool: &str,
     label: &str,
 ) -> Result<Option<Uuid>, T3Error> {
-    let owner: Option<Uuid> = sqlx::query_scalar(
+    // An old agent dispatch can name the host owner's own agent. Check the
+    // actual requester, as the poll does, before resolving its human owner.
+    let sql = format!(
         "SELECT a.owner_human_id \
            FROM work_control wc \
+           JOIN work_host h \
+             ON h.workspace_id = wc.workspace_id AND h.id = wc.target_host_id \
+            AND {scope_allows} \
            JOIN member requester \
              ON requester.id = wc.requester_member_id \
             AND requester.workspace_id = wc.workspace_id \
@@ -1747,15 +1898,17 @@ pub async fn dispatched_spawn_owner_in_tx(
             AND wc.payload->>'tool' = $5 \
             AND wc.payload->>'label' = $6 \
           FOR SHARE OF wc",
-    )
-    .bind(control_id)
-    .bind(workspace_id)
-    .bind(channel_id)
-    .bind(host_id)
-    .bind(tool)
-    .bind(label)
-    .fetch_optional(&mut *conn)
-    .await?;
+        scope_allows = target_host_scope_allows_sql("wc.requester_member_id"),
+    );
+    let owner: Option<Uuid> = sqlx::query_scalar(&sql)
+        .bind(control_id)
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(host_id)
+        .bind(tool)
+        .bind(label)
+        .fetch_optional(&mut *conn)
+        .await?;
     if owner.is_some() {
         return Ok(owner);
     }

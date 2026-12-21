@@ -87,11 +87,10 @@ afterEach(() => {
 });
 
 describe("열기", () => {
-  it("지금 이름이 채워지고 전체가 선택되어 초점이 칸에 있고, 바꾸기는 잠겨 있다", async () => {
+  it("지금 이름이 채워져 있고, 취소 단추로 시작하며, 바꾸기는 잠겨 있다 (D5 · Q7)", async () => {
     await mount();
     expect(input().value).toBe("ops-room");
-    expect(document.activeElement).toBe(input());
-    expect([input().selectionStart, input().selectionEnd]).toEqual([0, "ops-room".length]);
+    expect(document.activeElement).toBe(q("rename-channel-cancel"));
     expect(submitButton().disabled).toBe(true);
   });
 });
@@ -209,5 +208,83 @@ describe("보내는 중", () => {
     expect((q("rename-channel-cancel") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => answer({ ...channel, name: "design-review" }));
     expect(closed).toEqual([false]);
+  });
+});
+
+describe("D5 · 창 부품 이관 (#7490)", () => {
+  it("머리 X 0개, 고정 머리·발 선 0곳, 동적 스크롤 감지점 2개, 취소·바꾸기 2단추를 지킨다", async () => {
+    await mount();
+    const dlg = q("rename-channel-dialog")!;
+    const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+    const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+    const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+    expect(header).not.toBeNull();
+    expect(body).not.toBeNull();
+    expect(footer).not.toBeNull();
+    expect(dlg.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
+    expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(header.className.split(/\s+/)).not.toContain("border-b");
+    expect(footer.className.split(/\s+/)).not.toContain("border-t");
+    expect(footer.querySelectorAll("button")).toHaveLength(2);
+  });
+
+  it("유효하지 않은 입력은 제출해도 요청 0회이고, 정상 제출 1회에 요청 1회다", async () => {
+    api.renameChannel.mockResolvedValue({ ...channel, name: "next-room" });
+    await mount();
+    await type("a.b");
+    await send();
+    expect(api.renameChannel).not.toHaveBeenCalled();
+
+    await type("next-room");
+    await send();
+    expect(api.renameChannel).toHaveBeenCalledTimes(1);
+    expect(api.renameChannel).toHaveBeenCalledWith("ws", "c1", "next-room");
+  });
+
+  it("닫히면 opener로 초점이 돌아온다", async () => {
+    const opener = document.createElement("button");
+    opener.type = "button";
+    opener.textContent = "open";
+    document.body.append(opener);
+    opener.focus();
+
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["channels", "ws"], [channel]);
+    const renderOpen = (open: boolean) =>
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(LocaleProvider, {
+          locale: korean,
+          children: createElement(RenameChannelDialog, {
+            workspaceId: "ws",
+            channel,
+            open,
+            onOpenChange: (next: boolean) => closed.push(next),
+            opener,
+          }),
+        })
+      );
+
+    await act(async () => {
+      root?.render(renderOpen(true));
+      await Promise.resolve();
+    });
+    expect(document.activeElement).toBe(q("rename-channel-cancel"));
+
+    await act(async () => {
+      root?.render(renderOpen(false));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 });

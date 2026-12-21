@@ -3,10 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
 import { ChevronRight, Globe, Lock, Users } from "lucide-react";
 import { cn } from "@/design/lib/cn";
-import { Button } from "@/design/ui/button";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { StatusChip } from "@/design/ui/status-chip";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { AI_AGENTS_PANE_KEYS as KEYS } from "@momo/core/features/ai/aiHubModel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
@@ -163,22 +162,23 @@ export function CreateAgentFlow({
   return (
     <>
       <Dialog open={open && flow === null} onOpenChange={onOpenChange}>
-        <DialogContent className="gap-3 p-6" opener={opener} data-testid="create-agent-chooser">
-          <DialogTitle className="text-title font-bold">{formatMessage(KEYS.create.title)}</DialogTitle>
-          <DialogDescription className="break-keep text-body text-ink-muted">
-            {formatMessage(KEYS.create.description)}
-          </DialogDescription>
-          <ul aria-label={formatMessage(KEYS.create.title)} className="flex min-w-0 flex-col gap-2">
-            {options.map((option) => (
-              <KindRow key={option.id} option={option} onChoose={choose} />
-            ))}
-          </ul>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <PermissionIndicator scope="workspaceAdmin" testId="create-agent-permission" />
-            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-              {formatMessage(KEYS.create.cancel)}
-            </Button>
-          </div>
+        <DialogContent opener={opener} data-testid="create-agent-chooser">
+          <DialogHeader
+            title={formatMessage(KEYS.create.title)}
+            description={formatMessage(KEYS.create.description)}
+          />
+          <DialogBody>
+            <ul aria-label={formatMessage(KEYS.create.title)} className="flex min-w-0 flex-col gap-2">
+              {options.map((option) => (
+                <KindRow key={option.id} option={option} onChoose={choose} />
+              ))}
+            </ul>
+          </DialogBody>
+          <DialogFooter
+            leading={<PermissionIndicator scope="workspaceAdmin" testId="create-agent-permission" />}
+            cancelLabel={formatMessage(KEYS.create.cancel)}
+            onCancel={() => onOpenChange(false)}
+          />
         </DialogContent>
       </Dialog>
 

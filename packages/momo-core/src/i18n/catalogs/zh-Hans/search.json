@@ -6,5 +6,8 @@
   "search.state.searchAllConversations": "在所有对话中搜索",
   "search.recent.removeLabel": "删除最近搜索“{query}”",
   "search.recent.removeInLabel": "删除在{where}中的最近搜索“{query}”",
-  "search.row.fileLabel": "{name}，{source}，{date}，{meta}"
+  "search.row.fileLabel": "{name}，{source}，{date}，{meta}",
+  "search.kind.reset": "重置",
+  "search.kind.resetLabel": "清除所有搜索条件",
+  "search.scope.chosenChip": "在 {name} 中"
 }

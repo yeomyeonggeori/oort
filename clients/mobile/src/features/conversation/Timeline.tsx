@@ -13,6 +13,12 @@ import {
 import {chipsFor, type ReactionMap} from '@momo/core/features/timeline/reactions';
 import {isPinned, type PinMap} from '@momo/core/features/timeline/pins';
 import type {UnfurlMap} from '@momo/core/features/timeline/unfurl';
+import type {ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
+import {
+  lookupMessageSignalState,
+  signalGroupingKey,
+  type SignalStateSnapshot,
+} from '@momo/core/features/timeline/signal';
 import type {Directory, DmGroupFacts} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {
@@ -98,7 +104,15 @@ import type {SendFailure} from './sendMark';
 import {SystemLine} from './SystemLine';
 import {SeatRequestCard} from './SeatRequestCard';
 import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
-import {isSystemLineMessage, startGroupAfterSystemLine} from './systemLineRows';
+import {
+  formatChannelAutomationNotice,
+  parseChannelAutomationNotice,
+} from '@momo/core/features/timeline/channelAutomationNotice';
+import {
+  dedupeChannelNoticeTimelineItems,
+  isSystemLineMessage,
+  startGroupAfterSystemLine,
+} from './systemLineRows';
 import {HuddleRecordRow} from '../huddle/HuddleRecordRow';
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {holdsSideChunk, withGroupEnds, type GroupEndCache, type WithGroupEnd} from './groupEnds';
@@ -974,6 +988,10 @@ function TimelineInner({
   reactions,
   pins,
   unfurls,
+  channels,
+  originRefs,
+  onVisibleMessages,
+  signalStates,
   approvalGates,
   approvalReceipts,
   approvalOffline,
@@ -1013,6 +1031,8 @@ function TimelineInner({
   searchHighlight,
   onJumpMissed,
   onJumpLanded,
+  detachedWindow = false,
+  onReturnToLatest,
   onReaderTookList,
   jumpPills = false,
   onVisibleSeqRange,
@@ -1087,6 +1107,9 @@ function TimelineInner({
    * 지도를 통째로 들면 어디서 카드가 바뀌든 붙어 있는 행이 전부 다시 그려진다. 없으면 카드는 그려지지 않는다.
    */
   unfurls?: UnfurlMap;
+  channels?: readonly Channel[];
+  originRefs?: ReadonlyMap<string, readonly ResolvedMessageRef[]>;
+  onVisibleMessages?: (visible: readonly Message[]) => void;
   /**
    * 결정 가능한 대기 승인, `approvalId` 로.
    *
@@ -1219,8 +1242,12 @@ function TimelineInner({
    * 아니라 사실이다. 라이브 프레임으로 온 인용에는 seq 가 없어서 `null` 이 온다.
    */
   onJumpMissed?: (reason: 'older' | 'unknown') => void;
-  /** 점프가 실제로 착지했다. 앞선 「못 찾았습니다」 고지를 거두는 신호. */
+  /** 점프가 실제로 착지했다. 앞선 「못 찾았습니다」 고지를 거두고 검색 선택을 확정하는 신호. */
   onJumpLanded?: () => void;
+  /** 오래된 검색 결과 주변 창만 띄운 상태인가(#6028) — 참이면 「최신으로」 필을 항상 보인다. */
+  detachedWindow?: boolean;
+  /** 주변 창에서 「최신으로」를 눌러 라이브 타임라인으로 돌아갈 때 부른다. */
+  onReturnToLatest?: () => void;
   /**
    * 사람이 목록을 잡았다 — 손가락의 `scrollBeginDrag` (#2632 N-1). 대화 화면이
    * 아직 판정을 기다리는 알림 착지를 접는 신호다: 늦게 온 답이 잡은 목록을 옮기면
@@ -1304,6 +1331,8 @@ function TimelineInner({
    * (앱 전부) 아무것도 쌓지 않고 아무도 읽지 않는다.
    */
   scrollLogRef?: React.MutableRefObject<ScrollLogEntry[] | null>;
+  /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1, #7468). */
+  signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
   /** Same seam: lets the harness put the reader mid-history before measuring. */
   listRef?: React.MutableRefObject<FlatList<TimelineStreamItem> | null>;
 }): React.JSX.Element {
@@ -1452,7 +1481,8 @@ function TimelineInner({
   const built = useMemo(
     () =>
       // 중단 시스템 줄(`SystemLine`) 바로 다음 행은 작성자가 같아도 새 묶음이다(#5067) — 이유는 `startGroupAfterSystemLine`.
-      startGroupAfterSystemLine(buildTimelineItems(drawnRows(presentableRows(messages), mainFlow).filter(message => {
+      // 비공개 알림 · 신호 설정 변경 서버 안내는 다시 읽어도 1줄만 남긴다(#7471).
+      startGroupAfterSystemLine(dedupeChannelNoticeTimelineItems(buildTimelineItems(drawnRows(presentableRows(messages), mainFlow).filter(message => {
         if (showRollup && channelKind !== 'dm' && message.rootId !== undefined &&
           messages.some(root => root.id.toLowerCase() === message.rootId?.toLowerCase())) {
           const card = agentCardModel(message);
@@ -1468,7 +1498,7 @@ function TimelineInner({
         serverOffsetMs,
         // 그리지 않는 답글(스레드로만 간 것)의 확정본도 에코를 정착시킨다 — 보내지 못해 남은 에코의 확정본이 나중에 도착하는 경우.
         settleAgainst: messages,
-      })),
+      }))),
     [messages, lastReadSeq, unreadCount, recoveryMarkers, pending, echoPins, serverOffsetMs, showRollup, channelKind, mainFlow],
   );
   // 확정본이 등장 도중에 와도 오름이 도는 메아리를 그 자리에 둔다(#4455, design-review r1 H1). 폴드가 메아리를 걷고
@@ -1617,6 +1647,7 @@ function TimelineInner({
       const {card, artifact} = rowPresentation(message, memberFor(directory, authorMemberId)?.kind);
       return {
         kind, startsGroup, authorMemberId, createdAtMs,
+        signalGroupKey: signalGroupingKey(message),
         content: bubbleContent(message.body ?? '', !!card || !!artifact),
         hasReactions: chipsFor(reactions ?? NO_REACTIONS, id, myMemberId).length > 0,
         hasThreadRow: showRollup && rollupFor(message, threads, myMemberId,
@@ -1977,10 +2008,13 @@ function TimelineInner({
    */
   const onVisibleSeqRangeRef = useRef(onVisibleSeqRange);
   onVisibleSeqRangeRef.current = onVisibleSeqRange;
+  const onVisibleMessagesRef = useRef(onVisibleMessages);
+  onVisibleMessagesRef.current = onVisibleMessages;
   const onViewableItemsChanged = useRef(
     ({viewableItems}: {viewableItems: ViewToken<FoldedTimelineItem>[]}) => {
       const keys = viewableItems.map(token => token.key);
       onVisibleSeqRangeRef.current?.(seqRangeOfTokens(viewableItems));
+      onVisibleMessagesRef.current?.(viewableItems.flatMap(t => (t.item.kind === 'message' ? [t.item.message] : [])));
       // 링크 카드의 사이트 아이콘이 「한 번 보인 줄」을 알 수 있게 알린다(#4883). 이 콜백은 필이 있는 표면에만 걸린다 —
       // 필이 없는 표면(스레드 패널·하네스)은 아래 `value` 가 `null` 이라 줄이 늘 보인 것으로 친다.
       rowViewabilityRef.current?.store.update(keys);
@@ -1995,11 +2029,15 @@ function TimelineInner({
   // 목록이 바뀌어도 자리는 다시 판정한다 — 방을 연 뒤에야 읽음 스냅샷이 도착해
   // 구분선이 새로 서는 경우, 보이는 행 보고는 새로 오지 않는다.
   useEffect(() => {
-    if (!jumpPills) return;
+    if (!jumpPills) { onVisibleMessagesRef.current?.(messages); return; }
     setRelationState(relationFromKeys(items, viewableKeysRef.current));
     const day = floatingDayFor(items, viewableKeysRef.current);
     setFloatingDay(current => (sameFloatingDay(current, day) ? current : day));
-  }, [jumpPills, items]);
+    if (viewableKeysRef.current.length > 0) {
+      const keys = new Set(viewableKeysRef.current), visible = items.flatMap(it => (it.kind === 'message' && keys.has(it.key) ? [it.message] : []));
+      if (visible.length > 0) onVisibleMessagesRef.current?.(visible);
+    }
+  }, [jumpPills, items, messages]);
 
   const unreadJumpCount = countUnreadJump(unreadCount);
   const relation: DividerViewportRelation | null = jumpPills
@@ -2015,7 +2053,7 @@ function TimelineInner({
         : countNewerThan(drawnRows(messages, mainFlow), baselineSeq, myMemberId),
     [messages, baselineSeq, myMemberId, mainFlow],
   );
-  const showJumpLatest = jumpPills && !atBottom;
+  const showJumpLatest = jumpPills && (!atBottom || detachedWindow);
   if (pillsRef) {
     pillsRef.current = {
       unread: showJumpUnread,
@@ -3269,8 +3307,9 @@ function TimelineInner({
   // 벌어야 한다.
   const jumpToLatest = useCallback(() => {
     haptics.event('jumpToLatest');
+    onReturnToLatest?.();
     convergeToEnd('latest');
-  }, [convergeToEnd]);
+  }, [onReturnToLatest, convergeToEnd]);
 
   // ---- 라이브로 온 인용을 화면에 있는 행에서 푼다 (ADR-0148) ----------------
   //
@@ -3448,7 +3487,14 @@ function TimelineInner({
         );
       }
       if (isSystemLineMessage(item.message)) {
-        return anchored(item.message.seq, <SystemLine text={item.message.body ?? ''} />);
+        const notice = parseChannelAutomationNotice(item.message);
+        const lineText =
+          notice !== null
+            ? formatChannelAutomationNotice(notice, formatMessage, {
+                resolveMemberName: memberId => memberFor(directory, memberId)?.displayName,
+              })
+            : (item.message.body ?? '');
+        return anchored(item.message.seq, <SystemLine text={lineText} />);
       }
       const requestKey = item.message.id.toLowerCase();
       // 인용과 「그리지 않는가」는 묶음 계산과 같은 `quoteFor` 다(#6188 수리 1).
@@ -3458,9 +3504,11 @@ function TimelineInner({
       if (requestThoughts && channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
         Date.now() - item.message.createdAtMs < 15_000) reservedRequests.current.add(requestKey);
       const thinking = requestThoughts && (requestRuns.length > 0 || requestRootId === item.message.id || reservedRequests.current.has(requestKey));
+      const rowSignalState = lookupMessageSignalState(item.message, signalStates);
       const row = (
         <MessageRow
           message={item.message}
+          signalState={rowSignalState}
           startsGroup={item.startsGroup}
           shape={item.shape}
           endsGroup={item.endsGroup}
@@ -3469,6 +3517,8 @@ function TimelineInner({
           chips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)}
           pinned={isPinned(pins ?? NO_PINS, item.message.id)}
           unfurls={unfurlRowsFor(unfurls ?? NO_UNFURL_MAP, item.message.id)}
+          channels={channels}
+          resolvedOriginRefs={originRefs}
           pausedRepeat={item.pausedRepeat}
           deletedRepeat={item.deletedRepeat}
           landed={landedId !== null && uuidEq(item.message.id, landedId)}
@@ -3538,6 +3588,9 @@ function TimelineInner({
       reactions,
       pins,
       unfurls,
+      channels,
+      originRefs,
+      signalStates,
       myMemberId,
       nowMs,
       onResend,

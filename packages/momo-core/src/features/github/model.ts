@@ -117,6 +117,8 @@ export interface GithubRepository {
   repoId: number;
   fullName: string;
   private: boolean;
+  /** 기본 가지 보호 확인 여부 (ADR-0205 증보 3.2 · ADR-0235). 없으면 미확인. */
+  branchProtectionVerified?: boolean;
 }
 
 export interface GithubInstallation {
@@ -126,6 +128,8 @@ export interface GithubInstallation {
   /** `all` 은 「모든 저장소」, `selected` 는 「선택한 저장소만」. */
   repositorySelection: string;
   suspended: boolean;
+  /** 설치 계정 소유자가 쓰기 권한 승인을 완료했는가 (ADR-0205 증보 2026-12-10 §4). */
+  writePermissionsAccepted?: boolean;
   repositories: GithubRepository[];
 }
 
@@ -254,11 +258,13 @@ export function parseAppStatus(raw: unknown): GithubAppStatus {
 }
 
 function parseRepository(raw: unknown): GithubRepository {
+  const branchProtectionVerified = bool(raw, "branchProtectionVerified");
   return {
     repoId: requireNumber(raw, "repoId"),
     fullName: requireString(raw, "fullName"),
     // 모르면 비공개로 읽는다. 서버 판정(알 수 없으면 비공개)과 같은 방향이다.
     private: bool(raw, "private") ?? true,
+    ...(branchProtectionVerified !== undefined ? { branchProtectionVerified } : {}),
   };
 }
 
@@ -269,6 +275,7 @@ function parseInstallation(raw: unknown): GithubInstallation {
     accountType: str(raw, "accountType") ?? "",
     repositorySelection: str(raw, "repositorySelection") ?? "selected",
     suspended: bool(raw, "suspended") ?? false,
+    writePermissionsAccepted: bool(raw, "writePermissionsAccepted") ?? false,
     repositories: (arrayField(raw, "repositories") ?? []).map(parseRepository),
   };
 }

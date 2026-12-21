@@ -4,6 +4,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DENSITY_ID, DENSITY, DENSITY_IDS, type DensityId } from "@momo/core/design/density";
 import { ROOT_ATTRIBUTES } from "@momo/core/design/appearance";
+import {
+  readComposedTokensCss,
+  readSharedTokensCss,
+  TOKENS_ENTRY_PATH,
+} from "../../../scripts/lib/cssSource.mjs";
 
 // =============================================================================
 // 대화 밀도 세 단계의 CSS가 코어 표와 갈라지지 않는가 (AP-2a #4189, ADR-0189 증보 1 D1).
@@ -18,7 +23,9 @@ import { ROOT_ATTRIBUTES } from "@momo/core/design/appearance";
 // =============================================================================
 
 const DOC = readFileSync(fileURLToPath(new URL("../../../../../docs/design-system/themes-2.0.md", import.meta.url)), "utf8");
-const TOKENS_CSS = readFileSync(fileURLToPath(new URL("../tokens.css", import.meta.url)), "utf8");
+const TOKENS_CSS = readSharedTokensCss();
+const COMPOSED_TOKENS_CSS = readComposedTokensCss();
+const TOKENS_ENTRY_CSS = readFileSync(TOKENS_ENTRY_PATH, "utf8");
 const DENSITY_CSS = readFileSync(fileURLToPath(new URL("./density.css", import.meta.url)), "utf8");
 
 /** 주석을 벗긴 CSS. 이 저장소의 주석은 옛 값과 표를 그대로 인용한다. */
@@ -269,10 +276,10 @@ describe("밀도 변수를 읽는 곳은 닫힌 목록이다", () => {
   });
 
   it("tokens.css에서 --spacing-row를 var()로 읽는 곳은 정확히 호버 툴바 두 규칙이다", () => {
-    const toolbar = codeOnly(TOKENS_CSS).match(/var\(--spacing-row\)/g) ?? [];
+    const toolbar = codeOnly(COMPOSED_TOKENS_CSS).match(/var\(--spacing-row\)/g) ?? [];
     expect(toolbar).toHaveLength(2);
-    expect(codeOnly(TOKENS_CSS)).toMatch(/@utility hover-toolbar-straddle \{[^}]*var\(--spacing-row\)/);
-    expect(codeOnly(TOKENS_CSS)).toMatch(/@utility hover-toolbar-straddle-below \{[^}]*var\(--spacing-row\)/);
+    expect(codeOnly(COMPOSED_TOKENS_CSS)).toMatch(/@utility hover-toolbar-straddle \{[^}]*var\(--spacing-row\)/);
+    expect(codeOnly(COMPOSED_TOKENS_CSS)).toMatch(/@utility hover-toolbar-straddle-below \{[^}]*var\(--spacing-row\)/);
   });
 
   it("밀도를 따르지 않는 쌍둥이 --spacing-row-fixed는 6px 하나이고 density.css가 건드리지 않는다", () => {
@@ -303,7 +310,7 @@ describe("밀도 변수를 읽는 곳은 닫힌 목록이다", () => {
 // 그때 도는 유일한 장치다(`motion.test.ts`의 `@import "./motion.css"` 핀과 같은 전례).
 // -----------------------------------------------------------------------------
 describe("밀도 조각이 tokens.css에 실린다", () => {
-  const css = code(TOKENS_CSS);
+  const css = code(TOKENS_ENTRY_CSS);
 
   it("tokens.css가 density.css를 @import한다", () => {
     expect(css).toMatch(/^@import\s+"\.\/appearance\/density\.css";\s*$/m);

@@ -1,0 +1,83 @@
+# oort — 트랙 push 확인 (#6809).
+#
+# `track/engine`·`track/uxui`에 커밋이 들어오면(착륙 머지 · 트랙 sync) 그 커밋에서 PR CI의 줄을 그대로 돌리고, 빨개지면
+# 저장소 이슈로 알린다. PR CI(`pr-ci.yml`)는 PR 이벤트에서만 돌고 트랙의 「최신 상태 필수」는 꺼져 있어서
+# (`docs/TRACKS.md` §3.2), 「PR마다는 초록인데 합친 트랙이 깨진」 상태를 기계가 알리는 곳은 이 워크플로다. 캐시 데우기
+# (`ci-cache-warm.yml`)는 같은 키의 캐시가 있으면 컴파일을 건너뛰어서 이 몫을 하지 못한다.
+#
+# 왜 재사용 워크플로인가(`pr-ci.yml`에 push 트리거를 더하지 않은 까닭):
+#   · 명령 사본이 없다 — `lanes` 잡은 `pr-ci.yml`을 `workflow_call`로 부른다. 줄의 명령 · 레인 · 게이트는 그 파일 하나가 정본이다.
+#   · 필수 상태 이름이 섞이지 않는다 — 불린 잡의 상태 이름은 「<부른 잡 이름> / <잡 이름>」이라 트랙 끝 커밋에 보호 규칙의
+#     `PR CI gate`와 같은 이름의 상태가 생기지 않는다(`scripts/github_track_guardrails.sh`는 정본 커밋의 `PR CI gate`를 정확한
+#     이름으로 읽는다). push 트리거를 `pr-ci.yml`에 더하면 트랙 끝마다 같은 이름이 생긴다. 필수 체크 목록은 그대로다.
+#   · 동시성과 알림을 이 파일에서 따로 정한다 — PR 실행의 「새 커밋이 앞선 실행을 죽임」은 그대로 둔다.
+#
+# 무엇이 도나: 불린 `pr-ci.yml`은 PR 번호가 없어서 `changes` 잡이 모든 레인을 고른다(수동 실행과 같은 길). 서버 줄(`rust` —
+# 전량 컴파일 확인 + PR 실행 시험, `security_pack_1`·`security_pack_2`)과 화면 줄(`node_core`·`node_web`·`node_mobile` — 타입
+# 검사 + 단위 시험)에 더해 상시 잡과 정책 · 가드 레인도 같은 커밋에서 돈다. 캐시는 읽기만 한다(`rust`의 `save-if`는 수동
+# 실행에서만 켜짐 — 저장은 `ci-cache-warm.yml`). 실 PG 전량 시험 · 이미지 빌드는 여기서 돌지 않는다(야간 · 승격 몫).
+#
+# 권한과 비밀값: 워크플로 기본은 `contents: read`. `lanes`는 `contents: read` + `pull-requests: read`만 넘긴다 — 불린
+# 워크플로는 넘겨받은 것보다 넓힐 수 없고, `pr-ci.yml`의 `changes`·`node_core` 잡이 `pull-requests: read`를 선언해서 이것이
+# 없으면 실행이 잡 하나 없이 시작부터 실패한다(push 로 불릴 때 두 잡 모두 그 권한을 쓰지 않는다 — PR 번호가 없어서 API 를
+# 부르지 않고, 문구 장부 단계는 PR 이벤트에서만 돈다). `secrets:`를 넘기지 않는다. 쓰기 권한은 알림 잡의 `issues: write`
+# 하나뿐이고, 같은 잡의 `actions: read`는 이 실행에서 깨진 잡 이름을 읽는 데만 쓴다. 이 계약은
+# `scripts/tests/test_pr_ci_guardrails.sh`가 지킨다.
+#
+# 동시성: 트랙마다 한 줄. 착륙이 몰려도 도는 실행은 죽이지 않고, 대기 중인 실행만 가장 새 push 로 바뀐다
+# (`ci-cache-warm.yml`과 같은 선택). 그래서 몰린 착륙 가운데 일부 커밋은 따로 재지 않는다 — 다음 실행이 그 뒤의 끝을 잰다.
+# main push 는 대상이 아니다.
+name: track-push-ci
+
+on:
+  push:
+    branches:
+      - track/engine
+      - track/uxui
+
+permissions:
+  contents: read
+
+concurrency:
+  group: track-push-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lanes:
+    name: 트랙 커밋 PR CI
+    uses: ./.github/workflows/pr-ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  # 빨강이면 트랙마다 이슈 하나(「[track-ci] <트랙> 빨강」)를 열거나 열린 것에 댓글, 다음 초록이면 열린 이슈에 「복구됨」을
+  # 한 번 단다. 대기 중에 새 push 로 바뀌어 취소된 실행은 알리지 않는다. 글과 중복 판정은
+  # `scripts/nightly_failure_issue.sh`의 트랙 모드가 한다(봇이 연 이슈만 이어 쓴다 — 같은 제목의 남의 이슈는 무시).
+  notify:
+    name: 트랙 빨강 이슈 알림
+    needs: lanes
+    if: ${{ !cancelled() && (needs.lanes.result == 'failure' || needs.lanes.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: 트랙 빨강 이슈 열기 · 댓글 · 복구 알림
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_MODE: track-push
+          NIGHTLY_REPOSITORY: ${{ github.repository }}
+          NIGHTLY_WORKFLOW_NAME: ${{ github.workflow }}
+          NIGHTLY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NIGHTLY_RUN_ID: ${{ github.run_id }}
+          NIGHTLY_RUN_ATTEMPT: ${{ github.run_attempt }}
+          NIGHTLY_COMMIT_SHA: ${{ github.sha }}
+          NIGHTLY_EVENT_NAME: ${{ github.event_name }}
+          NIGHTLY_BRANCH: ${{ github.ref_name }}
+          NIGHTLY_RUN_RESULT: ${{ needs.lanes.result }}
+        run: bash scripts/nightly_failure_issue.sh

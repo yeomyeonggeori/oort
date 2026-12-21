@@ -559,6 +559,10 @@ CASES
 0|clients/web/src/design/tokens.css.ts:3:export const ACCENT = "#ff0000";
 0|clients/web/src/design/tokens.contrast.test.tsx:7:const x = "#ff0000";
 0|clients/web/src/features/chat/Bubble.tsx:12: // 팔레트 정본은 src/design/themes/ 를 본다  const c = "#ff0000";
+# split CSS fragments under src/design/ are NEVER exempt from raw_color (#7581)
+0|clients/web/src/design/styles/bubbles.css:9:  background: #ff0000;
+0|clients/web/src/design/styles/onboarding.css:9:  border-color: rgba(12, 18, 28, 0.2);
+0|clients/web/src/design/appearance/density.css:9:  color: #1a2740;
 EXEMPT_CASES
   if [ "$leak" -ne 0 ]; then
     echo "RESULT: FAIL, token-file exemption leaked off the three places."
@@ -613,6 +617,10 @@ EOF
 0|clients/web/src/design/tokens.css:${onboarding_line}:  animation-duration: 650ms;
 # a duration outside that block is still a hit, even in tokens.css
 1|clients/web/src/design/tokens.css:1:  --duration-sidebar: 175ms;
+# split CSS fragments are never exempt from raw_motion, even at the onboarding line (#7581)
+1|clients/web/src/design/styles/bubbles.css:9:  transition-duration: 175ms;
+1|clients/web/src/design/styles/onboarding.css:${onboarding_line}:  animation-duration: 650ms;
+1|clients/web/src/design/appearance/density.css:9:  transition: opacity 180ms ease;
 CASES
 
   echo ""

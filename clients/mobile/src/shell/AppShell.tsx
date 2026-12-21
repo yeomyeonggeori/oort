@@ -27,14 +27,14 @@ import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset'
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
 import type {Palette} from '../design/tokens';
-import {useStyles} from '../design/theme';
+import {setMobileWorkspaceDefaultAppearance, useStyles} from '../design/theme';
 import {AgentWorkingRail} from '../features/agents/AgentWorkingRail';
 import {ApprovalsLiveSync} from '../features/inbox/ApprovalsLiveSync';
 import {OnlineRollCall} from '../features/presence/OnlineRollCall';
 import {ShellStripAnnouncer} from '../features/connection/ShellStripAnnouncer';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
-import {useDirectory} from '../features/workspace/queries';
+import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
 import {EdgeSwipeBack} from '../nav/EdgeSwipeBack';
 import {ShareSheetTouchShield} from '../lib/ShareSheetTouchShield';
 import {
@@ -48,6 +48,10 @@ import {
 } from '../nav/state';
 import {DeviceKeyLinkGate} from '../features/deviceKey/DeviceKeyLinkSheet';
 import {NotificationPrimerGate} from '../features/onboarding/NotificationPrimer';
+import {
+  LiveActivityProvider,
+  useLiveActivityTapRouting,
+} from '../liveActivity/LiveActivityProvider';
 import PushPresentationSync from '../push/PushPresentationSync';
 import PushProvider from '../push/PushProvider';
 import {useNotificationTapRouting} from '../push/useNotificationTapRouting';
@@ -61,6 +65,10 @@ import HostedConnectionDetailScreen from '../screens/HostedConnectionDetailScree
 import HostedConnectionsScreen from '../screens/HostedConnectionsScreen';
 import AppDetailScreen from '../screens/AppDetailScreen';
 import AppsScreen from '../screens/AppsScreen';
+import IncomingAddressDetailScreen from '../screens/IncomingAddressDetailScreen';
+import IncomingAddressesScreen from '../screens/IncomingAddressesScreen';
+import OutgoingNotificationDetailScreen from '../screens/OutgoingNotificationDetailScreen';
+import OutgoingNotificationsScreen from '../screens/OutgoingNotificationsScreen';
 import InboxScreen from '../screens/InboxScreen';
 import SearchScreen from '../screens/SearchScreen';
 import {recentsScope, rememberConversation} from '../features/search/searchRecents';
@@ -129,6 +137,19 @@ import {
 // the sidebar and inbox would not have made, and neither can disagree with them.
 // =============================================================================
 
+function WorkspaceDefaultAppearanceSync({workspaceId}: {workspaceId: string}): null {
+  const identity = useWorkspaceIdentity(workspaceId);
+  useEffect(() => {
+    setMobileWorkspaceDefaultAppearance(workspaceId, identity.defaultAppearance);
+  }, [workspaceId, identity.defaultAppearance]);
+  useEffect(() => {
+    return () => {
+      setMobileWorkspaceDefaultAppearance(null, undefined);
+    };
+  }, []);
+  return null;
+}
+
 export default function AppShell({
   member,
   initialNav,
@@ -150,22 +171,26 @@ export default function AppShell({
     // for it (goal RN-N1).
     <SessionProvider member={member}>
       <PushProvider>
-        <RealtimeProvider>
-          <ExpressionProvider>
-            {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
-            <HuddleRoot>
-              <Shell initialNav={initialNav} />
-            </HuddleRoot>
-          </ExpressionProvider>
-          {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
-          <ShareSheetTouchShield />
-          {/* M3 알림 미리 안내(#2820). 권한이 아직 안 물어졌을 때만 셸 위에 선다. */}
-          <NotificationPrimerGate />
-          {/* QR 연결 직후 기기 키 등록과 맥 승인 대기(#3026). M3 뒤에 선다. */}
-          <DeviceKeyLinkGate />
-          {/* 알림 확장에게 건네는 것: 설정 둘, 채널 이름(#4316). 화면은 없다. */}
-          <PushPresentationSync />
-        </RealtimeProvider>
+        <LiveActivityProvider>
+          <RealtimeProvider>
+            <ExpressionProvider>
+              {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
+              <HuddleRoot>
+                <Shell initialNav={initialNav} />
+              </HuddleRoot>
+            </ExpressionProvider>
+            {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
+            <ShareSheetTouchShield />
+            {/* M3 알림 미리 안내(#2820). 권한이 아직 안 물어졌을 때만 셸 위에 선다. */}
+            <NotificationPrimerGate />
+            {/* QR 연결 직후 기기 키 등록과 맥 승인 대기(#3026). M3 뒤에 선다. */}
+            <DeviceKeyLinkGate />
+            {/* 알림 확장에게 건네는 것: 설정 둘, 채널 이름(#4316). 화면은 없다. */}
+            <PushPresentationSync />
+            {/* 로그인된 워크스페이스 기본 모양 동기화(ADR-0174 증보 W, #7478). 화면은 없다. */}
+            <WorkspaceDefaultAppearanceSync workspaceId={member.workspaceId} />
+          </RealtimeProvider>
+        </LiveActivityProvider>
       </PushProvider>
     </SessionProvider>
   );
@@ -264,6 +289,20 @@ export function Shell({
     tab: nav.tab,
     conversation: nav.conversation,
   });
+  const liveActivityTap = useLiveActivityTapRouting(dispatch, {
+    tab: nav.tab,
+    conversation: nav.conversation,
+  });
+  const {notice: pushNotice, dismissNotice: dismissPushNotice} = tapRouting;
+  const {
+    notice: liveActivityNotice,
+    dismissNotice: dismissLiveActivityNotice,
+  } = liveActivityTap;
+  const combinedNotificationNotice = liveActivityNotice ?? pushNotice;
+  const dismissCombinedNotificationNotice = useCallback(() => {
+    dismissLiveActivityNotice();
+    dismissPushNotice();
+  }, [dismissLiveActivityNotice, dismissPushNotice]);
 
   const onOpenConversation = useCallback(
     (
@@ -373,6 +412,37 @@ export function Shell({
       dispatch({type: 'openApp', pluginId, name}),
     [],
   );
+  const onOpenIncomingAddresses = useCallback(
+    () => dispatch({type: 'openIncomingAddressesList'}),
+    [],
+  );
+  const onOpenIncomingAddress = useCallback(
+    (installationId: string) =>
+      dispatch({type: 'openIncomingAddress', installationId}),
+    [],
+  );
+  const onOpenOutgoingNotifications = useCallback(
+    () => dispatch({type: 'openOutgoingNotificationsList'}),
+    [],
+  );
+  const onOpenOutgoingNotification = useCallback(
+    (subscriptionId: string) =>
+      dispatch({type: 'openOutgoingNotification', subscriptionId}),
+    [],
+  );
+  // 공간이나 계정이 바뀌면 렌더 시점부터 외부 연결 주소·알림 층을 즉시 가리고
+  // 뒤이어 nav 상태도 비워 전환 프레임의 앞 기록 노출을 막는다(#7473).
+  const sessionScopeKey = `${workspaceId}|${member.id}`;
+  const [activeExternalWebhooksScope, setActiveExternalWebhooksScope] =
+    useState(sessionScopeKey);
+  const externalWebhooksScopeMatches =
+    activeExternalWebhooksScope === sessionScopeKey;
+  useEffect(() => {
+    if (activeExternalWebhooksScope !== sessionScopeKey) {
+      setActiveExternalWebhooksScope(sessionScopeKey);
+      dispatch({type: 'closeExternalWebhooks'});
+    }
+  }, [activeExternalWebhooksScope, sessionScopeKey]);
   const onOpenHostedConnection = useCallback(
     (connection: OpenHostedConnection) =>
       dispatch({type: 'openHostedConnection', connection}),
@@ -466,6 +536,8 @@ export function Shell({
     nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
+    nav.incomingAddresses !== null ||
+    nav.outgoingNotifications !== null ||
     nav.settings ||
     nav.channelBrowse !== null ||
     nav.channelPreview !== null ||
@@ -481,6 +553,8 @@ export function Shell({
     nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
+    nav.incomingAddresses === null &&
+    nav.outgoingNotifications === null &&
     nav.channelBrowse === null &&
     nav.channelPreview === null &&
     !nav.teamMemoryGrants;
@@ -494,6 +568,8 @@ export function Shell({
     nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
+    nav.incomingAddresses === null &&
+    nav.outgoingNotifications === null &&
     nav.channelBrowse === null &&
     nav.channelPreview === null;
   // 대화 밑에 탭 판 말고 다른 층(작업 목록·작업 상세·에이전트 목록·에이전트 상세 등)이 깔려 있는가 (#5546). 그 층들은 탭 판처럼 따로
@@ -507,6 +583,8 @@ export function Shell({
     nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
+    nav.incomingAddresses !== null ||
+    nav.outgoingNotifications !== null ||
     nav.settings ||
     nav.channelBrowse !== null ||
     nav.channelPreview !== null ||
@@ -591,8 +669,8 @@ export function Shell({
                 onDmLeftReceipt={setDmLeftReceipt}
                 dmLeftReceipt={dmLeftReceipt}
                 onDismissDmLeftReceipt={dismissDmLeftReceipt}
-                notificationNotice={tapRouting.notice}
-                onDismissNotificationNotice={tapRouting.dismissNotice}
+                notificationNotice={combinedNotificationNotice}
+                onDismissNotificationNotice={dismissCombinedNotificationNotice}
               />
             </TopBandSurfaceScope>
           </TabPane>
@@ -845,6 +923,70 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
+      {/* 「받는 주소」 읽기 전용 층(wh-U6 #7473). 소유자·관리자 전용, 쓰기·복사 0개. */}
+      {externalWebhooksScopeMatches && nav.incomingAddresses ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={nav.incomingAddresses.kind === 'list'}
+          style={styles.overlay}
+          onBack={onBack}
+          testID="incoming-addresses-pane">
+          <TopBandSurfaceScope surfaceId="layer:incomingAddressesList">
+            <IncomingAddressesScreen
+              active={nav.incomingAddresses.kind === 'list'}
+              onBack={onBack}
+              onOpenAddress={onOpenIncomingAddress}
+            />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
+      {externalWebhooksScopeMatches && nav.incomingAddresses?.kind === 'detail' ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal
+          style={styles.overlay}
+          onBack={onBack}
+          testID="incoming-address-detail-pane">
+          <TopBandSurfaceScope surfaceId="layer:incomingAddressDetail">
+            <IncomingAddressDetailScreen
+              installationId={nav.incomingAddresses.installationId}
+              onBack={onBack}
+            />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
+      {/* 「보내는 알림」 읽기 전용 층(wh-U6 #7473). 소유자·관리자 전용, 쓰기·복사 0개. */}
+      {externalWebhooksScopeMatches && nav.outgoingNotifications ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={nav.outgoingNotifications.kind === 'list'}
+          style={styles.overlay}
+          onBack={onBack}
+          testID="outgoing-notifications-pane">
+          <TopBandSurfaceScope surfaceId="layer:outgoingNotificationsList">
+            <OutgoingNotificationsScreen
+              active={nav.outgoingNotifications.kind === 'list'}
+              onBack={onBack}
+              onOpenNotification={onOpenOutgoingNotification}
+            />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
+      {externalWebhooksScopeMatches && nav.outgoingNotifications?.kind === 'detail' ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal
+          style={styles.overlay}
+          onBack={onBack}
+          testID="outgoing-notification-detail-pane">
+          <TopBandSurfaceScope surfaceId="layer:outgoingNotificationDetail">
+            <OutgoingNotificationDetailScreen
+              subscriptionId={nav.outgoingNotifications.subscriptionId}
+              onBack={onBack}
+            />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
       {/* 「채널 둘러보기」(#5846). 닫히면 언마운트한다 — 열 때마다 다시 읽는다. 대화는 이 층을 걷고 열린다(`openChannelFromBrowse`). */}
       {nav.channelBrowse ? (
         <EdgeSwipeBack
@@ -900,7 +1042,10 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           enter="push"
-          enterStill={nav.conversation.notification !== undefined}
+          enterStill={
+            nav.conversation.notification !== undefined ||
+            nav.conversation.liveActivityRun !== undefined
+          }
           enterKey={nav.conversation.channelId}
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
@@ -909,6 +1054,7 @@ export function Shell({
               title={nav.conversation.title}
               anchor={nav.conversation.anchor}
               notification={nav.conversation.notification}
+              liveActivityRun={nav.conversation.liveActivityRun}
               onBack={onBack}
               // ADE 관제 목록의 카드가 자기 채널로 확대되는 길 (이슈 1137). 셸의
               // 같은 액션이라 뒤로가기는 여전히 한 겹씩 벗겨진다.
@@ -958,6 +1104,14 @@ export function Shell({
           onOpenApps={() => {
             setAi(false);
             onOpenApps();
+          }}
+          onOpenIncomingAddresses={() => {
+            setAi(false);
+            onOpenIncomingAddresses();
+          }}
+          onOpenOutgoingNotifications={() => {
+            setAi(false);
+            onOpenOutgoingNotifications();
           }}
           onAskMac={harness => {
             setAi(false);
@@ -1015,6 +1169,16 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.channelPreview !== null) return 'layer:channelPreview';
   if (nav.channelBrowse !== null) return 'layer:channelBrowse';
   if (nav.apps !== null) return nav.apps.kind === 'detail' ? 'layer:appsDetail' : 'layer:appsList';
+  if (nav.incomingAddresses !== null) {
+    return nav.incomingAddresses.kind === 'detail'
+      ? 'layer:incomingAddressDetail'
+      : 'layer:incomingAddressesList';
+  }
+  if (nav.outgoingNotifications !== null) {
+    return nav.outgoingNotifications.kind === 'detail'
+      ? 'layer:outgoingNotificationDetail'
+      : 'layer:outgoingNotificationsList';
+  }
   if (nav.hosted !== null) return nav.hosted.kind === 'detail' ? 'layer:hostedDetail' : 'layer:hostedList';
   if (nav.workSession !== null) return 'layer:workSession';
   if (nav.workItem !== null) return 'layer:workItem';

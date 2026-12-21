@@ -71,7 +71,14 @@ import {
   sendLineRows,
   sendLineSend,
 } from './sendLine';
-import {SEEK_MAX_PAGES, seekPageLimit, SeekOutcome} from './jumpSeek';
+import {
+  AROUND_MAX_PAGES,
+  SEEK_MAX_PAGES,
+  seekAroundPageLimit,
+  seekAroundStartCursor,
+  seekPageLimit,
+  SeekOutcome,
+} from './jumpSeek';
 import {
   addPending,
   applyEditedMessage,
@@ -102,9 +109,16 @@ import {
 } from '@momo/core/features/timeline/reactions';
 import {endedStreamRunIds} from '@momo/core/features/timeline/streamStop';
 import type {UnfurlMap} from '@momo/core/features/timeline/unfurl';
+import type {OriginRefMessageShape, ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
 import {isBelowHistoryFloor} from '@momo/core/features/channels/dmLeave';
 import {seedEndedRuns} from '../agents/endedRuns';
 import {useMessageUnfurls} from './useMessageUnfurls';
+import {useOriginRefs} from './OriginLine';
+import {
+  isWorkspaceAuthStale,
+  nextWorkspaceAuthSeq,
+  recordWorkspaceAuthDenial,
+} from '../workspace/queries';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ChannelRail} from '../../realtime/channelRail';
 import {hapticScope, type HapticEvent} from '../../lib/haptics';
@@ -338,6 +352,16 @@ export interface UseTimelineResult {
    * 수치(쪽 크기·쪽 상한·맥락 줄)와 그 이유는 `jumpSeek.ts` 머리말이다. 읽는 동안 `loadingOlder` 가 서서 손으로 올리는 읽기와 겹치지 않는다.
    */
   seekOlder: (untilSeq: number, isCancelled: () => boolean) => Promise<SeekOutcome>;
+  /**
+   * 300줄 경계 밖의 오래된 검색 결과로 갈 때 그 줄 주변만 따로 띄운 창(#6028).
+   * 라이브 `state` 는 건드리지 않아 끊긴 틈이 생기지 않으며, `exitWindow` 나 새 전송 · 채널 이동으로 돌아온다.
+   */
+  windowState: TimelineState | null;
+  windowReachedStart: boolean;
+  /** `untilSeq` 주변 한 창을 `before=` 로 읽어 `windowState` 에 세운다. */
+  seekAround: (untilSeq: number, isCancelled: () => boolean) => Promise<SeekOutcome>;
+  /** 주변 창을 닫고 라이브 타임라인으로 돌아간다. */
+  exitWindow: () => void;
   reload: () => void;
   loadingOlder: boolean;
   reachedStart: boolean;
@@ -368,9 +392,21 @@ export interface UseTimelineResult {
   unfurls: UnfurlMap;
   /** 작성자가 이 메시지의 링크 미리보기를 모두에게서 지운다. **던진다** — 문장은 부른 쪽이 고른다. */
   removeUnfurls: (message: Message) => Promise<void>;
+  originRefs: ReadonlyMap<string, readonly ResolvedMessageRef[]>;
+  resolveVisibleOrigins: (visibleMessages: readonly OriginRefMessageShape[]) => void;
 }
 
 export {RECOVERY_MARKER_TTL_MS};
+
+function stripMessageResolvedRefs(message: Message): Message {
+  if (message.resolvedRefs === undefined) return message;
+  const {resolvedRefs: _omitted, ...rest} = message;
+  return rest;
+}
+
+function stripMessagesResolvedRefs(batch: Message[]): Message[] {
+  return batch.some(m => m.resolvedRefs !== undefined) ? batch.map(stripMessageResolvedRefs) : batch;
+}
 
 export function useTimeline(
   rail: ChannelRail | null,
@@ -388,6 +424,8 @@ export function useTimeline(
   const historyFloorRef = useRef(historyFloor);
   historyFloorRef.current = historyFloor;
   const [state, setState] = useState<TimelineState>(emptyTimeline);
+  const [windowState, setWindowState] = useState<TimelineState | null>(null);
+  const [windowReachedStart, setWindowReachedStart] = useState(false);
   const [status, setStatus] = useState<UseTimelineResult['status']>('loading');
   const [loadedChannelId, setLoadedChannelId] = useState<string | null>(null);
   const [resume, setResume] = useState<ResumeInfo>({
@@ -491,7 +529,8 @@ export function useTimeline(
       serverOffsetRef.current = measuredOffset;
       setServerOffsetMs(measuredOffset);
     }
-    setState(s => reconcileMessages(s, batch));
+    const cleanBatch = stripMessagesResolvedRefs(batch);
+    setState(s => reconcileMessages(s, cleanBatch));
     // 복구 표지는 「여기까지 복구했다」는 한 번의 알림이다(#4016). 표지보다 새 메시지가 오면 그 알림은
     // 할 일을 마쳤으므로 걷는다 — 상시로 남으면 지난 일을 계속 말하는 줄이 된다. 같은 배치로 표지가
     // 서는 순서는 `addMarker` 가 배치 **뒤**에 부르므로 이 줄이 방금 선 표지를 지우지 않는다.
@@ -502,10 +541,20 @@ export function useTimeline(
   // 줄을 들이지 않으므로 `applyBatch` 의 도착 장부(`newestSeqRef` 커서·든 줄 id·복구 표지 판정)를
   // 지나지 않는다. 지나면 못 찾은 줄의 편집이 꼬리 커서를 앞세우고 「든 줄」로 등록된다. 든 줄에 대한
   // 장부는 모두 이미 되어 있다. 판정은 코어 한 곳이다.
+  const {
+    originRefs,
+    acceptInline: acceptInlineOrigins,
+    resolveVisible: resolveVisibleOrigins,
+    clearMessage: clearOriginRef,
+    reset: resetOriginRefs,
+  } = useOriginRefs(workspaceId, channelId, authorMemberId);
   const applyEdited = useCallback((edited: Message) => {
     touchResync(edited.id);
-    setState(s => applyEditedMessage(s, edited));
-  }, [touchResync]);
+    if (edited.refs !== undefined && edited.resolvedRefs === undefined) clearOriginRef(edited.id);
+    const cleanEdited = stripMessageResolvedRefs(edited);
+    setState(s => applyEditedMessage(s, cleanEdited));
+    setWindowState(w => (w === null ? null : applyEditedMessage(w, cleanEdited)));
+  }, [touchResync, clearOriginRef]);
 
   // 새 메시지가 오지 않아도 표지는 오래 남지 않는다 — 일정 시간 뒤에 스스로 걷힌다.
   const markerTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
@@ -741,6 +790,10 @@ export function useTimeline(
               ),
             );
       // 목록에 먼저 세운다: 줄의 사건(단계 · 거절 실패)은 넘기는 그 자리에서 온다.
+      if (rootId === undefined) {
+        setWindowState(null);
+        setWindowReachedStart(false);
+      }
       updatePending(list => rows.reduce(addPending, list));
       armFailureFeedback(rows[0]);
       // 묶음의 뒤 메시지는 앞 메시지가 확정되기 전에는 나가지 않는다(줄이 코어 `bundleMayPost` 로 지킨다).
@@ -975,6 +1028,11 @@ export function useTimeline(
       const tombstone = await deleteMessageRequest(workspaceId, message.id);
       touchResync(message.id);
       applyBatch([tombstone]);
+      setWindowState(w =>
+        w === null
+          ? null
+          : applyTombstone(w, tombstone.id, tombstone.deletedAtMs ?? Date.now()),
+      );
       // The server deletes the reaction rows with the message, so chips for a
       // tombstone would be counts for rows that no longer exist.
       reactionsRef.current = clearMessageReactions(
@@ -984,26 +1042,39 @@ export function useTimeline(
       setReactions(reactionsRef.current);
       applyPins(removePin(pinsRef.current, message.id));
       clearUnfurls(message.id);
+      clearOriginRef(message.id);
     },
-    [workspaceId, applyBatch, applyPins, clearUnfurls, touchResync],
+    [workspaceId, applyBatch, applyPins, clearUnfurls, clearOriginRef, touchResync],
   );
 
   const loadReplies = useCallback(
     async (rootId: string): Promise<ThreadRepliesLoad> => {
       const channel = channelRef.current;
       if (channel === null) return {following: false};
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return {following: false};
       let cursor: number | undefined;
       let following = false;
       // Ascending pages until the server stops offering one. Replies are ordinary
       // channel messages, so every page lands in the same seq-ordered state the
       // channel is drawn from — loading a thread also heals the channel.
       for (;;) {
-        const page = await fetchThreadReplies(
-          workspaceId,
-          channel,
-          rootId,
-          cursor,
-        );
+        let page;
+        try {
+          page = await fetchThreadReplies(
+            workspaceId,
+            channel,
+            rootId,
+            cursor,
+          );
+        } catch (err) {
+          recordWorkspaceAuthDenial(workspaceId, err);
+          throw err;
+        }
+        if (channelRef.current !== channel || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+          return {following: false};
+        }
+        acceptInlineOrigins(page.messages, startedAtSeq);
         applyBatch(page.messages);
         hydrateUnfurls(page.messages, channel);
         // 모든 쪽이 내 따라가기 상태를 싣는다. 가장 나중에 읽은 쪽의 값이 가장 새 값이다.
@@ -1013,7 +1084,7 @@ export function useTimeline(
       }
       return {following};
     },
-    [workspaceId, applyBatch, hydrateUnfurls],
+    [workspaceId, acceptInlineOrigins, applyBatch, hydrateUnfurls],
   );
 
   const sendReply = useCallback(
@@ -1047,12 +1118,20 @@ export function useTimeline(
         from === undefined ? (newestSeqRef.current ?? 0) : (from ?? 0);
       let total = 0;
       let verdict = NO_RECOVERY;
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return {fetched: 0, verdict};
       for (;;) {
-        const page = await fetchMessages(workspaceId, channel, {
-          after,
-          limit: PAGE_LIMIT,
-        });
-        if (!stillCurrent()) break;
+        let page;
+        try {
+          page = await fetchMessages(workspaceId, channel, {
+            after,
+            limit: PAGE_LIMIT,
+          });
+        } catch (err) {
+          recordWorkspaceAuthDenial(workspaceId, err);
+          throw err;
+        }
+        if (!stillCurrent() || isWorkspaceAuthStale(workspaceId, startedAtSeq)) break;
         if (page.messages.length === 0) break;
         total += page.messages.length;
         // 이 읽기가 **새로** 들여온 남의 줄 — 병합 **전**에 코어가 판정한다. 읽는 사이 이미 들어온 줄(내 REST 응답, 레일)과 내 줄은
@@ -1063,6 +1142,7 @@ export function useTimeline(
           authorRef.current,
           verdict,
         );
+        acceptInlineOrigins(page.messages, startedAtSeq);
         applyBatch(page.messages);
         hydrateUnfurls(page.messages, channel);
         const maxSeq = page.messages.reduce((m, x) => Math.max(m, x.seq), after);
@@ -1072,7 +1152,7 @@ export function useTimeline(
       }
       return {fetched: total, verdict};
     },
-    [workspaceId, applyBatch, hydrateUnfurls],
+    [workspaceId, acceptInlineOrigins, applyBatch, hydrateUnfurls],
   );
 
   useEffect(() => {
@@ -1120,6 +1200,8 @@ export function useTimeline(
     updatePending(() => sendLineRows(workspaceId, channelId, authorMemberId));
     syncFailureKinds();
     setState(emptyTimeline());
+    setWindowState(null);
+    setWindowReachedStart(false);
     setStatus('loading');
     setLoadedChannelId(null);
     setReachedStart(false);
@@ -1129,6 +1211,7 @@ export function useTimeline(
     setReactions(reactionsRef.current);
     applyPins(emptyPins());
     resetUnfurls();
+    resetOriginRefs();
     visibleRangeRef.current = null;
 
     // 복구되지 않은 (재)구독은 REST 로 꼬리를 메운다. 머리 페이지가 이미 왔으면
@@ -1159,9 +1242,11 @@ export function useTimeline(
     };
 
     // 1) REST head (descending page; the merge is order-agnostic).
+    const headStartedAtSeq = nextWorkspaceAuthSeq();
     fetchMessages(workspaceId, channelId, {limit: HEAD_LIMIT})
       .then(page => {
-        if (cancelled) return;
+        if (cancelled || isWorkspaceAuthStale(workspaceId, headStartedAtSeq)) return;
+        acceptInlineOrigins(page.messages, headStartedAtSeq);
         applyBatch(page.messages);
         hydrateUnfurls(page.messages, channelId);
         setReachedStart(page.nextBefore === undefined);
@@ -1179,7 +1264,8 @@ export function useTimeline(
           healTail(isFirst, headEnd);
         }
       })
-      .catch(() => {
+      .catch(err => {
+        recordWorkspaceAuthDenial(workspaceId, err);
         if (!cancelled) setStatus('error');
       });
 
@@ -1211,19 +1297,30 @@ export function useTimeline(
     // 다시 붙으면(복구 여부와 무관하게, 앱이 앞으로 돌아온 재연결 포함) 화면에 든 구간의 이력 · 반응 · 고정을 한 번 읽어 **든 줄만** 맞춘다.
     // 같으면 같은 객체라 그리기 0, 실패는 조용히(코어 `readOpenConversation`). 언제 · 몇 번은 코어 `createReconnectResync` 가 정한다(웹과 같다).
     const resync = createReconnectResync(async () => {
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return;
       const read = await readOpenConversation({
         query: resyncHistoryQuery(newestSeqRef.current, visibleRangeRef.current),
-        fetchMessages: query => fetchMessages(workspaceId, channelId, query),
+        fetchMessages: async query => {
+          try {
+            return await fetchMessages(workspaceId, channelId, query);
+          } catch (err) {
+            recordWorkspaceAuthDenial(workspaceId, err);
+            throw err;
+          }
+        },
         fetchReactions: () => fetchReactionSnapshot(workspaceId, channelId),
         fetchPins: () => fetchChannelPins(workspaceId, channelId),
       });
-      if (cancelled) return;
+      if (cancelled || isWorkspaceAuthStale(workspaceId, startedAtSeq)) return;
       const skip = resync.touched();
       if (read.messages !== null) {
         const rows = read.messages.filter(
           m => !isBelowHistoryFloor(m.seq, historyFloorRef.current),
         );
-        setState(s => reprojectHeldRows(s, rows, skip));
+        acceptInlineOrigins(rows, startedAtSeq);
+        const cleanRows = stripMessagesResolvedRefs(rows);
+        setState(s => reprojectHeldRows(s, cleanRows, skip));
         for (const m of rows) {
           if (m.state === 'deleted' && !skip.has(m.id.toLowerCase())) clearUnfurls(m.id);
         }
@@ -1310,6 +1407,7 @@ export function useTimeline(
         const messageId = event.payload.message_id;
         touchResync(messageId);
         setState(s => applyTombstone(s, messageId, event.ts));
+        setWindowState(w => (w === null ? null : applyTombstone(w, messageId, event.ts)));
         reactionsRef.current = clearMessageReactions(
           reactionsRef.current,
           messageId,
@@ -1320,6 +1418,7 @@ export function useTimeline(
         // place the pin list learns about it.
         applyPins(removePin(pinsRef.current, messageId));
         clearUnfurls(messageId);
+        clearOriginRef(messageId);
       },
       onReaction: event => {
         if (cancelled) return;
@@ -1372,6 +1471,7 @@ export function useTimeline(
     channelId,
     backfillAfter,
     applyBatch,
+    acceptInlineOrigins,
     applyEdited,
     applyPins,
     loadPins,
@@ -1379,8 +1479,10 @@ export function useTimeline(
     updatePending,
     hydrateUnfurls,
     resetUnfurls,
+    resetOriginRefs,
     applyUnfurlFrame,
     clearUnfurls,
+    clearOriginRef,
     reloadNonce,
     authorMemberId,
     syncFailureKinds,
@@ -1400,22 +1502,42 @@ export function useTimeline(
     if (channelId) loadPins(channelId);
   }, [channelId, loadPins]);
 
+  const exitWindow = useCallback(() => {
+    setWindowState(null);
+    setWindowReachedStart(false);
+  }, []);
+
   const loadOlder = useCallback(async () => {
-    if (!channelId || loadingOlder || reachedStart) return;
-    const oldest = state.oldestSeq;
+    const activeReachedStart = windowState !== null ? windowReachedStart : reachedStart;
+    const oldest = windowState !== null ? windowState.oldestSeq : state.oldestSeq;
+    if (!channelId || loadingOlder || activeReachedStart) return;
     if (oldest === null) return;
+    const startedIn = channelId;
+    const startedAtSeq = nextWorkspaceAuthSeq();
+    if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return;
+    const targetWindow = windowState !== null;
     setLoadingOlder(true);
     try {
-      const page = await fetchMessages(workspaceId, channelId, {
+      const page = await fetchMessages(workspaceId, startedIn, {
         before: oldest,
         limit: PAGE_LIMIT,
       });
-      // 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 — 그 줄의 id 도 「이미 든 줄」이다(끊긴 사이 그 오래된 줄이 수정돼 되쏘기로 오면 새 줄이 아니다).
-      for (const message of page.messages) knownIdsRef.current.add(messageIdKey(message.id));
-      setState(s => reconcileMessages(s, page.messages));
-      hydrateUnfurls(page.messages, channelId);
-      if (page.nextBefore === undefined) setReachedStart(true);
-    } catch {
+      if (channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) return;
+      acceptInlineOrigins(page.messages, startedAtSeq);
+      const cleanMessages = stripMessagesResolvedRefs(page.messages);
+      if (targetWindow) {
+        setWindowState(w => (w === null ? null : reconcileMessages(w, cleanMessages)));
+        hydrateUnfurls(page.messages, startedIn);
+        if (page.nextBefore === undefined) setWindowReachedStart(true);
+      } else {
+        // 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 — 그 줄의 id 도 「이미 든 줄」이다(끊긴 사이 그 오래된 줄이 수정돼 되쏘기로 오면 새 줄이 아니다).
+        for (const message of page.messages) knownIdsRef.current.add(messageIdKey(message.id));
+        setState(s => reconcileMessages(s, cleanMessages));
+        hydrateUnfurls(page.messages, startedIn);
+        if (page.nextBefore === undefined) setReachedStart(true);
+      }
+    } catch (err) {
+      recordWorkspaceAuthDenial(workspaceId, err);
       // Silent: the rows already on screen are still true, and the person can
       // pull again. Replacing a readable timeline with an error because its
       // NEXT page failed is the trade `status: "error"` is reserved for.
@@ -1426,17 +1548,24 @@ export function useTimeline(
     workspaceId,
     channelId,
     state.oldestSeq,
+    windowState,
+    windowReachedStart,
     loadingOlder,
     reachedStart,
+    acceptInlineOrigins,
     hydrateUnfurls,
   ]);
 
   const seekOlder = useCallback(
     async (untilSeq: number, isCancelled: () => boolean): Promise<SeekOutcome> => {
       const startedIn = channelId;
-      const from = state.oldestSeq;
+      const targetWindow = windowState !== null;
+      const from = targetWindow ? windowState.oldestSeq : state.oldestSeq;
+      const startReached = targetWindow ? windowReachedStart : reachedStart;
       if (!startedIn || from === null) return SeekOutcome.Failed;
-      if (reachedStart) return SeekOutcome.Start;
+      if (startReached) return SeekOutcome.Start;
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return SeekOutcome.Cancelled;
       // 읽는 동안 손으로 올리는 읽기(`loadOlder`)가 같은 쪽을 또 읽지 않게 한다.
       setLoadingOlder(true);
       try {
@@ -1445,13 +1574,17 @@ export function useTimeline(
         let outcome: SeekOutcome = SeekOutcome.Capped;
         let atStart = false;
         for (let turn = 0; turn < SEEK_MAX_PAGES; turn += 1) {
-          if (isCancelled() || channelRef.current !== startedIn) return SeekOutcome.Cancelled;
+          if (isCancelled() || channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+            return SeekOutcome.Cancelled;
+          }
           const page = await fetchMessages(workspaceId, startedIn, {
             before: cursor,
             limit: seekPageLimit(cursor, untilSeq),
           });
-          // 늦게 온 답은 버린다: 접었거나 방을 옮겼다.
-          if (isCancelled() || channelRef.current !== startedIn) return SeekOutcome.Cancelled;
+          // 늦게 온 답은 버린다: 접었거나 방을 옮겼거나 권한이 회수됐다.
+          if (isCancelled() || channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+            return SeekOutcome.Cancelled;
+          }
           pages.push(...page.messages);
           const lowest = page.messages.reduce<number | null>(
             (min, message) => (min === null || message.seq < min ? message.seq : min),
@@ -1470,20 +1603,85 @@ export function useTimeline(
           cursor = page.nextBefore ?? cursor;
         }
         if (outcome === SeekOutcome.Arrived || outcome === SeekOutcome.Start) {
-          // 닿은 끝만 합친다. 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 - `loadOlder` 와 같은 이유다.
-          for (const message of pages) knownIdsRef.current.add(messageIdKey(message.id));
-          setState(s => reconcileMessages(s, pages));
-          hydrateUnfurls(pages, startedIn);
-          if (atStart) setReachedStart(true);
+          acceptInlineOrigins(pages, startedAtSeq);
+          const cleanPages = stripMessagesResolvedRefs(pages);
+          if (targetWindow) {
+            setWindowState(w => (w === null ? null : reconcileMessages(w, cleanPages)));
+            hydrateUnfurls(pages, startedIn);
+            if (atStart) setWindowReachedStart(true);
+          } else {
+            // 닿은 끝만 합친다. 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 - `loadOlder` 와 같은 이유다.
+            for (const message of pages) knownIdsRef.current.add(messageIdKey(message.id));
+            setState(s => reconcileMessages(s, cleanPages));
+            hydrateUnfurls(pages, startedIn);
+            if (atStart) setReachedStart(true);
+          }
         }
         return outcome;
-      } catch {
+      } catch (err) {
+        recordWorkspaceAuthDenial(workspaceId, err);
         return SeekOutcome.Failed;
       } finally {
         setLoadingOlder(false);
       }
     },
-    [workspaceId, channelId, state.oldestSeq, reachedStart, hydrateUnfurls],
+    [workspaceId, channelId, state.oldestSeq, windowState, windowReachedStart, reachedStart, acceptInlineOrigins, hydrateUnfurls],
+  );
+
+  const seekAround = useCallback(
+    async (untilSeq: number, isCancelled: () => boolean): Promise<SeekOutcome> => {
+      const startedIn = channelId;
+      if (!startedIn) return SeekOutcome.Failed;
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return SeekOutcome.Cancelled;
+      setLoadingOlder(true);
+      try {
+        const pages: Message[] = [];
+        let cursor = seekAroundStartCursor(untilSeq);
+        let outcome: SeekOutcome = SeekOutcome.Capped;
+        let atStart = false;
+        for (let turn = 0; turn < AROUND_MAX_PAGES; turn += 1) {
+          if (isCancelled() || channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+            return SeekOutcome.Cancelled;
+          }
+          const page = await fetchMessages(workspaceId, startedIn, {
+            before: cursor,
+            limit: seekAroundPageLimit(cursor, untilSeq),
+          });
+          if (isCancelled() || channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+            return SeekOutcome.Cancelled;
+          }
+          pages.push(...page.messages);
+          const lowest = page.messages.reduce<number | null>(
+            (min, message) => (min === null || message.seq < min ? message.seq : min),
+            null,
+          );
+          atStart = page.nextBefore === undefined;
+          if (lowest !== null && lowest <= untilSeq) {
+            outcome = SeekOutcome.Arrived;
+            break;
+          }
+          if (atStart) {
+            outcome = SeekOutcome.Start;
+            break;
+          }
+          cursor = page.nextBefore ?? cursor;
+        }
+        if (outcome === SeekOutcome.Arrived && pages.length > 0) {
+          acceptInlineOrigins(pages, startedAtSeq);
+          setWindowState(reconcileMessages(emptyTimeline(), stripMessagesResolvedRefs(pages)));
+          setWindowReachedStart(atStart);
+          hydrateUnfurls(pages, startedIn);
+        }
+        return outcome;
+      } catch (err) {
+        recordWorkspaceAuthDenial(workspaceId, err);
+        return SeekOutcome.Failed;
+      } finally {
+        setLoadingOlder(false);
+      }
+    },
+    [workspaceId, channelId, acceptInlineOrigins, hydrateUnfurls],
   );
 
   const reload = useCallback(() => setReloadNonce(n => n + 1), []);
@@ -1520,6 +1718,10 @@ export function useTimeline(
     repliesPending,
     loadOlder,
     seekOlder,
+    windowState,
+    windowReachedStart,
+    seekAround,
+    exitWindow,
     reload,
     loadingOlder,
     reachedStart,
@@ -1531,5 +1733,7 @@ export function useTimeline(
     togglePin,
     unfurls,
     removeUnfurls,
+    originRefs,
+    resolveVisibleOrigins,
   };
 }

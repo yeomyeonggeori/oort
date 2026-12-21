@@ -2,14 +2,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 
 const welcome = readFileSync(new URL("./WelcomeStep.tsx", import.meta.url), "utf8");
 const connect = readFileSync(new URL("./ConnectPage.tsx", import.meta.url), "utf8");
 const claim = readFileSync(new URL("./ClaimPage.tsx", import.meta.url), "utf8");
-const tokens = readFileSync(
-  new URL("../../design/tokens.css", import.meta.url),
-  "utf8"
-);
+const tokens = readComposedTokensCss();
 const srcRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 function sourceFiles(dir: string): string[] {

@@ -23,13 +23,13 @@ import {
   type CalendarRange,
 } from "@momo/core/lib/calendar";
 import { cn } from "@/design/lib/cn";
-import { Button } from "@/design/ui/button";
 import { Calendar, TimePicker } from "@/design/ui/calendar";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { ListboxSelect } from "@/design/ui/listbox-select";
@@ -105,6 +105,7 @@ export function PauseUntilDialog({
   const { formatMessage } = locale;
   const hookOffline = useOffline();
   const offline = offlineProp ?? hookOffline;
+  const formId = useId();
   const selectId = useId();
   const selectLabelId = useId();
   const timeId = useId();
@@ -178,25 +179,21 @@ export function PauseUntilDialog({
         opener={opener}
         data-testid="pause-until-dialog"
         className={cn(
-          "gap-3 overflow-hidden p-6",
+          "overflow-hidden",
           choice === "custom" && "max-w-pane-calendar"
         )}
       >
-        <div className="flex shrink-0 flex-col gap-1">
-          <DialogTitle>{formatMessage(pauseUntilTitleKey(kind))}</DialogTitle>
-          <DialogDescription className="break-keep">
-            {formatMessage(pauseUntilDescriptionKey(kind))}
-          </DialogDescription>
-        </div>
+        <DialogHeader
+          title={formatMessage(pauseUntilTitleKey(kind))}
+          description={formatMessage(pauseUntilDescriptionKey(kind))}
+        />
 
-        <form
-          className="flex min-h-0 flex-1 flex-col gap-3"
-          onSubmit={confirm}
-          noValidate
-        >
-          <div
-            className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
-            data-testid="pause-until-dialog-body"
+        <DialogBody scrollClassName="scrollbar-visible" data-testid="pause-until-dialog-body">
+          <form
+            id={formId}
+            className="flex min-w-0 flex-col gap-3"
+            onSubmit={confirm}
+            noValidate
           >
             {running ? (
               <p className="text-meta text-ink-muted" data-testid="pause-until-current">
@@ -278,52 +275,39 @@ export function PauseUntilDialog({
                 />
               </div>
             ) : null}
-          </div>
+          </form>
+        </DialogBody>
 
-          <div
-            className={cn(
-              "flex shrink-0 flex-col gap-2",
-              choice === "custom" ? "border-t border-line pt-3" : "pt-1"
-            )}
-            data-testid="pause-until-dialog-footer"
+        {customError ? (
+          <p
+            className="shrink-0 px-6 pt-3 text-meta text-danger"
+            role="alert"
+            data-testid="pause-until-custom-error"
           >
-            {customError ? (
-              <p
-                className="text-meta text-danger"
-                role="alert"
-                data-testid="pause-until-custom-error"
-              >
-                {customError}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap justify-end gap-2">
-              {/* 저장 중에는 닫는 모든 길을 같은 규칙으로 막는다(Esc·바깥 누름·취소). 취소만 열려 있으면
-                  사람이 「취소」를 눌렀는데 쓰기는 나가서 방해 금지·일시 중지가 켜지고, 늦게 온 실패는 닫힌 창
-                  대신 다음에 여는 창에 먼저 보인다(design-review H1). */}
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={pending}
-                data-testid="pause-until-cancel"
-                onClick={() => {
-                  if (pending) return;
-                  onOpenChange(false);
-                }}
-              >
-                {formatMessage("common.action.cancel")}
-              </Button>
-              <Button
-                type="submit"
-                disabled={busy || choice === ""}
-                data-testid="pause-until-confirm"
-              >
-                {pending
-                  ? formatMessage("presence.pauseUntil.saving")
-                  : formatMessage(pauseUntilConfirmLabelKey(kind))}
-              </Button>
-            </div>
-          </div>
-        </form>
+            {customError}
+          </p>
+        ) : null}
+
+        <DialogFooter
+          data-testid="pause-until-dialog-footer"
+          className={customError ? "pt-3" : undefined}
+          cancelLabel={formatMessage("common.action.cancel")}
+          cancelDisabled={pending}
+          cancelTestId="pause-until-cancel"
+          onCancel={() => {
+            if (pending) return;
+            onOpenChange(false);
+          }}
+          primaryLabel={
+            pending
+              ? formatMessage("presence.pauseUntil.saving")
+              : formatMessage(pauseUntilConfirmLabelKey(kind))
+          }
+          primaryType="submit"
+          primaryForm={formId}
+          primaryDisabled={busy || choice === ""}
+          primaryTestId="pause-until-confirm"
+        />
       </DialogContent>
     </Dialog>
   );

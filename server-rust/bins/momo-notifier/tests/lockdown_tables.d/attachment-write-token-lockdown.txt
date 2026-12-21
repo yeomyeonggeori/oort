@@ -1,0 +1,5 @@
+# attachment-write-token-lockdown (#5371; ADR-0151 증보 8 W1, security review M2; re-issued by #5530):
+# momo_app holds SELECT/UPDATE/DELETE; momo_worker holds SELECT/INSERT; every other role holds nothing.
+attachment_write_token
+allow attachment_write_token momo_app SELECT,UPDATE,DELETE
+allow attachment_write_token momo_worker SELECT,INSERT

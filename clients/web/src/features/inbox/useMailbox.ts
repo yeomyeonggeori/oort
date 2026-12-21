@@ -1,8 +1,7 @@
+import { useGuardedCachedQuery, useGuardedInfiniteQuery } from "@/lib/useGuardedCachedQuery";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
-  useInfiniteQuery,
   useQueries,
-  useQuery,
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
@@ -21,9 +20,21 @@ import {
   type ReadState,
 } from "@momo/core/lib/api";
 import { apiBase } from "@momo/core/runtime/host";
+import {
+  agentTeamMemoryGrantQueryKey,
+  agentTeamMemoryGrantsQueryKey,
+  revokeAgentTeamMemory,
+} from "@momo/core/features/memory/agentGrantsApi";
+import type { AgentTeamMemoryGrant } from "@momo/core/features/memory/agentGrantsModel";
+import {
+  filterAccessibleSignalItems,
+  pruneInaccessibleSignalsFromPage,
+  type ServerInboxSignalItem,
+} from "@momo/core/features/inbox/signalInbox";
 import type {
   InboxServerFilter,
   ServerInboxPage,
+  TeamMemoryAdminNotice,
 } from "@momo/core/features/inbox/serverInbox";
 import { idKey } from "@momo/core/features/workspace/directory";
 import {
@@ -110,6 +121,10 @@ export type MailboxSource = "probing" | "server" | "composed";
 export interface Mailbox {
   source: MailboxSource;
   entries: MailboxEntry[];
+  /** 서버 경로: 담당 사람에게 올라온 처리할 신호 항목(#7471). 구 서버에서는 빈 배열. */
+  signalItems?: ServerInboxSignalItem[];
+  /** 서버 경로 첫 페이지의 팀 기억 관리자 알림(#7381 · #7412). 구 서버·비어 있으면 `[]`. */
+  teamMemoryNotices?: TeamMemoryAdminNotice[];
   /** 서버 경로: 보이는 안 읽음 전체 수(필터 무관, 서버 상한 1000). */
   serverUnreadCount: number | null;
   /** 서버 경로: 다음 쪽이 있는가. */
@@ -167,7 +182,14 @@ function toServerFilter(filter: MailboxFilter | "reminders"): InboxServerFilter 
  */
 export function useInboxSurface() {
   const { workspaceId } = useSession();
-  return useQuery({
+  const client = useQueryClient();
+  return useGuardedCachedQuery({
+    // A fresh probe only confirms that the API exists. It cannot authorize old pages.
+    onDenied: () => {
+      for (const page of client.getQueryCache().findAll({ queryKey: ["inbox", workspaceId] })) {
+        page.reset();
+      }
+    },
     queryKey: ["inbox-surface", apiBase(), workspaceId],
     queryFn: async (): Promise<"present" | "absent"> => {
       try {
@@ -243,13 +265,15 @@ function useStaleListReread(args: {
 
 export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox {
   const { workspaceId } = useSession();
+  const client = useQueryClient();
+  const channelsQuery = useChannels(workspaceId);
   const context = useFeedContext();
   const formatMessage = useFormatMessage();
   const tasksProvided = isSurfaceProvided("approvals");
   const needsAction = useNeedsAction(tasksProvided);
   const surface = useInboxSurface();
   const absent = surface.data === "absent";
-  const serverOn = !absent && (surface.data === "present" || surface.isError);
+  const serverOn = !absent && (surface.data === "present" || (surface.isError && !surface.denied));
   useInboxRealtime(surface.data === "present");
 
   const composed = useComposedMailbox(absent, needsAction, tasksProvided);
@@ -269,7 +293,8 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   // 읽음 위치(read-state 투영): 사이드바가 이미 든 같은 쿼리라 요청이 늘지 않는다. 항목의 점은 이 위치와 합쳐 정한다.
   const readStates = useReadStates(workspaceId);
   const serverFilter = toServerFilter(filter);
-  const query = useInfiniteQuery({
+  const query = useGuardedInfiniteQuery({
+    scopeLength: 2,
     queryKey: ["inbox", workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
@@ -348,6 +373,49 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     needsAction.refetch();
   }, [surface, query, needsAction]);
 
+  const channelsReady =
+    !channelsQuery.isPending && !channelsQuery.isLoading && !channelsQuery.isError;
+  const accessibleChannels = useMemo(
+    () => channelsQuery.data ?? channelsQuery.groups.channels,
+    [channelsQuery.data, channelsQuery.groups.channels]
+  );
+
+  // 채널 목록에서 빠진 방의 신호는 이전 받은함 캐시에서도 즉시 빼서 갱신 지연·실패 시 재노출을 막는다(#7471 보안 수리).
+  useEffect(() => {
+    if (!channelsReady) return;
+    const rawSignals = query.data?.pages.flatMap((page) => page.signalItems ?? []) ?? [];
+    if (rawSignals.length === 0) return;
+    const allowed = filterAccessibleSignalItems(rawSignals, accessibleChannels, channelsReady);
+    if (allowed.length === rawSignals.length) return;
+    client.setQueriesData<InfiniteData<ServerInboxPage>>(
+      { queryKey: ["inbox", workspaceId] },
+      (data) =>
+        data === undefined || !Array.isArray(data.pages)
+          ? data
+          : {
+              ...data,
+              pages: data.pages.map((page) =>
+                pruneInaccessibleSignalsFromPage(page, accessibleChannels, channelsReady)
+              ),
+            }
+    );
+  }, [accessibleChannels, channelsReady, client, query.data, workspaceId]);
+
+  const signalItems = useMemo<ServerInboxSignalItem[]>(
+    () =>
+      filterAccessibleSignalItems(
+        query.data?.pages[0]?.signalItems ?? [],
+        accessibleChannels,
+        channelsReady
+      ),
+    [query.data, accessibleChannels, channelsReady]
+  );
+
+  const teamMemoryNotices = useMemo<TeamMemoryAdminNotice[]>(
+    () => query.data?.pages[0]?.teamMemoryNotices ?? [],
+    [query.data]
+  );
+
   if (absent) return { ...composed, source: "composed" };
 
   // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
@@ -356,6 +424,8 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   return {
     source: serverOn ? "server" : "probing",
     entries: listed ? entries : [],
+    signalItems: listed ? signalItems : [],
+    teamMemoryNotices: listed ? teamMemoryNotices : [],
     serverUnreadCount: serverUnreadOf(query.data?.pages[0]?.unreadCount, staleItems.length),
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
@@ -610,6 +680,7 @@ function useComposedMailbox(
     moreError: false,
     fetchMore: () => undefined,
     entries,
+    signalItems: [],
     isLoading:
       enabled &&
       (context.isLoading ||
@@ -657,6 +728,32 @@ function patchItemRead(
           ? { ...item, readAtMs }
           : item
       ),
+    })),
+  };
+}
+
+/** 캐시된 모든 서버 목록에서 팀 기억 관리자 알림 하나를 읽음으로 칠하고 안 읽음 수를 맞춘다. */
+function patchTeamMemoryNoticeRead(
+  data: InboxCache | undefined,
+  noticeId: string,
+  readAtMs: number,
+  unreadCount: number
+): InboxCache | undefined {
+  if (data === undefined) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page, index) => ({
+      ...page,
+      unreadCount: index === 0 ? unreadCount : page.unreadCount,
+      ...(page.teamMemoryNotices === undefined
+        ? {}
+        : {
+            teamMemoryNotices: page.teamMemoryNotices.map((notice) =>
+              notice.id.toLowerCase() === noticeId.toLowerCase() && notice.readAtMs === null
+                ? { ...notice, readAtMs }
+                : notice
+            ),
+          }),
     })),
   };
 }
@@ -814,5 +911,49 @@ export function useMailboxReadActions() {
     return { marked, outcome };
   }, [workspaceId, client, invalidate]);
 
-  return { markRead, markUnread, markAllRead, markChannelsRead, markFollowedThreads };
+  /** 팀 기억 관리자 알림 줄을 눌렀거나 거두기를 마쳤을 때 읽음으로 보낸다(#7381 · #7412). */
+  const markTeamMemoryNoticeRead = useCallback(
+    async (notice: TeamMemoryAdminNotice) => {
+      if (notice.readAtMs !== null) return;
+      try {
+        const done = await markInboxItemRead(workspaceId, notice.id);
+        client.setQueriesData<InboxCache>(
+          { queryKey: ["inbox", workspaceId] },
+          (data) =>
+            patchTeamMemoryNoticeRead(data, notice.id, done.readAtMs, done.unreadCount)
+        );
+        invalidate();
+      } catch {
+        // 읽음 표시가 실패해도 허용 목록 이동이나 거두기 결과는 그대로 유지한다.
+      }
+    },
+    [workspaceId, client, invalidate]
+  );
+
+  /** 팀원 호출 알림(G5)에서 확인 창 없이 즉시 팀 기억 허용을 거두고 목록·단건 캐시를 갱신한다(#7412). */
+  const revokeTeamMemoryGrant = useCallback(
+    async (agentId: string) => {
+      const result = await revokeAgentTeamMemory(workspaceId, agentId);
+      const listKey = agentTeamMemoryGrantsQueryKey(workspaceId);
+      const singleKey = agentTeamMemoryGrantQueryKey(workspaceId, result.grant.agentId);
+      client.setQueryData<AgentTeamMemoryGrant[]>(listKey, (prev) =>
+        prev?.map((row) => (row.agentId === result.grant.agentId ? result.grant : row))
+      );
+      client.setQueryData<AgentTeamMemoryGrant>(singleKey, result.grant);
+      void client.invalidateQueries({ queryKey: listKey });
+      void client.invalidateQueries({ queryKey: singleKey });
+      return result;
+    },
+    [workspaceId, client]
+  );
+
+  return {
+    markRead,
+    markUnread,
+    markAllRead,
+    markChannelsRead,
+    markFollowedThreads,
+    markTeamMemoryNoticeRead,
+    revokeTeamMemoryGrant,
+  };
 }

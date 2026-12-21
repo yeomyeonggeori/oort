@@ -19,9 +19,10 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import {
   DropdownMenu,
@@ -824,31 +825,24 @@ export function LocalTerminalDock({
   const closeConfirm = (
     <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
       {confirm ? (
-        <DialogContent className="gap-4 p-4" data-testid="local-terminal-close-confirm">
-          <div className="flex flex-col gap-1">
-            <DialogTitle>실행 중인 칸을 닫을까요?</DialogTitle>
-            <DialogDescription>
-              {`${confirmIndex}번 칸(${localPaneTitle(confirmView)})의 프로세스가 끝나고, 이 칸의 화면도 지워집니다.`}
-            </DialogDescription>
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setConfirm(null)}>
-              취소
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              data-testid="local-terminal-close-confirm-ok"
-              onClick={() => {
-                const run = confirm.close;
-                setConfirm(null);
-                run();
-              }}
-            >
-              칸 닫기
-            </Button>
-          </div>
+        <DialogContent data-testid="local-terminal-close-confirm">
+          <DialogHeader
+            title="실행 중인 칸을 닫을까요?"
+            description={`${confirmIndex}번 칸(${localPaneTitle(confirmView)})의 프로세스가 끝나고, 이 칸의 화면도 지워집니다.`}
+          />
+          <DialogBody />
+          <DialogFooter
+            cancelLabel="취소"
+            onCancel={() => setConfirm(null)}
+            primaryLabel="칸 닫기"
+            primaryTone="destructive"
+            primaryTestId="local-terminal-close-confirm-ok"
+            onPrimary={() => {
+              const run = confirm.close;
+              setConfirm(null);
+              run();
+            }}
+          />
         </DialogContent>
       ) : null}
     </Dialog>

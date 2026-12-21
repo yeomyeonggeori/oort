@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -13,6 +14,8 @@ import {
   getMemoryItemEvents,
   getMemoryNotice,
   getMemorySettings,
+  readChannelMemoryTopicsPage,
+  readWorkspaceMemoryTopicsPage,
   resetWorkspaceMemory,
   listMemoryItems,
   listMemoryProposals,
@@ -24,10 +27,15 @@ import {
   patchMyMemorySettings,
   patchWorkspaceMemorySettings,
 } from "@momo/core/features/memory/api";
+import { mergeMemoryTopicGroups, type ChannelMemoryTopicsGroup } from "@momo/core/features/memory/topics";
+import { createGuardedQuery } from "@momo/core/lib/guardedQuery";
 import {
+  agentTeamMemoryGrantQueryKey,
   agentTeamMemoryGrantsQueryKey,
+  getAgentTeamMemoryGrant,
   grantAgentTeamMemory,
   listAgentTeamMemoryGrants,
+  putAgentTeamMemoryOwnerOptOut,
   revokeAgentTeamMemory,
 } from "@momo/core/features/memory/agentGrantsApi";
 import type { AgentTeamMemoryGrant } from "@momo/core/features/memory/agentGrantsModel";
@@ -49,7 +57,9 @@ import type {
   PatchWorkspaceMemorySettingsInput,
 } from "@momo/core/features/memory/model";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
+import { fetchProviderLink } from "@momo/core/features/settings/api";
 import type { MemoryQueryView } from "@momo/core/features/memory/presentation";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
 // =============================================================================
 // Team memory v2 queries (ADR-0196, #3165). The server decides visibility, so
@@ -87,6 +97,8 @@ export const memoryKeys = {
   itemEvents: (workspaceId: string, itemId: string) =>
     ["memory", "items", workspaceId, "events", itemId] as const,
   agentGrants: (workspaceId: string) => agentTeamMemoryGrantsQueryKey(workspaceId),
+  agentGrant: (workspaceId: string, agentId: string) =>
+    agentTeamMemoryGrantQueryKey(workspaceId, agentId),
 };
 
 export function useMemorySettings(workspaceId: string, enabled = true) {
@@ -302,6 +314,44 @@ export function useEvidenceMessages(
   });
 }
 
+// ---- 기억 주제 목록 (ADR-0196 증보 기2, #7903) --------------------------------
+interface MemoryTopicsSnapshot { readonly groups: readonly ChannelMemoryTopicsGroup[]; readonly nextCursor?: string; readonly hasMore: boolean }
+export function useMemoryTopics(workspaceId: string, memberId: string, channelId: string, enabled: boolean) {
+  const scopeKey = `${workspaceId.toLowerCase()}:${memberId.toLowerCase()}:${channelId.toLowerCase()}`;
+  const [controller] = useState(() => createGuardedQuery<MemoryTopicsSnapshot>());
+  const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
+  const fetchPage = useCallback(async (signal: AbortSignal, cursor?: string): Promise<MemoryTopicsSnapshot> => {
+    const opts = { ...(cursor ? { cursor } : {}), signal };
+    if (channelId !== "") { const r = await readChannelMemoryTopicsPage(workspaceId, channelId, opts); return { groups: r.topics.length > 0 ? [{ channelId, topics: r.topics }] : [], ...(r.nextCursor ? { nextCursor: r.nextCursor } : {}), hasMore: r.hasMore }; }
+    const r = await readWorkspaceMemoryTopicsPage(workspaceId, opts);
+    return { groups: r.channels, ...(r.nextCursor ? { nextCursor: r.nextCursor } : {}), hasMore: r.hasMore };
+  }, [workspaceId, channelId]);
+  const reload = useCallback(() => controller.run(({ signal }) => fetchPage(signal), { scopeKey }), [controller, fetchPage, scopeKey]);
+  const loadMore = useCallback(() => {
+    const cur = controller.getState();
+    if (cur.status !== "granted" || cur.scopeKey !== scopeKey || !cur.data.hasMore || !cur.data.nextCursor || cur.fetching) return;
+    const base = cur.data;
+    return controller.run(async ({ signal }) => {
+      const next = await fetchPage(signal, base.nextCursor);
+      const dup = next.nextCursor === base.nextCursor;
+      return { groups: mergeMemoryTopicGroups(base.groups, next.groups), ...(!dup && next.nextCursor ? { nextCursor: next.nextCursor } : {}), hasMore: !dup && next.hasMore };
+    }, { scopeKey });
+  }, [controller, fetchPage, scopeKey]);
+  useEffect(() => { if (!enabled) { controller.purgeScope(scopeKey); return; } void reload(); }, [enabled, controller, scopeKey, reload]);
+  const cur = state.scopeKey === scopeKey ? state : null, absent = cur?.status === "denied" && serverSaysAbsent(cur.error);
+  return { groups: cur?.status === "granted" ? cur.data.groups : [], hasMore: cur?.status === "granted" && cur.data.hasMore, isFetchingMore: cur?.status === "granted" && cur.fetching, isPending: enabled && (cur === null || cur.status === "checking"), isError: cur?.status === "error", denied: cur?.status === "denied" && !absent, absent, reload, loadMore };
+}
+
+/** Server-operator check for summary AI selection (`GET /v1/provider/link`, fail-closed). */
+export function useSummaryAiOperator(enabled: boolean) {
+  return useGuardedCachedQuery({
+    queryKey: ["settings", "provider-link"],
+    queryFn: fetchProviderLink,
+    enabled,
+    retry: false,
+  });
+}
+
 // ---- 기억 브라우저 (#3170) ----------------------------------------------------
 
 export function useMemoryItemList(workspaceId: string, options: ListMemoryItemsOptions) {
@@ -457,7 +507,14 @@ export function useGrantAgentTeamMemory(workspaceId: string) {
       client.setQueryData<AgentTeamMemoryGrant[]>(key, (prev) =>
         replaceGrantInList(prev, result.grant)
       );
+      client.setQueryData<AgentTeamMemoryGrant>(
+        memoryKeys.agentGrant(workspaceId, result.grant.agentId),
+        result.grant
+      );
       void client.invalidateQueries({ queryKey: key });
+      void client.invalidateQueries({
+        queryKey: memoryKeys.agentGrant(workspaceId, result.grant.agentId),
+      });
     },
     onError: () => {
       void client.invalidateQueries({ queryKey: key });
@@ -478,10 +535,62 @@ export function useRevokeAgentTeamMemory(workspaceId: string) {
       client.setQueryData<AgentTeamMemoryGrant[]>(key, (prev) =>
         replaceGrantInList(prev, result.grant)
       );
+      client.setQueryData<AgentTeamMemoryGrant>(
+        memoryKeys.agentGrant(workspaceId, result.grant.agentId),
+        result.grant
+      );
       void client.invalidateQueries({ queryKey: key });
+      void client.invalidateQueries({
+        queryKey: memoryKeys.agentGrant(workspaceId, result.grant.agentId),
+      });
     },
     onError: () => {
       void client.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/**
+ * Single-agent team-memory grant state (R55/R56, #7412).
+ * Only the agent's active non-guest human owner or a workspace admin may read it;
+ * callers pass `enabled` accordingly so other members never send a 403 request.
+ */
+export function useAgentTeamMemoryGrant(
+  workspaceId: string,
+  agentId: string,
+  enabled: boolean
+) {
+  return useGuardedCachedQuery<AgentTeamMemoryGrant>({
+    queryKey: memoryKeys.agentGrant(workspaceId, agentId),
+    queryFn: () => getAgentTeamMemoryGrant(workspaceId, agentId),
+    enabled,
+    retry: retryUnlessAbsentOrForbidden,
+  });
+}
+
+/**
+ * Turn off (`optedOut: true`) or resume (`optedOut: false`) team-memory reading
+ * for an agent owned by the current human member (R56, #7412). Never mutates
+ * optimistically: updates both single and list caches from the server response.
+ */
+export function useOwnerAgentTeamMemoryOptOut(workspaceId: string, agentId: string) {
+  const client = useQueryClient();
+  const singleKey = memoryKeys.agentGrant(workspaceId, agentId);
+  const listKey = memoryKeys.agentGrants(workspaceId);
+  return useMutation({
+    mutationFn: (optedOut: boolean) =>
+      putAgentTeamMemoryOwnerOptOut(workspaceId, agentId, optedOut),
+    onSuccess: (result) => {
+      client.setQueryData<AgentTeamMemoryGrant>(singleKey, result.grant);
+      client.setQueryData<AgentTeamMemoryGrant[]>(listKey, (prev) =>
+        replaceGrantInList(prev, result.grant)
+      );
+      void client.invalidateQueries({ queryKey: singleKey });
+      void client.invalidateQueries({ queryKey: listKey });
+    },
+    onError: () => {
+      void client.invalidateQueries({ queryKey: singleKey });
+      void client.invalidateQueries({ queryKey: listKey });
     },
   });
 }

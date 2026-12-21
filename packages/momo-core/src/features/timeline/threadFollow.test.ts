@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/api";
 import { catalog as ko } from "../../i18n/generated/ko-KR";
+import { createDeferred } from "../../testkit";
 import { createMessageCopy } from "../../testkit/i18n";
 import { createThreadFollowController, followIsUnavailable, followOnReplyHint, threadFollowCopy } from "./threadFollow";
 
@@ -11,16 +12,6 @@ import { createThreadFollowController, followIsUnavailable, followOnReplyHint, t
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 function setup(initial: boolean, send = vi.fn(async (follow: boolean) => ({ following: follow }))) {
   const onSettled = vi.fn();
   const controller = createThreadFollowController({ initial, send, onSettled });
@@ -29,7 +20,7 @@ function setup(initial: boolean, send = vi.fn(async (follow: boolean) => ({ foll
 
 describe("누르면 화면이 먼저 바뀌고, 서버 효과값으로 확정된다", () => {
   it("따라가기는 PUT(true), 그만 따라가기는 DELETE(false)를 보내고 요청 중에도 바뀐 값을 보인다", async () => {
-    const wire = deferred<{ following: boolean }>();
+    const wire = createDeferred<{ following: boolean }>();
     const { controller, send } = setup(false, vi.fn(() => wire.promise));
     const pending = controller.toggle();
     expect(send).toHaveBeenCalledWith(true);
@@ -52,7 +43,7 @@ describe("누르면 화면이 먼저 바뀌고, 서버 효과값으로 확정된
   });
 
   it("요청이 나가 있는 동안 다시 눌러도 두 번째 요청은 없다", async () => {
-    const wire = deferred<{ following: boolean }>();
+    const wire = createDeferred<{ following: boolean }>();
     const { controller, send } = setup(false, vi.fn(() => wire.promise));
     const first = controller.toggle();
     await controller.toggle();
@@ -143,7 +134,7 @@ describe("서버가 알려 준 값은 사람이 누르기 전까지만 받는다
   });
 
   it("요청이 나가 있는 동안, 그리고 한 번 누른 뒤에는 옛 읽기가 늦게 와도 값을 뒤집지 못한다", async () => {
-    const wire = deferred<{ following: boolean }>();
+    const wire = createDeferred<{ following: boolean }>();
     const { controller } = setup(false, vi.fn(() => wire.promise));
     const pending = controller.toggle();
     expect(controller.sync(false)).toBe(false);

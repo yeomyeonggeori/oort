@@ -1,0 +1,5 @@
+# agent-owner-notification-lockdown (#6651; ADR-0229 D1-3 · R06): the personal agent owner notice
+# table is outside the ALL-TABLES grant (momo_app only, no DELETE); measured by
+# personal_agent_management_pg.
+agent_owner_notification
+allow agent_owner_notification momo_app SELECT,INSERT,UPDATE

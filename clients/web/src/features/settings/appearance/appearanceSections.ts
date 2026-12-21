@@ -7,6 +7,7 @@ export const APPEARANCE_SECTION_ID: Readonly<Record<AppearanceCardId, string>> =
   backdrop: "appearance-section-backdrop",
   font: "appearance-section-font",
   display: "appearance-section-display",
+  componentShape: "appearance-section-componentShape",
   myThemes: "appearance-section-myThemes",
 };
 
@@ -16,6 +17,7 @@ export type AppearanceJumpLabelKey =
   | "settings.appearance.jumpBackdrop"
   | "settings.appearance.jumpFont"
   | "settings.appearance.jumpDisplay"
+  | "settings.buttonShape.title"
   | "settings.myTheme.title";
 
 export const APPEARANCE_SECTION_TITLE_KEY: Readonly<Record<AppearanceCardId, AppearanceJumpLabelKey>> = {
@@ -24,6 +26,7 @@ export const APPEARANCE_SECTION_TITLE_KEY: Readonly<Record<AppearanceCardId, App
   backdrop: "settings.appearance.jumpBackdrop",
   font: "settings.appearance.jumpFont",
   display: "settings.appearance.jumpDisplay",
+  componentShape: "settings.buttonShape.title",
   myThemes: "settings.myTheme.title",
 };
 
@@ -39,6 +42,7 @@ export const APPEARANCE_JUMP_ITEMS: readonly AppearanceJumpItem[] = [
   { id: "backdrop", sectionId: APPEARANCE_SECTION_ID.backdrop, labelKey: APPEARANCE_SECTION_TITLE_KEY.backdrop },
   { id: "font", sectionId: APPEARANCE_SECTION_ID.font, labelKey: APPEARANCE_SECTION_TITLE_KEY.font },
   { id: "display", sectionId: APPEARANCE_SECTION_ID.display, labelKey: APPEARANCE_SECTION_TITLE_KEY.display },
+  { id: "componentShape", sectionId: APPEARANCE_SECTION_ID.componentShape, labelKey: APPEARANCE_SECTION_TITLE_KEY.componentShape },
   { id: "myThemes", sectionId: APPEARANCE_SECTION_ID.myThemes, labelKey: APPEARANCE_SECTION_TITLE_KEY.myThemes },
 ];
 

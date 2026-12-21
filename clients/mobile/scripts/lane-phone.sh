@@ -324,6 +324,8 @@ LANE_DB_VOLUME="${PROJECT}-pgdata"
 ENV_FILE="$TMP_DIR/lane-phone.env"
 : >"$ENV_FILE"
 chmod 600 "$ENV_FILE"
+MODEL_ENV_FILE="$(cd "$TMP_DIR" && pwd)/lane-phone.model.secrets.env"
+(umask 077 && printf 'PROVIDER_LINK_MASTER_KEY=%s\n' "$(openssl rand -hex 32)" >"$MODEL_ENV_FILE")
 cat >"$ENV_FILE" <<ENV
 MOMO_RUST_IMAGE=$RUST_IMAGE
 MOMO_ENV=local
@@ -345,7 +347,6 @@ JWT_HMAC=$(rand_hex)
 CENT_TOKEN_HMAC=$(rand_hex)
 CENT_API_KEY=$CENT_API_KEY
 CENT_PROXY_SECRET=$(rand_hex)
-PROVIDER_LINK_MASTER_KEY=$(rand_hex)
 WEBHOOK_INGRESS_MASTER_KEY=$WEBHOOK_INGRESS_KEY
 OUTBOUND_WEBHOOK_MASTER_KEY=$OUTBOUND_WEBHOOK_KEY
 HERMES_API_KEY=$(rand_hex)
@@ -393,7 +394,7 @@ COMPOSE_ARGS=(--env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_BASE")
 [ "$LOCAL_DRIVE" = "1" ] && COMPOSE_ARGS+=(-f "$REPO_ROOT/infra/rust/local.override.yml")
 COMPOSE_ARGS+=(-f "$COMPOSE_LANE" -f "$STAGE_OVERRIDE")
 
-compose() { docker compose "${COMPOSE_ARGS[@]}" "$@"; }
+compose() { OORT_MODEL_VAULT_ENV_FILE="$MODEL_ENV_FILE" docker compose "${COMPOSE_ARGS[@]}" "$@"; }
 
 # ---------------------------------------------------------------------------
 # bind-mount sources the Docker daemon can see (#5045)

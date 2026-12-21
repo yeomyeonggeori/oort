@@ -91,12 +91,31 @@ pub async fn execute(
     context: &ToolContext,
     call: &ToolCall,
 ) -> Result<ToolResult, DbError> {
+    execute_with_output_cap(
+        pool,
+        context,
+        call,
+        momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+    )
+    .await
+}
+
+/// Like [`execute`], with an explicit character cap on the `tool_result`
+/// channel message (`props.output` and `body`, #7366). The returned
+/// [`ToolResult`] always preserves the original uncapped `output` so model
+/// continuations and direct tool answers are never truncated.
+pub async fn execute_with_output_cap(
+    pool: &PgPool,
+    context: &ToolContext,
+    call: &ToolCall,
+    max_output_chars: usize,
+) -> Result<ToolResult, DbError> {
     // An unknown tool is answered, not executed. The catalog is deliberately one
     // entry (see `momo_agent::tools`), so this is the arm every *other* declared
     // tool takes — by name, so the model learns what happened rather than
     // seeing a silent success.
     if !momo_agent::is_executable(&call.name) {
-        return write_result(
+        return write_result_with_cap(
             pool,
             context,
             ToolResult::error(
@@ -106,6 +125,7 @@ pub async fn execute(
                     call.name
                 ),
             ),
+            max_output_chars,
         )
         .await;
     }
@@ -135,7 +155,7 @@ pub async fn execute(
         ),
     };
 
-    write_result(pool, context, result).await
+    write_result_with_cap(pool, context, result, max_output_chars).await
 }
 
 /// `card_suggest` — post a client-command card for the person who asked
@@ -170,9 +190,10 @@ async fn card_suggest(
     call: &ToolCall,
 ) -> Result<ToolResult, DbError> {
     use momo_agent::card_suggest::{
-        command_suggest_props, suggestion_refusal_output, suggestion_requester_in_tx,
-        suggestion_tool_output, validate_suggestion, worker_card_client_msg_id, SuggestionRefusal,
+        suggestion_refusal_output, suggestion_requester_in_tx, suggestion_tool_output,
+        validate_suggestion, worker_card_client_msg_id, SuggestionRefusal,
     };
+    use momo_workspace_actions::card_suggest::command_suggest_props_in_tx;
 
     let suggestion = match validate_suggestion(&call.arguments, &[]) {
         Ok(suggestion) => suggestion,
@@ -188,14 +209,27 @@ async fn card_suggest(
     let channel_id = context.channel_id;
     let agent_member_id = context.agent_member_id;
     let client_msg_id = worker_card_client_msg_id(run_id, &call.call_id);
-    let label = suggestion.label;
-    let command_id = suggestion.command_id;
+    let label = suggestion.label();
+    let command_id = suggestion.command_id();
 
     let posted = momo_db::with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             let Some(requester) = suggestion_requester_in_tx(conn, workspace_id, run_id).await?
             else {
                 return Ok(Err(SuggestionRefusal::NoHumanRequester));
+            };
+            let props = match command_suggest_props_in_tx(
+                conn,
+                workspace_id,
+                channel_id,
+                requester.member_id,
+                agent_member_id,
+                &suggestion,
+            )
+            .await?
+            {
+                Ok(props) => props,
+                Err(refusal) => return Ok(Err(refusal)),
             };
             // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the chip stands where the run's answer
             // stands, decided in one place (`momo_agent::answer_place_root`): the request's thread,
@@ -217,8 +251,8 @@ async fn card_suggest(
                     channel_id,
                     author_member_id: agent_member_id,
                     message_type: MessageType::Text,
-                    body: Some(suggestion.body.clone()),
-                    props: command_suggest_props(&suggestion, requester.member_id),
+                    body: Some(suggestion.body().to_string()),
+                    props,
                     root_id,
                     reply_to_id: None,
                     client_msg_id: Some(client_msg_id),
@@ -290,6 +324,12 @@ async fn memory_suggest(
         ));
     };
 
+    let sensitive_kind = mem::detect_sensitive_shape(&suggestion.text).or_else(|| {
+        suggestion
+            .subject
+            .as_deref()
+            .and_then(mem::detect_sensitive_shape)
+    });
     let proposed = mem::with_memory_tx_bounded(pool, workspace_id, 2_000, 10_000, move |conn| {
         Box::pin(async move { ms::propose(conn, run_id, &suggestion, &evidence_ids).await })
     })
@@ -298,10 +338,22 @@ async fn memory_suggest(
         Ok(Some(_)) => Ok(ToolResult::ok(&call.call_id, ms::OUTPUT_PROPOSED)),
         Ok(None) => Ok(ToolResult::ok(&call.call_id, ms::OUTPUT_DUPLICATE)),
         Err(error) => match ms::Refusal::classify(&error) {
-            Some(refusal) => Ok(ToolResult::error(
-                &call.call_id,
-                ms::refusal_output(refusal),
-            )),
+            Some(refusal) => {
+                if refusal == ms::Refusal::Content {
+                    if let Some(kind) = sensitive_kind {
+                        tracing::info!(
+                            run_id = %run_id,
+                            channel_id = %channel_id,
+                            kind = kind.as_str(),
+                            "memory_suggest: proposal refused by sensitive input filter"
+                        );
+                    }
+                }
+                Ok(ToolResult::error(
+                    &call.call_id,
+                    ms::refusal_output(refusal),
+                ))
+            }
             None => Err(error),
         },
     }
@@ -928,6 +980,27 @@ async fn spawn_session_in_tx(
             ),
         ));
     }
+    // #7238 (ADR-0188 §8.14 X4) — nor Grok Build or Antigravity on a shared
+    // host, whatever the Claude opt-in says (a standing auto-approval or a G6
+    // exemption reaches here without a card).
+    if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+        conn,
+        input.workspace_id,
+        input.host_id,
+        input.agent_member_id,
+        &input.arguments.tool,
+    )
+    .await?
+    {
+        return Ok(ToolResult::error(
+            call_id,
+            format!(
+                "{} ({})",
+                momo_t3::work_control::PERSONAL_HOST_ONLY_TOOL_MESSAGE,
+                momo_t3::work_control::REFUSAL_PERSONAL_HOST_ONLY_TOOL
+            ),
+        ));
+    }
     // #3431 (ADR-0193 D18) — the last gate before a session: no Claude Code on a
     // shared (workspace-scoped or cloud) host while the Claude opt-in is off,
     // whoever approved. The callers that reach here without a card (a standing
@@ -1152,16 +1225,21 @@ fn tool_failure(call_id: &str, error: T3Error) -> ToolResult {
 /// Crate-visible because the worker also answers a call it refuses **before**
 /// any approval (ADR-0188 R0.1 A′, `ToolDisposition::Refused`), and that answer
 /// must stand beside the call exactly as an executed one does.
-pub(crate) async fn write_result(
+/// Write the `tool_result` into the channel through the message spine with
+/// `props.output` and `body` capped at `max_output_chars` (#7366), while
+/// returning the original uncapped [`ToolResult`] to the caller.
+pub(crate) async fn write_result_with_cap(
     pool: &PgPool,
     context: &ToolContext,
     result: ToolResult,
+    max_output_chars: usize,
 ) -> Result<ToolResult, DbError> {
-    let props = result.message_props();
-    let body = result.message_body();
+    let capped = result.capped_for_message(max_output_chars);
+    let props = capped.message_props();
+    let body = capped.message_body();
     let client_msg_id = result_message_id(context.run_id, &result.call_id);
     let context = context.clone();
-    let stored = result.clone();
+    let stored = result;
 
     let call_key = call_message_id(context.run_id, &stored.call_id);
     momo_db::with_tenant_tx(pool, context.workspace_id, move |conn| {

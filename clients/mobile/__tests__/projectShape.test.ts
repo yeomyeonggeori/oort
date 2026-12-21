@@ -504,12 +504,25 @@ describe('the push inheritance identifiers match the Portal (ADR-0137 D7)', () =
     expect(pbxproj).toContain('name = "Embed Foundation Extensions"');
   });
 
+  it('carries the live activity widget extension under its own App ID (#7523)', () => {
+    const la = pbxproj.match(
+      /PRODUCT_BUNDLE_IDENTIFIER = app\.momo\.ios\.LiveActivity;/g,
+    );
+    expect(la?.length).toBe(2);
+    expect(pbxproj).toContain('MomoMobileLiveActivity.appex in Embed Foundation Extensions');
+    const plist = readFileSync(
+      join(APP_ROOT, 'ios/MomoMobile/Info.plist'),
+      'utf8',
+    );
+    expect(plist).toMatch(/<key>NSSupportsLiveActivities<\/key>\s*<true\/>/);
+  });
+
   it('is signed by the team that owns those capabilities', () => {
     expect(pbxproj).toContain('DEVELOPMENT_TEAM = YWQQFQM38J;');
-    // Four, not two: two targets (app + notification extension) x two
-    // configurations. The count is the point — a target that quietly loses its
+    // Six, not four: three targets (app + notification extension + live activity extension)
+    // x two configurations. The count is the point — a target that quietly loses its
     // team keeps building locally and stops being signable in CI.
-    expect(pbxproj.match(/DEVELOPMENT_TEAM = YWQQFQM38J;/g)?.length).toBe(4);
+    expect(pbxproj.match(/DEVELOPMENT_TEAM = YWQQFQM38J;/g)?.length).toBe(6);
   });
 
   it('registers both invite URL schemes', () => {
@@ -787,6 +800,7 @@ describe('what the upload declares stays true of the code (#2568)', () => {
     const native = [
       'ios/MomoMobile',
       'ios/NotificationService',
+      'ios/LiveActivity',
       'ios/MomoPushKit',
       'modules',
     ]

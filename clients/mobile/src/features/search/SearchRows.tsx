@@ -55,19 +55,58 @@ function firstChar(text: string): string {
   return trimmed === '' ? '' : (Array.from(trimmed)[0] ?? '');
 }
 
+export const SCOPE_CHIP_TOKEN = '\uE000';
+
+/**
+ * 고른 대화 칩 문구 틀(`search.scope.chosenChip`, 예: `"{name}에서"` · `"in {name}"` · `"在 {name} 中"`)을
+ * 이름 앞/뒤 고정 조각으로 나눈다. 긴 채널 이름은 이름만 줄임표로 줄고 앞/뒤 문구와 ×는 늘 보이게 한다(#7544).
+ */
+export function splitScopeChipTemplate(
+  formatted: string,
+  token: string = SCOPE_CHIP_TOKEN,
+): {prefix: string; suffix: string} {
+  const index = formatted.indexOf(token);
+  if (index === -1) return {prefix: '', suffix: ''};
+  return {
+    prefix: formatted.slice(0, index).trimEnd(),
+    suffix: formatted.slice(index + token.length),
+  };
+}
+
 export function KindChips({
   kind,
   onKind,
   labels,
   groupLabel,
+  resetLabel,
+  resetAccessibilityLabel,
+  onReset,
 }: {
   kind: SearchKind;
   onKind: (next: SearchKind) => void;
   labels: Readonly<Record<SearchKind, string>>;
   groupLabel: string;
+  resetLabel?: string;
+  resetAccessibilityLabel?: string;
+  /** 좁히기 칩이나 고른 대화가 하나라도 켜졌을 때만 넘긴다. 줄 오른쪽 끝에 「초기화」 글 칩이 선다(C1 ① · #7544). */
+  onReset?: () => void;
 }): React.JSX.Element {
   return (
-    <FeedChipRow scrollable accessibilityLabel={groupLabel} testID="search-kinds">
+    <FeedChipRow
+      scrollable
+      trailing={
+        onReset && resetLabel ? (
+          <FeedChip
+            label={resetLabel}
+            accessibilityRole="button"
+            accessibilityLabel={resetAccessibilityLabel ?? resetLabel}
+            onPress={onReset}
+            testID="search-reset-filters"
+          />
+        ) : undefined
+      }
+      accessibilityLabel={groupLabel}
+      testID="search-kinds">
       {SEARCH_KINDS.map(candidate => (
         <FeedChip
           key={candidate}
@@ -90,6 +129,7 @@ export function ScopeChips({
   pickLabel,
   pickAccessibilityLabel,
   chosenAccessibilityLabel,
+  chosenChipTemplate,
   onClear,
   onPick,
 }: {
@@ -99,12 +139,18 @@ export function ScopeChips({
   pickLabel: string;
   pickAccessibilityLabel: string;
   chosenAccessibilityLabel: string;
+  /** `formatMessage('search.scope.chosenChip', {name: SCOPE_CHIP_TOKEN})` 결과. */
+  chosenChipTemplate?: string;
   onClear: () => void;
   onPick: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {fontScale} = useWindowDimensions();
   const largeType = fontScale >= STACK_PILL_SCALE;
+  const chosenAffix =
+    chosenChipTemplate !== undefined
+      ? splitScopeChipTemplate(chosenChipTemplate)
+      : {prefix: '', suffix: ''};
   return (
     <FeedChipRow
       accessibilityRole="none"
@@ -134,6 +180,8 @@ export function ScopeChips({
         <>
           <FeedChip
             label={scope.title}
+            prefix={chosenAffix.prefix || undefined}
+            suffix={chosenAffix.suffix || undefined}
             selected
             tone="signal"
             shrink

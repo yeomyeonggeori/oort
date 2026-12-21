@@ -80,7 +80,7 @@ async fn oauth_fixture(su: &PgPool, mut fixture: Fixture) -> Fixture {
         sqlx::query("UPDATE hosted_agent_connection SET status='expired', active_token_id=NULL WHERE workspace_id=$1 AND id=$2")
             .bind(ws).bind(old_connection).execute(&mut *conn).await?;
         let connection: Uuid = sqlx::query_scalar(
-            "INSERT INTO hosted_agent_connection(workspace_id,agent_member_id,auth_mode,created_by) VALUES($1,$2,'oauth',$3) RETURNING id",
+            "INSERT INTO hosted_agent_connection(workspace_id,agent_member_id,auth_mode,pairing_expires_at,created_by) VALUES($1,$2,'oauth',now() + interval '15 minutes',$3) RETURNING id",
         ).bind(ws).bind(agent).bind(human).fetch_one(&mut *conn).await?;
         let scopes: Vec<String> = sqlx::query_scalar("SELECT approved_scopes FROM hosted_agent_connection WHERE workspace_id=$1 AND id=$2")
             .bind(ws).bind(old_connection).fetch_one(&mut *conn).await?;

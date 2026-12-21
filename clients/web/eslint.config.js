@@ -5,6 +5,19 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import { busyLockPlugin } from "./eslint-rules/busyLockGrammar.js";
 import { BUSY_LOCK_GRAMMAR_FILES, BUSY_LOCK_PRIMITIVES_FILE } from "./eslint-rules/busyLockScope.js";
+import { dialogContractPlugin } from "./eslint-rules/dialogContract.js";
+import {
+  DIALOG_MODAL_BODY_LEGACY_FILES,
+  DIALOG_PRIMITIVES_FILE,
+  DIALOG_RAW_ROLE_LEGACY_FILES,
+} from "./eslint-rules/dialogContractScope.js";
+
+const momoPlugin = {
+  rules: {
+    ...busyLockPlugin.rules,
+    ...dialogContractPlugin.rules,
+  },
+};
 
 /**
  * Flat config (ESLint 9). Beyond the stock TS/React rules this file carries two
@@ -55,6 +68,30 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/design/ui/secret-input.tsx"],
+    plugins: {
+      secret: {
+        rules: {
+          "no-raw-password": {
+            create(context) {
+              const report = (node) => context.report({
+                node,
+                message: "Use SecretInput from @/design/ui/secret-input for password fields.",
+              });
+              return {
+                "JSXAttribute[name.name='type'] Literal[value=/^password$/i]": report,
+                "JSXSpreadAttribute Property[key.name='type'] > Literal[value=/^password$/i]": report,
+                "JSXAttribute[name.name='type'] TemplateElement[value.raw=/^password$/i]": report,
+              };
+            },
+          },
+        },
+      },
+    },
+    rules: { "secret/no-raw-password": "error" },
+  },
+  {
     // 진행·잠금 문법의 전수 규칙 (#4711, 옛 settingsFieldsBusy·rawControlBusySplit 의 그물).
     // `<SaveButton canSave>`·`<ChoiceRadios disabled>` 에 진행 어휘가 접혀 들어오지 않는다.
     // 규칙 정의와 이유는 eslint-rules/busyLockGrammar.js. 시험 파일(.test.tsx)은 뺀다: 진행 중
@@ -62,22 +99,43 @@ export default tseslint.config(
     // 컴포넌트의 소비는 하나도 없었다).
     files: ["src/features/**/*.tsx"],
     ignores: ["**/*.test.tsx"],
-    plugins: { momo: busyLockPlugin },
+    plugins: { momo: momoPlugin },
     rules: { "momo/in-flight-lock-props": "error" },
   },
   {
     // 쓰기를 내는 설정·호스티드 표면의 진행·잠금 문법 (#4711). 범위 목록과 이유는
     // eslint-rules/busyLockScope.js (옛 시험 셋이 이름을 달아 재던 열한 파일).
     files: BUSY_LOCK_GRAMMAR_FILES,
-    plugins: { momo: busyLockPlugin },
+    plugins: { momo: momoPlugin },
     rules: { "momo/busy-lock-grammar": "error" },
   },
   {
     // 위 규칙이 이름으로 겨누는 컴포넌트(SaveButton·ConfirmButton·ChoiceRadios)의 정의 파일 (#4711).
     // 이름이 바뀌어 규칙이 조용히 눈먼 초록이 되지 않게 한다.
     files: [BUSY_LOCK_PRIMITIVES_FILE],
-    plugins: { momo: busyLockPlugin },
+    plugins: { momo: momoPlugin },
     rules: { "momo/busy-lock-primitives": "error" },
+  },
+  {
+    // 웹 모달 공용 틀 계약 (#7627): 원시 role="dialog"/"alertdialog" 직접 작성 차단.
+    files: ["src/features/**/*.tsx"],
+    ignores: ["**/*.test.tsx", ...DIALOG_RAW_ROLE_LEGACY_FILES],
+    plugins: { momo: momoPlugin },
+    rules: { "momo/no-raw-dialog-role": "error" },
+  },
+  {
+    // 웹 모달 공용 틀 계약 (#7627): variant="modal"의 DialogContent에서 DialogBody 누락 차단.
+    // 기존 미이관 파일만 줄어드는 허용 목록(DIALOG_MODAL_BODY_LEGACY_FILES)에 둔다.
+    files: ["src/features/**/*.tsx"],
+    ignores: ["**/*.test.tsx", ...DIALOG_MODAL_BODY_LEGACY_FILES],
+    plugins: { momo: momoPlugin },
+    rules: { "momo/dialog-modal-body": "error" },
+  },
+  {
+    // 위 모달 계약 규칙이 겨누는 컴포넌트(DialogContent · DialogBody) 정의 파일 (#7627).
+    files: [DIALOG_PRIMITIVES_FILE],
+    plugins: { momo: momoPlugin },
+    rules: { "momo/dialog-contract-primitives": "error" },
   },
   {
     // Vendored shadcn/ui primitives export their cva() variants by convention.

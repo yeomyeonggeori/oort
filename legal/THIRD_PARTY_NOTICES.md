@@ -98,10 +98,13 @@ committed to git: the model is downloaded at image build from a pinned Hugging F
 verified by sha256 (`server-rust/model/e5-small-int8.sha256`, `server-rust/Dockerfile` stage
 `model-payload`); the ONNX Runtime shared library is Microsoft's own release
 (`onnxruntime-linux-<arch>-1.28.2.tgz` from github.com/microsoft/onnxruntime, sha256-pinned per
-architecture in the Dockerfile stage `ort-payload`; when that download fails, the same library and
-licence files are taken from an earlier oort app image pinned by digest, and either way the library
-and both licence files are checked against their own pinned sha256) and is loaded at run time by
-`momo-agent-worker` through `ORT_DYLIB_PATH`.
+architecture). Each build takes it from the single source chosen by the `ORT_SOURCE` build argument
+(`upstream` downloads that release archive and does not pull `ORT_OWN_IMAGE`; `own-image`, the
+current default, copies the same library and licence files from an earlier oort app image pinned by
+digest and does not call github.com; there is no automatic fallback between the two). Either way,
+the Dockerfile stage `ort-payload` checks the library and both licence files against their own
+pinned sha256 before exporting them, and `momo-agent-worker` loads the library at run time through
+`ORT_DYLIB_PATH`.
 
 | Component | Version / revision | License | Where it lives | Attribution |
 |---|---|---|---|---|
@@ -251,6 +254,17 @@ Direct desktop (Tauri shell) dependencies an ADR introduced. The full
 | window-vibrancy | 0.6.0 | Apache-2.0 OR MIT | `clients/desktop/src-tauri` (`NSVisualEffectView` blur behind the webview for the glass background, `src/window_vibrancy.rs`); already in the graph as tauri's own dependency, now direct on macOS, no crate added. Enabled together with tauri's `macos-private-api` feature and `app.macOSPrivateApi`, which write WKWebView's private `drawsBackground` key: a build that carries them cannot be submitted to the Mac App Store, and the notarized DMG is the only channel that ships it (ADR-0189 증보 3 D6) | ADR-0189 증보 3 D6, #4190 |
 | png | 0.18 (locked 0.18.1) | MIT OR Apache-2.0 | `clients/desktop/src-tauri` (macOS only: decodes the two embedded menu-bar template PNGs, `src/tray.rs`); already in the graph as muda's and tray-icon's dependency, now direct on macOS, no crate added (`Cargo.lock` gains one dependency edge). Used instead of tauri's `image-png` feature, which would add the `image` crate. The same change turns on tauri's `tray-icon` feature for macOS (the `tray-icon` crate 0.24.1, MIT OR Apache-2.0, was already locked as tauri's optional dependency): a feature flag, no `Cargo.lock` change | #5193 |
 | Buzz desktop `desktop/src-tauri/src/commands/window_vibrancy.rs` (https://github.com/block/buzz, commit af5bb0a, Apache-2.0, Copyright 2026 Block, Inc.) | af5bb0a | Apache-2.0 | `clients/desktop/src-tauri/src/window_vibrancy.rs`: the `window_vibrancy_set` command (clear any earlier blur view, install `NSVisualEffectView`, then make only the webview canvas transparent) is adapted source. Changes from the original, listed in the file header per Apache-2.0 section 4(b): command renamed, material list cut to three names, parsing split into pure functions with tests, comments and error strings rewritten; `app_theme_set` is new (Buzz never sets the native appearance). Buzz's Design-only row in the adapted-designs table above covers the settings-page composition; the web side of the glass background is re-implemented on oort's tokens | ADR-0189 증보 3 D9, #4190 |
+
+### Coding tool marks (ADR-0193 D28, #7818)
+
+Official coding tool mark assets bundled unmodified under `clients/web/src/assets/tools/` and rendered via `clients/web/src/features/aiHub/tools/toolCardParts.tsx` (`ToolMarkTile` / `ToolMarkGraphic`, registry in `toolLogoCatalog.ts`). Files are used as received (no redrawing, cropping, or recoloring).
+
+| Tool (`LocalToolId`) | Bundled file(s) | Source | Version · Fetched | License / Usage terms | Trademark & usage notice |
+|---|---|---|---|---|---|
+| Claude Code (`claude`) | `claude-mark-clay.svg` (light · dark 공용) | https://www.anthropic.com/press-kit → https://assets.claude.com/ae59ca4ca194dac9c9dc3bc78c5829468cb0e8af.zip (`Anthropic media resources/Anthropic logos/Claude logos/3 Claude Spark/SVG/Claude Spark - Clay.svg`) | sha256 `6d53db4be375e899c937c26cf16684a80d6e869b1928d72b37748bef2560e219` (zip ETag `"4db2b7eab62bbb1112e5aade1e898a40"`, file date 2025-10-07) · fetched 2026-12-21 | 묶음 안 조건 문서 없음. Anthropic Trademark Guidelines (Effective Aug 1, 2024, https://www.anthropic.com/legal/trademark-guidelines); Claude Agent SDK Branding guidelines (https://code.claude.com/docs/en/agent-sdk/overview, 페이지 날짜 확인 못 함) | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Codex CLI (`codex`) | 없음(글자 없는 공식 표식이 없어 `VERIFIED_TOOL_LOGOS.codex = null`, 글자 칸 그대로) | 확인한 곳: https://openai.com/brand/ (`Codex-logos.zip`은 표식 + 글자 묶음 둘뿐) | 확인일 2026-12-21 | 해당 없음(파일 미수록) | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Grok Build (`grok`) | 밝음 `grok.svg` · 어두움 `grok-mono-white.png` | 밝음: https://grok.com/images/favicon.svg (docs.grok.com 배포 `93ab8b6b4a0603a0fce3672a1da994bbd3afd181` 아이콘과 sha256 동일) · 어두움: https://grok.com/images/android-chrome-monochrome-512x512.png (via https://grok.com/manifest.webmanifest) | `grok.svg`: sha256 `c3db0dfaf760b702b8490c6cbefe07fd8bfe00db43cae6a0acccf768f44d6179`, Last-Modified 2026-12-20, ETag `W/"261e-1a291b59430"`; `grok-mono-white.png`: sha256 `668792727b6783736b6f1df463c47a25d8cc2fc63dcebf4f96395d638b39cd95`, Last-Modified 2026-12-20, ETag `W/"1f43-1a291b59430"` · fetched 2026-12-21 | 사용 조건 확인 못 함(x.ai 주소 여섯 곳 자동 요청 403 응답; grok.com · docs.grok.com/build/overview 에 브랜드 · 프레스 링크 없음) | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Antigravity (`antigravity`) | 밝음 `antigravity-dark.svg` · 어두움 `antigravity-light.svg` | 밝음: https://antigravity.google/assets/image/brand/antigravity-icon__one-color.svg · 어두움: https://antigravity.google/assets/image/brand/antigravity-icon__white.svg (via https://antigravity.google/press/) | `antigravity-dark.svg`: sha256 `5b5d0cfd07cb79ba5d299d80b754e7c91d782dc1199811688dec67a0a11ba240`, ETag `"6b28700a-1b3"`, press kit file date 2026-10-02; `antigravity-light.svg`: sha256 `5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81`, ETag `"6b28700a-1b1"` · fetched 2026-12-21 | 프레스 페이지에 사용 조건 · 상표 문구 없음; Google Terms of Service (Effective July 30, 2026, https://policies.google.com/terms) 및 Google Brand Permissions 개요 (https://partnermarketinghub.withgoogle.com/brands/google/overview/, 세부 페이지 확인 못 함) | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
 
 ## Historical (frozen snapshots)
 

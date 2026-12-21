@@ -1,0 +1,17 @@
+# ADR-0228 D4 (#7662). Only the worker reads model bodies. Preserve existing
+# write grants and restrict API reads to the listed metadata under FORCE RLS.
+provider_link
+provider_link_chain
+personal_provider_link
+allow provider_link momo_app INSERT,UPDATE,DELETE
+allow provider_link_chain momo_app INSERT,UPDATE,DELETE
+allow personal_provider_link momo_app INSERT,UPDATE,DELETE
+allow provider_link momo_relay INSERT,UPDATE,DELETE
+allow provider_link_chain momo_relay INSERT,UPDATE,DELETE
+allow personal_provider_link momo_relay INSERT,UPDATE,DELETE
+allow provider_link momo_worker SELECT,INSERT,UPDATE,DELETE
+allow provider_link_chain momo_worker SELECT,INSERT,UPDATE,DELETE
+allow personal_provider_link momo_worker SELECT,INSERT,UPDATE,DELETE
+col-select provider_link momo_app id,credential_id,base_url,mode,updated_by,updated_at,created_at,provider_format,envelope_format,envelope_body_generation,envelope_wrap_generation,envelope_master_key_ref,bearer_kind,bearer_last4,bearer_unsafe,vault_status_format
+col-select provider_link_chain momo_app id,position,base_url,mode,enabled,updated_by,updated_at,created_at,provider_format,envelope_format,envelope_body_generation,envelope_wrap_generation,envelope_master_key_ref,bearer_kind,bearer_last4,bearer_unsafe,vault_status_format
+col-select personal_provider_link momo_app id,workspace_id,owner_member_id,format,base_url,label,issued_by,issued_at,revoked_at,revoked_by,envelope_format,envelope_body_generation,envelope_wrap_generation,envelope_master_key_ref

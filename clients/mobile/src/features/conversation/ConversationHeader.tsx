@@ -3,6 +3,7 @@ import {viewWithoutRest} from '@momo/core/features/connection/screenState';
 import type {RealtimeStatus} from '@momo/core/lib/realtimeEvents';
 import {
   CONNECTION_MARK,
+  CONNECTION_TONE,
   presentConnection,
   type ConnectionPresentation,
 } from '@momo/core/features/connection/presentation';
@@ -179,13 +180,21 @@ export function ConversationHeader({
       : railStatus === undefined
         ? null
         : presentConnection(viewWithoutRest(railStatus, true, Date.now()), false);
-  const bannerTitle = shown === null ? null : formatMessage(shown.title);
+  // #6027: 대화 머리에서는 오프라인 동안 기존 「오프라인이에요」 알약을 중복으로 세우지 않고,
+  // 같은 자리(이름 알약 아래, 흐름 밖 절대 배치)에 회전하는 오르트 로더와 「연결 중…」을 보인다.
+  const isOfflineBand = shown !== null && shown.tone === CONNECTION_TONE.offline;
+  const bannerTitle =
+    shown === null
+      ? null
+      : formatMessage(isOfflineBand ? CONNECTION_KEYS.connecting : shown.title);
   const bannerDetail =
-    shown === null || shown.detail === null ? null : formatMessage(shown.detail);
+    shown === null || isOfflineBand || shown.detail === null
+      ? null
+      : formatMessage(shown.detail);
   const reconnectable = shown !== null && shown.canReconnect && onReconnect !== undefined;
   const reconnectLabel = formatMessage(CONNECTION_KEYS.reconnectNow);
-  // 띠 안쪽의 곁 표시: 다시 붙는 중이면 오르트 로더가 돌고, 진행 중인 것이 없으면(기기 오프라인) 같은 마크가 멈춘다(#3961 design-review
-  // M-2), 방금 돌아왔으면 확인 표시다. 같은 자리·같은 크기라 마크가 바뀌어도 알약의 높이는 변하지 않는다.
+  // 띠 안쪽의 곁 표시: 다시 붙는 중이거나 대화 화면 오프라인(#6027)이면 오르트 로더가 돌고,
+  // 방금 돌아왔으면 확인 표시다. 같은 자리·같은 크기라 마크가 바뀌어도 알약의 높이는 변하지 않는다.
   const bannerBody =
     shown === null ? null : (
       <>
@@ -200,7 +209,7 @@ export function ConversationHeader({
         ) : (
           <OortLoader
             size={BANNER_LOADER_SIZE}
-            still={shown.mark === CONNECTION_MARK.still}
+            still={shown.mark === CONNECTION_MARK.still && !isOfflineBand}
             testID="connection-loader"
           />
         )}

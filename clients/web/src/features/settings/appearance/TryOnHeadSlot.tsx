@@ -378,10 +378,11 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
           </Button>
           <Dialog open={panelOpen} onOpenChange={setPanelOpen}>
             <DialogContent
+              variant="sheet"
               opener={chipRef.current}
               onOpenAutoFocus={focusPrimaryOnOpen}
               data-testid="theme-try-on-sheet"
-              className="try-on-sheet safe-area-bottom bottom-0 left-0 top-auto max-w-none origin-bottom translate-x-0"
+              className="try-on-sheet"
             >
               <div className="try-on-sheet-body flex flex-col gap-3">
                 <span aria-hidden="true" className="try-on-sheet-grip" />
@@ -634,10 +635,11 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
           </Button>
           <Dialog open={panelOpen} onOpenChange={setPanelOpen}>
             <DialogContent
+              variant="sheet"
               opener={chipRef.current}
               onOpenAutoFocus={focusPrimaryOnOpen}
               data-testid="theme-undo-bar"
-              className="try-on-sheet safe-area-bottom bottom-0 left-0 top-auto max-w-none origin-bottom translate-x-0"
+              className="try-on-sheet"
             >
               <div className="try-on-sheet-body flex flex-col gap-3">
                 <span aria-hidden="true" className="try-on-sheet-grip" />
@@ -809,10 +811,11 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
         </Button>
         <Dialog open={panelOpen} onOpenChange={setPanelOpen}>
           <DialogContent
+            variant="sheet"
             opener={chipRef.current}
             onOpenAutoFocus={focusPrimaryOnOpen}
             data-testid="theme-reverted-bar"
-            className="try-on-sheet safe-area-bottom bottom-0 left-0 top-auto max-w-none origin-bottom translate-x-0"
+            className="try-on-sheet"
           >
             <div className="try-on-sheet-body flex flex-col gap-3">
               <span aria-hidden="true" className="try-on-sheet-grip" />

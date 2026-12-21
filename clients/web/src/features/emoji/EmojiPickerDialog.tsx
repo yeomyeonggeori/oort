@@ -136,8 +136,12 @@ export function EmojiPickerDialog({
     if (!open) setSkinOpen(false);
   }, [open]);
 
+  // 표준 이모지 표가 실제로 설 때만 358KB 카탈로그를 싣는다(#7648): 첫 탭이 이모티콘(팀 보관함)일 때
+  // 미리 싣고 setEntries를 치면 이모티콘 탭과 격자 전체가 한 번 더 그려진다. 이미 실은 카탈로그는 탭 왕복에 재사용한다.
+  const needsCatalog = open && !team;
+
   useEffect(() => {
-    if (!open) return;
+    if (!needsCatalog || entries !== null) return;
     let live = true;
     setError(false);
     loadCatalog().then(
@@ -154,7 +158,7 @@ export function EmojiPickerDialog({
     return () => {
       live = false;
     };
-  }, [open, loadNonce]);
+  }, [needsCatalog, entries, loadNonce]);
 
   const handlePick = (emoji: string, base: string) => {
     recordEmojiUse(base);
@@ -209,10 +213,11 @@ export function EmojiPickerDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           ref={sheetRef}
+          variant="sheet"
           tabIndex={-1}
           opener={opener}
           data-testid={testId}
-          className="safe-area-bottom bottom-0 left-0 top-auto max-h-pane-lg max-w-none translate-x-0 gap-2 rounded-lg p-3"
+          className="max-h-pane-lg origin-center gap-2 p-3"
           onEscapeKeyDown={onEscapeKeyDown}
           onOpenAutoFocus={(event) => {
             // 검색창을 포커스하면 소프트 키보드가 fixed 시트를 덮는다. 그렇다고

@@ -1,4 +1,4 @@
-import {ApiError, followThread, markThreadRead, unfollowThread, uuidEq, type Message} from '@momo/core/lib/api';
+import {ApiError, followThread, markThreadRead, unfollowThread, uuidEq, type Channel, type Message} from '@momo/core/lib/api';
 import {createThreadReadSender} from '@momo/core/features/timeline/threadRead';
 import {
   createThreadFollowController,
@@ -24,6 +24,7 @@ import {useConnectionGates} from '../connection/useConnectionGates';
 import {threadArrivalSurface} from './sendArrival';
 import {Timeline} from './Timeline';
 import type {WorkRequestOpen} from '@momo/core/features/timeline/commandSuggest';
+import type {SignalStateSnapshot} from '@momo/core/features/timeline/signal';
 import type {MessageRowActions} from './MessageRow';
 import type {UseTimelineResult} from './useTimeline';
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
@@ -77,6 +78,7 @@ export function ThreadPanel({
   notice,
   timeline,
   directory,
+  channels,
   myMemberId,
   nowMs,
   onClose,
@@ -90,6 +92,8 @@ export function ThreadPanel({
   onApprovalSettled,
   onOpenMessage,
   onOpenWorkRequest,
+  signalStates,
+  signalActions,
   followable = true,
 }: {
   /** 되살린 실패 답글은 원글이 아직 대화 목록에 없을 수 있다. */
@@ -110,6 +114,13 @@ export function ThreadPanel({
    * 채널 화면과 같은 콜백이다. 없으면 카드는 한 줄로만 선다.
    */
   onOpenWorkRequest?: (prefill: WorkRequestOpen) => void;
+  /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1, #7468). */
+  signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
+  /** Optional host-verified signal control handlers (closed when absent, ADR-0235 D5, #7468). */
+  signalActions?: Pick<
+    MessageRowActions,
+    'onPauseSignal' | 'onTakeOverSignal' | 'onRevertSignalDecision'
+  >;
   /** Production supplies both; isolated legacy render fixtures may omit them. */
   workspaceId?: string;
   channelId?: string;
@@ -128,6 +139,7 @@ export function ThreadPanel({
   notice?: {text: string; onDismiss: () => void};
   timeline: UseTimelineResult;
   directory: Directory;
+  channels?: readonly Channel[];
   myMemberId: string;
   nowMs: number;
   onClose: () => void;
@@ -387,6 +399,7 @@ export function ThreadPanel({
       // 결과가 눈에 안 보인다(바로 아래 `onQuote` 의 부재와 같은 이유).
       onRepropose: (draft: string) => seedDraft(threadDraftKey(root.id), draft, undefined, channelId),
       ...(onOpenWorkRequest !== undefined ? {onOpenWorkRequest} : {}),
+      ...(signalActions ?? {}),
       // No `onOpenThread`: see the header. Every row here is already in one.
       //
       // No `onQuote` either, and that absence is a decision rather than an
@@ -411,6 +424,7 @@ export function ThreadPanel({
       openEvidence,
       onOpenMessage,
       onOpenWorkRequest,
+      signalActions,
       root.id,
       channelId,
     ],
@@ -597,6 +611,10 @@ export function ThreadPanel({
                 pins={timeline.pins}
                 // 링크 카드(#4883) — 채널과 **같은 지도**다. 답글에 달린 링크의 카드가 여기서도 선다.
                 unfurls={timeline.unfurls}
+                channels={channels}
+                originRefs={timeline.originRefs}
+                onVisibleMessages={timeline.resolveVisibleOrigins}
+                signalStates={signalStates}
                 myMemberId={myMemberId}
                 // A thread has no older page to fetch: `loadReplies` walks every
                 // cursor before it resolves.

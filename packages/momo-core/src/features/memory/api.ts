@@ -27,9 +27,11 @@
 // =============================================================================
 
 import { ApiError } from "../../lib/api";
+import { createGuardedQuery, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
 import { fetchWithDeadline } from "../../lib/http";
-import { responseRecord } from "../../lib/wire";
+import { responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
+import { isCurrentSession, sessionStamp, type SessionStamp } from "../../lib/sessionStamp";
 import {
   parseChannelMemorySettings,
   parseEditedMemoryItem,
@@ -72,6 +74,13 @@ import {
   type PatchWorkspaceMemorySettingsInput,
   type WorkspaceMemorySettings,
 } from "./model";
+import {
+  describeMemoryTopicDetail, followEmptyTopicPages, memoryTopicScopeKey,
+  parseChannelMemoryTopicPage, parseMemoryTopicDetailResponse, parseWorkspaceMemoryTopicPage,
+  type ChannelMemoryTopicPage, type ChannelMemoryTopicReadResult, type GetMemoryTopicOptions,
+  type ListMemoryTopicsOptions, type MemoryTopic, type MemoryTopicDetailView,
+  type ReadMemoryTopicsPageOptions, type WorkspaceMemoryTopicPage, type WorkspaceMemoryTopicReadResult,
+} from "./topics";
 
 async function memoryRequest(path: string, init: RequestInit = {}): Promise<unknown> {
   const headers = new Headers(init.headers);
@@ -215,6 +224,124 @@ export function patchMyMemorySettings(
     method: "PATCH",
     body: JSON.stringify({ paused }),
   }).then(parseMemberMemorySettings);
+}
+
+function topicQuerySuffix(options: ListMemoryTopicsOptions): string {
+  const query = new URLSearchParams();
+  if (options.cursor !== undefined) query.set("cursor", options.cursor);
+  if (options.limit !== undefined) query.set("limit", String(options.limit));
+  const suffix = query.toString();
+  return suffix === "" ? "" : `?${suffix}`;
+}
+
+/** Permission-checked memory topics of one channel (ADR-0196 증보 기1·기2, #7817). */
+export function listChannelMemoryTopics(
+  workspaceId: string, channelId: string, options: ListMemoryTopicsOptions = {}
+): Promise<ChannelMemoryTopicPage> {
+  return memoryRequest(
+    `${channelMemoryPath(workspaceId, channelId)}/topics${topicQuerySuffix(options)}`,
+    { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) }
+  ).then(parseChannelMemoryTopicPage);
+}
+
+/** Permission-checked memory topics grouped by readable channel (ADR-0196 증보 기1·기2, #7817). */
+export function listWorkspaceMemoryTopics(
+  workspaceId: string, options: ListMemoryTopicsOptions = {}
+): Promise<WorkspaceMemoryTopicPage> {
+  return memoryRequest(
+    `${workspacePath(workspaceId)}/memory/topics${topicQuerySuffix(options)}`,
+    { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) }
+  ).then(parseWorkspaceMemoryTopicPage);
+}
+
+function createTopicAbortError(message: string): Error {
+  if (typeof DOMException === "function") return new DOMException(message, "AbortError");
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
+function assertTopicSession(startedAs: SessionStamp): void {
+  if (!isCurrentSession(startedAs)) {
+    throw createTopicAbortError("Session changed while reading memory topics.");
+  }
+}
+
+/** Follow `nextCursor` past empty channel topic pages until a visible topic or the last page arrives. */
+export async function readChannelMemoryTopicsPage(
+  workspaceId: string, channelId: string, options: ReadMemoryTopicsPageOptions = {}
+): Promise<ChannelMemoryTopicReadResult> {
+  const startedAs = sessionStamp();
+  const { page, hasMore, pagesRead } = await followEmptyTopicPages(
+    async (cursor) => {
+      assertTopicSession(startedAs);
+      const nextPage = await listChannelMemoryTopics(workspaceId, channelId, { ...options, cursor });
+      if (!options.signal?.aborted) assertTopicSession(startedAs);
+      return nextPage;
+    },
+    (current) => current.topics.length > 0, options
+  );
+  assertTopicSession(startedAs);
+  return { ...page, hasMore, pagesRead };
+}
+
+/** Follow `nextCursor` past empty workspace topic pages until a visible topic or the last page arrives. */
+export async function readWorkspaceMemoryTopicsPage(
+  workspaceId: string, options: ReadMemoryTopicsPageOptions = {}
+): Promise<WorkspaceMemoryTopicReadResult> {
+  const startedAs = sessionStamp();
+  const { page, hasMore, pagesRead } = await followEmptyTopicPages(
+    async (cursor) => {
+      assertTopicSession(startedAs);
+      const nextPage = await listWorkspaceMemoryTopics(workspaceId, { ...options, cursor });
+      if (!options.signal?.aborted) assertTopicSession(startedAs);
+      return nextPage;
+    },
+    (current) => current.channels.some((group) => group.topics.length > 0), options
+  );
+  assertTopicSession(startedAs);
+  return { ...page, hasMore, pagesRead };
+}
+
+/** One permission-checked memory topic read with the same wire rules as topic list reads (#7893). */
+export async function getMemoryTopic(
+  workspaceId: string, topicId: string, options: GetMemoryTopicOptions = {}
+): Promise<MemoryTopic> {
+  const ws = workspaceId.trim(), id = topicId.trim();
+  if (!ws || !id) throw new WireShapeError();
+  if (options.signal?.aborted) throw options.signal.reason !== undefined ? options.signal.reason : createTopicAbortError("The operation was aborted.");
+  const startedAs = sessionStamp();
+  const raw = await memoryRequest(`${workspacePath(ws)}/memory/topics/${encodeURIComponent(id)}`, {
+    cache: "no-store", ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (options.signal?.aborted) throw options.signal.reason !== undefined ? options.signal.reason : createTopicAbortError("The operation was aborted.");
+  assertTopicSession(startedAs);
+  return parseMemoryTopicDetailResponse(raw, id);
+}
+
+export interface MemoryTopicReader {
+  getState(): GuardedQueryState<MemoryTopic>;
+  topic(): MemoryTopic | null;
+  detail(): MemoryTopicDetailView | null;
+  subscribe(listener: (state: GuardedQueryState<MemoryTopic>) => void): () => void;
+  read(workspaceId: string, topicId: string): Promise<GuardedQuerySettleResult<MemoryTopic>>;
+  purgeScope(nextScopeKey?: string): void;
+  syncSession(): GuardedQueryState<MemoryTopic>;
+}
+
+/** Guarded reader clearing stale topic data on 404/403 denial, topic switch, or session change (#7893). */
+export function createMemoryTopicReader(options: GuardedQueryOptions = {}): MemoryTopicReader {
+  const query = createGuardedQuery<MemoryTopic>(options);
+  return {
+    getState: () => query.getState(),
+    topic: () => { const state = query.getState(); return state.status === "granted" ? state.data : null; },
+    detail: () => { const state = query.getState(); return state.status === "granted" ? describeMemoryTopicDetail(state.data) : null; },
+    subscribe: (listener) => query.subscribe(listener),
+    read: (workspaceId, topicId) =>
+      query.run(({ signal }) => getMemoryTopic(workspaceId, topicId, { signal }), { scopeKey: memoryTopicScopeKey(workspaceId, topicId) }),
+    purgeScope: (nextScopeKey) => { query.purgeScope(nextScopeKey); },
+    syncSession: () => query.syncSession(),
+  };
 }
 
 function itemPath(workspaceId: string, itemId: string): string {

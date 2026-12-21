@@ -5,7 +5,8 @@
 //! ```
 //!
 //! The bag is operator-only. Members who need one key get a derived projection
-//! (`allowed-models`, and `WorkspaceDto.roleLabels` on `GET /v1/workspaces/{ws}`).
+//! (`allowed-models`, and `WorkspaceDto.roleLabels` / `WorkspaceDto.defaultAppearance`
+//! on `GET /v1/workspaces/{ws}`).
 //! That identity GET still must not grow a `settings` field.
 
 use axum::extract::{Path, Query, State};
@@ -35,8 +36,8 @@ use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, require_human, require_workspace_operator, settle_db,
-    workspace_scope, DbRejectable,
+    agent_tenant_tx, audit_via_token_id, require_human, require_workspace_admin_read,
+    require_workspace_admin_write, settle_db, workspace_scope, DbRejectable,
 };
 use crate::AppState;
 
@@ -135,7 +136,7 @@ pub async fn get(
 ) -> Result<Json<Value>, ApiError> {
     require_human(&principal, "workspace settings require a human bearer")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_workspace_operator(&state, &principal, workspace_id).await?;
+    require_workspace_admin_read(&state, &principal, workspace_id).await?;
     let include_status = wants_limits_status(&query)?;
     let caps = state.team_ai_caps;
     let process = delegation_process_facts(&state);
@@ -169,13 +170,57 @@ pub async fn get(
 pub async fn patch(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<crate::auth::FullPersonSession>>,
     Path(workspace): Path<String>,
     Query(query): Query<SettingsQuery>,
     Json(mut request): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
     require_human(&principal, "workspace settings require a human bearer")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_workspace_operator(&state, &principal, workspace_id).await?;
+    require_workspace_admin_write(&state, &principal, workspace_id).await?;
+    // ADR-0200 증보 8 L10 (#6067): the agent reaction switch moves only on a person's full app
+    // session — never on a developer token, a narrow push token, or anything an agent holds.
+    if request
+        .get(momo_settings::AGENT_REACTIONS_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "agent_reactions can only be changed from a person's app session",
+        ));
+    }
+    // ADR-0218 증보 13 §19 Y3 (#6069): the same rule for the switch over every agent's own expressions.
+    if request
+        .get(momo_settings::AGENT_SELF_EXPRESSIONS_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "agent_self_expressions can only be changed from a person's app session",
+        ));
+    }
+    // ADR-0231 D4 · D7, ADR-0229 D3 (#6648): the workspace-level "파일 묶음" switch moves only
+    // from a workspace owner/admin's full person app session.
+    if request
+        .get(momo_settings::FILE_COLLECTIONS_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "file_collections can only be changed from a person's app session",
+        ));
+    }
+    // ADR-0229 R87 (#6760): the member-registration switch for external connections moves only
+    // from a workspace owner/admin's full person app session, like the switches above.
+    if request
+        .get(momo_settings::MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "member_personal_hosted_connections can only be changed from a person's app session",
+        ));
+    }
     let include_status = wants_limits_status(&query)?;
     // ADR-0201 증보 v3 B3 (#5040): a screen may carry the consent record of the 「공급자로 가는
     // 내용」 line on the PATCH it already sends. It is a record, not a setting — so it is taken out
@@ -195,6 +240,20 @@ pub async fn patch(
         .unwrap_or_default();
     let outcome: DbRejectable<Value> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            // ADR-0229 R87 (#7092): the member-registration switch is a workspace owner's or
+            // admin's alone. An installation operator's `platform:read` session, which opens the
+            // rest of this bag, does not move it (R87's operator cell is ×).
+            if request
+                .get(momo_settings::MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING)
+                .is_some()
+                && !momo_auth::active_workspace_role(conn, workspace_id, member_id)
+                    .await?
+                    .is_some_and(|role| role.is_admin())
+            {
+                return Ok(Err(ApiError::forbidden(
+                    "member_personal_hosted_connections is changed by a workspace owner or admin",
+                )));
+            }
             let existing = match read_workspace_settings_for_update(conn, workspace_id).await? {
                 Some(settings) => as_object(Some(settings)),
                 None => return Ok(Err(ApiError::not_found("workspace not found"))),

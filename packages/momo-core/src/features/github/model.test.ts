@@ -204,6 +204,53 @@ describe("와이어 읽기", () => {
     expect(overview.subscriptions[0].repoId).toBe(1);
   });
 
+  it("설치별 쓰기 승인(writePermissionsAccepted)과 저장소별 가지 보호(branchProtectionVerified)를 보존한다", () => {
+    const overview = parseWorkspaceOverview({
+      appRegistered: true,
+      installations: [
+        {
+          installationId: 77,
+          accountLogin: "acme-unapproved",
+          accountType: "Organization",
+          repositorySelection: "selected",
+          suspended: false,
+          writePermissionsAccepted: false,
+          repositories: [
+            {
+              repoId: 501,
+              fullName: "acme-unapproved/protected",
+              private: true,
+              branchProtectionVerified: true,
+            },
+          ],
+        },
+        {
+          installationId: 78,
+          accountLogin: "acme-approved",
+          accountType: "Organization",
+          repositorySelection: "selected",
+          suspended: false,
+          writePermissionsAccepted: true,
+          repositories: [
+            {
+              repoId: 502,
+              fullName: "acme-approved/unprotected",
+              private: false,
+              branchProtectionVerified: false,
+            },
+          ],
+        },
+      ],
+      subscriptions: [],
+      features: ["pulls"],
+      defaultFeatures: ["pulls"],
+    });
+    expect(overview.installations[0].writePermissionsAccepted).toBe(false);
+    expect(overview.installations[0].repositories[0].branchProtectionVerified).toBe(true);
+    expect(overview.installations[1].writePermissionsAccepted).toBe(true);
+    expect(overview.installations[1].repositories[0].branchProtectionVerified).toBe(false);
+  });
+
   it("옛 서버가 기능 목록을 안 주면 아는 일곱과 기본 둘로 돌아간다", () => {
     const overview = parseWorkspaceOverview({ appRegistered: false, installations: [], subscriptions: [] });
     expect(overview.features).toEqual([...GITHUB_FEATURE_IDS]);

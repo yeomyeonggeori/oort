@@ -15,6 +15,7 @@ import {useFormatMessage} from './src/i18n/useFormatMessage';
 import {useAuthGate} from './src/session/useSession';
 import AppShell from './src/shell/AppShell';
 import {startExpressionDiskBoot} from './src/features/expressions/disk/boot';
+import {installLiveActivityLinkInbox} from './src/liveActivity/linkInbox';
 import {getPersistedSession, initSessionStore} from './src/storage/secureSession';
 import {MobileLocaleProvider} from './src/i18n/LocaleProvider';
 
@@ -71,6 +72,7 @@ function AppChrome(): React.JSX.Element {
 
   useEffect(() => {
     const teardown = installReactQueryBridges();
+    const teardownLiveActivityLinks = installLiveActivityLinkInbox();
     bootSpawnPort();
     let cancelled = false;
     const sessionReady = initSessionStore();
@@ -90,6 +92,7 @@ function AppChrome(): React.JSX.Element {
     });
     return () => {
       cancelled = true;
+      teardownLiveActivityLinks();
       teardown();
     };
   }, []);

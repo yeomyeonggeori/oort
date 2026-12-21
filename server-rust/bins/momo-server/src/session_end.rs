@@ -44,7 +44,10 @@ use momo_auth::device_key::{
 };
 use momo_db::{DbError, PgConnection};
 use momo_messaging::{hold_lineage_schedules_in_tx, hold_member_schedules_in_tx, RevocationCause};
-use momo_push::{invalidate_member_push_tokens_in_tx, invalidate_session_push_tokens_in_tx};
+use momo_push::{
+    end_member_live_activities_in_tx, end_session_live_activities_in_tx,
+    invalidate_member_push_tokens_in_tx, invalidate_session_push_tokens_in_tx,
+};
 use uuid::Uuid;
 
 /// Why one lineage ended — which decides whether its device keys end too.
@@ -91,6 +94,8 @@ pub(crate) async fn end_session_lineage_in_tx(
     end: LineageEnd,
 ) -> Result<(), DbError> {
     invalidate_session_push_tokens_in_tx(conn, workspace_id, member_id, session_id).await?;
+    // ADR-0204 증보 8 R1 (#7520): close active Live Activities bound to this session lineage.
+    end_session_live_activities_in_tx(conn, workspace_id, member_id, session_id).await?;
     if let Some(reason) = end.key_revocation() {
         revoke_session_device_keys_in_tx(conn, workspace_id, member_id, session_id, reason)
             .await
@@ -143,6 +148,8 @@ pub(crate) async fn end_member_sessions_in_tx(
     cause: RevocationCause,
 ) -> Result<(), DbError> {
     invalidate_member_push_tokens_in_tx(conn, workspace_id, member_id).await?;
+    // ADR-0204 증보 8 R2 (#7520): close every active Live Activity of this member.
+    end_member_live_activities_in_tx(conn, workspace_id, member_id).await?;
     revoke_member_device_keys_in_tx(conn, workspace_id, member_id)
         .await
         .map_err(DbError::from)?;

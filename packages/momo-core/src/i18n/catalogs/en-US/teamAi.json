@@ -88,5 +88,6 @@
   "teamAi.delegation.reasonPinUnresolved": "The server has no connection details for Hermes.",
   "teamAi.delegation.reasonCeilingUnset": "The server operator has turned off Hermes help.",
   "teamAi.delegation.reasonDailyCap": "Today's Hermes requests are used up.",
-  "teamAi.delegation.reasonUnknown": "The current status is unknown."
+  "teamAi.delegation.reasonUnknown": "The current status is unknown.",
+  "teamAi.nextStep.privateChannel": "{name} (private)"
 }

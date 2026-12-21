@@ -8,6 +8,7 @@ import {
   credentialKind,
   credentialKindLabel,
   credentialMeta,
+  formatMoment,
   grantPreviewRows,
   OAUTH_LINK_MODE,
   parseAuthJson,
@@ -402,6 +403,17 @@ describe("연결 상태 표면 (Goal 2)", () => {
         text: "토큰 있음 · 만료 시각 미확인",
         tone: "ok",
       });
+    });
+  });
+
+  describe("formatMoment", () => {
+    it("defaults to ko-KR and formats in the requested locale without Korean glyphs in en-US", () => {
+      const sample = new Date(2026, 8, 27, 11, 45).getTime();
+      expect(formatMoment(sample)).toBe(new Date(sample).toLocaleString("ko-KR"));
+      const en = formatMoment(sample, "en-US");
+      expect(en).toBe(new Date(sample).toLocaleString("en-US"));
+      expect(en).not.toBe(formatMoment(sample, "ko-KR"));
+      expect(en).not.toMatch(/[가-힣]/);
     });
   });
 });

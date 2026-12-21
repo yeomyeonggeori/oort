@@ -6,5 +6,8 @@
   "search.state.searchAllConversations": "すべての会話で検索",
   "search.recent.removeLabel": "最近の検索「{query}」を削除",
   "search.recent.removeInLabel": "最近の検索「{query}」（{where}）を削除",
-  "search.row.fileLabel": "{name}、{source}、{date}、{meta}"
+  "search.row.fileLabel": "{name}、{source}、{date}、{meta}",
+  "search.kind.reset": "リセット",
+  "search.kind.resetLabel": "検索条件をすべてクリア",
+  "search.scope.chosenChip": "{name}で"
 }

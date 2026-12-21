@@ -84,6 +84,7 @@ import {
 import { Timeline, type TimelineJump } from "@/features/timeline/Timeline";
 import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
+import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
 import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
 import { searchEntryLabel, searchRoutePath } from "@momo/core/features/search/searchModel";
 import { CascadeProvider } from "@/features/timeline/cascadeRail";
@@ -1229,6 +1230,26 @@ export function ChatShell() {
     ).length;
     return humans > 0 ? humans : null;
   }, [channel, channelMembers, directoryQuery.isPending]);
+  // 신호 원문·조작 자격(ADR-0235 D3 · D5, #7468): 현재 공간·채널의 활성 사람 멤버로 확인될 때만 허용한다.
+  const viewerIsActiveChannelMember = useMemo(() => {
+    if (!channel || channel.kind === "dm" || directoryQuery.isPending) return false;
+    const me = memberFor(directory, session.member.id);
+    const inChannelList = channelsQuery.groups.channels.some((c) => uuidEq(c.id, channel.id));
+    return resolveSignalViewerMembership({
+      workspaceId,
+      channelId: channel.id,
+      viewerMember: me,
+      sessionMember: session.member,
+      hostChannelActive: inChannelList,
+    }).isChannelActiveMember;
+  }, [
+    channel,
+    channelsQuery.groups.channels,
+    directory,
+    directoryQuery.isPending,
+    session.member,
+    workspaceId,
+  ]);
   const channelMemberListStatus: ChannelMemberListStatus = directoryQuery.isFetching
     ? "loading"
     : directoryQuery.error !== null
@@ -1898,6 +1919,7 @@ export function ChatShell() {
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
               channelTopic={channel?.topic}
+              isChannelActiveMember={viewerIsActiveChannelMember}
               peer={peer}
               dmGroup={dmGroup}
               reachedStart={timeline.reachedStart}
@@ -2023,6 +2045,8 @@ export function ChatShell() {
             onDeleteMessage: timeline.deleteMessage,
           }}
           onOpenWorkSession={openWorkSession}
+          onJumpToMessage={onJumpToMessage}
+          isChannelActiveMember={viewerIsActiveChannelMember}
           isPlayEntrance={timeline.isPlayEntrance}
           onEntranceConsumed={timeline.consumeEntrance}
           onThreadRead={timeline.applyThreadRead}

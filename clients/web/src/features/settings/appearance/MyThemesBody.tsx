@@ -29,7 +29,7 @@ import { baseModes, deriveUserThemeMode, userPaintFor } from "@/design/themes/de
 import { clearElementPaint, paintElement } from "@/design/themes/paint";
 import { Button } from "@/design/ui/button";
 import { ConfirmDialog } from "@/design/ui/confirm-dialog";
-import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -538,6 +538,7 @@ function RenameDialog({
   const [name, setName] = useState(theme?.name ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formId = useId();
   const inputId = useId();
   const ok = normalizeUserThemeName(name) !== null;
   const submit = async () => {
@@ -558,43 +559,46 @@ function RenameDialog({
     <Dialog open={theme !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       {theme ? (
         <DialogContent opener={opener} data-testid="my-theme-rename">
-          {/* 안쪽 여백은 제목과 폼이 진다(확인 창 `ConfirmDialog`와 같은 둘레 16 · 간격 12). */}
-          <DialogTitle className="px-4 pt-4">{t("settings.myTheme.rename")}</DialogTitle>
-          <form
-            className="flex flex-col gap-3 px-4 pb-4 pt-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            <label htmlFor={inputId} className="text-meta font-semibold text-ink-muted">
-              {t("settings.myTheme.name")}
-            </label>
-            <Input
-              id={inputId}
-              value={name}
-              onChange={(event) => {
-                setName(event.currentTarget.value);
-                setError(null);
+          <DialogHeader title={t("settings.myTheme.rename")} />
+          <DialogBody>
+            <form
+              id={formId}
+              className="flex flex-col gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit();
               }}
-              maxLength={60}
-              aria-invalid={!ok || undefined}
-            />
-            {!ok ? <p className="break-keep text-meta text-danger">{t("settings.myTheme.nameInvalid")}</p> : null}
-            {error ? (
-              <p className="break-keep text-meta text-danger" role="alert" data-testid="my-theme-rename-error">
-                {error}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-                {t("settings.myTheme.cancel")}
-              </Button>
-              <Button type="submit" disabled={!ok || busy} aria-busy={busy || undefined} data-testid="my-theme-rename-save">
-                {t("settings.myTheme.renameSave")}
-              </Button>
-            </div>
-          </form>
+            >
+              <label htmlFor={inputId} className="text-meta font-semibold text-ink-muted">
+                {t("settings.myTheme.name")}
+              </label>
+              <Input
+                id={inputId}
+                value={name}
+                onChange={(event) => {
+                  setName(event.currentTarget.value);
+                  setError(null);
+                }}
+                maxLength={60}
+                aria-invalid={!ok || undefined}
+              />
+              {!ok ? <p className="break-keep text-meta text-danger">{t("settings.myTheme.nameInvalid")}</p> : null}
+              {error ? (
+                <p className="break-keep text-meta text-danger" role="alert" data-testid="my-theme-rename-error">
+                  {error}
+                </p>
+              ) : null}
+            </form>
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={t("settings.myTheme.cancel")}
+            cancelDisabled={busy}
+            onCancel={onClose}
+          >
+            <Button type="submit" form={formId} disabled={!ok || busy} aria-busy={busy || undefined} data-testid="my-theme-rename-save">
+              {t("settings.myTheme.renameSave")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       ) : null}
     </Dialog>

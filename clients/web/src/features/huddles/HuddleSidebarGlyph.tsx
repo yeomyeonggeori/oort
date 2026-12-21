@@ -16,7 +16,11 @@ import { useOptionalHuddleSession } from "./huddleSession";
  *      목록 재조회를 기다리지 않고 표지를 바로 거둔다.
  *   3. 그 밖의 채널(또는 열린 채널이 아직 준비되기 전)만 채널 목록의 `active_huddle`을 쓴다. 없음 · `null` · 어긋난 모양은 아무것도 그리지 않는다.
  */
-export function HuddleSidebarGlyph({ channel }: { channel: Pick<Channel, "id" | "active_huddle"> }) {
+export function HuddleSidebarGlyph({
+  channel,
+}: {
+  channel: Pick<Channel, "id" | "active_huddle" | "activeHuddle">;
+}) {
   const formatMessage = useFormatMessage();
   const call = useOptionalHuddleSession();
   const projection = useHuddleChannelSnapshot(channel.id);

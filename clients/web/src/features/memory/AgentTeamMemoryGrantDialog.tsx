@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Bot, Globe, KeyRound, Laptop, Power, Server, User, Users } from "lucide-react";
 import {
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS,
   AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS,
   agentTeamMemoryExecutionPlaceDisplayKey,
   agentTeamMemoryOutsideNoticeKind,
+  type AgentTeamMemoryOutsideNoticeKind,
 } from "@momo/core/features/memory/agentGrantsCopyKeys";
 import {
   agentExecutionSide,
+  type AgentTeamMemoryExecutionPlace,
   type AgentTeamMemoryGrant,
 } from "@momo/core/features/memory/agentGrantsModel";
 import type { MemoryOperatorSwitches } from "@momo/core/features/memory/model";
@@ -14,31 +17,66 @@ import { Button } from "@/design/ui/button";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFacts,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   restoreDialogOpenerFocus,
   useRestoreFocusOnClose,
+  type DialogFactItem,
   type DialogFocusTarget,
+  type DialogNoteKind,
 } from "@/design/ui/dialog";
+import { StatusChip } from "@/design/ui/status-chip";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
-// 에이전트 팀 기억 허용 확인 창 (장면 G2, ADR-0196 증보 2026-12-02 · ADR-0229 R55, #7410).
+// 에이전트 팀 기억 허용 확인 창 (장면 G2 · 모달 재디자인 M2(b) · M4,
+// ADR-0196 증보 2026-12-02 · ADR-0229 R55, #7410 · #7488).
 //
 // 켤 때만 열고, 거둘 때는 확인 없이 한 번에 처리한다.
 //   가. 서버 안 개인 에이전트: 팀원도 부를 수 있게 바뀔 때의 범위 · 주인 미전달 · 알림 안내
-//   나. 서버 밖 에이전트(에이전트 소유자의 컴퓨터 · 외부 서비스): 팀 기억을 보내는 곳 · AI 권한 · 소유자 직접 호출 한정
-//       (+ 운영자 「서버 밖 전달」 미활성 시 대기 안내)
-//   다. 서버 안 팀 에이전트: 가운데 안내 상자 없이 상세와 꺼짐 안내만 표시
+//   나. 서버 밖 에이전트(에이전트 소유자의 컴퓨터 · 외부 서비스): 팀 기억을 보내는 곳 · AI 권한 ·
+//       전송 항목 칩(전송 해당 시) · 소유자 직접 호출 한정 (+ 운영자 「서버 밖 전달」 미활성 시 대기 안내)
+//   다. 서버 안 팀 에이전트: 추가 안내 줄 없이 「켜면」 사실 타일과 발 첫 줄 꺼짐 안내만 표시
 //
-// 공용 `ConfirmDialog`(design/ui/confirm-dialog.tsx)로 옮기지 않은 까닭: 이 창은 시안 G2의 머리 선 · 키-값 넷 ·
-// 가운데 안내 상자 · 아래 한 줄이라는 몸을 가져서 `ConfirmBody`(제목 · 설명 · 경고 한 줄)에 들어가지 않는다.
-// 대신 같은 계약을 따른다: 서고 `CONFIRM_ARM_MS` 동안 확정이 눌림을 받지 않는다(상수는 공용 부품에서 가져온다).
+// 공용 창 부품(`DialogHeader` · `DialogBody` · `DialogGroup` · `DialogFacts` · `DialogNote` ·
+// `DialogFooter`)을 쓰되, 확인 단추는 공용 `ConfirmDialog` 계약과 같은 `CONFIRM_ARM_MS` 확정 잠금을 따른다.
 // =============================================================================
 
 const DIALOG_OFFLINE_REASON_ID = "memory-agent-grant-confirm-offline-reason";
+
+const SEND_SCOPE_CHIP_CLASS =
+  "inline-flex min-h-control-sm max-w-full items-center rounded-md border border-line bg-surface px-2 py-marker text-label font-medium text-ink break-keep [overflow-wrap:anywhere]";
+
+function executionPlaceIcon(place: AgentTeamMemoryExecutionPlace): ReactNode {
+  switch (place) {
+    case "local_machine":
+      return <Laptop aria-hidden="true" />;
+    case "external_connection":
+      return <Globe aria-hidden="true" />;
+    case "same_server":
+    case "shared_runner":
+    case "dedicated_runner":
+      return <Server aria-hidden="true" />;
+  }
+}
+
+function outsideNoticeNoteKind(kind: AgentTeamMemoryOutsideNoticeKind): DialogNoteKind {
+  switch (kind) {
+    case "personal_external":
+    case "team_external":
+      return "scope";
+    case "personal_local":
+      return "wait";
+    case "unconfirmed_external":
+      return "unknown";
+  }
+}
 
 /**
  * 확정 단추. 창이 서서 이 단추가 붙는 순간부터 `CONFIRM_ARM_MS` 동안 눌림 · Enter · Space를 받지 않는다
@@ -149,8 +187,15 @@ export function AgentTeamMemoryGrantDialog({
     lastOpenerRef.current = opener;
   }
   const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const errorRef = useRef<HTMLParagraphElement | null>(null);
 
   useRestoreFocusOnClose(open, lastOpenerRef);
+
+  useEffect(() => {
+    if (error !== null) {
+      errorRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [error]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && !busy) {
@@ -165,6 +210,12 @@ export function AgentTeamMemoryGrantDialog({
   const isTeam = activeGrant !== null && activeGrant.classification === "team";
   const outsideKind = activeGrant === null ? null : agentTeamMemoryOutsideNoticeKind(activeGrant);
   const isOutsideLocal = outsideKind === "personal_local";
+  const isClassificationPending =
+    activeGrant !== null &&
+    (activeGrant.classificationStatus === "pending" || activeGrant.classification === undefined);
+  const showsSendScope = isOutside && !isOutsideLocal;
+  const showOperatorOff =
+    isOutside && !isOutsideLocal && operatorSwitches?.offServerDeliveryEnabled === false;
 
   const ownerLabel = isTeam
     ? formatMessage("memoryGrantsAdmin.field.managedBy")
@@ -194,6 +245,46 @@ export function AgentTeamMemoryGrantDialog({
   const callableValue =
     activeGrant === null ? "" : formatCallableBy(activeGrant, formatMessage);
 
+  const factItems: DialogFactItem[] =
+    activeGrant === null
+      ? []
+      : [
+          {
+            key: "owner",
+            icon: <User aria-hidden="true" />,
+            label: ownerLabel,
+            value: ownerValue,
+            muted: activeGrant.owner === undefined,
+            chip: isClassificationPending ? (
+              <StatusChip
+                tone="warn"
+                className="whitespace-normal py-marker break-keep [overflow-wrap:anywhere]"
+                testId="memory-agent-grant-confirm-classification-pending"
+              >
+                {formatMessage("memoryGrants.kind.pending")}
+              </StatusChip>
+            ) : undefined,
+          },
+          {
+            key: "place",
+            icon: executionPlaceIcon(activeGrant.executionPlace),
+            label: placeLabel,
+            value: placeValue,
+          },
+          {
+            key: "model",
+            icon: <KeyRound aria-hidden="true" />,
+            label: formatMessage("memoryGrantsAdmin.field.model"),
+            value: modelValue,
+          },
+          {
+            key: "callableBy",
+            icon: <Users aria-hidden="true" />,
+            label: formatMessage("memoryGrantsAdmin.field.callableBy"),
+            value: callableValue,
+          },
+        ];
+
   const offlineLocked = offline && !busy;
 
   return (
@@ -204,7 +295,7 @@ export function AgentTeamMemoryGrantDialog({
         data-testid="memory-agent-grant-confirm-dialog"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          cancelRef.current?.focus();
+          cancelRef.current?.focus({ preventScroll: true });
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -213,94 +304,116 @@ export function AgentTeamMemoryGrantDialog({
       >
         {activeGrant !== null && (
           <>
-            <div className="flex min-w-0 shrink-0 flex-col gap-1 border-b border-line p-4">
-              <DialogTitle
-                className="break-keep wrap-break-word"
-                data-testid="memory-agent-grant-confirm-title"
+            <DialogHeader
+              icon={<Bot aria-hidden="true" />}
+              iconTone="agent"
+              title={
+                <span data-testid="memory-agent-grant-confirm-title">
+                  {formatMessage("memoryGrantsAdmin.confirm.title", {
+                    name: activeGrant.displayName,
+                  })}
+                </span>
+              }
+              description={
+                <span data-testid="memory-agent-grant-confirm-desc">
+                  {isOutsideLocal
+                    ? formatMessage("memoryGrantsAdmin.confirm.descOutsideLocal", {
+                        name: activeGrant.owner?.displayName ?? "",
+                      })
+                    : isOutside
+                      ? formatMessage("memoryGrantsAdmin.confirm.descOutside")
+                      : formatMessage("memoryGrantsAdmin.confirm.descInside")}
+                </span>
+              }
+            />
+
+            <DialogBody>
+              <DialogGroup
+                title={formatMessage("common.dialogGroup.whenEnabled")}
+                data-testid="memory-agent-grant-confirm-group"
               >
-                {formatMessage("memoryGrantsAdmin.confirm.title", {
-                  name: activeGrant.displayName,
-                })}
-              </DialogTitle>
-              <DialogDescription data-testid="memory-agent-grant-confirm-desc">
-                {isOutsideLocal
-                  ? formatMessage("memoryGrantsAdmin.confirm.descOutsideLocal", {
-                      name: activeGrant.owner?.displayName ?? "",
-                    })
-                  : isOutside
-                    ? formatMessage("memoryGrantsAdmin.confirm.descOutside")
-                    : formatMessage("memoryGrantsAdmin.confirm.descInside")}
-              </DialogDescription>
-            </div>
+                <DialogFacts
+                  items={factItems}
+                  className="rounded-none bg-transparent"
+                  data-testid="memory-agent-grant-confirm-details"
+                />
 
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-              <dl
-                className="flex min-w-0 flex-col gap-2 text-body"
-                data-testid="memory-agent-grant-confirm-details"
-              >
-                <div className="grid grid-cols-3 gap-2">
-                  <dt className="break-keep text-ink-muted">{ownerLabel}</dt>
-                  <dd className="col-span-2 min-w-0 break-keep wrap-break-word text-ink">{ownerValue}</dd>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <dt className="break-keep text-ink-muted">{placeLabel}</dt>
-                  <dd className="col-span-2 min-w-0 break-keep wrap-break-word text-ink">{placeValue}</dd>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <dt className="break-keep text-ink-muted">
-                    {formatMessage("memoryGrantsAdmin.field.model")}
-                  </dt>
-                  <dd className="col-span-2 min-w-0 break-keep wrap-break-word text-ink">{modelValue}</dd>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <dt className="break-keep text-ink-muted">
-                    {formatMessage("memoryGrantsAdmin.field.callableBy")}
-                  </dt>
-                  <dd className="col-span-2 min-w-0 break-keep wrap-break-word text-ink">{callableValue}</dd>
-                </div>
-              </dl>
+                {showsSendScope && (
+                  <DialogNote
+                    kind="send"
+                    data-note-kind="send"
+                    data-testid="memory-agent-grant-confirm-sends"
+                  >
+                    <span>{formatMessage("common.dialogGroup.sends")}</span>
+                    <div className="flex min-w-0 flex-wrap gap-2">
+                      <span
+                        className={SEND_SCOPE_CHIP_CLASS}
+                        data-testid="memory-agent-grant-send-chip-items"
+                      >
+                        {formatMessage("common.dialogScope.memoryItems")}
+                      </span>
+                      <span
+                        className={SEND_SCOPE_CHIP_CLASS}
+                        data-testid="memory-agent-grant-send-chip-summary"
+                      >
+                        {formatMessage("timeline.card.summary")}
+                      </span>
+                      <span
+                        className={SEND_SCOPE_CHIP_CLASS}
+                        data-testid="memory-agent-grant-send-chip-evidence"
+                      >
+                        {formatMessage("common.dialogScope.memoryEvidence")}
+                      </span>
+                    </div>
+                  </DialogNote>
+                )}
 
-              {isPersonalInside && (
-                <div
-                  className="flex min-w-0 flex-col gap-1 rounded-lg bg-surface-muted px-3 py-2 text-meta text-ink break-keep"
-                  data-testid="memory-agent-grant-confirm-personal-notice"
-                >
-                  <p>
-                    {activeGrant.callableBy === "teammates"
-                      ? formatMessage("memoryGrantsAdmin.confirm.personalTeammates")
-                      : activeGrant.owner
-                        ? formatMessage("memoryGrantsAdmin.confirm.personalOwnerOnlyBy", {
-                            name: activeGrant.owner.displayName,
-                          })
-                        : formatMessage("memoryGrantsAdmin.confirm.personalOwnerOnly")}
-                  </p>
-                  <p>{formatMessage("memoryGrantsAdmin.confirm.personalHiddenChannel")}</p>
-                  {activeGrant.callableBy === "owner_only" && (
-                    <p>{formatMessage("memoryGrantsAdmin.confirm.personalAdminAlert")}</p>
-                  )}
-                </div>
-              )}
+                {isPersonalInside && (
+                  <DialogNote
+                    kind="scope"
+                    data-note-kind="scope"
+                    data-testid="memory-agent-grant-confirm-personal-notice"
+                  >
+                    <p>
+                      {activeGrant.callableBy === "teammates"
+                        ? formatMessage("memoryGrantsAdmin.confirm.personalTeammates")
+                        : activeGrant.owner
+                          ? formatMessage("memoryGrantsAdmin.confirm.personalOwnerOnlyBy", {
+                              name: activeGrant.owner.displayName,
+                            })
+                          : formatMessage("memoryGrantsAdmin.confirm.personalOwnerOnly")}
+                    </p>
+                    <p>{formatMessage("memoryGrantsAdmin.confirm.personalHiddenChannel")}</p>
+                    {activeGrant.callableBy === "owner_only" && (
+                      <p>{formatMessage("memoryGrantsAdmin.confirm.personalAdminAlert")}</p>
+                    )}
+                  </DialogNote>
+                )}
 
-              {isOutside && outsideKind !== null && (
-                <div
-                  className="flex min-w-0 flex-col gap-1 rounded-lg bg-surface-muted px-3 py-2 text-meta text-ink break-keep"
-                  data-testid="memory-agent-grant-confirm-outside-notice"
-                >
-                  <p>
-                    {formatMessage(AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS[outsideKind])}
-                  </p>
-                  {!isOutsideLocal && operatorSwitches?.offServerDeliveryEnabled === false && (
-                    <p>{formatMessage("memoryGrantsAdmin.confirm.outsideOperatorOff")}</p>
-                  )}
-                </div>
-              )}
-
-              <p
-                className="break-keep text-meta text-ink-muted"
-                data-testid="memory-agent-grant-confirm-off-footer"
-              >
-                {formatMessage("memoryGrantsAdmin.confirm.offFooter")}
-              </p>
+                {isOutside && outsideKind !== null && (
+                  <div
+                    className="divide-y divide-line"
+                    data-testid="memory-agent-grant-confirm-outside-notice"
+                  >
+                    <DialogNote
+                      kind={outsideNoticeNoteKind(outsideKind)}
+                      data-note-kind={outsideNoticeNoteKind(outsideKind)}
+                      data-testid="memory-agent-grant-confirm-outside-kind-note"
+                    >
+                      <p>{formatMessage(AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS[outsideKind])}</p>
+                    </DialogNote>
+                    {showOperatorOff && (
+                      <DialogNote
+                        kind="wait"
+                        data-note-kind="wait"
+                        data-testid="memory-agent-grant-confirm-outside-operator-off"
+                      >
+                        <p>{formatMessage("memoryGrantsAdmin.confirm.outsideOperatorOff")}</p>
+                      </DialogNote>
+                    )}
+                  </div>
+                )}
+              </DialogGroup>
 
               {offline && (
                 <p
@@ -314,6 +427,7 @@ export function AgentTeamMemoryGrantDialog({
               )}
               {error !== null && (
                 <p
+                  ref={errorRef}
                   role="alert"
                   className="break-keep text-meta text-danger"
                   data-testid="memory-agent-grants-write-error"
@@ -321,13 +435,20 @@ export function AgentTeamMemoryGrantDialog({
                   {error}
                 </p>
               )}
-            </div>
+            </DialogBody>
 
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 pb-4">
+            <DialogFooter
+              footnote={
+                <span data-testid="memory-agent-grant-confirm-off-footer">
+                  {formatMessage("memoryGrantsAdmin.confirm.offFooter")}
+                </span>
+              }
+              footnoteIcon={<Power aria-hidden="true" />}
+            >
               <Button
                 ref={cancelRef}
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 aria-disabled={busy || undefined}
                 className={busy ? "opacity-50 hover:opacity-50" : undefined}
                 onClick={() => {
@@ -335,6 +456,7 @@ export function AgentTeamMemoryGrantDialog({
                   onCancel();
                 }}
                 data-testid="memory-agent-grant-confirm-cancel"
+                data-dialog-cancel=""
               >
                 {formatMessage("common.action.cancel")}
               </Button>
@@ -348,7 +470,7 @@ export function AgentTeamMemoryGrantDialog({
               >
                 {formatMessage("memoryGrantsAdmin.confirm.submit")}
               </ArmedSubmitButton>
-            </div>
+            </DialogFooter>
           </>
         )}
       </DialogContent>

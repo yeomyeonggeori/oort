@@ -53,7 +53,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use momo_drive::DriveError;
-use momo_expressions::media::{self, Rejected};
+use momo_expressions::media::{self, Rejected, RenditionTableStatus};
 use momo_messaging::{
     bytes_match_mime, picture_name, record_picture_refused_in_tx, redeem_agent_picture_in_tx,
     token_is_well_formed, write_picture_in_tx, AgentPictureTarget, PictureWriteRefused,
@@ -72,18 +72,38 @@ pub(crate) const BODY_DEADLINE: Duration = Duration::from_secs(10);
 /// `Retry-After` of the one 503 a caller may retry (`busy`).
 const BUSY_RETRY_AFTER_SECONDS: u64 = 5;
 /// The three types the route accepts, by magic. GIF is not among them.
-const SNIFFED: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
+/// `pub(crate)`: the Agent Port picture road (`routes::agent_uploads`, #6013) sniffs the same three.
+pub(crate) const SNIFFED: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
+
+/// `GET /v1/agent-media/config` — the api's current, authoritative expression rendition table.
+///
+/// This is deliberately on the worker-only prefix the public edge already blocks. It reads the same
+/// [`AppState`] value every api encoding path uses, so the worker cannot independently turn on wide rows.
+/// No cache may carry the value across an api restart that changes the operator setting.
+pub async fn config(
+    State(state): State<AppState>,
+) -> (
+    [(axum::http::HeaderName, &'static str); 1],
+    Json<RenditionTableStatus>,
+) {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(RenditionTableStatus {
+            expression_rendition_table: state.expression_rendition_table,
+        }),
+    )
+}
 
 /// The one refusal that depends on the token: unknown, malformed, another workspace's, expired,
 /// spent, run over, someone gone, channel archived, slot beyond the run's limit — all this exact
 /// answer, so the status says nothing about which.
-fn refused() -> Response {
+pub(crate) fn refused() -> Response {
     ApiError::not_found("not found").into_response()
 }
 
 /// A refusal made **without** touching the database or after the caller proved the token: a status
 /// and one closed word, nothing else. Only `busy` may be retried and says when.
-fn closed(status: StatusCode, code: &'static str) -> Response {
+pub(crate) fn closed(status: StatusCode, code: &'static str) -> Response {
     let error = ApiError::coded(status, code, code);
     if code == "busy" {
         error
@@ -95,7 +115,7 @@ fn closed(status: StatusCode, code: &'static str) -> Response {
 }
 
 /// `Content-Length` as one number, or `None` when it is absent, repeated or not a number.
-fn declared_length(headers: &HeaderMap) -> Option<u64> {
+pub(crate) fn declared_length(headers: &HeaderMap) -> Option<u64> {
     let mut values = headers.get_all(header::CONTENT_LENGTH).iter();
     let first = values.next()?;
     if values.next().is_some() {
@@ -126,7 +146,7 @@ async fn refuse_after(
 
 /// Delete an object whose row was never written. A failure to delete leaves an object no row
 /// names; the log line is a fixed word and nothing the archive said.
-async fn discard(state: &AppState, drive_file_id: &str) {
+pub(crate) async fn discard(state: &AppState, drive_file_id: &str) {
     if state.drive.delete_file(drive_file_id).await.is_err() {
         tracing::warn!(
             cause = "object_left",
@@ -273,6 +293,7 @@ async fn land(
     let mime_out = prepared.mime.clone();
     let name = picture_name(target.slot, &mime_out);
     let size_out = i64::try_from(prepared.data.len()).unwrap_or(i64::MAX);
+    let sha256_out = momo_drive::sha256_bytes(&prepared.data);
     let stored = match state
         .drive
         .put_object(target.channel_id, &name, &mime_out, prepared.data)
@@ -305,11 +326,28 @@ async fn land(
 
     // 10. The row: re-prove, count, write. A refusal here writes nothing, so the object goes too.
     let drive_file_id = stored.drive_file_id.clone();
+    let sha256 = match stored.sha256 {
+        Some(digest) if digest != sha256_out => {
+            discard(&state, &drive_file_id).await;
+            return refuse_after(
+                &state,
+                workspace_id,
+                &target,
+                StatusCode::BAD_GATEWAY,
+                "storage_failed",
+                bytes_in,
+            )
+            .await;
+        }
+        Some(digest) => digest,
+        None => sha256_out,
+    };
     let picture = StoredPicture {
         drive_file_id: stored.drive_file_id,
         name,
         mime: mime_out.clone(),
         size_bytes: size_out,
+        sha256,
         mime_in,
         bytes_in,
         decode_ms,

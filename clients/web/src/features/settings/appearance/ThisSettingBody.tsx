@@ -27,7 +27,7 @@ import {
 import { getAppearance, useAppearance } from "@/design/theme";
 import { startThemeTryOn, undoLastAppliedTheme, useAppliedUndo } from "@/design/themeTryOn";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
 import { useUserThemes } from "@/design/userThemes";
@@ -173,6 +173,7 @@ function ExportDialog({
   const themes = useUserThemes();
   const [name, setName] = useState(defaultName);
   const [error, setError] = useState<string | null>(null);
+  const formId = useId();
   const inputId = useId();
   const photo = appearance.wallpaper?.kind === "image";
   const valid = normalizeThemeFileName(name) !== null;
@@ -204,55 +205,58 @@ function ExportDialog({
     <Dialog open={open} onOpenChange={(next) => (!next && !busy ? onClose() : undefined)}>
       {open ? (
         <DialogContent opener={opener} data-testid={THIS_SETTING_TEST_ID.exportDialog} aria-describedby={undefined}>
-          <DialogTitle className="px-4 pt-4">{t("settings.thisSetting.exportTitle")}</DialogTitle>
-          <form
-            className="flex flex-col gap-3 px-4 pb-4 pt-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            <p className="break-keep text-meta text-ink-muted">{t("settings.thisSetting.exportBody")}</p>
-            <label htmlFor={inputId} className="text-meta font-semibold text-ink-muted">
-              {t("settings.myTheme.name")}
-            </label>
-            <Input
-              id={inputId}
-              value={name}
-              onChange={(event) => {
-                setName(event.currentTarget.value);
-                setError(null);
+          <DialogHeader title={t("settings.thisSetting.exportTitle")} />
+          <DialogBody>
+            <form
+              id={formId}
+              className="flex flex-col gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit();
               }}
-              maxLength={60}
-              aria-invalid={!valid || undefined}
-              aria-describedby={nameError || error ? `${inputId}-error` : undefined}
-              data-testid={THIS_SETTING_TEST_ID.exportName}
-            />
-            <Facts
-              rows={[
-                { label: t("settings.thisSetting.includes"), value: t("settings.thisSetting.includesValue") },
-                { label: t("settings.thisSetting.excludes"), value: t("settings.thisSetting.excludesValue") },
-              ]}
-            />
-            {photo ? (
-              <p className="break-keep text-meta text-ink" data-testid={THIS_SETTING_TEST_ID.photoLeftOut}>
-                {t("settings.thisSetting.photoLeftOut")}
-              </p>
-            ) : null}
-            {nameError || error ? (
-              <p id={`${inputId}-error`} className="break-keep text-meta text-danger" role="alert">
-                {nameError ?? error}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={onClose}>
-                {t("settings.myTheme.cancel")}
-              </Button>
-              <Button type="submit" disabled={!valid || busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.exportSave}>
-                {t("settings.myTheme.save")}
-              </Button>
-            </div>
-          </form>
+            >
+              <p className="break-keep text-meta text-ink-muted">{t("settings.thisSetting.exportBody")}</p>
+              <label htmlFor={inputId} className="text-meta font-semibold text-ink-muted">
+                {t("settings.myTheme.name")}
+              </label>
+              <Input
+                id={inputId}
+                value={name}
+                onChange={(event) => {
+                  setName(event.currentTarget.value);
+                  setError(null);
+                }}
+                maxLength={60}
+                aria-invalid={!valid || undefined}
+                aria-describedby={nameError || error ? `${inputId}-error` : undefined}
+                data-testid={THIS_SETTING_TEST_ID.exportName}
+              />
+              <Facts
+                rows={[
+                  { label: t("settings.thisSetting.includes"), value: t("settings.thisSetting.includesValue") },
+                  { label: t("settings.thisSetting.excludes"), value: t("settings.thisSetting.excludesValue") },
+                ]}
+              />
+              {photo ? (
+                <p className="break-keep text-meta text-ink" data-testid={THIS_SETTING_TEST_ID.photoLeftOut}>
+                  {t("settings.thisSetting.photoLeftOut")}
+                </p>
+              ) : null}
+              {nameError || error ? (
+                <p id={`${inputId}-error`} className="break-keep text-meta text-danger" role="alert">
+                  {nameError ?? error}
+                </p>
+              ) : null}
+            </form>
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={t("settings.myTheme.cancel")}
+            onCancel={onClose}
+          >
+            <Button type="submit" form={formId} disabled={!valid || busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.exportSave}>
+              {t("settings.myTheme.save")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       ) : null}
     </Dialog>
@@ -353,19 +357,14 @@ export function ImportDialog({
     <Dialog open={state !== null} onOpenChange={(next) => (!next && !busy ? onClose() : undefined)}>
       {state ? (
         <DialogContent opener={opener} data-testid={THIS_SETTING_TEST_ID.importDialog} aria-describedby={undefined}>
-          <DialogTitle className="px-4 pt-4">{t("settings.thisSetting.importTitle")}</DialogTitle>
-          <div className="flex flex-col gap-3 px-4 pb-4 pt-3">
+          <DialogHeader title={t("settings.thisSetting.importTitle")} />
+          <DialogBody>
             {state.kind === "error" ? (
               <>
                 <p className="break-all text-meta text-ink-muted">{state.fileName}</p>
                 <p className="break-keep text-body text-danger" role="alert" data-testid={THIS_SETTING_TEST_ID.importError}>
                   {t(state.message)}
                 </p>
-                <div className="flex justify-end">
-                  <Button type="button" variant="secondary" onClick={onClose}>
-                    {t("common.action.close")}
-                  </Button>
-                </div>
               </>
             ) : (
               <>
@@ -393,22 +392,27 @@ export function ImportDialog({
                     {error}
                   </p>
                 ) : null}
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-                    {t("settings.myTheme.cancel")}
-                  </Button>
-                  {mode === "apply" ? (
-                    <Button type="button" variant="secondary" onClick={tryOn} disabled={busy} data-testid="this-setting-import-try-on">
-                      {t("settings.thisSetting.tryOn")}
-                    </Button>
-                  ) : null}
-                  <Button type="button" onClick={() => void apply()} disabled={busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.importApply}>
-                    {t(mode === "save" ? "settings.thisSetting.saveToMine" : "settings.thisSetting.apply")}
-                  </Button>
-                </div>
               </>
             )}
-          </div>
+          </DialogBody>
+          {state.kind === "error" ? (
+            <DialogFooter cancelLabel={t("common.action.close")} onCancel={onClose} />
+          ) : (
+            <DialogFooter
+              cancelLabel={t("settings.myTheme.cancel")}
+              cancelDisabled={busy}
+              onCancel={onClose}
+            >
+              {mode === "apply" ? (
+                <Button type="button" variant="secondary" onClick={tryOn} disabled={busy} data-testid="this-setting-import-try-on">
+                  {t("settings.thisSetting.tryOn")}
+                </Button>
+              ) : null}
+              <Button type="button" onClick={() => void apply()} disabled={busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.importApply}>
+                {t(mode === "save" ? "settings.thisSetting.saveToMine" : "settings.thisSetting.apply")}
+              </Button>
+            </DialogFooter>
+          )}
         </DialogContent>
       ) : null}
     </Dialog>

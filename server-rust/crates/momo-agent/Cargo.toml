@@ -60,6 +60,7 @@ momo-outbox = { path = "../momo-outbox" }
 # because a suite that inserted them by hand would prove nothing about the seq
 # and outbox invariants it exists to guard.
 momo-messaging = { path = "../momo-messaging" }
+momo-test-support = { path = "../momo-test-support" }
 chrono.workspace = true
 sqlx.workspace = true
 

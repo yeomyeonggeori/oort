@@ -16,6 +16,7 @@ import {circleLook} from './sheetModel';
 import {usePalette, useStyles} from './theme';
 import {
   font,
+  line,
   SAFE_GUTTER,
   SHEET,
   slopTo,
@@ -283,6 +284,7 @@ type PageHeaderExit =
  */
 export function PageHeader({
   title,
+  subtitle,
   closeLabel,
   onClose,
   closeTestID,
@@ -290,10 +292,13 @@ export function PageHeader({
   back,
   trailing,
   titleTestID,
+  subtitleTestID,
   testID,
 }: {
   title: string;
+  subtitle?: string;
   titleTestID?: string;
+  subtitleTestID?: string;
   testID?: string;
 } & PageHeaderExit): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -309,7 +314,12 @@ export function PageHeader({
           />
         ) : null}
       </View>
-      <HeaderTitle title={title} testID={titleTestID} />
+      <HeaderTitle
+        title={title}
+        subtitle={subtitle}
+        testID={titleTestID}
+        subtitleTestID={subtitleTestID}
+      />
       <View style={[styles.side, styles.sideEnd]}>
         {back ? (
           (trailing ?? null)
@@ -328,21 +338,46 @@ export function PageHeader({
 
 function HeaderTitle({
   title,
+  subtitle,
   testID,
+  subtitleTestID,
 }: {
   title: string;
+  subtitle?: string;
   testID?: string;
+  subtitleTestID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  if (subtitle === undefined) {
+    return (
+      <Text
+        accessibilityRole="header"
+        style={styles.title}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        testID={testID}>
+        {title}
+      </Text>
+    );
+  }
   return (
-    <Text
-      accessibilityRole="header"
-      style={styles.title}
-      numberOfLines={1}
-      maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-      testID={testID}>
-      {title}
-    </Text>
+    <View style={styles.titleBlock}>
+      <Text
+        accessibilityRole="header"
+        style={styles.titleStacked}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        testID={testID}>
+        {title}
+      </Text>
+      <Text
+        style={styles.subtitle}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        testID={subtitleTestID}>
+        {subtitle}
+      </Text>
+    </View>
   );
 }
 
@@ -356,8 +391,8 @@ const buildStyles = (color: Palette) => {
       paddingHorizontal: SAFE_GUTTER,
       gap: space.sm,
     },
-    // 양쪽 칸이 같은 폭(44)이라 제목이 정확히 가운데다 — Buzz 의 `left:64 right:64` 와 같은 결과.
-    side: {width: TOUCH_TARGET, justifyContent: 'center'},
+    // 양쪽 칸 최소 폭을 44로 맞춰 원형 단추 헤더는 대칭을 지키고, 오른쪽 글자 단추(「선택」 등)는 내용 폭만큼 넓어져 잘리지 않는다.
+    side: {minWidth: TOUCH_TARGET, justifyContent: 'center'},
     sideEnd: {alignItems: 'flex-end'},
     title: {
       flex: 1,
@@ -365,6 +400,24 @@ const buildStyles = (color: Palette) => {
       fontSize: font.heading,
       fontWeight: '600',
       color: color.text,
+    },
+    titleBlock: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    titleStacked: {
+      textAlign: 'center',
+      fontSize: font.heading,
+      fontWeight: '600',
+      color: color.text,
+    },
+    subtitle: {
+      textAlign: 'center',
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+      fontVariant: ['tabular-nums'],
     },
     circle: {
       width: SHEET.circle,

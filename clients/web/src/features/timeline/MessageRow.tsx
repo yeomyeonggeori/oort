@@ -126,6 +126,17 @@ import type { BubbleView } from "./bubbleRows";
 import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
+import { SentViaMark } from "./SentViaMark";
+import {
+  parseSignalMessage,
+  resolveSignalViewerMembership,
+} from "@momo/core/features/timeline/signal";
+import {
+  SignalOriginBadges,
+  SignalPlainBody,
+  SignalStatusStrip,
+  type SignalRowHandlers,
+} from "./SignalMessageParts";
 import { EditRequestContext } from "./editRequest";
 import { onNextPointerMove } from "@/features/sidebar/pointerTrail";
 import { ReactionChips } from "./ReactionChips";
@@ -159,7 +170,7 @@ import { useMarkUnread } from "./useMarkUnread";
 import { useTimelineLive } from "./timelineLiveContext";
 import { useConversationEntrance } from "./conversationEntrance";
 import { useSendArrive } from "./sendArrive";
-import { commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
+import { appearanceSuggestionEnvelope, commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
 import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
@@ -411,6 +422,7 @@ export function MessageRow({
   runStatus,
   showThought = false,
   onOpenRemind,
+  signalHandlers,
 }: {
   message: Message;
   startsGroup: boolean;
@@ -525,6 +537,8 @@ export function MessageRow({
   showThought?: boolean;
   /** 가상 목록 바깥에서 알림 다시 받기 상자를 소유할 때 넘긴다(#6587). */
   onOpenRemind?: (request: MessageRowRemindRequest) => void;
+  /** 신호 글(ADR-0235, #7468) 조작·원문 보기 핸들러와 멤버십 문맥. */
+  signalHandlers?: SignalRowHandlers;
 }) {
   // 대화 밀도의 아바타 한 변(28 · 32 · 36) — `size-message-avatar`와 같은 값을 코어 표에서 읽어 얼굴 판정에 넘긴다(#6826).
   const messageAvatarSize = useMessageAvatarSize();
@@ -565,9 +579,44 @@ export function MessageRow({
   const [rowFocused, setRowFocused] = useState(false);
   const openMemberProfile = useOpenMemberProfile();
   const author = memberFor(directory, message.authorMemberId);
-  const isAgent = author?.kind === "agent";
-  const name = author?.displayName ?? formatMessage(missingMemberLabelKey(directory));
+  const signal = useMemo(() => parseSignalMessage(message), [message]);
+  const isAgent = signal === null && author?.kind === "agent";
+  const name = signal?.addressLabel ?? author?.displayName ?? formatMessage(missingMemberLabelKey(directory));
   const owner = isAgent ? memberFor(directory, author?.ownerHumanId) : null;
+  const viewerId = signalHandlers?.viewerMemberId ?? actions?.myMemberId ?? session?.member.id ?? null;
+  const viewerMember = viewerId ? memberFor(directory, viewerId) : null;
+  const resolvedViewer =
+    signal === null
+      ? null
+      : resolveSignalViewerMembership({
+          workspaceId,
+          channelId: message.channelId,
+          viewerMember,
+          sessionMember: session?.member ?? null,
+          viewerIdOverridden: signalHandlers?.viewerMemberId !== undefined,
+          hostChannelActive: signalHandlers?.isChannelActiveMember,
+        });
+  const effectiveSignalHandlers: SignalRowHandlers | undefined =
+    signal === null || resolvedViewer === null
+      ? undefined
+      : {
+          workspaceId,
+          viewerMemberId: resolvedViewer.viewerMemberId,
+          viewerRole: signalHandlers?.viewerRole ?? resolvedViewer.viewerRole,
+          viewerIsAgent: signalHandlers?.viewerIsAgent ?? resolvedViewer.viewerIsAgent,
+          viewerIsHuman: signalHandlers?.viewerIsHuman ?? resolvedViewer.viewerIsHuman,
+          viewerStatus: signalHandlers?.viewerStatus ?? resolvedViewer.viewerStatus,
+          viewerWorkspaceId: signalHandlers?.viewerWorkspaceId ?? resolvedViewer.viewerWorkspaceId,
+          isChannelActiveMember: resolvedViewer.isChannelActiveMember,
+          signalState: signalHandlers?.signalState,
+          onJumpToMessage:
+            signalHandlers?.onJumpToMessage ??
+            (onJumpToMessage ? (id) => onJumpToMessage(id, null) : undefined),
+          onPauseSignal: signalHandlers?.onPauseSignal,
+          onTakeOverSignal: signalHandlers?.onTakeOverSignal,
+          onRevertSignalDecision: signalHandlers?.onRevertSignalDecision,
+          onLoadSignalRaw: signalHandlers?.onLoadSignalRaw,
+        };
   const deleted = message.state === "deleted";
   // 에이전트를 부른 메시지(누가 불렀든, #4619): 칩이 서는 행이다. 칩이 있는 머리 줄은 줄바꿈이 없고, 머리 줄이 없는
   // 이어지는 행에서는 시각이 서는 거터 칸에 아이콘 칩이 선다.
@@ -616,6 +665,7 @@ export function MessageRow({
   const previewText =
     message.body?.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
   const rollup = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
+  const showsDevMark = !deleted && message.sentVia === "dev";
   const showsEditedMark = message.state === "edited" && !editing;
   // 이슈 #1146 M3 — 이 행이 고정돼 있다는 흔적. 왜 그리는지·왜 이 줄인지·왜
   // accent가 아닌지는 코어의 `PIN_ROW_MARK` 독스트링에 있다.
@@ -684,7 +734,7 @@ export function MessageRow({
   const SuggestionCard = useContext(CommandSuggestSlot);
   const threadSurfaceRoot = useContext(ThreadSurfaceRoot);
   const suggestion = useMemo(
-    () => (SuggestionCard ? commandSuggestCard(message, directory) : null),
+    () => (SuggestionCard ? commandSuggestCard(message, directory) ?? appearanceSuggestionEnvelope(message, directory) : null),
     [SuggestionCard, message, directory]
   );
   // 코메토 카드 「바깥 에이전트 연결」(시안 E-4a). 위 판독기가 모르는 명령이라 전용 판독기가 따로 읽는다.
@@ -1194,8 +1244,9 @@ export function MessageRow({
           · N-2). */}
       <div data-row-body className="min-w-0 flex-1">
         {bubble?.showName && (
-          <div className={cn("bubble-name font-semibold", isAgent ? AGENT_TEXT : "text-ink-muted")} data-testid="bubble-name">
-            {isAgent ? `@${author?.handle ?? name}` : name}
+          <div className={cn("bubble-name flex min-w-0 flex-wrap items-center gap-1 font-semibold", isAgent ? AGENT_TEXT : "text-ink-muted")} data-testid="bubble-name">
+            <span className="truncate">{isAgent ? `@${author?.handle ?? name}` : name}</span>
+            {signal !== null && <SignalOriginBadges signal={signal} />}
             {/* 머리 줄의 에이전트 표지 → 이름 줄(시안 D-3b). 눈에는 이름 색, 귀에는 이 낱말(#4065와 같은 처리). 관리자 병기도 함께 옮긴다. */}
             {isAgent && <span className="sr-only">{formatMessage("timeline.message.agentSuffix")}</span>}
             {owner && <span className="ms-1 font-normal text-ink-muted">{formatMessage("timeline.message.managedBy", { name: owner.displayName })}</span>}
@@ -1216,15 +1267,17 @@ export function MessageRow({
                 회계가 사라진다(skill §9, 디렉터리·워크스트림이 쓰는 같은 문장).
                 지우는 대신 **이름에 묶는다**: 가운뎃점이 둘을 한 신원 블록으로
                 읽히게 하고, 시각만 따로 남는다. */}
-            <span className="flex min-w-0 items-baseline gap-1">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-1">
               <span
                 className={cn(
                   "truncate text-body font-semibold",
                   isAgent ? AGENT_TEXT : "text-ink"
                 )}
+                data-testid={signal !== null ? "signal-author-name" : undefined}
               >
                 {isAgent ? `@${author?.handle ?? name}` : name}
               </span>
+              {signal !== null && <SignalOriginBadges signal={signal} />}
               {/* 「에이전트」 배지는 눈에서 뺐다(#4065): 눈에는 이름 색(--agent)과 둥근
                   사각 아바타가 에이전트임을 나르고, 귀에는 이 낱말이 나른다. 색은
                   보조기술에 닿지 않으므로 글자 없이 두면 정보가 사라진다. */}
@@ -1261,6 +1314,11 @@ export function MessageRow({
                 } : undefined}
               />
             )}
+          </div>
+        )}
+        {signal !== null && !bubble?.showName && !(startsGroup && !bubble) && (
+          <div className="mb-0.5 flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
+            <SignalOriginBadges signal={signal} />
           </div>
         )}
         {/* 본문 **위**: 본문을 싸는 카드의 윗칸이다(#5381 Q4). 스레드 롤업이 본문 아래 꼬리에
@@ -1328,6 +1386,8 @@ export function MessageRow({
                   .finally(() => setEditPending(false));
               }}
             />
+          ) : signal !== null ? (
+            <SignalPlainBody signal={signal} body={message.body} />
           ) : hasBody ? (
             // `foldKey`가 메시지 id인 이유는 접힘 상태가 이 행보다 오래 살아야
             // 하기 때문이다: 긴 답을 펴 놓고 위 대화를 확인하러 갔다 오면
@@ -1350,6 +1410,18 @@ export function MessageRow({
           ))}
         </QuoteCardAround>
         </BubbleLine>
+        {/* 신호 글 상태 한 줄 · 조작 · 가려진 원문 보기 (ADR-0235 D3 · D5, #7468). */}
+        {!deleted && signal !== null && (
+          <SignalStatusStrip
+            key={`${workspaceId}:${message.channelId}:${message.id}:${signal.id}:${viewerId ?? ""}`}
+            messageId={message.id}
+            channelId={message.channelId}
+            messageCreatedAtMs={message.createdAtMs}
+            signal={signal}
+            directory={directory}
+            handlers={effectiveSignalHandlers}
+          />
+        )}
         {/* 서버 안내 줄의 문 (#2871): 본문 문장이 말한 곳으로 바로 간다. */}
         {!deleted && <NoticeActionLink message={message} />}
         {appNotice && <AppNoticeLine notice={appNotice} />}
@@ -1391,7 +1463,7 @@ export function MessageRow({
           />
           </BubbleLine>
         )}
-        {!deleted && unfurls.length > 0 && (
+        {!deleted && signal === null && unfurls.length > 0 && (
           <UnfurlCards
             unfurls={unfurls}
             canRemove={
@@ -1486,7 +1558,7 @@ export function MessageRow({
             `chat-light.png`: 본문 → 👍 2 → 수정됨). 「수정됨」은 **본문에 대한 서술**
             이므로 본문 바로 밑에 있어야 어느 메시지 것인지 되짚지 않는다. 칩은
             그 메시지에 대한 **남들의 반응**이라 한 겹 바깥이 맞다. */}
-        {(stopMark || showsEditedMark || showsPinMark || rollup || repeatLabel) && (
+        {(stopMark || showsDevMark || showsEditedMark || showsPinMark || rollup || repeatLabel) && (
           <div
             className={cn("mt-1 flex flex-wrap items-center gap-2 text-meta text-ink-muted", bubble && "bubble-tail")}
             data-testid="message-meta"
@@ -1495,6 +1567,7 @@ export function MessageRow({
                 안쪽인 서술은 없다 — 이 낱말은 본문이 여기서 끝났다고 말한다.
                 꼬리의 다른 조각들은 그 본문에 **대해** 말한다. */}
             {stopMark && <span data-testid="stream-stop-mark">{stopMark}</span>}
+            {showsDevMark && <SentViaMark message={message} />}
             {showsEditedMark && <EditedMark message={message} />}
             {/* 「수정됨」 다음, 「답글 N개」 앞 — 본문에 대한 서술 다음이고 바깥
                 스레드로 나가는 문 앞이다. 안쪽에서 바깥쪽으로. */}

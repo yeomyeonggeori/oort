@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readSharedTokensCss } from "../../scripts/lib/cssSource.mjs";
 
 // =============================================================================
 // 오르트 구름 — 비색(非色) 축의 정본 자기 검사 (#1211 D2·D3)
@@ -22,8 +23,7 @@ import { describe, expect, it } from "vitest";
 // (그 결정은 소비자 쪽 대조가 잡는다), 성질이 바뀌는 것은 사고다.
 // =============================================================================
 
-const TOKENS_CSS_PATH = fileURLToPath(new URL("./tokens.css", import.meta.url));
-const CSS = readFileSync(TOKENS_CSS_PATH, "utf8");
+const CSS = readSharedTokensCss();
 const MOTION_CSS = readFileSync(
   fileURLToPath(new URL("./motion.css", import.meta.url)),
   "utf8"
@@ -347,6 +347,38 @@ describe("반경 축", () => {
     expect(read("card.tsx")).toMatch(/\brounded-2xl\b/);
     expect(read("dialog.tsx")).toMatch(/\brounded-2xl\b/);
   });
+
+  it("창 부품 토큰과 규칙(#7486): --spacing-dialog-fact-min 140px, --spacing-dialog-body-min 120px, 역할 무관 dialog-panel-width, dialog-scroll-edge, dialog-panel-header-scroll", () => {
+    const factMin = SPACING.find((step) => step.name === "dialog-fact-min");
+    expect(factMin?.px).toBe(140);
+    const bodyMin = SPACING.find((step) => step.name === "dialog-body-min");
+    expect(bodyMin?.px).toBe(120);
+
+    const dialogPanel = /@utility dialog-panel\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(dialogPanel).toContain("max-block-size: calc(100dvh - var(--spacing-8) * 2);");
+    expect(dialogPanel).not.toContain('role="alertdialog"');
+
+    const dialogPanelWidth = /@utility dialog-panel-width\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(dialogPanelWidth).toContain("inline-size: calc(100% - var(--spacing-4) * 2);");
+    expect(dialogPanelWidth).not.toContain('role="alertdialog"');
+
+    const headerScroll = /@utility dialog-panel-header-scroll\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(headerScroll).toContain('&[data-dialog-header-scroll="true"]');
+    expect(headerScroll).toContain("overflow-y: auto;");
+    expect(headerScroll).toContain("min-block-size: min(var(--spacing-dialog-body-min), 100%);");
+    expect(headerScroll).toContain("overflow-y: visible;");
+    expect(headerScroll).toContain("position: sticky;");
+    expect(headerScroll).toContain("inset-block-end: 0;");
+
+    const scrollEdge = /@utility dialog-scroll-edge\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(scrollEdge).toContain('&[data-scroll-top="true"]::before');
+    expect(scrollEdge).toContain('&[data-scroll-bottom="true"]::after');
+    expect(scrollEdge).toContain("background-color: var(--line);");
+
+    const factsGrid = /@utility dialog-facts-grid\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(factsGrid).toContain("var(--spacing-dialog-fact-min)");
+    expect(factsGrid).toContain("50%");
+  });
 });
 
 // -----------------------------------------------------------------------------
@@ -369,6 +401,8 @@ const CONTROL_PRIMITIVES = [
   "icon-button.tsx",
   "input.tsx",
   "listbox-select.tsx",
+  "radio-tile.tsx",
+  "secret-input.tsx",
   "segmented-control.tsx",
   "select.tsx",
   "slider.tsx",

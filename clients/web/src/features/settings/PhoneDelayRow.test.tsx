@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PhoneDelaySecs } from "@momo/core/features/settings/notificationPrefs";
 import { ApiError } from "@momo/core/lib/api";
+import { createDeferred } from "@momo/core/testkit";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
@@ -94,15 +95,6 @@ async function mount(offline = false): Promise<void> {
   });
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
 /** react-query 의 알림(setTimeout 묶음)이 한 번 돌 시간을 준다. */
 const flush = () => act(async () => void (await new Promise((done) => setTimeout(done, 25))));
 
@@ -157,8 +149,8 @@ describe("PhoneDelayRow", () => {
   });
 
   it("쓰는 동안 칸을 잠그지 않는다: 방향키로 연달아 지나가도 포커스가 남고 쓰기는 고른 순서대로 한 줄로 나간다", async () => {
-    const first = deferred<PhoneDelaySecs>();
-    const second = deferred<PhoneDelaySecs>();
+    const first = createDeferred<PhoneDelaySecs>();
+    const second = createDeferred<PhoneDelaySecs>();
     savePhoneDelay.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     await mount();
     await settled();
@@ -184,8 +176,8 @@ describe("PhoneDelayRow", () => {
   });
 
   it("앞 쓰기가 실패해도 마지막 쓰기가 성공하면 마지막 값이 남고 실패 줄은 없다", async () => {
-    const first = deferred<PhoneDelaySecs>();
-    const second = deferred<PhoneDelaySecs>();
+    const first = createDeferred<PhoneDelaySecs>();
+    const second = createDeferred<PhoneDelaySecs>();
     savePhoneDelay.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     await mount();
     await settled();

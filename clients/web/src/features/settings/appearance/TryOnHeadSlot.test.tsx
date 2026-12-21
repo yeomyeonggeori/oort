@@ -282,7 +282,10 @@ describe("입어 보기 대화 머리 안 알약 · 검수가 잴 숫자 (#6245 
     // 칩을 누르면 아래 시트가 열리고 「적용」 단추에 초점이 앉는다(48px 시트 단추).
     fireEvent.click(chip);
     const sheet = await screen.findByTestId("theme-try-on-sheet");
+    expect(sheet.getAttribute("data-dialog-variant")).toBe("sheet");
     expect(sheet.className).toContain("try-on-sheet");
+    expect(sheet.className).toContain("sheet-panel");
+    expect(sheet.className).not.toContain("dialog-panel-width");
     const applyBtn = screen.getByTestId("theme-try-on-apply");
     const revertBtn = screen.getByTestId("theme-try-on-revert");
     expect(applyBtn.className).toContain("try-on-sheet-action");

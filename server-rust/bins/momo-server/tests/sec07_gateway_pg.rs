@@ -26,20 +26,18 @@
 //! Status: `runtime-unverified` — written against the handlers and SQL, compiled
 //! and linted, not yet run against a live PostgreSQL.
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
 use momo_server::config::{AgentGatewayMode, AgentGatewaySettings, RealtimeSettings};
 use momo_server::routes::realtime::PROXY_SECRET_HEADER;
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -48,22 +46,12 @@ use uuid::Uuid;
 // pattern, with fixtures that carry no real names)
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "sec07-gateway-conformance-jwt-secret";
-const TEST_PASSWORD: &str = "sec07-gateway-conformance-password";
 const AGENT_MODEL: &str = "hermes-agent";
 /// Passes `is_unsafe_secret()` (no `change-me` / `example` / `placeholder`
 /// substring), so `legacy_secret_enabled()` can be true when a test asks for it.
 const GATEWAY_SECRET: &str = "sec07-gateway-shared-4d8f1c7a2b9e";
 const CENT_TOKEN_HMAC: &str = "sec07-gateway-centrifugo-token-hmac";
 const CENT_PROXY_SECRET: &str = "sec07-gateway-centrifugo-proxy-secret";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -76,70 +64,8 @@ fn upper(id: Uuid) -> String {
     id.to_string().to_uppercase()
 }
 
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(12)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_app_pool_with_max(12).await
 }
 
 #[derive(Clone, Copy)]
@@ -154,7 +80,7 @@ async fn start_server(pool: PgPool, opts: ServerOpts) -> String {
     let mut state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     .with_agent_gateway(AgentGatewaySettings {
         mode: AgentGatewayMode::Gateway,
@@ -168,15 +94,7 @@ async fn start_server(pool: PgPool, opts: ServerOpts) -> String {
             connection_token_ttl_seconds: momo_auth::CONNECTION_TOKEN_TTL_SECONDS,
         });
     }
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 // ---------------------------------------------------------------------------
@@ -305,22 +223,7 @@ async fn seed_channel_agent(su: &PgPool, tenant: &Tenant, handle: &str) -> Uuid 
 // ---------------------------------------------------------------------------
 
 async fn login(http: &reqwest::Client, base: &str, tenant: &Tenant) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": tenant.email,
-            "password": TEST_PASSWORD,
-            "workspace": tenant.workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "the seeded owner logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
+    common::login(http, base, tenant.workspace, &tenant.email).await
 }
 
 /// One agent plus the bearer an owner issued for it.
@@ -673,6 +576,19 @@ async fn sec07_g1_1_a_mention_queues_a_pending_gateway_job_and_a_private_doorbel
         "the bell is a notification that names the durable row, not the work"
     );
     assert_eq!(bells[0]["data"]["seq"], json!(job_id));
+    // #7023 (ADR-0229 D3): the conversation snapshot stays on the durable row, where the REST
+    // claim holds it to the read tier; the realtime bell never carries it.
+    assert!(
+        job_payload["recent_messages"]
+            .as_array()
+            .is_some_and(|snapshot| !snapshot.is_empty()),
+        "the durable job keeps its snapshot: {job_payload}"
+    );
+    assert!(
+        bells[0]["data"]["payload"].get("recent_messages").is_none(),
+        "the bell must not carry the conversation snapshot: {}",
+        bells[0]
+    );
 }
 
 /// **No bearer, or the legacy secret on an instance that disabled it → 401, and
@@ -1470,6 +1386,88 @@ async fn sec07_g1_9_only_the_owner_releases_and_a_release_returns_the_job() {
     assert_eq!(status, 409, "the released lease is dead");
 }
 
+/// ADR-0229 D3. The same queued job is read twice through the agent bearer door.
+/// The second lease must use the current grant, even though the first saw history.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn gateway_hands_the_trigger_and_current_context_only_to_the_target_agent() {
+    let rig = rig(STRICT).await;
+    let agent = rig.hermes.id;
+    let grant: Uuid = sqlx::query_scalar(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'history', 'direct_channel_add', $4) RETURNING id",
+    )
+    .bind(rig.tenant.workspace)
+    .bind(rig.tenant.channel)
+    .bind(agent)
+    .bind(rig.tenant.owner)
+    .fetch_one(&rig.su)
+    .await
+    .expect("grant history");
+    let (status, _) = call(
+        rig.http
+            .post(format!(
+                "{}/v1/workspaces/{}/channels/{}/messages",
+                rig.base, rig.tenant.workspace, rig.tenant.channel
+            ))
+            .bearer_auth(&rig.owner_jwt)
+            .json(&json!({"clientMsgId": Uuid::new_v4(), "body": "context-only-7644"})),
+    )
+    .await;
+    assert_eq!(status, 201);
+    let (trigger, _) = mention(&rig, "hermes").await;
+    let (status, denied) = call(
+        rig.http
+            .get(pending_url(&rig, agent))
+            .bearer_auth(&rig.scout.bearer),
+    )
+    .await;
+    assert_eq!(status, 403, "{denied}");
+    assert!(denied.get("jobs").is_none());
+    assert!(!denied.to_string().contains("context-only-7644"));
+
+    let wide = claim(&rig, &rig.hermes, agent).await;
+    assert_eq!(wide.len(), 1);
+    let first = &wide[0];
+    let job_id = first["id"].as_i64().expect("job id");
+    let payload = &first["payload"];
+    assert_eq!(payload["trigger_message_id"], upper(trigger));
+    let recent = payload["recent_messages"].as_array().expect("snapshot");
+    assert!(recent.iter().any(|row| row["body"] == "context-only-7644"));
+    let called = recent
+        .iter()
+        .find(|row| row["message_id"] == upper(trigger))
+        .expect("the call is in the snapshot");
+    assert_eq!(called["author_member_id"], upper(rig.tenant.owner));
+    assert_eq!(called["author_kind"], "human");
+    assert!(payload["prompt"]
+        .as_str()
+        .is_some_and(|s| s.contains("@hermes")));
+    assert_eq!(called["body"], payload["prompt"]);
+    let (status, _) = call(
+        rig.http
+            .post(lease_url(&rig, agent, job_id, "release"))
+            .bearer_auth(&rig.hermes.bearer)
+            .json(&lease_body(first)),
+    )
+    .await;
+    assert_eq!(status, 200);
+    sqlx::query("UPDATE agent_channel_read_grant SET tier = 'mention_thread' WHERE id = $1")
+        .bind(grant)
+        .execute(&rig.su)
+        .await
+        .expect("narrow before re-delivery");
+    let narrow = claim(&rig, &rig.hermes, agent).await;
+    assert_eq!(narrow.len(), 1);
+    assert_eq!(narrow[0]["id"], job_id);
+    let kept = &narrow[0]["payload"];
+    assert_eq!(kept["trigger_message_id"], upper(trigger));
+    assert_eq!(kept["prompt"], payload["prompt"]);
+    assert_eq!(kept["recent_messages"], json!([called]));
+    assert!(!kept.to_string().contains("context-only-7644"));
+}
+
 /// **With the flag on, the legacy secret still works — and its audit trail has no
 /// token.**
 ///
@@ -1867,6 +1865,40 @@ async fn decision_ledger(rig: &Rig, approval: Uuid) -> Vec<(Uuid, Uuid, bool, St
     .expect("read decision ledger")
 }
 
+async fn owner_developer_token(rig: &Rig) -> String {
+    use momo_auth::dev_token::{
+        issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
+    };
+
+    let ws = rig.tenant.workspace;
+    let owner = rig.tenant.owner;
+    let card = NewDevCard {
+        label: "decision-test".into(),
+        tool: DevTool::Cli,
+        scopes: DEV_SCOPES.into_iter().map(str::to_string).collect(),
+        channel_ids: None,
+        expires_in_days: 30,
+    };
+    let issued = momo_db::with_tenant_tx(&momo_app_pool().await, ws, move |conn| {
+        Box::pin(async move {
+            issue_dev_card_in_tx(conn, ws, owner, &card, FIXED_POLICY)
+                .await
+                .map_err(momo_db::DbError::from)
+        })
+    })
+    .await
+    .expect("issue transaction")
+    .expect("issue developer token");
+    let (status, _) = call(
+        rig.http
+            .get(format!("{}/v1/workspaces/{ws}/channels", rig.base))
+            .bearer_auth(&issued.secret),
+    )
+    .await;
+    assert_eq!(status, 200, "the owner's developer token works for reads");
+    issued.secret
+}
+
 /// **A decision through the route leaves a ledger row; approval carries the
 /// decision into the resume job, rejection cancels the run.**
 ///
@@ -1891,9 +1923,69 @@ async fn sec07_g4_1_the_decision_route_records_the_ledger_resumes_or_cancels() {
     // ---- approve ------------------------------------------------------------
     let (run, approval, call_id) = seed_parked_approval(&rig, rig.hermes.id).await;
     let key = Uuid::new_v4();
+    let by_run = format!("{}/v1/agent-runs/{run}/approval-decisions", rig.base);
+    let by_card = format!(
+        "{}/v1/workspaces/{}/approvals/{approval}/decision",
+        rig.base, rig.tenant.workspace
+    );
+    let request = |verdict: bool| {
+        json!({
+            "approval_id": approval,
+            "approve": verdict,
+            "client_decision_id": key,
+        })
+    };
+    // Both agents belong to the room. Neither the requester nor its peer can
+    // settle a live card or consume the person's retry key through either route.
+    let developer = owner_developer_token(&rig).await;
+    for path in [&by_card, &by_run] {
+        for verdict in [true, false] {
+            for agent in [&rig.hermes, &rig.scout] {
+                let (status, body) = call(
+                    rig.http
+                        .post(path)
+                        .bearer_auth(&agent.bearer)
+                        .json(&request(verdict)),
+                )
+                .await;
+                assert_eq!(status, 403, "{path}: {body}");
+                assert_eq!(
+                    error_message(&body),
+                    "agent bearer is not allowed for this route"
+                );
+            }
+            let (status, body) = call(
+                rig.http
+                    .post(path)
+                    .bearer_auth(&developer)
+                    .json(&request(verdict)),
+            )
+            .await;
+            assert_eq!(status, 403, "{path}: {body}");
+            assert_eq!(body["error"]["code"], "dev_route_not_allowed");
+        }
+    }
+    assert!(decision_ledger(&rig, approval).await.is_empty());
+    assert_eq!(run_status(&rig, run).await, "awaiting_approval");
+    assert!(job_rows(&rig, rig.hermes.id).await.is_empty());
+
     let (status, receipt) = decide(&rig, approval, true, key).await;
     assert_eq!(status, 200, "{receipt}");
     assert_eq!(receipt["status"], json!("approved"));
+    assert_eq!(receipt["decidedBy"], owner.to_string());
+    for path in [&by_card, &by_run] {
+        let replay = call(
+            rig.http
+                .post(path)
+                .bearer_auth(&rig.owner_jwt)
+                .json(&request(true)),
+        )
+        .await;
+        assert_eq!(replay, (200, receipt.clone()), "{path}");
+    }
+    let (status, conflict) = decide(&rig, approval, false, key).await;
+    assert_eq!(status, 409, "{conflict}");
+    assert_eq!(conflict["status"], "idempotency_conflict");
     assert_eq!(
         run_status(&rig, run).await,
         "queued",

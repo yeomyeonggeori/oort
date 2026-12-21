@@ -7,6 +7,7 @@ import type {
   ExpressionFixtureRequest,
   ExpressionFixtureResponse,
 } from '@momo/core/features/expressions/fixtureServer';
+import {EXPRESSION_LIMITS} from '@momo/core/features/expressions/types';
 import {discardTemporaryFile} from '../attachments/clipboardImage';
 import {sanitizePickedAttachment} from '../attachments/imageSanitize';
 import type {PickedAttachmentFile} from '../attachments/picker';
@@ -52,6 +53,22 @@ export function answeredStatus(error: unknown): number | null {
 }
 const EXPRESSION_PATH =
   /^\/v1\/workspaces\/[^/]+\/(?:expressions|expression-drafts)(?:[/?]|$)/;
+
+function expressionImageByteLimit(path: string): number {
+  const size = /(?:[?&])size=([^&]+)/.exec(path)?.[1];
+  switch (size) {
+    case 'small':
+      return EXPRESSION_LIMITS.smallBytes;
+    case 'thumb':
+      return EXPRESSION_LIMITS.thumbBytes;
+    case 'large':
+      return EXPRESSION_LIMITS.largeBytes;
+    case 'still':
+      return EXPRESSION_LIMITS.stillBytes;
+    default:
+      throw new Error('Invalid expression image size');
+  }
+}
 
 function parsedJson(body: string): unknown {
   try {
@@ -162,6 +179,7 @@ export const expressionTransport: ExpressionTransport = {
       });
       return {status: response.status, json: response.jsonOrNull()};
     }
+    const imageByteLimit = expressionImageByteLimit(request.path);
     // Native download, matching the avatar/attachment adapters. Nothing survives
     // this exchange except bytes returned to the session-owned file cache.
     const controller = new AbortController();
@@ -187,11 +205,11 @@ export const expressionTransport: ExpressionTransport = {
           signal: controller.signal,
           idempotent: true,
           onProgress: progress => {
-            if (progress.bytesWritten > 1024 * 1024) controller.abort();
+            if (progress.bytesWritten > imageByteLimit) controller.abort();
           },
         },
       );
-      if (file.size > 1024 * 1024)
+      if (file.size > imageByteLimit)
         throw new Error('Expression image too large');
       return {status: 200, bytes: await file.bytes()};
     };

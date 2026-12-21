@@ -285,6 +285,18 @@ function invalidSeedKey(raw: unknown, dropped: string[]): string | null {
   return null;
 }
 
+/** 모르는 열쇠가 중첩 객체이면 잎 열쇠까지 점으로 이은 경로로 버린다(빈 객체 · `__proto__`는 그 열쇠 이름 그대로). */
+function collectDropped(prefix: string, value: unknown, dropped: string[]): void {
+  if (prefix !== "__proto__" && isRecord(value)) {
+    const keys = Object.keys(value);
+    if (keys.length > 0) {
+      for (const child of keys) collectDropped(`${prefix}.${child}`, value[child], dropped);
+      return;
+    }
+  }
+  dropped.push(prefix);
+}
+
 /**
  * 파일 텍스트를 읽는다. 던지지 않는다. 받기 전 크기는 부르는 쪽이 파일 메타데이터로 먼저 거를 수 있고, 여기서도 다시 잰다.
  */
@@ -357,7 +369,7 @@ export function readThemeFile(text: string): ThemeFileRead {
         break;
       }
       default:
-        dropped.push(key);
+        collectDropped(key, value, dropped);
     }
   }
   return { ok: true, look, dropped, nameAdjusted };

@@ -231,6 +231,10 @@ export const TIMELINE_CARD_LEDGER = {
   otherServerOnlyPropsKinds: [
     "team_ai_invite_link",
     "dm_agent_membership",
+    "group_created",
+    "member_left",
+    "renamed",
+    "agent_invited",
     "agent_run_cancelled",
     "agent_paused",
     "work_session",
@@ -241,5 +245,8 @@ export const TIMELINE_CARD_LEDGER = {
     "agent_run_timed_out",
     "a2a_blocked",
     "team_ai.delegate.v1",
+    "huddle",
+    "event_subscription_channel_notice",
+    "webhook_settings_changed",
   ],
 } as const;

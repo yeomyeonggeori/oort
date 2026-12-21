@@ -1,3 +1,4 @@
+import type {OutcomeTone} from '@momo/core/features/inbox/model';
 import {
   mailboxSourceLine,
   type InboxRequester,
@@ -93,6 +94,21 @@ export function feedChannelSource(input: {
 
 export type FeedTileTone = 'signal' | 'warn' | 'agent' | 'ok' | 'neutral';
 
+export interface FeedPreviewOutcome {
+  label: string;
+  tone: OutcomeTone;
+}
+
+/**
+ * 큰 글자(AX5) 줄바꿈에서 앞쪽 출처와 `#채널`을 별도 줄바꿈 덩어리로 나눠
+ * `#`만 윗줄에 남고 한글 채널 이름이 다음 줄로 떨어지지 않게 한다(#7512).
+ */
+function splitStackedHashSource(text: string): readonly string[] | null {
+  const index = text.search(/#\S/);
+  if (index <= 0) return null;
+  return [text.slice(0, index), text.slice(index)];
+}
+
 export type FeedLeadSpec =
   | {kind: 'member'; directory: Directory; memberId: string}
   | {
@@ -104,6 +120,71 @@ export type FeedLeadSpec =
   | {kind: 'channel'; isPrivate: boolean}
   | {kind: 'tile'; icon: FeedTileIconName; tone: FeedTileTone}
   | {kind: 'fallback'; isAgent?: boolean; initial?: string};
+
+/**
+ * 인박스 · 검색 공용 묶음 머리(시안 `.sh`, #7512).
+ * 13/18 600 ink-muted 제목, 선택적 개수(700 ink), 오른쪽 행동(「모두 보기」 · 「더 보기」).
+ */
+export function FeedSectionHeader({
+  title,
+  count,
+  headerAccessibilityLabel,
+  actionLabel,
+  onActionPress,
+  testID,
+  countTestID,
+  actionTestID,
+}: {
+  title: string;
+  count?: number;
+  headerAccessibilityLabel?: string;
+  actionLabel?: string;
+  onActionPress?: () => void;
+  testID?: string;
+  countTestID?: string;
+  actionTestID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <View style={styles.sectionHeader} testID={testID}>
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={headerAccessibilityLabel ?? title}
+        style={styles.sectionTitleGroup}
+        testID={testID ? `${testID}-group` : undefined}>
+        <Text
+          lineBreakStrategyIOS="hangul-word"
+          style={styles.sectionTitle}
+          testID={testID ? `${testID}-title` : undefined}>
+          {title}
+          {count !== undefined ? (
+            <>
+              {'\u00A0'}
+              <Text style={styles.sectionCount} testID={countTestID}>
+                {count}
+              </Text>
+            </>
+          ) : null}
+        </Text>
+      </View>
+      {actionLabel !== undefined && onActionPress !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          hitSlop={slopTo(line.label)}
+          onPress={onActionPress}
+          style={({pressed}) => [
+            styles.sectionActionButton,
+            pressed && styles.sectionActionPressed,
+          ]}
+          testID={actionTestID}>
+          <Text style={styles.sectionActionLabel}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
 
 /**
  * 바탕 카드(시안 `.well`). 일반 줄 · 발췌 줄 · 단추 줄 3종을 구분선 없이 담는다.
@@ -136,10 +217,11 @@ export function FeedWell({
   );
 }
 
-/** 가로 칩 줄(시안 `.chips`). */
+/** 가로 칩 줄(시안 `.chips`). `trailing` 을 넘기면 가로 스크롤 줄 오른쪽 끝에 고정한다(C1 ① · #7544). */
 export function FeedChipRow({
   children,
   scrollable = false,
+  trailing,
   accessibilityLabel,
   accessibilityRole = 'tablist',
   style,
@@ -147,12 +229,31 @@ export function FeedChipRow({
 }: {
   children: React.ReactNode;
   scrollable?: boolean;
+  trailing?: React.ReactNode;
   accessibilityLabel?: string;
   accessibilityRole?: 'tablist' | 'none';
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  if (scrollable && trailing !== undefined && trailing !== null) {
+    return (
+      <View style={[styles.chipsStrip, style]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
+          accessibilityLabel={accessibilityLabel}
+          style={styles.chipsRail}
+          contentContainerStyle={styles.chipsRailContent}
+          testID={testID}>
+          {children}
+        </ScrollView>
+        <View style={styles.chipsTrailing}>{trailing}</View>
+      </View>
+    );
+  }
   if (scrollable) {
     return (
       <ScrollView
@@ -181,10 +282,12 @@ export function FeedChipRow({
 
 /**
  * 공용 알약 칩(시안 `.cp`). 보이는 높이 36pt, 누름 영역은 `slopTo` 로 44pt 를 지킨다.
- * 선택(`primary` 채움) · 범위 강조(`accentSurface` 채움) · 개수 표시를 지원한다.
+ * 선택(`primary` 채움) · 범위 강조(`accentSurface` 채움) · 개수 표시 · 고정 앞/뒤 문구(`prefix`/`suffix`)를 지원한다.
  */
 export function FeedChip({
   label,
+  prefix,
+  suffix,
   count,
   selected = false,
   tone = 'default',
@@ -198,6 +301,10 @@ export function FeedChip({
   countTestID,
 }: {
   label: string;
+  /** `leadingIcon` 앞에 서는 고정 문구(예: en-US `"in"`). 긴 이름에서도 줄지 않는다. */
+  prefix?: string;
+  /** `label` 바로 뒤에 간격 없이 붙는 고정 문구(예: ko-KR `"에서"`). 긴 이름에서도 줄지 않는다. */
+  suffix?: string;
   count?: number;
   selected?: boolean;
   tone?: 'default' | 'signal';
@@ -212,12 +319,33 @@ export function FeedChip({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const showCount = count !== undefined && count > 0;
+  const hasPrefix = prefix !== undefined && prefix !== '';
+  const hasSuffix = suffix !== undefined && suffix !== '';
   const isSignal = tone === 'signal';
   const iconStyle = isSignal
     ? styles.chipIconSignal
     : selected
       ? styles.chipIconSelected
       : styles.chipIconDefault;
+  const toneLabelStyle = isSignal
+    ? styles.chipLabelSignal
+    : selected
+      ? styles.chipLabelSelected
+      : undefined;
+
+  const labelNode = (
+    <Text
+      maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+      numberOfLines={1}
+      ellipsizeMode="tail"
+      style={[
+        styles.chipLabel,
+        shrink && styles.chipLabelShrink,
+        toneLabelStyle,
+      ]}>
+      {label}
+    </Text>
+  );
 
   return (
     <Pressable
@@ -234,21 +362,30 @@ export function FeedChip({
         pressed && !selected && styles.rowPressed,
       ]}
       testID={testID}>
+      {hasPrefix ? (
+        <Text
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+          numberOfLines={1}
+          style={[styles.chipLabel, styles.chipAffix, toneLabelStyle]}>
+          {prefix}
+        </Text>
+      ) : null}
       {leadingIcon !== undefined ? (
         <Image source={leadingIcon} style={[styles.chipIcon, iconStyle]} accessibilityElementsHidden />
       ) : null}
-      <Text
-        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={[
-          styles.chipLabel,
-          shrink && styles.chipLabelShrink,
-          isSignal && styles.chipLabelSignal,
-          selected && !isSignal && styles.chipLabelSelected,
-        ]}>
-        {label}
-      </Text>
+      {hasSuffix ? (
+        <View style={[styles.chipLabelGroup, shrink && styles.chipShrink]}>
+          {labelNode}
+          <Text
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            numberOfLines={1}
+            style={[styles.chipLabel, styles.chipAffix, toneLabelStyle]}>
+            {suffix}
+          </Text>
+        </View>
+      ) : (
+        labelNode
+      )}
       {showCount ? (
         <View testID={countTestID}>
           <Text
@@ -400,6 +537,35 @@ export function FeedLead({
     }
   };
 
+  const badgeBoxStyle =
+    badge === 'mention'
+      ? styles.badgeMention
+      : badge === 'done'
+        ? styles.badgeOk
+        : badge === 'failed'
+          ? styles.badgeDanger
+          : badge === 'cancelled'
+            ? styles.badgeCancelled
+            : badge === 'warn'
+              ? styles.badgeWarn
+              : badge === 'running'
+                ? styles.badgeRunning
+                : styles.badgeNeutral;
+  const badgeIconStyle =
+    badge === 'mention'
+      ? styles.badgeIconMention
+      : badge === 'done'
+        ? styles.badgeIconOk
+        : badge === 'failed'
+          ? styles.badgeIconDanger
+          : badge === 'cancelled'
+            ? styles.badgeIconCancelled
+            : badge === 'warn'
+              ? styles.badgeIconWarn
+              : badge === 'running'
+                ? styles.badgeIconRunning
+                : styles.badgeIconNeutral;
+
   return (
     <View
       accessibilityElementsHidden
@@ -409,17 +575,11 @@ export function FeedLead({
       {renderFace()}
       {badge !== undefined ? (
         <View
-          style={[
-            styles.badge,
-            badge === 'mention' ? styles.badgeMention : styles.badgeNeutral,
-          ]}
+          style={[styles.badge, badgeBoxStyle]}
           testID={`feed-badge-${badge}`}>
           <Image
             source={FEED_BADGE_ICONS[badge]}
-            style={[
-              styles.badgeIcon,
-              badge === 'mention' ? styles.badgeIconMention : styles.badgeIconNeutral,
-            ]}
+            style={[styles.badgeIcon, badgeIconStyle]}
             accessibilityElementsHidden
           />
         </View>
@@ -442,6 +602,7 @@ export function FeedListRow({
   source,
   time,
   preview,
+  previewOutcome,
   previewLines = 1,
   unread = false,
   chevron = false,
@@ -459,6 +620,7 @@ export function FeedListRow({
   sourceTestID,
   timeTestID,
   previewTestID,
+  previewOutcomeTestID,
   actionsTestID,
   unreadTestID,
 }: {
@@ -468,6 +630,7 @@ export function FeedListRow({
   source?: string | React.ReactNode;
   time?: string;
   preview?: string | React.ReactNode;
+  previewOutcome?: FeedPreviewOutcome;
   previewLines?: 1 | 2;
   unread?: boolean;
   chevron?: boolean;
@@ -486,6 +649,7 @@ export function FeedListRow({
   sourceTestID?: string;
   timeTestID?: string;
   previewTestID?: string;
+  previewOutcomeTestID?: string;
   actionsTestID?: string;
   unreadTestID?: string;
 }): React.JSX.Element {
@@ -528,6 +692,21 @@ export function FeedListRow({
     if (source === undefined || source === null || source === '') return null;
     const resolvedSourceTestID = sourceTestID ?? 'feed-row-source';
     if (typeof source === 'string') {
+      const stackedParts = largeType ? splitStackedHashSource(source) : null;
+      if (stackedParts !== null) {
+        return (
+          <View style={styles.sourceStackedGroup} testID={resolvedSourceTestID}>
+            {stackedParts.map((part, index) => (
+              <Text
+                key={index}
+                lineBreakStrategyIOS="hangul-word"
+                style={styles.sourceStackedPart}>
+                {part}
+              </Text>
+            ))}
+          </View>
+        );
+      }
       return (
         <Text
           lineBreakStrategyIOS="hangul-word"
@@ -549,6 +728,19 @@ export function FeedListRow({
 
   const renderPreview = () => {
     if (!hasPreview) return null;
+    const outcomeToneStyle =
+      previewOutcome?.tone === 'ok'
+        ? styles.previewOutcomeOk
+        : previewOutcome?.tone === 'danger'
+          ? styles.previewOutcomeDanger
+          : previewOutcome?.tone === 'warn'
+            ? styles.previewOutcomeWarn
+            : styles.previewOutcomeMuted;
+    const hasLeadingOutcome =
+      typeof preview === 'string' &&
+      previewOutcome !== undefined &&
+      previewOutcome.label !== '' &&
+      preview.startsWith(previewOutcome.label);
     return (
       <View style={styles.row2}>
         {typeof preview === 'string' ? (
@@ -557,7 +749,18 @@ export function FeedListRow({
             numberOfLines={largeType ? previewLines + 1 : previewLines}
             style={[styles.preview, unread && styles.previewUnread]}
             testID={previewTestID}>
-            {preview}
+            {hasLeadingOutcome ? (
+              <>
+                <Text
+                  style={[styles.previewOutcome, outcomeToneStyle]}
+                  testID={previewOutcomeTestID}>
+                  {previewOutcome.label}
+                </Text>
+                {preview.slice(previewOutcome.label.length)}
+              </>
+            ) : (
+              preview
+            )}
           </Text>
         ) : (
           <View style={styles.previewNode} testID={previewTestID}>
@@ -701,7 +904,9 @@ export function FeedListRow({
         ) : null}
       </View>
       {hasActions ? (
-        <View style={styles.actions} testID={actionsTestID ?? 'feed-row-actions'}>
+        <View
+          style={[styles.actions, largeType && styles.actionsStacked]}
+          testID={actionsTestID ?? 'feed-row-actions'}>
           {actions}
         </View>
       ) : null}
@@ -873,6 +1078,44 @@ export function FeedIconAction({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    sectionHeader: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      gap: space.sm,
+      paddingTop: FEED_ROW.sectionPadTop,
+      paddingBottom: FEED_ROW.sectionPadBottom,
+      paddingHorizontal: FEED_ROW.padX,
+    },
+    sectionTitleGroup: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    sectionTitle: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.textMuted,
+    },
+    sectionCount: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '700',
+      color: color.text,
+      fontVariant: ['tabular-nums'],
+    },
+    sectionActionButton: {
+      minHeight: line.label,
+      justifyContent: 'center',
+    },
+    sectionActionPressed: {opacity: PRESSED_OPACITY},
+    sectionActionLabel: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.accentText,
+    },
     well: {
       marginHorizontal: FEED_ROW.cardMarginX,
       borderRadius: FEED_ROW.cardRadius,
@@ -887,6 +1130,30 @@ const buildStyles = (color: Palette) =>
       borderColor: color.border,
     },
     chipsScroll: {flexGrow: 0},
+    chipsStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexGrow: 0,
+    },
+    chipsRail: {
+      flex: 1,
+      minWidth: 0,
+    },
+    chipsRailContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: FEED_ROW.chipsGap,
+      paddingLeft: FEED_ROW.chipsPadX,
+      paddingTop: FEED_ROW.chipsPadTop,
+      paddingBottom: FEED_ROW.chipsPadBottom,
+    },
+    chipsTrailing: {
+      flexShrink: 0,
+      paddingLeft: FEED_ROW.chipsGap,
+      paddingRight: FEED_ROW.chipsPadX,
+      paddingTop: FEED_ROW.chipsPadTop,
+      paddingBottom: FEED_ROW.chipsPadBottom,
+    },
     chipsContent: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -919,6 +1186,13 @@ const buildStyles = (color: Palette) =>
     chipSignal: {
       backgroundColor: color.accentSurface,
       borderColor: color.accentSurface,
+    },
+    chipLabelGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    chipAffix: {
+      flexShrink: 0,
     },
     chipLabel: {
       fontSize: font.label,
@@ -1060,12 +1334,42 @@ const buildStyles = (color: Palette) =>
       borderWidth: 1,
       borderColor: color.border,
     },
+    badgeOk: {
+      backgroundColor: color.okSurface,
+      borderWidth: 1,
+      borderColor: color.okBorder,
+    },
+    badgeDanger: {
+      backgroundColor: color.dangerSurface,
+      borderWidth: 1,
+      borderColor: color.dangerBorder,
+    },
+    badgeCancelled: {
+      backgroundColor: color.surfaceMuted,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
+    badgeWarn: {
+      backgroundColor: color.warnSurface,
+      borderWidth: 1,
+      borderColor: color.warnBorder,
+    },
+    badgeRunning: {
+      backgroundColor: color.agentSurface,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
     badgeIcon: {
       width: FEED_ROW.badgeIcon,
       height: FEED_ROW.badgeIcon,
     },
     badgeIconMention: {tintColor: color.onAccent},
     badgeIconNeutral: {tintColor: color.text},
+    badgeIconOk: {tintColor: color.ok},
+    badgeIconDanger: {tintColor: color.danger},
+    badgeIconCancelled: {tintColor: color.textMuted},
+    badgeIconWarn: {tintColor: color.warn},
+    badgeIconRunning: {tintColor: color.agent},
     row: {
       flexDirection: 'row',
       alignItems: 'flex-start',
@@ -1156,6 +1460,17 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
     },
+    sourceStackedGroup: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      minWidth: 0,
+    },
+    sourceStackedPart: {
+      flexShrink: 1,
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
     sourceNode: {
       flex: 1,
       minWidth: FEED_ROW.sourceMinWidth,
@@ -1198,6 +1513,21 @@ const buildStyles = (color: Palette) =>
     previewUnread: {
       color: color.text,
     },
+    previewOutcome: {
+      fontWeight: '600',
+    },
+    previewOutcomeOk: {
+      color: color.ok,
+    },
+    previewOutcomeDanger: {
+      color: color.danger,
+    },
+    previewOutcomeWarn: {
+      color: color.warn,
+    },
+    previewOutcomeMuted: {
+      color: color.textMuted,
+    },
     previewNode: {
       flex: 1,
       minWidth: 0,
@@ -1221,6 +1551,9 @@ const buildStyles = (color: Palette) =>
       gap: FEED_ROW.actionsGap,
       marginTop: FEED_ROW.actionsTop,
       paddingLeft: FEED_ROW.face + FEED_ROW.leadGap,
+    },
+    actionsStacked: {
+      paddingLeft: 0,
     },
     footnote: {
       marginTop: FEED_ROW.bodyGap,
