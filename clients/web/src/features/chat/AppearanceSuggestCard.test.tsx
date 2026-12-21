@@ -85,4 +85,20 @@ describe("꾸미기 제안 카드 읽기 전용 (#7904)", () => {
     const r3 = renderRow(msg(env("appearance.display", { fontSize: "larger", density: "compact" })), HUMAN);
     expect(r3.getByTestId("appearance-suggest")).toBeTruthy(); expect(document.activeElement).toBe(anchor); anchor.remove();
   });
+
+  it("화살표는 사다리 크기(size-4)를 쓰고 지금·제안 딱지는 줄바꿈·축소하지 않으며 비-첫파티 테마 색 확인 중 상태를 실제 경로로 표시한다", () => {
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify({ v: 2, theme: "catalog:nord", scheme: "dark" })); reloadAppearanceForTest();
+    const r = renderRow(msg(env("appearance.accent", { accent: "seongun" })), HUMAN), card = r.getByTestId("appearance-suggest");
+    expect(card.getAttribute("data-state")).toBe("loading");
+    expect(r.getByTestId("appearance-suggest-loading").textContent).toContain("이 기기의 테마 색 확인 중");
+    const arrow = card.querySelector('[data-testid="appearance-suggest-items"] svg');
+    expect(arrow?.getAttribute("class")).toContain("size-4");
+    expect(arrow?.getAttribute("class")).not.toContain("size-3.5");
+    for (const id of ["appearance-suggest-current", "appearance-suggest-proposed"] as const) {
+      const badge = card.querySelector(`[data-testid="${id}"] > span`);
+      expect(badge?.className).toContain("shrink-0");
+      expect(badge?.className).toContain("whitespace-nowrap");
+    }
+    r.unmount();
+  });
 });
