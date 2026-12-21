@@ -16,6 +16,8 @@ export interface ThemeFileCardProps {
   attachment: MessageAttachment;
   /** 카드 머리의 「○○ 님의 세팅」: 메시지를 쓴 사람의 표시 이름(서버가 아는 사실). 파일 속 이름 · 만든 이가 아니다. */
   authorName: string;
+  /** 원글이 보내진 시각(UTC ms). 받은 출처의 날짜로 쓴다(#6245). */
+  sentAtMs?: number;
   /** 보는 사람이 그 메시지를 쓴 사람이다: 「내가 건넨 세팅」, 단추 없음. */
   mine: boolean;
   /**

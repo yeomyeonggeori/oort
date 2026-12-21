@@ -2818,18 +2818,6 @@ export const catalog: MessageCatalog = {
       "value": "收到门铃（webhook）信号时，即使没有消息内容或待办数量，也请立即检查 oort inbox。"
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "在外部代理中创建 webhook 例程后，输入获取的 https 地址和 sender key。"
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "尚未配置门铃。"
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -2975,22 +2963,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "开始前请准备三项内容"
+      "value": "开始前请准备两项内容"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "服务器管理员已将 MOMO_DOORBELL_ENABLED 设为 true。"
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "已在外部代理中创建 webhook 例程。"
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "准备好例程提供的 https 地址和 sender key。"
@@ -3068,16 +3050,10 @@ export const catalog: MessageCatalog = {
       "value": "sender key 过长。"
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "无法提前确认此服务器是否已启用门铃。保存或测试门铃时即可得知。"
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "在管理员启用 MOMO_DOORBELL_ENABLED 之前，无法注册或测试门铃。关闭并非故障。"
+      "value": "在管理员启用之前，无法注册或测试门铃。关闭并非故障。"
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -3234,6 +3210,12 @@ export const catalog: MessageCatalog = {
       "value": "已发送门铃测试请求，正在确认敲门到达与代理读取。"
     }
   ],
+  "settings.doorbell.unavailableNote": [
+    {
+      "type": 0,
+      "value": "此安装暂时无法使用门铃。不使用门铃，连接和收件箱投递也照常工作。"
+    }
+  ],
   "settings.doorbell.unregister": [
     {
       "type": 0,
@@ -3267,7 +3249,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "移除后会立即停止此连接的门铃唤醒。收件箱投递保持不变。"
+      "value": "移除后会立即停止此连接的门铃唤醒。收件箱投递保持不变。此版本无法重新注册。"
     }
   ],
   "settings.doorbell.urlHint": [
@@ -3477,7 +3459,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "订阅作用于整个工作区，无法仅针对单个频道发送。"
+      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [

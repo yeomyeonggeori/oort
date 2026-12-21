@@ -9,6 +9,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -506,6 +507,7 @@ export function WorkstreamDetailRoute() {
       <header className="flex items-center gap-2 border-b border-line px-4 py-2">
         <SidebarDrawerToggle />
         {back}
+        <TryOnHeadSlot className="ms-auto" />
       </header>
 
       {/* Dates the page and nothing else: what the disconnection means for the

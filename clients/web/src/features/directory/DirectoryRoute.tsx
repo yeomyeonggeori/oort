@@ -5,6 +5,7 @@ import type { RosterMember } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
 import { useOffline } from "@/features/common/useOffline";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { Input } from "@/design/ui/input";
 import { Button } from "@/design/ui/button";
 import { applyKeyboardModality } from "@/design/focusModality";
@@ -181,6 +182,7 @@ export function DirectoryRoute() {
             <SidebarDrawerToggle />
             <h1 className="text-body font-semibold">{t("memberList.page.title")}</h1>
           </div>
+          <TryOnHeadSlot className="ms-auto" />
         </div>
       </header>
 

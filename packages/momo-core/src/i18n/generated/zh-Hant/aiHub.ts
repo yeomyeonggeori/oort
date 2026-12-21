@@ -344,6 +344,12 @@ export const catalog: MessageCatalog = {
       "value": "將外部執行的代理新增為成員。連線資訊僅在核發後顯示一次。"
     }
   ],
+  "aiHub.externalRow.outgoingDetail2": [
+    {
+      "type": 0,
+      "value": "可依整個工作區（僅公開頻道）或指定頻道（多個公開頻道或1個已加入的私密頻道）設定範圍。不會傳送私訊、群組私訊或機密頻道。"
+    }
+  ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,

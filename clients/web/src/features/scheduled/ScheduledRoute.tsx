@@ -19,6 +19,7 @@ import {
   type ScheduledPatch,
 } from "@momo/core/features/scheduled/types";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { Button } from "@/design/ui/button";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -299,6 +300,7 @@ export function ScheduledRoute() {
             {formatMessage(SCHEDULED_COPY.list.title)}
           </h1>
         </div>
+        <TryOnHeadSlot className="ms-auto" />
         {/* 머리 오른쪽의 고정 자리: 「내 예약 N개」가 서는 곳이다. 「메시지를 보냈어요」는 3초 동안 이 자리를 **대신** 쓰고
             원래 줄로 돌아온다. 새 줄을 만들지 않는다: 그러면 목록 전체가 한 줄만큼 밀렸다가 3초 뒤에 당겨지고, 그 순간은
             사람이 다음 행으로 손을 옮기는 바로 그때다(design-review #4215 M1). 입력창의 메타 슬롯 대체와 같은 문법이다

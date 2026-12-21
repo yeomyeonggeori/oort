@@ -33,6 +33,7 @@ import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Skeleton } from "@/features/common/States";
 import { MESSAGE_AVATAR_GUTTER_CLASS } from "@/features/timeline/spacing";
+import type { CommandSuggestSlotCard } from "@/features/timeline/commandSuggestSlot";
 import { IS_TAURI } from "@/lib/env";
 import { openExternalUrl } from "@/lib/tauri";
 import { AiLogo, AiPill, AiSource, CheckNumbers, CheckSentence } from "@/features/settings/aiAccountsParts";
@@ -167,6 +168,7 @@ interface RowResult {
 
 /** 시안 `.row`: 로고 · 이름(출처 알약) · 상태 알약 · 행동 하나, 그 밑에 결과 줄. */
 function CardRow({
+  tool,
   mark,
   name,
   source,
@@ -182,6 +184,7 @@ function CardRow({
   pillKey,
   wrapSub = false,
 }: {
+  tool?: string;
   mark: string;
   name: string;
   source: string;
@@ -211,7 +214,7 @@ function CardRow({
       data-testid={testId}
     >
       <span data-slot="logo">
-        <AiLogo mark={mark} small />
+        <AiLogo tool={tool} mark={mark} small />
       </span>
       <span data-slot="name" className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink">
@@ -447,7 +450,7 @@ export function AiConnectSuggestion({
   channelId,
   rootId,
 }: {
-  card: CommandSuggestCard;
+  card: CommandSuggestSlotCard;
   viewerMemberId: string | undefined;
   /** 「운영자에게 부탁하기」가 멘션할 운영자를 찾는 멤버 목록. */
   directory: Directory;
@@ -456,7 +459,8 @@ export function AiConnectSuggestion({
   /** 스레드 답글이면 그 뿌리: 멘션은 채널이 아니라 그 스레드 입력창에 심는다. */
   rootId?: string | undefined;
 }) {
-  const isTarget = commandSuggestViewer(card, viewerMemberId, false) === "target";
+  const isCommand = card.kind === "command_suggest";
+  const isTarget = isCommand && commandSuggestViewer(card, viewerMemberId, false) === "target";
   const operatorQuery = useQuery({
     queryKey: TEAM_QUERY_KEY,
     queryFn: fetchProviderLink,
@@ -465,8 +469,9 @@ export function AiConnectSuggestion({
     // 403(비운영자)은 데이터가 없는 채로 남는다. virtuoso가 행을 다시 세울 때마다
     // 다시 묻지 않게 한다(design-review #2948 M: `routing/capability.ts`와 같은 규율).
     retryOnMount: false,
-    enabled: card.shape === "ok" && !isTarget,
+    enabled: isCommand && card.shape === "ok" && !isTarget,
   });
+  if (!isCommand) return null;
   const viewer = commandSuggestViewer(card, viewerMemberId, operatorQuery.isSuccess);
   if (viewer === "target") {
     return <SuggestedCard
@@ -833,6 +838,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
           return (
             <CardRow
               key={id}
+              tool={id}
               mark={formatMessage(AI_CONNECT_ROW_COPY[id].markKey)}
               name={label}
               source={formatMessage("chat.aiCard.subscription")}
@@ -848,6 +854,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
         })}
         {only === null && (
           <CardRow
+            tool="grok"
             mark="G"
             name={LOCAL_TOOL_NAME.grok}
             source={formatMessage("chat.aiCard.subscription")}

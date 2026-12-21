@@ -140,6 +140,11 @@ export const messageKeys = [
   "inbox.reason.run",
   "inbox.reason.threadNewReply",
   "inbox.reason.threadParticipant",
+  "inbox.renotify.metaLine",
+  "inbox.renotify.previewFallback",
+  "inbox.renotify.rowAriaLabel",
+  "inbox.renotify.sectionTitle",
+  "inbox.renotify.sourceMention",
   "inbox.reply.channelPlaceholder",
   "inbox.reply.inputLabel",
   "inbox.reply.quoteLabel",
@@ -416,6 +421,23 @@ export const argumentSpecs = {
   "inbox.reason.run": {},
   "inbox.reason.threadNewReply": {},
   "inbox.reason.threadParticipant": {},
+  "inbox.renotify.metaLine": {
+    "name": "string",
+    "time": "string"
+  },
+  "inbox.renotify.previewFallback": {},
+  "inbox.renotify.rowAriaLabel": {
+    "actor": "string",
+    "meta": "string",
+    "preview": "string",
+    "section": "string",
+    "source": "string",
+    "time": "string"
+  },
+  "inbox.renotify.sectionTitle": {},
+  "inbox.renotify.sourceMention": {
+    "channel": "string"
+  },
   "inbox.reply.channelPlaceholder": {
     "channel": "string"
   },
@@ -693,6 +715,11 @@ export interface MessageArgs {
   "inbox.reason.run": Record<string, never>;
   "inbox.reason.threadNewReply": Record<string, never>;
   "inbox.reason.threadParticipant": Record<string, never>;
+  "inbox.renotify.metaLine": { name: string; time: string };
+  "inbox.renotify.previewFallback": Record<string, never>;
+  "inbox.renotify.rowAriaLabel": { actor: string; meta: string; preview: string; section: string; source: string; time: string };
+  "inbox.renotify.sectionTitle": Record<string, never>;
+  "inbox.renotify.sourceMention": { channel: string };
   "inbox.reply.channelPlaceholder": { channel: string };
   "inbox.reply.inputLabel": Record<string, never>;
   "inbox.reply.quoteLabel": Record<string, never>;

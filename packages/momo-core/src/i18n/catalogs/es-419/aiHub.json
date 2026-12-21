@@ -188,6 +188,7 @@
   "aiHub.glossary.costMeaning": "Muestra cómo se pagan las respuestas. Puede indicar suscripción personal, clave API personal, equipo u operador de servicio externo.",
   "aiHub.glossary.externalConnectionMeaning": "Las conexiones entre oort y otros servicios incluyen aplicaciones, URL entrantes de canal, notificaciones salientes y agentes externos.",
   "aiHub.externalRow.outgoingTitle": "Notificaciones salientes",
+  "aiHub.externalRow.outgoingDetail2": "Elige entre todo el espacio (solo canales públicos) o canales específicos (varios públicos o un canal privado al que pertenezcas). Nunca se envían MD, MD grupales ni canales confidenciales.",
   "aiHub.externalRow.outgoingSettingsLine": "Las suscripciones de eventos se movieron a IA › Conexiones externas › Notificaciones salientes.",
   "aiHub.externalRow.externalAgentsSummary": "Agrega un agente ejecutado externamente como miembro. Los detalles de conexión aparecen solo una vez, justo después de emitirlos.",
   "aiHub.externalRow.externalAgentsDetail1": "Agrega un agente ejecutado externamente a este espacio como miembro.",

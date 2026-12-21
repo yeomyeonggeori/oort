@@ -1,6 +1,6 @@
 # iOS TestFlight 내부 배포 런북 (React Native)
 
-> **대상:** `clients/mobile`(React Native, 앱 `app.momo.ios` + 알림 확장 `app.momo.ios.NotificationService`, 팀 `YWQQFQM38J`). 이슈 #2568.
+> **대상:** `clients/mobile`(React Native, 앱 `app.momo.ios` + 알림 확장 `app.momo.ios.NotificationService` + Live Activity 확장 `app.momo.ios.LiveActivity`, 팀 `YWQQFQM38J`). 이슈 #2568.
 >
 > **범위는 TestFlight internal 뿐이다.** 게이트는 [배포 게이트 M7](../cicd/03-store-readiness-gate.md)의 내부 등급(M7-I)이다. 결정 근거는 [ADR-0187](../adr/0187-goal-a-team-daily-desktop-ios.md)과 [2026-09-23 배포 레인 감사](../planning/research/2026-09-23-ship-lanes-audit.md) §C다.
 > - M7-I PASS 전에 올리는 빌드는 **증거 빌드**다. 빌드마다 owner(성재) 승인을 받고, owner 본인 기기에만 설치한다.
@@ -29,6 +29,7 @@
 | 인증서 | 유효한 `Apple Distribution` 1개(2027-06-29 만료, 내보내기 서명)와 `Apple Development` 1개(2027-06-30 만료, 아카이브 서명) | `security find-identity -v -p codesigning` — 이름만 본다 |
 | App Store 프로파일 | `iOS Team Store Provisioning Profile: app.momo.ios` (aps `production`, App Group `group.app.momo.ios`), `iOS Team Store Provisioning Profile: app.momo.ios.NotificationService` — 둘 다 Xcode 관리형, 2027-07-09 만료 | `~/Library/Developer/Xcode/UserData/Provisioning Profiles`. 스크립트가 이름으로 찾고, 없으면 멈춘다 |
 | 개발 프로파일 | `iOS Team Provisioning Profile: app.momo.ios`, `iOS Team Provisioning Profile: app.momo.ios.NotificationService` — Xcode 관리형, 2027-07-17 만료. 아카이브 단계 서명에 쓰인다 | 같은 폴더. 스크립트가 같이 확인한다 |
+| Live Activity 확장 프로파일 | 세 번째 타깃 `app.momo.ios.LiveActivity`(`MomoMobileLiveActivity`)의 `iOS Team Store Provisioning Profile: app.momo.ios.LiveActivity`(내보내기)와 `iOS Team Provisioning Profile: app.momo.ios.LiveActivity`(아카이브). 켤 기능 없음(서명 권한 비어 있음: aps·키체인 그룹·App Group 없음) | 같은 폴더. 스크립트가 아카이브 전에 이름으로 찾고, 없으면 멈춘다 |
 | 도구 | Xcode 27.2(2026-11-20 3080.1 아카이브 기준, DTSDKName `iphoneos27.2`), 시스템 CocoaPods `1.17.0`(= `Podfile.lock`의 `COCOAPODS`), node ≥ `clients/mobile/.node-version`. Expo 모듈은 `expo-modules-core` 57.0.26 이상 · `expo-modules-jsi` 57.1.3 이상(`Podfile.lock`의 `ExpoModulesCore (57.0.26)` · `ExpoModulesJSI (57.1.3)`). 옛 판(57.0.8 · 57.0.4)으로 27.2 아카이브를 하면 「Build ExpoModulesJSI xcframework」 단계의 경고 컴파일에 error 줄이 붙어 실패한다(#5997) | `xcodebuild -version`, `pod --version`, `node --version`, `grep -E "ExpoModules(Core\|JSI) \(" clients/mobile/ios/Podfile.lock` |
 | 업로드 도구 (§5-2) | (a) Transporter 앱, 또는 (b) Xcode에 든 `xcrun altool`(26.40.1은 2026-09-23 Xcode 26.5 기준 — 27.2의 버전은 확인 못 함) | Transporter는 2026-09-23 기준 이 Mac에 **설치돼 있지 않다**(Mac App Store에서 owner가 설치). altool은 `xcrun altool --help`로 확인 |
 | 업로드 인증 (§5-2) | (a) owner Apple ID 로그인, (b) ASC API 키(`.p8` + Key ID + Issuer ID) 또는 Apple ID와 키체인의 앱 암호 | ASC › Users and Access › Integrations. **2026-09-23 기준 Issuer ID 기록이 없다.** 이 Mac에 있는 두 번째 `.p8`이 ASC 키인지 APNs 키인지도 확인되지 않았다. 앱 암호(app-specific password)를 담은 키체인 항목이 있는지도 확인되지 않았다 |
@@ -54,7 +55,7 @@ BUILD = 3000 + (한국 시간 기준 날짜 − 2026-09-01) 일수
   - Xcode Cloud 번호를 로컬 번호 위로 올리면 두 레인이 모두 3000번대에 들어간다.
   - Xcode Cloud 번호는 빌드마다 오르므로 곧 날짜 번호를 앞지른다. 그 뒤의 로컬 업로드는 번호가 거꾸로 가서 반려된다.
 - 규칙과 다른 번호가 꼭 필요하면 `MOMO_IOS_BUILD_NUMBER`로 직접 준다. 3000 이상이고, 정수 하나나 점 하나로 이은 정수 둘이며, 각 정수는 앞자리 0 없이 9자리까지다. 스크립트가 형식을 검사한다.
-- 번호는 명령줄 `CURRENT_PROJECT_VERSION`으로 앱과 NSE에 같은 값이 들어간다. 프로젝트 파일의 `CURRENT_PROJECT_VERSION = 1`은 바꾸지 않는다.
+- 번호는 명령줄 `CURRENT_PROJECT_VERSION`으로 앱과 두 확장(NSE·Live Activity)에 같은 값이 들어간다. 프로젝트 파일의 `CURRENT_PROJECT_VERSION = 1`은 바꾸지 않는다.
 - IPA를 그대로 올리면(§5-2) 번호는 IPA 안의 값 그대로다. §5-3 폴백은 ExportOptions의 `manageAppVersionAndBuildNumber=false`로 번호를 지킨다. 기본값(YES)이면 Xcode가 업로드 때 번호를 바꿀 수 있다.
 
 ## 3. Pods
@@ -90,12 +91,12 @@ bash "<작업 디렉터리>/clients/mobile/scripts/archive-release.sh"
   - 프로젝트 파일에는 서명 설정을 넣지 않는다. Xcode Cloud의 Apple 관리형 서명이 기본값 상태를 기대하고, `projectShape.test.ts`가 이를 지킨다.
 - **검사 — 올라갈 배포 서명본에.** 스크립트가 내보낸 IPA를 풀어 아카이브 모양(`export-as-archive/Products/Applications/MomoMobile.app`)으로 놓고 [`ci_post_xcodebuild.sh`](../../clients/mobile/ios/ci_scripts/ci_post_xcodebuild.sh)를 돌린다. Xcode Cloud가 빌드마다 돌리는 것과 같은 스크립트다. 다음을 확인한다.
   - NSE가 앱에 임베드됐다.
-  - 앱과 NSE가 각자 자기 번들 ID로 서명됐다.
+  - 앱·NSE·Live Activity 확장이 각자 자기 번들 ID로 서명됐다.
   - 서명된 엔타이틀먼트에 공유 키체인 그룹 `YWQQFQM38J.app.momo.ios.shared`가 있다.
   - NSE에는 `aps-environment`가 없다.
   - 앱의 서명된 `aps-environment`와 Info.plist `MomoAPNSEnvironment`가 모두 `production`이다.
   - 앱 아이콘이 들어 있다: Info.plist의 `CFBundleIcons`와 `CFBundleIcons~ipad`에 각각 `CFBundlePrimaryIcon.CFBundleIconName`이 있고, 앱에 `Assets.car`가 있다. 없으면 ASC가 업로드를 거부한다(90713·90022·90023, #2643). iOS에서 actool은 `CFBundleIconName`을 최상위가 아니라 이 자리에 쓴다.
-  - 이어서 스크립트가 따로 확인하는 것: 앱·NSE의 `CFBundleVersion`이 빌드 번호와 같다. `ITSAppUsesNonExemptEncryption=false`와 권한 문구 3개(카메라·마이크·사진)가 들어 있다. 서명이 `Apple Distribution`이고 프로파일이 두 App Store 프로파일이다.
+  - 이어서 스크립트가 따로 확인하는 것: 앱·NSE의 `CFBundleVersion`이 빌드 번호와 같다. `ITSAppUsesNonExemptEncryption=false`와 권한 문구 3개(카메라·마이크·사진)가 들어 있다. 서명이 `Apple Distribution`이고 프로파일이 세 App Store 프로파일(앱·NSE·Live Activity)이다.
   - 앱 Info.plist에 `TFInternalTestingOnly=true`가 있다. `testFlightInternalTestingOnly=true`로 내보내면 Xcode가 넣는 키다(아카이브에는 없다). 서명된 번들 안에 있으므로 이 IPA는 어떤 경로로 올려도 내부 테스트 전용이다.
 - 다시 검사하려면 `CI_ARCHIVE_PATH=<출력 디렉터리>/export-as-archive bash clients/mobile/ios/ci_scripts/ci_post_xcodebuild.sh`를 쓴다. 개발 서명인 `.xcarchive`를 가리키면 APNs 환경 일치 검사에서 실패한다. 그 아카이브는 `development`로 서명돼 있기 때문이고, 정상이다.
 - **산출물**(출력 디렉터리):

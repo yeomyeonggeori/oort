@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "Estado no disponible"
     }
   ],
+  "directory.agentPause.adminPausedReason": [
+    {
+      "type": 0,
+      "value": "Un administrador pausó este agente personal. Un administrador debe levantar la pausa para poder reanudarlo."
+    }
+  ],
+  "directory.agentPause.unverifiedReason": [
+    {
+      "type": 0,
+      "value": "Este servidor no indicó si un administrador pausó este agente, así que la reanudación permanece bloqueada hasta confirmarlo."
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
@@ -273,6 +285,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajo en espera"
+    }
+  ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar el aviso de cambio de perfil. Intenta de nuevo."
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "Cargando el aviso de cambio de perfil."
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "Aviso de cambio de perfil por administración"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar el aviso de cambio de perfil"
     }
   ],
   "directory.roleName.admin": [
