@@ -1,1 +1,8 @@
-{}
+{
+  "memory.topics.denied": "No puedes ver los temas de este canal.",
+  "memory.topics.failed": "No se pudieron cargar los temas.",
+  "memory.topics.heading": "Temas por canal",
+  "memory.topics.itemCount": "{count, plural, one {Al menos # recuerdo confirmado} other {Al menos # recuerdos confirmados}}",
+  "memory.topics.noSummaryDetail": "No se crean temas hasta configurar una IA de resumen. Los recuerdos guardados siguen apareciendo abajo.",
+  "memory.topics.offHeadline": "La memoria del equipo está desactivada."
+}

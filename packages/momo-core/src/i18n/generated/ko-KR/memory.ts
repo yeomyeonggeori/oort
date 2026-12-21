@@ -1932,5 +1932,61 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "다른 기억에 합쳐졌어요"
     }
+  ],
+  "memory.topics.denied": [
+    {
+      "type": 0,
+      "value": "이 채널의 주제를 볼 수 없어요."
+    }
+  ],
+  "memory.topics.failed": [
+    {
+      "type": 0,
+      "value": "주제를 불러오지 못했어요."
+    }
+  ],
+  "memory.topics.heading": [
+    {
+      "type": 0,
+      "value": "채널별 주제"
+    }
+  ],
+  "memory.topics.itemCount": [
+    {
+      "type": 0,
+      "value": "확인된 기억 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개 이상"
+    }
+  ],
+  "memory.topics.noSummaryDetail": [
+    {
+      "type": 0,
+      "value": "요약 AI를 정하기 전에는 주제를 만들지 않아요. 저장된 기억은 아래에서 볼 수 있어요."
+    }
+  ],
+  "memory.topics.offHeadline": [
+    {
+      "type": 0,
+      "value": "팀 기억이 꺼져 있어요."
+    }
   ]
 };
