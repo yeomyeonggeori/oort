@@ -1,21 +1,21 @@
 {
   "counts": {
     "cargo": 431,
-    "npm": 474,
-    "unique_blobs": 461
+    "npm": 451,
+    "unique_blobs": 463
   },
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "6710306123062d577f756f1a683c7a4fc5428351da36365a95fb2086bac0ac1d",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "6c6ab3b2a44488dcce68194d3da15823ef0f4fc0883bd138beee0959f9a966ba",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-    "NOTICE": "8e4a63949329ee9628cf4ef659c4f80eb62506d7cd15fac97a8c76f120be38be",
-    "THIRD_PARTY_NOTICES.md": "6ccba0b8648d43dfdd8b4101a28e5e78621ee3538f0fec175cc46032e771ffc0"
+    "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
+    "THIRD_PARTY_NOTICES.md": "ad47cb710d2fe38d6740e1a1b1f6cd2ad5f33832d6d3e9d4631be974983aa762"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "0e4507662218a825c370dcef97ee7d5ff5bad8f5238da3f50bbb5f5e85ba2c2d",
-    "server_rust_cargo_lock_sha256": "a235a3b319f5041e9aabf664382cc20af3809a10a50cc14f233dd244ed8769ec",
+    "clients_web_package_lock_sha256": "6b462ae6c5620fd150bc2a273236f625eacac5953fed1b164804712d6818467c",
+    "server_rust_cargo_lock_sha256": "eb7bc4988b860ed9487cc203ea03dc5971aae3df8fe3a3f4e19db83162205b7e",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
       "Apache-2.0.txt": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "6710306123062d577f756f1a683c7a4fc5428351da36365a95fb2086bac0ac1d",
-    "sha256_manifest_sha256": "ed3e2c7f37041390e1f6771443d85d47c906b9f4546bc8911cbcc325fc741814"
+    "bundle_sha256": "6c6ab3b2a44488dcce68194d3da15823ef0f4fc0883bd138beee0959f9a966ba",
+    "sha256_manifest_sha256": "b22db11b532fc93953b732a78469ea93a498d503018834e5be1ba5c67a43695c"
   },
   "packages": [
     {
@@ -1340,7 +1340,7 @@
       "repository": "https://github.com/RustCrypto/crypto-bigint",
       "source": "package-tree",
       "spdx": "Apache-2.0 OR MIT",
-      "version": "0.7.6"
+      "version": "0.7.12"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]",
@@ -1424,7 +1424,7 @@
       "repository": "https://github.com/RustCrypto/utils",
       "source": "package-tree",
       "spdx": "Apache-2.0 OR MIT",
-      "version": "0.4.5"
+      "version": "0.4.9"
     },
     {
       "copyright": "Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.; Copyright (c) 2016-2021 Henry de Valence. All rights reserved.; Copyright (c) 2012 The Go Authors. All rights reserved.; copyright notice, this list of conditions and the following disclaimer",
@@ -1798,7 +1798,7 @@
       "repository": "https://github.com/RustCrypto/signatures",
       "source": "package-tree",
       "spdx": "Apache-2.0 OR MIT",
-      "version": "0.17.0"
+      "version": "0.17.1"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright 2018-2022 RustCrypto Developers",
@@ -1877,7 +1877,7 @@
       "repository": "https://github.com/RustCrypto/traits",
       "source": "package-tree",
       "spdx": "Apache-2.0 OR MIT",
-      "version": "0.14.1"
+      "version": "0.14.3"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]",
@@ -2255,7 +2255,7 @@
       "repository": "https://github.com/servo/rust-url",
       "source": "package-tree",
       "spdx": "MIT OR Apache-2.0",
-      "version": "1.2.2"
+      "version": "1.2.3"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright (c) 2016 Alex Crichton",
@@ -6047,7 +6047,7 @@
       "repository": "https://github.com/serde-rs/json",
       "source": "package-tree",
       "spdx": "MIT OR Apache-2.0",
-      "version": "1.0.151"
+      "version": "1.0.157"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works",
@@ -7527,7 +7527,7 @@
       "repository": "https://github.com/servo/rust-url",
       "source": "package-tree",
       "spdx": "MIT OR Apache-2.0",
-      "version": "2.5.8"
+      "version": "2.5.9"
     },
     {
       "copyright": "Copyright Mozilla Foundation; copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works",
@@ -9373,39 +9373,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/aix-ppc64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/android-arm",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9437,39 +9405,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/android-arm64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/android-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9501,39 +9437,7 @@
       "repository": "",
       "source": "clarify",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "clarify"
-        }
-      ],
-      "name": "@esbuild/darwin-arm64",
-      "repository": "",
-      "source": "clarify",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/darwin-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9565,39 +9469,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/freebsd-arm64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/freebsd-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9629,39 +9501,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-arm",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-arm64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9693,39 +9533,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-ia32",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-loong64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9757,39 +9565,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-mips64el",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-ppc64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9821,22 +9597,6 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-riscv64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
     },
     {
@@ -9853,39 +9613,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-s390x",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9933,22 +9661,6 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/netbsd-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
     },
     {
@@ -9966,22 +9678,6 @@
       "source": "optional-not-installed",
       "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/openbsd-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -10029,39 +9725,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/sunos-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/win32-arm64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -10093,39 +9757,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/win32-ia32",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/win32-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -10494,6 +10126,22 @@
       "source": "package-tree",
       "spdx": "Apache-2.0",
       "version": "0.4.3"
+    },
+    {
+      "copyright": "copyright in it.",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE.md",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
+          "source": "package-tree"
+        }
+      ],
+      "name": "@isaacs/nonrecursive-glob-match",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "BlueOak-1.0.0",
+      "version": "1.1.0"
     },
     {
       "copyright": "Copyright 2024 Justin Ridgewell <justin@ridgewell.name>",
@@ -11390,22 +11038,6 @@
       "source": "package-tree",
       "spdx": "MIT",
       "version": "1.1.3"
-    },
-    {
-      "copyright": "Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "LICENSE.md",
-          "sha256": "77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49",
-          "source": "package-tree"
-        }
-      ],
-      "name": "@remix-run/router",
-      "repository": "",
-      "source": "package-tree",
-      "spdx": "MIT",
-      "version": "1.23.4"
     },
     {
       "copyright": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
@@ -12370,7 +12002,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12386,7 +12018,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2025 typescript-eslint and other contributors",
@@ -12402,7 +12034,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12418,7 +12050,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2025 typescript-eslint and other contributors",
@@ -12434,7 +12066,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2021 typescript-eslint and other contributors",
@@ -12450,7 +12082,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12466,7 +12098,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12482,7 +12114,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12498,7 +12130,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12514,7 +12146,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors",
@@ -13205,6 +12837,22 @@
       "version": "2.0.0"
     },
     {
+      "copyright": "Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>; Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE",
+          "sha256": "c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858",
+          "source": "package-tree"
+        }
+      ],
+      "name": "cookie",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "MIT",
+      "version": "1.1.1"
+    },
+    {
       "copyright": "Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>",
       "ecosystem": "npm",
       "files": [
@@ -13218,7 +12866,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "7.0.6"
+      "version": "7.1.2"
     },
     {
       "copyright": "Copyright (c) Chad Walker",
@@ -13474,7 +13122,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BSD-2-Clause",
-      "version": "6.0.1"
+      "version": "9.0.0"
     },
     {
       "copyright": "Copyright (C) 2018-2022 Guy Bedford",
@@ -13491,22 +13139,6 @@
       "source": "package-tree",
       "spdx": "MIT",
       "version": "1.7.0"
-    },
-    {
-      "copyright": "Copyright (c) 2020 Evan Wallace",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "LICENSE.md",
-          "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681",
-          "source": "package-tree"
-        }
-      ],
-      "name": "esbuild",
-      "repository": "",
-      "source": "package-tree",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "Copyright (c) 2020 Evan Wallace",
@@ -14882,7 +14514,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BlueOak-1.0.0",
-      "version": "10.2.5"
+      "version": "11.0.10"
     },
     {
       "copyright": "Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.",
@@ -15106,7 +14738,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "7.3.0"
+      "version": "8.1.1"
     },
     {
       "copyright": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",
@@ -15308,7 +14940,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BSD-3-Clause",
-      "version": "7.6.5"
+      "version": "7.6.6"
     },
     {
       "copyright": "Copyright Mathias Bynens <https://mathiasbynens.be/>",
@@ -15436,7 +15068,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "6.30.6"
+      "version": "7.18.7"
     },
     {
       "copyright": "Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023",
@@ -15452,7 +15084,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "6.30.6"
+      "version": "7.18.7"
     },
     {
       "copyright": "Copyright (c) 2017 Anton Korzunov",
@@ -15644,7 +15276,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "ISC",
-      "version": "6.3.1"
+      "version": "6.3.2"
     },
     {
       "copyright": "Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.",
@@ -15660,7 +15292,23 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "ISC",
-      "version": "7.8.5"
+      "version": "7.8.6"
+    },
+    {
+      "copyright": "Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE",
+          "sha256": "c5c6c5183a789d122f267c405f685037efb87e27fcde28ab1dd7378a2d2f5962",
+          "source": "package-tree"
+        }
+      ],
+      "name": "set-cookie-parser",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "MIT",
+      "version": "2.7.3"
     },
     {
       "copyright": "Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)",
@@ -16108,7 +15756,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) Matteo Collina and Undici contributors",
@@ -16196,22 +15844,6 @@
       "files": [
         {
           "name": "LICENSE.md",
-          "sha256": "04d9940b3b8b372bff74437c3b153eda8a89642669c4209a4f67135eb3132bc9",
-          "source": "package-tree"
-        }
-      ],
-      "name": "vite",
-      "repository": "",
-      "source": "package-tree",
-      "spdx": "MIT",
-      "version": "5.4.21"
-    },
-    {
-      "copyright": "Copyright (c) 2019-present, VoidZero Inc. and Vite contributors",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "LICENSE.md",
           "sha256": "008938a3441801ca3960f8e3ccb4c0738e7996442a53063141d57d3769a7344d",
           "source": "package-tree"
         }
@@ -16220,7 +15852,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "6.4.3"
+      "version": "6.4.6"
     },
     {
       "copyright": "Copyright (c) 2021-Present Vitest Team",
@@ -16412,7 +16044,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.21.3"
+      "version": "8.23.0"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works",

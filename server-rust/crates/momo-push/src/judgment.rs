@@ -205,6 +205,17 @@
 //!   **boolean** `true` and nothing else — a client's props are strings, so `"true"` is an
 //!   ordinary message — and it is a server-owned key that a REST send strips
 //!   (`is_server_owned_props_key`). The check is first in the reason `CASE`, above every arm.
+//! * **Huddle started (`huddle_start`, ADR-0206 증보 6 HN1–HN3, #2767)** — a channel or 1:1 DM
+//!   huddle's start record message, identified **only** by the `huddle` row pointing at it
+//!   (`huddle.record_message_id = message.id` in the same workspace and channel) — never by
+//!   `type`/`props.kind` alone. The arm sits after quiet lines, work and approval arms and **before**
+//!   `mention` and `dm`, claiming any record linked to a `huddle` row for everyone: if the huddle is
+//!   still live (`ended_at IS NULL`) and `huddleStart.phone` is not `false`, the member gets
+//!   `huddle_start` under `momo.message`; if the huddle has already ended or `huddleStart.phone` is
+//!   `false`, it suppresses rather than falling through to `dm`. Starter exclusion, active/undeleted
+//!   human membership, history floor (`membership.history_from_seq`), non-archived channel, DND and
+//!   channel/DM mute (no mention exception) all apply; there is no 30 s viewing suppression and no
+//!   desktop-activity delay.
 //! * **A new reply in a thread you follow (ADR-0206 증보 1 F4, #4889 2단계)** — the seventh
 //!   reason, `thread_reply`. The recipient is a human whose `thread_follow` row for the message's
 //!   root is `auto` or `followed` (migration 164; a stopped follow and no row at all are the same
@@ -289,7 +300,10 @@ use std::collections::HashMap;
 use momo_agent::actions::{decision_mode, DecisionMode};
 use momo_agent::PROP_ANSWERS_MESSAGE_ID;
 use momo_db::DbError;
-use momo_messaging::{NotificationKind, STREAM_PROPS_KEY};
+use momo_messaging::{
+    NotificationKind, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+    GROUP_DM_SILENT_SYSTEM_KINDS, STREAM_PROPS_KEY,
+};
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
@@ -393,6 +407,7 @@ pub async fn judge_candidate_targets(
 /// | `approval` | `approval_request` | `approval` |
 /// | `work_permission` | `approval_request` | `approval` (a work-session permission request, to the session's owner; ADR-0188 D5·D8) |
 /// | `work_notice` | `mention` | `agentAnswer` (a work session's failure or expiry notice, to the session's owner; #5594) |
+/// | `huddleStart` | `huddle_start` | `huddleStart` (a live huddle's start record linked by `huddle.record_message_id`; ADR-0206 증보 6) |
 /// | `mentionHuman`, `mentionAgent` | `mention` | the same (by the author's kind) |
 /// | `agentAnswer` | `mention` | `agentAnswer` (the agent's answer to you, and the settled-approval
 /// notice to the person who asked) |
@@ -419,6 +434,7 @@ pub(crate) fn decode_arm(label: &str) -> Option<(PushReason, Option<Notification
             PushReason::ApprovalRequest,
             Some(NotificationKind::Approval),
         ),
+        "huddleStart" => (PushReason::HuddleStart, Some(NotificationKind::HuddleStart)),
         "mentionHuman" => (PushReason::Mention, Some(NotificationKind::MentionHuman)),
         "mentionAgent" => (PushReason::Mention, Some(NotificationKind::MentionAgent)),
         "agentAnswer" => (PushReason::Mention, Some(NotificationKind::AgentAnswer)),
@@ -441,6 +457,7 @@ async fn judge_targets_for_source(
                   m.type::text AS message_type, \
                   COALESCE(m.props->'mention_member_ids', '[]'::jsonb) AS mention_ids, \
                   m.props->>'kind' AS props_kind, \
+                  m.props->>'event' AS props_event, \
                   COALESCE(m.props->'announce' = 'true'::jsonb, false) AS announce, \
                   m.props#>>'{result,status}' AS result_status, \
                   m.props->>'owner_member_id' AS owner_member_id, \
@@ -473,11 +490,21 @@ async fn judge_targets_for_source(
                        THEN (m.props->>$5::text)::uuid END AS answers_message_id, \
                   (SELECT au.kind::text FROM member au \
                     WHERE au.workspace_id = $1 AND au.id = m.author_member_id) AS author_kind, \
-                  c.kind::text AS channel_kind \
+                  c.kind::text AS channel_kind, \
+                  dm_is_group(c) AS is_group_dm, \
+                  COALESCE(cs.last_readable_seq, 0) AS last_readable_seq, \
+                  c.created_by AS channel_created_by \
              FROM message m \
-             JOIN channel c ON c.id = m.channel_id \
+             JOIN channel c \
+               ON c.id = m.channel_id \
+              AND c.workspace_id = $1 \
+              AND c.archived_at IS NULL \
+             LEFT JOIN channel_seq cs \
+               ON cs.channel_id = c.id \
+              AND cs.workspace_id = $1 \
             WHERE m.id = $2 \
               AND m.workspace_id = $1 AND ($8::uuid IS NULL OR m.channel_id = $8) \
+              AND m.state <> 'deleted' \
          ), \
          card AS ( \
            SELECT a.id, a.run_id, a.requested_by, a.decided_by, a.status, a.action_type, \
@@ -540,6 +567,14 @@ async fn judge_targets_for_source(
               AND (a.status IN ('rejected', 'expired') \
                    OR (a.status = 'approved' AND a.action_type = 'workspace_action' \
                        AND msg.result_status = 'executed')) \
+         ), \
+         huddle_rec AS ( \
+           SELECT h.ended_at IS NULL AS live \
+             FROM msg \
+             JOIN huddle h \
+               ON h.workspace_id = $1 \
+              AND h.channel_id = msg.channel_id \
+              AND h.record_message_id = msg.id \
          ), \
          recipients AS ( \
            SELECT ms.member_id, \
@@ -690,6 +725,10 @@ async fn judge_targets_for_source(
                       CASE WHEN EXISTS (SELECT 1 FROM card WHERE status = 'pending') \
                                 AND nr0.kinds->'approval'->'phone' IS DISTINCT FROM 'false'::jsonb \
                            THEN 'approval' END \
+                    WHEN EXISTS (SELECT 1 FROM huddle_rec) THEN \
+                      CASE WHEN (SELECT live FROM huddle_rec) \
+                            AND nr0.kinds->'huddleStart'->'phone' IS DISTINCT FROM 'false'::jsonb \
+                           THEN 'huddleStart' END \
                     WHEN EXISTS ( \
                       SELECT 1 FROM jsonb_array_elements_text((SELECT mention_ids FROM msg)) t(v) \
                        WHERE lower(t.v) = lower(ms.member_id::text) \
@@ -701,6 +740,21 @@ async fn judge_targets_for_source(
                               THEN 'mentionAgent' ELSE 'mentionHuman' END \
                     WHEN (SELECT channel_kind FROM msg) = 'dm' THEN \
                       CASE WHEN nr0.kinds->'dm'->'phone' IS DISTINCT FROM 'false'::jsonb \
+                            AND NOT ( \
+                              (SELECT message_type FROM msg) = 'system' \
+                              AND ( \
+                                COALESCE((SELECT props_kind FROM msg) = ANY($10::text[]), false) \
+                                OR ( \
+                                  (SELECT props_kind FROM msg) IS NOT DISTINCT FROM $11::text \
+                                  AND COALESCE((SELECT props_event FROM msg) = ANY($12::text[]), false) \
+                                ) \
+                              ) \
+                            ) \
+                            AND NOT ( \
+                              (SELECT is_group_dm FROM msg) \
+                              AND (SELECT last_readable_seq FROM msg) = 0 \
+                              AND (SELECT channel_created_by FROM msg) IS DISTINCT FROM ms.member_id \
+                            ) \
                            THEN 'dm' END \
                     WHEN mem.id = (SELECT asker_id FROM asked) \
                          AND nr0.kinds->'agentAnswer'->'phone' IS DISTINCT FROM 'false'::jsonb THEN \
@@ -780,6 +834,7 @@ async fn judge_targets_for_source(
             WHERE ms.channel_id = (SELECT channel_id FROM msg) \
               AND ms.workspace_id = $1 \
               AND ms.left_at IS NULL \
+              AND (ms.history_from_seq IS NULL OR (SELECT seq FROM msg) >= ms.history_from_seq) \
               AND ( \
                 ms.member_id <> (SELECT author_member_id FROM msg) \
                 OR (SELECT props_kind FROM msg) IN ('resume_offer', 'work_session_idle', \
@@ -843,6 +898,9 @@ async fn judge_targets_for_source(
     .bind(approval_settled)
     .bind(channel_id)
     .bind(WORK_PERMISSION_PUSH_WINDOW_SECS)
+    .bind(GROUP_DM_SILENT_SYSTEM_KINDS)
+    .bind(DM_SYSTEM_KIND_AGENT_MEMBERSHIP)
+    .bind(DM_AGENT_MEMBERSHIP_SILENT_EVENTS)
     .fetch_all(&mut *conn)
     .await?;
 
@@ -981,20 +1039,14 @@ async fn judge_targets_for_source(
     Ok(targets)
 }
 
-/// The ADR-0109 badge: the server-owned unread projection summed across every
-/// active channel membership.
+/// The ADR-0109 badge query.
 ///
-/// Deliberately the same `channel_seq`/`read_state` formula as
-/// `GET /read-state` — clients and the notifier never derive unread from a
-/// local message cache, so the number on the app icon and the number in the app
-/// cannot disagree.
-pub async fn unread_badge(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    member_id: Uuid,
-) -> Result<i64, DbError> {
-    let badge: Option<i64> = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(GREATEST( \
+/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
+/// evaluate `THEN` when `WHEN` is false, so active rooms with readable messages
+/// never invoke `dm_is_group(c)` (#6547).
+const UNREAD_BADGE_SQL: &str = "SELECT COALESCE(SUM(GREATEST( \
                   COALESCE(cs.last_seq, 0) - COALESCE(rs.last_read_seq, 0), \
                   0 \
                 )), 0)::bigint \
@@ -1012,13 +1064,33 @@ pub async fn unread_badge(
             AND rs.workspace_id = $1 \
           WHERE ms.workspace_id = $1 \
             AND ms.member_id = $2 \
-            AND ms.left_at IS NULL",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .fetch_optional(&mut *conn)
-    .await?
-    .flatten();
+            AND ms.left_at IS NULL \
+            AND CASE \
+              WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+               AND c.kind = 'dm' \
+               AND c.created_by IS DISTINCT FROM $2 \
+              THEN NOT dm_is_group(c) \
+              ELSE TRUE \
+            END";
+
+/// The ADR-0109 badge: the server-owned unread projection summed across every
+/// active channel membership.
+///
+/// Deliberately the same `channel_seq`/`read_state` formula as
+/// `GET /read-state` — clients and the notifier never derive unread from a
+/// local message cache, so the number on the app icon and the number in the app
+/// cannot disagree.
+pub async fn unread_badge(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<i64, DbError> {
+    let badge: Option<i64> = sqlx::query_scalar(UNREAD_BADGE_SQL)
+        .bind(workspace_id)
+        .bind(member_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .flatten();
     Ok(badge.unwrap_or(0))
 }
 
@@ -1030,13 +1102,14 @@ mod tests {
     /// Every arm label the statement can produce. A new `THEN '<label>'` in the `recipients` CASE
     /// must be a row of [`decode_arm`] (an unknown label fails the decode so the candidate retries),
     /// and a row of [`decode_arm`] the statement no longer produces is dead.
-    const ARM_LABELS: [&str; 11] = [
+    const ARM_LABELS: [&str; 12] = [
         "resume_offer",
         "work_notice",
         "work_session_idle",
         "work_run_done",
         "approval",
         "work_permission",
+        "huddleStart",
         "mentionHuman",
         "mentionAgent",
         "agentAnswer",
@@ -1136,6 +1209,7 @@ mod tests {
             "mentionAgent",
             "agentAnswer",
             "approval",
+            "huddleStart",
             "threadReply",
         ]
         .iter()
@@ -1144,5 +1218,93 @@ mod tests {
         // `workDone` is the `work_complete_push` column, not a cell; the kinds without an arm yet
         // (`keyword`, `channelAll`, `scheduledFailed`) get theirs from the slices that add the arm.
         assert_eq!(named, expected);
+    }
+
+    /// ADR-0221 D12 (#5390): the `dm` push arm suppresses only the outcome system
+    /// lines named by the shared `momo_messaging` constants (`group_created`,
+    /// `member_left`, `renamed`, `agent_invited`, and `dm_agent_membership` with
+    /// `joined`/`removed`), keeping other DM system lines (such as 1:1 agent run
+    /// timeout/failure lines) on the `dm` arm and keeping `approval_request` ahead.
+    #[test]
+    fn dm_push_arm_filters_only_outcome_system_kinds_and_keeps_approval_request_arm_ahead() {
+        const SOURCE: &str = include_str!("judgment.rs");
+        let sql = statement();
+        let approval_pos = sql
+            .find("WHEN (SELECT message_type FROM msg) = 'approval_request'")
+            .expect("approval_request arm");
+        let dm_pos = sql
+            .find("WHEN (SELECT channel_kind FROM msg) = 'dm' THEN")
+            .expect("dm arm");
+        assert!(
+            approval_pos < dm_pos,
+            "approval_request arm must precede the dm arm so consent cards keep approval pushes"
+        );
+        let dm_end = dm_pos + sql[dm_pos..].find("THEN 'dm' END").expect("dm arm end");
+        let dm_arm = &sql[dm_pos..dm_end];
+        assert!(
+            !dm_arm.contains("(SELECT message_type FROM msg) <> 'system'"),
+            "dm arm must not blanket-exclude all system messages: {dm_arm}"
+        );
+        assert!(
+            dm_arm.contains("COALESCE((SELECT props_kind FROM msg) = ANY($10::text[]), false)"),
+            "dm arm must suppress only the shared group DM lifecycle kinds ($10): {dm_arm}"
+        );
+        assert!(
+            dm_arm.contains("(SELECT props_kind FROM msg) IS NOT DISTINCT FROM $11::text")
+                && dm_arm
+                    .contains("COALESCE((SELECT props_event FROM msg) = ANY($12::text[]), false)"),
+            "dm arm must suppress only the shared dm_agent_membership outcome events ($11/$12): {dm_arm}"
+        );
+        assert!(
+            !dm_arm.contains("approval_request"),
+            "dm arm must not broaden the filter to approval_request: {dm_arm}"
+        );
+        assert!(
+            SOURCE.contains(".bind(GROUP_DM_SILENT_SYSTEM_KINDS)")
+                && SOURCE.contains(".bind(DM_SYSTEM_KIND_AGENT_MEMBERSHIP)")
+                && SOURCE.contains(".bind(DM_AGENT_MEMBERSHIP_SILENT_EVENTS)"),
+            "judgment statement must bind the shared silent-system-line constants directly"
+        );
+        assert_eq!(
+            GROUP_DM_SILENT_SYSTEM_KINDS,
+            &["group_created", "member_left", "renamed", "agent_invited"]
+        );
+        assert_eq!(DM_SYSTEM_KIND_AGENT_MEMBERSHIP, "dm_agent_membership");
+        assert_eq!(DM_AGENT_MEMBERSHIP_SILENT_EVENTS, &["joined", "removed"]);
+    }
+
+    /// #6547 Acceptance #1: `UNREAD_BADGE_SQL` must gate `dm_is_group(c)` inside
+    /// a `CASE WHEN` whose cheap `COALESCE(cs.last_readable_seq, 0) = 0` check
+    /// runs first, so active rooms with readable messages never call `dm_is_group(c)`.
+    #[test]
+    fn unread_badge_guard_checks_readable_seq_before_dm_is_group() {
+        let case_pos = UNREAD_BADGE_SQL
+            .find("AND CASE")
+            .expect("UNREAD_BADGE_SQL must guard dm_is_group(c) with CASE WHEN");
+        let guard = &UNREAD_BADGE_SQL[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert_eq!(
+            UNREAD_BADGE_SQL.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
     }
 }

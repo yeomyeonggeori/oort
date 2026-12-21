@@ -39,7 +39,7 @@ function mountActions(channel: Channel, role: MembershipRole | undefined, withHa
   const root = createRoot(document.createElement("div"));
   act(() =>
     root.render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <QueryClientProvider client={client}>
           <Probe />
         </QueryClientProvider>

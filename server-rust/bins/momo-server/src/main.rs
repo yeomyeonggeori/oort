@@ -7,7 +7,21 @@
 use std::net::SocketAddr;
 
 use momo_server::config::Config;
+use momo_server::scheduler::{ensure_write_pool_rls_bound, SchedulerError};
 use momo_server::{build_app, AppState};
+
+// The scheduler can retry a failed lookup with its routes disabled. The request
+// pool must be verified before any background work starts or HTTP can bind.
+async fn check_request_pool(pool: &momo_db::PgPool) -> Result<(), &'static str> {
+    ensure_write_pool_rls_bound(pool).await.map_err(|error| match error {
+        SchedulerError::PoolBypassesRls => {
+            "API database role is a superuser or has BYPASSRLS. Use momo_app (NOSUPERUSER NOBYPASSRLS)."
+        }
+        SchedulerError::Db(_) => {
+            "Cannot verify the API database role. Check database access and use momo_app (NOSUPERUSER NOBYPASSRLS)."
+        }
+    })
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -15,12 +29,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // (`config::log_filter`). An unparsable directive degrades to `info` rather
     // than killing the process over a logging knob.
     let filter = momo_server::config::log_filter();
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_new(&filter)
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+    let env_filter = tracing_subscriber::EnvFilter::try_new(&filter)
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    // ADR-0234 D3 (#6857): `LOG_FORMAT=json` writes one JSON object per line; unset keeps the
+    // text format. An unreadable value keeps the text format too, and says so once below.
+    let log_format = momo_server::log_format::log_format_from_env();
+    match log_format.format {
+        momo_server::log_format::LogFormat::Json => momo_server::log_format::json_fmt()
+            .with_env_filter(env_filter)
+            .init(),
+        momo_server::log_format::LogFormat::Text => {
+            tracing_subscriber::fmt().with_env_filter(env_filter).init()
+        }
+    }
+    if log_format.unreadable {
+        tracing::warn!("LOG_FORMAT is neither text nor json; logging in the text format");
+    }
 
     let config = Config::from_env()?;
     // ADR-0200 증보 3 E5: read once, clamped 1..=168 hours, fixed for the process.
@@ -49,11 +73,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // neither Centrifugo secret is ever logged.
         realtime_token_issuable = config.realtime.cent_token_hmac.is_some(),
         realtime_subscribe_proxy = config.realtime.cent_proxy_secret.is_some(),
-        // B4.2: whether the two settings gates are open. A boolean and a count —
-        // never the master key, never an operator's address.
-        provider_link_configurable = config.settings.provider_link_master_key.is_some(),
         // ADR-0205 D1: whether the GitHub surface can seal. A boolean — never the key.
         github_app_configurable = config.github.master_key.is_some(),
+        // ADR-0234 D1 (#6713): whether GET /v1/status is mounted and whether the operator status
+        // token is configured. Booleans only — never the token.
+        status_enabled = config.status.enabled,
+        // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): operator memory switches (booleans only).
+        memory_read_tools_enabled = config.memory_operator_switches.read_tools_enabled,
+        memory_off_server_delivery_enabled =
+            config.memory_operator_switches.off_server_delivery_enabled,
+        // ADR-0234 D3 (#6857): whether GET /metrics is mounted. A boolean — never the token.
+        metrics_enabled = config.status.metrics_mounted(),
+        status_token_configured = config.status.token.is_some(),
         instance_operators = config.settings.platform_admin_emails.len(),
         // B4.3: what guards the one unauthenticated write (`POST /v1/join`).
         rate_limit_per_ip = config.rate_limit.per_ip_limit,
@@ -69,6 +100,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_thread_read_all_per_member = config.rate_limit.thread_read_all_per_member_limit,
         rate_limit_channel_join_per_member = config.rate_limit.channel_join_per_member_limit,
         rate_limit_channel_edit_per_member = config.rate_limit.channel_edit_per_member_limit,
+        rate_limit_attachment_list_per_member = config.rate_limit.attachment_list_per_member_limit,
+        rate_limit_work_item_create_per_member = config.rate_limit.work_item_create_per_member_limit,
+        rate_limit_message_ref_resolve_per_member = config.rate_limit.message_ref_resolve_per_member_limit,
+        rate_limit_huddle_start_per_member = config.rate_limit.huddle_start_per_member_limit,
+        rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
+        rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
+        rate_limit_message_search_per_member = config.rate_limit.message_search_per_member_limit,
+        rate_limit_photo_model_per_member = config.rate_limit.photo_model_per_member_limit,
+        rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
+        rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
+        rate_limit_group_dm_create_pair_per_day =
+            config.rate_limit.group_dm_create_pair_per_day_limit,
+        rate_limit_group_dm_max_pending_admission_rooms =
+            config.rate_limit.group_dm_max_pending_admission_rooms,
         agent_port_rate_limit_per_token = config.agent_port.per_token_limit,
         agent_port_rate_limit_per_agent = config.agent_port.per_agent_limit,
         agent_port_rate_limit_per_ip = config.agent_port.per_ip_limit,
@@ -114,6 +159,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
              (wildcards, `null`, a trailing slash or a path are all refused); they \
              were DROPPED. A typo can only narrow this allowlist, never widen it — \
              so the surface is now narrower than the operator intended."
+        );
+    }
+    // #6175 (ADR-0227 D9): a raised password-guess budget loosens the one limit on guessing at an
+    // account, so it is said once at start — a value meant for a test stack is visible if it
+    // reaches a real one. Numbers only; the ceiling is `PASSWORD_GUESS_PER_ACCOUNT_CEILING`.
+    let guesses = config.rate_limit.password_guess_per_account_limit;
+    let default_guesses =
+        momo_server::config::RateLimitConfig::default().password_guess_per_account_limit;
+    if guesses > default_guesses {
+        tracing::warn!(
+            password_guess_per_account = guesses,
+            default = default_guesses,
+            ceiling = momo_server::config::PASSWORD_GUESS_PER_ACCOUNT_CEILING,
+            "RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT is above its default: each account (and each \
+             login by a name no workspace has) may be guessed at this many times a minute. \
+             Raise it on a test stack only."
         );
     }
     // #3397 (결재 2026-10-03): the owner kept Claude subscription use conservative
@@ -208,6 +269,46 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             config.rate_limit.channel_edit_per_member_limit,
             "renaming a channel or switching its listing or default flag",
         ),
+        (
+            "RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER",
+            config.rate_limit.attachment_list_per_member_limit,
+            "reading a conversation's list of pictures and videos",
+        ),
+        (
+            "RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER",
+            config.rate_limit.work_item_create_per_member_limit,
+            "creating a numbered work item",
+        ),
+        (
+            "RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER",
+            config.rate_limit.message_ref_resolve_per_member_limit,
+            "resolving structured message references in batch",
+        ),
+        (
+            "RATE_LIMIT_HUDDLE_START_PER_MEMBER",
+            config.rate_limit.huddle_start_per_member_limit,
+            "starting a channel huddle",
+        ),
+        (
+            "RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER",
+            config.rate_limit.group_dm_create_per_member_limit,
+            "creating a group DM",
+        ),
+        (
+            "RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER",
+            config.rate_limit.group_dm_rename_per_member_limit,
+            "renaming a group DM",
+        ),
+        (
+            "RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER",
+            config.rate_limit.message_search_per_member_limit,
+            "searching workspace or channel messages",
+        ),
+        (
+            "RATE_LIMIT_PHOTO_MODEL_PER_MEMBER",
+            config.rate_limit.photo_model_per_member_limit,
+            "asking which image model a photo would go to (each one asks the agent-worker)",
+        ),
     ] {
         if limit == 0 {
             tracing::warn!("{name}=0 removes the per-member budget on {what}");
@@ -299,6 +400,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let pool = momo_db::connect(&config.db).await?;
+    check_request_pool(&pool).await?;
     let state =
         AppState::new(
             pool,
@@ -313,9 +415,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // B4: connection-token issuance and the subscribe proxy stay shut unless the
         // operator supplied CENT_TOKEN_HMAC / CENT_PROXY_SECRET.
         .with_realtime(config.realtime.clone())
-        // B4.2: the AI-연결 family stays 503 unless the operator supplied
-        // PROVIDER_LINK_MASTER_KEY, and the instance-global surfaces admit only a
-        // `platform:read` token unless PLATFORM_ADMIN_EMAILS lists someone.
         .with_settings(config.settings.clone())
         // ADR-0205 D1: the GitHub surface stays 503 unless the operator supplied
         // GITHUB_APP_MASTER_KEY (an independent root; reuse of another master key refused the boot).
@@ -365,6 +464,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0162: the Agent Port has its own token/agent/IP bounds and an optional
         // trusted Origin comparison. It never borrows the public join knobs.
         .with_agent_port(config.agent_port)
+        // ADR-0151 증보 10 P8 (#6013): the Agent Port picture road — on unless the operator turns
+        // MOMO_AGENT_PORT_PICTURES off, and only while MOMO_PUBLIC_BASE_URL is an https address.
+        .with_agent_uploads(momo_server::config::agent_uploads_from_env())
         // ADR-0216 D9 (#4660): the developer-token door's budgets. Always on; a 0 or a
         // value that does not parse keeps the default rather than switching one off.
         .with_dev_access(config.dev_access)
@@ -377,10 +479,60 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0208 D15: scheduled messages are on unless an operator turns them off; off is
         // visible (503 `scheduler_disabled`), never a silent accept.
         .with_scheduler(config.scheduler)
+        // ADR-0204 증보 7 A7-4 (#6072): the lock-screen reply is on unless an operator sets
+        // MOMO_PUSH_REPLY_ENABLED to anything but `true`; off, the phone keeps the reply and
+        // the app sends it through the ordinary send when it opens.
+        .with_push_reply_enabled(momo_server::config::push_reply_enabled_from_env())
+        // ADR-0227 D9 (#6175): signing in by workspace name is on unless an operator sets
+        // MOMO_LOGIN_BY_WORKSPACE_NAME to anything but `true`; off, a name is a 400 again.
+        .with_login_by_workspace_name(momo_server::config::login_by_workspace_name_from_env())
+        // ADR-0151 증보 11 VD11 (#6185): a conversation's picture and video list is mounted unless an
+        // operator sets MOMO_ATTACHMENT_LIST to anything but `true`; off, the path is a plain 404.
+        .with_attachment_list_enabled(momo_server::config::attachment_list_enabled_from_env())
+        // ADR-0226 D10 (#6366): structured message reference stubs and resolution are on unless an
+        // operator sets MOMO_MESSAGE_REFS_ENABLED to anything but `true`; recording continues either way.
+        .with_message_refs_enabled(momo_server::config::message_refs_enabled_from_env())
+        // ADR-0226 증보 E2 (#7206): agents may pick references unless an operator sets
+        // MOMO_MESSAGE_REF_PICKS_ENABLED to anything but `true`; off, `refs` is refused as before.
+        .with_message_ref_picks_enabled(momo_server::config::message_ref_picks_enabled_from_env())
+        // ADR-0229 D3 (#6499): work-item departure handoff notifications ship off and open only
+        // when MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true.
+        .with_work_item_handoff_notifications_enabled(
+            momo_server::config::work_item_handoff_notifications_enabled_from_env(),
+        )
+        // #6772: a new workspace seats the default identity (코메토) unless an operator sets
+        // MOMO_DEFAULT_IDENTITY_SEAT to anything but `true`.
+        .with_default_identity_seat_enabled(
+            momo_server::config::default_identity_seat_enabled_from_env(),
+        )
+        // ADR-0229 D3 · R19 (#6457 · #6550): channel archive/unarchive is off by default;
+        // exact `true` (after trimming whitespace) opens both routes. Already-archived state
+        // and auto-archive on leave are unchanged.
+        .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
+        .with_team_agent_archive_enabled(momo_server::config::team_agent_archive_enabled_from_env())
+        .with_agent_promotion_enabled(momo_server::config::agent_promotion_enabled_from_env())
+        .with_shared_runner_profiles_enabled(
+            momo_server::config::shared_runner_profiles_enabled_from_env(),
+        )
+        // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
+        // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
+        .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
+        // ADR-0196 증보 2026-12-02 기1 (#6504): human memory topic reads stay off by default; only
+        // an exact `MEMORY_TOPIC_READ_ENABLED=true` mounts the four topic routes.
+        .with_memory_topic_read_enabled(momo_server::config::memory_topic_read_enabled_from_env())
+        .with_message_created_events_enabled(momo_outbox::message_created_enabled_from_env())
+        .with_lifecycle_events_enabled(momo_outbox::lifecycle_events_enabled_from_env())
+        // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): memory read-tools and off-server
+        // delivery operator switches (both default off, read via the single shared reader).
+        .with_memory_operator_switches(config.memory_operator_switches)
+        // ADR-0234 D1 (#6713): installation status endpoint (`GET /v1/status`, default off).
+        .with_status(config.status.clone())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).
         .with_device_keys(config.device_keys.clone())
+        // ADR-0228 D4 금1 (#6456): model vault new-envelope write switch (default OFF).
+        .with_model_vault(config.model_vault.clone())
         // MOMO-605: no cross-origin surface at all unless the operator named an
         // origin in MOMO_CORS_ALLOWED_ORIGINS.
         .with_cors(config.cors.clone())
@@ -390,6 +542,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0201 증보 v4 P8 (#5374): the delegation door's G4 declarations, so the same screen can say
         // 「지금은 쓸 수 없어요」 with the door's own word. The agent-worker enforces; this only explains.
         .with_team_ai_hermes(momo_server::config::team_ai_hermes_from_env())
+        // ADR-0218 §20 Z2-7 (#6071): the old size table unless the operator set EXPRESSION_RENDITION_TABLE=768.
+        .with_expression_rendition_table(momo_server::config::expression_rendition_table_from_env())
         // ADR-0149 (SRV-T2): 휘발 신호 stays 503 unless the operator handed this
         // process the Centrifugo publish credential (CENT_API_URL + CENT_API_KEY).
         // No deployment did before this batch, so an un-updated env block keeps the
@@ -417,6 +571,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(livekit) => state.with_livekit(livekit),
         None => state,
     };
+    // ADR-0229 D3 (#6646): the channel access layer ships off; exact `true` opens new
+    // direct-add read-tier grants while preserving already-stored tiers and revocations.
+    let state = state.with_channel_access_layer_enabled(
+        momo_server::config::channel_access_layer_enabled_from_env(),
+    );
+    let state = state.with_shared_runner_allowed_models(
+        momo_server::config::shared_runner_allowed_models_from_env(),
+    );
+    // ADR-0162 증보 17 OD-Q4 · QA2 §4 (#7505): hosted team channel quick-add ships off;
+    // exact `true` (together with MOMO_HOSTED_DELIVERY_ENABLED=true) opens the surface,
+    // using the domain-separated 32-byte HMAC-SHA256 preview signing key.
+    let state = state
+        .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
+        .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
+        .with_live_activity_enabled(config.live_activity_enabled)
+        .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())
+        .with_apns_env(config.apns_env.clone());
     // ADR-0156 D4-④: attached only when one was actually built, so "no managed
     // substrate here" stays distinguishable from "one that cannot be reached".
     let state = match t3_provisioner {
@@ -433,6 +604,78 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(policy) => state.with_turn(policy),
         None => state,
     };
+    // ADR-0228 D4 금1 ②-1 (#6665): attach the internal model vault seal client
+    // talking to `momo-agent-worker` only when origin, mutual auth key, and
+    // installation id are all configured. Partial configuration warns once by
+    // variable name (never value) and keeps the three registration paths closed.
+    let state = match (
+        config.model_vault_seal.origin.as_deref(),
+        config.model_vault_seal.internal_auth_key.as_deref(),
+        config.model_vault.installation_id.as_deref(),
+    ) {
+        (Some(origin), Some(auth_key), Some(installation_id)) => {
+            match momo_provider_probe::HttpModelVaultSealClient::new(
+                origin,
+                installation_id,
+                auth_key,
+                momo_provider_probe::DEFAULT_VAULT_SEAL_TIMEOUT,
+            ) {
+                Ok(client) => {
+                    tracing::info!(
+                        origin = %origin,
+                        "internal model vault seal client configured"
+                    );
+                    state.with_model_vault_sealer(std::sync::Arc::new(client))
+                }
+                Err(reason) => {
+                    tracing::error!(
+                        reason,
+                        "failed to construct internal model vault seal client; \
+                         model key registration paths will fail closed"
+                    );
+                    state
+                }
+            }
+        }
+        (None, None, _) => state,
+        _ => {
+            tracing::warn!(
+                origin_set = config.model_vault_seal.origin.is_some(),
+                auth_key_set = config.model_vault_seal.internal_auth_key.is_some(),
+                instance_id_set = config.model_vault.installation_id.is_some(),
+                "MODEL_VAULT_SEAL_ORIGIN, MODEL_VAULT_INTERNAL_AUTH_KEY, and MOMO_INSTANCE_ID \
+                 must all be set together to enable internal model vault sealing; \
+                 model key registration paths remain fail-closed"
+            );
+            state
+        }
+    };
+    // ADR-0162 증보 10 D4 (#6856): the waiting `oort_inbox_read`. One `LISTEN hosted_inbox`
+    // connection on **its own one-connection pool** (never the request pool), started only while
+    // the operator's switch is on; a parked read holds no connection at all. Shutdown below ends
+    // every parked read with its empty page.
+    let inbox_wait_config = momo_server::inbox_wait::InboxWaitConfig::from_env();
+    tracing::info!(
+        inbox_wait_enabled = inbox_wait_config.enabled,
+        inbox_wait_per_workspace = inbox_wait_config.per_workspace,
+        inbox_wait_total = inbox_wait_config.total,
+        "agent inbox waiting read"
+    );
+    let inbox_wait = std::sync::Arc::new(momo_server::inbox_wait::InboxWaitHub::new(
+        inbox_wait_config,
+    ));
+    if inbox_wait_config.enabled {
+        let pool = momo_db::connect(&momo_db::PoolConfig {
+            max_connections: 1,
+            ..config.db.clone()
+        })
+        .await?;
+        tokio::spawn(momo_server::inbox_wait::listen(
+            pool,
+            std::sync::Arc::clone(&inbox_wait),
+        ));
+    }
+    let state = state.with_inbox_wait(std::sync::Arc::clone(&inbox_wait));
     // ADR-0208 D5: the scheduled-message tick lives in this process, on **its own two-connection
     // pool** so it never competes with requests. It connects as the same `momo_app` role
     // (NOBYPASSRLS) as the request pool, and `scheduler::start` refuses to run on a role that
@@ -478,6 +721,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             None
         };
+    // #6067 (ADR-0200 증보 8 L7 5): the follow-up removal of the status eyes the notifier's two
+    // sweeps leave (the notifier has no reaction privilege). Its own two-connection `momo_app`
+    // pool; `start` refuses a role that bypasses row security.
+    let (stop_status_eyes, status_eyes_stop) = tokio::sync::watch::channel(false);
+    let status_eyes_pool = momo_db::connect(&momo_db::PoolConfig {
+        max_connections: 2,
+        ..config.db.clone()
+    })
+    .await?;
+    let status_eyes_task = momo_server::status_reaction_sweep::start_with_options(
+        std::sync::Arc::clone(&state.status_reaction_touched),
+        status_eyes_pool,
+        state.channel_access_layer_enabled,
+        status_eyes_stop,
+    )
+    .await;
     let app = build_app(state);
 
     let address: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
@@ -494,6 +753,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .with_graceful_shutdown(async move {
         shutdown_signal().await;
+        // #6856: every parked `oort_inbox_read` answers its empty page now, so draining does not
+        // wait out anyone's `waitSeconds`.
+        inbox_wait.begin_shutdown();
         // The tick finishes the row it is on and stops; what it leaves is still `pending`, and
         // the next process (or another replica) sends it.
         let _ = stop_scheduler.send(true);
@@ -501,6 +763,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // most `batch` files); a file whose archive delete has not answered by the time the process
         // exits keeps its row (the savepoint is never committed), and the next process retries.
         let _ = stop_reclaim.send(true);
+        let _ = stop_status_eyes.send(true);
     })
     .await?;
     if let Some(task) = scheduler_task {
@@ -518,6 +781,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .is_err()
         {
             tracing::warn!("the attachment reclaim tick did not stop within 35 seconds");
+        }
+    }
+    if let Some(task) = status_eyes_task {
+        if tokio::time::timeout(std::time::Duration::from_secs(10), task)
+            .await
+            .is_err()
+        {
+            tracing::warn!("the agent status eye follow-up removal did not stop within 10 seconds");
         }
     }
     Ok(())
@@ -544,4 +815,15 @@ async fn shutdown_signal() {
         _ = terminate => {}
     }
     tracing::info!("shutdown signal received; draining");
+}
+
+#[tokio::test]
+async fn control_request_pool_role_lookup_failure_stops_boot() {
+    let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy_with(momo_db::sqlx::postgres::PgConnectOptions::new());
+    pool.close().await;
+    let error = check_request_pool(&pool).await.unwrap_err();
+    assert!(error.contains("Cannot verify the API database role"));
+    assert!(error.contains("momo_app (NOSUPERUSER NOBYPASSRLS)"));
+    assert_eq!(error.lines().count(), 1);
 }

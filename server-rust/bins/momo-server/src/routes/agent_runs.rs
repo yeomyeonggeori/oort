@@ -164,6 +164,7 @@ pub async fn create(
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
     let gateway_enabled = state.agent_gateway.enabled();
     let connector_trial = state.cohosted.config.attest();
+    let shared_runner_allowed_models = state.shared_runner_allowed_models.clone();
     // With the managed gateway off AND hosted delivery closed no agent can take
     // a work run, so the answer needs no transaction (the pre-#3515 fast path,
     // and the same precedence over the membership/agent lookups). When either
@@ -197,6 +198,13 @@ pub async fn create(
                 // created and then closed without a word. It is a 409 with its own code instead, before
                 // any write: the channel agent was found (a stranger still gets the 404 above), and
                 // nothing about the helper is revealed to someone who could not address it anyway.
+                if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        momo_agent::CODE_TEAM_AGENT_ARCHIVED,
+                        "team agent is archived; restore it first",
+                    )));
+                }
                 if momo_workspace_actions::team_ai::read_state_in_tx(conn, workspace_id)
                     .await?
                     .is_team_ai(agent_member_id)
@@ -240,6 +248,39 @@ pub async fn create(
                         )));
                     }
                 }
+                // #6760 (ADR-0162 증보 13 PX1) — a member's own external connection takes a work
+                // request from its owner only: a work run has no channel message, so no channel's
+                // teammate-call value can let anyone else in. Before every write.
+                if let Some(owner) = momo_agent::teammate_call::personal_external_owner_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    if owner != actor_member_id {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::FORBIDDEN,
+                            momo_agent::teammate_call::SKIP_PERSONAL_EXTERNAL_NON_OWNER,
+                            "this agent is a member's own connection and takes work requests from its owner only",
+                        )));
+                    }
+                    // #7075 (ADR-0162 증보 13 「되돌리기」, R87): with the workspace's member
+                    // registration switch off, the owner's own work request makes no job either —
+                    // the switch read the registration route and the mention pass read. The rows
+                    // stay; turning the switch back on restores the request. A team connection
+                    // never reaches this block.
+                    let settings =
+                        momo_settings::read_workspace_settings(conn, workspace_id).await?;
+                    if !momo_settings::member_personal_hosted_connections_enabled(settings.as_ref())
+                    {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::FORBIDDEN,
+                            momo_agent::teammate_call::CODE_PERSONAL_EXTERNAL_DISABLED,
+                            "this workspace has paused members' own external connections",
+                        )));
+                    }
+                }
                 // ADR-0193 D4·D6 (#2815) — a work request is a call, and a
                 // subscription agent takes calls from its owner only (and from
                 // nobody while the operator's switch is off). Checked before
@@ -247,19 +288,22 @@ pub async fn create(
                 // boundary and stays in force once hosted work runs exist.
                 // There is no thread to answer in here, so the refusal is the
                 // response itself rather than an agent-attributed notice.
-                if momo_agent::agent_is_owner_only_in_tx(conn, workspace_id, agent_member_id)
-                    .await?
-                {
+                use momo_agent::teammate_call::server::{call_in_tx, Call, Entry};
+                let call = call_in_tx(conn, workspace_id, channel_id, agent_member_id, Entry::Work, actor_member_id).await?;
+                if call == Call::Closed {
+                    return Ok(Err(ApiError::forbidden("personal agent call not allowed")));
+                }
+                let is_owner_only =
+                    momo_agent::agent_is_owner_only_in_tx(conn, workspace_id, agent_member_id)
+                        .await?;
+                if is_owner_only {
                     let owner = momo_agent::agent_owner_in_tx(conn, workspace_id, agent_member_id)
                         .await?
                         .flatten();
-                    if owner != Some(actor_member_id) {
-                        return Ok(Err(ApiError::forbidden(
-                            "this subscription agent takes requests from its owner only",
-                        )));
-                    }
                     // #3396 — the kill switch governs subscription CLIs; an agent
                     // whose brain is its owner's personal key is not one.
+                    // #7657 — server teammate calls only relax `owner_only` for a
+                    // personal-key agent (`uses_owner_key`), matching mention and A2A.
                     let uses_owner_key = momo_agent::agent_owner_only_brain_in_tx(
                         conn,
                         workspace_id,
@@ -267,6 +311,11 @@ pub async fn create(
                     )
                     .await?
                         == momo_agent::OwnerOnlyBrain::OwnerKey;
+                    if owner_only_work_blocked(owner, actor_member_id, call, uses_owner_key) {
+                        return Ok(Err(ApiError::forbidden(
+                            "this subscription agent takes requests from its owner only",
+                        )));
+                    }
                     if !subscription_agents_enabled && !uses_owner_key {
                         return Ok(Err(ApiError::new(
                             StatusCode::CONFLICT,
@@ -306,6 +355,31 @@ pub async fn create(
                         StatusCode::CONFLICT,
                         "hosted agent delivery is not enabled",
                     )));
+                }
+                // ADR-0198 증보 3 D8 (#6521): an `owner_only` agent that reaches
+                // personal-billed run creation (e.g. `uses_owner_key`) must have
+                // settled `Classified` + `Personal` classification before any
+                // run, job, outbox, or audit row is written.
+                if is_owner_only {
+                    let (classification, classification_status) =
+                        momo_agent::load_agent_classification_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                        )
+                        .await?
+                        .unwrap_or((None, momo_agent::AgentClassificationStatus::Pending));
+                    if !momo_agent::pending_guard_allows(
+                        classification_status,
+                        classification,
+                        momo_agent::PendingBlockedAction::PersonalBilledExecution,
+                    ) {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            momo_agent::CODE_CLASSIFICATION_PENDING,
+                            "agent classification is pending; resolve classification before running personal-billed work",
+                        )));
+                    }
                 }
                 let hosted_connection_id = if agent.has_hosted_connection {
                     // A guest must not spend the owner's vendor quota.
@@ -420,6 +494,33 @@ pub async fn create(
                         .await?;
                     return Ok(Err(ApiError::new(StatusCode::CONFLICT, "agent is paused")));
                 }
+                // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles enforce
+                // the same runner × workspace allowed-model intersection on work runs
+                // as on profile save/list and mentions. Check before concurrency and
+                // subscription-turn capacity so a disallowed model always returns 400
+                // even while an earlier run for the same agent is still queued.
+                if let Some(ws_settings) = momo_agent::load_shared_runner_workspace_policy_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    if !momo_agent::shared_runner_model_is_allowed(
+                        &agent.model,
+                        &shared_runner_allowed_models,
+                        &ws_settings,
+                    ) {
+                        sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                            .execute(&mut *conn)
+                            .await?;
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            crate::routes::shared_runner_profiles::CODE_MODEL_NOT_ALLOWED,
+                            "model is not offered by the shared runner",
+                        )));
+                    }
+                }
                 let live =
                     momo_agent::live_run_count_in_tx(conn, workspace_id, agent_member_id).await?;
                 // The run just inserted is itself live, so the cap compares the
@@ -432,6 +533,50 @@ pub async fn create(
                         StatusCode::CONFLICT,
                         "agent concurrent run limit reached",
                     )));
+                }
+                match momo_agent::team_subscription::admit_team_subscription_turn_in_tx(
+                    &mut *conn,
+                    workspace_id,
+                    agent_member_id,
+                    actor_member_id,
+                )
+                .await?
+                {
+                    momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::NotApplicable => {}
+                    momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Admitted {
+                        login_key,
+                        login_generation,
+                    } => {
+                        momo_agent::team_subscription::record_team_subscription_turn_in_tx(
+                            &mut *conn,
+                            workspace_id,
+                            run.id,
+                            agent_member_id,
+                            channel_id,
+                            actor_member_id,
+                            &login_key,
+                            login_generation,
+                        )
+                        .await?;
+                    }
+                    momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Refused(
+                        refusal,
+                    ) => {
+                        sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                            .execute(&mut *conn)
+                            .await?;
+                        let status = match refusal {
+                            momo_agent::team_subscription::TeamSubscriptionRefusal::HourlyLimitReached => {
+                                StatusCode::TOO_MANY_REQUESTS
+                            }
+                            _ => StatusCode::CONFLICT,
+                        };
+                        return Ok(Err(ApiError::coded(
+                            status,
+                            refusal.skip_reason(),
+                            "team subscription turn cannot start",
+                        )));
+                    }
                 }
 
                 // The job and the wake-up both go through the ONE outbox egress
@@ -673,7 +818,19 @@ pub async fn list_by_agent(
         "agent_runs.list_by_agent",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if !is_active_agent_in_tx(conn, workspace_id, agent_member_id).await? {
+                // ADR-0229 D1-6 · R12 (#7168): the reader verdict comes first. An agent this
+                // person may not see is the same 404 as one that does not exist, so an id
+                // probe learns nothing.
+                if !is_active_agent_in_tx(conn, workspace_id, agent_member_id).await?
+                    || !momo_messaging::members_visible_to_viewer_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        &[agent_member_id],
+                    )
+                    .await?
+                    .contains(&agent_member_id)
+                {
                     return Ok(Err(ApiError::not_found("active agent not found")));
                 }
                 if let Some(cursor) = cursor {
@@ -853,7 +1010,7 @@ pub async fn progress(
     Ok(Json(AgentRunProgressPageResponse {
         runs: rows
             .into_iter()
-            .map(|(row, bundle)| progress_dto(&row, bundle))
+            .map(|(row, bundle, invoker)| progress_dto(&row, bundle, invoker))
             .collect(),
     }))
 }
@@ -872,7 +1029,14 @@ async fn assemble_progress_in_tx(
     member_id: Uuid,
     base: Vec<RunProgressBase>,
     now: chrono::DateTime<Utc>,
-) -> Result<Vec<(RunProgressRow, Option<AgentRunBundleDto>)>, momo_db::DbError> {
+) -> Result<
+    Vec<(
+        RunProgressRow,
+        Option<AgentRunBundleDto>,
+        Option<momo_agent::teammate_call::RunInvoker>,
+    )>,
+    momo_db::DbError,
+> {
     let wanting_job: Vec<(Uuid, Uuid)> = base
         .iter()
         .filter(|run| matches!(run.summary.status, RunStatus::Queued | RunStatus::Running))
@@ -924,12 +1088,19 @@ async fn assemble_progress_in_tx(
     // grouped read for the whole page, keyed by run id and by nothing else.
     let mut spent =
         momo_agent::team_ai_task::spent_by_run_in_tx(conn, workspace_id, &run_ids).await?;
+    // #6760 fix2 (ADR-0162 증보 13 PX3, the people's side): who called a member's own external
+    // connection's run — from the stored trigger author, the agent's owner and the forward record.
+    // Absent for every other agent's run.
+    let mut invokers =
+        momo_agent::teammate_call::run_invokers_in_tx(conn, workspace_id, member_id, &run_ids)
+            .await?;
     Ok(rows
         .into_iter()
         .map(|mut row| {
             row.spent = spent.remove(&row.summary.id);
             let bundle = bundles.remove(&row.summary.id);
-            (row, bundle)
+            let invoker = invokers.remove(&row.summary.id);
+            (row, bundle, invoker)
         })
         .collect())
 }
@@ -959,8 +1130,19 @@ async fn job_facts_in_tx(
     )
 }
 
-fn progress_dto(row: &RunProgressRow, bundle: Option<AgentRunBundleDto>) -> AgentRunProgressDto {
+fn progress_dto(
+    row: &RunProgressRow,
+    bundle: Option<AgentRunBundleDto>,
+    invoker: Option<momo_agent::teammate_call::RunInvoker>,
+) -> AgentRunProgressDto {
     AgentRunProgressDto {
+        invoker_relation: invoker
+            .as_ref()
+            .map(|invoker| invoker.relation.as_wire().to_string()),
+        invoker_display_name: invoker.as_ref().map(|invoker| invoker.display_name.clone()),
+        forwarded_by_owner: invoker
+            .as_ref()
+            .and_then(|invoker| invoker.forwarded_by_owner.then_some(true)),
         id: row.summary.id.to_string(),
         channel_id: row.summary.channel_id.to_string(),
         agent_member_id: row.agent_member_id.to_string(),
@@ -1141,7 +1323,7 @@ pub async fn active(
     Ok(Json(AgentRunActivePageResponse {
         runs: rows
             .into_iter()
-            .map(|(row, bundle)| progress_dto(&row, bundle))
+            .map(|(row, bundle, invoker)| progress_dto(&row, bundle, invoker))
             .collect(),
         agents,
         next_cursor: next_cursor.map(|id| id.to_string()),
@@ -1372,6 +1554,7 @@ pub async fn cancel(
     let run_id = path_uuid(&run, "invalid run id")?;
     let member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
 
     let linked_session_ids = settle_db(
         "agent_runs.cancel",
@@ -1384,6 +1567,7 @@ pub async fn cancel(
                         run_id,
                         member_id,
                         via_token_id,
+                        message_refs_enabled,
                     },
                 )
                 .await
@@ -1411,6 +1595,7 @@ struct CancelInput {
     run_id: Uuid,
     member_id: Uuid,
     via_token_id: Option<Uuid>,
+    message_refs_enabled: bool,
 }
 
 /// The cancel's whole transaction, rejection-before-write like every handler in
@@ -1421,6 +1606,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         run_id,
         member_id,
         via_token_id,
+        message_refs_enabled,
     } = input;
 
     // ---- rejections, all before the first write ----------------------------
@@ -1462,6 +1648,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
             "linked_work_session_ids": linked_json,
             "work_sessions_terminated": false,
         }),
+        message_refs_enabled,
     )
     .await?;
     if !cancelled {
@@ -1485,10 +1672,65 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // the publish here (:527-571); doing that in Rust would put a second
     // `INSERT INTO message` in the workspace and break invariant #3's single
     // egress for a line that is in every other respect an ordinary message.
+    //
+    // ADR-0229 R22 (#6666): an archived channel takes no new line, and the stop must still
+    // land — so the line alone is skipped there; the run, jobs, approvals and audit above and
+    // below commit as usual. Read under `KEY SHARE` (archive holds `FOR UPDATE`): a channel
+    // read as live stays live until this transaction ends, so the spine below cannot refuse
+    // for the archive and any refusal it returns is still an error that rolls back.
+    let archived = momo_messaging::channel_archived_key_share_in_tx(conn, run.channel_id).await?;
+    let system_message_id = if archived {
+        None
+    } else {
+        Some(
+            send_cancel_line_in_tx(
+                conn,
+                workspace_id,
+                run_id,
+                member_id,
+                (run.channel_id, run.agent_member_id),
+                &linked_json,
+            )
+            .await?,
+        )
+    };
+
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, CANCEL_AUDIT_ACTION)
+            .by(member_id)
+            .about(run.agent_member_id)
+            .target("agent_run", run_id)
+            .via_token(via_token_id)
+            .run(run_id)
+            .with_schema(
+                CANCEL_AUDIT_SCHEMA,
+                json!({
+                    "previous_status": run.status.as_db_label(),
+                    "linked_work_session_ids": linked_json,
+                    "work_sessions_terminated": false,
+                    "system_message_id": system_message_id.map(|id| id.to_string()),
+                }),
+            ),
+    )
+    .await?;
+
+    Ok(Ok(linked))
+}
+
+/// The stop's system line (see [`cancel_in_tx`]); returns the new message id.
+async fn send_cancel_line_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    member_id: Uuid,
+    (channel_id, agent_member_id): (Uuid, Uuid),
+    linked_json: &[String],
+) -> Result<Uuid, momo_db::DbError> {
     let props = json!({
         "kind": CANCEL_PROPS_KIND,
         "run_id": run_id.to_string(),
-        "agent_member_id": run.agent_member_id.to_string(),
+        "agent_member_id": agent_member_id.to_string(),
         "cancelled_by": member_id.to_string(),
         "linked_work_session_ids": linked_json,
         "work_sessions_terminated": false,
@@ -1497,7 +1739,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         conn,
         workspace_id,
         NewMessage {
-            channel_id: run.channel_id,
+            channel_id,
             // Authored by the person who stopped it. The agent did not say this,
             // and attributing it to the agent would make the timeline read as
             // though it had chosen to stop.
@@ -1518,28 +1760,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         },
     )
     .await?;
-
-    write_audit(
-        conn,
-        &AuditEntry::new(workspace_id, CANCEL_AUDIT_ACTION)
-            .by(member_id)
-            .about(run.agent_member_id)
-            .target("agent_run", run_id)
-            .via_token(via_token_id)
-            .run(run_id)
-            .with_schema(
-                CANCEL_AUDIT_SCHEMA,
-                json!({
-                    "previous_status": run.status.as_db_label(),
-                    "linked_work_session_ids": linked_json,
-                    "work_sessions_terminated": false,
-                    "system_message_id": sent.message.id.to_string(),
-                }),
-            ),
-    )
-    .await?;
-
-    Ok(Ok(linked))
+    Ok(sent.message.id)
 }
 
 /// The standard stop, shared by human cancellation and agent departure. The
@@ -1552,11 +1773,14 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
     agent_member_id: Uuid,
     run_id: Uuid,
     error: &Value,
+    message_refs_enabled: bool,
 ) -> Result<bool, momo_db::DbError> {
     if !cancel_run_in_tx(conn, workspace_id, run_id, error).await? {
         return Ok(false);
     }
     retire_pending_agent_jobs_for_run_in_tx(conn, workspace_id, run_id).await?;
+    // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
     let decided_at = chrono::Utc::now();
     let cancelled_approvals =
         cancel_pending_approvals_for_run_in_tx(conn, workspace_id, run_id, decided_at).await?;
@@ -1578,6 +1802,16 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
     // The hosted inbox lock above precedes the card lock (ADR-0186 v6 R-b).
     // A stop retires each pending card once and never sends a result push.
     for approval in cancelled_approvals {
+        momo_outbox::enqueue_approval_resolved_in_tx(
+            conn,
+            workspace_id,
+            approval.id,
+            approval.channel_id,
+            "cancelled",
+            decided_at,
+            momo_outbox::lifecycle_events_enabled_from_env(),
+        )
+        .await?;
         if let Some(message_id) = approval.request_message_id {
             if super::dm_agents::is_admission(&approval.payload) {
                 // ADR-0217: an admission card keeps its own words; only its status settles.
@@ -1589,7 +1823,13 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
                     &["last_attempt"],
                 )
                 .await?;
-                momo_messaging::emit_message_edited_in_tx(conn, workspace_id, message_id).await?;
+                momo_messaging::emit_message_edited_in_tx(
+                    conn,
+                    workspace_id,
+                    message_id,
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+                )
+                .await?;
             } else {
                 let outcome = momo_agent::approval_outcome::approval_card_outcome(
                     &approval,
@@ -1605,6 +1845,7 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
                     &outcome.patch,
                     &outcome.body,
                     false,
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
                 )
                 .await?;
             }
@@ -1652,6 +1893,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
     agent_member_id: Uuid,
     channel_id: Option<Uuid>,
     actor: Uuid,
+    message_refs_enabled: bool,
 ) -> Result<(), momo_db::DbError> {
     let runs: Vec<(Uuid, Uuid)> = momo_db::sqlx::query_as(
         "SELECT id, channel_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
@@ -1671,6 +1913,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
             agent_member_id,
             run_id,
             &json!({"code":"agent_departed", "cancelled_by":actor}),
+            message_refs_enabled,
         )
         .await?;
     }
@@ -1895,6 +2138,15 @@ fn agent_job_broadcast_payload(
         "version": job_id,
         "idempotency_key": format!("{channel}:agent_job:{}", run_id.to_string().to_uppercase()),
     })
+}
+
+fn owner_only_work_blocked(
+    owner: Option<Uuid>,
+    actor: Uuid,
+    call: momo_agent::teammate_call::server::Call,
+    uses_owner_key: bool,
+) -> bool {
+    owner != Some(actor) && !(call.allowed() && uses_owner_key)
 }
 
 #[cfg(test)]
@@ -2282,5 +2534,44 @@ mod tests {
             "a finished_at of None is omitted, and nothing else may appear"
         );
         assert_eq!(wire["status"], json!("running"));
+    }
+
+    #[test]
+    fn owner_only_work_first_gate_requires_uses_owner_key_for_teammates() {
+        use momo_agent::teammate_call::server::Call;
+        let owner = Uuid::from_u128(1);
+        let teammate = Uuid::from_u128(2);
+        let allowed = Call::Allowed {
+            owner,
+            caller: teammate,
+        };
+        assert!(!owner_only_work_blocked(
+            Some(owner),
+            owner,
+            Call::Other,
+            false
+        ));
+        assert!(!owner_only_work_blocked(
+            Some(owner),
+            owner,
+            Call::Other,
+            true
+        ));
+        assert!(
+            !owner_only_work_blocked(Some(owner), teammate, allowed, true),
+            "personal-key server agent allows teammate work once Call::Allowed holds"
+        );
+        assert!(
+            owner_only_work_blocked(Some(owner), teammate, Call::Closed, true),
+            "closed server call stays blocked for a teammate"
+        );
+        assert!(
+            owner_only_work_blocked(Some(owner), teammate, Call::Other, true),
+            "non-server call stays blocked for a teammate"
+        );
+        assert!(
+            owner_only_work_blocked(Some(owner), teammate, allowed, false),
+            "subscription owner_only agent never opens to a teammate even under Call::Allowed"
+        );
     }
 }

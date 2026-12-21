@@ -25,6 +25,8 @@
 //!   wrote; [`host_app_tools`] gives such a job zero app tools, which is the
 //!   contract every host implements.
 
+use crate::agent_app_list::{evaluate_agent_app_entry, AgentAppEvalInput, ExecutionPlaceStatus};
+use crate::classification::{AgentClassification, AgentExecutionPlace};
 use momo_db::DbError;
 use serde_json::{json, Value};
 use sqlx::{PgConnection, Row};
@@ -114,6 +116,40 @@ pub async fn load_app_tool_grants_in_tx(
         .collect()
 }
 
+/// Agent-scoped wrapper around [`load_app_tool_grants_in_tx`] (#7658 · ADR-0229 D1-8 · R18):
+/// an archived team agent always receives zero app tool grants even while the
+/// underlying `plugin_grant` rows remain preserved in the database.
+pub async fn load_app_tool_grants_for_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    delegated_member_id: Uuid,
+) -> Result<Vec<AppToolGrant>, DbError> {
+    if crate::team_lifecycle::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
+        return Ok(Vec::new());
+    }
+    // #7756 (ADR-0229 D1-4 · ADR-0228 D1): while an agent promoted from personal
+    // remains classified as `team`, retained personal apps are preserved only and
+    // must yield zero reads for both the owner and teammates.
+    if crate::promotion::blocks_personal_app_reads_while_team_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+    )
+    .await?
+    {
+        return Ok(Vec::new());
+    }
+    // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles permit zero
+    // personal app volume / connector access.
+    if crate::shared_runner::is_shared_runner_profile_in_tx(conn, workspace_id, agent_member_id)
+        .await?
+    {
+        return Ok(Vec::new());
+    }
+    load_app_tool_grants_in_tx(conn, workspace_id, delegated_member_id).await
+}
+
 /// Write the evidence onto a job payload. Called only for an agent that has
 /// apps attached (`agent.connector_owner_human_id`): an ordinary agent's job
 /// carries no key at all, so a person's consents are not copied into jobs that
@@ -179,6 +215,145 @@ pub fn host_app_tools(bundle: &[(String, String)], payload: &Value) -> Vec<(Stri
         })
         .cloned()
         .collect()
+}
+
+/// Operation kind for pre-call app grant comparison (#7840 · ADR-0113 증보 4 G1 · ADR-0211 D6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppCallOperation {
+    Read,
+    Write,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelCostBearer {
+    Owner,
+    TeamCredit,
+    BillingOrg(Uuid),
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelKeyKind {
+    PersonalDirect,
+    PersonalAssigned,
+    TeamCredit,
+    Subscription,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppModelBinding {
+    pub provider: String,
+    pub endpoint: String,
+    pub cost_bearer: ModelCostBearer,
+    pub key_kind: ModelKeyKind,
+    pub team_key_id: Option<Uuid>,
+}
+/// Grant snapshot carried on a job for pre-call verification (#7840 · 아14-1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CarriedAppGrant {
+    pub workspace_id: Uuid,
+    pub grant_number: u64,
+    pub requester_id: Uuid,
+    pub owner_member_id: Uuid,
+    pub agent_id: Uuid,
+    pub plugin_id: String,
+    pub connection_id: Uuid,
+    pub scope: String,
+    pub readers: Vec<Uuid>,
+    pub execution_place: AgentExecutionPlace,
+    pub model: AppModelBinding,
+}
+/// Live state re-read immediately before invoking an app tool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveAppCallState {
+    pub workspace_active: bool,
+    pub current_grant_number: Option<u64>,
+    pub requester_id: Uuid,
+    pub requester_active: bool,
+    pub requester_is_guest: bool,
+    pub agent_owner_id: Option<Uuid>,
+    pub agent_classification: AgentClassification,
+    pub agent_active: bool,
+    pub agent_archived: bool,
+    pub agent_in_channel: bool,
+    pub is_direct_message: bool,
+    pub channel_archived: bool,
+    pub requester_can_read_channel: bool,
+    pub readers: Vec<Uuid>,
+    pub operation: AppCallOperation,
+    pub model: AppModelBinding,
+    pub app_entry: AgentAppEvalInput,
+}
+/// Closed refusal codes for [`verify_app_call_before_execution`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppCallRefusal {
+    LiveStateUnavailable,
+    ReadOnlyRequired,
+    CallerOrAgentIneligible,
+    ReaderMismatch,
+    WorkspaceNotInstalled,
+    MemberNotConsented,
+    AgentNotAllowed,
+    ExecutionPlaceNotEnforced,
+    ExecutionPlaceChanged,
+    GrantNumberMismatch,
+    ModelDestinationChanged,
+    CostBearerChanged,
+    KeyBindingChanged,
+}
+
+/// Compare a job-carried grant against live state re-read right before calling
+/// an app tool (#7840 · ADR-0113 증보 4 G1 · 아14, ADR-0211 D6 · V-A2, ADR-0228).
+pub fn verify_app_call_before_execution(
+    c: &CarriedAppGrant,
+    live: Option<&LiveAppCallState>,
+) -> Result<(), AppCallRefusal> {
+    use AppCallRefusal::*;
+    use {AppCallOperation::Read, ExecutionPlaceStatus::ServerVault, ModelKeyKind as K};
+    let l = live.ok_or(LiveStateUnavailable)?;
+    let (own, ae, cm, lm) = (c.owner_member_id, &l.app_entry, &c.model, &l.model);
+    let e = evaluate_agent_app_entry(ae);
+    let caller_ok = (ae.workspace_id, ae.owner_member_id, ae.agent_id)
+        == (c.workspace_id, own, c.agent_id)
+        && (c.requester_id, l.requester_id, l.agent_owner_id) == (own, own, Some(own))
+        && (l.workspace_active, l.requester_active, l.requester_is_guest) == (true, true, false)
+        && (l.agent_active, l.agent_archived, l.agent_in_channel) == (true, false, true)
+        && (!l.channel_archived, l.requester_can_read_channel) == (true, true)
+        && l.agent_classification == AgentClassification::Personal;
+    let al = e.agent_allowed
+        && (&ae.plugin_id, ae.connection_id) == (&c.plugin_id, c.connection_id)
+        && !c.scope.is_empty()
+        && e.allowed_scopes.contains(&c.scope);
+    let enf = e.execution_place_status == ServerVault && e.internally_executable;
+    let gn = c.grant_number > 0 && l.current_grant_number == Some(c.grant_number);
+    let dst = !(cm.provider.is_empty() || cm.endpoint.is_empty())
+        && (&lm.provider, &lm.endpoint) == (&cm.provider, &cm.endpoint);
+    let key = (lm.key_kind, lm.team_key_id) == (cm.key_kind, cm.team_key_id)
+        && lm.key_kind != K::Subscription
+        && (lm.key_kind != K::TeamCredit || lm.team_key_id.is_some());
+    let dm = l.is_direct_message && c.readers == [own] && l.readers == [own];
+    [
+        (l.operation == Read, ReadOnlyRequired),
+        (caller_ok, CallerOrAgentIneligible),
+        (dm, ReaderMismatch),
+        (e.workspace_installed, WorkspaceNotInstalled),
+        (e.member_consented, MemberNotConsented),
+        (al, AgentNotAllowed),
+        (enf, ExecutionPlaceNotEnforced),
+        (ae.place == c.execution_place, ExecutionPlaceChanged),
+        (gn, GrantNumberMismatch),
+        (dst, ModelDestinationChanged),
+        (lm.cost_bearer == cm.cost_bearer, CostBearerChanged),
+        (key, KeyBindingChanged),
+    ]
+    .into_iter()
+    .find_map(|(ok, err)| (!ok).then_some(err))
+    .map_or(Ok(()), Err)
+}
+
+/// Gate an app call closure behind [`verify_app_call_before_execution`] (refusal = 0 calls).
+pub fn call_app_tool_if_allowed<T>(
+    c: &CarriedAppGrant,
+    l: Option<&LiveAppCallState>,
+    invoke: impl FnOnce() -> T,
+) -> Result<T, AppCallRefusal> {
+    verify_app_call_before_execution(c, l).map(|()| invoke())
 }
 
 #[cfg(test)]
@@ -325,5 +500,162 @@ mod tests {
             crate::tools::approval_reason("search_issues", Some(&decoded)),
             crate::tools::ApprovalReason::GrantMissingOrAmbiguous
         );
+    }
+
+    fn id(n: u128) -> Uuid {
+        Uuid::from_u128(n)
+    }
+    fn base_pair() -> (CarriedAppGrant, LiveAppCallState) {
+        use crate::agent_app_list::AppConnectionStatus::Connected;
+        let (sc, pl) = (vec!["gmail:read".into()], AgentExecutionPlace::SharedRunner);
+        let m = AppModelBinding {
+            provider: "openai".into(),
+            endpoint: "https://api.openai.com/v1".into(),
+            cost_bearer: ModelCostBearer::Owner,
+            key_kind: ModelKeyKind::PersonalAssigned,
+            team_key_id: None,
+        };
+        let carried = CarriedAppGrant {
+            workspace_id: id(1),
+            grant_number: 1,
+            requester_id: id(11),
+            owner_member_id: id(11),
+            agent_id: id(21),
+            plugin_id: "com.momo.plugins.gmail".into(),
+            connection_id: id(31),
+            scope: "gmail:read".into(),
+            readers: vec![id(11)],
+            execution_place: pl,
+            model: m.clone(),
+        };
+        let live = LiveAppCallState {
+            workspace_active: true,
+            current_grant_number: Some(1),
+            requester_id: id(11),
+            requester_active: true,
+            requester_is_guest: false,
+            agent_owner_id: Some(id(11)),
+            agent_classification: AgentClassification::Personal,
+            agent_active: true,
+            agent_archived: false,
+            agent_in_channel: true,
+            is_direct_message: true,
+            channel_archived: false,
+            requester_can_read_channel: true,
+            readers: vec![id(11)],
+            operation: AppCallOperation::Read,
+            model: m,
+            app_entry: AgentAppEvalInput {
+                workspace_id: id(1),
+                owner_member_id: id(11),
+                agent_id: id(21),
+                plugin_id: "com.momo.plugins.gmail".into(),
+                app_name: "Gmail".into(),
+                install_workspace_id: Some(id(1)),
+                place: pl,
+                place_status: ExecutionPlaceStatus::ServerVault,
+                runtime_own_credentials: false,
+                consent_workspace_id: Some(id(1)),
+                consent_member_id: id(11),
+                connection_id: id(31),
+                connected_by: "member-owner".into(),
+                connected_account: Some("o***@example.test".into()),
+                connection_status: Connected,
+                consent_grant_active: true,
+                consent_scopes: sc.clone(),
+                grant_workspace_id: Some(id(1)),
+                grant_owner_id: id(11),
+                grant_agent_id: id(21),
+                grant_connection_id: id(31),
+                grant_scopes: sc,
+            },
+        };
+        (carried, live)
+    }
+    fn deny_call(c: &CarriedAppGrant, l: Option<&LiveAppCallState>, want: AppCallRefusal) {
+        let mut n = 0usize;
+        assert!(call_app_tool_if_allowed(c, l, || n += 1) == Err(want) && n == 0);
+    }
+    fn d(f: impl FnOnce(&mut LiveAppCallState), want: AppCallRefusal) {
+        let (c, mut l) = base_pair();
+        f(&mut l);
+        deny_call(&c, Some(&l), want);
+    }
+
+    #[test]
+    fn owner_dm_read_passes_and_teammate_guest_archived_private_refuse() {
+        use AgentClassification::Team;
+        use AppCallRefusal::{CallerOrAgentIneligible as Inel, ReadOnlyRequired as Ro};
+        let (c, l) = base_pair();
+        let mut n = 0usize;
+        assert!(call_app_tool_if_allowed(&c, Some(&l), || n += 1).is_ok() && n == 1);
+        d(|l| l.requester_id = id(12), Inel);
+        d(|l| l.requester_is_guest = true, Inel);
+        d(|l| l.channel_archived = true, Inel);
+        d(|l| l.agent_archived = true, Inel);
+        d(|l| l.requester_can_read_channel = false, Inel);
+        d(|l| l.agent_in_channel = false, Inel);
+        d(|l| l.agent_classification = Team, Inel);
+        d(|l| l.operation = AppCallOperation::Write, Ro);
+    }
+
+    #[test]
+    fn missing_condition_or_changed_principal_or_model_binding_refuses() {
+        use AgentExecutionPlace::DedicatedRunner as Ded;
+        use AppCallRefusal::{
+            CallerOrAgentIneligible as Inel, ExecutionPlaceChanged as PlChg,
+            ExecutionPlaceNotEnforced as Enf, MemberNotConsented as Cons,
+            ModelDestinationChanged as Dst, WorkspaceNotInstalled as Inst, *,
+        };
+        use ModelKeyKind::{PersonalDirect as Pd, TeamCredit as Tk};
+        use {ExecutionPlaceStatus as S, ModelCostBearer::TeamCredit as Tc};
+        d(|l| l.app_entry.install_workspace_id = None, Inst);
+        d(|l| l.app_entry.consent_grant_active = false, Cons);
+        d(|l| l.app_entry.grant_workspace_id = None, AgentNotAllowed);
+        d(|l| l.app_entry.place_status = S::ExternallyManaged, Enf);
+        d(|l| l.app_entry.place_status = S::Unknown, Enf);
+        d(|l| l.app_entry.owner_member_id = id(12), Inel);
+        d(|l| l.agent_owner_id = Some(id(12)), Inel);
+        d(|l| l.app_entry.agent_id = id(22), Inel);
+        d(|l| l.readers = vec![id(11), id(12)], ReaderMismatch);
+        d(|l| l.readers = vec![id(12)], ReaderMismatch);
+        d(|l| l.is_direct_message = false, ReaderMismatch);
+        d(|l| l.model.provider = "anthropic".into(), Dst);
+        d(|l| l.model.endpoint = "https://alt.test/v1".into(), Dst);
+        d(|l| l.model.cost_bearer = Tc, CostBearerChanged);
+        d(|l| l.model.key_kind = Pd, KeyBindingChanged);
+        d(|l| l.model.team_key_id = Some(id(501)), KeyBindingChanged);
+        d(|l| l.app_entry.place = Ded, PlChg);
+        let (mut ct, mut lt) = base_pair();
+        let m = &mut ct.model;
+        (m.cost_bearer, m.key_kind, m.team_key_id) = (Tc, Tk, Some(id(501)));
+        lt.model = ct.model.clone();
+        assert_eq!(verify_app_call_before_execution(&ct, Some(&lt)), Ok(()));
+        lt.model.team_key_id = Some(id(502));
+        deny_call(&ct, Some(&lt), KeyBindingChanged);
+    }
+
+    #[test]
+    fn revoke_after_list_during_refresh_regrant_and_unreadable_live_refuse() {
+        use {crate::agent_app_list::AppConnectionStatus::Disconnected, AppCallRefusal::*};
+        let (old, l0) = base_pair();
+        assert!(evaluate_agent_app_entry(&l0.app_entry).internally_executable);
+        let (mut l, mut lr, mut re) = (l0.clone(), l0.clone(), l0);
+        (l.app_entry.grant_workspace_id, l.current_grant_number) = (None, None);
+        deny_call(&old, Some(&l), AgentNotAllowed);
+        lr.app_entry.connection_status = Disconnected;
+        (lr.app_entry.consent_grant_active, lr.current_grant_number) = (false, None);
+        deny_call(&old, Some(&lr), MemberNotConsented);
+        re.current_grant_number = Some(2);
+        let mut n = 0usize;
+        let run = |g, n: &mut usize| call_app_tool_if_allowed(g, Some(&re), || *n += 1);
+        assert!([run(&old, &mut n), run(&old, &mut n)] == [Err(GrantNumberMismatch); 2]);
+        let mut fresh = old.clone();
+        fresh.grant_number = 2;
+        assert!(n == 0 && run(&fresh, &mut n).is_ok() && n == 1);
+        let mut job = json!({});
+        attach_tool_grants(&mut job, &[grant("gmail", "gmail:read", &["s"])]);
+        assert!(!granted_apps_from_payload(&job).is_empty());
+        deny_call(&old, None, LiveStateUnavailable);
     }
 }

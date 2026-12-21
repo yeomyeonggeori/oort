@@ -390,6 +390,7 @@ impl AgentWorker {
                 )
                 .await;
         };
+        trace.requester_member_id = Some(requester.member_id);
         // The switch is off: the member is paused and a straggler closes without a word.
         if !gathered.state.enabled {
             return self
@@ -525,15 +526,21 @@ impl AgentWorker {
         // the `card_suggest` work-request card (B8 C1: the tool list below carries no `card_suggest`,
         // and a call of it is off-script). The two empty lists are also what makes the prompt say so.
         let mut messages = vec![
-            ChatMessage::system(team_ai::system_prompt_with_task(
+            // #6794: the same persona the task's first turn carried (KM12 — every turn of the default
+            // identity). `system_prompt_with_task` with `Persona::Off` is what this built before.
+            ChatMessage::system(team_ai::system_prompt_as(
                 &gathered.roster,
                 web,
+                &[],
                 &[],
                 &[],
                 team_ai::TaskPrompt::InTask {
                     step,
                     max_steps: limits.max_steps,
                 },
+                false,
+                &HermesPrompt::Off,
+                gathered.persona,
             )),
             ChatMessage::user(team_ai::task_user_turn(
                 &gathered.trigger_text,
@@ -686,8 +693,8 @@ impl AgentWorker {
                     )
                     .await
                 {
-                    Ok((outcome, channels)) => {
-                        trace.reads.record(&outcome, &channels);
+                    Ok((outcome, channels, floors)) => {
+                        trace.record_read_tool_result(&outcome, &channels, floors);
                         trace.tools.push(name.clone());
                         trace.tool_codes.push(outcome.code());
                         results.push(outcome.render(&name));
@@ -896,6 +903,9 @@ impl AgentWorker {
                 momo_agent::consume_run_step_in_tx(conn, run_id, limits.max_steps).await?;
                 // A retried attempt left the run reading `failed`; a task that goes on is `running`.
                 momo_agent::run::resume_run_between_attempts_in_tx(conn, run_id).await?;
+                // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
+                momo_messaging::status_reaction::on_run_taken_in_tx(conn, workspace_id, run_id)
+                    .await?;
                 append_run_event_in_tx(
                     conn,
                     workspace_id,

@@ -6,9 +6,10 @@ ADR-0196(팀 기억 v2) M1의 요약 루프. `momo-agent-worker` 프로세스 �
 ## 무엇을 하나
 - 채널별 창 요약(새 메시지 ≥40건, 또는 ≥5건이 30분 조용), 스레드 요약(답글 ≥15건 / ≥3건이 30분 조용),
   끝난 하루·한 주(현지 월~일)의 일/주 롤업. 근거(`mem_evidence`) = 요약이 덮은 원문 메시지 id.
-- 메시지 수정·삭제는 같은 tx에서 그 메시지를 근거로 든 요약을 `stale`로 만든다(migration 102 트리거).
-  다음 훑기에서 같은 키로 다시 만들고, 남은 원문이 없으면 지운다.
-- 제외/정지된 채널·꺼진 워크스페이스·개인 일시정지한 사람의 DM은 요약하지 않는다(`mem_channel_eligible`). DM은 **활성 멤버가 정확히 사람 1 + 에이전트 1**일 때만, 그리고 에이전트가 합류한 뒤의 메시지만 요약한다(ADR-0196 D9; 사람끼리·그룹 DM과 합류 전 기록은 읽지도 않는다).
+- 메시지 수정·삭제는 같은 tx에서 그 메시지를 근거로 든 요약을 `stale`로 만들고(migration 102 트리거),
+  `pg_notify('mem_digest_regen', '<ws>:<ch>')`로 요약 루프를 즉시 깨워 다음 훑기를 기다리지 않고 같은 키로 다시 만든다(#7369, 남은 원문이 없으면 지운다).
+  사건 길은 `MEMORY_REGEN_EVENT_ENABLED=0`으로 끌 수 있으며, 꺼지면 기존처럼 다음 훑기에서 보정한다.
+- 제외/정지된 채널·꺼진 워크스페이스·개인 일시정지한 사람의 DM은 요약하지 않는다(`mem_channel_eligible`, 사건 길에서도 예약 0건). DM은 **활성 멤버가 정확히 사람 1 + 에이전트 1**일 때만, 그리고 에이전트가 합류한 뒤의 메시지만 요약한다(ADR-0196 D9; 사람끼리·그룹 DM과 합류 전 기록은 읽지도 않는다).
 - 같은 요약은 `MEMORY_REGEN_MIN_INTERVAL_SECONDS`(기본 900) 안에 다시 만들지 않는다 — 수정을 반복해 일일 토큰 상한을 태우는 것을 막는다.
 - 모델을 부르기 직전마다(같은 memory tx에서 토큰 예약과 함께) 채널 게이트를 다시 본다. 패스 도중 일시정지하면 다음 호출부터 멈춘다.
 - 오래된(30분 넘은) `streaming` 표시는 죽은 작성자의 흔적으로 보고 무시한다.
@@ -31,11 +32,90 @@ ADR-0196(팀 기억 v2) M1의 요약 루프. `momo-agent-worker` 프로세스 �
 - `audit_log.action = 'mem.summary.token_cap_reached'` — `detail.cap/used/day`. 다음 UTC 날 재개.
 - `mem_usage(workspace_id, day, tokens)` — 오늘 사용량(워크스페이스 관리자만 RLS로 읽고, 쓰기는 워커 정의자 함수뿐). 모델이 적게 보고해도 호출마다 예상치의 절반 이상을 청구한다. 상한은 `mem_settings.daily_token_cap` → 없으면 `MEMORY_DAILY_TOKEN_CAP`.
 - `mem_digest.stale = true` 행 — 재생성 대기. 오래 남으면 모델·상한·스위치를 본다.
+- **그룹 출신 DM 기존 기억 행 배포 정리 및 규모 확인(#6397, 개수만)** — migration 199 이전에 그룹 출신 DM(`kind = 'dm'`이면서 `dm_key`가 `group:`·`admitted:`이거나 누적 멤버십이 「사람 1 + 에이전트 1」 2명이 아닌 DM)과 사람끼리 DM에 이미 쌓인 기억 행은 **승격 배포 때 migration 202(`server/Migrations/202_mem_group_dm_legacy_purge.sql`)가 한 트랜잭션에서 자동으로 지운다**(개인 1:1 사람↔에이전트 DM과 공개·비공개 채널 행, `mem_settings`·`mem_usage`·`mem_event`는 그대로 유지; 멱등이라 재실행 시 모든 건수 0). **지운 개수는 배포/마이그레이션 서버 기록의 `RAISE NOTICE` (`202 mem group-dm legacy purge: digests=... items=... ...`)로 확인한다**(개수만 남기며 본문·방·사람·워크스페이스 식별자는 기록하지 않는다). 배포 전 규모 파악이나 배포 후 잔여 0건 확인이 필요할 때는 아래 읽기 전용 집계 쿼리로 **행 개수만** 조회한다(`mem_*` 테이블은 `FORCE RLS`가 걸려 있으므로 읽기 전용 `BYPASSRLS` 역할 또는 슈퍼유저 `psql`의 `BEGIN READ ONLY; ... ROLLBACK;`로 실행).
+
+```sql
+WITH excluded_dm AS (
+  SELECT c.id, c.workspace_id
+    FROM public.channel c
+   WHERE c.kind = 'dm'
+     AND NOT (
+       c.dm_key NOT LIKE 'group:%'
+       AND c.dm_key NOT LIKE 'admitted:%'
+       AND (SELECT pg_catalog.count(*) FROM public.membership x
+             WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id) = 2
+       AND (SELECT pg_catalog.count(*) FROM public.membership x
+              JOIN public.member mm ON mm.id = x.member_id AND mm.workspace_id = x.workspace_id
+             WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id
+               AND mm.kind = 'agent') = 1
+       AND (SELECT pg_catalog.count(*) FROM public.membership x
+              JOIN public.member mm ON mm.id = x.member_id AND mm.workspace_id = x.workspace_id
+             WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id
+               AND mm.kind = 'human') = 1
+     )
+),
+target_digests AS (
+  SELECT d.id
+    FROM public.mem_digest d
+   WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = d.channel_id AND e.workspace_id = d.workspace_id)
+      OR EXISTS (SELECT 1 FROM public.mem_evidence ev JOIN excluded_dm e
+                   ON e.id = ev.channel_id AND e.workspace_id = ev.workspace_id
+                  WHERE ev.digest_id = d.id AND ev.workspace_id = d.workspace_id)
+),
+target_items AS (
+  SELECT i.id
+    FROM public.mem_item i
+   WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = i.channel_id AND e.workspace_id = i.workspace_id)
+      OR EXISTS (SELECT 1 FROM public.mem_evidence ev JOIN excluded_dm e
+                   ON e.id = ev.channel_id AND e.workspace_id = ev.workspace_id
+                  WHERE ev.item_id = i.id AND ev.workspace_id = i.workspace_id)
+)
+SELECT
+  (SELECT count(*) FROM excluded_dm)                                                                         AS excluded_dm_channels,
+  (SELECT count(*) FROM target_digests)                                                                      AS digests,
+  (SELECT count(*) FROM target_items)                                                                        AS items,
+  (SELECT count(*) FROM public.mem_evidence ev
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = ev.channel_id AND e.workspace_id = ev.workspace_id)
+       OR ev.digest_id IN (SELECT id FROM target_digests)
+       OR ev.item_id IN (SELECT id FROM target_items))                                                       AS evidence,
+  (SELECT count(*) FROM public.mem_proposal p
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = p.channel_id AND e.workspace_id = p.workspace_id)
+       OR p.item_id IN (SELECT id FROM target_items)
+       OR p.target_item_id IN (SELECT id FROM target_items)
+       OR p.other_item_id IN (SELECT id FROM target_items))                                                  AS proposals,
+  (SELECT count(*) FROM public.mem_item_embedding emb WHERE emb.item_id IN (SELECT id FROM target_items))    AS embeddings,
+  (SELECT count(*) FROM public.mem_topic t
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = t.channel_id AND e.workspace_id = t.workspace_id)) AS topics,
+  (SELECT count(*) FROM public.mem_topic_summary ts
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = ts.channel_id AND e.workspace_id = ts.workspace_id)
+       OR EXISTS (SELECT 1 FROM pg_catalog.unnest(ts.item_ids) AS x(id) WHERE x.id IN (SELECT id FROM target_items))) AS topic_summaries,
+  (SELECT count(*) FROM public.mem_serving s
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = s.channel_id AND e.workspace_id = s.workspace_id)) AS servings,
+  (SELECT count(*) FROM public.mem_cursor cur
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = cur.channel_id AND e.workspace_id = cur.workspace_id)) AS cursors,
+  (SELECT count(*) FROM public.mem_cons_state cs
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = cs.channel_id AND e.workspace_id = cs.workspace_id)) AS cons_states,
+  (SELECT count(*) FROM public.mem_cons_pair cp
+    WHERE cp.low_id IN (SELECT id FROM target_items) OR cp.high_id IN (SELECT id FROM target_items))         AS cons_pairs;
+```
+
+  위 집계는 **최소 규모**다. 정리(202)는 제외 DM의 메시지를 근거로 든 제안, 대상 항목이 만든 주제와 그 하위 주제, 제외 대상이 섞인 영수증까지 다루므로 배포 기록의 건수가 이 숫자보다 클 수 있다. 제외 DM의 메시지를 근거로 든 항목·요약(교차 오염 행)은 다른 채널에 있어도 함께 지운다. 정리는 한 트랜잭션으로 돈다(행 수가 작다는 전제) — 배포 때 알림의 건수와 걸린 시간을 배포 기록에 남기고, 같은 때 워커의 쓰기와 맞물려 교착으로 실패하면 다시 돌린다(멱등).
 
 ## 끄기·되돌리기
 - 인스턴스 전체: `MEMORY_SUMMARY_ENABLED=0` 후 agent-worker 재시작(데이터는 그대로).
+- 삭제·수정 즉시 재생성 사건 길만 끄기: `MEMORY_REGEN_EVENT_ENABLED=0` 후 agent-worker 재시작(기존 주기 훑기 동작으로 복귀).
 - 워크스페이스/채널: `mem_settings`의 `enabled`/`paused`/`excluded`(설정 API는 #3164).
 - 워커가 둘 이상이어도 된다 — `mem_cursor` 리스가 한 채널당 한 워커만 허용한다(다른 쪽은 55P03을 보고 건너뛴다).
+
+## 기억 도구 · 서버 밖 전달 운영 스위치 (#7377 · #7394, ADR-0196 증보 · ADR-0229 D3)
+기억 도구는 `MEMORY_READ_TOOLS_ENABLED`, 서버 밖 전달(바깥 연결 · 내 컴퓨터)은 `MEMORY_OFF_SERVER_DELIVERY_ENABLED`로 제어하며 둘 다 처음 값은 꺼짐(`false`)이다. API(`momo-server`)와 워커(`momo-agent-worker`)가 같은 한 함수(`momo_agent::MemoryOperatorSwitches::from_env`)로 읽고, 미설정 · 빈 문자열 · `false` · `true`(앞뒤 공백 제거) 외의 잘못된 값(예: `1`, `0`, `yes`, `TRUE`, 공백만 있는 값, 오타, 비UTF-8)은 두 프로세스 모두 시작 단계에서 거절한다. 공간 소유자 · 관리자의 기억 설정 읽기(`GET /v1/workspaces/{ws}/memory/settings`)에만 두 스위치의 켜짐 · 꺼짐(`operatorSwitches.readToolsEnabled`, `operatorSwitches.offServerDeliveryEnabled`)이 실려 화면이 「운영자가 아직 켜지 않음」을 구별할 수 있고, 일반 멤버(채널 관리자 포함)와 게스트의 응답은 그대로다. 검증에서 켜는 차례는 **주제 화면(`MEMORY_TOPIC_READ_ENABLED`) → 메신저 지도 → 기억 도구(`MEMORY_READ_TOOLS_ENABLED`) → 서버 밖 전달(`MEMORY_OFF_SERVER_DELIVERY_ENABLED`)** 순으로 하나씩 확인하며 올리고, API와 워커에 같은 값을 넣는다. 되돌릴 때는 `MEMORY_OFF_SERVER_DELIVERY_ENABLED` → `MEMORY_READ_TOOLS_ENABLED` 순으로(또는 문제 난 스위치만) `false`로 바꾸거나 비운 뒤 API와 워커를 함께 재시작하면 즉시 닫히며, 저장된 기억 · 제안 · 에이전트별 허용 기록은 그대로 보존된다.
+
+- **기억 도구 스위치(`MEMORY_READ_TOOLS_ENABLED`) 켜기 전 필수 착륙 조건(#7394, 스위치 게이트 대조표)**: 운영자의 기억 도구 스위치 `MEMORY_READ_TOOLS_ENABLED`는 아래 네 항목이 모두 착륙해 검증되기 전에는 운영에서 켜지 않는다(기본 `false` 유지).
+  1. **공개 전 검사**(답 게시 직전 읽은 근거 권한 재검사)
+  2. **넓게 읽은 실행의 쓰기 제한**(1:1에서 답 채널 밖 기억을 읽은 실행의 답 자리 밖 글·카드·제안·반응 차단)
+  3. **팀원이 부른 실행 — 도구 열기**(쓰기 제한 · 공개 전 검사 · 읽은 기록이 선 뒤 팀원이 남의 개인 에이전트를 부른 실행의 기억 도구 열기)
+  4. **팀원이 부른 실행 — 주인 쪽 0건**(부른 팀원의 범위만 읽고 주인만 읽는 채널 기억 0건 확인)
+- **기억 도구가 열리는 공용 판정(#7394)**: 찾기 · 읽기 · 목차 세 도구는 각자 조건을 다시 적지 않고 워커 전용 SQL 공용 판정(`public.mem_run_read_tools_gate`, `momo_memory` 단독 EXECUTE) 하나를 불러 쓴다. 운영 스위치(`MEMORY_READ_TOOLS_ENABLED`) · 에이전트별 팀 기억 허용(서빙과 같은 `public.mem_run_team_memory_ok`) · 프로필 활성화 셋을 모두 만족해야 목록과 직접 호출이 열리며, 사람이 직접 부르지 않은 실행 · 팀 도우미의 짧은 답 · 맡겨진 하위 실행 · 게스트가 부른 실행의 답 채널 밖 · 팀원이 남의 개인 에이전트를 부른 실행(후속 칸 전까지 닫힘) · 같은 서버 Hermes(#7370 「닿지 않음」 확인, 자동 기억 싣기는 유지)는 닫힌다. 매 직접 호출마다 같은 공용 판정을 다시 확인하므로 실행 중 관리자 회수 · 주인 끄기 · 부른 사람의 채널 권한 회수는 같은 실행의 다음 호출부터 0건으로 닫힌다.
 
 ## 항목 추출 (#3168, M2)
 창 요약을 만드는 **같은 모델 호출**이 `{summary, items[]}` JSON을 돌려주고, 항목(결정·사실·약속)은 요약과 **같은 tx**에서
@@ -122,3 +202,61 @@ ADR-0196(팀 기억 v2) M1의 요약 루프. `momo-agent-worker` 프로세스 �
 - **ONNX Runtime**: 정적 링크가 아니라 실행 시 `ORT_DYLIB_PATH`(이미지에서는 `/opt/momo/lib/libonnxruntime.so`, Microsoft 공식 1.28.2, sha256 고정)로 적재한다. 못 올리면 오류로 돌려받아 키워드 전용으로 서빙한다(패닉 없음). 로컬 개발에서 모델을 돌리려면 Microsoft 릴리스의 `libonnxruntime.dylib/.so`를 받아 `ORT_DYLIB_PATH`를 지정한다(`cargo build/test`는 필요 없다).
 - **이미지 검증**: `momo-agent-worker --embed-check`(모델 로드 + 문장 하나 임베딩 + 모양 검사)를 이미지 빌드가 돌린다. 실행 중 상태는 로그 `memory embedder loaded` / `memory embedding sweep`, 그리고 워크스페이스별 `mem_embedding_stats(model)`(살아 있는 항목 수 / 임베딩된 수)로 본다.
 - **알려진 한계(runtime-unverified)**: x86 Linux(Railway)에서의 지연·RSS는 재지 않았다(스파이크: ARM 맥에서 질의 3~5ms, 프로세스 최대 RSS ≈ 1 GB @ 배치 32 — 여기 기본 배치 16). int8 파일 이름의 `avx512_vnni`는 CPU 요구가 아니라 양자화 대상 이름이다(ARM 맥에서도 돈다). 색인(HNSW)은 만들지 않았다: 워크스페이스당 수만 행을 넘으면 `hnsw.iterative_scan`과 함께 도입한다.
+
+## 실행별 문맥 · 기억 서빙 숫자 표 (#7415, ADR-0196 D28)
+- **무엇을 남기나**: 에이전트 실행(`run_id`)마다 `public.mem_run_stats`에 숫자 한 줄만 남긴다(재시도에도 `ON CONFLICT (workspace_id, run_id) DO UPDATE`로 한 줄 유지):
+  - `window_message_count`(창에 든 글 수) · `dropped_turn_count`(잘려 나간 턴 수) · `context_chars`(문맥 글자 수)
+  - `served_digest_count` / `served_digest_chars`(실은 요약 건수 · 글자 수) · `served_item_count` / `served_item_chars`(실은 항목 건수 · 글자 수)
+  - `memory_tool_call_count`(기억 도구 호출 수) · `recorded_at`(기록 시각)
+- **담지 않는 것**: 본문 · 검색어 · 채널 이름 · 가려진 수 · 토큰(토큰은 `public.usage_ledger`와 `(workspace_id, run_id)`로 이어 본다).
+- **실패 격리 · 보존**: 쓰기는 `momo_memory`(`NOBYPASSRLS`)로 `mem_record_run_stats`를 부르며, 쓰기 오류나 시간 초과가 나도 경고 한 줄(`memory run stats write failed; reply continues`)만 남기고 답을 막지 않는다. 워커의 보존 루프가 1시간마다 `mem_purge_expired_run_stats(90, 1000)`으로 90일 지난 행을 정리한다.
+- **기록 범위(의도)**: 한 줄은 성공 응답·도구 호출 길에서만 남는다(`record_run_stats_best_effort` 호출 지점). 제공자 오류나 일찍 실패하는 길에는 행이 없으므로 이 집계는 성공 실행 쪽으로 치우친다 — 실패율 계산에 쓰지 않는다.
+- **권한 경계**: 사람 · API 역할(`momo_app`) · `momo_worker` · `PUBLIC` 모두 테이블 권한 0 + `FORCE RLS`(`current_user = 'mem_definer'`). 운영 조회만 읽기 전용 `BYPASSRLS` 역할 또는 슈퍼유저 `psql`의 `BEGIN READ ONLY; ... ROLLBACK;`에서 실행한다.
+
+### 운영 조회문 (기간 · 에이전트별 합계와 분포, 사용량 원장 연결)
+아래 조회문에서 기간(`interval '7 days'`)과 워크스페이스 조건(`workspace_id`)을 원하는 범위로 바꿔 실행한다.
+
+```sql
+BEGIN READ ONLY;
+
+WITH run_tokens AS (
+  SELECT workspace_id,
+         run_id,
+         SUM(prompt_tokens)::bigint     AS prompt_tokens,
+         SUM(completion_tokens)::bigint AS completion_tokens
+    FROM public.usage_ledger
+   WHERE created_at >= now() - interval '7 days'
+   GROUP BY workspace_id, run_id
+)
+SELECT s.workspace_id,
+       s.agent_member_id,
+       COUNT(*)::bigint                                                        AS runs,
+       COUNT(*) FILTER (WHERE s.dropped_turn_count > 0)::bigint                AS trimmed_runs,
+       SUM(s.window_message_count)::bigint                                     AS sum_window_messages,
+       SUM(s.dropped_turn_count)::bigint                                       AS sum_dropped_turns,
+       SUM(s.context_chars)::bigint                                            AS sum_context_chars,
+       SUM(s.served_digest_count)::bigint                                      AS sum_served_digests,
+       SUM(s.served_digest_chars)::bigint                                      AS sum_served_digest_chars,
+       SUM(s.served_item_count)::bigint                                        AS sum_served_items,
+       SUM(s.served_item_chars)::bigint                                        AS sum_served_item_chars,
+       SUM(s.memory_tool_call_count)::bigint                                   AS sum_memory_tool_calls,
+       percentile_cont(0.50) WITHIN GROUP (ORDER BY s.context_chars)           AS p50_context_chars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.context_chars)           AS p95_context_chars,
+       MAX(s.context_chars)::bigint                                            AS max_context_chars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.dropped_turn_count)      AS p95_dropped_turns,
+       percentile_cont(0.50) WITHIN GROUP (ORDER BY s.served_digest_chars)     AS p50_served_digest_chars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.served_digest_chars)     AS p95_served_digest_chars,
+       percentile_cont(0.50) WITHIN GROUP (ORDER BY s.served_item_chars)       AS p50_served_item_chars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.served_item_chars)       AS p95_served_item_chars,
+       COALESCE(SUM(t.prompt_tokens), 0)::bigint                               AS sum_prompt_tokens,
+       COALESCE(SUM(t.completion_tokens), 0)::bigint                           AS sum_completion_tokens
+  FROM public.mem_run_stats s
+  LEFT JOIN run_tokens t
+    ON t.workspace_id = s.workspace_id
+   AND t.run_id = s.run_id
+ WHERE s.recorded_at >= now() - interval '7 days'
+ GROUP BY s.workspace_id, s.agent_member_id
+ ORDER BY runs DESC, s.workspace_id, s.agent_member_id;
+
+ROLLBACK;
+```

@@ -43,22 +43,19 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
 use momo_agent_worker::provider::http_provider;
 use momo_agent_worker::{AgentWorker, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_settings::{
     decrypt_link, read_link, seal_bearer, upsert_link, LinkCredential, OpenAiOAuthCredential,
 };
+use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool, superuser_pool};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::Row;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -68,95 +65,20 @@ use uuid::Uuid;
 // harness (same contract as agent_worker_conformance_pg.rs)
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a fresh pgvector/pg18 superuser DB")
-}
-
-fn momo_worker_password() -> String {
-    std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_worker_pool() -> PgPool {
-    let opts: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let opts = opts
-        .username("momo_worker")
-        .password(&momo_worker_password());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(opts)
-        .await
-        .expect("connect as momo_worker (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations on a fresh pgvector/pg18 DB");
-    apply_bootstrap_roles();
-    *ready = true;
-}
-
 /// The agent-job claim is global (no workspace predicate), so a leftover row
 /// from another suite would land in this one's batch. See the sibling suite's
 /// module docs.
+///
+/// The sweep names every method the claim takes (`WORKER_JOB_METHODS`:
+/// `publish` **and** `resume_approval`), not just the one this suite enqueues —
+/// `sec07_gateway_pg` leaves a pending `resume_approval` row behind (#7044).
 async fn settle_residual_worker_jobs(su: &PgPool) {
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
-          WHERE kind = 'agent_job' AND method = 'publish' \
+          WHERE kind = 'agent_job' AND method = ANY($1) \
             AND status IN ('pending', 'processing')",
     )
+    .bind(momo_outbox::WORKER_JOB_METHODS.map(str::to_string).to_vec())
     .execute(su)
     .await
     .expect("sweep residual worker agent_jobs");
@@ -916,6 +838,13 @@ async fn b54_2_an_expired_token_refreshes_reseals_and_the_next_turn_reuses_it() 
         oauth.expires_at_ms.unwrap_or(0) > now_ms(),
         "the re-sealed deadline is in the future"
     );
+    // #7248: the re-seal clears the masked state; the worker fills it again right after, so the
+    // legacy OAuth link keeps reading as its own kind (ADR-0147 증보).
+    let kind: Option<String> = sqlx::query_scalar("SELECT bearer_kind FROM provider_link")
+        .fetch_one(&worker_pool)
+        .await
+        .expect("masked kind");
+    assert_eq!(kind.as_deref(), Some("oauth-openai"));
 
     // --- turn 2: the vault's own credential answers, with no second refresh ---
     settle_residual_worker_jobs(&su).await;

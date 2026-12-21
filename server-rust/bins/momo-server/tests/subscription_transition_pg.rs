@@ -271,6 +271,11 @@ async fn seed(db: &ProdDb) -> Fx {
                             system_prompt: None,
                             config: json!({"execution_mode": "hosted_dial_in"}),
                             owner_human_id: owner,
+                            registration: if harness.is_some() {
+                                momo_agent::AgentRegistrationMetadata::personal_self(owner)
+                            } else {
+                                momo_agent::AgentRegistrationMetadata::team(owner, Some(owner))
+                            },
                         },
                     )
                     .await?

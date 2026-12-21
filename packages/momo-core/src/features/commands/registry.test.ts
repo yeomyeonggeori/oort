@@ -59,9 +59,22 @@ describe("명령 레지스트리", () => {
       (command) => command.id
     );
     expect(new Set(ids).size).toBe(ids.length);
-    // `settings.open`·`work.request.open`은 에이전트 제안 전용 등록이라 팔레트에 서지 않는다
-    // (#3939·#4972, 줄은 카드가 누르는 자리에서 선다).
-    const suggestOnly = ["settings.open", "work.request.open"];
+    // `settings.open`·`work.request.open`·`appearance.*`는 에이전트 제안 전용 등록이라
+    // 팔레트에 서지 않는다 (#3939·#4972·#6455, 줄은 카드가 누르는 자리에서 선다).
+    const suggestOnly = [
+      "settings.open",
+      "work.request.open",
+      "appearance.theme",
+      "appearance.scheme",
+      "appearance.accent",
+      "appearance.display",
+      "appearance.wallpaper",
+      "appearance.buttonColor",
+      "appearance.buttonShape",
+      "appearance.bubble",
+      "appearance.reset",
+      "appearance.guide",
+    ];
     for (const id of KNOWN_COMMAND_IDS.filter((known) => !suggestOnly.includes(known))) {
       expect(ids).toContain(id);
     }
@@ -331,11 +344,21 @@ describe("agentSuggestable", () => {
     }
   });
 
-  it("제안 가능 명령은 ai.connect·settings.open·work.request.open 셋이다(서버 허용목록, #3939·#4972)", () => {
+  it("제안 가능 명령은 기존 셋과 꾸미기 열 개, 모두 열셋이다(서버 허용목록, #3939·#4972·#6455)", () => {
     expect(AGENT_SUGGESTABLE_COMMANDS).toEqual([
       { id: "ai.connect", kind: "client" },
       { id: "settings.open", kind: "client" },
       { id: "work.request.open", kind: "client" },
+      { id: "appearance.theme", kind: "client" },
+      { id: "appearance.scheme", kind: "client" },
+      { id: "appearance.accent", kind: "client" },
+      { id: "appearance.display", kind: "client" },
+      { id: "appearance.wallpaper", kind: "client" },
+      { id: "appearance.buttonColor", kind: "client" },
+      { id: "appearance.buttonShape", kind: "client" },
+      { id: "appearance.bubble", kind: "client" },
+      { id: "appearance.reset", kind: "client" },
+      { id: "appearance.guide", kind: "client" },
     ]);
   });
 });

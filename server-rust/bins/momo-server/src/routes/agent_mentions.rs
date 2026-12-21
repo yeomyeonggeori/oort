@@ -100,6 +100,7 @@
 //!   semantics decision (`momo_agent::a2a`) rather than a wiring one. Serving
 //!   `runId` made the follow-up possible; it did not make it correct by default.
 
+use momo_agent::teammate_call::{self, ClosedReason, TeammateRoute};
 use momo_agent::{
     connector_owner_notice_body, lock_and_find_recent_notice_in_tx, notice_root, notice_thread_key,
     owner_only_gate, subscription_notice_body, subscription_notice_props, SubscriptionNoticeKind,
@@ -113,9 +114,10 @@ use momo_agent::{
     load_dm_audience_in_tx, load_mention_candidates_in_tx, load_thread_wake_target_in_tx,
     mention_diagnostic_detail, mention_job_broadcast_payload, mention_job_payload,
     mention_run_input, paused_mention_body, paused_mention_props, resolve_dm_addressing,
-    resolve_mention_routing, stamp_addressing, Addressing, DmAddressing, MentionCandidate,
-    MentionRouting, MentionTrigger, NewAgentRun, RequestedRouting, RunTrigger,
-    MENTION_JOB_METHOD_GATEWAY, MENTION_JOB_METHOD_WORKER, THREAD_REPLY_WAKE_REASON,
+    resolve_mention_routing_with_shared_runner, stamp_addressing, Addressing, DmAddressing,
+    MentionCandidate, MentionRouting, MentionTrigger, NewAgentRun, RequestedRouting,
+    RoutingInvalid, RunTrigger, MENTION_JOB_METHOD_GATEWAY, MENTION_JOB_METHOD_WORKER,
+    THREAD_REPLY_WAKE_REASON,
 };
 use momo_agent::{
     hosted_skip_notice_body_with_owner, hosted_skip_notice_key, hosted_skip_notice_props,
@@ -150,6 +152,8 @@ const THREAD_WAKE_SKIPPED_ACTION: &str = "agent.thread_wake.skipped";
 /// `dm_implicit` run instead of starting a second one.
 const DM_COALESCED_ACTION: &str = "agent.dm.coalesced";
 const THREAD_WAKE_COALESCED_ACTION: &str = "agent.thread_wake.coalesced";
+/// ADR-0235 D4 (#7742): signal run + job queued through the shared mention path.
+const SIGNAL_QUEUED_ACTION: &str = "agent.signal.queued";
 
 /// Everything the routing needs about the message that triggered it.
 #[derive(Debug, Clone, Copy)]
@@ -194,6 +198,9 @@ pub(crate) struct MentionSend<'a> {
     pub context_max_messages: i64,
     /// ADR-0162 증보 5 G5 — `MentionSettings::hosted_inplace_grant_enabled`.
     pub inplace_grant_enabled: bool,
+    /// #7791 (ADR-0228 D2 · 로8): operator-configured model allow-list offered
+    /// by the shared runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`).
+    pub shared_runner_allowed_models: &'a [String],
     /// ADR-0134 D1's per-request tier, already shape-validated by the route
     /// before the transaction opened. `None` = the caller chose nothing and the
     /// agent's own preferences decide.
@@ -257,7 +264,23 @@ pub(crate) async fn route_agent_mentions_in_tx(
         }
     };
 
-    let addressed = addressed_agents(&candidates, send.body, dm_target);
+    let mut addressed = addressed_agents(&candidates, send.body, dm_target);
+    // ADR-0229 D1-6 · R12 (#7168): a name typed in a message addresses only an agent its author
+    // may see — the roster's own verdict, asked before any refusal sentence or audit row could
+    // confirm that a hidden agent exists. Addressing nobody visible is addressing nobody, so a hidden
+    // name and a name nobody has are indistinguishable. A person is the reader here; an agent's own
+    // mention keeps its audited A2A skip below.
+    if send.author_is_human && !send.author_is_agent && !addressed.is_empty() {
+        let named: Vec<Uuid> = addressed.iter().map(|(agent, _)| agent.member_id).collect();
+        let visible = momo_messaging::members_visible_to_viewer_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            send.author_member_id,
+            &named,
+        )
+        .await?;
+        addressed.retain(|(agent, _)| visible.contains(&agent.member_id));
+    }
     if addressed.is_empty() {
         // ADR-0162 증보 5 W1 (#3851): nobody was addressed — neither named nor by
         // the DM rule — so this is the only exit where a plain thread reply may
@@ -303,8 +326,30 @@ pub(crate) async fn route_agent_mentions_in_tx(
             let mut proposed = agent.clone();
             proposed.is_channel_member = true;
             proposed.hosted_channel_approved = true;
-            if dm_admission_invocable(&proposed, &send) {
-                if let Err(invalid) = resolve_mention_routing(agent, send.routing) {
+            if dm_admission_invocable_in_tx(conn, &proposed, &send, Some(send.channel_id)).await? {
+                if let Err(invalid) = resolve_mention_routing_with_shared_runner(
+                    agent,
+                    send.routing,
+                    send.shared_runner_allowed_models,
+                ) {
+                    if agent.is_shared_runner_profile
+                        && matches!(invalid, RoutingInvalid::ModelNotAllowed)
+                        && send
+                            .routing
+                            .and_then(|requested| requested.model.as_deref())
+                            .is_none()
+                    {
+                        skip(
+                            &mut *conn,
+                            &send,
+                            &trigger,
+                            agent,
+                            *addressing,
+                            "shared_runner_model_not_allowed",
+                        )
+                        .await?;
+                        continue;
+                    }
                     return Ok(Err(ApiError::bad_request(invalid.to_string())));
                 }
                 if super::dm_agents::propose_in_tx(conn, &send, agent).await? {
@@ -317,7 +362,33 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // What differs is only what a refusal says: a mention is a human calling
         // this agent, so each refusal below tells them why in the timeline; a
         // wake is not, so it refuses silently ([`wake_thread_opener_in_tx`]).
-        let gate = delivery_gate(agent, &send);
+        // #6760 (ADR-0162 증보 13 PX4 · ADR-0193 D19 증보 T1): a member's own external
+        // connection. A closed seat is answered before the hosted gates, so a teammate
+        // hears the owner-only sentence and never an "approve this room" line.
+        let teammate = teammate_call_route_in_tx(&mut *conn, &send, agent).await?;
+        if let Some(TeammateRoute::Closed(reason)) = teammate {
+            skip(
+                &mut *conn,
+                &send,
+                &trigger,
+                agent,
+                *addressing,
+                SKIP_TEAMMATE_CALL_CLOSED,
+            )
+            .await?;
+            record_teammate_call(&mut *conn, &send, agent, None, reason.as_str()).await?;
+            // The existing one sentence (throttled; nameless where a guest reads it). Only a
+            // person who called is told; an away owner's connection says nothing.
+            if send.author_is_human
+                && !send.author_is_agent
+                && matches!(reason, ClosedReason::OwnerOnly | ClosedReason::Guest)
+            {
+                subscription_notice(&mut *conn, &send, agent, SubscriptionNoticeKind::NonOwner)
+                    .await?;
+            }
+            continue;
+        }
+        let gate = message_gate_in_tx(conn, agent, &send, *addressing).await?;
         let hosted_connection_id = match gate {
             DeliveryGate::Open {
                 hosted_connection_id,
@@ -365,6 +436,20 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 )
                 .await?;
                 subscription_notice(&mut *conn, &send, agent, kind).await?;
+                continue;
+            }
+            // ADR-0198 증보 3 D8 (#6521) — a `Pending` row cannot start
+            // personal-billed execution; refuse with 0 run/job/inbox writes.
+            DeliveryGate::ClassificationPending => {
+                skip(
+                    &mut *conn,
+                    &send,
+                    &trigger,
+                    agent,
+                    *addressing,
+                    gate.skip_reason(),
+                )
+                .await?;
                 continue;
             }
             // ADR-0113 증보 2 E3 (#3938) — a person other than the owner called
@@ -482,7 +567,11 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 // agent's or a non-person's send, a paused agent, the door
                 // switched off, the per-connection ceiling) keeps the line below.
                 if let Some(connection_id) = agent.hosted_active_connection_id {
+                    // #6760 (PX2): a personal external connection is seated through the
+                    // owner's request and another approver, never through this card (the
+                    // owner could otherwise approve their own seat).
                     if send.inplace_grant_enabled
+                        && agent.personal_external.is_none()
                         && send.author_is_human
                         && !send.author_is_agent
                         && !in_dm
@@ -491,7 +580,11 @@ pub(crate) async fn route_agent_mentions_in_tx(
                     {
                         // The sender's own routing block is judged now, exactly as
                         // on the queued path: an impossible model is their 400.
-                        if let Err(invalid) = resolve_mention_routing(agent, send.routing) {
+                        if let Err(invalid) = resolve_mention_routing_with_shared_runner(
+                            agent,
+                            send.routing,
+                            send.shared_runner_allowed_models,
+                        ) {
                             return Ok(Err(ApiError::bad_request(invalid.to_string())));
                         }
                         if in_place_grant_card(&mut *conn, &send, &trigger, agent, connection_id)
@@ -547,9 +640,69 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // Eligibility first, routing second (Swift :1976-1986). Reversing the two
         // would answer "your model is not allowed" for a mention of an agent that
         // was never going to run — a true sentence about the wrong problem.
-        let routing = match resolve_mention_routing(agent, send.routing) {
+        let routing = match resolve_mention_routing_with_shared_runner(
+            agent,
+            send.routing,
+            send.shared_runner_allowed_models,
+        ) {
             Ok(routing) => routing,
-            Err(invalid) => return Ok(Err(ApiError::bad_request(invalid.to_string()))),
+            Err(invalid) => {
+                // #7791: if the caller did not request a model override and a shared-runner
+                // profile's stored model is no longer in the runner × workspace intersection,
+                // skip with an audited reason (0 runs, 0 jobs) without failing the human's post.
+                if agent.is_shared_runner_profile
+                    && matches!(invalid, RoutingInvalid::ModelNotAllowed)
+                    && send
+                        .routing
+                        .and_then(|requested| requested.model.as_deref())
+                        .is_none()
+                {
+                    skip(
+                        &mut *conn,
+                        &send,
+                        &trigger,
+                        agent,
+                        *addressing,
+                        "shared_runner_model_not_allowed",
+                    )
+                    .await?;
+                    continue;
+                }
+                return Ok(Err(ApiError::bad_request(invalid.to_string())));
+            }
+        };
+        // #6760 (ADR-0193 D19 증보 T3): 「확인 뒤 전달」 — no job, no inbox row, no signal;
+        // one confirmation request the owner alone can act on.
+        if teammate == Some(TeammateRoute::ConfirmFirst) {
+            if let Some(connection_id) = hosted_connection_id {
+                let created = teammate_call::create_forward_request_in_tx(
+                    &mut *conn,
+                    send.workspace_id,
+                    agent.member_id,
+                    connection_id,
+                    send.channel_id,
+                    send.message_id,
+                    send.root_id,
+                    send.author_member_id,
+                )
+                .await?;
+                if let Some((forward_id, expires_at)) = created {
+                    forward_card(&mut *conn, &send, agent, forward_id, expires_at).await?;
+                }
+            }
+            record_teammate_call(
+                &mut *conn,
+                &send,
+                agent,
+                hosted_connection_id,
+                "confirm_pending",
+            )
+            .await?;
+            continue;
+        }
+        let invoker = match teammate {
+            Some(route) => turn_invoker_in_tx(&mut *conn, &send, agent, route).await?,
+            None => None,
         };
         // #4017 — 「ㅎㅇ」 then 「반가」: the person said one thing in two bubbles.
         // When the DM rule's turn for this agent has not been picked up yet, the
@@ -639,6 +792,8 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 wake_reason: None,
                 queued_action: MENTION_QUEUED_ACTION,
                 announce_offline_queue: true,
+                invoker,
+                signal: None,
             },
             hosted_connection_id,
             &routing,
@@ -646,6 +801,16 @@ pub(crate) async fn route_agent_mentions_in_tx(
         )
         .await?
         {
+            if teammate == Some(TeammateRoute::Teammate) {
+                record_teammate_call(
+                    &mut *conn,
+                    &send,
+                    agent,
+                    hosted_connection_id,
+                    "job_created",
+                )
+                .await?;
+            }
             queued.push(turn);
         }
     }
@@ -677,6 +842,9 @@ enum DeliveryGate {
     /// Before every hosted-delivery question, on purpose: a non-owner's call is
     /// refused whatever the delivery state is.
     OwnerOnly(SubscriptionNoticeKind),
+    /// ADR-0198 증보 3 D8 (#6521) — a `Pending` `owner_only` agent cannot start
+    /// personal-billed execution until classification is resolved.
+    ClassificationPending,
     /// ADR-0113 증보 2 E3 (#3938) — the agent runs its owner's connected apps
     /// and a **person** other than the owner called. Refused with the owner's
     /// name in one sentence (throttled like D6), nothing delivered.
@@ -720,6 +888,7 @@ impl DeliveryGate {
                 CLAUDE_SUBSCRIPTION_AGENT_PAUSED
             }
             DeliveryGate::OwnerOnly(_) => SKIP_SUBSCRIPTION_AGENTS_DISABLED,
+            DeliveryGate::ClassificationPending => momo_agent::CODE_CLASSIFICATION_PENDING,
             DeliveryGate::ConnectorOwner(_) | DeliveryGate::ConnectorOwnerNonPerson => {
                 SKIP_CONNECTOR_OWNER_NON_OWNER
             }
@@ -735,6 +904,45 @@ impl DeliveryGate {
     }
 }
 
+async fn message_gate_in_tx(
+    conn: &mut PgConnection,
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    addressing: Addressing,
+) -> Result<DeliveryGate, DbError> {
+    use teammate_call::server::{call_in_tx, Call, Entry};
+    if agent.classification != Some(momo_agent::AgentClassification::Personal)
+        || agent.hosted_delivery_disabled
+        || agent.connector_owner.is_some()
+        || !agent.is_channel_member
+    {
+        return Ok(delivery_gate(agent, send));
+    }
+    let entry = match addressing {
+        Addressing::Mention => Entry::Mention,
+        Addressing::DirectMessage => Entry::DirectMessage,
+        Addressing::ThreadReply => Entry::ThreadReply,
+        Addressing::Signal => return Ok(delivery_gate(agent, send)),
+    };
+    let call = call_in_tx(
+        conn,
+        send.workspace_id,
+        send.channel_id,
+        agent.member_id,
+        entry,
+        send.author_member_id,
+    )
+    .await?;
+    match call {
+        Call::Other => Ok(delivery_gate(agent, send)),
+        Call::Closed => Ok(DeliveryGate::OwnerOnly(SubscriptionNoticeKind::NonOwner)),
+        Call::Allowed { .. } if send.author_is_human && !send.author_is_agent => {
+            Ok(delivery_gate_with_permission(agent, send, true))
+        }
+        Call::Allowed { .. } => Ok(DeliveryGate::ConnectorOwnerNonPerson),
+    }
+}
+
 /// The per-agent gate chain, in the order the mention path has always applied
 /// it: personal agent → channel membership → `owner_only` (ADR-0193 D4·D6·D18)
 /// → the hosted per-agent delivery selector (ADR-0162 HAP-E5: feature gate,
@@ -744,9 +952,20 @@ impl DeliveryGate {
 /// is taken on the agent's own hosted state and never consults
 /// `gateway_enabled`.
 fn delivery_gate(agent: &MentionCandidate, send: &MentionSend<'_>) -> DeliveryGate {
+    delivery_gate_with_permission(agent, send, false)
+}
+
+fn delivery_gate_with_permission(
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    server_call_allowed: bool,
+) -> DeliveryGate {
     let owner_gate = || {
         owner_only_gate(
-            agent.owner_only.as_ref(),
+            agent
+                .owner_only
+                .as_ref()
+                .filter(|scope| !(server_call_allowed && scope.uses_owner_key)),
             agent.connector_owner.as_ref(),
             send.author_member_id,
             send.subscription_agents_enabled,
@@ -778,6 +997,17 @@ fn delivery_gate(agent: &MentionCandidate, send: &MentionSend<'_>) -> DeliveryGa
             return connector_refusal(send);
         }
         return DeliveryGate::OwnerOnly(kind);
+    }
+    // ADR-0198 증보 3 D8 (#6521): an `owner_only` agent whose classification is
+    // still `Pending` (or not `Personal`) cannot start personal-billed execution.
+    if agent.owner_only.is_some()
+        && !momo_agent::pending_guard_allows(
+            agent.classification_status,
+            agent.classification,
+            momo_agent::PendingBlockedAction::PersonalBilledExecution,
+        )
+    {
+        return DeliveryGate::ClassificationPending;
     }
     // #3948: the caller is the owner (a non-owner was refused above). A 「커넥터
     // 시험」 agent is delivered to only while all three facts still hold.
@@ -839,6 +1069,140 @@ struct Turn<'a> {
     /// ADR-0193 D5's 「이어서 답할게요」 line for an offline subscription agent.
     /// Only a call earns that sentence; a wake (nobody called) stays silent.
     announce_offline_queue: bool,
+    /// #6760 (ADR-0162 증보 13 PX3): the invoker fields of a personal external
+    /// connection's job, from stored facts only. `None` for every other agent, so a
+    /// team connection's job payload is byte-for-byte what it was.
+    invoker: Option<TurnInvoker>,
+    /// ADR-0235 D4 (#7742): server-owned signal metadata attached to run input and job payload.
+    signal: Option<SignalTurnMeta>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SignalTurnMeta {
+    pub signal_id: Uuid,
+    pub address_id: Uuid,
+    pub group_key: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SignalTurnInput<'a> {
+    pub workspace_id: Uuid,
+    pub channel_id: Uuid,
+    pub message_id: Uuid,
+    pub message_seq: i64,
+    pub author_member_id: Uuid,
+    pub agent_member_id: Uuid,
+    pub body: &'a str,
+    pub hlc_ts: i64,
+    pub gateway_enabled: bool,
+    pub hosted_delivery_enabled: bool,
+    pub context_max_messages: i64,
+    pub signal: SignalTurnMeta,
+}
+
+/// ADR-0235 불변식 6 · ADR-0193 D4 · ADR-0113 증보 2 E3 · ADR-0198 증보 1 D7 (#7742):
+/// signal turns never run on an `owner_only` (personal API key or subscription), `personal_agent`,
+/// `connector_owner`, or `personal_external` agent regardless of caller identity.
+fn signal_agent_allowed(agent: &MentionCandidate) -> bool {
+    agent.owner_only.is_none()
+        && agent.connector_owner.is_none()
+        && agent.personal_external.is_none()
+        && agent.classification != Some(momo_agent::AgentClassification::Personal)
+}
+
+/// Enqueue one signal run + `agent_job` + inbox reference + audit row in the receive transaction
+/// by reusing [`enqueue_turn_in_tx`] directly (ADR-0235 D4, #7742).
+pub(crate) async fn enqueue_signal_turn_in_tx(
+    conn: &mut PgConnection,
+    req: SignalTurnInput<'_>,
+) -> Result<Option<QueuedMention>, DbError> {
+    let candidates =
+        load_mention_candidates_in_tx(&mut *conn, req.workspace_id, req.channel_id).await?;
+    let Some(agent) = candidates
+        .iter()
+        .find(|candidate| candidate.member_id == req.agent_member_id)
+    else {
+        return Ok(None);
+    };
+    let connector_trial = momo_agent::ConnectorTrialAttest::default();
+    let send = MentionSend {
+        workspace_id: req.workspace_id,
+        channel_id: req.channel_id,
+        message_id: req.message_id,
+        message_seq: req.message_seq,
+        root_id: None,
+        author_member_id: req.author_member_id,
+        author_is_agent: false,
+        author_is_human: false,
+        body: req.body,
+        hlc_ts: req.hlc_ts,
+        via_token_id: None,
+        gateway_enabled: req.gateway_enabled,
+        hosted_delivery_enabled: req.hosted_delivery_enabled,
+        subscription_agents_enabled: false,
+        claude_subscription_agents_enabled: false,
+        connector_trial: &connector_trial,
+        context_max_messages: req.context_max_messages,
+        inplace_grant_enabled: false,
+        shared_runner_allowed_models: &[],
+        routing: None,
+    };
+    if !signal_agent_allowed(agent) {
+        return Ok(None);
+    }
+    let DeliveryGate::Open {
+        hosted_connection_id,
+    } = delivery_gate(agent, &send)
+    else {
+        return Ok(None);
+    };
+    let Ok(routing) =
+        resolve_mention_routing_with_shared_runner(agent, None, send.shared_runner_allowed_models)
+    else {
+        return Ok(None);
+    };
+    let trigger = MentionTrigger {
+        workspace_id: req.workspace_id,
+        channel_id: req.channel_id,
+        message_id: req.message_id,
+        message_seq: req.message_seq,
+        author_member_id: req.author_member_id,
+        body: req.body,
+        hlc_ts: req.hlc_ts,
+    };
+    let mut context_window = None;
+    enqueue_turn_in_tx(
+        conn,
+        &send,
+        &trigger,
+        agent,
+        Turn {
+            trigger: RunTrigger::Signal {
+                message_id: req.message_id,
+                agent_member_id: agent.member_id,
+            },
+            addressing: Addressing::Signal,
+            requested: None,
+            wake_reason: Some(momo_agent::SIGNAL_WAKE_REASON),
+            queued_action: SIGNAL_QUEUED_ACTION,
+            announce_offline_queue: false,
+            invoker: None,
+            signal: Some(req.signal),
+        },
+        hosted_connection_id,
+        &routing,
+        &mut context_window,
+    )
+    .await
+}
+
+/// The server-filled invoker fields of one job (PX3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TurnInvoker {
+    pub relation: teammate_call::InvokerRelation,
+    pub display_name: String,
+    /// 「확인 뒤 전달」: the owner who forwarded it.
+    pub forwarded_by: Option<String>,
 }
 
 /// The delegated user of an app-attached agent's job: the trigger's author, and
@@ -868,11 +1232,29 @@ async fn attach_app_tool_grants_in_tx(
     if agent.connector_owner.is_none() {
         return Ok(());
     }
+    // ADR-0216 증보 D22 · I-8 (R33): a message a developer token sent is not the person's
+    // consent — its job carries no app grants, in a new DM or an old one. Read from the stored
+    // row, so the granted-card path (which rebuilds its trigger) is held the same way. Fails
+    // closed: a trigger row this transaction cannot see grants nothing.
+    let sent_by_person: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message \
+          WHERE id = $1 AND workspace_id = $2 AND sent_via IS NULL)",
+    )
+    .bind(trigger.message_id)
+    .bind(workspace_id)
+    .fetch_one(&mut *conn)
+    .await?;
     let grants = match delegated_app_user(agent, trigger.author_member_id) {
-        Some(member) => {
-            momo_agent::load_app_tool_grants_in_tx(&mut *conn, workspace_id, member).await?
+        Some(member) if sent_by_person => {
+            momo_agent::load_app_tool_grants_for_agent_in_tx(
+                &mut *conn,
+                workspace_id,
+                agent.member_id,
+                member,
+            )
+            .await?
         }
-        None => Vec::new(),
+        _ => Vec::new(),
     };
     momo_agent::attach_tool_grants(payload, &grants);
     Ok(())
@@ -897,6 +1279,74 @@ async fn enqueue_turn_in_tx(
     routing: &MentionRouting,
     context_window: &mut Option<Vec<Value>>,
 ) -> Result<Option<QueuedMention>, DbError> {
+    // #7757 (ADR-0228 D3 · 로9 구독 차례): per-login / per-requester admission for classified
+    // team subscription agents. Personal agents and team API-key agents return `NotApplicable`.
+    let team_sub_turn = if turn.signal.is_none() {
+        match momo_agent::team_subscription::admit_team_subscription_turn_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            agent.member_id,
+            send.author_member_id,
+        )
+        .await?
+        {
+            momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::NotApplicable => None,
+            momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Admitted {
+                login_key,
+                login_generation,
+            } => Some((login_key, login_generation)),
+            momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Refused(refusal) => {
+                if turn.addressing == Addressing::ThreadReply {
+                    wake_audit(
+                        &mut *conn,
+                        send,
+                        trigger,
+                        agent,
+                        THREAD_WAKE_SKIPPED_ACTION,
+                        refusal.skip_reason(),
+                        None,
+                    )
+                    .await?;
+                } else {
+                    skip(
+                        &mut *conn,
+                        send,
+                        trigger,
+                        agent,
+                        turn.addressing,
+                        refusal.skip_reason(),
+                    )
+                    .await?;
+                }
+                return Ok(None);
+            }
+        }
+    } else {
+        // #7757 (ADR-0228 D3): webhook signals have a synthetic non-human author and no
+        // per-requester attribution rule yet. Fail closed for classified team subscription
+        // agents so signals never bypass owner_unavailable stops, 0 limits, or requester caps.
+        if momo_agent::team_subscription::resolve_team_subscription_target_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            agent.member_id,
+        )
+        .await?
+        .is_some()
+        {
+            skip(
+                &mut *conn,
+                send,
+                trigger,
+                agent,
+                turn.addressing,
+                momo_agent::team_subscription::SKIP_TEAM_SUBSCRIPTION_SIGNAL_UNSUPPORTED,
+            )
+            .await?;
+            return Ok(None);
+        }
+        None
+    };
+
     let idempotency_key = turn.trigger.idempotency_key();
     let mut input = mention_run_input(
         trigger,
@@ -907,6 +1357,20 @@ async fn enqueue_turn_in_tx(
         turn.requested,
     );
     stamp_addressing(&mut input, turn.addressing);
+    if let (Some(meta), Some(object)) = (turn.signal.as_ref(), input.as_object_mut()) {
+        object.insert(
+            "wake_reason".into(),
+            Value::String(momo_agent::SIGNAL_WAKE_REASON.to_string()),
+        );
+        object.insert(
+            "signal".into(),
+            serde_json::json!({
+                "id": meta.signal_id.to_string(),
+                "address_id": meta.address_id.to_string(),
+                "group_key": meta.group_key,
+            }),
+        );
+    }
     let created = create_agent_run_in_tx(
         &mut *conn,
         send.workspace_id,
@@ -923,20 +1387,45 @@ async fn enqueue_turn_in_tx(
     if !created.created {
         return Ok(None);
     }
-
-    if context_window.is_none() {
-        *context_window = Some(
-            agent_context_window_for_member_in_tx(
-                &mut *conn,
-                send.channel_id,
-                send.message_id,
-                send.context_max_messages,
-                Some(agent.member_id),
-            )
-            .await?,
-        );
+    if let Some((login_key, login_generation)) = team_sub_turn {
+        momo_agent::team_subscription::record_team_subscription_turn_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            created.id,
+            agent.member_id,
+            send.channel_id,
+            send.author_member_id,
+            &login_key,
+            login_generation,
+        )
+        .await?;
     }
-    let window = context_window.as_deref().unwrap_or_default();
+
+    let signal_window;
+    let window = if turn.signal.is_some() {
+        signal_window = momo_messaging::agent_signal_thread_context_window_in_tx(
+            &mut *conn,
+            send.channel_id,
+            send.message_id,
+            send.context_max_messages,
+        )
+        .await?;
+        signal_window.as_slice()
+    } else {
+        if context_window.is_none() {
+            *context_window = Some(
+                agent_context_window_for_member_in_tx(
+                    &mut *conn,
+                    send.channel_id,
+                    send.message_id,
+                    send.context_max_messages,
+                    Some(agent.member_id),
+                )
+                .await?,
+            );
+        }
+        context_window.as_deref().unwrap_or_default()
+    };
 
     // A hosted turn is a `gateway` job whatever the instance mode is: the
     // Agent Port's claim is the gateway claim's hosted branch, and using a
@@ -948,10 +1437,31 @@ async fn enqueue_turn_in_tx(
         "worker"
     };
     let mut payload = mention_job_payload(trigger, agent, routing, created.id, window, 0, delivery);
-    attach_app_tool_grants_in_tx(&mut *conn, send.workspace_id, trigger, agent, &mut payload)
-        .await?;
+    if turn.signal.is_none() {
+        attach_app_tool_grants_in_tx(&mut *conn, send.workspace_id, trigger, agent, &mut payload)
+            .await?;
+    }
     if let (Some(reason), Some(object)) = (turn.wake_reason, payload.as_object_mut()) {
         object.insert("wake_reason".into(), Value::String(reason.to_string()));
+    }
+    if let (Some(meta), Some(object)) = (turn.signal.as_ref(), payload.as_object_mut()) {
+        object.insert(
+            "signal".into(),
+            serde_json::json!({
+                "id": meta.signal_id.to_string(),
+                "address_id": meta.address_id.to_string(),
+                "group_key": meta.group_key,
+            }),
+        );
+    }
+    // #6760 (PX3): only a personal external connection's job gets the invoker fields.
+    if let Some(invoker) = turn.invoker.as_ref() {
+        teammate_call::stamp_invoker(
+            &mut payload,
+            invoker.relation,
+            &invoker.display_name,
+            invoker.forwarded_by.as_deref(),
+        );
     }
     let method = if hosted || send.gateway_enabled {
         MENTION_JOB_METHOD_GATEWAY
@@ -1175,7 +1685,42 @@ async fn wake_thread_opener_in_tx(
         body: send.body,
         hlc_ts: send.hlc_ts,
     };
-    let gate = delivery_gate(agent, send);
+    // #6760 (ADR-0193 D19 증보 T6): a thread-reply wake is a teammate's call too and is
+    // judged by the same value. A wake is never a confirmation request (nobody named the
+    // agent), so 「확인 뒤 전달」 wakes nothing — silently, with its audit row.
+    let teammate = teammate_call_route_in_tx(&mut *conn, send, agent).await?;
+    match teammate {
+        Some(TeammateRoute::Closed(reason)) => {
+            wake_audit(
+                &mut *conn,
+                send,
+                &trigger,
+                agent,
+                THREAD_WAKE_SKIPPED_ACTION,
+                SKIP_TEAMMATE_CALL_CLOSED,
+                None,
+            )
+            .await?;
+            record_teammate_call(&mut *conn, send, agent, None, reason.as_str()).await?;
+            return Ok(None);
+        }
+        Some(TeammateRoute::ConfirmFirst) => {
+            wake_audit(
+                &mut *conn,
+                send,
+                &trigger,
+                agent,
+                THREAD_WAKE_SKIPPED_ACTION,
+                SKIP_TEAMMATE_CALL_CLOSED,
+                None,
+            )
+            .await?;
+            record_teammate_call(&mut *conn, send, agent, None, "wake_not_forwarded").await?;
+            return Ok(None);
+        }
+        _ => {}
+    }
+    let gate = message_gate_in_tx(conn, agent, send, Addressing::ThreadReply).await?;
     let DeliveryGate::Open {
         hosted_connection_id,
     } = gate
@@ -1202,15 +1747,30 @@ async fn wake_thread_opener_in_tx(
     // the reply from every turn. The job row is locked by the lookup (claimers
     // skip it until this send commits), and the snapshot is re-read here,
     // anchored on this reply, in the same transaction.
-    if let Some(pending) = find_unclaimed_thread_run_in_tx(
+    let pending = find_unclaimed_thread_run_in_tx(
         &mut *conn,
         send.workspace_id,
         agent.member_id,
         send.channel_id,
         root_id,
     )
-    .await?
-    {
+    .await?;
+    // A teammate's wake must stay revocable independently of a queued
+    // owner turn in this thread. Only fold calls by the same person.
+    use teammate_call::server::{queued_call_in_tx, Call};
+    let pending = match pending {
+        Some(turn) if agent.classification == Some(momo_agent::AgentClassification::Personal) => {
+            match queued_call_in_tx(conn, send.workspace_id, agent.member_id, Some(turn.run_id))
+                .await?
+            {
+                Call::Other => Some(turn),
+                Call::Allowed { caller, .. } if caller == send.author_member_id => Some(turn),
+                _ => None,
+            }
+        }
+        other => other,
+    };
+    if let Some(pending) = pending {
         let window = agent_context_window_for_member_in_tx(
             &mut *conn,
             send.channel_id,
@@ -1245,7 +1805,11 @@ async fn wake_thread_opener_in_tx(
 
     // No request tier (see [`Turn::requested`]), so the agent's own preferences
     // decide; an unusable one is ignored-with-audit, exactly as for a mention.
-    let routing = match resolve_mention_routing(agent, None) {
+    let routing = match resolve_mention_routing_with_shared_runner(
+        agent,
+        None,
+        send.shared_runner_allowed_models,
+    ) {
         Ok(routing) => routing,
         Err(_) => {
             wake_audit(
@@ -1262,7 +1826,11 @@ async fn wake_thread_opener_in_tx(
         }
     };
     let mut context_window = None;
-    enqueue_turn_in_tx(
+    let invoker = match teammate {
+        Some(route) => turn_invoker_in_tx(&mut *conn, send, agent, route).await?,
+        None => None,
+    };
+    let queued = enqueue_turn_in_tx(
         &mut *conn,
         send,
         &trigger,
@@ -1277,12 +1845,18 @@ async fn wake_thread_opener_in_tx(
             wake_reason: Some(THREAD_REPLY_WAKE_REASON),
             queued_action: THREAD_WAKE_QUEUED_ACTION,
             announce_offline_queue: false,
+            invoker,
+            signal: None,
         },
         hosted_connection_id,
         &routing,
         &mut context_window,
     )
-    .await
+    .await?;
+    if queued.is_some() && teammate == Some(TeammateRoute::Teammate) {
+        record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created").await?;
+    }
+    Ok(queued)
 }
 
 /// The audit row of a wake that did not start a turn. Same diagnostic schema
@@ -1675,9 +2249,9 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     // The request tier was judged when the person sent it (a bad one was their
     // 400 then). If the workspace allow-list narrowed while the card waited, the
     // hosted runtime picks its own model anyway; the agent tier decides.
-    let routing = match resolve_mention_routing(agent, requested.as_ref()) {
+    let routing = match resolve_mention_routing_with_shared_runner(agent, requested.as_ref(), &[]) {
         Ok(routing) => routing,
-        Err(_) => match resolve_mention_routing(agent, None) {
+        Err(_) => match resolve_mention_routing_with_shared_runner(agent, None, &[]) {
             Ok(routing) => routing,
             Err(_) => return Ok(None),
         },
@@ -1748,6 +2322,323 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     )
     .await?;
     Ok(Some(job_outbox_id))
+}
+
+/// #6760: the skip reason of a call a personal external connection's seat closed.
+const SKIP_TEAMMATE_CALL_CLOSED: &str = "teammate_call_closed";
+
+/// `message.props.source` of the 「확인 뒤 전달」 card (ADR-0193 D19 증보 T3).
+pub(crate) const TEAMMATE_FORWARD_CARD_SOURCE: &str = "server.teammate_forward.v1";
+
+/// #6760 (PX4): the one predicate for a personal external connection, shared by the
+/// mention and the thread-reply wake. `None` = not a personal external connection, or an
+/// app-attached agent's non-owner (`delivery_gate` refuses that one first, E3 · D16).
+async fn teammate_call_route_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+) -> Result<Option<TeammateRoute>, DbError> {
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(None);
+    };
+    if agent
+        .connector_owner
+        .as_ref()
+        .is_some_and(|connector| connector.owner_member_id != send.author_member_id)
+    {
+        return Ok(None);
+    }
+    let registration_enabled =
+        momo_settings::member_personal_hosted_connections_enabled(Some(&agent.workspace_settings));
+    let (person, guest) = if registration_enabled
+        && personal.owner_standing
+        && send.author_member_id != personal.owner_member_id
+    {
+        teammate_call::author_standing_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            send.channel_id,
+            send.author_member_id,
+        )
+        .await?
+    } else {
+        // The route decides these cases before consulting the author's standing.
+        (false, false)
+    };
+    Ok(Some(teammate_call::teammate_route(
+        personal,
+        registration_enabled,
+        send.author_member_id,
+        person && send.author_is_human && !send.author_is_agent,
+        guest,
+    )))
+}
+
+/// One teammate-call audit row (PX6). The owner's own calls are not teammate calls.
+async fn record_teammate_call(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    connection_id: Option<Uuid>,
+    outcome: &str,
+) -> Result<(), DbError> {
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(());
+    };
+    if send.author_member_id == personal.owner_member_id {
+        return Ok(());
+    }
+    teammate_call::record_teammate_call_in_tx(
+        conn,
+        send.workspace_id,
+        send.author_member_id,
+        send.channel_id,
+        agent.member_id,
+        connection_id.or(agent.hosted_active_connection_id),
+        personal.channel_value,
+        outcome,
+        send.via_token_id,
+    )
+    .await
+}
+
+/// The invoker fields of a job (PX3), from stored facts: the trigger's stored author and
+/// the agent row's owner. Never from the body or a tool argument.
+async fn turn_invoker_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    route: TeammateRoute,
+) -> Result<Option<TurnInvoker>, DbError> {
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(None);
+    };
+    let relation = match route {
+        TeammateRoute::Owner => teammate_call::InvokerRelation::Owner,
+        TeammateRoute::Teammate => teammate_call::InvokerRelation::Teammate,
+        TeammateRoute::ConfirmFirst | TeammateRoute::Closed(_) => return Ok(None),
+    };
+    let display_name = if relation == teammate_call::InvokerRelation::Owner {
+        personal.owner_display_name.clone()
+    } else {
+        member_display_name_in_tx(conn, send.workspace_id, send.author_member_id).await?
+    };
+    Ok(Some(TurnInvoker {
+        relation,
+        display_name,
+        forwarded_by: None,
+    }))
+}
+
+pub(crate) async fn member_display_name_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<String, DbError> {
+    let name: Option<String> =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(member_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(DbError::from)?;
+    Ok(name.unwrap_or_default())
+}
+
+/// The 「확인 뒤 전달」 card (T3): one system line in the thread, in the agent's name,
+/// naming nobody and carrying no request text. Only its `notice_for_member_id` (the owner)
+/// can act on it (`POST …/teammate-forwards/{id}/decision`).
+async fn forward_card(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    forward_id: Uuid,
+    expires_at: chrono::DateTime<chrono::Utc>,
+) -> Result<(), DbError> {
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(());
+    };
+    send_thread_notice_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        NewMessage {
+            channel_id: send.channel_id,
+            author_member_id: agent.member_id,
+            message_type: MessageType::System,
+            body: Some("주인이 확인하면 전달돼요.".to_string()),
+            props: serde_json::json!({
+                "source": TEAMMATE_FORWARD_CARD_SOURCE,
+                "forward_id": forward_id,
+                "agent_member_id": agent.member_id,
+                "notice_for_member_id": personal.owner_member_id,
+                "requester_member_id": send.author_member_id,
+                "trigger_message_id": send.message_id,
+                // When the request closes on its own (#6760 fix2): after this the owner can no
+                // longer forward it and the sweep closes it.
+                "expires_at_ms": expires_at.timestamp_millis(),
+            }),
+            root_id: Some(notice_root(send.message_id, send.root_id)),
+            reply_to_id: None,
+            client_msg_id: Some(send.message_id),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+/// `message.props.source` of the line that tells a teammate their 「확인 뒤 전달」 call ended
+/// without being forwarded (#6760 fix2, ADR-0193 D19 증보 T3).
+pub(crate) const TEAMMATE_FORWARD_END_SOURCE: &str = "server.teammate_forward_end.v1";
+
+/// Why a 「확인 뒤 전달」 call ended without a job — the three ends its teammate is told about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForwardEnd {
+    /// The owner chose not to forward it.
+    Declined,
+    /// Nobody decided before its deadline.
+    Expired,
+    /// The called message was edited after the request, so what the owner saw is not what
+    /// would leave.
+    BodyChanged,
+}
+
+impl ForwardEnd {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Declined => "declined",
+            Self::Expired => "expired",
+            Self::BodyChanged => "body_changed",
+        }
+    }
+
+    /// The audit outcome a teammate-call row carries, back to the end it names.
+    pub(crate) fn from_outcome(outcome: &str) -> Option<Self> {
+        match outcome {
+            "declined" => Some(Self::Declined),
+            "expired" => Some(Self::Expired),
+            "body_changed" => Some(Self::BodyChanged),
+            _ => None,
+        }
+    }
+
+    fn sentence(self) -> &'static str {
+        match self {
+            Self::Declined => "주인이 이 부름을 넘기지 않았어요.",
+            Self::Expired => "주인이 정해진 때까지 확인하지 않아 이 부름이 닫혔어요.",
+            Self::BodyChanged => "부른 글이 바뀌어 이 부름은 넘기지 않았어요. 다시 불러 주세요.",
+        }
+    }
+}
+
+/// Tell the teammate, once, that their 「확인 뒤 전달」 call ended without being forwarded (#6760
+/// fix2). One system line in the called thread through the single message path, in the agent's
+/// name, addressed to the requester (`notice_for_member_id`), naming which call
+/// (`trigger_message_id`) and why (`reason`) — never the call's text. `client_msg_id` is the
+/// forward's own id, so a second close of the same request cannot add a second line (the card
+/// already uses the trigger's id for the same author). A forwarded call gets no line: its work
+/// shows.
+///
+/// The line never undoes the close it reports: a channel archived or a call deleted since gets no
+/// line, and a write that fails anyway is rolled back to a savepoint and logged — the request
+/// stays closed, its audit row stays, and a sweep does not stall on it. Returns whether a line was
+/// written.
+pub(crate) async fn forward_end_notice_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    request: &teammate_call::ForwardRequest,
+    end: ForwardEnd,
+) -> Result<bool, DbError> {
+    let place_live: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM channel c \
+                          JOIN message m ON m.workspace_id = c.workspace_id \
+                           AND m.channel_id = c.id AND m.id = $3 AND m.deleted_at IS NULL \
+                         WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(request.channel_id)
+    .bind(request.message_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    if !place_live {
+        return Ok(false);
+    }
+    let mut savepoint = sqlx::Connection::begin(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+    let sent = send_thread_notice_in_tx(
+        &mut savepoint,
+        workspace_id,
+        NewMessage {
+            channel_id: request.channel_id,
+            author_member_id: request.agent_member_id,
+            message_type: MessageType::System,
+            body: Some(end.sentence().to_string()),
+            props: serde_json::json!({
+                "source": TEAMMATE_FORWARD_END_SOURCE,
+                "forward_id": request.id,
+                "agent_member_id": request.agent_member_id,
+                "notice_for_member_id": request.requester_member_id,
+                "trigger_message_id": request.message_id,
+                "reason": end.as_str(),
+            }),
+            root_id: Some(notice_root(request.message_id, request.root_id)),
+            reply_to_id: None,
+            client_msg_id: Some(request.id),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await;
+    match sent {
+        Ok(_) => {
+            savepoint.commit().await.map_err(DbError::from)?;
+            Ok(true)
+        }
+        Err(error) => {
+            tracing::warn!(%workspace_id, forward_id = %request.id, %error,
+                "teammate forward end line not written; the request stays closed");
+            savepoint.rollback().await.map_err(DbError::from)?;
+            Ok(false)
+        }
+    }
+}
+
+/// The periodic close of 「확인 뒤 전달」 requests nobody decided before their deadline (#6760
+/// fix2): at most [`teammate_call::FORWARD_SWEEP_BATCH`] per workspace per pass, each moved
+/// `pending` → `expired` once (one UPDATE; a request the owner is deciding right now is skipped
+/// and left to that decision), each with one teammate-call audit row (outcome `expired`, no body)
+/// and one end line to its teammate. Returns how many were closed.
+pub(crate) async fn close_expired_forwards_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<usize, DbError> {
+    let expired = teammate_call::expire_overdue_forwards_in_tx(
+        &mut *conn,
+        workspace_id,
+        teammate_call::FORWARD_SWEEP_BATCH,
+    )
+    .await?;
+    for request in &expired {
+        teammate_call::record_teammate_call_in_tx(
+            &mut *conn,
+            workspace_id,
+            request.requester_member_id,
+            request.channel_id,
+            request.agent_member_id,
+            Some(request.connection_id),
+            Some(teammate_call::TeammateCallValue::ConfirmFirst),
+            ForwardEnd::Expired.as_str(),
+            None,
+        )
+        .await?;
+        forward_end_notice_in_tx(&mut *conn, workspace_id, request, ForwardEnd::Expired).await?;
+    }
+    Ok(expired.len())
 }
 
 /// An audited no-op — Swift `insertMentionDiagnostic` (:2195-2228).
@@ -1826,10 +2717,15 @@ async fn subscription_notice(
         };
         connector_owner_notice_body(&connector.owner_display_name)
     } else {
-        let Some(scope) = agent.owner_only.as_ref() else {
-            return Ok(());
-        };
-        subscription_notice_body(kind, scope)
+        match (agent.owner_only.as_ref(), agent.personal_external.as_ref()) {
+            (Some(scope), _) => subscription_notice_body(kind, scope),
+            // #6760: a personal external connection's closed seat says the existing
+            // D4 sentence with its owner's name (guest readers get the nameless copy).
+            (None, Some(personal)) if kind == SubscriptionNoticeKind::NonOwner => {
+                momo_agent::non_owner_notice_body(&personal.owner_display_name)
+            }
+            _ => return Ok(()),
+        }
     };
     let thread_key = notice_thread_key(send.channel_id, send.root_id);
     let recent = lock_and_find_recent_notice_in_tx(
@@ -1861,7 +2757,35 @@ async fn subscription_notice(
         .await?;
         return Ok(());
     }
-    let sent = send_thread_notice_in_tx(
+    let guest_broadcast_body = match momo_agent::guest_subscription_notice_body(kind) {
+        Some(nameless) => {
+            let has_guest: bool = sqlx::query_scalar(
+                "SELECT EXISTS ( \
+                   SELECT 1 \
+                     FROM membership ms \
+                     JOIN member m \
+                       ON m.workspace_id = ms.workspace_id \
+                      AND m.id = ms.member_id \
+                     LEFT JOIN workspace_membership wm \
+                       ON wm.workspace_id = ms.workspace_id \
+                      AND wm.member_id = ms.member_id \
+                    WHERE ms.workspace_id = $1 \
+                      AND ms.channel_id = $2 \
+                      AND ms.left_at IS NULL \
+                      AND m.status = 'active' \
+                      AND m.deleted_at IS NULL \
+                      AND (ms.role = 'guest' OR wm.role = 'guest') \
+                 )",
+            )
+            .bind(send.workspace_id)
+            .bind(send.channel_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            has_guest.then_some(nameless)
+        }
+        None => None,
+    };
+    let sent = momo_messaging::send_thread_notice_with_broadcast_body_in_tx(
         &mut *conn,
         send.workspace_id,
         NewMessage {
@@ -1882,6 +2806,7 @@ async fn subscription_notice(
             hlc_ts: None,
             hlc_count: None,
         },
+        guest_broadcast_body,
     )
     .await?;
     let mut detail = detail;
@@ -2087,9 +3012,91 @@ async fn paused(
     Ok(())
 }
 
-/// Test the ordinary invocation gates with only the proposed seat/room approval supplied.
-pub(crate) fn dm_admission_invocable(agent: &MentionCandidate, send: &MentionSend<'_>) -> bool {
-    matches!(delivery_gate(agent, send), DeliveryGate::Open { .. })
+/// Test the ordinary invocation gates with only the proposed seat/room approval supplied,
+/// after reading the server personal agent teammate-call gate from `teammate_call::server`.
+///
+/// Matches [`reprove_dm_admission_in_tx`] and migration 156's `hosted_connection_channel_ids`:
+/// a hosted runtime must have an active connection confirmed by the agent's owner, and a
+/// `hosted_dial_in` agent without any live connection is never invocable.
+fn dm_admission_invocable_with_call(
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    server_call: teammate_call::server::Call,
+) -> bool {
+    // #7075 (R87): a member's own connection is not offered into a DM while the workspace's
+    // member registration switch is off — the switch the mention pass reads.
+    if agent.personal_external.is_some()
+        && !momo_settings::member_personal_hosted_connections_enabled(Some(
+            &agent.workspace_settings,
+        ))
+    {
+        return false;
+    }
+    // #7098 (ADR-0162 증보 13 PX2): a member's own connection is offered into a DM only at
+    // its owner's request — the owner arm of the one personal-connection predicate. The
+    // registration switch was read just above, so it is passed as on here.
+    if let Some(personal) = agent.personal_external.as_ref() {
+        let owner_requests = teammate_call::teammate_route(
+            personal,
+            true,
+            send.author_member_id,
+            send.author_is_human && !send.author_is_agent,
+            false,
+        ) == TeammateRoute::Owner;
+        if !owner_requests {
+            return false;
+        }
+    }
+    if agent.hosted_active_connection_id.is_some() && !agent.hosted_confirmed_by_owner {
+        return false;
+    }
+    if agent.config.get("execution_mode").and_then(Value::as_str) == Some("hosted_dial_in")
+        && agent.hosted_active_connection_id.is_none()
+    {
+        return false;
+    }
+    let server_call_allowed = match server_call {
+        teammate_call::server::Call::Other => false,
+        teammate_call::server::Call::Closed => return false,
+        teammate_call::server::Call::Allowed { .. }
+            if send.author_is_human && !send.author_is_agent =>
+        {
+            true
+        }
+        teammate_call::server::Call::Allowed { .. } => return false,
+    };
+    matches!(
+        delivery_gate_with_permission(agent, send, server_call_allowed),
+        DeliveryGate::Open { .. }
+    )
+}
+
+/// Prove that `send.author_member_id` may invite `agent` into a DM — passing `Some(channel)`
+/// for an existing DM (mention proposal / vote re-proof) or `None` before a group DM room is
+/// created. Unifies DM admission with [`teammate_call::server`] (ADR-0229 R08 · R66 · R68).
+pub(crate) async fn dm_admission_invocable_in_tx(
+    conn: &mut PgConnection,
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    channel: Option<Uuid>,
+) -> Result<bool, DbError> {
+    let server_call = if agent.classification == Some(momo_agent::AgentClassification::Personal)
+        && !agent.hosted_delivery_disabled
+        && agent.connector_owner.is_none()
+        && agent.personal_external.is_none()
+    {
+        teammate_call::server::dm_admission_call_in_tx(
+            conn,
+            send.workspace_id,
+            channel,
+            agent.member_id,
+            send.author_member_id,
+        )
+        .await?
+    } else {
+        teammate_call::server::Call::Other
+    };
+    Ok(dm_admission_invocable_with_call(agent, send, server_call))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2125,6 +3132,7 @@ fn admission_send<'a>(
         connector_trial,
         context_max_messages: state.mentions.context_max_messages,
         inplace_grant_enabled: false,
+        shared_runner_allowed_models: &state.shared_runner_allowed_models,
         routing: None,
     }
 }
@@ -2151,10 +3159,62 @@ pub(crate) async fn reprove_dm_admission_in_tx(
     agent.is_channel_member = true;
     agent.hosted_channel_approved = true;
     let attest = state.cohosted.config.attest();
-    Ok(dm_admission_invocable(
+    dm_admission_invocable_in_tx(
+        conn,
         &agent,
         &admission_send(state, ws, channel, requester, Uuid::nil(), 0, "", &attest),
-    ))
+        Some(channel),
+    )
+    .await
+}
+
+/// Prove that `requester` may currently invoke **every** selected agent in
+/// `agent_ids` for group DM pre-admission (ADR-0221 D7).
+///
+/// Runs inside the creation transaction **before any write** so a single
+/// uninvocable agent (personal, non-owner `owner_only`/connector, paused,
+/// pending classification, stopped trial, disconnected/unconfirmed hosted,
+/// disabled subscription/hosted flag) refuses the entire creation uniformly
+/// with 0 rooms, 0 memberships, and 0 requests.
+///
+/// Returns the matched `MentionCandidate`s in the exact order of `agent_ids`
+/// when all pass, or `None` if any agent fails proof.
+pub(crate) async fn prove_group_dm_agents_in_tx(
+    conn: &mut PgConnection,
+    state: &crate::AppState,
+    ws: Uuid,
+    requester: Uuid,
+    agent_ids: &[Uuid],
+) -> Result<Option<Vec<MentionCandidate>>, DbError> {
+    if agent_ids.is_empty() {
+        return Ok(Some(Vec::new()));
+    }
+    let candidates = load_mention_candidates_in_tx(conn, ws, Uuid::nil()).await?;
+    let attest = state.cohosted.config.attest();
+    let send = admission_send(
+        state,
+        ws,
+        Uuid::nil(),
+        requester,
+        Uuid::nil(),
+        0,
+        "",
+        &attest,
+    );
+    let mut proved = Vec::with_capacity(agent_ids.len());
+    for &agent_id in agent_ids {
+        let Some(candidate) = candidates.iter().find(|c| c.member_id == agent_id) else {
+            return Ok(None);
+        };
+        let mut proposed = candidate.clone();
+        proposed.is_channel_member = true;
+        proposed.hosted_channel_approved = true;
+        if !dm_admission_invocable_in_tx(conn, &proposed, &send, None).await? {
+            return Ok(None);
+        }
+        proved.push(candidate.clone());
+    }
+    Ok(Some(proved))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2186,7 +3246,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
         .ok_or(sqlx::Error::RowNotFound)?;
     let DeliveryGate::Open {
         hosted_connection_id,
-    } = delivery_gate(agent, &send)
+    } = message_gate_in_tx(conn, agent, &send, Addressing::Mention).await?
     else {
         return Err(sqlx::Error::Protocol("admitted agent failed delivery gate".into()).into());
     };
@@ -2199,8 +3259,12 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
         body: &body,
         hlc_ts: send.hlc_ts,
     };
-    let routing = resolve_mention_routing(agent, requested)
-        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+    let routing = resolve_mention_routing_with_shared_runner(
+        agent,
+        requested,
+        send.shared_runner_allowed_models,
+    )
+    .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
     enqueue_turn_in_tx(
         conn,
         &send,
@@ -2216,6 +3280,8 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
             wake_reason: None,
             queued_action: MENTION_QUEUED_ACTION,
             announce_offline_queue: false,
+            invoker: None,
+            signal: None,
         },
         hosted_connection_id,
         &routing,
@@ -2223,6 +3289,136 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
     )
     .await?;
     Ok(())
+}
+
+/// #6760 (ADR-0193 D19 증보 T3 · ADR-0229 R90): the ONE job a forwarded 「확인 뒤 전달」
+/// request releases, built the way the mention path builds a teammate's job — from the stored
+/// trigger message, under the same run key (`mention:<message>:<agent>`, so a second forward,
+/// or any other door on the same message, can never make a second run) and through the same
+/// gate chain read **now** ([`delivery_gate`]). The job carries the requester as its invoker
+/// and the forwarding owner (`forwarded_by_owner`), both from stored facts (PX3).
+///
+/// Called only by the decision route, after [`teammate_call::decide_forward_in_tx`] answered
+/// `Forwarded` in the same transaction. Anything but [`ForwardedJob::Queued`] queued nothing (the
+/// message is gone or was edited since the request, the seat or the value changed, the gate
+/// closed, the run key was already used); the caller then closes the request as `cancelled`
+/// rather than leave a 「넘김」 with no job behind it.
+pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
+    conn: &mut PgConnection,
+    state: &crate::AppState,
+    workspace_id: Uuid,
+    request: &teammate_call::ForwardRequest,
+) -> Result<ForwardedJob, DbError> {
+    let Some(row) =
+        momo_messaging::find_message_in_tx(conn, request.channel_id, request.message_id).await?
+    else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    if row.author_member_id != request.requester_member_id || row.state == "deleted" {
+        return Ok(ForwardedJob::NotQueued);
+    }
+    let body = row.body.clone().unwrap_or_default();
+    // The text the owner confirmed is the text that leaves: the very string this job would
+    // carry is compared with the body pinned on the request. An edit since then: nothing.
+    if !teammate_call::forward_body_unchanged_in_tx(conn, workspace_id, request.id, &body).await? {
+        return Ok(ForwardedJob::BodyChanged);
+    }
+    let attest = state.cohosted.config.attest();
+    let mut send = admission_send(
+        state,
+        workspace_id,
+        request.channel_id,
+        request.requester_member_id,
+        request.message_id,
+        row.seq,
+        &body,
+        &attest,
+    );
+    send.root_id = row.root_id;
+    let candidates = load_mention_candidates_in_tx(conn, workspace_id, request.channel_id).await?;
+    let Some(agent) = candidates
+        .iter()
+        .find(|candidate| candidate.member_id == request.agent_member_id)
+    else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    // The same one predicate a mention uses, read now: still this owner's connection, the
+    // owner still standing, the value still 「확인 뒤 전달」, the requester still a non-guest person.
+    if teammate_call_route_in_tx(&mut *conn, &send, agent).await?
+        != Some(TeammateRoute::ConfirmFirst)
+    {
+        return Ok(ForwardedJob::NotQueued);
+    }
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    let DeliveryGate::Open {
+        hosted_connection_id,
+    } = delivery_gate(agent, &send)
+    else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    if hosted_connection_id != Some(request.connection_id) {
+        return Ok(ForwardedJob::NotQueued);
+    }
+    let Ok(routing) =
+        resolve_mention_routing_with_shared_runner(agent, None, send.shared_runner_allowed_models)
+    else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    let trigger = MentionTrigger {
+        workspace_id,
+        channel_id: request.channel_id,
+        message_id: request.message_id,
+        message_seq: row.seq,
+        author_member_id: request.requester_member_id,
+        body: &body,
+        hlc_ts: send.hlc_ts,
+    };
+    let requester_name =
+        member_display_name_in_tx(conn, workspace_id, request.requester_member_id).await?;
+    let queued = enqueue_turn_in_tx(
+        conn,
+        &send,
+        &trigger,
+        agent,
+        Turn {
+            trigger: RunTrigger::Mention {
+                message_id: request.message_id,
+                agent_member_id: agent.member_id,
+            },
+            addressing: Addressing::Mention,
+            requested: None,
+            wake_reason: None,
+            queued_action: MENTION_QUEUED_ACTION,
+            announce_offline_queue: false,
+            invoker: Some(TurnInvoker {
+                relation: teammate_call::InvokerRelation::Teammate,
+                display_name: requester_name,
+                forwarded_by: Some(personal.owner_display_name.clone()),
+            }),
+            signal: None,
+        },
+        hosted_connection_id,
+        &routing,
+        &mut None,
+    )
+    .await?;
+    Ok(match queued {
+        Some(turn) => ForwardedJob::Queued(turn.run_id),
+        None => ForwardedJob::NotQueued,
+    })
+}
+
+/// What [`enqueue_forwarded_teammate_job_in_tx`] did with a forwarded request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForwardedJob {
+    /// Exactly one job, this run.
+    Queued(Uuid),
+    /// The called message was edited after the request: zero jobs (closed as 「글이 바뀜」).
+    BodyChanged,
+    /// Zero jobs for any other reason (message gone, seat · value · gate · run key).
+    NotQueued,
 }
 
 #[cfg(test)]
@@ -2273,8 +3469,12 @@ mod tests {
             owner_member_id: None,
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
+            personal_external: None,
+            is_shared_runner_profile: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
+            classification: Some(momo_agent::AgentClassification::Team),
+            classification_status: momo_agent::AgentClassificationStatus::Classified,
         }
     }
 
@@ -2361,16 +3561,81 @@ mod tests {
         );
     }
 
-    /// The two `outbox.method` values are a contract with two different
-    /// consumers, and picking the wrong one makes every mention stall silently:
-    /// `momo_outbox::claim_agent_job_batch` (the in-process worker) matches
-    /// `method = 'publish'` **exactly**, and the gateway claim matches
-    /// `'gateway'`. Pinned here because the branch that chooses between them is
-    /// a one-line `if`.
+    /// The two `outbox.method` values a mention can emit are a contract with two
+    /// different consumers, and picking the wrong one makes every mention stall
+    /// silently. The sets are not the same on both sides: a mention emits exactly
+    /// one method — `publish` for the in-process worker, `gateway` for a
+    /// hosted turn or an instance with the gateway on — while
+    /// `momo_outbox::claim_agent_job_batch` (the in-process worker) claims every
+    /// method in `momo_outbox::WORKER_JOB_METHODS`, which is `publish` **and**
+    /// `resume_approval` (the job an approved approval enqueues). So an ordinary mention is `publish`, never the resume method,
+    /// and the worker's list holds both of its methods and never `gateway`,
+    /// whose rows belong to the gateway claim. Pinned here because the branch
+    /// that chooses a mention's method is a one-line `if`.
     #[test]
     fn the_job_method_matches_the_consumer_that_claims_it() {
         assert_eq!(MENTION_JOB_METHOD_WORKER, momo_outbox::WORKER_JOB_METHOD);
+        assert_eq!(MENTION_JOB_METHOD_WORKER, "publish");
         assert_ne!(MENTION_JOB_METHOD_WORKER, MENTION_JOB_METHOD_GATEWAY);
+        assert_ne!(
+            MENTION_JOB_METHOD_WORKER,
+            momo_outbox::RESUME_APPROVAL_JOB_METHOD,
+            "an ordinary mention is not an approval resume"
+        );
+        assert_ne!(
+            MENTION_JOB_METHOD_GATEWAY,
+            momo_outbox::RESUME_APPROVAL_JOB_METHOD
+        );
+
+        let claimed = momo_outbox::WORKER_JOB_METHODS;
+        assert_eq!(
+            worker_claim_gaps(&claimed),
+            Vec::<String>::new(),
+            "the worker's claim list as shipped: {claimed:?}"
+        );
+
+        // The judgement can fail: a copy of the list without the resume method
+        // (the worker as it was before approvals were consumed) is caught, and
+        // so is a copy that also takes the gateway's rows.
+        let without_resume: Vec<&str> = claimed
+            .iter()
+            .copied()
+            .filter(|method| *method != momo_outbox::RESUME_APPROVAL_JOB_METHOD)
+            .collect();
+        assert_eq!(
+            worker_claim_gaps(&without_resume),
+            vec![format!(
+                "missing {}",
+                momo_outbox::RESUME_APPROVAL_JOB_METHOD
+            )]
+        );
+        let with_gateway: Vec<&str> = claimed
+            .iter()
+            .copied()
+            .chain([MENTION_JOB_METHOD_GATEWAY])
+            .collect();
+        assert_eq!(
+            worker_claim_gaps(&with_gateway),
+            vec![format!("claims {MENTION_JOB_METHOD_GATEWAY}")]
+        );
+    }
+
+    /// What is wrong with a worker claim list, judged against the methods the
+    /// server emits for the in-process worker; empty when the list is right.
+    fn worker_claim_gaps(claimed: &[&str]) -> Vec<String> {
+        let mut gaps = Vec::new();
+        for needed in [
+            MENTION_JOB_METHOD_WORKER,
+            momo_outbox::RESUME_APPROVAL_JOB_METHOD,
+        ] {
+            if !claimed.contains(&needed) {
+                gaps.push(format!("missing {needed}"));
+            }
+        }
+        if claimed.contains(&MENTION_JOB_METHOD_GATEWAY) {
+            gaps.push(format!("claims {MENTION_JOB_METHOD_GATEWAY}"));
+        }
+        gaps
     }
 
     /// One audit schema across queued/skipped/paused, so a single query answers
@@ -2419,6 +3684,7 @@ mod tests {
             claude_subscription_agents_enabled: true,
             connector_trial: &NO_ATTEST,
             context_max_messages: 30,
+            shared_runner_allowed_models: &[],
             routing: None,
             // The in-place grant door (#3857) is off here: these units pin the
             // shared gate, not the card.
@@ -2489,6 +3755,40 @@ mod tests {
             "hosted_channel_unapproved"
         );
         assert_eq!(DeliveryGate::Paused.skip_reason(), "agent_paused");
+
+        // #6521: owner_only agent with Pending classification is blocked from
+        // personal-billed execution; Classified Personal opens normally.
+        let mut owner_key_pending = base.clone();
+        owner_key_pending.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: human,
+            owner_display_name: "Owner".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: true,
+            personal_agent: false,
+        });
+        owner_key_pending.classification = None;
+        owner_key_pending.classification_status = momo_agent::AgentClassificationStatus::Pending;
+        assert_eq!(
+            delivery_gate(&owner_key_pending, &send),
+            DeliveryGate::ClassificationPending
+        );
+        assert_eq!(
+            DeliveryGate::ClassificationPending.skip_reason(),
+            momo_agent::CODE_CLASSIFICATION_PENDING
+        );
+
+        let mut owner_key_classified = owner_key_pending;
+        owner_key_classified.classification = Some(momo_agent::AgentClassification::Personal);
+        owner_key_classified.classification_status =
+            momo_agent::AgentClassificationStatus::Classified;
+        assert_eq!(
+            delivery_gate(&owner_key_classified, &send),
+            DeliveryGate::Open {
+                hosted_connection_id: None
+            }
+        );
     }
 
     /// What F8 (`GET …/members/me/app-runtimes`, ADR-0113 증보 3) says about one delivery-gate stage.
@@ -2526,6 +3826,7 @@ mod tests {
             }
             DeliveryGate::PersonalAgent(_)
             | DeliveryGate::OwnerOnly(_)
+            | DeliveryGate::ClassificationPending
             | DeliveryGate::ConnectorOwner(_)
             | DeliveryGate::ConnectorOwnerNonPerson => F8View::CannotApply,
         }
@@ -2837,5 +4138,292 @@ mod tests {
         unique.dedup();
         assert_eq!(unique.len(), actions.len());
         assert_eq!(THREAD_REPLY_WAKE_REASON, Addressing::ThreadReply.as_label());
+    }
+
+    /// ADR-0221 D7 (#5391) & ADR-0229 R08/R66/R68 (#7657): `dm_admission_invocable_with_call`
+    /// enforces owner-confirmed hosted connections, `hosted_dial_in` liveness, personal-agent
+    /// exclusion, owner-only ownership, classification status, connector ownership, paused state,
+    /// and the server personal-agent teammate-call decision.
+    #[test]
+    fn dm_admission_invocable_enforces_hosted_owner_confirmation_and_d7_gates() {
+        use teammate_call::server::Call;
+
+        let owner = Uuid::from_u128(1);
+        let stranger = Uuid::from_u128(2);
+        let conn_id = Uuid::from_u128(99);
+        let check = |agent: &MentionCandidate, send: &MentionSend<'_>| {
+            dm_admission_invocable_with_call(agent, send, Call::Other)
+        };
+
+        let send_claude_off = |author: Uuid| MentionSend {
+            claude_subscription_agents_enabled: false,
+            ..send_for(author)
+        };
+
+        // Team managed agent: callable by anyone.
+        let team = candidate(Uuid::from_u128(101), "team");
+        assert!(check(&team, &send_for(stranger)));
+
+        // Paused team agent: refused.
+        let mut paused = team.clone();
+        paused.paused = true;
+        assert!(!check(&paused, &send_for(owner)));
+
+        // Hosted agent with active owner-confirmed connection: callable.
+        let mut hosted = team.clone();
+        hosted.hosted_delivery_disabled = true;
+        hosted.hosted_active_connection_id = Some(conn_id);
+        hosted.hosted_channel_approved = true;
+        hosted.hosted_confirmed_by_owner = true;
+        assert!(check(&hosted, &send_for(stranger)));
+
+        // Hosted agent whose active connection was NOT confirmed by owner: refused.
+        let mut hosted_unconfirmed = hosted.clone();
+        hosted_unconfirmed.hosted_confirmed_by_owner = false;
+        assert!(!check(&hosted_unconfirmed, &send_for(owner)));
+
+        // Hosted dial-in agent with no active connection row at all: refused.
+        let mut dial_in_offline = team.clone();
+        dial_in_offline.config = serde_json::json!({"execution_mode": "hosted_dial_in"});
+        assert!(!check(&dial_in_offline, &send_for(owner)));
+
+        // Owner-only agent (classified personal): callable by owner, refused for stranger.
+        let mut owner_only = team.clone();
+        owner_only.classification = Some(momo_agent::AgentClassification::Personal);
+        owner_only.classification_status = momo_agent::AgentClassificationStatus::Classified;
+        owner_only.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "주인".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: true,
+            personal_agent: false,
+        });
+        assert!(check(&owner_only, &send_for(owner)));
+        assert!(!check(&owner_only, &send_for(stranger)));
+
+        // #7657 (R08 · R66 · R68): server personal agent teammate-call gate applies to both
+        // team-key (invocation_scope='workspace') and personal-key (uses_owner_key=true) agents.
+        let mut team_key_personal = team.clone();
+        team_key_personal.classification = Some(momo_agent::AgentClassification::Personal);
+        team_key_personal.classification_status = momo_agent::AgentClassificationStatus::Classified;
+        assert!(!dm_admission_invocable_with_call(
+            &team_key_personal,
+            &send_for(stranger),
+            Call::Closed
+        ));
+        assert!(dm_admission_invocable_with_call(
+            &team_key_personal,
+            &send_for(stranger),
+            Call::Allowed {
+                owner,
+                caller: stranger,
+            }
+        ));
+        let mut paused_personal = team_key_personal.clone();
+        paused_personal.paused = true;
+        assert!(!dm_admission_invocable_with_call(
+            &paused_personal,
+            &send_for(stranger),
+            Call::Allowed {
+                owner,
+                caller: stranger,
+            }
+        ));
+        let agent_send = MentionSend {
+            author_is_agent: true,
+            author_is_human: false,
+            ..send_for(stranger)
+        };
+        assert!(!dm_admission_invocable_with_call(
+            &team_key_personal,
+            &agent_send,
+            Call::Allowed {
+                owner,
+                caller: stranger,
+            }
+        ));
+        assert!(!dm_admission_invocable_with_call(
+            &owner_only,
+            &send_for(owner),
+            Call::Closed
+        ));
+        assert!(dm_admission_invocable_with_call(
+            &owner_only,
+            &send_for(stranger),
+            Call::Allowed {
+                owner,
+                caller: stranger,
+            }
+        ));
+
+        // Personal agent: refused even for its own owner (even if server call were Allowed).
+        let mut personal = owner_only.clone();
+        personal.owner_only.as_mut().unwrap().personal_agent = true;
+        assert!(!check(&personal, &send_for(owner)));
+        assert!(!check(&personal, &send_for(stranger)));
+        assert!(!dm_admission_invocable_with_call(
+            &personal,
+            &send_for(owner),
+            Call::Allowed {
+                owner,
+                caller: owner,
+            }
+        ));
+
+        // Claude subscription agent when claude_subscription_agents_enabled=false ("brain unavailable"): refused.
+        let mut claude_sub = hosted.clone();
+        claude_sub.classification = Some(momo_agent::AgentClassification::Personal);
+        claude_sub.classification_status = momo_agent::AgentClassificationStatus::Classified;
+        claude_sub.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "주인".into(),
+            harness: momo_agent::SubscriptionHarness::ClaudeCode,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: false,
+            personal_agent: false,
+        });
+        assert!(!check(&claude_sub, &send_claude_off(owner)));
+
+        // #7075 (R87): a member's own external connection is offered to its owner only while
+        // the workspace's member registration switch is on; off (or absent) refuses it.
+        let mut own = hosted.clone();
+        own.personal_external = Some(momo_agent::teammate_call::PersonalExternal {
+            owner_member_id: owner,
+            owner_display_name: "주인".into(),
+            owner_standing: true,
+            channel_value: None,
+        });
+        own.workspace_settings = serde_json::json!({"member_personal_hosted_connections": true});
+        assert!(check(&own, &send_for(owner)));
+        // #7098: switch on, but only its owner may offer it — never another member.
+        assert!(!check(&own, &send_for(stranger)));
+        // #7098: an owner who left or became a guest cannot offer it either (T6).
+        let mut away = own.clone();
+        away.personal_external.as_mut().unwrap().owner_standing = false;
+        assert!(!check(&away, &send_for(owner)));
+        for off in [
+            serde_json::json!({}),
+            serde_json::json!({"member_personal_hosted_connections": false}),
+        ] {
+            own.workspace_settings = off;
+            assert!(!check(&own, &send_for(owner)));
+        }
+        // A team connection does not read the switch.
+        assert!(check(&hosted, &send_for(owner)));
+    }
+
+    #[test]
+    fn signal_gate_blocks_owner_only_personal_connector_and_personal_external_agents() {
+        let owner = Uuid::from_u128(101);
+        let webhook_author = Uuid::from_u128(102);
+        let conn_id = Uuid::from_u128(103);
+        let trial = momo_agent::ConnectorTrialAttest::default();
+        let make_send = |author: Uuid| MentionSend {
+            workspace_id: Uuid::from_u128(1),
+            channel_id: Uuid::from_u128(2),
+            message_id: Uuid::from_u128(3),
+            message_seq: 1,
+            root_id: None,
+            author_member_id: author,
+            author_is_agent: false,
+            author_is_human: false,
+            body: "signal",
+            hlc_ts: 1,
+            via_token_id: None,
+            gateway_enabled: false,
+            hosted_delivery_enabled: true,
+            subscription_agents_enabled: false,
+            claude_subscription_agents_enabled: false,
+            connector_trial: &trial,
+            context_max_messages: 20,
+            inplace_grant_enabled: false,
+            shared_runner_allowed_models: &[],
+            routing: None,
+        };
+        let allows = |agent: &MentionCandidate, author: Uuid| {
+            let send = make_send(author);
+            signal_agent_allowed(agent)
+                && matches!(delivery_gate(agent, &send), DeliveryGate::Open { .. })
+        };
+
+        // Positive controls: regular team managed and team hosted agents pass.
+        let managed = candidate(Uuid::from_u128(201), "team-managed");
+        assert!(allows(&managed, webhook_author));
+
+        let mut hosted = candidate(Uuid::from_u128(202), "team-hosted");
+        hosted.hosted_delivery_disabled = true;
+        hosted.hosted_active_connection_id = Some(conn_id);
+        hosted.hosted_channel_approved = true;
+        assert!(allows(&hosted, webhook_author));
+
+        // 1. owner_only with uses_owner_key = true (personal API key).
+        let mut owner_key = managed.clone();
+        owner_key.classification = Some(momo_agent::AgentClassification::Personal);
+        owner_key.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: true,
+            personal_agent: false,
+        });
+        assert!(!allows(&owner_key, webhook_author));
+        assert!(!allows(&owner_key, owner));
+
+        // 2. owner_only subscription agent (active hosted connection).
+        let mut sub_agent = hosted.clone();
+        sub_agent.classification = Some(momo_agent::AgentClassification::Personal);
+        sub_agent.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: false,
+            personal_agent: false,
+        });
+        assert!(!allows(&sub_agent, webhook_author));
+        assert!(!allows(&sub_agent, owner));
+
+        // 3. personal_agent = true.
+        let mut personal = sub_agent.clone();
+        personal.owner_only.as_mut().unwrap().personal_agent = true;
+        assert!(!allows(&personal, webhook_author));
+        assert!(!allows(&personal, owner));
+
+        // 4. connector_owner agent.
+        let mut connector = managed.clone();
+        connector.connector_owner = Some(momo_agent::ConnectorOwner {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            trial: None,
+        });
+        assert!(!allows(&connector, webhook_author));
+        assert!(!allows(&connector, owner));
+
+        // 5. personal_external agent (active hosted connection).
+        let mut personal_ext = hosted.clone();
+        personal_ext.classification = Some(momo_agent::AgentClassification::Personal);
+        personal_ext.personal_external = Some(momo_agent::teammate_call::PersonalExternal {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            owner_standing: true,
+            channel_value: None,
+        });
+        assert!(!allows(&personal_ext, webhook_author));
+        assert!(!allows(&personal_ext, owner));
+
+        // Also ensure delivery_gate itself refuses non-member, paused, and unapproved hosted agents.
+        let mut paused = managed.clone();
+        paused.paused = true;
+        assert!(!allows(&paused, webhook_author));
+
+        let mut unapproved = hosted.clone();
+        unapproved.hosted_channel_approved = false;
+        assert!(!allows(&unapproved, webhook_author));
     }
 }

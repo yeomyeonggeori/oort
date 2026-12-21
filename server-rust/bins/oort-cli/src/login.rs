@@ -36,12 +36,19 @@ pub const CALLBACK_PATH: &str = "/callback";
 /// The protected resource of the human MCP, appended to the server's issuer.
 pub const RESOURCE_PATH: &str = "/v1/mcp/me";
 /// Asked for in full: the person narrows it on the consent screen (「읽기만」 is pre-selected).
-pub const REQUESTED_SCOPES: [&str; 5] = [
+/// Exact prefix of the server's `DEV_SCOPES` (`dev:work:write` joins with work-item write commands).
+pub const REQUESTED_SCOPES: [&str; 11] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
     "dev:messages:write",
     "dev:inbox:read",
+    "dev:search",
+    "dev:reactions:write",
+    "dev:dms:open",
+    "dev:read-state:write",
+    "dev:members:read",
+    "dev:work:read",
 ];
 const WELL_KNOWN: &str = "/.well-known/oauth-authorization-server";
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);

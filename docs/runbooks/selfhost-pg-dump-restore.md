@@ -43,13 +43,22 @@ scripts/self_host_pg_dump.sh --output-dir /workspace/oort-backups
 scripts/self_host_pg_dump.sh --output-dir /var/tmp/oort-backups
 ```
 
-스크립트는 실행 중인 compose `postgres` 서비스에 `pg_dump -Fc` 를 보내고, 경로·바이트·sha256·다운로드 안내만 출력한다. 비밀번호는 stdout에 없다.
+스크립트는 실행 중인 compose `postgres` 서비스에 `pg_dump -Fc` 를 보내고, 압축 방식(`zstd` 또는 기본 `gzip`)·경로·바이트·sha256·다운로드 안내만 출력한다. 비밀번호는 stdout에 없다.
 
 첨부 바이트는 Postgres 밖에 있다. 같은 백업 세트에 보관소 디렉터리(compose 볼륨 `DRIVE_VOLUME_NAME`, 기본 `oort-drive` → 컨테이너 `MOMO_DRIVE_LOCAL_DIR=/var/lib/oort/drive`)를 동반 복사한다. 덤프만 복원하면 메시지 행은 남고 파일은 없다.
 
 보관소 디렉터리는 api를 멈춘 채로 되돌리고 그다음 api를 띄운다. api는 기동할 때 보관소의 대기 중 업로드 세션(`sessions/`)과 받다 만 파일(`incoming/`)을 비운다. 실행 중인 api 밑에서 되돌리면 백업 시점에 열려 있던 업로드 URL이 최대 1시간 다시 쓰일 수 있다(#2628).
 
 덤프 구현은 `scripts/lib/pg_dump_custom.sh` 하나다. 리허설 게이트 `scripts/verify_backup_restore_rehearsal.sh` 도 같은 함수를 쓴다.
+
+### 덤프 압축 (`zstd` 우선 · 기본 `gzip` 폴백)
+
+`scripts/lib/pg_dump_custom.sh`는 컨테이너 길과 T2 연결 문자열 길 모두에서 덤프 **전에** 사용할 `pg_dump`와 `pg_restore` 각각이 `zstd`를 지원하는지 따로 확인한다.
+
+- **둘 다 `zstd` 지원**: `pg_dump -Fc --compress=zstd`로 덤프하고 출력에 `[pg-dump] compression: zstd` 한 줄을 남긴다.
+- **어느 한쪽이라도 미지원**(예: `zstd` 없이 빌드된 호스트 `libpq` 클라이언트): 덤프 전에 한 줄 알림을 출력하고 기본 압축(`pg_dump -Fc`, gzip)으로 덤프한다(`[pg-dump] compression: gzip (default)`). 같은 호스트에서 풀 수 없는 덤프를 만들지 않는다.
+- **압축 재시도 없음**: 인증 실패·디스크 부족·연결 끊김 등으로 덤프가 실패하면 기본 압축으로 다시 시도하지 않고 그대로 실패하며 반쪽 덤프 파일을 지운다.
+- **복원 호환**: `gzip`으로 뜬 옛 커스텀 포맷(`-Fc`) 덤프는 그대로 복원한다. `zstd` 덤프를 `zstd` 미지원 `pg_restore`로 복원하려 하면 DB를 건드리기 전에 까닭을 알리는 한 줄과 함께 실패한다(조용히 빈 DB로 끝나지 않는다). 이 경우 `zstd`를 지원하는 `postgresql-client` 16+(예: PGDG `postgresql-client-18` 또는 컨테이너 안 `pg_restore`)로 복원한다.
 
 ## T2 (관리형 컨테이너 + PG 플러그인)
 
@@ -91,6 +100,10 @@ scripts/self_host_env.sh --compose up -d --wait
 공개 digest 모드면 `--local-build` 대신 `scripts/self_host_env.sh --published-image` 경로를 쓴다. 절차는 [`SELF_HOST.md`](../SELF_HOST.md) §2.
 
 복원 뒤 브라우저에서 로그인하고 채널의 메시지·멤버가 보이는지 확인한다. dest의 `infra/rust/local.secrets.env` 는 **새 호스트의 시크릿**이다. 덤프가 가져오는 것은 Postgres 안의 멤버·메시지이지, 옛 env 파일이 아니다. 옛 비밀번호 해시가 덤프에 있으면 그 계정으로 로그인하고, dest env의 `MOMO_INITIAL_OWNER_*` 는 이미 있는 오너를 덮어쓰지 않는다.
+
+### TOAST 압축(`lz4`) 되돌림과 `lz4` 없는 서버로 옮기기
+
+`message.body` · `message.props` · `outbox.payload` 열은 서버가 지원할 때 새로 쓰는 값부터 `lz4` TOAST 압축을 쓴다. 나중에 `ALTER TABLE ... ALTER COLUMN ... SET COMPRESSION pglz`로 열 설정을 `pglz`로 되돌려도 PostgreSQL은 표를 다시 쓰지 않으므로 **이미 `lz4`로 저장된 값은 `lz4` 상태로 남는다**(되돌린 뒤 새로 쓰는 값만 `pglz`). 따라서 `lz4`를 지원하지 않는 PostgreSQL 서버로 데이터를 옮길 때는 물리 복사나 기본 덤프가 아니라 `pg_dump --no-toast-compression`으로 논리 덤프를 떠서 복원해야 한다.
 
 ## 검증 (개발/게이트)
 

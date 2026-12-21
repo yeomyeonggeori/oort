@@ -1,4 +1,5 @@
-//! `logout` · `whoami` · `channels` · `read` · `post` · `inbox` · `token`.
+//! `logout` · `whoami` · `channels` · `read` · `post` · `inbox` · `search` · `react` ·
+//! `dm open` · `members` · `mark-read` · `work list` · `work get` · `token`.
 //!
 //! Every command prints **one** document in `--json` mode (`schema` first, unknown fields only
 //! ever added) and short readable lines otherwise. No command but `token` can print a secret:
@@ -11,11 +12,15 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::api::{
-    parse_json, Channel, ChannelsPage, InboxItem, InboxPage, Message, MessagePage, Reply, Route,
-    SelfInfo,
+    parse_json, Channel, ChannelsPage, InboxItem, InboxItemRead, InboxPage, Message, MessagePage,
+    OpenDmResponse, ReactionDelta, ReadState, Reply, RosterMember, RosterPage, Route, SearchHit,
+    SearchPage, SelfInfo, WorkItem, WorkItemCounts, WorkItemListPage, WorkItemResponse,
 };
 use crate::channel_name::fold_channel_name;
-use crate::cli::{InboxArgs, PostArgs, ReadArgs, TokenArgs};
+use crate::cli::{
+    DmArgs, DmCommand, InboxArgs, MarkReadArgs, MembersArgs, PostArgs, ReactArgs, ReadArgs,
+    SearchArgs, TokenArgs, WorkArgs, WorkCommand,
+};
 use crate::error::{CliError, Kind};
 use crate::output::{note, print_json, rfc3339, sanitize, short_id};
 use crate::session::{Active, Ctx, Source};
@@ -673,4 +678,453 @@ pub fn token(ctx: &Ctx, args: &TokenArgs) -> Result<(), CliError> {
     }
     crate::outln!("{}", token.expose());
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// search
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchDoc<'a> {
+    schema: &'static str,
+    query: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    channel_id: Option<&'a str>,
+    hits: &'a [SearchHit],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total_count: Option<i64>,
+}
+
+pub fn search(ctx: &Ctx, args: &SearchArgs) -> Result<(), CliError> {
+    let query_text = args.query.trim();
+    if query_text.is_empty() {
+        return Err(CliError::usage("empty_query", "검색어가 비어 있어요."));
+    }
+    if let Some(limit) = args.limit {
+        if !(1..=50).contains(&limit) {
+            return Err(CliError::usage(
+                "invalid_limit",
+                "--limit은 1에서 50 사이여야 해요.",
+            ));
+        }
+    }
+    let mut active = Active::resolve(ctx)?;
+    let channel_id = args
+        .channel
+        .as_deref()
+        .map(|raw| resolve_channel(&mut active, ctx, raw))
+        .transpose()?;
+    let mut query: Vec<(&str, String)> = vec![("q", query_text.to_string())];
+    if let Some(ch) = &channel_id {
+        query.push(("channel", ch.clone()));
+    }
+    if let Some(limit) = args.limit {
+        query.push(("limit", limit.to_string()));
+    }
+    if let Some(cursor) = &args.cursor {
+        query.push(("cursor", cursor.clone()));
+    }
+    let path = active.path(Route::Search, None, None);
+    let reply = active.get(ctx, &path, &query)?;
+    let page: SearchPage = parse_json(&reply)?;
+    if ctx.json {
+        return emit(&SearchDoc {
+            schema: "oort.cli.search.v1",
+            query: query_text,
+            channel_id: channel_id.as_deref(),
+            hits: &page.hits,
+            next_cursor: page.next_cursor.as_deref(),
+            total_count: page.total_count,
+        });
+    }
+    if page.hits.is_empty() {
+        crate::outln!("(검색 결과가 없어요)");
+    }
+    for hit in &page.hits {
+        let snippet = sanitize(&hit.snippet);
+        crate::outln!(
+            "{} [{}] {} {}  {}",
+            short_id(&hit.channel_id),
+            hit.seq,
+            rfc3339(hit.created_at_ms),
+            short_id(&hit.author_member_id),
+            snippet.lines().next().unwrap_or("")
+        );
+    }
+    if let Some(cursor) = &page.next_cursor {
+        note(&format!("다음 쪽: --cursor {}", sanitize(cursor)));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// react
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReactDoc<'a> {
+    schema: &'static str,
+    action: &'a str,
+    message_id: &'a str,
+    member_id: &'a str,
+    emoji: &'a str,
+}
+
+pub fn react(ctx: &Ctx, args: &ReactArgs) -> Result<(), CliError> {
+    let message_id = parse_uuid_arg(&args.message, "메시지 id")?;
+    let emoji = args.emoji.trim();
+    if emoji.is_empty() {
+        return Err(CliError::usage("invalid_emoji", "이모지가 비어 있어요."));
+    }
+    let mut active = Active::resolve(ctx)?;
+    let route = if args.remove {
+        Route::ReactionRemove
+    } else {
+        Route::ReactionAdd
+    };
+    let path = route.fill_reaction(&active.workspace_id, &message_id, emoji);
+    let reply = if args.remove {
+        active.delete(ctx, &path)?
+    } else {
+        active.put_empty(ctx, &path)?
+    };
+    let delta: ReactionDelta = parse_json(&reply)?;
+    if ctx.json {
+        return emit(&ReactDoc {
+            schema: "oort.cli.react.v1",
+            action: &delta.action,
+            message_id: &delta.message_id,
+            member_id: &delta.member_id,
+            emoji: &delta.emoji,
+        });
+    }
+    let verb = if delta.action == "removed" {
+        "반응을 뗐어요"
+    } else {
+        "반응을 달았어요"
+    };
+    crate::outln!("{verb}: {} ({})", sanitize(&delta.emoji), delta.message_id);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// dm open
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DmOpenDoc<'a> {
+    schema: &'static str,
+    created: bool,
+    channel: &'a Channel,
+}
+
+pub fn dm(ctx: &Ctx, args: &DmArgs) -> Result<(), CliError> {
+    let DmCommand::Open(open) = &args.command;
+    let member_id = parse_uuid_arg(&open.member, "멤버 id")?;
+    let mut active = Active::resolve(ctx)?;
+    let path = active.path(Route::DmOpen, None, None);
+    let reply = active.post_json(ctx, &path, &json!({ "memberId": member_id }))?;
+    let opened: OpenDmResponse = parse_json(&reply)?;
+    if ctx.json {
+        return emit(&DmOpenDoc {
+            schema: "oort.cli.dm.open.v1",
+            created: opened.created,
+            channel: &opened.channel,
+        });
+    }
+    let label = if opened.created {
+        "새 DM을 열었어요"
+    } else {
+        "이미 있는 DM이에요"
+    };
+    crate::outln!("{label}: {}", opened.channel.id);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// members
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MembersDoc<'a> {
+    schema: &'static str,
+    members: &'a [RosterMember],
+    human_count: usize,
+    agent_count: usize,
+}
+
+pub fn members(ctx: &Ctx, args: &MembersArgs) -> Result<(), CliError> {
+    if let Some(limit) = args.limit {
+        if !(1..=500).contains(&limit) {
+            return Err(CliError::usage(
+                "invalid_limit",
+                "--limit은 1에서 500 사이여야 해요.",
+            ));
+        }
+    }
+    let mut active = Active::resolve(ctx)?;
+    let mut query: Vec<(&str, String)> = Vec::new();
+    if let Some(kind) = args.kind {
+        query.push(("kind", kind.as_str().to_string()));
+    }
+    if let Some(limit) = args.limit {
+        query.push(("limit", limit.to_string()));
+    }
+    let path = active.path(Route::Roster, None, None);
+    let reply = active.get(ctx, &path, &query)?;
+    let page: RosterPage = parse_json(&reply)?;
+    if ctx.json {
+        return emit(&MembersDoc {
+            schema: "oort.cli.members.v1",
+            members: &page.members,
+            human_count: page.human_count,
+            agent_count: page.agent_count,
+        });
+    }
+    if page.members.is_empty() {
+        crate::outln!("멤버가 없어요.");
+    }
+    for member in &page.members {
+        let role = member.role.as_deref().unwrap_or("-");
+        let paused = if member.paused == Some(true) {
+            " [쉬는 중]"
+        } else {
+            ""
+        };
+        crate::outln!(
+            "@{}\t{}\t{}\t{}\t{}{paused}",
+            sanitize(&member.handle),
+            sanitize(&member.display_name),
+            member.kind,
+            sanitize(role),
+            member.id
+        );
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// mark-read
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MarkReadChannelDoc<'a> {
+    schema: &'static str,
+    target: &'static str,
+    channel_id: &'a str,
+    last_read_seq: i64,
+    latest_seq: i64,
+    unread_count: i64,
+    mention_count: i32,
+    marked_unread_before_seq: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MarkReadInboxDoc<'a> {
+    schema: &'static str,
+    target: &'static str,
+    item_id: &'a str,
+    read_at: &'a str,
+    unread_count: i64,
+}
+
+pub fn mark_read(ctx: &Ctx, args: &MarkReadArgs) -> Result<(), CliError> {
+    match (&args.channel, args.seq, &args.inbox) {
+        (Some(raw_channel), Some(seq), None) => {
+            if seq < 0 {
+                return Err(CliError::usage("invalid_seq", "--seq는 0 이상이어야 해요."));
+            }
+            let mut active = Active::resolve(ctx)?;
+            let channel_id = resolve_channel(&mut active, ctx, raw_channel)?;
+            let path = active.path(Route::ChannelReadState, Some(&channel_id), None);
+            let reply = active.put_json(ctx, &path, &json!({ "last_read_seq": seq }))?;
+            let state: ReadState = parse_json(&reply)?;
+            if ctx.json {
+                return emit(&MarkReadChannelDoc {
+                    schema: "oort.cli.mark-read.v1",
+                    target: "channel",
+                    channel_id: &state.channel_id,
+                    last_read_seq: state.last_read_seq,
+                    latest_seq: state.latest_seq,
+                    unread_count: state.unread_count,
+                    mention_count: state.mention_count,
+                    marked_unread_before_seq: state.marked_unread_before_seq,
+                });
+            }
+            crate::outln!(
+                "읽음 처리했어요: {} (seq {}, 안 읽음 {})",
+                state.channel_id,
+                state.last_read_seq,
+                state.unread_count
+            );
+            Ok(())
+        }
+        (None, None, Some(raw_item)) => {
+            let item_id = parse_uuid_arg(raw_item, "받은함 항목 id")?;
+            let mut active = Active::resolve(ctx)?;
+            let path = Route::InboxItemRead.fill_item(&active.workspace_id, &item_id);
+            let reply = active.put_empty(ctx, &path)?;
+            let read: InboxItemRead = parse_json(&reply)?;
+            if ctx.json {
+                return emit(&MarkReadInboxDoc {
+                    schema: "oort.cli.mark-read.v1",
+                    target: "inbox",
+                    item_id: &read.id,
+                    read_at: &read.read_at,
+                    unread_count: read.unread_count,
+                });
+            }
+            crate::outln!(
+                "받은함 항목을 읽음 처리했어요: {} (남은 안 읽음 {})",
+                read.id,
+                read.unread_count
+            );
+            Ok(())
+        }
+        _ => Err(CliError::usage(
+            "missing_target",
+            "채널과 `--seq` 또는 `--inbox <항목 id>` 중 하나를 적어 주세요.",
+        )),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkListDoc<'a> {
+    schema: &'static str,
+    work_items: &'a [WorkItem],
+    counts: &'a WorkItemCounts,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkGetDoc<'a> {
+    schema: &'static str,
+    work_item: &'a WorkItem,
+}
+
+fn parse_work_number(raw: &str) -> Result<i64, CliError> {
+    let ok = !raw.is_empty()
+        && raw.len() <= 19
+        && raw.bytes().all(|b| b.is_ascii_digit())
+        && !raw.starts_with('0');
+    ok.then(|| raw.parse::<i64>().ok())
+        .flatten()
+        .ok_or_else(|| CliError::usage("invalid_number", "업무 번호는 1 이상의 자연수여야 해요."))
+}
+
+pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
+    let list = match &args.command {
+        WorkCommand::List(list) => list,
+        WorkCommand::Get(get) => return work_get(ctx, get),
+    };
+    if list.limit.is_some_and(|n| !(1..=100).contains(&n)) {
+        return Err(CliError::usage(
+            "invalid_limit",
+            "--limit은 1에서 100 사이여야 해요.",
+        ));
+    }
+    if list.cursor.as_deref().is_some_and(|c| c.trim().is_empty()) {
+        return Err(CliError::usage("invalid_cursor", "--cursor가 비어 있어요."));
+    }
+    let mut active = Active::resolve(ctx)?;
+    let mut query = Vec::new();
+    if let Some(limit) = list.limit {
+        query.push(("limit", limit.to_string()));
+    }
+    if let Some(cursor) = &list.cursor {
+        query.push(("cursor", cursor.clone()));
+    }
+    let path = active.path(Route::WorkItems, None, None);
+    let page: WorkItemListPage = parse_json(&active.get(ctx, &path, &query)?)?;
+    if ctx.json {
+        return emit(&WorkListDoc {
+            schema: "oort.cli.work.list.v1",
+            work_items: &page.work_items,
+            counts: &page.counts,
+            next_cursor: page.next_cursor.as_deref(),
+        });
+    }
+    if page.work_items.is_empty() {
+        crate::outln!("(업무가 없어요)");
+    }
+    for item in &page.work_items {
+        let st = sanitize(item.open_status.as_deref().unwrap_or(&item.state));
+        let via = if item.created_via.as_deref() == Some("dev") {
+            " (명령줄에서)"
+        } else {
+            ""
+        };
+        let (ch, who) = (
+            short_id(&item.home_channel_id),
+            short_id(&item.assignee_member_id),
+        );
+        let title = sanitize(&item.title);
+        crate::outln!("#{}\t{st}\t{ch}\t{who}{via}\t{title}", item.number);
+    }
+    if let Some(cursor) = &page.next_cursor {
+        note(&format!("다음 쪽: --cursor {}", sanitize(cursor)));
+    }
+    Ok(())
+}
+
+fn work_get(ctx: &Ctx, get: &crate::cli::WorkGetArgs) -> Result<(), CliError> {
+    let number = parse_work_number(&get.number)?;
+    let mut active = Active::resolve(ctx)?;
+    let path = Route::WorkItem.fill_work_item(&active.workspace_id, number);
+    let page: WorkItemResponse = parse_json(&active.get(ctx, &path, &[])?)?;
+    if ctx.json {
+        return emit(&WorkGetDoc {
+            schema: "oort.cli.work.get.v1",
+            work_item: &page.work_item,
+        });
+    }
+    let item = &page.work_item;
+    let st = sanitize(item.open_status.as_deref().unwrap_or(&item.state));
+    let via = if item.created_via.as_deref() == Some("dev") {
+        " (명령줄에서)"
+    } else {
+        ""
+    };
+    crate::outln!("#{}\t{}{via}", item.number, sanitize(&item.title));
+    crate::outln!("상태: {st} ({})", sanitize(&item.state));
+    crate::outln!("채널: {}", item.home_channel_id);
+    crate::outln!("담당: {}", item.assignee_member_id);
+    if let Some(due) = &item.due_date {
+        crate::outln!("기한: {}", sanitize(due));
+    }
+    if let Some(desc) = &item.description {
+        crate::outln!("설명: {}", sanitize(desc));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_work_number;
+
+    #[test]
+    fn parse_work_number_accepts_positive_decimals_and_refuses_path_injection() {
+        assert_eq!(parse_work_number("1").unwrap(), 1);
+        assert_eq!(parse_work_number("9223372036854775807").unwrap(), i64::MAX);
+        let bads = "|0|01|-1|+1|#1|abc|1/close|../channels|1?limit=1|1#frag| 1|9223372036854775808";
+        for bad in bads.split('|') {
+            let err = parse_work_number(bad).expect_err(bad);
+            assert_eq!(
+                (err.code.as_str(), err.exit_code()),
+                ("invalid_number", 2),
+                "{bad}"
+            );
+        }
+    }
 }

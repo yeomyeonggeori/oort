@@ -46,15 +46,17 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use bytes::{Bytes, BytesMut};
 use futures::StreamExt;
+use ring::digest::{Context as DigestContext, SHA256};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
-    interrupted_upload, nonempty, refuse_before_body, uploaded_size_refusal, valid_drive_id,
-    ByteRange, DriveArchive, DriveContent, DriveError, DriveFile, DriveRangeContent,
-    DriveUploadSession, ReceivedLength, UploadBody, MAX_ATTACHMENT_BYTES, UPLOAD_SESSION_TTL,
+    encode_sha256_hex, interrupted_upload, nonempty, parse_sha256_hex, refuse_before_body,
+    uploaded_size_refusal, valid_drive_id, ByteRange, DriveArchive, DriveContent, DriveError,
+    DriveFile, DriveRangeContent, DriveUploadSession, ReceivedLength, UploadBody,
+    MAX_ATTACHMENT_BYTES, UPLOAD_SESSION_TTL,
 };
 
 const OBJECTS_DIR: &str = "objects";
@@ -79,6 +81,10 @@ struct StoredMeta {
     name: String,
     mime: String,
     size_bytes: i64,
+    /// Lowercase 64-char hex SHA-256 of the stored bytes (#7343). `None` only in
+    /// `.meta` files written by binaries predating #7343.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sha256: Option<String>,
 }
 
 /// One `sessions/{token}` file: what the upload must look like, and until when
@@ -450,7 +456,12 @@ impl Drop for PartFile {
 }
 
 /// Write `body` into `part` as it arrives, refusing at the first byte over the
-/// ceiling or past a known declaration. Returns the measured length.
+/// ceiling or past a known declaration. Returns the measured length and the
+/// SHA-256 digest of the stored bytes.
+///
+/// Hashing runs on a dedicated blocking task fed zero-copy `Bytes` chunks over a
+/// bounded channel so digest calculation overlaps with disk writes and `fsync`
+/// (#7343).
 ///
 /// The file is created synchronously: a create still in flight on the blocking
 /// pool when the future is dropped would land after [`PartFile`] had already
@@ -461,7 +472,7 @@ async fn stream_into(
     part: &Path,
     mut body: UploadBody,
     declared: i64,
-) -> Result<i64, DriveError> {
+) -> Result<(i64, [u8; 32]), DriveError> {
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -469,13 +480,31 @@ async fn stream_into(
         .map_err(|_| DriveError::UpstreamFailure)?;
     let mut file = tokio::fs::File::from_std(file);
     let mut length = ReceivedLength::new(declared);
+    let (hash_tx, mut hash_rx) = tokio::sync::mpsc::channel::<Bytes>(4);
+    let hasher_task = tokio::task::spawn_blocking(move || {
+        let mut hasher = DigestContext::new(&SHA256);
+        while let Some(chunk) = hash_rx.blocking_recv() {
+            hasher.update(&chunk);
+        }
+        let digest = hasher.finish();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(digest.as_ref());
+        out
+    });
     while let Some(chunk) = body.next().await {
         let chunk = chunk.map_err(|_| interrupted_upload())?;
         length.add(chunk.len())?;
+        // Hand a cheap refcounted handle to the hasher task before writing to disk
+        // so hashing overlaps with `write_all` and `sync_file`.
+        hash_tx
+            .send(chunk.clone())
+            .await
+            .map_err(|_| DriveError::UpstreamFailure)?;
         file.write_all(&chunk)
             .await
             .map_err(|_| DriveError::UpstreamFailure)?;
     }
+    drop(hash_tx);
     // A body the declaration refuses is dropped unsynced: only one that is about
     // to be published pays for the `fsync`.
     let measured = length.finish()?;
@@ -490,7 +519,8 @@ async fn stream_into(
     disk.sync_file(&file)
         .await
         .map_err(|_| DriveError::UpstreamFailure)?;
-    Ok(measured)
+    let sha256 = hasher_task.await.map_err(|_| DriveError::UpstreamFailure)?;
+    Ok((measured, sha256))
 }
 
 /// `length` bytes of `file` from its current position, handed on in chunks of at
@@ -545,6 +575,20 @@ fn read_meta(root: &Path, file_id: &str) -> Result<StoredMeta, DriveError> {
 impl DriveArchive for LocalDriveArchive {
     fn backend_kind(&self) -> &'static str {
         "local"
+    }
+
+    async fn health_check(&self) -> Result<(), DriveError> {
+        let root_ok = tokio::fs::metadata(&self.root)
+            .await
+            .is_ok_and(|meta| meta.is_dir());
+        let objects_ok = tokio::fs::metadata(self.root.join(OBJECTS_DIR))
+            .await
+            .is_ok_and(|meta| meta.is_dir());
+        if root_ok && objects_ok {
+            Ok(())
+        } else {
+            Err(DriveError::UpstreamFailure)
+        }
     }
 
     fn accepts_stub_uploads(&self) -> bool {
@@ -605,6 +649,7 @@ impl DriveArchive for LocalDriveArchive {
             name: meta.name,
             mime: meta.mime,
             size_bytes: measured as i64,
+            sha256: meta.sha256.as_deref().and_then(parse_sha256_hex),
         })
     }
 
@@ -724,12 +769,13 @@ impl DriveArchive for LocalDriveArchive {
                 .join(INCOMING_DIR)
                 .join(format!("{}.{PART_SUFFIX}", Uuid::new_v4())),
         );
-        let measured = stream_into(self.disk.as_ref(), &part.0, body, first.size_bytes).await?;
+        let (measured, sha256) =
+            stream_into(self.disk.as_ref(), &part.0, body, first.size_bytes).await?;
 
         // 4. Checked again, spent, published — one critical section. `part`
         // removes the body file on the way out unless the publish moved it.
         let _guard = self.lock.lock().await;
-        self.spend_and_publish(token, &first, &part.0, measured)
+        self.spend_and_publish(token, &first, &part.0, measured, sha256)
     }
 }
 
@@ -765,6 +811,7 @@ impl LocalDriveArchive {
         first: &PendingSession,
         part: &Path,
         measured: i64,
+        sha256: [u8; 32],
     ) -> Result<(), DriveError> {
         let (session, pending) = self.live_session(token)?;
         if pending.file_id != first.file_id {
@@ -781,6 +828,7 @@ impl LocalDriveArchive {
             name: pending.name,
             mime: pending.mime,
             size_bytes: measured,
+            sha256: Some(encode_sha256_hex(&sha256)),
         };
         let meta_bytes = serde_json::to_vec(&stored).map_err(|_| DriveError::UpstreamFailure)?;
         let meta_part = part.with_extension("meta");
@@ -2692,5 +2740,154 @@ mod tests {
             first.len() + 1_000,
             "what was still there arrived"
         );
+    }
+
+    #[tokio::test]
+    async fn health_check_reflects_archive_directory_readiness_and_unavailable_stub() {
+        let (dir, _guard) = temp_root();
+        let archive = LocalDriveArchive::open(dir.to_str(), "http://127.0.0.1:9").expect("open");
+        assert_eq!(
+            archive.health_check().await,
+            Ok(()),
+            "fresh local archive must pass health_check"
+        );
+
+        fs::remove_dir_all(dir.join(OBJECTS_DIR)).expect("remove objects dir");
+        assert_eq!(
+            archive.health_check().await,
+            Err(DriveError::UpstreamFailure),
+            "missing objects dir must fail health_check"
+        );
+
+        let unavailable = crate::UnavailableDriveArchive;
+        assert_eq!(
+            unavailable.health_check().await,
+            Err(DriveError::Unavailable),
+            "unavailable stub must report DriveError::Unavailable"
+        );
+    }
+
+    /// #7343 AC 3 & AC 9: `LocalDriveArchive` records the exact SHA-256 of the
+    /// stored bytes across a 5 MiB pseudo-random multi-chunk upload (including
+    /// a small trailing chunk so dropping the last chunk turns this red), a
+    /// zero-byte upload, `put_object`, and remains readable on pre-#7343 `.meta`
+    /// files without a `sha256` field.
+    #[tokio::test]
+    async fn local_sha256_matches_stored_bytes_for_5mib_multi_chunk_empty_and_put_object() {
+        let (dir, _guard) = temp_root();
+        let archive = LocalDriveArchive::open(dir.to_str(), "http://127.0.0.1:9").expect("open");
+
+        // 1. 5 MiB pseudo-random payload delivered in uneven chunks, ending with a 137-byte tail.
+        let total_len = 5 * 1024 * 1024usize;
+        let mut raw = vec![0u8; total_len];
+        let mut state: u64 = 0x7343_10ca_15ba_5e01;
+        for chunk in raw.chunks_exact_mut(8) {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            chunk.copy_from_slice(&state.to_le_bytes());
+        }
+        let chunk_sizes = [13 * 1024, 64 * 1024, 177 * 1024, 513 * 1024, 97 * 1024];
+        let mut chunks: Vec<Bytes> = Vec::new();
+        let mut offset = 0usize;
+        let mut idx = 0usize;
+        while offset + 137 < raw.len() {
+            let take = chunk_sizes[idx % chunk_sizes.len()].min(raw.len() - 137 - offset);
+            chunks.push(Bytes::copy_from_slice(&raw[offset..offset + take]));
+            offset += take;
+            idx += 1;
+        }
+        chunks.push(Bytes::copy_from_slice(&raw[offset..]));
+        assert!(chunks.len() > 20, "must exercise multi-chunk streaming");
+        assert_eq!(chunks.last().unwrap().len(), 137);
+
+        let session = archive
+            .create_resumable_upload(
+                Uuid::nil(),
+                "five-mib.bin",
+                "application/octet-stream",
+                total_len as i64,
+            )
+            .await
+            .expect("session");
+        let token = token_from(&session);
+        let stream = futures::stream::iter(chunks.into_iter().map(Ok::<_, std::io::Error>)).boxed();
+        archive
+            .accept_stub_upload(
+                &token,
+                Some("application/octet-stream"),
+                Some(total_len as u64),
+                stream,
+            )
+            .await
+            .expect("multi-chunk upload");
+
+        let meta = archive
+            .file_metadata(&session.drive_file_id)
+            .await
+            .expect("metadata");
+        let stored_bytes = collect(
+            archive
+                .file_content(&session.drive_file_id, MAX_ATTACHMENT_BYTES)
+                .await
+                .expect("read back stored bytes"),
+        )
+        .await;
+        assert_eq!(stored_bytes.len(), total_len);
+        assert_eq!(
+            meta.sha256,
+            Some(crate::sha256_bytes(&stored_bytes)),
+            "recorded local sha256 must match sha256 of bytes read back from storage"
+        );
+
+        // 2. Empty (0-byte) upload still produces the exact SHA-256 of empty bytes.
+        let empty_session = archive
+            .create_resumable_upload(Uuid::nil(), "empty.txt", "text/plain", 0)
+            .await
+            .expect("empty session");
+        archive
+            .accept_stub_upload(
+                &token_from(&empty_session),
+                Some("text/plain"),
+                Some(0),
+                futures::stream::empty().boxed(),
+            )
+            .await
+            .expect("empty upload");
+        let empty_meta = archive
+            .file_metadata(&empty_session.drive_file_id)
+            .await
+            .expect("empty meta");
+        assert_eq!(empty_meta.sha256, Some(crate::sha256_bytes(b"")));
+
+        // 3. `put_object` (server-held bytes path) matches stored bytes.
+        let pic = b"\x89PNG\r\n\x1a\nfake-picture-payload-7343".to_vec();
+        let put_meta = archive
+            .put_object(Uuid::nil(), "picture-1.png", "image/png", pic.clone())
+            .await
+            .expect("put_object");
+        let put_back = collect(
+            archive
+                .file_content(&put_meta.drive_file_id, MAX_ATTACHMENT_BYTES)
+                .await
+                .expect("read back put_object"),
+        )
+        .await;
+        assert_eq!(put_back, pic);
+        assert_eq!(put_meta.sha256, Some(crate::sha256_bytes(&put_back)));
+
+        // 4. Backward compatibility: legacy `.meta` without `sha256` yields `None` cleanly.
+        let legacy_id = "local-legacy-no-sha256";
+        fs::write(object_path(&archive.root, legacy_id).unwrap(), b"old-bytes").unwrap();
+        fs::write(
+            meta_path(&archive.root, legacy_id).unwrap(),
+            br#"{"name":"old.txt","mime":"text/plain","size_bytes":9}"#,
+        )
+        .unwrap();
+        let legacy_meta = archive
+            .file_metadata(legacy_id)
+            .await
+            .expect("legacy meta readable");
+        assert_eq!(legacy_meta.sha256, None);
     }
 }

@@ -76,7 +76,7 @@ use axum::{Extension, Json};
 use momo_agent::{park_runs_for_control_window_in_tx, resume_runs_from_control_window_in_tx};
 use momo_auth::{active_workspace_role, Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_messaging::{cent_channel, emit_message_edited_in_tx};
+use momo_messaging::{cent_channel, emit_message_edited_in_tx, EditedFrameRefs};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_t3::{
     active_control_window_in_tx, active_observer_capability_count_in_tx,
@@ -175,6 +175,7 @@ pub async fn issue(
     let via_token_id = audit_via_token_id(&principal);
     let minted = token.clone();
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
+    let message_refs_enabled = state.message_refs_enabled;
 
     let issued = settle(
         "display_attach.issue",
@@ -189,6 +190,7 @@ pub async fn issue(
                     mode,
                     &minted,
                     claude_enabled,
+                    message_refs_enabled,
                 )
                 .await
             })
@@ -255,6 +257,7 @@ async fn issue_in_tx(
     mode: AttachMode,
     token: &str,
     claude_subscription_agents_enabled: bool,
+    message_refs_enabled: bool,
 ) -> Rejectable<IssuedDisplayGrant> {
     // ---- rejections first (nothing is written above the sweep) -------------
     // Workspace membership gates existence disclosure: a stranger learns 403,
@@ -370,8 +373,16 @@ async fn issue_in_tx(
     // and make 정지 시각 ambiguous for the agent.
     if mode == AttachMode::Controller {
         for lapsed in expire_lapsed_control_windows_in_tx(conn, workspace_id, session_id).await? {
-            emit_control_closed_in_tx(conn, workspace_id, target.channel_id, None, None, &lapsed)
-                .await?;
+            emit_control_closed_in_tx(
+                conn,
+                workspace_id,
+                target.channel_id,
+                None,
+                None,
+                &lapsed,
+                message_refs_enabled,
+            )
+            .await?;
         }
         if let Some(existing) = active_control_window_in_tx(conn, workspace_id, session_id).await? {
             if existing.grantee_member_id != member_id {
@@ -460,7 +471,7 @@ async fn issue_in_tx(
     // control window opened for any other purpose stamps nothing, and that is
     // what the `props.kind` clause is for.
     if let Some(window) = control_window.as_ref() {
-        stamp_handoff_cards_in_tx(conn, workspace_id, window).await?;
+        stamp_handoff_cards_in_tx(conn, workspace_id, window, message_refs_enabled).await?;
     }
 
     // Same transaction as the grant, for `terminal_attach`'s reason: a
@@ -595,12 +606,21 @@ pub async fn return_control(
     let session_id = path_uuid(&session, "invalid work session id")?;
     let member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
 
     let closed = settle(
         "display_attach.return_control",
         tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                return_control_in_tx(conn, workspace_id, member_id, via_token_id, session_id).await
+                return_control_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    via_token_id,
+                    session_id,
+                    message_refs_enabled,
+                )
+                .await
             })
         })
         .await,
@@ -626,6 +646,7 @@ async fn return_control_in_tx(
     member_id: Uuid,
     via_token_id: Option<Uuid>,
     session_id: Uuid,
+    message_refs_enabled: bool,
 ) -> Rejectable<Option<ControlWindow>> {
     if active_workspace_role(conn, workspace_id, member_id)
         .await
@@ -650,8 +671,16 @@ async fn return_control_in_tx(
     // whoever pressed the button afterwards. The ledger is the boundary event's
     // SoT and a wrong reason there is a wrong story about what happened.
     for lapsed in expire_lapsed_control_windows_in_tx(conn, workspace_id, session_id).await? {
-        emit_control_closed_in_tx(conn, workspace_id, target.channel_id, None, None, &lapsed)
-            .await?;
+        emit_control_closed_in_tx(
+            conn,
+            workspace_id,
+            target.channel_id,
+            None,
+            None,
+            &lapsed,
+            message_refs_enabled,
+        )
+        .await?;
     }
     let Some(window) = close_control_window_in_tx(
         conn,
@@ -671,6 +700,7 @@ async fn return_control_in_tx(
         Some(member_id),
         via_token_id,
         &window,
+        message_refs_enabled,
     )
     .await?;
     Ok(Ok(Some(window)))
@@ -699,6 +729,7 @@ async fn stamp_handoff_cards_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     window: &ControlWindow,
+    message_refs_enabled: bool,
 ) -> Result<(), T3Error> {
     let stamped = stamp_control_window_on_cards_in_tx(
         conn,
@@ -709,9 +740,14 @@ async fn stamp_handoff_cards_in_tx(
     .await
     .map_err(T3Error::from)?;
     for message_id in stamped.into_message_ids() {
-        emit_message_edited_in_tx(&mut *conn, workspace_id, message_id)
-            .await
-            .map_err(T3Error::from)?;
+        emit_message_edited_in_tx(
+            &mut *conn,
+            workspace_id,
+            message_id,
+            EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+        )
+        .await
+        .map_err(T3Error::from)?;
     }
     Ok(())
 }
@@ -752,6 +788,7 @@ pub(crate) async fn emit_control_closed_in_tx(
     actor: Option<Uuid>,
     via_token_id: Option<Uuid>,
     window: &ControlWindow,
+    message_refs_enabled: bool,
 ) -> Result<(), T3Error> {
     let resumed = resume_runs_from_control_window_in_tx(conn, workspace_id, window.work_session_id)
         .await
@@ -761,7 +798,7 @@ pub(crate) async fn emit_control_closed_in_tx(
     // caller, for the same argument the resume above is written with — a close
     // path that forgets is a card that says 「사람이 조작 중」 forever. This
     // covers all four closes, including the lapse nobody performs.
-    stamp_handoff_cards_in_tx(conn, workspace_id, window).await?;
+    stamp_handoff_cards_in_tx(conn, workspace_id, window, message_refs_enabled).await?;
 
     let mut entry = AuditEntry::new(workspace_id, AUDIT_ACTION_CONTROL_CLOSED)
         .target("work_session", window.work_session_id)

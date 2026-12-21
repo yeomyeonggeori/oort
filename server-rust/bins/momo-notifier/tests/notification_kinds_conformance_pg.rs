@@ -29,12 +29,9 @@
 //! | `end_to_end_a_switched_off_kind_dispatches_nothing` | stop tagging the arm (the kind is the thing the switch reads) |
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::PgPool;
 use momo_messaging::NotificationKind;
 use momo_notifier::{PushConfig, PushDrain};
@@ -42,93 +39,15 @@ use momo_push::{
     judge_candidate_targets, judge_targets, DispatchOutcome, JudgedTarget, PushCandidate,
     PushDispatch, PushDispatcher, PushReason,
 };
+use momo_test_support::{
+    ensure_schema_and_roles, momo_notifier_pool, superuser_pool, test_lock as drain_test_lock,
+};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // harness
 // ---------------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-/// The BYPASSRLS notifier credential: the role that runs the production judgment.
-async fn momo_notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let password = std::env::var("MOMO_NOTIFIER_PASSWORD")
-        .unwrap_or_else(|_| "momo_notifier_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_notifier").password(&password))
-        .await
-        .expect("connect as momo_notifier (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The drain claims globally, so two concurrent tests would eat each other's candidates.
-async fn drain_test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
 
 /// Push every candidate this test does not own out of the claim window. Non-destructive.
 async fn focus_candidates(su: &PgPool, keep_workspace: &[Uuid]) {
@@ -411,6 +330,34 @@ async fn approval_card(su: &PgPool, world: &World, channel: Uuid) -> Uuid {
     message
 }
 
+/// A live huddle row linked to its start record message (`huddle.record_message_id = message.id`).
+async fn live_huddle_record(su: &PgPool, world: &World, channel: Uuid, starter: Uuid) -> Uuid {
+    let huddle_id = Uuid::new_v4();
+    let mut line = Line::text(channel, starter);
+    line.message_type = "system";
+    line.props = json!({
+        "kind": "huddle",
+        "v": 1,
+        "huddle_id": huddle_id.to_string(),
+        "state": "live",
+        "started_by": starter.to_string(),
+    });
+    let message = insert(su, world, line).await;
+    sqlx::query(
+        "INSERT INTO huddle (id, workspace_id, channel_id, started_by, record_message_id) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(huddle_id)
+    .bind(world.ws)
+    .bind(channel)
+    .bind(starter)
+    .bind(message)
+    .execute(su)
+    .await
+    .expect("seed live huddle");
+    message
+}
+
 async fn follow(su: &PgPool, world: &World, root: Uuid, member: Uuid) {
     sqlx::query(
         "INSERT INTO thread_follow (workspace_id, channel_id, root_id, member_id, state) \
@@ -515,6 +462,13 @@ async fn seed_shapes(su: &PgPool, world: &World) -> Shapes {
         (reply, PushReason::ThreadReply),
     );
 
+    // huddleStart — alice starts a live huddle in the public channel.
+    let huddle_record = live_huddle_record(su, world, world.public, world.alice).await;
+    by_kind.insert(
+        NotificationKind::HuddleStart,
+        (huddle_record, PushReason::HuddleStart),
+    );
+
     Shapes { by_kind }
 }
 
@@ -563,6 +517,7 @@ async fn no_row_and_an_unreadable_switch_are_today_and_the_desktop_cell_is_not_t
         Some(json!({
             "dm": {"desktop": false}, "mentionHuman": {"desktop": false},
             "approval": {"desktop": false}, "threadReply": {"desktop": false},
+            "huddleStart": {"desktop": false},
         })),
     ];
     for kinds in unreadable {
@@ -589,7 +544,7 @@ async fn a_switched_off_kind_is_silent_and_every_other_kind_is_not() {
     let pool = momo_notifier_pool().await;
     let world = seed_world(&su).await;
     let shapes = seed_shapes(&su, &world).await;
-    assert_eq!(shapes.by_kind.len(), 6, "six kinds have an arm today");
+    assert_eq!(shapes.by_kind.len(), 7, "seven kinds have an arm today");
 
     for switched_off in shapes.by_kind.keys().copied() {
         set_kinds(&su, &world, world.bob, Some(off(&[switched_off]))).await;
@@ -672,6 +627,35 @@ async fn a_shape_arm_that_is_switched_off_is_silent_and_never_revives_as_another
     )
     .await;
     assert_eq!(judged(&pool, &world, card, world.bob).await, None);
+
+    // Live huddle record in the DM: `huddleStart` claims the shape ahead of `dm`. Turning
+    // `huddleStart` off silences it (never revives as `dm`); turning `dm` off still hears it.
+    let dm_huddle = live_huddle_record(&su, &world, world.dm, world.bot).await;
+    let huddle_start = Some((PushReason::HuddleStart, Some(NotificationKind::HuddleStart)));
+    set_kinds(&su, &world, world.bob, None).await;
+    assert_eq!(
+        judged(&pool, &world, dm_huddle, world.bob).await,
+        huddle_start
+    );
+    set_kinds(
+        &su,
+        &world,
+        world.bob,
+        Some(off(&[NotificationKind::HuddleStart])),
+    )
+    .await;
+    assert_eq!(
+        judged(&pool, &world, dm_huddle, world.bob).await,
+        None,
+        "a huddle start record in a DM must not come back as a `dm` push"
+    );
+    assert_eq!(judged(&pool, &world, answer, world.bob).await, dm);
+    set_kinds(&su, &world, world.bob, Some(off(&[NotificationKind::Dm]))).await;
+    assert_eq!(
+        judged(&pool, &world, dm_huddle, world.bob).await,
+        huddle_start,
+        "`dm` off does not silence a live DM huddle start"
+    );
 }
 
 /// D5: an arm about **why this person** — a mention by a person or by an agent, an agent's answer —

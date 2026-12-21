@@ -88,7 +88,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use momo_settings::chain::classify_status;
-use momo_settings::{CascadeDecision, LinkCredential};
+use momo_settings::{
+    classify_live_call_failure, CascadeDecision, LinkCredential, LiveCallFailure,
+    ModelKeyStopReason,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -505,6 +508,165 @@ impl ProviderError {
             | ProviderError::BodyTooLarge { .. } => false,
         }
     }
+
+    /// Classify a live-call [`ProviderError`] into the closed nine-reason set
+    /// (ADR-0135 증보 D2, 아16 #6469 · 아17 #7443).
+    ///
+    /// Strictly separated from diagnostic probe classification (`chain::classify_status`)
+    /// and never copies raw provider error text, secrets, or fingerprints into the result.
+    pub fn classify_live_call_failure(&self, hints: LiveFailureHints) -> LiveCallFailure {
+        if hints.had_partial_output {
+            return LiveCallFailure::PartialOutput;
+        }
+        match self {
+            ProviderError::HttpStatus(status, _) => match *status {
+                400 | 402 => {
+                    if hints.pre_execution_insufficient_balance {
+                        LiveCallFailure::PreExecutionInsufficientBalance
+                    } else {
+                        LiveCallFailure::PermissionDenied
+                    }
+                }
+                401 | 403 => {
+                    if hints.pre_execution_insufficient_balance {
+                        LiveCallFailure::PreExecutionInsufficientBalance
+                    } else {
+                        LiveCallFailure::PermissionDenied
+                    }
+                }
+                429 => {
+                    if hints.pre_execution_insufficient_balance {
+                        LiveCallFailure::PreExecutionInsufficientBalance
+                    } else if hints.rate_limit_delay_confirmed {
+                        LiveCallFailure::LatencyOrRateLimit
+                    } else {
+                        // Bare 429 without explicit pre-execution signal is unknown after send
+                        // (ADR-0135 증보 D2).
+                        LiveCallFailure::UnknownAfterSend
+                    }
+                }
+                500..=599 => LiveCallFailure::LatencyOrRateLimit,
+                _ => LiveCallFailure::PermissionDenied,
+            },
+            ProviderError::EgressDenied(_) => LiveCallFailure::PermissionDenied,
+            ProviderError::TimedOut(_)
+            | ProviderError::Unreachable(_)
+            | ProviderError::InvalidResponse(_)
+            | ProviderError::ErrorEnvelope(_)
+            | ProviderError::BodyTooLarge { .. } => LiveCallFailure::UnknownAfterSend,
+        }
+    }
+
+    /// Infer [`LiveFailureHints`] from a live provider error using closed-set structured
+    /// provider signals only (ADR-0135 증보 D2, 아17 #7443).
+    ///
+    /// Never copies body text, secrets, or fingerprints into the returned hints.
+    /// * Partial output always dominates (`had_partial_output = true`, all pre-execution flags false).
+    /// * Explicit pre-execution insufficient balance requires structured `error.type` / `error.code`
+    ///   from documented provider vocabularies (or Anthropic's documented sentence on 400/402/429
+    ///   only — never on 401/403 so a proxy echoing text cannot hide an auth failure).
+    /// * Bare 402/429 without structured fields stay fail-closed (`pre_execution_insufficient_balance
+    ///   = false`, `rate_limit_delay_confirmed = false`).
+    pub fn infer_live_failure_hints(&self, had_partial_output: bool) -> LiveFailureHints {
+        if had_partial_output {
+            return LiveFailureHints {
+                had_partial_output: true,
+                pre_execution_insufficient_balance: false,
+                rate_limit_delay_confirmed: false,
+            };
+        }
+        let ProviderError::HttpStatus(status, body) = self else {
+            return LiveFailureHints::default();
+        };
+        let Ok(value) = serde_json::from_str::<Value>(body) else {
+            return LiveFailureHints::default();
+        };
+        let err_obj = value.get("error").unwrap_or(&value);
+        let field = |name: &str| {
+            err_obj
+                .get(name)
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_ascii_lowercase())
+                .unwrap_or_default()
+        };
+        let (kind, code, message) = (field("type"), field("code"), field("message"));
+
+        let structured_balance = matches!(kind.as_str(), "billing_error" | "insufficient_quota")
+            || matches!(
+                code.as_str(),
+                "credit_balance_exhausted" | "insufficient_quota" | "billing_hard_limit_reached"
+            );
+        let anthropic_balance_sentence =
+            matches!(*status, 400 | 402 | 429) && message.contains("credit balance is too low");
+        let pre_execution_insufficient_balance = (matches!(*status, 400 | 402 | 403 | 429)
+            && structured_balance)
+            || anthropic_balance_sentence;
+
+        let rate_limit_delay_confirmed = *status == 429
+            && !pre_execution_insufficient_balance
+            && (matches!(kind.as_str(), "rate_limit_error" | "rate_limit_exceeded")
+                || matches!(
+                    code.as_str(),
+                    "rate_limit_exceeded"
+                        | "requests_per_minute_exceeded"
+                        | "tokens_per_minute_exceeded"
+                ));
+
+        LiveFailureHints {
+            had_partial_output: false,
+            pre_execution_insufficient_balance,
+            rate_limit_delay_confirmed,
+        }
+    }
+
+    /// True **only** when the failure is confirmed to have been rejected before execution or
+    /// billing, so the worker may release the attempt's ledger reservation (`reserved` →
+    /// `released`, ADR-0135 증보 D2 · 아17 #7443 AC6).
+    ///
+    /// Partial output, timeouts, unreachable/lost responses, bare 429s, 5xx without confirmed
+    /// pre-execution rejection, invalid responses, and error envelopes all return `false` so
+    /// their reservation is never silently freed.
+    pub fn is_confirmed_pre_execution_rejection(&self, hints: LiveFailureHints) -> bool {
+        if hints.had_partial_output {
+            return false;
+        }
+        match self {
+            ProviderError::EgressDenied(_) => true,
+            ProviderError::HttpStatus(status, _) => {
+                if hints.pre_execution_insufficient_balance {
+                    return true;
+                }
+                if matches!(*status, 400 | 401 | 403 | 404 | 413 | 415 | 422) {
+                    return true;
+                }
+                *status == 429 && hints.rate_limit_delay_confirmed
+            }
+            ProviderError::TimedOut(_)
+            | ProviderError::Unreachable(_)
+            | ProviderError::InvalidResponse(_)
+            | ProviderError::ErrorEnvelope(_)
+            | ProviderError::BodyTooLarge { .. } => false,
+        }
+    }
+
+    /// Convenience mapping from [`ProviderError`] directly to [`ModelKeyStopReason`].
+    pub fn classify_live_stop_reason(&self, hints: LiveFailureHints) -> ModelKeyStopReason {
+        classify_live_call_failure(self.classify_live_call_failure(hints))
+    }
+}
+
+/// Execution-context hints needed to classify a live [`ProviderError`] without relying
+/// on raw provider error strings (ADR-0135 증보 D2, 아16 #6469).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct LiveFailureHints {
+    /// True if any partial output delta or tool call was observed before failure.
+    pub had_partial_output: bool,
+    /// True only when the provider returned an explicit pre-execution, pre-billing
+    /// insufficient-balance signal.
+    pub pre_execution_insufficient_balance: bool,
+    /// True when a 429 was confirmed to be a pre-execution rate-limit/overload delay
+    /// rather than an ambiguous bare status code.
+    pub rate_limit_delay_confirmed: bool,
 }
 
 /// Where a streamed answer's slices go **while the turn is still running**
@@ -840,6 +1002,13 @@ pub struct WireRoutedProvider {
     /// #2852: the pre-request half of the egress guard. `None` only for
     /// injected in-process providers, which open no socket.
     guard: Option<EgressGuard>,
+    /// #7794 (ADR-0228 D4): strict public-only HTTPS guard & clients used unconditionally for
+    /// `WORKSPACE_TEAM_KEY_SOURCE` — zero exemptions for `allow_local`, `local_hosts`, or
+    /// `operator_hosts`.
+    strict_guard: Option<EgressGuard>,
+    strict_chat_completions: Option<Arc<dyn ChatProvider>>,
+    strict_responses: Option<Arc<dyn ChatProvider>>,
+    strict_anthropic: Option<Arc<dyn ChatProvider>>,
 }
 
 impl WireRoutedProvider {
@@ -853,6 +1022,10 @@ impl WireRoutedProvider {
             responses,
             anthropic,
             guard: None,
+            strict_guard: None,
+            strict_chat_completions: None,
+            strict_responses: None,
+            strict_anthropic: None,
         }
     }
 
@@ -863,19 +1036,69 @@ impl WireRoutedProvider {
         guard: EgressGuard,
     ) -> Result<WireRoutedProvider, reqwest::Error> {
         let client = guard.client(reqwest::Client::builder().timeout(request_timeout))?;
+        let strict_guard = guard.strict_public_only();
+        let strict_client =
+            strict_guard.client(reqwest::Client::builder().timeout(request_timeout))?;
         let mut provider = WireRoutedProvider::new(
             Arc::new(OpenAiCompatProvider::from_client(client.clone())),
             Arc::new(OpenAiResponsesProvider::from_client(client.clone())),
             Arc::new(AnthropicMessagesProvider::from_client(client)),
         );
         provider.guard = Some(guard);
+        provider.strict_guard = Some(strict_guard);
+        provider.strict_chat_completions = Some(Arc::new(OpenAiCompatProvider::from_client(
+            strict_client.clone(),
+        )));
+        provider.strict_responses = Some(Arc::new(OpenAiResponsesProvider::from_client(
+            strict_client.clone(),
+        )));
+        provider.strict_anthropic = Some(Arc::new(AnthropicMessagesProvider::from_client(
+            strict_client,
+        )));
         Ok(provider)
     }
 
+    fn is_strict_workspace_endpoint(endpoint: &ProviderEndpoint) -> bool {
+        endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE
+    }
+
     async fn precheck(&self, endpoint: &ProviderEndpoint) -> Result<(), ProviderError> {
+        if Self::is_strict_workspace_endpoint(endpoint) {
+            if !endpoint.base_url.trim().starts_with("https://") {
+                return Err(ProviderError::EgressDenied(
+                    "workspace team key destination must use public HTTPS".into(),
+                ));
+            }
+            if let Some(strict_guard) = &self.strict_guard {
+                return crate::egress::precheck_url(strict_guard, &endpoint.url()).await;
+            }
+        }
         match &self.guard {
             Some(guard) => crate::egress::precheck_url(guard, &endpoint.url()).await,
             None => Ok(()),
+        }
+    }
+
+    fn target_provider(&self, endpoint: &ProviderEndpoint) -> &Arc<dyn ChatProvider> {
+        if Self::is_strict_workspace_endpoint(endpoint) {
+            match endpoint.wire {
+                ProviderWire::ChatCompletions => self
+                    .strict_chat_completions
+                    .as_ref()
+                    .unwrap_or(&self.chat_completions),
+                ProviderWire::Responses => {
+                    self.strict_responses.as_ref().unwrap_or(&self.responses)
+                }
+                ProviderWire::AnthropicMessages => {
+                    self.strict_anthropic.as_ref().unwrap_or(&self.anthropic)
+                }
+            }
+        } else {
+            match endpoint.wire {
+                ProviderWire::ChatCompletions => &self.chat_completions,
+                ProviderWire::Responses => &self.responses,
+                ProviderWire::AnthropicMessages => &self.anthropic,
+            }
         }
     }
 }
@@ -888,14 +1111,10 @@ impl ChatProvider for WireRoutedProvider {
         request: &ChatRequest,
     ) -> Result<ChatCompletion, ProviderError> {
         self.precheck(endpoint).await?;
-        match endpoint.wire {
-            ProviderWire::ChatCompletions => {
-                self.chat_completions.complete(endpoint, request).await
-            }
-            ProviderWire::Responses => self.responses.complete(endpoint, request).await,
-            ProviderWire::AnthropicMessages => self.anthropic.complete(endpoint, request).await,
-        }
-        .map_err(|error| error.scrub(&endpoint.bearer))
+        self.target_provider(endpoint)
+            .complete(endpoint, request)
+            .await
+            .map_err(|error| error.scrub(&endpoint.bearer))
     }
 
     /// Forwarded, not defaulted: the whole point of this router is that a real
@@ -909,21 +1128,13 @@ impl ChatProvider for WireRoutedProvider {
         sink: &dyn DeltaSink,
     ) -> Result<ChatCompletion, ProviderError> {
         self.precheck(endpoint).await?;
+        let target = self.target_provider(endpoint);
         match endpoint.wire {
             // `/chat/completions` is sent with `stream=false` here, so there is
             // nothing to report slice by slice.
-            ProviderWire::ChatCompletions => {
-                self.chat_completions.complete(endpoint, request).await
-            }
-            ProviderWire::Responses => {
-                self.responses
-                    .complete_streaming(endpoint, request, sink)
-                    .await
-            }
-            ProviderWire::AnthropicMessages => {
-                self.anthropic
-                    .complete_streaming(endpoint, request, sink)
-                    .await
+            ProviderWire::ChatCompletions => target.complete(endpoint, request).await,
+            ProviderWire::Responses | ProviderWire::AnthropicMessages => {
+                target.complete_streaming(endpoint, request, sink).await
             }
         }
         .map_err(|error| error.scrub(&endpoint.bearer))
@@ -941,16 +1152,10 @@ impl ChatProvider for WireRoutedProvider {
             return self.complete(endpoint, request).await;
         }
         self.precheck(endpoint).await?;
+        let target = self.target_provider(endpoint);
         match endpoint.wire {
-            ProviderWire::Responses => {
-                self.responses
-                    .complete_with_images(endpoint, request, images)
-                    .await
-            }
-            ProviderWire::AnthropicMessages => {
-                self.anthropic
-                    .complete_with_images(endpoint, request, images)
-                    .await
+            ProviderWire::Responses | ProviderWire::AnthropicMessages => {
+                target.complete_with_images(endpoint, request, images).await
             }
             ProviderWire::ChatCompletions => Err(ProviderError::InvalidResponse(
                 "this wire does not carry a picture".to_string(),
@@ -1911,5 +2116,207 @@ mod picture_tests {
         )
         .unwrap();
         assert!(!body_text.contains("image"));
+    }
+
+    /// #6469 (아16) · #7443 (아17): live-call error classification maps into the closed nine-reason set,
+    /// separates bare 429 / timeouts / 5xx / partial output from pre-execution insufficient
+    /// balance, never leaks secrets/fingerprints, and leaves legacy `is_retryable()` unchanged.
+    #[test]
+    fn live_call_error_classification_is_distinct_from_probe_and_leaks_no_secrets() {
+        let secret = "sk-live-secret-provider-echo-6469";
+        let fp = momo_settings::key_fingerprint(secret, "master-6469");
+        let dirty_body = format!("billing error for key {secret} fp={fp}");
+
+        // Explicit pre-execution insufficient balance -> allows next candidate after send.
+        let no_credit = ProviderError::HttpStatus(402, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints {
+                pre_execution_insufficient_balance: true,
+                ..Default::default()
+            });
+        assert_eq!(
+            no_credit,
+            ModelKeyStopReason::PreExecutionInsufficientBalance
+        );
+        assert!(no_credit.allows_next_candidate());
+        assert!(no_credit.allows_next_candidate_after_send());
+
+        // Partial output ALWAYS stops even if the trailing status was 402/429.
+        let partial = ProviderError::HttpStatus(402, dirty_body.clone()).classify_live_stop_reason(
+            LiveFailureHints {
+                had_partial_output: true,
+                pre_execution_insufficient_balance: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(partial, ModelKeyStopReason::PartialOutput);
+        assert!(!partial.allows_next_candidate());
+        assert!(!partial.allows_next_candidate_after_send());
+
+        // 401/403 without explicit pre-execution balance signal -> PermissionDenied (stops).
+        let auth = ProviderError::HttpStatus(401, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints::default());
+        assert_eq!(auth, ModelKeyStopReason::PermissionDenied);
+        assert!(!auth.allows_next_candidate());
+        assert!(!auth.allows_next_candidate_after_send());
+
+        // 503 and confirmed rate-limit 429 -> LatencyOrRateLimit (stops; NOT next candidate!).
+        let overloaded = ProviderError::HttpStatus(503, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints::default());
+        assert_eq!(overloaded, ModelKeyStopReason::LatencyOrRateLimit);
+        assert!(!overloaded.allows_next_candidate());
+        assert!(!overloaded.allows_next_candidate_after_send());
+
+        let rate_limited = ProviderError::HttpStatus(429, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints {
+                rate_limit_delay_confirmed: true,
+                ..Default::default()
+            });
+        assert_eq!(rate_limited, ModelKeyStopReason::LatencyOrRateLimit);
+        assert!(!rate_limited.allows_next_candidate());
+        assert!(!rate_limited.allows_next_candidate_after_send());
+
+        // Bare 429 and timeout/unreachable -> Unknown (stops).
+        let bare_429 = ProviderError::HttpStatus(429, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints::default());
+        assert_eq!(bare_429, ModelKeyStopReason::Unknown);
+        assert!(!bare_429.allows_next_candidate());
+        assert!(!bare_429.allows_next_candidate_after_send());
+
+        let timed_out = ProviderError::TimedOut(dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints::default());
+        assert_eq!(timed_out, ModelKeyStopReason::Unknown);
+        assert!(!timed_out.allows_next_candidate());
+        assert!(!timed_out.allows_next_candidate_after_send());
+
+        // #6475 Acceptance 1: no post-send ProviderError ever maps to KeyLimitReached.
+        let sample_errors = [
+            ProviderError::HttpStatus(400, dirty_body.clone()),
+            ProviderError::HttpStatus(401, dirty_body.clone()),
+            ProviderError::HttpStatus(402, dirty_body.clone()),
+            ProviderError::HttpStatus(403, dirty_body.clone()),
+            ProviderError::HttpStatus(429, dirty_body.clone()),
+            ProviderError::HttpStatus(500, dirty_body.clone()),
+            ProviderError::HttpStatus(503, dirty_body.clone()),
+            ProviderError::EgressDenied(dirty_body.clone()),
+            ProviderError::TimedOut(dirty_body.clone()),
+            ProviderError::Unreachable(dirty_body.clone()),
+            ProviderError::InvalidResponse(dirty_body.clone()),
+            ProviderError::ErrorEnvelope(dirty_body.clone()),
+            ProviderError::BodyTooLarge { limit: 1024 },
+        ];
+        let hint_matrix = [
+            LiveFailureHints::default(),
+            LiveFailureHints {
+                pre_execution_insufficient_balance: true,
+                ..Default::default()
+            },
+            LiveFailureHints {
+                rate_limit_delay_confirmed: true,
+                ..Default::default()
+            },
+            LiveFailureHints {
+                had_partial_output: true,
+                pre_execution_insufficient_balance: true,
+                rate_limit_delay_confirmed: true,
+            },
+        ];
+        for err in &sample_errors {
+            for hints in hint_matrix {
+                let reason = err.classify_live_stop_reason(hints);
+                assert_ne!(
+                    reason,
+                    ModelKeyStopReason::KeyLimitReached,
+                    "post-send error {err:?} with {hints:?} must never classify as KeyLimitReached"
+                );
+                if reason.allows_next_candidate_after_send() {
+                    assert_eq!(reason, ModelKeyStopReason::PreExecutionInsufficientBalance);
+                }
+            }
+        }
+
+        // Legacy `is_retryable()` contract stays untouched while failover switch is off.
+        assert!(ProviderError::HttpStatus(503, "down".into()).is_retryable());
+        assert!(ProviderError::TimedOut("timeout".into()).is_retryable());
+        assert!(!ProviderError::HttpStatus(401, "nope".into()).is_retryable());
+
+        // Zero secrets or fingerprints in rendered stop reasons.
+        let rendered = format!(
+            "{no_credit} {partial} {auth} {overloaded} {rate_limited} {bare_429} {timed_out}"
+        );
+        assert!(!rendered.contains(secret));
+        assert!(!rendered.contains(&fp));
+    }
+
+    /// #7443 (아17): `infer_live_failure_hints` recognizes only explicit structured pre-execution
+    /// balance signals, keeps bare 429 / 401 / 503 / timeout / partial output closed, and
+    /// `is_confirmed_pre_execution_rejection` never releases reservations for unknown or partial
+    /// outcomes.
+    #[test]
+    fn infer_live_failure_hints_and_pre_execution_release_contract() {
+        let openai_quota = ProviderError::HttpStatus(
+            429,
+            r#"{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"quota exceeded"}}"#
+                .to_string(),
+        );
+        let h_openai = openai_quota.infer_live_failure_hints(false);
+        assert!(h_openai.pre_execution_insufficient_balance);
+        assert_eq!(
+            openai_quota.classify_live_stop_reason(h_openai),
+            ModelKeyStopReason::PreExecutionInsufficientBalance
+        );
+        assert!(openai_quota.is_confirmed_pre_execution_rejection(h_openai));
+
+        let anthropic_credit = ProviderError::HttpStatus(
+            400,
+            r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the API."}}"#
+                .to_string(),
+        );
+        let h_anthropic = anthropic_credit.infer_live_failure_hints(false);
+        assert!(h_anthropic.pre_execution_insufficient_balance);
+        assert!(anthropic_credit.is_confirmed_pre_execution_rejection(h_anthropic));
+
+        // Partial output overrides even an explicit balance signal and NEVER releases.
+        let h_partial = openai_quota.infer_live_failure_hints(true);
+        assert!(h_partial.had_partial_output);
+        assert!(!h_partial.pre_execution_insufficient_balance);
+        assert_eq!(
+            openai_quota.classify_live_stop_reason(h_partial),
+            ModelKeyStopReason::PartialOutput
+        );
+        assert!(!openai_quota.is_confirmed_pre_execution_rejection(h_partial));
+
+        // 401 with echoed text must NEVER be treated as insufficient balance.
+        let auth_spoof = ProviderError::HttpStatus(
+            401,
+            r#"{"error":{"type":"billing_error","message":"credit balance is too low"}}"#
+                .to_string(),
+        );
+        let h_auth = auth_spoof.infer_live_failure_hints(false);
+        assert!(!h_auth.pre_execution_insufficient_balance);
+        assert_eq!(
+            auth_spoof.classify_live_stop_reason(h_auth),
+            ModelKeyStopReason::PermissionDenied
+        );
+        assert!(auth_spoof.is_confirmed_pre_execution_rejection(h_auth));
+
+        // Bare 429 -> Unknown, NOT released.
+        let bare_429 = ProviderError::HttpStatus(429, "Too Many Requests".to_string());
+        let h_bare_429 = bare_429.infer_live_failure_hints(false);
+        assert!(!h_bare_429.pre_execution_insufficient_balance);
+        assert!(!h_bare_429.rate_limit_delay_confirmed);
+        assert_eq!(
+            bare_429.classify_live_stop_reason(h_bare_429),
+            ModelKeyStopReason::Unknown
+        );
+        assert!(!bare_429.is_confirmed_pre_execution_rejection(h_bare_429));
+
+        // Timeout & 503 -> NOT released.
+        let timeout = ProviderError::TimedOut("deadline".to_string());
+        let h_timeout = timeout.infer_live_failure_hints(false);
+        assert!(!timeout.is_confirmed_pre_execution_rejection(h_timeout));
+
+        let err_503 = ProviderError::HttpStatus(503, "overloaded".to_string());
+        let h_503 = err_503.infer_live_failure_hints(false);
+        assert!(!err_503.is_confirmed_pre_execution_rejection(h_503));
     }
 }

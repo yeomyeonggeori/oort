@@ -3,16 +3,18 @@
 //! [`send_message_in_tx`] is the whole invariant story in one function, and it
 //! mirrors Swift `MessageRoutes.swift:123-282` step for step:
 //!
-//! 1. **gapless seq (invariant #4).** A single statement row-locks the channel's
-//!    `channel_seq` row (`UPDATE channel_seq SET last_seq = last_seq + 1 …
-//!    RETURNING`) and inserts the message with that seq in the same statement.
+//! 1. **gapless seq (invariant #4).** Row-locks the channel's `channel_seq` row
+//!    (`SELECT last_seq FROM channel_seq WHERE channel_id = $1 FOR NO KEY UPDATE`),
+//!    attempts the idempotent message insert with `last_seq + 1`, and advances
+//!    `channel_seq.last_seq` **only when a new row was inserted**.
 //!    The row lock serializes concurrent sends to one channel, so seqs are
-//!    contiguous; `message_seq_uniq UNIQUE(channel_id, seq)` (`001_init.sql:184`)
-//!    is the DB backstop if anyone ever swaps the lock for a non-serial scheme.
+//!    contiguous and a deduped retry never bumps `channel_seq.last_seq`;
+//!    `message_seq_uniq UNIQUE(channel_id, seq)` (`001_init.sql:184`) is the DB
+//!    backstop if anyone ever swaps the lock for a non-serial scheme.
 //! 2. **idempotency.** `ON CONFLICT (channel_id, author_member_id, client_msg_id)
-//!    DO NOTHING` makes a retried send a no-op; on a 0-row insert we re-select the
-//!    prior row and return its original seq (exactly-once *effect*). A retry emits
-//!    no second broadcast.
+//!    DO NOTHING` makes a retried send a no-op; on a 0-row insert we leave
+//!    `channel_seq.last_seq` untouched, re-select the prior row and return its
+//!    original seq (exactly-once *effect*). A retry emits no second broadcast.
 //! 3. **single write path + atomicity (invariant #3).** The broadcast is enqueued
 //!    through [`momo_outbox::emit_outbox`] — the workspace's only sanctioned
 //!    outbox egress — on the *same* connection/transaction as the message insert.
@@ -57,12 +59,13 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::attachment::{
-    decode_paged_attachments, link_attachments_in_tx, message_attachments_in_tx,
-    message_attachments_without_media_in_tx, AttachmentLinkRejected, MessageAttachment,
-    PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
+    decode_paged_attachments, link_attachments_for_message_send_in_tx, link_attachments_in_tx,
+    message_attachments_in_tx, message_attachments_without_media_in_tx, AttachmentLinkRejected,
+    MessageAttachment, PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
 };
 use crate::error::{MessagingError, ProvenanceRejected};
 use crate::interaction::{opening_stream_props, STREAM_PROPS_KEY};
+use crate::message_ref::MessageRefStub;
 
 /// `message_type` enum (`001_init.sql:15`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,28 +109,35 @@ impl MessageType {
 /// How a message was sent, when the server has to say so (`message.sent_via`, ADR-0216
 /// D8, #4660).
 ///
-/// A closed set that matches `message_sent_via_ck` (migration 152) value for value. The
+/// A closed set that matches `message_sent_via_ck` (migrations 152 · 245) value for value. The
 /// column is written by the server from the **authenticated credential** of the request
-/// that sent the message — never from anything in the request body — so a client can
-/// neither forge the marker nor strip it. `NULL` (no variant) is every message sent
-/// through the app, by an agent, or by the server itself.
+/// that sent the message, or by a server route that writes a fixed template in a person's
+/// name — never from anything in the request body — so a client can neither forge the
+/// marker nor strip it. `NULL` (no variant) is every other message sent through the app,
+/// by an agent, or by the server itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SentVia {
     /// Sent with a person's developer token (the clients say 「명령줄에서」). Not the tool's
     /// name: the tool a token was made "for" is the maker's unverified choice (D8).
     Dev,
+    /// A fixed text the server wrote in a person's name (ADR-0222 증보 2026-12-14 H2 · 검수 r1
+    /// M3, #7263): the call that brings an agent added to a work item. The person did not type
+    /// it, so a run it wakes has **no requester** wherever one is derived.
+    ServerTemplate,
 }
 
 impl SentVia {
     pub fn as_db_label(self) -> &'static str {
         match self {
             SentVia::Dev => "dev",
+            SentVia::ServerTemplate => "server_template",
         }
     }
 
     pub fn from_db_label(label: &str) -> Option<Self> {
         match label {
             "dev" => Some(SentVia::Dev),
+            "server_template" => Some(SentVia::ServerTemplate),
             _ => None,
         }
     }
@@ -353,7 +363,7 @@ fn decode_stored(row: &sqlx::postgres::PgRow) -> Result<StoredMessage, sqlx::Err
         sqlx::Error::Decode(format!("unknown message_type '{type_label}'").into())
     })?;
     // Fail closed on a label this build does not know, exactly like `message_type`:
-    // `message_sent_via_ck` admits `dev` only, so an unknown value means the schema moved
+    // `message_sent_via_ck` admits `dev` and `server_template` only, so an unknown value means the schema moved
     // ahead of the code, and guessing would put a wrong marker on the wire.
     let sent_via = match row.try_get::<Option<String>, _>("sent_via")? {
         None => None,
@@ -422,13 +432,30 @@ pub(crate) fn insert_sent_via(payload: &mut Map<String, Value>, sent_via: Option
     }
 }
 
-/// [`build_broadcast_payload`] for a stored message, with its [`SentVia`] marker on the
-/// inner payload when it has one (ADR-0216 D8). The send spine's own builder; the
-/// positional one stays as it was for its other callers and tests.
+/// The `message.new` / `message.edited` key that carries [`MessageRefStub`] placeholders
+/// (ADR-0226 D5, #6366). Stubs carry only `id`, `role`, and `kind` — never a target id,
+/// excerpt, name, or `on_behalf_of_member_id` (I1 ②).
+pub(crate) const REFS_PAYLOAD_KEY: &str = "refs";
+
+/// Put the reference stubs on a realtime message payload — **only when non-empty**.
+///
+/// Omitted when empty so messages without references (and sends when the operator switch is off)
+/// keep byte-identical payloads.
+pub(crate) fn insert_message_ref_stubs(payload: &mut Map<String, Value>, refs: &[MessageRefStub]) {
+    if !refs.is_empty() {
+        payload.insert(REFS_PAYLOAD_KEY.into(), json!(refs));
+    }
+}
+
+/// [`build_broadcast_payload`] for a stored message, with its [`SentVia`] marker,
+/// `also_in_channel` flag, and [`MessageRefStub`] placeholders on the inner payload when present
+/// (ADR-0216 D8 · ADR-0148 · ADR-0226 D5). The send spine's own builder; the positional one stays
+/// as it was for its other callers and tests.
 fn stored_broadcast_payload(
     workspace_id: Uuid,
     message: &StoredMessage,
     attachments: &[MessageAttachment],
+    refs: &[MessageRefStub],
 ) -> Value {
     let mut payload = build_broadcast_payload(
         workspace_id,
@@ -452,6 +479,8 @@ fn stored_broadcast_payload(
         insert_sent_via(inner, message.sent_via);
         // ADR-0148 증보 — same rule, same place: on only when on.
         insert_also_in_channel(inner, message.also_in_channel);
+        // ADR-0226 D5 (#6366) — stubs only (`id`, `role`, `kind`), never resolved fields.
+        insert_message_ref_stubs(inner, refs);
     }
     payload
 }
@@ -674,10 +703,16 @@ pub enum SendRejected {
     Attachment(#[from] AttachmentLinkRejected),
     /// ADR-0177 증보 D17 (#5822): a retry whose `client_msg_id` names a message this sender can no
     /// longer read — it is below the floor they set by leaving the 1:1. Nothing was inserted (the
-    /// idempotency conflict proves the row exists), and the bumped seq must roll back with the
-    /// transaction like every other refusal.
+    /// idempotency conflict proves the row exists), `channel_seq.last_seq` was not advanced, and
+    /// the transaction rolls back like every other refusal.
     #[error("the retried message is from before this conversation was left")]
     BeforeHistoryFloor,
+    /// ADR-0229 R22 (#6666): the channel is an archived public or private channel. Refused before
+    /// the insert when the archive was already visible, or right after it when the archive
+    /// committed while this send waited on the channel row — either way the transaction must roll
+    /// back (`crate::archive_guard`).
+    #[error("this channel is archived and takes no new writes")]
+    ChannelArchived,
 }
 
 /// What the idempotent insert found.
@@ -686,6 +721,8 @@ enum Inserted {
     Row(Box<StoredMessage>, bool),
     /// The `client_msg_id` conflicted with a row the transaction cannot read (ADR-0177 증보 D17).
     HiddenDuplicate,
+    /// ADR-0229 R22 (#6666): the channel is archived. See [`insert_message_in_tx`].
+    ChannelArchived,
 }
 
 impl Inserted {
@@ -695,19 +732,34 @@ impl Inserted {
         match self {
             Inserted::Row(message, deduped) => Ok((*message, deduped)),
             Inserted::HiddenDuplicate => Err(DbError::from(sqlx::Error::RowNotFound)),
+            // ADR-0229 R22 (#6666): the paths with no rejection channel (server-composed lines, an
+            // agent's answer, a run line) fail exactly as a send into an unknown channel does —
+            // an error the caller propagates, so its transaction rolls back and nothing lands.
+            Inserted::ChannelArchived => Err(DbError::from(sqlx::Error::RowNotFound)),
         }
     }
 }
 
-/// Steps 1+2 of the spine: row-locked seq bump and idempotent insert, in one
-/// statement. Returns the stored row and whether it was a dedup hit.
+/// Steps 1+2 of the spine: row-locked seq allocation and idempotent insert,
+/// advancing `channel_seq.last_seq` only when a new row is actually inserted.
+/// Returns the stored row and whether it was a dedup hit.
 ///
 /// Split out of [`send_message_in_tx`] (B1.2) so a caller can interleave work
 /// between the insert and the broadcast — specifically the mention pass, which
 /// must run *before* the payload is built because Swift's payload carries
-/// `props.mention_member_ids`. The statement itself is byte-for-byte the B1 one,
-/// plus `sent_via` (ADR-0216 D8): `NULL` — the column's own default — for every caller
-/// but the developer-token send, so nothing any other path writes changes.
+/// `props.mention_member_ids`. Also carries `sent_via` (ADR-0216 D8): `NULL` —
+/// the column's own default — for every caller but the developer-token send, so
+/// nothing any other path writes changes.
+///
+/// Why the seq bump is conditional instead of a data-modifying CTE (#6719):
+/// in PostgreSQL a `WITH bumped AS (UPDATE channel_seq ...)` CTE always runs
+/// to completion even when the outer `INSERT ... ON CONFLICT DO NOTHING` inserts
+/// 0 rows. Committing a deduped retry after that CTE leaves `channel_seq.last_seq`
+/// ahead of `MAX(message.seq)`, which inflates other members' unread counts and
+/// creates seq gaps for subsequent messages. Locking `channel_seq` first with
+/// `FOR NO KEY UPDATE` keeps the exact same per-channel serialization and lock
+/// order, while updating `last_seq` only in the `Some(row)` arm keeps retries
+/// side-effect-free.
 ///
 /// `sent_via` is a parameter of the spine rather than a field of [`NewMessage`] on
 /// purpose. `NewMessage` is built as a literal by dozens of producers, and a field there
@@ -725,25 +777,44 @@ async fn insert_message_in_tx(
     sent_via: Option<SentVia>,
     also_in_channel: bool,
 ) -> Result<Inserted, DbError> {
+    // ADR-0229 R22 (#6666) — an archived public/private channel takes no message, from any
+    // producer. Read first so a refused send writes nothing at all (not even the seq bump), and
+    // read again after the insert below (see there).
+    if crate::archive_guard::channel_archived_in_tx(&mut *conn, input.channel_id).await? {
+        return Ok(Inserted::ChannelArchived);
+    }
+    let channel_id = input.channel_id;
+
     let hlc_ts = input
         .hlc_ts
         .unwrap_or_else(|| Utc::now().timestamp_millis());
     let hlc_count = input.hlc_count.unwrap_or(0);
 
-    // Step 1+2: row-lock seq bump + idempotent insert in one statement.
+    // Step 1: Row-lock `channel_seq` before inserting, without advancing `last_seq` yet.
+    // `FOR NO KEY UPDATE` matches the lock strength the old `UPDATE` acquired, serializing
+    // concurrent sends and concurrent retries on the same channel (under READ COMMITTED,
+    // waiting callers re-read the committed `last_seq` via EvalPlanQual on wake-up).
+    let current_seq: Option<i64> = sqlx::query_scalar(
+        "SELECT last_seq FROM channel_seq WHERE channel_id = $1 FOR NO KEY UPDATE",
+    )
+    .bind(input.channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(current_seq) = current_seq else {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    };
+    let next_seq = current_seq + 1;
+
+    // Step 2: Idempotent insert with the candidate seq. A duplicate
+    // `(channel_id, author_member_id, client_msg_id)` hits `ON CONFLICT DO NOTHING`,
+    // inserts 0 rows, fires no `AFTER INSERT` triggers, and leaves `channel_seq.last_seq`
+    // unchanged.
     let insert_sql = format!(
-        "WITH bumped AS ( \
-           UPDATE channel_seq \
-              SET last_seq = last_seq + 1 \
-            WHERE channel_id = $1 \
-           RETURNING last_seq AS seq \
-         ) \
-         INSERT INTO message \
+        "INSERT INTO message \
            (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, \
             type, body, props, root_id, reply_to_id, client_msg_id, run_id, sent_via, \
             also_in_channel) \
-         SELECT $2, $1, b.seq, $3, $4, $5, $6::message_type, $7, $8, $9, $10, $11, $12, $13, $14 \
-           FROM bumped b \
+         VALUES ($2, $1, $15, $3, $4, $5, $6::message_type, $7, $8, $9, $10, $11, $12, $13, $14) \
          ON CONFLICT (channel_id, author_member_id, client_msg_id) DO NOTHING \
          RETURNING {STORED_COLS}"
     );
@@ -762,15 +833,27 @@ async fn insert_message_in_tx(
         .bind(input.run_id)
         .bind(sent_via.map(SentVia::as_db_label))
         .bind(also_in_channel)
+        .bind(next_seq)
         .fetch_optional(&mut *conn)
         .await?;
 
     let inserted = match inserted {
-        Some(row) => Inserted::Row(Box::new(decode_stored(&row)?), false),
+        Some(row) => {
+            // Step 3: Commit the seq bump ONLY when a row was actually inserted.
+            // `message_last_readable_seq_trg` (AFTER INSERT) has already updated
+            // `last_readable_seq`; updating only `last_seq` preserves it.
+            sqlx::query("UPDATE channel_seq SET last_seq = $2 WHERE channel_id = $1")
+                .bind(input.channel_id)
+                .bind(next_seq)
+                .execute(&mut *conn)
+                .await?;
+            Inserted::Row(Box::new(decode_stored(&row)?), false)
+        }
         None => {
             // 0 rows → idempotency hit: re-select the prior message and return
             // its original seq (exactly-once effect). Only reachable with a
-            // non-NULL client_msg_id (NULL never conflicts).
+            // non-NULL client_msg_id (NULL never conflicts). `channel_seq` was
+            // locked in Step 1 and never bumped.
             let select_sql = format!(
                 "SELECT {STORED_COLS} FROM message \
                   WHERE channel_id = $1 AND author_member_id = $2 AND client_msg_id = $3"
@@ -784,26 +867,88 @@ async fn insert_message_in_tx(
             match existing {
                 Some(row) => Inserted::Row(Box::new(decode_stored(&row)?), true),
                 None => {
-                    // No visible prior row and no insert. Either the channel_seq row was absent
-                    // (unknown channel — nothing was attempted), or the insert DID conflict and the
-                    // earlier row is hidden from this transaction by a `message` read policy
-                    // (ADR-0177 증보 D17: a retry from before the sender left the 1:1).
-                    let channel_known: bool = sqlx::query_scalar(
-                        "SELECT EXISTS (SELECT 1 FROM channel_seq WHERE channel_id = $1)",
-                    )
-                    .bind(input.channel_id)
-                    .fetch_one(&mut *conn)
-                    .await?;
-                    if !channel_known {
-                        return Err(DbError::from(sqlx::Error::RowNotFound));
-                    }
+                    // `channel_seq` existed in Step 1 (unknown channels already
+                    // returned `RowNotFound`), so the insert DID conflict and the
+                    // earlier row is hidden from this transaction by a `message`
+                    // read policy (ADR-0177 증보 D17: a retry from before the
+                    // sender left the 1:1).
                     Inserted::HiddenDuplicate
                 }
             }
         }
     };
 
+    // ADR-0229 R22 (#6666) — the second read, and the one that closes the race. The insert's
+    // `message.channel_id` foreign key took `KEY SHARE` on the channel row, which conflicts with
+    // the `FOR UPDATE` an archive holds (`lock_channel_archive_target_in_tx`). So either the archive
+    // committed before that lock was granted — and this new statement sees it — or the archive is
+    // now waiting for this transaction and will land after the message. The caller gets the
+    // refusal and must roll back (every caller propagates it).
+    if crate::archive_guard::channel_archived_in_tx(&mut *conn, channel_id).await? {
+        return Ok(Inserted::ChannelArchived);
+    }
+
     Ok(inserted)
+}
+
+/// Source tag stamped on server-composed subscription / personal-agent notices
+/// (`momo_agent::SUBSCRIPTION_NOTICE_SOURCE`).
+pub const SUBSCRIPTION_NOTICE_SOURCE: &str = "server.subscription_agent.notice.v1";
+
+/// Guest-safe nameless copy for a `non_owner` personal-agent notice (#6521).
+/// Carries 0 chars of owner display name or owner id.
+pub const GUEST_NON_OWNER_NOTICE_BODY: &str =
+    "개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.";
+
+/// Guest-safe nameless copy for a `connector_non_owner` notice (#6521).
+/// Carries 0 chars of owner display name or owner id.
+pub const GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY: &str =
+    "이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.";
+
+/// Returns the guest-safe nameless notice sentence for a server-written
+/// subscription/connector non-owner notice `kind`, or `None` for any other kind.
+pub fn guest_redacted_subscription_notice_body_by_kind(kind: &str) -> Option<&'static str> {
+    match kind {
+        "non_owner" => Some(GUEST_NON_OWNER_NOTICE_BODY),
+        "connector_non_owner" => Some(GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY),
+        _ => None,
+    }
+}
+
+/// If `props` marks a server-written non-owner notice that names an owner in
+/// `message.body`, returns the guest-safe nameless replacement body (#6521).
+pub fn guest_redacted_subscription_notice_body(props: &Value) -> Option<&'static str> {
+    if props.get("source").and_then(Value::as_str) != Some(SUBSCRIPTION_NOTICE_SOURCE) {
+        return None;
+    }
+    props
+        .get("subscription_notice")
+        .and_then(Value::as_str)
+        .and_then(guest_redacted_subscription_notice_body_by_kind)
+}
+
+/// Apply guest-viewer owner-name redaction in place across a history/replies page
+/// (covering both each message's own body and any quoted `reply_to` body).
+/// Deleted tombstones remain untouched (`body = None`).
+pub fn redact_paged_messages_for_guest(messages: &mut [PagedMessage]) {
+    for paged in messages {
+        if paged.message.deleted_at.is_none() && paged.message.state != "deleted" {
+            if let Some(redacted) = guest_redacted_subscription_notice_body(&paged.message.props) {
+                paged.message.body = Some(redacted.to_string());
+            }
+        }
+        if let Some(quoted) = paged.reply_to.as_mut() {
+            if quoted.deleted_at.is_none() && quoted.state != "deleted" {
+                if let Some(redacted) = quoted
+                    .subscription_notice_kind
+                    .as_deref()
+                    .and_then(guest_redacted_subscription_notice_body_by_kind)
+                {
+                    quoted.body = Some(redacted.to_string());
+                }
+            }
+        }
+    }
 }
 
 /// Step 3 (+ the optional B1.2 mention pass): finish a send by enqueuing the
@@ -813,6 +958,7 @@ async fn insert_message_in_tx(
 /// A deduped retry emits nothing and records no mentions: the message it
 /// returns already exists, so re-running either would double-count a badge and
 /// double-publish a message the client has seen.
+#[allow(clippy::too_many_arguments)]
 async fn finish_send_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -821,6 +967,8 @@ async fn finish_send_in_tx(
     mentions: MentionPolicy,
     threads: ThreadPolicy,
     attachments_policy: AttachmentPolicy,
+    refs: &[MessageRefStub],
+    broadcast_body_override: Option<&str>,
 ) -> Result<SentMessage, DbError> {
     if deduped {
         // A retry still reports the root's rollup: the caller asked "what is
@@ -930,10 +1078,18 @@ async fn finish_send_in_tx(
         }
     };
 
-    // ADR-0216 D8 — the payload describes the row, marker included: a developer-token
-    // message reaches every live client already carrying `sent_via`, and every other
-    // message's payload is the same bytes it always was (the key is absent, not null).
-    let payload = stored_broadcast_payload(workspace_id, &message, &attachments);
+    // ADR-0216 D8 · ADR-0226 D5 — the payload describes the row, marker and ref stubs included.
+    // #6521: when a non-owner notice is posted into a channel with an active guest,
+    // `broadcast_body_override` emits the nameless sentence on the shared channel
+    // realtime stream while Postgres keeps the member sentence for non-guest reads.
+    let payload = match broadcast_body_override {
+        Some(redacted_body) => {
+            let mut broadcast_message = message.clone();
+            broadcast_message.body = Some(redacted_body.to_string());
+            stored_broadcast_payload(workspace_id, &broadcast_message, &attachments, refs)
+        }
+        None => stored_broadcast_payload(workspace_id, &message, &attachments, refs),
+    };
     let outbox_id = emit_outbox(
         &mut *conn,
         workspace_id,
@@ -943,6 +1099,21 @@ async fn finish_send_in_tx(
         Some(message.channel_id),
     )
     .await?;
+
+    // #7720 (ADR-0233 D2 · D3 · D4): single Rust outbox chokepoint for `message.created`,
+    // in the same transaction as the message insert. No-op when the switch is off.
+    if message.message_type == MessageType::Text {
+        momo_outbox::enqueue_message_created_in_tx(
+            &mut *conn,
+            workspace_id,
+            message.id,
+            message.channel_id,
+            message.seq,
+            message.created_at,
+            momo_outbox::message_created_enabled_from_env(),
+        )
+        .await?;
+    }
 
     // Additive second publication on the same channel, same partition key, so
     // the relay keeps it behind the reply it describes.
@@ -1014,6 +1185,8 @@ pub async fn send_message_in_tx(
         MentionPolicy::Skip,
         ThreadPolicy::Skip,
         AttachmentPolicy::Skip,
+        &[],
+        None,
     )
     .await
 }
@@ -1047,6 +1220,19 @@ pub async fn send_thread_notice_in_tx(
     workspace_id: Uuid,
     input: NewMessage,
 ) -> Result<SentMessage, DbError> {
+    send_thread_notice_with_broadcast_body_in_tx(conn, workspace_id, input, None).await
+}
+
+/// [`send_thread_notice_in_tx`] with an optional `broadcast_body_override`
+/// emitted in the channel `message.new` outbox payload (#6521: keeps the stored
+/// member sentence in Postgres while preventing guest subscribers on a channel
+/// from receiving an owner display name over realtime).
+pub async fn send_thread_notice_with_broadcast_body_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+    broadcast_body_override: Option<&str>,
+) -> Result<SentMessage, DbError> {
     let (message, deduped) = insert_message_in_tx(conn, workspace_id, input, None, false)
         .await?
         .into_row()?;
@@ -1058,6 +1244,8 @@ pub async fn send_thread_notice_in_tx(
         MentionPolicy::Skip,
         ThreadPolicy::Maintain,
         AttachmentPolicy::Skip,
+        &[],
+        broadcast_body_override,
     )
     .await
 }
@@ -1097,6 +1285,7 @@ pub async fn send_thread_notice_with_run_pictures_in_tx(
                     workspace_id,
                     channel_id,
                     message.id,
+                    message.seq,
                     author_member_id,
                     None,
                     &attachment_ids,
@@ -1116,6 +1305,8 @@ pub async fn send_thread_notice_with_run_pictures_in_tx(
         MentionPolicy::Skip,
         ThreadPolicy::Maintain,
         AttachmentPolicy::ProjectWithoutMedia,
+        &[],
+        None,
     )
     .await?))
 }
@@ -1199,6 +1390,11 @@ pub async fn send_message_with_mentions_in_tx(
     send_message_with_mentions_via_in_tx(conn, workspace_id, input, extras, None).await
 }
 
+/// Boxed future returned by the pre-broadcast hook of [`send_message_with_mentions_and_refs_in_tx`].
+pub type BeforeBroadcastFuture<'c, E> = std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<Vec<MessageRefStub>, E>> + Send + 'c>,
+>;
+
 /// [`send_message_with_mentions_in_tx`], recording **how** the message was sent
 /// (`message.sent_via`, ADR-0216 D8 · R12, #4660).
 ///
@@ -1218,6 +1414,42 @@ pub async fn send_message_with_mentions_via_in_tx(
     extras: SendExtras<'_>,
     sent_via: Option<SentVia>,
 ) -> Result<Result<SentMessage, SendRejected>, DbError> {
+    send_message_with_mentions_and_refs_in_tx(
+        conn,
+        workspace_id,
+        input,
+        extras,
+        sent_via,
+        |_conn, _message, _deduped| Box::pin(async move { Ok::<_, DbError>(Vec::new()) }),
+    )
+    .await
+}
+
+/// [`send_message_with_mentions_via_in_tx`] with a caller hook that runs **after** the message
+/// insert and attachment binding and **before** mentions and `message.new` broadcast
+/// (ADR-0226 D5, #6366).
+///
+/// Used by `oort_message_post` to write its `origin` row into `message_ref` in the same
+/// transaction: if the per-run limit refuses the post (`Err`), the caller's error rolls back the
+/// entire send before any mention badge, thread rollup, outbox row, or hosted-inbox entry is
+/// written; if it succeeds, the returned [`MessageRefStub`] list (or empty when the display switch
+/// is off) rides the `message.new` outbox payload.
+pub async fn send_message_with_mentions_and_refs_in_tx<E, F>(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+    extras: SendExtras<'_>,
+    sent_via: Option<SentVia>,
+    before_broadcast: F,
+) -> Result<Result<SentMessage, SendRejected>, E>
+where
+    E: From<DbError> + Send,
+    F: for<'c> FnOnce(
+        &'c mut PgConnection,
+        &'c StoredMessage,
+        bool,
+    ) -> BeforeBroadcastFuture<'c, E>,
+{
     let SendExtras {
         signature,
         attachment_ids,
@@ -1258,6 +1490,7 @@ pub async fn send_message_with_mentions_via_in_tx(
         match insert_message_in_tx(conn, workspace_id, input, sent_via, also_in_channel).await? {
             Inserted::Row(message, deduped) => (*message, deduped),
             Inserted::HiddenDuplicate => return Ok(Err(SendRejected::BeforeHistoryFloor)),
+            Inserted::ChannelArchived => return Ok(Err(SendRejected::ChannelArchived)),
         };
 
     if let Some(signature) = signature {
@@ -1280,11 +1513,12 @@ pub async fn send_message_with_mentions_via_in_tx(
     // attachment already linked — to this very message — and refuse a request
     // that had in fact succeeded.
     if !deduped && !attachment_ids.is_empty() {
-        if let Err(rejected) = link_attachments_in_tx(
+        if let Err(rejected) = link_attachments_for_message_send_in_tx(
             &mut *conn,
             workspace_id,
             channel_id,
             message.id,
+            message.seq,
             author_member_id,
             via_token_id,
             attachment_ids,
@@ -1295,6 +1529,10 @@ pub async fn send_message_with_mentions_via_in_tx(
         }
     }
 
+    // ADR-0226 D5 (#6366): caller records any structured ref rows (and may refuse the whole send
+    // via `Err`) before mentions, thread rollup, and the `message.new` broadcast are emitted.
+    let ref_stubs = before_broadcast(conn, &message, deduped).await?;
+
     let sent = finish_send_in_tx(
         conn,
         workspace_id,
@@ -1303,6 +1541,8 @@ pub async fn send_message_with_mentions_via_in_tx(
         MentionPolicy::Record,
         ThreadPolicy::Maintain,
         AttachmentPolicy::Project,
+        &ref_stubs,
+        None,
     )
     .await?;
 
@@ -1628,6 +1868,55 @@ pub async fn patch_and_prune_message_props_in_tx(
     Ok(updated.rows_affected() > 0)
 }
 
+/// Patch the in-channel system card (`props.source = "server.hosted_seat_request.v1"`)
+/// for a single `hosted_seat_request` (`#7527 AI-E3`) when it settles (`withdrawn`,
+/// `approved`, or `declined`) and re-publish the card in place via `message.edited`.
+///
+/// No new message row, no `channel_seq` increment, no `inbox_item`, and no push
+/// candidate is emitted.
+#[allow(clippy::too_many_arguments)]
+pub async fn settle_hosted_seat_request_card_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    seat_request_id: Uuid,
+    status: &str,
+    decided_at: chrono::DateTime<chrono::Utc>,
+    body: Option<&str>,
+    refs_policy: crate::EditedFrameRefs,
+) -> Result<bool, DbError> {
+    let decided_at_rfc3339 = decided_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let patch = serde_json::json!({
+        "status": status,
+        "decided_at": decided_at_rfc3339,
+    });
+    let message_id: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE message \
+            SET props = COALESCE(props, '{}'::jsonb) || $4::jsonb, \
+                body = COALESCE($5, body) \
+          WHERE workspace_id = $1 \
+            AND channel_id = $2 \
+            AND client_msg_id = $3 \
+            AND type = 'system' \
+            AND props->>'source' = 'server.hosted_seat_request.v1' \
+            AND props->>'seat_request_id' = $3::text \
+            AND deleted_at IS NULL \
+         RETURNING id",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(seat_request_id)
+    .bind(&patch)
+    .bind(body)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(message_id) = message_id else {
+        return Ok(false);
+    };
+    crate::emit_message_edited_in_tx(conn, workspace_id, message_id, refs_policy).await?;
+    Ok(true)
+}
+
 /// List a channel's live messages in ascending `seq` order (the authoritative
 /// per-channel order), capped at `limit`.
 pub async fn list_messages(
@@ -1764,6 +2053,10 @@ pub struct QuotedMessage {
     /// depending on which path resolved it. The projection therefore states the
     /// client's predicate in SQL rather than trusting the writers.
     pub props_kind: Option<String>,
+    /// Server-stamped `props->>'subscription_notice'` when `props->>'source'`
+    /// matches [`SUBSCRIPTION_NOTICE_SOURCE`] on a live quoted row (#6521).
+    /// Internal read metadata used for guest redaction; never serialized.
+    pub subscription_notice_kind: Option<String>,
 }
 
 /// The history/replies column list with the rollup join attached. Column names
@@ -1785,7 +2078,12 @@ const PAGED_COLS: &str = "m.id, m.workspace_id, m.channel_id, m.seq, m.hlc_ts, m
            AND jsonb_typeof(q.props->'kind') = 'string' \
            AND (q.props->>'kind') <> '' \
           THEN q.props->>'kind' \
-     END AS quote_props_kind";
+     END AS quote_props_kind, \
+     CASE WHEN q.state::text <> 'deleted' \
+           AND q.deleted_at IS NULL \
+           AND q.props->>'source' = 'server.subscription_agent.notice.v1' \
+          THEN q.props->>'subscription_notice' \
+     END AS quote_subscription_notice_kind";
 
 /// [`PAGED_COLS`] plus the attachment aggregate. A second constant rather than
 /// an extension of the first because `interaction.rs` keeps its own column list
@@ -1844,6 +2142,7 @@ fn decode_quoted(row: &sqlx::postgres::PgRow) -> Result<Option<QuotedMessage>, s
         deleted_at: row.try_get("quote_deleted_at")?,
         quotes_another: row.try_get("quote_quotes_another")?,
         props_kind: row.try_get("quote_props_kind")?,
+        subscription_notice_kind: row.try_get("quote_subscription_notice_kind")?,
     }))
 }
 
@@ -1927,6 +2226,301 @@ pub async fn list_channel_page(
         .map(decode_paged)
         .collect::<Result<_, _>>()
         .map_err(DbError::from)
+}
+
+/// A read floor an agent's channel read adds to [`list_channel_page`] (ADR-0229 D3 읽는 단계,
+/// #6982). `None` at the call site is the whole channel (③, or a seat the access layer has not
+/// reached yet). The floor lives in the statement, so a page is full of readable rows and its
+/// cursor never steps over a row the agent may not see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelPageReadFloor {
+    /// ①: only threads holding a valid call of `agent_member_id` (a human's message naming it in
+    /// `props.mention_member_ids` that triggered one of its runs, #6996) — the call, its root and
+    /// every reply of that thread.
+    MentionThreads { agent_member_id: Uuid },
+    /// ②: ①, plus every message created at or after `approved_at` (R26 keeps ①'s threads).
+    MentionThreadsOrSince {
+        agent_member_id: Uuid,
+        approved_at: DateTime<Utc>,
+    },
+}
+
+impl ChannelPageReadFloor {
+    /// The agent whose floor this is, and ②'s approval time.
+    fn parts(self) -> (Uuid, Option<DateTime<Utc>>) {
+        match self {
+            Self::MentionThreads { agent_member_id } => (agent_member_id, None),
+            Self::MentionThreadsOrSince {
+                agent_member_id,
+                approved_at,
+            } => (agent_member_id, Some(approved_at)),
+        }
+    }
+}
+
+/// The read floor as one SQL condition on the row `m` (ADR-0229 D3, #6982 · #6996): the ONE
+/// spelling both floored reads use — the conversation page and the queued snapshot a job carries —
+/// so the two cannot drift. `channel` is the channel both statements read (the same value as
+/// `m.channel_id`), `token` the agent's mention token, `agent` its member id and `since` the
+/// approval time (read for ② only). The call threads are one uncorrelated set, so the planner
+/// hashes it once per statement instead of probing it per row (#6996: 200 000 rows, ② newest
+/// page 0.2 ms).
+///
+/// ①'s thread opens only for a **valid call** (#6996 M-3) or an **assigned signal** (ADR-0229 D3 ·
+/// R84 · ADR-0235 D4, #7755): either a human's message naming the agent in server-written
+/// `props.mention_member_ids` that triggered one of its runs, OR a webhook-authored signal message
+/// (`webhook_installation.author_member_id`) that triggered one of its `wake_reason = 'signal'`
+/// runs. A mention that made no run, another agent's call/signal, or a run still held for an
+/// in-place channel grant (`input.hold = 'channel_grant'`, #7085 D) do not open a thread.
+fn agent_read_floor_predicate(
+    floor: ChannelPageReadFloor,
+    channel: &str,
+    token: &str,
+    agent: &str,
+    since: &str,
+) -> String {
+    let since = match floor {
+        ChannelPageReadFloor::MentionThreads { .. } => String::new(),
+        ChannelPageReadFloor::MentionThreadsOrSince { .. } => format!("OR m.created_at >= {since}"),
+    };
+    format!(
+        "(COALESCE(m.root_id, m.id) IN ( \
+            SELECT COALESCE(call_msg.root_id, call_msg.id) FROM message call_msg \
+              JOIN member call_author ON call_author.id = call_msg.author_member_id \
+             WHERE call_msg.channel_id = {channel} \
+               AND EXISTS (SELECT 1 FROM agent_run call_run \
+                            WHERE call_run.workspace_id = call_msg.workspace_id \
+                              AND call_run.trigger_message_id = call_msg.id \
+                              AND call_run.agent_member_id = {agent} \
+                              AND call_run.channel_id = call_msg.channel_id \
+                              AND call_run.input->>'hold' IS DISTINCT FROM 'channel_grant' \
+                              AND ((call_author.kind = 'human' \
+                                    AND jsonb_typeof(call_msg.props->'mention_member_ids') = 'array' \
+                                    AND jsonb_exists(call_msg.props->'mention_member_ids', {token})) \
+                                OR (call_run.input->>'wake_reason' = 'signal' \
+                                    AND EXISTS (SELECT 1 FROM webhook_installation sig_wi \
+                                                 WHERE sig_wi.workspace_id = call_msg.workspace_id \
+                                                   AND sig_wi.channel_id = call_msg.channel_id \
+                                                   AND sig_wi.author_member_id = call_msg.author_member_id))))) \
+         {since})"
+    )
+}
+
+/// [`channel_page_sql`] plus a [`ChannelPageReadFloor`]. `$3` is always the cursor seq (bound
+/// even for the newest page, where the statement does not read it); the floor reads `$4`
+/// (the agent's mention token), `$5` (the agent's member id) and, for ②, `$6` (the approval
+/// time).
+fn channel_page_within_floor_sql(cursor: HistoryCursor, floor: ChannelPageReadFloor) -> String {
+    let (predicate, order) = match cursor {
+        HistoryCursor::Newest => ("", "DESC"),
+        HistoryCursor::Before(_) => ("AND m.seq < $3 ", "DESC"),
+        HistoryCursor::After(_) => ("AND m.seq > $3 ", "ASC"),
+    };
+    let floor = agent_read_floor_predicate(floor, "$1", "$4", "$5", "$6");
+    let cols = paged_cols_with_attachments();
+    format!(
+        "SELECT {cols} FROM message m {PAGED_THREAD_JOIN} {PAGED_QUOTE_JOIN} \
+         {PAGED_ATTACHMENT_JOIN} \
+          WHERE m.channel_id = $1 {predicate}\
+            AND {floor} \
+          ORDER BY m.seq {order} \
+          LIMIT $2"
+    )
+}
+
+/// The members of `message_ids` (all of `channel_id`) that `floor` lets the agent read — the
+/// filter for the conversation snapshot a job carries (`work.recentMessages`, #6996). Same
+/// condition as [`list_channel_page_within_floor`]; an id that is not a message of this channel
+/// is not returned.
+pub async fn message_ids_within_floor_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    message_ids: &[Uuid],
+    floor: ChannelPageReadFloor,
+) -> Result<std::collections::HashSet<Uuid>, DbError> {
+    if message_ids.is_empty() {
+        return Ok(std::collections::HashSet::new());
+    }
+    let predicate = agent_read_floor_predicate(floor, "$1", "$3", "$4", "$5");
+    let sql = format!(
+        "SELECT m.id FROM message m \
+          WHERE m.channel_id = $1 AND m.id = ANY($2) AND {predicate}"
+    );
+    let (agent_member_id, approved_at) = floor.parts();
+    let mut query = sqlx::query_scalar::<_, Uuid>(&sql)
+        .bind(channel_id)
+        .bind(message_ids)
+        .bind(crate::read_state::mention_id_token(agent_member_id))
+        .bind(agent_member_id);
+    if let Some(approved_at) = approved_at {
+        query = query.bind(approved_at);
+    }
+    Ok(query.fetch_all(&mut *conn).await?.into_iter().collect())
+}
+
+/// [`list_channel_page`] held to `floor` (ADR-0229 D3, #6982). Same ordering, cursor and
+/// tombstone rules; rows outside the floor are simply not in the page, so a refused range reads
+/// exactly like a range with no messages.
+pub async fn list_channel_page_within_floor(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    cursor: HistoryCursor,
+    limit: i64,
+    floor: ChannelPageReadFloor,
+) -> Result<Vec<PagedMessage>, DbError> {
+    let sql = channel_page_within_floor_sql(cursor, floor);
+    let seq = match cursor {
+        HistoryCursor::Newest => 0,
+        HistoryCursor::Before(seq) | HistoryCursor::After(seq) => seq,
+    };
+    let (agent_member_id, approved_at) = floor.parts();
+    let mut query = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(limit)
+        .bind(seq)
+        .bind(crate::read_state::mention_id_token(agent_member_id))
+        .bind(agent_member_id);
+    if let Some(approved_at) = approved_at {
+        query = query.bind(approved_at);
+    }
+    let rows = query.fetch_all(&mut *conn).await?;
+    rows.iter()
+        .map(decode_paged)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)
+}
+
+/// [`channel_page_sql`] narrowed in SQL to a single signal thread (`m.id = $3 OR m.root_id = $3`,
+/// ADR-0235 D8 · ADR-0229 R84 · #7755). Filtering inside the SQL `WHERE` clause before `LIMIT`
+/// ensures the page fills with signal-thread rows and `nextBefore` never leaks sequence numbers
+/// of hidden messages outside the thread.
+fn channel_page_for_thread_sql(cursor: HistoryCursor) -> String {
+    let (predicate, order) = match cursor {
+        HistoryCursor::Newest => ("", "DESC"),
+        HistoryCursor::Before(_) => ("AND m.seq < $4 ", "DESC"),
+        HistoryCursor::After(_) => ("AND m.seq > $4 ", "ASC"),
+    };
+    let cols = paged_cols_with_attachments();
+    format!(
+        "SELECT {cols} FROM message m {PAGED_THREAD_JOIN} {PAGED_QUOTE_JOIN} \
+         {PAGED_ATTACHMENT_JOIN} \
+          WHERE m.channel_id = $1 \
+            AND (m.id = $3 OR m.root_id = $3) \
+            {predicate}\
+          ORDER BY m.seq {order} \
+          LIMIT $2"
+    )
+}
+
+/// [`list_channel_page`] narrowed in SQL to one thread (`thread_root_id` itself and its replies).
+pub async fn list_channel_page_for_thread(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    thread_root_id: Uuid,
+    cursor: HistoryCursor,
+    limit: i64,
+) -> Result<Vec<PagedMessage>, DbError> {
+    let sql = channel_page_for_thread_sql(cursor);
+    let mut query = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(limit)
+        .bind(thread_root_id);
+    match cursor {
+        HistoryCursor::Newest => {}
+        HistoryCursor::Before(seq) | HistoryCursor::After(seq) => query = query.bind(seq),
+    }
+    let rows = query.fetch_all(&mut *conn).await?;
+    rows.iter()
+        .map(decode_paged)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)
+}
+
+/// The members of `message_ids` (all of `channel_id`) that belong to `thread_root_id`
+/// (`m.id = thread_root_id OR m.root_id = thread_root_id`). Explicitly scoped to the transaction's
+/// `app.workspace_id` so `BYPASSRLS` callers (`momo-agent-worker`) cannot cross workspaces.
+pub async fn message_ids_in_thread_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    thread_root_id: Uuid,
+    message_ids: &[Uuid],
+) -> Result<std::collections::HashSet<Uuid>, DbError> {
+    if message_ids.is_empty() {
+        return Ok(std::collections::HashSet::new());
+    }
+    let rows = sqlx::query_scalar::<_, Uuid>(
+        "SELECT m.id FROM message m \
+          WHERE m.channel_id = $1 \
+            AND m.id = ANY($2) \
+            AND (m.id = $3 OR m.root_id = $3) \
+            AND m.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid",
+    )
+    .bind(channel_id)
+    .bind(message_ids)
+    .bind(thread_root_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// [`thread_replies_sql`] plus a [`ChannelPageReadFloor`] (#7437, ADR-0229 D3).
+/// Splices the same [`agent_read_floor_predicate`] used by [`list_channel_page_within_floor`]
+/// and [`message_ids_within_floor_in_tx`] directly into the SQL `WHERE` clause so rows outside
+/// the floor are filtered *before* `LIMIT` and `next_cursor` are decided.
+fn thread_replies_within_floor_sql(floor: ChannelPageReadFloor) -> String {
+    let floor = agent_read_floor_predicate(floor, "$1", "$5", "$6", "$7");
+    let cols = paged_cols_with_attachments();
+    format!(
+        "SELECT {cols} FROM message m {PAGED_THREAD_JOIN} {PAGED_QUOTE_JOIN} \
+         {PAGED_ATTACHMENT_JOIN} \
+          WHERE m.channel_id = $1 AND m.root_id = $2 AND m.seq > $3 \
+            AND {floor} \
+          ORDER BY m.seq ASC \
+          LIMIT $4"
+    )
+}
+
+/// [`list_thread_replies`] held to `floor` (ADR-0229 D3, #7437). Filters in SQL before
+/// over-reading `limit + 1`, so the returned page fills with readable replies and `next_cursor`
+/// is `None` whenever no further readable reply exists.
+pub async fn list_thread_replies_within_floor(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    root_id: Uuid,
+    cursor: Option<i64>,
+    limit: i64,
+    floor: ChannelPageReadFloor,
+) -> Result<ThreadReplyPage, DbError> {
+    let sql = thread_replies_within_floor_sql(floor);
+    let (agent_member_id, approved_at) = floor.parts();
+    let mut query = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(root_id)
+        .bind(cursor.unwrap_or(0))
+        .bind(limit + 1)
+        .bind(crate::read_state::mention_id_token(agent_member_id))
+        .bind(agent_member_id);
+    if let Some(approved_at) = approved_at {
+        query = query.bind(approved_at);
+    }
+    let rows = query.fetch_all(&mut *conn).await?;
+
+    let has_more = rows.len() as i64 > limit;
+    let messages: Vec<PagedMessage> = rows
+        .iter()
+        .take(limit as usize)
+        .map(decode_paged)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)?;
+    let next_cursor = if has_more {
+        messages.last().map(|paged| paged.message.seq)
+    } else {
+        None
+    };
+    Ok(ThreadReplyPage {
+        messages,
+        next_cursor,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2363,6 +2957,11 @@ pub async fn agent_context_window_in_tx(
 }
 
 /// ADR-0217: each agent has its own DM history floor; never share a window across agents.
+///
+/// #7398 (ADR-0219): every statement scopes `message` explicitly to the transaction's
+/// `app.workspace_id` and enforces `membership.history_from_seq` (for the requester, the agent
+/// itself, and any active human guest in the room) so `BYPASSRLS` callers such as
+/// `momo-agent-worker` cannot cross workspaces or read below the first turn's history floor.
 pub async fn agent_context_window_for_member_in_tx(
     conn: &mut PgConnection,
     channel_id: Uuid,
@@ -2373,13 +2972,34 @@ pub async fn agent_context_window_for_member_in_tx(
     if max_messages <= 0 {
         return Ok(Vec::new());
     }
-    let root_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT root_id FROM message WHERE id = $1 AND channel_id = $2 LIMIT 1")
-            .bind(trigger_message_id)
-            .bind(channel_id)
-            .fetch_optional(&mut *conn)
-            .await?
-            .flatten();
+    const CONTEXT_WORKSPACE_FILTER: &str =
+        "m.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid";
+    let trigger_sql = format!(
+        "SELECT m.root_id, COALESCE(r.on_behalf_of_member_id, m.author_member_id) AS requester_member_id \
+           FROM message m \
+           LEFT JOIN agent_run r \
+             ON r.id = m.run_id \
+            AND r.workspace_id = m.workspace_id \
+          WHERE m.id = $1 \
+            AND m.channel_id = $2 \
+            AND {CONTEXT_WORKSPACE_FILTER} \
+          LIMIT 1"
+    );
+    let trigger_row = sqlx::query(&trigger_sql)
+        .bind(trigger_message_id)
+        .bind(channel_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let (root_id, trigger_requester_id): (Option<Uuid>, Option<Uuid>) = match trigger_row {
+        Some(row) => (
+            row.try_get("root_id").map_err(DbError::from)?,
+            row.try_get("requester_member_id").map_err(DbError::from)?,
+        ),
+        None => (None, None),
+    };
+    let history_floor =
+        context_history_floor_in_tx(conn, channel_id, trigger_requester_id, agent_member_id)
+            .await?;
 
     const CONTEXT_COLS: &str = "m.seq, m.id, m.author_member_id, mem.kind::text AS author_kind, \
          mem.display_name, m.type::text AS message_type, m.body, m.props";
@@ -2391,10 +3011,12 @@ pub async fn agent_context_window_for_member_in_tx(
         Some(root_id) => {
             let thread_sql = format!(
                 "SELECT {CONTEXT_COLS} FROM message m \
-                   JOIN member mem ON mem.id = m.author_member_id \
+                   JOIN member mem ON mem.id = m.author_member_id AND mem.workspace_id = m.workspace_id \
                   WHERE m.channel_id = $1 AND (m.root_id = $2 OR m.id = $2) \
+                    AND {CONTEXT_WORKSPACE_FILTER} \
                     AND {CONTEXT_FILTER} \
                     AND ($4::uuid IS NULL OR dm_agent_message_visible(m.workspace_id, m.channel_id, $4, m.id, m.created_at, m.seq)) \
+                    AND ($5::bigint IS NULL OR m.seq >= $5) \
                   ORDER BY m.seq DESC LIMIT $3"
             );
             let thread_rows = sqlx::query(&thread_sql)
@@ -2402,6 +3024,7 @@ pub async fn agent_context_window_for_member_in_tx(
                 .bind(root_id)
                 .bind(max_messages)
                 .bind(agent_member_id)
+                .bind(history_floor)
                 .fetch_all(&mut *conn)
                 .await?;
             let remaining = max_messages - thread_rows.len() as i64;
@@ -2409,11 +3032,13 @@ pub async fn agent_context_window_for_member_in_tx(
             if remaining > 0 {
                 let fill_sql = format!(
                     "SELECT {CONTEXT_COLS} FROM message m \
-                       JOIN member mem ON mem.id = m.author_member_id \
+                       JOIN member mem ON mem.id = m.author_member_id AND mem.workspace_id = m.workspace_id \
                       WHERE m.channel_id = $1 AND m.id <> $2 \
                         AND m.root_id IS DISTINCT FROM $2 \
+                        AND {CONTEXT_WORKSPACE_FILTER} \
                         AND {CONTEXT_FILTER} \
-                    AND ($4::uuid IS NULL OR dm_agent_message_visible(m.workspace_id, m.channel_id, $4, m.id, m.created_at, m.seq)) \
+                        AND ($4::uuid IS NULL OR dm_agent_message_visible(m.workspace_id, m.channel_id, $4, m.id, m.created_at, m.seq)) \
+                        AND ($5::bigint IS NULL OR m.seq >= $5) \
                       ORDER BY m.seq DESC LIMIT $3"
                 );
                 rows.extend(
@@ -2422,6 +3047,7 @@ pub async fn agent_context_window_for_member_in_tx(
                         .bind(root_id)
                         .bind(remaining)
                         .bind(agent_member_id)
+                        .bind(history_floor)
                         .fetch_all(&mut *conn)
                         .await?,
                 );
@@ -2430,9 +3056,12 @@ pub async fn agent_context_window_for_member_in_tx(
         None => {
             let sql = format!(
                 "SELECT {CONTEXT_COLS} FROM message m \
-                   JOIN member mem ON mem.id = m.author_member_id \
-                  WHERE m.channel_id = $1 AND {CONTEXT_FILTER} \
+                   JOIN member mem ON mem.id = m.author_member_id AND mem.workspace_id = m.workspace_id \
+                  WHERE m.channel_id = $1 \
+                    AND {CONTEXT_WORKSPACE_FILTER} \
+                    AND {CONTEXT_FILTER} \
                     AND ($3::uuid IS NULL OR dm_agent_message_visible(m.workspace_id, m.channel_id, $3, m.id, m.created_at, m.seq)) \
+                    AND ($4::bigint IS NULL OR m.seq >= $4) \
                   ORDER BY m.seq DESC LIMIT $2"
             );
             rows.extend(
@@ -2440,6 +3069,7 @@ pub async fn agent_context_window_for_member_in_tx(
                     .bind(channel_id)
                     .bind(max_messages)
                     .bind(agent_member_id)
+                    .bind(history_floor)
                     .fetch_all(&mut *conn)
                     .await?,
             );
@@ -2480,6 +3110,138 @@ pub async fn agent_context_window_for_member_in_tx(
     }
     ordered.sort_by_key(|(seq, _)| *seq);
     Ok(ordered.into_iter().map(|(_, value)| value).collect())
+}
+
+/// Signal-only context window (ADR-0235 D8 · ADR-0229 R84 · #7755): returns ONLY the signal
+/// trigger message and replies inside its own thread (`COALESCE(trigger.root_id, trigger.id)`),
+/// never filling remaining slots with other threads or other addresses' signals in the channel.
+pub async fn agent_signal_thread_context_window_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    trigger_message_id: Uuid,
+    max_messages: i64,
+) -> Result<Vec<Value>, DbError> {
+    if max_messages <= 0 {
+        return Ok(Vec::new());
+    }
+    const CONTEXT_WORKSPACE_FILTER: &str =
+        "m.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid";
+    const CONTEXT_COLS: &str = "m.seq, m.id, m.author_member_id, mem.kind::text AS author_kind, \
+         mem.display_name, m.type::text AS message_type, m.body, m.props";
+    const CONTEXT_FILTER: &str = "m.type <> 'system' AND m.state <> 'deleted' \
+         AND m.deleted_at IS NULL";
+
+    let thread_root: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT COALESCE(m.root_id, m.id) \
+           FROM message m \
+          WHERE m.id = $1 \
+            AND m.channel_id = $2 \
+            AND {CONTEXT_WORKSPACE_FILTER} \
+            AND m.deleted_at IS NULL \
+          LIMIT 1"
+    ))
+    .bind(trigger_message_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(thread_root_id) = thread_root else {
+        return Ok(Vec::new());
+    };
+    let sql = format!(
+        "SELECT {CONTEXT_COLS} FROM message m \
+           JOIN member mem ON mem.id = m.author_member_id AND mem.workspace_id = m.workspace_id \
+          WHERE m.channel_id = $1 \
+            AND (m.id = $2 OR m.root_id = $2) \
+            AND {CONTEXT_WORKSPACE_FILTER} \
+            AND {CONTEXT_FILTER} \
+          ORDER BY m.seq DESC LIMIT $3"
+    );
+    let rows = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(thread_root_id)
+        .bind(max_messages)
+        .fetch_all(&mut *conn)
+        .await?;
+    let mut ordered: Vec<(i64, Value)> = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let id: Uuid = row.try_get("id").map_err(DbError::from)?;
+        let seq: i64 = row.try_get("seq").map_err(DbError::from)?;
+        let message_type: String = row.try_get("message_type").map_err(DbError::from)?;
+        let body: Option<String> = row.try_get("body").map_err(DbError::from)?;
+        let props: Value = row.try_get("props").map_err(DbError::from)?;
+        let author_member_id: Uuid = row.try_get("author_member_id").map_err(DbError::from)?;
+        let author_kind: String = row.try_get("author_kind").map_err(DbError::from)?;
+        let author_display: String = row.try_get("display_name").map_err(DbError::from)?;
+        ordered.push((
+            seq,
+            json!({
+                "message_id": id.to_string().to_uppercase(),
+                "channel_id": channel_id.to_string().to_uppercase(),
+                "seq": seq,
+                "author_member_id": author_member_id.to_string().to_uppercase(),
+                "author_kind": author_kind,
+                "author_display": author_display,
+                "type": message_type,
+                "body": context_message_body(&message_type, body.as_deref(), &props),
+                "source_id": format!("msg_{}", id.to_string().to_uppercase()),
+            }),
+        ));
+    }
+    ordered.sort_by_key(|(seq, _)| *seq);
+    Ok(ordered.into_iter().map(|(_, value)| value).collect())
+}
+
+/// #7398 (ADR-0219): the `membership.history_from_seq` lower bound for a channel context window
+/// inside the current tenant transaction.
+///
+/// Matches the first turn's `dm_leave_history_floor` policy (migration 180/183) for the requester
+/// even under `BYPASSRLS` roles (the agent worker on approval resume and A2A turns), and also
+/// applies any floor on the agent's own membership row or any active human guest sitting in the
+/// room (ADR-0219 D2/D8, same predicate as `mem_answer_floor_ok`).
+async fn context_history_floor_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    trigger_requester_id: Option<Uuid>,
+    agent_member_id: Option<Uuid>,
+) -> Result<Option<i64>, DbError> {
+    let floor: Option<i64> = sqlx::query_scalar(
+        "SELECT max(ms.history_from_seq) \
+           FROM membership ms \
+           JOIN member mm \
+             ON mm.id = ms.member_id \
+            AND mm.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid \
+            AND ms.channel_id = $1 \
+            AND ms.history_from_seq IS NOT NULL \
+            AND ( \
+              ms.member_id = COALESCE( \
+                NULLIF(current_setting('app.requester_member_id', true), '')::uuid, \
+                $2::uuid \
+              ) \
+              OR ($3::uuid IS NOT NULL AND ms.member_id = $3::uuid) \
+              OR ( \
+                ms.left_at IS NULL \
+                AND mm.kind = 'human' \
+                AND mm.status = 'active' \
+                AND mm.deleted_at IS NULL \
+                AND ( \
+                  ms.role = 'guest' \
+                  OR EXISTS ( \
+                    SELECT 1 FROM workspace_membership wm \
+                     WHERE wm.workspace_id = ms.workspace_id \
+                       AND wm.member_id = ms.member_id \
+                       AND wm.role = 'guest' \
+                  ) \
+                ) \
+              ) \
+            )",
+    )
+    .bind(channel_id)
+    .bind(trigger_requester_id)
+    .bind(agent_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(floor)
 }
 
 /// The G2 counter: how many auto replies this agent has made since a human last
@@ -2829,7 +3591,12 @@ mod tests {
     fn sent_via_labels_are_the_check_constraints_values() {
         assert_eq!(SentVia::Dev.as_db_label(), "dev");
         assert_eq!(SentVia::from_db_label("dev"), Some(SentVia::Dev));
-        for unknown in ["", "Dev", "cli", "app", "agent"] {
+        assert_eq!(SentVia::ServerTemplate.as_db_label(), "server_template");
+        assert_eq!(
+            SentVia::from_db_label("server_template"),
+            Some(SentVia::ServerTemplate)
+        );
+        for unknown in ["", "Dev", "cli", "app", "agent", "server", "template"] {
             assert_eq!(SentVia::from_db_label(unknown), None, "{unknown:?}");
         }
     }
@@ -2840,7 +3607,7 @@ mod tests {
     #[test]
     fn the_message_new_payload_carries_the_marker_only_when_the_row_has_one() {
         let plain = stored_text(None);
-        let plain_payload = stored_broadcast_payload(plain.workspace_id, &plain, &[]);
+        let plain_payload = stored_broadcast_payload(plain.workspace_id, &plain, &[], &[]);
         assert_eq!(
             plain_payload,
             build_broadcast_payload(
@@ -2868,7 +3635,7 @@ mod tests {
         );
 
         let dev = stored_text(Some(SentVia::Dev));
-        let dev_payload = stored_broadcast_payload(dev.workspace_id, &dev, &[]);
+        let dev_payload = stored_broadcast_payload(dev.workspace_id, &dev, &[], &[]);
         assert_eq!(dev_payload["data"]["payload"]["sent_via"], json!("dev"));
         assert_eq!(
             dev_payload["data"]["payload"]["body"],
@@ -3018,7 +3785,7 @@ mod tests {
     fn the_message_new_payload_carries_also_in_channel_only_when_it_is_on() {
         let mut reply = stored_text(None);
         reply.root_id = Some(Uuid::from_u128(0xB0));
-        let off = stored_broadcast_payload(reply.workspace_id, &reply, &[]);
+        let off = stored_broadcast_payload(reply.workspace_id, &reply, &[], &[]);
         assert!(
             off["data"]["payload"]
                 .get(ALSO_IN_CHANNEL_PAYLOAD_KEY)
@@ -3027,7 +3794,7 @@ mod tests {
         );
 
         reply.also_in_channel = true;
-        let on = stored_broadcast_payload(reply.workspace_id, &reply, &[]);
+        let on = stored_broadcast_payload(reply.workspace_id, &reply, &[], &[]);
         assert_eq!(
             on["data"]["payload"][ALSO_IN_CHANNEL_PAYLOAD_KEY],
             json!(true)
@@ -3036,6 +3803,28 @@ mod tests {
             on["data"]["payload"]["root_id"],
             json!(Uuid::from_u128(0xB0)),
             "the flag rides beside root_id, which is what makes it legal"
+        );
+    }
+
+    #[test]
+    fn the_message_new_payload_carries_ref_stubs_only_when_non_empty() {
+        use crate::message_ref::{MessageRefKind, MessageRefRole};
+
+        let message = stored_text(None);
+        let without = stored_broadcast_payload(message.workspace_id, &message, &[], &[]);
+        assert!(without["data"]["payload"].get(REFS_PAYLOAD_KEY).is_none());
+
+        let ref_id = Uuid::from_u128(0xAA01);
+        let stub = MessageRefStub {
+            id: ref_id,
+            role: MessageRefRole::Origin,
+            kind: MessageRefKind::Message,
+            ordinal: 0,
+        };
+        let with = stored_broadcast_payload(message.workspace_id, &message, &[], &[stub]);
+        assert_eq!(
+            with["data"]["payload"][REFS_PAYLOAD_KEY],
+            json!([{"id": ref_id, "role": "origin", "kind": "message", "ordinal": 0}])
         );
     }
 
@@ -3376,5 +4165,156 @@ mod tests {
             json!(crate::interaction::OPENING_STREAM_REV)
         );
         assert_eq!(opened.props[STREAM_PROPS_KEY]["streaming"], json!(true));
+    }
+
+    #[test]
+    fn guest_redaction_strips_owner_name_from_non_owner_notices_and_quotes() {
+        let owner_name = "비공개주인별명";
+        let now = DateTime::from_timestamp_millis(1_700_000_000_000).expect("ts");
+        let notice_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "non_owner",
+            "notice_for_member_id": Uuid::from_u128(9).to_string(),
+        });
+        let connector_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "connector_non_owner",
+            "notice_for_member_id": Uuid::from_u128(9).to_string(),
+        });
+        let other_notice_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "disabled",
+        });
+
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&notice_props),
+            Some(GUEST_NON_OWNER_NOTICE_BODY)
+        );
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&connector_props),
+            Some(GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY)
+        );
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&other_notice_props),
+            None
+        );
+        assert!(!GUEST_NON_OWNER_NOTICE_BODY.contains(owner_name));
+        assert!(!GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY.contains(owner_name));
+
+        let mut pages = vec![
+            PagedMessage {
+                message: StoredMessage {
+                    id: Uuid::from_u128(1),
+                    workspace_id: Uuid::from_u128(2),
+                    channel_id: Uuid::from_u128(3),
+                    seq: 1,
+                    hlc_ts: 0,
+                    hlc_count: 0,
+                    author_member_id: Uuid::from_u128(4),
+                    message_type: MessageType::Text,
+                    state: "sent".into(),
+                    body: Some(format!(
+                        "{owner_name}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
+                    )),
+                    props: notice_props,
+                    root_id: None,
+                    reply_to_id: None,
+                    created_at: now,
+                    edited_at: None,
+                    deleted_at: None,
+                    sent_via: None,
+                    also_in_channel: false,
+                },
+                thread: None,
+                reply_to: Some(QuotedMessage {
+                    id: Uuid::from_u128(5),
+                    seq: 0,
+                    author_member_id: Uuid::from_u128(4),
+                    message_type: MessageType::Text,
+                    body: Some(format!(
+                        "{owner_name}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
+                    )),
+                    state: "sent".into(),
+                    edited_at: None,
+                    deleted_at: None,
+                    quotes_another: false,
+                    props_kind: None,
+                    subscription_notice_kind: Some("non_owner".into()),
+                }),
+                attachments: Vec::new(),
+            },
+            PagedMessage {
+                message: StoredMessage {
+                    id: Uuid::from_u128(6),
+                    workspace_id: Uuid::from_u128(2),
+                    channel_id: Uuid::from_u128(3),
+                    seq: 2,
+                    hlc_ts: 0,
+                    hlc_count: 0,
+                    author_member_id: Uuid::from_u128(7),
+                    message_type: MessageType::Text,
+                    state: "sent".into(),
+                    body: Some("일반 대화는 그대로".into()),
+                    props: json!({}),
+                    root_id: None,
+                    reply_to_id: None,
+                    created_at: now,
+                    edited_at: None,
+                    deleted_at: None,
+                    sent_via: None,
+                    also_in_channel: false,
+                },
+                thread: None,
+                reply_to: None,
+                attachments: Vec::new(),
+            },
+        ];
+
+        redact_paged_messages_for_guest(&mut pages);
+
+        let redacted_body = pages[0].message.body.as_deref().unwrap();
+        assert_eq!(redacted_body, GUEST_NON_OWNER_NOTICE_BODY);
+        assert!(!redacted_body.contains(owner_name));
+
+        let redacted_quote = pages[0].reply_to.as_ref().unwrap().body.as_deref().unwrap();
+        assert_eq!(redacted_quote, GUEST_NON_OWNER_NOTICE_BODY);
+        assert!(!redacted_quote.contains(owner_name));
+
+        assert_eq!(
+            pages[1].message.body.as_deref(),
+            Some("일반 대화는 그대로"),
+            "ordinary messages stay untouched"
+        );
+    }
+
+    #[test]
+    fn signal_thread_page_sql_filters_thread_before_limit_for_every_cursor() {
+        for (cursor, expected_cursor_clause, expected_order) in [
+            (HistoryCursor::Newest, None, "ORDER BY m.seq DESC"),
+            (
+                HistoryCursor::Before(10),
+                Some("AND m.seq < $4"),
+                "ORDER BY m.seq DESC",
+            ),
+            (
+                HistoryCursor::After(10),
+                Some("AND m.seq > $4"),
+                "ORDER BY m.seq ASC",
+            ),
+        ] {
+            let sql = channel_page_for_thread_sql(cursor);
+            let thread_pos = sql
+                .find("AND (m.id = $3 OR m.root_id = $3)")
+                .expect("thread predicate in WHERE");
+            let limit_pos = sql.find("LIMIT $2").expect("LIMIT clause");
+            assert!(
+                thread_pos < limit_pos,
+                "thread filter must precede LIMIT: {sql}"
+            );
+            assert!(sql.contains(expected_order), "{sql}");
+            if let Some(clause) = expected_cursor_clause {
+                assert!(sql.contains(clause), "{sql}");
+            }
+        }
     }
 }

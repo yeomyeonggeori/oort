@@ -214,6 +214,11 @@ paths:
               description: Seconds until another check is admitted.
               schema:
                 type: integer
+        "503":
+          description: >-
+            `model_vault_closed` — a stored model vault envelope could not be
+            opened; no provider was called and no legacy, env, or backup
+            fallback was attempted.
 
   # ===========================================================================
   # MOMO-623 / ADR-0135 D2 — provider quota gauge.
@@ -1157,6 +1162,14 @@ components:
           type: string
           enum: [local-mock, internal-host-mock, external-hermes]
           default: external-hermes
+        expectedUpdatedAtMs:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Optional optimistic-concurrency revision guard (`updatedAtMs` of the
+            row being replaced). Verified under a row lock inside the worker
+            seal door (`409 credential_revoked` / `credential_revision_mismatch`).
 
     # ---- MOMO-623 / ADR-0135 D2 -------------------------------------------
     ProviderQuotaSnapshotIngestRequest:

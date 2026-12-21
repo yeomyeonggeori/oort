@@ -39,6 +39,7 @@ use momo_db::migrate::{discover_migrations, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::PgPool;
+use momo_test_support::{database_url, resolve_psql};
 use uuid::Uuid;
 
 const MIGRATION_184: &str = "184_channel_browse_listed_and_default.sql";
@@ -48,37 +49,12 @@ fn migrations_dir() -> PathBuf {
     momo_db::migrate::default_migrations_dir()
 }
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
 fn url_for(database: &str) -> String {
     let url = database_url();
     let (head, _) = url
         .rsplit_once('/')
         .expect("DATABASE_URL ends with /<database>");
     format!("{head}/{database}")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
 }
 
 struct ScratchDb {

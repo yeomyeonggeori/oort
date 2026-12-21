@@ -36,20 +36,25 @@
 //! | `b52_3_mentioning_a_human_starts_no_run` | widen the candidate query past `member.kind = 'agent'`, or route on the read-state mention list instead of the agent one |
 //! | `b52_4_a_created_agent_joins_the_roster_and_becomes_mentionable` | create the agent without its `workspace_membership` row (it vanishes from the roster), or with `kind='human'` (it stops being a mention candidate) |
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex};
+mod common;
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use common::{start_server, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
 use momo_agent_worker::{AgentWorker, WorkerConfig};
 use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::sqlx::Row;
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
 use momo_server::{build_app, AppState};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_password, momo_worker_password, role_pool,
+    superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -57,92 +62,8 @@ use uuid::Uuid;
 // harness
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "b52-mention-conformance-secret";
-const TEST_PASSWORD: &str = "b52-conformance-password";
 const AGENT_MODEL: &str = "hermes-agent";
 const HUMAN_DISPLAY: &str = "성재";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn momo_worker_password() -> String {
-    std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(username: &str, password: &str) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username(username).password(password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {username} (bootstrap_roles.sql?): {error}"))
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles();
-    *ready = true;
-}
 
 /// Retire every worker job this suite did not enqueue.
 ///
@@ -167,23 +88,6 @@ async fn settle_residual_worker_jobs(su: &PgPool) {
     .execute(su)
     .await
     .expect("sweep residual worker agent_jobs");
-}
-
-async fn start_server(pool: PgPool) -> String {
-    let state = AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    );
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
 }
 
 // ---------------------------------------------------------------------------
@@ -323,22 +227,7 @@ async fn join_channel(su: &PgPool, tenant: &Tenant, member: Uuid) {
 // ---------------------------------------------------------------------------
 
 async fn login(http: &reqwest::Client, base: &str, tenant: &Tenant) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": tenant.email,
-            "password": TEST_PASSWORD,
-            "workspace": tenant.workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "the seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
+    common::login(http, base, tenant.workspace, &tenant.email).await
 }
 
 async fn send_message(

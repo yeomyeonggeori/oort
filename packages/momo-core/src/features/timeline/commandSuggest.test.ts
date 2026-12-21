@@ -112,7 +112,7 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
       ["봉투가 문자열(REST 사람 전송 모양)", suggestMessage(JSON.stringify(G3))],
       ["v≠1", suggestMessage({ ...G3, v: 2 })],
       ["허용목록 밖 command_id", suggestMessage({ ...G3, command_id: "invite.create" })],
-      ["레지스트리에 없는 command_id", suggestMessage({ ...G3, command_id: "appearance.accent" })],
+      ["레지스트리에 없는 command_id", suggestMessage({ ...G3, command_id: "appearance.glass" })],
       ["for_member_id 없음", suggestMessage({ ...G3, for_member_id: undefined })],
       ["for_member_id 숫자", suggestMessage({ ...G3, for_member_id: 5 })],
       ["멤버 목록에 없는 대상", suggestMessage({ ...G3, for_member_id: "nobody" })],
@@ -122,6 +122,31 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
     ];
     it.each(cases)("%s", (_name, message) => {
       expect(commandSuggestCard(message, directory)).toBeNull();
+    });
+
+    it("카드 칸 착륙 전 화면에서 꾸미기 명령 열 개는 모두 본문 폴백(null, 적용 단추 0)이다 (#6455)", () => {
+      const appearanceCases: [string, Record<string, unknown>, string][] = [
+        ["appearance.theme", { theme: "noeul" }, "테마 바꾸기"],
+        ["appearance.scheme", { scheme: "dark" }, "색 모드 바꾸기"],
+        ["appearance.accent", { accent: "hongyeom" }, "강조색 바꾸기"],
+        ["appearance.display", { density: "compact" }, "대화 표시 바꾸기"],
+        ["appearance.wallpaper", { wallpaper: "saebyeok" }, "배경화면 바꾸기"],
+        ["appearance.buttonColor", { button: "primary", color: "#112233" }, "단추 색 바꾸기"],
+        ["appearance.buttonShape", { radius: 12 }, "단추 모양 바꾸기"],
+        ["appearance.bubble", { bubbleMine: "#aabbcc" }, "말풍선 바꾸기"],
+        ["appearance.reset", { target: "last" }, "기본으로 되돌리기"],
+        ["appearance.guide", {}, "꾸밀 수 있는 것 보기"],
+      ];
+      for (const [command_id, args, label] of appearanceCases) {
+        const message = suggestMessage({
+          v: 1,
+          command_id,
+          args,
+          for_member_id: HUMAN,
+          label,
+        });
+        expect(commandSuggestCard(message, directory), command_id).toBeNull();
+      }
     });
   });
 

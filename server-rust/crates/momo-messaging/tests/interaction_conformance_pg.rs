@@ -26,106 +26,22 @@
 //! that RLS hides a foreign tenant's message — none of those can be observed
 //! without the schema they are about.
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
-
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     channel_pins, channel_reaction_snapshot, delete_message_in_tx, edit_message_in_tx,
-    send_message_in_tx, set_pin_in_tx, stream_message_body_in_tx, InteractionRefused, MessageType,
-    NewMessage, PinAction, ReactionAction, StoredMessage, StreamEdit, CHANNEL_PIN_LIMIT,
+    send_message_in_tx, set_pin_in_tx, stream_message_body_in_tx, EditedFrameRefs,
+    InteractionRefused, MessageType, NewMessage, PinAction, ReactionAction, StoredMessage,
+    StreamEdit, CHANNEL_PIN_LIMIT,
 };
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_test_support::{ensure_schema_and_roles, superuser_pool};
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // harness
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-/// The committed test-only `momo_app` password from
-/// `infra/rust/sql/bootstrap_roles.sql` (not a real secret); override via env.
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let opts: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let opts = opts.username("momo_app").password(&momo_app_password());
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(opts)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn bootstrap_roles_path() -> PathBuf {
-    PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ))
-}
-
-fn apply_bootstrap_roles() {
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(bootstrap_roles_path())
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration on the conformance DB");
-    apply_bootstrap_roles();
-    *ready = true;
+    momo_test_support::momo_app_pool_with_max(16).await
 }
 
 // ---------------------------------------------------------------------------
@@ -309,9 +225,16 @@ async fn b11_no_interaction_consumes_a_channel_seq() {
     let (ws, author, other, message_id) = (fx.ws, fx.author, fx.other, message.id);
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, message_id, author, "after")
-                .await?
-                .expect("the author may edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                message_id,
+                author,
+                "after",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("the author may edit");
             momo_messaging::set_reaction_in_tx(
                 conn,
                 ws,
@@ -383,9 +306,16 @@ async fn b11_interactions_notify_only_through_the_outbox_and_roll_back_with_it()
 
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, message_id, author, "after")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                message_id,
+                author,
+                "after",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             Ok::<_, DbError>(())
         })
     })
@@ -401,9 +331,16 @@ async fn b11_interactions_notify_only_through_the_outbox_and_roll_back_with_it()
     // A rolled-back edit leaves neither the new body nor a broadcast.
     let rolled_back: Result<(), DbError> = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, message_id, author, "never committed")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                message_id,
+                author,
+                "never committed",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             Err(DbError::from(sqlx::Error::RowNotFound))
         })
     })
@@ -520,9 +457,16 @@ async fn b11_delete_is_soft_and_sweeps_the_messages_reactions() {
     let refused = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
             Ok::<_, DbError>(
-                edit_message_in_tx(conn, ws, message_id, author, "resurrect")
-                    .await?
-                    .expect_err("a tombstone cannot be edited"),
+                edit_message_in_tx(
+                    conn,
+                    ws,
+                    message_id,
+                    author,
+                    "resurrect",
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect_err("a tombstone cannot be edited"),
             )
         })
     })
@@ -649,9 +593,16 @@ async fn b11_only_the_author_edits_and_rls_hides_another_tenants_message() {
 
     let (edit_refusal, delete_refusal) = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            let edit = edit_message_in_tx(conn, ws, message_id, other, "yours now")
-                .await?
-                .expect_err("a channel member is not the author");
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                message_id,
+                other,
+                "yours now",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("a channel member is not the author");
             let delete = delete_message_in_tx(conn, ws, message_id, other)
                 .await?
                 .expect_err("nor may they delete it");
@@ -683,9 +634,16 @@ async fn b11_only_the_author_edits_and_rls_hides_another_tenants_message() {
     let refusal = with_tenant_tx(&app, foreign_ws, move |conn| {
         Box::pin(async move {
             Ok::<_, DbError>(
-                edit_message_in_tx(conn, foreign_ws, message_id, foreign_member, "cross tenant")
-                    .await?
-                    .expect_err("another tenant's message is not visible at all"),
+                edit_message_in_tx(
+                    conn,
+                    foreign_ws,
+                    message_id,
+                    foreign_member,
+                    "cross tenant",
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect_err("another tenant's message is not visible at all"),
             )
         })
     })
@@ -743,9 +701,16 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
 
     let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            let edit = edit_message_in_tx(conn, ws, card_id, agent, "누르면 모두 지워져요")
-                .await?
-                .expect_err("the author of a card may not rewrite its sentence");
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                card_id,
+                agent,
+                "누르면 모두 지워져요",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("the author of a card may not rewrite its sentence");
             let stream = stream_message_body_in_tx(
                 conn,
                 ws,
@@ -753,6 +718,7 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
                 agent,
                 "누르면 모두 지워져요",
                 slice(1, false),
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?
             .expect_err("nor may it grow the card as a stream");
@@ -787,9 +753,16 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
     let stranger_refusal = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
             Ok::<_, DbError>(
-                edit_message_in_tx(conn, ws, card_id, stranger, "mine now")
-                    .await?
-                    .expect_err("not the author"),
+                edit_message_in_tx(
+                    conn,
+                    ws,
+                    card_id,
+                    stranger,
+                    "mine now",
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect_err("not the author"),
             )
         })
     })
@@ -800,9 +773,16 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
     // The control: the same agent's text message is edited, and streamed, as before.
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, answer_id, agent, "answer, revised")
-                .await?
-                .expect("an agent edits its own text message");
+            edit_message_in_tx(
+                conn,
+                ws,
+                answer_id,
+                agent,
+                "answer, revised",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("an agent edits its own text message");
             stream_message_body_in_tx(
                 conn,
                 ws,
@@ -810,6 +790,7 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
                 agent,
                 "answer, streamed",
                 slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?
             .expect("and streams it");
@@ -818,6 +799,238 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
     })
     .await
     .expect("the text message is still the author's to write");
+}
+
+/// ADR-0122 증보 D-H5 (#6262, #6436): a huddle record message (`type = 'system'` and
+/// `props.kind = 'huddle'`) is written at start and rewritten in place at end by the server alone.
+/// Its author — the member who started the huddle — may neither rewrite its body nor grow it as a
+/// stream (including after deleting it, matching approval cards' refusal order ahead of
+/// `EditDeleted`); a non-author still gets the authorship refusal without learning the message
+/// kind; a `type = 'text'` message carrying `props.kind = 'huddle'` and an ordinary text message
+/// remain editable and streamable by their author.
+///
+/// Revert: drop the `is_huddle_record` check (or the `type = 'system'` half of it) or reorder
+/// `EditDeleted` ahead of `HuddleRecordOwned` in `LockedMessage::edit_refusal` and the matching
+/// assertion below fails.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
+async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still_is() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed_fixture(&su, "human").await;
+    let (ws, ch, starter, stranger) = (fx.ws, fx.ch, fx.author, fx.other);
+
+    let record = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let new_record = NewMessage {
+                message_type: MessageType::System,
+                props: serde_json::json!({
+                    "kind": "huddle",
+                    "v": 1,
+                    "huddle_id": Uuid::new_v4(),
+                    "state": "live",
+                    "started_by": starter,
+                    "started_at": "2026-12-06T00:00:00.000Z",
+                    "ended_at": null,
+                    "duration_s": null,
+                    "participant_count": 1,
+                    "participant_ids": [starter],
+                }),
+                ..NewMessage::text(ch, starter, "허들을 시작했습니다")
+            };
+            Ok::<_, DbError>(send_message_in_tx(conn, ws, new_record).await?.message)
+        })
+    })
+    .await
+    .expect("seed huddle record message");
+    let plain = seed_sent_message(&app, ws, ch, starter, "plain text").await;
+    let text_with_huddle_kind = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let input = NewMessage {
+                message_type: MessageType::Text,
+                props: serde_json::json!({ "kind": "huddle" }),
+                ..NewMessage::text(ch, starter, "text carrying huddle kind")
+            };
+            Ok::<_, DbError>(send_message_in_tx(conn, ws, input).await?.message)
+        })
+    })
+    .await
+    .expect("seed text message with props.kind=huddle");
+    let (record_id, plain_id, text_huddle_id) = (record.id, plain.id, text_with_huddle_kind.id);
+    let slice = |rev: i64, is_final: bool| StreamEdit {
+        rev,
+        is_final,
+        outcome: None,
+        provisional: false,
+    };
+
+    let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "내가 고친 허들 글",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("the starter may not rewrite a huddle record");
+            let stream = stream_message_body_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "스트림으로 고친 허들 글",
+                slice(1, false),
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("nor may the starter stream into a huddle record");
+            Ok::<_, DbError>((edit, stream))
+        })
+    })
+    .await
+    .expect("both refusals");
+    assert_eq!(edit, InteractionRefused::HuddleRecordOwned);
+    assert_eq!(stream, InteractionRefused::HuddleRecordOwned);
+
+    let (body, state, unedited, edits): (Option<String>, String, bool, i64) = sqlx::query_as(
+        "SELECT body, state::text, edited_at IS NULL, \
+                (SELECT count(*) FROM outbox WHERE partition_key = $2 \
+                    AND payload->'data'->>'type' = 'message.edited') \
+           FROM message WHERE id = $1",
+    )
+    .bind(record_id)
+    .bind(ch)
+    .fetch_one(&su)
+    .await
+    .expect("read huddle record");
+    assert_eq!(body.as_deref(), Some("허들을 시작했습니다"));
+    assert_eq!(state, "sent");
+    assert!(unedited);
+    assert_eq!(edits, 0, "a refused edit publishes no frame");
+
+    // A non-author is refused on authorship before the server-owned check (no kind leak).
+    let (stranger_edit, stranger_stream) = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                stranger,
+                "mine now",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("not the author");
+            let stream = stream_message_body_in_tx(
+                conn,
+                ws,
+                record_id,
+                stranger,
+                "mine now",
+                slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("not the author");
+            Ok::<_, DbError>((edit, stream))
+        })
+    })
+    .await
+    .expect("stranger refusals");
+    assert_eq!(stranger_edit, InteractionRefused::NotAuthorForEdit);
+    assert_eq!(stranger_stream, InteractionRefused::NotAuthorForEdit);
+
+    // Control 1: the same starter's ordinary text message and a `type = 'text'` message carrying
+    // `props.kind = 'huddle'` are both still editable and streamable (#6436).
+    with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            for (id, revised, streamed) in [
+                (plain_id, "plain, revised", "plain, streamed"),
+                (
+                    text_huddle_id,
+                    "text huddle kind, revised",
+                    "text huddle kind, streamed",
+                ),
+            ] {
+                edit_message_in_tx(
+                    conn,
+                    ws,
+                    id,
+                    starter,
+                    revised,
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect("starter edits own text message");
+                stream_message_body_in_tx(
+                    conn,
+                    ws,
+                    id,
+                    starter,
+                    streamed,
+                    slice(1, true),
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect("starter streams own text message");
+            }
+            Ok::<_, DbError>(())
+        })
+    })
+    .await
+    .expect("ordinary and non-system text messages stay editable");
+
+    // #6436: deleting the huddle record keeps the refusal order identical to approval cards —
+    // author still gets `HuddleRecordOwned` (ahead of `EditDeleted`), non-author still gets
+    // `NotAuthorForEdit`.
+    let (deleted_edit, deleted_stream, deleted_stranger) = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            delete_message_in_tx(conn, ws, record_id, starter)
+                .await?
+                .expect("starter may delete the huddle record");
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "지운 뒤 고침",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("deleted huddle record still refused");
+            let stream = stream_message_body_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "지운 뒤 스트림",
+                slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("deleted huddle record still refused on stream");
+            let stranger_refusal = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                stranger,
+                "남이 지운 글 고침",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("stranger still gets authorship refusal");
+            Ok::<_, DbError>((edit, stream, stranger_refusal))
+        })
+    })
+    .await
+    .expect("deleted huddle record refusals");
+    assert_eq!(deleted_edit, InteractionRefused::HuddleRecordOwned);
+    assert_eq!(deleted_stream, InteractionRefused::HuddleRecordOwned);
+    assert_eq!(deleted_stranger, InteractionRefused::NotAuthorForEdit);
 }
 
 // ---------------------------------------------------------------------------
@@ -844,9 +1057,16 @@ async fn b11_history_projects_the_edit_and_delete_stamps() {
 
     let page = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, edited_id, author, "after")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                edited_id,
+                author,
+                "after",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             delete_message_in_tx(conn, ws, removed_id, author)
                 .await?
                 .expect("delete");

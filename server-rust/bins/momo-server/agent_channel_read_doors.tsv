@@ -1,0 +1,48 @@
+# ADR-0229 D1-5 · D1-6 · D3 · R25~R27 (#7437): REST doors that return channel messages,
+# threads, previews, inbox items, or message attachments, plus every GET/HEAD route reachable by
+# an agent bearer (`momo_auth::required_agent_scope`).
+# Read by tests/unit_suite/agent_channel_read_doors.rs.
+# Columns (tab):
+#   kind    (route)
+#   door    (<METHOD> <path>)
+#   place   (routes::<module>::<fn>)
+#   verdict:
+#     floor:<token>         — reachable by an agent bearer (or carries defense-in-depth agent floor);
+#                             the handler body must name <token>
+#     closed_to_agent:<why> — `momo_auth::required_agent_scope` returns None; never reachable by an
+#                             agent bearer
+#     non_channel:<why>     — reachable by an agent bearer, but returns non-channel workspace data
+route	GET /v1/workspaces/{ws}/channels/{ch}/messages	routes::messages::history	floor:agent_read_floor_in_tx
+route	GET /v1/workspaces/{ws}/channels/{ch}/messages/{root}/replies	routes::messages::replies	floor:agent_read_floor_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/gateway/jobs/pending	routes::agent_gateway::pending_jobs	floor:hold_gateway_snapshot_to_read_floor_in_tx
+route	GET /v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/content	routes::attachments::content	floor:agent_read_floor_in_tx
+route	HEAD /v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/content	routes::attachments::content	floor:agent_read_floor_in_tx
+route	GET /v1/workspaces/{ws}/expressions	routes::expressions::list	non_channel:workspace active expressions (ADR-0218)
+route	GET /v1/workspaces/{ws}/expressions/{id}/image	routes::expressions::expression_image	non_channel:workspace active expression image (ADR-0218)
+route	GET /v1/workspaces/{ws}/channels/{ch}/preview	routes::channels::preview	closed_to_agent:require_human + absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/inbox	routes::inbox::list	closed_to_agent:require_human + absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/search/messages	routes::search::messages	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/read-state	routes::read_state::list	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/channels/{ch}/pins	routes::messages::pin_list	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/channels/{ch}/reactions	routes::messages::reaction_snapshot	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/channels/{ch}/attachments	routes::attachments::list	closed_to_agent:require_human + absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster	routes::attachment_media::poster	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/channels/{ch}/files	routes::file_collections::list_channel_files	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/channels/{ch}/file-collections	routes::file_collections::list_channel_collections	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/channels/{ch}/file-policy	routes::file_collections::get_channel_file_policy	closed_to_agent:require_human + absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/file-collections	routes::file_collections::list_workspace_collections	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/file-vault/originals	routes::file_collections::list_vault_originals	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/file-vault/originals/{original}	routes::file_collections::get_vault_original	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/file-vault/originals/{original}/content	routes::file_collections::vault_original_content	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check	routes::file_collections::check_vault_original_deletion	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/messages/{id}/unfurls	routes::unfurl::list	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/messages/{id}/webhook-payload	routes::webhooks::get_raw_payload	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/unfurl-settings	routes::unfurl::get_settings	closed_to_agent:require_human + absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/unfurls/{id}/image	routes::unfurl::image	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/unfurls/{id}/icon	routes::unfurl::icon	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/unfurl-previews/{id}/image	routes::unfurl::preview_image	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/unfurl-previews/{id}/icon	routes::unfurl::preview_icon	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/scheduled-messages	routes::scheduled_messages::list	closed_to_agent:absent from required_agent_scope
+route	POST /v1/workspaces/{ws}/message-refs/resolve	routes::messages::resolve_refs	closed_to_agent:absent from required_agent_scope
+route	POST /v1/workspaces/{ws}/message-refs/sent-places	routes::messages::sent_places	closed_to_agent:absent from required_agent_scope
+route	POST /v1/workspaces/{ws}/channels/{ch}/unfurl-previews	routes::unfurl::preview	closed_to_agent:require_human + absent from required_agent_scope

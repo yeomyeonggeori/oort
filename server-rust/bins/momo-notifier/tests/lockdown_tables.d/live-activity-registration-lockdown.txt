@@ -1,0 +1,8 @@
+# live-activity-registration-lockdown (#7520, ADR-0204 증보 8 LA-E1) + live-activity-discovery-lockdown (#7522, LA-E3)
+# Only momo_app can register activities and record APNs token purposes;
+# momo_notifier reads only (workspace_id, ended_at) on live_activity_registration by column for two-pool workspace discovery.
+live_activity_registration
+apns_token_purpose
+allow live_activity_registration momo_app SELECT,INSERT,UPDATE,DELETE
+allow apns_token_purpose momo_app SELECT,INSERT
+col-select live_activity_registration momo_notifier workspace_id,ended_at

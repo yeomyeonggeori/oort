@@ -29,20 +29,21 @@
 //! | `srv_c2_3_only_someone_in_the_room_may_stop_a_run` | widen the gate to any workspace member, or answer 403 instead of 404 for a run that is not there |
 //! | `srv_c2_4_a_finished_run_is_a_conflict_and_a_stop_retires_its_approvals` | let a terminal run answer 200, or leave the run's pending approval in the inbox |
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex};
+mod common;
 
+use std::sync::Arc;
+
+use common::{login, start_server, TEST_PASSWORD};
 use momo_agent_worker::provider::MockChatProvider;
 use momo_agent_worker::{AgentWorker, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::sqlx::Row;
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
-use momo_server::{build_app, AppState};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_password, momo_worker_password, role_pool,
+    superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -50,126 +51,30 @@ use uuid::Uuid;
 // harness
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "srv-c2-run-cancel-conformance-secret";
-const TEST_PASSWORD: &str = "srv-c2-conformance-password";
 const AGENT_MODEL: &str = "hermes-agent";
 
 /// The line the room sees. Pinned here rather than imported so that changing the
 /// server's copy is a two-file edit somebody has to mean.
 const CANCEL_LINE: &str = "사람이 실행을 중단했어요.";
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn momo_worker_password() -> String {
-    std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(username: &str, password: &str) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username(username).password(password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {username} (bootstrap_roles.sql?): {error}"))
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles();
-    *ready = true;
-}
-
 /// Retire every worker job this suite did not enqueue — `claim_agent_job_batch`
 /// is a **global** claim (no workspace predicate, no tenant GUC), so a leftover
 /// row from another binary would land in this suite's batch. Every assertion
 /// below is additionally scoped to this test's fresh `workspace_id`.
+///
+/// The sweep names every method the claim takes (`WORKER_JOB_METHODS`:
+/// `publish` **and** `resume_approval`), not just the one this suite enqueues —
+/// `sec07_gateway_pg` leaves a pending `resume_approval` row behind (#7044).
 async fn settle_residual_worker_jobs(su: &PgPool) {
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
-          WHERE kind = 'agent_job' AND method = 'publish' \
+          WHERE kind = 'agent_job' AND method = ANY($1) \
             AND status IN ('pending', 'processing')",
     )
+    .bind(momo_outbox::WORKER_JOB_METHODS.map(str::to_string).to_vec())
     .execute(su)
     .await
     .expect("sweep residual worker agent_jobs");
-}
-
-async fn start_server(pool: PgPool) -> String {
-    let state = AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    );
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
 }
 
 // ---------------------------------------------------------------------------
@@ -333,25 +238,6 @@ async fn seed_run(su: &PgPool, tenant: &Tenant, agent: Uuid, status: &str) -> Uu
 // ---------------------------------------------------------------------------
 // HTTP helpers
 // ---------------------------------------------------------------------------
-
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": email,
-            "password": TEST_PASSWORD,
-            "workspace": workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "the seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
-}
 
 async fn send(
     http: &reqwest::Client,
@@ -983,4 +869,171 @@ async fn srv_c2_4_a_finished_run_is_a_conflict_and_a_stop_retires_its_approvals(
     );
     assert_eq!(reason.as_deref(), Some("agent run cancelled by human"));
     assert_eq!(run_row(&su, parked).await.0, "cancelled");
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6666) — an archived channel
+// ---------------------------------------------------------------------------
+
+async fn set_channel_archived(su: &PgPool, channel: Uuid, archived: bool) {
+    sqlx::query(
+        "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1",
+    )
+    .bind(channel)
+    .bind(archived)
+    .execute(su)
+    .await
+    .expect("set channel archived_at");
+}
+
+/// **A person can still stop a run in an archived channel.** The channel takes no new line,
+/// so the stop's line is left out — and only the line: the answer is 200, the run ends
+/// `cancelled`, its queued job is retired and the audit row is written (naming no line).
+/// After the channel is restored, a stop is announced in the room again (positive control).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn r22_a_stop_in_an_archived_channel_still_ends_the_run() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    let agent = seed_channel_agent(&su, &tenant, "hermes").await;
+
+    let base = start_server(app_pool).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, tenant.workspace, &tenant.email).await;
+
+    send(&http, &base, &token, &tenant, "@hermes 정리해줘").await;
+    let run: Uuid = sqlx::query_scalar("SELECT id FROM agent_run WHERE workspace_id = $1")
+        .bind(tenant.workspace)
+        .fetch_one(&su)
+        .await
+        .expect("the mention started one run");
+    assert_eq!(agent_jobs(&su, tenant.workspace).await[0].0, "pending");
+    let lines_before = system_lines(&su, &tenant).await.len();
+
+    set_channel_archived(&su, tenant.channel, true).await;
+    let response = cancel(&http, &base, &token, tenant.workspace, run).await;
+    assert_eq!(
+        response.status(),
+        200,
+        "the stop succeeds in an archived channel"
+    );
+    let (status, error, finished) = run_row(&su, run).await;
+    assert_eq!(status, "cancelled");
+    assert!(finished);
+    assert_eq!(error.expect("reason")["code"], json!("human_cancelled"));
+    let jobs = agent_jobs(&su, tenant.workspace).await;
+    assert_eq!(jobs[0].0, "done", "the queued job is retired: {jobs:?}");
+    assert_eq!(
+        system_lines(&su, &tenant).await.len(),
+        lines_before,
+        "no new line in an archived channel"
+    );
+    let details = audit_details(&su, tenant.workspace, "agent.run.cancelled").await;
+    assert_eq!(details.len(), 1, "the stop is recorded: {details:?}");
+    assert_eq!(details[0]["system_message_id"], Value::Null);
+
+    drain_once().await;
+    assert_eq!(agent_message_count(&su, &tenant, agent).await, 0);
+
+    // positive control: restored, a stop is announced again
+    set_channel_archived(&su, tenant.channel, false).await;
+    let live = seed_run(&su, &tenant, agent, "running").await;
+    let response = cancel(&http, &base, &token, tenant.workspace, live).await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        system_lines(&su, &tenant).await.len(),
+        lines_before + 1,
+        "a stop in a live channel says so in the room"
+    );
+}
+
+/// **Work queued before its channel was archived never reaches a model.** A mention queues a
+/// worker job; the channel is archived; the worker takes the job and closes it: zero model
+/// calls, zero answers, the run `cancelled` with code `channel_archived`, the job `done`.
+/// After the restore, a new mention is answered (positive control).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn r22_a_queued_worker_job_in_an_archived_channel_calls_no_model() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    let agent = seed_channel_agent(&su, &tenant, "hermes").await;
+
+    let base = start_server(app_pool).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, tenant.workspace, &tenant.email).await;
+
+    // A marker unique to this test: the worker's claim is global, so the model calls below are
+    // read for this test's own work only.
+    let marker = Uuid::new_v4().to_string();
+    send(
+        &http,
+        &base,
+        &token,
+        &tenant,
+        &format!("@hermes 요약해줘 {marker}"),
+    )
+    .await;
+    let run: Uuid = sqlx::query_scalar("SELECT id FROM agent_run WHERE workspace_id = $1")
+        .bind(tenant.workspace)
+        .fetch_one(&su)
+        .await
+        .expect("the mention started one run");
+    assert_eq!(agent_jobs(&su, tenant.workspace).await[0].0, "pending");
+
+    set_channel_archived(&su, tenant.channel, true).await;
+    let provider = Arc::new(MockChatProvider::echo());
+    let worker = AgentWorker::new(
+        role_pool("momo_worker", &momo_worker_password()).await,
+        provider.clone(),
+        WorkerConfig::for_target(database_url()).with_env_bearer("sk-conformance-team-key"),
+    );
+    worker.drain_once().await.expect("drain");
+    let calls_for = |needle: &str| {
+        provider
+            .calls()
+            .iter()
+            .filter(|call| format!("{:?}", call.messages).contains(needle))
+            .count()
+    };
+    assert_eq!(
+        calls_for(&marker),
+        0,
+        "no model was called for work in an archived channel"
+    );
+    assert_eq!(
+        agent_message_count(&su, &tenant, agent).await,
+        0,
+        "no answer"
+    );
+    let (status, error, _) = run_row(&su, run).await;
+    assert_eq!(status, "cancelled");
+    assert_eq!(error.expect("reason")["code"], json!("channel_archived"));
+    let jobs = agent_jobs(&su, tenant.workspace).await;
+    assert_eq!(jobs[0].0, "done", "the job is closed: {jobs:?}");
+
+    set_channel_archived(&su, tenant.channel, false).await;
+    let restored = Uuid::new_v4().to_string();
+    send(
+        &http,
+        &base,
+        &token,
+        &tenant,
+        &format!("@hermes 다시 요약해줘 {restored}"),
+    )
+    .await;
+    worker.drain_once().await.expect("drain");
+    assert!(
+        calls_for(&restored) >= 1,
+        "after the restore the new work reaches the model"
+    );
+    assert!(
+        agent_message_count(&su, &tenant, agent).await >= 1,
+        "and is answered"
+    );
 }

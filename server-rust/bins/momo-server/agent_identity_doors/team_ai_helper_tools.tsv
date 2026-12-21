@@ -1,0 +1,14 @@
+# ADR-0229 D1-6 · R12 (#7168 · #7424 · #7625): identity doors for Team AI helper tools and loader calls.
+# Read with all sibling *.tsv files by tests/unit_suite/agent_identity_doors.rs.
+# Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
+call	-	crates/momo-workspace-actions/src/team_ai_tools.rs::list_members	reader:members_visible_to_viewer_in_tx
+call	-	crates/momo-workspace-actions/src/team_ai_tools.rs::list_agent_runs	reader:members_visible_to_viewer_in_tx
+tool	helper	search_messages	reader:search_messages+audience.allows@crates/momo-workspace-actions/src/team_ai_tools.rs::search
+tool	helper	read_channel	reader:resolve_channel+list_channel_page@crates/momo-workspace-actions/src/team_ai_tools.rs::read_channel
+tool	helper	read_thread	reader:resolve_channel+list_thread_replies@crates/momo-workspace-actions/src/team_ai_tools.rs::read_thread
+tool	helper	list_members	reader:members_visible_to_viewer_in_tx@crates/momo-workspace-actions/src/team_ai_tools.rs::list_members
+tool	helper	list_agent_runs	reader:members_visible_to_viewer_in_tx@crates/momo-workspace-actions/src/team_ai_tools.rs::list_agent_runs
+tool	helper	get_agent_run	reader:load_agent_run_with_visibility_in_tx+audience.allows@crates/momo-workspace-actions/src/team_ai_tools.rs::get_agent_run
+tool	helper	list_plugins	internal:official plugin catalog + requester grant@crates/momo-workspace-actions/src/team_ai_tools.rs::list_plugins
+tool	helper	read_workspace_settings	owner:active_workspace_role@crates/momo-workspace-actions/src/team_ai_tools.rs::read_settings
+tool	helper	read_attachment	reader:find_requester_attachment_for_in_tx+audience.allows@crates/momo-workspace-actions/src/team_ai_attachments.rs::lookup_in_tx

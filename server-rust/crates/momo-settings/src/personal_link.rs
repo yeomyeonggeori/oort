@@ -24,12 +24,19 @@
 //! Authorization (who may issue, revoke, list) is the route's decision. The
 //! statements here only enforce the structural rules.
 
+use std::fmt;
+
 use momo_db::DbError;
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::crypto::{open_bearer, CryptoError};
+use crate::model_vault::{
+    open_stored_model_secret, ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns,
+    ModelOpenError, ModelVaultReader, SealedModelEnvelope, StoredRowBindingInput, VaultError,
+    MODEL_ENVELOPE_FORMAT_LEGACY,
+};
 use crate::oauth::LinkCredential;
 use crate::presets::ProviderFormat;
 
@@ -119,12 +126,26 @@ fn info(row: InfoRow) -> PersonalLinkInfo {
     }
 }
 
-/// Everything an issue writes. `bearer_ciphertext` is already sealed.
+/// Everything an issue writes in legacy v1 format. `bearer_ciphertext` is already sealed.
 pub struct NewPersonalLink<'a> {
     pub owner_member_id: Uuid,
     pub format: ProviderFormat,
     pub base_url: &'a str,
     pub bearer_ciphertext: &'a [u8],
+    pub key_fingerprint: &'a str,
+    pub label: Option<&'a str>,
+    pub issued_by: Uuid,
+}
+
+/// Everything an issue writes in row-bound v2 envelope format (when the new-envelope
+/// write switch is ON). `link_id` is generated before sealing so AAD binds the exact
+/// inserted row id.
+pub struct NewPersonalLinkEnvelope<'a> {
+    pub link_id: Uuid,
+    pub owner_member_id: Uuid,
+    pub format: ProviderFormat,
+    pub base_url: &'a str,
+    pub envelope: &'a SealedModelEnvelope,
     pub key_fingerprint: &'a str,
     pub label: Option<&'a str>,
     pub issued_by: Uuid,
@@ -148,6 +169,18 @@ pub async fn issue_personal_link_in_tx(
     workspace_id: Uuid,
     new: &NewPersonalLink<'_>,
 ) -> Result<IssueOutcome, DbError> {
+    issue_personal_link_with_id_in_tx(conn, workspace_id, None, new).await
+}
+
+/// Issue a legacy v1 personal key with an optional caller-supplied `link_id`
+/// (used by the worker's internal seal door so both v1 and v2 honor the
+/// authenticated `credential_row_id`, #6665).
+pub async fn issue_personal_link_with_id_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    link_id: Option<Uuid>,
+    new: &NewPersonalLink<'_>,
+) -> Result<IssueOutcome, DbError> {
     let owner: Option<i32> = sqlx::query_scalar(
         "SELECT 1 FROM member \
           WHERE id = $1 AND workspace_id = $2 AND kind = 'human' \
@@ -164,23 +197,47 @@ pub async fn issue_personal_link_in_tx(
     sqlx::query("SAVEPOINT personal_link_issue")
         .execute(&mut *conn)
         .await?;
-    let inserted: Result<InfoRow, sqlx::Error> = sqlx::query_as(&format!(
-        "INSERT INTO personal_provider_link \
-           (workspace_id, owner_member_id, format, base_url, bearer_ciphertext, \
-            key_fingerprint, label, issued_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
-         RETURNING {INFO_COLUMNS}"
-    ))
-    .bind(workspace_id)
-    .bind(new.owner_member_id)
-    .bind(new.format.as_str())
-    .bind(new.base_url)
-    .bind(new.bearer_ciphertext)
-    .bind(new.key_fingerprint)
-    .bind(new.label)
-    .bind(new.issued_by)
-    .fetch_one(&mut *conn)
-    .await;
+    let inserted: Result<InfoRow, sqlx::Error> = match link_id {
+        Some(id) => {
+            sqlx::query_as(&format!(
+                "INSERT INTO personal_provider_link \
+                   (id, workspace_id, owner_member_id, format, base_url, bearer_ciphertext, \
+                    key_fingerprint, label, issued_by, envelope_format) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, {MODEL_ENVELOPE_FORMAT_LEGACY}) \
+                 RETURNING {INFO_COLUMNS}"
+            ))
+            .bind(id)
+            .bind(workspace_id)
+            .bind(new.owner_member_id)
+            .bind(new.format.as_str())
+            .bind(new.base_url)
+            .bind(new.bearer_ciphertext)
+            .bind(new.key_fingerprint)
+            .bind(new.label)
+            .bind(new.issued_by)
+            .fetch_one(&mut *conn)
+            .await
+        }
+        None => {
+            sqlx::query_as(&format!(
+                "INSERT INTO personal_provider_link \
+                   (workspace_id, owner_member_id, format, base_url, bearer_ciphertext, \
+                    key_fingerprint, label, issued_by, envelope_format) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, {MODEL_ENVELOPE_FORMAT_LEGACY}) \
+                 RETURNING {INFO_COLUMNS}"
+            ))
+            .bind(workspace_id)
+            .bind(new.owner_member_id)
+            .bind(new.format.as_str())
+            .bind(new.base_url)
+            .bind(new.bearer_ciphertext)
+            .bind(new.key_fingerprint)
+            .bind(new.label)
+            .bind(new.issued_by)
+            .fetch_one(&mut *conn)
+            .await
+        }
+    };
     match inserted {
         Ok(row) => {
             sqlx::query("RELEASE SAVEPOINT personal_link_issue")
@@ -193,6 +250,75 @@ pub async fn issue_personal_link_in_tx(
                 .execute(&mut *conn)
                 .await?;
             sqlx::query("RELEASE SAVEPOINT personal_link_issue")
+                .execute(&mut *conn)
+                .await?;
+            match db.constraint() {
+                Some("personal_provider_link_fp_active_uk") => Ok(IssueOutcome::KeyAlreadyAttached),
+                _ => Ok(IssueOutcome::OwnerHasActiveKey),
+            }
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Issue a personal key sealed in row-bound v2 envelope format (when the
+/// new-envelope write switch is ON). Leaves legacy `bearer_ciphertext` NULL.
+pub async fn issue_personal_link_envelope_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    new: &NewPersonalLinkEnvelope<'_>,
+) -> Result<IssueOutcome, DbError> {
+    let owner: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM member \
+          WHERE id = $1 AND workspace_id = $2 AND kind = 'human' \
+            AND status = 'active' AND deleted_at IS NULL",
+    )
+    .bind(new.owner_member_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if owner.is_none() {
+        return Ok(IssueOutcome::OwnerNotHuman);
+    }
+
+    sqlx::query("SAVEPOINT personal_link_issue_v2")
+        .execute(&mut *conn)
+        .await?;
+    let inserted: Result<InfoRow, sqlx::Error> = sqlx::query_as(&format!(
+        "INSERT INTO personal_provider_link \
+           (id, workspace_id, owner_member_id, format, base_url, bearer_ciphertext, \
+            key_fingerprint, label, issued_by, envelope_format, envelope_body_generation, \
+            envelope_wrap_generation, envelope_master_key_ref, sealed_envelope) \
+         VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11, $12, $13) \
+         RETURNING {INFO_COLUMNS}"
+    ))
+    .bind(new.link_id)
+    .bind(workspace_id)
+    .bind(new.owner_member_id)
+    .bind(new.format.as_str())
+    .bind(new.base_url)
+    .bind(new.key_fingerprint)
+    .bind(new.label)
+    .bind(new.issued_by)
+    .bind(new.envelope.format)
+    .bind(new.envelope.body_generation)
+    .bind(new.envelope.wrap_generation)
+    .bind(&new.envelope.master_key_ref)
+    .bind(&new.envelope.bytes)
+    .fetch_one(&mut *conn)
+    .await;
+    match inserted {
+        Ok(row) => {
+            sqlx::query("RELEASE SAVEPOINT personal_link_issue_v2")
+                .execute(&mut *conn)
+                .await?;
+            Ok(IssueOutcome::Issued(info(row)))
+        }
+        Err(sqlx::Error::Database(db)) if db.is_unique_violation() => {
+            sqlx::query("ROLLBACK TO SAVEPOINT personal_link_issue_v2")
+                .execute(&mut *conn)
+                .await?;
+            sqlx::query("RELEASE SAVEPOINT personal_link_issue_v2")
                 .execute(&mut *conn)
                 .await?;
             match db.constraint() {
@@ -337,22 +463,114 @@ pub async fn revoke_personal_link_in_tx(
 /// owner's key, the key is that owner's, issued in this workspace, not revoked,
 /// and the owner is still an active human member. Anything else is `None`, and
 /// `None` means the turn is refused — never that some other credential answers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct StoredOwnerKey {
     pub link_id: Uuid,
+    pub workspace_id: Uuid,
     pub owner_member_id: Uuid,
     pub format: String,
     pub base_url: String,
     pub bearer_ciphertext: Vec<u8>,
+    pub envelope: ModelEnvelopeColumns,
 }
+
+impl fmt::Debug for StoredOwnerKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StoredOwnerKey")
+            .field("link_id", &self.link_id)
+            .field("workspace_id", &self.workspace_id)
+            .field("owner_member_id", &self.owner_member_id)
+            .field("format", &self.format)
+            .field("base_url", &self.base_url)
+            .field("bearer_ciphertext", &"<redacted>")
+            .field("bearer_ciphertext_bytes", &self.bearer_ciphertext.len())
+            .field("envelope", &self.envelope)
+            .finish()
+    }
+}
+
+impl StoredOwnerKey {
+    /// True only when the row is confirmed as an unmigrated legacy v1 row.
+    pub fn is_confirmed_unmigrated(&self) -> bool {
+        self.envelope.is_confirmed_unmigrated()
+    }
+}
+
+type StoredOwnerKeyRow = (
+    Uuid,
+    Uuid,
+    Uuid,
+    String,
+    String,
+    Vec<u8>,
+    i16,
+    Option<i32>,
+    Option<i32>,
+    Option<String>,
+    Option<Vec<u8>>,
+);
 
 pub async fn read_owner_key_for_agent(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<StoredOwnerKey>, DbError> {
-    let row: Option<(Uuid, Uuid, String, String, Vec<u8>)> = sqlx::query_as(
-        "SELECT l.id, l.owner_member_id, l.format, l.base_url, l.bearer_ciphertext \
+    read_owner_key_for_agent_impl(conn, workspace_id, agent_member_id, false).await
+}
+
+/// [`read_owner_key_for_agent`] taking `FOR SHARE OF l` on `personal_provider_link` so a
+/// concurrent `UPDATE personal_provider_link SET revoked_at = now()` commits before this
+/// pre-send verification reads `revoked_at` (#7790).
+pub async fn read_owner_key_for_agent_for_share(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<StoredOwnerKey>, DbError> {
+    read_owner_key_for_agent_impl(conn, workspace_id, agent_member_id, true).await
+}
+
+/// Whether this `uses_owner_key` agent's owner has a revoked `personal_provider_link` row
+/// (distinguishing an explicitly revoked key from a key that was never issued; #7790).
+pub async fn has_revoked_owner_key_for_agent(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 \
+             FROM agent a \
+             JOIN personal_provider_link l \
+               ON l.workspace_id = a.workspace_id \
+              AND l.owner_member_id = a.owner_human_id \
+              AND l.revoked_at IS NOT NULL \
+            WHERE a.workspace_id = $1 AND a.member_id = $2 \
+              AND a.invocation_scope = 'owner_only' AND a.uses_owner_key \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+async fn read_owner_key_for_agent_impl(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    lock_for_share: bool,
+) -> Result<Option<StoredOwnerKey>, DbError> {
+    let lock_clause = if lock_for_share {
+        " FOR SHARE OF l"
+    } else {
+        ""
+    };
+    let sql = format!(
+        "SELECT l.id, l.workspace_id, l.owner_member_id, l.format, l.base_url, \
+                COALESCE(l.bearer_ciphertext, ''::bytea), \
+                l.envelope_format, l.envelope_body_generation, l.envelope_wrap_generation, \
+                l.envelope_master_key_ref, l.sealed_envelope \
            FROM agent a \
            JOIN personal_provider_link l \
              ON l.workspace_id = a.workspace_id \
@@ -362,19 +580,78 @@ pub async fn read_owner_key_for_agent(
              ON o.id = l.owner_member_id AND o.workspace_id = l.workspace_id \
             AND o.kind = 'human' AND o.status = 'active' AND o.deleted_at IS NULL \
           WHERE a.workspace_id = $1 AND a.member_id = $2 \
-            AND a.invocation_scope = 'owner_only' AND a.uses_owner_key",
-    )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .fetch_optional(&mut *conn)
-    .await?;
+            AND a.invocation_scope = 'owner_only' AND a.uses_owner_key \
+            AND a.classification_status = 'classified' \
+            AND ( \
+              a.classification = 'personal' \
+              OR ( \
+                a.classification = 'team' \
+                AND EXISTS ( \
+                  SELECT 1 \
+                    FROM ( \
+                      SELECT id, personal_key_state, owner_pays_confirmed, retained_personal_link_id \
+                        FROM agent_promotion_proposal \
+                       WHERE workspace_id = a.workspace_id \
+                         AND agent_member_id = a.member_id \
+                         AND status = 'promoted' \
+                       ORDER BY settled_at DESC, id DESC \
+                       LIMIT 1 \
+                    ) prop \
+                    LEFT JOIN LATERAL ( \
+                      SELECT t.personal_key_state, t.owner_pays_confirmed, t.retained_personal_link_id \
+                        FROM agent_ownership_transition t \
+                       WHERE t.workspace_id = a.workspace_id \
+                         AND t.agent_member_id = a.member_id \
+                         AND t.source_promotion_proposal_id = prop.id \
+                       ORDER BY t.transition_seq DESC \
+                       LIMIT 1 \
+                    ) tr ON true \
+                   WHERE CASE \
+                           WHEN tr.personal_key_state IS NOT NULL THEN \
+                             tr.personal_key_state = 'retained' \
+                             AND tr.owner_pays_confirmed = true \
+                             AND tr.retained_personal_link_id = l.id \
+                           ELSE \
+                             prop.personal_key_state = 'retained' \
+                             AND prop.owner_pays_confirmed = true \
+                             AND prop.retained_personal_link_id = l.id \
+                         END \
+                ) \
+              ) \
+            ){lock_clause}"
+    );
+    let row: Option<StoredOwnerKeyRow> = sqlx::query_as(&sql)
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .fetch_optional(&mut *conn)
+        .await?;
     Ok(row.map(
-        |(link_id, owner_member_id, format, base_url, bearer_ciphertext)| StoredOwnerKey {
+        |(
             link_id,
+            workspace_id,
             owner_member_id,
             format,
             base_url,
             bearer_ciphertext,
+            envelope_format,
+            body_generation,
+            wrap_generation,
+            master_key_ref,
+            sealed_envelope,
+        )| StoredOwnerKey {
+            link_id,
+            workspace_id,
+            owner_member_id,
+            format,
+            base_url,
+            bearer_ciphertext,
+            envelope: ModelEnvelopeColumns {
+                envelope_format,
+                body_generation,
+                wrap_generation,
+                master_key_ref,
+                sealed_envelope,
+            },
         },
     ))
 }
@@ -394,24 +671,77 @@ pub enum PersonalKeyUnusable {
     EnvelopeMismatch,
 }
 
-/// Open the sealed box and check it is a plain API key of the stored format. A
-/// subscription OAuth grant, a mismatched envelope or an empty key is refused —
-/// a personal key is an API key, never a person's subscription.
+#[derive(Debug, thiserror::Error)]
+pub enum PersonalKeyVaultUnusable {
+    #[error("personal key could not be opened: {0}")]
+    Vault(#[from] ModelOpenError),
+    #[error("personal key envelope does not match its format")]
+    EnvelopeMismatch,
+}
+
+/// Open a confirmed unmigrated legacy v1 personal key and check it is a plain
+/// API key of the stored format. Refuses any non-unmigrated row without touching
+/// `bearer_ciphertext`.
 pub fn decrypt_personal_link(
     stored: &StoredOwnerKey,
     master_key: &str,
 ) -> Result<DecryptedOwnerKey, PersonalKeyUnusable> {
+    if !stored.is_confirmed_unmigrated() {
+        return Err(PersonalKeyUnusable::Crypto(CryptoError::BadVersion));
+    }
     let plaintext = open_bearer(&stored.bearer_ciphertext, master_key)?;
-    let credential = LinkCredential::parse(&plaintext);
+    parse_personal_key_plaintext(&plaintext, stored).ok_or(PersonalKeyUnusable::EnvelopeMismatch)
+}
+
+/// Dual-format reader for `personal_provider_link` (ADR-0228 D4 / #6456).
+///
+/// Authenticates installation, purpose, `link_id`, provider `format`, `base_url`,
+/// `workspace_id`, and `owner_member_id` on v2 rows; confirms workspace matches
+/// `expected_workspace_id`; never falls back to legacy `bearer_ciphertext`.
+pub fn decrypt_personal_link_for_vault(
+    stored: &StoredOwnerKey,
+    expected_workspace_id: Uuid,
+    reader: &ModelVaultReader,
+) -> Result<DecryptedOwnerKey, PersonalKeyVaultUnusable> {
+    if stored.workspace_id != expected_workspace_id {
+        return Err(PersonalKeyVaultUnusable::Vault(
+            ModelOpenError::VaultClosed(VaultError::InvalidBinding("workspace_id")),
+        ));
+    }
+    let binding = StoredRowBindingInput {
+        purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
+        credential_row_id: stored.link_id,
+        provider: Some(&stored.format),
+        allowed_destination: &stored.base_url,
+        scope: ModelCredentialScope::Personal {
+            workspace_id: stored.workspace_id,
+            owner_member_id: stored.owner_member_id,
+        },
+    };
+    let opened = open_stored_model_secret(
+        &stored.envelope,
+        &stored.bearer_ciphertext,
+        &binding,
+        reader,
+    )?;
+    let plaintext = opened
+        .into_plaintext()
+        .map_err(|e| PersonalKeyVaultUnusable::Vault(ModelOpenError::VaultClosed(e)))?;
+    parse_personal_key_plaintext(&plaintext, stored)
+        .ok_or(PersonalKeyVaultUnusable::EnvelopeMismatch)
+}
+
+fn parse_personal_key_plaintext(
+    plaintext: &str,
+    stored: &StoredOwnerKey,
+) -> Option<DecryptedOwnerKey> {
+    let credential = LinkCredential::parse(plaintext);
     let matches = match (&credential, stored.format.as_str()) {
         (LinkCredential::Bearer(key), "openai") => !key.trim().is_empty(),
         (LinkCredential::AnthropicKey(key), "anthropic") => !key.trim().is_empty(),
         _ => false,
     };
-    if !matches {
-        return Err(PersonalKeyUnusable::EnvelopeMismatch);
-    }
-    Ok(DecryptedOwnerKey {
+    matches.then(|| DecryptedOwnerKey {
         base_url: stored.base_url.clone(),
         credential,
     })
@@ -452,10 +782,12 @@ mod tests {
     fn stored(format: &str, plaintext: &str) -> StoredOwnerKey {
         StoredOwnerKey {
             link_id: Uuid::nil(),
+            workspace_id: Uuid::nil(),
             owner_member_id: Uuid::nil(),
             format: format.into(),
             base_url: "https://api.example.com/v1".into(),
             bearer_ciphertext: seal_bearer(plaintext, "master").unwrap(),
+            envelope: ModelEnvelopeColumns::legacy_unmigrated(),
         }
     }
 

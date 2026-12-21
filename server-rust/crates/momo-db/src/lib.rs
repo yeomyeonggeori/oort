@@ -16,18 +16,34 @@
 //! discovery+runner, and an `audit_log` write stub. No domain queries (B1+),
 //! no new migrations.
 
+pub mod alert_audit;
 pub mod audit;
+pub mod dev_calls;
 pub mod error;
+pub mod heartbeat;
 pub mod migrate;
 pub mod pool;
 pub mod tenant;
 
+pub use alert_audit::{
+    record_installation_alert, AlertSendResult, InstallationAlertEvent,
+    INSTALLATION_ALERT_ADMIN_GUC,
+};
 pub use error::DbError;
+pub use heartbeat::{
+    default_heartbeat_interval, list_worker_heartbeats, upsert_worker_heartbeat, DrainProgress,
+    HeartbeatErrorCode, HeartbeatStatus, WorkerHeartbeatRow, WorkerHeartbeatUpdate, WorkerService,
+    DEFAULT_HEARTBEAT_INTERVAL_SECS, DEFAULT_HEARTBEAT_STALE_SECS, DEFAULT_LAG_DEGRADED_SECS,
+    DEFAULT_RELAY_DRAIN_STALL_SECS,
+};
 pub use migrate::{run_migrations, MigrationReport, SeedMode};
 pub use pool::{connect, PoolConfig};
 pub use tenant::{
-    rebind_tenant_guc, with_github_app_admin_tx, with_github_tx, with_provider_link_admin_tx,
-    with_provider_quota_ingest_tx, with_tenant_tx, with_tenant_tx_prelude, GithubGuc, GithubScope,
+    rebind_tenant_guc, with_github_app_admin_tx, with_github_tx,
+    with_provider_link_admin_readonly_tx, with_provider_link_admin_tx,
+    with_provider_quota_ingest_tx, with_tenant_tx, with_tenant_tx_prelude,
+    with_worker_github_signal_pr_tx, with_worker_key_ledger_tx, with_worker_workspace_key_tx,
+    GithubGuc, GithubScope,
 };
 
 // Re-export the sqlx types domain crates build on, so B1+ crates depend on one

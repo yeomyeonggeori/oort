@@ -838,6 +838,10 @@ pub enum RequesterAttachmentUse {
     /// the first narrowing; the bytes are sniffed again at the route and in the worker, and the
     /// extractor decides last.
     Read,
+    /// A conversation picture offered as a wallpaper by an agent card (ADR-0174 M6, #6455):
+    /// PNG, JPEG, WebP, or GIF. The receiving device always re-encodes it through the photo
+    /// path and takes the first frame for animated pictures.
+    Wallpaper,
     /// The **lookup** half of [`Read`](Self::Read) (#4970): whose file is it, **whatever its type** — so a
     /// person's own file of a type the helper does not read is told 「그 종류는 못 읽어요」 instead of
     /// 「못 찾아요」 (it is their own file: nothing leaks), while somebody else's file of any type is `None`
@@ -854,6 +858,9 @@ impl RequesterAttachmentUse {
             RequesterAttachmentUse::ReadAnyType => &[],
             RequesterAttachmentUse::Read => &crate::self_media::READ_MIMES,
             RequesterAttachmentUse::Avatar => &["image/png", "image/jpeg", "image/webp"],
+            RequesterAttachmentUse::Wallpaper => {
+                &["image/png", "image/jpeg", "image/webp", "image/gif"]
+            }
             RequesterAttachmentUse::ExpressionSource => &[
                 "image/png",
                 "image/jpeg",
@@ -954,6 +961,58 @@ pub async fn find_requester_attachment_for_in_tx(
         size_bytes: row.try_get("size_bytes")?,
         mime: row.try_get("mime")?,
     }))
+}
+
+/// Maximum recorded size (in bytes) of a conversation image attachment that an agent's
+/// `appearance.wallpaper` card may reference (ADR-0174 M6; matches core `PHOTO_MAX_SOURCE_BYTES`).
+pub const WALLPAPER_ATTACHMENT_MAX_BYTES: i64 = 80_000_000;
+
+/// Prove whether an `appearance.wallpaper` card's `attachment:<id>` reference names a permitted
+/// picture in the same conversation (ADR-0174 M6, #6455).
+///
+/// Only two sources are admitted, both judged by [`find_requester_attachment_for_in_tx`] with
+/// **zero new SQL**:
+/// 1. a completed image uploaded by the human requester who triggered this run, on a live message
+///    in `channel_id`;
+/// 2. a completed image attached by `agent_member_id` itself on its own live message in
+///    `channel_id`.
+///
+/// Another person's attachment, an attachment from another conversation, a missing id, a pending
+/// upload, a deleted message, or a non-image MIME type all return `Ok(false)` — the same refusal
+/// so nothing about foreign attachments can be inferred.
+pub async fn wallpaper_attachment_allowed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    requester_member_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    attachment_id: Uuid,
+) -> Result<bool, DbError> {
+    if find_requester_attachment_for_in_tx(
+        conn,
+        workspace_id,
+        requester_member_id,
+        channel_id,
+        attachment_id,
+        WALLPAPER_ATTACHMENT_MAX_BYTES,
+        RequesterAttachmentUse::Wallpaper,
+    )
+    .await?
+    .is_some()
+    {
+        return Ok(true);
+    }
+    Ok(find_requester_attachment_for_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        attachment_id,
+        WALLPAPER_ATTACHMENT_MAX_BYTES,
+        RequesterAttachmentUse::Wallpaper,
+    )
+    .await?
+    .is_some())
 }
 
 /// Image attachments of a page of messages: `(message id, attachment id, name, mime, size)` for
@@ -1391,6 +1450,7 @@ mod read_use_tests {
     fn only_the_lookup_use_has_no_type_narrowing() {
         for usage in [
             RequesterAttachmentUse::Avatar,
+            RequesterAttachmentUse::Wallpaper,
             RequesterAttachmentUse::ExpressionSource,
             RequesterAttachmentUse::Read,
         ] {
@@ -1401,7 +1461,17 @@ mod read_use_tests {
         // would be handed
         for mime in RequesterAttachmentUse::Avatar.mimes() {
             assert!(RequesterAttachmentUse::Read.mimes().contains(mime));
+            assert!(RequesterAttachmentUse::Wallpaper.mimes().contains(mime));
         }
+        assert!(RequesterAttachmentUse::Wallpaper
+            .mimes()
+            .contains(&"image/gif"));
+        assert!(!RequesterAttachmentUse::Wallpaper
+            .mimes()
+            .contains(&"application/pdf"));
+        assert!(!RequesterAttachmentUse::Wallpaper
+            .mimes()
+            .contains(&"video/mp4"));
         assert!(!RequesterAttachmentUse::Avatar
             .mimes()
             .contains(&"application/pdf"));
@@ -1414,6 +1484,7 @@ mod read_use_tests {
         assert_eq!(RequesterAttachmentUse::ReadAnyType.min_bytes(), 0);
         for usage in [
             RequesterAttachmentUse::Avatar,
+            RequesterAttachmentUse::Wallpaper,
             RequesterAttachmentUse::ExpressionSource,
             RequesterAttachmentUse::Read,
         ] {

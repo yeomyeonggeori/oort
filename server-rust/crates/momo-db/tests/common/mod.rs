@@ -35,6 +35,18 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
         "keyed by installation_id; policy joins github_app_installation.workspace_id to app.workspace_id (142)",
     ),
     (
+        "public.installation_alert_audit",
+        "installation alert send outcomes (ADR-0234 D4, #7118): event, result and time only; RLS FORCEd, read keyed on app.installation_alert_admin, writes held by grants (installation-alert-audit-lockdown)",
+    ),
+    (
+        "public.model_vault_change_epoch",
+        "installation-wide monotonic model vault change epoch and revocation digest matched against the DB-external ledger (ADR-0228 D4, #7793), no tenant data; RLS is off, only momo_worker holds SELECT/INSERT/UPDATE and momo_app holds zero privileges (model-vault-change-epoch-lockdown)",
+    ),
+    (
+        "public.model_vault_cutover_state",
+        "installation-wide monotonic model vault v2 cutover latch (ADR-0228 D4, #7759), no tenant data; RLS is off, only momo_worker holds SELECT/INSERT and momo_app holds zero privileges (model-vault-cutover-state-lockdown)",
+    ),
+    (
         "public.plugin_registry",
         "physical plugin catalog shared by every workspace, no secrets (013); RLS is off, so writes are revoked from every runtime role instead (catalog-readonly-lockdown, #4372)",
     ),
@@ -48,11 +60,11 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
     ),
     (
         "public.provider_link",
-        "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039)",
+        "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039) plus read-only column-scoped key-ref definer SELECT (*_model_key_ledger.sql)",
     ),
     (
         "public.provider_link_chain",
-        "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042)",
+        "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042) plus read-only column-scoped key-ref definer SELECT (*_model_key_ledger.sql)",
     ),
     (
         "public.quota_snapshot",
@@ -65,6 +77,10 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
     (
         "public.work_cloud_host_transition",
         "static lifecycle transition lookup (053), no per-tenant rows; RLS is off, so writes are revoked from every runtime role instead (catalog-readonly-lockdown, #4372)",
+    ),
+    (
+        "public.worker_heartbeat",
+        "installation-wide worker liveness and aggregate queue counters (ADR-0234 D2, #6713), no workspace/channel/member data; RLS is off, momo_app is SELECT-only and only worker roles hold SELECT/INSERT/UPDATE (worker-heartbeat-lockdown)",
     ),
     (
         "public.workspace",
@@ -154,17 +170,28 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
         "493d4f3cb9addbbab1bcbcb0cb6f1b52",
     ),
     (
+        "public.installation_alert_audit",
+        "be1cc46bf334b55043262d18b75cd425",
+    ),
+    // #7462 (ADR-0229 증보 2026-12-15 D-3): adds SELECT-only policy for NOLOGIN
+    // NOBYPASSRLS role `momo_default_ai_model_definer` (`role = 'team_agent'`,
+    // `role`/`model_id` columns only).
+    (
         "public.provider_default_ai",
-        "9568566d2083e855dee267dda2ebf2cd",
+        "a0ce4ce30f01a41f382114f774cfb388",
     ),
     (
         "public.provider_key_budget",
         "687e90fd8ddfd6fe3ab71d9cb066144b",
     ),
-    ("public.provider_link", "2fd91a3412c17a40f532b50bbcd2f779"),
+    // #6517 (ADR-0228 D5): adds SELECT-only policies for NOLOGIN NOBYPASSRLS
+    // role `momo_vault_ref_definer` (id / enabled rows, reference columns only).
+    // #6510 (ADR-0147 증보 2026-12-02): adds SELECT-only policies for NOLOGIN
+    // NOBYPASSRLS role `momo_key_ref_definer` (*_model_key_ledger.sql).
+    ("public.provider_link", "3d56fb51e7769736cf026acde6dfcb49"),
     (
         "public.provider_link_chain",
-        "e9150e2548eabea4ebb4637c85e6b7da",
+        "a4d610ea54f9bf327036cc5754ef302c",
     ),
     ("public.quota_snapshot", "20bb5cd78ea0d0c3a24b6240e8731732"),
     ("public.workspace", "e435c9abcb23d0e40611dc8749018dc4"),
@@ -175,23 +202,34 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
 /// one is a tenant-boundary decision. Baseline 2026-10-24; the ten `mem_*` ones are
 /// `momo_app`-only since migration 147 (#4381).
 pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
+    // #7462 (ADR-0229 증보 2026-12-15 D-3): workspace owner/admin single-column model_id lookup for team default AI.
+    "momo_default_ai_private.workspace_admin_team_agent_model_id()",
     "momo_join_private.device_link_workspace_id(text)",
     "momo_join_private.invite_workspace_id(text)",
+    "momo_join_private.login_workspace_id(text)",
     "momo_join_private.owner_claim_workspace_id(text)",
     "momo_schedule_private.due_scheduled_messages(integer)",
     "momo_schedule_private.expired_scheduled_messages(integer)",
+    "momo_vault_private.workspace_visible_server_team_keys()",
     "public.mem_accept_proposal(uuid)",
+    // #7382 (ADR-0196 증보 불변식 1 · 3 · 4 · ADR-0162 증보 13 PX5 ②): Agent Port memory entry gate ① (verdict only).
+    "public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean)",
     "public.mem_digest_evidence_ok(uuid)",
     "public.mem_edit_item(uuid, text, text)",
     "public.mem_forget_item(uuid)",
     "public.mem_item_evidence_ok(uuid)",
     "public.mem_proposal_evidence_ok(uuid)",
+    "public.mem_read_topic_evidence(uuid, uuid, uuid)",
+    "public.mem_read_topics(uuid, uuid, timestamp with time zone, uuid, integer)",
     "public.mem_reject_proposal(uuid)",
     "public.mem_reset_workspace(bigint)",
     "public.mem_revert_consolidation(uuid)",
     "public.mem_search_items(text, integer, uuid, text)",
     "public.mem_summary_provider()",
     "public.mem_topic_summary_ok(uuid)",
+    // #7252 (ADR-0147 증보 로18 ④): a verified owner/admin or key owner closes one unknown attempt.
+    "public.model_key_ledger_close_unknown(uuid, uuid, uuid, text, text, bigint)",
+    "public.model_key_team_ref_exists(uuid, boolean)",
 ];
 
 /// `current_setting('app.workspace_id'` as `pg_get_expr` renders it. A bare
@@ -954,6 +992,199 @@ pub async fn unprotected_write_violations(
             .await
             .expect("stale unprotected write query");
         out.extend(stale);
+    }
+    out
+}
+
+/// One line from `infra/rust/sql/rls_ws_isolation_exceptions.txt` (#6864):
+/// `schema.table policy1,policy2,... <md5> # reason`. The `<md5>` (#7035) is
+/// [`table_policy_fingerprint`] of the table, so a policy re-created under the same name with
+/// another kind, command, role list or expression no longer matches the line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WsIsolationException {
+    pub table: String,
+    pub policies: Vec<String>,
+    pub fingerprint: String,
+    pub reason: String,
+}
+
+fn is_valid_pg_ident(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_lowercase())
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// Parse `infra/rust/sql/rls_ws_isolation_exceptions.txt` fail-closed.
+/// Rejects unsorted tables, duplicate tables, unsorted/duplicate/empty policy lists,
+/// a redundant `["ws_isolation"]` entry, a missing/malformed fingerprint, or a missing/short reason.
+pub fn parse_ws_isolation_exceptions(text: &str) -> Result<Vec<WsIsolationException>, String> {
+    let mut out: Vec<WsIsolationException> = Vec::new();
+    for (idx, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((lhs, reason_raw)) = line.split_once('#') else {
+            return Err(format!("line {}: missing `# reason`: {line:?}", idx + 1));
+        };
+        let reason = reason_raw.trim();
+        if reason.len() < 10 {
+            return Err(format!(
+                "line {}: reason must be at least 10 characters: {line:?}",
+                idx + 1
+            ));
+        }
+        let parts: Vec<&str> = lhs.split_whitespace().collect();
+        if parts.len() != 3 {
+            return Err(format!(
+                "line {}: expected `schema.table policy1,policy2,... <md5> # reason`, got {line:?}",
+                idx + 1
+            ));
+        }
+        let fingerprint = parts[2];
+        if fingerprint.len() != 32
+            || !fingerprint
+                .chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+        {
+            return Err(format!(
+                "line {}: fingerprint must be 32 lowercase hex characters: {fingerprint:?}",
+                idx + 1
+            ));
+        }
+        let table = parts[0];
+        let Some((schema, rel)) = table.split_once('.') else {
+            return Err(format!(
+                "line {}: table must be schema-qualified (`public.name`): {table:?}",
+                idx + 1
+            ));
+        };
+        if !is_valid_pg_ident(schema) || !is_valid_pg_ident(rel) {
+            return Err(format!("line {}: invalid table name {table:?}", idx + 1));
+        }
+        if let Some(prev) = out.last() {
+            if prev.table.as_str() >= table {
+                return Err(format!(
+                    "line {}: tables must be strictly sorted and unique ({} before {})",
+                    idx + 1,
+                    prev.table,
+                    table
+                ));
+            }
+        }
+        let mut policies: Vec<String> = Vec::new();
+        for pol in parts[1].split(',') {
+            if !is_valid_pg_ident(pol) {
+                return Err(format!(
+                    "line {}: invalid policy name {pol:?} for {table}",
+                    idx + 1
+                ));
+            }
+            if let Some(prev_pol) = policies.last() {
+                if prev_pol.as_str() >= pol {
+                    return Err(format!(
+                        "line {}: policy list for {table} must be strictly sorted and unique ({prev_pol} before {pol})",
+                        idx + 1
+                    ));
+                }
+            }
+            policies.push(pol.to_string());
+        }
+        if policies.is_empty() {
+            return Err(format!("line {}: empty policy list for {table}", idx + 1));
+        }
+        if policies.len() == 1 && policies[0] == "ws_isolation" {
+            return Err(format!(
+                "line {}: {table} lists only `ws_isolation` (no exception needed)",
+                idx + 1
+            ));
+        }
+        out.push(WsIsolationException {
+            table: table.to_string(),
+            policies,
+            fingerprint: fingerprint.to_string(),
+            reason: reason.to_string(),
+        });
+    }
+    Ok(out)
+}
+
+/// Load `infra/rust/sql/rls_ws_isolation_exceptions.txt` fail-closed.
+pub fn load_ws_isolation_exceptions() -> Vec<WsIsolationException> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../infra/rust/sql/rls_ws_isolation_exceptions.txt"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("read {path}: {error}"));
+    parse_ws_isolation_exceptions(&text).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+/// (1d) Every tenant table (`workspace_id` column) must carry **only** the single RLS policy
+/// named `ws_isolation`, unless pinned in `infra/rust/sql/rls_ws_isolation_exceptions.txt` with
+/// its exact policy list (#6864) and policy fingerprint (#7035). Attaching a second policy —
+/// permissive or restrictive — turns this check red, so does re-creating a listed policy under the
+/// same name with another kind, command, role list or expression, and any stale exception entry
+/// turns it red as well.
+pub async fn ws_isolation_only_violations(pool: &PgPool, schemas: Option<&[&str]>) -> Vec<String> {
+    let allow = if schemas.is_none() {
+        load_ws_isolation_exceptions()
+    } else {
+        Vec::new()
+    };
+    ws_isolation_only_violations_against(pool, schemas, &allow).await
+}
+
+/// [`ws_isolation_only_violations`] with an explicit exception list (negative controls).
+pub async fn ws_isolation_only_violations_against(
+    pool: &PgPool,
+    schemas: Option<&[&str]>,
+    exceptions: &[WsIsolationException],
+) -> Vec<String> {
+    let sql = format!(
+        "SELECT n.nspname || '.' || c.relname, \
+                COALESCE(ARRAY(SELECT p.polname::text FROM pg_policy p WHERE p.polrelid = c.oid), ARRAY[]::text[]) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE c.relkind IN ('r','p') AND {SCOPE} AND {HAS_WORKSPACE_ID} \
+          ORDER BY 1"
+    );
+    let rows: Vec<(String, Vec<String>)> = sqlx::query_as(&sql)
+        .bind(owned(schemas))
+        .fetch_all(pool)
+        .await
+        .expect("ws_isolation-only policy scan");
+    let mut out = Vec::new();
+    let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for (table, mut actual) in rows {
+        actual.sort();
+        if let Some(exc) = exceptions.iter().find(|e| e.table == table) {
+            seen.insert(table.clone());
+            if actual != exc.policies {
+                out.push(format!(
+                    "{table}: RLS policies {actual:?} differ from rls_ws_isolation_exceptions.txt expected {:?}",
+                    exc.policies
+                ));
+            } else {
+                let fp = table_policy_fingerprint(pool, &table).await;
+                if fp != exc.fingerprint {
+                    out.push(format!(
+                        "{table}: RLS policy definitions changed (fingerprint {fp}, pinned {}): re-review rls_ws_isolation_exceptions.txt",
+                        exc.fingerprint
+                    ));
+                }
+            }
+        } else if actual.len() != 1 || actual[0] != "ws_isolation" {
+            out.push(format!(
+                "{table}: expected only RLS policy [\"ws_isolation\"], got {actual:?}"
+            ));
+        }
+    }
+    for exc in exceptions {
+        if !seen.contains(&exc.table) {
+            out.push(format!(
+                "{}: rls_ws_isolation_exceptions.txt entry is stale (table gone or has no workspace_id)",
+                exc.table
+            ));
+        }
     }
     out
 }

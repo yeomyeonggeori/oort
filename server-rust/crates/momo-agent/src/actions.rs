@@ -213,8 +213,9 @@ pub enum RequiredRole {
     RequestingMember,
     /// ADR-0217: this card's named other human DM participant.
     DmParticipant,
-    /// `routes::shared::require_workspace_operator`'s set: a workspace
-    /// owner/admin, or a principal carrying the platform operator scope.
+    /// The workspace's active owners and admins — the same set as [`Self::Admin`]. The
+    /// platform operator scope no longer counts (ADR-0186 증보 2026-10-11 고침, ADR-0229
+    /// D1-1: REST #7101 · #7114, cards #7145). The wire value stays.
     WorkspaceOperator,
     /// ADR-0186 v8 X8-3: a **dynamic** judgement, not a stored role. A live human member
     /// of the card's channel who is not a guest and satisfies the workspace's *current*
@@ -1023,8 +1024,8 @@ pub struct WorkspaceAction {
     /// May an agent raise this card **unasked**, through `oort_action_initiate`
     /// (ADR-0186 증보 v5 U-b-2, #4704)? The one definition: the tool's `actionId` enum, the
     /// OpenAPI `InitiativeActionId` and the catalog's `initiative` flag are all read from here
-    /// and measured against each other (`routes::actions`' drift test). Four actions are
-    /// `true`; never one that mints a value shown once, widens what an agent reads, or
+    /// and measured against each other (`routes::actions`' drift test). Five actions are
+    /// `true` (v9 X9-1 added `expression.create`, one picture); never one that mints a value shown once, widens what an agent reads, or
     /// changes who or what an agent is (`every_initiative_action_is_one_a_person_may_look_at`).
     pub initiative: bool,
     /// What approving this executes, as a verb phrase. Only used to build
@@ -2167,7 +2168,9 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         required_role: RequiredRole::ExpressionAdder,
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
-        initiative: false,
+        // ADR-0186 증보 v9 X9-2 (#6137): an agent may raise it unasked — ONE picture it made, nobody's
+        // face (`initiative_args_checks`). A person still looks at the stored picture and approves.
+        initiative: true,
         effect: "카드에서 고른 그림 하나를 팀 보관함에 저장해요",
         question: "팀 표현을 추가해도 될까요?",
         done: "팀 표현을 추가했어요",
@@ -2233,8 +2236,8 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         args_schema: plugin_install_args_schema,
     },
     // ADR-0201 증보 v3 B3-T: 「파일 역할 꺼 줘」 in a chat becomes this card, and an admin approves.
-    // Admin and not `WorkspaceOperator`: the people who may switch the helper's reach are the
-    // workspace's own owners and admins, not a platform-operator credential.
+    // Admin: the people who may switch the helper's reach are the workspace's own owners and
+    // admins, not a platform-operator credential (`WorkspaceOperator` judges that same set).
     WorkspaceAction {
         id: ACTION_TEAM_AI_ROLES_SET,
         title: "도우미 역할 켜고 끄기",
@@ -2361,8 +2364,8 @@ pub fn proposable_action_by_id(id: &str, door: ProposalDoor) -> Option<&'static 
     action_by_id(id).filter(|action| action.proposable_through(door))
 }
 
-/// The ids an agent may raise **unasked**, in catalog order (ADR-0186 증보 v5 U-b-2). Exactly
-/// `{channel.create, channel.member.add, message.pin, message.unpin}`; the Agent Port's
+/// The ids an agent may raise **unasked**, in catalog order (ADR-0186 증보 v5 U-b-2 · v9 X9-1). Exactly
+/// `{channel.create, channel.member.add, message.pin, message.unpin, expression.create}`; the Agent Port's
 /// `oort_action_initiate` enum and OpenAPI's `InitiativeActionId` are measured against this.
 pub fn initiative_action_ids() -> Vec<&'static str> {
     ACTIONS
@@ -3520,7 +3523,7 @@ mod tests {
             Some(RequiredRole::RequestingMember)
         );
         assert_eq!(proposable_action_ids(ProposalDoor::AgentPort).len(), 13);
-        assert_eq!(initiative_action_ids().len(), 4);
+        assert_eq!(initiative_action_ids().len(), 5);
         // What a model may be told is the allow-list without the two.
         let offerable = model_offerable_action_ids();
         assert_eq!(offerable.len(), 14);

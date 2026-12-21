@@ -134,3 +134,7 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Xcode 27.2: rustc must be able to load host proc-macros when targeting macOS 14.
+[profile.release.build-override]
+strip = false

@@ -12,9 +12,8 @@
 //!   `AGENT_PROVIDER_ALLOW_LOCAL_LOOPBACK` — read through
 //!   [`momo_settings::ProviderConfig::from_env`] so the worker and the server's
 //!   settings surface resolve the same posture from the same keys.
-//! * `PROVIDER_LINK_MASTER_KEY` — optional. Unset means the worker cannot open
-//!   the operator's sealed bearer and keeps the env transport, which is the
-//!   backward-compatible behaviour Swift documents (`Config.swift:35-40`).
+//! * `PROVIDER_LINK_MASTER_KEY` — worker-only. A missing or rejected key
+//!   closes model use, including the environment fallback.
 //! * `WORKER_POLL_INTERVAL_MS` (300), `WORKER_CLAIM_BATCH` (8),
 //!   `WORKER_MAX_ATTEMPTS` (8), `AGENT_MODEL`, `AGENT_MAX_OUTPUT_TOKENS` (1024),
 //!   `AGENT_CONTEXT_MAX_CHARS` (24000), `PROVIDER_REQUEST_TIMEOUT_MS` (120000 —
@@ -43,9 +42,15 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("{0} must be a number")]
     NotANumber(&'static str),
+    #[error("{0} must be a positive integer")]
+    MustBePositive(&'static str),
+    #[error("invalid model vault config: {0}")]
+    InvalidModelVault(&'static str),
+    #[error("invalid memory switch config: {0}")]
+    InvalidMemorySwitch(#[from] momo_agent::MemoryOperatorSwitchError),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WorkerConfig {
     /// Connection string for the BYPASSRLS worker role. Never logged.
     pub database_url: String,
@@ -63,11 +68,29 @@ pub struct WorkerConfig {
     pub provider: ProviderConfig,
     /// AES-GCM master key for the operator's sealed bearer. Never logged.
     pub provider_link_master_key: Option<String>,
+    /// ADR-0228 D4 금1 (#6456): model vault new-envelope write switch (default
+    /// OFF), installation id (`MOMO_INSTANCE_ID`), active master key ref, and
+    /// wrap generation.
+    pub model_vault: momo_settings::ModelVaultConfig,
+    /// ADR-0228 D4 금1 ②-1 (#6665): private internal-only HTTP door that seals
+    /// model keys on behalf of `momo-server`.
+    pub model_vault_seal: ModelVaultSealServerConfig,
+    /// ADR-0228 D4 금2 (#7793): `MODEL_VAULT_LEGACY_READ_ENABLED` (default `true`;
+    /// `"false"` closes legacy format-1 reads and format-1 downgrade bypasses).
+    pub model_vault_legacy_read_enabled: bool,
+    /// ADR-0228 D4 금2 (#7793): optional `MODEL_VAULT_EPOCH_LEDGER_PATH` pointing
+    /// to the DB-external monotonic change epoch & revocation ledger file.
+    pub model_vault_epoch_ledger_path: Option<std::path::PathBuf>,
     pub request_timeout: Duration,
     /// `AGENT_MODEL` — used only when the job payload carries no model.
     pub default_model: String,
     pub max_output_tokens: i32,
     pub max_context_chars: usize,
+    /// ADR-0229 D3 (#7023) — `MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, the server's switch, read by the
+    /// same rule (only an exact `true`, default off). The conversation a turn hands its model is held
+    /// to the agent's stored read tier either way; with the switch on, a seat with no stored tier
+    /// starts at ① instead of reading the whole channel.
+    pub channel_access_layer_enabled: bool,
     /// How long a pending approval may hold the agent's concurrency slot
     /// (goal SRV-T1, `APPROVAL_TTL_SECONDS`).
     ///
@@ -197,6 +220,128 @@ pub struct WorkerConfig {
     /// default is not an environment variable on purpose: the numbers are estimates to be measured and
     /// amended in the ADR, and a deployment that wants other ones is a deployment that has measured.
     pub hermes_deadlines: HermesDeadlines,
+    /// `OORT_LIVE_KEY_FAILOVER_ENABLED` (ADR-0135 증보 2026-12-02, 아16 #6469 · 아17 #7443) —
+    /// whether live-reply key failover is enabled. **Default off** (`false`); only an exact
+    /// `"true"` opens it. While off, the worker's outbound transport path stays identical to
+    /// pre-#7443 behaviour with 0 ledger reservations.
+    pub live_key_failover_enabled: bool,
+    /// Team key limit mode (`Free` by default, ADR-0228 D3; `PerMember` blocks human team-credit
+    /// sends until a caller-share reservation is confirmed — #7790).
+    pub team_limit_mode: momo_settings::TeamLimitMode,
+    /// `OORT_MODEL_KEY_ISSUANCE_ENABLED` (ADR-0228 「상한과 끄는 값」 · 발1 #7794) —
+    /// whether workspace-scoped team key outbound execution is enabled. **Default off** (`false`);
+    /// opens only on exact `"true"`. While off, workspaces with registered workspace team keys
+    /// produce 0 transmissions (never falling back to installation keys), while workspaces with
+    /// no workspace team keys continue using installation team keys unchanged.
+    pub model_key_issuance_enabled: bool,
+    /// Non-secret per-key failover metadata keyed by `key_ref_id: Uuid`
+    /// (`provider_link.credential_id` or `provider_link_chain.id`).
+    ///
+    /// Absent entries fail closed (`BillingOrg::Unknown` and `prior_consent_granted = false`)
+    /// until workspace team-key metadata persistence lands in 발1/로17 (#7443). Never holds
+    /// raw API keys, ciphertexts, or key fingerprints.
+    pub live_key_failover_meta: std::collections::HashMap<uuid::Uuid, LiveKeyFailoverMeta>,
+    /// `AGENT_TOOL_CALL_ARGS_MAX_CHARS` (default 4,000, #7366) — character cap on serialized
+    /// `tool_call` message `props.arguments` stored and broadcast in the channel timeline.
+    /// Zero or negative values refuse worker boot.
+    pub tool_call_args_max_chars: usize,
+    /// `AGENT_TOOL_RESULT_MAX_CHARS` (default 8,000, #7366) — character cap on `tool_result`
+    /// message `props.output` and `body` stored and broadcast in the channel timeline.
+    /// Zero or negative values refuse worker boot.
+    pub tool_result_max_chars: usize,
+    /// `AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS` (default 32,000, #7388) — cumulative token cap
+    /// across model calls inside one built-in agent's private-tool loop.
+    /// Zero or negative values refuse worker boot.
+    pub private_tool_loop_max_tokens: usize,
+    /// `MOMO_SHARED_RUNNER_ALLOWED_MODELS` (#7791 · ADR-0228 D2 · 로8) — optional
+    /// comma-separated model allow-list offered by the shared runner. Empty/unset
+    /// defaults to the measured provider catalog, intersected with
+    /// `workspace.settings.allowed_agent_models` when configured.
+    pub shared_runner_allowed_models: Vec<String>,
+}
+
+/// Non-secret per-key policy metadata for live-reply failover (아17 #7443).
+///
+/// Holds zero raw API keys, ciphertexts, or fingerprints. Defaults fail-closed
+/// (`BillingOrg::Unknown`, `prior_consent_granted = false`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveKeyFailoverMeta {
+    pub billing_org: momo_settings::BillingOrg,
+    pub prior_consent_granted: bool,
+    pub allowed_models: momo_settings::ModelAllowance,
+    pub usage_flags: momo_settings::KeyUsageFlags,
+    pub provider_override: Option<String>,
+}
+
+impl Default for LiveKeyFailoverMeta {
+    fn default() -> Self {
+        Self {
+            billing_org: momo_settings::BillingOrg::Unknown,
+            prior_consent_granted: false,
+            allowed_models: momo_settings::ModelAllowance::AnyModel,
+            usage_flags: momo_settings::KeyUsageFlags::default(),
+            provider_override: None,
+        }
+    }
+}
+
+impl LiveKeyFailoverMeta {
+    /// Confirmed billing organization with prior consent granted for failover.
+    pub fn consented(billing_org: impl AsRef<str>) -> Self {
+        Self {
+            billing_org: momo_settings::BillingOrg::parse(Some(billing_org.as_ref())),
+            prior_consent_granted: true,
+            ..Self::default()
+        }
+    }
+
+    /// Confirmed billing organization WITHOUT prior consent for failover (fail-closed).
+    pub fn unconsented(billing_org: impl AsRef<str>) -> Self {
+        Self {
+            billing_org: momo_settings::BillingOrg::parse(Some(billing_org.as_ref())),
+            prior_consent_granted: false,
+            ..Self::default()
+        }
+    }
+}
+
+/// Private HTTP listener settings for `momo-agent-worker`'s internal model
+/// vault seal door (ADR-0228 D4 금1 ②-1, #6665).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ModelVaultSealServerConfig {
+    /// `MODEL_VAULT_SEAL_HOST` (default `127.0.0.1` so local runs never expose
+    /// the seal door on non-loopback interfaces; private container networks set
+    /// `0.0.0.0` with 0 published ports).
+    pub host: String,
+    /// `MODEL_VAULT_SEAL_PORT` (default `8091`).
+    pub port: u16,
+    /// `MODEL_VAULT_INTERNAL_AUTH_KEY` — mutual HMAC secret shared strictly
+    /// between `momo-server` and `momo-agent-worker`, distinct from
+    /// `PROVIDER_LINK_MASTER_KEY`. Never logged.
+    pub internal_auth_key: Option<String>,
+}
+
+impl Default for ModelVaultSealServerConfig {
+    fn default() -> Self {
+        ModelVaultSealServerConfig {
+            host: "127.0.0.1".to_string(),
+            port: momo_settings::DEFAULT_MODEL_VAULT_SEAL_PORT,
+            internal_auth_key: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for ModelVaultSealServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelVaultSealServerConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field(
+                "internal_auth_key_configured",
+                &self.internal_auth_key.is_some(),
+            )
+            .finish()
+    }
 }
 
 /// The deadline of the one request to Hermes, by kind.
@@ -297,6 +442,17 @@ pub struct MemoryConfig {
     /// `MEMORY_REGEN_MIN_INTERVAL_SECONDS` (900) — a stale digest is regenerated only when it
     /// is at least this old, so repeated edits cannot burn the workspace token cap.
     pub regen_min_interval_seconds: i32,
+    /// `MEMORY_REGEN_EVENT_ENABLED` (**on**; `0|false|no|off` turns it off) — #7369 (ADR-0196
+    /// D6-5 · D10): wake on message delete/edit `NOTIFY` events to regenerate dependent stale
+    /// digests immediately instead of waiting for the next poll sweep. Off restores the
+    /// poll-only path exactly.
+    pub regen_event_enabled: bool,
+    /// Burst-coalescing window for consecutive edit/delete events on the same channel (default
+    /// 200 ms). Internal knob (no env key until measured); tests can set it to zero or shorter.
+    pub regen_event_debounce: Duration,
+    /// Upper bound on how long a burst of edits/deletes on one channel can postpone the event
+    /// regeneration pass (default 1 s).
+    pub regen_event_max_wait: Duration,
     /// `MEMORY_MAX_CHANNELS` (2000) — channels one sweep looks at.
     pub max_channels: i64,
     /// `MEMORY_EXTRACT_ENABLED` (**on**; `0|false|no|off` turns it off) — #3168: the window call
@@ -411,6 +567,13 @@ pub struct MemoryConfig {
     /// smaller than this, embedding turns itself off with one warning (the loaded model measured
     /// ~0.9 GiB resident on arm64; an OOM-killed worker would also stop answering). 0 disables the check.
     pub embed_min_memory_mb: u64,
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
+    /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
+    pub operator_switches: momo_agent::MemoryOperatorSwitches,
+    /// The topic index follows the topic screen switch (ADR-0196).
+    pub topic_read_enabled: bool,
 }
 
 impl Default for MemoryConfig {
@@ -436,6 +599,9 @@ impl Default for MemoryConfig {
             windows_per_channel: 3,
             apply_retries: 3,
             regen_min_interval_seconds: 900,
+            regen_event_enabled: true,
+            regen_event_debounce: Duration::from_millis(200),
+            regen_event_max_wait: Duration::from_secs(1),
             max_channels: 2_000,
             extract_items: true,
             serve_enabled: true,
@@ -478,6 +644,8 @@ impl Default for MemoryConfig {
             embed_max_per_sweep: 200,
             embed_max_workspaces: 1_000,
             embed_min_memory_mb: 1_536,
+            operator_switches: momo_agent::MemoryOperatorSwitches::default(),
+            topic_read_enabled: false,
         }
     }
 }
@@ -525,6 +693,11 @@ impl MemoryConfig {
                 "MEMORY_REGEN_MIN_INTERVAL_SECONDS",
                 d.regen_min_interval_seconds,
             )?,
+            regen_event_enabled: report_protocol_enabled(
+                env("MEMORY_REGEN_EVENT_ENABLED").as_deref(),
+            ),
+            regen_event_debounce: d.regen_event_debounce,
+            regen_event_max_wait: d.regen_event_max_wait,
             max_channels: env_number("MEMORY_MAX_CHANNELS", d.max_channels)?.max(1),
             extract_items: report_protocol_enabled(env("MEMORY_EXTRACT_ENABLED").as_deref()),
             serve_enabled: report_protocol_enabled(env("MEMORY_SERVE_ENABLED").as_deref()),
@@ -671,6 +844,11 @@ impl MemoryConfig {
             )?
             .clamp(1, 100_000),
             embed_min_memory_mb: env_number("MEMORY_EMBED_MIN_MEMORY_MB", d.embed_min_memory_mb)?,
+            // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): read through the same single
+            // shared function as `momo-server`. Invalid values refuse worker boot.
+            operator_switches: momo_agent::MemoryOperatorSwitches::from_env()?,
+            topic_read_enabled: env("MEMORY_TOPIC_READ_ENABLED")
+                .is_some_and(|v| v.trim() == "true"),
         })
     }
 }
@@ -713,6 +891,25 @@ fn report_protocol_enabled(raw: Option<&str>) -> bool {
             .as_deref(),
         Some("0") | Some("false") | Some("no") | Some("off")
     )
+}
+
+/// The server's channel access layer switch (#6646, ADR-0229 D3), read by the worker too (#7023).
+pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
+
+/// Character cap for `tool_call` channel message `props.arguments` (#7366).
+pub const AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV: &str = "AGENT_TOOL_CALL_ARGS_MAX_CHARS";
+
+/// Character cap for `tool_result` channel message `props.output` and `body` (#7366).
+pub const AGENT_TOOL_RESULT_MAX_CHARS_ENV: &str = "AGENT_TOOL_RESULT_MAX_CHARS";
+
+/// Cumulative token cap across model calls inside one built-in agent's private-tool loop (#7388).
+pub const AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV: &str = "AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS";
+
+/// The server's rule for [`CHANNEL_ACCESS_LAYER_ENV`] (`parse_channel_access_layer_enabled`): only an
+/// exact `true` after trimming turns it on, so the worker and the server cannot read one value two
+/// ways.
+pub fn channel_access_layer_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
 }
 
 fn env(key: &str) -> Option<String> {
@@ -798,6 +995,29 @@ fn env_number<T: std::str::FromStr>(key: &'static str, fallback: T) -> Result<T,
     }
 }
 
+fn env_positive_usize(key: &'static str, fallback: usize) -> Result<usize, ConfigError> {
+    parse_positive_usize(key, env_raw(key).as_deref(), fallback)
+}
+
+fn parse_positive_usize(
+    key: &'static str,
+    raw: Option<&str>,
+    fallback: usize,
+) -> Result<usize, ConfigError> {
+    let Some(raw) = raw else {
+        return Ok(fallback);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(fallback);
+    }
+    let parsed: i128 = trimmed.parse().map_err(|_| ConfigError::NotANumber(key))?;
+    if parsed <= 0 {
+        return Err(ConfigError::MustBePositive(key));
+    }
+    usize::try_from(parsed).map_err(|_| ConfigError::NotANumber(key))
+}
+
 /// Build the worker's egress policy. `hermes_base_url_set` is whether the
 /// operator wrote `HERMES_BASE_URL` — the only case its host is trusted.
 pub fn egress_policy(
@@ -813,6 +1033,111 @@ pub fn egress_policy(
     }
 }
 
+fn model_vault_from_env() -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    model_vault_from_lookup_os(|name| std::env::var_os(name))
+}
+
+fn model_vault_from_lookup_os(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    momo_settings::ModelVaultConfig::from_lookup_os(lookup)
+        .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))
+}
+
+impl std::fmt::Debug for WorkerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WorkerConfig")
+            .field(
+                "provider_link_key_configured",
+                &self.provider_link_master_key.is_some(),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+// Never forward an API-only secret to the worker just to compare it. The
+// installer checks cross-service reuse. Here check every root present at boot.
+const OTHER_KEYS: &[&str] = &[
+    "MODEL_VAULT_INTERNAL_AUTH_KEY",
+    "GITHUB_APP_MASTER_KEY",
+    "HERMES_API_KEY",
+    "HERMES_LOGIN_RELAY_KEY",
+    "JWT_HMAC",
+    "MOMO_JWT_SECRET",
+    "WEBHOOK_INGRESS_MASTER_KEY",
+    "OUTBOUND_WEBHOOK_MASTER_KEY",
+    "OORT_STATUS_TOKEN",
+    "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
+    "CENT_API_KEY",
+    "CENT_TOKEN_HMAC",
+    "CENT_PROXY_SECRET",
+    "AGENT_GATEWAY_SECRET",
+    "MOMO_LIVEKIT_API_SECRET",
+    "MOMO_TURN_STATIC_AUTH_SECRET",
+    "WORKER_POSTGRES_PASSWORD",
+];
+
+fn model_master(lookup: impl Fn(&str) -> Option<String>) -> Result<String, &'static str> {
+    let key = lookup("PROVIDER_LINK_MASTER_KEY").ok_or("missing")?;
+    if key.trim().is_empty() {
+        return Err("empty");
+    }
+    if key.len() < 32 {
+        return Err("short");
+    }
+    if momo_settings::is_unsafe_secret(&key) || key.contains("${") || key.starts_with('<') {
+        return Err("placeholder");
+    }
+    if OTHER_KEYS
+        .iter()
+        .any(|name| lookup(name).as_deref() == Some(key.as_str()))
+        || ["WORKER_DATABASE_URL", "RELAY_DATABASE_URL", "DATABASE_URL"]
+            .iter()
+            .any(|name| {
+                lookup(name)
+                    .and_then(|dsn| reqwest::Url::parse(&dsn).ok())
+                    .is_some_and(|url| url.password() == Some(key.as_str()))
+            })
+    {
+        return Err("reused");
+    }
+    Ok(key)
+}
+
+fn model_vault_seal_from_env(
+    provider_link_master_key: Option<&str>,
+) -> Result<ModelVaultSealServerConfig, ConfigError> {
+    model_vault_seal_from_lookup_os(|name| std::env::var_os(name), provider_link_master_key)
+}
+
+fn model_vault_seal_from_lookup_os(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+    provider_link_master_key: Option<&str>,
+) -> Result<ModelVaultSealServerConfig, ConfigError> {
+    let host = momo_settings::parse_seal_host_os(lookup(momo_settings::MODEL_VAULT_SEAL_HOST_ENV))
+        .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))?;
+    let port = momo_settings::parse_seal_port_os(lookup(momo_settings::MODEL_VAULT_SEAL_PORT_ENV))
+        .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))?;
+    let internal_auth_key = momo_settings::parse_internal_auth_key_os(lookup(
+        momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+    ))
+    .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))?;
+    if let Some(auth_key) = internal_auth_key.as_deref() {
+        if let Err(msg) = momo_settings::check_internal_auth_key_separation(
+            auth_key,
+            provider_link_master_key,
+            &[],
+        ) {
+            return Err(ConfigError::InvalidModelVault(msg));
+        }
+    }
+    Ok(ModelVaultSealServerConfig {
+        host,
+        port,
+        internal_auth_key,
+    })
+}
+
 impl WorkerConfig {
     pub fn from_env() -> Result<WorkerConfig, ConfigError> {
         let database_url = env("WORKER_DATABASE_URL")
@@ -821,11 +1146,32 @@ impl WorkerConfig {
             .ok_or(ConfigError::MissingDatabaseUrl)?;
         let poll_ms: u64 = env_number("WORKER_POLL_INTERVAL_MS", 300u64)?;
         let timeout_ms: u64 = env_number("PROVIDER_REQUEST_TIMEOUT_MS", 120_000u64)?;
-        let provider = ProviderConfig::from_env(env);
+        let mut provider = ProviderConfig::from_env(env);
+        let provider_link_master_key = match model_master(|name| std::env::var(name).ok()) {
+            Ok(master) => Some(master),
+            Err(reason) => {
+                // Close both the env fallback and operator_env pins. A valid
+                // but mismatched master on an unmigrated row retains ADR-0228 D4.
+                provider.bearer.clear();
+                tracing::warn!(
+                    reason,
+                    "PROVIDER_LINK_MASTER_KEY rejected, model calls disabled"
+                );
+                None
+            }
+        };
         let egress = egress_policy(
             &provider,
             env("HERMES_BASE_URL").is_some(),
             momo_settings::EgressPolicy::from_env,
+        );
+        let model_vault = model_vault_from_env()?;
+        let model_vault_seal = model_vault_seal_from_env(provider_link_master_key.as_deref())?;
+        let model_vault_legacy_read_enabled = momo_settings::parse_legacy_read_enabled(
+            env(momo_settings::MODEL_VAULT_LEGACY_READ_ENV).as_deref(),
+        );
+        let model_vault_epoch_ledger_path = momo_settings::parse_epoch_ledger_path(
+            env(momo_settings::MODEL_VAULT_EPOCH_LEDGER_PATH_ENV).as_deref(),
         );
 
         Ok(WorkerConfig {
@@ -839,11 +1185,18 @@ impl WorkerConfig {
             egress,
             // An all-whitespace key is no key: treating it as one would make the
             // decrypt fail in a way that reads as "wrong key" instead of "unset".
-            provider_link_master_key: env("PROVIDER_LINK_MASTER_KEY"),
+            provider_link_master_key,
+            model_vault,
+            model_vault_seal,
+            model_vault_legacy_read_enabled,
+            model_vault_epoch_ledger_path,
             request_timeout: Duration::from_millis(timeout_ms.max(1)),
             default_model: env("AGENT_MODEL").unwrap_or_else(|| "hermes-agent".to_string()),
             max_output_tokens: env_number("AGENT_MAX_OUTPUT_TOKENS", 1024i32)?.max(1),
             max_context_chars: env_number("AGENT_CONTEXT_MAX_CHARS", 24_000usize)?.max(1),
+            channel_access_layer_enabled: channel_access_layer_enabled(
+                env(CHANNEL_ACCESS_LAYER_ENV).as_deref(),
+            ),
             approval_ttl_seconds: env_number(
                 "APPROVAL_TTL_SECONDS",
                 momo_agent::approval::DEFAULT_TTL_SECONDS,
@@ -888,6 +1241,29 @@ impl WorkerConfig {
                 env_raw,
             ),
             hermes_deadlines: HermesDeadlines::default(),
+            live_key_failover_enabled: momo_settings::live_key_failover_switch_on(
+                env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
+            ),
+            team_limit_mode: momo_settings::TeamLimitMode::Free,
+            model_key_issuance_enabled: momo_settings::model_key_issuance_switch_on(
+                env(momo_settings::MODEL_KEY_ISSUANCE_ENV).as_deref(),
+            ),
+            live_key_failover_meta: std::collections::HashMap::new(),
+            tool_call_args_max_chars: env_positive_usize(
+                AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            )?,
+            tool_result_max_chars: env_positive_usize(
+                AGENT_TOOL_RESULT_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+            )?,
+            private_tool_loop_max_tokens: env_positive_usize(
+                AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
+                momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            )?,
+            shared_runner_allowed_models: momo_agent::parse_shared_runner_allowed_models(
+                env(momo_agent::SHARED_RUNNER_ALLOWED_MODELS_ENV).as_deref(),
+            ),
         })
     }
 
@@ -902,10 +1278,15 @@ impl WorkerConfig {
             max_attempts: 8,
             provider: ProviderConfig::default(),
             provider_link_master_key: None,
+            model_vault: momo_settings::ModelVaultConfig::default(),
+            model_vault_seal: ModelVaultSealServerConfig::default(),
+            model_vault_legacy_read_enabled: true,
+            model_vault_epoch_ledger_path: None,
             request_timeout: Duration::from_millis(120_000),
             default_model: "hermes-agent".to_string(),
             max_output_tokens: 1024,
             max_context_chars: 24_000,
+            channel_access_layer_enabled: false,
             approval_ttl_seconds: momo_agent::approval::DEFAULT_TTL_SECONDS,
             a2a: A2aLimits::default().clamped(),
             gateway_enabled: false,
@@ -933,7 +1314,22 @@ impl WorkerConfig {
                 momo_workspace_actions::team_ai_limits::HermesCeiling::NoCeiling,
             hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
             hermes_deadlines: HermesDeadlines::default(),
+            live_key_failover_enabled: false,
+            team_limit_mode: momo_settings::TeamLimitMode::Free,
+            model_key_issuance_enabled: false,
+            live_key_failover_meta: std::collections::HashMap::new(),
+            tool_call_args_max_chars: momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            tool_result_max_chars: momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+            private_tool_loop_max_tokens: momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            shared_runner_allowed_models: Vec::new(),
         }
+    }
+
+    /// Override the model allow-list offered by the shared runner
+    /// (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`, #7791) for tests.
+    pub fn with_shared_runner_allowed_models(mut self, models: Vec<String>) -> WorkerConfig {
+        self.shared_runner_allowed_models = models;
+        self
     }
 
     /// The same config with the operator's declarations about Hermes (ADR-0201 증보 v4 G4), for tests that
@@ -943,6 +1339,36 @@ impl WorkerConfig {
         hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations,
     ) -> WorkerConfig {
         self.hermes = hermes;
+        self
+    }
+
+    /// Attach model vault settings (ADR-0228 D4, #6456) for tests without touching env.
+    pub fn with_model_vault(
+        mut self,
+        model_vault: momo_settings::ModelVaultConfig,
+    ) -> WorkerConfig {
+        self.model_vault = model_vault;
+        self
+    }
+
+    /// Attach internal model vault seal door settings (ADR-0228 D4 금1 ②-1, #6665).
+    pub fn with_model_vault_seal(
+        mut self,
+        model_vault_seal: ModelVaultSealServerConfig,
+    ) -> WorkerConfig {
+        self.model_vault_seal = model_vault_seal;
+        self
+    }
+
+    /// Close or open legacy format-1 envelope reads (ADR-0228 D4 금2, #7793).
+    pub fn with_model_vault_legacy_read_enabled(mut self, enabled: bool) -> WorkerConfig {
+        self.model_vault_legacy_read_enabled = enabled;
+        self
+    }
+
+    /// Attach the DB-external change epoch & revocation ledger path (ADR-0228 D4 금2, #7793).
+    pub fn with_model_vault_epoch_ledger_path(mut self, path: std::path::PathBuf) -> WorkerConfig {
+        self.model_vault_epoch_ledger_path = Some(path);
         self
     }
 
@@ -1009,6 +1435,18 @@ impl WorkerConfig {
     /// [`WorkerConfig::for_target`] deliberately configures none.
     pub fn with_env_bearer(mut self, bearer: impl Into<String>) -> WorkerConfig {
         self.provider.bearer = bearer.into();
+        self
+    }
+
+    /// Override the `tool_call` / `tool_result` channel message character caps (#7366) in tests
+    /// without touching process environment variables.
+    pub fn with_tool_message_caps(
+        mut self,
+        args_max_chars: usize,
+        result_max_chars: usize,
+    ) -> WorkerConfig {
+        self.tool_call_args_max_chars = args_max_chars;
+        self.tool_result_max_chars = result_max_chars;
         self
     }
 
@@ -1092,6 +1530,18 @@ fn choose_log_filter(rust_log: Option<&str>, log_level: Option<&str>) -> String 
 #[cfg(test)]
 mod tests {
 
+    /// #7023: the worker reads the access layer switch exactly as the server does — off unless the
+    /// value is `true` after trimming.
+    #[test]
+    fn the_channel_access_layer_switch_reads_like_the_servers() {
+        assert!(!channel_access_layer_enabled(None));
+        assert!(channel_access_layer_enabled(Some("true")));
+        assert!(channel_access_layer_enabled(Some(" true ")));
+        for off in ["", "1", "TRUE", "yes", "on", "false"] {
+            assert!(!channel_access_layer_enabled(Some(off)), "{off:?}");
+        }
+    }
+
     /// #4820 C2b 2부: the strict-media attestation is an exact `1` and nothing else.
     #[test]
     fn the_strict_media_attestation_is_an_exact_one() {
@@ -1136,9 +1586,20 @@ mod tests {
         if std::env::var_os(PROBE_MARKER).is_none() {
             return; // the parent test drives this one
         }
+        // Capture real startup warnings in the isolated process as well as Debug.
+        tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_writer(std::io::stderr)
+            .init();
         // `--nocapture` appends a test's output to the harness's `test … ... ` line: start a new one.
         match WorkerConfig::from_env() {
             Ok(config) => {
+                println!(
+                    "\nmodel_master={} provider={} {config:?}",
+                    config.provider_link_master_key.is_some(),
+                    config.provider.key_configured()
+                );
                 println!("\n{PROBE_LINE}{}", config.hosted_media_strict);
                 println!(
                     "\n{CAPS_PROBE_LINE}hermes={:?} tokens={:?} searches={:?}",
@@ -1412,6 +1873,27 @@ mod tests {
         }
     }
 
+    /// #6469 (아16): live-reply key failover defaults to off and opens only on exact `true`.
+    #[test]
+    fn live_key_failover_switch_defaults_off_and_requires_exact_true() {
+        assert!(!WorkerConfig::for_target("postgres://x").live_key_failover_enabled);
+        assert!(momo_settings::live_key_failover_switch_on(Some("true")));
+        assert!(momo_settings::live_key_failover_switch_on(Some(" true ")));
+        for off in [
+            None,
+            Some(""),
+            Some("false"),
+            Some("1"),
+            Some("TRUE"),
+            Some("yes"),
+        ] {
+            assert!(
+                !momo_settings::live_key_failover_switch_on(off),
+                "{off:?} must keep live key failover off"
+            );
+        }
+    }
+
     /// Review M-1: the built-in `http://localhost:8088/v1` default must not
     /// become a connect-time exemption; an operator-written value does.
     #[test]
@@ -1455,6 +1937,22 @@ mod tests {
         if std::env::vars().all(|(k, _)| !k.starts_with("MEMORY_EMBED_")) {
             assert_eq!(from_env.embed_model_dir, d.embed_model_dir);
             assert_eq!(from_env.embed_enabled, d.embed_enabled);
+        }
+    }
+
+    /// #7369: the event-driven digest regeneration path ships **on** and follows the same
+    /// opt-out vocabulary as the other `MEMORY_*_ENABLED` switches.
+    #[test]
+    fn regen_event_switch_defaults_on_and_honours_opt_out() {
+        let d = MemoryConfig::default();
+        assert!(d.regen_event_enabled, "shipped default is on");
+        assert!(
+            d.regen_event_debounce <= d.regen_event_max_wait,
+            "debounce must not exceed max_wait"
+        );
+        let from_env = MemoryConfig::from_env().expect("defaults parse");
+        if std::env::var_os("MEMORY_REGEN_EVENT_ENABLED").is_none() {
+            assert!(from_env.regen_event_enabled);
         }
     }
 
@@ -1592,5 +2090,314 @@ mod tests {
             WorkerConfig::for_target("postgres://x/y").team_ai_hermes_daily_cap,
             HermesCeiling::NoCeiling
         );
+    }
+
+    /// #6476 Acceptance #3: worker model vault config rejects invalid key ref,
+    /// wrap generation, and installation id at boot (never silently defaulting)
+    /// and reads installation id from the exact same `MOMO_INSTANCE_ID` source
+    /// as `momo-server`.
+    #[test]
+    fn model_vault_config_fails_worker_boot_on_invalid_values_and_reads_shared_instance_id() {
+        let ok = model_vault_from_lookup_os(|k| match k {
+            momo_settings::MOMO_INSTANCE_ID_ENV => Some("inst-worker-6476".into()),
+            momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV => Some("vault-key-v2".into()),
+            momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV => Some("3".into()),
+            _ => None,
+        })
+        .expect("valid model vault settings boot worker");
+        assert_eq!(ok.installation_id.as_deref(), Some("inst-worker-6476"));
+        assert_eq!(ok.master_key_ref, "vault-key-v2");
+        assert_eq!(ok.wrap_generation, 3);
+
+        for (env_key, bad_val) in [
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "bad\nref"),
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "   "),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "0"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "-2"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "abc"),
+            (momo_settings::MOMO_INSTANCE_ID_ENV, "inst\nbad"),
+        ] {
+            let err = model_vault_from_lookup_os(|k| (k == env_key).then(|| bad_val.into()))
+                .expect_err("invalid model vault setting must refuse worker boot");
+            let msg = err.to_string();
+            assert!(
+                matches!(err, ConfigError::InvalidModelVault(_)) && msg.contains(env_key),
+                "expected InvalidModelVault naming {env_key}, got {msg}"
+            );
+        }
+    }
+
+    #[test]
+    fn model_master_quality_and_separation_at_worker_boot() {
+        use std::ffi::OsStr;
+        let valid = "0123456789abcdef0123456789abcdef";
+        let other = "independent-operator-provider-credential";
+        for (key, rejection) in [
+            (None, Some("missing")),
+            (Some(""), Some("empty")),
+            (Some("                                 "), Some("empty")),
+            (Some(&valid[..31]), Some("short")),
+            (
+                Some("change-me-provider-link-master-key"),
+                Some("placeholder"),
+            ),
+            (
+                Some("placeholder-model-master-0123456789abcdef"),
+                Some("placeholder"),
+            ),
+            (
+                Some("${{shared.PROVIDER_LINK_MASTER_KEY}}"),
+                Some("placeholder"),
+            ),
+            (Some(other), Some("reused")),
+            (Some(valid), None),
+            (Some("strong-credential-more-than-32-bytes"), None),
+        ] {
+            let decision = model_master(|name| match name {
+                "PROVIDER_LINK_MASTER_KEY" => key.map(str::to_owned),
+                "HERMES_API_KEY" => Some(other.to_owned()),
+                _ => None,
+            });
+            assert_eq!(decision.err(), rejection);
+            let expected = rejection.is_none();
+            let mut vars = vec![("HERMES_API_KEY", OsStr::new(other))];
+            if let Some(v) = key {
+                vars.push(("PROVIDER_LINK_MASTER_KEY", OsStr::new(v)));
+            }
+            let (stdout, stderr) = probe_in_a_child(&vars);
+            assert!(stdout.contains(&format!("model_master={expected} provider={expected}")));
+            assert_eq!(
+                stderr.contains("PROVIDER_LINK_MASTER_KEY rejected"),
+                !expected
+            );
+            for canary in [key.unwrap_or_default(), other] {
+                if !canary.is_empty() {
+                    assert!(!stdout.contains(canary) && !stderr.contains(canary));
+                }
+            }
+        }
+        assert_eq!(
+            model_master(|name| match name {
+                "PROVIDER_LINK_MASTER_KEY" => Some(valid.to_owned()),
+                "WORKER_DATABASE_URL" => Some(format!("postgres://worker:{valid}@localhost/db")),
+                _ => None,
+            })
+            .err(),
+            Some("reused")
+        );
+        // Independent of the production list: former API separation checks
+        // (JWT, both webhooks, GitHub, status, preview, seal) move here.
+        for reused in [
+            "JWT_HMAC",
+            "WEBHOOK_INGRESS_MASTER_KEY",
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            "GITHUB_APP_MASTER_KEY",
+            "MODEL_VAULT_INTERNAL_AUTH_KEY",
+            "OORT_STATUS_TOKEN",
+            "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
+            "HERMES_API_KEY",
+        ] {
+            assert!(
+                model_master(
+                    |name| (name == "PROVIDER_LINK_MASTER_KEY" || name == reused)
+                        .then(|| valid.to_owned())
+                )
+                .is_err(),
+                "{reused}"
+            );
+        }
+    }
+
+    #[test]
+    fn model_vault_seal_config_validates_and_enforces_key_separation() {
+        let auth_key_owned = ["mv-auth-", &"a1b2".repeat(10)].concat();
+        let auth_key = auth_key_owned.as_str();
+        let master_key_owned = ["pl-master-", &"c3d4".repeat(10)].concat();
+        let master_key = master_key_owned.as_str();
+
+        let ok = model_vault_seal_from_lookup_os(
+            |k| match k {
+                momo_settings::MODEL_VAULT_SEAL_HOST_ENV => Some("0.0.0.0".into()),
+                momo_settings::MODEL_VAULT_SEAL_PORT_ENV => Some("8091".into()),
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV => Some(auth_key.into()),
+                _ => None,
+            },
+            Some(master_key),
+        )
+        .expect("distinct auth key and valid bind address must pass");
+        assert_eq!(ok.host, "0.0.0.0");
+        assert_eq!(ok.port, 8091);
+        assert_eq!(ok.internal_auth_key.as_deref(), Some(auth_key));
+        assert!(!format!("{ok:?}").contains(auth_key));
+
+        // A caller passing two equal accepted secrets is still refused. At
+        // boot the model validator has already discarded the reused master.
+        let same_err = model_vault_seal_from_lookup_os(
+            |k| (k == momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV).then(|| master_key.into()),
+            Some(master_key),
+        )
+        .expect_err("reject equal accepted secrets");
+        assert!(same_err
+            .to_string()
+            .contains("MODEL_VAULT_INTERNAL_AUTH_KEY"));
+        assert!(!same_err.to_string().contains(master_key));
+
+        // Bad port / host / short auth key must refuse worker boot.
+        for (env_key, bad_val) in [
+            (momo_settings::MODEL_VAULT_SEAL_PORT_ENV, "0"),
+            (momo_settings::MODEL_VAULT_SEAL_PORT_ENV, "not-a-port"),
+            (momo_settings::MODEL_VAULT_SEAL_HOST_ENV, "bad host"),
+            (
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+                "too-short",
+            ),
+            (
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+                "${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}",
+            ),
+        ] {
+            let err = model_vault_seal_from_lookup_os(
+                |k| (k == env_key).then(|| bad_val.into()),
+                Some(master_key),
+            )
+            .expect_err("invalid seal config must refuse boot");
+            assert!(
+                matches!(err, ConfigError::InvalidModelVault(_))
+                    && err.to_string().contains(env_key),
+                "expected error naming {env_key}, got {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn memory_config_wires_shared_operator_switches_and_rejects_invalid_values() {
+        assert_eq!(
+            MemoryConfig::default().operator_switches,
+            momo_agent::MemoryOperatorSwitches {
+                read_tools_enabled: false,
+                off_server_delivery_enabled: false,
+            }
+        );
+
+        let source = include_str!("config.rs");
+        let start = source
+            .find("impl MemoryConfig {\n    pub fn from_env()")
+            .expect("MemoryConfig::from_env");
+        let body = &source[start..];
+        let end = body.find("\n}\n").expect("MemoryConfig::from_env end");
+        assert!(
+            body[..end].contains("momo_agent::MemoryOperatorSwitches::from_env()?"),
+            "MemoryConfig::from_env must read memory switches through the single shared function"
+        );
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_READ_TOOLS_ENV).then(|| "yes".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err.to_string().contains(momo_agent::MEMORY_READ_TOOLS_ENV));
+        assert!(!err.to_string().contains("yes"));
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV).then(|| "1".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err
+            .to_string()
+            .contains(momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV));
+    }
+
+    #[test]
+    fn t7366_tool_message_cap_config_defaults_accepts_positive_and_rejects_zero_or_negative() {
+        let defaults = WorkerConfig::for_target("postgres://x/y");
+        assert_eq!(defaults.tool_call_args_max_chars, 4_000);
+        assert_eq!(defaults.tool_result_max_chars, 8_000);
+
+        for (key, default_val) in [
+            (
+                AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            ),
+            (
+                AGENT_TOOL_RESULT_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+            ),
+        ] {
+            assert_eq!(
+                parse_positive_usize(key, None, default_val).expect("unset uses default"),
+                default_val
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some("   "), default_val).expect("blank uses default"),
+                default_val
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some("1"), default_val).expect("1 is valid"),
+                1
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some(" 2500 "), default_val).expect("trimmed positive"),
+                2500
+            );
+
+            for bad in ["0", "-1", "-4000"] {
+                let err = parse_positive_usize(key, Some(bad), default_val)
+                    .expect_err("zero or negative must refuse boot");
+                assert!(
+                    matches!(err, ConfigError::MustBePositive(k) if k == key),
+                    "expected MustBePositive({key}) for {bad:?}, got {err:?}"
+                );
+            }
+            for non_num in ["abc", "1.5", "10_000"] {
+                let err = parse_positive_usize(key, Some(non_num), default_val)
+                    .expect_err("non-integer must refuse boot");
+                assert!(
+                    matches!(err, ConfigError::NotANumber(k) if k == key),
+                    "expected NotANumber({key}) for {non_num:?}, got {err:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn t7388_private_tool_loop_token_cap_config_defaults_and_rejects_non_positive() {
+        let defaults = WorkerConfig::for_target("postgres://x/y");
+        assert_eq!(
+            defaults.private_tool_loop_max_tokens,
+            momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS
+        );
+        assert_eq!(
+            parse_positive_usize(
+                AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
+                None,
+                momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            )
+            .expect("unset uses default"),
+            momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS
+        );
+        assert_eq!(
+            parse_positive_usize(
+                AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
+                Some("4096"),
+                momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            )
+            .expect("positive integer"),
+            4096
+        );
+        for bad in ["0", "-10"] {
+            let err = parse_positive_usize(
+                AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
+                Some(bad),
+                momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            )
+            .expect_err("zero or negative must refuse boot");
+            assert!(matches!(
+                err,
+                ConfigError::MustBePositive(AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV)
+            ));
+        }
     }
 }

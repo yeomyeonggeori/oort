@@ -104,7 +104,7 @@ function mount(): HTMLElement {
     root?.render(
       createElement(
         MemoryRouter,
-        { future: { v7_startTransition: true, v7_relativeSplatPath: true } },
+        null,
         createElement(
           SessionProvider,
           { value: session },

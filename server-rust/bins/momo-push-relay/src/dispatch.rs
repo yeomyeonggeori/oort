@@ -11,6 +11,8 @@ use serde_json::Value;
 
 pub const DISPATCH_SCHEMA: &str = "momo.push.dispatch.v2";
 pub const NOTIFICATION_SCHEMA: &str = "momo.push.notification.v2";
+pub const BADGE_SYNC_REASON: &str = "badge_sync";
+const NIL_UUID: &str = "00000000-0000-0000-0000-000000000000";
 
 const REQUIRED_KEYS: &[&str] = &[
     "schema",
@@ -35,16 +37,19 @@ const REQUIRED_KEYS: &[&str] = &[
 /// is ADR-0206 증보 1 F5 / #4889: a new reply in a thread the member follows, under the
 /// plain `momo.message` category; the eighth, `test_notification`, is ADR-0206 D11·D14 /
 /// #4341: the test push a member sends to their own devices, under the new `momo.system`
-/// category, with its own static body).
+/// category, with its own static body; the ninth, `huddle_start`, is ADR-0206 증보 6
+/// HN1·HN7 / #2767: a huddle started in a channel or DM, under `momo.message` with the
+/// default static body 「새 알림」).
 /// `work_session_idle` is the 「작업 끝남」 push; the server decides who gets it
 /// (the starter only, turns of 60 s or more, not while looking) — the relay only
 /// checks the label is one it knows. `work_run_done` is the same push for a hosted
 /// agent's work run (the requester only), under the same `momo.work` category.
 ///
 /// **Deploy order:** ship this relay BEFORE the notifier that can emit
-/// `work_run_done`, `thread_reply` or `test_notification`; an old relay answers an unknown
-/// reason with a closed-vocabulary refusal, so the notifier's first such dispatch would fail
-/// (for a test push the diagnostics then say `relay_outdated` and nothing retries it).
+/// `work_run_done`, `thread_reply`, `test_notification` or `huddle_start`; an old relay
+/// answers an unknown reason with a closed-vocabulary refusal, so the notifier's first
+/// such dispatch would fail (for a test push the diagnostics then say `relay_outdated`
+/// and nothing retries it).
 const ALLOWED_REASONS: &[&str] = &[
     "dm",
     "mention",
@@ -54,6 +59,8 @@ const ALLOWED_REASONS: &[&str] = &[
     "work_run_done",
     "thread_reply",
     "test_notification",
+    "huddle_start",
+    "badge_sync",
 ];
 /// The closed category vocabulary. `momo.approval.open` is ADR-0204 D7 (#3928):
 /// an approval that must be opened in the app to be decided (one 「열어서 결정」
@@ -204,6 +211,13 @@ pub enum DispatchError {
 pub(crate) const TEST_DISPATCH_JSON: &str = r#"{"schema":"momo.push.dispatch.v2","server_id":"server-a","workspace_id":"11111111-1111-1111-1111-111111111111","device_id":"22222222-2222-2222-2222-222222222222","device_platform":"ios","apns_token":"deadbeefdeadbeef","apns_env":"sandbox","apns_topic":"com.momo.app","collapse_id":"msg-1","badge":1,"reason":"mention","thread_id":"33333333-3333-3333-3333-333333333333","category":"momo.mention","channel_id":"33333333-3333-3333-3333-333333333333","message_id":"44444444-4444-4444-4444-444444444444"}"#;
 
 impl PushDispatch {
+    /// True when this dispatch is a silent iOS app-icon badge update (ADR-0109 D6, #7494):
+    /// `apns-push-type: alert` (no text), `apns-priority: 5`, and `{"aps":{"badge":N}}`
+    /// with no alert, no sound, no `mutable-content`, and no `momo` envelope.
+    pub fn is_silent_badge(&self) -> bool {
+        self.reason == BADGE_SYNC_REASON
+    }
+
     pub fn decode_closed(raw: &[u8]) -> Result<Self, DispatchError> {
         let value: Value =
             serde_json::from_slice(raw).map_err(|_| DispatchError::InvalidFieldSet)?;
@@ -281,16 +295,54 @@ impl PushDispatch {
         if self.collapse_id.len() > 64 {
             return Err(DispatchError::CollapseId);
         }
+        if self.is_silent_badge() {
+            // ADR-0109 D6 (#7494): silent badge sync is strictly iOS-only under `momo.system`
+            // and carries nil-UUID sentinels for channel/message/thread so no conversation id
+            // can leak across this path. `device_id` must be a UUID so `b:<device_id>` stays
+            // within the 64-byte `apns-collapse-id` limit.
+            if self.device_platform != "ios" {
+                return Err(DispatchError::DevicePlatform);
+            }
+            if self.category != "momo.system" {
+                return Err(DispatchError::Category);
+            }
+            if uuid::Uuid::parse_str(&self.device_id).is_err() {
+                return Err(DispatchError::MissingValue);
+            }
+            if self.channel_id != NIL_UUID
+                || self.message_id != NIL_UUID
+                || self.thread_id != NIL_UUID
+            {
+                return Err(DispatchError::InvalidFieldSet);
+            }
+        }
         Ok(())
     }
 }
 
-/// The APNs HTTP/2 body. Static placeholder alert only — the device NSE
-/// fetches the real content from its own server.
+/// The APNs HTTP/2 body.
+///
+/// * `Alert` — static placeholder alert + id-only `momo` envelope; the device NSE fetches the real
+///   content from its own server.
+/// * `SilentBadge` — ADR-0109 D6 (#7494): `badge_sync` is a badge-only push (`apns-push-type: alert`,
+///   no text) carrying only `aps.badge` (no alert, no sound, no `content-available`, no
+///   `mutable-content`, no `momo` object).
 #[derive(Debug, Serialize)]
-pub struct ApnsPayload {
+pub struct AlertApnsPayload {
     pub aps: Aps,
     pub momo: MomoEnvelope,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum ApnsPayload {
+    Alert(Box<AlertApnsPayload>),
+    SilentBadge { aps: SilentBadgeAps },
+}
+
+#[derive(Debug, Serialize)]
+pub struct SilentBadgeAps {
+    pub badge: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -331,7 +383,14 @@ pub struct MomoEnvelope {
 
 impl ApnsPayload {
     pub fn from_dispatch(dispatch: &PushDispatch) -> Self {
-        ApnsPayload {
+        if dispatch.is_silent_badge() {
+            return ApnsPayload::SilentBadge {
+                aps: SilentBadgeAps {
+                    badge: dispatch.badge,
+                },
+            };
+        }
+        ApnsPayload::Alert(Box::new(AlertApnsPayload {
             aps: Aps {
                 alert: ApsAlert {
                     title: STATIC_TITLE,
@@ -354,7 +413,7 @@ impl ApnsPayload {
                 reason: dispatch.reason.clone(),
                 approval_id: dispatch.approval_id.clone(),
             },
-        }
+        }))
     }
 }
 
@@ -506,7 +565,10 @@ mod tests {
         assert_eq!(sound_for("momo.not-a-category"), None);
         let dispatch = PushDispatch::decode_closed(DISPATCH_JSON.as_bytes()).unwrap();
         let mut payload = ApnsPayload::from_dispatch(&dispatch);
-        payload.aps.sound = None;
+        match &mut payload {
+            ApnsPayload::Alert(alert) => alert.aps.sound = None,
+            ApnsPayload::SilentBadge { .. } => panic!("mention dispatch must be Alert"),
+        }
         let encoded = serde_json::to_vec(&payload).unwrap();
         let object: Value = serde_json::from_slice(&encoded).unwrap();
         let aps = object["aps"].as_object().unwrap();
@@ -783,13 +845,52 @@ mod tests {
         );
     }
 
+    /// ADR-0206 증보 6 HN1·HN4·HN7 (#2767): a huddle started in a channel or DM is the ninth
+    /// reason under the existing `momo.message` category with the default static body 「새 알림」.
+    /// The envelope gains no field and carries no approval id.
+    #[test]
+    fn huddle_start_is_an_allowed_message_dispatch() {
+        let json = DISPATCH_JSON
+            .replace("\"reason\":\"mention\"", "\"reason\":\"huddle_start\"")
+            .replace(
+                "\"category\":\"momo.mention\"",
+                "\"category\":\"momo.message\"",
+            );
+        let dispatch = PushDispatch::decode_closed(json.as_bytes()).unwrap();
+        assert_eq!(dispatch.reason, "huddle_start");
+        assert_eq!(dispatch.category, "momo.message");
+        let encoded = serde_json::to_vec(&ApnsPayload::from_dispatch(&dispatch)).unwrap();
+        let object: Value = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(object["aps"]["alert"]["title"], "oort");
+        assert_eq!(object["aps"]["alert"]["body"], "새 알림");
+        assert_eq!(object["aps"]["category"], "momo.message");
+        assert_eq!(object["aps"]["sound"], "default");
+        assert_eq!(object["momo"]["reason"], "huddle_start");
+        assert!(object["momo"].get("approval_id").is_none());
+        let keys: BTreeSet<&str> = object["momo"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys.len(), 7, "a reason adds a label, not a field");
+
+        let with_approval = json.replace(
+            "\"channel_id\"",
+            "\"approval_id\":\"55555555-5555-5555-5555-555555555555\",\"channel_id\"",
+        );
+        assert_eq!(
+            PushDispatch::decode_closed(with_approval.as_bytes()).unwrap_err(),
+            DispatchError::InvalidFieldSet
+        );
+    }
+
     /// The static alert text is a table by reason, written out here rather than read from the
-    /// code: only `test_notification` has a sentence of its own, every other reason keeps 「새 알림」,
-    /// and the title is `oort` for all. Putting a channel or a person into a sentence is not
-    /// expressible (the body is a `&'static str`); changing a row turns this red.
+    /// code: only `test_notification` has a sentence of its own, every other alerting reason keeps
+    /// 「새 알림」, and `badge_sync` emits no alert at all (silent badge-only).
     #[test]
     fn every_reason_speaks_its_static_body_and_only_the_test_has_its_own() {
-        let table: &[(&str, &str)] = &[
+        let alert_table: &[(&str, &str)] = &[
             ("dm", "새 알림"),
             ("mention", "새 알림"),
             ("approval_request", "새 알림"),
@@ -798,11 +899,13 @@ mod tests {
             ("work_run_done", "새 알림"),
             ("thread_reply", "새 알림"),
             ("test_notification", "시험 알림이에요"),
+            ("huddle_start", "새 알림"),
         ];
-        let names: BTreeSet<&str> = table.iter().map(|(reason, _)| *reason).collect();
+        let mut names: BTreeSet<&str> = alert_table.iter().map(|(reason, _)| *reason).collect();
+        names.insert("badge_sync");
         let allowed: BTreeSet<&str> = ALLOWED_REASONS.iter().copied().collect();
         assert_eq!(names, allowed, "every allowed reason needs a body row");
-        for (reason, body) in table {
+        for (reason, body) in alert_table {
             let json = DISPATCH_JSON.replace(
                 "\"reason\":\"mention\"",
                 &format!("\"reason\":\"{reason}\""),
@@ -815,8 +918,90 @@ mod tests {
         }
     }
 
+    /// ADR-0109 D6 (#7494): `badge_sync` produces a badge-only APNs payload with ONLY `aps.badge`
+    /// — zero alert, zero sound, zero `content-available`, zero `mutable-content`, zero `momo`
+    /// envelope, zero message/channel/person content. Non-iOS, wrong category, or non-nil ids are
+    /// refused (fail-closed).
     #[test]
-    fn the_reason_vocabulary_is_exactly_eight() {
+    fn badge_sync_emits_badge_only_silent_apns_payload_and_refuses_widened_inputs() {
+        let json = DISPATCH_JSON
+            .replace("\"reason\":\"mention\"", "\"reason\":\"badge_sync\"")
+            .replace(
+                "\"category\":\"momo.mention\"",
+                "\"category\":\"momo.system\"",
+            )
+            .replace("\"badge\":1", "\"badge\":0")
+            .replace("33333333-3333-3333-3333-333333333333", NIL_UUID)
+            .replace("44444444-4444-4444-4444-444444444444", NIL_UUID);
+        let dispatch = PushDispatch::decode_closed(json.as_bytes()).unwrap();
+        assert!(dispatch.is_silent_badge());
+        let encoded = serde_json::to_vec(&ApnsPayload::from_dispatch(&dispatch)).unwrap();
+        let object: serde_json::Map<String, Value> = serde_json::from_slice(&encoded).unwrap();
+        let top_keys: BTreeSet<&str> = object.keys().map(String::as_str).collect();
+        assert_eq!(
+            top_keys,
+            BTreeSet::from(["aps"]),
+            "silent badge APNs payload must carry only `aps` (no `momo` object)"
+        );
+        let aps = object["aps"].as_object().unwrap();
+        let aps_keys: BTreeSet<&str> = aps.keys().map(String::as_str).collect();
+        assert_eq!(
+            aps_keys,
+            BTreeSet::from(["badge"]),
+            "badge-only `aps` must carry only badge"
+        );
+        assert_eq!(aps["badge"], 0);
+        let text = String::from_utf8(encoded).unwrap();
+        for forbidden in [
+            "alert",
+            "sound",
+            "content-available",
+            "title",
+            "body",
+            "mutable-content",
+            "momo",
+            "channel",
+            "message",
+            "display_name",
+            "handle",
+            "oort",
+            "새 알림",
+        ] {
+            assert!(
+                !text.contains(forbidden),
+                "silent badge APNs payload must not contain {forbidden}: {text}"
+            );
+        }
+
+        // Negative controls (fail-closed):
+        let macos = json.replace(
+            "\"device_platform\":\"ios\"",
+            "\"device_platform\":\"macos\"",
+        );
+        assert_eq!(
+            PushDispatch::decode_closed(macos.as_bytes()).unwrap_err(),
+            DispatchError::DevicePlatform
+        );
+        let wrong_category = json.replace(
+            "\"category\":\"momo.system\"",
+            "\"category\":\"momo.message\"",
+        );
+        assert_eq!(
+            PushDispatch::decode_closed(wrong_category.as_bytes()).unwrap_err(),
+            DispatchError::Category
+        );
+        let non_nil_channel = json.replace(
+            &format!("\"channel_id\":\"{NIL_UUID}\""),
+            "\"channel_id\":\"33333333-3333-3333-3333-333333333333\"",
+        );
+        assert_eq!(
+            PushDispatch::decode_closed(non_nil_channel.as_bytes()).unwrap_err(),
+            DispatchError::InvalidFieldSet
+        );
+    }
+
+    #[test]
+    fn the_reason_vocabulary_is_exactly_ten() {
         let expected: BTreeSet<&str> = [
             "dm",
             "mention",
@@ -826,6 +1011,8 @@ mod tests {
             "work_run_done",
             "thread_reply",
             "test_notification",
+            "huddle_start",
+            "badge_sync",
         ]
         .into_iter()
         .collect();

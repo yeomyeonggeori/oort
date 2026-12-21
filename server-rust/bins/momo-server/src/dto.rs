@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use momo_messaging::{ReadIntent, SearchScope, SidebarPrefs};
+use momo_messaging::{ReadIntent, SidebarPrefs};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -577,6 +577,106 @@ pub struct QuotedMessageDto {
     pub props_kind: Option<String>,
 }
 
+/// The non-sensitive placeholder of one structured reference attached to a message
+/// (ADR-0226 D5, #6366). Carries only `id`, `role`, `kind` and `ordinal` (증보 E3: 0 is the
+/// origin row, 1 ~ 5 the `{{ref:N}}` a picked row answers) — never a target id, display name,
+/// channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageRefStubDto {
+    pub id: String,
+    pub role: &'static str,
+    pub kind: &'static str,
+    pub ordinal: i16,
+}
+
+/// One viewer-resolved structured message reference (ADR-0226 D5, #6366).
+///
+/// Returned only on a person's full app session (`FullPersonSession`) — on channel history,
+/// thread replies, and `POST /v1/workspaces/{ws}/message-refs/resolve`. Never carries a URL
+/// or any display/channel name (ids only; clients resolve names locally and navigate only via
+/// in-app routes).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedMessageRefDto {
+    pub id: String,
+    pub role: &'static str,
+    pub kind: &'static str,
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_behalf_of_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_type: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/resolve` request body (ADR-0226 D5 · I8, #6366).
+///
+/// Closed-world (`deny_unknown_fields`): accepts only `messageIds` (ids of messages that carry
+/// references — never target ids or ref ids).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolveMessageRefsRequest {
+    pub message_ids: Vec<String>,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/resolve` response body (ADR-0226 D5, #6366).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveMessageRefsResponse {
+    pub refs: std::collections::BTreeMap<String, Vec<ResolvedMessageRefDto>>,
+}
+
+/// One 「보낸 곳」 card (ADR-0226 증보 E5, #7207): the resolve answer's target fields, keyed by
+/// `state` alone — `hidden` is exactly `{"state":"hidden"}` (no row, message or channel id, no time).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentPlaceDto {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_type: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
+}
+
+/// The sent places of one asked message: first three cards and how many more (시안 R3 「+n」).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SentPlacesDto {
+    pub places: Vec<SentPlaceDto>,
+    pub more: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/sent-places` response body (ADR-0226 증보 E5, #7207).
+#[derive(Debug, Serialize)]
+pub struct SentPlacesResponse {
+    pub sent: std::collections::BTreeMap<String, SentPlacesDto>,
+}
+
 /// A message on the wire (Swift `MessageDTO` / openapi `Message`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -680,6 +780,17 @@ pub struct MessageDto {
     /// an edit frame or `PATCH` answer that said nothing would read as "off".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub also_in_channel: bool,
+    /// ADR-0226 D5 (#6366) — non-sensitive reference stubs (`id`, `role`, `kind`) carried by this
+    /// message, ordered by `ordinal`. Omitted when empty, on tombstones, or when
+    /// `MOMO_MESSAGE_REFS_ENABLED` is off.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<MessageRefStubDto>,
+    /// ADR-0226 D5 (#6366) — viewer-resolved references, populated **only** for a person's full
+    /// app session (`FullPersonSession`) on channel history and thread replies while
+    /// `MOMO_MESSAGE_REFS_ENABLED` is on. Omitted otherwise (never on send echo, edits, narrow
+    /// credentials, agent reads, or tombstones).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub resolved_refs: Vec<ResolvedMessageRefDto>,
 }
 
 // ---------------------------------------------------------------------------
@@ -735,6 +846,316 @@ pub struct AttachmentResponse {
     pub size: i64,
     pub status: String,
     pub created_at_ms: i64,
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/attachments` query (ADR-0151 증보 11 VD1). Every value is
+/// read as text: `kind` is a closed word the handler judges, `limit` is brought into range rather
+/// than refused (VD7), and `cursor` is opaque.
+#[derive(Debug, Default, Deserialize)]
+pub struct ChannelMediaQuery {
+    pub kind: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// A page of a conversation's pictures and videos (ADR-0151 증보 11 VD1). `nextCursor` is always
+/// present (`null` at the end); `total` and `totalCapped` only on the first page (no cursor).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelMediaListResponse {
+    pub items: Vec<ChannelMediaItemDto>,
+    pub next_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_capped: Option<bool>,
+}
+
+/// One line (VD5): the attachment exactly as a message carries it, and five facts of that message.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelMediaItemDto {
+    pub attachment: momo_messaging::MessageAttachment,
+    pub message: ChannelMediaMessageDto,
+}
+
+/// The message half of a line (VD5) — the same names and values as on a `Message`, nothing else:
+/// no body, props, reactions or quote.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelMediaMessageDto {
+    pub id: String,
+    pub seq: i64,
+    pub author_member_id: String,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/files` query (ADR-0231 D7, #6648).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFilesQuery {
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/file-collections` query (ADR-0231 D7, #6648).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFileCollectionsQuery {
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+    pub item_limit: Option<String>,
+}
+
+/// `GET /v1/workspaces/{ws}/file-collections` query (ADR-0231 D7, #6648).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceFileCollectionsQuery {
+    pub channel_id: Option<String>,
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+    pub item_limit: Option<String>,
+}
+
+/// Origin message reference carried on channel file rows and collection items (ADR-0231 D1 · D7).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileMessageRefDto {
+    pub id: String,
+    pub channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_name: Option<String>,
+    pub seq: i64,
+    pub author_member_id: String,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+}
+
+/// One completed, live-message attachment row in `GET /v1/workspaces/{ws}/channels/{ch}/files`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFileItemDto {
+    pub attachment: momo_messaging::MessageAttachment,
+    pub uploader_member_id: String,
+    pub message: FileMessageRefDto,
+}
+
+/// Page response for `GET /v1/workspaces/{ws}/channels/{ch}/files` (ADR-0231 D7, #6648).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFileListResponse {
+    pub items: Vec<ChannelFileItemDto>,
+    pub next_cursor: Option<String>,
+    pub total: i64,
+    pub total_capped: bool,
+}
+
+/// Vault-original reference carried on collection items whose source is a messageless
+/// workspace vault original (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginRefDto {
+    pub id: String,
+    pub source: String,
+    pub anchor_channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+    pub version_no: i32,
+    pub published_by_member_id: String,
+    pub published_by_active: bool,
+    pub published_at_ms: i64,
+}
+
+/// One authorized item inside a `FileCollectionDto`.
+///
+/// Exactly one of `message` or `vault_original` is present.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCollectionItemDto {
+    pub id: String,
+    pub collection_id: String,
+    pub attachment: momo_messaging::MessageAttachment,
+    pub uploader_member_id: String,
+    pub added_by_member_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmed_by_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub added_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<FileMessageRefDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vault_original: Option<VaultFileOriginRefDto>,
+}
+
+/// `GET /v1/workspaces/{ws}/file-vault/originals` query (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalsQuery {
+    pub channel_id: Option<String>,
+    pub source: Option<String>,
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// One authorized messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalDto {
+    pub id: String,
+    pub source: String,
+    pub anchor_channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+    pub version_no: i32,
+    pub published_by_member_id: String,
+    pub published_by_active: bool,
+    pub published_at_ms: i64,
+    pub attachment: momo_messaging::MessageAttachment,
+}
+
+/// Page response for `GET /v1/workspaces/{ws}/file-vault/originals` (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalListResponse {
+    pub items: Vec<VaultFileOriginalDto>,
+    pub next_cursor: Option<String>,
+    pub total: i64,
+}
+
+/// Deletion eligibility and confirmation preview for
+/// `GET /v1/workspaces/{ws}/file-vault/originals/{id}/deletion-check`.
+///
+/// For `mode = "workspace_admin_fallback"` (all 3 primary deleters absent), `file_name`,
+/// `anchor_channel_id`, and `anchor_channel_name` are ALWAYS omitted.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalDeletionCheckResponse {
+    pub original_id: String,
+    pub version_no: i32,
+    pub can_delete: bool,
+    pub mode: String,
+    pub open_reference_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+}
+
+/// Response for `DELETE /v1/workspaces/{ws}/file-vault/originals/{id}`.
+///
+/// Deliberately carries no file name or anchor channel name.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteVaultFileOriginalResponse {
+    pub original_id: String,
+    pub version_no: i32,
+    pub deleted_at_ms: i64,
+    pub closed_reference_count: i64,
+    pub mode: String,
+}
+
+/// One authorized collection with its readable item count and readable items (ADR-0231 D1 · D7).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCollectionDto {
+    pub id: String,
+    pub scope: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    pub name: String,
+    pub kind: String,
+    pub created_by_member_id: String,
+    pub revision: i64,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+    pub item_count: i64,
+    pub items: Vec<FileCollectionItemDto>,
+}
+
+/// Page response for `GET …/channels/{ch}/file-collections` and `GET …/file-collections`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCollectionListResponse {
+    pub collections: Vec<FileCollectionDto>,
+    pub next_cursor: Option<String>,
+    pub total_collections: i64,
+    pub total_items: i64,
+}
+
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+/// Response body for `GET` and `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy`
+/// (ADR-0231 D2 · D4 · D5 · D7, #7679).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFilePolicyResponse {
+    pub channel_id: String,
+    pub export_scope: String,
+    pub content_read_ceiling: String,
+    pub is_confidential: bool,
+    pub organize_mode: String,
+    pub organizer_agent_member_id: Option<String>,
+    pub new_attachment_metadata_read: bool,
+    pub allow_exception_requests: bool,
+    pub weekly_digest_enabled: bool,
+    pub revision: i64,
+    pub updated_by_member_id: Option<String>,
+    pub updated_at_ms: Option<i64>,
+}
+
+/// Strict request body for `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy` (#7679).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateChannelFilePolicyRequest {
+    pub expected_revision: i64,
+    #[serde(default)]
+    pub export_scope: Option<String>,
+    #[serde(default)]
+    pub content_read_ceiling: Option<String>,
+    #[serde(default)]
+    pub is_confidential: Option<bool>,
+    #[serde(default)]
+    pub organize_mode: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub organizer_agent_member_id: Option<Option<String>>,
+    #[serde(default)]
+    pub new_attachment_metadata_read: Option<bool>,
+    #[serde(default)]
+    pub allow_exception_requests: Option<bool>,
+    #[serde(default)]
+    pub weekly_digest_enabled: Option<bool>,
 }
 
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` request body (Swift
@@ -2390,6 +2811,18 @@ pub struct AgentRunProgressDto {
     pub spent: Option<AgentRunSpentDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_reason: Option<String>,
+    /// #6760 (ADR-0162 증보 13 PX3): for a run of a member's own external connection, whether
+    /// its caller is the owner or a teammate (`owner` | `teammate`), from the stored trigger
+    /// author. Absent for every other agent's run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invoker_relation: Option<String>,
+    /// The caller's display name, beside `invokerRelation`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invoker_display_name: Option<String>,
+    /// `true` when the owner forwarded a teammate's 「확인 뒤 전달」 call into this run; absent
+    /// otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forwarded_by_owner: Option<bool>,
     /// 1 = next to be claimed. Absent unless the run is unclaimed and claimable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_position: Option<i64>,
@@ -2889,6 +3322,12 @@ pub struct ChannelDto {
     pub topic: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dm_key: Option<String>,
+    /// Whether this channel is a group DM (`dm_is_group(c)`, ADR-0221 D1).
+    /// Additive boolean carried on `GET …/dms`, group DM create/rename, and
+    /// channel list/detail responses; omitted on `POST …/dms` (1:1 open) so
+    /// 1:1 open responses stay byte-for-byte identical.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_group: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_ids: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2909,6 +3348,39 @@ pub struct ChannelDto {
     /// progress** (ADR-0206 D12, #4343). An open-ended mute and an expired one omit the key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub muted_until_ms: Option<i64>,
+    /// ADR-0122 증보 D-H6 (#2763) — the channel's live huddle for the sidebar. The wire key and
+    /// its fields are snake_case as the ADR spells them. On the channel list and the channel
+    /// answers (create · PATCH · join) the key is always present: `null` when there is no live
+    /// huddle the caller may see. The DM surface (`…/dms`) does not project it and omits the
+    /// key (`None`), so an absent key means "not read here", never "no huddle".
+    #[serde(rename = "active_huddle", skip_serializing_if = "Option::is_none")]
+    pub active_huddle: Option<Option<ActiveHuddleDto>>,
+    /// ADR-0225 증보 2026-11-30 I1·I3 (#6548) — closed channel icon visible to
+    /// every member. Omitted when unset or when its referenced team expression
+    /// is no longer active.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<ChannelIconDto>,
+}
+
+/// ADR-0225 증보 2026-11-30 I1 (#6548) — wire shape of a channel icon.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ChannelIconDto {
+    Emoji { value: String },
+    Icon { name: String, tone: String },
+    Expression { id: String },
+}
+
+/// ADR-0122 증보 D-H6 — `active_huddle` of a channel row.
+#[derive(Debug, Serialize)]
+pub struct ActiveHuddleDto {
+    pub huddle_id: String,
+    /// RFC 3339, millisecond precision, `Z` — the same spelling as the huddle record message.
+    pub started_at: String,
+    /// Live participants who still sit in the channel.
+    pub participant_count: i64,
+    /// At most three of them, in join order.
+    pub member_ids: Vec<String>,
 }
 
 /// Swift `WorkspaceChannelsResponse` (:471-473) — the body of `GET …/dms` and
@@ -2943,6 +3415,10 @@ pub struct BrowseChannelDto {
     pub member_count: i64,
     pub is_member: bool,
     pub is_default: bool,
+    /// ADR-0225 증보 2026-11-30 I1·I3 (#6548) — omitted when unset or when its
+    /// referenced team expression is hidden/deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<ChannelIconDto>,
 }
 
 /// ADR-0224 D3 — the browse page. `nextCursor` is omitted on the last page.
@@ -3169,7 +3645,7 @@ pub struct PatchNotificationSurfacesRequest {
     pub desktop: OptionalPatch<bool>,
 }
 
-/// `kinds` of a `PATCH …/notification-prefs`: the ten kinds of the closed table. An unknown kind is
+/// `kinds` of a `PATCH …/notification-prefs`: the eleven kinds of the closed table. An unknown kind is
 /// a 422 (`deny_unknown_fields`), which is also what keeps `workDone` and the rest the engine's list.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3194,6 +3670,8 @@ pub struct PatchNotificationKindsRequest {
     pub thread_reply: Option<PatchNotificationSurfacesRequest>,
     #[serde(default)]
     pub scheduled_failed: Option<PatchNotificationSurfacesRequest>,
+    #[serde(default)]
+    pub huddle_start: Option<PatchNotificationSurfacesRequest>,
 }
 
 /// `presentation` of a `PATCH …/notification-prefs`: sound slots per kind (a bundled id or `none`),
@@ -3423,6 +3901,49 @@ pub struct SidebarPrefsResponse {
 }
 
 // ---------------------------------------------------------------------------
+// member appearance sync (ADR-0174 S1-S4 / #6667)
+// ---------------------------------------------------------------------------
+
+/// `GET/PUT …/members/me/appearance` response (ADR-0174 S4).
+///
+/// When the member has never saved (or has deleted their synced document), `rev`
+/// is `0` and both `doc` and `updatedAtMs` are omitted. When stored, `rev >= 1`,
+/// `doc` is the closed appearance JSON object, and `updatedAtMs` is the write time.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberAppearanceResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<Value>,
+    pub rev: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at_ms: Option<i64>,
+}
+
+/// Error object carried inside [`MemberAppearanceConflictResponse`].
+#[derive(Debug, Serialize)]
+pub struct MemberAppearanceConflictError {
+    pub message: &'static str,
+    pub code: &'static str,
+}
+
+/// `409 Conflict` body for `PUT …/members/me/appearance` when `baseRev` does not
+/// match the server's current `rev` (ADR-0174 S4).
+///
+/// Carries the standard `error.{message,code}` envelope alongside the server's
+/// current `{doc?, rev, updatedAtMs?}` so the client can merge its changed field
+/// onto the latest server document and retry without a second GET.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberAppearanceConflictResponse {
+    pub error: MemberAppearanceConflictError,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<Value>,
+    pub rev: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at_ms: Option<i64>,
+}
+
+// ---------------------------------------------------------------------------
 // reminders (ADR-0175 / #1888)
 // ---------------------------------------------------------------------------
 
@@ -3509,6 +4030,73 @@ pub struct AddChannelMemberRequest {
     pub member_id: Uuid,
     #[serde(default)]
     pub role: Option<String>,
+    /// Optional initial channel read tier when adding a team agent directly
+    /// (ADR-0229 R30, #6646): `mention_thread` | `since_approved` | `history`.
+    /// Omitted keeps legacy membership-only add behavior (0 grant rows).
+    #[serde(default, alias = "read_tier")]
+    pub read_tier: Option<String>,
+}
+
+/// Persisted channel read-grant row (`agent_channel_read_grant`, ADR-0229 D3 ·
+/// R24 · R30 · R31, #6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelReadGrantDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub tier: String,
+    pub grant_source: String,
+    pub approved_by_member_id: Option<String>,
+    pub approved_at_ms: i64,
+    pub revoked_by_member_id: Option<String>,
+    pub revoked_at_ms: Option<i64>,
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` response (#6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub effective_tier: String,
+    pub grant: Option<ChannelReadGrantDto>,
+    pub last_revoked_at_ms: Option<i64>,
+}
+
+/// `PATCH /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` request
+/// (downgrade only, ADR-0229 R24, #6646).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DowngradeChannelReadGrantRequest {
+    pub tier: String,
+}
+
+/// `PATCH /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` response (#6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DowngradeChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub previous_tier: String,
+    pub effective_tier: String,
+    pub changed: bool,
+    pub grant: Option<ChannelReadGrantDto>,
+}
+
+/// `DELETE /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant`
+/// response (ADR-0229 D2 R28 · D3, #7758).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevokeChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub previous_tier: String,
+    pub effective_tier: String,
+    pub changed: bool,
+    pub revoked_grant: Option<ChannelReadGrantDto>,
+    pub last_revoked_at_ms: Option<i64>,
 }
 
 /// Swift `ChannelMembershipResponse` (`DTOs.swift:553-555`) — the body of both
@@ -3516,8 +4104,11 @@ pub struct AddChannelMemberRequest {
 /// `leftAtMs`) rather than an empty 204, so a client can render "removed at …"
 /// without a re-read.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChannelMembershipResponse {
     pub membership: ChannelMembershipDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_grant: Option<ChannelReadGrantDto>,
 }
 
 // ---------------------------------------------------------------------------
@@ -3608,6 +4199,23 @@ pub struct RosterMemberDto {
     /// author. Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription_retired: Option<bool>,
+    /// #6470 (ADR-0229 D1-2 · ADR-0198 증보 3 D8): ownership classification
+    /// (`personal` | `team`), stored from registration/migration evidence and
+    /// read independently of invocation scope and subscription login. Absent
+    /// while classification is pending or on human rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classification: Option<String>,
+    /// #6470 (ADR-0198 증보 3 D8): `classified` | `pending`. Agents only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classification_status: Option<String>,
+    /// #6470 (ADR-0228 D1): where the agent runs (`local_machine` | `same_server`
+    /// | `shared_runner` | `dedicated_runner` | `external_connection`). Agents only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution_place: Option<String>,
+    /// #6470 (ADR-0228 D1): where model authentication lives (`local_device` |
+    /// `hermes` | `server_vault` | `external_provider`). Agents only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth_location: Option<String>,
     /// `agent_profile.paused` — goal SRV-R2, the one key here Swift's DTO does
     /// not have.
     ///
@@ -3618,6 +4226,18 @@ pub struct RosterMemberDto {
     /// not look identical to a list that draws a sleep badge.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused: Option<bool>,
+    /// #6772: `true` on exactly one row — the workspace's default identity (코메토), the team AI
+    /// member the server seated when the workspace was born. Read from the two server-written
+    /// settings keys, never from a name or handle. Absent on every other row, including other
+    /// agents and a team AI turned on through the switch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_identity: Option<bool>,
+    /// #6772: on the default-identity row only — `true` while the team AI key does not open
+    /// (the same verdict that sends the worker's welcome to its static line), `false` once it does.
+    /// **Absent when the server could not decide** (the key read failed): a client then says
+    /// nothing about sleep. Never on another row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asleep: Option<bool>,
     /// `member.presence_status` — ADR-0160 ③, human only (`auto`/`away`/`dnd`).
     ///
     /// Skipped for an agent (프레즌스 사람 전용, D4) like every other kind-specific
@@ -3658,6 +4278,49 @@ pub struct RosterMemberDto {
     pub updated_at_ms: i64,
 }
 
+/// One of the five roster agent sections (ADR-0229 「아8·아9 · 명부」, #7424):
+/// `local_machine` (내 컴퓨터) · `our_space` (우리 공간) · `teammate_agents` (팀원의 에이전트) ·
+/// `team_agents` (팀 에이전트) · `external` (다른 곳).
+///
+/// `status` separates an empty list (`"ok"`, `count: 0`) from a permission refusal (`"forbidden"`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterAgentSectionDto {
+    pub section: &'static str,
+    pub status: &'static str,
+    pub count: usize,
+    pub agent_member_ids: Vec<String>,
+}
+
+/// One card slot in the roster overview (ADR-0228 · ADR-0229 「아8·아9 · 명부」, #7424),
+/// ordered `mine` (내 것) → `team` (팀 것) → `teammates` (팀원의 것), capped at 3 unique agents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterAgentOverviewItemDto {
+    pub agent_member_id: String,
+    pub group: &'static str,
+}
+
+/// One non-empty ownership group in the roster overview, ordered `mine` → `team` → `teammates`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterAgentOverviewGroupDto {
+    pub group: &'static str,
+    pub count: usize,
+    pub agent_member_ids: Vec<String>,
+}
+
+/// Additive overview projection computed over the viewer's unique visible active agents (#7424).
+/// Never emitted for guest viewers so guest response fields do not grow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterAgentOverviewDto {
+    pub total_count: usize,
+    pub max_cards: usize,
+    pub items: Vec<RosterAgentOverviewItemDto>,
+    pub groups: Vec<RosterAgentOverviewGroupDto>,
+}
+
 /// Swift `WorkspaceRosterResponse` (`DTOs.swift:402-406`). The two counts are
 /// computed over the returned page, exactly as Swift computes them — they
 /// describe what was sent, not what exists.
@@ -3665,6 +4328,43 @@ pub struct RosterMemberDto {
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceRosterResponse {
     pub members: Vec<RosterMemberDto>,
+    pub human_count: usize,
+    pub agent_count: usize,
+    /// Additive five-section breakdown for non-guest roster views (#7424). Omitted for guests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_sections: Option<Vec<RosterAgentSectionDto>>,
+    /// Additive overview projection (`mine` → `team` → `teammates`, max 3 cards, #7424).
+    /// Omitted for guests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_overview: Option<RosterAgentOverviewDto>,
+}
+
+/// ADR-0216 증보 D28 · I-13: one row of the roster a **developer token** reads — an
+/// allow-list, not a redaction of [`RosterMemberDto`]. A person: id, kind, display name,
+/// mention handle, workspace role. An agent adds its one-line 소개, role label and `paused`.
+/// No e-mail, channels or their count, time zone, presence, avatar, owner, model or run facts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevRosterMemberDto {
+    pub id: String,
+    pub kind: String,
+    pub display_name: String,
+    pub handle: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tagline: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+}
+
+/// `GET …/roster` for a developer token (증보 D28): the narrowed rows and their two counts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevRosterResponse {
+    pub members: Vec<DevRosterMemberDto>,
     pub human_count: usize,
     pub agent_count: usize,
 }
@@ -3684,6 +4384,10 @@ pub struct RosterQuery {
     /// session; every other value is ignored.
     #[serde(default)]
     pub include: Option<String>,
+    /// #7424 (ADR-0229 「아8·아9 · 명부」): optional closed agent-section filter
+    /// (`local_machine` | `our_space` | `teammate_agents` | `team_agents` | `external`).
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -3723,6 +4427,11 @@ pub struct WorkspaceDto {
     /// An instance setting, served on every workspace read so a member can see
     /// it without an operator-only surface.
     pub subscription_agents_enabled: bool,
+    /// Member-readable projection of `workspace.settings.default_appearance`
+    /// (ADR-0174 증보 2026-11-30 W2, #6647). Omitted when unset or empty; the
+    /// rest of the settings bag is never carried on this DTO.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_appearance: Option<serde_json::Value>,
 }
 
 /// Swift `WorkspaceResponse` (`DTOs.swift:777-779`). The client unwraps
@@ -4181,6 +4890,10 @@ pub struct AvailabilitySignalResponse {
 pub struct OpenDirectMessageRequest {
     #[serde(alias = "member_id")]
     pub member_id: Uuid,
+    /// Every other top-level key, kept only so a developer token's request can be refused
+    /// for carrying one (ADR-0216 증보 D18 5). A person's session ignores it, as before.
+    #[serde(flatten)]
+    pub other_keys: serde_json::Map<String, serde_json::Value>,
 }
 
 /// `POST …/dms` response (Swift `OpenDirectMessageResponse`, :500-503).
@@ -4190,6 +4903,47 @@ pub struct OpenDirectMessageResponse {
     pub channel: ChannelDto,
     /// `true` only when this call created the channel — the 201/200 split.
     pub created: bool,
+}
+
+/// `POST /v1/workspaces/{ws}/dms/groups` request (ADR-0221 D2 · D3, #6454).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateGroupDirectMessageRequest {
+    #[serde(alias = "member_ids")]
+    pub member_ids: Vec<Uuid>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(alias = "client_request_id")]
+    pub client_request_id: String,
+}
+
+/// One pre-admission agent consent request raised when creating a group DM (ADR-0221 D6, #5391).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupDmAgentRequestDto {
+    pub admission_id: String,
+    pub agent_member_id: String,
+    pub approval_ids: Vec<String>,
+    pub expires_at_ms: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/dms/groups` response (ADR-0221 D2 · D6, #6454 · #5391).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateGroupDirectMessageResponse {
+    pub channel: ChannelDto,
+    /// `true` when this call created a new group DM (`201`), `false` on an
+    /// identical retry of the same `clientRequestId` (`200`).
+    pub created: bool,
+    /// Pre-admission agent requests raised at creation (ADR-0221 D6).
+    pub agent_requests: Vec<GroupDmAgentRequestDto>,
+}
+
+/// `PATCH /v1/workspaces/{ws}/dms/{ch}` response (ADR-0221 D3, #6454).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateGroupDirectMessageResponse {
+    pub channel: ChannelDto,
 }
 
 // ---------------------------------------------------------------------------
@@ -4367,81 +5121,11 @@ impl<'de> Deserialize<'de> for PutDmClosureRequestDto {
 // message search (B1.2 — Swift `SearchRoutes.swift` + `DTOs.swift:266-281`)
 // ---------------------------------------------------------------------------
 
-/// `GET …/search/messages` query string. Parsed leniently like
-/// [`HistoryQuery`]: a garbage `limit` falls back to the default rather than
-/// 400-ing, matching Swift's `Int($0) ?? 20`. `q`, `cursor` and `channel` *are*
-/// validated, because an unusable value there changes which rows come back.
-#[derive(Debug, Deserialize)]
-pub struct SearchQuery {
-    #[serde(default)]
-    pub q: Option<String>,
-    #[serde(default)]
-    pub limit: Option<String>,
-    #[serde(default)]
-    pub cursor: Option<String>,
-    /// Optional channel scope (#1931 / BT-3). Absent — or present and blank —
-    /// is the workspace scope this route has always had.
-    #[serde(default)]
-    pub channel: Option<String>,
-}
-
-impl SearchQuery {
-    pub fn limit(&self) -> Option<i64> {
-        self.limit.as_deref().and_then(|raw| raw.parse().ok())
-    }
-
-    /// The requested scope, or `Err` when `channel` is present but not a UUID.
-    ///
-    /// **`?channel=` with no value is the workspace scope, not a 400.** That is
-    /// what a client sends the moment it clears the chip by emptying the field
-    /// instead of dropping the key, and there is no channel in it to narrow to,
-    /// so widening is the only coherent reading. Nothing rides on the leniency:
-    /// a cursor minted under a channel scope is still refused at the workspace
-    /// scope (`SearchScope::accept_cursor`), so a client that blanks the
-    /// parameter mid-page gets a 400 rather than a silently wider page.
-    ///
-    /// A *malformed* value is a 400, not a 404: it names no channel that could
-    /// exist or not exist, so it is a bad request in the same sense
-    /// `workspace_scope`'s unparseable `{ws}` is — the 404 is reserved for the
-    /// well-formed id the caller may not read.
-    pub fn scope(&self) -> Result<SearchScope, SearchRequestInvalidChannel> {
-        match self.channel.as_deref().map(str::trim) {
-            None | Some("") => Ok(SearchScope::Workspace),
-            Some(raw) => Uuid::parse_str(raw)
-                .map(SearchScope::Channel)
-                .map_err(|_| SearchRequestInvalidChannel),
-        }
-    }
-}
-
-/// `channel=` was present and is not a UUID (#1931). A unit type rather than a
-/// message: the route owns the 400 wording, like every other parse guard here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SearchRequestInvalidChannel;
-
-/// Swift `WorkspaceMessageSearchHitDTO` (:268-276). `createdAtMs` is
-/// milliseconds on the wire even though the cursor keeps microseconds.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceMessageSearchHitDto {
-    pub channel_id: String,
-    pub message_id: String,
-    pub seq: i64,
-    pub author_member_id: String,
-    pub created_at_ms: i64,
-    pub snippet: String,
-    /// Zero-based offset of the match inside `snippet`.
-    pub match_offset: i32,
-}
-
-/// Swift `WorkspaceMessageSearchResponse` (:278-281).
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceMessageSearchResponse {
-    pub hits: Vec<WorkspaceMessageSearchHitDto>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_cursor: Option<String>,
-}
+mod search;
+pub use search::{
+    SearchQuery, SearchRequestInvalidChannel, SearchRequestInvalidFilter,
+    WorkspaceMessageSearchHitDto, WorkspaceMessageSearchResponse,
+};
 
 // ---------------------------------------------------------------------------
 // settings — 설정 표면 (B4.2)
@@ -4555,6 +5239,12 @@ pub struct PutProviderLinkRequest {
     /// sealed as the `anthropic-key` kind, which selects the Messages wire.
     #[serde(default)]
     pub format: Option<String>,
+    /// #7759 (ADR-0228 D4): optional optimistic-concurrency revision guard
+    /// (`updatedAtMs` of the row being replaced). Checked under `FOR UPDATE`
+    /// inside the worker seal door so a stale update or late replacement after
+    /// revocation fails with `409 Conflict`.
+    #[serde(default)]
+    pub expected_updated_at_ms: Option<i64>,
 }
 
 /// The OAuth half of a `PUT /v1/provider/link`.
@@ -4632,6 +5322,12 @@ pub struct ProviderChainResponse {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PutProviderChainRequest {
     pub entries: Vec<PutProviderChainEntry>,
+    /// #7759 (ADR-0228 D4): optional optimistic-concurrency revision guard
+    /// (max `updatedAtMs` across existing chain hops). Checked under
+    /// `FOR UPDATE` inside the worker seal door so a stale update or late
+    /// replacement after revocation fails with `409 Conflict`.
+    #[serde(default)]
+    pub expected_updated_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -5175,6 +5871,11 @@ pub struct CreateAgentRequest {
     pub config: Option<Value>,
     #[serde(default, alias = "owner_human_id")]
     pub owner_human_id: Option<Uuid>,
+    /// #6470: `"team"` (workspace admin only; default when omitted). `"personal"`
+    /// is refused with 400 `personal_classification_requires_owner_only` because
+    /// server agents created here are workspace-scoped.
+    #[serde(default)]
+    pub classification: Option<String>,
     #[serde(default)]
     pub profile: Option<AgentProfileInput>,
 }
@@ -5205,6 +5906,26 @@ pub struct AgentProfileInput {
     /// (a new agent starts with the column's default, on).
     #[serde(default, alias = "thread_reply_wake")]
     pub thread_reply_wake: Option<bool>,
+    /// ADR-0200 증보 8 L10 (#6067): on a profile PUT, the agent's own reaction switch — one of
+    /// `off` · `status` · `free`, or `null` to follow the workspace again; absent leaves it
+    /// unchanged. Stored as sent (a value wider than the workspace's is kept and read narrowed).
+    /// Ignored on create. Taken only from a person's full app session.
+    #[serde(
+        default,
+        alias = "agent_reactions",
+        deserialize_with = "present_or_null"
+    )]
+    pub agent_reactions: Option<Option<String>>,
+}
+
+/// A field that tells "absent" (`None`, via `#[serde(default)]`) from "explicitly null"
+/// (`Some(None)`).
+fn present_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
 /// `POST /v1/workspaces/{ws}/subscription-agents/register` (#3392 AIH-2,
@@ -5364,6 +6085,10 @@ impl RosterMemberDto {
         });
         self.host_online = facts.host_online;
         self.subscription_retired = facts.subscription_retired.then_some(true);
+        self.classification = facts.axes.classification.map(|c| c.as_str().to_string());
+        self.classification_status = Some(facts.axes.classification_status.as_str().to_string());
+        self.execution_place = Some(facts.axes.execution_place.as_str().to_string());
+        self.auth_location = Some(facts.axes.auth_location.as_str().to_string());
     }
 }
 
@@ -5385,6 +6110,10 @@ impl HostedAgentConnectionDto {
         });
         self.host_online = facts.host_online;
         self.subscription_retired = facts.subscription_retired.then_some(true);
+        self.classification = facts.axes.classification.map(|c| c.as_str().to_string());
+        self.classification_status = Some(facts.axes.classification_status.as_str().to_string());
+        self.execution_place = Some(facts.axes.execution_place.as_str().to_string());
+        self.auth_location = Some(facts.axes.auth_location.as_str().to_string());
     }
 }
 
@@ -5409,6 +6138,12 @@ pub struct IssuePersonalKeyRequest {
     pub base_url: String,
     #[serde(default)]
     pub label: Option<String>,
+    /// #7759 (ADR-0228 D4): optional active personal key id to atomically
+    /// replace in one transaction. Checked under `FOR UPDATE` inside the worker
+    /// seal door so a late replacement after revocation fails with `409
+    /// personal_key_revoked` and writes 0 rows.
+    #[serde(default)]
+    pub replace_link_id: Option<Uuid>,
 }
 
 // The key must not survive a `{:?}` in a log line.
@@ -5479,6 +6214,11 @@ pub struct CreateHostedAgentConnectionRequest {
     /// `"claude_code"` or `"codex"` — which official CLI the owner runs.
     #[serde(default)]
     pub subscription_harness: Option<String>,
+    /// #6470: `"personal"` (only with `invocationScope: "owner_only"`) or
+    /// `"team"` (only with workspace scope; default when omitted). Mismatched
+    /// combinations are refused with 400 closed codes.
+    #[serde(default)]
+    pub classification: Option<String>,
 }
 
 fn default_static_bearer() -> String {
@@ -5499,6 +6239,11 @@ pub struct HostedAgentConnectionDto {
     pub active_credential_id: Option<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// ADR-0162 증보 11 OA1 — the consent deadline of a waiting `oauth`
+    /// connection (`authMode: "oauth"` + `status: "pairing_pending"`). Omitted on
+    /// every other row, so a static connection reads byte-identical to before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub authorization_expires_at_ms: Option<i64>,
     /// ADR-0171. Omitted when no doorbell is registered so a flag-off GET is
     /// byte-identical to the pre-doorbell response.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5545,6 +6290,18 @@ pub struct HostedAgentConnectionDto {
     /// author. Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription_retired: Option<bool>,
+    /// #6470 (ADR-0229 D1-2 · ADR-0198 증보 3 D8): `personal` | `team` (absent while pending).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classification: Option<String>,
+    /// #6470 (ADR-0198 증보 3 D8): `classified` | `pending`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classification_status: Option<String>,
+    /// #6470 (ADR-0228 D1): `local_machine` | `same_server` | `shared_runner` | `dedicated_runner` | `external_connection`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution_place: Option<String>,
+    /// #6470 (ADR-0228 D1): `local_device` | `hermes` | `server_vault` | `external_provider`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth_location: Option<String>,
     /// ADR-0200 D4 (#3742) — is the agent alive right now, from server facts. List and
     /// get only. Unlike `status` (a token was proved once), this ages.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5667,6 +6424,17 @@ pub struct CreateHostedAgentConnectionResponse {
     pub pairing_expires_at_ms: i64,
 }
 
+/// ADR-0162 증보 11 OA1 — a waiting `oauth` connection. No credential of any
+/// kind: the connection is completed by the resource owner's consent and the
+/// client's code exchange, never by a value carried in this response.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateHostedOauthAgentConnectionResponse {
+    pub connection: HostedAgentConnectionDto,
+    /// The consent deadline; past it the connection is `expired`.
+    pub authorization_expires_at_ms: i64,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedAgentConnectionResponse {
@@ -5680,6 +6448,13 @@ pub struct HostedAgentConnectionResponse {
 #[derive(Debug, Serialize)]
 pub struct HostedAgentConnectionListResponse {
     pub connections: Vec<HostedAgentConnectionDto>,
+    /// ADR-0162 증보 11 OA1 · P2 — `true` when this server's OAuth arm is open
+    /// (switch on, issuer and consent surface set, at least one registered
+    /// client). Omitted while it is closed, and always omitted for a caller who
+    /// is not a workspace owner/admin (#6651: a member's list carries only their
+    /// own personal connections).
+    #[serde(rename = "oauthAvailable", skip_serializing_if = "Option::is_none")]
+    pub oauth_available: Option<bool>,
 }
 
 /// One provider artifact a disconnect must account for (ADR-0162 HAP-E6).
@@ -5918,6 +6693,9 @@ pub struct AgentProfileDto {
     pub enabled_tools: Vec<String>,
     pub triggers: Value,
     pub paused: bool,
+    /// #6651 (ADR-0229 D1-3 · R06): `true` when the active pause was imposed by
+    /// a workspace administrator on a personal agent.
+    pub paused_by_admin: bool,
     pub version: i32,
     pub updated_by: String,
     pub updated_at_ms: i64,
@@ -5925,12 +6703,46 @@ pub struct AgentProfileDto {
     pub model_source: &'static str,
     /// ADR-0162 증보 5 W3 (#3851): `agent.thread_reply_wake`.
     pub thread_reply_wake: bool,
+    /// ADR-0200 증보 8 L10 (#6067): the agent's own reaction switch as stored — `"off"` ·
+    /// `"status"` · `"free"`, or `null` = follows the workspace. Always present.
+    pub agent_reactions: Option<String>,
 }
 
 /// Swift `AgentProfileResponse` (:577-579).
 #[derive(Debug, Serialize)]
 pub struct AgentProfileResponse {
     pub profile: AgentProfileDto,
+}
+
+/// #6651 (ADR-0229 D1-3 · R04): narrow pause projection returned by
+/// `PUT /v1/workspaces/{ws}/agents/{agent}/pause` when the caller does not
+/// satisfy profile-edit authorization (a non-owner workspace administrator
+/// stopping, lifting, or retrying a personal agent). Carries only identity and
+/// pause state so owner-only fields (`instructions`, `modelPref`,
+/// `effortPref`, `enabledTools`, `triggers`, `modelSource`, `threadReplyWake`,
+/// `agentReactions`) are absent from the serialized JSON.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactedAgentPauseProfileDto {
+    pub agent_member_id: String,
+    pub workspace_id: String,
+    pub paused: bool,
+    pub paused_by_admin: bool,
+    pub version: i32,
+}
+
+/// Payload under `profile` for `PUT /v1/workspaces/{ws}/agents/{agent}/pause`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum AgentPauseProfileDto {
+    Full(Box<AgentProfileDto>),
+    Redacted(RedactedAgentPauseProfileDto),
+}
+
+/// Response envelope for `PUT /v1/workspaces/{ws}/agents/{agent}/pause`.
+#[derive(Debug, Serialize)]
+pub struct AgentPauseResponse {
+    pub profile: AgentPauseProfileDto,
 }
 
 /// `PUT …/agents/{agent}/pause` request (Swift `AgentPauseInput` :457-476).
@@ -6478,6 +7290,14 @@ pub struct ApprovalDecisionRequest {
         alias = "deliverSecretToAgent"
     )]
     pub deliver_secret_to_agent: Option<bool>,
+    /// ADR-0218 증보 13 §19 Y2.1 ② · ADR-0186 v9 X9-3 (#6137) — 「승인하고 계속 허용」. Only an explicit
+    /// `true` asks for it: approving that agent's `expression.create` card then also gives the agent
+    /// the standing grant to register its own expressions without a card, in the same transaction. A
+    /// decision without it is 「이번만」 (one picture, no grant) — so an older client's approval is never a
+    /// standing one. Refused (and nothing spent) on anything but approving an agent's `expression.create`
+    /// card by an active administrator. Not part of the idempotency key, like `host_id`.
+    #[serde(default, rename = "keepAllowing", alias = "keep_allowing")]
+    pub keep_allowing: Option<bool>,
 }
 
 /// Swift `ApprovalDecisionReceiptDTO` — the body every decision outcome returns,
@@ -6601,6 +7421,37 @@ pub struct WebhookInstallationDto {
     pub label: String,
     /// `active` | `revoked`.
     pub status: String,
+    /// `active` | `paused` | `revoked` (ADR-0115 증보 1 · ADR-0235 D2).
+    pub ingress_status: String,
+    /// `false` | `true` (ADR-0235 D2 · D9).
+    pub automation_paused: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assigned_agent_id: Option<String>,
+    pub signal_type: String,
+    pub signal_severity: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_key_path: Option<Vec<String>>,
+    pub automation_stage: String,
+    pub created_by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_accepted_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_nominated_at_ms: Option<i64>,
+    pub pr_deny_paths: Vec<String>,
+    pub effective_pr_deny_paths: Vec<String>,
+    pub max_runs_per_hour: i32,
+    pub max_runs_per_day: i32,
+    pub max_prs_per_day: i32,
+    pub external_payload_confirmed: bool,
+    pub unrestricted_tools_confirmed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_payload_confirmed_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unrestricted_tools_confirmed_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -6627,13 +7478,75 @@ pub struct RotateWebhookRequest {
     pub overlap_seconds: Option<i64>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateWebhookRequest {
+    #[serde(default)]
+    pub ingress_status: Option<String>,
+    #[serde(default)]
+    pub automation_paused: Option<bool>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub assigned_agent_id: Option<Option<String>>,
+    #[serde(default)]
+    pub signal_type: Option<String>,
+    #[serde(default)]
+    pub signal_severity: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub group_key_path: Option<Option<Vec<String>>>,
+    #[serde(default)]
+    pub automation_stage: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub assignee_member_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub pr_deny_paths: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_runs_per_hour: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_runs_per_day: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_prs_per_day: Option<Option<i32>>,
+    #[serde(default)]
+    pub confirm_external_payload: Option<bool>,
+    #[serde(default)]
+    pub confirm_unrestricted_tools: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookUpdateResponse {
+    pub installation: WebhookInstallationDto,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebhookAssigneeDecisionRequest {
+    pub decision: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookAssigneeDecisionResponse {
+    pub installation_id: String,
+    pub channel_id: String,
+    pub decision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_accepted_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_nominated_at_ms: Option<i64>,
+    pub automation_paused: bool,
+}
+
 /// The one-time reveal, from create (201) and rotate (200).
 ///
 /// `secret` is native-mode only; in Slack-compatible mode the credential is
 /// *inside* `url`, which is why the client treats the two identically. Every
 /// optional field is omitted rather than null, matching Swift's
 /// `encodeIfPresent`.
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebhookSecretResponse {
     pub installation: WebhookInstallationDto,
@@ -6650,6 +7563,21 @@ pub struct WebhookSecretResponse {
     pub overlap_seconds: Option<i64>,
 }
 
+impl std::fmt::Debug for WebhookSecretResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WebhookSecretResponse")
+            .field("installation", &self.installation)
+            .field("key_id", &self.key_id)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .field("url", &"<redacted>")
+            .field("signature_version", &self.signature_version)
+            .field("algorithm", &self.algorithm)
+            .field("overlap_seconds", &self.overlap_seconds)
+            .finish()
+    }
+}
+
 /// `revoked: false` with a 200 would be a server saying it did not do the
 /// irreversible thing, so the handler only ever sends `true` — the client
 /// checks it (`parseRevokedInstallation`) and this field exists to be checked.
@@ -6660,19 +7588,87 @@ pub struct WebhookRevokeResponse {
     pub revoked: bool,
 }
 
+/// Redacted raw JSON payload stored for a `raw_json` webhook message (#6711).
+/// Returned only to a current member of the message's channel with `no-store`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookRawPayloadResponse {
+    pub id: String,
+    pub message_id: String,
+    pub channel_id: String,
+    pub installation_id: String,
+    pub receipt_id: String,
+    pub payload: serde_json::Value,
+    pub payload_bytes: i32,
+    pub redacted_count: i32,
+    pub truncated_string_count: i32,
+    pub created_at_ms: i64,
+    pub expires_at_ms: i64,
+}
+
+/// One inbound webhook receive-log entry (#7740, ADR-0115 증보 1 · ADR-0235 D10).
+/// Strictly five fields: timestamp, outcome, body bytes, redacted count, optional signal id.
+/// No request body, headers, URL token, or signing secret field exists on this type.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReceiptDto {
+    pub received_at_ms: i64,
+    pub outcome: String,
+    pub body_bytes: i32,
+    pub redacted_count: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReceiptListResponse {
+    pub receipts: Vec<WebhookReceiptDto>,
+}
+
+/// Dialect-specific sample HTTP request returned with a test signal (#7754).
+/// Never holds a signing secret or raw URL token.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookRequestExampleDto {
+    pub method: &'static str,
+    pub path: String,
+    pub headers: std::collections::BTreeMap<String, String>,
+    pub body: serde_json::Value,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookTestResponse {
+    pub installation_id: String,
+    pub channel_id: String,
+    pub message_id: String,
+    pub seq: i64,
+    pub test: bool,
+    pub request_example: WebhookRequestExampleDto,
+}
+
 // ---------------------------------------------------------------------------
 // event subscriptions — outbound (#1222, openapi `event-subscriptions`)
 // ---------------------------------------------------------------------------
 
-/// One subscription. `secret` and `secretRef` are absent from this shape on
-/// purpose: the signing secret is answered once, by create, on a different type.
+/// One subscription. `secret`, `secretRef`, and `urlSealed` are absent from
+/// this shape on purpose: the `oort` signing secret is answered once, by create,
+/// on a different type, and `slack`/`discord` URLs are AEAD-sealed at rest and
+/// returned only as `host/••••XXXX`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EventSubscriptionDto {
     pub id: String,
     pub workspace_id: String,
+    pub format: &'static str,
+    pub scope: &'static str,
+    pub channel_ids: Vec<String>,
     pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
+    pub include_body: bool,
     pub enabled: bool,
     pub delivery_failure_count: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6697,24 +7693,40 @@ pub struct EventSubscriptionResponse {
     pub event_subscription: EventSubscriptionDto,
 }
 
-/// The create response — the only place the outbound signing secret exists on
-/// this server's wire. Never selected from PG, never logged, never repeated.
+/// The create response — the only place the outbound `oort` signing secret
+/// exists on this server's wire. Never selected from PG, never logged, never
+/// repeated. Omitted for unsigned `slack`/`discord` subscriptions.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedEventSubscriptionResponse {
     pub event_subscription: EventSubscriptionDto,
-    pub secret: String,
-    pub signature_version: &'static str,
-    pub algorithm: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature_version: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub algorithm: Option<&'static str>,
 }
 
-#[derive(Debug, Deserialize)]
+/// Debug is hand-written below: `url` is the plaintext destination (for
+/// `slack`/`discord` the URL path is the credential), so it never prints.
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateEventSubscriptionRequest {
     pub url: String,
     pub event_kinds: Vec<String>,
     #[serde(default)]
+    pub include_body: Option<bool>,
+    #[serde(default)]
     pub enabled: Option<bool>,
+    #[serde(default)]
+    pub format: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub channel_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
 }
 
 /// Every field optional — `null` means "leave alone", and an entirely empty body
@@ -6724,7 +7736,7 @@ pub struct CreateEventSubscriptionRequest {
 /// (`EventSubscriptionRoutes.swift:24-30`) in one attribute: a typo'd
 /// `eventkinds` must be a rejection, not a silently ignored field that leaves
 /// the subscription sending something the admin thought they had changed.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateEventSubscriptionRequest {
     #[serde(default)]
@@ -6732,12 +7744,135 @@ pub struct UpdateEventSubscriptionRequest {
     #[serde(default)]
     pub event_kinds: Option<Vec<String>>,
     #[serde(default)]
+    pub include_body: Option<bool>,
+    #[serde(default)]
     pub enabled: Option<bool>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub channel_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
 }
 
 impl UpdateEventSubscriptionRequest {
     pub fn is_empty(&self) -> bool {
-        self.url.is_none() && self.event_kinds.is_none() && self.enabled.is_none()
+        self.url.is_none()
+            && self.event_kinds.is_none()
+            && self.include_body.is_none()
+            && self.enabled.is_none()
+            && self.scope.is_none()
+            && self.channel_ids.is_none()
+    }
+}
+
+/// #6746 — one line of a subscription's delivery log. **No body, no URL, no
+/// secret**: every field is metadata about the attempt.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionDeliveryDto {
+    /// The delivery id (`X-Momo-Delivery`), as a string like every other id.
+    pub id: String,
+    pub subscription_id: String,
+    pub event_kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
+    /// Set when an admin re-queued a failed delivery: the original delivery id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redelivery_of: Option<String>,
+    pub test: bool,
+    /// `pending` | `delivered` | `retrying` | `failed` | `skipped`.
+    pub outcome: String,
+    pub attempts: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i32>,
+    /// `gone` | `client_error` | `timeout` | `connect` | `server_error` |
+    /// `refused` | `rate_limited`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_class: Option<String>,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_attempt_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionDeliveriesResponse {
+    pub deliveries: Vec<EventSubscriptionDeliveryDto>,
+}
+
+/// The test send's answer. `completed` is false when the sender had not
+/// finished the attempt within the route's wait; the line then appears in the
+/// log once it does.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionTestResponse {
+    pub delivery: EventSubscriptionDeliveryDto,
+    pub completed: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionDeliveryResponse {
+    pub delivery: EventSubscriptionDeliveryDto,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RotateEventSubscriptionRequest {
+    #[serde(default)]
+    pub overlap_seconds: Option<i64>,
+}
+
+/// The rotate response — with create, the only place a signing secret is on
+/// this server's wire. Never stored, never repeated.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotatedEventSubscriptionResponse {
+    pub id: String,
+    pub secret: String,
+    pub signature_version: &'static str,
+    pub algorithm: &'static str,
+    /// Until when the previous secret still signs alongside the new one.
+    /// Omitted when the rotation asked for no overlap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_secret_expires_at_ms: Option<i64>,
+}
+
+/// Stand-in printed for a request's plaintext destination. The raw string is
+/// unvalidated, so not even the host is shown.
+const REDACTED_SUBSCRIPTION_URL: &str = "<redacted>";
+
+impl std::fmt::Debug for CreateEventSubscriptionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateEventSubscriptionRequest")
+            .field("url", &REDACTED_SUBSCRIPTION_URL)
+            .field("event_kinds", &self.event_kinds)
+            .field("include_body", &self.include_body)
+            .field("enabled", &self.enabled)
+            .field("format", &self.format)
+            .field("scope", &self.scope)
+            .field("channel_ids", &self.channel_ids)
+            .field("client_request_id", &self.client_request_id)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for UpdateEventSubscriptionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpdateEventSubscriptionRequest")
+            .field("url", &self.url.as_ref().map(|_| REDACTED_SUBSCRIPTION_URL))
+            .field("event_kinds", &self.event_kinds)
+            .field("include_body", &self.include_body)
+            .field("enabled", &self.enabled)
+            .field("scope", &self.scope)
+            .field("channel_ids", &self.channel_ids)
+            .field("client_request_id", &self.client_request_id)
+            .finish()
     }
 }
 
@@ -6849,6 +7984,7 @@ pub struct RemoveUnfurlsResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use momo_messaging::SearchScope;
 
     /// #4375 — both spellings of every usage key reach the same field. Each value
     /// is distinct and non-zero so a key that falls through (→ `None` → billed 0)
@@ -7468,6 +8604,8 @@ mod tests {
             run_ended: false,
             sent_via: None,
             also_in_channel: false,
+            refs: Vec::new(),
+            resolved_refs: Vec::new(),
         };
         let json = serde_json::to_value(&dto).expect("serialize");
         assert_eq!(json["seq"], 3);
@@ -7494,6 +8632,9 @@ mod tests {
         // ADR-0148 증보 — a message that was not also sent to the channel carries no
         // `alsoInChannel` key: `false` never crosses the wire, and a client reads `=== true`.
         assert!(json.get("alsoInChannel").is_none(), "{json}");
+        // ADR-0226 D5 — messages without references omit both `refs` and `resolvedRefs`.
+        assert!(json.get("refs").is_none(), "{json}");
+        assert!(json.get("resolvedRefs").is_none(), "{json}");
     }
 
     /// The two B11 keys, once they exist, are camelCase millisecond integers —
@@ -7524,6 +8665,8 @@ mod tests {
             run_ended: false,
             sent_via: Some("dev"),
             also_in_channel: true,
+            refs: Vec::new(),
+            resolved_refs: Vec::new(),
         })
         .expect("serialize");
         assert_eq!(json["state"], "edited");
@@ -7814,8 +8957,7 @@ mod tests {
         let query = SearchQuery {
             q: Some("needle".into()),
             limit: Some("nonsense".into()),
-            cursor: None,
-            channel: None,
+            ..Default::default()
         };
         assert_eq!(
             query.limit(),
@@ -7823,10 +8965,8 @@ mod tests {
             "garbage limit falls back to the default"
         );
         let sized = SearchQuery {
-            q: None,
             limit: Some("7".into()),
-            cursor: None,
-            channel: None,
+            ..Default::default()
         };
         assert_eq!(sized.limit(), Some(7));
     }
@@ -7838,9 +8978,8 @@ mod tests {
     fn a_malformed_channel_scope_is_refused_while_a_blank_one_widens() {
         let query = |channel: Option<&str>| SearchQuery {
             q: Some("needle".into()),
-            limit: None,
-            cursor: None,
             channel: channel.map(str::to_string),
+            ..Default::default()
         };
         let channel = Uuid::from_u128(0xc0ffee);
         assert_eq!(query(None).scope(), Ok(SearchScope::Workspace));
@@ -8342,16 +9481,93 @@ pub struct CloudBoxReconcileResponse {
 // redact it, so a `{:?}` in a log line cannot print one.
 // ---------------------------------------------------------------------------
 
-/// `GET …/dev-access`: the workspace switch (D3) and what it means for the caller.
+/// `GET …/dev-access`: the workspace switch (D3), scope ceiling (증보 D16), and what
+/// they mean for the caller.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevAccessPolicyResponse {
-    /// `admins` | `members` | `off`. #4660 ships `admins` as a constant.
+    /// `admins` | `members` | `off` (absent in DB = `members`, 증보 D13).
     pub policy: &'static str,
-    /// The caller's role is one the switch admits, so the create button is live.
+    /// Scopes currently allowed by the workspace ceiling (absent in DB = all `dev:` scopes).
+    /// Always includes `dev:identity`.
+    pub allowed_scopes: Vec<String>,
+    /// 「게스트의 연결 허용」 (증보 D16 · D29; absent in DB = `true`).
+    pub guests_allowed: bool,
+    /// The caller's role is one the switch (and, for a guest, 「게스트의 연결 허용」) admits,
+    /// so the create button is live.
     pub can_create: bool,
-    /// Owner or admin: may list every member's credentials and revoke down the ladder.
+    /// Owner or admin: may update policy/cap, list every member's credentials and revoke down the ladder.
     pub can_manage_all: bool,
+}
+
+/// `PATCH …/dev-access` (ADR-0216 D3 · 증보 D16, #6695). Closed: any unknown key is a 400.
+///
+/// Both fields are optional, at least one must be provided, and an explicit `null` is a 400
+/// (never quietly treated as omitted or reset).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateDevAccessPolicyRequest {
+    /// `admins` | `members` | `off`. Omitted = unchanged; explicit `null` = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub policy: OptionalPatch<String>,
+    /// Allowed scope ceiling. Omitted = unchanged; explicit `null`, `[]`, missing
+    /// `dev:identity`, or unknown/reserved scope = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub allowed_scopes: OptionalPatch<Vec<String>>,
+    /// 「게스트의 연결 허용」 (증보 D16 · D29). Omitted = unchanged; explicit `null` = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub guests_allowed: OptionalPatch<bool>,
+}
+
+/// `PATCH …/dev-access` 200 response: the updated policy/cap/guest toggle and how many
+/// live developer token rows were revoked in the same transaction on narrowing.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDevAccessPolicyResponse {
+    pub policy: &'static str,
+    pub allowed_scopes: Vec<String>,
+    pub guests_allowed: bool,
+    pub revoked_tokens: u64,
+}
+
+/// Policy snapshot (`policy` + effective `allowedScopes` + `guestsAllowed`) carried by
+/// `POST …/dev-access/preview` for both the current and proposed states.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevAccessPolicySnapshotDto {
+    pub policy: &'static str,
+    pub allowed_scopes: Vec<String>,
+    pub guests_allowed: bool,
+}
+
+/// `POST …/dev-access/preview` 200 response: read-only impact preview comparing the
+/// workspace's current policy against a proposed `PATCH …/dev-access` update
+/// (ADR-0216 D13 · D16 · D29). Carries only policy snapshots and aggregate counts —
+/// never secrets, credential ids, member ids, or channel ids.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevAccessPolicyPreviewResponse {
+    pub current: DevAccessPolicySnapshotDto,
+    pub proposed: DevAccessPolicySnapshotDto,
+    /// Total live developer connections (`card` + `session` lineages) evaluated across
+    /// the whole workspace.
+    pub total_connections: u64,
+    /// Live connections with no access loss under the proposed policy.
+    pub unchanged_connections: u64,
+    /// Live connections that stay admitted but lose one or more currently-effective scopes.
+    /// A connection losing multiple scopes is counted once.
+    pub partially_blocked_connections: u64,
+    /// Live connections that become denied on next request without being revoked
+    /// (e.g., guests when `guestsAllowed` turns off).
+    pub suspended_connections: u64,
+    /// Live connections that would be permanently revoked on switch narrowing.
+    pub revoked_connections: u64,
+    /// Exact count of developer `token` rows (`card`, `access`, `refresh`) that
+    /// `PATCH …/dev-access` would revoke in the same transaction (matches `revokedTokens`).
+    pub revoked_tokens: u64,
+    /// Exact count of approved, unconsumed `dev_login_authorization` codes that
+    /// `PATCH …/dev-access` would burn in the same transaction.
+    pub revoked_pending_logins: u64,
 }
 
 /// `POST …/dev-access/credentials` (D6-가). Closed: any other key is a 400.
@@ -8364,8 +9580,8 @@ pub struct DevAccessPolicyResponse {
 pub struct CreateDevCredentialRequest {
     /// 1..=80 characters after trimming, no control characters.
     pub name: String,
-    /// `claude_code` | `codex` | `cli` | `other` — what the maker says it is for, never a
-    /// verified fact.
+    /// `claude_code` | `codex` | `cli` | `other` | `grok_build` | `antigravity` — what the
+    /// maker says it is for, never a verified fact.
     pub tool: String,
     /// Omitted = the 「읽기만」 preset. `dev:identity` is always added.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]
@@ -8440,7 +9656,7 @@ pub struct DevCredentialListQuery {
 }
 
 /// One credential in the list: a card, or a login lineage (`id` is then the lineage id).
-/// No secret, no hash, no channel ids.
+/// No secret, no hash, no channel ids or channel names.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevCredentialDto {
@@ -8451,7 +9667,12 @@ pub struct DevCredentialDto {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
+    /// Scopes granted to this credential (unchanged when the workspace cap narrows).
     pub scopes: Vec<String>,
+    /// Subset of `scopes` currently blocked by the workspace's `allowedScopes` ceiling or the
+    /// owner's role ceiling (ADR-0216 D15~D16 · D26). Matches `GET …/dev-access/self`'s
+    /// `cappedScopes`; empty when none of the credential's scopes are blocked.
+    pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,
@@ -8468,6 +9689,19 @@ pub struct DevCredentialListResponse {
     pub credentials: Vec<DevCredentialDto>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevCredentialCall {
+    pub name: String,
+    pub result: String,
+    pub called_at_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DevCredentialCallsResponse {
+    pub calls: Vec<DevCredentialCall>,
+}
+
 /// `DELETE …/dev-access/credentials/{id}` and `DELETE …/dev-access/self` (both idempotent).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -8477,6 +9711,24 @@ pub struct RevokeDevCredentialResponse {
     pub kind: &'static str,
     /// `false` when it had already ended (a repeated call, or a sweep got there first).
     pub revoked_now: bool,
+}
+
+/// `POST …/dev-access/credentials/revoke-member` (증보 D25). Closed: an unknown key is a 400.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevokeMemberDevCredentialsRequest {
+    pub member_id: String,
+}
+
+/// The counts one member-wide revoke ended now (0 and 0 on a repeat).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevokeMemberDevCredentialsResponse {
+    pub member_id: String,
+    /// Developer `token` rows (a card is one, a login lineage two).
+    pub revoked_tokens: u64,
+    /// Browser-login codes approved and not yet exchanged.
+    pub revoked_pending_logins: u64,
 }
 
 /// `GET …/dev-access/self` (L1, `oort whoami`): the calling developer token itself.
@@ -8492,7 +9744,11 @@ pub struct DevAccessSelfResponse {
     pub tool: Option<String>,
     pub workspace_id: String,
     pub member_id: String,
+    /// Scopes granted to this credential (`dev:*`, always including `dev:identity`).
     pub scopes: Vec<String>,
+    /// Subset of `scopes` currently blocked by the workspace's scope ceiling (ADR-0216 증보 D16).
+    /// Empty when none of this credential's scopes are capped.
+    pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,
@@ -8540,7 +9796,18 @@ pub struct DevLoginPreviewResponse {
     /// Always present: a string, or `null` when the connecting side named none.
     pub device_name: Option<String>,
     pub requested_scopes: Vec<String>,
-    /// The request names `dev:messages:write`, so the person may choose to let the tool send.
+    /// Subset of `requestedScopes` allowed right now by both the workspace admin scope ceiling
+    /// and the caller's role ceiling (ADR-0216 D15~D16 · D29). Always includes `dev:identity`.
+    pub approvable_scopes: Vec<String>,
+    /// Subset of `requestedScopes` blocked right now by the workspace admin scope ceiling.
+    /// Scopes the request did not ask for are never listed here.
+    pub capped_scopes: Vec<String>,
+    /// Subset of `requestedScopes` blocked right now by the caller's role ceiling (for a guest,
+    /// every requested scope outside `DEV_GUEST_SCOPES`). Scopes the request did not ask for are
+    /// never listed here.
+    pub role_denied_scopes: Vec<String>,
+    /// `true` only when `dev:messages:write` is in `approvableScopes` (requested, within the
+    /// workspace admin cap, and within the caller's role ceiling).
     pub can_send: bool,
     pub expires_at_ms: i64,
     pub access_minutes: i64,
@@ -8608,4 +9875,534 @@ impl std::fmt::Debug for DevLoginDecisionResponse {
             .field("redirect_to", &"<redacted>")
             .finish()
     }
+}
+
+// ---- #6066 작업 원장 1 (ADR-0222 D2) -------------------------------------------------------------
+
+/// `POST …/work-items`. Closed: a body that names a requester, an on-behalf-of, an assignee or an
+/// actor is a 400 — the server sets all of them to the caller (ADR-0222 데이터 계약).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateWorkItemRequest {
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
+    pub title: String,
+    pub home_channel_id: String,
+}
+
+// Only omission preserves legacy creation. An explicit null cannot silently disable replay.
+fn work_request_key<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
+}
+
+/// `POST …/work-items/{number}/close` — `done` (완료) or `cancelled` (취소).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloseWorkItemRequest {
+    pub state: String,
+}
+
+/// `PUT …/work-items/{number}/assignee`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetWorkItemAssigneeRequest {
+    pub member_id: String,
+}
+
+/// `PATCH …/work-items/{number}` (#7264, ADR-0222 증보 H5 · H7): title, description, the open
+/// status (`planned` | `in_progress`) and the due date only. Closed: an assignee, requester,
+/// on-behalf-of, doer, `createdVia` or `state` field is a 400 before any connection — closing
+/// stays on `…/close` and reassigning on `…/assignee`. `null` clears description and due date.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateWorkItemRequest {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub description: Option<Option<String>>,
+    #[serde(default)]
+    pub open_status: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub due_date: Option<Option<String>>,
+}
+
+/// `GET …/work-items` (#7266, ADR-0222 증보 2026-12-14 H9). Closed: an unknown key is a 400, and so is
+/// an unknown value (checked in `routes::work_item_list::parse_list_query`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkItemListQuery {
+    #[serde(default)]
+    pub cursor: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+    /// `mine` (내 작업) | `team` (팀 작업, default).
+    #[serde(default)]
+    pub view: Option<String>,
+    /// A member id; the team view only.
+    #[serde(default)]
+    pub assignee: Option<String>,
+    /// A home channel id.
+    #[serde(default)]
+    pub channel: Option<String>,
+    /// 하는 쪽: `person` | `agent`.
+    #[serde(default)]
+    pub doer: Option<String>,
+    /// 점: `none` | `working` | `approval`.
+    #[serde(default)]
+    pub dot: Option<String>,
+    /// `open` (default) | `done` (완료 · 취소, read when the folded group is opened).
+    #[serde(default)]
+    pub group: Option<String>,
+}
+
+/// Pending departure handoff summary embedded on [`WorkItemDto`] (#6499, ADR-0222 F1).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemPendingHandoffDto {
+    pub id: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    pub held_question_count: i64,
+    pub created_at_ms: i64,
+}
+
+/// One work item. Member ids only; names come from the roster the client already holds.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemDto {
+    pub created_via: Option<String>,
+    pub closed_via: Option<String>,
+    pub id: String,
+    pub number: i64,
+    pub title: String,
+    pub home_channel_id: String,
+    /// `open` | `done` | `cancelled`.
+    pub state: String,
+    /// 담당자 — always a person.
+    pub assignee_member_id: String,
+    /// 진행 — a person or an agent; absent means 「대기 중」.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doer_member_id: Option<String>,
+    /// 요청한 사람 — set by the server when the item is created, never changed.
+    pub requested_by_member_id: String,
+    /// 대신한 사람 — always a person, set by the server.
+    pub on_behalf_of_member_id: String,
+    pub created_by_member_id: String,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed_by_member_id: Option<String>,
+    /// Open items only: `planned` (예정) | `in_progress` (진행 중); an old open row reads `planned`
+    /// (#7264, ADR-0222 증보 H5). Absent on a closed item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_status: Option<String>,
+    /// `YYYY-MM-DD`, no time (ADR-0222 증보 H7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Present only while an open work item is awaiting manual reassignment after its
+    /// assignee left or was removed from the workspace (#6499, ADR-0222 F1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_handoff: Option<WorkItemPendingHandoffDto>,
+}
+
+/// Query for `GET /v1/workspaces/{ws}/work-item-handoffs` (#6499, ADR-0222 F1).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkItemHandoffListQuery {
+    #[serde(default)]
+    pub channel_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+/// One visible work-item handoff entry, projected only after verifying current home-channel
+/// membership at read time (#6499, ADR-0222 F1.3 · ADR-0229 R62/R71).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffDto {
+    pub id: String,
+    pub work_item_id: String,
+    pub work_item_number: i64,
+    pub home_channel_id: String,
+    pub title: String,
+    pub work_item_state: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    /// `pending` | `reassigned` | `closed`.
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reassigned_to_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_by_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_at_ms: Option<i64>,
+    pub held_question_count: i64,
+    /// Whether the viewer currently holds R61/R71 authority to reassign this item.
+    pub can_reassign: bool,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffListResponse {
+    pub handoffs: Vec<WorkItemHandoffDto>,
+}
+
+/// Query for `GET /v1/workspaces/{ws}/work-item-handoffs/notifications` (#6499).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkItemHandoffNotificationQuery {
+    #[serde(default)]
+    pub channel_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+/// One individual manager notification for a departed assignee's open work item (#6499,
+/// ADR-0222 F1.4 · ADR-0229 R62). Returned only when the recipient still holds active
+/// membership in `homeChannelId` at read time.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffNotificationDto {
+    pub id: String,
+    pub handoff_id: String,
+    pub work_item_id: String,
+    pub work_item_number: i64,
+    pub home_channel_id: String,
+    pub title: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    /// `pending` | `reassigned` | `closed`.
+    pub handoff_status: String,
+    pub held_question_count: i64,
+    /// Whether the recipient currently holds R61/R71 authority to reassign this item (R62:
+    /// receiving a notification alone never grants reassignment authority).
+    pub can_reassign: bool,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffNotificationListResponse {
+    pub notifications: Vec<WorkItemHandoffNotificationDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemResponse {
+    pub work_item: WorkItemDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemListResponse {
+    pub work_items: Vec<WorkItemListRowDto>,
+    pub counts: WorkItemCountsDto,
+    /// Present only when more rows follow; bound to the query that produced it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+/// One list row: the work item and its dot (#7266, ADR-0222 증보 H6), decided by the server per viewer.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemListRowDto {
+    #[serde(flatten)]
+    pub item: WorkItemDto,
+    /// `none` | `working` | `approval`.
+    pub activity: String,
+}
+
+/// Counts by state in the list's own scope — never by person (ADR-0222 증보 H9).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemCountsDto {
+    pub open: i64,
+    /// Absent when the team view is filtered to someone else's assignee (H8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
+}
+
+// ---- #6070 작업 원장 2 (ADR-0222 D3 · R1) --------------------------------------------------------
+
+/// Linear-aligned closed activity vocabulary (ADR-0222 D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkItemEventKind {
+    Prompt,
+    Thought,
+    Action,
+    Elicitation,
+    Response,
+    Error,
+}
+
+impl WorkItemEventKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WorkItemEventKind::Prompt => "prompt",
+            WorkItemEventKind::Thought => "thought",
+            WorkItemEventKind::Action => "action",
+            WorkItemEventKind::Elicitation => "elicitation",
+            WorkItemEventKind::Response => "response",
+            WorkItemEventKind::Error => "error",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Some(match raw {
+            "prompt" => WorkItemEventKind::Prompt,
+            "thought" => WorkItemEventKind::Thought,
+            "action" => WorkItemEventKind::Action,
+            "elicitation" => WorkItemEventKind::Elicitation,
+            "response" => WorkItemEventKind::Response,
+            "error" => WorkItemEventKind::Error,
+            _ => return None,
+        })
+    }
+}
+
+/// Closed provenance of every work-item timeline value (ADR-0222 D3). Never optional and never
+/// empty on the wire; rows whose origin is absent or unknown are refused before serialization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EventOrigin {
+    Server,
+    Agent,
+    Human,
+    External,
+}
+
+impl EventOrigin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EventOrigin::Server => "server",
+            EventOrigin::Agent => "agent",
+            EventOrigin::Human => "human",
+            EventOrigin::External => "external",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Some(match raw {
+            "server" => EventOrigin::Server,
+            "agent" => EventOrigin::Agent,
+            "human" => EventOrigin::Human,
+            "external" => EventOrigin::External,
+            _ => return None,
+        })
+    }
+}
+
+/// `POST …/work-items/{number}/events`. Closed: a body that names `origin`, `actorMemberId`,
+/// `code`, `retry` or `refLinkId` is a 400 — the server derives origin and actor from the
+/// authenticated route path alone (ADR-0222 D3 · 위협과 방어).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateWorkItemEventRequest {
+    pub kind: String,
+    #[serde(default)]
+    pub is_intermediate: Option<bool>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub run_id: Option<String>,
+    #[serde(default)]
+    pub ref_message_id: Option<String>,
+    #[serde(default)]
+    pub supersedes_seq: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkItemEventListQuery {
+    #[serde(default)]
+    pub cursor: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+/// Agent-reported activity details carried on a mapped `agent_run_event` (`kind = 'activity'`) row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemEventActivityDto {
+    pub id: String,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub status: String,
+    pub n: i32,
+    pub started_at_ms: i64,
+}
+
+/// An agent-reported model name attached to an R1 retry row, kept separate from server-verified
+/// fields with its own `origin: "agent"` (ADR-0222 R1 · D3 「출처가 다른 두 값을 섞지 않는다」).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemReportedModelDto {
+    pub value: String,
+    pub origin: EventOrigin,
+}
+
+/// Structured R1 retry metadata on a server-written `subwork_retried` action row (ADR-0222 R1).
+/// `changed` holds only server-verified changes (`agent`, `harness`) — never a model name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemRetryDto {
+    /// Omitted on read when the viewer is not an active member of the previous run's channel (#6406).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_run_id: Option<String>,
+    /// `auto` | `orchestrator` | `human`.
+    pub trigger: String,
+    /// Server-verified changes: subset of `["agent", "harness"]`. Omitted on read when either the
+    /// previous or new run belongs to a channel unseen by the viewer (#6433).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<Vec<String>>,
+    /// False when the previous run ended with a waitable transient error (rate limit, disconnect).
+    /// Omitted on read when the previous run belongs to a channel unseen by the viewer (#6433).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted: Option<bool>,
+    /// Running counted retries since the last human reset. Omitted on read when the previous run
+    /// belongs to a channel unseen by the viewer so `counted` cannot be inferred from a single row
+    /// (#6446).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cap: Option<i32>,
+    /// True when the v1 display retry cap was exceeded. Omitted on read when the previous run
+    /// belongs to a channel unseen by the viewer so `counted` cannot be inferred across the cap
+    /// boundary (#6446).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_exceeded: Option<bool>,
+    pub count_reset: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transient_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reported_model: Option<WorkItemReportedModelDto>,
+}
+
+/// One merged timeline entry of a work item — either a native `work_item_event` row or an
+/// `agent_run_event` row projected on read through the ADR-0222 D3 table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemEventDto {
+    /// `work_item` | `agent_run`.
+    pub source: String,
+    /// Per-work-item sequence on native rows only; omitted on `agent_run` rows so the global
+    /// cross-tenant `agent_run_event_seq` never leaves the database.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    pub kind: WorkItemEventKind,
+    /// Required provenance (`server` | `agent` | `human` | `external`); never empty.
+    pub origin: EventOrigin,
+    pub is_intermediate: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// Original `agent_run_event.kind` on run-sourced rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_event_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<WorkItemEventActivityDto>,
+    /// On mapped `succeeded` rows: the completion is `origin: server`, while the result content
+    /// itself is `resultOrigin: agent` (ADR-0222 D3, ADR-0202 D1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_origin: Option<EventOrigin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ref_approval_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ref_link_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ref_message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supersedes_seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry: Option<WorkItemRetryDto>,
+    pub created_at_ms: i64,
+}
+
+/// Latest plan reported by one linked sub-work run (`agent_run_event.kind = 'plan'`).
+/// ADR-0222 D3: `plan` is a sub-work plan slot (`origin: agent`), never a timeline event row.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemSubworkPlanDto {
+    pub run_id: String,
+    pub origin: EventOrigin,
+    pub steps: Vec<AgentRunPlanStepDto>,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemEventResponse {
+    pub event: WorkItemEventDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemEventListResponse {
+    pub events: Vec<WorkItemEventDto>,
+    pub subwork_plans: Vec<WorkItemSubworkPlanDto>,
+    /// Opaque server-sealed cursor; present only when more rows follow.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Personal-agent owner notifications (#6651 · ADR-0229 D1-3 · R06)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationQuery {
+    #[serde(default)]
+    pub agent_member_id: Option<String>,
+    #[serde(default)]
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub agent_member_id: String,
+    pub actor_member_id: String,
+    pub action: String,
+    pub audit_log_id: String,
+    pub summary_line: String,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationListResponse {
+    pub notifications: Vec<AgentOwnerNotificationDto>,
 }

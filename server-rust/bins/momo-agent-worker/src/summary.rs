@@ -44,20 +44,25 @@
 //! is the same transport the default-AI rows resolve against, not a fallback.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Datelike, Duration as ChronoDuration, NaiveDate, Utc};
 use momo_agent::memory::{
-    self as mem, ApplyFailure, DayBounds, DigestIndexRow, EvidenceRef, NewDigest, PendingStats,
-    RollupInput, SourceMessage, StaleDigest, AUDIT_SUMMARY_TOKEN_CAP, AUDIT_SUMMARY_UNCONFIGURED,
-    MODEL_SOURCE_INSTANCE_DEFAULT,
+    self as mem, ApplyFailure, CursorState, DayBounds, DigestIndexRow, EvidenceRef, NewDigest,
+    PendingStats, RollupInput, SourceMessage, StaleDigest, AUDIT_SUMMARY_TOKEN_CAP,
+    AUDIT_SUMMARY_UNCONFIGURED, MODEL_SOURCE_INSTANCE_DEFAULT,
 };
 use momo_agent::memory_items::{self, ItemOutcome};
 use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::sqlx::postgres::PgListener;
 use momo_db::{with_tenant_tx, DbError};
+use momo_messaging::{
+    parse_memory_digest_regen_notify_payload, MEMORY_DIGEST_REGEN_NOTIFY_CHANNEL,
+};
 use momo_settings::DefaultAiRole;
 use serde_json::{json, Value};
+use tokio::sync::{watch, Notify};
 use uuid::Uuid;
 
 use crate::config::MemoryConfig;
@@ -77,6 +82,16 @@ const AUDIT_THROTTLE_HOURS: i32 = 6;
 /// Stale digests looked at per workspace per sweep.
 const STALE_BATCH: i32 = 200;
 
+/// Stale digests looked at on an event-driven regeneration pass (matches SQL cap 500).
+const EVENT_STALE_BATCH: i32 = 500;
+
+/// Upper bound on distinct `(workspace, channel)` pairs queued for event-driven regeneration at
+/// once. Any overflow stays `stale = true` in Postgres and is picked up by the next poll sweep.
+const MAX_PENDING_REGEN_CHANNELS: usize = 4_096;
+
+/// Upper bound on per-digest throttle timestamps kept in memory.
+const MAX_REGEN_THROTTLE_TRACKED: usize = 10_000;
+
 /// Stored instead of a digest body when the model's output looks like a credential. The
 /// digest and its evidence are still written, so the cursor moves.
 const SUMMARY_WITHHELD: &str = "[요약에 민감정보가 섞여 저장하지 않았습니다]";
@@ -95,6 +110,15 @@ pub struct SummaryState {
     lease_token: Uuid,
     memos: Mutex<HashMap<Uuid, ChannelMemo>>,
     audited: Mutex<HashMap<(Uuid, &'static str), Instant>>,
+    /// #7369: burst-coalesced queue of `(workspace_id, channel_id)` notifications from
+    /// `LISTEN mem_digest_regen`. Shared with the listener task.
+    regen: Arc<RegenQueue>,
+    /// #7369: per-digest timestamp of the last event-driven model call that reached apply (or
+    /// was applied), used alongside DB `created_at` so a burst of deletes/edits that triggers a
+    /// concurrent `23503`/`40001` cannot cause more than one model call per digest within
+    /// `regen_min_interval_seconds`. Model faults (`CallError::Failed`) are NOT recorded here so
+    /// the next sweep retries immediately.
+    regen_throttle: Mutex<HashMap<Uuid, Instant>>,
 }
 
 struct ChannelMemo {
@@ -102,6 +126,92 @@ struct ChannelMemo {
     recheck_at: Instant,
     backoff_until: Option<Instant>,
     failures: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PendingRegen {
+    first_at: Instant,
+    last_at: Instant,
+}
+
+struct RegenQueue {
+    pending: Mutex<HashMap<(Uuid, Uuid), PendingRegen>>,
+    wake: Notify,
+    listener_ready: watch::Sender<bool>,
+    sweeps_completed: watch::Sender<u64>,
+    events_drained: watch::Sender<u64>,
+    last_event_stats: Mutex<RegenStats>,
+}
+
+impl RegenQueue {
+    fn new() -> RegenQueue {
+        let (listener_ready, _) = watch::channel(false);
+        let (sweeps_completed, _) = watch::channel(0);
+        let (events_drained, _) = watch::channel(0);
+        RegenQueue {
+            pending: Mutex::new(HashMap::new()),
+            wake: Notify::new(),
+            listener_ready,
+            sweeps_completed,
+            events_drained,
+            last_event_stats: Mutex::new(RegenStats::default()),
+        }
+    }
+
+    fn record_event(&self, ws: Uuid, ch: Uuid, now: Instant) {
+        let mut pending = self.pending.lock().expect("regen pending lock");
+        if let Some(entry) = pending.get_mut(&(ws, ch)) {
+            entry.last_at = now;
+        } else if pending.len() < MAX_PENDING_REGEN_CHANNELS {
+            pending.insert(
+                (ws, ch),
+                PendingRegen {
+                    first_at: now,
+                    last_at: now,
+                },
+            );
+        }
+        drop(pending);
+        self.wake.notify_one();
+    }
+
+    fn due_at(entry: PendingRegen, debounce: Duration, max_wait: Duration) -> Instant {
+        let by_debounce = entry.last_at + debounce;
+        let by_max = entry.first_at + max_wait;
+        by_debounce.min(by_max)
+    }
+
+    fn next_due(&self, debounce: Duration, max_wait: Duration) -> Option<Instant> {
+        let pending = self.pending.lock().expect("regen pending lock");
+        pending
+            .values()
+            .map(|entry| Self::due_at(*entry, debounce, max_wait))
+            .min()
+    }
+
+    fn take_ready(
+        &self,
+        now: Instant,
+        debounce: Duration,
+        max_wait: Duration,
+    ) -> Vec<(Uuid, Uuid)> {
+        let mut pending = self.pending.lock().expect("regen pending lock");
+        let mut ready = Vec::new();
+        pending.retain(|&(ws, ch), entry| {
+            if Self::due_at(*entry, debounce, max_wait) <= now {
+                ready.push((ws, ch));
+                false
+            } else {
+                true
+            }
+        });
+        ready.sort();
+        ready
+    }
+
+    fn set_listener_ready(&self, ready: bool) {
+        self.listener_ready.send_replace(ready);
+    }
 }
 
 impl Default for SummaryState {
@@ -116,6 +226,8 @@ impl SummaryState {
             lease_token: Uuid::new_v4(),
             memos: Mutex::new(HashMap::new()),
             audited: Mutex::new(HashMap::new()),
+            regen: Arc::new(RegenQueue::new()),
+            regen_throttle: Mutex::new(HashMap::new()),
         }
     }
 
@@ -129,6 +241,98 @@ impl SummaryState {
 
     pub fn lease_token(&self) -> Uuid {
         self.lease_token
+    }
+
+    /// Queue a `(workspace_id, channel_id)` regeneration notification manually (used by the
+    /// listener task and tests).
+    pub fn enqueue_regen_event(&self, ws: Uuid, ch: Uuid) {
+        self.regen.record_event(ws, ch, Instant::now());
+    }
+
+    pub fn pending_regen_count(&self) -> usize {
+        self.regen.pending.lock().expect("regen pending lock").len()
+    }
+
+    pub fn is_regen_listener_ready(&self) -> bool {
+        *self.regen.listener_ready.borrow()
+    }
+
+    /// Wait until the `LISTEN mem_digest_regen` connection has registered with Postgres.
+    pub async fn wait_regen_listener_ready(&self) {
+        let mut rx = self.regen.listener_ready.subscribe();
+        let _ = rx.wait_for(|ready| *ready).await;
+    }
+
+    pub fn sweeps_completed(&self) -> u64 {
+        *self.regen.sweeps_completed.borrow()
+    }
+
+    /// Wait until `run_summary_loop` has completed at least `n` periodic sweeps.
+    pub async fn wait_sweeps_at_least(&self, n: u64) {
+        let mut rx = self.regen.sweeps_completed.subscribe();
+        let _ = rx.wait_for(|count| *count >= n).await;
+    }
+
+    pub fn events_drained(&self) -> u64 {
+        *self.regen.events_drained.borrow()
+    }
+
+    /// Wait until `run_summary_loop` has processed at least `n` event-driven regeneration batches.
+    pub async fn wait_events_drained_at_least(&self, n: u64) {
+        let mut rx = self.regen.events_drained.subscribe();
+        let _ = rx.wait_for(|count| *count >= n).await;
+    }
+
+    pub fn last_event_stats(&self) -> RegenStats {
+        self.regen
+            .last_event_stats
+            .lock()
+            .expect("regen stats lock")
+            .clone()
+    }
+
+    fn record_sweep_completed(&self) {
+        let next = *self.regen.sweeps_completed.borrow() + 1;
+        self.regen.sweeps_completed.send_replace(next);
+    }
+
+    fn record_events_drained(&self, stats: &RegenStats) {
+        *self
+            .regen
+            .last_event_stats
+            .lock()
+            .expect("regen stats lock") = stats.clone();
+        let next = *self.regen.events_drained.borrow() + 1;
+        self.regen.events_drained.send_replace(next);
+    }
+
+    fn is_regen_throttled(&self, digest_id: Uuid, min_age_seconds: i32, now: Instant) -> bool {
+        if min_age_seconds <= 0 {
+            return false;
+        }
+        let window = Duration::from_secs(min_age_seconds as u64);
+        let throttle = self.regen_throttle.lock().expect("regen throttle lock");
+        throttle
+            .get(&digest_id)
+            .is_some_and(|at| now.saturating_duration_since(*at) < window)
+    }
+
+    fn note_regen_throttled(&self, digest_id: Uuid, min_age_seconds: i32, now: Instant) {
+        if min_age_seconds <= 0 {
+            return;
+        }
+        let window = Duration::from_secs(min_age_seconds as u64);
+        let mut throttle = self.regen_throttle.lock().expect("regen throttle lock");
+        if throttle.len() >= MAX_REGEN_THROTTLE_TRACKED {
+            throttle.retain(|_, at| now.saturating_duration_since(*at) < window);
+            if throttle.len() >= MAX_REGEN_THROTTLE_TRACKED {
+                if let Some(oldest_key) = throttle.iter().min_by_key(|(_, at)| *at).map(|(k, _)| *k)
+                {
+                    throttle.remove(&oldest_key);
+                }
+            }
+        }
+        throttle.insert(digest_id, now);
     }
 
     fn memo_allows(&self, channel: Uuid, head: i64, has_stale: bool) -> bool {
@@ -177,6 +381,10 @@ impl SummaryState {
     pub fn forget_channels(&self) {
         self.memos.lock().expect("memo lock").clear();
         self.audited.lock().expect("audited lock").clear();
+        self.regen_throttle
+            .lock()
+            .expect("regen throttle lock")
+            .clear();
     }
 
     pub(crate) fn should_audit(&self, workspace: Uuid, kind: &'static str) -> bool {
@@ -251,6 +459,61 @@ pub struct SweepStats {
     pub items_dropped: usize,
 }
 
+/// What one event-driven stale-digest regeneration pass did (#7369, ADR-0196 D6-5 · D10).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct RegenStats {
+    pub events: usize,
+    /// Number of stale digests scheduled for immediate regeneration after the eligibility and
+    /// minimum-interval gates. Zero on disabled/paused/excluded channels.
+    pub scheduled: usize,
+    pub regenerated: usize,
+    pub dropped: usize,
+    pub llm_calls: usize,
+    pub retries: usize,
+    pub cap_reached: usize,
+    pub ineligible: usize,
+    pub throttled: usize,
+    pub lease_held: usize,
+    pub switched: usize,
+    pub failures: usize,
+    pub not_configured: Option<&'static str>,
+}
+
+impl RegenStats {
+    fn accumulate(&mut self, other: &RegenStats) {
+        self.events += other.events;
+        self.scheduled += other.scheduled;
+        self.regenerated += other.regenerated;
+        self.dropped += other.dropped;
+        self.llm_calls += other.llm_calls;
+        self.retries += other.retries;
+        self.cap_reached += other.cap_reached;
+        self.ineligible += other.ineligible;
+        self.throttled += other.throttled;
+        self.lease_held += other.lease_held;
+        self.switched += other.switched;
+        self.failures += other.failures;
+        if self.not_configured.is_none() {
+            self.not_configured = other.not_configured;
+        }
+    }
+}
+
+enum RegenPlan {
+    Ineligible,
+    NoWork,
+    Ready {
+        cursor: CursorState,
+        stale: Vec<StaleDigest>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JobPolicy {
+    Sweep,
+    EventRegen { digest_id: Uuid },
+}
+
 /// Where a digest's content comes from.
 #[derive(Debug, Clone)]
 enum Source {
@@ -313,6 +576,10 @@ enum JobOutcome {
     NotConfigured,
     /// A stale rollup that cannot be rebuilt from messages (too many): it stays hidden and the pass moves on.
     Unrebuildable,
+    /// Event-driven regen hit a concurrent change (`40001`/`23503`) after already spending one
+    /// model call inside `regen_min_interval_seconds`: left stale for the next sweep instead of
+    /// calling the model again in the same burst.
+    Throttled,
     Failed,
 }
 
@@ -467,7 +734,12 @@ pub(crate) fn neutralise_markers(text: &str) -> String {
 }
 
 fn transcript_line(message: &SourceMessage, max_chars: usize) -> String {
-    let body = if mem::looks_like_secret(&message.body) {
+    let body = if let Some(kind) = mem::detect_sensitive_shape(&message.body) {
+        tracing::debug!(
+            seq = message.seq,
+            kind = kind.as_str(),
+            "memory: summary input message redacted"
+        );
         SECRET_PLACEHOLDER.to_string()
     } else {
         neutralise_markers(&defang(&clip_chars(message.body.trim(), max_chars)))
@@ -538,9 +810,11 @@ pub(crate) fn estimate_tokens(messages: &[ChatMessage], max_output: i32) -> i64 
 // ---------------------------------------------------------------------------
 
 impl AgentWorker {
-    /// The summary loop: a sweep every `MEMORY_SUMMARY_POLL_SECONDS` until `stop` flips.
-    /// A failing sweep is logged and retried on the next tick — never a crash loop.
-    pub(crate) async fn run_summary_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+    /// The summary loop: a sweep every `MEMORY_SUMMARY_POLL_SECONDS`, plus (when
+    /// `MEMORY_REGEN_EVENT_ENABLED` is on) immediate stale-digest regeneration on
+    /// `LISTEN mem_digest_regen` delete/edit events until `stop` flips.
+    /// A failing sweep or event pass is logged and retried on the next tick — never a crash loop.
+    pub async fn run_summary_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
         let cfg = &self.config.memory;
         if !cfg.enabled {
             tracing::info!("memory summary loop disabled (MEMORY_SUMMARY_ENABLED)");
@@ -550,23 +824,293 @@ impl AgentWorker {
             poll_seconds = cfg.poll_interval.as_secs(),
             window_min = cfg.window_min_messages,
             daily_token_cap = cfg.daily_token_cap,
+            regen_event_enabled = cfg.regen_event_enabled,
             "memory summary loop starting"
         );
+        let listener_handle = if cfg.regen_event_enabled {
+            Some(tokio::spawn(regen_listen_loop(
+                self.config.database_url.clone(),
+                Arc::clone(&self.summary.regen),
+                stop.clone(),
+            )))
+        } else {
+            None
+        };
         let mut ticker = tokio::time::interval(cfg.poll_interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            tokio::select! {
-                _ = stop.changed() => break,
-                _ = ticker.tick() => {}
+            if *stop.borrow() {
+                break;
             }
-            tokio::select! {
-                _ = stop.changed() => break,
-                stats = self.summary_sweep() => {
-                    tracing::debug!(?stats, "memory summary sweep");
+            if cfg.regen_event_enabled {
+                let ready = self.summary.regen.take_ready(
+                    Instant::now(),
+                    cfg.regen_event_debounce,
+                    cfg.regen_event_max_wait,
+                );
+                if !ready.is_empty() {
+                    tokio::select! {
+                        _ = stop.changed() => break,
+                        stats = self.drain_regen_batch(ready) => {
+                            self.summary.record_events_drained(&stats);
+                            tracing::debug!(?stats, "memory regen event batch");
+                        }
+                    }
+                    continue;
                 }
             }
+            // Register the wake future *before* reading `next_due` so a notification arriving
+            // between the read and `select!` cannot be lost.
+            let notified = self.summary.regen.wake.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let next_due = if cfg.regen_event_enabled {
+                self.summary
+                    .regen
+                    .next_due(cfg.regen_event_debounce, cfg.regen_event_max_wait)
+            } else {
+                None
+            };
+            let sleep_fut = async {
+                match next_due {
+                    Some(at) => tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await,
+                    None => std::future::pending::<()>().await,
+                }
+            };
+            tokio::select! {
+                _ = stop.changed() => break,
+                _ = ticker.tick() => {
+                    tokio::select! {
+                        _ = stop.changed() => break,
+                        stats = self.summary_sweep() => {
+                            self.summary.record_sweep_completed();
+                            tracing::debug!(?stats, "memory summary sweep");
+                        }
+                    }
+                }
+                _ = sleep_fut, if next_due.is_some() => {}
+                _ = notified, if cfg.regen_event_enabled => {}
+            }
         }
+        if let Some(handle) = listener_handle {
+            handle.abort();
+        }
+        self.summary.regen.set_listener_ready(false);
         tracing::info!("memory summary loop stopped");
+    }
+
+    async fn drain_regen_batch(&self, channels: Vec<(Uuid, Uuid)>) -> RegenStats {
+        let mut total = RegenStats::default();
+        for (ws, ch) in channels {
+            let one = self.regenerate_channel_stale(ws, ch).await;
+            total.accumulate(&one);
+        }
+        total
+    }
+
+    /// Event-driven stale-digest regeneration for a single `(workspace_id, channel_id)` (#7369,
+    /// ADR-0196 D6-5 · D10).
+    ///
+    /// Runs the exact same eligibility, reset-floor, suppressed-message, token-cap, and
+    /// minimum-interval rules as the periodic sweep — only without waiting for the sweep tick
+    /// and without running window/thread/rollup discovery for the whole instance.
+    pub async fn regenerate_channel_stale(&self, ws: Uuid, ch: Uuid) -> RegenStats {
+        let mut stats = RegenStats::default();
+        let cfg = &self.config.memory;
+        if !cfg.enabled || !cfg.regen_event_enabled {
+            return stats;
+        }
+        stats.events = 1;
+
+        let min_age = cfg.regen_min_interval_seconds;
+        let plan = mem::with_memory_tx(&self.pool, ws, move |conn| {
+            Box::pin(async move {
+                if !mem::channel_eligible(conn, ch).await? {
+                    return Ok(RegenPlan::Ineligible);
+                }
+                let Some(cursor) = mem::cursor_state(conn, ch).await? else {
+                    return Ok(RegenPlan::NoWork);
+                };
+                let stale: Vec<StaleDigest> = mem::stale_digests(conn, EVENT_STALE_BATCH, min_age)
+                    .await?
+                    .into_iter()
+                    .filter(|d| d.channel_id == ch)
+                    .collect();
+                if stale.is_empty() {
+                    return Ok(RegenPlan::NoWork);
+                }
+                Ok(RegenPlan::Ready { cursor, stale })
+            })
+        })
+        .await;
+
+        let (cursor, stale) = match plan {
+            Ok(RegenPlan::Ineligible) => {
+                stats.ineligible += 1;
+                return stats;
+            }
+            Ok(RegenPlan::NoWork) => return stats,
+            Ok(RegenPlan::Ready { cursor, stale }) => (cursor, stale),
+            Err(error) => {
+                tracing::warn!(
+                    workspace_id = %ws,
+                    channel_id = %ch,
+                    error = %error,
+                    "memory regen event: channel gate/stale lookup failed"
+                );
+                stats.failures += 1;
+                return stats;
+            }
+        };
+
+        let now = Instant::now();
+        let mut due = Vec::with_capacity(stale.len());
+        for digest in stale {
+            if self.summary.is_regen_throttled(digest.id, min_age, now) {
+                stats.throttled += 1;
+            } else {
+                due.push(digest);
+            }
+        }
+        if due.is_empty() {
+            return stats;
+        }
+        stats.scheduled = due.len();
+
+        match self.resolve_summary_model_for_workspace(ws).await {
+            SummaryModel::Ready { .. } => {}
+            SummaryModel::NotConfigured { reason, detail } => {
+                tracing::warn!(
+                    reason,
+                    "memory regen event: summary model is not configured; leaving stale digest queued"
+                );
+                stats.not_configured = Some(reason);
+                self.record_unconfigured(ws, reason, &detail).await;
+                return stats;
+            }
+            SummaryModel::Transient(error) => {
+                tracing::warn!(
+                    error = %error,
+                    "memory regen event: model resolution failed; leaving stale digest for next sweep"
+                );
+                stats.failures += 1;
+                return stats;
+            }
+        }
+
+        let mut pass = Pass {
+            ws,
+            ch,
+            cursor: cursor.last_seq,
+            reset_floor: cursor.reset_floor_seq,
+            leased: false,
+        };
+        let mut job_stats = SweepStats::default();
+        for digest in due {
+            let source = match digest.level.as_str() {
+                "window" => Source::Range {
+                    thread: digest.thread_root_id,
+                    from_seq: digest.from_seq,
+                    to_seq: digest.to_seq,
+                },
+                "day" => Source::Rollup {
+                    level: "day",
+                    from_seq: digest.from_seq,
+                    to_seq: digest.to_seq,
+                },
+                _ => Source::Rollup {
+                    level: "week",
+                    from_seq: digest.from_seq,
+                    to_seq: digest.to_seq,
+                },
+            };
+            match self
+                .run_job_with_policy(
+                    &mut pass,
+                    source,
+                    &mut job_stats,
+                    JobPolicy::EventRegen {
+                        digest_id: digest.id,
+                    },
+                )
+                .await
+            {
+                JobOutcome::Applied => stats.regenerated += 1,
+                JobOutcome::Empty => {
+                    let id = digest.id;
+                    match mem::with_memory_tx(&self.pool, ws, move |conn| {
+                        Box::pin(async move { mem::drop_digest(conn, id).await })
+                    })
+                    .await
+                    {
+                        Ok(true) => stats.dropped += 1,
+                        Ok(false) => {}
+                        Err(error) => {
+                            tracing::warn!(
+                                digest_id = %id,
+                                error = %error,
+                                "memory regen event: drop of an empty stale digest failed"
+                            );
+                            stats.failures += 1;
+                        }
+                    }
+                }
+                JobOutcome::Unrebuildable => continue,
+                JobOutcome::Throttled => {
+                    stats.throttled += 1;
+                    continue;
+                }
+                JobOutcome::CapReached
+                | JobOutcome::LeaseHeld
+                | JobOutcome::Switched
+                | JobOutcome::NotConfigured
+                | JobOutcome::Failed => break,
+            }
+        }
+        // Release the lease and intentionally do NOT set `memo_failed` backoff on the event path:
+        // a failed regeneration leaves the digest hidden (`stale = true`) so the next periodic
+        // sweep retries it without waiting for an in-process backoff timer.
+        self.release_lease(&pass).await;
+
+        stats.llm_calls += job_stats.llm_calls;
+        stats.retries += job_stats.retries;
+        stats.cap_reached += job_stats.cap_reached;
+        stats.lease_held += job_stats.lease_held;
+        stats.switched += job_stats.switched;
+        stats.failures += job_stats.failures;
+        if stats.not_configured.is_none() {
+            stats.not_configured = job_stats.not_configured;
+        }
+        stats
+    }
+
+    /// Decide which model the loop may call for one specific workspace (#7794 발1):
+    /// * Workspaces with NO workspace team keys keep the exact installation-key path
+    ///   (`resolve_summary_model`).
+    /// * Workspaces WITH workspace team keys never fall back to installation keys:
+    ///   they require `model_key_issuance_enabled == true` and `use_automated_work == true`.
+    pub async fn resolve_summary_model_for_workspace(&self, ws: Uuid) -> SummaryModel {
+        let model = self.config.default_model.clone();
+        match self
+            .resolve_workspace_team_transport_for_purpose(
+                ws,
+                momo_settings::KeyUsagePurpose::AutomatedWork,
+                Some(&model),
+            )
+            .await
+        {
+            crate::WorkspaceTeamTransport::NoWorkspaceKeys => self.resolve_summary_model().await,
+            crate::WorkspaceTeamTransport::Selected(transport) => {
+                SummaryModel::Ready { transport, model }
+            }
+            crate::WorkspaceTeamTransport::Blocked(reason) => SummaryModel::NotConfigured {
+                reason: REASON_NO_TEAM_KEY,
+                detail: json!({ "role": "summary", "workspace_key_blocked": reason }),
+            },
+            crate::WorkspaceTeamTransport::ReadFailed(reason) => {
+                SummaryModel::Transient(reason.to_string())
+            }
+        }
     }
 
     /// Decide which model the loop may call — and, if none, why (never a fallback).
@@ -629,27 +1173,6 @@ impl AgentWorker {
             return stats;
         }
 
-        match self.resolve_summary_model().await {
-            SummaryModel::Ready { .. } => {}
-            SummaryModel::NotConfigured { reason, detail } => {
-                tracing::warn!(
-                    reason,
-                    "memory summary is not configured: no model is called and no cursor moves"
-                );
-                stats.not_configured = Some(reason);
-                let workspaces: HashSet<Uuid> = channels.iter().map(|(ws, _, _)| *ws).collect();
-                for ws in workspaces {
-                    self.record_unconfigured(ws, reason, &detail).await;
-                }
-                return stats;
-            }
-            SummaryModel::Transient(error) => {
-                tracing::warn!(error = %error, "memory sweep: model resolution failed; retrying next sweep");
-                stats.failures += 1;
-                return stats;
-            }
-        }
-
         let mut by_workspace: Vec<(Uuid, Vec<(Uuid, i64)>)> = Vec::new();
         for (ws, ch, head) in channels {
             match by_workspace.last_mut() {
@@ -659,6 +1182,28 @@ impl AgentWorker {
         }
         let min_age = cfg.regen_min_interval_seconds;
         for (ws, list) in by_workspace {
+            match self.resolve_summary_model_for_workspace(ws).await {
+                SummaryModel::Ready { .. } => {}
+                SummaryModel::NotConfigured { reason, detail } => {
+                    tracing::warn!(
+                        workspace_id = %ws,
+                        reason,
+                        "memory summary is not configured: no model is called and no cursor moves"
+                    );
+                    stats.not_configured = Some(reason);
+                    self.record_unconfigured(ws, reason, &detail).await;
+                    continue;
+                }
+                SummaryModel::Transient(error) => {
+                    tracing::warn!(
+                        workspace_id = %ws,
+                        error = %error,
+                        "memory sweep: model resolution failed; retrying next sweep"
+                    );
+                    stats.failures += 1;
+                    continue;
+                }
+            }
             let stale = match mem::with_memory_tx(&self.pool, ws, move |conn| {
                 Box::pin(async move { mem::stale_digests(conn, STALE_BATCH, min_age).await })
             })
@@ -1115,6 +1660,17 @@ impl AgentWorker {
 
     /// read → reserve → model → apply, re-reading on `40001`/`23503` (bounded).
     async fn run_job(&self, pass: &mut Pass, source: Source, stats: &mut SweepStats) -> JobOutcome {
+        self.run_job_with_policy(pass, source, stats, JobPolicy::Sweep)
+            .await
+    }
+
+    async fn run_job_with_policy(
+        &self,
+        pass: &mut Pass,
+        source: Source,
+        stats: &mut SweepStats,
+        policy: JobPolicy,
+    ) -> JobOutcome {
         let cfg = &self.config.memory;
         let (ws, ch) = (pass.ws, pass.ch);
         for attempt in 0..=cfg.apply_retries {
@@ -1195,7 +1751,7 @@ impl AgentWorker {
             }
 
             stats.llm_calls += 1;
-            let reply = match self.call_model(prompt, max_output).await {
+            let reply = match self.call_model(ws, prompt, max_output).await {
                 Ok(reply) => reply,
                 Err(CallError::NotConfigured { reason, detail }) => {
                     self.settle_tokens(ws, -estimate).await;
@@ -1223,18 +1779,32 @@ impl AgentWorker {
                     let validated = extract::validate(parsed.items, window);
                     stats.items_dropped += validated.dropped.len();
                     if !validated.dropped.is_empty() {
-                        tracing::info!(channel_id = %ch, dropped = ?validated.dropped, "memory: item candidates dropped");
+                        let sensitive_kinds: Vec<&'static str> = validated
+                            .dropped_sensitive_kinds
+                            .iter()
+                            .map(|k| k.as_str())
+                            .collect();
+                        tracing::info!(
+                            channel_id = %ch,
+                            dropped = ?validated.dropped,
+                            sensitive_kinds = ?sensitive_kinds,
+                            "memory: item candidates dropped"
+                        );
                     }
                     (parsed.summary, validated.items)
                 }
                 _ => (reply.text.clone(), Vec::new()),
             };
             let mut body = clip_chars(summary_text.trim(), 6_000);
-            if mem::looks_like_secret(&body) {
-                // A credential the model echoed is never stored. The digest is written with a
-                // placeholder so the cursor moves (retrying would just burn tokens again). The
-                // same answer's items are not trusted either.
-                tracing::warn!(channel_id = %ch, "memory: model output looked like a credential; withheld");
+            if let Some(kind) = mem::detect_sensitive_shape(&body) {
+                // A credential or PII shape the model echoed is never stored. The digest is written
+                // with a placeholder so the cursor moves (retrying would just burn tokens again).
+                // The same answer's items are not trusted either.
+                tracing::warn!(
+                    channel_id = %ch,
+                    kind = kind.as_str(),
+                    "memory: model output matched sensitive input filter; withheld"
+                );
                 body = SUMMARY_WITHHELD.to_string();
                 stats.items_dropped += candidates.len();
                 candidates.clear();
@@ -1287,6 +1857,13 @@ impl AgentWorker {
             .await;
             match applied {
                 Ok(tally) => {
+                    if let JobPolicy::EventRegen { digest_id } = policy {
+                        self.summary.note_regen_throttled(
+                            digest_id,
+                            cfg.regen_min_interval_seconds,
+                            Instant::now(),
+                        );
+                    }
                     stats.items_added += tally.added;
                     if tally.added > 0 {
                         // #3173: let the embedding loop pick the new items up now instead of
@@ -1305,14 +1882,39 @@ impl AgentWorker {
                 Err(error) => {
                     let failure = ApplyFailure::classify(&error);
                     match failure {
-                        f if f.retryable() && attempt < cfg.apply_retries => {
-                            tracing::info!(
-                                channel_id = %ch,
-                                ?failure,
-                                attempt,
-                                "memory: evidence changed under the summary; re-reading"
-                            );
-                            continue;
+                        f if f.retryable() => {
+                            if let JobPolicy::EventRegen { digest_id } = policy {
+                                if cfg.regen_min_interval_seconds > 0 {
+                                    // Burst protection (#7369): one model call was already spent
+                                    // for this digest inside the minimum interval. Leave it stale
+                                    // for the next sweep rather than hammering the model during an
+                                    // ongoing burst of deletes/edits.
+                                    self.summary.note_regen_throttled(
+                                        digest_id,
+                                        cfg.regen_min_interval_seconds,
+                                        Instant::now(),
+                                    );
+                                    tracing::info!(
+                                        channel_id = %ch,
+                                        digest_id = %digest_id,
+                                        ?failure,
+                                        "memory regen event: evidence changed mid-regeneration; throttled until next sweep"
+                                    );
+                                    return JobOutcome::Throttled;
+                                }
+                            }
+                            if attempt < cfg.apply_retries {
+                                tracing::info!(
+                                    channel_id = %ch,
+                                    ?failure,
+                                    attempt,
+                                    "memory: evidence changed under the summary; re-reading"
+                                );
+                                continue;
+                            }
+                            tracing::warn!(channel_id = %ch, ?failure, error = %error, "memory: apply failed");
+                            stats.failures += 1;
+                            return JobOutcome::Failed;
                         }
                         ApplyFailure::Switched => {
                             stats.switched += 1;
@@ -1641,12 +2243,13 @@ impl AgentWorker {
 
     pub(crate) async fn call_model(
         &self,
+        ws: Uuid,
         messages: Vec<ChatMessage>,
         max_tokens: i32,
     ) -> Result<ModelReply, CallError> {
         // Re-resolved per call: a fixed row, a refreshed OAuth token or a changed link is seen
         // by the next call, and "no longer configured" stops the sweep mid-way.
-        let (mut transport, model) = match self.resolve_summary_model().await {
+        let (mut transport, model) = match self.resolve_summary_model_for_workspace(ws).await {
             SummaryModel::Ready { transport, model } => (transport, model),
             SummaryModel::NotConfigured { reason, detail } => {
                 return Err(CallError::NotConfigured { reason, detail })
@@ -1817,6 +2420,76 @@ impl AgentWorker {
         .await;
         if let Err(error) = written {
             tracing::warn!(action, error = %error, "memory: audit write failed");
+        }
+    }
+}
+
+/// Hold a dedicated `LISTEN mem_digest_regen` connection and feed `(workspace_id, channel_id)`
+/// notifications into the burst-coalescing queue (#7369). A dropped connection degrades cleanly
+/// to the periodic poll sweep: latency rises to `poll_interval`, nothing is lost because the
+/// trigger already persisted `stale = true` in Postgres.
+async fn regen_listen_loop(
+    database_url: String,
+    queue: Arc<RegenQueue>,
+    mut stop: watch::Receiver<bool>,
+) {
+    loop {
+        if *stop.borrow() {
+            queue.set_listener_ready(false);
+            return;
+        }
+        match PgListener::connect(&database_url).await {
+            Ok(mut listener) => match listener.listen(MEMORY_DIGEST_REGEN_NOTIFY_CHANNEL).await {
+                Ok(()) => {
+                    queue.set_listener_ready(true);
+                    loop {
+                        tokio::select! {
+                            _ = stop.changed() => {
+                                queue.set_listener_ready(false);
+                                return;
+                            }
+                            received = listener.recv() => match received {
+                                Ok(notification) => {
+                                    if let Some((ws, ch)) = parse_memory_digest_regen_notify_payload(
+                                        notification.payload(),
+                                    ) {
+                                        queue.record_event(ws, ch, Instant::now());
+                                    }
+                                }
+                                Err(error) => {
+                                    queue.set_listener_ready(false);
+                                    tracing::warn!(
+                                        error = %error,
+                                        "memory regen LISTEN connection lost; poll fallback"
+                                    );
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(error) => {
+                    queue.set_listener_ready(false);
+                    tracing::warn!(
+                        error = %error,
+                        "memory regen LISTEN registration failed; poll fallback"
+                    );
+                }
+            },
+            Err(error) => {
+                queue.set_listener_ready(false);
+                tracing::warn!(
+                    error = %error,
+                    "memory regen LISTEN connect failed; poll fallback"
+                );
+            }
+        }
+        tokio::select! {
+            _ = stop.changed() => {
+                queue.set_listener_ready(false);
+                return;
+            }
+            _ = tokio::time::sleep(Duration::from_secs(2)) => {}
         }
     }
 }
@@ -2026,6 +2699,50 @@ mod tests {
     }
 
     #[test]
+    fn the_prompt_replaces_every_pii_kind_with_the_placeholder() {
+        let message = |seq: i64, body: String| SourceMessage {
+            id: Uuid::new_v4(),
+            seq,
+            root_id: None,
+            author_name: "김철수".into(),
+            author_is_agent: false,
+            body,
+            created_at: Utc::now(),
+            edited_at: None,
+            streaming: false,
+        };
+        let samples = [
+            (["주민 ", "900101", "-", "1234568"].concat(), "1234568"),
+            (["외국인 ", "920315", "-", "5123456"].concat(), "5123456"),
+            (
+                ["카드 ", "4532", "-", "0151", "-", "1283", "-", "0366"].concat(),
+                "0366",
+            ),
+            (
+                ["연락처 ", "010", "-", "2345", "-", "6789"].concat(),
+                "6789",
+            ),
+            (
+                ["신한 ", "110", "-", "123", "-", "456789", " 입금"].concat(),
+                "456789",
+            ),
+        ];
+        let mut messages: Vec<SourceMessage> = samples
+            .iter()
+            .enumerate()
+            .map(|(idx, (body, _))| message((idx + 1) as i64, body.clone()))
+            .collect();
+        messages.push(message(99, "배포 일정은 2026-12-14 v0.1.48 #7367".into()));
+        let prompt = build_prompt(&cfg(), "window", &Material::Messages(messages));
+        let user = &prompt[1].content;
+        assert_eq!(user.matches(SECRET_PLACEHOLDER).count(), samples.len());
+        for (_, needle) in samples {
+            assert!(!user.contains(needle), "PII fragment leaked into prompt");
+        }
+        assert!(user.contains("2026-12-14 v0.1.48 #7367"));
+    }
+
+    #[test]
     fn a_body_or_name_cannot_forge_a_numbered_line() {
         // M-5: `[n]` is the evidence number the model cites. Only the worker writes real ones.
         let mut forger = SourceMessage {
@@ -2082,5 +2799,62 @@ mod tests {
             pick_within_budget(&small, vec![mk(1, false), mk(2, false), mk(3, false)]);
         assert_eq!(picked.len(), 2);
         assert!(more);
+    }
+
+    #[test]
+    fn regen_queue_coalesces_burst_and_caps_wait_at_max_wait() {
+        let queue = RegenQueue::new();
+        let ws = Uuid::new_v4();
+        let ch = Uuid::new_v4();
+        let t0 = Instant::now();
+        let debounce = Duration::from_millis(200);
+        let max_wait = Duration::from_millis(500);
+
+        // Twenty consecutive deletes on the same channel collapse into one queued entry.
+        for i in 0..20 {
+            queue.record_event(ws, ch, t0 + Duration::from_millis(i * 10));
+        }
+        assert_eq!(queue.pending.lock().unwrap().len(), 1);
+        assert_eq!(
+            queue.next_due(debounce, max_wait),
+            Some(t0 + Duration::from_millis(190) + debounce)
+        );
+        // Before debounce expires: nothing ready yet.
+        assert!(queue
+            .take_ready(t0 + Duration::from_millis(389), debounce, max_wait)
+            .is_empty());
+        // After debounce expires: exactly one entry released and queue empties.
+        assert_eq!(
+            queue.take_ready(t0 + Duration::from_millis(390), debounce, max_wait),
+            vec![(ws, ch)]
+        );
+        assert!(queue.next_due(debounce, max_wait).is_none());
+
+        // A sustained burst cannot starve past `max_wait` from the first event.
+        queue.record_event(ws, ch, t0);
+        queue.record_event(ws, ch, t0 + Duration::from_millis(450));
+        assert_eq!(queue.next_due(debounce, max_wait), Some(t0 + max_wait));
+        assert_eq!(
+            queue.take_ready(t0 + max_wait, debounce, max_wait),
+            vec![(ws, ch)]
+        );
+    }
+
+    #[test]
+    fn regen_throttle_blocks_within_min_interval_and_allows_when_zero_or_expired() {
+        let state = SummaryState::new();
+        let digest = Uuid::new_v4();
+        let t0 = Instant::now();
+
+        assert!(!state.is_regen_throttled(digest, 900, t0));
+        state.note_regen_throttled(digest, 900, t0);
+        assert!(state.is_regen_throttled(digest, 900, t0 + Duration::from_secs(899)));
+        assert!(!state.is_regen_throttled(digest, 900, t0 + Duration::from_secs(900)));
+        // Zero disables throttling completely.
+        assert!(!state.is_regen_throttled(digest, 0, t0 + Duration::from_secs(1)));
+
+        // `forget_channels` resets the throttle map like a fresh worker start.
+        state.forget_channels();
+        assert!(!state.is_regen_throttled(digest, 900, t0 + Duration::from_secs(1)));
     }
 }

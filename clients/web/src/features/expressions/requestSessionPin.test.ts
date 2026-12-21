@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { login, logout } from "@momo/core/lib/api";
+import { EXPRESSION_LIMITS } from "@momo/core/features/expressions/types";
 import { installCoreHost, resetCoreHost, type SessionPort } from "@momo/core/runtime/host";
 
 import { expressionHttpTransport } from "./transport";
@@ -79,5 +80,37 @@ describe("표현 그림 요청의 401", () => {
     expect(sent.filter((s) => /-S1/.test(s.authorization ?? "") || /-S1/.test(s.body)).map((s) => s.path)).toEqual([]);
     expect(sent.filter((s) => s.path.endsWith("/image"))).toHaveLength(1);
     expect(expired).toBe(0);
+  });
+
+  it("코어 상한의 large와 still 그림을 웹·데스크탑 공용 전송층이 끝까지 읽는다", async () => {
+    const port: SessionPort = {
+      getAccessToken: () => "at-D0",
+      getRefreshToken: () => null,
+      getPersistedSession: () => null,
+      applyLogin: () => {},
+      applyRotation: () => {},
+      markAuthExpired: () => {},
+      clearSession: () => {},
+    };
+    installCoreHost({ apiBase: () => "http://oort.test", absoluteApiBase: () => "http://oort.test", buildMode: () => "test", session: port });
+    let answerBytes = 0;
+    const sent = vi.fn(async () => new Response(new Uint8Array(answerBytes), {
+      status: 200,
+      headers: { "Content-Type": "image/png" },
+    }));
+    vi.stubGlobal("fetch", sent);
+
+    for (const [size, limit] of [
+      ["large", EXPRESSION_LIMITS.largeBytes],
+      ["still", EXPRESSION_LIMITS.stillBytes],
+    ] as const) {
+      answerBytes = limit;
+      const dataUrl = await expressionHttpTransport.image(
+        `/v1/workspaces/${WS}/expressions/e1/image?size=${size}&v=${"a".repeat(64)}`
+      );
+      expect(dataUrl).toMatch(/^data:image\/png;base64,/);
+      expect(dataUrl.length).toBeGreaterThan(limit);
+    }
+    expect(sent).toHaveBeenCalledTimes(2);
   });
 });

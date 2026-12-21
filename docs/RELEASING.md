@@ -116,18 +116,29 @@ RED 아님), 있으면 실행하고 실패는 RED. 릴리스 체크리스트는 
 
 migration이 든 릴리스면 PR 본문의 「되돌릴 때」 줄을 CHANGELOG 릴리스 머리 문단으로 옮기고, 배포 순서를 확인한다. API에 새 값이 더해져 옛 서버가 거절하는 경우(예: 첨부 요약 `kind: image`, ADR-0151 증보 9, #5469)는 **서버를 먼저** 배포하고 그 값을 보내는 앱은 그 뒤에 낸다. 되돌릴 때 정리 SQL이 필요한 판(같은 예: 서버를 증보 9 이전으로 되돌리기 전 `DELETE FROM attachment_media WHERE duration_ms IS NULL`)은 **슈퍼유저 연결로** 실행하고(FORCE RLS 표는 슈퍼유저가 아닌 소유자에게 오류 없이 0행), 실행 뒤 같은 조건의 `SELECT count(*)`가 0인지 확인한다.
 
+모델 금고 가린 값(migration 238, #7235 · #7248)이 든 판은 이렇게 한다. 가린 값 세 칸(`bearer_kind` · `bearer_last4` · `bearer_unsafe`)은 그것이 가리키는 키에 묶여 있지 않고, 238 이전 코드는 팀 키를 다시 저장해도 이 칸을 비우지 않는다. 그래서 되돌린 사이에 키를 바꾸면 새 키에 옛 끝자리가 보인다.
+
+- **배포 순서**: migration(238 · 239)을 **먼저** 적용하고, 그다음 `agent-worker`를 모두 바꾸고, `api`는 마지막에 바꾼다. 새 워커가 238 이전 스키마를 보는 창에서는 키 저장이 실패하고(닫힘), OAuth 토큰 갱신이 새 갱신 토큰을 받은 뒤 재봉인에서 실패하면 옛 OAuth 링크를 잃을 수 있다(새로 만들 수 없음). Railway처럼 migration을 `api` 사전 배포가 돌리는 곳에서는 migration만 먼저 따로 적용하거나 그 단계를 먼저 끝낸다. 굴려 배포하는 동안 옛 워커 복제본이 남아 있으면 옛 끝자리 어긋남이 생긴다.
+- **되돌릴 때**: 코드는 `api` → `agent-worker` 차례로 되돌리고 migration은 그대로 둔다(칸 더하기 · CHECK 넓히기만이라 옛 코드가 그대로 돈다). 옛 코드(`api` · `agent-worker` 모두)가 다 뜬 **뒤에** 슈퍼유저 연결로 `UPDATE provider_link SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL`과 `provider_link_chain`의 같은 문장을 실행한다. 두 표에서 `SELECT count(*) … WHERE bearer_kind IS NOT NULL`이 0인지 확인한다. 먼저 비우면 아직 도는 새 워커가 다시 채운다.
+- **다시 올릴 때**: 배포 순서와 같이 migration(이미 적용돼 있음) → `agent-worker` → `api`로 올리고, 새 `agent-worker`를 올리기 **직전에** 같은 비우기를 한 번 더 한다. 채우기는 빈 칸만 채우므로, 비우지 않으면 되돌린 사이에 바꾼 키에 옛 끝자리가 남는다. 비운 칸은 새 `agent-worker`가 시작할 때(그리고 담당 문이 예비 키를 저장할 때) 다시 채운다. 그 사이 팀 키 화면은 잠깐 「확인 필요」로 보인다.
+- 종류 CHECK를 넓힌 migration(옛 OAuth 링크)은 넓히기만 했으므로 되돌릴 때 그대로 둔다.
+
 새 크레이트·빈이 들어간 릴리스면 `scripts/check_dockerfile_crates.sh` 도 통과시킨다 — `server-rust/Dockerfile` 의존성 캐시 COPY 목록이 워크스페이스 멤버와 어긋나면 이미지 빌드만 깨진다(v0.1.27 publish 실패, #3876). PR CI `alignment` 잡이 `scripts/check_ghcr_notice_bundle.sh` 경유로 같은 검사를 매 PR 돈다.
 
-서버 이미지의 `ort-payload` 단계는 ONNX Runtime 라이브러리를 Microsoft 릴리스에서 받지 못하면 `server-rust/Dockerfile` 머리의 `ORT_OWN_IMAGE`(이미 발행한 앱 이미지, 목록 digest 고정)에서 가져온다(#5995). 그 이미지는 빌드마다 당겨지므로 GHCR에서 그 digest를 지우면 둘째 길만이 아니라 이 단계가 늘 실패한다 — 지우기 전에 `ORT_OWN_IMAGE`를 같은 `ORT_VERSION`으로 만든 다른 발행본으로 옮긴다.
+서버 이미지의 `ort-payload` 단계는 ONNX Runtime 라이브러리를 두 길 중 **빌드 인자 `ORT_SOURCE`가 고른 한 길**로만 가져온다(#5995, #6012). 두 길 모두 같은 파일 해시 확인(라이브러리 · 라이선스 파일 둘)을 지난다.
 
-dispatch 전에 그 digest가 풀리는지 확인한다(종료 0). `imagetools inspect`는 셸의 ghcr.io 로그인을 쓰므로, 로그인된 맥이면 둘째 줄(익명 토큰으로 manifest 조회, 200)이 익명 확인이다:
+- `ORT_SOURCE=own-image`(**지금 기본값**): `server-rust/Dockerfile` 머리의 `ORT_OWN_IMAGE`(이미 발행한 앱 이미지, 목록 digest 고정)에서 파일 셋을 꺼낸다. github.com은 부르지 않는다.
+- `ORT_SOURCE=upstream`: Microsoft 릴리스 tgz를 받아 해시를 확인한다. `ORT_OWN_IMAGE`는 풀지 않는다. 받기에 실패하면 다른 길로 넘어가지 않고 빌드가 멈춘다(어느 길을 쓸지는 빌드를 거는 쪽이 정한다).
+
+**보존 규칙 — `ORT_OWN_IMAGE`의 digest는 지우지 않는다.** 기본값이 own-image인 동안 GHCR의 그 digest가 지워지거나 비공개가 되면 소스에서 빌드하는 모든 경로(발행 · 셀프호스트 · 로컬 게이트)가 `ort-payload`에서 멈춘다. 버전 정리 자동화를 넣게 되면 이 digest를 예외로 둔다. 지워야 하면 먼저 `ORT_OWN_IMAGE`를 같은 `ORT_VERSION`으로 만든 다른 발행본으로 옮기거나, 바깥 릴리스가 돌아온 것을 확인해 기본값을 `upstream`으로 옮긴다.
+
+dispatch 전에 그 digest가 읽히는지 확인한다(종료 0, 익명 토큰으로 manifest 조회):
 
 ```sh
-docker buildx imagetools inspect "$(sed -n 's/^ARG ORT_OWN_IMAGE=//p' server-rust/Dockerfile)"
-ref="$(sed -n 's/^ARG ORT_OWN_IMAGE=//p' server-rust/Dockerfile)"; tok="$(curl -fsS 'https://ghcr.io/token?scope=repository:yeomyeonggeori/oort:pull' | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"; curl -fsSI -o /dev/null -H "Authorization: Bearer $tok" -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/yeomyeonggeori/oort/manifests/${ref##*@}"
+scripts/check_ort_own_image.sh
 ```
 
-발행 런이 끝나면 두 아키텍처 빌드 로그의 `ort-payload: source=` 줄을 보고 어느 길을 탔는지(`upstream` / `own-image@…`) 발행 기록에 적는다 — 런은 어느 쪽이든 초록이라, 바깥 주소가 돌아온 뒤에도 둘째 길에 기대는지는 이 줄로만 보인다.
+발행 런이 끝나면 두 아키텍처 빌드 로그의 `ort-payload: source=` 줄을 보고 어느 길을 탔는지(`upstream` / `own-image@…`) 발행 기록에 적는다.
 
 ---
 
@@ -154,12 +165,16 @@ ref="$(sed -n 's/^ARG ORT_OWN_IMAGE=//p' server-rust/Dockerfile)"; tok="$(curl -
    (`ghcr.io/yeomyeonggeori/oort-postgres`) 을 **아키별 digest** 로
    push·attestation 한 뒤, `buildx imagetools create` 가 두 digest 를
    manifest list 로 묶고 그 list digest 에도 SLSA v1 provenance 를 OCI
-   referrer 로 붙인 뒤에만 summary 표를 낸다. 각 잡이 GitHub `release`
+   referrer 로 붙인 뒤에만 summary 표를 낸다. 이때 잡이 push 하는 「아키별
+   digest」는 이미지 매니페스트 하나가 아니라 provenance·SBOM 때문에
+   「이미지 매니페스트 + 증명 매니페스트」를 감싼 아키별 OCI **index** 다 —
+   증명은 이 index digest 4개(앱·postgres × amd64·arm64)와 list digest 2개,
+   발행 한 번에 6건에 붙는다(아래 §3 「무엇에 증명이 붙나」). 각 잡이 GitHub `release`
    Environment 를 거친다. `sha-<commit>` 태그는 list 에만 붙는 커밋
    locator 이지 불변 신원이 아니다. QEMU 는 쓰지 않는다.
 
-   **첫 multi-arch 발행 실측은 아직 없다.** 아래 §3 표의 v0.1.0 digest 는
-   amd64 단일 이다. 운영자 pin 은 다음 발행부터 list digest 다.
+   **multi-arch 발행은 v0.1.47 런에서 실측했다**(#6010, 아래 §3 「무엇에 증명이
+   붙나」). 초기 v0.1.0 digest 만 amd64 단일이다. 운영자 pin 은 list digest 다.
 
 ---
 
@@ -182,6 +197,22 @@ attestation 검증 PASS (같은 원장). 이후 릴리스는 **그 발행의** s
 이 표를 갈아끼운다. 이 문서의 표는 첫 발행 예시이지 영원히 최신이 아니다.
 최신 값은 GitHub Releases 가 정본이다.
 
+### 무엇에 증명이 붙나 (v0.1.47 발행 런 44543816087 실측, 2026-11-23)
+
+같은 `gh attestation verify "oci://…@<digest>" --repo yeomyeonggeori/oort
+--predicate-type https://slsa.dev/provenance/v1` 를 digest 만 바꿔 돌린 결과:
+
+| digest 종류 | 어디서 보나 | 종료 코드 |
+|---|---|---|
+| manifest list (운영자 pin) | Release 표 「운영자 pin」 · `latest.json` `images.*.digest_list` · workflow summary 「manifest list (pin)」 행 | 0 (통과) |
+| 아키별 OCI index (amd64 · arm64) | workflow summary 의 「linux/amd64」「linux/arm64」 행 (잡의 `digest` 출력) | 0 (통과) |
+| 플랫폼 이미지 매니페스트 (index 안쪽) | Release 본문 「아키별」 · `latest.json` `images.*.digests.{amd64,arm64}` | 1 (`HTTP 404: Not Found`) |
+
+즉 `latest.json` 의 `digests` 값은 **증명 대상이 아니다**. 운영자는 list digest
+(`attestation.verify_cmd` 가 바로 그것)로 확인한다. 플랫폼별 이미지를 쓰고 싶으면
+list digest 를 증명한 뒤 그 list 에 속한 매니페스트를 pull 한다. 같은 digest 를 인용해
+증명을 요구하지 않는다.
+
 검증 (`gh` 가 있는 운영자):
 
 ```sh
@@ -195,12 +226,12 @@ gh attestation verify "oci://$POSTGRES_REF" \
   --predicate-type https://slsa.dev/provenance/v1
 ```
 
-플랫폼: **다음 발행부터** 워크플로는 `linux/amd64`+`linux/arm64`
-manifest list 를 만든다. **현행 v0.1.0 digest(`main=45a154d2`)는 amd64
-단일** — Apple Silicon 에서 그 digest 의 native pull 은 불가했다(실측
-2026-08-21). 첫 multi-arch digest 실값은 아직 없다. 에뮬레이션 성공을
-가정하지 않는다. 다음 발행의 운영자 pin 은 summary 표의 manifest list
-digest 행이다.
+플랫폼: 워크플로는 `linux/amd64`+`linux/arm64` manifest list 를 만든다
+(v0.1.47 런에서 실측, 실값은 `releases/latest.json` 의 `digest_list`).
+**초기 v0.1.0 digest(`main=45a154d2`)만 amd64 단일**이다 — Apple Silicon
+에서 그 digest 의 native pull 은 불가했다(실측 2026-08-21). 에뮬레이션
+성공을 가정하지 않는다. 운영자 pin 은 summary 표의 manifest list digest
+행이다.
 
 ---
 
@@ -253,6 +284,10 @@ git add releases/latest.json
 scripts/check_release_manifest.sh
 git commit -m "chore(release): refresh releases/latest.json for v0.1.4"
 ```
+
+`images.*.digests` 는 list 안의 플랫폼 이미지 매니페스트 digest 이고 출처 증명 대상이
+아니다(§3 「무엇에 증명이 붙나」). `attestation.verify_cmd` 는 list digest 하나만
+확인한다.
 
 재실행은 바이트 동일해야 한다. `docs/SELF_HOST*.md`와 `README.md`에
 digest 리터럴을 되넣으면 `scripts/check_release_manifest.sh`가 거절한다.
@@ -312,6 +347,14 @@ GitHub Release 다.
 시크릿(업데이터 키·Developer ID·notarytool 프로파일)은 값으로 출력하거나 붙이지 않는다.
 자격 위치와 확인 명령은 [`NEXT_CHANNEL.md`](NEXT_CHANNEL.md) §8.1.
 
+**Xcode 27.2 빌드.** Tauri는 `tauri.conf.json`의 `bundle.macOS.minimumSystemVersion` 값으로
+`MACOSX_DEPLOYMENT_TARGET=14.0`을 설정한다. 이 값과 Xcode 27.2 링커, 데스크탑 release의
+`strip = true`가 겹치면 rustc가 strip된 proc-macro를 불러오지 못해 `can't find crate`로 멈춘다.
+데스크탑 Cargo 프로필은 `[profile.release.build-override] strip = false`로 빌드용 의존성과
+빌드 스크립트의 심볼을 보존한다. 이 산출물은 앱에 들어가지 않고 본체는 계속 strip한다.
+v0.1.47에서 컴파일에만 쓴 Command Line Tools(SDK 26.2) 우회는 작은 재현에서 더는 필요 없다.
+Xcode 27.2 전체 빌드와 SDK 27로 링크한 앱의 창·웹뷰 동작은 실제 앱에서 확인할 항목이다.
+
 1. **승격(main 핀).** 이번 판의 소스는 main 에 올라온 승격 핀 커밋이다.
 2. **팀 판 빌드.** 환경 변수 `MOMO_CHANNEL_BUILD=1`(업데이트 확인은 이 컴파일 표지 하나로
    켜진다. 없으면 앱이 망에 묻지 않고 확인을 거절한다)과 `--config '{"version":"0.1.N"}'` 으로
@@ -332,6 +375,16 @@ GitHub Release 다.
    고쳐 올린다. 올리기 전 대조 넷과 올린 뒤 10분 확인은 `NEXT_CHANNEL.md` §1 피드 규칙.
    피드는 내릴 수 없으므로 **맨 뒤**에 한다.
 9. **기록.** [M7-I](cicd/03-store-readiness-gate.md) 의 I-1 사실·5분 스모크·승인 인용을 이슈에 남긴다.
+   각 아키텍처의 완성 앱에서 아래 명령으로 `LC_BUILD_VERSION`의 `sdk`를 읽고, I-1 기록에
+   `macOS 링크 SDK — arm64 <판>, x86_64 <판>` 한 줄을 적는다. 저장소 루트에서 실행하며,
+   x86_64 판은 경로의 `aarch64-apple-darwin`을 `x86_64-apple-darwin`으로 바꾼다.
+   `CARGO_TARGET_DIR`을 따로 줬으면 `clients/desktop/src-tauri/target` 대신 그 폴더를 쓴다.
+
+   ```sh
+   app=clients/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/oort.app
+   exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+   xcrun vtool -show-build "$app/Contents/MacOS/$exe"
+   ```
 
 옛 판(`v0.1.45` 이하)에서 올라오는 맥은 옛 작업 데몬이 남을 수 있어, 번호 줄을 옮기는
 판은 **손 설치를 먼저, 피드는 그 뒤에** 한다(`NEXT_CHANNEL.md` §1).

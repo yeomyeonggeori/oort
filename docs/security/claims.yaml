@@ -15,7 +15,7 @@
 #   sabotage  P0 필수. how=무엇을 깨면 어느 시험이 빨개지는가, evidence=그 음성 대조의 경로(#fn).
 #
 # 선택자 모양과 레인 판정은 scripts/check_security_claims.py 머리말이 정본이다.
-# 여기에 없는 「미검증」 주장(예: API 부팅 시 DB 역할 자기검사)은 공개 문서가 쓰지 않는다.
+# 여기에 없는 「미검증」 주장은 공개 문서가 쓰지 않는다.
 version: 1
 
 claims:
@@ -33,7 +33,7 @@ claims:
       evidence: "server-rust/crates/momo-db/tests/tenant_catalog_pg.rs#control_force_missing_is_red"
   - id: TEN-2
     claim: "The runtime API role momo_app has no DML privilege on a tenant table that is not forced, cannot bypass row-level security, and sees no plain view (one without security_invoker) or foreign table outside the boundary."
-    scope: "Catalog checks on the migrated test database. Does not prove that every deployment connects as momo_app: the API does not check its own role at start-up (SECURITY.md describes the deploy-time checks)."
+    scope: "Catalog checks on the migrated test database. Does not prove that every deployment connects as momo_app. TEN-17 covers the startup privilege check."
     priority: P0
     runs: pr-ci
     proofs:
@@ -165,6 +165,38 @@ claims:
     runs: pr-ci
     proofs:
       - "server-rust/bins/momo-server/tests/channel_preview_pg.rs#guests_suspended_people_and_agents_are_refused_the_preview_like_the_join"
+  - id: TEN-15
+    claim: "A work item number the caller cannot see (they never sat in its home channel, they left it, or the channel is archived), a number that does not exist and a number that exists only in another workspace give the same status and the same body bytes for reading, closing and reassigning, and the work item list leaves hidden items out, titles included."
+    scope: "ADR-0222 원장-1 (#6066), GET /v1/workspaces/{ws}/work-items, GET …/work-items/{number}, POST …/{number}/close, PUT …/{number}/assignee. Real PostgreSQL as the non-bypass API role, two workspaces. One visibility predicate (home channel not archived, caller seated and not departed, caller an active member) is the start of every read and write; a workspace admin who is not in the home channel gets the same 404. The never-seated, departed and archived cases and the list paging are each proved; the active-member leg is not separately proved (a suspended person is refused at the door). Not covered: the progress log, links and team counts (later pieces of ADR-0222)."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#an_item_the_caller_cannot_see_answers_like_an_unknown_number"
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#a_member_who_left_and_an_archived_channel_hide_the_item"
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#the_list_pages_by_number"
+  - id: TEN-16
+    claim: "Closing a work item or handing it to another person succeeds only for its assignee or a workspace owner/admin; any other person who can see it gets 403 and the row does not change, and the new assignee must be an active person in the item's home channel who is not a workspace guest (an agent, a guest, an unknown id and a person outside the channel get one identical 400). A workspace guest cannot create a work item (403, nothing written)."
+    scope: "ADR-0222 원장-1 (#6066) and its 미결 7 current value. Real PostgreSQL as the non-bypass API role. Who may close or reassign later (the doer, the requester, an agent) is not decided and not claimed. Guests are kept out of creating and owning work by planner decision (#6066 review r1 M3); reading is unchanged."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#close_and_reassign_belong_to_the_assignee_and_admins"
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#a_guest_neither_creates_nor_takes_a_work_item"
+
+  - id: TEN-17
+    claim: "Before listening, momo-server checks current_user on its request pool and refuses to start if the role is a superuser, has BYPASSRLS, or cannot be verified."
+    scope: "Real server and PostgreSQL for momo_relay, the database superuser and momo_app. A closed pool exercises lookup failure in the startup check. This checks two privileges once at startup, not the role name or subsequent changes."
+    priority: P0
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/scheduled_message_boot_pg.rs#control_request_pool_bypassrls_stops_before_listening"
+      - "server-rust/bins/momo-server/tests/scheduled_message_boot_pg.rs#control_request_pool_superuser_stops_before_listening"
+      - "server-rust/bins/momo-server/tests/scheduled_message_boot_pg.rs#request_pool_momo_app_serves_health"
+      - "server-rust/bins/momo-server/src/main.rs#control_request_pool_role_lookup_failure_stops_boot"
+      - "server-rust/bins/momo-server/src/scheduler.rs#either_privilege_alone_excludes_a_write_role"
+    sabotage:
+      how: "Skipping the request pool check lets the server listen and turns both privileged-role boot controls red."
+      evidence: "server-rust/bins/momo-server/tests/scheduled_message_boot_pg.rs#control_request_pool_bypassrls_stops_before_listening"
 
   # ---- 인증·세션 -------------------------------------------------------------------
   - id: AUTH-1
@@ -203,6 +235,25 @@ claims:
       - "server-rust/bins/momo-server/tests/password_reset_conformance_pg.rs#the_operators_budget_is_per_operator_and_counts_a_right_password_too"
       - "server-rust/bins/momo-server/tests/password_reset_conformance_pg.rs#a_pending_reset_link_ends_with_the_members_sessions_but_not_with_their_own_change"
       - "server-rust/bins/momo-server/tests/password_reset_conformance_pg.rs#what_the_operator_typed_and_the_link_never_leave_the_server_but_in_the_answer_that_hands_them_over"
+  - id: AUTH-5
+    claim: "A password login answers a workspace name no workspace has, a name whose workspace has no account for the address, and a wrong password with the same status, body and headers, runs exactly one password comparison on every path (an empty password and an unusable stored hash included), never issues a session or a 403 for a name no workspace has, spends one per-account budget (five attempts per window by default, with a 60-second floor, no off switch and an environment ceiling of 30) before the workspace's membership lock under the same key whether the workspace is named by its name, its id or left blank and however the address is cased or space-padded, and keeps the typed workspace name and address out of the limiter keys and TRACE logs."
+    scope: "ADR-0227 D9 (#6175, #6210). Real PostgreSQL as momo_app plus unit tests on config and rate_limit. Comparison counts are proven, not wall-clock timing (timing differences are runtime-unverified). The per-account budget is in-process: one server instance, reset by a restart, not shared between replicas, and expired keys are evicted within one window. Because name, id and blank share one key for an existing workspace, a caller who already knows a workspace id can correlate a name with that id via shared 429s (accepted limit). A rare 503 can occur only for an existing workspace during a membership mutation. The courtesy address axis (30 failures per source address, keyed on the first X-Forwarded-For hop or socket peer) is not part of this claim. Priority is P1 per ADR-0214 D4 (no standalone in-repo negative-control predicate harness yet; 12 sabotage red proofs were recorded on PR #6204, and the log and placeholder tests include in-test fixture controls). Runs in the nightly lane (login_by_workspace_name_pg creates its own databases for two tests and is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#three_failures_answer_alike"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#every_path_compares_one_password"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#a_name_no_workspace_has_signs_nobody_in"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#the_budget_does_not_care_whether_the_name_exists"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#a_name_and_its_id_are_one_budget"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#the_budget_is_spent_before_the_membership_lock"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#one_budget_whatever_the_spelling_of_the_address"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#the_window_does_not_go_under_a_minute"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#the_name_and_the_address_stay_out_of_the_logs"
+      - "server-rust/bins/momo-server/src/config.rs#the_password_guess_knob_is_named_moves_only_itself_and_cannot_be_switched_off"
+      - "server-rust/bins/momo-server/src/rate_limit.rs#the_guess_window_does_not_go_under_a_minute"
+      - "server-rust/bins/momo-server/src/rate_limit.rs#a_guess_key_holds_no_address_and_no_name"
+      - "server-rust/bins/momo-server/src/rate_limit.rs#guess_keys_do_not_outlive_their_window"
 
   # ---- 웹훅 · 바깥으로 나가는 요청 --------------------------------------------------
   - id: WH-1
@@ -336,6 +387,36 @@ claims:
       - "server-rust/bins/momo-server/tests/attachment_reclaim_local_pg.rs#a_big_backlog_in_one_workspace_does_not_starve_the_next_one"
       - "server-rust/bins/momo-server/tests/attachment_reclaim_local_pg.rs#the_running_tick_obeys_the_switch"
       - "server-rust/bins/momo-server/src/attachment_reclaim.rs#only_the_local_volume_is_reclaimed_by_the_api_process"
+  - id: ATT-9
+    claim: "An external agent connected through the Agent Port can put a picture only on its own message in a channel its connection is approved for and it belongs to: the upload address it is given works once and for 120 seconds, the agent's standing is checked again when the address is used and again when the picture is stored, only PNG, JPEG or WebP is accepted and only the decoder's re-encoded output is stored, a picture it did not upload through this address (another agent's, another channel's, a person's, the team AI's, one already on a message, an unknown id or a repeated one) is refused with one answer and leaves no message, and the per-message, per-agent and per-workspace limits hold at issue and again at storage."
+    scope: "Real PostgreSQL as the api's runtime role, the real isolated decoder child and the real local archive, through the real routes and the Agent Port. The address is built from the operator's configured public address only (Host and X-Forwarded-Host are tested). Turning the feature off (MOMO_AGENT_PORT_PICTURES, or no MOMO_PUBLIC_BASE_URL) removes the tool and the argument and closes the address. Not covered: the hosting edge's real behaviour in front of the refusal budget (tested with and without a trusted edge in-process only, to be measured once after deployment), the content of a picture (no moderation), and pictures a prompt injection makes the agent upload (bounded by the limits, not prevented). Runs in the nightly lane (the test binary is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#a_picture_is_uploaded_and_bound_to_the_agents_own_message"
+      - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#one_token_is_one_picture_and_every_token_refusal_is_one_404"
+      - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#the_standing_is_asked_again_when_the_token_is_spent_and_when_the_row_is_written"
+      - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#only_three_still_formats_reach_the_decoder_and_storage"
+      - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#every_unbindable_id_is_one_refusal_and_writes_nothing"
+      - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#the_ceilings_are_judged_at_issue_and_counted_again_at_write"
+      - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#the_switch_closes_the_tool_the_argument_and_the_address"
+  - id: ATT-10
+    claim: "A conversation's list of pictures and videos is never wider than what the channel and thread pages carry to the same person: every line it lists is a picture or video those pages carry to that person, it lists nothing from a deleted message, no draft and nothing from below a one-to-one leave, it refuses everyone the attachment content route refuses with the same answer, and it answers only a person's app session. Read to the end it is exactly those pictures and videos once the list can be read and the order column has been filled for every file a message carries (the next release's backfill)."
+    scope: "ADR-0151 amendment 11. Real PostgreSQL as the api's runtime role, through the real route, the channel history route and the content route, with an archive double that counts calls. The five refusals (not a member, left, no such channel, another workspace's channel, archived) are compared with the content route's by status and body bytes, one test each. Each non-session credential (agent bearer, developer token, both push tokens, a signed work host) is sent to the real router and refused by its own door while the table the list reads is locked, so the list's statement provably does not run; the developer token's door is also swept over every mounted route. The app-session check is tested behind the real door: it authenticates a developer token and both push tokens and the real handler refuses them by its own message. Not covered: a file a server that predates the order column bound during the deploy overlap is in history but not in the list until the backfill (the set equality is conditional on it), and a channel that is archived is refused outright. The speed budget is not part of the claim; the plan of each of the three statements is checked in the same test binary. Runs in the nightly lane (the test binary is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#the_list_is_the_picture_and_video_part_of_history"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#the_leave_floor_drops_lines_and_count_below_it"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#a_workspace_member_outside_the_channel_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#a_member_who_left_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#a_channel_that_does_not_exist_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#another_workspaces_channel_id_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#an_archived_channel_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#every_other_credential_is_refused_at_its_own_door_and_no_list_statement_runs"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#only_a_persons_app_session_reaches_the_list"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#no_narrow_door_names_the_list"
+      - "server-rust/bins/momo-server/tests/dev_token_door_conformance_pg.rs#a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is_unchanged"
   - id: PUSH-1
     claim: "The push dispatch payload carries identifiers only: no message body, and no content-shaped key."
     scope: "Payload construction in momo-push and the relay's closed dispatch (static placeholder text). The notification the phone shows is built on the device after a separate authenticated fetch."
@@ -371,17 +452,30 @@ claims:
       - "server-rust/bins/momo-server/tests/push_session_end_conformance_pg.rs#a_second_member_signing_in_on_the_same_phone_takes_the_registration_over"
       - "server-rust/bins/momo-server/tests/push_session_end_conformance_pg.rs#switching_push_off_on_a_phone_the_first_member_left_is_a_404_not_a_403"
       - "server-rust/bins/momo-server/tests/push_session_end_conformance_pg.rs#a_device_id_registered_in_another_workspace_is_a_403_not_a_500"
+  - id: PUSH-4
+    claim: "The lock-screen token can write a message only through its reply route and only in the conversation of a message the server notified that member of (an APNs-accepted dispatch within 24 hours, not deleted); every other case is the same 403 and writes nothing, one notification carries at most one reply even under parallel requests, and the same clientMsgId is one message across retries, parallel retries and the ordinary send."
+    scope: "Real PostgreSQL as momo_app (row-level security forced), through the real router (ADR-0204 addendum 7, #6072). Covers the server side only: the phone's keep-first handler, the lock-screen authentication requirement on the reply button and real-device behaviour are the phone half's (addendum 7 A7-10 12-15). The reply is refused to a person's session, an agent bearer and the push_fetch token here; a developer token is refused by the developer door's closed route table (its own sweep)."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/push_action_token_conformance_pg.rs#only_the_lock_screen_token_may_reply"
+      - "server-rust/bins/momo-server/tests/push_action_token_conformance_pg.rs#every_way_to_have_no_notification_is_the_same_refusal"
+      - "server-rust/bins/momo-server/tests/push_action_token_conformance_pg.rs#retries_in_parallel_and_across_both_doors_are_one_message"
+      - "server-rust/bins/momo-server/tests/push_action_token_conformance_pg.rs#one_notification_carries_one_reply_even_in_parallel"
+      - "server-rust/bins/momo-server/tests/push_action_token_conformance_pg.rs#a_reply_lands_once_in_the_notified_conversation"
 
   # ---- 에이전트 · 승인 --------------------------------------------------------------
   - id: AGT-1
-    claim: "A run that needs an approval waits for a decision (it does not complete), an approval from another workspace can be neither locked nor listed in the other tenant's inbox, and a decision replay is idempotent."
-    scope: "The agent runtime's approval tables on a real PostgreSQL. This suite is not in the PR Security pack selection yet (it is stale there, see selection.txt) and runs in the nightly lane."
+    claim: "A gated run waits for a person. Another workspace cannot lock or list the card. Neither the requesting agent nor a peer agent can approve or reject it through either decision route. Replaying a person's approval returns the original receipt with one ledger row and one resume job. Changing the verdict under the same key conflicts. A rejection cancels the run without resuming it."
+    scope: "Tool calls on real PostgreSQL through the tenant role and both HTTP decision routes. The call and card each emit one message.new event. The replay is sequential. The database also enforces uniqueness of the decision key within a workspace."
     priority: P1
-    runs: nightly
+    runs: pr-ci
     proofs:
       - "server-rust/crates/momo-agent/tests/approval_pg.rs#t1_1_an_approval_gated_tool_does_not_run_without_a_decision"
+      - "server-rust/crates/momo-agent/tests/approval_pg.rs#t1_5_tool_messages_consume_channel_seq_and_reach_the_outbox"
       - "server-rust/crates/momo-agent/tests/approval_pg.rs#t1_6_another_tenants_approval_cannot_be_locked_or_decided"
       - "server-rust/crates/momo-agent/tests/approval_pg.rs#t1_7_a_replayed_decision_is_idempotent"
+      - "server-rust/bins/momo-server/tests/sec07_gateway_pg.rs#sec07_g4_1_the_decision_route_records_the_ledger_resumes_or_cancels"
   - id: AGT-2
     claim: "A memory proposal can be decided only by a human who can read the channel."
     scope: "Memory proposals (ADR-0196). Real PostgreSQL, nightly lane."
@@ -408,7 +502,7 @@ claims:
     claim: "The team AI's read tools read a channel only when the person who asked is a live member of it; a public channel listed in channel browse that the person is not in is not read, even in their own direct message with the team AI."
     scope: "ADR-0201 H4 and ADR-0224 D13 (#5870). Real PostgreSQL, the read tools called directly as the worker's role. The rule the tools apply is tested, not the model: what the model would write about a channel it was refused is not."
     priority: P1
-    runs: nightly
+    runs: pr-ci
     proofs:
       - "server-rust/crates/momo-workspace-actions/tests/agent_channel_open_pg.rs#the_team_ai_reads_only_channels_the_requester_is_in"
       - "server-rust/bins/momo-agent-worker/tests/team_ai_tools_conformance_pg.rs#a6_a_requester_without_access_gets_nothing"
@@ -416,13 +510,137 @@ claims:
     claim: "In a room with people, the team AI may answer from the room itself and from live public channels listed in channel browse only: a public channel that is not listed, a private channel and an archived channel are refused there even for a person who is in them. In the person's own direct message with the team AI it may answer from what that person can read, and in a room with a guest from the room alone. That direct message is a conversation only the person and the team AI were ever in: one that someone else left, or whose third member was suspended or removed from the workspace, keeps the rule of a room with people. The channel names the team AI is given are the room and the channels open to people (live, public, listed in channel browse); only in the person's own direct message with the team AI does it also get the public channels that person is in. A context a guest gets names no channel the guest is not in: a room with a guest in it is given only its own name, and a guest's own direct message with the team AI only the public channels the guest is in."
     scope: "ADR-0224 D13 (#5870), ADR-0201 and ADR-0219 (#5924). Real PostgreSQL with two workspaces; the suspension, the removal and the guest are made through the administrator functions the routes call, and the removal is proven on a conversation that carries the mark of a third seat because a removed person's memberships are deleted; the scope, the name list and a read_channel call are checked as the worker's role, which bypasses row-level security, so the other-workspace checks prove the statements' own workspace filter. The model is not run: the claim is what the server hands the model, not what the model writes."
     priority: P1
-    runs: nightly
+    runs: pr-ci
     proofs:
       - "server-rust/crates/momo-workspace-actions/tests/agent_channel_open_pg.rs#a_room_hears_only_itself_and_channels_open_to_people"
       - "server-rust/crates/momo-workspace-actions/tests/agent_channel_open_pg.rs#the_helper_dm_and_a_guest_room_keep_their_rules"
       - "server-rust/crates/momo-workspace-actions/tests/agent_channel_open_pg.rs#the_team_ai_names_a_closed_channel_only_in_a_members_own_dm"
       - "server-rust/crates/momo-workspace-actions/tests/agent_channel_open_pg.rs#a_conversation_someone_else_was_in_is_not_the_one_to_one_dm"
       - "server-rust/crates/momo-workspace-actions/tests/agent_channel_open_pg.rs#a_guests_context_names_no_channel_the_guest_is_not_in"
+  - id: AGT-7
+    claim: "The database refuses an agent as a work item's assignee or on-behalf-of, on INSERT and on UPDATE, refuses an on-behalf-of that differs from a human requester, never lets the requester change, and keeps an agent run's on-behalf-of a person."
+    scope: "ADR-0222 D2 and its data contract (#6066). Triggers on work_item and agent_run, exercised as the non-bypass API role inside its tenant transaction, so the refusal holds with every application check removed. Filling an agent run's requester and on-behalf-of when the run is created is a later piece and not claimed."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#the_database_keeps_assignee_and_on_behalf_of_human"
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#a_child_run_carries_its_parents_work_item"
+  - id: AGT-8
+    claim: "Only a signed-in person reaches the five work item routes: an agent bearer is refused by the agent route table (403) and nothing is written, the handlers refuse an agent or a signed work host principal before reading the body, signed work hosts have no row and a developer connection with the required scopes can list and read visible items, create items assigned to the caller, and close only items currently assigned to the caller, and a create body that names a requester, an on-behalf-of, an assignee or an actor is a 400 — the stored requester, on-behalf-of, assignee and creator are the caller."
+    scope: "ADR-0222 원장-1 (#6066) and G1–G3 (#7452): agents creating work items is a later piece (ADR-0222 증보 E4). Real PostgreSQL for the HTTP proofs; the handler layer and the closed body are also proved with no database and no middleware, with a control that a valid request reaches the pool."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#an_agent_bearer_cannot_create_and_nothing_is_written"
+      - "server-rust/bins/momo-server/tests/work_item_pg.rs#the_server_names_the_requester_and_a_body_cannot"
+      - "server-rust/bins/momo-server/tests/work_item_gates.rs#layer_two_every_handler_refuses_a_non_human_principal_first"
+      - "server-rust/bins/momo-server/tests/work_item_gates.rs#a_create_body_that_names_a_person_is_a_400_before_any_connection"
+      - "server-rust/crates/momo-auth/src/dev_token.rs#a_developer_token_reaches_only_four_work_routes"
+      - "server-rust/bins/momo-server/tests/work_item_gates.rs#only_the_owners_effective_work_scopes_or_an_app_session_pass_the_four_handlers"
+      - "server-rust/bins/momo-server/src/work_host_auth.rs#a_signed_host_cannot_reach_work_items"
+  - id: AGT-9
+    claim: "An external agent can put a reaction it chose itself only while the narrower of its workspace's and its own agent reaction setting is free (otherwise both tools are absent from its tool list and a call is the unknown-tool answer), only through the handle of a run a person's message started that it still holds, only on a person's message of that run's conversation that it can read (its own or another agent's message, a deleted one, another channel's, one below its read floor or an unknown id are one answer and no row), never the eye, the check or another emoji that reads as a work state in any spelling, at most one of its own per message and three adds per run (a removal gives none back), with no seq, inbox row, push candidate or run, one audit line per add or removal and none for a refusal; the expression name list carries names of active expressions only."
+    scope: "ADR-0162 증보 8 (#6068). Real PostgreSQL as the api's runtime role through the real Agent Port and REST send path. The card-less registrations of ADR-0218 증보 13 are not covered yet (#6069 adds them to the one usable-expression clause). Whether a model follows the usage sentence is not covered. Runs in the nightly lane (the test binary is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/agent_reaction_tool_pg.rs#the_setting_lists_and_closes_the_two_tools"
+      - "server-rust/bins/momo-server/tests/agent_reaction_tool_pg.rs#one_per_message_three_per_run_and_a_removal_gives_none_back"
+      - "server-rust/bins/momo-server/tests/agent_reaction_tool_pg.rs#every_message_it_may_not_touch_is_one_answer_and_no_row"
+      - "server-rust/bins/momo-server/tests/agent_reaction_tool_pg.rs#a_run_nobody_called_a_settled_run_and_a_foreign_handle_add_nothing"
+      - "server-rust/bins/momo-server/tests/agent_reaction_tool_pg.rs#the_emoji_is_the_pickers_spelling_and_never_a_work_state"
+      - "server-rust/bins/momo-server/tests/agent_reaction_tool_pg.rs#a_reaction_moves_no_seq_inbox_push_or_run"
+      - "server-rust/bins/momo-server/tests/agent_reaction_tool_pg.rs#names_are_names_of_usable_expressions_only"
+      - "server-rust/bins/momo-server/tests/agent_reaction_tool_pg.rs#adds_and_removals_are_audited_and_refusals_only_traced"
+      - "server-rust/crates/momo-messaging/src/agent_reaction.rs#the_work_state_emoji_are_refused_in_every_spelling"
+  - id: AGT-10
+    claim: "A direct message that started as a group (3 or more members, with a group: or admitted: key or 3 or more cumulative memberships — even after departures or membership deletions leave one person and one active agent) and a human-to-human 1:1 DM are excluded from team memory collection, direct database writes, and answer serving in both directions: they yield zero digests, items, consolidation pairs, unassigned topic items, summary prompts, served memories, and serving receipts, direct write/proposal/accept calls fail with SQLSTATE 55000 (and record_serving with 23514), and memory rows planted in such a DM are never served into an original human-to-agent 1:1 DM or a public channel."
+    scope: "ADR-0221 D1 and ADR-0196 addendum invariant 2 (#6364, #6396). Real PostgreSQL (pgvector/pg18) as momo_worker (and momo_app for mem_accept_proposal), with a mock chat provider and synthetic 384-d vectors in one workspace; runs in the PR CI Security pack lane. Positive controls in the same tests prove an original human-to-agent 1:1 DM and a public channel still collect, write, and serve memory. Covers the team-memory SQL functions (migration 199) and AgentWorker summary/serving paths; does not test a live LLM or embedder, cross-workspace isolation (TEN-1 to TEN-3), group-DM HTTP create/leave routes, or future per-agent memory switches. In the direct-write test mem_propose_item runs on the seven group-origin DMs (not the agent-less human-to-human DM), and drain_once exercises five representative group-origin DMs while the SQL serving functions cover all seven. record_serving and the serving SQL run on the group-origin DMs only; the agent-less human-to-human DM has no run and is covered by the audience truth table and the collection and direct-write tests."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_collection_is_zero_while_personal_agent_dm_and_public_collect"
+      - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_db_write_functions_refuse_directly_even_without_worker_gate"
+      - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_and_public_serve"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_read_paths_pg.rs#group_origin_dm_rows_are_hidden_on_all_memory_http_read_endpoints"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_read_paths_pg.rs#group_origin_dm_rows_are_hidden_under_direct_rls_and_worker_backfill_reads"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_legacy_purge_pg.rs#group_origin_dm_legacy_purge_deletes_only_excluded_rows_idempotently_with_counts_only_notice"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_legacy_purge_pg.rs#group_origin_dm_legacy_purge_requires_bypassrls_and_preserves_delete_guard_and_constraints"
+  - id: AGT-11
+    claim: "The origin an agent's read tools give a message (oort_conversation_read, oort_inbox_read, and the conversation oort_job_start hands out) is the server's: human, agent, webhook or GitHub from the author's member kind and this workspace's own webhook and GitHub author rows. A body or props that name another origin (including a stored props source and webhook_label), a webhook's text or metadata, or a GitHub pull request's title do not change it, and a tool argument that names an origin is refused. In oort_conversation_read, a webhook or GitHub author row of another workspace that names a member here does not turn that member's message into a service message."
+    scope: "#6710. Real PostgreSQL as the non-bypass API role through the real Agent Port, REST, webhook and GitHub ingress routes, two workspaces. The other-workspace case is read through oort_conversation_read only; the layer this test exercises there is row-level security on webhook_installation and github_workspace_author, and the origin query's own workspace_id join condition is held by source tests of that SQL, which this claim does not cite. oort_jobs_claim is not covered. People's REST history and inbox carry no origin key. Runs in the PR CI Security pack lane."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/agent_read_origin_pg.rs#conversation_read_inbox_read_and_job_start_project_distinct_server_origins_for_all_four_kinds"
+      - "server-rust/bins/momo-server/tests/agent_read_origin_pg.rs#body_props_metadata_and_tool_arguments_cannot_forge_or_alter_origin"
+      - "server-rust/bins/momo-server/tests/agent_read_origin_pg.rs#cross_workspace_service_author_rows_never_affect_origin_in_this_workspace"
+  - id: AGT-12
+    claim: "A developer token cannot decide a card by approval ID or by run ID, even when the token belongs to a person."
+    scope: "ADR-0216 D4. Both routes refuse the owner's developer token on a pending card that the owner's session approves. The token can list channels. Separate tests check rejection before token lookup and the handler's developer marker and human principal checks."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/sec07_gateway_pg.rs#sec07_g4_1_the_decision_route_records_the_ledger_resumes_or_cancels"
+      - "server-rust/bins/momo-server/tests/dev_token_door_conformance_pg.rs#a_live_developer_token_is_refused_on_the_approval_decision_route"
+      - "server-rust/bins/momo-server/tests/dev_token_door_conformance_pg.rs#a_live_developer_token_is_refused_on_the_run_decision_route"
+      - "server-rust/bins/momo-server/tests/dev_token_door_conformance_pg.rs#decide_refuses_a_developer_credential_on_the_approval_decision_route"
+      - "server-rust/bins/momo-server/tests/dev_token_door_conformance_pg.rs#decide_refuses_a_developer_credential_on_the_run_decision_route"
+  - id: AGT-13
+    claim: "A shared host can receive a spawn after a person approves it or under a standing grant for an enabled tool. Once the host acknowledges the pre-authorised spawn, its requesting agent can send input, read and kill without another card. A peer with the same owner cannot. Standing grants exclude personal hosts, where only kill is available to the agent on an existing acknowledged session."
+    scope: "ADR-0114 D4–D5 and ADR-0188 D3. Real PostgreSQL, HTTP controls and a worker with a mock provider. These tests observe dispatch and refusal. They do not run a process on a host."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/work_control_spawn_conformance_pg.rs#ade1_1_a_spawn_waits_for_a_human_then_reaches_the_host_they_chose"
+      - "server-rust/bins/momo-server/tests/work_control_spawn_conformance_pg.rs#ade1_2_an_undecided_spawn_never_reaches_a_host"
+      - "server-rust/bins/momo-server/tests/work_control_spawn_conformance_pg.rs#ade1_4_a_pre_authorised_tool_dispatches_without_a_card"
+      - "server-rust/bins/momo-server/tests/remote_host_r0_conformance_pg.rs#r0_3_an_agent_reaches_a_remote_host_with_kill_only"
+      - "server-rust/bins/momo-server/tests/remote_host_r0_conformance_pg.rs#r0_4_a_standing_auto_approval_never_reaches_a_remote_host"
+  - id: AGT-14
+    claim: "An agent bearer can claim only its own gateway jobs. When a history grant narrows to mention threads, the same job still delivers the triggering message and prompt but drops unrelated surrounding text."
+    scope: "ADR-0229 D3. Real PostgreSQL and the REST gateway with legacy credentials disabled. The realtime notification omits recent_messages. The claim returns a snapshot with author IDs and kinds. The per-message origin guarantee in AGT-11 applies to Agent Port."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/sec07_gateway_pg.rs#sec07_g1_1_a_mention_queues_a_pending_gateway_job_and_a_private_doorbell"
+      - "server-rust/bins/momo-server/tests/sec07_gateway_pg.rs#sec07_g1_4_another_agents_bearer_cannot_touch_the_run"
+      - "server-rust/bins/momo-server/tests/sec07_gateway_pg.rs#gateway_hands_the_trigger_and_current_context_only_to_the_target_agent"
+  - id: AGT-15
+    claim: "If the worker's history grant narrows to messages since approval or is revoked while the model answers, the run is cancelled with no reply or message.new broadcast. With the grant unchanged it publishes once."
+    scope: "ADR-0229 D1 and D3. Real PostgreSQL as momo_worker with a mock provider that observes the wide context and changes the grant before returning the answer. Covers publication at turn commit."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-agent-worker/tests/worker_read_tier_pg.rs#pre_publish_recheck_withholds_reply_when_tier_downgraded_or_revoked_mid_turn_7437"
+  - id: REF-1
+    claim: "An agent's oort_message_post may carry picked references only when every {{ref:N}} marker outside code pairs exactly once with the N-th entry of refs (1..5) and every target is one that agent can read right now through the same visibility statement that resolves references; otherwise the whole post is refused with one answer and no message or reference row is written. An agent's edit keeps exactly its message's picked markers, a person's send or edit writes no reference row, and an agent's REST send, card suggestion and run answer keep a marker as plain text with no reference row."
+    scope: "ADR-0226 D4 and amendment E1/E2 (#7206, #7232). Real PostgreSQL as the non-bypass API role through the real Agent Port and REST routes. The code check follows the shared markdown parser's fence rule and whitespace set; a marker inside a link address is left to the renderer piece. Worker writes are covered only by the table privilege (momo_worker has none on message_ref), and the approval-card doors are not tested. Runs in the PR CI Security pack lane."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#picked_refs_land_in_order_only_when_every_marker_pairs"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#an_unreadable_pick_refuses_the_whole_post_with_one_answer"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#an_agent_edit_keeps_its_markers_and_a_persons_writes_no_row"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#the_doors_without_the_pair_check_keep_a_marker_as_text"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#only_the_api_reads_and_appends_the_ref_table"
+      - "server-rust/crates/momo-messaging/src/message_ref.rs#markers_pair_only_outside_code_once_each"
+  - id: REF-2
+    claim: "With a teammate's job handle, an agent's picked references must also lie inside the called channel and what the caller can read right now: a message in a channel only the owner reads, the owner's direct message with the agent, and the called channel after the caller has left it are refused with the same one answer as a missing target, with no message written and one audit row that carries no body."
+    scope: "ADR-0162 amendment 13 PX5 (#7206, #7232). Real PostgreSQL as the non-bypass API role through the real Agent Port, with the owner's own job as the positive control. The caller's read floor inside a one-to-one conversation they left and rejoined is not measured (channel-level membership only). Runs in the nightly lane (the test binary is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/agent_port_tools/teammate_call_6760.rs#px5_7206_a_teammate_jobs_refs_point_only_inside_the_called_channel_the_caller_reads"
+  - id: REF-3
+    claim: "Where a message body leaves as plain text (the inbox preview, and search matching and snippets) a {{ref:N}} marker is the word [참조], never resolved: no target name, excerpt or id, and no half marker at a cut. Push dispatches carry ids only."
+    scope: "ADR-0226 amendment E4 and I12 (#7232). The inbox preview is a unit proof; search is a real PostgreSQL proof as the non-bypass API role, and the people's MCP and developer-token inbox and search use the same routes, so they get [참조] too. Reading a message itself (agent tools, developer token) keeps the marker text with the reference stub, as E4 says. The phone builds notification text on the device and outbound webhooks carry the body text as written; neither is covered here."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/crates/momo-messaging/src/inbox.rs#previews_show_a_reference_marker_as_a_word_before_the_cut"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#the_doors_without_the_pair_check_keep_a_marker_as_text"
+      - "server-rust/crates/momo-push/src/dispatch.rs#dispatch_payload_is_id_only"
 
   # ---- 자격증명 ---------------------------------------------------------------------
   - id: CRED-1
@@ -484,14 +702,16 @@ claims:
     proofs:
       - "server-rust/bins/momo-server/src/config.rs#a_placeholder_proxy_secret_is_a_boot_error_only_in_strict_environments"
   - id: CFG-2
-    claim: "momo-server refuses to start when the provider master key reuses a webhook key, the GitHub App master key reuses another root secret, or two rotated webhook keys land on one value."
-    scope: "Configuration parsing. A webhook key equal to the JWT secret is not refused: a legacy install may still hold webhook keys copied from it (doctor warns); that case is documented, not claimed."
+    claim: "momo-server refuses to start when the GitHub App master key reuses another root secret or two rotated webhook keys land on one value, and never reads PROVIDER_LINK_MASTER_KEY; momo-agent-worker rejects PROVIDER_LINK_MASTER_KEY and disables model calls (including the environment fallback) when it is missing, empty, shorter than 32 bytes, a placeholder, or reuses another root secret present at boot, and refuses to start when MODEL_VAULT_INTERNAL_AUTH_KEY equals an accepted PROVIDER_LINK_MASTER_KEY."
+    scope: "Configuration parsing and the API static source guard (#7662). A webhook key equal to the JWT secret is not refused: a legacy install may still hold webhook keys copied from it (doctor warns); that case is documented, not claimed. Because API-only secrets are not forwarded to momo-agent-worker, cross-service reuse with secrets absent from the worker environment is checked by the self-host installer rather than worker boot."
     priority: P1
     runs: pr-ci
     proofs:
-      - "server-rust/bins/momo-server/src/config.rs#the_provider_master_key_may_reuse_neither_webhook_key"
       - "server-rust/bins/momo-server/src/config.rs#the_github_app_master_key_may_reuse_no_other_root"
       - "server-rust/bins/momo-server/src/config.rs#two_rotated_webhook_keys_that_landed_on_one_value_refuse_the_boot"
+      - "server-rust/bins/momo-server/tests/model_vault_seal_static_guard.rs#api_source_opens_no_model_key_envelope_outside_listed_exceptions"
+      - "server-rust/bins/momo-agent-worker/src/config.rs#model_master_quality_and_separation_at_worker_boot"
+      - "server-rust/bins/momo-agent-worker/src/config.rs#model_vault_seal_config_validates_and_enforces_key_separation"
   - id: CFG-3
     claim: "momo-server refuses the in-memory stub file archive in a deployed environment."
     scope: "Configuration parsing."
@@ -529,13 +749,13 @@ claims:
   # ---- 공급망 -----------------------------------------------------------------------
   - id: SUP-1
     claim: "The pull-request CI job fails while a dependency has an unexcepted known advisory: cargo-deny, npm audit and OSV-Scanner run in PR CI, and exceptions expire."
-    scope: "Known advisories only, against the databases at run time. Not a claim about unknown vulnerabilities. Whether a failing job blocks the merge depends on branch protection requiring it, which a repository setting holds and no test here checks."
+    scope: "Known advisories only, against the databases at run time. Not a claim about unknown vulnerabilities. Every PR runs the live scan (check_advisories.py) and the offline exception-ledger regression (test_advisory_gate.sh); the online vulnerable-fixture scanner negative controls (test_advisory_gate.sh --online) run in PR CI when the advisory gate, exception ledgers, test script, fixtures, or pr-ci.yml change, and nightly in security-nightly.yml. Whether a failing job blocks the merge depends on branch protection requiring it, which a repository setting holds and no test here checks."
     priority: P0
     runs: pr-ci
     proofs:
       - "script:scripts/check_advisories.py"
     sabotage:
-      how: "Known-vulnerable fixtures (a pinned crate and npm package) must be red, an expired exception must be red, and a missing tool must be red; the regression script runs them."
+      how: "An expired, undated, over-horizon, reasonless, duplicate, or package-wide exception turns the offline ledger regression red on every PR (test_advisory_gate.sh); known-vulnerable fixtures (smallvec 1.6.0, lodash 4.17.20, jsonwebtoken 9.3.1, plus expired vs live OSV exception) turn the online scanner negative controls red (test_advisory_gate.sh --online), which run in PR CI when the advisory gate, exception ledgers, test, fixtures, or pr-ci.yml change, and nightly in security-nightly.yml."
       evidence: "scripts/tests/test_advisory_gate.sh"
   - id: SUP-2
     claim: "Only dependencies under the permissive-license allowlist are accepted: the cargo license gate runs on every pull request that touches Rust."
@@ -546,13 +766,13 @@ claims:
       - "script:scripts/check_cargo_licenses.sh"
   - id: SUP-3
     claim: "Every server-rust crate either forbids unsafe code through the workspace lint or is on a short allowlist with a written reason."
-    scope: "Cargo.toml policy plus the compiler. Runs in the local gate; wiring it into PR CI is tracked in ADR-0214."
+    scope: "Cargo.toml policy plus the compiler. Runs in the local gate; wiring the full gate into PR CI is tracked in ADR-0214 (the Cargo.toml/allowlist regression test_unsafe_policy_gate.sh also runs in PR CI when the unsafe-policy guard, allowlist, Cargo manifests, test script, or pr-ci.yml change, and nightly in security-nightly.yml)."
     priority: P0
     runs: local
     proofs:
       - "script:scripts/check_unsafe_policy.py"
     sabotage:
-      how: "A crate that drops the workspace lint, a weakened workspace level, an allowlist row without a reason and a new crate with no lints each turn the gate red; with --compile an unsafe block is rejected by rustc."
+      how: "A crate that drops the workspace lint, a weakened workspace level, an allowlist row without a reason and a new crate with no lints each turn the gate red (test_unsafe_policy_gate.sh runs in the local gate, in PR CI when the guard, allowlist, Cargo manifests, test script, or pr-ci.yml change, and nightly in security-nightly.yml); with --compile (manual/local) an unsafe block is rejected by rustc."
       evidence: "scripts/tests/test_unsafe_policy_gate.sh"
 
 # 「하지 않는 것」 — 시험으로 증명할 수 없고 증명하지 않는 문장이다(공개 약속의 일부).

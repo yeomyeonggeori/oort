@@ -12,17 +12,24 @@
 //! terminal run cannot be re-completed, and that a hosted agent whose connection
 //! is not active is refused rather than silently handed to a managed provider.
 
+mod common;
+
+#[path = "common/expression_children.rs"]
+mod expression_children;
+
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::serve_state_with_connect_info;
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::PgPool;
 use momo_server::config::{AgentGatewayMode, AgentGatewaySettings, AgentPortConfig};
 use momo_server::{build_app, AppState};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles_pg_env as ensure_schema_and_roles,
+    momo_app_pool_with_max, momo_notifier_pool_with_max, momo_worker_pool_with_max, superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -37,28 +44,12 @@ mod hosted_approval_connection;
 // #4656 / ADR-0200 증보 7: the agent's activity report (its own file: this one is 32,000 lines).
 #[path = "agent_port_tools/run_activity_4656.rs"]
 mod run_activity_4656;
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated PostgreSQL 18 URL")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn required_pg_env(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| {
-        panic!("set {name}; scripts/verify_agent_port_tools.sh supplies private PG client env")
-    })
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to the tools conformance DB as superuser")
-}
+// #6760 / ADR-0162 증보 13 PX5 · PX6: a teammate's job on a member's own external connection.
+#[path = "agent_port_tools/teammate_call_6760.rs"]
+mod teammate_call_6760;
+// #6856 / ADR-0162 증보 10 D4: the waiting inbox read.
+#[path = "agent_port_tools/inbox_wait_6856.rs"]
+mod inbox_wait_6856;
 
 /// The **`momo_notifier`** pool — the posture `momo-notifier` actually runs its
 /// sweep in.
@@ -73,87 +64,11 @@ async fn superuser_pool() -> PgPool {
 /// exactly this scan, so running the sweep on `momo_app` would be testing a
 /// posture production never uses.
 async fn momo_notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(
-            options.username("momo_notifier").password(
-                &std::env::var("MOMO_NOTIFIER_PASSWORD")
-                    .unwrap_or_else(|_| "momo_notifier_dev_pw".to_string()),
-            ),
-        )
-        .await
-        .expect("connect as momo_notifier after bootstrap_roles.sql")
+    momo_notifier_pool_with_max(4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app after bootstrap_roles.sql")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
-            let candidate = directory.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema setup mutex is healthy");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration on the tools conformance DB");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args([
-            "-h",
-            &required_pg_env("PGHOST"),
-            "-p",
-            &required_pg_env("PGPORT"),
-            "-U",
-            &required_pg_env("PGUSER"),
-            "-d",
-        ])
-        .arg(required_pg_env("PGDATABASE"))
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .env("PGPASSWORD", required_pg_env("PGPASSWORD"))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_app_pool_with_max(16).await
 }
 
 async fn start_server(pool: PgPool, hosted_delivery_enabled: bool) -> String {
@@ -216,18 +131,7 @@ async fn start_server_with_settings(
         oauth: Default::default(),
     });
     let state = state.with_mentions(mentions);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind tools conformance server");
-    let address: SocketAddr = listener.local_addr().expect("tools server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 #[derive(Debug)]
@@ -346,8 +250,10 @@ async fn seed(pool: &PgPool) -> Fixture {
         .await
         .expect("seed agent member");
         sqlx::query(
-            "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config) \
-             VALUES($1,$2,'hosted-agent',$3,$4,$5::jsonb)",
+            "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config, \
+                               classification, classification_status, classification_source, \
+                               co_managing_owner_id, classified_at) \
+             VALUES($1,$2,'hosted-agent',$3,$4,$5::jsonb,'team','classified',$6,$4,now())",
         )
         .bind(agent)
         .bind(workspace)
@@ -361,6 +267,11 @@ async fn seed(pool: &PgPool) -> Fixture {
             "{\"execution_mode\":\"hosted_dial_in\"}"
         } else {
             "{}"
+        })
+        .bind(if hosted {
+            "legacy_team_hosted"
+        } else {
+            "legacy_team_registration"
         })
         .execute(pool)
         .await
@@ -5142,7 +5053,10 @@ async fn a_subscription_agents_owner_dm_opens_and_nothing_else_can() {
     let base = start_server(app.clone(), true).await;
     let client = reqwest::Client::new();
     sqlx::query(
-        "UPDATE agent SET invocation_scope='owner_only', subscription_harness='claude_code' \
+        "UPDATE agent SET invocation_scope='owner_only', subscription_harness='claude_code', \
+                          classification='personal', classification_status='classified', \
+                          classification_source='legacy_owner_subscription', \
+                          co_managing_owner_id=NULL, classified_at=now() \
           WHERE workspace_id=$1 AND member_id=$2",
     )
     .bind(fixture.workspace)
@@ -5445,19 +5359,7 @@ async fn a_connection_a_non_owner_confirmed_carries_no_dm() {
 // ---------------------------------------------------------------------------
 
 async fn momo_worker_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(
-            options.username("momo_worker").password(
-                &std::env::var("MOMO_WORKER_PASSWORD")
-                    .unwrap_or_else(|_| "momo_worker_dev_pw".to_string()),
-            ),
-        )
-        .await
-        .expect("connect as momo_worker after bootstrap_roles.sql")
+    momo_worker_pool_with_max(4).await
 }
 
 /// A human mention of the hosted agent (optionally in a thread) → the trigger
@@ -5664,7 +5566,7 @@ async fn a_card_suggestion_is_one_message_for_the_person_who_asked() {
         ("args", json!({"harness": "grok"})),
         ("args", json!({"harness": "team_key", "scope": "mine"})),
         ("commandId", json!("invite.create")),
-        ("commandId", json!("appearance.accent")),
+        ("commandId", json!("appearance.glass")),
     ] {
         let mut arguments = valid(Uuid::new_v4());
         arguments[field] = value.clone();
@@ -6120,6 +6022,614 @@ async fn a_work_request_open_suggestion_is_a_card_and_moves_no_server_state() {
         audit_rows(su.clone(), fixture.workspace).await,
         audit_before,
         "and it leaves no audit row of its own (the door's per-call transport rows aside)"
+    );
+    assert_eq!(run_status_2947(&su, run).await, status_before);
+}
+
+/// **ADR-0186 증보 v10 C10-2 · C10-12 1~6 · ADR-0174 M6 (#6455) — `appearance.*` card
+/// suggestions on both doors (Agent Port + worker), including `attachment:<id>` provenance.**
+///
+/// * Both permitted attachment sources pass (requester's own completed image in the same
+///   conversation, and the agent's own completed image bound to its own live message in the
+///   same conversation).
+/// * Every disallowed attachment source (another person's image, another conversation, another
+///   workspace, a deleted message's attachment from either the requester or the agent, a missing
+///   id, a non-image or disallowed image MIME such as `application/pdf` / `image/svg+xml`, an
+///   oversized image above `WALLPAPER_ATTACHMENT_MAX_BYTES`, and a pending upload) is refused with
+///   the **exact same** character-for-character `InvalidArguments` response body on each door
+///   (`-32602` hosted minus the caller-chosen JSON-RPC `id`, and exact `w_res.output` worker) and
+///   zero cards, preventing any existence oracle via response differences (#6570).
+/// * Dropping the author (`bystander_image`), channel (`other_channel_image`), deleted-message
+///   (`deleted_requester_message_image` / `deleted_agent_message_image`), MIME (`non_image_pdf` /
+///   `disallowed_image_svg`), size (`oversized_image`), or upload-status (`pending_upload`) filter
+///   in `find_requester_attachment_for_in_tx` turns its corresponding case red on both doors.
+///   `other_workspace_image` verifies cross-tenant **defense in depth**: because channel and
+///   member UUIDs are workspace-scoped, another workspace's completed live image is blocked
+///   jointly by PostgreSQL RLS on the hosted (`momo_app`) door and by the explicit
+///   `a.workspace_id = $1`, `a.channel_id = $3`, and `m.author_member_id = $4` predicates on both
+///   doors (dropping `a.workspace_id = $1` alone does not isolate it) (#6455, #6481, #6543, #6570).
+/// * Both doors produce identical normalization (`#AABBCC` → `#aabbcc`) and identical refusal
+///   (button radius `25`), and write one message only (0 approval rows, 0 audit rows, run status
+///   unchanged).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+
+    // A second human member in the same channel — their attachment must never be accepted.
+    let bystander = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member(id, workspace_id, kind, display_name, handle) \
+         VALUES($1,$2,'human','Bystander Human',$3)",
+    )
+    .bind(bystander)
+    .bind(fixture.workspace)
+    .bind(format!("bystander-{}", bystander.simple()))
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO membership(workspace_id, channel_id, member_id) VALUES($1,$2,$3)")
+        .bind(fixture.workspace)
+        .bind(fixture.channel)
+        .bind(bystander)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    // Seed messages + attachments covering every provenance branch.
+    let requester_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        "배경 그림",
+    )
+    .await;
+    let requester_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(requester_msg),
+        "drive-6455-req-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+    let requester_pdf = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(requester_msg),
+        "drive-6455-req-pdf",
+        "application/pdf",
+        "complete",
+    )
+    .await;
+    let requester_pending = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(requester_msg),
+        "drive-6455-req-pending",
+        "image/png",
+        "pending",
+    )
+    .await;
+
+    let agent_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.hosted_agent,
+        "만든 배경 그림",
+    )
+    .await;
+    let agent_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.hosted_agent,
+        Some(agent_msg),
+        "drive-6455-agent-webp",
+        "image/webp",
+        "complete",
+    )
+    .await;
+
+    let bystander_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        bystander,
+        "다른 사람 그림",
+    )
+    .await;
+    let bystander_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        bystander,
+        Some(bystander_msg),
+        "drive-6455-bystander-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+
+    let other_channel_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.private_channel,
+        fixture.human,
+        "다른 대화 그림",
+    )
+    .await;
+    let other_channel_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.private_channel,
+        fixture.human,
+        Some(other_channel_msg),
+        "drive-6455-other-chan-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+
+    // #6543, #6570: completed live image in another workspace — cross-tenant defense-in-depth
+    // negative control. Because channel and member UUIDs are workspace-scoped, this attachment is
+    // blocked jointly by PostgreSQL RLS on hosted (`momo_app`) and by `a.workspace_id = $1`,
+    // `a.channel_id = $3`, and `m.author_member_id = $4` on both hosted and worker (BYPASSRLS).
+    let other_workspace = seed(&su).await;
+    let other_workspace_msg = seed_message_4385(
+        &su,
+        other_workspace.workspace,
+        other_workspace.channel,
+        other_workspace.human,
+        "다른 공간 그림",
+    )
+    .await;
+    let other_workspace_img = seed_attachment_4385(
+        &su,
+        other_workspace.workspace,
+        other_workspace.channel,
+        other_workspace.human,
+        Some(other_workspace_msg),
+        "drive-6543-other-ws-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+
+    // #6543: completed images on soft-deleted messages in the same workspace & channel — both
+    // the requester's and the agent's deleted messages must be refused on both doors.
+    let deleted_requester_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        "지워진 요청자 그림",
+    )
+    .await;
+    let deleted_requester_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(deleted_requester_msg),
+        "drive-6543-deleted-req-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+    sqlx::query("UPDATE message SET state = 'deleted', deleted_at = now() WHERE id = $1")
+        .bind(deleted_requester_msg)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let deleted_agent_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.hosted_agent,
+        "지워진 에이전트 그림",
+    )
+    .await;
+    let deleted_agent_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.hosted_agent,
+        Some(deleted_agent_msg),
+        "drive-6543-deleted-agent-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+    sqlx::query("UPDATE message SET state = 'deleted', deleted_at = now() WHERE id = $1")
+        .bind(deleted_agent_msg)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    // Disallowed image MIME (`image/svg+xml`) and oversized image (> 80_000_000 bytes).
+    let requester_svg = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(requester_msg),
+        "drive-6543-req-svg",
+        "image/svg+xml",
+        "complete",
+    )
+    .await;
+    let requester_oversized = sqlx::query_scalar::<_, Uuid>(
+        "INSERT INTO attachment (workspace_id, channel_id, uploader_member_id, message_id, \
+            drive_file_id, name, mime, size_bytes, status) \
+         VALUES ($1,$2,$3,$4,$5,'huge.png','image/png',$6,'complete') RETURNING id",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.channel)
+    .bind(fixture.human)
+    .bind(requester_msg)
+    .bind("drive-6543-req-oversized")
+    .bind(momo_messaging::WALLPAPER_ATTACHMENT_MAX_BYTES + 1)
+    .fetch_one(&su)
+    .await
+    .expect("seed oversized attachment");
+
+    let (_trigger, run) = mention_2947(&client, &base, &su, &fixture, None).await;
+    let (status, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(status, 200, "{claimed}");
+    let handle = structured(&claimed)["jobs"][0]["leaseHandle"]
+        .as_str()
+        .expect("handle")
+        .to_string();
+    let audit_rows = |su: PgPool, workspace: Uuid| async move {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_log WHERE workspace_id=$1 \
+               AND action NOT IN ('agent_port.call', 'auth.agent_bearer.used')",
+        )
+        .bind(workspace)
+        .fetch_one(&su)
+        .await
+        .expect("count audit rows")
+    };
+    let audit_before = audit_rows(su.clone(), fixture.workspace).await;
+    let status_before = run_status_2947(&su, run).await;
+
+    let worker_ctx = momo_agent_worker::tool_exec::ToolContext {
+        workspace_id: fixture.workspace,
+        run_id: run,
+        channel_id: fixture.channel,
+        agent_member_id: fixture.hosted_agent,
+        approved_by: fixture.hosted_agent,
+        approved_host_id: None,
+        claude_subscription_agents_enabled: true,
+    };
+
+    // ---- Negative controls: every disallowed attachment source gets identical InvalidArguments --
+    let hosted_body_without_id = |response: &Value, label: &str| -> String {
+        let mut normalized = response.clone();
+        let object = normalized
+            .as_object_mut()
+            .unwrap_or_else(|| panic!("hosted {label}: JSON-RPC object expected: {response}"));
+        assert!(
+            object.remove("id").is_some(),
+            "hosted {label}: JSON-RPC response must carry request id: {response}"
+        );
+        normalized.to_string()
+    };
+    let missing_id = Uuid::new_v4();
+    let refused_attachments = [
+        ("bystander_image", bystander_img),
+        ("other_channel_image", other_channel_img),
+        ("other_workspace_image", other_workspace_img),
+        ("deleted_requester_message_image", deleted_requester_img),
+        ("deleted_agent_message_image", deleted_agent_img),
+        ("missing_id", missing_id),
+        ("non_image_pdf", requester_pdf),
+        ("disallowed_image_svg", requester_svg),
+        ("oversized_image", requester_oversized),
+        ("pending_upload", requester_pending),
+    ];
+    let mut hosted_refusal_bodies: Vec<(&str, String)> =
+        Vec::with_capacity(refused_attachments.len());
+    let mut worker_refusal_outputs: Vec<(&str, String)> =
+        Vec::with_capacity(refused_attachments.len());
+    for (case_name, bad_id) in refused_attachments {
+        let wall = format!("attachment:{bad_id}");
+        let (status, refused) = call(
+            &client,
+            &base,
+            &fixture.hosted_bearer,
+            "oort_card_suggest",
+            json!({
+                "handle": handle,
+                "clientMsgId": Uuid::new_v4(),
+                "commandId": "appearance.wallpaper",
+                "args": {"wallpaper": wall},
+                "body": "배경화면을 바꿔 볼까요?"
+            }),
+        )
+        .await;
+        assert_eq!(status, 400, "hosted {case_name}: {refused}");
+        assert_eq!(error_code(&refused), -32602, "hosted {case_name}");
+        hosted_refusal_bodies.push((case_name, hosted_body_without_id(&refused, case_name)));
+
+        let w_res = momo_agent_worker::tool_exec::execute(
+            &worker,
+            &worker_ctx,
+            &momo_agent::tools::ToolCall {
+                call_id: format!("6455-bad-att-{case_name}"),
+                name: momo_agent::tools::CARD_SUGGEST.to_string(),
+                arguments: json!({
+                    "commandId": "appearance.wallpaper",
+                    "args": {"wallpaper": wall},
+                    "body": "배경화면을 바꿔 볼까요?"
+                }),
+            },
+        )
+        .await
+        .expect("worker answers");
+        assert!(w_res.is_error, "worker {case_name}: {w_res:?}");
+        assert!(
+            w_res.output.contains("invalid_arguments"),
+            "worker {case_name}: {}",
+            w_res.output
+        );
+        worker_refusal_outputs.push((case_name, w_res.output));
+    }
+    // #6570: all 10 attachment negative controls must produce character-for-character identical
+    // response bodies on both doors so a caller cannot infer existence or failure reason.
+    assert_eq!(hosted_refusal_bodies.len(), 10);
+    assert_eq!(worker_refusal_outputs.len(), 10);
+    let expected_hosted_body =
+        json!({"jsonrpc": "2.0", "error": {"code": -32602, "message": "invalid tool arguments"}})
+            .to_string();
+    let expected_worker_output = momo_agent::card_suggest::suggestion_refusal_output(
+        momo_agent::SuggestionRefusal::InvalidArguments,
+    );
+    for (case_name, body) in &hosted_refusal_bodies {
+        assert_eq!(
+            body, &hosted_refusal_bodies[0].1,
+            "hosted {case_name} response body differed from {}",
+            hosted_refusal_bodies[0].0
+        );
+        assert_eq!(
+            body, &expected_hosted_body,
+            "hosted {case_name} carried unexpected error body"
+        );
+    }
+    for (case_name, output) in &worker_refusal_outputs {
+        assert_eq!(
+            output, &worker_refusal_outputs[0].1,
+            "worker {case_name} output differed from {}",
+            worker_refusal_outputs[0].0
+        );
+        assert_eq!(
+            output, &expected_worker_output,
+            "worker {case_name} carried unexpected refusal output"
+        );
+    }
+
+    // ---- Radius 25 refused on both doors -------------------------------------------------------
+    let (status, refused_radius) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "appearance.buttonShape",
+            "args": {"radius": 25},
+            "body": "모서리를 둥글게 바꿔 볼까요?"
+        }),
+    )
+    .await;
+    assert_eq!(status, 400, "{refused_radius}");
+    assert_eq!(error_code(&refused_radius), -32602);
+    assert_eq!(
+        hosted_body_without_id(&refused_radius, "radius_25"),
+        hosted_refusal_bodies[0].1,
+        "attachment provenance refusals must be indistinguishable from plain invalid arguments"
+    );
+    let w_radius = momo_agent_worker::tool_exec::execute(
+        &worker,
+        &worker_ctx,
+        &momo_agent::tools::ToolCall {
+            call_id: "6455-bad-radius-25".to_string(),
+            name: momo_agent::tools::CARD_SUGGEST.to_string(),
+            arguments: json!({
+                "commandId": "appearance.buttonShape",
+                "args": {"radius": 25},
+                "body": "모서리를 둥글게 바꿔 볼까요?"
+            }),
+        },
+    )
+    .await
+    .expect("worker answers");
+    assert!(w_radius.is_error);
+    assert!(w_radius.output.contains("invalid_arguments"));
+    assert_eq!(
+        w_radius.output, worker_refusal_outputs[0].1,
+        "worker attachment provenance refusals must match plain invalid arguments verbatim"
+    );
+    assert!(
+        suggestion_rows_2947(&su, fixture.workspace)
+            .await
+            .is_empty(),
+        "every refusal writes zero suggestion cards"
+    );
+
+    // ---- Positive controls: requester's image, agent's own image, and #AABBCC normalization ----
+    let (status, ok_req) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "appearance.wallpaper",
+            "args": {"wallpaper": format!("attachment:{}", requester_img.to_string().to_uppercase())},
+            "body": "올리신 그림을 배경으로 써 볼까요?"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "requester attachment: {ok_req}");
+
+    let (status, ok_agent) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "appearance.wallpaper",
+            "args": {"wallpaper": format!("attachment:{agent_img}")},
+            "body": "방금 만든 그림을 배경으로 써 볼까요?"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "agent attachment: {ok_agent}");
+
+    // #6481: positive controls on the worker door for permitted attachments (requester + agent).
+    let w_req_att = momo_agent_worker::tool_exec::execute(
+        &worker,
+        &worker_ctx,
+        &momo_agent::tools::ToolCall {
+            call_id: "6481-ok-worker-requester-att".to_string(),
+            name: momo_agent::tools::CARD_SUGGEST.to_string(),
+            arguments: json!({
+                "commandId": "appearance.wallpaper",
+                "args": {"wallpaper": format!("attachment:{}", requester_img.to_string().to_uppercase())},
+                "body": "올리신 그림을 배경으로 써 볼까요?"
+            }),
+        },
+    )
+    .await
+    .expect("worker answers");
+    assert!(
+        !w_req_att.is_error,
+        "worker requester attachment: {w_req_att:?}"
+    );
+
+    let w_agent_att = momo_agent_worker::tool_exec::execute(
+        &worker,
+        &worker_ctx,
+        &momo_agent::tools::ToolCall {
+            call_id: "6481-ok-worker-agent-att".to_string(),
+            name: momo_agent::tools::CARD_SUGGEST.to_string(),
+            arguments: json!({
+                "commandId": "appearance.wallpaper",
+                "args": {"wallpaper": format!("attachment:{agent_img}")},
+                "body": "방금 만든 그림을 배경으로 써 볼까요?"
+            }),
+        },
+    )
+    .await
+    .expect("worker answers");
+    assert!(
+        !w_agent_att.is_error,
+        "worker agent attachment: {w_agent_att:?}"
+    );
+
+    let (status, ok_hosted_bubble) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "appearance.bubble",
+            "args": {"bubbleMine": "#AABBCC"},
+            "body": "말풍선 바탕을 바꿔 볼까요?"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "hosted bubble: {ok_hosted_bubble}");
+
+    let w_bubble = momo_agent_worker::tool_exec::execute(
+        &worker,
+        &worker_ctx,
+        &momo_agent::tools::ToolCall {
+            call_id: "6455-ok-bubble".to_string(),
+            name: momo_agent::tools::CARD_SUGGEST.to_string(),
+            arguments: json!({
+                "commandId": "appearance.bubble",
+                "args": {"bubbleMine": "#AABBCC"},
+                "body": "말풍선 바탕을 바꿔 볼까요?"
+            }),
+        },
+    )
+    .await
+    .expect("worker answers");
+    assert!(!w_bubble.is_error, "{w_bubble:?}");
+
+    let cards = suggestion_rows_2947(&su, fixture.workspace).await;
+    assert_eq!(cards.len(), 6, "exactly 6 accepted cards");
+    // Hosted and worker attachment cards agree and normalise attachment UUID to lowercase.
+    let hosted_req_wall = &cards[0].1["momo.command_suggest"];
+    let worker_req_wall = &cards[2].1["momo.command_suggest"];
+    assert_eq!(hosted_req_wall, worker_req_wall);
+    assert_eq!(
+        worker_req_wall["args"],
+        json!({"wallpaper": format!("attachment:{requester_img}")})
+    );
+    assert_eq!(worker_req_wall["label"], json!("배경화면 바꾸기"));
+    assert_eq!(
+        worker_req_wall["for_member_id"],
+        json!(fixture.human.to_string())
+    );
+    assert_eq!(worker_req_wall.as_object().unwrap().len(), 5);
+    assert_eq!(
+        &cards[1].1["momo.command_suggest"],
+        &cards[3].1["momo.command_suggest"]
+    );
+    // Hosted and worker bubble cards have identical normalized props (`#aabbcc`).
+    let hosted_card = &cards[4].1["momo.command_suggest"];
+    let worker_card = &cards[5].1["momo.command_suggest"];
+    assert_eq!(hosted_card, worker_card);
+    assert_eq!(hosted_card["args"], json!({"bubbleMine": "#aabbcc"}));
+    assert_eq!(hosted_card["label"], json!("말풍선 바꾸기"));
+    assert_eq!(
+        hosted_card["for_member_id"],
+        json!(fixture.human.to_string())
+    );
+    assert_eq!(hosted_card.as_object().unwrap().len(), 5);
+
+    // Zero approvals, zero extra audit rows, run status unchanged.
+    let approvals: i64 = sqlx::query_scalar("SELECT count(*) FROM approval WHERE workspace_id=$1")
+        .bind(fixture.workspace)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(approvals, 0);
+    assert_eq!(
+        audit_rows(su.clone(), fixture.workspace).await,
+        audit_before
     );
     assert_eq!(run_status_2947(&su, run).await, status_before);
 }
@@ -11120,22 +11630,12 @@ async fn an_approved_settings_update_changes_only_the_two_keys() {
     assert_eq!(approval_status_3708(&su, stale_approval).await, "pending");
 }
 
-/// The operator gate is `require_workspace_operator`'s set: a workspace admin OR a
-/// principal carrying the platform operator scope — and a plain member with
-/// neither is refused (covered above). Here: a non-admin member whose session
-/// carries `platform:read` may approve.
-#[tokio::test]
-#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
-async fn a_platform_operator_who_is_not_an_admin_may_approve_a_settings_update() {
-    ensure_schema_and_roles();
-    let su = superuser_pool().await;
-    let app = momo_app_pool().await;
-    let fixture = seed(&su).await;
-    let base = start_server(app, true).await;
-    let client = reqwest::Client::new();
-    let (operator, _plain_jwt) = seed_human_3708(&su, &fixture, "operator", "member").await;
+/// A member seeded with `role` whose session also carries `platform:read` — the
+/// installation operator credential (ADR-0229 D1-1). Returns that session's JWT.
+async fn platform_reader_7145(su: &PgPool, fixture: &Fixture, tag: &str, role: &str) -> String {
+    let (member, _jwt) = seed_human_3708(su, fixture, tag, role).await;
     let jwt = momo_auth::sign_access(
-        operator,
+        member,
         fixture.workspace,
         &["platform:read".to_string()],
         TEST_JWT_SECRET,
@@ -11147,36 +11647,106 @@ async fn a_platform_operator_who_is_not_an_admin_may_approve_a_settings_update()
          VALUES($1,'session',$2,digest($3::text,'sha256'),ARRAY['platform:read']::text[],'operator')",
     )
     .bind(fixture.workspace)
-    .bind(operator)
+    .bind(member)
     .bind(&jwt)
-    .execute(&su)
+    .execute(su)
     .await
     .unwrap();
-    let (status, proposed) = try_propose_action_3706(
-        &client,
-        &base,
-        &su,
-        &fixture,
-        "workspace.settings.update",
-        json!({"roleLabels": {"guest": "손님"}}),
-    )
-    .await;
-    assert_eq!(status, 200, "{proposed}");
-    let (status, _h, approved) = decide_as(
-        &client,
-        &base,
-        fixture.workspace,
-        &jwt,
-        proposed_approval_3706(&proposed),
-        true,
-        Uuid::new_v4(),
-    )
-    .await;
-    assert_eq!(status, 200, "{approved}");
-    assert_eq!(
-        settings_bag_3710(&su, fixture.workspace).await["role_labels"],
-        json!({"guest": "손님"})
-    );
+    jwt
+}
+
+/// ADR-0186 증보 2026-10-11 고침 (#7145, ADR-0229 D1-1): a `workspace_operator` card —
+/// `workspace.settings.update` and `workspace.unfurl.update` — is decided by the
+/// workspace's active owners and admins only. A member and a guest whose sessions carry
+/// `platform:read` are 403 `role_required`, and the settings bag, the unfurl switch and
+/// the card (`pending`) stay as they were. Controls: an admin who also carries the scope,
+/// a plain admin and the owner each approve one card of each kind.
+///
+/// Red when the decision route's `GatePlan::Operator` arm lets a `platform:read` session
+/// through again (or judges anything but `require_admin`).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_platform_operator_who_is_not_an_admin_cannot_approve_a_settings_card() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool_3900().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let workspace = fixture.workspace;
+    let helper = enable_helper_3900(&su, &fixture).await;
+    let refused = [
+        platform_reader_7145(&su, &fixture, "op-member", "member").await,
+        platform_reader_7145(&su, &fixture, "op-guest", "guest").await,
+    ];
+    let approvers = [
+        platform_reader_7145(&su, &fixture, "op-admin", "admin").await,
+        seed_human_3708(&su, &fixture, "admin", "admin").await.1,
+        fixture.human_jwt.clone(),
+    ];
+    for (round, approver) in approvers.iter().enumerate() {
+        // Every card changes something: unfurl starts on, so off → on → off.
+        let (label, enabled) = [("손님", false), ("방문자", true), ("게스트", false)][round];
+        for (action_id, args) in [
+            (
+                "workspace.settings.update",
+                json!({"roleLabels": {"guest": label}}),
+            ),
+            ("workspace.unfurl.update", json!({"enabled": enabled})),
+        ] {
+            let approval = helper_propose_3900(&su, &worker, &fixture, helper, action_id, args)
+                .await
+                .unwrap_or_else(|refusal| panic!("{action_id}: {refusal:?}"))
+                .approval_id;
+            let before = (
+                settings_bag_3710(&su, workspace).await,
+                helper_settings_state_3900(&su, workspace).await,
+            );
+            for jwt in &refused {
+                let (status, _h, body) = decide_as(
+                    &client,
+                    &base,
+                    workspace,
+                    jwt,
+                    approval,
+                    true,
+                    Uuid::new_v4(),
+                )
+                .await;
+                assert_eq!(status, 403, "{action_id}: {body}");
+                assert_eq!(body["status"], "role_required", "{action_id}: {body}");
+                let after = (
+                    settings_bag_3710(&su, workspace).await,
+                    helper_settings_state_3900(&su, workspace).await,
+                );
+                assert_eq!(after, before, "{action_id}: nothing moved");
+                assert_eq!(approval_status_3708(&su, approval).await, "pending");
+            }
+            let (status, _h, body) = decide_as(
+                &client,
+                &base,
+                workspace,
+                approver,
+                approval,
+                true,
+                Uuid::new_v4(),
+            )
+            .await;
+            assert_eq!(status, 200, "{action_id} round {round}: {body}");
+            if action_id == "workspace.unfurl.update" {
+                assert_eq!(
+                    helper_settings_state_3900(&su, workspace).await.0,
+                    Some(enabled)
+                );
+            } else {
+                assert_eq!(
+                    settings_bag_3710(&su, workspace).await["role_labels"],
+                    json!({"guest": label})
+                );
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -16272,6 +16842,7 @@ impl momo_drive::DriveArchive for MemDrive3787 {
             name: "x".into(),
             mime: "image/png".into(),
             size_bytes: bytes.len() as i64,
+            sha256: Some(momo_drive::sha256_bytes(bytes)),
         })
     }
 
@@ -16322,18 +16893,7 @@ async fn start_server_with_drive_3787(
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind avatar conformance server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 fn b64_3787(bytes: &[u8]) -> String {
@@ -19160,19 +19720,7 @@ async fn a_stale_handle_is_not_a_connection_fault_but_a_missing_scope_is_3903() 
 /// The `momo_worker` pool — the role the team AI's proposal transaction really
 /// runs in (BYPASSRLS, and barred from every `mem_*` table by migration 101).
 async fn momo_worker_pool_3900() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(
-            options.username("momo_worker").password(
-                &std::env::var("MOMO_WORKER_PASSWORD")
-                    .unwrap_or_else(|_| "momo_worker_dev_pw".to_string()),
-            ),
-        )
-        .await
-        .expect("connect as momo_worker after bootstrap_roles.sql")
+    momo_worker_pool_with_max(4).await
 }
 
 /// One place builds the provenance record, so a field added to it is one edit.
@@ -28140,14 +28688,9 @@ fn require_decoder_4947() {
     if std::env::var_os("OORT_EXPRESSION_DECODER").is_some() {
         return;
     }
-    let exe = std::env::current_exe().expect("test executable");
-    let mut dir = exe.parent().expect("target dir").to_path_buf();
-    if dir.file_name() == Some(std::ffi::OsStr::new("deps")) {
-        dir.pop();
-    }
-    let path = dir.join("momo-expression-decoder");
+    let path = expression_children::ready("momo-expression-decoder");
     assert!(
-        path.is_file(),
+        path.is_ok(),
         "build the decoder first: cargo build -p momo-expressions --bins ({path:?}); without it \
          every picture is invalid media and a proposal answers -32602"
     );
@@ -28185,17 +28728,7 @@ async fn world_4829() -> World4829 {
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().expect("address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
+    let base = serve_state_with_connect_info(state).await;
     let (requester, requester_jwt) = seed_human_3708(&su, &fixture, "req", "member").await;
     let (face, face_jwt) = seed_human_3708(&su, &fixture, "face", "member").await;
     let (guest, guest_jwt) = seed_human_3708(&su, &fixture, "guest", "guest").await;
@@ -28208,7 +28741,7 @@ async fn world_4829() -> World4829 {
     World4829 {
         su,
         app,
-        base: format!("http://{address}"),
+        base,
         client: reqwest::Client::new(),
         fixture,
         drive,
@@ -29741,17 +30274,9 @@ fn assembler_4820() -> std::path::PathBuf {
     if let Some(path) = std::env::var_os("OORT_EXPRESSION_ASSEMBLER") {
         return path.into();
     }
-    let exe = std::env::current_exe().expect("test executable");
-    let mut dir = exe.parent().expect("target dir").to_path_buf();
-    if dir.file_name() == Some(std::ffi::OsStr::new("deps")) {
-        dir.pop();
-    }
-    let path = dir.join("momo-expression-assembler");
-    assert!(
-        path.is_file(),
-        "build the assembler first: cargo build -p momo-expressions --bins ({path:?})"
-    );
-    path
+    expression_children::ready("momo-expression-assembler").unwrap_or_else(|path| {
+        panic!("build the assembler first: cargo build -p momo-expressions --bins ({path:?})")
+    })
 }
 
 /// How many content reads have **begun** in a [`SlowDrive4820`] (the wait comes after the count, so
@@ -29864,17 +30389,7 @@ async fn build_world_4820(
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().expect("address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
+    let base = serve_state_with_connect_info(state).await;
     let (requester, requester_jwt) = seed_human_3708(&su, &fixture, "req", "member").await;
     let (face, face_jwt) = seed_human_3708(&su, &fixture, "face", "member").await;
     let (guest, guest_jwt) = seed_human_3708(&su, &fixture, "guest", "guest").await;
@@ -29882,7 +30397,7 @@ async fn build_world_4820(
     World4829 {
         su,
         app,
-        base: format!("http://{address}"),
+        base,
         client: reqwest::Client::new(),
         fixture,
         drive,
@@ -30900,7 +31415,7 @@ async fn assemble_failure_codes_are_results_parameters_are_call_errors_and_busy_
     );
     // The same two slots serve a link/upload decode: with them taken, so is that one.
     assert_eq!(
-        momo_expressions::media::process(picture_4820(8, 8))
+        momo_expressions::media::process(picture_4820(8, 8), Default::default())
             .await
             .err(),
         Some(momo_expressions::media::Rejected::Busy),
@@ -32415,18 +32930,7 @@ async fn start_wire_server_4829(
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind wire server");
-    let address: SocketAddr = listener.local_addr().expect("wire server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 const SIX_MIB_4829: usize = 6 * 1024 * 1024;
@@ -33974,6 +34478,131 @@ async fn archived_rooms_other_workspaces_and_distinct_names_are_not_lookalikes_5
         .is_empty());
 }
 
+/// **ADR-0225 D7 · D10 (#6594) — archived `general` stays guarded against agent look-alikes.**
+/// Archiving the workspace's `general` channel (canonical or legacy spelling) never lets an
+/// agent raise an approval card for a `general` look-alike such as `g\u0435neral`; the
+/// proposal is refused before any card exists (same post-archive `general` lock stance as
+/// human create), while unrelated names and look-alikes of other archived channels still pass.
+///
+/// | revert that makes it red |
+/// |---|
+/// | drop `proposed_channel_name_looks_like_general` from `lookalike_channel_in_tx` |
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_lookalike_of_archived_general_is_refused_before_approval_card_6594() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app.clone(), true).await;
+    let client = reqwest::Client::new();
+    let s = Uuid::new_v4().simple().to_string()[..8].to_string();
+
+    // Seed archived `general` (agent is NOT a member) plus an ordinary archived channel.
+    let archived_general =
+        named_channel_5830(&su, fixture.workspace, "public", "general", &[], true).await;
+    let archived_other = format!("archive-{s}");
+    named_channel_5830(&su, fixture.workspace, "public", &archived_other, &[], true).await;
+
+    let approvals_before = approval_count_5830(&su, fixture.workspace).await;
+    let (status, malformed) = try_propose_action_3706(
+        &client,
+        &base,
+        &su,
+        &fixture,
+        "channel.create",
+        json!({"name": "not.a.name"}),
+    )
+    .await;
+    assert_eq!(status, 400, "{malformed}");
+
+    // Negative controls: `general` look-alikes and exact `general` are refused before card creation.
+    let lookalike_one = lookalike_5830("general");
+    let lookalike_two = "gen\u{435}r\u{430}l".to_string();
+    for candidate in [&lookalike_one, &lookalike_two] {
+        let (status, refused) = try_propose_action_3706(
+            &client,
+            &base,
+            &su,
+            &fixture,
+            "channel.create",
+            json!({"name": candidate}),
+        )
+        .await;
+        assert_eq!(status, 400, "{candidate:?}: {refused}");
+        assert_eq!(error_code(&refused), error_code(&malformed), "{refused}");
+        assert!(!refused.to_string().contains("general"), "{refused}");
+    }
+    let (exact_status, exact_refused) = try_propose_action_3706(
+        &client,
+        &base,
+        &su,
+        &fixture,
+        "channel.create",
+        json!({"name": "general"}),
+    )
+    .await;
+    assert_eq!(exact_status, 400, "{exact_refused}");
+    assert_eq!(
+        approval_count_5830(&su, fixture.workspace).await,
+        approvals_before,
+        "no approval card may be raised for archived general or its look-alikes"
+    );
+
+    let rows = lookalike_refusals_5830(&su, fixture.workspace).await;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    for (actor, subject, detail) in &rows {
+        assert_eq!(*actor, Some(fixture.hosted_agent));
+        assert_eq!(*subject, Some(fixture.hosted_agent));
+        assert_eq!(detail["schema"], json!("momo.action.refused.v1"));
+        assert_eq!(detail["action_id"], json!("channel.create"));
+        assert_eq!(detail["stage"], json!("proposal"));
+        assert_eq!(detail["approval_id"], Value::Null);
+        assert_eq!(
+            detail["similar_channel_id"],
+            json!(archived_general.to_string())
+        );
+        assert!(!detail.to_string().contains("general"), "{detail}");
+    }
+
+    // Human create path also keeps `general` locked after archive.
+    let (human_status, human_body) =
+        rest_create_channel_5830(&client, &base, &fixture, "general").await;
+    assert_eq!(human_status, 409, "{human_body}");
+    assert_eq!(human_body["error"]["code"], json!("general_channel_locked"));
+
+    // Positive controls: distinct names and look-alikes of other archived channels pass.
+    for allowed in [format!("general-{s}"), lookalike_5830(&archived_other)] {
+        let (status, proposed) = try_propose_action_3706(
+            &client,
+            &base,
+            &su,
+            &fixture,
+            "channel.create",
+            json!({"name": allowed}),
+        )
+        .await;
+        assert_eq!(status, 200, "{allowed}: {proposed}");
+        let (status, _h, approved) = decide_as(
+            &client,
+            &base,
+            fixture.workspace,
+            &fixture.human_jwt,
+            proposed_approval_3706(&proposed),
+            true,
+            Uuid::new_v4(),
+        )
+        .await;
+        assert_eq!(status, 200, "{allowed}: {approved}");
+        assert!(
+            channel_row_3706(&su, fixture.workspace, &allowed)
+                .await
+                .is_some(),
+            "{allowed} was made"
+        );
+    }
+}
+
 /// **ADR-0225 D7 (#5830) — a private channel the agent has left.** Seen from the
 /// proposal, a private channel is the proposer's only while its membership is live:
 /// a look-alike of one it has left is answered like a clean name (the refusal would
@@ -34103,4 +34732,206 @@ async fn an_eighty_syllable_hangul_name_sent_decomposed_is_proposed_5830() {
     )
     .await;
     assert_eq!(status, 400, "81 letters are refused: {refused}");
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6666): work queued in a channel that is then archived
+// ---------------------------------------------------------------------------
+
+async fn set_archived_6666(pool: &PgPool, channel: Uuid, archived: bool) {
+    sqlx::query(
+        "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1",
+    )
+    .bind(channel)
+    .bind(archived)
+    .execute(pool)
+    .await
+    .expect("set channel archived_at");
+}
+
+/// A human mention of the hosted agent; returns the run it queued.
+async fn mention_6666(
+    su: &PgPool,
+    client: &reqwest::Client,
+    base: &str,
+    fixture: &Fixture,
+) -> Uuid {
+    let sent = client
+        .post(format!(
+            "{base}/v1/workspaces/{}/channels/{}/messages",
+            fixture.workspace, fixture.channel
+        ))
+        .bearer_auth(&fixture.human_jwt)
+        .json(&json!({
+            "clientMsgId": Uuid::new_v4(),
+            "body": format!("@{} please answer", hosted_handle(su, fixture.hosted_agent).await)
+        }))
+        .send()
+        .await
+        .expect("mention send");
+    assert_eq!(sent.status().as_u16(), 201);
+    sqlx::query_scalar(
+        "SELECT id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
+          ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted_agent)
+    .fetch_one(su)
+    .await
+    .expect("the mention queued a run")
+}
+
+async fn run_and_job_6666(
+    su: &PgPool,
+    run: Uuid,
+) -> (String, Option<String>, String, Option<String>) {
+    sqlx::query_as(
+        "SELECT r.status::text, r.error->>'code', o.status::text, o.last_error \
+           FROM agent_run r \
+           JOIN outbox o ON o.workspace_id = r.workspace_id AND o.kind = 'agent_job' \
+                        AND lower(o.payload->>'run_id') = r.id::text \
+          WHERE r.id = $1",
+    )
+    .bind(run)
+    .fetch_one(su)
+    .await
+    .expect("run and its job")
+}
+
+/// **No work or conversation of an archived channel reaches a hosted agent.** Work queued while
+/// the channel was live is hidden from the inbox, never claimed, and closed as a recorded failure
+/// (run `cancelled` code `channel_archived`, job `done`). A lease taken before the archive does
+/// not bring the work back on re-entry (`closed: run_settled`, no `work`, no conversation).
+/// After the restore, new work is listed and claimed as usual (positive control).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn r22_archived_channel_work_never_reaches_a_hosted_agent() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let channel_text = json!(fixture.channel.to_string());
+
+    // ---- 1. queued, then archived: the inbox hides it, the claim finds nothing ----
+    let queued = mention_6666(&su, &client, &base, &fixture).await;
+    set_archived_6666(&su, fixture.channel, true).await;
+    let (status, inbox) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_inbox_read",
+        json!({"limit": 50}),
+    )
+    .await;
+    assert_eq!(status, 200, "{inbox}");
+    let events = structured(&inbox)["events"].as_array().expect("events");
+    assert!(
+        events
+            .iter()
+            .all(|event| event["channelId"] != channel_text),
+        "no reference of the archived channel is listed: {events:?}"
+    );
+    let cursor = structured(&inbox)["nextCursor"]
+        .as_str()
+        .expect("cursor")
+        .to_string();
+    assert_eq!(
+        run_and_job_6666(&su, queued).await,
+        (
+            "cancelled".to_string(),
+            Some("channel_archived".to_string()),
+            "done".to_string(),
+            Some(momo_outbox::CHANNEL_ARCHIVED_JOB_LAST_ERROR.to_string()),
+        ),
+        "the queued work is closed as a recorded failure"
+    );
+    let (_, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(structured(&claimed)["jobs"], json!([]), "{claimed}");
+    set_archived_6666(&su, fixture.channel, false).await;
+
+    // ---- 2. leased, then archived: re-entry brings nothing back ----
+    let leased = mention_6666(&su, &client, &base, &fixture).await;
+    let (status, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(status, 200, "{claimed}");
+    let jobs = structured(&claimed)["jobs"].as_array().expect("jobs");
+    assert_eq!(jobs.len(), 1, "{claimed}");
+    let handle = jobs[0]["leaseHandle"].as_str().expect("handle").to_string();
+    set_archived_6666(&su, fixture.channel, true).await;
+    let (status, resumed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_job_start",
+        json!({"leaseHandle": handle}),
+    )
+    .await;
+    assert_eq!(status, 200, "{resumed}");
+    let answer = structured(&resumed);
+    assert_eq!(answer["job"], Value::Null, "{resumed}");
+    assert_eq!(answer["closed"], json!("run_settled"), "{resumed}");
+    assert!(answer.get("conversation").is_none(), "{resumed}");
+    assert_eq!(
+        run_and_job_6666(&su, leased).await,
+        (
+            "cancelled".to_string(),
+            Some("channel_archived".to_string()),
+            "done".to_string(),
+            Some("run already settled; job closed".to_string()),
+        )
+    );
+    set_archived_6666(&su, fixture.channel, false).await;
+
+    // ---- 3. restored: new work is listed and claimed ----
+    let fresh = mention_6666(&su, &client, &base, &fixture).await;
+    let (status, inbox) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_inbox_read",
+        json!({"cursor": cursor, "limit": 50}),
+    )
+    .await;
+    assert_eq!(status, 200, "{inbox}");
+    assert!(
+        structured(&inbox)["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .any(|event| event["kind"] == json!("agent_job") && event["channelId"] == channel_text),
+        "a new job of the restored channel is listed: {inbox}"
+    );
+    let (_, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(
+        structured(&claimed)["jobs"].as_array().expect("jobs").len(),
+        1,
+        "{claimed}"
+    );
+    let (fresh_status, _, _, _) = run_and_job_6666(&su, fresh).await;
+    assert!(
+        !["succeeded", "failed", "cancelled", "timed_out"].contains(&fresh_status.as_str()),
+        "the restored channel's new run is not closed: {fresh_status}"
+    );
 }

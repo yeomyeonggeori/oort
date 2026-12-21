@@ -16,7 +16,10 @@
 //!   the caller does not even compute those for this turn (ADR-0135 D1, #2897);
 //! * nothing is cached. A revoke is the next turn's refusal, not "after the TTL".
 
-use momo_settings::{decrypt_personal_link, read_owner_key_for_agent, url_host, LinkCredential};
+use momo_settings::{
+    decrypt_personal_link_for_vault, has_revoked_owner_key_for_agent, read_owner_key_for_agent,
+    url_host, LinkCredential,
+};
 use uuid::Uuid;
 
 use crate::provider::{ProviderEndpoint, ProviderWire};
@@ -30,6 +33,9 @@ pub const PERSONAL_KEY_SOURCE: &str = "personal_key";
 pub enum OwnerKeyTransport {
     /// The transport and the holder (`agent.owner_human_id`) it belongs to.
     Ready(Box<ResolvedTransport>, Uuid),
+    /// The owner's personal key was revoked: close the run silently with 0 sends and 0 channel
+    /// messages written (still audited; ADR-0228 D3 · 로5 #7790).
+    Revoked(&'static str),
     /// No usable personal key for this agent: refuse the turn, say so, and do
     /// not borrow another credential.
     Unavailable(&'static str),
@@ -43,21 +49,80 @@ impl AgentWorker {
         workspace_id: Uuid,
         agent_member_id: Uuid,
     ) -> OwnerKeyTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return OwnerKeyTransport::Unavailable("vault restore sync required");
+        }
         let Some(master_key) = self.config.provider_link_master_key.as_deref() else {
             return OwnerKeyTransport::Unavailable("no master key");
         };
         let stored = with_tenant_tx(&self.pool, workspace_id, move |conn| {
-            Box::pin(
-                async move { read_owner_key_for_agent(conn, workspace_id, agent_member_id).await },
-            )
+            Box::pin(async move {
+                // ADR-0198 증보 3 D8 (#6521): refuse personal-billed execution while
+                // classification is still `Pending` (or not `Personal`), before
+                // touching or decrypting any owner credential.
+                let (classification, status) = momo_agent::load_agent_classification_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                .unwrap_or((None, momo_agent::AgentClassificationStatus::Pending));
+                if !momo_agent::pending_guard_allows(
+                    status,
+                    classification,
+                    momo_agent::PendingBlockedAction::PersonalBilledExecution,
+                ) {
+                    return Ok(Err("classification pending"));
+                }
+                // Serialize against any in-flight `UPDATE personal_provider_link SET revoked_at = now()`
+                // so a concurrent revocation commits before we read the active owner key (#7790).
+                let _: Vec<Uuid> = momo_db::sqlx::query_scalar(
+                    "SELECT l.id \
+                       FROM agent a \
+                       JOIN personal_provider_link l \
+                         ON l.workspace_id = a.workspace_id \
+                        AND l.owner_member_id = a.owner_human_id \
+                      WHERE a.workspace_id = $1 AND a.member_id = $2 \
+                        AND a.invocation_scope = 'owner_only' AND a.uses_owner_key \
+                      FOR SHARE OF l",
+                )
+                .bind(workspace_id)
+                .bind(agent_member_id)
+                .fetch_all(&mut *conn)
+                .await?;
+                if let Some(stored) =
+                    read_owner_key_for_agent(conn, workspace_id, agent_member_id).await?
+                {
+                    return Ok(Ok(Ok(Some(stored))));
+                }
+                if has_revoked_owner_key_for_agent(conn, workspace_id, agent_member_id).await? {
+                    return Ok(Ok(Err("personal_key_revoked")));
+                }
+                Ok(Ok(Ok(None)))
+            })
         })
         .await;
         let stored = match stored {
-            Ok(Some(stored)) => stored,
-            Ok(None) => return OwnerKeyTransport::Unavailable("no active personal key"),
+            Ok(Ok(Ok(Some(stored)))) => stored,
+            Ok(Ok(Ok(None))) => return OwnerKeyTransport::Unavailable("no active personal key"),
+            Ok(Ok(Err("personal_key_revoked"))) => {
+                return OwnerKeyTransport::Revoked("personal_key_revoked");
+            }
+            Ok(Ok(Err(reason))) | Ok(Err(reason)) => return OwnerKeyTransport::Unavailable(reason),
             Err(error) => return OwnerKeyTransport::ReadFailed(error.to_string()),
         };
-        let opened = match decrypt_personal_link(&stored, master_key) {
+        let reader = match self.model_vault_reader(master_key) {
+            Ok(reader) => reader,
+            Err(error) => {
+                tracing::warn!(
+                    agent_member_id = %agent_member_id,
+                    error = %error,
+                    "model vault reader unavailable for personal key; refusing the turn"
+                );
+                return OwnerKeyTransport::Unavailable("personal key unusable");
+            }
+        };
+        let opened = match decrypt_personal_link_for_vault(&stored, workspace_id, &reader) {
             Ok(opened) => opened,
             Err(error) => {
                 // The error text names no key material, only why it was refused.
@@ -96,6 +161,8 @@ impl AgentWorker {
                 endpoint,
                 credential: opened.credential,
                 link_updated_at_ms: None,
+                link_vault_meta: None,
+                key_ref_id: Some(stored.link_id),
             }),
             stored.owner_member_id,
         )

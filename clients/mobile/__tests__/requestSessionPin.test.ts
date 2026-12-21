@@ -130,7 +130,7 @@ it('멤버 사진 내려받기', async () => {
 it('표현 그림 내려받기', async () => {
   firstDownloadAnswers401AfterSwitch();
   await expressionTransport
-    .request({method: 'GET', path: `/v1/workspaces/${WS}/expressions/e1/image?v=1`})
+    .request({method: 'GET', path: `/v1/workspaces/${WS}/expressions/e1/image?size=small&v=1`})
     .catch(() => null);
   expect(fsModule.__state.downloads).toHaveLength(1);
   expectNothingAsSeoyeon();

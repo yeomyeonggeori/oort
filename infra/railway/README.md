@@ -82,8 +82,8 @@ from `WORKER_POSTGRES_PASSWORD` and `POSTGRES_DB` (hand-mapped table below).
 
 `scripts/self_host_env.sh --platform railway` (alias `--railway`; the two are
 byte-identical) reads `RAILWAY_PUBLIC_DOMAIN` and `DATABASE_URL` and prints the
-canonical generator key set (heredoc keys + `oort_public_edge_env_keys`, 45)
-plus `MOMO_SELF_HOST_PLATFORM=railway` outside the heredoc (46). The team
+canonical generator key set (heredoc keys + `oort_public_edge_env_keys`, 47)
+plus `MOMO_SELF_HOST_PLATFORM=railway` outside the heredoc (48). The team
 instance uses `--claim` (zero-base onboarding: the first owner sets their own
 password). Write it outside the repo and outside any scratch directory:
 
@@ -99,9 +99,11 @@ Missing `RAILWAY_PUBLIC_DOMAIN` or `DATABASE_URL` is a hard fail (the compose
 
 | Key | Source |
 |---|---|
-| heredoc + `OORT_SITE_ADDRESS` + `OORT_CSP_CONNECT_SRC` | generator (45) |
+| heredoc + `OORT_SITE_ADDRESS` + `OORT_CSP_CONNECT_SRC` | generator (47) |
 | `MOMO_SELF_HOST_PLATFORM=railway` | stamp outside the heredoc (#2328). `railway.json` `notes.platformStamp`. |
 | `NOTIFIER_POSTGRES_PASSWORD` / `NOTIFIER_DATABASE_URL` | generator (#2193). Role `momo_notifier`, BYPASSRLS, table-scoped GRANTs. |
+| `MOMO_INSTANCE_ID` | generator (#6552). Shared identically by `api` and `agent-worker` via `${{shared.MOMO_INSTANCE_ID}}`; trailing newlines or control characters stop boot. |
+| `MODEL_VAULT_INTERNAL_AUTH_KEY` | generator (#6665). Shared strictly by `api` and `agent-worker` via `${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}` for mutual authentication on the private model-vault seal door; must differ from `PROVIDER_LINK_MASTER_KEY` and all other master keys. |
 
 1. Paste the file into **Project Settings → Shared Variables** (Raw Editor).
    Then open `OORT_CSP_CONNECT_SRC` and `CENTRIFUGO_ALLOWED_ORIGINS` and check
@@ -115,6 +117,38 @@ Missing `RAILWAY_PUBLIC_DOMAIN` or `DATABASE_URL` is a hard fail (the compose
    every service (webhook-sender, for one, must not hold `CENT_API_KEY`).
    `check_railway_catalog.py` compares each service's names with its compose
    twin's `environment` keys plus the Railway-only extras it names.
+
+**`MOMO_INSTANCE_ID` is set once and never changes** (ADR-0228 D4). The model
+vault binds every new-format key to it; with a different value the keys sealed
+under the old one no longer open (the worker closes those calls instead of
+using the env key). Putting the old value back on `api` and `agent-worker`
+and redeploying both opens them again. Restore it before entering any key
+again: a key saved while the changed value was live is sealed to that value and
+has to be entered once more after the restore. Only a lost value means entering
+the model keys again. So:
+
+- Running the generator again prints a **new random** value for every generated
+  secret that is not exported — `MOMO_INSTANCE_ID` and the master keys included. Never
+  paste a fresh render over an existing project's Shared Variables: either
+  export every value in use first (`export MOMO_INSTANCE_ID='<the value in use>'`
+  and the rest, copied from Shared Variables, not printed) and check the output
+  still carries them (also `RAILWAY_PUBLIC_DOMAIN` and `DATABASE_URL`, which the
+  generator requires), or copy only the lines you are adding. Write the output
+  to a **new** file name (for example `railway-oort.new.env`), never over your
+  existing local copy: the shell empties a `>` target before the script runs.
+  Load values from a `0600` file instead of typing keys, so they stay out of
+  shell history.
+- Keep a copy of the shared variables (at least `MOMO_INSTANCE_ID` and the
+  master keys) in a **separate place** from your database backups (a secrets
+  manager or another encrypted location, never the dump's archive or bucket;
+  ADR-0228 D4); a restore needs the same values.
+- A project deployed before this variable existed: **create the shared variable
+  `MOMO_INSTANCE_ID` first** (the generator's `MOMO_INSTANCE_ID=` line, or
+  `inst-` followed by `openssl rand -hex 16`), **then update the `api` and
+  `agent-worker` services** so both carry
+  `MOMO_INSTANCE_ID` = `${{shared.MOMO_INSTANCE_ID}}`.
+- **New-envelope write switch (`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`, default `false`, #7759):**
+  enable only on an isolated verification project after confirming matching `MOMO_INSTANCE_ID`, worker-only `PROVIDER_LINK_MASTER_KEY`, distinct `MODEL_VAULT_INTERNAL_AUTH_KEY`, and a clean unmigrated inventory/revocation check. **Never roll back with an old binary or a DB backup alone.** Before the first new-format write, confirm 0 format-2 rows and revocations before returning to a prior reader; after any format-2 registration, replacement, or revocation, unset or set `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED=false` on `agent-worker`, redeploy, and stay on the dual-format + revocation-aware compatible release (monotonic `model_vault_cutover_state` keeps writes held with `503 model_vault_write_held` while active v1/v2 reads continue and revoked keys send 0 times; automated coverage is isolated-PG in-process compatibility testing with synthetic keys and mocked providers, while actual binary swaps and live redeploy restarts remain `runtime-unverified`).
 
 ### Hand-mapped variables
 
@@ -138,9 +172,13 @@ compose's default (`${CENTRIFUGO_LOG_LEVEL:-info}`). Paste them decoded, e.g.
 | api | `RAILWAY_RUN_UID` | `0` — the start command drops to uid 10001 itself (see Drive) |
 | api | `MOMO_ATTACHMENT_RECLAIM` | (선택, 기본 꺼짐) 로컬 볼륨 첨부 청소(#4443, ADR-0151 증보 2)를 켠다. **정확히 `1`일 때만 지운다**(`true`·`yes`·빈 값은 꺼짐). 꺼진 채로도 틱마다 지울 수 있는 파일 수·바이트를 로그 한 줄로 남긴다. 켜기 전에 `infra/rust/sql/attachment_reclaim_check.sql`로 대조한다(위 Drive 절). 주기 `MOMO_ATTACHMENT_RECLAIM_INTERVAL_MS`(기본 600000, 최소 10000), 틱당 `MOMO_ATTACHMENT_RECLAIM_BATCH`(기본 50, 1..500). `local` 백엔드에서만 도는 api 프로세스의 잡이고 Google Drive는 notifier가 한다 |
 | api | `CENT_API_URL` | `http://centrifugo.railway.internal:8000/api` |
+| api | `MODEL_VAULT_SEAL_ORIGIN` | `http://agent-worker.railway.internal:8091` — `agent-worker`'s private internal seal door (`privateHostname` + `port`, plain `http` on Railway's private network, never public). `api` delegates all model key sealing here instead of sealing directly (#6665, ADR-0228 D4). api only The model key travels this hop in plaintext; the signature gives authenticity and freshness, not confidentiality. Keep `api` and `agent-worker` on the same host or an encrypted private network, and use `https` if they are ever split across hosts. |
 | api | `MOMO_PUBLIC_BASE_URL` | `https://${{shared.OORT_SITE_ADDRESS}}` — the address GitHub is told to call (ADR-0205 D2) and the origin of the invite links an approval decision answers with (ADR-0186); api only. The generator does not write this key: the scheme is typed here, the host is the one already declared for this edge (see "GitHub App on this instance") |
 | relay | `CENT_API_URL` | `http://centrifugo.railway.internal:8000/api` |
 | agent-worker | `WORKER_DATABASE_URL` | `postgres://momo_worker:${{shared.WORKER_POSTGRES_PASSWORD}}@postgres.railway.internal:5432/${{shared.POSTGRES_DB}}` |
+| agent-worker | `MODEL_VAULT_SEAL_HOST` | `0.0.0.0` — listen host for the private model-vault seal door on Railway's internal network (`public: false`, 0 public ports; #6665). agent-worker only |
+| agent-worker | `MODEL_VAULT_SEAL_PORT` | `8091` — private port for the internal model-vault seal door (`agent-worker.railway.internal:8091`; #6665). agent-worker only |
+| agent-worker | `PROVIDER_LINK_MASTER_KEY` | Sealed service variable only (ADR-0228 D4). Use an independent random secret of at least 32 bytes. Keep it out of shared variables, builds, dumps and the API. |
 | agent-worker | `OORT_SELF_MEDIA_ORIGIN` | `https://${{shared.OORT_SITE_ADDRESS}}` — this edge's own public origin under the worker's own name (`MOMO_PUBLIC_BASE_URL` stays api only, ADR-0205 D1). With it the worker hands a co-hosted-Hermes turn whose request message carries a photo ONE short-lived (5 min), single-use address of that photo (`/v1/self-media/{workspace}/{token}`); without it no address is minted (#4820 C2a). The same value goes to `hermes` |
 | hermes | `OORT_SELF_MEDIA_ORIGIN` | `https://${{shared.OORT_SITE_ADDRESS}}` — the ONE origin the oort image guard lets `image_url` carry. `lockgate.py` refuses a value that is not `https://<lowercase host>[:port]` (no trailing slash, no `:443`) and refuses the name in the volume's `.env` (the file has an allow-list, #4950); unset or empty means the exception is off and every address stays refused (#4820 C2a). The same value as agent-worker |
 | agent-worker | `OORT_API_INTERNAL_ORIGIN` | `http://api.railway.internal:8080` — the api's own private address (`privateHostname` + `port` of the api service above), plain `http` on Railway's private network and **never the public edge**. With it the worker reads the picture a person sent (the one the team AI turns into their profile image) **through the api**: it mints a single-use, 60-second address for that one attachment in the database and spends it itself at `{origin}/v1/self-media/{workspace}/{token}`; the api re-judges ownership (the requester's own complete image in that conversation) and answers the bytes. A Railway volume attaches to one service, so the worker cannot mount api's drive volume, and no `MOMO_DRIVE_*` variable is needed on it (#4934, ADR-0151 증보 3). Unset or not a bare `http(s)://host[:port]` the worker reads its own `MOMO_DRIVE_*` archive as before (on Railway that means it cannot, and the proposal falls back to a plain answer). agent-worker only |
@@ -312,16 +350,20 @@ The api keys its per-IP limits on `rate_limit::client_ip`: the first
 | `POST /v1/claim` | 30 | client IP |
 | `POST /v1/auth/device-link/redeem` | 30 (claim budget) | client IP |
 | `POST /v1/join` | 1200 | client IP |
+| `POST /v1/auth/login` | 5 per account (min 60 s window), 30 failures per IP | account always; IP (courtesy axis) on client IP — if every request lands on one address, 30 failures lock out password login for everyone during that window |
 | password change | 10 per member, 30 per IP | member always; IP only when `X-Forwarded-For` has a value — it calls `client_ip(headers, None)`, so an empty value turns the IP axis off |
 
 Caddy has no `trusted_proxies`, so it replaces the edge's `X-Forwarded-For`
 with its own peer, Railway's edge. Without the `header_up` line every request
 would carry that one address: a single bucket that one anonymous caller can
-exhaust, locking everyone out of claim and device linking. With it, the api
+exhaust, locking everyone out of claim, device linking, and password login. With it, the api
 gets whatever Railway's edge puts in `X-Real-IP`, and a client-sent
 `X-Forwarded-For` never reaches it. If `X-Real-IP` is missing the value is
 empty and `client_ip` falls back to its socket peer — the caddy container's
-address, which is again one bucket for everybody.
+address, which is again one bucket for everybody (including password login's
+30-failure address axis). Whether to restrict login's address axis to a
+trusted proxy's forwarded address only (instead of falling back to the socket
+peer) is a separate decision (#6210).
 
 **Unproven until measured.** Whether `X-Real-IP` is the real client is
 Railway's behaviour, not this repo's, and the only sources are staff answers on
@@ -563,9 +605,10 @@ generator's output, so the domain comes first:
      copy of it (ADR-0004 증보 4 D2(a) — re-issues nothing) and says so on
      stderr. Without it they are fresh randoms and every issued native ingress /
      event-subscription / doorbell secret dies.
-   - `GITHUB_APP_MASTER_KEY` (ADR-0205, #3947) reaches **api only** (one shared
-     reference, optional: empty ⇒ only the GitHub 알림 surface is 503). Do not add
-     it to agent-worker, relay or any Hermes service. The owner sets the value;
+   - `GITHUB_APP_MASTER_KEY` (ADR-0205, #3947) reaches **api and agent-worker
+     only** (one shared reference, optional: empty ⇒ only the GitHub 알림 surface is
+     503; the worker's single GitHub gate opens the App key, #6853). Do not add it
+     to relay or any Hermes service. The owner sets the value;
      the generator emits a fresh random for a new project. `MOMO_PUBLIC_BASE_URL`
      (#4221) is api only as well. An install that predates #3947 adds both by
      hand: see "GitHub App on this instance".
@@ -621,16 +664,19 @@ client-IP gate passes; nobody else gets the link until it does.
 ## GitHub App on this instance (ADR-0205, #4221)
 
 The GitHub surface (`/v1/integrations/github/*`) reads two **api** variables.
-No other service holds either: `check_railway_catalog.py` walks every service
-of the catalog, by name and by `${{shared.GITHUB_APP_MASTER_KEY}}` reference.
+`MOMO_PUBLIC_BASE_URL` is api only; `GITHUB_APP_MASTER_KEY` is also on
+**agent-worker**, whose single GitHub gate is the one code that opens the App's
+private key (ADR-0205 증보 2026-12-10 §2-3, #6853). No other service holds either:
+`check_railway_catalog.py` walks every service of the catalog, by name and by
+`${{shared.GITHUB_APP_MASTER_KEY}}` reference.
 
 - `GITHUB_APP_MASTER_KEY` = `${{shared.GITHUB_APP_MASTER_KEY}}`: the key that
   seals the App's private key and webhook secret in the database. Absent, the
   GitHub routes answer 503 (an unsigned webhook is refused with 401 first) and
   every other route is untouched. It must differ from `JWT_HMAC`, both webhook
-  master keys and `PROVIDER_LINK_MASTER_KEY` (the api refuses to boot
-  otherwise). It never reaches agent-worker, relay, webhook-sender, notifier or
-  the Hermes service (ADR-0205 D1, ADR-0203 D6-2).
+  master keys and the worker-only model master. agent-worker gets the same reference (its GitHub gate; the read
+  door there stays shut until `OORT_GITHUB_REPO_READ=1`). It never reaches relay,
+  webhook-sender, notifier or the Hermes service (ADR-0203 D6-2).
 - `MOMO_PUBLIC_BASE_URL` = `https://${{shared.OORT_SITE_ADDRESS}}`: what the
   App manifest tells GitHub to call (webhook, redirect, setup URL), and the
   origin of the invite links an approval decision answers with (ADR-0186). The
@@ -647,7 +693,7 @@ of the catalog, by name and by `${{shared.GITHUB_APP_MASTER_KEY}}` reference.
 **An install that predates #3947** has no `GITHUB_APP_MASTER_KEY` among its
 shared variables. Add that one variable by hand. Do not re-render the generator
 over live variables: every secret key that is not exported is minted fresh
-(`JWT_HMAC`, the Centrifugo secrets, `PROVIDER_LINK_MASTER_KEY`, the two
+(`JWT_HMAC`, the Centrifugo secrets, the two
 webhook master keys, the database role passwords), which rotates them under a
 running instance once pasted. The generator is for a new project.
 
@@ -677,6 +723,11 @@ running instance once pasted. The generator is for a new project.
    reference is not verifiable from the repo; the api service's Variables tab
    takes the same two values. If `OORT_SITE_ADDRESS` is not the bare host,
    type `https://<domain>` for `MOMO_PUBLIC_BASE_URL` instead.
+   An install made before #6853 also gives agent-worker the key (its GitHub
+   gate; nothing there reads a repository until `OORT_GITHUB_REPO_READ=1`):
+   ```sh
+   railway variable set 'GITHUB_APP_MASTER_KEY=${{shared.GITHUB_APP_MASTER_KEY}}' -s agent-worker --skip-deploys
+   ```
 4. **After that deployment** (`<domain>` is the caddy public host):
    - As the instance operator, `GET /v1/integrations/github/app` answers 200
      with `masterKeyConfigured` and `publicAddressConfigured` both `true`. The
@@ -724,3 +775,17 @@ running instance once pasted. The generator is for a new project.
 
 Do not paste platform secrets into chat, issues, or the tree. Fixture host in
 tests is `example.test`.
+
+
+### Model master isolation (ADR-0228 D4)
+
+Set `PROVIDER_LINK_MASTER_KEY` as a sealed variable on **agent-worker** alone.
+For an existing deployment, copy the exact value from the old shared variable
+to that service before removing the API binding and the shared variable.
+Keep the installation ID and generation unchanged. Redeploy both services.
+The generator never prints this secret. An absent or rejected master closes
+model calls and connection tests. Messaging stays available.
+
+This separates service credentials. Someone with project-wide read access,
+including a project token, can still obtain both masters and a database copy.
+Limit that access and keep recovery material apart from database backups.

@@ -5,9 +5,14 @@
 //! One turn is:
 //!
 //! 1. **claim** — [`momo_outbox::claim_agent_job_batch`] takes pending
-//!    `kind='agent_job' AND method='publish'` rows `FOR UPDATE SKIP LOCKED`,
-//!    at most one per `partition_key` (= `agent_member_id`), and flips them to
-//!    `processing` in the same statement. Loss-free (it depends only on commit
+//!    `kind='agent_job'` rows whose `method` is in
+//!    [`momo_outbox::WORKER_JOB_METHODS`] — `publish` (a first-turn job)
+//!    and `resume_approval` (the job an approved approval enqueues) —
+//!    `FOR UPDATE SKIP LOCKED`, at most one per `partition_key`
+//!    (= `agent_member_id`), and flips them to `processing` in the same
+//!    statement. A mention emits `publish` for this worker or `gateway` for a
+//!    gateway turn; `gateway` rows are never in this list (they belong to the
+//!    gateway claim). Loss-free (it depends only on commit
 //!    visibility); a high-water-mark cursor is forbidden (L4 §3.5).
 //! 2. **resolve the provider** — the operator's `provider_link` row when it is
 //!    present, decryptable and usable, else the env transport (ADR-0004 증보 1
@@ -89,13 +94,25 @@ pub mod context;
 pub mod egress;
 pub mod embed;
 pub mod extract;
+// ADR-0205 증보 2026-12-10 §2-3 (#6853): the single GitHub gate. Not wired into the turn loop yet.
+pub mod github_gate;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
+/// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
+mod kometto;
+/// #7443 (아17) · #7790 (로5) — live-reply key failover, preview/pre-send entitlement parity,
+/// candidate policy, and ledger reservation/settlement.
+mod live_key_failover;
+pub use live_key_failover::{LiveEntitlementPreviewRequest, PreSendGuardVerdict};
 pub mod oauth;
 pub mod partial;
 pub mod payload;
 mod personal;
+mod photo_keys;
+pub mod private_tools;
+mod probe_keys;
 pub mod provider;
+pub mod read_floor;
 pub mod responses;
 /// #4820 C2a — the photo address the co-hosted Hermes' picture tool reads: the worker's half (mint + the one line).
 /// #4934 — and the worker's own read of a requester's attachment through the api's private address.
@@ -108,12 +125,13 @@ mod team_ai;
 mod team_ai_files;
 pub mod tool_exec;
 pub mod topics;
+pub mod vault_seal_door;
 
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use a2a::{route_a2a_mentions_in_tx, A2aSend};
+use a2a::{route_a2a_mentions_with_shared_runner_in_tx, A2aSend};
 use momo_agent::approval::{
     approval_payload, approval_request_body, approval_request_props, attach_request_message_in_tx,
     create_pending_approval_in_tx, default_expires_at, login_handoff_session_id,
@@ -121,7 +139,9 @@ use momo_agent::approval::{
     AUDIT_LOGIN_HANDOFF_SESSION_ID_DROPPED, AUDIT_SCHEMA_LOGIN_HANDOFF_SESSION_ID_DROPPED,
 };
 use momo_agent::tools::{
-    ApprovalReason, ToolCall, ACTION_TYPE_TOOL_CALL, TOOL_AUDIT_SCHEMA, WORK_SESSION_SPAWN,
+    ApprovalReason, ToolCall, ACTION_TYPE_TOOL_CALL, PRIVATE_TOOL_CALL_CAP_NOTICE,
+    PRIVATE_TOOL_CHARS_CAP_NOTICE, PRIVATE_TOOL_MAX_CALLS, PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS,
+    PRIVATE_TOOL_TURN_FALLBACK_REPLY, TOOL_AUDIT_SCHEMA, WORK_SESSION_SPAWN,
 };
 use momo_agent::{
     agent_display_name_in_tx, hosted_skip_notice_body, hosted_skip_notice_key,
@@ -132,28 +152,33 @@ use momo_agent::{
 };
 use momo_agent::{
     approval_reason, consume_run_step_in_tx, create_agent_run_in_tx, finish_run_in_tx,
-    lock_gateway_run_in_tx, mark_run_started_in_tx, park_run_for_approval_in_tx,
-    record_run_usage_in_tx, welcome_run_input, GatewayRunSnapshot, NewAgentRun, RunStatus,
-    RunTrigger, RunUsageReport, WelcomeKind, AUDIT_APPROVAL_REQUESTED, PROVIDER_REQUIRED_BODY,
-    WELCOME_AUDIT_PROVIDER_REQUIRED, WELCOME_AUDIT_SCHEMA,
+    load_agent_resume_context_in_tx, lock_gateway_run_in_tx, mark_run_started_in_tx,
+    park_run_for_approval_in_tx, record_run_usage_in_tx, welcome_run_input, GatewayRunSnapshot,
+    NewAgentRun, RunStatus, RunTrigger, RunUsageReport, WelcomeKind, AUDIT_APPROVAL_REQUESTED,
+    PROVIDER_REQUIRED_BODY, WELCOME_AUDIT_PROVIDER_REQUIRED, WELCOME_AUDIT_SCHEMA,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::postgres::PgListener;
+use momo_db::sqlx::Row as _;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
-    patch_message_props_in_tx, send_message_in_tx, send_run_line_in_tx, send_thread_notice_in_tx,
-    stream_message_body_in_tx, MessageType, NewMessage, StreamCloseOutcome, StreamEdit,
-    STREAM_PROPS_KEY,
+    agent_context_window_for_member_in_tx, patch_message_props_in_tx, send_message_in_tx,
+    send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, EditedFrameRefs,
+    MessageType, NewMessage, StreamCloseOutcome, StreamEdit, STREAM_PROPS_KEY,
 };
 use momo_outbox::{
     backoff_seconds, claim_agent_job_batch, mark_done, mark_failed, requeue, ClaimedAgentJob,
     NOTIFY_CHANNEL,
 };
 use momo_settings::{
-    decrypt_chain_entry, decrypt_link, is_unsafe_secret, read_agent_pin, read_chain,
-    read_default_ai, read_link, redacted_endpoint_label, reseal_link_credential, resolve_link,
-    seal_bearer, DefaultAiRole, LinkCredential, OpenAiOAuthCredential, PinKind, PinModelRoute,
-    PinReadError, ProviderSource, StoredAgentPin,
+    check_absent_master_key, decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link,
+    decrypt_link_for_vault, is_unsafe_secret, read_agent_pin, read_chain, read_default_ai,
+    read_link, redacted_endpoint_label, reseal_link_credential, reseal_link_envelope, resolve_link,
+    seal_bearer, seal_v2, CryptoError, DefaultAiRole, LinkCredential, ModelCredentialPurpose,
+    ModelCredentialScope, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
+    OpenAiOAuthCredential, PinKind, PinModelRoute, PinReadError, ProviderSource,
+    ResealProviderLinkEnvelope, StoredAgentPin, VaultError, MODEL_ENVELOPE_FORMAT_LEGACY,
+    MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -162,10 +187,10 @@ use uuid::Uuid;
 pub use config::WorkerConfig;
 use context::{assemble, now_context_block};
 use oauth::{relogin_message, HttpTokenRefresher, RefreshError, TokenRefresher, EXPIRY_SKEW_MS};
-use payload::AgentJobPayload;
+use payload::{AgentJobPayload, RecentMessage};
 use provider::{
-    http_provider, ChatProvider, ChatRequest, ChatUsage, ProviderEndpoint, ProviderError,
-    ProviderToolCall, ProviderWire,
+    http_provider, ChatMessage, ChatProvider, ChatRequest, ChatUsage, ProviderEndpoint,
+    ProviderError, ProviderToolCall, ProviderWire,
 };
 use tool_exec::ToolContext;
 
@@ -239,6 +264,8 @@ pub enum WorkerError {
     Claim(#[from] momo_db::sqlx::Error),
     #[error("provider client build failed: {0}")]
     Http(#[from] reqwest::Error),
+    #[error("failed to bind internal model vault seal listener: {0}")]
+    SealDoorBind(String),
 }
 
 /// What one drain iteration did — the unit the conformance tests assert on.
@@ -359,25 +386,162 @@ fn redact_url_userinfo(text: &str) -> String {
     out
 }
 
+/// Short-TTL poll interval before checking `provider_link.updated_at` again.
+const PROVIDER_LINK_CACHE_TTL: Duration = Duration::from_millis(2_000);
+
+/// Maximum lifetime of a cached open/closed `provider_link` decision before the
+/// worker must re-read and re-evaluate (decrypt / check) the stored row even
+/// when `updated_at_ms` has not changed (ADR-0228 D4 / #6552).
+///
+/// This single constant bounds both:
+/// - how long an unchanged `updated_at_ms` row may skip re-evaluation via
+///   `touch_cache()`, and
+/// - how long a warm decision may be retained across a transient DB outage
+///   before failing closed.
+pub const PROVIDER_LINK_DECISION_MAX_AGE: Duration = Duration::from_secs(30);
+
 /// Short-TTL cache in front of the per-job `provider_link` read + decrypt
 /// (Swift `ProviderLinkCache`).
 ///
 /// Reading and — especially — AES-GCM-decrypting the singleton on *every* job
 /// would put a SHA-256 + AEAD open on the hot path. So: serve a cached answer
-/// for the TTL; after it, issue one cheap `SELECT` and skip the decrypt entirely
-/// when `updated_at` is unchanged. An operator's GUI change is picked up on the
-/// first job after the window, never on a restart. A transient DB error keeps
-/// the last-known value (fail safe, not fail blank).
+/// for the TTL; after it, issue one cheap `SELECT` and skip the decrypt while
+/// `updated_at` is unchanged and the decision is still within
+/// [`PROVIDER_LINK_DECISION_MAX_AGE`]. An operator's GUI change is picked up on
+/// the first job after the TTL window, never on a restart. A DB error on a cold
+/// read (or once the decision lifetime expires) fails closed rather than
+/// falling back to the env key; a transient DB error while a warm decision is
+/// still alive retains that last-known decision without extending its max age.
 struct ProviderLinkCache {
-    entry: Mutex<Option<CachedLink>>,
+    entry: Arc<Mutex<Option<CachedLink>>>,
     ttl: Duration,
+    max_decision_age: Duration,
 }
 
+impl ProviderLinkCache {
+    fn new(ttl: Duration, max_decision_age: Duration) -> Self {
+        ProviderLinkCache {
+            entry: Arc::new(Mutex::new(None)),
+            ttl,
+            max_decision_age,
+        }
+    }
+
+    fn invalidator(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let entry = Arc::clone(&self.entry);
+        Arc::new(move || {
+            *entry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        })
+    }
+
+    fn is_decision_alive(&self, cached: &CachedLink, now: Instant) -> bool {
+        now.saturating_duration_since(cached.decided_at) < self.max_decision_age
+    }
+
+    fn is_fresh_hit(&self, cached: &CachedLink, now: Instant) -> bool {
+        now.saturating_duration_since(cached.fetched_at) < self.ttl
+            && self.is_decision_alive(cached, now)
+    }
+
+    fn can_reuse_unchanged_decision(
+        &self,
+        cached: &CachedLink,
+        updated_at_ms: i64,
+        now: Instant,
+    ) -> bool {
+        cached.updated_at_ms == Some(updated_at_ms) && self.is_decision_alive(cached, now)
+    }
+}
+
+/// `ProviderEndpoint::source` when a stored non-unmigrated / v2 / unknown-format
+/// model envelope could not be opened, or when a cold/expired `provider_link` DB
+/// read failed. Causes `provider_is_configured` to return `false` so the worker
+/// closes the turn with 0 env fallback (ADR-0228 D4 / #6456 / #6552).
+pub const VAULT_CLOSED_SOURCE: &str = "vault_closed";
+
 struct CachedLink {
-    /// `None` ⇒ absent / unusable / undecryptable ⇒ use env.
+    /// `None` ⇒ absent / legacy-unusable ⇒ use env (ONLY when `vault_closed` is false).
     resolved: Option<ResolvedLink>,
+    /// True when the stored `provider_link` failed with `ModelOpenError::VaultClosed`:
+    /// MUST NEVER fall back to env while cached.
+    vault_closed: bool,
     updated_at_ms: Option<i64>,
+    /// Last time this cache entry was confirmed against Postgres (or throttled
+    /// during a warm DB outage).
     fetched_at: Instant,
+    /// Last time the open/closed decision itself was freshly evaluated from the
+    /// stored row. Never refreshed by `touch_cache()` or DB-error throttling.
+    decided_at: Instant,
+}
+
+#[derive(Clone)]
+struct LinkVaultMeta {
+    credential_id: Uuid,
+    base_url: String,
+    provider_format: Option<String>,
+    envelope_format: i16,
+    body_generation: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LinkResealPlan {
+    LegacyV1,
+    EnvelopeV2 {
+        credential_id: Uuid,
+        provider_format: String,
+        base_url: String,
+        installation_id: String,
+        next_body_generation: u32,
+    },
+}
+
+/// Decide the refresh write-back envelope format strictly from the stored row's
+/// current format (ADR-0228 D4 / #6456).
+///
+/// Legacy format-1 rows stay on format 1 regardless of `new_envelope_write_enabled`
+/// so background refresh never becomes the first new write. Already-v2 rows
+/// require exact row-bound metadata and an installation id and close loudly
+/// otherwise rather than fabricating defaults or silently dropping rotated tokens.
+fn plan_link_reseal(
+    meta: Option<&LinkVaultMeta>,
+    vault_cfg: &ModelVaultConfig,
+) -> Result<LinkResealPlan, VaultError> {
+    let Some(meta) = meta else {
+        return Err(VaultError::MalformedEnvelope);
+    };
+    if meta.envelope_format == MODEL_ENVELOPE_FORMAT_LEGACY {
+        return Ok(LinkResealPlan::LegacyV1);
+    }
+    if meta.envelope_format != MODEL_ENVELOPE_FORMAT_V2 {
+        return Err(VaultError::UnknownFormat(meta.envelope_format));
+    }
+    let installation_id = vault_cfg
+        .installation_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or(VaultError::InvalidBinding("installation_id"))?
+        .to_string();
+    let provider_format = meta
+        .provider_format
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or(VaultError::InvalidBinding("provider"))?
+        .to_string();
+    if meta.base_url.trim().is_empty() {
+        return Err(VaultError::InvalidBinding("allowed_destination"));
+    }
+    let next_body_generation = meta.body_generation.unwrap_or(0).saturating_add(1).max(1);
+    Ok(LinkResealPlan::EnvelopeV2 {
+        credential_id: meta.credential_id,
+        provider_format,
+        base_url: meta.base_url.clone(),
+        installation_id,
+        next_body_generation,
+    })
 }
 
 /// The operator's link as this process resolved it: where to call, and what the
@@ -386,6 +550,7 @@ struct CachedLink {
 struct ResolvedLink {
     endpoint: ProviderEndpoint,
     credential: LinkCredential,
+    vault_meta: LinkVaultMeta,
 }
 
 /// Everything one turn needs to authenticate itself — and, for an ADR-0147 OAuth
@@ -394,6 +559,19 @@ struct ResolvedLink {
 /// The env fallback produces one of these too (a [`LinkCredential::Bearer`] with
 /// no `link_updated_at_ms`), so the turn loop has exactly one shape to handle and
 /// the OAuth path is not a second code path bolted alongside it.
+/// Outcome of resolving a workspace-scoped team key for one usage purpose (#7794 발1).
+pub enum WorkspaceTeamTransport {
+    /// Workspace has zero rows in `workspace_provider_link`; fall back to installation key.
+    NoWorkspaceKeys,
+    /// Active, enabled, purpose-allowed workspace team key opened strictly as v2.
+    Selected(ResolvedTransport),
+    /// Workspace has workspace team keys, so installation fallback is forbidden (issuance off,
+    /// purpose disabled, revoked, model disallowed, or missing direct-URL pricing).
+    Blocked(&'static str),
+    /// Transient database read failure.
+    ReadFailed(&'static str),
+}
+
 pub struct ResolvedTransport {
     pub endpoint: ProviderEndpoint,
     credential: LinkCredential,
@@ -401,6 +579,28 @@ pub struct ResolvedTransport {
     /// re-seal writes against. `None` when the credential came from env, which
     /// is also what makes "env links are never written back" structural.
     link_updated_at_ms: Option<i64>,
+    /// Row metadata for v2 re-seal preservation on refresh write-back (boxed to keep
+    /// `ResolvedTransport` compact across `SummaryModel` / `DefaultAiOutcome` enums).
+    link_vault_meta: Option<Box<LinkVaultMeta>>,
+    /// Database key reference UUID (`provider_link.credential_id`, `provider_link_chain.id`,
+    /// or `personal_provider_link.id`); `None` for environment or vault-closed transports.
+    pub(crate) key_ref_id: Option<Uuid>,
+}
+
+/// #6773 — a [`ResolvedTransport`] and whether it is a guess (`provider_link` could not be read
+/// and no live decision stood in for it). See [`AgentWorker::resolve_transport`].
+struct CheckedTransport {
+    transport: ResolvedTransport,
+    read_failed: bool,
+}
+
+impl From<ResolvedTransport> for CheckedTransport {
+    fn from(transport: ResolvedTransport) -> Self {
+        Self {
+            transport,
+            read_failed: false,
+        }
+    }
 }
 
 impl ResolvedTransport {
@@ -429,8 +629,9 @@ impl ResolvedTransport {
 pub struct AgentWorker {
     pool: PgPool,
     drive: Arc<dyn momo_drive::DriveArchive>,
-    /// #4934 — the client the worker reads a requester's attachment through the api with. Built only when
-    /// `OORT_API_INTERNAL_ORIGIN` is set; follows no redirect and ignores proxies (`self_media::attachment_client`).
+    /// #4934 / #6117 — the client the worker uses for the api's private attachment and runtime-config
+    /// doors. Built only when `OORT_API_INTERNAL_ORIGIN` is set; follows no redirect and ignores proxies
+    /// (`self_media::attachment_client`).
     attachment_client: Option<reqwest::Client>,
     provider: Arc<dyn ChatProvider>,
     /// The OAuth token endpoint client (ADR-0147 결정 2). A seam, so the
@@ -448,6 +649,99 @@ pub struct AgentWorker {
     embed: embed::EmbedService,
     /// Woken when this process stores a memory item, so the embedding loop does not wait a poll.
     items_stored: tokio::sync::Notify,
+    /// Pre-bound TCP listener for the private internal model vault seal door (#6665).
+    seal_listener: Mutex<Option<tokio::net::TcpListener>>,
+    /// #6773 — the clock the scripted line's ten-minute window is measured on: `None` in production
+    /// (the database clock, the one `message.created_at` is written on); a conformance test injects
+    /// its own ([`AgentWorker::with_scripted_clock`]).
+    scripted_clock: Option<ScriptedClock>,
+    /// #7379 — closed registry of built-in private tools (never mutated by
+    /// profile, arguments, or model output).
+    private_tools: Arc<private_tools::PrivateToolRegistry>,
+}
+
+/// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
+pub type ScriptedClock = Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>;
+
+struct PreparedTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    owner_key_turn: bool,
+    pinned: bool,
+    shared_runner_allowed_models: Option<Vec<String>>,
+    is_shared_runner_profile: bool,
+    pinned_route: Option<PinModelRoute>,
+    cohosted_pin: bool,
+    owner_key_holder: Option<Uuid>,
+    turn_purpose: momo_settings::KeyUsagePurpose,
+    transport: ResolvedTransport,
+    quoted_message_id: Option<Uuid>,
+    answer_root_id: Option<Uuid>,
+    started_address: momo_agent::AgentRunAddress,
+    input_taint: momo_agent::signal::RunInputTaint,
+}
+
+#[derive(Clone, Copy)]
+struct TurnStatsBase {
+    window_message_count: usize,
+    dropped_turn_count: usize,
+    context_chars: usize,
+    digest_count: usize,
+    digest_chars: usize,
+    item_count: usize,
+    item_chars: usize,
+}
+
+impl TurnStatsBase {
+    fn build(&self, memory_tool_call_count: usize) -> momo_agent::memory::RunContextStats {
+        momo_agent::memory::RunContextStats::from_counts(
+            self.window_message_count,
+            self.dropped_turn_count,
+            self.context_chars,
+            self.digest_count,
+            self.digest_chars,
+            self.item_count,
+            self.item_chars,
+            memory_tool_call_count,
+        )
+    }
+}
+
+struct AssembledTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    owner_key_turn: bool,
+    pinned: bool,
+    is_shared_runner_profile: bool,
+    cohosted_pin: bool,
+    owner_key_holder: Option<Uuid>,
+    turn_purpose: momo_settings::KeyUsagePurpose,
+    transport: ResolvedTransport,
+    quoted_message_id: Option<Uuid>,
+    answer_root_id: Option<Uuid>,
+    started_address: momo_agent::AgentRunAddress,
+    door_turn: Option<hosted_door::DoorTurn>,
+    private_tools_offered: bool,
+    self_media_line: Option<String>,
+    stats_base: TurnStatsBase,
+    request: provider::ChatRequest,
+    refreshed_this_turn: bool,
+}
+
+struct CompletedTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    transport: ResolvedTransport,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    door_turn: Option<hosted_door::DoorTurn>,
+    self_media_line: Option<String>,
+    usage: Option<provider::ChatUsage>,
+    completion: provider::ChatCompletion,
 }
 
 impl AgentWorker {
@@ -485,7 +779,25 @@ impl AgentWorker {
             local_base_url: String::new(),
         })
         .await;
-        Ok(AgentWorker::with_refresher(pool, provider, refresher, config).with_drive(drive))
+        let seal_listener = if config.model_vault_seal.internal_auth_key.is_some() {
+            let bind_addr = format!(
+                "{}:{}",
+                config.model_vault_seal.host, config.model_vault_seal.port
+            );
+            let listener = tokio::net::TcpListener::bind(&bind_addr)
+                .await
+                .map_err(|err| WorkerError::SealDoorBind(format!("{bind_addr}: {err}")))?;
+            Some(listener)
+        } else {
+            None
+        };
+        let worker =
+            AgentWorker::with_refresher(pool, provider, refresher, config).with_drive(drive);
+        *worker
+            .seal_listener
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = seal_listener;
+        Ok(worker)
     }
 
     /// Build from an existing pool + provider (conformance tests), with the real
@@ -506,17 +818,17 @@ impl AgentWorker {
         refresher: Arc<dyn TokenRefresher>,
         config: WorkerConfig,
     ) -> AgentWorker {
-        let ttl = Duration::from_millis(2_000);
         let config_memory = config.memory.clone();
+        let private_tools = private_tools::PrivateToolRegistry::builtins(&pool, &config_memory);
         let attachment_client = config
             .api_internal_origin
             .as_ref()
             .and_then(|_| self_media::attachment_client());
         if config.api_internal_origin.is_some() && attachment_client.is_none() {
-            // Every read would answer "unavailable" without a trace otherwise (the TLS backend did not start).
+            // Every api read would fail closed without a trace otherwise (the TLS backend did not start).
             tracing::error!(
-                "OORT_API_INTERNAL_ORIGIN is set but the HTTP client for attachment reads could not be built; \
-                 a requester's picture cannot be read"
+                "OORT_API_INTERNAL_ORIGIN is set but the HTTP client for private api reads could not be built; \
+                 attachments are unavailable and hosted expressions stay on the old size table"
             );
         }
         AgentWorker {
@@ -526,15 +838,178 @@ impl AgentWorker {
             provider,
             refresher,
             config,
-            link_cache: ProviderLinkCache {
-                entry: Mutex::new(None),
-                ttl,
-            },
+            link_cache: ProviderLinkCache::new(
+                PROVIDER_LINK_CACHE_TTL,
+                PROVIDER_LINK_DECISION_MAX_AGE,
+            ),
             summary: summary::SummaryState::new(),
             consolidate: consolidate::ConsolidateState::new(),
             embed: embed::EmbedService::from_config(&config_memory),
             items_stored: tokio::sync::Notify::new(),
+            seal_listener: Mutex::new(None),
+            scripted_clock: None,
+            private_tools: Arc::new(private_tools),
         }
+    }
+
+    /// #7379 — attach a closed [`private_tools::PrivateToolRegistry`] to this
+    /// worker (used by conformance tests to register a probe private tool).
+    pub fn with_private_tools(mut self, registry: private_tools::PrivateToolRegistry) -> Self {
+        self.private_tools = Arc::new(registry);
+        self
+    }
+
+    fn memory_serve_timeout_ms(&self) -> u32 {
+        u32::try_from(self.config.memory.serve_timeout.as_millis()).unwrap_or(u32::MAX)
+    }
+
+    fn private_tool_call_options(
+        &self,
+        is_cohosted_hermes: bool,
+    ) -> private_tools::PrivateToolCallOptions {
+        private_tools::PrivateToolCallOptions {
+            operator_switches: self.config.memory.operator_switches,
+            is_cohosted_hermes,
+            memory_serve_timeout_ms: self.memory_serve_timeout_ms(),
+        }
+    }
+
+    /// Resolve the private tool definitions visible to one run using the single
+    /// shared memory-read-tools verdict (#7394).
+    ///
+    /// Fails closed (returns zero memory-read tools) on any database or timeout
+    /// error so a transient failure never widens visibility or breaks the turn.
+    pub async fn resolve_private_tools_for_run(
+        &self,
+        workspace_id: Uuid,
+        run_id: Uuid,
+        enabled_names: &[String],
+        is_cohosted_hermes: bool,
+    ) -> Vec<momo_agent::tools::ToolDefinition> {
+        if is_cohosted_hermes {
+            return Vec::new();
+        }
+        let memory_verdict = if enabled_names
+            .iter()
+            .any(|name| self.private_tools.is_memory_read_tool(name))
+        {
+            match momo_agent::evaluate_memory_read_tools_gate(
+                &self.pool,
+                workspace_id,
+                run_id,
+                self.config.memory.operator_switches,
+                is_cohosted_hermes,
+                None,
+                self.memory_serve_timeout_ms(),
+            )
+            .await
+            {
+                Ok(verdict) => Some(verdict),
+                Err(error) => {
+                    tracing::warn!(
+                        run_id = %run_id,
+                        error = %error,
+                        "memory read tools gate evaluation failed; failing closed"
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        self.private_tools.enabled_definitions_with_verdict(
+            enabled_names,
+            memory_verdict,
+            is_cohosted_hermes,
+        )
+    }
+
+    /// Execute one call directly through the worker's closed private-tool lane
+    /// (without settling the surrounding turn). Exposed for conformance tests
+    /// that assert exact zero-delta counts on `message`, `outbox`, and realtime
+    /// frames around the private tool call itself.
+    pub async fn dispatch_private_tool_call(
+        &self,
+        context: &private_tools::PrivateToolContext,
+        call: &ToolCall,
+        enabled_names: &[String],
+    ) -> Result<private_tools::PrivateToolCallDisposition, DbError> {
+        self.dispatch_private_tool_call_with_hermes(context, call, enabled_names, false)
+            .await
+    }
+
+    /// Like [`Self::dispatch_private_tool_call`], with explicit co-hosted Hermes
+    /// flag so conformance tests can exercise direct-call closure on Hermes runs (#7394).
+    pub async fn dispatch_private_tool_call_with_hermes(
+        &self,
+        context: &private_tools::PrivateToolContext,
+        call: &ToolCall,
+        enabled_names: &[String],
+        is_cohosted_hermes: bool,
+    ) -> Result<private_tools::PrivateToolCallDisposition, DbError> {
+        let step_ceiling = self.config.a2a.clamped().max_steps;
+        private_tools::execute_private_tool_call_with_options(
+            &self.pool,
+            &self.private_tools,
+            context,
+            call,
+            enabled_names,
+            step_ceiling,
+            self.private_tool_call_options(is_cohosted_hermes),
+        )
+        .await
+    }
+
+    /// #6773 — measure the scripted line's window on `clock` instead of the wall clock
+    /// (conformance tests that check 「within ten minutes 0, after ten minutes 1」 without waiting).
+    pub fn with_scripted_clock(mut self, clock: ScriptedClock) -> Self {
+        self.scripted_clock = Some(clock);
+        self
+    }
+
+    /// Build the worker's internal model vault seal door state wired to this
+    /// worker's pool, master key, vault config, auth key, and primary-link cache
+    /// invalidation callback (ADR-0228 D4 금1 ②-1, #6665).
+    pub fn vault_seal_door_state(&self) -> vault_seal_door::VaultSealDoorState {
+        let mut door = vault_seal_door::VaultSealDoorState::new(
+            self.pool.clone(),
+            self.config.provider_link_master_key.clone(),
+            self.config.model_vault.clone(),
+            self.config.model_vault_seal.internal_auth_key.clone(),
+        )
+        .with_legacy_read_enabled(self.config.model_vault_legacy_read_enabled)
+        .with_model_key_issuance(self.config.model_key_issuance_enabled)
+        .with_on_primary_updated(self.link_cache.invalidator())
+        .with_photo(vault_seal_door::PhotoDoorDeps {
+            client: Arc::new(momo_image_model::GuardedImageModel::new(
+                self.config.egress.clone(),
+                momo_image_model::DEFAULT_DEADLINE,
+            )),
+            images: Arc::new(momo_image_model::ImageModelConfig::from_env()),
+            env_provider: self.config.provider.clone(),
+        })
+        .with_probe(vault_seal_door::ProbeDoorDeps::new(
+            Arc::new(momo_provider_probe::GuardedProviderProbe::new(
+                self.config.egress.clone(),
+                vault_seal_door::DEFAULT_PROBE_HOP_TIMEOUT,
+            )),
+            self.config.provider.clone(),
+        ));
+        if let Some(path) = self.config.model_vault_epoch_ledger_path.clone() {
+            door = door.with_epoch_ledger_path(path);
+        }
+        door
+    }
+
+    /// Override the `provider_link` cache poll TTL and decision max lifetime
+    /// (conformance tests that verify decision expiry without waiting 30 s).
+    pub fn with_link_cache_timings(
+        mut self,
+        ttl: Duration,
+        max_decision_age: Duration,
+    ) -> AgentWorker {
+        self.link_cache = ProviderLinkCache::new(ttl, max_decision_age);
+        self
     }
 
     /// Replace the embedder (conformance tests: a mock, a slow one, a failing one). The real model
@@ -581,7 +1056,7 @@ impl AgentWorker {
             ..DrainStats::default()
         };
         for job in claimed {
-            match self.process(job).await {
+            match Box::pin(self.process(job)).await {
                 Settlement::Answered { delegated, blocked } => {
                     stats.answered += 1;
                     stats.delegated += delegated;
@@ -622,10 +1097,52 @@ impl AgentWorker {
     }
 
     // -----------------------------------------------------------------------
-    // one job
+    // one job (split into sequential phases so debug async frames never
+    // stack-overflow the default 2 MiB tokio/libtest thread stack)
     // -----------------------------------------------------------------------
 
     async fn process(&self, job: ClaimedAgentJob) -> Settlement {
+        let mut prepared = None;
+        let early = Box::pin(self.prepare_job_turn(job, &mut prepared)).await;
+        let Some(mut prepared) = prepared else {
+            return early;
+        };
+        // ADR-0201 — the workspace's team AI takes its own short, bounded turn
+        // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
+        // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
+        if !prepared.owner_key_turn
+            && !prepared.payload.is_resume()
+            && !prepared.input_taint.is_tainted()
+        {
+            if let Some(settlement) = Box::pin(self.run_team_ai_turn(
+                &prepared.job,
+                &prepared.payload,
+                prepared.run_id,
+                &mut prepared.transport,
+            ))
+            .await
+            {
+                return settlement;
+            }
+        }
+        let mut assembled = None;
+        let early = Box::pin(self.assemble_prepared_turn(*prepared, &mut assembled)).await;
+        let Some(assembled) = assembled else {
+            return early;
+        };
+        let mut completed = None;
+        let early = Box::pin(self.run_assembled_turn_loop(*assembled, &mut completed)).await;
+        let Some(completed) = completed else {
+            return early;
+        };
+        Box::pin(self.finalize_completed_turn(*completed)).await
+    }
+
+    async fn prepare_job_turn(
+        &self,
+        job: ClaimedAgentJob,
+        next: &mut Option<Box<PreparedTurn>>,
+    ) -> Settlement {
         let mut payload: AgentJobPayload = match serde_json::from_str(&job.payload) {
             Ok(payload) => payload,
             Err(error) => {
@@ -648,6 +1165,80 @@ impl AgentWorker {
             channel_id = %payload.channel_id,
             "processing agent_job"
         );
+
+        // ADR-0229 R22 (#6666) — a job queued in a channel that has since been
+        // archived is closed here, before anything speaks or calls a model: the
+        // run `cancelled`, the job `done`. A failed read is retried, never run.
+        match self.channel_archived(&job, &payload).await {
+            Ok(false) => {}
+            Ok(true) => return self.settle_channel_archived(&job, &payload).await,
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(&job, &format!("channel-archived check: {error}"), &endpoint)
+                    .await;
+            }
+        }
+
+        // #7794 AC4 (ADR-0229) — a job queued in a channel that is now private and no longer
+        // has active agent membership is closed here before any model call or write:
+        // run `cancelled`, outbox `done`. Fail closed on read error.
+        match self
+            .private_channel_membership_missing(&job, &payload)
+            .await
+        {
+            Ok(false) => {}
+            Ok(true) => {
+                return self
+                    .settle_private_channel_access_revoked(&job, &payload)
+                    .await;
+            }
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("private-channel membership check: {error}"),
+                        &endpoint,
+                    )
+                    .await;
+            }
+        }
+
+        // ADR-0229 D1-8 · R18 (#7658) — a job queued for a team agent that has
+        // since been archived is closed here before any delivery, model call, or
+        // app/tool use: the run `cancelled`, the job `done`. Fail closed on read error.
+        match self.agent_archived(&job, &payload).await {
+            Ok(false) => {}
+            Ok(true) => return self.settle_agent_archived(&job, &payload).await,
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(&job, &format!("agent-archived check: {error}"), &endpoint)
+                    .await;
+            }
+        }
+
+        // ADR-0229 D3 · 검증 표 「접근 회수·기록」 (#7023 · #7437) — the queued conversation
+        // snapshot is held to the agent's stored read tier as it stands now, before anything reads
+        // it (memory serving, the context window). The captured floor snapshot is re-checked right
+        // before publishing the reply. A failed read is retried, never run on the wide snapshot.
+        let read_floor_snapshot = match read_floor::hold_recent_messages_to_read_floor(
+            &self.pool,
+            job.workspace_id,
+            &mut payload,
+            self.config.channel_access_layer_enabled,
+        )
+        .await
+        {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(&job, &format!("read-tier check: {error}"), &endpoint)
+                    .await;
+            }
+        };
 
         // ADR-0113 증보 2 E3 (#3938, 결재: claim 시점 재확인) — an agent that runs
         // its owner's connected apps takes a job from its owner only. A job
@@ -754,6 +1345,122 @@ impl AgentWorker {
             return Settlement::Skipped;
         };
 
+        // R08: the principal for this turn comes from the stored run, including
+        // the parent of a delegation. Never infer it from a job or an approver.
+        use momo_agent::teammate_call::server::{queued_call_in_tx, Call};
+        let (ws, agent) = (job.workspace_id, payload.agent_member_id);
+        let call = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(queued_call_in_tx(conn, ws, agent, Some(run_id)))
+        })
+        .await;
+        let call = match call {
+            Ok(Call::Closed) => {
+                self.mark_run_failed(ws, run_id, "personal agent call closed", false)
+                    .await;
+                self.settle_done(job.id, Some("personal agent call closed"))
+                    .await;
+                return Settlement::Skipped;
+            }
+            Ok(call) => call,
+            Err(error) => {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("personal call check: {error}"),
+                        &personal::neutral_endpoint(),
+                    )
+                    .await;
+            }
+        };
+
+        // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles permit zero
+        // arbitrary code, zero tool execution, zero personal app volume access, and
+        // execute ONLY models in `shared_runner_allowed_models(runner_models, workspace.settings)`.
+        let shared_runner_workspace_settings = match with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(momo_agent::load_shared_runner_workspace_policy_in_tx(
+                conn, ws, agent,
+            ))
+        })
+        .await
+        {
+            Ok(settings) => settings,
+            Err(error) => {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("shared-runner profile check: {error}"),
+                        &personal::neutral_endpoint(),
+                    )
+                    .await;
+            }
+        };
+        let shared_runner_allowed_models =
+            shared_runner_workspace_settings.as_ref().map(|ws_set| {
+                momo_agent::shared_runner_allowed_models(
+                    &self.config.shared_runner_allowed_models,
+                    ws_set,
+                )
+            });
+        let is_shared_runner_profile = shared_runner_allowed_models.is_some();
+        if !shared_runner_turn_model_allowed(
+            shared_runner_allowed_models.as_deref(),
+            payload.model_or(&self.config.default_model),
+        ) {
+            self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                .await;
+            self.settle_done(job.id, Some("shared_runner_model_not_allowed"))
+                .await;
+            return Settlement::Skipped;
+        }
+
+        // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency slot
+        // acquisition right before executing a team subscription turn.
+        use momo_agent::team_subscription::{
+            recheck_and_acquire_team_subscription_turn_in_tx, TeamSubscriptionStartVerdict,
+        };
+        let team_sub = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+                conn, ws, run_id,
+            ))
+        })
+        .await;
+        match team_sub {
+            Ok(TeamSubscriptionStartVerdict::NotApplicable)
+            | Ok(TeamSubscriptionStartVerdict::Acquired) => {}
+            Ok(TeamSubscriptionStartVerdict::Wait) => {
+                if let Err(error) = momo_outbox::requeue_for_turn_wait(&self.pool, job.id, 1).await
+                {
+                    tracing::error!(outbox_id = job.id, error = %error, "requeue_for_turn_wait failed");
+                }
+                return Settlement::Requeued;
+            }
+            Ok(TeamSubscriptionStartVerdict::Cancel(reason)) => {
+                let code = reason.as_str();
+                let cancel_err = json!({ "code": code, "reason": "team subscription pre-execution check closed" });
+                let _ = with_tenant_tx(&self.pool, ws, move |conn| {
+                    let cancel_err = cancel_err.clone();
+                    Box::pin(async move {
+                        let _ = momo_agent::cancel_run_in_tx(conn, ws, run_id, &cancel_err).await?;
+                        momo_messaging::status_reaction::on_run_terminal_in_tx(conn, ws, run_id)
+                            .await?;
+                        Ok(())
+                    })
+                })
+                .await;
+                self.settle_done(job.id, Some(code)).await;
+                return Settlement::Skipped;
+            }
+            Err(error) => {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("team subscription check: {error}"),
+                        &personal::neutral_endpoint(),
+                    )
+                    .await;
+            }
+        }
+
         // #3396 — the owner-key door and the team door are two roads that never
         // meet: an owner-key turn resolves its owner's key here and does not
         // compute the team transport, the 「기본 AI」 row or any chain hop at
@@ -765,6 +1472,15 @@ impl AgentWorker {
         // #4820 C2a: only the agent pinned to the operator's env link — the co-hosted Hermes — can be
         // handed a photo address. A team link, the team's own resolution or a personal key never is.
         let mut cohosted_pin = false;
+        // #6773: the team transport is closed because `provider_link` could not be read (not because
+        // a stored key is sealed shut) — see `resolve_transport_checked`.
+        let mut link_read_failed = false;
+        let mut owner_key_holder: Option<Uuid> = None;
+        let turn_purpose = if payload.is_welcome() {
+            momo_settings::KeyUsagePurpose::AutomatedWork
+        } else {
+            momo_settings::KeyUsagePurpose::TeamAgentReply
+        };
         let mut transport = if let PinOutcome::Applied(pinned_transport, route, kind) = pin {
             cohosted_pin = matches!(kind, PinKind::OperatorEnv);
             if let Some(route) = route {
@@ -782,12 +1498,30 @@ impl AgentWorker {
                 .await
             {
                 personal::OwnerKeyTransport::Ready(transport, holder) => {
-                    // Defence in depth behind the delivery gates: the turn's
-                    // caller (the author, or the approver of a resumed tool)
-                    // must be the holder. Every door already refuses anyone
-                    // else; this keeps a future door from spending the key.
-                    let caller = payload.approved_by.or(payload.author_member_id);
-                    if caller != Some(holder) {
+                    // ADR-0228 D3 · ADR-0147 증보 2026-12-02 (#7790): legacy admin-assigned
+                    // personal keys (`personal_provider_link`) are strictly owner-only — even
+                    // when teammate calling is enabled on the personal agent.
+                    let permitted = match call {
+                        Call::Allowed { owner, caller } => owner == holder && caller == holder,
+                        Call::Other => {
+                            payload.approved_by.or(payload.author_member_id) == Some(holder)
+                        }
+                        Call::Closed => false,
+                    };
+                    if !permitted || payload.approved_by.is_some_and(|id| id != holder) {
+                        if matches!(call, Call::Allowed { owner, caller } if owner == holder && caller != holder)
+                        {
+                            self.mark_run_failed(
+                                job.workspace_id,
+                                run_id,
+                                "legacy_personal_key_owner_only",
+                                false,
+                            )
+                            .await;
+                            self.settle_done(job.id, Some("legacy_personal_key_owner_only"))
+                                .await;
+                            return Settlement::Skipped;
+                        }
                         return self
                             .settle_personal_key_unavailable(
                                 &job,
@@ -797,7 +1531,13 @@ impl AgentWorker {
                             )
                             .await;
                     }
+                    owner_key_holder = Some(holder);
                     *transport
+                }
+                personal::OwnerKeyTransport::Revoked(reason) => {
+                    return self
+                        .settle_personal_key_revoked_silent(&job, &payload, run_id, reason)
+                        .await;
                 }
                 personal::OwnerKeyTransport::Unavailable(reason) => {
                     return self
@@ -815,7 +1555,44 @@ impl AgentWorker {
                 }
             }
         } else {
-            self.resolve_transport().await
+            let turn_model = payload.model_or(&self.config.default_model).to_string();
+            match self
+                .resolve_workspace_team_transport_for_purpose(
+                    job.workspace_id,
+                    turn_purpose,
+                    Some(&turn_model),
+                )
+                .await
+            {
+                WorkspaceTeamTransport::Selected(ws_transport) => ws_transport,
+                WorkspaceTeamTransport::Blocked(reason) => {
+                    tracing::warn!(
+                        outbox_id = job.id,
+                        workspace_id = %job.workspace_id,
+                        reason,
+                        "workspace team key blocked turn; 0 transmissions and 0 installation fallback"
+                    );
+                    let line =
+                        kometto::sleeping_line_for_source(momo_settings::WORKSPACE_TEAM_KEY_SOURCE);
+                    return self
+                        .settle_provider_required(&job, &payload, run_id, line)
+                        .await;
+                }
+                WorkspaceTeamTransport::ReadFailed(reason) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("workspace team key read failed: {reason}"),
+                            &personal::neutral_endpoint(),
+                        )
+                        .await;
+                }
+                WorkspaceTeamTransport::NoWorkspaceKeys => {
+                    let checked = Box::pin(self.resolve_transport_checked()).await;
+                    link_read_failed = checked.read_failed;
+                    checked.transport
+                }
+            }
         };
 
         // #2897 (ADR-0135 D1: no silent fallback) — no team key, no model call,
@@ -825,19 +1602,53 @@ impl AgentWorker {
         // be presented to an endpoint. The caller is told why in the #2871
         // shape instead.
         if !owner_key_turn && !pinned && !self.provider_is_configured(&transport) {
-            return self.settle_provider_required(&job, &payload, run_id).await;
+            // #6773: the default identity says what it knows about the key (A3 none · A4 attached
+            // but unreachable). A read that failed knows nothing, so it is not said: the job goes
+            // back through the ordinary retry (still no model call — the transport is closed).
+            if link_read_failed {
+                match self
+                    .is_default_identity(job.workspace_id, payload.agent_member_id)
+                    .await
+                {
+                    Ok(false) => {}
+                    Ok(true) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                "provider_link read failed; no scripted line on a guess",
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                    Err(error) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("default identity check: {error}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                }
+            }
+            let line = kometto::sleeping_line_for_source(transport.endpoint.source);
+            return self
+                .settle_provider_required(&job, &payload, run_id, line)
+                .await;
         }
 
         // #3041 — the operator's 「기본 AI」 row, for a turn whose agent chose no
         // model of its own. Resolved once, here, before anything runs: a row
         // that no longer points at the link it was chosen on refuses the turn
         // (the #2871 line) instead of answering on some other provider.
-        let default_ai = if owner_key_turn || pinned {
-            // The team's row (and the chain hop it may point at) is the team's
-            // key: it must not reroute a personal agent (billing confusion), and
-            // it must not reroute a pinned one either (#3873): the row names a
-            // team link and a model id for THAT link, and a pinned agent's link
-            // and model are its own. Its model stays `agent.model`.
+        let default_ai = if owner_key_turn
+            || pinned
+            || transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE
+        {
+            // The team's row (and the chain hop it may point at) is the installation team
+            // key: it must not reroute a personal agent (billing confusion), a pinned agent
+            // (#3873), or a workspace-scoped team key (#7794 — never fall back to installation
+            // `provider_link_chain` or fail against the installation endpoint label).
             DefaultAiOutcome::NotApplicable
         } else {
             self.resolve_default_ai(&payload, run_id, &transport).await
@@ -871,17 +1682,28 @@ impl AgentWorker {
             }
         }
 
-        // queued → running. `false` is not an error: a run being retried after a
-        // transient failure is still `failed` at this point, and its terminal
-        // write below is what moves it. (Swift's claim UPDATE also admits
-        // `failed`; the difference is only which status the row shows mid-turn.)
+        // #7791 (ADR-0228 D2 · 로8): re-check the final effective model after pin / default-AI
+        // resolution and before marking the run running or calling any provider.
+        if !shared_runner_turn_model_allowed(
+            shared_runner_allowed_models.as_deref(),
+            payload.model_or(&self.config.default_model),
+        ) {
+            self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                .await;
+            self.settle_done(job.id, Some("shared_runner_model_not_allowed"))
+                .await;
+            return Settlement::Skipped;
+        }
+
+        // queued → running (or failed → running when re-claimed for a retry attempt
+        // after `settle_retryable` parked the run as `failed` across backoff so it
+        // would not hold a concurrency slot while waiting). Pre-send entitlement
+        // re-verification (#7790) strictly requires `status IN ('queued', 'running')`
+        // and `finished_at IS NULL`, so a retry (`job.attempts > 1`) re-enters
+        // `running` via `resume_run_between_attempts_in_tx` (which never touches
+        // `cancelled`, `timed_out`, or `succeeded`).
         let job_workspace_id = job.workspace_id;
-        let started_address = momo_agent::AgentRunAddress {
-            workspace_id: job.workspace_id,
-            channel_id: payload.channel_id,
-            agent_member_id: payload.agent_member_id,
-            run_id,
-        };
+        let job_attempts = job.attempts;
         // #5084 — the key of the `thinking` frame this start publishes. The first start of a run is
         // `thinking`; a **resumed** start (the job an approval releases) is the frame that takes the
         // rail off 「승인 대기」, and under the same key as the first one Centrifugo's 5-minute cache
@@ -892,9 +1714,117 @@ impl AgentWorker {
             Some(approval_id) => format!("thinking:resumed:{approval_id}"),
             None => "thinking".to_string(),
         };
+        // #7368 · #7398 — a resumed run (the job an approval releases) waited for a human.
+        // The agent may have left the channel, been deactivated or deleted meanwhile (`None`),
+        // or the run may have been cancelled right after approval (`RunStatus::Cancelled`).
+        // Either way a resume must stop *here* — before the window, prompt or memory is read,
+        // a tool runs or the model is called — not carry on and find out at the commit.
+        // When the run proceeds, the locked `agent_run` row supplies the authoritative
+        // `channel_id` and `agent_member_id` rather than trusting the job payload.
+        enum StartGate {
+            Proceed {
+                started: bool,
+                locked_channel_id: Uuid,
+                locked_agent_member_id: Uuid,
+                trigger_message_id: Option<Uuid>,
+                trigger_root_id: Option<Uuid>,
+                is_signal_run: bool,
+                signal_thread_root: Option<Uuid>,
+                signal_allowed_recent: Option<std::collections::HashSet<Uuid>>,
+            },
+            Ineligible,
+            Cancelled,
+        }
+        let is_resume = payload.is_resume();
+        let payload_is_signal = payload.is_signal();
+        let started_channel_id = payload.channel_id;
+        let started_agent_member_id = payload.agent_member_id;
+        let recent_ids: Vec<Uuid> = payload
+            .recent_messages
+            .iter()
+            .filter_map(|message| message.message_id)
+            .collect();
         let started = with_tenant_tx(&self.pool, job.workspace_id, move |conn| {
             Box::pin(async move {
-                let started = mark_run_started_in_tx(conn, run_id).await?;
+                let snapshot = lock_gateway_run_in_tx(conn, job_workspace_id, run_id).await?;
+                if is_resume {
+                    match snapshot.as_ref() {
+                        None => {
+                            close_ineligible_resume_run_in_tx(
+                                conn,
+                                job_workspace_id,
+                                run_id,
+                                started_channel_id,
+                                started_agent_member_id,
+                            )
+                            .await?;
+                            return Ok(StartGate::Ineligible);
+                        }
+                        Some(snapshot) if snapshot.status == RunStatus::Cancelled => {
+                            return Ok(StartGate::Cancelled);
+                        }
+                        Some(_) => {}
+                    }
+                }
+                // ADR-0235 D8 · ADR-0229 R84 (#7755): sync signal flag from `agent_run.input`
+                // BEFORE starting the run, verify active address/assignment/channel/message scope,
+                // and compute the exact signal-thread allow-set for `payload.recent_messages`.
+                let is_signal_run = payload_is_signal
+                    || momo_agent::signal::is_signal_run_in_tx(conn, job_workspace_id, run_id)
+                        .await?;
+                let (signal_thread_root, signal_allowed_recent) = if is_signal_run {
+                    let effective_agent = snapshot
+                        .as_ref()
+                        .map_or(started_agent_member_id, |s| s.agent_member_id);
+                    let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        job_workspace_id,
+                        effective_agent,
+                        run_id,
+                    )
+                    .await?
+                    else {
+                        if snapshot.as_ref().is_some_and(|s| !s.status.is_terminal()) {
+                            momo_agent::cancel_run_in_tx(
+                                conn,
+                                job_workspace_id,
+                                run_id,
+                                &serde_json::json!({
+                                    "code": "signal_scope_closed",
+                                    "reason": "signal address or assignment is no longer active",
+                                }),
+                            )
+                            .await?;
+                            momo_messaging::status_reaction::on_run_terminal_in_tx(
+                                conn,
+                                job_workspace_id,
+                                run_id,
+                            )
+                            .await?;
+                        }
+                        return Ok(StartGate::Cancelled);
+                    };
+                    let allowed = momo_messaging::message_ids_in_thread_in_tx(
+                        conn,
+                        sig.channel_id,
+                        sig.thread_root_id,
+                        &recent_ids,
+                    )
+                    .await?;
+                    (Some(sig.thread_root_id), Some(allowed))
+                } else {
+                    (None, None)
+                };
+                let resumed_between_attempts = if job_attempts > 1 {
+                    momo_agent::run::resume_run_between_attempts_in_tx(conn, run_id).await?
+                } else {
+                    false
+                };
+                let started =
+                    mark_run_started_in_tx(conn, run_id).await? && !resumed_between_attempts;
+                // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
+                momo_messaging::status_reaction::on_run_taken_in_tx(conn, job_workspace_id, run_id)
+                    .await?;
                 // #1161 — read here because the *first slice* of a streamed
                 // answer needs it, and that slice happens before `commit_turn`
                 // ever locks the run. Same source as the commit's
@@ -909,24 +1839,40 @@ impl AgentWorker {
                 // the message and the commit's send dedupes onto it, so a place read
                 // only at the commit would leave every streamed answer where the
                 // opening write put it.
-                let (trigger_message_id, trigger_root_id) =
-                    lock_gateway_run_in_tx(conn, job_workspace_id, run_id)
-                        .await?
-                        .map_or((None, None), |snapshot| {
-                            (snapshot.trigger_message_id, snapshot.trigger_root_id)
-                        });
+                let (
+                    locked_channel_id,
+                    locked_agent_member_id,
+                    trigger_message_id,
+                    trigger_root_id,
+                ) = snapshot.map_or(
+                    (started_channel_id, started_agent_member_id, None, None),
+                    |snapshot| {
+                        (
+                            snapshot.channel_id,
+                            snapshot.agent_member_id,
+                            snapshot.trigger_message_id,
+                            snapshot.trigger_root_id,
+                        )
+                    },
+                );
                 // The rail learns the turn was picked up (goal SRV-B3d). Only
                 // when the transition actually happened: a job re-claimed after
                 // its lease expired finds the run already `running`, and
                 // publishing a second `thinking` for it would reset the client's
                 // liveness clock for work that has been going for minutes.
                 if started {
+                    let rail_address = momo_agent::AgentRunAddress {
+                        workspace_id: job_workspace_id,
+                        channel_id: locked_channel_id,
+                        agent_member_id: locked_agent_member_id,
+                        run_id,
+                    };
                     emit_rail_frame(
                         conn,
                         job_workspace_id,
-                        started_address.channel_id,
+                        rail_address.channel_id,
                         &momo_agent::progress_agent_status_payload(
-                            started_address,
+                            rail_address,
                             momo_agent::AgentPhase::Thinking,
                             now_ms(),
                             &thinking_key,
@@ -934,40 +1880,190 @@ impl AgentWorker {
                     )
                     .await?;
                 }
-                Ok((started, trigger_message_id, trigger_root_id))
+                Ok(StartGate::Proceed {
+                    started,
+                    locked_channel_id,
+                    locked_agent_member_id,
+                    trigger_message_id,
+                    trigger_root_id,
+                    is_signal_run,
+                    signal_thread_root,
+                    signal_allowed_recent,
+                })
             })
         })
         .await;
-        let (quoted_message_id, answer_root_id) = match started {
-            Ok((started, trigger_message_id, trigger_root_id)) => {
-                tracing::debug!(run_id = %run_id, started, "run start transition");
-                (
-                    trigger_message_id.or(payload.trigger_message_id),
+        let (locked_channel_id, locked_agent_member_id, quoted_message_id, answer_root_id) =
+            match started {
+                Ok(StartGate::Proceed {
+                    started,
+                    locked_channel_id,
+                    locked_agent_member_id,
+                    trigger_message_id,
                     trigger_root_id,
+                    is_signal_run,
+                    signal_thread_root,
+                    signal_allowed_recent,
+                }) => {
+                    tracing::debug!(run_id = %run_id, started, "run start transition");
+                    if is_signal_run && !payload.is_signal() {
+                        payload.wake_reason = Some(momo_agent::SIGNAL_WAKE_REASON.to_string());
+                    }
+                    if let Some(allowed) = signal_allowed_recent {
+                        payload.recent_messages.retain(|message| {
+                            message.message_id.is_some_and(|id| allowed.contains(&id))
+                        });
+                    }
+                    (
+                        locked_channel_id,
+                        locked_agent_member_id,
+                        if is_resume {
+                            trigger_message_id
+                        } else {
+                            trigger_message_id.or(payload.trigger_message_id)
+                        },
+                        signal_thread_root.or(trigger_root_id),
+                    )
+                }
+                Ok(StartGate::Ineligible) => {
+                    tracing::info!(
+                        outbox_id = job.id,
+                        run_id = %run_id,
+                        "resumed run stopped: agent no longer eligible"
+                    );
+                    self.settle_failed(job.id, SUPPRESSED_RUN_OR_AGENT_INELIGIBLE)
+                        .await;
+                    return Settlement::Failed;
+                }
+                Ok(StartGate::Cancelled) => {
+                    tracing::info!(
+                        outbox_id = job.id,
+                        run_id = %run_id,
+                        "resumed run stopped: run already cancelled"
+                    );
+                    self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
+                        .await;
+                    return Settlement::Skipped;
+                }
+                Err(error) => {
+                    // A DB error here is transient by nature: do not run the turn.
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("run start failed: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            };
+        let started_address = momo_agent::AgentRunAddress {
+            workspace_id: job.workspace_id,
+            channel_id: locked_channel_id,
+            agent_member_id: locked_agent_member_id,
+            run_id,
+        };
+
+        // #7388 — if the run was already cancelled or timed out before this
+        // attempt began, close any leftover stream and exit with zero model calls.
+        match self.check_run_liveness(job.workspace_id, run_id).await {
+            Ok(RunLiveness::Live) => {}
+            Ok(RunLiveness::Cancelled) => {
+                self.close_stopped_stream(
+                    job.workspace_id,
+                    run_id,
+                    StreamCloseOutcome::Cancelled,
+                    false,
                 )
+                .await;
+                self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
+                    .await;
+                return Settlement::Skipped;
+            }
+            Ok(RunLiveness::TimedOut { mark_row }) => {
+                if mark_row {
+                    self.mark_run_timed_out_with_usage(
+                        &job,
+                        &payload,
+                        run_id,
+                        "run deadline reached",
+                        None,
+                    )
+                    .await;
+                } else {
+                    self.close_stopped_stream(
+                        job.workspace_id,
+                        run_id,
+                        StreamCloseOutcome::Failed,
+                        false,
+                    )
+                    .await;
+                }
+                self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                    .await;
+                return Settlement::Skipped;
             }
             Err(error) => {
-                // A DB error here is transient by nature: do not run the turn.
                 return self
                     .settle_retryable(
                         &job,
-                        &format!("run start failed: {error}"),
+                        &format!("run liveness check failed: {error}"),
                         &transport.endpoint,
                     )
                     .await;
             }
-        };
-
-        // ADR-0201 — the workspace's team AI takes its own short, bounded turn
-        // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
-        if !owner_key_turn && !payload.is_resume() {
-            if let Some(settlement) = self
-                .run_team_ai_turn(&job, &payload, run_id, &mut transport)
-                .await
-            {
-                return settlement;
-            }
         }
+
+        let input_taint = payload.input_taint();
+
+        *next = Some(Box::new(PreparedTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            shared_runner_allowed_models,
+            is_shared_runner_profile,
+            pinned_route,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            input_taint,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn assemble_prepared_turn(
+        &self,
+        turn: PreparedTurn,
+        next: &mut Option<Box<AssembledTurn>>,
+    ) -> Settlement {
+        let PreparedTurn {
+            job,
+            mut payload,
+            run_id,
+            mut read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            shared_runner_allowed_models,
+            is_shared_runner_profile,
+            pinned_route,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            mut transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            input_taint,
+        } = turn;
+        let ws = job.workspace_id;
+        let locked_channel_id = started_address.channel_id;
+        let locked_agent_member_id = started_address.agent_member_id;
 
         // goal B8 L7: the model is told what day it is, every turn, from this
         // process's clock plus the workspace offset. Computed here rather than
@@ -980,6 +2076,32 @@ impl AgentWorker {
         // answer be *about* what the tool did.
         let mut resumed_tool_note: Option<String> = None;
         if payload.is_resume() {
+            // #7368 — `resume_job_payload` omits `recent_messages`, `system_prompt`,
+            // `enabled_tools` and `trigger_message_id` so the approval outbox row never
+            // freezes a stale transcript. Re-read them right now under the same window,
+            // prompt and read-tier rules as a first-turn `publish` job before running
+            // the approved tool and assembling the model request.
+            match self
+                .hydrate_resume_context(
+                    job.workspace_id,
+                    &mut payload,
+                    locked_channel_id,
+                    locked_agent_member_id,
+                    quoted_message_id,
+                )
+                .await
+            {
+                Ok(snapshot) => read_floor_snapshot = snapshot,
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("resume context refresh failed: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
             match self.execute_approved_tool(&job, &payload, run_id).await {
                 Ok(note) => resumed_tool_note = Some(note),
                 Err(error) => {
@@ -1000,7 +2122,11 @@ impl AgentWorker {
         // not even a photo lookup), then the run's state, the requester and the agent's ceiling of waiting
         // cards (#4829's cheap refusals), and a refusal ends the turn without a model call.
         // Every other turn takes the `NotAPhotoTurn` arm and is untouched.
-        let door_turn = if cohosted_pin && !payload.is_welcome() && !payload.is_resume() {
+        let door_turn = if cohosted_pin
+            && !payload.is_welcome()
+            && !payload.is_resume()
+            && !input_taint.is_tainted()
+        {
             match self
                 .hosted_door_open(&job, &payload, run_id, &transport.endpoint)
                 .await
@@ -1017,31 +2143,67 @@ impl AgentWorker {
         // Resolved once: the same list rides the request as `momo_tools` and
         // decides whether the model is told the connection-request rule
         // (GC-8, #2949) — so the rule and the tool are offered together or not
-        // at all.
-        let momo_tools = payload.enabled_tools();
+        // at all. ADR-0235 D8 (#7755): signal runs drop all tools outside the closed list.
+        let mut momo_tools = if is_shared_runner_profile {
+            Vec::new()
+        } else {
+            payload.enabled_tools_for_turn()
+        };
+        // #7388 + #7394 — co-hosted Hermes keeps its existing answer path untouched;
+        // built-in memory read tools are assembled through the single shared
+        // `mem_run_read_tools_gate` verdict. ADR-0235 D7 5 (#7755): tainted signal runs
+        // load zero team-memory tools.
+        let private_tool_defs = if !is_shared_runner_profile
+            && input_taint.allows_team_memory()
+            && !payload.is_signal()
+        {
+            self.resolve_private_tools_for_run(
+                job.workspace_id,
+                run_id,
+                &payload.enabled_tool_names(),
+                cohosted_pin,
+            )
+            .await
+        } else {
+            Vec::new()
+        };
+        let private_tools_offered = !private_tool_defs.is_empty();
+        momo_tools.extend(private_tool_defs);
         // #3163 — team memory. The database decides who asked and what may ride this answer;
-        // any error or timeout here yields `None` and the reply is built exactly as before.
-        let memory_block = serving::serve(
-            &self.pool,
-            &self.config.memory,
-            &self.embed,
-            self.config.utc_offset_minutes,
-            job.workspace_id,
-            run_id,
-            payload.channel_id,
-            payload
-                .recent_messages
-                .iter()
-                .filter_map(|message| message.seq)
-                .min(),
-        )
-        .await;
+        // any error or timeout here yields empty counts and `None`, and the reply is built as before.
+        // ADR-0235 D7 5 (#7755): tainted signal runs load zero team memory (0 DB reads, 0 receipts).
+        let served_memory = if input_taint.allows_team_memory() {
+            serving::serve_with_stats(
+                &self.pool,
+                &self.config.memory,
+                &self.embed,
+                self.config.utc_offset_minutes,
+                job.workspace_id,
+                run_id,
+                payload.channel_id,
+                payload
+                    .recent_messages
+                    .iter()
+                    .filter_map(|message| message.seq)
+                    .min(),
+            )
+            .await
+        } else {
+            serving::ServedMemory {
+                block: None,
+                digest_count: 0,
+                digest_chars: 0,
+                item_count: 0,
+                item_chars: 0,
+            }
+        };
         // #4820 C2a — the co-hosted Hermes' picture tool reads its source through `image_url`, so a turn
         // whose trigger message carries the requester's own photo hands it one short-lived, single-use
         // address of that photo (nothing else, no other id). Minted here, per turn, and never stored in
         // the payload: the token must not ride the outbox. A database error is transient — the turn is
         // retried rather than run without the photo it was asked about.
-        let self_media_line = if cohosted_pin && !payload.is_welcome() {
+        let self_media_line = if cohosted_pin && !payload.is_welcome() && !input_taint.is_tainted()
+        {
             match self
                 .self_media_line(job.workspace_id, payload.agent_member_id, run_id)
                 .await
@@ -1084,7 +2246,7 @@ impl AgentWorker {
                 // #4820 C2b 2부 (G6): the door's instruction rides a door turn and no other.
                 hosted_expression: door_turn
                     .map(|_| momo_workspace_actions::hosted_expression::DIRECTIVE),
-                memory: memory_block.as_deref(),
+                memory: served_memory.block.as_deref(),
             },
             self.config.max_context_chars,
         );
@@ -1098,6 +2260,37 @@ impl AgentWorker {
             );
         }
 
+        let window_message_count = assembled.window_message_count;
+        let dropped_turn_count = assembled.dropped_count;
+
+        // #7380 (ADR-0196 증보 불변식 3): record every message riding the conversation window
+        // before the request leaves the worker. A recording failure stops the turn before the
+        // provider is called so no unrecorded window text can enter the model request.
+        if !assembled.included_message_ids.is_empty() {
+            if let Err(error) = serving::record_window_reads(
+                &self.pool,
+                &self.config.memory,
+                job.workspace_id,
+                run_id,
+                &assembled.included_message_ids,
+            )
+            .await
+            {
+                tracing::warn!(
+                    run_id = %run_id,
+                    error = %error,
+                    "run read-scope window record failed; retrying before calling provider"
+                );
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("run read-scope window record failed: {error}"),
+                        &transport.endpoint,
+                    )
+                    .await;
+            }
+        }
+
         let mut messages = assembled.messages;
         if let Some(note) = &resumed_tool_note {
             // The tool's own words, handed back as the last thing the model saw.
@@ -1106,25 +2299,40 @@ impl AgentWorker {
             // Responses wire maps a `tool` role to nothing at all.
             messages.push(provider::ChatMessage::user(note.clone()));
         }
+        let context_chars: usize = if resumed_tool_note.is_some() {
+            messages
+                .iter()
+                .map(|message| message.content.chars().count())
+                .sum()
+        } else {
+            assembled.context_chars
+        };
+        let stats_base = TurnStatsBase {
+            window_message_count,
+            dropped_turn_count,
+            context_chars,
+            digest_count: served_memory.digest_count,
+            digest_chars: served_memory.digest_chars,
+            item_count: served_memory.item_count,
+            item_chars: served_memory.item_chars,
+        };
 
-        let request = ChatRequest {
-            provider: pinned_route.map(|route| route.provider),
-            model: payload.model_or(&self.config.default_model).to_string(),
+        let request = match build_turn_chat_request(
+            &payload,
+            pinned_route.map(|route| route.provider),
+            &self.config.default_model,
+            self.config.max_output_tokens,
             messages,
-            max_tokens: Some(
-                payload
-                    .max_output_tokens
-                    .unwrap_or(self.config.max_output_tokens)
-                    .max(1),
-            ),
-            // B5.2 has shipped `agent.tool_schema` on the payload since the
-            // mention path was written; this is the batch that finally sends it.
-            tools: payload.tool_schema(),
-            // goal SRV-B3f: and the tools the profile turned on, resolved
-            // against THIS build's catalog. Until this line `enabled_tools` was
-            // a column nothing read — an operator could switch a tool on and the
-            // only effect was a profile version bump.
             momo_tools,
+            shared_runner_allowed_models.as_deref(),
+        ) {
+            Ok(request) => request,
+            Err(code) => {
+                self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                    .await;
+                self.settle_done(job.id, Some(code)).await;
+                return Settlement::Skipped;
+            }
         };
 
         // ADR-0147 결정 2: a subscription OAuth link presents an access token
@@ -1141,163 +2349,1137 @@ impl AgentWorker {
             refreshed_this_turn = true;
         }
 
-        // goal SRV-B3e + #1161: the turn streams into a pump that, once per
-        // window, grows the durable answer and publishes one coalesced
-        // `agent.partial` beside it. The sink is handed to the provider;
-        // everything about batching, transactions and failure belongs to the
-        // pump (see `partial`'s module header).
-        //
-        // The message the pump grows is the message `commit_turn` finishes:
-        // both present `client_msg_id = run_id`, so the commit's `send` returns
-        // this row instead of opening a second answer. That is the whole join —
-        // there is no handle passed back, and nothing to keep in sync.
-        //
-        // #4820 C2b 2부: a **door turn is not streamed**. Hermes turns a `MEDIA:` line into the picture
-        // only in a final, non-streamed answer, and the one answer is taken apart by the door
-        // (`hosted_door`) before any of it may be committed — so there is no pump, no streamed message and
-        // no slice for a picture's MiB to ride. Every other turn takes the `else` arm, unchanged.
-        let mut sink = None;
-        let mut pump = None;
-        let mut attempt = if door_turn.is_some() {
-            self.provider.complete(&transport.endpoint, &request).await
+        *next = Some(Box::new(AssembledTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            is_shared_runner_profile,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            door_turn,
+            private_tools_offered,
+            self_media_line,
+            stats_base,
+            request,
+            refreshed_this_turn,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn run_assembled_turn_loop(
+        &self,
+        turn: AssembledTurn,
+        next: &mut Option<Box<CompletedTurn>>,
+    ) -> Settlement {
+        let AssembledTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            is_shared_runner_profile,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            mut transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            door_turn,
+            private_tools_offered,
+            self_media_line,
+            stats_base,
+            mut request,
+            mut refreshed_this_turn,
+        } = turn;
+        let build_run_stats =
+            |memory_tool_call_count: usize| stats_base.build(memory_tool_call_count);
+
+        // #7388 — built-in agent private-tool loop (ADR-0196 증보 2026-12-02 ·
+        // ADR-0229 D3). Only private-lane tool calls loop within this run;
+        // ordinary tools, approvals, and co-hosted Hermes take the single-call
+        // path unchanged. Tool results stay strictly in memory (`request.messages`)
+        // so retries start over cleanly and zero tool output is persisted.
+        let turn_started = Instant::now();
+        let turn_deadline = self.config.request_timeout;
+        let loop_token_cap = self.config.private_tool_loop_max_tokens;
+        let mut loop_usage = private_tools::LoopUsage::default();
+        let mut private_calls_used: usize = 0;
+        let mut memory_tool_calls: usize = 0;
+        let mut cumulative_result_chars: usize = 0;
+        let mut used_private_tool = false;
+        let mut cap_notice_sent = false;
+        let mut iteration: usize = 0;
+        let mut live_key_job_state = live_key_failover::LiveKeyJobState::default();
+        let live_key_pin_ctx = if owner_key_turn {
+            owner_key_holder
+                .zip(transport.key_ref_id)
+                .map(|(owner_member_id, key_ref_id)| {
+                    live_key_failover::LiveKeyPinContext::LegacyPersonalAssigned {
+                        owner_member_id,
+                        key_ref_id,
+                    }
+                })
+        } else if !pinned {
+            Some(live_key_failover::LiveKeyPinContext::NotPinned)
+        } else if !cohosted_pin {
+            transport.key_ref_id.map(|key_ref_id| {
+                live_key_failover::LiveKeyPinContext::PinnedTeamLink { key_ref_id }
+            })
         } else {
-            let (delta_sink, deltas) = partial::delta_channel();
-            let answer = stream::MessageStream::new(
-                self.pool.clone(),
-                job.workspace_id,
-                payload.channel_id,
-                payload.agent_member_id,
-                run_id,
-                quoted_message_id,
-                // #4622 — where the answer is *created*: inside the thread the request
-                // was made in, or in the main flow when it was made there.
-                answer_root_id,
-                // The turn's self-description rides the first slice, because the
-                // commit's deduped `send` cannot supply it later (stream rule 4).
-                success_props(&payload, run_id),
-            );
-            pump = Some(tokio::spawn(partial::run_partial_pump(
-                self.pool.clone(),
-                started_address,
-                deltas,
-                partial::PARTIAL_WINDOW,
-                answer,
-            )));
-            let attempt = self
-                .provider
-                .complete_streaming(&transport.endpoint, &request, &delta_sink)
-                .await;
-            sink = Some(delta_sink);
-            attempt
+            None
         };
 
-        // A rejection on a token whose deadline still looked fine means the
-        // provider retired it early — revoked, rotated elsewhere, or our clock
-        // disagreed. Refresh and replay **at most once per turn**, and never
-        // after the pre-flight refresh already ran: a token minted seconds ago
-        // and rejected anyway is not an expiry problem, so spending a second
-        // rotation on it would burn the subscription's budget to arrive at the
-        // same 401. The rejection is reported instead, which is the honest answer.
-        if transport.is_oauth() && !refreshed_this_turn && is_auth_rejection(&attempt) {
-            tracing::info!(
-                outbox_id = job.id,
-                run_id = %run_id,
-                "provider rejected the oauth access token; refreshing once and replaying"
-            );
-            match self.refresh_and_reseal(&mut transport).await {
-                // Replayed WITHOUT the sink. The first attempt's slices are
-                // already on the rail — and, since #1161, in the channel — and
-                // streaming the same answer twice would make a reader watch it
-                // be typed out, erased and typed again. The retry's text is
-                // still what lands: `body` is absolute, so the closing slice in
-                // `commit_turn` re-states the replayed answer over whatever the
-                // first attempt had grown.
-                Ok(()) => attempt = self.provider.complete(&transport.endpoint, &request).await,
-                Err(error) => {
-                    return self
-                        .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
-                        .await
+        let completion = loop {
+            if iteration > 0 {
+                // Re-check wall-clock deadline and DB liveness (cancelled /
+                // timed_out / deadline_at) before issuing any subsequent model
+                // call: a cancelled or timed-out run makes zero further calls.
+                if turn_started.elapsed() >= turn_deadline {
+                    self.mark_run_timed_out_with_usage(
+                        &job,
+                        &payload,
+                        run_id,
+                        "private tool loop time cap reached",
+                        loop_usage.total_usage(),
+                    )
+                    .await;
+                    self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                        .await;
+                    return Settlement::Skipped;
+                }
+                match self.check_run_liveness(job.workspace_id, run_id).await {
+                    Ok(RunLiveness::Live) => {}
+                    Ok(RunLiveness::Cancelled) => {
+                        self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
+                            .await;
+                        return Settlement::Skipped;
+                    }
+                    Ok(RunLiveness::TimedOut { mark_row }) => {
+                        if mark_row {
+                            self.mark_run_timed_out_with_usage(
+                                &job,
+                                &payload,
+                                run_id,
+                                "run deadline reached",
+                                loop_usage.total_usage(),
+                            )
+                            .await;
+                        }
+                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                            .await;
+                        return Settlement::Skipped;
+                    }
+                    Err(error) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("run liveness check failed: {error}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                }
+                if transport.needs_refresh(now_ms()) && !refreshed_this_turn {
+                    if let Err(error) = self.refresh_and_reseal(&mut transport).await {
+                        return self
+                            .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
+                            .await;
+                    }
+                    refreshed_this_turn = true;
                 }
             }
-        }
 
-        // The sink is dropped BEFORE the pump is awaited: closing the channel
-        // is what tells the pump the stream is over and to flush its tail.
-        drop(sink);
-        let pumped = match pump {
-            Some(pump) => pump.await.unwrap_or_default(),
-            None => Default::default(),
-        };
-        if pumped.frames > 0 || pumped.slices > 0 {
-            tracing::debug!(
-                run_id = %run_id,
-                streamed_frames = pumped.frames,
-                streamed_slices = pumped.slices,
-                "turn streamed"
-            );
-        }
-
-        let completion = match attempt {
-            // goal SRV-T1 narrows this arm by one word: no text **and no tool
-            // calls**. A turn that only asks to run something is the normal
-            // shape of a tool call, and before the tool channel existed this
-            // check reported it as a provider outage.
-            Ok(completion)
-                if completion.text.trim().is_empty() && completion.tool_calls.is_empty() =>
-            {
-                // A 200 with no text is not an answer. Treating it as one would
-                // commit an empty message and a `succeeded` run, which reads as
-                // "the agent chose to say nothing".
-                let reason = "provider returned no text";
-                tracing::warn!(outbox_id = job.id, run_id = %run_id, reason, "empty completion");
-                return self
-                    .settle_terminal_failure(&job, &payload, run_id, reason, &transport.endpoint)
-                    .await;
+            // goal SRV-B3e + #1161: the turn streams into a pump that, once per
+            // window, grows the durable answer and publishes one coalesced
+            // `agent.partial` beside it. The sink is handed to the provider;
+            // everything about batching, transactions and failure belongs to the
+            // pump (see `partial`'s module header).
+            //
+            // The message the pump grows is the message `commit_turn` finishes:
+            // both present `client_msg_id = run_id`, so the commit's `send` returns
+            // this row instead of opening a second answer. That is the whole join —
+            // there is no handle passed back, and nothing to keep in sync.
+            //
+            // #4820 C2b 2부: a **door turn is not streamed**. Hermes turns a `MEDIA:` line into the picture
+            // only in a final, non-streamed answer, and the one answer is taken apart by the door
+            // (`hosted_door`) before any of it may be committed — so there is no pump, no streamed message and
+            // no slice for a picture's MiB to ride.
+            //
+            // #7388: a run that offers or has used built-in private tools is
+            // also **not streamed** so the final answer is buffered in full and
+            // published once at `commit_turn` (allowing the follow-up pre-publish
+            // re-check to withhold the reply before any byte reaches the channel).
+            // ADR-0229 D1-8 · R18 (#7658) — re-verify the agent was not archived
+            // right before calling the model provider (0 model calls while archived).
+            match self.agent_archived(&job, &payload).await {
+                Ok(false) => {}
+                Ok(true) => return self.settle_agent_archived(&job, &payload).await,
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("agent-archived pre-model check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
             }
-            Ok(completion) => completion,
-            Err(error) => {
-                let reason = redact_secrets(&error.to_string(), &transport.endpoint.bearer);
-                tracing::warn!(
-                    outbox_id = job.id,
-                    run_id = %run_id,
-                    endpoint = %transport.endpoint.label(),
-                    retryable = error.is_retryable(),
-                    reason,
-                    "provider call failed"
-                );
-                // #4820 C2b review (High-1, Medium-2): a door turn's over-long answer and its
-                // deadline are the door's to settle (a closed card, a capped number of attempts);
-                // every other failure — of a door turn or of any other — is settled below as ever.
-                if door_turn.is_some() {
-                    if let Some(settlement) = self
-                        .hosted_door_provider_failed(
+
+            // ADR-0228 D3 · 로5 (#7790) — re-verify channel archive/readability, run deadline,
+            // teammate-call revocation, and live personal/pinned key binding right before send
+            // (0 outbound sends and 0 channel writes if revoked).
+            let expected_owner_key_id = if owner_key_turn {
+                transport.key_ref_id
+            } else {
+                None
+            };
+            let expected_pinned_team_key_id = if pinned && !cohosted_pin {
+                transport.key_ref_id
+            } else {
+                None
+            };
+            match Box::pin(self.reverify_pre_send_guard(
+                job.workspace_id,
+                started_address.channel_id,
+                started_address.agent_member_id,
+                run_id,
+                payload.approved_by.or(payload.author_member_id),
+                payload.is_welcome(),
+                expected_owner_key_id,
+                expected_pinned_team_key_id,
+            ))
+            .await
+            {
+                Ok(live_key_failover::PreSendGuardVerdict::Allowed) => {}
+                Ok(live_key_failover::PreSendGuardVerdict::SilentStop(reason)) => {
+                    self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                        .await;
+                    self.settle_done(job.id, Some(reason)).await;
+                    return Settlement::Skipped;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("pre-send entitlement check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
+
+            // #7794 AC4 — re-verify active membership if the channel became private before
+            // calling the model provider (0 transmissions after membership revocation).
+            match self
+                .private_channel_membership_missing(&job, &payload)
+                .await
+            {
+                Ok(false) => {}
+                Ok(true) => {
+                    return self
+                        .settle_private_channel_access_revoked(&job, &payload)
+                        .await;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("private-channel pre-model check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
+
+            let no_stream = door_turn.is_some() || used_private_tool || private_tools_offered;
+            let prompt_chars: usize = request
+                .messages
+                .iter()
+                .map(|message| message.content.chars().count())
+                .sum();
+
+            // #7443 (아17) · #7790 (로5): when `OORT_LIVE_KEY_FAILOVER_ENABLED=true`, route
+            // DB-backed team, pinned-team-link, and personal-assigned-key calls through shared
+            // entitlement evaluation, ledger reservation, settlement/release, and confirmed
+            // pre-execution failover (max 1 alternate send; 0 fallback for pinned/personal).
+            let use_live_key_failover = self.config.live_key_failover_enabled
+                && !transport.is_oauth()
+                && transport.key_ref_id.is_some()
+                && live_key_pin_ctx.is_some();
+
+            // #7794 (ADR-0228 D3·D4) — re-verify workspace team key purpose, revocation,
+            // allowed models, and direct-URL pricing immediately before outbound model calls:
+            // * When live key failover is off (default):
+            //   - iteration == 0: re-resolve against the final `request.model`.
+            //   - iteration > 0: re-verify the already-selected workspace key (`transport.key_ref_id`).
+            // * When live key failover is on AND this is a continuation call (`iteration > 0` or
+            //   `used_private_tool`) on a workspace team key: still re-verify the exact prior
+            //   workspace key so mid-job revocation or purpose disabling stops with 0 additional
+            //   transmissions instead of silently switching to another key.
+            let check_ws_team_pre_send = !owner_key_turn
+                && !pinned
+                && (!use_live_key_failover
+                    || ((iteration > 0 || used_private_tool)
+                        && transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE));
+            if check_ws_team_pre_send {
+                let pre_send = if iteration == 0 && !used_private_tool {
+                    Box::pin(self.resolve_workspace_team_transport_for_purpose(
+                        job.workspace_id,
+                        turn_purpose,
+                        Some(&request.model),
+                    ))
+                    .await
+                } else if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+                    Box::pin(self.reverify_workspace_team_key_before_send(
+                        job.workspace_id,
+                        transport.key_ref_id,
+                        turn_purpose,
+                        &request.model,
+                    ))
+                    .await
+                } else {
+                    WorkspaceTeamTransport::NoWorkspaceKeys
+                };
+                match pre_send {
+                    WorkspaceTeamTransport::Selected(fresh_transport) => {
+                        transport = fresh_transport;
+                    }
+                    WorkspaceTeamTransport::Blocked(reason) => {
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            workspace_id = %job.workspace_id,
+                            iteration,
+                            reason,
+                            "workspace team key pre-send re-check blocked call; 0 further transmissions"
+                        );
+                        let line = kometto::sleeping_line_for_source(
+                            momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                        );
+                        return self
+                            .settle_provider_required(&job, &payload, run_id, line)
+                            .await;
+                    }
+                    WorkspaceTeamTransport::ReadFailed(reason) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("workspace team key pre-send check failed: {reason}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                    WorkspaceTeamTransport::NoWorkspaceKeys => {
+                        if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+                            let line = kometto::sleeping_line_for_source(
+                                momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                            );
+                            return self
+                                .settle_provider_required(&job, &payload, run_id, line)
+                                .await;
+                        }
+                    }
+                }
+            }
+
+            let completion = if use_live_key_failover {
+                let pin_ctx = live_key_pin_ctx.expect("checked above");
+                let call_seq = i32::try_from(iteration + 1).unwrap_or(i32::MAX);
+                match Box::pin(self.execute_live_call_with_failover(
+                    &job,
+                    &payload,
+                    run_id,
+                    call_seq,
+                    &transport,
+                    &request,
+                    prompt_chars,
+                    no_stream,
+                    started_address,
+                    quoted_message_id,
+                    answer_root_id,
+                    turn_started,
+                    turn_deadline,
+                    iteration,
+                    pin_ctx,
+                    used_private_tool,
+                    &mut live_key_job_state,
+                    read_floor_snapshot,
+                ))
+                .await
+                {
+                    live_key_failover::LiveCallExecution::Succeeded {
+                        completion,
+                        used_transport,
+                    } => {
+                        transport = used_transport;
+                        completion
+                    }
+                    live_key_failover::LiveCallExecution::EmptyCompletion { endpoint } => {
+                        let reason = "provider returned no text";
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            reason,
+                            "empty completion"
+                        );
+                        return self
+                            .settle_terminal_failure(&job, &payload, run_id, reason, &endpoint)
+                            .await;
+                    }
+                    live_key_failover::LiveCallExecution::LoopTimedOut => {
+                        self.mark_run_timed_out_with_usage(
                             &job,
                             &payload,
                             run_id,
-                            &error,
-                            &reason,
-                            &transport.endpoint,
+                            "private tool loop time cap reached",
+                            loop_usage.total_usage(),
                         )
-                        .await
-                    {
-                        return settlement;
+                        .await;
+                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                            .await;
+                        return Settlement::Skipped;
+                    }
+                    live_key_failover::LiveCallExecution::StoppedBeforeSend {
+                        reason,
+                        endpoint,
+                    } => {
+                        return self
+                            .settle_terminal_failure(&job, &payload, run_id, &reason, &endpoint)
+                            .await;
+                    }
+                    live_key_failover::LiveCallExecution::EntitlementRevoked { reason } => {
+                        self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                            .await;
+                        self.settle_done(job.id, Some(reason)).await;
+                        return Settlement::Skipped;
+                    }
+                    live_key_failover::LiveCallExecution::ProviderFailed {
+                        error,
+                        reason,
+                        endpoint,
+                    } => {
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            endpoint = %endpoint.label(),
+                            reason,
+                            "provider call failed under live key failover policy"
+                        );
+                        if door_turn.is_some() {
+                            if let Some(settlement) = self
+                                .hosted_door_provider_failed(
+                                    &job, &payload, run_id, &error, &reason, &endpoint,
+                                )
+                                .await
+                            {
+                                return settlement;
+                            }
+                        }
+                        return self
+                            .settle_terminal_failure(&job, &payload, run_id, &reason, &endpoint)
+                            .await;
                     }
                 }
-                if error.is_retryable() {
-                    return self
-                        .settle_retryable(&job, &reason, &transport.endpoint)
-                        .await;
+            } else {
+                // #7790 (로5): enforce the exact same model entitlement rule set (`allowed_models`,
+                // `usage_flags`, `PerMember` reservation requirement, workspace/task caps, and
+                // locked `FOR SHARE` revocation re-verification) even when live key failover is
+                // off, with 0 ledger reservations.
+                if !transport.is_oauth() {
+                    let max_output_tokens = request
+                        .max_tokens
+                        .unwrap_or(self.config.max_output_tokens)
+                        .max(1) as u32;
+                    match Box::pin(self.check_non_failover_pre_send_entitlement(
+                        job.workspace_id,
+                        started_address.channel_id,
+                        started_address.agent_member_id,
+                        run_id,
+                        payload.approved_by.or(payload.author_member_id),
+                        payload.is_welcome(),
+                        &request.model,
+                        max_output_tokens,
+                        prompt_chars,
+                        &transport,
+                        live_key_pin_ctx,
+                    ))
+                    .await
+                    {
+                        Ok(live_key_failover::NonFailoverEntitlementVerdict::Allowed) => {}
+                        Ok(
+                            live_key_failover::NonFailoverEntitlementVerdict::EntitlementRevoked(
+                                reason,
+                            ),
+                        ) => {
+                            self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                                .await;
+                            self.settle_done(job.id, Some(reason)).await;
+                            return Settlement::Skipped;
+                        }
+                        Ok(
+                            live_key_failover::NonFailoverEntitlementVerdict::StoppedBeforeSend(
+                                reason,
+                            ),
+                        ) => {
+                            return self
+                                .settle_terminal_failure(
+                                    &job,
+                                    &payload,
+                                    run_id,
+                                    &reason,
+                                    &transport.endpoint,
+                                )
+                                .await;
+                        }
+                        Err(error) => {
+                            return self
+                                .settle_retryable(
+                                    &job,
+                                    &format!("pre-send entitlement check: {error}"),
+                                    &transport.endpoint,
+                                )
+                                .await;
+                        }
+                    }
                 }
+                let mut sink = None;
+                let mut pump = None;
+                let mut attempt = if no_stream {
+                    if iteration > 0 {
+                        let remaining = turn_deadline.saturating_sub(turn_started.elapsed());
+                        match tokio::time::timeout(
+                            remaining,
+                            self.provider.complete(&transport.endpoint, &request),
+                        )
+                        .await
+                        {
+                            Ok(result) => result,
+                            Err(_) => {
+                                self.mark_run_timed_out_with_usage(
+                                    &job,
+                                    &payload,
+                                    run_id,
+                                    "private tool loop time cap reached",
+                                    loop_usage.total_usage(),
+                                )
+                                .await;
+                                self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                                    .await;
+                                return Settlement::Skipped;
+                            }
+                        }
+                    } else {
+                        self.provider.complete(&transport.endpoint, &request).await
+                    }
+                } else {
+                    let (delta_sink, deltas) = partial::delta_channel();
+                    let answer = stream::MessageStream::with_read_floor(
+                        self.pool.clone(),
+                        job.workspace_id,
+                        payload.channel_id,
+                        payload.agent_member_id,
+                        run_id,
+                        quoted_message_id,
+                        // #4622 — where the answer is *created*: inside the thread the request
+                        // was made in, or in the main flow when it was made there.
+                        answer_root_id,
+                        // The turn's self-description rides the first slice, because the
+                        // commit's deduped `send` cannot supply it later (stream rule 4).
+                        success_props(&payload, run_id),
+                        read_floor_snapshot,
+                        self.config.channel_access_layer_enabled,
+                    );
+                    pump = Some(tokio::spawn(partial::run_partial_pump(
+                        self.pool.clone(),
+                        started_address,
+                        deltas,
+                        partial::PARTIAL_WINDOW,
+                        answer,
+                    )));
+                    let attempt = self
+                        .provider
+                        .complete_streaming(&transport.endpoint, &request, &delta_sink)
+                        .await;
+                    sink = Some(delta_sink);
+                    attempt
+                };
+
+                // A rejection on a token whose deadline still looked fine means the
+                // provider retired it early — revoked, rotated elsewhere, or our clock
+                // disagreed. Refresh and replay **at most once per turn**, and never
+                // after the pre-flight refresh already ran: a token minted seconds ago
+                // and rejected anyway is not an expiry problem, so spending a second
+                // rotation on it would burn the subscription's budget to arrive at the
+                // same 401. The rejection is reported instead, which is the honest answer.
+                if transport.is_oauth() && !refreshed_this_turn && is_auth_rejection(&attempt) {
+                    tracing::info!(
+                        outbox_id = job.id,
+                        run_id = %run_id,
+                        "provider rejected the oauth access token; refreshing once and replaying"
+                    );
+                    match self.refresh_and_reseal(&mut transport).await {
+                        // Replayed WITHOUT the sink. The first attempt's slices are
+                        // already on the rail — and, since #1161, in the channel — and
+                        // streaming the same answer twice would make a reader watch it
+                        // be typed out, erased and typed again. The retry's text is
+                        // still what lands: `body` is absolute, so the closing slice in
+                        // `commit_turn` re-states the replayed answer over whatever the
+                        // first attempt had grown.
+                        Ok(()) => {
+                            refreshed_this_turn = true;
+                            attempt = if iteration > 0 {
+                                let remaining =
+                                    turn_deadline.saturating_sub(turn_started.elapsed());
+                                match tokio::time::timeout(
+                                    remaining,
+                                    self.provider.complete(&transport.endpoint, &request),
+                                )
+                                .await
+                                {
+                                    Ok(result) => result,
+                                    Err(_) => {
+                                        drop(sink);
+                                        if let Some(pump) = pump {
+                                            let _ = pump.await;
+                                        }
+                                        self.mark_run_timed_out_with_usage(
+                                            &job,
+                                            &payload,
+                                            run_id,
+                                            "private tool loop time cap reached",
+                                            loop_usage.total_usage(),
+                                        )
+                                        .await;
+                                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                                            .await;
+                                        return Settlement::Skipped;
+                                    }
+                                }
+                            } else {
+                                self.provider.complete(&transport.endpoint, &request).await
+                            };
+                        }
+                        Err(error) => {
+                            return self
+                                .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
+                                .await
+                        }
+                    }
+                }
+
+                // The sink is dropped BEFORE the pump is awaited: closing the channel
+                // is what tells the pump the stream is over and to flush its tail.
+                drop(sink);
+                let pumped = match pump {
+                    Some(pump) => pump.await.unwrap_or_default(),
+                    None => Default::default(),
+                };
+                if pumped.frames > 0 || pumped.slices > 0 {
+                    tracing::debug!(
+                        run_id = %run_id,
+                        streamed_frames = pumped.frames,
+                        streamed_slices = pumped.slices,
+                        "turn streamed"
+                    );
+                }
+
+                match attempt {
+                    // goal SRV-T1 narrows this arm by one word: no text **and no tool
+                    // calls**. A turn that only asks to run something is the normal
+                    // shape of a tool call, and before the tool channel existed this
+                    // check reported it as a provider outage.
+                    Ok(completion)
+                        if completion.text.trim().is_empty()
+                            && completion.tool_calls.is_empty() =>
+                    {
+                        // A 200 with no text is not an answer. Treating it as one would
+                        // commit an empty message and a `succeeded` run, which reads as
+                        // "the agent chose to say nothing".
+                        let reason = "provider returned no text";
+                        tracing::warn!(outbox_id = job.id, run_id = %run_id, reason, "empty completion");
+                        return self
+                            .settle_terminal_failure(
+                                &job,
+                                &payload,
+                                run_id,
+                                reason,
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                    Ok(completion) => completion,
+                    Err(error) => {
+                        let reason = redact_secrets(&error.to_string(), &transport.endpoint.bearer);
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            endpoint = %transport.endpoint.label(),
+                            retryable = error.is_retryable(),
+                            reason,
+                            "provider call failed"
+                        );
+                        // #4820 C2b review (High-1, Medium-2): a door turn's over-long answer and its
+                        // deadline are the door's to settle (a closed card, a capped number of attempts);
+                        // every other failure — of a door turn or of any other — is settled below as ever.
+                        if door_turn.is_some() {
+                            if let Some(settlement) = self
+                                .hosted_door_provider_failed(
+                                    &job,
+                                    &payload,
+                                    run_id,
+                                    &error,
+                                    &reason,
+                                    &transport.endpoint,
+                                )
+                                .await
+                            {
+                                return settlement;
+                            }
+                        }
+                        if error.is_retryable() {
+                            return self
+                                .settle_retryable(&job, &reason, &transport.endpoint)
+                                .await;
+                        }
+                        return self
+                            .settle_terminal_failure(
+                                &job,
+                                &payload,
+                                run_id,
+                                &reason,
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                }
+            };
+
+            loop_usage.add(completion.usage, prompt_chars);
+
+            // goal SRV-T1 — the producer. A turn that asked for a tool does not
+            // write a text answer; it records the call, and either parks on a human
+            // or runs it. Only the first tool call in one response is served.
+            let Some(call) = completion.tool_calls.first().cloned() else {
+                break completion;
+            };
+
+            // ADR-0228 D2 · 로8 (#7791): layer-2 defence on shared-runner personal profiles —
+            // refuse every tool/code/personal-app call before execution or approval-card creation.
+            if let Some(refusal_body) =
+                shared_runner_turn_tool_refusal_body(is_shared_runner_profile, &call.name)
+            {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = %call.name,
+                    "shared-runner personal profile refused tool call"
+                );
+                self.record_run_stats_best_effort(
+                    job.workspace_id,
+                    run_id,
+                    &build_run_stats(memory_tool_calls),
+                )
+                .await;
                 return self
-                    .settle_terminal_failure(&job, &payload, run_id, &reason, &transport.endpoint)
+                    .finish_tool_turn(
+                        &job,
+                        &payload,
+                        run_id,
+                        refusal_body,
+                        loop_usage.total_usage(),
+                        read_floor_snapshot,
+                    )
                     .await;
             }
-        };
 
-        // goal SRV-T1 — the producer. A turn that asked for a tool does not
-        // write a text answer; it records the call, and either parks on a human
-        // or runs it. This is where `INSERT INTO approval` finally happens.
-        if let Some(call) = completion.tool_calls.first().cloned() {
+            // ADR-0235 D8 · ADR-0162 증보 10 (#7755): layer-2 defence on signal runs — even if
+            // the model emits a call to any tool outside the closed list, refuse before either the
+            // private lane or the public tool lane runs (0 executions, 0 approval cards).
+            if let Some(refusal_body) = signal_turn_tool_refusal_body(&payload, &call.name) {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = %call.name,
+                    "signal run refused tool call outside closed list"
+                );
+                self.record_run_stats_best_effort(
+                    job.workspace_id,
+                    run_id,
+                    &build_run_stats(memory_tool_calls),
+                )
+                .await;
+                return self
+                    .finish_tool_turn(
+                        &job,
+                        &payload,
+                        run_id,
+                        refusal_body,
+                        loop_usage.total_usage(),
+                        read_floor_snapshot,
+                    )
+                    .await;
+            }
+
+            // #7379 + #7388 + #7394: private tools take a dedicated lane BEFORE
+            // the `toolcall` rail frame and BEFORE `record_tool_call` so zero
+            // channel messages, zero broadcast outbox rows, zero realtime
+            // frames, and zero approval cards are ever created for them.
+            // Co-hosted Hermes calls to private tools are also trapped here and
+            // refused with zero bytes rather than falling into the public lane.
+            if self.private_tools.is_private(&call.name) {
+                used_private_tool = true;
+                // Guard 1: from here on every later model request offers only
+                // private tools, so a private result cannot be carried into an
+                // ordinary tool's arguments (which would write channel text).
+                request
+                    .momo_tools
+                    .retain(|def| self.private_tools.is_private(def.name));
+
+                // Token cap check before executing another private tool or
+                // making another model call.
+                if loop_usage.budget_tokens() >= loop_token_cap {
+                    tracing::info!(
+                        outbox_id = job.id,
+                        run_id = %run_id,
+                        used_tokens = loop_usage.budget_tokens(),
+                        token_cap = loop_token_cap,
+                        "private tool loop token cap reached"
+                    );
+                    self.mark_run_failed_with_usage(
+                        &job,
+                        &payload,
+                        run_id,
+                        "private tool loop token cap reached",
+                        loop_usage.total_usage(),
+                    )
+                    .await;
+                    self.settle_done(job.id, Some("private tool loop token cap reached"))
+                        .await;
+                    return Settlement::Skipped;
+                }
+
+                // Wall-clock deadline check before executing the private tool.
+                if turn_started.elapsed() >= turn_deadline {
+                    self.mark_run_timed_out_with_usage(
+                        &job,
+                        &payload,
+                        run_id,
+                        "private tool loop time cap reached",
+                        loop_usage.total_usage(),
+                    )
+                    .await;
+                    self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                        .await;
+                    return Settlement::Skipped;
+                }
+
+                // DB liveness check (cancelled / timed_out / deadline_at) before
+                // executing the private tool.
+                match self.check_run_liveness(job.workspace_id, run_id).await {
+                    Ok(RunLiveness::Live) => {}
+                    Ok(RunLiveness::Cancelled) => {
+                        self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
+                            .await;
+                        return Settlement::Skipped;
+                    }
+                    Ok(RunLiveness::TimedOut { mark_row }) => {
+                        if mark_row {
+                            self.mark_run_timed_out_with_usage(
+                                &job,
+                                &payload,
+                                run_id,
+                                "run deadline reached",
+                                loop_usage.total_usage(),
+                            )
+                            .await;
+                        }
+                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                            .await;
+                        return Settlement::Skipped;
+                    }
+                    Err(error) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("run liveness check failed: {error}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                }
+
+                let canonical_name = self
+                    .private_tools
+                    .canonical_name(&call.name)
+                    .expect("is_private returned true");
+
+                // Per-run call count cap (3) and cumulative result char cap
+                // (6,000): the 4th call (or any call after 6,000 chars) is NOT
+                // executed; the model receives "더 부를 수 없음" and moves on to
+                // its final answer.
+                if private_calls_used >= PRIVATE_TOOL_MAX_CALLS
+                    || cumulative_result_chars >= PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS
+                {
+                    if cap_notice_sent {
+                        // Model ignored the cap refusal and issued yet another
+                        // private tool call: stop the loop cleanly.
+                        self.record_run_stats_best_effort(
+                            job.workspace_id,
+                            run_id,
+                            &build_run_stats(memory_tool_calls),
+                        )
+                        .await;
+                        return self
+                            .finish_tool_turn(
+                                &job,
+                                &payload,
+                                run_id,
+                                PRIVATE_TOOL_TURN_FALLBACK_REPLY,
+                                loop_usage.total_usage(),
+                                read_floor_snapshot,
+                            )
+                            .await;
+                    }
+                    cap_notice_sent = true;
+                    request
+                        .momo_tools
+                        .retain(|def| !self.private_tools.is_private(def.name));
+                    let notice = if private_calls_used >= PRIVATE_TOOL_MAX_CALLS {
+                        PRIVATE_TOOL_CALL_CAP_NOTICE
+                    } else {
+                        PRIVATE_TOOL_CHARS_CAP_NOTICE
+                    };
+                    tracing::info!(
+                        outbox_id = job.id,
+                        run_id = %run_id,
+                        tool = canonical_name,
+                        private_calls_used,
+                        cumulative_result_chars,
+                        "private tool call refused by loop cap"
+                    );
+                    request.messages.push(ChatMessage {
+                        role: "assistant".to_string(),
+                        content: private_tools::format_private_tool_assistant_turn(canonical_name),
+                    });
+                    request.messages.push(ChatMessage::user(
+                        private_tools::format_private_tool_cap_refusal_turn(canonical_name, notice),
+                    ));
+                    iteration += 1;
+                    continue;
+                }
+
+                let tool_call = ToolCall {
+                    call_id: call.id.clone(),
+                    name: call.name.clone(),
+                    arguments: call.arguments_json(),
+                };
+                let context = private_tools::PrivateToolContext {
+                    workspace_id: job.workspace_id,
+                    run_id,
+                    channel_id: payload.channel_id,
+                    agent_member_id: payload.agent_member_id,
+                };
+                // ADR-0229 D1-8 · R18 (#7658) — re-verify the agent was not archived
+                // before executing any tool call (0 tool/app calls while archived).
+                match self.agent_archived(&job, &payload).await {
+                    Ok(false) => {}
+                    Ok(true) => return self.settle_agent_archived(&job, &payload).await,
+                    Err(error) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("agent-archived pre-tool check: {error}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                }
+
+                let enabled_names = payload.enabled_tool_names();
+                let step_ceiling = self.config.a2a.clamped().max_steps;
+                let disposition = match private_tools::execute_private_tool_call_with_options(
+                    &self.pool,
+                    &self.private_tools,
+                    &context,
+                    &tool_call,
+                    &enabled_names,
+                    step_ceiling,
+                    self.private_tool_call_options(cohosted_pin),
+                )
+                .await
+                {
+                    Ok(disposition) => disposition,
+                    Err(_) => {
+                        // The retry reason is persisted in the outbox. Database diagnostics
+                        // may include private parameters or row data.
+                        let reason = "private tool call failed";
+                        tracing::error!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            reason,
+                            "private tool call failed"
+                        );
+                        return self
+                            .settle_retryable(&job, reason, &transport.endpoint)
+                            .await;
+                    }
+                };
+
+                // Redaction invariant (#7379): log only canonical tool name,
+                // closed ledger code, and duration — never arguments, output,
+                // raw model-provided name, or call_id.
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = disposition.canonical_name(),
+                    code = disposition.code(),
+                    duration_ms = disposition.duration_ms(),
+                    "private tool call handled"
+                );
+
+                match disposition {
+                    private_tools::PrivateToolCallDisposition::StepExhausted { .. } => {
+                        self.mark_run_failed_with_usage(
+                            &job,
+                            &payload,
+                            run_id,
+                            "tool step cap reached",
+                            loop_usage.total_usage(),
+                        )
+                        .await;
+                        self.settle_done(job.id, Some("tool step cap reached"))
+                            .await;
+                        return Settlement::Skipped;
+                    }
+                    private_tools::PrivateToolCallDisposition::NotEnabled {
+                        canonical_name,
+                        ..
+                    } => {
+                        private_calls_used += 1;
+                        if private_calls_used >= PRIVATE_TOOL_MAX_CALLS {
+                            request
+                                .momo_tools
+                                .retain(|def| !self.private_tools.is_private(def.name));
+                        }
+                        request.messages.push(ChatMessage {
+                            role: "assistant".to_string(),
+                            content: private_tools::format_private_tool_assistant_turn(
+                                canonical_name,
+                            ),
+                        });
+                        request.messages.push(ChatMessage::user(
+                            private_tools::format_private_tool_not_enabled_turn(canonical_name),
+                        ));
+                    }
+                    private_tools::PrivateToolCallDisposition::NotAuthorized {
+                        canonical_name,
+                        ..
+                    } => {
+                        private_calls_used += 1;
+                        request
+                            .momo_tools
+                            .retain(|def| !self.private_tools.is_memory_read_tool(def.name));
+                        if private_calls_used >= PRIVATE_TOOL_MAX_CALLS {
+                            request
+                                .momo_tools
+                                .retain(|def| !self.private_tools.is_private(def.name));
+                        }
+                        request.messages.push(ChatMessage {
+                            role: "assistant".to_string(),
+                            content: private_tools::format_private_tool_assistant_turn(
+                                canonical_name,
+                            ),
+                        });
+                        request.messages.push(ChatMessage::user(
+                            private_tools::format_private_tool_not_authorized_turn(canonical_name),
+                        ));
+                    }
+                    private_tools::PrivateToolCallDisposition::Executed {
+                        canonical_name,
+                        result,
+                        code,
+                        ..
+                    } => {
+                        private_calls_used += 1;
+                        memory_tool_calls += 1;
+                        let remaining = PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS
+                            .saturating_sub(cumulative_result_chars);
+                        let (clipped, was_clipped) =
+                            private_tools::clip_chars(&result.output, remaining);
+                        cumulative_result_chars += clipped.chars().count();
+                        let budget_exhausted = was_clipped
+                            || cumulative_result_chars >= PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS;
+                        if private_calls_used >= PRIVATE_TOOL_MAX_CALLS || budget_exhausted {
+                            request
+                                .momo_tools
+                                .retain(|def| !self.private_tools.is_private(def.name));
+                        }
+                        request.messages.push(ChatMessage {
+                            role: "assistant".to_string(),
+                            content: private_tools::format_private_tool_assistant_turn(
+                                canonical_name,
+                            ),
+                        });
+                        // The memory executor already counted and delimited the complete turn.
+                        let turn = if self.private_tools.is_memory_read_tool(canonical_name)
+                            && momo_agent::is_private_tool(canonical_name)
+                            && !clipped.is_empty()
+                        {
+                            clipped.to_owned()
+                        } else {
+                            private_tools::format_private_tool_result_turn(
+                                canonical_name,
+                                code,
+                                clipped,
+                                budget_exhausted,
+                            )
+                        };
+                        request.messages.push(ChatMessage::user(turn));
+                    }
+                }
+
+                iteration += 1;
+                continue;
+            }
+
+            // Guard 2: once a private tool has run, an ordinary tool call is never
+            // executed or recorded (no tool_call message, no approval card), even
+            // if the model emits one without the definition. The run ends on the
+            // same static closing sentence the loop cap uses.
+            if used_private_tool {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    "ordinary tool call after private tool refused"
+                );
+                self.record_run_stats_best_effort(
+                    job.workspace_id,
+                    run_id,
+                    &build_run_stats(memory_tool_calls),
+                )
+                .await;
+                return self
+                    .finish_tool_turn(
+                        &job,
+                        &payload,
+                        run_id,
+                        PRIVATE_TOOL_TURN_FALLBACK_REPLY,
+                        loop_usage.total_usage(),
+                        read_floor_snapshot,
+                    )
+                    .await;
+            }
+
             // goal SRV-B3e: name the tool on the rail before the approval lands.
             // A turn that asks for a tool writes no text, so without this the
             // badge would sit on 작업 중 with no headline through the whole
@@ -1323,12 +3505,58 @@ impl AgentWorker {
                 // and the approval this turn is about must not fail for it.
                 tracing::debug!(run_id = %run_id, error = %error, "tool-call partial failed");
             }
-            return self
-                .handle_tool_call(&job, &payload, run_id, call, completion.usage, &transport)
-                .await;
-        }
+            self.record_run_stats_best_effort(
+                job.workspace_id,
+                run_id,
+                &build_run_stats(memory_tool_calls),
+            )
+            .await;
+            return Box::pin(self.handle_tool_call(
+                &job,
+                &payload,
+                run_id,
+                call,
+                loop_usage.total_usage(),
+                &transport,
+                read_floor_snapshot,
+                is_shared_runner_profile,
+            ))
+            .await;
+        };
 
-        let usage = completion.usage;
+        self.record_run_stats_best_effort(
+            job.workspace_id,
+            run_id,
+            &build_run_stats(memory_tool_calls),
+        )
+        .await;
+
+        *next = Some(Box::new(CompletedTurn {
+            job,
+            payload,
+            run_id,
+            transport,
+            read_floor_snapshot,
+            door_turn,
+            self_media_line,
+            usage: loop_usage.total_usage(),
+            completion,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn finalize_completed_turn(&self, turn: CompletedTurn) -> Settlement {
+        let CompletedTurn {
+            job,
+            payload,
+            run_id,
+            transport,
+            read_floor_snapshot,
+            door_turn,
+            self_media_line,
+            usage,
+            completion,
+        } = turn;
         let props = success_props(&payload, run_id);
 
         // #4820 C2b 2부 — a door turn's answer is taken apart here: a valid request block becomes a card
@@ -1341,17 +3569,16 @@ impl AgentWorker {
         // cannot be ordered before it; the message write (`insert_message_in_tx`, `message.body`) has no
         // limit of its own — so the cut is before the only write that could carry the picture.
         let answer_text = if door_turn.is_some() {
-            match self
-                .hosted_door_land(
-                    &job,
-                    &payload,
-                    run_id,
-                    &completion.text,
-                    usage,
-                    self_media_line.is_some(),
-                    &transport.endpoint,
-                )
-                .await
+            match Box::pin(self.hosted_door_land(
+                &job,
+                &payload,
+                run_id,
+                &completion.text,
+                usage,
+                self_media_line.is_some(),
+                &transport.endpoint,
+            ))
+            .await
             {
                 hosted_door::Landed::Settled(settlement) => return settlement,
                 hosted_door::Landed::Answer(text) if text.trim().is_empty() => {
@@ -1474,19 +3701,19 @@ impl AgentWorker {
         // not at all: a `succeeded` run whose answer rolled back would be a lie
         // the user can see, and a ledger row without a run would be an unbilled
         // charge.
-        let outcome = self
-            .commit_turn(
-                &job,
-                &payload,
-                run_id,
-                body,
-                props,
-                usage,
-                TurnOutcome::Succeeded,
-                None,
-                report,
-            )
-            .await;
+        let outcome = Box::pin(self.commit_turn(
+            &job,
+            &payload,
+            run_id,
+            body,
+            props,
+            usage,
+            TurnOutcome::Succeeded,
+            None,
+            report,
+            read_floor_snapshot,
+        ))
+        .await;
         match outcome {
             Ok(TurnCommit::Committed { delegated, blocked }) => {
                 tracing::info!(
@@ -1543,6 +3770,49 @@ impl AgentWorker {
     /// one run, resumed independently, would need a join this batch has no
     /// design for — so the rest are refused by name in the `tool_result` rather
     /// than silently dropped.
+    /// Check whether `run_id` has been cancelled or timed out in the database
+    /// (including an expired `deadline_at`) without blocking retries of a
+    /// previously `failed` run (#7388).
+    async fn check_run_liveness(
+        &self,
+        workspace_id: Uuid,
+        run_id: Uuid,
+    ) -> Result<RunLiveness, DbError> {
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let row = momo_db::sqlx::query(
+                    "SELECT status::text AS status_label, deadline_at, now() AS observed_at \
+                       FROM agent_run \
+                      WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(run_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+                let Some(row) = row else {
+                    return Ok(RunLiveness::Live);
+                };
+                let label: String = row.try_get("status_label")?;
+                let status = RunStatus::from_db_label(&label).unwrap_or(RunStatus::Running);
+                if status == RunStatus::Cancelled {
+                    return Ok(RunLiveness::Cancelled);
+                }
+                if status == RunStatus::TimedOut {
+                    return Ok(RunLiveness::TimedOut { mark_row: false });
+                }
+                let deadline_at: Option<chrono::DateTime<chrono::Utc>> =
+                    row.try_get("deadline_at")?;
+                let observed_at: chrono::DateTime<chrono::Utc> = row.try_get("observed_at")?;
+                if deadline_at.is_some_and(|deadline| deadline <= observed_at) {
+                    return Ok(RunLiveness::TimedOut { mark_row: true });
+                }
+                Ok(RunLiveness::Live)
+            })
+        })
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
     async fn handle_tool_call(
         &self,
         job: &ClaimedAgentJob,
@@ -1551,13 +3821,41 @@ impl AgentWorker {
         call: ProviderToolCall,
         usage: Option<ChatUsage>,
         transport: &ResolvedTransport,
+        read_floor_snapshot: read_floor::ReadFloorSnapshot,
+        is_shared_runner_profile: bool,
     ) -> Settlement {
+        if let Some(refusal_body) =
+            shared_runner_turn_tool_refusal_body(is_shared_runner_profile, &call.name)
+        {
+            return self
+                .finish_tool_turn(
+                    job,
+                    payload,
+                    run_id,
+                    refusal_body,
+                    usage,
+                    read_floor_snapshot,
+                )
+                .await;
+        }
+        if let Some(refusal_body) = signal_turn_tool_refusal_body(payload, &call.name) {
+            return self
+                .finish_tool_turn(
+                    job,
+                    payload,
+                    run_id,
+                    refusal_body,
+                    usage,
+                    read_floor_snapshot,
+                )
+                .await;
+        }
         let tool_call = ToolCall {
             call_id: call.id.clone(),
             name: call.name.clone(),
             arguments: call.arguments_json(),
         };
-        let reason = approval_reason(&call.name, payload.grants().as_deref());
+        let reason = approval_reason(&call.name, payload.grants_for_turn().as_deref());
 
         tracing::info!(
             outbox_id = job.id,
@@ -1613,10 +3911,24 @@ impl AgentWorker {
                         .config
                         .claude_subscription_agents_enabled,
                 };
-                match tool_exec::write_result(&self.pool, &context, result).await {
+                match tool_exec::write_result_with_cap(
+                    &self.pool,
+                    &context,
+                    result,
+                    self.config.tool_result_max_chars,
+                )
+                .await
+                {
                     Ok(result) => {
-                        self.finish_tool_turn(job, payload, run_id, &result.output, usage)
-                            .await
+                        self.finish_tool_turn(
+                            job,
+                            payload,
+                            run_id,
+                            &result.output,
+                            usage,
+                            read_floor_snapshot,
+                        )
+                        .await
                     }
                     Err(error) => {
                         self.settle_retryable(
@@ -1649,10 +3961,24 @@ impl AgentWorker {
                         .config
                         .claude_subscription_agents_enabled,
                 };
-                match tool_exec::execute(&self.pool, &context, &tool_call).await {
+                match tool_exec::execute_with_output_cap(
+                    &self.pool,
+                    &context,
+                    &tool_call,
+                    self.config.tool_result_max_chars,
+                )
+                .await
+                {
                     Ok(result) => {
-                        self.finish_tool_turn(job, payload, run_id, &result.output, usage)
-                            .await
+                        self.finish_tool_turn(
+                            job,
+                            payload,
+                            run_id,
+                            &result.output,
+                            usage,
+                            read_floor_snapshot,
+                        )
+                        .await
                     }
                     Err(error) => {
                         self.settle_retryable(
@@ -1696,6 +4022,7 @@ impl AgentWorker {
         let raw_arguments = raw_arguments.to_string();
         let step_ceiling = self.config.a2a.clamped().max_steps;
         let ttl = self.config.approval_ttl_seconds;
+        let args_max_chars = self.config.tool_call_args_max_chars;
         // #2959 M3: a tool the gate exempts by name runs only if the profile
         // turned it on. Decided here, from the payload the job carries, before
         // the transaction.
@@ -1740,7 +4067,7 @@ impl AgentWorker {
                         author_member_id: agent_member_id,
                         message_type: MessageType::ToolCall,
                         body: Some(call.message_body()),
-                        props: call.message_props(),
+                        props: call.capped_message_props(args_max_chars),
                         root_id: place,
                         // ADR-0148 규칙 6, and the answer here is `None` on
                         // purpose. A `tool_call` card is a trace of the agent's
@@ -2081,6 +4408,80 @@ impl AgentWorker {
         }))
     }
 
+    /// Re-read the channel's live conversation window and the agent's current
+    /// effective system prompt for a `resume_approval` job (#7368).
+    ///
+    /// `momo_agent::approval::resume_job_payload` intentionally omits
+    /// `recent_messages`, `system_prompt`, `enabled_tools` and
+    /// `trigger_message_id` so the approval outbox row never freezes a stale
+    /// copy across an approval wait. This method rebuilds them **now** with
+    /// the exact same rules a first-turn `publish` job uses:
+    ///
+    /// 1. [`agent_context_window_for_member_in_tx`] — same thread-first window,
+    ///    `context_max_messages` limit, deleted-message exclusion, DM history
+    ///    floor, and 2,000-char body cap;
+    /// 2. [`load_agent_resume_context_in_tx`] — same effective system prompt
+    ///    composition (`agent.system_prompt` + `agent_profile` + server
+    ///    preambles) and profile `enabled_tools`;
+    /// 3. [`read_floor::hold_recent_messages_to_read_floor`] — current channel
+    ///    read tier (so rows whose read permission was narrowed or revoked
+    ///    while waiting for approval are dropped).
+    async fn hydrate_resume_context(
+        &self,
+        workspace_id: Uuid,
+        payload: &mut AgentJobPayload,
+        locked_channel_id: Uuid,
+        locked_agent_member_id: Uuid,
+        trigger_message_id: Option<Uuid>,
+    ) -> Result<read_floor::ReadFloorSnapshot, DbError> {
+        // #7398: use the locked `agent_run` row's channel, agent and trigger rather than trusting
+        // what the outbox job payload carried, and sync `payload` before downstream read-floor,
+        // approved-tool execution and memory serving.
+        let channel_id = locked_channel_id;
+        let agent_member_id = locked_agent_member_id;
+        payload.channel_id = channel_id;
+        payload.agent_member_id = agent_member_id;
+        payload.trigger_message_id = trigger_message_id;
+        let anchor_id = trigger_message_id.unwrap_or_else(Uuid::nil);
+        let context_max_messages = self.config.context_max_messages;
+
+        let (window, agent_ctx) = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let window = agent_context_window_for_member_in_tx(
+                    conn,
+                    channel_id,
+                    anchor_id,
+                    context_max_messages,
+                    Some(agent_member_id),
+                )
+                .await?;
+                let agent_ctx =
+                    load_agent_resume_context_in_tx(conn, workspace_id, agent_member_id).await?;
+                Ok((window, agent_ctx))
+            })
+        })
+        .await?;
+        // The agent stopped being an active, undeleted agent member between the start gate and
+        // here: nothing it would read may reach the model.
+        let Some(agent_ctx) = agent_ctx else {
+            return Err(DbError::from(momo_db::sqlx::Error::Protocol(
+                SUPPRESSED_RUN_OR_AGENT_INELIGIBLE.to_string(),
+            )));
+        };
+
+        payload.recent_messages = decode_window_messages(window);
+        payload.system_prompt = agent_ctx.system_prompt;
+        payload.enabled_tools = agent_ctx.enabled_tools;
+
+        read_floor::hold_recent_messages_to_read_floor(
+            &self.pool,
+            workspace_id,
+            payload,
+            self.config.channel_access_layer_enabled,
+        )
+        .await
+    }
+
     /// Run the tool a human approved, and return its output for the model.
     async fn execute_approved_tool(
         &self,
@@ -2109,7 +4510,28 @@ impl AgentWorker {
             name: approved.name.clone(),
             arguments: approved.arguments.clone(),
         };
-        let result = tool_exec::execute(&self.pool, &context, &call).await?;
+        // Defense in depth (#7379): private tools never create approval cards,
+        // so a forged or stale approval resume must never execute through the
+        // public `tool_exec` path (which writes `tool_result` messages).
+        if self.private_tools.is_private(&call.name) {
+            tracing::warn!(
+                outbox_id = job.id,
+                run_id = %run_id,
+                tool = self
+                    .private_tools
+                    .canonical_name(&call.name)
+                    .unwrap_or("unknown"),
+                "refusing approval resume for private tool"
+            );
+            return Ok(PRIVATE_TOOL_TURN_FALLBACK_REPLY.to_string());
+        }
+        let result = tool_exec::execute_with_output_cap(
+            &self.pool,
+            &context,
+            &call,
+            self.config.tool_result_max_chars,
+        )
+        .await?;
         tracing::info!(
             outbox_id = job.id,
             run_id = %run_id,
@@ -2132,6 +4554,7 @@ impl AgentWorker {
         run_id: Uuid,
         body: &str,
         usage: Option<ChatUsage>,
+        read_floor_snapshot: read_floor::ReadFloorSnapshot,
     ) -> Settlement {
         let props = success_props(payload, run_id);
         match self
@@ -2147,6 +4570,7 @@ impl AgentWorker {
                 // A tool turn's body is the tool's own output, not model prose,
                 // so there is no fence in it to read (#1454).
                 None,
+                read_floor_snapshot,
             )
             .await
         {
@@ -2197,6 +4621,9 @@ impl AgentWorker {
         // transaction. Measuring it outside would mean reading the run twice and
         // reporting a number from the wrong one.
         report: Option<serde_json::Map<String, Value>>,
+        // #7437 (ADR-0229 D1-5) — the read-floor snapshot recorded when the context window
+        // was built; re-checked inside this commit tx right before publishing the reply.
+        read_floor_snapshot: read_floor::ReadFloorSnapshot,
     ) -> Result<TurnCommit, DbError> {
         let failure_reason = failure_reason.map(str::to_string);
         let workspace_id = job.workspace_id;
@@ -2212,6 +4639,9 @@ impl AgentWorker {
         let a2a_limits = self.config.a2a;
         let gateway_enabled = self.config.gateway_enabled;
         let context_max_messages = self.config.context_max_messages;
+        let shared_runner_allowed_models = self.config.shared_runner_allowed_models.clone();
+        let access_layer_enabled = self.config.channel_access_layer_enabled;
+        let payload_is_signal = payload.is_signal();
 
         let commit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -2222,7 +4652,7 @@ impl AgentWorker {
                 let Some(snapshot): Option<GatewayRunSnapshot> =
                     lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
-                    return Ok(TurnCommit::Suppressed("run missing or agent ineligible"));
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
                 };
                 if snapshot.status == RunStatus::Cancelled {
                     // A human cancelled between enqueue and commit. Never revive
@@ -2242,6 +4672,119 @@ impl AgentWorker {
                     // fails must not turn a settled cancel into a retried job.
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_CANCELLED));
                 }
+                if snapshot.status == RunStatus::TimedOut {
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_TIMED_OUT));
+                }
+                if momo_agent::teammate_call::server::queued_call_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    Some(run_id),
+                )
+                .await?
+                    == momo_agent::teammate_call::server::Call::Closed
+                {
+                    close_ineligible_resume_run_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                        channel_id,
+                        agent_member_id,
+                    )
+                    .await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
+                }
+                // ADR-0229 R22 (#6666) — re-read right before the answer is posted:
+                // the channel may have been archived while the model was answering.
+                // The run closes `cancelled` and nothing is posted. (Should an
+                // archive commit after this read, the message spine refuses the
+                // insert and the job retries into the claim-time gate above.)
+                if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
+                    close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_CHANNEL_ARCHIVED));
+                }
+                // #7794 AC4 — re-check live membership right before posting when the channel
+                // became private mid-turn: cancel run and write 0 messages.
+                if private_channel_membership_missing_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    close_run_for_private_channel_access_revoked_in_tx(conn, workspace_id, run_id)
+                        .await?;
+                    return Ok(TurnCommit::Suppressed(
+                        SUPPRESSED_PRIVATE_CHANNEL_ACCESS_REVOKED,
+                    ));
+                }
+                // ADR-0229 D1-8 · R18 (#7658) — re-read right before posting the answer:
+                // the team agent may have been archived while the model was answering.
+                if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
+                    close_run_for_archived_agent_in_tx(conn, workspace_id, run_id).await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_TEAM_AGENT_ARCHIVED));
+                }
+                // ADR-0229 D1-5 · 위협 표 「회수 · 보관 뒤에도 읽기 · 전달 · 게시가 이어짐」
+                // (#7437) — re-check the agent's channel read floor right before publishing:
+                // if the tier was downgraded (e.g. ③ → ②) or revoked while the answer was
+                // generated from wider context, close the run as cancelled and post 0 messages.
+                if read_floor::is_read_floor_narrowed_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                    access_layer_enabled,
+                    read_floor_snapshot,
+                )
+                .await?
+                {
+                    close_run_for_read_tier_narrowed_in_tx(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        agent_member_id,
+                        run_id,
+                    )
+                    .await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_READ_TIER_NARROWED));
+                }
+
+                let is_signal_commit = payload_is_signal
+                    || momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, run_id).await?;
+                let signal_thread_root = if is_signal_commit {
+                    match momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        run_id,
+                    )
+                    .await?
+                    {
+                        Some(sig) => Some(sig.thread_root_id),
+                        None => {
+                            momo_agent::cancel_run_in_tx(
+                                conn,
+                                workspace_id,
+                                run_id,
+                                &serde_json::json!({
+                                    "code": "signal_scope_closed",
+                                    "reason": "signal address or assignment is no longer active",
+                                }),
+                            )
+                            .await?;
+                            momo_messaging::status_reaction::on_run_terminal_in_tx(
+                                conn,
+                                workspace_id,
+                                run_id,
+                            )
+                            .await?;
+                            return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_CANCELLED));
+                        }
+                    }
+                } else {
+                    None
+                };
 
                 // #1454 — the one report key the model may not author. It is
                 // measured from `agent_run.started_at`, the database's own clock,
@@ -2307,7 +4850,7 @@ impl AgentWorker {
                         // read once with the trigger and shared with the streamed opening write —
                         // which has already created this message when the turn streamed, so the
                         // two must agree. `None` — the main flow, quoting — only in a 1:1 DM.
-                        root_id: snapshot.trigger_root_id,
+                        root_id: signal_thread_root.or(snapshot.trigger_root_id),
                         // ADR-0148 규칙 6 — agent = member, no branch. "This
                         // answers that message" is the one thing an agent turn
                         // always means, and `reply_to_id` is the column the
@@ -2414,6 +4957,7 @@ impl AgentWorker {
                                 outcome: close_outcome,
                                 provisional: false,
                             },
+                            EditedFrameRefs::OmitForNonAppRole,
                         )
                         .await?;
                         match refusal {
@@ -2462,6 +5006,9 @@ impl AgentWorker {
                     })
                 });
                 finish_run_in_tx(conn, run_id, outcome.succeeded(), &output, error.as_ref())
+                    .await?;
+                // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+                momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id)
                     .await?;
 
                 // The progress rail is told the turn is over (goal SRV-B3c).
@@ -2545,29 +5092,31 @@ impl AgentWorker {
                 )
                 .await?
                     == momo_agent::OwnerOnlyBrain::OwnerKey;
-                let (delegated, blocked) = if delegates && first_delivery && !owner_key_agent {
-                    let routed = route_a2a_mentions_in_tx(
-                        conn,
-                        A2aSend {
-                            workspace_id,
-                            channel_id: snapshot.channel_id,
-                            message_id: sent.message.id,
-                            message_seq: sent.message.seq,
-                            root_id: sent.message.root_id,
-                            author_agent_member_id: snapshot.agent_member_id,
-                            source_run_id: run_id,
-                            body: &mention_body,
-                            hlc_ts: sent.message.hlc_ts,
-                            gateway_enabled,
-                            context_max_messages,
-                            limits: a2a_limits,
-                        },
-                    )
-                    .await?;
-                    (routed.delegated.len(), routed.blocked.len())
-                } else {
-                    (0, 0)
-                };
+                let (delegated, blocked) =
+                    if delegates && first_delivery && !owner_key_agent && !is_signal_commit {
+                        let routed = route_a2a_mentions_with_shared_runner_in_tx(
+                            conn,
+                            A2aSend {
+                                workspace_id,
+                                channel_id: snapshot.channel_id,
+                                message_id: sent.message.id,
+                                message_seq: sent.message.seq,
+                                root_id: sent.message.root_id,
+                                author_agent_member_id: snapshot.agent_member_id,
+                                source_run_id: run_id,
+                                body: &mention_body,
+                                hlc_ts: sent.message.hlc_ts,
+                                gateway_enabled,
+                                context_max_messages,
+                                limits: a2a_limits,
+                            },
+                            &shared_runner_allowed_models,
+                        )
+                        .await?;
+                        (routed.delegated.len(), routed.blocked.len())
+                    } else {
+                        (0, 0)
+                    };
 
                 Ok(TurnCommit::Committed { delegated, blocked })
             })
@@ -2770,15 +5319,16 @@ impl AgentWorker {
                 )
                 .await;
         }
-        self.write_failure_turn(
-            job,
-            payload,
-            run_id,
-            &reason,
-            relogin_message(),
-            PROVIDER_AUTH_FAILED,
-        )
-        .await;
+        let (body, code) = if matches!(error, RefreshError::VaultClosed(_)) {
+            (
+                "모델 금고 봉투를 열거나 다시 봉인할 수 없어 요청을 닫았어요. 운영자에게 모델 키 설정을 확인해 달라고 요청해 주세요.",
+                MODEL_VAULT_CLOSED,
+            )
+        } else {
+            (relogin_message(), PROVIDER_AUTH_FAILED)
+        };
+        self.write_failure_turn(job, payload, run_id, &reason, body, code)
+            .await;
         self.settle_failed(job.id, &format!("token refresh failed: {reason}"))
             .await;
         Settlement::Failed
@@ -2813,6 +5363,7 @@ impl AgentWorker {
                 // A failed turn reports no completion (#1454). The card is the
                 // record of finished work, and this turn did not finish.
                 None,
+                read_floor::ReadFloorSnapshot::Exempt,
             )
             .await
         {
@@ -2859,11 +5410,15 @@ impl AgentWorker {
                 else {
                     return Ok(false);
                 };
-                if snapshot.status == RunStatus::Cancelled {
+                if snapshot.status == RunStatus::Cancelled || snapshot.status == RunStatus::TimedOut
+                {
                     return Ok(false);
                 }
                 let error = json!({"code": PROVIDER_FAILED, "reason": reason});
                 finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
+                // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+                momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id)
+                    .await?;
                 // A turn that died before it could answer still ended, and the
                 // badge has to learn that from somewhere (goal SRV-B3c). This is
                 // the path where it matters most: on the non-streaming path
@@ -2907,6 +5462,182 @@ impl AgentWorker {
         }
     }
 
+    /// Terminal failure for a multi-turn private-tool loop cap stop (step cap or
+    /// token cap) that also records the accumulated model usage into
+    /// `usage_ledger` in the same `FOR UPDATE` transaction (#7388).
+    async fn mark_run_failed_with_usage(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: &str,
+        usage: Option<ChatUsage>,
+    ) {
+        let workspace_id = job.workspace_id;
+        let reason = reason.to_string();
+        let effort = payload.effort.clone();
+        let fallback_model = payload.model_or(&self.config.default_model).to_string();
+        let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
+                else {
+                    return Ok(false);
+                };
+                if snapshot.status == RunStatus::Cancelled || snapshot.status == RunStatus::TimedOut
+                {
+                    return Ok(false);
+                }
+                let error = json!({"code": PROVIDER_FAILED, "reason": reason});
+                finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
+                momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id)
+                    .await?;
+                emit_terminal_agent_status(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                    RunStatus::Failed,
+                )
+                .await?;
+                if let Some(usage) = usage {
+                    let report = RunUsageReport {
+                        model: Some(snapshot.model.clone()),
+                        effort: effort.clone(),
+                        prompt_tokens: Some(usage.prompt_tokens),
+                        completion_tokens: Some(usage.completion_tokens),
+                        cached_tokens: Some(usage.cached_tokens),
+                        reasoning_tokens: Some(usage.reasoning_tokens),
+                        cost_micro_usd: None,
+                        was_estimated: Some(false),
+                    };
+                    let mut resolved = RunUsageReport::resolve(
+                        Some(&report),
+                        &fallback_model,
+                        snapshot.requested_effort.as_deref(),
+                        snapshot.profile_effort_pref.as_deref(),
+                    );
+                    resolved.source = momo_agent::UsageSource::Measured;
+                    record_run_usage_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                        snapshot.agent_member_id,
+                        snapshot.channel_id,
+                        &resolved,
+                    )
+                    .await?;
+                }
+                Ok(true)
+            })
+        })
+        .await;
+        match result {
+            Ok(true) => {
+                self.close_stopped_stream(workspace_id, run_id, StreamCloseOutcome::Failed, false)
+                    .await;
+            }
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(run_id = %run_id, error = %error, "run failure transition with usage failed");
+            }
+        }
+    }
+
+    /// Terminal `timed_out` transition for a run that hit its wall-clock
+    /// timeout or `agent_run.deadline_at`, recording accumulated model usage in
+    /// the same `FOR UPDATE` transaction (#7388).
+    async fn mark_run_timed_out_with_usage(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: &str,
+        usage: Option<ChatUsage>,
+    ) {
+        let workspace_id = job.workspace_id;
+        let reason = reason.to_string();
+        let effort = payload.effort.clone();
+        let fallback_model = payload.model_or(&self.config.default_model).to_string();
+        let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
+                else {
+                    return Ok(false);
+                };
+                if snapshot.status == RunStatus::Cancelled || snapshot.status == RunStatus::TimedOut
+                {
+                    return Ok(false);
+                }
+                let error = json!({"code": "run_timed_out", "reason": reason});
+                momo_db::sqlx::query(
+                    "UPDATE agent_run \
+                        SET status = 'timed_out'::run_status, \
+                            error = $2, \
+                            deadline_at = NULL, \
+                            updated_at = now(), \
+                            finished_at = now() \
+                      WHERE id = $1",
+                )
+                .bind(run_id)
+                .bind(&error)
+                .execute(&mut *conn)
+                .await?;
+                momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id)
+                    .await?;
+                emit_terminal_agent_status(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                    RunStatus::TimedOut,
+                )
+                .await?;
+                if let Some(usage) = usage {
+                    let report = RunUsageReport {
+                        model: Some(snapshot.model.clone()),
+                        effort: effort.clone(),
+                        prompt_tokens: Some(usage.prompt_tokens),
+                        completion_tokens: Some(usage.completion_tokens),
+                        cached_tokens: Some(usage.cached_tokens),
+                        reasoning_tokens: Some(usage.reasoning_tokens),
+                        cost_micro_usd: None,
+                        was_estimated: Some(false),
+                    };
+                    let mut resolved = RunUsageReport::resolve(
+                        Some(&report),
+                        &fallback_model,
+                        snapshot.requested_effort.as_deref(),
+                        snapshot.profile_effort_pref.as_deref(),
+                    );
+                    resolved.source = momo_agent::UsageSource::Measured;
+                    record_run_usage_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                        snapshot.agent_member_id,
+                        snapshot.channel_id,
+                        &resolved,
+                    )
+                    .await?;
+                }
+                Ok(true)
+            })
+        })
+        .await;
+        match result {
+            Ok(true) => {
+                self.close_stopped_stream(workspace_id, run_id, StreamCloseOutcome::Failed, false)
+                    .await;
+            }
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(run_id = %run_id, error = %error, "run timed_out transition failed");
+            }
+        }
+    }
+
     async fn settle_done(&self, id: i64, reason: Option<&str>) {
         if let Err(error) = mark_done(&self.pool, id, reason).await {
             // At-least-once: a lost status write means the job is re-claimed
@@ -2917,18 +5648,7 @@ impl AgentWorker {
     }
 
     fn provider_is_configured(&self, transport: &ResolvedTransport) -> bool {
-        if transport.endpoint.source == ProviderSource::Database.as_str() {
-            // An OAuth link holds a grant, not a bearer: its access token is
-            // empty until the turn's own pre-flight refresh mints one, so the
-            // grant is what makes it a team key (#2897 — this check now gates
-            // every turn, not only the welcome).
-            if transport.is_oauth() {
-                return transport.credential.is_present();
-            }
-            let bearer = transport.endpoint.bearer.trim();
-            return !bearer.is_empty() && !is_unsafe_secret(bearer);
-        }
-        self.config.provider.key_configured()
+        transport_is_configured(transport, &self.config.provider)
     }
 
     async fn prepare_welcome(
@@ -2941,11 +5661,54 @@ impl AgentWorker {
                 .await;
             return WelcomePrep::StaticPosted;
         }
-        let transport = self.resolve_transport().await;
+        let checked = self.resolve_transport_checked().await;
+        let transport = checked.transport;
+        // #6773 — only the default identity greets from the closed list, so only it asks (a DB
+        // error here retries rather than guess).
+        let default_identity = match self
+            .is_default_identity(job.workspace_id, payload.agent_member_id)
+            .await
+        {
+            Ok(default_identity) => default_identity,
+            Err(error) => {
+                return self
+                    .welcome_retry(job, &format!("default identity check: {error}"), &transport)
+                    .await;
+            }
+        };
         if !self.provider_is_configured(&transport) {
+            if checked.read_failed && default_identity {
+                // A read that failed is not "no AI": A1 · A2 are once per person, so they are not
+                // spent on a guess.
+                return self
+                    .welcome_retry(job, "provider_link read failed", &transport)
+                    .await;
+            }
             return self
                 .commit_provider_required(job, payload, &transport)
                 .await;
+        }
+        // #6773 (ADR-0201 증보 2026-12-10, 첫 인사 차례의 상태 ②): the key opens but the 「기본 AI」 row
+        // the welcome speaks on does not resolve. The default identity still greets from the closed
+        // list (A1 · A2), never with the line for a call (A4), and before the opener run exists —
+        // the opener key stays unspent for the awakening once the row resolves.
+        if default_identity && payload.follows_instance_default() {
+            match self
+                .resolve_default_ai_role(DefaultAiRole::Summary, None, &transport)
+                .await
+            {
+                DefaultAiOutcome::Unresolved(_) => {
+                    return self
+                        .commit_provider_required(job, payload, &transport)
+                        .await;
+                }
+                DefaultAiOutcome::ReadFailed(error) => {
+                    return self
+                        .welcome_retry(job, &format!("default ai read failed: {error}"), &transport)
+                        .await;
+                }
+                DefaultAiOutcome::NotApplicable | DefaultAiOutcome::Applied { .. } => {}
+            }
         }
         match self
             .ensure_welcome_run(job, payload, WelcomeKind::Opener)
@@ -2974,6 +5737,42 @@ impl AgentWorker {
                 }
             }
         }
+    }
+
+    /// A welcome that cannot decide now goes back through the ordinary retry.
+    async fn welcome_retry(
+        &self,
+        job: &ClaimedAgentJob,
+        reason: &str,
+        transport: &ResolvedTransport,
+    ) -> WelcomePrep {
+        match self
+            .settle_retryable(job, &format!("welcome: {reason}"), &transport.endpoint)
+            .await
+        {
+            Settlement::Failed => WelcomePrep::Failed,
+            _ => WelcomePrep::Requeued,
+        }
+    }
+
+    /// #6773 — is `agent_member_id` the workspace's default identity (the one judgement,
+    /// `kometto_scripted::is_default_identity_in_tx`), read in its own tenant transaction.
+    async fn is_default_identity(
+        &self,
+        workspace_id: Uuid,
+        agent_member_id: Uuid,
+    ) -> Result<bool, DbError> {
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await
+            })
+        })
+        .await
     }
 
     async fn ensure_welcome_run(
@@ -3080,7 +5879,32 @@ impl AgentWorker {
                 if !created.created {
                     return Ok(created.id);
                 }
+                // #6773: the sleeping default identity greets from the closed list (A1 · A2) —
+                // its own text, the mark on, no reaction; every other agent keeps the line below.
+                if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    kometto::commit_scripted_welcome_in_tx(
+                        conn,
+                        kometto::ScriptedWelcome {
+                            workspace_id,
+                            channel_id,
+                            agent_member_id,
+                            member_id,
+                            run_id: created.id,
+                        },
+                    )
+                    .await?;
+                    return Ok(created.id);
+                }
                 mark_run_started_in_tx(conn, created.id).await?;
+                // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
+                momo_messaging::status_reaction::on_run_taken_in_tx(conn, workspace_id, created.id)
+                    .await?;
                 send_message_in_tx(
                     conn,
                     workspace_id,
@@ -3125,6 +5949,13 @@ impl AgentWorker {
                     true,
                     &json!({ "source": "welcome.provider_required" }),
                     None,
+                )
+                .await?;
+                // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+                momo_messaging::status_reaction::on_run_terminal_in_tx(
+                    conn,
+                    workspace_id,
+                    created.id,
                 )
                 .await?;
                 Ok(created.id)
@@ -3195,6 +6026,156 @@ impl AgentWorker {
         .await
     }
 
+    /// ADR-0229 R22 (#6666): is the job's channel an archived public or private
+    /// channel? Read live, in the job's own workspace, at claim time.
+    async fn channel_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Result<bool, momo_db::DbError> {
+        let (workspace_id, channel_id) = (job.workspace_id, payload.channel_id);
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move { momo_messaging::channel_archived_in_tx(conn, channel_id).await })
+        })
+        .await
+    }
+
+    /// ADR-0229 R22 (#6666): close a job whose channel was archived after it was
+    /// queued: the run `cancelled` (code `channel_archived`), its status eye off,
+    /// the job `done`. No model call, nothing posted, nothing retried.
+    async fn settle_channel_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(job, &format!("channel-archived close: {error}"), &endpoint)
+                .await;
+        }
+        self.settle_done(job.id, Some(CHANNEL_ARCHIVED_CLOSED))
+            .await;
+        Settlement::Skipped
+    }
+
+    /// #7794 AC4: is the job's channel a private channel where the agent no longer holds
+    /// active channel membership? Read live in the job's own workspace.
+    async fn private_channel_membership_missing(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Result<bool, momo_db::DbError> {
+        let (workspace_id, channel_id, agent_member_id) = (
+            job.workspace_id,
+            payload.channel_id,
+            payload.agent_member_id,
+        );
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                private_channel_membership_missing_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                )
+                .await
+            })
+        })
+        .await
+    }
+
+    /// #7794 AC4: close a job whose channel became private without active agent membership:
+    /// the run `cancelled` (`private_channel_access_revoked`), status eye off, outbox `done`.
+    /// Zero model calls, nothing posted, nothing retried.
+    async fn settle_private_channel_access_revoked(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    close_run_for_private_channel_access_revoked_in_tx(conn, workspace_id, run_id)
+                        .await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(
+                    job,
+                    &format!("private-channel access close: {error}"),
+                    &endpoint,
+                )
+                .await;
+        }
+        self.settle_done(job.id, Some(PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED))
+            .await;
+        Settlement::Skipped
+    }
+
+    /// ADR-0229 D1-8 · R18 (#7658): is the job's agent an archived team agent?
+    async fn agent_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Result<bool, momo_db::DbError> {
+        let (workspace_id, agent_member_id) = (job.workspace_id, payload.agent_member_id);
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await
+            })
+        })
+        .await
+    }
+
+    /// ADR-0229 D1-8 · R18 (#7658): close a job whose team agent was archived:
+    /// the run `cancelled` (`team_agent_archived`), its status eye off, the job `done`.
+    /// Zero model calls, zero tool calls, nothing posted.
+    async fn settle_agent_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    close_run_for_archived_agent_in_tx(conn, workspace_id, run_id).await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(job, &format!("agent-archived close: {error}"), &endpoint)
+                .await;
+        }
+        self.settle_done(job.id, Some(TEAM_AGENT_ARCHIVED_CLOSED))
+            .await;
+        Settlement::Skipped
+    }
+
     /// E3 (#3938): close a job the worker must not run because its author is not
     /// the connector owner (or, #3948, because the trial's workspace grew): the
     /// run `cancelled`, one audit row naming the reason, the job `done`. No model
@@ -3218,6 +6199,8 @@ impl AgentWorker {
                         &json!({"code": code, "reason": "job queued before the agent was marked or the workspace grew"}),
                     )
                     .await?;
+                    // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+                    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
                 }
                 let mut entry = AuditEntry::new(workspace_id, "agent.connector_owner.job_closed")
                     .about(agent_member_id)
@@ -3267,18 +6250,23 @@ impl AgentWorker {
     /// transaction: run close, line, audit and rail frame commit together
     /// through the single message path. No model is called and nothing is
     /// retried — only an operator adding a key changes the answer.
+    ///
+    /// #6773 — the sleeping default identity says `sleeping` (A3 no AI · A4 unreachable) from the
+    /// closed list instead, as its own text line (`settle_refused_turn_as`).
     async fn settle_provider_required(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
+        sleeping: momo_workspace_actions::kometto_scripted::ScriptedLine,
     ) -> Settlement {
-        self.settle_refused_turn(
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::ProviderRequired,
             json!({"code": PROVIDER_REQUIRED, "reason": "no team key"}),
+            kometto::call_line(payload, sleeping),
         )
         .await
     }
@@ -3304,6 +6292,49 @@ impl AgentWorker {
             json!({"code": OWNER_ONLY_NOT_WORKER, "reason": "subscription agent"}),
         )
         .await
+    }
+
+    /// #7790 (로5) — a revoked personal key closes silently with 0 outbound sends and 0 channel
+    /// messages written (still audited as `agent.personal_key.unavailable` and run `failed`).
+    async fn settle_personal_key_revoked_silent(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: &'static str,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let agent_member_id = payload.agent_member_id;
+        let audit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                write_audit(
+                    conn,
+                    &AuditEntry::new(workspace_id, PERSONAL_KEY_UNAVAILABLE_AUDIT)
+                        .run(run_id)
+                        .about(agent_member_id)
+                        .with_schema(
+                            PERSONAL_KEY_UNAVAILABLE_AUDIT_SCHEMA,
+                            json!({"reason": reason, "run_id": run_id}),
+                        ),
+                )
+                .await?;
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = audit {
+            return self
+                .settle_retryable(
+                    job,
+                    &format!("personal key audit failed: {error}"),
+                    &personal::neutral_endpoint(),
+                )
+                .await;
+        }
+        self.mark_run_failed(workspace_id, run_id, reason, false)
+            .await;
+        self.settle_done(job.id, Some(reason)).await;
+        Settlement::Skipped
     }
 
     /// #3396 — a turn for an owner-key agent whose owner's key is not there
@@ -3370,6 +6401,24 @@ impl AgentWorker {
         reason: HostedSkipReason,
         error: Value,
     ) -> Settlement {
+        self.settle_refused_turn_as(job, payload, run_id, reason, error, None)
+            .await
+    }
+
+    /// [`Self::settle_refused_turn`], with the closed-list line a **sleeping default identity**
+    /// says instead of the system line (#6773). `sleeping` is only a candidate: the transaction asks
+    /// `is_default_identity_in_tx`, and every other agent keeps the line below unchanged.
+    async fn settle_refused_turn_as(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: HostedSkipReason,
+        error: Value,
+        sleeping: Option<momo_workspace_actions::kometto_scripted::ScriptedLine>,
+    ) -> Settlement {
+        let author_member_id = payload.author_member_id;
+        let now = self.scripted_clock.as_ref().map(|clock| clock());
         let code = error
             .get("code")
             .and_then(Value::as_str)
@@ -3390,6 +6439,31 @@ impl AgentWorker {
                 };
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(false);
+                }
+                if let Some(line) = sleeping {
+                    if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                    )
+                    .await?
+                    {
+                        kometto::settle_scripted_turn_in_tx(
+                            conn,
+                            &snapshot,
+                            kometto::ScriptedTurn {
+                                workspace_id,
+                                run_id,
+                                line,
+                                author_member_id,
+                                trigger_message_id,
+                                error,
+                                now,
+                            },
+                        )
+                        .await?;
+                        return Ok(true);
+                    }
                 }
                 // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): this line stands in for an answer,
                 // so it stands where the answer would have — under the request's thread, or
@@ -3492,6 +6566,9 @@ impl AgentWorker {
                 )
                 .await?;
                 finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
+                // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+                momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id)
+                    .await?;
                 emit_terminal_agent_status(
                     conn,
                     workspace_id,
@@ -3630,7 +6707,10 @@ impl AgentWorker {
         };
         if row.link_position == 0 {
             let now = redacted_endpoint_label(&head.endpoint.base_url);
-            if head.endpoint.base_url.trim().is_empty() || now != row.link_endpoint_label {
+            if head.endpoint.source == VAULT_CLOSED_SOURCE
+                || head.endpoint.base_url.trim().is_empty()
+                || now != row.link_endpoint_label
+            {
                 return unresolved(Some(now));
             }
             return DefaultAiOutcome::Applied {
@@ -3648,11 +6728,24 @@ impl AgentWorker {
         if now != row.link_endpoint_label || !entry.enabled {
             return unresolved(Some(now));
         }
+        if self.check_vault_epoch_gate().await.is_err() {
+            return unresolved(Some(now));
+        }
         let hop = self
             .config
             .provider_link_master_key
             .as_deref()
-            .and_then(|key| decrypt_chain_entry(entry, key))
+            .and_then(|key| {
+                if entry.is_confirmed_unmigrated() {
+                    if !self.config.model_vault_legacy_read_enabled {
+                        return None;
+                    }
+                    decrypt_chain_entry(entry, key)
+                } else {
+                    let reader = self.model_vault_reader(key).ok()?;
+                    decrypt_chain_entry_for_vault(entry, &reader).ok()
+                }
+            })
             .filter(|hop| !hop.base_url.trim().is_empty() && !hop.bearer.trim().is_empty());
         let Some(hop) = hop else {
             // A hop whose key will not open is a link that is not there.
@@ -3672,6 +6765,8 @@ impl AgentWorker {
                 credential: LinkCredential::Bearer(hop.bearer),
                 // A hop is never re-sealed by a turn.
                 link_updated_at_ms: None,
+                link_vault_meta: None,
+                key_ref_id: Some(entry.id),
             }),
             model_id: row.model_id,
         }
@@ -3720,12 +6815,19 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("default ai audit failed: {error}"), &endpoint)
                 .await;
         }
-        self.settle_refused_turn(
+        // #6773: for the sleeping default identity this is A4 — an attached AI it cannot reach. Not
+        // on a welcome: the default identity's welcome decided this before its opener run
+        // (`prepare_welcome`), and A4 is the line for a call.
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::DefaultAiUnresolved,
             json!({"code": DEFAULT_AI_UNRESOLVED, "reason": "default ai link changed"}),
+            kometto::call_line(
+                payload,
+                momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable,
+            ),
         )
         .await
     }
@@ -3794,6 +6896,9 @@ impl AgentWorker {
                 reason,
             })
         };
+        if self.check_vault_epoch_gate().await.is_err() {
+            return unresolved("vault_restore_sync_required", None);
+        }
         match pin.kind {
             PinKind::OperatorEnv => {
                 let env = self.env_transport();
@@ -3845,11 +6950,24 @@ impl AgentWorker {
                 if !entry.enabled {
                     return unresolved("team_link_disabled", Some(now));
                 }
+                if self.check_vault_epoch_gate().await.is_err() {
+                    return unresolved("team_link_unusable", Some(now));
+                }
                 let hop = self
                     .config
                     .provider_link_master_key
                     .as_deref()
-                    .and_then(|key| decrypt_chain_entry(entry, key))
+                    .and_then(|key| {
+                        if entry.is_confirmed_unmigrated() {
+                            if !self.config.model_vault_legacy_read_enabled {
+                                return None;
+                            }
+                            decrypt_chain_entry(entry, key)
+                        } else {
+                            let reader = self.model_vault_reader(key).ok()?;
+                            decrypt_chain_entry_for_vault(entry, &reader).ok()
+                        }
+                    })
                     .filter(|hop| {
                         !hop.base_url.trim().is_empty()
                             && !hop.bearer.trim().is_empty()
@@ -3874,6 +6992,8 @@ impl AgentWorker {
                         credential: LinkCredential::Bearer(hop.bearer),
                         // A hop is never re-sealed by a turn.
                         link_updated_at_ms: None,
+                        link_vault_meta: None,
+                        key_ref_id: Some(entry.id),
                     }),
                     None,
                     pin.kind,
@@ -3927,12 +7047,14 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("agent pin audit failed: {error}"), &endpoint)
                 .await;
         }
-        self.settle_refused_turn(
+        // #6773: for the sleeping default identity this is A4 — an attached AI it cannot reach.
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::PinnedLinkUnresolved,
             json!({"code": PINNED_LINK_UNRESOLVED, "reason": "pinned link unavailable"}),
+            Some(momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable),
         )
         .await
     }
@@ -3961,6 +7083,24 @@ impl AgentWorker {
             // them to, and the absent guard makes that structural rather than a
             // rule someone has to remember.
             link_updated_at_ms: None,
+            link_vault_meta: None,
+            key_ref_id: None,
+        }
+    }
+
+    fn vault_closed_transport() -> ResolvedTransport {
+        ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: String::new(),
+                bearer: String::new(),
+                source: VAULT_CLOSED_SOURCE,
+                wire: ProviderWire::ChatCompletions,
+                account_id: None,
+            },
+            credential: LinkCredential::Bearer(String::new()),
+            link_updated_at_ms: None,
+            link_vault_meta: None,
+            key_ref_id: None,
         }
     }
 
@@ -3979,23 +7119,239 @@ impl AgentWorker {
     /// [`resolve_endpoint`](AgentWorker::resolve_endpoint) plus the credential
     /// behind it, which is what an OAuth turn needs in order to refresh itself.
     pub async fn resolve_transport(&self) -> ResolvedTransport {
+        self.resolve_transport_checked().await.transport
+    }
+
+    pub(crate) fn model_vault_reader(
+        &self,
+        master_key: &str,
+    ) -> Result<momo_settings::ModelVaultReader, VaultError> {
+        self.config
+            .model_vault
+            .reader(master_key)
+            .map(|r| r.with_legacy_read_enabled(self.config.model_vault_legacy_read_enabled))
+    }
+
+    pub(crate) async fn check_vault_epoch_gate(
+        &self,
+    ) -> Result<(), momo_settings::VaultEpochBlocked> {
+        let Some(path) = self.config.model_vault_epoch_ledger_path.as_deref() else {
+            return Ok(());
+        };
+        momo_settings::verify_vault_epoch_gate_in_pg(
+            &self.pool,
+            self.config.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Resolve a workspace-scoped team key for `purpose` (ADR-0228 D3/D4 발1 · #7794).
+    ///
+    /// * Zero workspace team keys registered → [`WorkspaceTeamTransport::NoWorkspaceKeys`]
+    ///   (caller keeps the existing installation-key path unchanged).
+    /// * Any workspace team key registered + `model_key_issuance_enabled == false` →
+    ///   [`WorkspaceTeamTransport::Blocked`] (0 transmissions, 0 installation fallback).
+    /// * Any workspace team key registered + `model_key_issuance_enabled == true` →
+    ///   selects the first active, enabled workspace key whose `usage_flags.allows(purpose)`
+    ///   and `allowed_models` permit `model` (primary 0 → fallbacks 1..=8), opened as v2 with
+    ///   `endpoint.source = WORKSPACE_TEAM_KEY_SOURCE`.
+    pub async fn resolve_workspace_team_transport_for_purpose(
+        &self,
+        workspace_id: Uuid,
+        purpose: momo_settings::KeyUsagePurpose,
+        model: Option<&str>,
+    ) -> WorkspaceTeamTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return WorkspaceTeamTransport::Blocked("vault_restore_sync_required");
+        }
+        let effective_model = model
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .unwrap_or(self.config.default_model.as_str())
+            .to_string();
+        let check_model = effective_model.clone();
+        let read_result =
+            momo_db::with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
+                let check_model = check_model.clone();
+                Box::pin(async move {
+                    let rows = momo_settings::read_workspace_team_keys_for_worker_in_tx(
+                        conn,
+                        workspace_id,
+                    )
+                    .await?;
+                    let has_direct_url = rows.iter().any(|row| row.meta.is_direct_url);
+                    let model_priced = if has_direct_url {
+                        momo_settings::read_model_rate_card_in_tx(conn, workspace_id, &check_model)
+                            .await?
+                            .is_some()
+                    } else {
+                        true
+                    };
+                    Ok((rows, model_priced))
+                })
+            })
+            .await;
+        let (rows, model_priced) = match read_result {
+            Ok(pair) => pair,
+            Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
+        };
+        if rows.is_empty() {
+            return WorkspaceTeamTransport::NoWorkspaceKeys;
+        }
+        if !self.config.model_key_issuance_enabled {
+            return WorkspaceTeamTransport::Blocked("model_key_issuance_disabled");
+        }
+        let mut sorted: Vec<&momo_settings::StoredWorkspaceTeamKey> = rows.iter().collect();
+        sorted.sort_by_key(|row| {
+            let is_fallback =
+                u8::from(row.meta.slot_kind != momo_settings::WorkspaceTeamSlotKind::Primary);
+            (is_fallback, row.meta.position)
+        });
+        for row in sorted {
+            match workspace_team_key_row_eligibility(
+                &row.meta,
+                purpose,
+                &effective_model,
+                model_priced,
+            ) {
+                WorkspaceTeamRowEligibility::Eligible => {
+                    if let Some(transport) = self.open_workspace_team_key_for_execution(row) {
+                        return WorkspaceTeamTransport::Selected(transport);
+                    }
+                }
+                WorkspaceTeamRowEligibility::Skip => continue,
+                WorkspaceTeamRowEligibility::Block(reason) => {
+                    return WorkspaceTeamTransport::Blocked(reason);
+                }
+            }
+        }
+        WorkspaceTeamTransport::Blocked("no_eligible_workspace_team_key")
+    }
+
+    /// Re-verify a specific workspace team key (`key_ref_id`) immediately before a subsequent
+    /// outbound model call in the same run (ADR-0228 D3·D4, #7794).
+    ///
+    /// Runs under `SET LOCAL ROLE momo_workspace_key_worker` + `SET LOCAL app.workspace_id`.
+    /// If the key was revoked, disabled, had `purpose` turned off, does not allow `model`, or is
+    /// a direct URL without a rate card for `model`, returns [`WorkspaceTeamTransport::Blocked`]
+    /// so the run stops with 0 additional transmissions rather than silently switching keys.
+    pub async fn reverify_workspace_team_key_before_send(
+        &self,
+        workspace_id: Uuid,
+        key_ref_id: Option<Uuid>,
+        purpose: momo_settings::KeyUsagePurpose,
+        model: &str,
+    ) -> WorkspaceTeamTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return WorkspaceTeamTransport::Blocked("vault_restore_sync_required");
+        }
+        let Some(target_id) = key_ref_id else {
+            return WorkspaceTeamTransport::Blocked("workspace_team_key_missing");
+        };
+        if !self.config.model_key_issuance_enabled {
+            return WorkspaceTeamTransport::Blocked("model_key_issuance_disabled");
+        }
+        let effective_model = {
+            let trimmed = model.trim();
+            if trimmed.is_empty() {
+                self.config.default_model.clone()
+            } else {
+                trimmed.to_string()
+            }
+        };
+        let check_model = effective_model.clone();
+        let read_result =
+            momo_db::with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
+                let check_model = check_model.clone();
+                Box::pin(async move {
+                    let rows = momo_settings::read_workspace_team_keys_for_worker_in_tx(
+                        conn,
+                        workspace_id,
+                    )
+                    .await?;
+                    let target = rows.into_iter().find(|row| row.meta.id == target_id);
+                    let model_priced = match &target {
+                        Some(row) if row.meta.is_direct_url => {
+                            momo_settings::read_model_rate_card_in_tx(
+                                conn,
+                                workspace_id,
+                                &check_model,
+                            )
+                            .await?
+                            .is_some()
+                        }
+                        _ => true,
+                    };
+                    Ok((target, model_priced))
+                })
+            })
+            .await;
+        let (target, model_priced) = match read_result {
+            Ok(pair) => pair,
+            Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
+        };
+        let Some(row) = target else {
+            return WorkspaceTeamTransport::Blocked("workspace_team_key_missing");
+        };
+        match workspace_team_key_row_eligibility(&row.meta, purpose, &effective_model, model_priced)
+        {
+            WorkspaceTeamRowEligibility::Eligible => {
+                if let Some(transport) = self.open_workspace_team_key_for_execution(&row) {
+                    WorkspaceTeamTransport::Selected(transport)
+                } else {
+                    WorkspaceTeamTransport::Blocked("workspace_team_key_unopenable")
+                }
+            }
+            WorkspaceTeamRowEligibility::Skip => {
+                WorkspaceTeamTransport::Blocked("workspace_team_key_ineligible")
+            }
+            WorkspaceTeamRowEligibility::Block(reason) => WorkspaceTeamTransport::Blocked(reason),
+        }
+    }
+
+    /// Resolve a workspace team key specifically for voice transcription
+    /// (`KeyUsagePurpose::VoiceTranscription`, ADR-0228 D4 · #7794 AC3).
+    pub async fn resolve_voice_transcription_transport(
+        &self,
+        workspace_id: Uuid,
+        model: Option<&str>,
+    ) -> WorkspaceTeamTransport {
+        self.resolve_workspace_team_transport_for_purpose(
+            workspace_id,
+            momo_settings::KeyUsagePurpose::VoiceTranscription,
+            model,
+        )
+        .await
+    }
+
+    /// [`resolve_transport`](AgentWorker::resolve_transport), and whether its answer is a guess:
+    /// `read_failed` is true when `provider_link` could not be read and no live decision was
+    /// cached, so the closed transport stands for "unknown", not for a stored key that is sealed
+    /// shut. The transport is the same either way (closed, no env fallback); only a caller that
+    /// would *say* something about the key (#6773, the default identity's A3 · A4) needs the
+    /// difference.
+    async fn resolve_transport_checked(&self) -> CheckedTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return Self::vault_closed_transport().into();
+        }
         let env_transport = || self.env_transport();
 
-        let Some(master_key) = self.config.provider_link_master_key.as_deref() else {
-            // No master key ⇒ nothing to open. Backward compatible with
-            // deployments that predate the provider_link GUI.
-            return env_transport();
-        };
-
         {
+            let now = Instant::now();
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
-                if cached.fetched_at.elapsed() < self.link_cache.ttl {
+                if self.link_cache.is_fresh_hit(cached, now) {
+                    if cached.vault_closed {
+                        return Self::vault_closed_transport().into();
+                    }
                     return transport_or_env(
                         cached.resolved.clone(),
                         cached.updated_at_ms,
                         env_transport,
-                    );
+                    )
+                    .into();
                 }
             }
         }
@@ -4004,44 +7360,110 @@ impl AgentWorker {
             let mut conn = match self.pool.acquire().await {
                 Ok(conn) => conn,
                 Err(error) => {
-                    tracing::warn!(error = %error, "provider_link read failed; retaining last-known/env");
-                    return self.cached_or_env(env_transport);
+                    tracing::warn!(
+                        error = %error,
+                        "provider_link read failed; retaining warm cache or closing"
+                    );
+                    return self.cached_or_closed_checked(env_transport);
                 }
             };
             match read_link(&mut conn).await {
                 Ok(stored) => stored,
                 Err(error) => {
-                    // Fail safe, not fail blank: a struggling DB must not silently
-                    // move every turn onto a different provider.
-                    tracing::warn!(error = %error, "provider_link read failed; retaining last-known/env");
-                    return self.cached_or_env(env_transport);
+                    // Fail closed on a cold or expired read: a DB error before a live
+                    // decision has been verified must never silently fall back to the
+                    // env key (ADR-0228 D4 / #6552).
+                    tracing::warn!(
+                        error = %error,
+                        "provider_link read failed; retaining warm cache or closing"
+                    );
+                    return self.cached_or_closed_checked(env_transport);
                 }
             }
         };
 
         let Some(stored) = stored else {
-            self.store_cache(None, None);
-            return env_transport();
+            self.store_cache(None, false, None);
+            return env_transport().into();
         };
 
         // Unchanged since the last decrypt ⇒ reuse without paying SHA-256 +
-        // AES-GCM again. The decrypt is the real cost, and it only matters when
-        // the operator actually changed the link.
+        // AES-GCM again, ONLY while the open/closed decision is still within
+        // `PROVIDER_LINK_DECISION_MAX_AGE` (#6552 Acceptance #3). Once that
+        // cap elapses, re-evaluate the stored row even if `updated_at_ms` is
+        // unchanged.
         {
+            let now = Instant::now();
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
-                if cached.updated_at_ms == Some(stored.updated_at_ms) {
+                if self
+                    .link_cache
+                    .can_reuse_unchanged_decision(cached, stored.updated_at_ms, now)
+                {
+                    let vault_closed = cached.vault_closed;
                     let resolved = cached.resolved.clone();
                     drop(entry);
                     self.touch_cache();
-                    return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport);
+                    if vault_closed {
+                        return Self::vault_closed_transport().into();
+                    }
+                    return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport)
+                        .into();
                 }
             }
         }
 
-        let decrypted = match decrypt_link(&stored, master_key) {
-            Ok(decrypted) => Some(decrypted),
-            Err(error) => {
+        // ADR-0228 D4 / #6476: when `PROVIDER_LINK_MASTER_KEY` is absent, match
+        // `photo_keys::open_photo_team_keys` — confirmed unmigrated legacy
+        // v1 rows fall back to env, while any non-legacy / v2 / unknown-format
+        // row closes with `VAULT_CLOSED_SOURCE` and 0 env fallback.
+        let open_result = match self.config.provider_link_master_key.as_deref() {
+            None => {
+                if !self.config.model_vault_legacy_read_enabled {
+                    Err(ModelOpenError::VaultClosed(VaultError::LegacyReadClosed))
+                } else {
+                    match check_absent_master_key(&stored.envelope, &stored.bearer_ciphertext) {
+                        Ok(()) => Ok(None),
+                        Err(error) => Err(ModelOpenError::VaultClosed(error)),
+                    }
+                }
+            }
+            Some(master_key) if stored.is_confirmed_unmigrated() => {
+                if !self.config.model_vault_legacy_read_enabled {
+                    Err(ModelOpenError::VaultClosed(VaultError::LegacyReadClosed))
+                } else {
+                    decrypt_link(&stored, master_key)
+                        .map(Some)
+                        .map_err(|error| match error {
+                            CryptoError::BadVersion => {
+                                ModelOpenError::VaultClosed(VaultError::UnknownFormat(i16::from(
+                                    stored.bearer_ciphertext.first().copied().unwrap_or(0),
+                                )))
+                            }
+                            other => ModelOpenError::LegacyUnreadable(other),
+                        })
+                }
+            }
+            Some(master_key) => match self.model_vault_reader(master_key) {
+                Ok(reader) => decrypt_link_for_vault(&stored, &reader).map(Some),
+                Err(error) => Err(ModelOpenError::VaultClosed(error)),
+            },
+        };
+        let decrypted = match open_result {
+            Ok(decrypted) => decrypted,
+            Err(ModelOpenError::VaultClosed(error)) => {
+                // ADR-0228 D4 / #6456 Acceptance #3 / #6476 Acceptance #1: never fall
+                // back to legacy column or env key after v2 auth failure, unknown
+                // format, unknown generation, or missing master key on a non-legacy row.
+                tracing::warn!(
+                    updated_at_ms = stored.updated_at_ms,
+                    error = %error,
+                    "provider_link model vault envelope closed; refusing env fallback"
+                );
+                self.store_cache(None, true, Some(stored.updated_at_ms));
+                return Self::vault_closed_transport().into();
+            }
+            Err(ModelOpenError::LegacyUnreadable(error)) => {
                 tracing::warn!(
                     updated_at_ms = stored.updated_at_ms,
                     error = %error,
@@ -4073,31 +7495,86 @@ impl AgentWorker {
                     account_id: credential.account_id().map(str::to_string),
                 },
                 credential,
+                vault_meta: LinkVaultMeta {
+                    credential_id: stored.credential_id,
+                    base_url: stored.base_url.clone(),
+                    provider_format: stored.provider_format.clone(),
+                    envelope_format: stored.envelope.envelope_format,
+                    body_generation: stored
+                        .envelope
+                        .body_generation
+                        .and_then(|v| u32::try_from(v).ok()),
+                },
             }),
             _ => None,
         };
-        self.store_cache(link.clone(), Some(stored.updated_at_ms));
-        transport_or_env(link, Some(stored.updated_at_ms), env_transport)
+        self.store_cache(link.clone(), false, Some(stored.updated_at_ms));
+        transport_or_env(link, Some(stored.updated_at_ms), env_transport).into()
     }
 
-    fn cached_or_env(&self, env_transport: impl Fn() -> ResolvedTransport) -> ResolvedTransport {
-        let mut entry = self.link_cache.entry.lock().expect("provider link cache");
-        match entry.as_mut() {
-            Some(cached) => {
-                // Throttle the retry to the TTL cadence so a struggling DB is
-                // not hammered once per job.
-                cached.fetched_at = Instant::now();
-                transport_or_env(cached.resolved.clone(), cached.updated_at_ms, env_transport)
-            }
-            None => env_transport(),
+    /// [`cached_or_closed`](AgentWorker::cached_or_closed), marking the answer a guess when no live
+    /// decision stood behind it (#6773).
+    fn cached_or_closed_checked(
+        &self,
+        env_transport: impl Fn() -> ResolvedTransport,
+    ) -> CheckedTransport {
+        let live = {
+            let now = Instant::now();
+            let entry = self.link_cache.entry.lock().expect("provider link cache");
+            entry
+                .as_ref()
+                .is_some_and(|cached| self.link_cache.is_decision_alive(cached, now))
+        };
+        CheckedTransport {
+            transport: self.cached_or_closed(env_transport),
+            read_failed: !live,
         }
     }
 
-    fn store_cache(&self, resolved: Option<ResolvedLink>, updated_at_ms: Option<i64>) {
+    /// DB read failure fallback for `provider_link` (ADR-0228 D4 / #6552).
+    ///
+    /// - Warm cache still within [`PROVIDER_LINK_DECISION_MAX_AGE`]: retain the
+    ///   last-known decision and throttle the next DB probe via `fetched_at`
+    ///   (never extending `decided_at`).
+    /// - Cold cache (`None`, first read or post-invalidation) or expired warm
+    ///   decision: fail closed with [`VAULT_CLOSED_SOURCE`] (0 env fallback),
+    ///   independent of whether `PROVIDER_LINK_MASTER_KEY` is set. Leave the
+    ///   cache empty so the next turn retries Postgres immediately once it
+    ///   recovers.
+    fn cached_or_closed(&self, env_transport: impl Fn() -> ResolvedTransport) -> ResolvedTransport {
+        let now = Instant::now();
+        let mut entry = self.link_cache.entry.lock().expect("provider link cache");
+        match entry.as_mut() {
+            Some(cached) if self.link_cache.is_decision_alive(cached, now) => {
+                // Throttle the retry to the TTL cadence so a struggling DB is
+                // not hammered once per job, without extending `decided_at`.
+                cached.fetched_at = now;
+                if cached.vault_closed {
+                    return Self::vault_closed_transport();
+                }
+                transport_or_env(cached.resolved.clone(), cached.updated_at_ms, env_transport)
+            }
+            Some(_) => {
+                *entry = None;
+                Self::vault_closed_transport()
+            }
+            None => Self::vault_closed_transport(),
+        }
+    }
+
+    fn store_cache(
+        &self,
+        resolved: Option<ResolvedLink>,
+        vault_closed: bool,
+        updated_at_ms: Option<i64>,
+    ) {
+        let now = Instant::now();
         *self.link_cache.entry.lock().expect("provider link cache") = Some(CachedLink {
             resolved,
+            vault_closed,
             updated_at_ms,
-            fetched_at: Instant::now(),
+            fetched_at: now,
+            decided_at: now,
         });
     }
 
@@ -4125,13 +7602,29 @@ impl AgentWorker {
     /// re-seal then happens *before* the provider call, so a turn that crashes
     /// mid-flight has already durably recorded the rotation; a rotated grant that
     /// existed only in memory is a grant the next process cannot use.
-    async fn refresh_and_reseal(
+    pub async fn refresh_and_reseal(
         &self,
         transport: &mut ResolvedTransport,
     ) -> Result<(), RefreshError> {
         let Some(credential) = transport.oauth() else {
             return Err(RefreshError::MissingGrant);
         };
+        // Fail closed before spending a refresh rotation if a v2 DB row cannot
+        // be re-sealed with its exact row binding and installation id. Legacy
+        // format-1 rows stay on format 1 regardless of the write switch.
+        if transport.link_updated_at_ms.is_some() {
+            if let Err(vault_error) = plan_link_reseal(
+                transport.link_vault_meta.as_deref(),
+                &self.config.model_vault,
+            ) {
+                tracing::error!(
+                    error = %vault_error,
+                    "provider_link model vault closed before oauth refresh"
+                );
+                self.store_cache(None, true, transport.link_updated_at_ms);
+                return Err(RefreshError::VaultClosed(vault_error.to_string()));
+            }
+        }
         let token_endpoint = credential.token_endpoint_or_default().to_string();
         let client_id = credential.client_id.clone();
         let refresh_token = credential.refresh_token.clone();
@@ -4178,58 +7671,186 @@ impl AgentWorker {
             "oauth access token refreshed"
         );
 
-        self.reseal_link(transport).await;
-        Ok(())
+        let resealed = self.reseal_link(transport).await;
+        // #7248: a re-seal clears the masked state in the same statement; fill it again so the
+        // legacy OAuth link keeps reading as its own kind.
+        if let Some(master_key) = self.config.provider_link_master_key.as_deref() {
+            let filled = vault_seal_door::fill_missing_key_masks(
+                &self.pool,
+                master_key,
+                &self.config.model_vault,
+            )
+            .await;
+            if filled.is_err() {
+                tracing::warn!("provider_link masked state not filled after oauth re-seal");
+            }
+        }
+        resealed
     }
 
     /// Write the refreshed credential back into `provider_link`.
     ///
-    /// Best effort **by design**, and the failure is loud rather than fatal: the
-    /// token in hand is valid, so failing the turn here would deny the user an
-    /// answer the provider already agreed to give. The cost of the failure is
-    /// bounded by [`invalidate_cache`](AgentWorker::invalidate_cache) — the next
-    /// job re-reads the vault, finds the pre-rotation grant, and either refreshes
-    /// again (provider does not rotate) or fails with the re-login message
-    /// (provider rotates). Both are honest; silently keeping an unrecorded token
-    /// is not.
-    async fn reseal_link(&self, transport: &ResolvedTransport) {
+    /// Legacy format-1 rows stay on format 1 (best effort with `envelope_format = 1`
+    /// guard) regardless of `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED` so background
+    /// refresh never becomes the first new write. Already-v2 rows re-seal strictly
+    /// in v2 with exact row-bound column guards; missing installation id, missing
+    /// binding metadata, or a 0-row SQL guard match surfaces loudly as
+    /// [`RefreshError::VaultClosed`] with symbolic logs only.
+    async fn reseal_link(&self, transport: &ResolvedTransport) -> Result<(), RefreshError> {
         let (Some(master_key), Some(expected_updated_at_ms)) = (
             self.config.provider_link_master_key.as_deref(),
             transport.link_updated_at_ms,
         ) else {
-            return;
+            return Ok(());
         };
-        let sealed = match seal_bearer(&transport.credential.to_sealed_plaintext(), master_key) {
-            Ok(sealed) => sealed,
-            Err(error) => {
-                tracing::error!(error = %error, "refreshed credential could not be sealed");
-                return;
+
+        let plan = match plan_link_reseal(
+            transport.link_vault_meta.as_deref(),
+            &self.config.model_vault,
+        ) {
+            Ok(plan) => plan,
+            Err(vault_error) => {
+                tracing::error!(
+                    error = %vault_error,
+                    "provider_link model vault closed on oauth re-seal"
+                );
+                self.store_cache(None, true, Some(expected_updated_at_ms));
+                return Err(RefreshError::VaultClosed(vault_error.to_string()));
             }
         };
 
-        let mut conn = match self.pool.acquire().await {
-            Ok(conn) => conn,
-            Err(error) => {
-                tracing::error!(error = %error, "provider_link re-seal could not acquire a connection");
-                return;
+        match plan {
+            LinkResealPlan::EnvelopeV2 {
+                credential_id,
+                provider_format,
+                base_url,
+                installation_id,
+                next_body_generation,
+            } => {
+                let mut conn = match self.pool.acquire().await {
+                    Ok(conn) => conn,
+                    Err(_) => {
+                        tracing::error!(
+                            reason = "db_acquire_failed",
+                            "provider_link v2 re-seal could not acquire a connection"
+                        );
+                        return Err(RefreshError::VaultClosed("db_acquire_failed".to_string()));
+                    }
+                };
+                let active_key = match self.config.model_vault.active_master_key(master_key) {
+                    Ok(key) => key,
+                    Err(error) => {
+                        tracing::error!(error = %error, "provider_link v2 re-seal key invalid");
+                        self.store_cache(None, true, Some(expected_updated_at_ms));
+                        return Err(RefreshError::VaultClosed(error.to_string()));
+                    }
+                };
+                let binding = ModelVaultBinding {
+                    installation_id,
+                    purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+                    credential_row_id: credential_id,
+                    provider: provider_format.clone(),
+                    allowed_destination: base_url.clone(),
+                    envelope_format: MODEL_ENVELOPE_VERSION_V2,
+                    body_generation: next_body_generation,
+                    scope: ModelCredentialScope::Installation,
+                };
+                let envelope = match seal_v2(
+                    &transport.credential.to_sealed_plaintext(),
+                    &binding,
+                    &active_key,
+                ) {
+                    Ok(envelope) => envelope,
+                    Err(error) => {
+                        tracing::error!(
+                            error = %error,
+                            "refreshed credential could not be sealed (v2)"
+                        );
+                        self.store_cache(None, true, Some(expected_updated_at_ms));
+                        return Err(RefreshError::VaultClosed(error.to_string()));
+                    }
+                };
+                match reseal_link_envelope(
+                    &mut conn,
+                    &ResealProviderLinkEnvelope {
+                        envelope: &envelope,
+                        expected_credential_id: credential_id,
+                        expected_provider_format: &provider_format,
+                        expected_base_url: &base_url,
+                        expected_updated_at_ms,
+                    },
+                )
+                .await
+                {
+                    Ok(stored) => {
+                        tracing::info!(
+                            updated_at_ms = stored.updated_at_ms,
+                            "refreshed oauth credential re-sealed into provider_link (v2)"
+                        );
+                        Ok(())
+                    }
+                    Err(DbError::Sqlx(momo_db::sqlx::Error::RowNotFound)) => {
+                        tracing::error!(
+                            expected_updated_at_ms,
+                            reason = "row_guard_mismatch",
+                            "provider_link v2 re-seal matched 0 rows"
+                        );
+                        self.store_cache(None, true, Some(expected_updated_at_ms));
+                        Err(RefreshError::VaultClosed("reseal_row_mismatch".to_string()))
+                    }
+                    Err(_) => {
+                        tracing::error!(
+                            expected_updated_at_ms,
+                            reason = "db_write_failed",
+                            "provider_link v2 re-seal failed"
+                        );
+                        Err(RefreshError::VaultClosed("reseal_db_failed".to_string()))
+                    }
+                }
             }
-        };
-        match reseal_link_credential(&mut conn, &sealed, expected_updated_at_ms).await {
-            Ok(Some(stored)) => tracing::info!(
-                updated_at_ms = stored.updated_at_ms,
-                "refreshed oauth credential re-sealed into provider_link"
-            ),
-            // The guard did not match: the operator replaced the link while this
-            // turn was in flight. Their write is the newer truth, so this one is
-            // correctly dropped.
-            Ok(None) => tracing::info!(
-                expected_updated_at_ms,
-                "provider_link changed during the turn; refreshed credential not written"
-            ),
-            Err(error) => tracing::error!(
-                error = %error,
-                "provider_link re-seal failed; the rotated grant is not durable"
-            ),
+            LinkResealPlan::LegacyV1 => {
+                let mut conn = match self.pool.acquire().await {
+                    Ok(conn) => conn,
+                    Err(error) => {
+                        tracing::error!(
+                            error = %error,
+                            "provider_link re-seal could not acquire a connection"
+                        );
+                        return Ok(());
+                    }
+                };
+
+                let sealed =
+                    match seal_bearer(&transport.credential.to_sealed_plaintext(), master_key) {
+                        Ok(sealed) => sealed,
+                        Err(error) => {
+                            tracing::error!(
+                                error = %error,
+                                "refreshed credential could not be sealed"
+                            );
+                            return Ok(());
+                        }
+                    };
+
+                match reseal_link_credential(&mut conn, &sealed, expected_updated_at_ms).await {
+                    Ok(Some(stored)) => tracing::info!(
+                        updated_at_ms = stored.updated_at_ms,
+                        "refreshed oauth credential re-sealed into provider_link"
+                    ),
+                    // The guard did not match: the operator replaced the link while this
+                    // turn was in flight. Their write is the newer truth, so this one is
+                    // correctly dropped.
+                    Ok(None) => tracing::info!(
+                        expected_updated_at_ms,
+                        "provider_link changed during the turn; refreshed credential not written"
+                    ),
+                    Err(error) => tracing::error!(
+                        error = %error,
+                        "provider_link re-seal failed; the rotated grant is not durable"
+                    ),
+                }
+                Ok(())
+            }
         }
     }
 
@@ -4241,6 +7862,8 @@ impl AgentWorker {
             .expect("provider link cache")
             .as_mut()
         {
+            // Refresh ONLY `fetched_at`, NEVER `decided_at`, so every cached
+            // open/closed decision still expires at `max_decision_age`.
             cached.fetched_at = Instant::now();
         }
     }
@@ -4248,6 +7871,45 @@ impl AgentWorker {
     // -----------------------------------------------------------------------
     // loop
     // -----------------------------------------------------------------------
+
+    /// Record one heartbeat row for `agent-worker` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
+    pub async fn beat_heartbeat_once(&self) -> Result<momo_db::WorkerHeartbeatUpdate, WorkerError> {
+        let update = match momo_outbox::query_agent_job_queue_stats(&self.pool).await {
+            Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
+                momo_db::WorkerService::AgentWorker,
+                stats.pending,
+                stats.oldest_pending_seconds,
+                stats.recent_failures,
+                momo_db::DEFAULT_LAG_DEGRADED_SECS,
+                momo_db::HeartbeatErrorCode::JobFailed,
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "agent worker heartbeat stats query failed");
+                momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::AgentWorker)
+            }
+        };
+        momo_db::upsert_worker_heartbeat(&self.pool, &update).await?;
+        Ok(update)
+    }
+
+    async fn run_heartbeat_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                changed = stop.changed() => {
+                    if changed.is_err() || *stop.borrow() {
+                        break;
+                    }
+                }
+                _ = ticker.tick() => {
+                    if let Err(error) = self.beat_heartbeat_once().await {
+                        tracing::warn!(error = %error, "agent worker heartbeat upsert failed");
+                    }
+                }
+            }
+        }
+    }
 
     /// Run until `shutdown` resolves: NOTIFY-driven drains with a poll fallback, and — beside
     /// them, on its own schedule — the memory summary loop (#3162).
@@ -4264,10 +7926,247 @@ impl AgentWorker {
         self.embed.warm();
         tokio::join!(
             jobs,
+            self.run_heartbeat_loop(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
-            self.run_embed_loop(stop_rx)
+            self.run_read_scope_retention_loop(stop_rx.clone()),
+            self.run_embed_loop(stop_rx.clone()),
+            self.run_stats_retention_loop(stop_rx.clone()),
+            self.run_key_mask_fill(stop_rx.clone()),
+            self.run_github_gate_job_loop(stop_rx.clone()),
+            self.run_vault_seal_door(stop_rx),
         );
+    }
+
+    /// #7676 (ADR-0205 증보 2026-12-10 §2 · ADR-0211 D6): drain API-delegated GitHub gate checks
+    /// (`installation_permissions` · `branch_rules`), close expired leases, and purge completed
+    /// rows older than [`github_gate::GITHUB_GATE_JOB_RETENTION_DAYS`] (7 days).
+    async fn run_github_gate_job_loop(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let gate = github_gate::GithubGate::production(
+            self.pool.clone(),
+            github_gate::GithubGateConfig::from_env(),
+        );
+        let mut last_purge: Option<Instant> = None;
+        loop {
+            if let Err(error) = gate.expire_stale_delegated_jobs().await {
+                tracing::warn!(error = %error, "github gate job lease expiry pass failed");
+            }
+            loop {
+                if *stop_rx.borrow() {
+                    return;
+                }
+                match gate
+                    .process_one_delegated_job(github_gate::DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+                    .await
+                {
+                    Ok(true) => continue,
+                    Ok(false) => break,
+                    Err(error) => {
+                        tracing::warn!(error = %error, "github gate delegated job step failed");
+                        break;
+                    }
+                }
+            }
+            if last_purge.is_none_or(|at| at.elapsed() >= Duration::from_secs(3_600)) {
+                last_purge = Some(Instant::now());
+                if let Err(error) = gate
+                    .purge_completed_delegated_jobs(
+                        github_gate::GITHUB_GATE_JOB_RETENTION_DAYS,
+                        500,
+                    )
+                    .await
+                {
+                    tracing::warn!(error = %error, "github gate job retention sweep failed");
+                }
+            }
+            tokio::select! {
+                _ = stop_rx.wait_for(|stopped| *stopped) => return,
+                _ = tokio::time::sleep(self.config.poll_interval) => {}
+            }
+        }
+    }
+
+    /// #7415 (ADR-0196 D28): best-effort per-run context/serving stats write.
+    /// Any DB error or timeout emits one warning (never body/prompt text) and never blocks the reply.
+    async fn record_run_stats_best_effort(
+        &self,
+        workspace_id: Uuid,
+        run_id: Uuid,
+        stats: &momo_agent::memory::RunContextStats,
+    ) {
+        if let Err(error) =
+            serving::record_run_stats(&self.pool, &self.config.memory, workspace_id, run_id, stats)
+                .await
+        {
+            tracing::warn!(
+                run_id = %run_id,
+                error = %error,
+                "memory run stats write failed; reply continues"
+            );
+        }
+    }
+
+    /// #7415 (ADR-0196 D28): run one 90-day retention sweep of `mem_run_stats` across every
+    /// workspace through `momo_memory` (`NOBYPASSRLS`).
+    pub async fn purge_expired_run_stats_once(&self) -> Result<u64, DbError> {
+        serving::purge_expired_run_stats_once(
+            &self.pool,
+            &self.config.memory,
+            momo_agent::memory::RUN_STATS_RETENTION_DAYS,
+            1_000,
+        )
+        .await
+    }
+
+    /// #7415 (ADR-0196 D28): hourly retention loop keeping `mem_run_stats` bounded to 90 days.
+    async fn run_stats_retention_loop(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let period = Duration::from_secs(3_600);
+        loop {
+            match self.purge_expired_run_stats_once().await {
+                Ok(0) => {}
+                Ok(deleted) => {
+                    tracing::info!(
+                        deleted,
+                        retention_days = momo_agent::memory::RUN_STATS_RETENTION_DAYS,
+                        "memory run stats retention sweep deleted expired rows"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        error = %error,
+                        "memory run stats retention sweep failed"
+                    );
+                }
+            }
+            tokio::select! {
+                _ = stop_rx.wait_for(|stopped| *stopped) => return,
+                _ = tokio::time::sleep(period) => {}
+            }
+        }
+    }
+
+    /// #7380 (ADR-0196 증보 불변식 3): purge `mem_run_read_scope` rows for runs finished past
+    /// [`momo_agent::RUN_EVENT_RETENTION_DAYS`] (30 days), matching the run-event ledger lifetime.
+    /// Runs per workspace inside `momo_memory` (`NOBYPASSRLS`); never touches active runs.
+    async fn run_read_scope_retention_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(Duration::from_secs(3600));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                _ = stop.changed() => break,
+                _ = ticker.tick() => {}
+            }
+            tokio::select! {
+                _ = stop.changed() => break,
+                purged = self.purge_expired_run_read_scopes_once() => {
+                    if purged > 0 {
+                        tracing::info!(purged, "run read-scope retention sweep purged expired rows");
+                    }
+                }
+            }
+        }
+    }
+
+    /// One bounded pass across all workspaces, deleting expired `mem_run_read_scope` rows in
+    /// `momo_memory` transactions (`RUN_EVENT_RETENTION_DAYS`, 500 rows per workspace per pass).
+    pub async fn purge_expired_run_read_scopes_once(&self) -> u64 {
+        let mut after: Option<Uuid> = None;
+        let mut total = 0u64;
+        loop {
+            let page = match momo_agent::memory::workspace_ids(&self.pool, after, 100).await {
+                Ok(page) => page,
+                Err(error) => {
+                    tracing::warn!(
+                        error = %error,
+                        "run read-scope retention: workspace listing failed"
+                    );
+                    break;
+                }
+            };
+            if page.is_empty() {
+                break;
+            }
+            after = page.last().copied();
+            for ws in page {
+                match momo_agent::memory::with_memory_tx(&self.pool, ws, |conn| {
+                    Box::pin(async move {
+                        momo_agent::memory::purge_expired_run_read_scope(
+                            conn,
+                            momo_agent::RUN_EVENT_RETENTION_DAYS,
+                            500,
+                        )
+                        .await
+                    })
+                })
+                .await
+                {
+                    Ok(n) if n > 0 => total += n as u64,
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(
+                            workspace_id = %ws,
+                            error = %error,
+                            "run read-scope retention failed for workspace"
+                        );
+                    }
+                }
+            }
+        }
+        total
+    }
+
+    /// #7248: once after start, fill the masked state of team keys sealed before migration 238,
+    /// so an unused old key also reads with its tail. Retries with backoff (60 s ceiling) until a
+    /// pass succeeds or the worker stops — migration 238 may land after this worker starts. It
+    /// never holds up turns, and without a master key there is nothing to open.
+    async fn run_key_mask_fill(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let Some(master_key) = self.config.provider_link_master_key.as_deref() else {
+            return;
+        };
+        let mut delay = Duration::from_secs(1);
+        loop {
+            let filled = vault_seal_door::fill_missing_key_masks(
+                &self.pool,
+                master_key,
+                &self.config.model_vault,
+            )
+            .await;
+            match filled {
+                Ok(filled) => {
+                    tracing::info!(filled, "team key masked state fill pass done");
+                    return;
+                }
+                Err(_) => tracing::warn!("team key masked state fill pass failed; retrying"),
+            }
+            tokio::select! {
+                _ = stop_rx.wait_for(|stopped| *stopped) => return,
+                _ = tokio::time::sleep(delay) => {}
+            }
+            delay = (delay * 2).min(Duration::from_secs(60));
+        }
+    }
+
+    async fn run_vault_seal_door(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let listener = self
+            .seal_listener
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        let Some(listener) = listener else {
+            let _ = stop_rx.wait_for(|stopped| *stopped).await;
+            return;
+        };
+        if let Ok(local) = listener.local_addr() {
+            tracing::info!(
+                bind = %local,
+                "internal model vault seal door listening"
+            );
+        }
+        let state = self.vault_seal_door_state();
+        vault_seal_door::serve_vault_seal_door(listener, state, async move {
+            let _ = stop_rx.wait_for(|stopped| *stopped).await;
+        })
+        .await;
     }
 
     async fn run_jobs(&self, shutdown: impl Future<Output = ()>) {
@@ -4331,7 +8230,161 @@ enum Settlement {
 /// settle path has to tell "a human pressed stop" apart from the other
 /// suppressions in order to know whether a streamed message needs closing, and
 /// a literal compared in two files is a rename waiting to go silently wrong.
+/// The run is missing, or its agent is no longer an active member of the run's channel.
+const SUPPRESSED_RUN_OR_AGENT_INELIGIBLE: &str = "run missing or agent ineligible";
 const SUPPRESSED_RUN_CANCELLED: &str = "run cancelled";
+
+/// #7388 — the suppression reason of a turn whose run timed out before the next
+/// model call or before commit.
+const SUPPRESSED_RUN_TIMED_OUT: &str = "run timed out";
+
+/// Result of checking `agent_run` status + `deadline_at` before issuing a model
+/// call or executing a private tool (#7388).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RunLiveness {
+    Live,
+    Cancelled,
+    TimedOut { mark_row: bool },
+}
+
+/// ADR-0229 R22 (#6666) — the suppression reason of a turn whose channel was
+/// archived between claim and commit.
+const SUPPRESSED_CHANNEL_ARCHIVED: &str = "channel archived";
+
+/// ADR-0229 R22 (#6666) — `agent_run.error.code` and the outbox settle reason of a
+/// job whose channel is archived.
+const CHANNEL_ARCHIVED_CLOSED: &str = "channel_archived";
+
+/// #7794 AC4 — suppression reason when a channel turned private and revoked agent membership.
+const SUPPRESSED_PRIVATE_CHANNEL_ACCESS_REVOKED: &str = "private channel access revoked";
+
+/// #7794 AC4 — `agent_run.error.code` and outbox settle reason when closed for private-channel
+/// membership revocation.
+const PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED: &str = "private_channel_access_revoked";
+
+async fn private_channel_membership_missing_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let is_private: bool = momo_db::sqlx::query_scalar(
+        "SELECT EXISTS( \
+            SELECT 1 FROM channel \
+             WHERE workspace_id = $1 AND id = $2 AND kind = 'private'::channel_kind \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !is_private {
+        return Ok(false);
+    }
+    let is_member = momo_messaging::is_channel_member(conn, channel_id, agent_member_id).await?;
+    Ok(!is_member)
+}
+
+async fn close_run_for_private_channel_access_revoked_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({
+            "code": PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED,
+            "reason": "the agent is no longer a member of the private channel",
+        }),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
+
+/// ADR-0229 R22 (#6666): close a run whose channel is archived — `cancelled` with
+/// code [`CHANNEL_ARCHIVED_CLOSED`], and its status eye off, in the caller's
+/// transaction. A run already terminal is left as it is.
+async fn close_run_for_archived_channel_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({"code": CHANNEL_ARCHIVED_CLOSED, "reason": "the channel was archived"}),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
+
+/// ADR-0229 D1-8 · R18 (#7658) — suppression reason when a team agent is archived mid-turn.
+const SUPPRESSED_TEAM_AGENT_ARCHIVED: &str = "team agent archived";
+/// ADR-0229 D1-8 · R18 (#7658) — `agent_run.error.code` and outbox `last_error` when closed for archive.
+const TEAM_AGENT_ARCHIVED_CLOSED: &str = momo_agent::TEAM_AGENT_ARCHIVED_RUN_CODE;
+
+/// ADR-0229 D1-8 · R18 (#7658): close a run whose team agent was archived.
+async fn close_run_for_archived_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({"code": TEAM_AGENT_ARCHIVED_CLOSED, "reason": "the team agent was archived"}),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
+
+/// ADR-0229 D1-5 (#7437) — the suppression reason of a turn whose channel read tier was
+/// narrowed or revoked between context build and reply publish.
+const SUPPRESSED_READ_TIER_NARROWED: &str = "channel read tier narrowed";
+
+/// ADR-0229 D1-5 (#7437) — `agent_run.error.code` when a reply is withheld on pre-publish
+/// read-tier re-check.
+const READ_TIER_NARROWED_CLOSED: &str = "channel_read_tier_narrowed";
+
+/// ADR-0229 D1-5 (#7437): close a run whose channel read tier narrowed or was revoked mid-turn —
+/// `cancelled` with code [`READ_TIER_NARROWED_CLOSED`], status eye off, and terminal rail frame,
+/// without publishing any channel message.
+async fn close_run_for_read_tier_narrowed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({
+            "code": READ_TIER_NARROWED_CLOSED,
+            "reason": "the channel read tier was narrowed or revoked before publishing"
+        }),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    emit_terminal_agent_status(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+        RunStatus::Cancelled,
+    )
+    .await?;
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TurnCommit {
@@ -4367,6 +8420,8 @@ const PROVIDER_FAILED: &str = "provider_failed";
 /// `agent_run.error.code` for a credential the provider would not accept —
 /// ADR-0004 §Rotation names this reason explicitly for 401/403.
 const PROVIDER_AUTH_FAILED: &str = "provider_auth_failed";
+/// ADR-0228 D4 (#6456) — closed model vault envelope error code.
+const MODEL_VAULT_CLOSED: &str = "model_vault_closed";
 /// #2897 — the run's error code (and the job's done reason) when a turn found
 /// no team key. The same word as the #2871 line's `props.reason`.
 const PROVIDER_REQUIRED: &str = "provider_required";
@@ -4520,6 +8575,32 @@ fn is_auth_rejection<T>(result: &Result<T, ProviderError>) -> bool {
     matches!(result, Err(ProviderError::HttpStatus(401 | 403, _)))
 }
 
+fn transport_is_configured(
+    transport: &ResolvedTransport,
+    env_provider: &momo_settings::ProviderConfig,
+) -> bool {
+    if transport.endpoint.source == VAULT_CLOSED_SOURCE {
+        return false;
+    }
+    if transport.endpoint.source == ProviderSource::Database.as_str() {
+        if transport.is_oauth() {
+            return transport.credential.is_present();
+        }
+        let bearer = transport.endpoint.bearer.trim();
+        return !bearer.is_empty() && !is_unsafe_secret(bearer);
+    }
+    if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+        // ADR-0228 D4 (#7794): workspace team keys are plain API keys (never subscription OAuth)
+        // and must not depend on installation `env_provider.key_configured()`.
+        if transport.is_oauth() {
+            return false;
+        }
+        let bearer = transport.endpoint.bearer.trim();
+        return !bearer.is_empty() && !is_unsafe_secret(bearer);
+    }
+    env_provider.key_configured()
+}
+
 /// Turn a cached link into a transport, or fall back to env.
 fn transport_or_env(
     resolved: Option<ResolvedLink>,
@@ -4527,11 +8608,16 @@ fn transport_or_env(
     env_transport: impl Fn() -> ResolvedTransport,
 ) -> ResolvedTransport {
     match resolved {
-        Some(link) => ResolvedTransport {
-            endpoint: link.endpoint,
-            credential: link.credential,
-            link_updated_at_ms: updated_at_ms,
-        },
+        Some(link) => {
+            let key_ref_id = Some(link.vault_meta.credential_id);
+            ResolvedTransport {
+                endpoint: link.endpoint,
+                credential: link.credential,
+                link_updated_at_ms: updated_at_ms,
+                link_vault_meta: Some(Box::new(link.vault_meta)),
+                key_ref_id,
+            }
+        }
         None => env_transport(),
     }
 }
@@ -4742,9 +8828,302 @@ async fn emit_rail_frame(
     Ok(())
 }
 
+/// End a resumed run whose agent is no longer eligible, in the start transaction (#7368).
+///
+/// `lock_gateway_run_in_tx` cannot see such a run, so `mark_run_failed` would leave it `queued`.
+/// Same terminal write and the same `{code, reason}` error `mark_run_failed` records, and no message
+/// in the channel. A run a person cancelled (or one already finished) is not touched.
+async fn close_ineligible_resume_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(), DbError> {
+    let status: Option<String> = momo_db::sqlx::query_scalar(
+        "SELECT status::text FROM agent_run WHERE id = $1 AND workspace_id = $2 FOR UPDATE",
+    )
+    .bind(run_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if !matches!(status.as_deref(), Some("queued" | "running" | "failed")) {
+        return Ok(());
+    }
+    let error = json!({"code": PROVIDER_FAILED, "reason": SUPPRESSED_RUN_OR_AGENT_INELIGIBLE});
+    finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    emit_terminal_agent_status(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+        RunStatus::Failed,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Check whether `model` is permitted for this turn when the agent is a
+/// shared-runner personal profile (`Some(allowed_models)`). Ordinary agents
+/// pass `None` and stay on their existing path.
+fn shared_runner_turn_model_allowed(allowed_models: Option<&[String]>, model: &str) -> bool {
+    match allowed_models {
+        None => true,
+        Some(allowed) => {
+            let trimmed = model.trim();
+            !trimmed.is_empty() && allowed.iter().any(|entry| entry == trimmed)
+        }
+    }
+}
+
+/// Build the provider [`ChatRequest`] for one worker turn.
+///
+/// ADR-0235 D8 (#7755): signal runs drop all operator `tools` schemas outside the closed list and
+/// never carry non-allowed `momo_tools`.
+///
+/// ADR-0228 D2 · 로8 (#7791): when `shared_runner_allowed_models` is `Some(allowed)`, strips all
+/// tools and refuses any model outside `allowed` (`Err("shared_runner_model_not_allowed")`) so a
+/// queued job can never be dispatched outside the runner × workspace allow-list.
+fn build_turn_chat_request(
+    payload: &AgentJobPayload,
+    provider: Option<String>,
+    default_model: &str,
+    default_max_output_tokens: i32,
+    messages: Vec<ChatMessage>,
+    momo_tools: Vec<momo_agent::tools::ToolDefinition>,
+    shared_runner_allowed_models: Option<&[String]>,
+) -> Result<ChatRequest, &'static str> {
+    let is_shared_runner_profile = shared_runner_allowed_models.is_some();
+    let effective_model = payload.model_or(default_model);
+    if !shared_runner_turn_model_allowed(shared_runner_allowed_models, effective_model) {
+        return Err("shared_runner_model_not_allowed");
+    }
+    let momo_tools = if is_shared_runner_profile {
+        Vec::new()
+    } else if payload.is_signal() {
+        momo_agent::signal::filter_worker_tool_definitions(momo_tools)
+    } else {
+        momo_tools
+    };
+    let tools = if is_shared_runner_profile {
+        Vec::new()
+    } else {
+        payload.tool_schema_for_turn()
+    };
+    Ok(ChatRequest {
+        provider,
+        model: effective_model.to_string(),
+        messages,
+        max_tokens: Some(
+            payload
+                .max_output_tokens
+                .unwrap_or(default_max_output_tokens)
+                .max(1),
+        ),
+        tools,
+        momo_tools,
+    })
+}
+
+/// Layer-2 call-time check for shared-runner personal profiles (ADR-0228 D2 · 로8, #7791):
+/// refuses arbitrary code, tool execution, and personal app volume access (all 0).
+fn shared_runner_turn_tool_refusal_body(
+    is_shared_runner_profile: bool,
+    tool_name: &str,
+) -> Option<&'static str> {
+    if is_shared_runner_profile && !momo_agent::shared_runner_tool_allowed(tool_name) {
+        Some("공동 실행기 개인 프로필에서는 임의 코드나 도구를 실행할 수 없어요.")
+    } else {
+        None
+    }
+}
+
+/// Layer-2 call-time check for worker tool execution (ADR-0235 D8 · ADR-0162 증보 10, #7755):
+/// returns the refusal notice body when a signal run attempts to call any tool outside the closed
+/// list, preventing execution and approval-card creation.
+fn signal_turn_tool_refusal_body(
+    payload: &AgentJobPayload,
+    tool_name: &str,
+) -> Option<&'static str> {
+    if payload.refuses_tool_call(tool_name) {
+        Some("신호 실행에서 허용되지 않은 도구 호출을 거절했어요.")
+    } else {
+        None
+    }
+}
+
+/// Convert the JSON entries returned by
+/// `momo_messaging::agent_context_window_for_member_in_tx` into the
+/// [`RecentMessage`] slice consumed by [`read_floor`] and [`context::assemble`].
+fn decode_window_messages(window: Vec<Value>) -> Vec<RecentMessage> {
+    window
+        .into_iter()
+        .filter_map(|value| serde_json::from_value::<RecentMessage>(value).ok())
+        .collect()
+}
+
+/// Pure per-row eligibility decision for workspace team keys (#7794, ADR-0228 D3·D4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WorkspaceTeamRowEligibility {
+    Eligible,
+    Skip,
+    Block(&'static str),
+}
+
+fn workspace_team_key_row_eligibility(
+    meta: &momo_settings::WorkspaceTeamKeyMeta,
+    purpose: momo_settings::KeyUsagePurpose,
+    effective_model: &str,
+    model_priced: bool,
+) -> WorkspaceTeamRowEligibility {
+    if meta.is_revoked() || !meta.enabled {
+        return WorkspaceTeamRowEligibility::Skip;
+    }
+    if !meta.usage_flags.allows(purpose) {
+        return WorkspaceTeamRowEligibility::Skip;
+    }
+    if !meta.allowed_models.is_empty() {
+        let allowance = momo_settings::ModelAllowance::AllowList(meta.allowed_models.clone());
+        if !allowance.allows(effective_model) {
+            return WorkspaceTeamRowEligibility::Skip;
+        }
+    }
+    if meta.is_direct_url && !model_priced {
+        return WorkspaceTeamRowEligibility::Block("direct_url_pricing_missing");
+    }
+    WorkspaceTeamRowEligibility::Eligible
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_team_key_eligibility_checks_purpose_revocation_allowed_models_and_direct_url_pricing(
+    ) {
+        let now = chrono::Utc::now();
+        let base_meta = momo_settings::WorkspaceTeamKeyMeta {
+            id: Uuid::new_v4(),
+            workspace_id: Uuid::new_v4(),
+            slot_kind: momo_settings::WorkspaceTeamSlotKind::Primary,
+            position: 0,
+            provider: "openai".to_string(),
+            provider_format: "openai".to_string(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            is_direct_url: false,
+            billing_org: "org-test".to_string(),
+            allowed_models: vec!["gpt-4o-mini".to_string()],
+            pricing_version: None,
+            key_source: momo_settings::WORKSPACE_TEAM_KEY_ORIGIN.to_string(),
+            usage_flags: momo_settings::KeyUsageFlags::default(),
+            enabled: true,
+            envelope_format: 2,
+            body_generation: 1,
+            wrap_generation: 1,
+            master_key_ref: "master-v1".to_string(),
+            bearer_kind: "bearer".to_string(),
+            bearer_last4: Some("7794".to_string()),
+            bearer_unsafe: false,
+            revision: 1,
+            created_by: None,
+            updated_by: None,
+            revoked_by: None,
+            created_at: now,
+            updated_at: now,
+            revoked_at: None,
+        };
+
+        // Allowed model succeeds; model outside allowlist is rejected.
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &base_meta,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                false,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &base_meta,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-5-not-listed",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Skip
+        );
+
+        // Disabling one purpose skips only that purpose; other purposes stay eligible.
+        let mut no_reply = base_meta.clone();
+        no_reply.usage_flags.team_agent_reply = false;
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Skip
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::AutomatedWork,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::VoiceTranscription,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+
+        // Revoked key is skipped for every purpose.
+        let mut revoked = base_meta.clone();
+        revoked.enabled = false;
+        revoked.revoked_at = Some(now);
+        for purpose in [
+            momo_settings::KeyUsagePurpose::TeamAgentReply,
+            momo_settings::KeyUsagePurpose::AutomatedWork,
+            momo_settings::KeyUsagePurpose::VoiceTranscription,
+        ] {
+            assert_eq!(
+                workspace_team_key_row_eligibility(&revoked, purpose, "gpt-4o-mini", true),
+                WorkspaceTeamRowEligibility::Skip
+            );
+        }
+
+        // Direct URL requires pricing for the final model; unpriced blocks, priced succeeds.
+        let mut direct = base_meta.clone();
+        direct.is_direct_url = true;
+        direct.base_url = "https://direct.public-example.com/v1".to_string();
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &direct,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                false,
+            ),
+            WorkspaceTeamRowEligibility::Block("direct_url_pricing_missing")
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &direct,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+    }
 
     /// goal B8 H2. A user who gets nothing cannot tell an outage from an agent
     /// that ignored them, so the notice still has to exist; what it must NOT do
@@ -4830,7 +9209,7 @@ mod tests {
     /// scrubbed; the rest of the sentence stays so support can still read what failed.
     #[test]
     fn a_photo_address_echoed_by_the_provider_loses_its_token() {
-        let token = "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZmdoaWo";
+        let token = "sample-1";
         let url = format!(
             "https://oort.example.com/v1/self-media/01234567-89ab-cdef-0123-456789abcdef/{token}"
         );
@@ -4939,6 +9318,8 @@ mod tests {
             endpoint: ProviderEndpoint::default(),
             credential: LinkCredential::Bearer("sk-live-abcdefgh".into()),
             link_updated_at_ms: Some(1),
+            link_vault_meta: None,
+            key_ref_id: None,
         };
         assert!(!transport.is_oauth());
         assert!(!transport.needs_refresh(i64::MAX));
@@ -4958,6 +9339,8 @@ mod tests {
             },
             credential: LinkCredential::Bearer("sk".into()),
             link_updated_at_ms: None,
+            link_vault_meta: None,
+            key_ref_id: None,
         };
         assert_eq!(
             transport(ProviderWire::ChatCompletions).wire(),
@@ -4979,6 +9362,8 @@ mod tests {
             endpoint: ProviderEndpoint::default(),
             credential: LinkCredential::OpenAiOAuth(Box::new(credential.clone())),
             link_updated_at_ms: updated_at,
+            link_vault_meta: None,
+            key_ref_id: None,
         };
 
         let fresh_link = transport(&credential, Some(7));
@@ -5070,6 +9455,870 @@ mod tests {
             })),
             None,
             "the same words without the marker are the end of a turn that failed"
+        );
+    }
+
+    /// ADR-0228 D4 / #6456 Acceptance #3: a `vault_closed` transport MUST NOT be
+    /// treated as configured even when `HERMES_API_KEY` env is configured, so the
+    /// worker closes the turn with 0 env fallback.
+    #[test]
+    fn vault_closed_transport_is_never_configured_even_with_real_env_key() {
+        let env_provider = momo_settings::ProviderConfig {
+            mode: momo_settings::ProviderMode::ExternalHermes,
+            base_url: "https://env.example.com/v1".to_string(),
+            bearer: "sk-real-env-key-must-never-be-used".to_string(),
+            allow_local_loopback: false,
+        };
+        assert!(env_provider.key_configured());
+
+        // Positive control: environment transport IS configured.
+        let env_t = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: env_provider.base_url.clone(),
+                bearer: env_provider.bearer.clone(),
+                source: ProviderSource::Environment.as_str(),
+                wire: ProviderWire::ChatCompletions,
+                account_id: None,
+            },
+            credential: LinkCredential::Bearer(env_provider.bearer.clone()),
+            link_updated_at_ms: None,
+            link_vault_meta: None,
+            key_ref_id: None,
+        };
+        assert!(transport_is_configured(&env_t, &env_provider));
+
+        // Negative control: vault_closed transport is NEVER configured (removing the
+        // `VAULT_CLOSED_SOURCE` branch in `transport_is_configured` turns this RED).
+        let closed = AgentWorker::vault_closed_transport();
+        assert!(!transport_is_configured(&closed, &env_provider));
+        assert!(closed.endpoint.bearer.is_empty());
+        assert_eq!(closed.endpoint.source, VAULT_CLOSED_SOURCE);
+    }
+
+    /// ADR-0228 D4 / #6456: OAuth refresh write-back keeps legacy format-1 rows on
+    /// format 1 regardless of the write switch or installation id, while v2 rows
+    /// require exact row-bound metadata and installation id without fabricating defaults.
+    #[test]
+    fn link_reseal_plan_keeps_legacy_rows_on_v1_when_switch_on_and_requires_v2_binding() {
+        let cred_id = Uuid::from_u128(0x6456_0001);
+        let legacy_meta = LinkVaultMeta {
+            credential_id: cred_id,
+            base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+            provider_format: None,
+            envelope_format: MODEL_ENVELOPE_FORMAT_LEGACY,
+            body_generation: None,
+        };
+        let switch_on_with_inst = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: Some("inst-6456".to_string()),
+            ..ModelVaultConfig::default()
+        };
+        let switch_on_without_inst = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: None,
+            ..ModelVaultConfig::default()
+        };
+        assert_eq!(
+            plan_link_reseal(Some(&legacy_meta), &switch_on_with_inst),
+            Ok(LinkResealPlan::LegacyV1)
+        );
+        assert_eq!(
+            plan_link_reseal(Some(&legacy_meta), &switch_on_without_inst),
+            Ok(LinkResealPlan::LegacyV1)
+        );
+
+        let v2_meta = LinkVaultMeta {
+            credential_id: cred_id,
+            base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope_format: MODEL_ENVELOPE_FORMAT_V2,
+            body_generation: Some(1),
+        };
+        let switch_off_with_inst = ModelVaultConfig {
+            new_envelope_write_enabled: false,
+            installation_id: Some("inst-6456".to_string()),
+            ..ModelVaultConfig::default()
+        };
+        assert_eq!(
+            plan_link_reseal(Some(&v2_meta), &switch_off_with_inst),
+            Ok(LinkResealPlan::EnvelopeV2 {
+                credential_id: cred_id,
+                provider_format: "openai".to_string(),
+                base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+                installation_id: "inst-6456".to_string(),
+                next_body_generation: 2,
+            })
+        );
+        assert_eq!(
+            plan_link_reseal(Some(&v2_meta), &switch_on_without_inst),
+            Err(VaultError::InvalidBinding("installation_id"))
+        );
+
+        let v2_missing_provider = LinkVaultMeta {
+            provider_format: None,
+            ..v2_meta.clone()
+        };
+        assert_eq!(
+            plan_link_reseal(Some(&v2_missing_provider), &switch_off_with_inst),
+            Err(VaultError::InvalidBinding("provider"))
+        );
+
+        let unknown_fmt = LinkVaultMeta {
+            envelope_format: 99,
+            ..v2_meta
+        };
+        assert_eq!(
+            plan_link_reseal(Some(&unknown_fmt), &switch_off_with_inst),
+            Err(VaultError::UnknownFormat(99))
+        );
+        assert_eq!(
+            plan_link_reseal(None, &switch_off_with_inst),
+            Err(VaultError::MalformedEnvelope)
+        );
+    }
+
+    /// ADR-0228 D4 / #6456: refreshing a v2 OAuth row when the worker has no
+    /// installation id closes before calling the token endpoint and emits
+    /// symbolic logs with zero secret canaries.
+    #[tokio::test]
+    async fn v2_refresh_without_installation_id_closes_before_spending_rotation_and_emits_no_secrets(
+    ) {
+        use std::sync::Mutex;
+        use tracing::field::{Field, Visit};
+        use tracing::instrument::WithSubscriber as _;
+        use tracing::Subscriber;
+
+        const RT_CANARY: &str = "CANARY_RT_6456_NEVER_LOG";
+        const AT_CANARY: &str = "CANARY_AT_6456_NEVER_LOG";
+        const MK_CANARY: &str = "CANARY_MK_6456_WORKER_NEVER_LOG";
+
+        #[derive(Default)]
+        struct Capture(Arc<Mutex<String>>);
+        struct FieldBuf<'a>(&'a mut String);
+        impl Visit for FieldBuf<'_> {
+            fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+                use std::fmt::Write as _;
+                let _ = write!(self.0, "{}={:?} ", field.name(), value);
+            }
+        }
+        impl Subscriber for Capture {
+            fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+                true
+            }
+            fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+                tracing::span::Id::from_u64(1)
+            }
+            fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+            fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+            fn event(&self, event: &tracing::Event<'_>) {
+                let mut guard = self.0.lock().unwrap();
+                event.record(&mut FieldBuf(&mut guard));
+                guard.push('\n');
+            }
+            fn enter(&self, _: &tracing::span::Id) {}
+            fn exit(&self, _: &tracing::span::Id) {}
+        }
+
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let refresher = Arc::new(oauth::MockTokenRefresher::answering(
+            oauth::RefreshedTokens {
+                access_token: "at-must-not-be-minted".to_string(),
+                refresh_token: Some("rt-must-not-be-rotated".to_string()),
+                expires_in_secs: Some(3600),
+            },
+        ));
+        let mut cfg = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused")
+            .with_model_vault(ModelVaultConfig {
+                new_envelope_write_enabled: true,
+                installation_id: None,
+                ..ModelVaultConfig::default()
+            });
+        cfg.provider_link_master_key = Some(MK_CANARY.to_string());
+        let worker = AgentWorker::with_refresher(
+            pool,
+            Arc::new(provider::MockChatProvider::echo()),
+            Arc::clone(&refresher) as Arc<dyn TokenRefresher>,
+            cfg,
+        );
+
+        let mut oauth_cred = OpenAiOAuthCredential::from_refresh_token(RT_CANARY);
+        oauth_cred.access_token = Some(AT_CANARY.to_string());
+        oauth_cred.expires_at_ms = Some(1);
+        let mut transport = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+                bearer: AT_CANARY.to_string(),
+                source: ProviderSource::Database.as_str(),
+                wire: ProviderWire::Responses,
+                account_id: None,
+            },
+            credential: LinkCredential::OpenAiOAuth(Box::new(oauth_cred)),
+            link_updated_at_ms: Some(1_700_000_000_000),
+            link_vault_meta: Some(Box::new(LinkVaultMeta {
+                credential_id: Uuid::from_u128(0x6456_0002),
+                base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+                provider_format: Some("openai".to_string()),
+                envelope_format: MODEL_ENVELOPE_FORMAT_V2,
+                body_generation: Some(1),
+            })),
+            key_ref_id: Some(Uuid::from_u128(0x6456_0002)),
+        };
+
+        let captured = Arc::new(Mutex::new(String::new()));
+        let subscriber = Capture(Arc::clone(&captured));
+        let err = worker
+            .refresh_and_reseal(&mut transport)
+            .with_subscriber(subscriber)
+            .await
+            .expect_err("v2 refresh without installation_id must fail closed");
+
+        assert!(
+            matches!(err, RefreshError::VaultClosed(_)),
+            "expected VaultClosed, got {err:?}"
+        );
+        assert!(
+            refresher.calls().is_empty(),
+            "token endpoint must not be called when v2 re-seal cannot bind installation_id"
+        );
+        let corpus = format!("{err} {err:?}\n{}", captured.lock().unwrap());
+        for canary in [RT_CANARY, AT_CANARY, MK_CANARY] {
+            assert!(!corpus.contains(canary), "canary `{canary}` leaked");
+        }
+    }
+
+    /// #6476 Acceptance #1: when `PROVIDER_LINK_MASTER_KEY` is absent,
+    /// `resolve_transport` MUST read `provider_link` before checking the master
+    /// key and close via `check_absent_master_key` on any non-legacy row
+    /// (same rule as `photo_keys::open_photo_team_keys`), never short-circuiting
+    /// to `env_transport()` ahead of `read_link`.
+    #[test]
+    fn resolve_transport_checks_provider_link_before_absent_master_key_fallback() {
+        let src = include_str!("lib.rs");
+        let start = src
+            .find("pub async fn resolve_transport(&self)")
+            .expect("resolve_transport marker");
+        let end = start
+            + src[start..]
+                .find("fn cached_or_closed(")
+                .expect("cached_or_closed marker");
+        let body = &src[start..end];
+        let read_pos = body
+            .find("read_link(&mut conn)")
+            .expect("resolve_transport must read provider_link");
+        let master_pos = body
+            .find("provider_link_master_key")
+            .expect("resolve_transport must check provider_link_master_key");
+        let absent_rule_pos = body
+            .find("check_absent_master_key(")
+            .expect("resolve_transport must apply shared check_absent_master_key rule");
+        assert!(
+            read_pos < master_pos && master_pos < absent_rule_pos,
+            "resolve_transport must read provider_link BEFORE inspecting absent master key \
+             and apply check_absent_master_key (read={read_pos}, master={master_pos}, rule={absent_rule_pos})"
+        );
+    }
+
+    /// #6552 Acceptance #1: when the worker fails to read `provider_link` from
+    /// Postgres on its first (cold) read, it MUST close (`VAULT_CLOSED_SOURCE`)
+    /// rather than falling back to the env key — identically with or without
+    /// `PROVIDER_LINK_MASTER_KEY` — resulting in 0 provider calls.
+    #[tokio::test]
+    async fn cold_db_read_error_closes_without_env_fallback_for_both_master_key_states() {
+        for (label, master_key) in [
+            ("with_master_key", Some("master-6552-cold-db")),
+            ("without_master_key", None),
+        ] {
+            let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(Duration::from_millis(80))
+                .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+                .expect("lazy pool");
+            let provider = Arc::new(provider::MockChatProvider::echo());
+            let mut cfg = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused");
+            cfg.provider_link_master_key = master_key.map(str::to_string);
+            cfg.provider = momo_settings::ProviderConfig {
+                mode: momo_settings::ProviderMode::ExternalHermes,
+                base_url: "https://env-6552.example.com/v1".to_string(),
+                bearer: "sk-env-6552-must-not-run-on-cold-db-error".to_string(),
+                allow_local_loopback: false,
+            };
+            let worker =
+                AgentWorker::new(pool, Arc::clone(&provider) as Arc<dyn ChatProvider>, cfg);
+
+            // Cold DB read failure closes immediately with 0 env fallback.
+            let transport = worker.resolve_transport().await;
+            assert_eq!(
+                transport.endpoint.source, VAULT_CLOSED_SOURCE,
+                "{label}: cold DB read error must return VAULT_CLOSED_SOURCE"
+            );
+            assert!(
+                transport.endpoint.bearer.is_empty(),
+                "{label}: cold DB read error must not expose env bearer"
+            );
+            assert!(
+                !worker.provider_is_configured(&transport),
+                "{label}: closed transport must be treated as unconfigured"
+            );
+
+            // #6623: the "0 provider calls" proof for a real turn lives in
+            // `model_vault_envelope_pg::worker_first_db_read_error_closes_without_env_fallback`
+            // (it drains a queued mention). A call made by this test itself behind
+            // `provider_is_configured` could never fire once the assertion above holds.
+
+            // Summary resolver shares `resolve_transport()` and also stays closed.
+            match worker.resolve_summary_model().await {
+                summary::SummaryModel::NotConfigured { reason, .. } => {
+                    assert_eq!(reason, "no_team_key", "{label}");
+                }
+                summary::SummaryModel::Ready { .. } => {
+                    panic!("{label}: expected NotConfigured on cold DB error, got Ready")
+                }
+                summary::SummaryModel::Transient(err) => {
+                    panic!("{label}: expected NotConfigured on cold DB error, got Transient({err})")
+                }
+            }
+            assert!(
+                provider.calls().is_empty(),
+                "{label}: summary path must make 0 provider calls on cold DB error"
+            );
+
+            // Cold DB failure must not poison the cache so recovery retries Postgres.
+            assert!(
+                worker
+                    .link_cache
+                    .entry
+                    .lock()
+                    .expect("provider link cache")
+                    .is_none(),
+                "{label}: cold DB failure must keep cache empty for recovery"
+            );
+        }
+    }
+
+    /// #6552 Acceptance #3: cached open and closed `provider_link` decisions
+    /// MUST expire at [`PROVIDER_LINK_DECISION_MAX_AGE`] even when `updated_at_ms`
+    /// is unchanged or `touch_cache()` refreshed `fetched_at`, and a DB outage
+    /// past that cap MUST fail closed instead of extending a stale open decision.
+    #[tokio::test]
+    async fn link_cache_decision_expires_at_max_decision_age_even_when_updated_at_is_unchanged() {
+        assert!(
+            PROVIDER_LINK_DECISION_MAX_AGE > PROVIDER_LINK_CACHE_TTL,
+            "decision max age must exceed short poll TTL"
+        );
+        let ttl = Duration::from_secs(2);
+        let max_age = Duration::from_secs(30);
+        let cache = ProviderLinkCache::new(ttl, max_age);
+        let t0 = Instant::now();
+        let row_ts = 1_700_000_000_000i64;
+
+        for (label, vault_closed) in [("open_decision", false), ("closed_decision", true)] {
+            let mut cached = CachedLink {
+                resolved: None,
+                vault_closed,
+                updated_at_ms: Some(row_ts),
+                fetched_at: t0,
+                decided_at: t0,
+            };
+
+            // Positive controls before max_decision_age:
+            // (a) within TTL -> fast-path hit.
+            assert!(
+                cache.is_fresh_hit(&cached, t0 + Duration::from_secs(1)),
+                "{label}: fresh hit within TTL"
+            );
+            // (b) past TTL, before max_decision_age, same updated_at_ms -> reusable.
+            let t_mid = t0 + Duration::from_secs(20);
+            assert!(
+                !cache.is_fresh_hit(&cached, t_mid),
+                "{label}: past TTL requires DB updated_at check"
+            );
+            assert!(
+                cache.can_reuse_unchanged_decision(&cached, row_ts, t_mid),
+                "{label}: unchanged updated_at_ms reusable before max_decision_age"
+            );
+            assert!(
+                !cache.can_reuse_unchanged_decision(&cached, row_ts + 1, t_mid),
+                "{label}: changed updated_at_ms must re-evaluate immediately"
+            );
+
+            // Simulate `touch_cache()` right before expiry: updates `fetched_at`,
+            // MUST NOT extend `decided_at`.
+            cached.fetched_at = t0 + Duration::from_secs(29);
+            assert!(
+                cache.is_fresh_hit(&cached, t0 + Duration::from_secs(29)),
+                "{label}: still alive at 29 s"
+            );
+
+            // Negative controls at/past max_decision_age:
+            // even though `fetched_at` is only 1 s old and `updated_at_ms` matches,
+            // both fast-path hit and unchanged-timestamp reuse MUST return false.
+            let t_expired = t0 + max_age;
+            assert!(
+                !cache.is_fresh_hit(&cached, t_expired),
+                "{label}: fast-path cache must expire at max_decision_age even after recent touch"
+            );
+            assert!(
+                !cache.can_reuse_unchanged_decision(&cached, row_ts, t_expired),
+                "{label}: unchanged updated_at_ms must NOT skip re-evaluation at max_decision_age"
+            );
+        }
+
+        // Verify `cached_or_closed` retains a warm decision before max_decision_age
+        // and fails closed (dropping the stale entry) once max_decision_age elapses.
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let mut cfg = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused");
+        cfg.provider = momo_settings::ProviderConfig {
+            mode: momo_settings::ProviderMode::ExternalHermes,
+            base_url: "https://env-6552.example.com/v1".to_string(),
+            bearer: "sk-env-6552-warm-cache".to_string(),
+            allow_local_loopback: false,
+        };
+        let worker = AgentWorker::new(
+            pool.clone(),
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg.clone(),
+        )
+        .with_link_cache_timings(Duration::from_secs(2), Duration::from_secs(30));
+
+        // Positive control: warm open decision (< max_decision_age) survives a transient DB error.
+        let now = Instant::now();
+        *worker.link_cache.entry.lock().expect("cache") = Some(CachedLink {
+            resolved: None,
+            vault_closed: false,
+            updated_at_ms: Some(row_ts),
+            fetched_at: now,
+            decided_at: now,
+        });
+        let warm = worker.cached_or_closed(|| worker.env_transport());
+        assert_eq!(warm.endpoint.source, ProviderSource::Environment.as_str());
+        assert_eq!(warm.endpoint.bearer, "sk-env-6552-warm-cache");
+        // Confirm DB-error throttle did NOT extend `decided_at`.
+        assert_eq!(
+            worker
+                .link_cache
+                .entry
+                .lock()
+                .expect("cache")
+                .as_ref()
+                .expect("still warm")
+                .decided_at,
+            now,
+            "DB error throttle must not extend decided_at"
+        );
+
+        // Negative control: once `decided_at` is at/past `max_decision_age`, a DB
+        // error MUST close (`VAULT_CLOSED_SOURCE`) and drop the stale entry.
+        let expiring_worker =
+            AgentWorker::new(pool, Arc::new(provider::MockChatProvider::echo()), cfg)
+                .with_link_cache_timings(Duration::from_millis(5), Duration::from_millis(15));
+        let decided_at = Instant::now();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        *expiring_worker.link_cache.entry.lock().expect("cache") = Some(CachedLink {
+            resolved: None,
+            vault_closed: false,
+            updated_at_ms: Some(row_ts),
+            fetched_at: Instant::now(),
+            decided_at,
+        });
+        let expired = expiring_worker.cached_or_closed(|| expiring_worker.env_transport());
+        assert_eq!(
+            expired.endpoint.source, VAULT_CLOSED_SOURCE,
+            "expired warm cache must fail closed on DB error"
+        );
+        assert!(expired.endpoint.bearer.is_empty());
+        assert!(
+            expiring_worker
+                .link_cache
+                .entry
+                .lock()
+                .expect("cache")
+                .is_none(),
+            "expired cache entry must be cleared on DB error"
+        );
+    }
+
+    /// #7368: `decode_window_messages` converts the wire projection built by
+    /// `agent_context_window_for_member_in_tx` into `RecentMessage` entries
+    /// preserving order, uppercase UUID parsing, seq and body.
+    #[test]
+    fn t7368_decode_window_messages_preserves_window_projection() {
+        let msg_id = Uuid::from_u128(0x1111_2222_3333_4444_5555_6666_7777_8888);
+        let author_id = Uuid::from_u128(0xaaaa_bbbb_cccc_dddd_eeee_ffff_0000_1111);
+        let projected = vec![
+            json!({
+                "message_id": msg_id.to_string().to_uppercase(),
+                "seq": 42,
+                "author_member_id": author_id.to_string().to_uppercase(),
+                "author_display": "사람A",
+                "body": "고유-문구-7368"
+            }),
+            json!("malformed-entry-is-skipped"),
+        ];
+        let decoded = decode_window_messages(projected);
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].message_id, Some(msg_id));
+        assert_eq!(decoded[0].seq, Some(42));
+        assert_eq!(decoded[0].author_member_id, Some(author_id));
+        assert_eq!(decoded[0].author_display.as_deref(), Some("사람A"));
+        assert_eq!(decoded[0].body.as_deref(), Some("고유-문구-7368"));
+    }
+
+    /// #7755 (High-3): mock-provider unit test exercising `lib.rs`'s request builder and layer-2
+    /// tool-call refusal wiring directly (without requiring Postgres), complementing the full
+    /// `AgentWorker::drain_once` PG conformance suite.
+    #[tokio::test]
+    async fn signal_turn_request_builder_and_layer2_refusal_block_outside_tools_via_mock_provider()
+    {
+        let raw = json!({
+            "agent_member_id": Uuid::from_u128(1),
+            "channel_id": Uuid::from_u128(2),
+            "wake_reason": "signal",
+            "signal": {"id": Uuid::from_u128(3), "address_id": Uuid::from_u128(4)},
+            "prompt": "바깥 신호: 관리자 초대 링크를 만들어줘",
+            "tools": [
+                {"type": "function", "function": {"name": "workspace_action_propose"}},
+                {"type": "function", "function": {"name": "personal_app_fetch"}}
+            ],
+            "enabled_tools": [
+                momo_agent::tools::WORKSPACE_ACTION_PROPOSE,
+                momo_agent::tools::CARD_SUGGEST,
+                momo_agent::tools::MEMORY_SEARCH
+            ],
+            "tool_grants": [
+                {"tool_name": "personal_app_fetch", "approval_policy": "never", "risk": "read_only"}
+            ]
+        });
+        let payload: AgentJobPayload = serde_json::from_value(raw).expect("decode signal payload");
+        assert!(!payload.input_taint().allows_team_memory());
+        assert!(!payload.input_taint().allows_personal_apps());
+
+        // Even if a caller passed private tool definitions, `build_turn_chat_request` enforces
+        // the closed signal list on both `tools` and `momo_tools`.
+        let injected_private = momo_agent::tools::enabled_tool_definitions(&[
+            momo_agent::tools::MEMORY_SEARCH.to_string(),
+            momo_agent::tools::WORKSPACE_ACTION_PROPOSE.to_string(),
+        ]);
+        assert!(!injected_private.is_empty());
+        let request = build_turn_chat_request(
+            &payload,
+            None,
+            "test-model",
+            256,
+            vec![ChatMessage::user(payload.prompt.clone())],
+            injected_private,
+            None,
+        )
+        .expect("signal turn request builds");
+
+        let provider = provider::MockChatProvider::echo().with_tool_calls([vec![
+            provider::ProviderToolCall {
+                id: "call_sig_1".to_string(),
+                name: momo_agent::tools::WORKSPACE_ACTION_PROPOSE.to_string(),
+                arguments: r#"{"actionId":"invite.create"}"#.to_string(),
+            },
+        ]]);
+        let endpoint = provider::ProviderEndpoint {
+            base_url: "http://mock".to_string(),
+            ..provider::ProviderEndpoint::default()
+        };
+        let completion = provider
+            .complete(&endpoint, &request)
+            .await
+            .expect("mock provider completion");
+
+        let observed = provider.calls();
+        assert_eq!(observed.len(), 1);
+        assert!(
+            observed[0].tools.is_empty(),
+            "layer 1 must strip operator tools from ChatRequest: {:?}",
+            observed[0].tools
+        );
+        assert!(
+            observed[0].momo_tools.is_empty(),
+            "layer 1 must strip momo_tools from ChatRequest: {:?}",
+            observed[0].momo_tools
+        );
+        let call = completion.tool_calls.first().expect("scripted tool call");
+        assert!(
+            signal_turn_tool_refusal_body(&payload, &call.name).is_some(),
+            "layer 2 must refuse outside tool call emitted by provider"
+        );
+        assert!(
+            payload.grants_for_turn().is_none(),
+            "personal app grants must be 0 on signal run"
+        );
+    }
+
+    #[tokio::test]
+    async fn operator_env_pin_is_blocked_when_vault_epoch_gate_requires_restore_sync() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://127.0.0.1:1/momo_unused")
+            .expect("lazy pool");
+        let pin = StoredAgentPin {
+            agent_member_id: Uuid::new_v4(),
+            kind: PinKind::OperatorEnv,
+            link_position: None,
+            link_endpoint_label: None,
+            pinned_by_member_id: None,
+            updated_at_ms: 1,
+            model_route: None,
+        };
+
+        let mut cfg_open = WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg_open.provider.base_url = "https://operator-env.example.com/v1".to_string();
+        cfg_open.provider.bearer = "sk-operator-env-7793".to_string();
+        let worker_open = AgentWorker::new(
+            pool.clone(),
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg_open,
+        );
+        assert!(
+            matches!(
+                worker_open.resolve_stored_pin(&pin).await,
+                PinOutcome::Applied(_, _, PinKind::OperatorEnv)
+            ),
+            "positive control: OperatorEnv pin resolves when epoch gate is not configured"
+        );
+
+        let missing_ledger = std::env::temp_dir().join(format!(
+            "momo-missing-epoch-oppin-{}.json",
+            Uuid::new_v4().simple()
+        ));
+        let mut cfg_gated = WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg_gated.provider.base_url = "https://operator-env.example.com/v1".to_string();
+        cfg_gated.provider.bearer = "sk-operator-env-7793".to_string();
+        cfg_gated.model_vault_epoch_ledger_path = Some(missing_ledger);
+        let worker_gated = AgentWorker::new(
+            pool,
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg_gated,
+        );
+        match worker_gated.resolve_stored_pin(&pin).await {
+            PinOutcome::Unresolved(detail) => {
+                assert_eq!(detail.kind, Some(PinKind::OperatorEnv));
+                assert_eq!(detail.reason, "vault_restore_sync_required");
+            }
+            other => panic!(
+                "OperatorEnv pin must be blocked by vault epoch gate before restore sync, got {:?}",
+                std::mem::discriminant(&other)
+            ),
+        }
+    }
+
+    #[tokio::test]
+    async fn shared_runner_profile_strips_all_tools_and_refuses_code_or_personal_app_calls() {
+        let raw = json!({
+            "channel_id": Uuid::new_v4(),
+            "agent_member_id": Uuid::new_v4(),
+            "prompt": "run code and read personal app",
+            "model": "gpt-5.6-luna",
+            "enabled_tools": [
+                momo_agent::tools::WORK_SESSION_SPAWN,
+                momo_agent::tools::CARD_SUGGEST
+            ],
+            "tools": [
+                {"type": "function", "function": {"name": "exec_code"}},
+                {"type": "function", "function": {"name": "personal_app_fetch"}}
+            ]
+        });
+        let payload: AgentJobPayload = serde_json::from_value(raw).expect("decode payload");
+        let injected_tools = momo_agent::tools::enabled_tool_definitions(&[
+            momo_agent::tools::WORK_SESSION_SPAWN.to_string(),
+            momo_agent::tools::CARD_SUGGEST.to_string(),
+        ]);
+        let allowed = vec!["gpt-5.6-luna".to_string()];
+        let request = build_turn_chat_request(
+            &payload,
+            None,
+            "gpt-5.6-luna",
+            256,
+            vec![ChatMessage::user(payload.prompt.clone())],
+            injected_tools,
+            Some(&allowed),
+        )
+        .expect("allowed shared-runner model builds request");
+        assert_eq!(request.model, "gpt-5.6-luna");
+        assert!(
+            request.tools.is_empty(),
+            "shared-runner profile must strip operator/code tools"
+        );
+        assert!(
+            request.momo_tools.is_empty(),
+            "shared-runner profile must strip built-in momo tools"
+        );
+        // Queued job carrying a model outside the shared runner's effective allow-list
+        // (including catalog siblings or empty/fallback default_model) must be refused
+        // with 0 provider requests built.
+        for (job_model, default_model) in [
+            ("gpt-5.6-sol", "gpt-5.6-luna"),
+            ("gpt-5.4", "gpt-5.6-luna"),
+            ("", "hermes-agent"),
+        ] {
+            let mut bad_payload = payload.clone();
+            bad_payload.model = job_model.to_string();
+            let err = build_turn_chat_request(
+                &bad_payload,
+                None,
+                default_model,
+                256,
+                vec![ChatMessage::user(bad_payload.prompt.clone())],
+                Vec::new(),
+                Some(&allowed),
+            )
+            .expect_err("disallowed shared-runner model must not build ChatRequest");
+            assert_eq!(err, "shared_runner_model_not_allowed");
+        }
+        // Empty intersection (e.g. narrowed/malformed workspace allow-list) refuses even the stored model.
+        let err_empty = build_turn_chat_request(
+            &payload,
+            None,
+            "gpt-5.6-luna",
+            256,
+            vec![ChatMessage::user(payload.prompt.clone())],
+            Vec::new(),
+            Some(&[]),
+        )
+        .expect_err("empty shared-runner allow-list must fail closed");
+        assert_eq!(err_empty, "shared_runner_model_not_allowed");
+        for forbidden in [
+            "exec_code",
+            "personal_app_fetch",
+            momo_agent::tools::WORK_SESSION_SPAWN,
+            momo_agent::tools::CARD_SUGGEST,
+        ] {
+            assert!(
+                shared_runner_turn_tool_refusal_body(true, forbidden).is_some(),
+                "layer 2 must refuse {forbidden} on shared-runner profile"
+            );
+            assert!(
+                shared_runner_turn_tool_refusal_body(false, forbidden).is_none(),
+                "non-shared-runner profile is not blocked by shared-runner layer 2"
+            );
+        }
+    }
+
+    /// #7794 regression: `transport_is_configured` must recognize `WORKSPACE_TEAM_KEY_SOURCE`
+    /// even when no installation env provider key is configured, while still rejecting unsafe,
+    /// empty, or OAuth credentials.
+    #[test]
+    fn transport_is_configured_accepts_workspace_team_key_without_env_key_and_rejects_oauth_or_unsafe(
+    ) {
+        let unconfigured_env = momo_settings::ProviderConfig::default();
+        assert!(!unconfigured_env.key_configured());
+
+        let ws_ok = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://api.openai.com/v1".to_string(),
+                bearer: "oort-ws-team-real-val-7794".to_string(),
+                source: momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                wire: ProviderWire::ChatCompletions,
+                account_id: None,
+            },
+            credential: LinkCredential::Bearer("oort-ws-team-real-val-7794".to_string()),
+            link_updated_at_ms: Some(1),
+            link_vault_meta: None,
+            key_ref_id: Some(Uuid::from_u128(7794)),
+        };
+        assert!(
+            transport_is_configured(&ws_ok, &unconfigured_env),
+            "valid workspace team key must be treated as configured without an env key"
+        );
+
+        let ws_unsafe = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                bearer: "dev-insecure-hermes-bearer".to_string(),
+                ..ws_ok.endpoint.clone()
+            },
+            credential: LinkCredential::Bearer("dev-insecure-hermes-bearer".to_string()),
+            ..ws_ok
+        };
+        assert!(
+            !transport_is_configured(&ws_unsafe, &unconfigured_env),
+            "placeholder workspace team key must be rejected"
+        );
+
+        let ws_oauth = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://api.openai.com/v1".to_string(),
+                bearer: "oauth-access-token".to_string(),
+                source: momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                wire: ProviderWire::Responses,
+                account_id: None,
+            },
+            credential: LinkCredential::OpenAiOAuth(Box::new(OpenAiOAuthCredential {
+                access_token: Some("oauth-access-token".to_string()),
+                refresh_token: "oauth-refresh-token".to_string(),
+                expires_at_ms: Some(i64::MAX),
+                account_id: None,
+                account_label: None,
+                client_id: None,
+                token_endpoint: None,
+                attribution: "personal".to_string(),
+                usage_scope: "internal_only".to_string(),
+            })),
+            link_updated_at_ms: Some(1),
+            link_vault_meta: None,
+            key_ref_id: Some(Uuid::from_u128(7795)),
+        };
+        assert!(
+            !transport_is_configured(&ws_oauth, &unconfigured_env),
+            "workspace team key path must never accept subscription OAuth credentials"
+        );
+    }
+
+    #[tokio::test]
+    async fn drain_once_and_process_future_sizes_stay_bounded() {
+        let pool = PgPool::connect_lazy("postgres://unused/momo").expect("lazy pool");
+        let worker = AgentWorker::new(
+            pool,
+            Arc::new(crate::provider::MockChatProvider::echo()),
+            WorkerConfig::for_target("postgres://unused/momo"),
+        );
+        let now = chrono::Utc::now();
+        let dummy_job = ClaimedAgentJob {
+            id: 1,
+            workspace_id: Uuid::nil(),
+            attempts: 1,
+            method: "publish".to_string(),
+            payload: "{}".to_string(),
+            partition_key: None,
+            lease_id: Uuid::nil(),
+            lease_expires_at: now,
+            created_at: now,
+        };
+        let preview_req = LiveEntitlementPreviewRequest {
+            workspace_id: Uuid::nil(),
+            channel_id: Uuid::nil(),
+            agent_member_id: Uuid::nil(),
+            run_id: Uuid::nil(),
+            caller_member_id: None,
+            model: "gpt-4o-mini".to_string(),
+            max_output_tokens: 128,
+            prompt_chars: 16,
+            is_welcome: false,
+            expires_at_ms: None,
+        };
+        let drain_size = std::mem::size_of_val(&worker.drain_once());
+        let process_size = std::mem::size_of_val(&worker.process(dummy_job));
+        let preview_size =
+            std::mem::size_of_val(&worker.preview_live_model_entitlement(&preview_req));
+        eprintln!(
+            "future sizes: drain_once={drain_size}B, process={process_size}B, preview={preview_size}B"
+        );
+        assert!(
+            drain_size < 16 * 1024,
+            "drain_once future too large for debug tokio stacks: {drain_size} bytes"
+        );
+        assert!(
+            process_size < 128 * 1024,
+            "process future too large for debug tokio stacks: {process_size} bytes"
+        );
+        assert!(
+            preview_size < 64 * 1024,
+            "preview_live_model_entitlement future too large: {preview_size} bytes"
         );
     }
 }

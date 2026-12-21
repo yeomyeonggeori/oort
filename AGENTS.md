@@ -31,7 +31,7 @@
 ## 반드시 보존할 계약
 - Rust/Axum `server-rust/`, React/Vite `clients/web/`, Tauri `clients/desktop/`, React Native `clients/mobile/`, 공유 TS `packages/momo-core/`가 현행이다. 삭제된 Swift 서버·클라 트리를 새 작업 대상으로 삼지 않는다. `server/Migrations/`는 계속 사용하는 정본 DDL이다.
 - **REST send → channel_seq 증가 + message INSERT + outbox INSERT 단일 tx → relay → Centrifugo**. Postgres가 원본, Centrifugo는 전송만 담당한다. 클라이언트 직접 publish 금지. 순서는 `message.seq`, 재시도는 `client_msg_id` 멱등성으로 보장한다.
-- 에이전트는 `member.kind='agent'`인 1급 멤버다. 모든 테넌트 경로는 `workspace_id` + RLS FORCE + tx마다 `SET LOCAL app.workspace_id`. 쓰기 경로 BYPASSRLS 금지; 전 테넌트 폴링용 relay·agent-worker의 기존 예외만 유지한다.
+- 에이전트는 `member.kind='agent'`인 1급 멤버다. 모든 테넌트 경로는 `workspace_id` + RLS FORCE + tx마다 `SET LOCAL app.workspace_id`. 쓰기 경로 BYPASSRLS 금지. 전 테넌트 폴링용 로그인 역할 `momo_relay`·`momo_worker`·`momo_notifier`의 기존 예외만 유지한다(웹훅 송신기는 기본으로 `momo_relay`를 쓴다).
 - `schema_v0.sql` 수정·이동 금지. 확장은 `server/Migrations/` 신규 migration으로 하며 신규 테넌트 테이블을 RLS 정책 대상에 포함한다. Rust는 라이브 DB를 요구하는 `query!` 대신 sqlx 런타임 쿼리를 쓴다.
 - 공개 API·보안 경계·DB 계약·제품 방향·스택 변경은 **Accepted ADR** 참조가 머지 조건이다(ADR-0100). 일반 유지보수에 새 ADR을 의무화하지 않는다.
 - 시크릿·사용자 데이터·빌드 산출물 커밋 금지. 다른 세션의 dirty 파일을 stash/reset/삭제하거나 함께 커밋하지 않는다. 명시적 파일 목록으로 stage한다.
@@ -43,7 +43,7 @@
 | Rust 서버 | workspace `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
 | 웹·폰·공유 코어 | 해당 트리 typecheck/test 및 해당 표면 게이트, `scripts/verify_merge_tree.sh`로 병합 트리 확인(스택 PR은 착륙 때 `--typecheck-only`, 전체는 검증 줄 회차에서) |
 | SQL·infra·runtime | 실제 적용 가능한 격리 PG/Docker 검증. 외부 의존은 실제 또는 mock으로 범위를 나눠 기록 |
-| 문서·운영 스크립트의 PR/통합 | `scripts/local_gate.sh --profile docs` + 변경된 실행 도구의 관련 시험 |
+| 문서·운영 스크립트의 PR/통합 | PR은 `scripts/local_gate.sh --profile docs`(PR 층: 핵심 + 변경 경로별) + 변경된 실행 도구의 관련 시험; 승격 전 검증 회차는 `scripts/local_gate.sh --profile docs-full`(전체 층) 필수 |
 | UI | 해당 표면 preflight와 독립 design-review **Blocker 0·High 0**; 미실행 캡처/실기기는 미검증으로 기록. 스택 PR은 검증 줄 회차에서 받고 승격 핀 전에 끝낸다([PIPELINE](docs/planning/PIPELINE.md) §5) |
 
 - 검증하지 않은 runtime은 `runtime-unverified`로 표기한다. 버그 회귀 시험은 실제 실패를 잡는 증거를 낸다. 모든 문장·단정에 일률적인 변조 시험을 요구하지 않는다.

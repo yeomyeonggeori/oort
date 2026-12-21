@@ -136,20 +136,39 @@ impl From<sqlx::Error> for PinReadError {
     }
 }
 
-const SELECT: &str = "SELECT agent_member_id, kind, link_position, link_endpoint_label, \
-                             pinned_by, floor(extract(epoch from updated_at) * 1000)::bigint, \
-                             model_provider, model_id \
-                        FROM agent_provider_pin";
+const SELECT: &str = "SELECT p.agent_member_id, p.kind, p.link_position, p.link_endpoint_label, \
+                             p.pinned_by, floor(extract(epoch from p.updated_at) * 1000)::bigint, \
+                             p.model_provider, p.model_id \
+                        FROM agent_provider_pin p \
+                        JOIN agent a \
+                          ON a.workspace_id = p.workspace_id \
+                         AND a.member_id = p.agent_member_id";
 
 /// The pin of one agent, or `None` when it follows the team default. A tenant
 /// transaction of `workspace_id` (RLS) or the BYPASSRLS worker.
+///
+/// #7787 (ADR-0198 증보 3 D9 · ADR-0229 R16): a team provider pin (`operator_env`
+/// or `team_link`) attached before a `revert_to_personal` transition is treated as
+/// detached (`Ok(None)`) without modifying `agent_provider_pin`'s operator-only RLS.
 pub async fn read_agent_pin(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<StoredAgentPin>, PinReadError> {
     let row: Option<PinRow> = sqlx::query_as(&format!(
-        "{SELECT} WHERE workspace_id = $1 AND agent_member_id = $2"
+        "{SELECT} WHERE p.workspace_id = $1 AND p.agent_member_id = $2 \
+                    AND NOT ( \
+                      a.classification_status = 'classified' \
+                      AND a.classification = 'personal' \
+                      AND a.classification_source = 'reverted_from_team' \
+                    ) \
+                    AND NOT EXISTS ( \
+                      SELECT 1 FROM agent_ownership_transition t \
+                       WHERE t.workspace_id = p.workspace_id \
+                         AND t.agent_member_id = p.agent_member_id \
+                         AND t.transition_kind = 'revert_to_personal' \
+                         AND t.created_at >= p.updated_at \
+                    )"
     ))
     .bind(workspace_id)
     .bind(agent_member_id)

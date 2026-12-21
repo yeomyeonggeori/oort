@@ -102,6 +102,10 @@ pub fn normalized_workspace_name(raw: &str) -> Result<String, WorkspaceSpecInval
 /// `infra/prod/create_workspace.sql` applies: 1..63 chars of `[a-z0-9-]`, no
 /// leading or trailing hyphen. Lower-cased and trimmed first, so the REST surface
 /// and the migrate-image command accept identical inputs.
+///
+/// **Not the shape of a workspace id** (#6175, ADR-0227 D9): login reads its workspace
+/// box as an id first and as a name only when it is not one, so a slug that parses as a
+/// uuid (hyphenated, or 32 hex digits) could never be signed into by name. It is refused.
 pub fn normalized_workspace_slug(raw: &str) -> Result<String, WorkspaceSpecInvalid> {
     let value = raw.trim().to_ascii_lowercase();
     let length = value.chars().count();
@@ -109,7 +113,8 @@ pub fn normalized_workspace_slug(raw: &str) -> Result<String, WorkspaceSpecInval
         .chars()
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     let edges_ok = !value.starts_with('-') && !value.ends_with('-');
-    if (1..=63).contains(&length) && charset_ok && edges_ok {
+    let not_an_id = Uuid::parse_str(&value).is_err();
+    if (1..=63).contains(&length) && charset_ok && edges_ok && not_an_id {
         Ok(value)
     } else {
         Err(WorkspaceSpecInvalid::Slug)
@@ -386,6 +391,24 @@ pub async fn lock_membership_mutation(
 ///
 /// Take it before the first read whose answer the transaction relies on, and keep it
 /// until commit; it is released with the transaction.
+/// Take the workspace membership-mutation lock in shared mode, waiting for any in-flight
+/// exclusive [`lock_membership_mutation`] to commit first.
+///
+/// Used by narrow read-only roles (such as `momo_workspace_key_worker`, which holds column-level
+/// `SELECT` and zero `UPDATE` privilege on `workspace_membership`/`member`) that must serialize
+/// an authorization check against concurrent demotion, suspension, or removal without row-level
+/// `FOR SHARE` (which requires `UPDATE` privilege in PostgreSQL).
+pub async fn lock_membership_state_shared(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1::text, 128))")
+        .bind(workspace_id.to_string())
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn try_share_membership_state(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -535,6 +558,31 @@ mod tests {
                 Err(WorkspaceSpecInvalid::Slug),
                 "{bad}"
             );
+        }
+    }
+
+    /// #6175 (ADR-0227 D9): login reads an id before a name, so a slug in either shape the
+    /// uuid parser reads would be a workspace nobody can sign into by name. Both are refused;
+    /// a 32-character slug that is not hex, and a uuid with one letter out of hex, are not.
+    #[test]
+    fn a_slug_in_the_shape_of_a_workspace_id_is_refused() {
+        for id_shaped in [
+            "0199aa11-2222-7000-8000-0000000000d1",
+            "0199AA11-2222-7000-8000-0000000000D1",
+            "0199aa1122227000800000000000000d1".get(..32).expect("32"),
+            "00000000000000000000000000000000",
+        ] {
+            assert_eq!(
+                normalized_workspace_slug(id_shaped),
+                Err(WorkspaceSpecInvalid::Slug),
+                "{id_shaped}"
+            );
+        }
+        for not_an_id in [
+            "z".repeat(32),
+            "0199aa11-2222-7000-8000-0000000000g1".to_string(),
+        ] {
+            assert!(normalized_workspace_slug(&not_an_id).is_ok(), "{not_an_id}");
         }
     }
 

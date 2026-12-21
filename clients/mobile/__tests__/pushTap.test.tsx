@@ -786,6 +786,32 @@ describe('탭이 가리키는 곳 — 식별자만으로 짓는다 (순수)', ()
     });
   });
 
+  it('huddle_start 알림은 받아들여지고 해당 채널을 가리킨다 (ADR-0206 증보 6 HN4·#2767)', () => {
+    const arrival = tapArrival(
+      tapResponse(
+        apnsPayload({
+          channelId: GENERAL,
+          messageId: PLAIN,
+          threadId: GENERAL,
+          category: 'momo.message',
+          reason: 'huddle_start',
+        }),
+      ),
+      WS,
+    );
+    expect(arrival).toEqual({
+      kind: 'target',
+      target: {
+        channelId: GENERAL,
+        messageId: PLAIN,
+        threadRootId: null,
+        approvalId: null,
+        category: 'momo.message',
+        reason: 'huddle_start',
+      },
+    });
+  });
+
   it('승인 알림은 승인 id 를 들고, 착지는 그 카드 메시지다', () => {
     const arrival = tapArrival(
       tapResponse(apnsPayload(TARGETS['승인 카드'].aim)),
@@ -1068,6 +1094,29 @@ describe('갈 수 없으면 한 문장 — 조용히 무시하지 않는다 (#25
       ([url]) => String(url).includes('/channels') && !String(url).includes('/messages'),
     ).length;
     expect(channelReadsAfter).toBe(channelReadsBefore);
+  });
+
+  it('허들 시작 알림을 누르면 해당 채널만 열고 자동으로 참가하지 않는다 (ADR-0206 증보 6 HN4·#2767)', async () => {
+    const fetchMock = installFetch();
+    renderShell();
+    await waitForSidebar();
+
+    await tapWhileRunning(
+      apnsPayload({
+        channelId: GENERAL,
+        messageId: PLAIN,
+        threadId: GENERAL,
+        category: 'momo.message',
+        reason: 'huddle_start',
+      }),
+    );
+
+    await expectLanded('general', PLAIN, false);
+    expect(screen.queryByTestId('notification-tap-notice')).toBeNull();
+    const huddleCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/huddles'),
+    );
+    expect(huddleCalls).toHaveLength(0);
   });
 
   it('캐시에 없던 새 DM 은 다시 물어서 연다', async () => {

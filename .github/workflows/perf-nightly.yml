@@ -74,3 +74,32 @@ jobs:
             echo "$line"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  notify-failure:
+    name: 실패 이슈 알림(야간)
+    needs:
+      - blind-pty-loopback
+    if: >-
+      !cancelled() && failure() &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      needs.blind-pty-loopback.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: 야간 실패 이슈 열기 또는 코멘트
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_REPOSITORY: ${{ github.repository }}
+          NIGHTLY_WORKFLOW_NAME: ${{ github.workflow }}
+          NIGHTLY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NIGHTLY_COMMIT_SHA: ${{ github.sha }}
+          NIGHTLY_EVENT_NAME: ${{ github.event_name }}
+          NIGHTLY_JOB_RESULTS: |
+            blind-pty-loopback=${{ needs.blind-pty-loopback.result }}
+        run: bash scripts/nightly_failure_issue.sh

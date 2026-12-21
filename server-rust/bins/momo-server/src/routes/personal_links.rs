@@ -16,8 +16,9 @@
 //!    same workspace. (A "members may add their own" policy is a later,
 //!    separately-decided switch; it is deliberately not implied by the
 //!    endpoint shape.)
-//! 2. **The key is write-only.** It arrives once in `apiKey`, is sealed with the
-//!    same AES-GCM master key as the team link and is never read back by any
+//! 2. **The key is write-only.** It arrives once in `apiKey`, is forwarded to
+//!    `momo-agent-worker`'s authenticated internal seal door (ADR-0228 D4 금1
+//!    ②-1, #6665) without API-side sealing, and is never read back by any
 //!    route: responses carry the endpoint label, format, label, owner and
 //!    timestamps. Audit rows carry the same and never the key.
 //! 3. **One key, one member.** A keyed fingerprint (unique among active rows)
@@ -44,20 +45,24 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{active_workspace_role, WorkspaceRole};
 use momo_settings::{
     find_personal_link_in_tx, holder_has_personal_agent_in_tx, is_handle_banned_in_tx,
-    issue_personal_link_in_tx, key_fingerprint, last_revoked_base_url_in_tx,
     list_personal_links_in_tx, normalized_join_display_name, normalized_requested_handle,
-    redacted_endpoint_label, revoke_personal_link_in_tx, seal_bearer, url_host, validated_base_url,
-    EgressPolicy, IssueOutcome, LinkCredential, NewPersonalLink, PersonalLinkInfo, ProviderFormat,
-    RevokeOutcome, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION,
-    PERSONAL_LINK_REVOKED_ACTION,
+    redacted_endpoint_label, url_host, validated_base_url, EgressPolicy, LinkCredential,
+    ModelCredentialPurpose, ModelVaultRevokeRequest, ModelVaultRevokeResponse,
+    ModelVaultSealRequest, ModelVaultSealResponse, PersonalLinkInfo, ProviderFormat, RevokeTarget,
+    SealAuditContext, SealPayload, SealPlaintext,
 };
 use serde_json::json;
+use uuid::Uuid;
 
 use crate::dto::{
     AgentMemberDto, CreateAgentResponse, CreatePersonalKeyAgentRequest, IssuePersonalKeyRequest,
     PersonalKeyDto, PersonalKeyListResponse,
 };
 use crate::error::ApiError;
+use crate::routes::provider_link::{
+    map_seal_client_error, require_model_vault_sealer, require_seal_installation_id,
+    MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
 };
@@ -65,20 +70,6 @@ use crate::AppState;
 
 const MAX_API_KEY_CHARS: usize = 512;
 const MIN_API_KEY_CHARS: usize = 8;
-
-fn master_key(state: &AppState) -> Result<&str, ApiError> {
-    state
-        .settings
-        .provider_link_master_key
-        .as_deref()
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "이 서버에는 PROVIDER_LINK_MASTER_KEY가 설정되어 있지 않아 개인 API 키를 \
-                 저장하거나 읽을 수 없어요. 인스턴스 운영자에게 문의해 주세요.",
-            )
-        })
-}
 
 fn dto(info: &PersonalLinkInfo) -> PersonalKeyDto {
     PersonalKeyDto {
@@ -96,18 +87,6 @@ fn dto(info: &PersonalLinkInfo) -> PersonalKeyDto {
         issued_at_ms: info.issued_at_ms,
         revoked_at_ms: info.revoked_at_ms,
     }
-}
-
-/// What the audit rows say about a key: ids, format, endpoint label, and
-/// whether a label exists. Never the key, never its fingerprint.
-fn audit_detail(info: &PersonalLinkInfo) -> serde_json::Value {
-    json!({
-        "link_id": info.id.to_string(),
-        "owner_member_id": info.owner_member_id.to_string(),
-        "format": info.format,
-        "endpoint_label": redacted_endpoint_label(&info.base_url),
-        "has_label": info.label.is_some(),
-    })
 }
 
 /// The key as the body carries it: one plain API key, nothing else.
@@ -157,7 +136,23 @@ pub async fn issue(
 ) -> Result<(StatusCode, Json<PersonalKeyDto>), ApiError> {
     require_human(&principal, "human workspace admin required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    let master = master_key(&state)?.to_string();
+    let actor = principal.member_id;
+
+    // Authorize workspace admin before validating or calling the worker seal door
+    // so non-admins always receive 403 and never probe sealer health.
+    settle_db(
+        "personal_link.issue.auth",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let role = active_workspace_role(conn, workspace_id, actor).await?;
+                if !role.is_some_and(|role| role.is_admin()) {
+                    return Ok(Err(ApiError::forbidden("workspace admin required")));
+                }
+                Ok(Ok(()))
+            })
+        })
+        .await,
+    )?;
 
     let format = ProviderFormat::from_label(request.format.as_deref())
         .ok_or_else(|| ApiError::bad_request("format must be one of openai, anthropic"))?;
@@ -180,82 +175,67 @@ pub async fn issue(
         ));
     }
     let label = requested_label(request.label.as_deref())?;
-    let fingerprint = key_fingerprint(credential.presentable_bearer(), &master);
-    let ciphertext = seal_bearer(&credential.to_sealed_plaintext(), &master)
-        .map_err(|error| ApiError::internal("personal_link.seal", error))?;
+    if request.replace_link_id.is_some_and(|id| id.is_nil()) {
+        return Err(ApiError::bad_request(
+            "replaceLinkId must be a non-nil UUID",
+        ));
+    }
 
-    let actor = principal.member_id;
-    let owner = request.owner_member_id;
-    let via_token = audit_via_token_id(&principal);
+    let sealer = require_model_vault_sealer(&state)?;
+    let installation_id = require_seal_installation_id(&state)?;
+    let seal_request = ModelVaultSealRequest {
+        installation_id: installation_id.to_string(),
+        purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
+        workspace_id: Some(workspace_id),
+        owner_member_id: Some(request.owner_member_id),
+        audit: SealAuditContext {
+            audit_workspace_id: workspace_id,
+            actor_member_id: actor,
+            via_token_id: audit_via_token_id(&principal),
+        },
+        payload: SealPayload::PersonalAssigned {
+            credential_row_id: Uuid::new_v4(),
+            provider: format.as_str().to_string(),
+            allowed_destination: base_url,
+            label,
+            plaintext: SealPlaintext::new(credential.presentable_bearer()),
+            replace_link_id: request.replace_link_id,
+        },
+    };
+    drop(credential);
 
-    let issued = settle_db(
-        "personal_link.issue",
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
-            Box::pin(async move {
-                let role = active_workspace_role(conn, workspace_id, actor).await?;
-                if !role.is_some_and(|role| role.is_admin()) {
-                    return Ok(Err(ApiError::forbidden("workspace admin required")));
-                }
-                let previous_base_url =
-                    last_revoked_base_url_in_tx(conn, workspace_id, owner).await?;
-                let outcome = issue_personal_link_in_tx(
-                    conn,
-                    workspace_id,
-                    &NewPersonalLink {
-                        owner_member_id: owner,
-                        format,
-                        base_url: &base_url,
-                        bearer_ciphertext: &ciphertext,
-                        key_fingerprint: &fingerprint,
-                        label: label.as_deref(),
-                        issued_by: actor,
-                    },
-                )
-                .await?;
-                let info = match outcome {
-                    IssueOutcome::Issued(info) => info,
-                    IssueOutcome::OwnerNotHuman => {
-                        return Ok(Err(ApiError::bad_request(
-                            "ownerMemberId must reference an active human in this workspace",
-                        )))
-                    }
-                    IssueOutcome::OwnerHasActiveKey => {
-                        return Ok(Err(ApiError::coded(
-                            StatusCode::CONFLICT,
-                            "personal_key_owner_has_active_key",
-                            "this member already has an active personal key; revoke it first",
-                        )))
-                    }
-                    IssueOutcome::KeyAlreadyAttached => return Ok(Err(ApiError::coded(
-                        StatusCode::CONFLICT,
-                        "personal_key_already_attached",
-                        "this key is already attached to a member; one key belongs to one member",
-                    ))),
-                };
-                let mut detail = audit_detail(&info);
-                // The holder's agent carries over to this key: if it now points
-                // at a different origin, the trail says from where to where.
-                if let Some(previous) = previous_base_url
-                    .filter(|previous| !momo_settings::same_origin(previous, &info.base_url))
-                {
-                    detail["origin_changed_from"] = json!(redacted_endpoint_label(&previous));
-                }
-                write_audit(
-                    conn,
-                    &AuditEntry::new(workspace_id, PERSONAL_LINK_ISSUED_ACTION)
-                        .by(actor)
-                        .about(owner)
-                        .target("personal_provider_link", info.id)
-                        .via_token(via_token)
-                        .with_schema(PERSONAL_LINK_AUDIT_SCHEMA, detail),
-                )
-                .await?;
-                Ok(Ok(info))
-            })
-        })
-        .await,
-    )?;
-    Ok((StatusCode::CREATED, Json(dto(&issued))))
+    let sealed = sealer
+        .seal(&seal_request)
+        .await
+        .map_err(|error| map_seal_client_error("personal_link.issue", error))?;
+    let ModelVaultSealResponse::PersonalAssigned(result) = sealed else {
+        tracing::error!(
+            "internal model vault seal returned mismatched variant for personal_assigned"
+        );
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당 응답 형식이 맞지 않아 개인 키 발급을 확인할 수 없어요.",
+        ));
+    };
+    Ok((
+        StatusCode::CREATED,
+        Json(PersonalKeyDto {
+            id: result.reference.credential_row_id.to_string(),
+            owner_member_id: result.owner_member_id.to_string(),
+            format: result.format,
+            endpoint_label: result.endpoint_label,
+            label: result.label,
+            status: if result.revoked_at_ms.is_some() {
+                "revoked"
+            } else {
+                "active"
+            },
+            issued_by: result.issued_by.map(|id| id.to_string()),
+            issued_at_ms: result.issued_at_ms,
+            revoked_at_ms: result.revoked_at_ms,
+        }),
+    ))
 }
 
 /// `GET /v1/workspaces/{ws}/personal-keys` — every key of the workspace.
@@ -335,8 +315,8 @@ pub async fn revoke(
     let link_id = path_uuid(&key, "invalid personal key id")?;
     let actor = principal.member_id;
     let via_token = audit_via_token_id(&principal);
-    let revoked = settle_db(
-        "personal_link.revoke",
+    settle_db(
+        "personal_link.revoke.auth",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let Some(existing) = find_personal_link_in_tx(conn, workspace_id, link_id).await?
@@ -350,30 +330,55 @@ pub async fn revoke(
                 if !(is_admin || (role.is_some() && existing.owner_member_id == actor)) {
                     return Ok(Err(ApiError::not_found("personal key not found")));
                 }
-                match revoke_personal_link_in_tx(conn, workspace_id, link_id, actor).await? {
-                    RevokeOutcome::NotFound => {
-                        Ok(Err(ApiError::not_found("personal key not found")))
-                    }
-                    RevokeOutcome::AlreadyRevoked(info) => Ok(Ok(info)),
-                    RevokeOutcome::Revoked(info) => {
-                        write_audit(
-                            conn,
-                            &AuditEntry::new(workspace_id, PERSONAL_LINK_REVOKED_ACTION)
-                                .by(actor)
-                                .about(info.owner_member_id)
-                                .target("personal_provider_link", info.id)
-                                .via_token(via_token)
-                                .with_schema(PERSONAL_LINK_AUDIT_SCHEMA, audit_detail(&info)),
-                        )
-                        .await?;
-                        Ok(Ok(info))
-                    }
-                }
+                Ok(Ok(()))
             })
         })
         .await,
     )?;
-    Ok(Json(dto(&revoked)))
+
+    let sealer = require_model_vault_sealer(&state)?;
+    let installation_id = require_seal_installation_id(&state)?;
+    let revoke_request = ModelVaultRevokeRequest {
+        installation_id: installation_id.to_string(),
+        audit: SealAuditContext {
+            audit_workspace_id: workspace_id,
+            actor_member_id: actor,
+            via_token_id: via_token,
+        },
+        target: RevokeTarget::PersonalAssigned {
+            workspace_id,
+            link_id,
+        },
+    };
+    let revoked = sealer
+        .revoke(&revoke_request)
+        .await
+        .map_err(|error| map_seal_client_error("personal_link.revoke", error))?;
+    let ModelVaultRevokeResponse::PersonalAssigned(result) = revoked else {
+        tracing::error!(
+            "internal model vault revoke returned mismatched variant for personal_assigned"
+        );
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당 응답 형식이 맞지 않아 개인 키 회수를 확인할 수 없어요.",
+        ));
+    };
+    Ok(Json(PersonalKeyDto {
+        id: result.link_id.to_string(),
+        owner_member_id: result.owner_member_id.to_string(),
+        format: result.format,
+        endpoint_label: result.endpoint_label,
+        label: result.label,
+        status: if result.revoked_at_ms.is_some() {
+            "revoked"
+        } else {
+            "active"
+        },
+        issued_by: result.issued_by.map(|id| id.to_string()),
+        issued_at_ms: result.issued_at_ms,
+        revoked_at_ms: result.revoked_at_ms,
+    }))
 }
 
 /// `POST /v1/workspaces/{ws}/personal-keys/{key}/agent` — create the agent that
@@ -455,6 +460,10 @@ pub async fn create_agent(
                     system_prompt,
                     config: json!({}),
                     owner_human_id: link.owner_member_id,
+                    registration: momo_agent::AgentRegistrationMetadata::personal_assigned_key(
+                        actor,
+                        link.owner_member_id,
+                    ),
                 };
                 let created = create_agent_identity_in_tx(conn, workspace_id, &input).await?;
                 let agent = match created {

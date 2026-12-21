@@ -427,18 +427,19 @@ grep -Fq 'ruby  :' "$SPEC_SANDBOX/none.err" || fail "ruby 갈래 실격 사유�
 grep -Fq 'python:' "$SPEC_SANDBOX/none.err" || fail "python 갈래 실격 사유가 없다"
 echo "[local-gate-hardening-test] PASS spec->json 리더 부재 정직한 실패 (#1185)"
 
-# #1984 / #2124 / #2157 / #2456: docs-profile wiring locks.
+# #1984 / #2124 / #2157 / #2456 / #6289: docs / docs-full wiring locks.
 # Removing these from local_gate.sh is a coverage hole, not a quieter gate.
-# File-wide grep of '^[[:space:]]*add_cmd_once "…"' still PASSed two GREEN
-# holes (#2444 R2 Lock 5/6): the same uncommented line moved into
-# diagnostics), and an uncommented copy sitting inside a heredoc body.
-# Slice the docs arm (case "$PROFILE" in / docs) / ;;) and drop heredoc
-# bodies (<<'TAG' … TAG, matching local_gate.sh's usage()/nanos helpers).
+# With #6289 splitting `--profile docs` (PR tier: core + path-matched) from
+# `--profile docs-full` (full tier: unconditional), both arms must call
+# `add_docs_extra_commands` (not a heredoc body or another arm like diagnostics),
+# `add_docs_extra_commands` must keep every live run command, and
+# `--profile docs-full --list` must plan all of them with 0 skips.
 LOCAL_GATE="$REPO_ROOT/scripts/local_gate.sh"
 
-docs_arm_code() {
-  awk -v sq="'" '
-    BEGIN { in_case = 0; in_docs = 0; in_heredoc = 0; tag = "" }
+profile_arm_code() {
+  local file="$1" arm="$2"
+  awk -v sq="'" -v target="$arm" '
+    BEGIN { in_case = 0; in_arm = 0; in_heredoc = 0; tag = "" }
     function heredoc_tag(line,   n, rest, q, eq) {
       n = index(line, "<<")
       if (n == 0) return ""
@@ -458,9 +459,10 @@ docs_arm_code() {
       }
       return ""
     }
-    $0 ~ /^case "\$PROFILE" in$/ { in_case = 1; next }
-    in_case && !in_docs && $0 ~ /^[[:space:]]*docs\)/ { in_docs = 1; next }
-    in_docs {
+    $0 ~ /^add_track_alignment_preflight$/ { seen_preflight = 1; next }
+    seen_preflight && $0 ~ /^case "\$PROFILE" in$/ { in_case = 1; next }
+    in_case && !in_arm && $0 ~ ("^[[:space:]]*" target "\\)[[:space:]]*$") { in_arm = 1; next }
+    in_arm {
       if (in_heredoc) {
         if ($0 == tag) { in_heredoc = 0; tag = "" }
         next
@@ -470,21 +472,65 @@ docs_arm_code() {
       print
       if (t != "") { in_heredoc = 1; tag = t }
     }
-  ' "$1"
+  ' "$file"
 }
 
-docs_arm_cmd_line() {
+fn_body_code() {
+  local file="$1" fn_name="$2"
+  awk -v sq="'" -v fn="$fn_name" '
+    BEGIN { in_fn = 0; in_heredoc = 0; tag = "" }
+    function heredoc_tag(line,   n, rest, q, eq) {
+      n = index(line, "<<")
+      if (n == 0) return ""
+      rest = substr(line, n + 2)
+      if (substr(rest, 1, 1) == "-") rest = substr(rest, 2)
+      sub(/^[[:space:]]+/, "", rest)
+      if (rest == "") return ""
+      q = substr(rest, 1, 1)
+      if (q == sq || q == "\"") {
+        rest = substr(rest, 2)
+        eq = index(rest, q)
+        if (eq == 0) return ""
+        return substr(rest, 1, eq - 1)
+      }
+      if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) {
+        return substr(rest, RSTART, RLENGTH)
+      }
+      return ""
+    }
+    !in_fn && $0 ~ ("^" fn "\\(\\) \\{[[:space:]]*$") { in_fn = 1; next }
+    in_fn {
+      if (in_heredoc) {
+        if ($0 == tag) { in_heredoc = 0; tag = "" }
+        next
+      }
+      if ($0 ~ /^\}[[:space:]]*$/) { exit }
+      t = heredoc_tag($0)
+      print
+      if (t != "") { in_heredoc = 1; tag = t }
+    }
+  ' "$file"
+}
+
+for docs_arm_name in docs docs-full; do
+  arm_slice="$(profile_arm_code "$LOCAL_GATE" "$docs_arm_name")"
+  printf '%s\n' "$arm_slice" | grep -Eq '^[[:space:]]*add_static_commands[[:space:]]*$' \
+    || fail "$docs_arm_name arm does not call add_static_commands"
+  printf '%s\n' "$arm_slice" | grep -Eq '^[[:space:]]*add_docs_extra_commands[[:space:]]*$' \
+    || fail "$docs_arm_name arm does not call add_docs_extra_commands"
+done
+
+DOCS_EXTRA_CODE="$(fn_body_code "$LOCAL_GATE" "add_docs_extra_commands")"
+docs_extra_cmd_line() {
   local title_re="$1"
-  local slice
-  slice="$(docs_arm_code "$LOCAL_GATE")"
-  printf '%s\n' "$slice" | grep -E '^[[:space:]]*add_cmd_once "'"${title_re}"'"' || true
+  printf '%s\n' "$DOCS_EXTRA_CODE" | grep -E '^[[:space:]]*add_cmd_once "'"${title_re}"'"' || true
 }
 
-docs_arm_has_cmd() {
+docs_extra_has_cmd() {
   local title_re="$1"
   local extra="${2:-}"
   local line
-  line="$(docs_arm_cmd_line "$title_re")"
+  line="$(docs_extra_cmd_line "$title_re")"
   [ -n "$line" ] || return 1
   if [ -n "$extra" ]; then
     printf '%s\n' "$line" | grep -Fq "$extra" || return 1
@@ -492,20 +538,35 @@ docs_arm_has_cmd() {
   return 0
 }
 
-docs_arm_has_cmd 'release manifest drift \(#1984\)' 'scripts/check_release_manifest.sh' \
-  || fail "docs profile does not run scripts/check_release_manifest.sh (#1984)"
-docs_arm_has_cmd 'release manifest contract' 'scripts/tests/test_release_manifest.sh' \
-  || fail "docs profile dropped the release-manifest harness"
-docs_arm_has_cmd 'self-host day-2 contract \(#2124\)' 'scripts/tests/test_oort_day2.sh' \
-  || fail "docs profile dropped test_oort_day2.sh (#2124)"
-docs_arm_has_cmd 'oort doctor contract \(#2124\)' 'scripts/tests/test_oort_doctor.sh' \
-  || fail "docs profile dropped test_oort_doctor.sh (#2124)"
-docs_arm_has_cmd 'pgBackRest/PITR fail-closed contract \(#2157\)' \
+docs_extra_has_cmd 'release manifest drift \(#1984\)' 'scripts/check_release_manifest.sh' \
+  || fail "docs-full/docs extra lane does not run scripts/check_release_manifest.sh (#1984)"
+docs_extra_has_cmd 'release manifest contract' 'scripts/tests/test_release_manifest.sh' \
+  || fail "docs-full/docs extra lane dropped the release-manifest harness"
+docs_extra_has_cmd 'self-host day-2 contract \(#2124\)' 'scripts/tests/test_oort_day2.sh' \
+  || fail "docs-full/docs extra lane dropped test_oort_day2.sh (#2124)"
+docs_extra_has_cmd 'oort doctor contract \(#2124\)' 'scripts/tests/test_oort_doctor.sh' \
+  || fail "docs-full/docs extra lane dropped test_oort_doctor.sh (#2124)"
+docs_extra_has_cmd 'pgBackRest/PITR fail-closed contract \(#2157\)' \
   'scripts/tests/test_pgbackrest_pitr_contract.sh' \
-  || fail "docs profile does not run test_pgbackrest_pitr_contract.sh (#2157)"
-pitr_cmd="$(docs_arm_cmd_line 'pgBackRest/PITR fail-closed contract \(#2157\)')"
+  || fail "docs-full/docs extra lane does not run test_pgbackrest_pitr_contract.sh (#2157)"
+pitr_cmd="$(docs_extra_cmd_line 'pgBackRest/PITR fail-closed contract \(#2157\)')"
 printf '%s\n' "$pitr_cmd" | grep -Eq 'bash[[:space:]]+-n' \
   && fail "docs PITR step is bash -n only; #2157 requires a live run"
+
+# Verify the live docs-full plan includes all five steps unconditionally (0 skips).
+DOCS_FULL_PLAN="$(cd "$REPO_ROOT" && scripts/local_gate.sh --profile docs-full --list)"
+printf '%s\n' "$DOCS_FULL_PLAN" | grep -Fxq 'skipped_count: 0' \
+  || fail "docs-full plan must skip 0 steps"
+for required_full_step in \
+  'release manifest drift (#1984): scripts/check_release_manifest.sh' \
+  'release manifest contract: scripts/tests/test_release_manifest.sh' \
+  'self-host day-2 contract (#2124): scripts/tests/test_oort_day2.sh' \
+  'oort doctor contract (#2124): scripts/tests/test_oort_doctor.sh' \
+  'pgBackRest/PITR fail-closed contract (#2157): scripts/tests/test_pgbackrest_pitr_contract.sh'
+do
+  printf '%s\n' "$DOCS_FULL_PLAN" | grep -Fq "$required_full_step" \
+    || fail "docs-full live plan omitted required step: $required_full_step"
+done
 
 # Static-block locks stay file-wide: these add_cmd_once lines live in
 # add_static_commands, not the docs) arm.

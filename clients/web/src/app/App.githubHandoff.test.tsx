@@ -2,6 +2,7 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginResponse } from "@momo/core/lib/api";
 import { applyLogin, clearSession } from "@/lib/session";
@@ -236,6 +237,20 @@ describe("App: 로그인 안 된 브라우저의 GitHub 착지 (#4220)", { timeo
     const host = await mountApp();
     expect(at(host, "github-public-return")).toBeNull();
     expect(at(host, "onboarding-welcome")).not.toBeNull();
+  });
+
+  it("GitHub 연결 상세를 먼저 열면 로그인 뒤 같은 상세로 돌아온다", async () => {
+    const path = "/ai/external/github";
+    window.history.replaceState(null, "", `/#${path}`);
+    vi.spyOn(await import("@momo/core/lib/api"), "login").mockResolvedValue(session);
+    const view = within(await mountApp());
+    fireEvent.click(view.getByTestId("connect-entry-submit"));
+    fireEvent.change(view.getByTestId("login-email"), { target: { value: "member@example.test" } });
+    fireEvent.change(view.getByTestId("login-password"), { target: { value: "fixture" } });
+    fireEvent.click(view.getByTestId("login-submit"));
+
+    expect((await view.findByTestId("ai-hub-route-stub")).textContent).toBe(path);
+    expect(window.location.hash).toBe(`#${path}`);
   });
 
   it("로그인된 채 돌아온 사람이 나중에 로그아웃해도 그 착지가 다시 서지 않는다(로그인 화면)", async () => {

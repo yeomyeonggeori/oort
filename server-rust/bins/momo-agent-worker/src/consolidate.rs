@@ -698,7 +698,7 @@ impl AgentWorker {
                 }
                 *calls += 1;
                 stats.llm_calls += 1;
-                let reply = match self.call_model(prompt, max_output).await {
+                let reply = match self.call_model(ws, prompt, max_output).await {
                     Ok(reply) => reply,
                     Err(CallError::NotConfigured { reason, .. }) => {
                         self.settle_tokens(ws, -estimate).await;

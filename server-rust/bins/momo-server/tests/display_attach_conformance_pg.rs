@@ -94,19 +94,18 @@
 //! block. The peer-to-peer half is proved separately and honestly by
 //! `scripts/display_signaling_probe.py`.
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{login, serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool, momo_notifier_pool_with_max, superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -114,40 +113,10 @@ use uuid::Uuid;
 // harness
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "live1-display-attach-signing-secret";
-const TEST_PASSWORD: &str = "live1-display-attach-password";
 const DISPLAY_ID: &str = "display-live1";
 const DISPLAY_ENDPOINT: &str = "wss://sandbox.live1.invalid/display/signal";
 const PTY_ID: &str = "pty-live1";
 const ATTACH_ENDPOINT: &str = "wss://sandbox.live1.invalid/attach/pty";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let options = options.username("momo_app").password(&momo_app_password());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
 
 /// The role the control-window sweep really runs as (#1425).
 ///
@@ -161,68 +130,7 @@ async fn momo_app_pool() -> PgPool {
 /// pool is what makes the test depend on that fact rather than on a superuser
 /// that would hide its absence.
 async fn momo_notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let password = std::env::var("MOMO_NOTIFIER_PASSWORD")
-        .unwrap_or_else(|_| "momo_notifier_dev_pw".to_string());
-    let options = options.username("momo_notifier").password(&password);
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options)
-        .await
-        .expect("connect as momo_notifier (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles();
-    *ready = true;
+    momo_notifier_pool_with_max(4).await
 }
 
 async fn start_server(pool: PgPool) -> String {
@@ -263,7 +171,7 @@ async fn start_server_with_turn(
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     // #3431: these suites drive Claude Code on shared hosts for other reasons, so
     // they opt in; the pause itself is pinned in remote_host_r0_conformance_pg.
@@ -275,15 +183,7 @@ async fn start_server_with_turn(
         Some(policy) => state.with_turn(policy),
         None => state,
     };
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 // ---------------------------------------------------------------------------
@@ -398,26 +298,6 @@ fn workd_keypair() -> ([u8; 32], String) {
         .verifying_key()
         .to_bytes();
     (seed, BASE64.encode(public))
-}
-
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let body: Value = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": email,
-            "password": TEST_PASSWORD,
-            "workspace": workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login")
-        .json()
-        .await
-        .expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
 }
 
 /// Register a workd host over REST and return `(host_id, signing_seed)`.
@@ -3017,7 +2897,7 @@ async fn start_server_with_gateway(pool: PgPool) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     // #3431: these suites drive Claude Code on shared hosts for other reasons, so
     // they opt in; the pause itself is pinned in remote_host_r0_conformance_pg.
@@ -3033,15 +2913,7 @@ async fn start_server_with_gateway(pool: PgPool) -> String {
         // (`gateway_mode_conformance_pg` says the same thing at more length).
         allow_legacy_secret: true,
     });
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 /// Try to complete a run through the gateway, and report `(status, message)`.
@@ -4991,21 +4863,13 @@ async fn start_server_claude(pool: PgPool, enabled: bool) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     .with_agent_port(momo_server::config::AgentPortConfig {
         claude_subscription_agents_enabled: enabled,
         ..momo_server::config::AgentPortConfig::default()
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    let app = build_app(state);
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 async fn create_tool_session(

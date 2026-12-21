@@ -21,11 +21,14 @@
 //! are disjoint from [`relay`]'s by `kind`, so the two consumers cannot drain
 //! each other's feed.
 
-//! B5.1 adds [`agent_job`], the **worker** half of that story: the
-//! `method='publish'` claim `momo-agent-worker` drains, with per-agent
-//! serialization (`partition_key`) enforced in the SQL rather than in the
-//! caller's loop. Its `WHERE` clause is disjoint from [`relay`]'s by `kind` and
-//! from [`gateway`]'s by `method`, so all three consumers keep their own feed.
+//! B5.1 adds [`agent_job`], the **worker** half of that story: the claim
+//! `momo-agent-worker` drains over the methods in
+//! [`agent_job::WORKER_JOB_METHODS`] — `publish` (a first-turn job) and,
+//! since goal SRV-T1, `resume_approval` (the job an approved approval
+//! enqueues) — with per-agent serialization (`partition_key`) enforced in the
+//! SQL rather than in the caller's loop. Its `WHERE` clause is disjoint from
+//! [`relay`]'s by `kind` and from [`gateway`]'s by `method` (`gateway` is never
+//! in the worker's list), so all three consumers keep their own feed.
 
 //! P2 adds [`push`], the `push_candidate` half (migration 011): the notifier's
 //! claim and its boot-time reclaim of rows a crashed run left `processing`. Its
@@ -47,10 +50,11 @@ pub mod gateway;
 pub mod push;
 pub mod relay;
 pub mod stalled;
+pub mod stats;
 pub mod webhook;
 
 pub use agent_job::{
-    claim_agent_job_batch, refresh_pending_agent_job_recent_messages_in_tx,
+    claim_agent_job_batch, refresh_pending_agent_job_recent_messages_in_tx, requeue_for_turn_wait,
     retire_pending_agent_jobs_for_run_in_tx, retire_pending_agent_jobs_for_run_with_reason_in_tx,
     ClaimedAgentJob, DEFAULT_WORKER_LEASE_SECONDS, RESUME_APPROVAL_JOB_METHOD,
     RUN_CANCELLED_JOB_LAST_ERROR, RUN_STALLED_JOB_LAST_ERROR, WORKER_JOB_METHOD,
@@ -59,19 +63,25 @@ pub use agent_job::{
 pub use emit::{emit_outbox, emit_outbox_batch, OutboxKind};
 pub use gateway::{
     claim_gateway_jobs_in_tx, claim_hosted_gateway_jobs_in_tx, clamp_claim_limit,
-    clamp_hosted_lease_seconds, close_connector_foreign_jobs_in_tx, gateway_lease_authorized,
-    gateway_lease_authorized_hosted, list_claimable_hosted_jobs_in_tx, lock_gateway_lease_in_tx,
-    lock_woken_job_facts_in_tx, pending_job_facts_for_runs_in_tx, read_hosted_leased_job_in_tx,
+    clamp_hosted_lease_seconds, close_archived_agent_jobs_in_tx, close_archived_channel_jobs_in_tx,
+    close_connector_foreign_jobs_in_tx, close_teammate_call_refused_jobs_in_tx,
+    gateway_lease_authorized, gateway_lease_authorized_hosted, hosted_job_payload_in_tx,
+    list_claimable_hosted_jobs_in_tx, lock_gateway_lease_in_tx, lock_woken_job_facts_in_tx,
+    pending_job_facts_for_runs_in_tx, read_hosted_leased_job_in_tx,
+    reclaim_expired_signal_jobs_in_tx, reclaim_expired_signal_jobs_with_runs_in_tx,
     release_gateway_lease_in_tx, renew_gateway_lease_in_tx, renew_hosted_gateway_lease_in_tx,
-    retire_settled_run_hosted_jobs_in_tx, settle_gateway_job_in_tx,
+    retire_settled_run_hosted_jobs_in_tx, settle_gateway_job_in_tx, signal_lease_expiry_action,
     suppress_hosted_agent_jobs_in_tx, ClaimableGatewayJob, ClaimedGatewayJob, GatewayJobStatus,
-    GatewayLeaseBinding, GatewayLeaseSnapshot, HostedWorkSuppression, RunJobFacts, WokenJobFacts,
-    CLAIM_LIMIT_DEFAULT, CLAIM_LIMIT_MAX, CONNECTOR_OWNER_JOB_CLOSED_ACTION,
-    CONNECTOR_OWNER_ONLY_JOB_LAST_ERROR, GATEWAY_LEASE_SECONDS, HOSTED_DISCONNECT_JOB_LAST_ERROR,
-    HOSTED_LEASE_SECONDS_DEFAULT, HOSTED_LEASE_SECONDS_MAX, HOSTED_LEASE_SECONDS_MIN,
+    GatewayLeaseBinding, GatewayLeaseSnapshot, HostedWorkSuppression, RunJobFacts,
+    SignalLeaseExpiryAction, SignalLeaseSweep, WokenJobFacts, CHANNEL_ARCHIVED_JOB_LAST_ERROR,
+    CHANNEL_ARCHIVED_RUN_CODE, CLAIM_LIMIT_DEFAULT, CLAIM_LIMIT_MAX,
+    CONNECTOR_OWNER_JOB_CLOSED_ACTION, CONNECTOR_OWNER_ONLY_JOB_LAST_ERROR, GATEWAY_LEASE_SECONDS,
+    HOSTED_DISCONNECT_JOB_LAST_ERROR, HOSTED_LEASE_SECONDS_DEFAULT, HOSTED_LEASE_SECONDS_MAX,
+    HOSTED_LEASE_SECONDS_MIN, SIGNAL_LEASE_EXPIRED_LAST_ERROR, SIGNAL_LEASE_MAX_REQUEUES,
+    TEAMMATE_CALL_JOB_CLOSED_ACTION, TEAMMATE_CALL_JOB_LAST_ERROR,
 };
 pub use push::{
-    claim_push_candidate_batch, claim_push_system_batch, defer_push_candidate,
+    claim_push_candidate_batch, claim_push_system_batch, defer_push_candidate, defer_push_system,
     emit_approval_settled_push_candidate, emit_push_system, emit_stream_closed_push_candidate,
     push_system_payload, reclaim_stuck_push_candidates, reclaim_stuck_push_system,
     stream_closed_candidate_payload, ClaimedPushCandidate, ClaimedPushSystem,
@@ -83,11 +93,27 @@ pub use relay::{
     ClaimedRow, NOTIFY_CHANNEL,
 };
 pub use stalled::{
-    lock_stalled_hosted_runs_in_tx, lock_woken_candidates_in_tx, pending_job_has_live_lease_in_tx,
+    agent_holds_live_work_item_lease_in_tx, lock_stalled_hosted_runs_in_tx,
+    lock_woken_candidates_in_tx, pending_job_has_live_lease_in_tx,
     woken_expire_seconds_from_minutes, workspaces_with_stalled_hosted_runs,
     workspaces_with_woken_candidates, StallKind, StallPolicy, StalledRun,
     DEFAULT_WOKEN_EXPIRE_MINUTES, MAX_WOKEN_EXPIRE_MINUTES, MIN_WOKEN_EXPIRE_MINUTES,
 };
+pub use stats::{
+    agent_job_stats_methods, query_agent_job_queue_stats, query_broadcast_queue_stats,
+    query_push_queue_stats, query_webhook_queue_stats, OutboxQueueStats, AGENT_JOB_QUEUE_STATS_SQL,
+    BROADCAST_QUEUE_STATS_SQL, PUSH_QUEUE_STATS_SQL, QUEUE_STATS_QUERIES,
+    QUEUE_STATS_STATEMENT_TIMEOUT_MS, WEBHOOK_QUEUE_STATS_SQL,
+};
 pub use webhook::{
-    claim_webhook_delivery_batch, mark_done_in_tx, mark_failed_in_tx, requeue_in_tx,
+    claim_webhook_delivery_batch, clamp_webhook_lease_seconds, count_redeliveries_in_tx,
+    defer_for_rate_limit_in_tx, enqueue_approval_resolved_in_tx, enqueue_message_created_in_tx,
+    enqueue_single_webhook_delivery_in_tx, enqueue_subscription_disabled_in_tx,
+    lifecycle_events_enabled_from_env, lifecycle_events_enabled_from_value,
+    load_failed_webhook_delivery_in_tx, mark_done_in_tx, mark_failed_in_tx,
+    message_created_enabled_from_env, message_created_enabled_from_value,
+    purge_finished_webhook_deliveries, reclaim_stuck_webhook_deliveries, renew_webhook_lease,
+    requeue_in_tx, ClaimedWebhookDelivery, FailedWebhookDelivery, RedeliveryLoad,
+    DEFAULT_WEBHOOK_LEASE_SECONDS, DEFAULT_WEBHOOK_RETENTION_SECONDS, LIFECYCLE_EVENTS_ENABLED_ENV,
+    MAX_WEBHOOK_LEASE_SECONDS, MESSAGE_CREATED_ENABLED_ENV, MIN_WEBHOOK_LEASE_SECONDS,
 };

@@ -1,0 +1,10 @@
+# agent-team-memory-notification-lockdown (#7381; ADR-0196 증보 2026-12-02 · ADR-0229 D2 · D3):
+# momo_app holds SELECT/INSERT/UPDATE on agent_team_memory_notification (no DELETE) and SELECT/INSERT
+# on agent_team_memory_rollout (immutable); momo_notifier reads only workspace_id on
+# agent_team_memory_rollout by column for the two-pool rollout sweep; every other role and PUBLIC
+# hold zero privileges.
+agent_team_memory_notification
+agent_team_memory_rollout
+allow agent_team_memory_notification momo_app SELECT,INSERT,UPDATE
+allow agent_team_memory_rollout momo_app SELECT,INSERT
+col-select agent_team_memory_rollout momo_notifier workspace_id

@@ -23,35 +23,14 @@
 
 mod common;
 
-use std::sync::OnceLock;
-
 use momo_db::migrate::{default_migrations_dir, discover_migrations, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
+use momo_test_support::{database_url, test_lock as migration_lock};
 use uuid::Uuid;
 
-/// The runner is process-global state on one database, so the two tests that
-/// drive it are serialized; otherwise an interleaved run would make either
-/// test's APPLY/SKIP accounting nondeterministic.
-async fn migration_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a fresh pgvector/pg18 superuser DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    let url = std::env::var("DATABASE_URL")
-        .expect("set DATABASE_URL to a fresh pgvector/pg18 superuser DB");
-    sqlx::postgres::PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&url)
-        .await
-        .expect("connect to conformance DB")
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 #[tokio::test]
@@ -61,10 +40,13 @@ async fn migration_runner_applies_all_66_and_matches_schema() {
     let pool = superuser_pool().await;
     let mut conn = pool.acquire().await.expect("acquire");
 
-    // discovery = exactly the versioned files, contiguous. #2903: the count is
-    // the directory's own, never a pinned number that the next migration
-    // turns red; what is pinned is that discovery drops no file and skips no
-    // version.
+    // discovery = exactly the versioned files, in strictly ascending order.
+    // #2903: the count is the directory's own, never a pinned number that the
+    // next migration turns red; what is pinned is that discovery drops no file
+    // and no two files share a number. Contiguity is the unit test's up to the
+    // published floor and the landing gate's above it
+    // (`scripts/check_migration_numbers.sh --contiguous`, #6835): a PR tree may
+    // hold a gap above the floor while a lower number is still open elsewhere.
     let migs = discover_migrations(&default_migrations_dir()).expect("discover");
     let sql_files = std::fs::read_dir(default_migrations_dir())
         .expect("read the migrations dir")
@@ -77,12 +59,17 @@ async fn migration_runner_applies_all_66_and_matches_schema() {
         sql_files,
         "discovery must see every .sql file in the migrations dir"
     );
-    for (index, migration) in migs.iter().enumerate() {
-        assert_eq!(
-            migration.version,
-            index as i64 + 1,
-            "migrations must be contiguous from 001; {} is out of place",
-            migration.name
+    assert_eq!(
+        migs[0].version, 1,
+        "migrations must start at 001, found {}",
+        migs[0].name
+    );
+    for pair in migs.windows(2) {
+        assert!(
+            pair[0].version < pair[1].version,
+            "migration numbers must be strictly ascending: {} then {}",
+            pair[0].name,
+            pair[1].name
         );
     }
 

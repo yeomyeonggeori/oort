@@ -37,7 +37,7 @@ it('웹 두 메뉴는 응답 전 현재 상태를 바꾸고 실패는 해당 채
   let resolve!: () => void;
   api.mockImplementationOnce(() => new Promise((_, no) => { reject = no; }));
   try {
-    act(() => root.render(<MemoryRouter future={{v7_startTransition: true, v7_relativeSplatPath: true}}><QueryClientProvider client={client}><Probe /></QueryClientProvider></MemoryRouter>));
+    act(() => root.render(<MemoryRouter><QueryClientProvider client={client}><Probe /></QueryClientProvider></MemoryRouter>));
     act(() => actions.run('mute'));
     await flush();
     expect(actions.state.muted).toBe(true);
@@ -86,7 +86,7 @@ it.each([
   }
   const root = createRoot(document.createElement('div'));
   const renderTarget = (workspaceId: string, channelId: string) => root.render(
-    <MemoryRouter future={{v7_startTransition: true, v7_relativeSplatPath: true}}>
+    <MemoryRouter>
       <QueryClientProvider client={client}><Probe workspaceId={workspaceId} channelId={channelId} /></QueryClientProvider>
     </MemoryRouter>,
   );

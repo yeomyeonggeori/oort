@@ -13,6 +13,9 @@
 //! | `no_signature_a_stale_one_or_a_spent_nonce_is_refused` | skip `authorize_human_control_in_tx`, drop the replay lookup, or stop spending the nonce |
 //! | `the_prompt_is_bound_by_the_signature` / `…_the_folder_…` / `…_the_harness_…` / `…_the_room_the_thread_and_the_message_…` / `…_the_agent_…` | drop that line of the v4 body (`momo-wire`), or rebuild the statement from something other than the request |
 //! | `a_personal_agent_is_the_owners_own_and_matches_the_harness` | drop the `owner_human_id`, `owner_only`, live-member or harness check |
+//! | `each_harness_launches_exactly_its_own_tool` (#7213) | let a non-Claude harness launch any tool that is not Claude (the old `codex => !claude`), or drop the `tool_key` comparison of `personal_agent_ok_in_tx` |
+//! | `a_new_workspace_seeds_grok_and_antigravity_off_and_refuses_them` (#7213) | seed `grok` or `antigravity` switched on in migration 241's `momo_seed_work_tool_profiles` |
+//! | `grok_build_and_antigravity_turn_on_as_personal_agents` (#7213) | drop `grok_build` / `antigravity` from `SubscriptionHarness::parse` or from the migration's harness check |
 //! | `the_thread_and_message_must_be_the_owners_own_in_this_room` | drop the author / channel / thread checks |
 //! | `a_personal_agent_is_turned_on_by_its_owner_and_only_the_owner_can_call_it` (#3591) | drop the `owner_human_id` / `owner_only` mark of `mark_personal_agent_in_tx`, or the owner filter of `personal_agent_ok_in_tx` |
 //! | `an_alias_is_unique_and_nobody_touches_another_persons_personal_agent` (#3591) | drop the `owner_human_id` predicate of `find_owned_personal_agent_in_tx` / `mark_personal_agent_in_tx`, the `DuplicateHandle` arm, `require_human` or the one-per-harness lookup |
@@ -22,6 +25,7 @@
 //! | `a_deleted_personal_agent_does_not_block_turning_on_again` (#3591 M2) | drop the delete branch of `personal_agent_member_guard` (migration 123) |
 //! | `a_full_pool_is_refused_before_the_nonce_is_spent` | drop `acquire_slot_in_tx` |
 //! | `shell_and_unregistered_tools_are_refused` | drop `remote_host_refuses_tool_in_tx` or `work_tool_is_enabled_in_tx` |
+//! | `a_tool_off_the_macs_list_and_a_tool_that_would_not_start_each_say_so` (#6743) | drop the `tool_not_allowlisted` or `agent_start_failed` arm of `SpawnRefusalReason::from_host_label`, or match a label by prefix or case; the re-ack check pins that a settled control is not acknowledged again |
 //!
 //! `#[ignore]` — needs a real Postgres plus the runtime roles:
 //!
@@ -31,20 +35,17 @@
 //!   -- --ignored --test-threads=1 --nocapture
 //! ```
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+mod common;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{login, serve_state, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
 use momo_server::config::DeviceKeySettings;
-use momo_server::{build_app, AppState, RealtimeAdvert};
+use momo_server::{AppState, RealtimeAdvert};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use momo_wire::human_control::{
     ControlContent, ControlSchema, DeviceEndorse, DeviceKeyAlg, HumanControl,
 };
@@ -54,99 +55,12 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-const TEST_JWT_SECRET: &str = "work-spawn-conformance-signing-secret";
-const TEST_PASSWORD: &str = "human-control-password";
 const INSTANCE_ID: &str = "inst_3570_conformance";
 const HOST_SEED: u8 = 73;
 
 // ---------------------------------------------------------------------------
 // harness (same shape as device_key_conformance_pg.rs)
 // ---------------------------------------------------------------------------
-
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let password =
-        std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&password))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn psql_file(path: PathBuf) -> std::process::Output {
-    Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .output()
-        .expect("spawn psql")
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let roles = psql_file(PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    )));
-    assert!(
-        roles.status.success(),
-        "bootstrap_roles.sql failed to apply"
-    );
-    *ready = true;
-}
 
 fn settings(required: bool) -> DeviceKeySettings {
     DeviceKeySettings {
@@ -159,22 +73,15 @@ fn settings(required: bool) -> DeviceKeySettings {
 }
 
 async fn start_server(settings: DeviceKeySettings) -> String {
-    let app = build_app(
+    serve_state(
         AppState::new(
             momo_app_pool().await,
             TEST_JWT_SECRET.to_string(),
             RealtimeAdvert::SameOrigin,
         )
         .with_device_keys(settings),
-    );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    )
+    .await
 }
 
 fn now_ms() -> i64 {
@@ -276,18 +183,6 @@ async fn seed_human(su: &PgPool, workspace: Uuid, role: &str) -> (Uuid, String) 
     .await
     .expect("seed workspace membership");
     (id, email)
-}
-
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({ "email": email, "password": TEST_PASSWORD, "workspace": workspace.to_string() }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status().as_u16(), 200, "seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"].as_str().expect("access").to_string()
 }
 
 /// A phone QR-linked (ADR-0180) from the sign-in `desktop_access` — since #3119
@@ -834,7 +729,10 @@ impl Stage {
         .expect("agent row");
         if let Some(harness) = harness {
             sqlx::query(
-                "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = $3 \
+                "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = $3, \
+                                  classification = 'personal', classification_status = 'classified', \
+                                  classification_source = 'legacy_personal_alias', \
+                                  classified_at = now() \
                   WHERE workspace_id = $1 AND member_id = $2",
             )
             .bind(self.workspace)
@@ -1576,6 +1474,168 @@ async fn a_personal_agent_is_the_owners_own_and_matches_the_harness() {
     let mut req = s.req();
     req.tool = "codex";
     req.agent = Some(codex_agent);
+    let (status, body, _) = s.spawn(&req).await;
+    assert_eq!(status, 201, "{body}");
+}
+
+/// #7213 (ADR-0188 §8.14 X5): each harness launches exactly one tool. A Codex
+/// personal agent no longer launches every tool that is not Claude.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn each_harness_launches_exactly_its_own_tool() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    for key in ["grok", "antigravity", "opencode"] {
+        sqlx::query(
+            "INSERT INTO work_tool_profile \
+               (workspace_id, tool_key, display_name, launch_template, enabled, created_by, updated_by) \
+             VALUES ($1, $2, $2, $3, true, $4, $4) \
+             ON CONFLICT (workspace_id, tool_key) DO UPDATE SET enabled = true, launch_template = $3",
+        )
+        .bind(s.workspace)
+        .bind(key)
+        .bind(json!({"command": "never-run", "arguments": []}))
+        .bind(s.person)
+        .execute(&s.su)
+        .await
+        .expect("seed tool profile");
+    }
+    let codex = s.agent(s.person, Some("codex")).await;
+    let grok = s.agent(s.person, Some("grok_build")).await;
+    let antigravity = s.agent(s.person, Some("antigravity")).await;
+    for (name, agent, tool) in [
+        ("codex → grok", codex, "grok"),
+        ("codex → opencode", codex, "opencode"),
+        ("codex → antigravity", codex, "antigravity"),
+        ("grok_build → codex", grok, "codex"),
+        ("grok_build → antigravity", grok, "antigravity"),
+        ("grok_build → claude", grok, "claude"),
+        ("antigravity → grok", antigravity, "grok"),
+        ("antigravity → codex", antigravity, "codex"),
+    ] {
+        let mut req = s.req();
+        req.tool = tool;
+        req.agent = Some(agent);
+        let (status, body, _) = s.spawn(&req).await;
+        assert_eq!(status, 403, "{name}: {body}");
+        assert_eq!(code(&body), Some("spawn_agent_not_allowed"), "{name}");
+    }
+    assert_eq!(s.spawn_controls().await, 0);
+    assert_eq!(s.spent_nonces().await, 0);
+
+    // Each harness with its own tool is accepted.
+    for (agent, tool) in [
+        (codex, "codex"),
+        (grok, "grok"),
+        (antigravity, "antigravity"),
+    ] {
+        let mut req = s.req();
+        req.tool = tool;
+        req.agent = Some(agent);
+        let (status, body, _) = s.spawn(&req).await;
+        assert_eq!(status, 201, "{tool}: {body}");
+    }
+}
+
+/// #7213: the owner turns the two new harnesses on and reads them back.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn grok_build_and_antigravity_turn_on_as_personal_agents() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    for harness in ["grok_build", "antigravity"] {
+        let (status, body) = s
+            .turn_on(
+                &s.access,
+                json!({ "harness": harness, "alias": unique_alias("p") }),
+            )
+            .await;
+        assert_eq!(status, 201, "{harness}: {body}");
+        assert_eq!(body["agent"]["harness"], json!(harness));
+    }
+    let (status, list) = s
+        .call(reqwest::Method::GET, &s.personal_path(), &s.access, None)
+        .await;
+    assert_eq!(status, 200, "{list}");
+    let mut harnesses: Vec<&str> = list["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|agent| agent["harness"].as_str().unwrap())
+        .collect();
+    harnesses.sort_unstable();
+    assert_eq!(harnesses, ["antigravity", "grok_build"]);
+}
+
+/// #7213: a workspace seeded by migration 241 as written (nothing switched on)
+/// has `grok` and `antigravity` off, so neither starts work. The file is
+/// applied inside a rolled-back transaction, so the seed this test reads is the
+/// file's even on a database that already ran 241; only the two seeded rows are
+/// then written for real.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_new_workspace_seeds_grok_and_antigravity_off_and_refuses_them() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let migration = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../server/Migrations/241_personal_agent_harness_grok_antigravity.sql"
+    ))
+    .expect("migration 241");
+    let mut tx = s.su.begin().await.unwrap();
+    sqlx::raw_sql(&migration)
+        .execute(&mut *tx)
+        .await
+        .expect("apply migration 241");
+    sqlx::query("SELECT momo_seed_work_tool_profiles($1, $2)")
+        .bind(s.workspace)
+        .bind(s.person)
+        .execute(&mut *tx)
+        .await
+        .expect("seed the workspace");
+    let seeded: Vec<(String, String, Value, bool)> = sqlx::query_as(
+        "SELECT tool_key, display_name, launch_template, enabled FROM work_tool_profile \
+          WHERE workspace_id = $1 AND tool_key IN ('grok', 'antigravity') ORDER BY tool_key",
+    )
+    .bind(s.workspace)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(seeded.len(), 2, "both profiles are seeded: {seeded:?}");
+    for (key, name, template, enabled) in seeded {
+        sqlx::query(
+            "INSERT INTO work_tool_profile \
+               (workspace_id, tool_key, display_name, launch_template, enabled, created_by, updated_by) \
+             VALUES ($1, $2, $3, $4, $5, $6, $6)",
+        )
+        .bind(s.workspace)
+        .bind(key)
+        .bind(name)
+        .bind(template)
+        .bind(enabled)
+        .bind(s.person)
+        .execute(&s.su)
+        .await
+        .expect("write the seeded profile");
+    }
+    for (harness, tool) in [("grok_build", "grok"), ("antigravity", "antigravity")] {
+        let mut req = s.req();
+        req.tool = tool;
+        req.agent = Some(s.agent(s.person, Some(harness)).await);
+        let (status, body, _) = s.spawn(&req).await;
+        assert_eq!(status, 400, "{tool}: {body}");
+        assert_eq!(code(&body), Some("spawn_tool_invalid"), "{tool}");
+    }
+    assert_eq!(s.spawn_controls().await, 0);
+    assert_eq!(s.spent_nonces().await, 0);
+
+    // The same workspace still starts work with an enabled tool.
+    let mut req = s.req();
+    req.tool = "codex";
+    req.agent = Some(s.agent(s.person, Some("codex")).await);
     let (status, body, _) = s.spawn(&req).await;
     assert_eq!(status, 201, "{body}");
 }
@@ -3735,6 +3795,83 @@ async fn a_refused_spawn_leaves_one_closed_line_where_it_was_called() {
     assert_eq!(stop_notices(&s).await.len(), 2);
 }
 
+/// #6743: the two refusals a new Mac meets most — a tool its work host was not set up to run and a
+/// tool that would not start — each leave one line with a word and a sentence of their own, at the
+/// place the owner called from and in the same voice as every refusal. A near miss of either label
+/// is still `other` with the plain sentence, the label's text is in no line, and a refusal that was
+/// already settled is never written twice.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_tool_off_the_macs_list_and_a_tool_that_would_not_start_each_say_so() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    // (host label, closed word, words only that reason's sentence has — empty for `other`)
+    let cases = [
+        (
+            "tool_not_allowlisted",
+            "tool_not_allowed",
+            "이 맥은 아직 이 도구를 돌리게 돼 있지 않아요",
+        ),
+        (
+            "agent_start_failed",
+            "start_failed",
+            "도구를 띄우지 못했어요",
+        ),
+        ("tool_not_allowlisted_v2", "other", ""),
+        ("Agent_Start_Failed", "other", ""),
+        ("agent_start_failed:claude", "other", ""),
+    ];
+    for (index, (label, reason, says)) in cases.into_iter().enumerate() {
+        let call = s
+            .say(
+                &s.access,
+                s.channel,
+                None,
+                &format!("내 맥에서 빌드 봐 줘 ({index})"),
+            )
+            .await;
+        let control = s.dispatched_spawn(Some(call)).await;
+        let (status, acked) = s
+            .ack(control, json!({ "ok": false, "errorLabel": label }))
+            .await;
+        assert_eq!(status, 200, "{label}: {acked}");
+
+        let lines = stop_notices(&s).await;
+        assert_eq!(lines.len(), index + 1, "{label}: one line each: {lines:?}");
+        let (body, root, author, props) = &lines[index];
+        assert_eq!(
+            *root,
+            Some(call),
+            "{label}: under the message the owner called from"
+        );
+        assert_eq!(*author, s.person, "{label}");
+        assert_eq!(props["code"], "spawn_refused", "{label}");
+        assert_eq!(props["reason"], reason, "{label}");
+        assert_eq!(props["control_id"], control.to_string(), "{label}");
+        if says.is_empty() {
+            assert_eq!(body, "맥에서 작업을 시작하지 못했어요", "{label}");
+        } else {
+            assert!(
+                body.starts_with("맥에서 작업을 시작하지 못했어요 — ") && body.contains(says),
+                "{label}: {body}"
+            );
+        }
+        assert!(!body.contains(label), "{label}: {body}");
+        assert!(
+            !props.to_string().contains(&format!("\"{label}\"")),
+            "{label}: {props}"
+        );
+
+        // The Mac answers the same control again: refused as settled, and no second line.
+        let (status, again) = s
+            .ack(control, json!({ "ok": false, "errorLabel": label }))
+            .await;
+        assert_eq!(status, 409, "{label}: {again}");
+        assert_eq!(stop_notices(&s).await.len(), index + 1, "{label}");
+    }
+}
+
 /// #5594 (ADR-0188 D8 「실패」, ADR-0220 P2 ④): the Mac ended a session with an error nobody asked
 /// for — one line in its thread. A kill the owner asked for, a clean end and the owner's own end
 /// are not failures.
@@ -3789,5 +3926,100 @@ async fn a_host_ended_session_with_an_error_tells_the_owner_but_a_kill_or_a_clea
         stop_notices(&s).await.len(),
         1,
         "a requested stop, the host's own stop and a clean end are not failures"
+    );
+}
+
+/// #6521 (Acceptance #2 · ADR-0198 증보 3 D8): a personal agent whose
+/// classification is still `Pending` cannot start a personal-billed signed
+/// spawn — returns 409 `classification_pending` with 0 `work_control`, 0
+/// `human_control_nonce`, and 0 `audit_log` rows written. Flipping the same
+/// agent to `Classified` + `Personal` lets the owner's signed spawn succeed
+/// (positive control). Removing `pending_guard_allows` from
+/// `personal_agent_ok_in_tx` turns this test red.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_pending_classification_personal_agent_cannot_spawn_and_writes_zero_rows() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+
+    let agent = s.agent(s.person, Some("claude_code")).await;
+    // Reset to `pending` (legacy unclassified state) so the pending guard is exercised.
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = NULL, \
+                classification_status = 'pending', \
+                classification_source = NULL, \
+                classification_pending_reason = 'missing_evidence', \
+                classified_at = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(s.workspace)
+    .bind(agent)
+    .execute(&s.su)
+    .await
+    .expect("reset agent to pending");
+
+    let before_controls = s.spawn_controls().await;
+    let before_nonces = s.spent_nonces().await;
+    let before_audits = s
+        .count("SELECT count(*) FROM audit_log WHERE workspace_id = $1")
+        .await;
+
+    let mut req = s.req();
+    req.agent = Some(agent);
+    let (status, body, _nonce) = s.spawn(&req).await;
+    assert_eq!(
+        status, 409,
+        "pending personal agent must be refused: {body}"
+    );
+    assert_eq!(
+        body["error"]["code"],
+        json!(momo_agent::CODE_CLASSIFICATION_PENDING),
+        "closed error code must name classification_pending: {body}"
+    );
+    assert_eq!(
+        s.spawn_controls().await,
+        before_controls,
+        "0 work_control rows written on pending refusal"
+    );
+    assert_eq!(
+        s.spent_nonces().await,
+        before_nonces,
+        "0 nonces spent on pending refusal"
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM audit_log WHERE workspace_id = $1")
+            .await,
+        before_audits,
+        "0 audit_log rows written on pending refusal"
+    );
+
+    // Positive control: once settled as Classified + Personal, the exact same
+    // owner spawn succeeds and writes 1 work_control row.
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'personal', \
+                classification_status = 'classified', \
+                classification_source = 'legacy_personal_alias', \
+                classification_pending_reason = NULL, \
+                classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(s.workspace)
+    .bind(agent)
+    .execute(&s.su)
+    .await
+    .expect("classify personal agent");
+
+    let (ok_status, ok_body, _ok_nonce) = s.spawn(&req).await;
+    assert_eq!(
+        ok_status, 201,
+        "classified personal agent must be allowed to spawn: {ok_body}"
+    );
+    assert_eq!(
+        s.spawn_controls().await,
+        before_controls + 1,
+        "positive control wrote 1 work_control row"
     );
 }

@@ -180,6 +180,21 @@ pub struct MentionCandidate {
     /// a real member's handle wins (H2-4). Matched by
     /// `momo_messaging::contains_mention_with_aliases`, the one parser.
     pub aliases: Vec<String>,
+    /// Stored classification axes (ADR-0198 증보 3 D8 · #6521): `Pending` rows
+    /// cannot start personal-billed execution.
+    pub classification: Option<crate::classification::AgentClassification>,
+    pub classification_status: crate::classification::AgentClassificationStatus,
+    /// #6760 (ADR-0162 증보 13 PX1 · PX4): `Some` when `agent.personal_external_owner_id`
+    /// is set — a member's own external connection, called by its owner and, per channel,
+    /// by the teammates the owner let in ([`crate::teammate_call::teammate_route`]).
+    /// `None` for every other agent (a team connection's path is unchanged).
+    pub personal_external: Option<crate::teammate_call::PersonalExternal>,
+    /// #7791 (ADR-0228 D2 · 로8): `true` when this agent has a `shared_runner_profile`
+    /// row. Shared-runner personal profiles enforce `shared_runner_allowed_models`
+    /// (intersection of runner-offered models and workspace allow-list) on save,
+    /// list, mention/invocation, and queued-job execution — never widening via
+    /// `base_model` or the unconfigured provider catalog.
+    pub is_shared_runner_profile: bool,
 }
 
 /// Read every active agent of the workspace, with its channel membership and
@@ -248,6 +263,25 @@ pub async fn load_mention_candidates_in_tx(
                 ) AS is_external_runtime, \
                 a.invocation_scope, a.subscription_harness, a.owner_human_id, a.uses_owner_key, \
                 a.personal_agent, a.thread_reply_wake, a.connector_owner_human_id, \
+                a.classification, a.classification_status, \
+                a.personal_external_owner_id, \
+                EXISTS (SELECT 1 FROM member pe \
+                          JOIN workspace_membership pewm \
+                            ON pewm.workspace_id = pe.workspace_id AND pewm.member_id = pe.id \
+                         WHERE pe.workspace_id = m.workspace_id \
+                           AND pe.id = a.personal_external_owner_id \
+                           AND pe.kind = 'human' AND pe.status = 'active' \
+                           AND pe.deleted_at IS NULL AND pewm.role <> 'guest') \
+                  AS personal_external_owner_standing, \
+                COALESCE((SELECT p.value FROM hosted_channel_call_policy p \
+                  WHERE p.workspace_id = m.workspace_id AND p.agent_member_id = m.id \
+                    AND p.channel_id = $2), \
+                  CASE WHEN a.personal_external_owner_id IS NOT NULL AND EXISTS ( \
+                    SELECT 1 FROM hosted_agent_connection dhc \
+                     WHERE dhc.workspace_id = m.workspace_id AND dhc.agent_member_id = m.id \
+                       AND dhc.status = 'active' AND $2 = ANY(dhc.approved_dm_channel_ids) \
+                       AND $2 = ANY(hosted_connection_channel_ids(dhc.workspace_id, dhc.id))) \
+                  THEN 'teammates' END) AS teammate_call_value, \
                 (SELECT c.display_name FROM member c \
                   WHERE c.workspace_id = m.workspace_id AND c.id = a.connector_owner_human_id) \
                   AS connector_owner_display_name, \
@@ -284,7 +318,10 @@ pub async fn load_mention_candidates_in_tx(
                                                 AND o.id <> al.member_id \
                                                 AND o.deleted_at IS NULL \
                                                 AND lower(o.handle) = al.alias_norm)), \
-                         '{}'::text[]) AS aliases \
+                         '{}'::text[]) AS aliases, \
+                EXISTS (SELECT 1 FROM shared_runner_profile srp \
+                         WHERE srp.workspace_id = m.workspace_id \
+                           AND srp.agent_member_id = m.id) AS is_shared_runner_profile \
            FROM member m \
            JOIN agent a ON a.member_id = m.id AND a.workspace_id = m.workspace_id \
            JOIN workspace w ON w.id = m.workspace_id \
@@ -294,6 +331,12 @@ pub async fn load_mention_candidates_in_tx(
             AND m.kind = 'agent' \
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = m.workspace_id \
+                 AND tal.agent_member_id = m.id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
           ORDER BY m.created_at ASC, m.id ASC"
         .replace("{trial_facts}", crate::connector_trial::TRIAL_FACTS_SQL);
     let rows = sqlx::query(&sql)
@@ -326,10 +369,16 @@ pub async fn load_mention_candidates_in_tx(
             row.try_get("system_prompt").map_err(DbError::from)?;
         let is_external_runtime: bool =
             row.try_get("is_external_runtime").map_err(DbError::from)?;
-        // No profile row ⇒ no profile instructions at all (Swift's
-        // `profileVersion == nil ? nil : (profileInstructions ?? "")`): an agent
-        // nobody configured must not inherit an empty instruction section.
-        let profile_instructions = profile_version.map(|_| instructions.unwrap_or_default());
+        let stored_classification: Option<String> =
+            row.try_get("classification").map_err(DbError::from)?;
+        let stored_status: String = row
+            .try_get("classification_status")
+            .map_err(DbError::from)?;
+        let (classification, classification_status) =
+            crate::classification::parse_stored_classification(
+                stored_classification.as_deref(),
+                &stored_status,
+            );
         candidates.push(MentionCandidate {
             member_id: row.try_get("id").map_err(DbError::from)?,
             handle: row.try_get("handle").map_err(DbError::from)?,
@@ -341,10 +390,11 @@ pub async fn load_mention_candidates_in_tx(
             ),
             model_pref: row.try_get("model_pref").map_err(DbError::from)?,
             effort_pref: row.try_get("effort_pref").map_err(DbError::from)?,
-            system_prompt: effective_system_prompt(
+            system_prompt: compose_agent_system_prompt(
                 base_system_prompt.as_deref(),
-                profile_instructions.as_deref(),
-                !is_external_runtime,
+                profile_version,
+                instructions.as_deref(),
+                is_external_runtime,
             ),
             tool_schema: row.try_get("tool_schema").map_err(DbError::from)?,
             config: row.try_get("config").map_err(DbError::from)?,
@@ -371,9 +421,42 @@ pub async fn load_mention_candidates_in_tx(
                 .map_err(DbError::from)?,
             thread_reply_wake: row.try_get("thread_reply_wake").map_err(DbError::from)?,
             aliases: row.try_get("aliases").map_err(DbError::from)?,
+            classification,
+            classification_status,
+            personal_external: personal_external(row)?,
+            is_shared_runner_profile: row
+                .try_get("is_shared_runner_profile")
+                .map_err(DbError::from)?,
         });
     }
     Ok(candidates)
+}
+
+/// The candidate's personal-external facts, or `None` for every other agent.
+///
+/// #7196: `teammate_call_value` is the stored channel value, else 「팀원도」 for a 1:1 the owner
+/// approved (B3, still covered), else none (= 「주인만」). The claim predicate reads the same.
+fn personal_external(
+    row: &sqlx::postgres::PgRow,
+) -> Result<Option<crate::teammate_call::PersonalExternal>, DbError> {
+    let Some(owner_member_id) = row
+        .try_get::<Option<Uuid>, _>("personal_external_owner_id")
+        .map_err(DbError::from)?
+    else {
+        return Ok(None);
+    };
+    let owner_display_name: Option<String> =
+        row.try_get("owner_display_name").map_err(DbError::from)?;
+    let value: Option<String> = row.try_get("teammate_call_value").map_err(DbError::from)?;
+    Ok(Some(crate::teammate_call::PersonalExternal {
+        owner_member_id,
+        owner_display_name: owner_display_name.unwrap_or_default(),
+        owner_standing: row
+            .try_get("personal_external_owner_standing")
+            .map_err(DbError::from)?,
+        channel_value: value
+            .map(|raw| crate::teammate_call::TeammateCallValue::from_stored(Some(&raw))),
+    }))
 }
 
 /// One agent member's display name, for a server line said in its name
@@ -452,6 +535,103 @@ fn owner_only_scope(
         reconnectable: row.try_get("hosted_reconnectable").map_err(DbError::from)?,
         uses_owner_key: row.try_get("uses_owner_key").map_err(DbError::from)?,
         personal_agent: row.try_get("personal_agent").map_err(DbError::from)?,
+    }))
+}
+
+/// Agent-level prompt and tool enablement re-read on a `resume_approval` turn (#7368).
+///
+/// Built from the exact same `agent` / `agent_profile` / `agent_card_registration`
+/// columns as [`load_mention_candidates_in_tx`] so a resumed reply carries the same
+/// system-prompt composition and profile tool directives as the first turn.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AgentResumeContext {
+    pub system_prompt: Option<String>,
+    pub enabled_tools: Option<Value>,
+}
+
+/// Shared system-prompt composition used by both first-turn mention loading
+/// ([`load_mention_candidates_in_tx`]) and approval-resume hydration
+/// ([`load_agent_resume_context_in_tx`]).
+///
+/// No profile row (`profile_version == None`) ⇒ no profile instructions at all
+/// (Swift's `profileVersion == nil ? nil : (profileInstructions ?? "")`): an agent
+/// nobody configured must not inherit an empty instruction section.
+pub(crate) fn compose_agent_system_prompt(
+    base_system_prompt: Option<&str>,
+    profile_version: Option<i32>,
+    instructions: Option<&str>,
+    is_external_runtime: bool,
+) -> Option<String> {
+    let profile_instructions = profile_version.map(|_| instructions.unwrap_or_default());
+    effective_system_prompt(
+        base_system_prompt,
+        profile_instructions,
+        !is_external_runtime,
+    )
+}
+
+/// Read one agent's current effective system prompt and profile `enabled_tools`
+/// for a `resume_approval` job (#7368).
+///
+/// Applies the same eligibility a first turn's [`load_mention_candidates_in_tx`] does: the agent
+/// must still be an active, undeleted agent member. Returns `None` when it is not (or the agent
+/// row is absent), so a resume never rebuilds a prompt for an agent that may no longer act.
+pub async fn load_agent_resume_context_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<AgentResumeContext>, DbError> {
+    let row = sqlx::query(
+        "SELECT a.system_prompt, \
+                ap.instructions, \
+                ap.enabled_tools, \
+                ap.version AS profile_version, \
+                EXISTS ( \
+                  SELECT 1 FROM agent_card_registration acr \
+                   WHERE acr.workspace_id = a.workspace_id \
+                     AND acr.agent_member_id = a.member_id \
+                     AND acr.status = 'confirmed' \
+                ) AS is_external_runtime \
+           FROM agent a \
+           JOIN member m \
+             ON m.id = a.member_id \
+            AND m.workspace_id = a.workspace_id \
+            AND m.kind = 'agent' \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL \
+           LEFT JOIN agent_profile ap \
+             ON ap.workspace_id = a.workspace_id AND ap.agent_member_id = a.member_id \
+          WHERE a.workspace_id = $1 \
+            AND a.member_id = $2 \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = a.workspace_id \
+                 AND tal.agent_member_id = a.member_id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
+          LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let base_system_prompt: Option<String> = row.try_get("system_prompt").map_err(DbError::from)?;
+    let profile_version: Option<i32> = row.try_get("profile_version").map_err(DbError::from)?;
+    let instructions: Option<String> = row.try_get("instructions").map_err(DbError::from)?;
+    let enabled_tools: Option<Value> = row.try_get("enabled_tools").map_err(DbError::from)?;
+    let is_external_runtime: bool = row.try_get("is_external_runtime").map_err(DbError::from)?;
+    Ok(Some(AgentResumeContext {
+        system_prompt: compose_agent_system_prompt(
+            base_system_prompt.as_deref(),
+            profile_version,
+            instructions.as_deref(),
+            is_external_runtime,
+        ),
+        enabled_tools,
     }))
 }
 
@@ -560,6 +740,126 @@ pub fn allowed_agent_models(base_model: &str, workspace_settings: &Value) -> Vec
     allowed
 }
 
+/// Resolved model half of [`resolve_mention_routing`] — shared by execution-time
+/// routing and read-only surfaces (such as the team-memory grant view) so both
+/// evaluate the exact same allow-list and `model_source` rule without a second copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedAgentModel {
+    pub model: String,
+    pub model_source: ModelSource,
+    /// A profile `model_pref` that the workspace allow-list did not permit.
+    pub ignored_model_pref: Option<String>,
+}
+
+/// Resolve `agent.model` + `agent.model_source` + `agent_profile.model_pref`
+/// (plus an optional per-request override) against `workspace.settings`.
+pub fn resolve_agent_model(
+    base_model: &str,
+    base_model_source: ModelSource,
+    model_pref: Option<&str>,
+    workspace_settings: &Value,
+    requested_model: Option<&str>,
+) -> Result<ResolvedAgentModel, RoutingInvalid> {
+    let allowed = allowed_agent_models(base_model, workspace_settings);
+
+    let (model, model_source, ignored_model_pref) = match requested_model {
+        Some(explicit) => {
+            // Same allow-list as the inherited path below, read from the same
+            // helper, so the two tiers cannot drift into permitting different
+            // sets of the same workspace's models.
+            if !allowed.iter().any(|entry| entry == explicit) {
+                return Err(RoutingInvalid::ModelNotAllowed);
+            }
+            (explicit.to_string(), ModelSource::Agent, None)
+        }
+        None => {
+            let preference = model_pref.map(str::trim).filter(|value| !value.is_empty());
+            match preference {
+                Some(preference) if allowed.iter().any(|entry| entry == preference) => {
+                    (preference.to_string(), ModelSource::Agent, None)
+                }
+                Some(preference) => (
+                    base_model.to_string(),
+                    base_model_source,
+                    Some(preference.to_string()),
+                ),
+                None => (base_model.to_string(), base_model_source, None),
+            }
+        }
+    };
+
+    Ok(ResolvedAgentModel {
+        model,
+        model_source,
+        ignored_model_pref,
+    })
+}
+
+/// Resolve a shared-runner personal profile's model using the exact same
+/// runner × workspace intersection ([`crate::shared_runner::shared_runner_allowed_models`])
+/// enforced on profile save/list (#7791 · ADR-0228 D2 · 로8).
+///
+/// Unlike [`resolve_agent_model`], this never unions `base_model` into the allow-list
+/// and never widens to the unconfigured provider catalog behind the runner's
+/// `MOMO_SHARED_RUNNER_ALLOWED_MODELS` restriction. If the effective model is not in
+/// the intersection (whether explicitly requested or stored on the profile before the
+/// runner/workspace narrowed), it returns `Err(RoutingInvalid::ModelNotAllowed)`.
+pub fn resolve_shared_runner_agent_model(
+    base_model: &str,
+    base_model_source: ModelSource,
+    model_pref: Option<&str>,
+    workspace_settings: &Value,
+    configured_runner_models: &[String],
+    requested_model: Option<&str>,
+) -> Result<ResolvedAgentModel, RoutingInvalid> {
+    let allowed = crate::shared_runner::shared_runner_allowed_models(
+        configured_runner_models,
+        workspace_settings,
+    );
+
+    let (model, model_source, ignored_model_pref) = match requested_model {
+        Some(explicit) => {
+            let explicit = explicit.trim();
+            if explicit.is_empty() || !allowed.iter().any(|entry| entry == explicit) {
+                return Err(RoutingInvalid::ModelNotAllowed);
+            }
+            (explicit.to_string(), ModelSource::Agent, None)
+        }
+        None => {
+            let preference = model_pref.map(str::trim).filter(|value| !value.is_empty());
+            match preference {
+                Some(preference) if allowed.iter().any(|entry| entry == preference) => {
+                    (preference.to_string(), ModelSource::Agent, None)
+                }
+                Some(preference) => {
+                    let base = base_model.trim();
+                    if base.is_empty() || !allowed.iter().any(|entry| entry == base) {
+                        return Err(RoutingInvalid::ModelNotAllowed);
+                    }
+                    (
+                        base.to_string(),
+                        base_model_source,
+                        Some(preference.to_string()),
+                    )
+                }
+                None => {
+                    let base = base_model.trim();
+                    if base.is_empty() || !allowed.iter().any(|entry| entry == base) {
+                        return Err(RoutingInvalid::ModelNotAllowed);
+                    }
+                    (base.to_string(), base_model_source, None)
+                }
+            }
+        }
+    };
+
+    Ok(ResolvedAgentModel {
+        model,
+        model_source,
+        ignored_model_pref,
+    })
+}
+
 /// The resolved inheritance chain for one mention — Swift
 /// `RunRoutingResolution.resolve` (`RunRouting.swift:112-176`).
 ///
@@ -601,42 +901,39 @@ pub fn resolve_mention_routing(
     candidate: &MentionCandidate,
     requested: Option<&RequestedRouting>,
 ) -> Result<MentionRouting, RoutingInvalid> {
-    let allowed = allowed_agent_models(&candidate.base_model, &candidate.workspace_settings);
+    resolve_mention_routing_with_shared_runner(candidate, requested, &[])
+}
 
-    let (model, model_source, ignored_model_pref) =
-        match requested.and_then(|routing| routing.model.as_deref()) {
-            Some(explicit) => {
-                // Same allow-list as the inherited path below, read from the same
-                // helper, so the two tiers cannot drift into permitting different
-                // sets of the same workspace's models.
-                if !allowed.iter().any(|entry| entry == explicit) {
-                    return Err(RoutingInvalid::ModelNotAllowed);
-                }
-                (explicit.to_string(), ModelSource::Agent, None)
-            }
-            None => {
-                let preference = candidate
-                    .model_pref
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty());
-                match preference {
-                    Some(preference) if allowed.iter().any(|entry| entry == preference) => {
-                        (preference.to_string(), ModelSource::Agent, None)
-                    }
-                    Some(preference) => (
-                        candidate.base_model.clone(),
-                        candidate.base_model_source,
-                        Some(preference.to_string()),
-                    ),
-                    None => (
-                        candidate.base_model.clone(),
-                        candidate.base_model_source,
-                        None,
-                    ),
-                }
-            }
-        };
+/// Same as [`resolve_mention_routing`], additionally supplying the server/worker's
+/// `MOMO_SHARED_RUNNER_ALLOWED_MODELS` list so shared-runner personal profiles apply
+/// the exact runner × workspace intersection enforced at profile save/list (#7791).
+pub fn resolve_mention_routing_with_shared_runner(
+    candidate: &MentionCandidate,
+    requested: Option<&RequestedRouting>,
+    shared_runner_models: &[String],
+) -> Result<MentionRouting, RoutingInvalid> {
+    let ResolvedAgentModel {
+        model,
+        model_source,
+        ignored_model_pref,
+    } = if candidate.is_shared_runner_profile {
+        resolve_shared_runner_agent_model(
+            &candidate.base_model,
+            candidate.base_model_source,
+            candidate.model_pref.as_deref(),
+            &candidate.workspace_settings,
+            shared_runner_models,
+            requested.and_then(|routing| routing.model.as_deref()),
+        )?
+    } else {
+        resolve_agent_model(
+            &candidate.base_model,
+            candidate.base_model_source,
+            candidate.model_pref.as_deref(),
+            &candidate.workspace_settings,
+            requested.and_then(|routing| routing.model.as_deref()),
+        )?
+    };
 
     let (effort, ignored_effort_pref) = match requested
         .and_then(|routing| routing.effort.as_deref())
@@ -860,6 +1157,10 @@ pub fn mention_job_payload(
 /// The realtime wake-up for a BYOA gateway — Swift `agentJobBroadcastPayload`
 /// (:2348-2373). A **notification, not the work item**: it carries the outbox id
 /// so a gateway that receives it (twice, or out of order) claims the durable row.
+///
+/// #7023 (ADR-0229 D3): the queued conversation snapshot (`recent_messages`) never rides the
+/// wake-up. The adapter reads it from the REST claim, which holds it to the agent's stored read
+/// tier at hand-out; a copy on the realtime stream would carry the surrounding messages unfiltered.
 pub fn mention_job_broadcast_payload(
     workspace_id: Uuid,
     agent_member_id: Uuid,
@@ -875,6 +1176,7 @@ pub fn mention_job_broadcast_payload(
     );
     let mut inner = job_payload.clone();
     if let Some(object) = inner.as_object_mut() {
+        object.remove("recent_messages");
         object.insert("agent_job_outbox_id".into(), json!(job_outbox_id));
         object.insert("delivery".into(), json!(MENTION_JOB_METHOD_GATEWAY));
     }
@@ -1036,8 +1338,12 @@ mod tests {
             owner_member_id: None,
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
+            personal_external: None,
+            is_shared_runner_profile: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
+            classification: Some(crate::classification::AgentClassification::Team),
+            classification_status: crate::classification::AgentClassificationStatus::Classified,
         }
     }
 
@@ -1382,6 +1688,28 @@ mod tests {
         );
     }
 
+    /// #7368: first-turn mention loading and approval-resume hydration share
+    /// `compose_agent_system_prompt`, so a missing profile row never injects an
+    /// empty profile section and an active profile produces the exact same prompt.
+    #[test]
+    fn t7368_compose_agent_system_prompt_matches_effective_system_prompt_rules() {
+        assert_eq!(
+            compose_agent_system_prompt(Some("base rule"), None, Some("ignored"), false),
+            effective_system_prompt(Some("base rule"), None, true),
+            "absent profile_version drops profile instructions"
+        );
+        assert_eq!(
+            compose_agent_system_prompt(Some("base rule"), Some(1), Some("profile rule"), false),
+            effective_system_prompt(Some("base rule"), Some("profile rule"), true),
+            "present profile_version composes base + profile with server preambles"
+        );
+        assert_eq!(
+            compose_agent_system_prompt(Some("base rule"), None, None, true),
+            Some("base rule".to_string()),
+            "external runtime without profile keeps base prompt verbatim"
+        );
+    }
+
     /// The worker reads `payload.model`, `payload.run_id` and
     /// `payload.agent_member_id`; the last two are what make a turn attributable.
     #[test]
@@ -1574,6 +1902,57 @@ mod tests {
             .starts_with("agentwork:ws"));
     }
 
+    /// #7023 — the wake-up carries no conversation snapshot: the durable job keeps it (the REST
+    /// claim holds it to the read tier), the realtime bell does not, and nothing else is dropped.
+    #[test]
+    fn the_gateway_wake_up_carries_no_conversation_snapshot() {
+        let agent = candidate();
+        let routing = inherited(&agent);
+        let run_id = Uuid::from_u128(9);
+        let window = [
+            json!({"message_id": Uuid::from_u128(41).to_string(), "body": "surrounding words"}),
+            json!({"message_id": Uuid::from_u128(42).to_string(), "body": "the call"}),
+        ];
+        let job = mention_job_payload(&trigger(), &agent, &routing, run_id, &window, 0, "worker");
+        assert_eq!(
+            job["recent_messages"].as_array().map(Vec::len),
+            Some(2),
+            "the durable job keeps its snapshot: {job}"
+        );
+        let wake = mention_job_broadcast_payload(
+            Uuid::from_u128(1),
+            agent.member_id,
+            77,
+            run_id,
+            &job,
+            1_700_000_000_000,
+        );
+        let inner = wake["data"]["payload"]
+            .as_object()
+            .expect("the bell carries an object");
+        assert!(
+            !inner.contains_key("recent_messages"),
+            "the bell must not carry the snapshot: {wake}"
+        );
+        assert!(
+            !wake.to_string().contains("surrounding words"),
+            "no snapshot text anywhere on the bell: {wake}"
+        );
+        let job_keys: std::collections::BTreeSet<&str> = job
+            .as_object()
+            .expect("job object")
+            .keys()
+            .map(String::as_str)
+            .filter(|key| *key != "recent_messages")
+            .collect();
+        let bell_keys: std::collections::BTreeSet<&str> = inner
+            .keys()
+            .map(String::as_str)
+            .filter(|key| *key != "agent_job_outbox_id")
+            .collect();
+        assert_eq!(bell_keys, job_keys, "only the snapshot leaves the bell");
+    }
+
     /// One audit schema for all three outcomes, and the fail-closed policy label
     /// is derived from membership rather than passed in.
     #[test]
@@ -1758,5 +2137,67 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn shared_runner_mention_routing_enforces_runner_and_workspace_intersection() {
+        let runner_models = vec!["gpt-5.6-luna".to_string()];
+        let mut srp = MentionCandidate {
+            base_model: "gpt-5.6-luna".into(),
+            base_model_source: ModelSource::Agent,
+            model_pref: Some("gpt-5.6-luna".into()),
+            workspace_settings: json!({
+                "allowed_agent_models": ["gpt-5.6-luna", "gpt-5.4", "gpt-5.6-sol"]
+            }),
+            is_shared_runner_profile: true,
+            ..candidate()
+        };
+
+        // Allowed model (in runner ∩ workspace) resolves cleanly.
+        let ok = resolve_mention_routing_with_shared_runner(
+            &srp,
+            Some(&RequestedRouting {
+                model: Some("gpt-5.6-luna".into()),
+                effort: None,
+            }),
+            &runner_models,
+        )
+        .expect("allowed model resolves");
+        assert_eq!(ok.model, "gpt-5.6-luna");
+        assert_eq!(ok.model_source, ModelSource::Agent);
+
+        // Model listed in workspace settings or provider catalog, but NOT in runner list, is refused.
+        for disallowed in ["gpt-5.4", "gpt-5.6-sol", "hermes-agent", "unlisted-model"] {
+            let err = resolve_mention_routing_with_shared_runner(
+                &srp,
+                Some(&RequestedRouting {
+                    model: Some(disallowed.into()),
+                    effort: None,
+                }),
+                &runner_models,
+            )
+            .expect_err("disallowed model must be refused");
+            assert_eq!(err, RoutingInvalid::ModelNotAllowed, "model={disallowed}");
+        }
+
+        // Stored model_pref outside runner list falls back ONLY when base_model is allowed.
+        srp.model_pref = Some("gpt-5.4".into());
+        let fallback = resolve_mention_routing_with_shared_runner(&srp, None, &runner_models)
+            .expect("allowed base_model fallback");
+        assert_eq!(fallback.model, "gpt-5.6-luna");
+        assert_eq!(fallback.ignored_model_pref.as_deref(), Some("gpt-5.4"));
+
+        // When workspace narrows out base_model too, even implicit mention fails closed
+        // (never falls back to disallowed base_model).
+        srp.workspace_settings = json!({"allowed_agent_models": ["gpt-5.6-sol"]});
+        let narrowed = resolve_mention_routing_with_shared_runner(&srp, None, &runner_models)
+            .expect_err("narrowed intersection must refuse stored model");
+        assert_eq!(narrowed, RoutingInvalid::ModelNotAllowed);
+
+        // Malformed workspace settings fail closed for shared runner profiles.
+        srp.workspace_settings = json!({"allowed_agent_models": "not-an-array"});
+        let malformed = resolve_mention_routing_with_shared_runner(&srp, None, &runner_models)
+            .expect_err("malformed workspace allow-list must fail closed");
+        assert_eq!(malformed, RoutingInvalid::ModelNotAllowed);
     }
 }

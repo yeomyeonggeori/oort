@@ -49,13 +49,10 @@
 //!
 //! Run: `DATABASE_URL=… cargo test -p momo-messaging --test agent_picture_pg -- --ignored --test-threads=1`
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use momo_db::migrate::{run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     link_attachments_in_tx, message_attachments_in_tx, message_attachments_without_media_in_tx,
@@ -66,65 +63,14 @@ use momo_messaging::{
     MessageAttachment, NewMessage, PictureWriteRefused, SentMessage, StoredPicture,
     AGENT_MEDIA_TTL_SECS, AGENT_PICTURES_DAILY_CEILING, AGENT_PICTURES_PER_RUN,
 };
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_pool_with_max, role_password,
+    role_pool_with_max, superuser_pool,
+};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 // --- harness (the same as `self_media_pg.rs`) ----------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set disposable PG18 DATABASE_URL")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    let migrations = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../server/Migrations"
-    ));
-    run_migrations(&database_url(), &migrations, SeedMode::None).expect("apply all migrations");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .arg(database_url())
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
-}
 
 struct Pools {
     su: PgPool,
@@ -134,48 +80,17 @@ struct Pools {
 
 async fn pools() -> Pools {
     ensure_schema_and_roles();
-    let url = database_url();
-    let su = PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&url)
-        .await
-        .expect("superuser pool");
-    let as_role = |role: &str, password: String| {
-        url.parse::<PgConnectOptions>()
-            .expect("postgres URL")
-            .username(role)
-            .password(&password)
-    };
-    let app = PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(as_role(
-            "momo_app",
-            std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string()),
-        ))
-        .await
-        .expect("momo_app pool");
-    let worker = PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(as_role(
-            "momo_worker",
-            std::env::var("MOMO_WORKER_PASSWORD")
-                .unwrap_or_else(|_| "momo_worker_dev_pw".to_string()),
-        ))
-        .await
-        .expect("momo_worker pool");
-    Pools { su, app, worker }
+    Pools {
+        su: superuser_pool().await,
+        app: momo_app_pool_with_max(16).await,
+        worker: momo_worker_pool_with_max(4).await,
+    }
 }
 
 /// A pool as one of the other runtime roles (the development passwords the bootstrap file sets), for the
 /// privilege tests.
 async fn pool_as(role: &str, password_env: &str, fallback: &str) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("postgres URL");
-    let password = std::env::var(password_env).unwrap_or_else(|_| fallback.to_string());
-    PgPoolOptions::new()
-        .max_connections(2)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("{role} pool: {error}"))
+    role_pool_with_max(role, &role_password(password_env, fallback), 2).await
 }
 
 // --- seeding -------------------------------------------------------------------------------------
@@ -387,6 +302,7 @@ fn stored_png(target: &AgentPictureTarget) -> StoredPicture {
         name: picture_name(target.slot, "image/png"),
         mime: "image/png".to_string(),
         size_bytes: 4096,
+        sha256: [0x42; 32],
         mime_in: "image/png",
         bytes_in: 5000,
         decode_ms: 9,
@@ -1399,6 +1315,7 @@ async fn a_written_picture_is_one_complete_agent_row_with_one_audit_line_and_one
         name: picture_name(target.slot, "image/jpeg"),
         mime: "image/jpeg".to_string(),
         size_bytes: 2048,
+        sha256: [0x24; 32],
         mime_in: "image/webp",
         bytes_in: 40_000,
         decode_ms: 17,
@@ -2368,7 +2285,8 @@ async fn a_human_cannot_bind_the_agents_picture_and_a_run_record_cannot_smuggle_
     let (ws, channel, alice) = (w.ws, w.channel, w.alice);
     let outcome = with_tenant_tx(&pools.app, ws, move |conn| {
         Box::pin(async move {
-            link_attachments_in_tx(conn, ws, channel, alice_message, alice, None, &[picture]).await
+            link_attachments_in_tx(conn, ws, channel, alice_message, 1, alice, None, &[picture])
+                .await
         })
     })
     .await
@@ -2418,7 +2336,7 @@ async fn the_worker_role_cannot_bind_another_workspaces_attachment() {
             let (ws, channel) = (here.ws, here.channel);
             let outcome = with_tenant_tx(pool, ws, move |conn| {
                 Box::pin(async move {
-                    link_attachments_in_tx(conn, ws, channel, message, uploader, None, &[theirs])
+                    link_attachments_in_tx(conn, ws, channel, message, 1, uploader, None, &[theirs])
                         .await
                 })
             })
@@ -2451,7 +2369,7 @@ async fn the_worker_role_cannot_bind_another_workspaces_attachment() {
     let (ws, channel, agent) = (here.ws, here.channel, here.agent);
     let outcome = with_tenant_tx(&pools.worker, ws, move |conn| {
         Box::pin(async move {
-            link_attachments_in_tx(conn, ws, channel, message, agent, None, &[own]).await
+            link_attachments_in_tx(conn, ws, channel, message, 1, agent, None, &[own]).await
         })
     })
     .await
@@ -4103,11 +4021,51 @@ async fn the_mark_lockdown_takes_back_a_stray_grant_from_every_role_the_worker_m
     .unwrap();
     assert_eq!(
         settable,
-        vec!["momo_helper_read".to_string(), "momo_memory".to_string()],
-        "the roles the worker may SET to (a new one belongs in the block's role list too)"
+        vec![
+            "momo_github_signal_pr_worker".to_string(),
+            "momo_helper_read".to_string(),
+            "momo_key_ledger_worker".to_string(),
+            "momo_memory".to_string(),
+            "momo_workspace_key_worker".to_string(),
+        ],
+        "the roles the worker may SET to (a new one belongs in the block's role list too, or in the `unnamed` pin below)"
     );
 
-    for role in &settable {
+    // `momo_github_signal_pr_worker` (299, RLS-bound GitHub signal branch/PR ledger),
+    // `momo_key_ledger_worker` (232, the run-bound key-ledger functions), and
+    // `momo_workspace_key_worker` (306, RLS-bound workspace team provider keys) are SET ROLE
+    // targets the historical block does not name, so stray grants to them are not taken back by
+    // the block — they are pinned here instead: they must be the only unnamed ones, and each must
+    // hold nothing on the mark table today. Any other new role the worker may SET to fails the
+    // pin until it is named in the block.
+    let (named, unnamed): (Vec<&String>, Vec<&String>) = settable
+        .iter()
+        .partition(|role| block.contains(&format!("'{role}'")));
+    assert_eq!(
+        unnamed,
+        vec![
+            "momo_github_signal_pr_worker",
+            "momo_key_ledger_worker",
+            "momo_workspace_key_worker",
+        ],
+        "the settable roles the lockdown block does not name"
+    );
+    for role in &unnamed {
+        let held: Vec<String> = sqlx::query_scalar(
+            "SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p \
+              WHERE has_table_privilege($1::name, 'public.agent_picture_mark', p)",
+        )
+        .bind(role.as_str())
+        .fetch_all(su)
+        .await
+        .unwrap();
+        assert!(
+            held.is_empty(),
+            "{role} holds {held:?} on agent_picture_mark and the block does not name it"
+        );
+    }
+
+    for role in &named {
         let mut tx = su.begin().await.expect("a transaction");
         sqlx::query(&format!(
             "GRANT SELECT, DELETE, TRUNCATE ON agent_picture_mark TO {role}"

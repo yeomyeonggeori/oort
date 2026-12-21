@@ -268,7 +268,7 @@ momorust ps livekit api
 
 호스트 노출은 signalling `LIVEKIT_PORT`(기본 7880), RTC TCP
 `LIVEKIT_RTC_TCP_PORT`(7881), UDP `LIVEKIT_RTC_UDP_START`~`LIVEKIT_RTC_UDP_END`
-(50000~50100)로 제한된다. 공용 배포의 `MOMO_LIVEKIT_URL`은 브라우저/앱이 닿는
+(50000~50199)로 제한된다. 공용 배포의 `MOMO_LIVEKIT_URL`은 브라우저/앱이 닿는
 `wss://` 주소여야 한다. 실제 JWT 수용 검증은 `scripts/verify_huddle_livekit.sh`,
 PG/RLS lifecycle 검증은 `scripts/verify_huddle_lifecycle.sh`가 담당한다.
 
@@ -319,15 +319,32 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `WEBHOOK_INGRESS_MASTER_KEY` | ✅ `webhook` (ADR-0004 증보 4 / #2066) | 인바운드(ADR-0115 native) ingress secret 파생 루트. **필수**(`${VAR:?}`) — `JWT_HMAC` 폴백은 삭제됐다. 이 키를 바꾸면 발급된 native secret 전원이 무효가 되므로, 기존 설치는 `scripts/oort upgrade` 가 **현재 유효값의 복사**로 백필한다(재발급 0) |
 | `OUTBOUND_WEBHOOK_MASTER_KEY` | ✅ `webhook` (#1222, ADR-0004 증보 4) | 이벤트구독·doorbell **발신** secret 파생 루트. 위와 같은 규칙으로 **필수**다. #2066 이전에는 api 가 이 변수를 아예 받지 못해 `JWT_HMAC` 으로 파생했고, 운영자가 값을 설정하면 api 가 노출한 secret 과 `webhook-sender` 가 서명한 secret 이 어긋났다 |
 | `MOMO_EVENT_SUBSCRIPTION_ALLOW_HTTP` | ✅ `webhook` (#1222, 선택) | `MOMO_ENV=local` **이면서** 이 값이 `1` 일 때만 `http://` 목적지를 받는다. 두 조건을 다 요구하므로 staging/prod 에서는 이 플래그가 효력을 가질 수 없다 |
-| `GITHUB_APP_MASTER_KEY` | ✅ `api` 만 (ADR-0205 D1 / #3947) | GitHub 앱 개인키·webhook secret 을 DB 에 봉인하는 독립 키. **선택**(`${VAR:-}`) — 비어 있으면 GitHub 알림 표면만 503 이고 나머지 라우트는 그대로다. JWT·웹훅 두 키·`PROVIDER_LINK_MASTER_KEY` 와 같은 값이면 기동 거부. `agent-worker`·Hermes 에는 넘기지 않는다(ADR-0203 D6-2) |
-| `PROVIDER_LINK_MASTER_KEY`·`AGENT_*`·`HERMES_*`·`MEMORY_*`·`MOMO_ARCHIVE_BACKEND`·`MOMO_S3_*`·`MOMO_METRICS_*` | ❌ 미소비 | 해당 기능 배치에서 복귀. **부팅을 막지 않는다** |
+| `GITHUB_APP_MASTER_KEY` | ✅ `api` · `agent-worker` 만 (ADR-0205 D1 / #3947, 증보 2026-12-10 §2-3 / #6853) | GitHub 앱 개인키·webhook secret 을 DB 에 봉인하는 독립 키. **선택**(`${VAR:-}`) — 비어 있으면 GitHub 알림 표면만 503 이고 나머지 라우트는 그대로다. JWT·웹훅 두 키와 같은 값이면 API 기동 거부. `agent-worker` 에는 같은 식으로 넘긴다 — 앱 개인키를 여는 코드는 worker 의 GitHub 문 한 곳뿐이다(그 문의 저장소 읽기는 `OORT_GITHUB_REPO_READ=1` 일 때만 열리고 처음 값은 꺼짐). Hermes 에는 넘기지 않는다(ADR-0203 D6-2) |
+| `OORT_STATUS_ENABLED`·`OORT_STATUS_TOKEN` | ✅ `api` 만 (ADR-0234 D1 / #6713) | 설치 상태 주소(`GET /v1/status`) 스위치와 읽기 전용 운영자 상태 토큰. 기본 **off**(`${VAR:-}`): 정확히 `true`일 때만 `/v1/status`를 마운트하고 끄면 없는 경로와 같은 404다. 토큰을 설정하면 기동 시 최소 32바이트·약한 문자열·기존 마스터 키/루트 비밀 재사용을 거부한다. 서버 비밀 값(`JWT_HMAC`·웹훅 두 키·`GITHUB_APP_MASTER_KEY`·`MODEL_VAULT_INTERNAL_AUTH_KEY`·`OORT_STATUS_TOKEN`)은 서로 모두 달라야 한다 — 한 목록에서 짝마다 견주고, 같은 짝이 있으면 두 이름만 알리고 기동을 거부한다(값은 싣지 않음, #6942). 예외는 웹훅 두 키가 `JWT_HMAC` 복사본인 이행 창(ADR-0004 증보 4 D2(a)) 하나로, 지금처럼 경고만 한다. `relay`·`webhook-sender`·`agent-worker`·`notifier`·Hermes에는 넘기지 않는다 |
+| `OORT_METRICS_ENABLED` | ✅ `api` 만 (ADR-0234 D3 / #6857) | 지표 주소(`GET /metrics`, 프로메테우스 글 꼴) 스위치. 기본 **off**(`${VAR:-}`): 정확히 `true`이고 `OORT_STATUS_TOKEN`이 있을 때만 마운트하고, 그 밖에는 없는 경로와 같은 404다. 토큰 없이 `true`면 기동을 거부한다. `X-Oort-Status-Token`으로만 열리고(없음·틀림·`Authorization` 헤더는 401 + IP별 제한), 엣지 Caddyfile 네 벌은 `/metrics*`를 403으로 막는다. 사설망에서만 긁는다 |
+| `LOG_FORMAT` | ✅ `api` 만 (ADR-0234 D3 / #6857) | api 로그 꼴. 비우거나 `text` = 지금의 사람 읽기 꼴, `json` = 한 줄에 JSON 하나. 그 밖의 값이면 글 꼴로 뜨고 경고 한 줄을 남긴다. 비밀 가리기는 두 꼴이 같다(필드를 같은 `Debug`/`Display`로 읽음) |
+| `OORT_STATUS_DISABLED_WORKERS` | ✅ `api` 만 (ADR-0234 D1 / #6713) | 이 설치가 띄우지 않는 워커(쉼표 목록: `webhook-sender`·`notifier`·`agent-worker`). 목록의 워커는 상태 판정에서 빠져, 옛 박동 줄이 남아 있어도 `inactive`(꺼 둠)로 보이고 장애로 세지 않는다(예: 푸시 오버레이를 내렸으면 `notifier`). `relay`나 모르는 이름이 있으면 기동을 거부한다. 기본 빈값(`${VAR:-}`) |
+| `MOMO_INSTANCE_ID`·`MODEL_VAULT_MASTER_KEY_REF`·`MODEL_VAULT_WRAP_GENERATION` | ✅ `api`·`agent-worker` (ADR-0228 D4 / #6476·#6552) | 모델 금고 새 봉투의 설치 식별자·키 참조·포장 세대 설정. `MOMO_INSTANCE_ID`는 `self_host_env.sh`가 생성하며 `api`와 `agent-worker`가 같은 출처에서 받는다. 값 끝의 줄바꿈(`\r`/`\n`)이나 제어 문자가 들어 있으면 기본값으로 넘어가지 않고 부팅을 멈춘다 |
+| `MODEL_VAULT_INTERNAL_AUTH_KEY`·`MODEL_VAULT_SEAL_ORIGIN`·`MODEL_VAULT_SEAL_HOST`·`MODEL_VAULT_SEAL_PORT` | ✅ `api`·`agent-worker` (ADR-0228 D4 금1 ②-1 / #6665) | `api`가 모델 키를 직접 봉인하지 않고 사설망(`http://agent-worker:8091`, host-network는 `127.0.0.1:8091`)을 거쳐 `agent-worker`에 봉인을 위임할 때 쓰는 내부 인증 키와 주소. `agent-worker`는 공개 포트를 열지 않으며, 모델 마스터와 내부 인증 키가 같으면 모델 기능을 닫아요. 이 문으로 모델 키 평문이 `api`에서 `agent-worker`로 지나가요. 서명은 진본성 · 신선도만 지키고 기밀성은 망이 지켜요: 둘은 같은 호스트나 암호화된 비공개 망에서만 두고, 다른 호스트로 나누려면 `https` 주소를 써요. `agent-worker`는 이 포트를 열지 못하면 기동하지 않아요: 8091을 다른 프로그램이 쓰고 있으면 `agent-worker`의 `MODEL_VAULT_SEAL_PORT`와 `api`의 `MODEL_VAULT_SEAL_ORIGIN` 포트를 같은 빈 포트로 함께 바꿔요. |
+| `OORT_EXPRESSION_IMAGE_MODEL_OPENAI`·`OORT_EXPRESSION_IMAGE_MODEL_GEMINI`·`RATE_LIMIT_PHOTO_MODEL_PER_MEMBER` | ✅ `agent-worker`(모델 이름 둘) · `api`(한도) (ADR-0228 D4 금1 ②-2b / #7223) | 사진 이모티콘은 이제 `api`가 아니라 `agent-worker`의 안쪽 문이 팀 키를 열고 이미지 모델을 불러요. 그래서 모델 이름을 바꾸는 두 선택 변수는 **`agent-worker`**에 넣어요(`api`에만 넣은 값은 더는 쓰이지 않아요). **업그레이드 영향**: 안쪽 문(위 줄의 값들과 `MOMO_INSTANCE_ID`)이 설정되지 않은 설치는 `GET …/expressions/photo-model`과 사진 보내기가 `503 model_vault_sealer_unavailable`이에요(예전엔 `available:false`이거나 성공했어요). 이 사설 구간으로 사진 · 그림이 지나가고, 키는 지나가지 않아요. `RATE_LIMIT_PHOTO_MODEL_PER_MEMBER`(기본 60초에 30, `0`이면 끔)는 `api`가 회사 확인 읽기마다 쓰는 멤버별 한도예요. |
+| `PROVIDER_LINK_MASTER_KEY` | ✅ `agent-worker`만 | 설치기가 만든 전용 파일의 독립 난수. 없으면 모델 기능만 닫는다. |
+| `AGENT_*`·`HERMES_*`·`MEMORY_*`·`MOMO_ARCHIVE_BACKEND`·`MOMO_S3_*`·`MOMO_METRICS_*` | ❌ 미소비 | 해당 기능 배치에서 복귀. **부팅을 막지 않는다** |
 | `MOMO_CORS_ALLOWED_ORIGINS` | ✅ `cors` (DESK-1) | MOMO-605 계약 그대로 포팅. 빈값·미설정=미들웨어 미장착=완전 무변경. 이 줄이 "미소비"였던 동안 패키징된 데스크톱은 로그인이 아예 안 됐다 |
 | `MOMO_HOSTED_DELIVERY_ENABLED` | ✅ `agent_port` (HAP-E6) | 기본 off. 소문자 `true` 만 멘션→hosted inbox. 도어벨 선행 게이트. `${VAR:-}` — 미사용 스택에 필수 아님 |
 | `MOMO_DOORBELL_ENABLED` | ✅ `hosted_agent_doorbell` (ADR-0171) | 기본 off. 소문자 `true` 만 등록 REST. `${VAR:-}` |
+| `MOMO_AGENT_PORT_EVENTS_ENABLED`·`MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS` | ✅ `agent_port_events` (ADR-0162 증보 12, #6767) | 설치 스위치 기본 off. 소문자 `true` 만 켬 — 꺼지면 에이전트 문에 사건 능력이 없고 사건 메서드는 모르는 메서드와 같은 답이다. 공간 스위치(`PUT /v1/workspaces/{ws}/agent-port-events`, 처음 꺼짐)도 켜져야 열린다. 허용 목록은 받을 호스트 **이름**만(쉼표·공백 구분, 정확히 일치, IP·포트·와일드카드 줄은 버림). 비어 있으면 구독 0. `webhook-sender` 에도 같은 두 값을 준다. `${VAR:-}` |
 | `MOMO_SUBSCRIPTION_AGENTS_ENABLED` | ✅ `agent_port` (ADR-0193 D6, #2815) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔(오타가 킬을 무르지 않게). 끄면 구독(`owner_only`) 에이전트 전달·합류 차단, 클라는 `subscriptionAgentsEnabled`로 읽는다. `${VAR:-}` |
+| `MOMO_LOGIN_BY_WORKSPACE_NAME` | ✅ `auth_routes` (ADR-0227 D9, #6175) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 끄면 로그인의 `workspace` 칸이 다시 id · 빈칸만 받고 이름(슬러그)은 400이다. 로그인 시도 제한(계정 축, 창 60초 하한)은 이 스위치와 상관없이 늘 켜져 있다. 프로세스 시작 때 한 번 읽는다. `${VAR:-}` |
+| `MOMO_ATTACHMENT_LIST` | ✅ `attachments` (ADR-0151 증보 11 VD11, #6185) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 끄면 대화의 사진 · 동영상 모아 보기 길(`GET …/channels/{ch}/attachments`)을 얹지 않아 없는 경로와 같은 404이고, 앱은 그 문을 숨긴다. 내용 · 포스터 · 올리기 길은 그대로. 프로세스 시작 때 한 번 읽는다. `${VAR:-}`. 이 길의 멤버별 읽기 예산 `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`(기본 120, `0`이면 끔)도 같은 파일의 `api` 환경으로 전달된다 |
+| `MOMO_MESSAGE_REFS_ENABLED` | ✅ `messages`·`agent_port_tools` (ADR-0226 D10, #6366) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 끄면 글 투영·실시간 프레임의 자리표(`refs`)와 히스토리의 푼 답(`resolvedRefs`)을 싣지 않고 풀기 읽기(`POST …/message-refs/resolve`)는 모든 글에 빈 목록을 답한다. 출처 줄·감사 줄 기록은 계속된다. 프로세스 시작 때 한 번 읽는다. `${VAR:-}`. 멤버별 읽기 예산 `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER`(기본 60, `0`이면 끔, 프로세스 안 제한기)도 같은 파일의 `api` 환경으로 전달된다 |
+| `MOMO_MESSAGE_REF_PICKS_ENABLED` | ✅ `agent_port_tools` (ADR-0226 증보 E2, #7206) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 끄면 `oort_message_post`의 `refs`를 넣은 글은 닫힌 입력으로 거절하고, 본문의 `{{ref:N}}` 글자는 예전처럼 받는다. 프로세스 시작 때 한 번 읽는다. `${VAR:-}` |
+| `MOMO_PUSH_REPLY_ENABLED` | ✅ `push_reply` (ADR-0204 증보 7, #6072) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 끄면 잠금 화면 답장 길(`POST …/messages/{id}/push-reply`)이 조회 전 403이 되고, 폰은 답장을 남겨 두었다가 앱이 열릴 때 기존 보내기로 보낸다. 승인 결정은 그대로. 프로세스 시작 때 한 번 읽는다. `${VAR:-}` |
 | `MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED` | ✅ `agent_port`·`agent-worker` (ADR-0193 증보 2026-10-03 D17·D18, #3397·#3431 결재) | 기본 **off**. 정확히 `true`만 켬(미설정·빈값·`True`·`1`·오타는 모두 끔). 끄면 `harness: claude_code` 대행 등록이 409 `claude_subscription_agent_paused`이고 Claude 구독 에이전트 행에 `brainUnavailableReason`이 실린다. Codex는 영향 없음. 기존 에이전트의 런타임 차단은 #3397. `${VAR:-}` 끄면 워크스페이스 범위·클라우드 work host(공용 컴퓨터)에는 Claude 작업 시작·입력도 막고 409 `claude_subscription_agent_paused`(#3431). 본인 소유 host는 영향 없음. api와 agent-worker 둘 다 같은 값을 받는다 |
 | `MOMO_HOSTED_INPLACE_GRANT_ENABLED` | ✅ `agent_mentions`·`approvals` (ADR-0162 증보 5 G5, #3857) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 켜져 있으면 승인 안 된 채널에서 사람이 호스팅 에이전트를 멘션할 때 안내 줄 대신 그 자리에 「이 채널에서 쓰기」 승인 카드(멈춘 run, job 없음)를 띄우고, 그 채널 멤버인 워크스페이스 관리자가 승인하면 그 채널 하나를 승인하고 job을 한 번 넣는다. 끄면 예전 안내 줄. `${VAR:-}` |
 | `MOMO_CLOUD_BOX_ENABLED` | ✅ `cloud_boxes` (ADR-0197 M1, #3500) | 기본 **off**. 정확히 `true`만 켬(미설정·빈값·`True`·`1`·오타는 모두 끔). 끄면 `/v1/workspaces/{ws}/cloud-boxes*` 전부가 DB를 읽기 전에 404다. 워크스페이스별 동의 설정(M5)과는 별개의 서버 스위치이고 런너(M2)는 아직 없다. `${VAR:-}` |
+| `MOMO_CHANNEL_ARCHIVE_ENABLED` | ✅ `channels` (ADR-0229 D1-8 · R19 · D3, #6457 · #6489 · #6550) | 기본 **off**. 앞뒤 공백을 제거(`trim`)한 값이 정확히 `true`일 때만 켬(예: `" true\n"` 허용; 미설정·빈값·`True`·`1`·오타는 모두 끔, 프로세스 시작 때 한 번 읽음). 끄면 `POST /v1/workspaces/{ws}/channels/{ch}/archive` · `/unarchive`가 DB를 읽기 전에 404이며 이미 보관된 채널과 마지막 멤버 퇴장 자동 보관은 그대로 유지된다. **켜는 조건:** 보관된 채널에 글 쓰기 · 반응 · 에이전트 호출 · 예약 전송이 모두 닫혔는지 확인한 뒤에만 운영에서 켠다(ADR-0229 R22 · 「보관된 채널의 쓰기 닫힘」 착륙·검증 전에는 켜지 않으며 compose 환경 전달도 그 시점에 연다) |
+| `MOMO_DEFAULT_IDENTITY_SEAT` | ✅ `claim` · `workspaces` (#6772) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 켜면 첫 주인이 계정을 받을 때와 운영자가 워크스페이스를 더 만들 때 그 워크스페이스에 팀 AI 멤버(코메토 · `kometto`)를 한 번 만들어 기본 채널에 앉힌다. 끄면 새 워크스페이스가 이전과 같이 만들어진다. 이미 있는 워크스페이스는 어느 쪽이든 바뀌지 않는다. 프로세스 시작 때 한 번 읽는다. `${VAR:-}` |
+| `MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED` | ✅ `work_item_handoffs` (ADR-0222 F1 · ADR-0229 D3, #6499 · #6564) | 기본 **off**. 정확히 소문자 `true`만 켬(미설정·빈값·`True`·`1`·오타는 모두 끔). 켜면 공간 퇴장·내보내기 시 열린 일감 인계 대기·홈 채널 관리자 알림·무관리자 안내 줄과 유일 관리자의 채널 이탈·강등 시 무관리자 안내 줄이 동작한다. 꺼진 동안 떠난 담당자의 일감은 나중에 켜도 되짚지 않으며, 끄기 전 만든 인계 대기는 그대로 조회·재배정된다. 프로세스 시작 때 한 번 읽는다. `${VAR:-}` |
 | `MOMO_SCHEDULER_ENABLED`·`MOMO_SCHEDULER_TICK_MS`·`MOMO_SCHEDULER_BATCH`·`MOMO_SCHEDULER_GRACE_SECONDS` | ✅ `scheduler` (ADR-0208 D15, #4214) | 선택. 기본 **on** · 5000ms(바닥 1000) · 100(1..=200) · 3600초(300..=86400). api 프로세스가 자기 2연결 풀(`momo_app`)로 예약 틱을 돌린다. `MOMO_SCHEDULER_ENABLED`는 `1`/`true`/`on`/`yes` 또는 미설정·빈값만 켠다(그 밖의 값은 끔). 끄면 틱이 서지 않고 예약 생성·수정·지금 보내기가 503 `scheduler_disabled`이다(목록·삭제는 된다). `${VAR:-}` — 필수 아님. doctor `stack.scheduler`가 마감이 5분 넘게 지난 `pending`을 잡는다 |
 | `MOMO_ATTACHMENT_RECLAIM`·`MOMO_ATTACHMENT_RECLAIM_INTERVAL_MS`·`MOMO_ATTACHMENT_RECLAIM_BATCH` | ✅ `attachment_reclaim` (ADR-0151 증보 2, #4443) | 선택. 기본 **off** · 600000ms(바닥 10000) · 50(1..=500). **정확히 `1`일 때만 지운다**(미설정·빈값·`true`·`yes`·` 1`·`01`은 모두 꺼짐). 꺼진 채로도 틱마다 지울 수 있는 파일 수·바이트를 `attachment reclaim dry-run: …` 로그 한 줄로 남긴다. `local` 백엔드(셀프호스트 기본)에서는 api 프로세스가 자기 2연결 풀(`momo_app`)로 돌리고, **재시작 뒤 업로드를 받은 워크스페이스만** 본다. Google Drive 백엔드는 notifier가 한다. 켜기 전 점검은 `docs/SELF_HOST.md` 「Attachment archive」. `${VAR:-}` |
 | `MOMO_AGENT_PORT_EXTERNAL_ORIGIN` | ✅ `agent_port` (#1363) | 선택 exact HTTPS origin. no-Origin native/server MCP 호출은 허용하고, Origin이 present하면 이 값과 exact match만 허용한다. Host/Forwarded 계열은 권위가 아니다 |
@@ -343,14 +360,21 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 
 | `webhook-sender` env | Rust momo-webhook-sender (#1222) |
 |---|---|
-| `WEBHOOK_SENDER_DATABASE_URL` | ✅ (없으면 `RELAY_DATABASE_URL` → `DATABASE_URL` 폴백). BYPASSRLS 역할 — drain 은 전 테넌트를 가로지른다 |
+| `WEBHOOK_SENDER_DATABASE_URL` | ✅ (없으면 `RELAY_DATABASE_URL` → `DATABASE_URL` 폴백). BYPASSRLS 역할 — drain 은 전 테넌트를 가로지른다. 전달 기록 표(`event_subscription_delivery`)는 `momo_relay` 만 쓰고 지울 수 있다(`event-subscription-delivery-lockdown`, #6746) — 따로 만든 역할을 주면 그 역할에도 이 표의 SELECT · INSERT · UPDATE · DELETE 를 줘야 한다 |
 | `OUTBOUND_WEBHOOK_MASTER_KEY` | ✅ **필수**(#2066: 폴백 삭제). api 와 같은 값이어야 한다 — 다르면 api 가 한 번 노출한 secret 으로는 이 프로세스의 서명이 검증되지 않는다. **Centrifugo 키는 쥐지 않는다** — 발신자는 durable rail 에 발행할 수 없고 relay 는 구독자에게 POST 할 수 없다 |
 | `WEBHOOK_SENDER_POLL_INTERVAL_MS` / `_CLAIM_BATCH` / `_MAX_ATTEMPTS` / `_TIMEOUT_MS` | ✅ (300 / 16 / 8 / 5000) |
-| `WEBHOOK_DISABLE_AFTER_5XX` | ✅ (기본 5, 최소 1). 연속 목적지 5xx 가 이 수에 닿으면 구독을 자동 비활성하고 `event_subscription.auto_disabled` 감사행을 남긴다 |
+| `WEBHOOK_SENDER_STUCK_AFTER_SECONDS` | ✅ (기본 120). 처리 중 줄의 리스(멈춘 줄 기준). **늘 `WEBHOOK_SENDER_TIMEOUT_MS` + 15초(DNS 5초 + 여유 10초)보다 길게 보정되고**, 보정되면 기동 기록에 `webhook sender lease corrected` 한 줄이 남는다 — 아직 보내는 중인 줄이 되찾겨 두 번 나가지 않게(#6746) |
+| `WEBHOOK_DISABLE_RULE` | ✅ (기본 `consecutive_failures`). 410 · Slack/Discord 끝점 사라짐은 바로 끄고, 그 밖의 실패(4xx · 시간 초과 · 연결 실패 · 5xx; 429 와 Slack/Discord 가 답한 그 밖의 4xx 는 제외 — 후자는 다시 보내지 않고 마감, #6751)는 이어서 `WEBHOOK_DISABLE_AFTER_FAILURES` 번(기본 10, 최소 1)이면 끈다. 한 번 성공하면 0. `legacy_5xx` 로 옛 규칙(5xx 만 · `WEBHOOK_DISABLE_AFTER_5XX`)으로 되돌린다(#6746) |
+| `WEBHOOK_DISABLE_AFTER_5XX` | ✅ (기본 5, 최소 1). `WEBHOOK_DISABLE_RULE=legacy_5xx` 일 때만 읽는다. 연속 목적지 5xx 가 이 수에 닿으면 구독을 자동 비활성하고 `event_subscription.auto_disabled` 감사행을 남긴다 |
+| `WEBHOOK_DELIVERY_RETENTION_SECONDS` | ✅ (기본 604800 = 7일, 최소 3600). 끝난 전달 줄(`done`·`failed`)과 전달 기록은 이 기간 뒤 지운다. 기다리는 줄 · 처리 중인 줄은 지우지 않는다. 다시 보내기는 api 쪽 7일 창 안의 실패한 전달만(#6746) |
 | `MOMO_ENV` / `MOMO_EVENT_SUBSCRIPTION_ALLOW_HTTP` / `LOG_LEVEL` | ✅ (api 와 같은 규칙) |
 | `MOMO_UNFURL_ENABLED` | ✅ (기본 0 — 옵트인). `1` 일 때만 링크 언퍼얼 drain 이 OG/Twitter fetch 를 한다 (ADR-0170). 워크스페이스 설정 off 는 fetch 자체를 생략한다 |
 | `MOMO_HOSTED_DELIVERY_ENABLED` | ✅ (기본 off — 옵트인). 소문자 `true` 일 때만 멘션이 hosted inbox 로 라우팅된다. 도어벨의 선행 게이트. `True`/`1`/`yes` 는 닫힘. compose 는 `${VAR:-}` 이라 이 기능을 안 쓰는 스택에는 필수가 아니다 |
 | `MOMO_DOORBELL_ENABLED` | ✅ (기본 off — 옵트인). 소문자 `true` 일 때만 hosted 커넥션 도어벨 등록 REST와 sender drain 이 열린다 (ADR-0171 D6). `True`/`1`/`yes` 는 닫힘 |
+| `MOMO_DOORBELL_WORK_ONLY` | ✅ (기본 **on** — ADR-0171 증보, #6712). 미설정·빈값·`true`만 켬, 그 밖의 값은 끔. 켜져 있으면 맡긴 일(`agent_job`)과 실행 알림(`agent_run`)에만 울리고 일반 글은 받은함에만 쌓인다. 끄면 예전처럼 승인 채널의 모든 새 글에 울린다 |
+| `MOMO_DOORBELL_HOURLY_CAP` | ✅ (기본 `30`, 최소 `1` — ADR-0171 증보, #6712). 연결마다 슬라이딩 1시간 창에서 자동 초인종이 울릴 수 있는 최대 횟수. 넘친 시간에는 울리지 않고 받은함에만 쌓인다. 사람의 「다시 깨우기」 제한(60초 · 시간당 5회)은 별도로 유지된다 |
+| `MOMO_AGENT_PORT_EVENTS_ENABLED`·`MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS` | ✅ (기본 off — 옵트인, api 와 같은 값). 소문자 `true` 일 때만 사건 구독의 처음 확인과 「일이 왔다」 신호 drain 이 돈다(ADR-0162 증보 12). 요청마다 허용 목록 · 이름 풀이 · 공개 주소를 다시 검사하고 검사한 주소로만 연결한다 |
+| `MOMO_INSTALLATION_ALERT_ENABLED`·`_URL`·`_FORMAT`·`_STATUS_URL`·`_STATUS_TOKEN`·`_STATUS_TIMEOUT_MS`·`_POLL_INTERVAL_SECONDS`·`OORT_STATUS_DISABLED_WORKERS` | ✅ (기본 off — ADR-0234 D4 · #7778 · #7789). 정확히 `true`이고 `_URL`이 있을 때만 일반 발송 대기열(`webhook_delivery`)과 독립된 감시 루프가 돈다(끄면 요청 0건). `_FORMAT`은 `oort`(기본)·`slack`·`discord`, `_POLL_INTERVAL_SECONDS`는 기본 30초(최소 1초), 사설 `GET /v1/status` 조회 시간 제한 `_STATUS_TIMEOUT_MS`는 기본 **5000ms(5초, 최소 1ms)** 이다. `OORT_STATUS_DISABLED_WORKERS`는 api와 같은 규칙으로 꺼 둔 작업자를 뺀다(`relay`·모르는 이름은 기동 거부). 주소와 상태 토큰은 로그와 `Debug`에 남기지 않는다 |
 
 migrate/runtime-roles는 prod의 스위치를 그대로 읽는다: `DATABASE_URL`,
 `MOMO_RUNTIME_ROLE_PROVISION`(0|1), `MOMO_BOOTSTRAP_RUNTIME_ROLES`(0|1),
@@ -366,9 +390,11 @@ focused fixture만 `MOMO_MIGRATIONS_DIR`, `MOMO_BOOTSTRAP_ROLES_SQL`,
 그 세션들이 등록한 폰 푸시도 함께 끝난다, #2677).
 compose는 두 서비스 모두에 이미 이 이름을 넘기고 있었으므로 compose 변경은 없다.
 
-`PROVIDER_LINK_MASTER_KEY`는 `agent-worker`가 `${VAR:?}`로 **요구**한다 — 템플릿에서
-빠져 있던 동안 §2→§3 (0)의 `momorust config`가 무수정 복사본에서 exit 1이었다
-(2026-08-10 buzz-audit-B §3). 지금은 템플릿에 placeholder로 있다.
+ADR-0228 D4에 따라 `scripts/self_host_env.sh --compose`가 설치 계정 소유의 전용 파일
+(`<공용 env 경로>.model.secrets.env`, 0600)을 `agent-worker`의 `env_file`로만 지정한다.
+직접 Compose를 쓰면 `OORT_MODEL_VAULT_ENV_FILE`에 검증한 파일의 절대 경로를 지정한다.
+파일은 `PROVIDER_LINK_MASTER_KEY` 한 줄만 두고 다른 키와 겹치지 않게 한다.
+실제 값이 보일 수 있는 Compose 설정 출력과 컨테이너 검사 결과는 공유하지 않는다.
 
 ## 8. 트러블슈팅
 

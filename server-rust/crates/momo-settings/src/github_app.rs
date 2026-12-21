@@ -10,16 +10,21 @@
 //!    cannot open them, and this one cannot open any other. The wire layout is
 //!    the same `version(0x01) || nonce(12) || ct || tag(16)` the provider link
 //!    uses ([`crate::crypto`]).
-//! 2. **Phase 1 never opens the PEM.** [`open_github_pem`] exists because phase 2
-//!    (installation tokens) will need it and because the seal must round-trip in
-//!    tests, but it has **zero call sites** in non-test code. `tests::
-//!    the_pem_open_function_has_no_call_site_outside_this_file` greps the whole
-//!    Rust tree for the identifier and fails the moment a handler, worker or
-//!    binary names it (ADR-0205 D1, acceptance 7).
-//! 3. **The manifest asks for five read permissions and nothing else.**
+//! 2. **One place opens the PEM: the worker's GitHub gate.** [`open_github_pem`]
+//!    has exactly **one** call site in the whole Rust tree, in
+//!    `bins/momo-agent-worker/src/github_gate.rs` — the single GitHub gate
+//!    module of ADR-0205 as amended 2026-12-10 §2-3 (invariant 2, acceptance
+//!    A2). The api binary names it zero times. `tests::
+//!    the_pem_open_function_has_exactly_one_call_site_in_the_worker_gate` walks
+//!    the whole Rust tree and fails the moment a handler, another worker module,
+//!    another binary or a test names it.
+//! 3. **The manifest asks for exactly five permissions: three reads, two writes.**
 //!    [`GITHUB_DEFAULT_PERMISSIONS`] is the whole `default_permissions` object
-//!    (owner decision 2026-10-16 evening, ADR-0205 D6, acceptance 12). Adding a
-//!    write permission, or dropping `contents`, fails a test by name.
+//!    (ADR-0205 D6 as amended 2026-12-10 §1, acceptance A1): `metadata` ·
+//!    `issues` · `checks` read, `contents` · `pull_requests` write. Adding any
+//!    other permission (`workflows`, `administration`, `secrets`, `actions`,
+//!    `deployments`, an issue write …), changing a level, or dropping a line
+//!    fails a test by name.
 //! 4. **The state is one-time and stored as a hash.** The manifest flow's CSRF
 //!    state is `<workspace uuid>.<32 random bytes>`; only SHA-256 of the whole
 //!    string is stored, and [`consume_manifest_claim`] spends it atomically.
@@ -51,17 +56,21 @@ pub const WEBHOOK_SECRET_OVERLAP_HOURS: i64 = 24;
 /// the one-time state lives exactly as long.
 pub const MANIFEST_STATE_TTL_SECONDS: i64 = 3600;
 
-/// `default_permissions` of the registration manifest — ADR-0205 D6, fixed by
-/// the owner's decision 「이슈·PR·체크+코드 읽기」. **Read only, five lines.**
-/// `contents: read` is what lets the App receive `push` and `release` events;
-/// it is also why a key leak is worse than it was without it, which is why
-/// phase 1 never opens the PEM.
+/// `default_permissions` of the registration manifest — ADR-0205 D6 as amended
+/// 2026-12-10 §1 (acceptance A1). **Exactly five lines: three reads, two writes.**
+/// `contents: write` (make a branch, commit files — it also covers the `push` and
+/// `release` events) and `pull_requests: write` (open a PR) are for the signal
+/// flow's pull requests (ADR-0235 D8). Everything else — `workflows`,
+/// `administration`, `secrets`, `actions`, `deployments`, issue writes — is
+/// never asked for. The write grant only reaches an installation once its
+/// account owner accepts it (`installation.new_permissions_accepted`); until
+/// then GitHub keeps the old read grant and notifications keep flowing.
 pub const GITHUB_DEFAULT_PERMISSIONS: [(&str, &str); 5] = [
     ("metadata", "read"),
     ("issues", "read"),
-    ("pull_requests", "read"),
     ("checks", "read"),
-    ("contents", "read"),
+    ("contents", "write"),
+    ("pull_requests", "write"),
 ];
 
 /// `default_events` of the manifest (ADR-0205 D6). `installation` and
@@ -172,8 +181,9 @@ pub fn open_github_webhook_secret(sealed: &[u8], master_key: &str) -> Result<Str
 
 /// Open the sealed App private key.
 ///
-/// **Phase 1 has no caller.** Do not add one outside `#[cfg(test)]`: the
-/// grep guard in this file's tests fails the build of the PR that does.
+/// **One caller: the worker's GitHub gate** (`momo-agent-worker`'s
+/// `github_gate.rs`, ADR-0205 증보 2026-12-10 §2-3). Do not add another: the
+/// walk in this file's tests fails the PR that does.
 pub fn open_github_pem(sealed: &[u8], master_key: &str) -> Result<String, CryptoError> {
     open_github_secret(sealed, master_key, GithubSecretSlot::Pem)
 }
@@ -253,7 +263,7 @@ pub fn build_manifest(public_base_url: &str, app_name: &str) -> serde_json::Valu
         },
         "redirect_url": format!("{base}/v1/integrations/github/app/callback"),
         "setup_url": format!("{base}/v1/integrations/github/setup"),
-        "description": "oort가 저장소의 PR·이슈·체크·push·release 소식을 채널로 받아 와요. 코드 읽기 권한(contents: read)은 push·release 알림을 받으려고 요청하고, oort 서버는 알림을 위해 코드를 읽지 않아요.",
+        "description": "oort가 저장소의 PR·이슈·체크·push·release 소식을 채널로 받아 오고, 신호에서 시작한 일을 새 가지에 커밋하고 PR을 열어요. 코드 쓰기 권한(contents: write)은 새 가지를 만들고 커밋하려고, PR 쓰기 권한(pull_requests: write)은 PR을 열려고 요청해요. 이슈 · 체크 · 메타데이터는 읽기만 해요.",
         "public": false,
         "request_oauth_on_install": false,
         "default_events": GITHUB_DEFAULT_EVENTS,
@@ -597,6 +607,66 @@ pub async fn read_github_app_status(
     ))
 }
 
+// ---------------------------------------------------------------------------
+// the worker gate's reads (ADR-0205 증보 2026-12-10 §2-3)
+// ---------------------------------------------------------------------------
+
+/// Does a GitHub `permissions` object hold both writes the manifest asks for
+/// (`contents: write` and `pull_requests: write`)? A missing object, a missing
+/// line, a read, an `admin` or a non-string is `false`.
+///
+/// One truth for both readers: the signed `installation` event (its
+/// `installation.permissions`) and the worker gate's live check (the
+/// `permissions` of `GET /app/installations/{id}`).
+pub fn permissions_grant_both_writes(permissions: Option<&serde_json::Value>) -> bool {
+    let level = |name: &str| {
+        permissions
+            .and_then(|permissions| permissions.get(name))
+            .and_then(serde_json::Value::as_str)
+    };
+    level("contents") == Some("write") && level("pull_requests") == Some("write")
+}
+
+/// The registered App's id and its **sealed** private key — what the worker's
+/// GitHub gate needs to sign an App JWT. Nothing else of the row.
+///
+/// `Debug` prints the id and the box length only.
+pub struct SealedAppKey {
+    pub app_id: i64,
+    pem_ciphertext: Vec<u8>,
+}
+
+impl SealedAppKey {
+    /// The sealed box, for the one opener.
+    pub fn sealed_pem(&self) -> &[u8] {
+        &self.pem_ciphertext
+    }
+}
+
+impl std::fmt::Debug for SealedAppKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SealedAppKey")
+            .field("app_id", &self.app_id)
+            .field("sealed_len", &self.pem_ciphertext.len())
+            .finish()
+    }
+}
+
+/// Read the App id and the sealed PEM. The worker connects as its all-tenant
+/// role (the existing exception of 140_github_app.sql); a tenant session sees
+/// no row (`github_app` answers only the operator and ingress GUCs).
+pub async fn read_sealed_app_key(conn: &mut PgConnection) -> Result<Option<SealedAppKey>, DbError> {
+    let row: Option<(i64, Vec<u8>)> =
+        sqlx::query_as("SELECT app_id, pem_ciphertext FROM github_app WHERE id = true LIMIT 1")
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row.map(|(app_id, pem_ciphertext)| SealedAppKey {
+        app_id,
+        pem_ciphertext,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -661,11 +731,11 @@ mod tests {
         );
     }
 
-    /// ADR-0205 D6 / acceptance 12. The set is compared whole: adding any
-    /// permission (a write one above all), changing a level, or removing
-    /// `contents` makes this fail.
+    /// ADR-0205 D6 as amended 2026-12-10 §1 / acceptance A1. The set is
+    /// compared whole: adding any permission, changing a level, or removing a
+    /// line makes this fail.
     #[test]
-    fn the_manifest_asks_for_exactly_five_read_permissions() {
+    fn the_manifest_asks_for_exactly_three_reads_and_two_writes() {
         let manifest = build_manifest("https://oort.example.com", "oort-test");
         let permissions: BTreeMap<String, String> = manifest["default_permissions"]
             .as_object()
@@ -678,18 +748,52 @@ mod tests {
                 )
             })
             .collect();
-        let expected: BTreeMap<String, String> =
-            ["metadata", "issues", "pull_requests", "checks", "contents"]
-                .iter()
-                .map(|name| ((*name).to_string(), "read".to_string()))
-                .collect();
+        let expected: BTreeMap<String, String> = [
+            ("metadata", "read"),
+            ("issues", "read"),
+            ("checks", "read"),
+            ("contents", "write"),
+            ("pull_requests", "write"),
+        ]
+        .iter()
+        .map(|(name, level)| ((*name).to_string(), (*level).to_string()))
+        .collect();
         assert_eq!(permissions, expected);
+        // Named on purpose: the permissions the amendment refuses (ADR-0205 증보 2026-12-10 §1).
+        for refused in [
+            "workflows",
+            "administration",
+            "secrets",
+            "actions",
+            "deployments",
+            "statuses",
+            "environments",
+        ] {
+            assert!(
+                !permissions.contains_key(refused),
+                "{refused} is never asked for"
+            );
+        }
+        assert_eq!(
+            permissions.get("issues").map(String::as_str),
+            Some("read"),
+            "issues stay read: no issue or comment writes"
+        );
+        let writes: Vec<&str> = permissions
+            .iter()
+            .filter(|(_, level)| level.as_str() != "read")
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(writes, ["contents", "pull_requests"], "exactly two writes");
         assert!(
-            permissions.values().all(|level| level == "read"),
-            "no write or admin permission, ever"
+            permissions
+                .values()
+                .all(|level| level == "read" || level == "write"),
+            "no admin level, ever"
         );
         // The constant and the manifest are the same thing.
         assert_eq!(GITHUB_DEFAULT_PERMISSIONS.len(), 5);
+        assert_eq!(permissions.len(), GITHUB_DEFAULT_PERMISSIONS.len());
     }
 
     #[test]
@@ -825,21 +929,69 @@ mod tests {
         assert!(!user.matches("Organization", "acme"));
     }
 
+    /// The consent screen says what the two writes are for (a branch with commits, a PR) and
+    /// claims neither less than is asked for nor more: it names every requested write with its
+    /// level, never names a write that is not requested, and never denies writing or code access.
     #[test]
-    fn the_manifest_description_does_not_deny_the_contents_permission_it_requests() {
+    fn the_manifest_description_matches_the_permissions_it_requests() {
         let manifest = build_manifest("https://oort.example.com", "oort-test");
         let description = manifest["description"].as_str().unwrap();
+        for (name, level) in GITHUB_DEFAULT_PERMISSIONS {
+            if level == "write" {
+                assert!(
+                    description.contains(&format!("{name}: write")),
+                    "the consent screen must name the {name} write it asks for: {description}"
+                );
+            }
+        }
         assert!(
-            description.contains("contents: read") && description.contains("push"),
-            "the consent screen must say why contents is requested: {description}"
+            description.contains("가지") && description.contains("커밋"),
+            "it must say a branch is made and committed to: {description}"
         );
         assert!(
-            !description.contains("코드는 읽지 않아요"),
-            "the description must not claim no code access while asking for contents: read"
+            description.contains("PR을 열"),
+            "it must say a PR is opened: {description}"
         );
+        // Not more than is asked for: no write the manifest does not request, no merge.
+        for (name, level) in GITHUB_DEFAULT_PERMISSIONS {
+            if level == "read" {
+                assert!(
+                    !description.contains(&format!("{name}: write")),
+                    "{name} is read only: {description}"
+                );
+            }
+        }
+        for unrequested in [
+            "workflows",
+            "administration",
+            "secrets",
+            "actions",
+            "deployments",
+            "머지",
+            "merge",
+        ] {
+            assert!(
+                !description.contains(unrequested),
+                "the consent screen must not claim {unrequested}: {description}"
+            );
+        }
+        // Not less than is asked for: no sentence that denies code access or writing.
+        for denial in [
+            "코드는 읽지 않아요",
+            "코드를 읽지 않아요",
+            "쓰기 권한은 없",
+            "읽기만 받아요",
+            "contents: read",
+            "pull_requests: read",
+        ] {
+            assert!(
+                !description.contains(denial),
+                "the description must not deny what it asks for ({denial}): {description}"
+            );
+        }
     }
 
-    // -- acceptance 7: the grep guard ---------------------------------------
+    // -- acceptance 7 / 증보 A2: the opener walk -----------------------------
 
     fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -860,12 +1012,28 @@ mod tests {
         }
     }
 
-    /// Every `.rs` file under `server-rust/` except this one must not contain the
-    /// identifier — that covers handlers, workers, binaries, other crates **and**
-    /// their integration tests. Inside this file the identifier may appear only
-    /// at its definition (before the `#[cfg(test)]` marker) and in tests.
+    /// The production half of a file: everything before its `#[cfg(test)] mod tests`.
+    fn production_half(text: &str) -> &str {
+        text.split("#[cfg(test)]\nmod tests")
+            .next()
+            .expect("production half")
+    }
+
+    /// Lines that name `needle` outside a `//` comment.
+    fn naming_lines<'a>(text: &'a str, needle: &str) -> Vec<&'a str> {
+        text.lines()
+            .filter(|line| line.contains(needle) && !line.trim_start().starts_with("//"))
+            .collect()
+    }
+
+    /// ADR-0205 증보 2026-12-10 invariant 2 / acceptance A2: the PEM opener is named in exactly
+    /// two files of `server-rust/` — here (its definition, plus tests) and the worker's GitHub gate
+    /// (one call, in production code). Every other `.rs` file — the api binary, every other
+    /// worker module, every other binary and crate, **and every integration test** — names it
+    /// zero times, comments included. Both files are matched by canonical path, so a second
+    /// `github_app.rs` or `github_gate.rs` elsewhere inherits no exemption.
     #[test]
-    fn the_pem_open_function_has_no_call_site_outside_this_file() {
+    fn the_pem_open_function_has_exactly_one_call_site_in_the_worker_gate() {
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
             .canonicalize()
             .expect("canonical manifest dir");
@@ -876,17 +1044,21 @@ mod tests {
         let mut files = Vec::new();
         rust_sources(&root, &mut files);
         assert!(files.len() > 100, "the walk found {} files", files.len());
-        // Exactly this file, by canonical path: a second `github_app.rs` elsewhere (the route
-        // module has the same name) must NOT inherit the exemption.
         let this_file = manifest.join("src/github_app.rs");
+        let gate_file = root.join("bins/momo-agent-worker/src/github_gate.rs");
         assert!(
             files.contains(&this_file),
             "the walk must reach this very file"
         );
+        assert!(
+            files.contains(&gate_file),
+            "the walk must reach the worker's GitHub gate"
+        );
         let needle = ["open_github", "_pem"].concat();
         let mut offenders = Vec::new();
+        let mut api_offenders = Vec::new();
         for path in &files {
-            if *path == this_file {
+            if *path == this_file || *path == gate_file {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(path) else {
@@ -894,32 +1066,83 @@ mod tests {
             };
             if text.contains(&needle) {
                 offenders.push(path.display().to_string());
+                if path.starts_with(root.join("bins/momo-server")) {
+                    api_offenders.push(path.display().to_string());
+                }
             }
         }
         assert!(
+            api_offenders.is_empty(),
+            "the api binary names the PEM opener: {api_offenders:?} (ADR-0205 증보 2026-12-10 \
+             invariant 2: zero in the api)"
+        );
+        assert!(
             offenders.is_empty(),
-            "PEM-opening function named outside momo-settings/src/github_app.rs: {offenders:?} \
-             (ADR-0205 D1: phase 1 never opens the PEM)"
+            "PEM-opening function named outside momo-settings/src/github_app.rs and the worker's \
+             github_gate.rs: {offenders:?} (ADR-0205 증보 2026-12-10 invariant 2)"
         );
 
-        // Inside this file: the production half (before the test module) names it once, at the definition.
-        let own = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/github_app.rs"),
-        )
-        .expect("read self");
-        let production = own
-            .split("#[cfg(test)]\nmod tests")
-            .next()
-            .expect("production half");
-        let in_prod: Vec<&str> = production
-            .lines()
-            .filter(|line| line.contains(&needle) && !line.trim_start().starts_with("//"))
-            .collect();
+        // Here: the production half names it once, at the definition.
+        let own = std::fs::read_to_string(&this_file).expect("read self");
+        let in_prod = naming_lines(production_half(&own), &needle);
         assert_eq!(
             in_prod.len(),
             1,
-            "only the definition may name the PEM opener in production code: {in_prod:?}"
+            "only the definition may name the PEM opener in this file's production code: {in_prod:?}"
         );
         assert!(in_prod[0].contains("pub fn "));
+
+        // The gate: exactly one naming line in the whole file, and it is in production code.
+        let gate = std::fs::read_to_string(&gate_file).expect("read the gate");
+        let in_gate = naming_lines(&gate, &needle);
+        assert_eq!(
+            in_gate.len(),
+            1,
+            "the worker gate opens the PEM at exactly one place: {in_gate:?}"
+        );
+        assert_eq!(
+            naming_lines(production_half(&gate), &needle).len(),
+            1,
+            "the gate's one opener is production code, not a test"
+        );
+        assert!(
+            !in_gate[0].contains("pub fn "),
+            "the gate calls the opener; it does not wrap it in a public function: {in_gate:?}"
+        );
+    }
+
+    /// Both writes, as strings, are 「승인됨」; anything else is 「아직」. The same truth the signed
+    /// receiver and the worker gate's live check read.
+    #[test]
+    fn both_writes_are_needed_for_the_write_grant() {
+        use serde_json::json;
+        assert!(permissions_grant_both_writes(Some(&json!({
+            "metadata": "read", "issues": "read", "checks": "read",
+            "contents": "write", "pull_requests": "write",
+        }))));
+        for not_yet in [
+            json!({"metadata": "read", "contents": "read", "pull_requests": "read"}),
+            json!({"contents": "write", "pull_requests": "read"}),
+            json!({"contents": "read", "pull_requests": "write"}),
+            json!({"contents": "write"}),
+            json!({"contents": "admin", "pull_requests": "admin"}),
+            json!({"contents": true, "pull_requests": true}),
+            json!(null),
+            json!({}),
+        ] {
+            assert!(!permissions_grant_both_writes(Some(&not_yet)), "{not_yet}");
+        }
+        assert!(!permissions_grant_both_writes(None));
+    }
+
+    #[test]
+    fn a_sealed_app_key_prints_no_ciphertext() {
+        let key = SealedAppKey {
+            app_id: 7,
+            pem_ciphertext: b"CIPHERTEXT-MARKER-6853".to_vec(),
+        };
+        let printed = format!("{key:?}");
+        assert!(!printed.contains("CIPHERTEXT-MARKER"), "{printed}");
+        assert!(printed.contains("app_id: 7"), "{printed}");
     }
 }

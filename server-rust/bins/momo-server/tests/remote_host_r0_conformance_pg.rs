@@ -53,26 +53,29 @@
 //! deciding, a team host, a `kill` — so none of them can pass by a route that
 //! refuses everything.
 
+mod common;
+
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use common::{login, start_server, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_agent_worker::provider::{
     ChatCompletion, ChatProvider, ChatRequest, MockChatProvider, ProviderEndpoint, ProviderError,
     ProviderToolCall,
 };
 use momo_agent_worker::tool_exec::{self, ToolContext};
 use momo_agent_worker::{AgentWorker, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::sqlx::Row;
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
 use momo_server::{build_app, AppState};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_password, momo_worker_password, role_pool,
+    superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -80,102 +83,23 @@ use uuid::Uuid;
 // harness
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "r0-remote-host-conformance-secret";
-const TEST_PASSWORD: &str = "r0-conformance-password";
 const AGENT_MODEL: &str = "hermes-agent";
 const TOOL: &str = "codex";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn momo_worker_password() -> String {
-    std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(username: &str, password: &str) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username(username).password(password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {username} (bootstrap_roles.sql?): {error}"))
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles();
-    *ready = true;
-}
 
 /// Retire every worker job this suite did not enqueue — `claim_agent_job_batch`
 /// is a **global** claim, so a leftover row from another binary would land in
 /// this suite's batch.
+///
+/// The sweep names every method the claim takes (`WORKER_JOB_METHODS`:
+/// `publish` **and** `resume_approval`), not just the one this suite enqueues —
+/// `sec07_gateway_pg` leaves a pending `resume_approval` row behind (#7044).
 async fn settle_residual_worker_jobs(su: &PgPool) {
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
-          WHERE kind = 'agent_job' AND method = 'publish' \
+          WHERE kind = 'agent_job' AND method = ANY($1) \
             AND status IN ('pending', 'processing')",
     )
+    .bind(momo_outbox::WORKER_JOB_METHODS.map(str::to_string).to_vec())
     .execute(su)
     .await
     .expect("sweep residual worker agent_jobs");
@@ -185,7 +109,7 @@ fn app_state(pool: PgPool) -> AppState {
     AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
 }
 
@@ -198,10 +122,6 @@ async fn serve(router: axum::Router) -> String {
         let _ = axum::serve(listener, router).await;
     });
     format!("http://{address}")
-}
-
-async fn start_server(pool: PgPool) -> String {
-    serve(build_app(app_state(pool))).await
 }
 
 // ---------------------------------------------------------------------------
@@ -474,25 +394,6 @@ async fn orphan_session(su: &PgPool, session: Uuid) {
 // ---------------------------------------------------------------------------
 // HTTP helpers
 // ---------------------------------------------------------------------------
-
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": email,
-            "password": TEST_PASSWORD,
-            "workspace": workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "the seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
-}
 
 /// `POST …/work-controls` with the agent's bearer.
 async fn agent_control(
@@ -3318,6 +3219,7 @@ async fn r1m2_1_the_owners_devices_hear_a_host_registered_and_revoked() {
 // | `c3431_2_...delivery` | the host's signed poll | the claude clause in `pending_controls_for_host_in_tx` |
 // | `c3431_3_...sessions` | human session create + resume | the gates in `work_sessions::create_in_tx` / `resume_in_tx` |
 // | `c3431_4_...spawn_tool` | `work.session.spawn` executor | the gate in `tool_exec::spawn_session_in_tx` |
+// | `t7238_...shared_host` | all six, Claude opt-in on (ADR-0188 §8.14 X4) | each `shared_host_refuses_personal_tool_in_tx` call and the personal clause in `pending_controls_for_host_in_tx` |
 
 const CLAUDE_PAUSED: &str = "claude_subscription_agent_paused";
 
@@ -4048,6 +3950,377 @@ async fn c3431_7_a_cloud_hosts_signed_session_create_is_refused_while_off() {
         accepted.status(),
         201,
         "flag on: the signed create is accepted"
+    );
+}
+
+/// ADR-0188 D3. An admin in the same room can use the shared host, but
+/// neither membership nor a valid host signature transfers ownership.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn t7319_only_the_owner_can_start_work_on_a_member_host() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    seed_claude_profiles(&su, &tenant).await;
+    let ws = tenant.workspace;
+    let (admin, email) = seed_teammate(&su, &tenant).await;
+    let (mac, seed) = seed_laptop(&su, &tenant).await;
+    let (other, _) = seed_host(&su, &tenant, admin, "member", "app", "개인").await;
+    let shared = seed_team_box(&su, &tenant, "공용").await;
+    let run = seed_run(&su, &tenant).await;
+    let bearer = agent_bearer(&su, &tenant).await;
+    let base = start_server_claude(app_pool, true).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, ws, &tenant.owner_email).await;
+    let mate = login(&http, &base, ws, &email).await;
+    let refusal = json!("remote_host_owner_required");
+
+    for tool in ["codex", "claude"] {
+        let before = sessions_on(&su, ws, mac).await;
+        let denied = create_session_as(&http, &base, &mate, &tenant, mac, tool).await;
+        let (status, code, message) = error_of(denied).await;
+        assert_eq!((status, code), (403, refusal.clone()), "{tool}");
+        assert_eq!(
+            message,
+            "개인 실행 자리에서는 주인만 세션을 만들 수 있어요."
+        );
+        assert_eq!(sessions_on(&su, ws, mac).await, before);
+
+        let controls = control_count(&su, ws).await;
+        let denied = spawn_request(&http, &base, &bearer, &tenant, run, other, tool).await;
+        let (status, code, _) = error_of(denied).await;
+        assert_eq!((status, code), (403, refusal.clone()), "{tool} request");
+        assert_eq!(control_count(&su, ws).await, controls);
+
+        open_claude_session(&http, &base, &owner, &tenant, mac, tool).await;
+        let source = open_claude_session(&http, &base, &mate, &tenant, shared, tool).await;
+        orphan_session(&su, source).await;
+        let resume = |target: Uuid| {
+            http.post(format!(
+                "{base}/v1/workspaces/{ws}/work-sessions/{source}/resume"
+            ))
+            .bearer_auth(&mate)
+            .json(&json!({"targetHostId": target}))
+            .send()
+        };
+        let (status, code, _) = error_of(resume(mac).await.expect("resume")).await;
+        assert_eq!((status, code), (403, refusal.clone()), "{tool} resume");
+        assert_eq!(sessions_on(&su, ws, mac).await, before + 1);
+        assert_eq!(control_count(&su, ws).await, controls);
+        assert_eq!(resume(other).await.expect("own host").status(), 201);
+        assert_eq!(
+            spawn_request(&http, &base, &bearer, &tenant, run, shared, tool)
+                .await
+                .status(),
+            201
+        );
+
+        let payload = json!({"tool": tool, "label": "일"});
+        let foreign =
+            insert_dispatched(&su, &tenant, mac, admin, None, "spawn", payload.clone()).await;
+        let mine = insert_dispatched(
+            &su,
+            &tenant,
+            mac,
+            tenant.owner,
+            None,
+            "spawn",
+            payload.clone(),
+        )
+        .await;
+        let agent =
+            insert_dispatched(&su, &tenant, mac, tenant.agent, None, "spawn", payload).await;
+        let handed = poll_pending(&http, &base, ws, mac, &seed).await;
+        assert!(handed.contains(&mine));
+        assert!(!handed.contains(&foreign));
+        assert!(!handed.contains(&agent));
+        assert_eq!(control_row(&su, foreign).await.0, "dispatched");
+
+        // The agent belongs to the host owner. Its old dispatch is still
+        // ineligible even when the correct host signs the create.
+        let body = serde_json::to_vec(&json!({
+            "channelId": tenant.channel, "hostId": mac,
+            "tool": tool, "label": "일", "controlId": agent,
+        }))
+        .unwrap();
+        let signed = SignedRequest::new(
+            reqwest::Method::POST,
+            &format!("/v1/workspaces/{ws}/work-sessions"),
+            ws,
+            mac,
+            &seed,
+            body,
+        );
+        let (status, _, message) = error_of(signed.send(&http, &base).await).await;
+        assert_eq!(status, 409);
+        assert_eq!(message, "spawn control is not dispatchable by this host");
+        assert_eq!(sessions_on(&su, ws, mac).await, before + 1);
+    }
+}
+
+// #7238 (ADR-0188 §8.14 X4) — Grok Build and Antigravity on a shared host, always.
+const PERSONAL_ONLY: &str = "personal_host_only_tool";
+
+/// **RED PROOF (#7238) — the six doors.** With the Claude opt-in **on** (so a
+/// gate left inside it fails here), Grok Build and Antigravity — by key, by a
+/// renamed profile, by a launcher — are refused on a shared host at the REST
+/// ledger (spawn, input), the decision, session create, resume, the host's poll
+/// and the spawn tool: 403 / withheld, no row, no card, no session. Codex on the
+/// same host and the owner's own member host are the positives; a profile
+/// flipped back to Codex reopens resume, so the refusal is the gate.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn t7238_grok_build_and_antigravity_never_start_on_a_shared_host() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let worker_pool = role_pool("momo_worker", &momo_worker_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    for (key, command) in [
+        ("grok", "grok"),
+        ("antigravity", "agy"),
+        ("opencode", "codex"),
+    ] {
+        seed_tool_profile(&su, tenant.workspace, tenant.owner, key, command).await;
+    }
+    seed_profile_with_args(&su, &tenant, "wrapped", "npx", json!(["agy", "acp"])).await;
+    let (teammate, teammate_email) = seed_teammate(&su, &tenant).await;
+    let (vps, vps_seed) = seed_host(&su, &tenant, tenant.owner, "workspace", "workd", "팀").await;
+    let spare = seed_team_box(&su, &tenant, "새 상자").await;
+    let (laptop, laptop_seed) = seed_laptop(&su, &tenant).await;
+    let run = seed_run(&su, &tenant).await;
+    let bearer = agent_bearer(&su, &tenant).await;
+    let on = start_server_claude(app_pool, true).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &on, tenant.workspace, &tenant.owner_email).await;
+    let mate = login(&http, &on, tenant.workspace, &teammate_email).await;
+
+    // Made while `opencode` launches Codex (a key `work_session.tool` accepts);
+    // flipping its command to `grok` below
+    // reaches the later doors and proves a renamed key is no way round.
+    let renamed_session = open_claude_session(&http, &on, &owner, &tenant, vps, "opencode").await;
+    let codex_session = open_claude_session(&http, &on, &owner, &tenant, vps, "codex").await;
+    for session in [renamed_session, codex_session] {
+        insert_dispatched(
+            &su,
+            &tenant,
+            vps,
+            tenant.agent,
+            Some(session),
+            "spawn",
+            json!({"tool": "codex", "label": "l"}),
+        )
+        .await;
+        sqlx::query("UPDATE work_control SET status = 'acked' WHERE session_id = $1")
+            .bind(session)
+            .execute(&su)
+            .await
+            .expect("lineage root acked");
+    }
+    let renamed_card = spawn_request(&http, &on, &bearer, &tenant, run, vps, "opencode").await;
+    let codex_card = spawn_request(&http, &on, &bearer, &tenant, run, vps, "codex").await;
+    let card = |body: Value| Uuid::parse_str(body["workControl"]["id"].as_str().unwrap()).unwrap();
+    let renamed_control = card(renamed_card.json().await.unwrap());
+    let codex_control = card(codex_card.json().await.unwrap());
+    seed_tool_profile(&su, tenant.workspace, tenant.owner, "opencode", "grok").await;
+    let (controls, cards) = (
+        control_count(&su, tenant.workspace).await,
+        approvals_in(&su, tenant.workspace).await,
+    );
+
+    // ---- 1 · REST ledger: spawn and input --------------------------------------
+    for tool in ["grok", "antigravity", "wrapped", "opencode"] {
+        let (status, code, message) =
+            error_of(spawn_request(&http, &on, &bearer, &tenant, run, vps, tool).await).await;
+        assert_eq!(
+            (status, code),
+            (403, json!(PERSONAL_ONLY)),
+            "{tool}: {message}"
+        );
+    }
+    let input = |session: Uuid| {
+        json!({"channelId": tenant.channel, "runId": run, "targetHostId": vps,
+        "sessionId": session, "kind": "input", "payload": {"text": "계속"}})
+    };
+    let (status, code, _) =
+        error_of(agent_control(&http, &on, &bearer, &tenant, input(renamed_session)).await).await;
+    assert_eq!(
+        (status, code),
+        (403, json!(PERSONAL_ONLY)),
+        "input to a grok session"
+    );
+    assert_eq!(
+        control_count(&su, tenant.workspace).await,
+        controls,
+        "no row"
+    );
+    assert_eq!(approvals_in(&su, tenant.workspace).await, cards, "no card");
+    assert_eq!(
+        agent_control(&http, &on, &bearer, &tenant, input(codex_session))
+            .await
+            .status(),
+        201
+    );
+
+    // ---- 2 · decision: whoever decides, the card stays pending -------------------
+    for token in [&mate, &owner] {
+        let approval = approval_for(&su, renamed_control).await;
+        let (status, receipt) = decide(
+            &http,
+            &on,
+            token,
+            tenant.workspace,
+            approval,
+            true,
+            Some(vps),
+        )
+        .await;
+        assert_eq!(
+            (status, receipt["status"].clone()),
+            (403, json!(PERSONAL_ONLY)),
+            "{receipt}"
+        );
+        assert_eq!(approval_status(&su, approval).await, "pending");
+    }
+    let approval = approval_for(&su, codex_control).await;
+    assert_eq!(
+        decide(
+            &http,
+            &on,
+            &owner,
+            tenant.workspace,
+            approval,
+            true,
+            Some(vps)
+        )
+        .await
+        .0,
+        200
+    );
+
+    // ---- 3 · session create; 4 · resume ----------------------------------------
+    for tool in ["grok", "antigravity", "wrapped"] {
+        let (status, code, _) =
+            error_of(create_session_as(&http, &on, &owner, &tenant, vps, tool).await).await;
+        assert_eq!((status, code), (403, json!(PERSONAL_ONLY)), "{tool}");
+    }
+    assert_eq!(
+        sessions_on(&su, tenant.workspace, vps).await,
+        2,
+        "no new session on the box"
+    );
+    let own = create_session_as(&http, &on, &owner, &tenant, laptop, "grok").await;
+    assert_eq!(own.status(), 201, "the owner's own member host takes grok");
+    // 팀원 호출: a teammate (an admin, in the room) on the owner's own machine.
+    let (status, code, _) =
+        error_of(create_session_as(&http, &on, &mate, &tenant, laptop, "grok").await).await;
+    assert_eq!(
+        (status, code),
+        (403, json!(PERSONAL_ONLY)),
+        "a teammate on the owner's host"
+    );
+    let _ = teammate;
+    orphan_session(&su, renamed_session).await;
+    let resume = || {
+        http.post(format!(
+            "{on}/v1/workspaces/{}/work-sessions/{renamed_session}/resume",
+            tenant.workspace
+        ))
+        .bearer_auth(&owner)
+        .json(&json!({"targetHostId": spare}))
+        .send()
+    };
+    let (status, code, _) = error_of(resume().await.expect("resume")).await;
+    assert_eq!(
+        (status, code),
+        (403, json!(PERSONAL_ONLY)),
+        "resume onto a box"
+    );
+
+    // ---- 5 · the host's poll -------------------------------------------------------
+    let mut rows = Vec::new();
+    for tool in ["grok", "antigravity", "wrapped", "opencode", "codex"] {
+        rows.push(
+            insert_dispatched(
+                &su,
+                &tenant,
+                vps,
+                tenant.agent,
+                None,
+                "spawn",
+                json!({"tool": tool, "label": "p"}),
+            )
+            .await,
+        );
+    }
+    let grok_input = insert_dispatched(
+        &su,
+        &tenant,
+        vps,
+        tenant.agent,
+        Some(renamed_session),
+        "input",
+        json!({"text": "x"}),
+    )
+    .await;
+    let handed = poll_pending(&http, &on, tenant.workspace, vps, &vps_seed).await;
+    assert!(handed.contains(&rows[4]), "codex is delivered");
+    for withheld in rows[..4].iter().chain([&grok_input]) {
+        assert!(!handed.contains(withheld), "withheld: {withheld}");
+    }
+    let mine = insert_dispatched(
+        &su,
+        &tenant,
+        laptop,
+        tenant.owner,
+        None,
+        "spawn",
+        json!({"tool": "grok", "label": "m"}),
+    )
+    .await;
+    assert_eq!(
+        poll_pending(&http, &on, tenant.workspace, laptop, &laptop_seed).await,
+        vec![mine]
+    );
+
+    // ---- 6 · the spawn tool ----------------------------------------------------------
+    let context = ToolContext {
+        workspace_id: tenant.workspace,
+        run_id: run,
+        channel_id: tenant.channel,
+        agent_member_id: tenant.agent,
+        approved_by: tenant.owner,
+        approved_host_id: Some(spare),
+        claude_subscription_agents_enabled: true,
+    };
+    for tool in ["grok", "antigravity", "wrapped", "codex"] {
+        let call = momo_agent::tools::ToolCall {
+            call_id: format!("t-{tool}"),
+            name: momo_agent::tools::WORK_SESSION_SPAWN.to_string(),
+            arguments: json!({"tool": tool, "label": "실행기", "host_id": spare.to_string()}),
+        };
+        let result = tool_exec::execute(&worker_pool, &context, &call)
+            .await
+            .expect("execute");
+        assert_eq!(
+            result.is_error && result.output.contains(PERSONAL_ONLY),
+            tool != "codex",
+            "{tool}: {result:?}"
+        );
+    }
+    assert_eq!(
+        sessions_on(&su, tenant.workspace, spare).await,
+        1,
+        "only codex started"
+    );
+
+    // The positive for the profile itself: flipped back to Codex, resume opens.
+    seed_tool_profile(&su, tenant.workspace, tenant.owner, "opencode", "codex").await;
+    assert_eq!(
+        resume().await.expect("resume").status(),
+        201,
+        "the gate, not a broken resume"
     );
 }
 
