@@ -61,7 +61,7 @@ import {
   CHANNEL_MEDIA_SELECTION_MAX_COUNT, channelMediaSelectionOrderOf, enterChannelMediaSelection,
   exitChannelMediaSelection, reconcileChannelMediaSelection, toggleChannelMediaItem, type ChannelMediaSelectionState,
 } from './channelMediaModel';
-import {createFreshSaveDownloader, useAttachmentPreview} from './content';
+import {createFreshSaveDownloader, forgetChannelAttachmentContent, useAttachmentPreview} from './content';
 import {createBatchSave, type BatchSaveJob, type BatchSaveResult, type SavePorts} from './saveAttachment';
 import {nativeSavePorts} from './saveNative';
 import {useChannelMediaFeed} from './useChannelMedia';
@@ -92,7 +92,7 @@ export interface ChannelMediaPageProps {
   online?: boolean;
   savePorts?: SavePorts;
 }
-type BatchUiState = {phase: 'idle' | 'denied' | 'stopped' | 'revoked'} | {phase: 'saving'; done: number; total: number} | {phase: 'done'; count: number} | {phase: 'partial'; succeeded: number; failed: number};
+type BatchUiState = {phase: 'idle' | 'denied' | 'stopped'} | {phase: 'saving'; done: number; total: number} | {phase: 'done'; count: number} | {phase: 'partial'; succeeded: number; failed: number};
 
 const VIEWABILITY_CONFIG = {itemVisiblePercentThreshold: 1} as const;
 
@@ -402,19 +402,31 @@ function ChannelMediaBody({
     setViewerIndex(null);
   }, [workspaceId, channelId]);
 
-  const [accessRevoked, setAccessRevoked] = useState(false);
+  const accessRevoked = feed.accessRevoked;
+  const revokeFeed = feed.revoke;
   const readable = !archived && !feed.surfaceDisabled && feed.status !== 'error' && !accessRevoked;
   const scope = useMemo(() => ({workspaceId, channelId, readable, archived}), [workspaceId, channelId, readable, archived]);
   const [selection, setSelection] = useState<ChannelMediaSelectionState>(() => ({workspaceId, channelId, active: false, items: [], totalBytes: 0}));
+  const selectionRef = useRef(selection); selectionRef.current = selection;
   const [limitNotice, setLimitNotice] = useState<'count-limit' | 'bytes-limit' | null>(null);
   const [batch, setBatch] = useState<BatchUiState>({phase: 'idle'});
-  const jobRef = useRef<BatchSaveJob | null>(null); const savingRef = useRef(false); const genRef = useRef(0);
+  const jobRef = useRef<BatchSaveJob | null>(null); const savingRef = useRef(false); const genRef = useRef(0); const announcedRevokedRef = useRef(false);
   const stopBatch = useCallback(() => { genRef.current += 1; jobRef.current?.stop(); jobRef.current = null; savingRef.current = false; }, []);
   useEffect(() => () => stopBatch(), [stopBatch]);
-  useEffect(() => { stopBatch(); setAccessRevoked(false); setLimitNotice(null); setBatch({phase: 'idle'}); setSelection({workspaceId, channelId, active: false, items: [], totalBytes: 0}); }, [workspaceId, channelId, stopBatch]);
+  useEffect(() => { stopBatch(); announcedRevokedRef.current = false; setLimitNotice(null); setBatch({phase: 'idle'}); setSelection({workspaceId, channelId, active: false, items: [], totalBytes: 0}); }, [workspaceId, channelId, stopBatch]);
   useEffect(() => {
-    if (!readable) { stopBatch(); setLimitNotice(null); setBatch(p => (p.phase === 'revoked' ? p : {phase: 'idle'})); }
-    setSelection(p => reconcileChannelMediaSelection(p, scope, rows));
+    if (!accessRevoked) return;
+    stopBatch(); forgetChannelAttachmentContent(workspaceId, channelId); setViewerIndex(null); setLimitNotice(null);
+    setBatch({phase: 'idle'}); setSelection(p => exitChannelMediaSelection(p));
+    if (!announcedRevokedRef.current) { announcedRevokedRef.current = true; AccessibilityInfo.announceForAccessibility(formatMessage('mobile.fileCard.failUnavailable')); }
+  }, [accessRevoked, workspaceId, channelId, stopBatch, formatMessage]);
+  useEffect(() => {
+    if (!readable) { stopBatch(); setLimitNotice(null); setBatch({phase: 'idle'}); }
+    const prev = selectionRef.current; const next = reconcileChannelMediaSelection(prev, scope, rows);
+    if (next !== prev) {
+      setSelection(next);
+      if (!savingRef.current && next.items.length < prev.items.length) { jobRef.current = null; setBatch(p => (p.phase === 'partial' ? {phase: 'idle'} : p)); }
+    }
   }, [readable, scope, rows, stopBatch]);
   const handleBack = useCallback(() => { stopBatch(); goBack(); }, [stopBatch, goBack]);
   const toggleSelectMode = useCallback((enter: boolean) => {
@@ -429,12 +441,17 @@ function ChannelMediaBody({
       if (exitSel) setSelection(p => exitChannelMediaSelection(p));
       setBatch(next); AccessibilityInfo.announceForAccessibility(msg);
     };
-    if (r.revoked === true) { setAccessRevoked(true); done({phase: 'revoked'}, formatMessage('mobile.fileCard.failUnavailable'), true, true); }
-    else if (r.status === 'denied') done({phase: 'denied'}, formatMessage('mobile.fileCard.photosDenied'));
+    if (r.revoked === true) {
+      jobRef.current = null; forgetChannelAttachmentContent(workspaceId, channelId); setViewerIndex(null);
+      setSelection(p => exitChannelMediaSelection(p)); setBatch({phase: 'idle'}); revokeFeed();
+    } else if (r.status === 'denied') done({phase: 'denied'}, formatMessage('mobile.fileCard.photosDenied'));
     else if (r.status === 'stopped') done({phase: 'stopped'}, formatMessage('attachments.mediaList.saveStopped'), true);
-    else if (r.failedCount > 0) done({phase: 'partial', succeeded: r.succeededCount, failed: r.failedCount}, formatMessage('attachments.mediaList.savedPartial', {succeeded: r.succeededCount, failed: r.failedCount}));
+    else if (r.status === 'cancelled') {
+      if (r.succeededCount === 0 && r.failedCount === 0) { jobRef.current = null; setBatch({phase: 'idle'}); }
+      else done({phase: 'stopped'}, formatMessage('attachments.mediaList.saveStopped'), true);
+    } else if (r.failedCount > 0) done({phase: 'partial', succeeded: r.succeededCount, failed: r.failedCount}, formatMessage('attachments.mediaList.savedPartial', {succeeded: r.succeededCount, failed: r.failedCount}));
     else done({phase: 'done', count: r.succeededCount}, formatMessage('attachments.mediaList.savedDone', {count: r.succeededCount}), true, true);
-  }, [formatMessage]);
+  }, [workspaceId, channelId, revokeFeed, formatMessage]);
   const runBatch = useCallback((retry: boolean) => {
     if (savingRef.current || !readable) return;
     const prev = jobRef.current;
@@ -444,19 +461,20 @@ function ChannelMediaBody({
     setBatch({phase: 'saving', done: retry && batch.phase === 'partial' ? batch.succeeded : 0, total: retry && batch.phase === 'partial' ? batch.succeeded + batch.failed : selection.items.length});
     const job = retry ? prev! : (jobRef.current = createBatchSave({
       items: selection.items.map(e => e.attachment), ports: savePorts, download: createFreshSaveDownloader(workspaceId, channelId),
-      onProgress: p => { if (genRef.current === gen) setBatch({phase: 'saving', done: p.succeededCount + p.failedCount, total: p.totalCount}); },
+      onProgress: p => { if (genRef.current === gen) setBatch(cur => (cur.phase === 'saving' ? {phase: 'saving', done: Math.min(p.totalCount, cur.done + 1), total: p.totalCount} : {phase: 'saving', done: p.succeededCount + p.failedCount, total: p.totalCount})); },
     }));
     void (retry ? job.retryFailed() : job.save()).then(r => settleBatch(gen, r));
   }, [readable, selection.items, savePorts, workspaceId, channelId, batch, settleBatch]);
   const handleTilePress = useCallback((entry: ChannelMediaItem, flatIndex: number) => {
+    if (accessRevoked || feed.surfaceDisabled || feed.status === 'error') return;
     if (!selection.active) { if (batch.phase !== 'idle') setBatch({phase: 'idle'}); setViewerIndex(flatIndex); return; }
-    if (savingRef.current) return;
+    if (!readable || savingRef.current) return;
     const res = toggleChannelMediaItem(selection, scope, rows, entry.attachment.id); setSelection(res.state);
     if (res.rejected === 'count-limit' || res.rejected === 'bytes-limit') {
       setLimitNotice(res.rejected);
       AccessibilityInfo.announceForAccessibility(res.rejected === 'count-limit' ? formatMessage('attachments.mediaList.limitCount', {max: CHANNEL_MEDIA_SELECTION_MAX_COUNT}) : formatMessage('attachments.mediaList.limitBytes'));
     } else { setLimitNotice(null); if (batch.phase !== 'idle') { jobRef.current = null; setBatch({phase: 'idle'}); } }
-  }, [selection, scope, rows, batch.phase, formatMessage]);
+  }, [accessRevoked, feed.surfaceDisabled, feed.status, readable, selection, scope, rows, batch.phase, formatMessage]);
 
   const viewerImages = useMemo(
     () => feed.items.map(entry => entry.attachment),
@@ -530,13 +548,12 @@ function ChannelMediaBody({
     feed.status === 'ready' && isOnline && feed.items.length === 0;
 
   const showSelectToggle = readable && feed.items.length > 0;
-  const showSelectionBar = selection.active || batch.phase !== 'idle';
+  const showSelectionBar = !accessRevoked && (selection.active || batch.phase !== 'idle');
   const limitMessage = limitNotice === 'count-limit' ? formatMessage('attachments.mediaList.limitCount', {max: CHANNEL_MEDIA_SELECTION_MAX_COUNT}) : limitNotice === 'bytes-limit' ? formatMessage('attachments.mediaList.limitBytes') : null;
   const barTitle = batch.phase === 'saving' ? formatMessage('attachments.mediaList.savingProgress', {done: batch.done, total: batch.total})
     : batch.phase === 'partial' ? formatMessage('attachments.mediaList.savedPartial', {succeeded: batch.succeeded, failed: batch.failed})
     : batch.phase === 'denied' ? formatMessage('mobile.fileCard.photosDenied')
     : batch.phase === 'done' ? formatMessage('attachments.mediaList.savedDone', {count: batch.count})
-    : batch.phase === 'revoked' ? formatMessage('mobile.fileCard.failUnavailable')
     : batch.phase === 'stopped' ? formatMessage('attachments.mediaList.saveStopped')
     : formatMessage('attachments.mediaList.selectedCount', {count: selection.items.length});
   const barTitleTestID = batch.phase === 'saving' ? 'channel-media-save-progress' : batch.phase === 'idle' ? 'channel-media-selected-count' : 'channel-media-save-status';
@@ -549,7 +566,7 @@ function ChannelMediaBody({
       <Screen>
         <PageHeader
           title={formatMessage('attachments.mediaList.title')}
-          subtitle={headerCount ?? undefined}
+          subtitle={accessRevoked ? undefined : (headerCount ?? undefined)}
           back={{
             label: formatMessage('attachments.mediaList.back'),
             onPress: handleBack,
@@ -563,7 +580,14 @@ function ChannelMediaBody({
           testID="channel-media-header"
         />
 
-        {showInitialLoading ? (
+        {accessRevoked ? (
+          <View style={styles.stateWrap} testID="channel-media-revoked">
+            <NoticeBlock
+              headline={formatMessage('mobile.fileCard.failUnavailable')}
+              testID="channel-media-revoked-notice"
+            />
+          </View>
+        ) : showInitialLoading ? (
           <MediaSkeletonGrid
             cellSize={cellSize}
             rowCount={Math.max(4, initialVisibleCount)}
@@ -653,14 +677,14 @@ function ChannelMediaBody({
               {batch.phase === 'idle' && limitMessage !== null ? <Sentence style={styles.selectionNotice} testID="channel-media-limit-notice">{limitMessage}</Sentence> : null}
             </View>
             {batch.phase === 'saving' ? <OutlineButton size="small" label={formatMessage('attachments.mediaList.stop')} onPress={() => jobRef.current?.stop()} testID="channel-media-stop" />
-              : batch.phase === 'partial' ? <PrimaryButton size="small" label={formatMessage('attachments.mediaList.retry')} onPress={() => runBatch(true)} testID="channel-media-save-retry" />
+              : batch.phase === 'partial' ? <PrimaryButton size="small" label={formatMessage('attachments.mediaList.retry')} disabled={!isOnline} onPress={() => runBatch(true)} testID="channel-media-save-retry" />
               : batch.phase === 'denied' ? <PrimaryButton size="small" label={formatMessage('mobile.fileCard.openSettings')} onPress={() => savePorts.openSettings()} testID="channel-media-open-settings" />
               : batch.phase === 'idle' ? <PrimaryButton size="small" label={formatMessage('attachments.mediaList.save')} disabled={selection.items.length === 0 || !isOnline} onPress={() => runBatch(false)} testID="channel-media-save" /> : null}
           </View>
         ) : null}
       </Screen>
 
-      {viewerIndex !== null && viewerImages.length > 0 ? (
+      {!accessRevoked && viewerIndex !== null && viewerImages.length > 0 ? (
         <AttachmentViewer
           workspaceId={workspaceId}
           channelId={channelId}

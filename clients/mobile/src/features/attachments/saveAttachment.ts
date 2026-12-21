@@ -187,10 +187,10 @@ export interface BatchSaveJob<T extends BatchSaveItem = MessageAttachment> {
 }
 
 const normBatchKey = (id: string): string => id.trim().toLowerCase();
-const isAccessRevokedError = (error: unknown): boolean => {
+export const isAccessRevokedError = (error: unknown): boolean => {
   if (error instanceof Error && error.name === 'NetworkError') return false;
   const code = typeof error === 'object' && error !== null && 'status' in error ? (error as {status?: unknown}).status : undefined;
-  return code === 401 || code === 403 || /(?:status(?: code)?\s*[:=]?\s*(?:401|403)|http\s*(?:401|403)|\bforbidden\b|\bunauthori[sz]ed\b)/i.test(error instanceof Error ? error.message : String(error));
+  return code === 401 || code === 403 || /(?:status(?: code)?\s*[:=]?\s*(?:401|403)\b|http\s*(?:401|403)\b|\bforbidden\b|\bunauthori[sz]ed\b)/i.test(error instanceof Error ? error.message : String(error));
 };
 
 /** 고른 목록을 `runSave` 로 한 장씩 순서대로 저장한다(동시성 <= 1, 중복 멱등, 중단/권한 거절·회수 시 즉시 중지). */
@@ -211,17 +211,25 @@ export function createBatchSave<T extends BatchSaveItem = MessageAttachment>({
 
   let requestedAddPermission = false; let grantedInStep = false; let deniedInStep = false; let revoked = false;
   const batchPorts: SavePorts = {
-    getAddPermission: () => ports.getAddPermission(),
+    getAddPermission: async () => {
+      if (isStopped()) throw new Error('batch-stopped');
+      const perm = await ports.getAddPermission();
+      if (isStopped()) throw new Error('batch-stopped');
+      return perm;
+    },
     requestAddPermission: async () => {
+      if (isStopped()) throw new Error('batch-stopped');
       if (requestedAddPermission) return 'denied';
       requestedAddPermission = true;
       const result = await ports.requestAddPermission();
+      if (isStopped()) throw new Error('batch-stopped');
       grantedInStep = result === 'granted';
       return result;
     },
     saveToLibrary: async file => {
       if (isStopped()) throw new Error('batch-stopped');
       const perm = await ports.getAddPermission();
+      if (isStopped()) throw new Error('batch-stopped');
       if (perm === 'denied' || (perm !== 'granted' && !grantedInStep)) { deniedInStep = true; throw new Error('batch-denied'); }
       return ports.saveToLibrary(file);
     },
