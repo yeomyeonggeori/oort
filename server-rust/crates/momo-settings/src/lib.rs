@@ -193,6 +193,10 @@ pub use model_key_ledger::{
     PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
     WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION, WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_SCHEMA,
 };
+pub use model_key_ledger::{
+    evaluate_workspace_monthly_cap_crossing, WorkspaceBudgetTotalsSnapshot,
+    WorkspaceMonthlyCapReachedCandidate,
+};
 pub use model_key_policy::{
     allowed_device_team_memory_chars, classify_diagnostic_probe_effect, classify_live_call_failure,
     evaluate_after_attempt_failure, evaluate_candidates, evaluate_candidates_with_issuance,
