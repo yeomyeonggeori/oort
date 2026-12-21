@@ -212,7 +212,7 @@ describe("외부 연결 카드", () => {
     const ok = (n: number) => ({ state: "ok" as const, value: n });
     const card = externalCard({ apps: ok(2), incoming: ok(1), outgoing: ok(2), externalAgents: ok(1) }, koreanFormatMessage);
     expect(card.badge).toBe("6개");
-    expect(texts(card)).toEqual(["앱 2", "채널로 들어오는 주소 1", "외부로 보내는 알림 2", "외부 에이전트 연결 1"]);
+    expect(texts(card)).toEqual(["앱 2", "들어오는 웹훅 1", "나가는 웹훅 2", "외부 에이전트 연결 1"]);
   });
 
   it("권한 없음과 못 읽음은 0이 아니고 합계도 막으며 워크스페이스 권한 표시를 세운다", () => {
@@ -223,14 +223,14 @@ describe("외부 연결 카드", () => {
     );
     expect(card.badge).toBeNull();
     expect(card.permission).toBe("workspaceAdmin");
-    expect(texts(card)).toEqual(["앱 2", "외부로 보내는 알림 읽지 못했어요", "외부 에이전트 연결 확인하는 중이에요"]);
+    expect(texts(card)).toEqual(["앱 2", "나가는 웹훅 읽지 못했어요", "외부 에이전트 연결 확인하는 중이에요"]);
   });
 
   it("서버가 앱 목록을 싣지 않으면 「앱」 칩이 서지 않고 합계는 나머지 셋으로 낸다 (#3860)", () => {
     const ok = (n: number) => ({ state: "ok" as const, value: n });
     const card = externalCard({ apps: READ_ABSENT, incoming: ok(1), outgoing: ok(2), externalAgents: ok(1) }, koreanFormatMessage);
     // 「읽지 못했어요」가 아니다: 이 서버는 몇 번을 다시 물어도 같은 답을 한다.
-    expect(texts(card)).toEqual(["채널로 들어오는 주소 1", "외부로 보내는 알림 2", "외부 에이전트 연결 1"]);
+    expect(texts(card)).toEqual(["들어오는 웹훅 1", "나가는 웹훅 2", "외부 에이전트 연결 1"]);
     expect(card.badge).toBe("4개");
   });
 
@@ -262,7 +262,7 @@ describe("외부 연결 카드", () => {
       englishFormatMessage
     );
     expect(full.badge).toBe("3 items");
-    expect(texts(full)).toEqual(["Apps 2", "Incoming addresses 0", "Outgoing notifications 0", "External agent links 1"]);
+    expect(texts(full)).toEqual(["Apps 2", "Incoming webhooks 0", "Outgoing webhooks 0", "External agent links 1"]);
     expect([full.title, full.meaning, full.badge ?? "", full.linkLabel, ...texts(full)].join(" ")).not.toMatch(
       /[가-힣]/
     );
@@ -271,7 +271,7 @@ describe("외부 연결 카드", () => {
       { apps: ok(2), incoming: { state: "denied" }, outgoing: { state: "error" }, externalAgents: READ_LOADING },
       englishFormatMessage
     );
-    expect(texts(partial)).toEqual(["Apps 2", "Outgoing notifications Could not load", "External agent links Checking"]);
+    expect(texts(partial)).toEqual(["Apps 2", "Outgoing webhooks Could not load", "External agent links Checking"]);
     expect(texts(partial).join(" ")).not.toMatch(/[가-힣]/);
   });
 });
