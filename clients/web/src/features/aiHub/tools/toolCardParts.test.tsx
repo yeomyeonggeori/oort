@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, type ReactElement } from "react";
@@ -9,28 +10,34 @@ import { deriveCatalogMode } from "@momo/core/design/deriveCatalog";
 import { THEME_CATALOG } from "@momo/core/design/themeCatalog.generated";
 import { THEMES, type Mode } from "@momo/core/design/themes";
 import { LOCAL_TOOL_IDS, LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
+import { AiLogo } from "@/features/settings/aiAccountsParts";
 import { ToolMarkTile } from "./toolCardParts";
 import {
+  EXPECTED_TEXT_ONLY_TOOL_IDS,
+  EXPECTED_TOOL_LOGO_IDS,
   VERIFIED_TOOL_LOGOS,
-  missingOfficialToolLogos,
   resolveToolLogo,
+  toolLogoRegistryDrift,
   type ToolLogoAsset,
   type ToolLogoRegistry,
 } from "./toolLogoCatalog";
 
 const ROOT = resolve(__dirname, "../../../../../..");
 const readRepo = (rel: string) => readFileSync(resolve(ROOT, rel), "utf8");
+const sha256Repo = (rel: string) =>
+  createHash("sha256").update(readFileSync(resolve(ROOT, rel))).digest("hex");
 
-const SAMPLE_ASSET: ToolLogoAsset = {
-  viewBox: "0 0 24 24",
-  paths: ["M4 4h16v16H4z"],
-  source: { origin: "fixture://official", version: "1.0.0", license: "MIT" },
+const SAMPLE_SOURCE = {
+  file: "fixture://official.svg",
+  origin: "fixture://official",
+  version: "1.0.0",
+  fetchedAt: "2026-12-21",
+  terms: "fixture",
 };
-const ALL_FOUR_SAMPLE: ToolLogoRegistry = {
-  claude: SAMPLE_ASSET,
-  codex: SAMPLE_ASSET,
-  grok: SAMPLE_ASSET,
-  antigravity: SAMPLE_ASSET,
+const SAMPLE_ASSET: ToolLogoAsset = {
+  light: "fixture://official-light.svg",
+  dark: "fixture://official-dark.svg",
+  source: { light: SAMPLE_SOURCE, dark: SAMPLE_SOURCE },
 };
 
 const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -59,45 +66,177 @@ afterEach(() => {
 });
 
 describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, ADR-0193 D28)", () => {
-  it("공식 표식 네 도구는 단색 currentColor SVG · 원래 viewBox · 여백으로 그리고 중복 낭독을 막는다", () => {
-    for (const id of LOCAL_TOOL_IDS) {
-      const box = mount(<ToolMarkTile tool={id} mark="X" logos={ALL_FOUR_SAMPLE} />);
+  it("제품 표(VERIFIED_TOOL_LOGOS)는 닫힌 결정(셋은 화면별 공식 파일, codex는 null)과 정확히 일치한다", () => {
+    expect(Object.keys(VERIFIED_TOOL_LOGOS)).toEqual([...LOCAL_TOOL_IDS]);
+    expect(EXPECTED_TOOL_LOGO_IDS).toEqual(["claude", "grok", "antigravity"]);
+    expect(EXPECTED_TEXT_ONLY_TOOL_IDS).toEqual(["codex"]);
+    expect(toolLogoRegistryDrift(VERIFIED_TOOL_LOGOS)).toEqual({
+      missing: [],
+      unexpected: [],
+    });
+
+    // 공식 파일 경로 · 화면별 매핑 · 원본 바이트(sha256) · 원래 viewBox/크기 고정.
+    const claude = VERIFIED_TOOL_LOGOS.claude;
+    expect(claude).not.toBeNull();
+    expect(claude?.light).toBe(claude?.dark);
+    expect(claude?.source.light.file).toBe("clients/web/src/assets/tools/claude-mark-clay.svg");
+    expect(claude?.source.dark.file).toBe("clients/web/src/assets/tools/claude-mark-clay.svg");
+    expect(sha256Repo("clients/web/src/assets/tools/claude-mark-clay.svg")).toBe(
+      "6d53db4be375e899c937c26cf16684a80d6e869b1928d72b37748bef2560e219"
+    );
+    expect(readRepo("clients/web/src/assets/tools/claude-mark-clay.svg")).toContain('viewBox="0 0 94 94"');
+
+    expect(VERIFIED_TOOL_LOGOS.codex).toBeNull();
+
+    const grok = VERIFIED_TOOL_LOGOS.grok;
+    expect(grok).not.toBeNull();
+    expect(grok?.light).not.toBe(grok?.dark);
+    expect(grok?.source.light.file).toBe("clients/web/src/assets/tools/grok.svg");
+    expect(grok?.source.dark.file).toBe("clients/web/src/assets/tools/grok-mono-white.png");
+    expect(sha256Repo("clients/web/src/assets/tools/grok.svg")).toBe(
+      "c3db0dfaf760b702b8490c6cbefe07fd8bfe00db43cae6a0acccf768f44d6179"
+    );
+    expect(readRepo("clients/web/src/assets/tools/grok.svg")).toContain('viewBox="0 0 512 512"');
+    const grokDarkBuf = readFileSync(resolve(ROOT, "clients/web/src/assets/tools/grok-mono-white.png"));
+    expect(createHash("sha256").update(grokDarkBuf).digest("hex")).toBe(
+      "668792727b6783736b6f1df463c47a25d8cc2fc63dcebf4f96395d638b39cd95"
+    );
+    expect(grokDarkBuf.readUInt32BE(16)).toBe(512);
+    expect(grokDarkBuf.readUInt32BE(20)).toBe(512);
+
+    const antigravity = VERIFIED_TOOL_LOGOS.antigravity;
+    expect(antigravity).not.toBeNull();
+    expect(antigravity?.light).not.toBe(antigravity?.dark);
+    expect(antigravity?.source.light.file).toBe("clients/web/src/assets/tools/antigravity-dark.svg");
+    expect(antigravity?.source.dark.file).toBe("clients/web/src/assets/tools/antigravity-light.svg");
+    expect(sha256Repo("clients/web/src/assets/tools/antigravity-dark.svg")).toBe(
+      "5b5d0cfd07cb79ba5d299d80b754e7c91d782dc1199811688dec67a0a11ba240"
+    );
+    expect(sha256Repo("clients/web/src/assets/tools/antigravity-light.svg")).toBe(
+      "5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81"
+    );
+    expect(readRepo("clients/web/src/assets/tools/antigravity-dark.svg")).toContain('viewBox="0 0 180 180"');
+    expect(readRepo("clients/web/src/assets/tools/antigravity-light.svg")).toContain('viewBox="0 0 180 180"');
+  });
+
+  it("닫힌 표 변조 검출: 세 도구 중 하나라도 빠지거나 codex에 임의 그림이 들어가면 빨강이다", () => {
+    for (const id of EXPECTED_TOOL_LOGO_IDS) {
+      const dropped: ToolLogoRegistry = { ...VERIFIED_TOOL_LOGOS, [id]: null };
+      expect(toolLogoRegistryDrift(dropped), `${id}:null`).toEqual({
+        missing: [id],
+        unexpected: [],
+      });
+      expect(resolveToolLogo(id, dropped)).toBeNull();
+
+      const emptyLight: ToolLogoRegistry = {
+        ...VERIFIED_TOOL_LOGOS,
+        [id]: { ...VERIFIED_TOOL_LOGOS[id]!, light: "" },
+      };
+      expect(toolLogoRegistryDrift(emptyLight), `${id}:empty-light`).toEqual({
+        missing: [id],
+        unexpected: [],
+      });
+
+      const emptyDark: ToolLogoRegistry = {
+        ...VERIFIED_TOOL_LOGOS,
+        [id]: { ...VERIFIED_TOOL_LOGOS[id]!, dark: "   " },
+      };
+      expect(toolLogoRegistryDrift(emptyDark), `${id}:empty-dark`).toEqual({
+        missing: [id],
+        unexpected: [],
+      });
+    }
+
+    const withArbitraryCodex: ToolLogoRegistry = {
+      ...VERIFIED_TOOL_LOGOS,
+      codex: SAMPLE_ASSET,
+    };
+    expect(toolLogoRegistryDrift(withArbitraryCodex)).toEqual({
+      missing: [],
+      unexpected: ["codex"],
+    });
+  });
+
+  it("공식 표식 세 도구는 받은 그대로 <img>(16px object-contain, 색 덮어쓰기 0 · 인라인 SVG 0)로 그리고 화면별 판을 나눈다", () => {
+    // Claude Code: 두 화면에 claude-mark-clay.svg 한 장
+    {
+      const box = mount(<ToolMarkTile tool="claude" mark="C" />);
+      const tile = box.querySelector('[data-tool-mark="claude"]');
+      expect(tile?.getAttribute("data-tool-mark-kind")).toBe("logo");
+      expect(tile?.getAttribute("aria-hidden")).toBe("true");
+      expect(tile?.hasAttribute("tabindex")).toBe(false);
+      expect(tile?.textContent).toBe("");
+      expect(tile?.querySelector("svg")).toBeNull();
+      const imgs = tile?.querySelectorAll<HTMLImageElement>('img[data-tool-logo="claude"]');
+      expect(imgs?.length).toBe(1);
+      const img = imgs?.[0];
+      expect(img?.getAttribute("src")).toBe(VERIFIED_TOOL_LOGOS.claude?.light);
+      expect(img?.getAttribute("data-tool-logo-scheme")).toBe("both");
+      expect(img?.getAttribute("alt")).toBe("");
+      expect(img?.getAttribute("aria-hidden")).toBe("true");
+      expect(img?.getAttribute("class")).toContain("size-4");
+      expect(img?.getAttribute("class")).toContain("object-contain");
+      expect(img?.hasAttribute("style")).toBe(false);
+    }
+
+    // Grok Build · Antigravity: 밝음 · 어두움 두 판
+    for (const id of ["grok", "antigravity"] as const) {
+      const box = mount(<ToolMarkTile tool={id} mark="X" />);
       const tile = box.querySelector(`[data-tool-mark="${id}"]`);
       expect(tile?.getAttribute("data-tool-mark-kind"), id).toBe("logo");
       expect(tile?.getAttribute("aria-hidden"), id).toBe("true");
-      expect(tile?.hasAttribute("tabindex"), id).toBe(false);
-      expect(tile?.textContent, id).toBe("");
-      const svg = tile?.querySelector(`svg[data-tool-logo="${id}"]`);
-      expect(svg?.getAttribute("viewBox"), id).toBe(SAMPLE_ASSET.viewBox);
-      expect(svg?.getAttribute("fill"), id).toBe("currentColor");
-      expect(svg?.getAttribute("aria-hidden"), id).toBe("true");
-      expect(svg?.getAttribute("focusable"), id).toBe("false");
-      expect(svg?.getAttribute("class"), id).toContain("size-4");
-      expect(svg?.hasAttribute("style"), id).toBe(false);
-      expect(svg?.querySelector("linearGradient, radialGradient"), id).toBeNull();
+      expect(tile?.querySelector("svg"), id).toBeNull();
+      const lightImg = tile?.querySelector<HTMLImageElement>(
+        `img[data-tool-logo="${id}"][data-tool-logo-scheme="light"]`
+      );
+      const darkImg = tile?.querySelector<HTMLImageElement>(
+        `img[data-tool-logo="${id}"][data-tool-logo-scheme="dark"]`
+      );
+      expect(lightImg?.getAttribute("src"), `${id}:light`).toBe(VERIFIED_TOOL_LOGOS[id]?.light);
+      expect(darkImg?.getAttribute("src"), `${id}:dark`).toBe(VERIFIED_TOOL_LOGOS[id]?.dark);
+      expect(lightImg?.getAttribute("class"), `${id}:light`).toContain("tool-mark-light");
+      expect(darkImg?.getAttribute("class"), `${id}:dark`).toContain("tool-mark-dark");
+      for (const img of [lightImg, darkImg]) {
+        expect(img?.getAttribute("alt"), id).toBe("");
+        expect(img?.getAttribute("aria-hidden"), id).toBe("true");
+        expect(img?.getAttribute("class"), id).toContain("size-4");
+        expect(img?.getAttribute("class"), id).toContain("object-contain");
+        expect(img?.hasAttribute("style"), id).toBe(false);
+      }
     }
+
+    // tokens.css가 루트 스킴(data-theme · prefers-color-scheme)에 따라 밝음/어두움 판을 가른다.
+    const tokens = readRepo("clients/web/src/design/tokens.css");
+    expect(tokens).toContain(".tool-mark-light");
+    expect(tokens).toContain(".tool-mark-dark");
+    expect(tokens).toContain(':root[data-theme="dark"] .tool-mark-light');
+    expect(tokens).toContain(':root[data-theme="dark"] .tool-mark-dark');
+    expect(tokens).toContain(':root:not([data-theme="light"]) .tool-mark-light');
+    expect(tokens).toContain(':root:not([data-theme="light"]) .tool-mark-dark');
   });
 
-  it("단독 자리에서만 label로 한 번 낭독하고 내부 SVG는 장식으로 감춘다", () => {
-    const box = mount(<ToolMarkTile tool="claude" mark="C" label={LOCAL_TOOL_NAME.claude} logos={ALL_FOUR_SAMPLE} />);
+  it("단독 자리에서만 label로 한 번 낭독하고 내부 그림은 장식으로 감춘다", () => {
+    const box = mount(<ToolMarkTile tool="claude" mark="C" label={LOCAL_TOOL_NAME.claude} />);
     const tile = box.querySelector('[data-tool-mark="claude"]');
     expect(tile?.getAttribute("role")).toBe("img");
     expect(tile?.getAttribute("aria-label")).toBe(LOCAL_TOOL_NAME.claude);
     expect(tile?.hasAttribute("aria-hidden")).toBe(false);
-    expect(tile?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(tile?.querySelector("img")?.getAttribute("aria-hidden")).toBe("true");
+    expect(tile?.querySelector("img")?.getAttribute("alt")).toBe("");
   });
 
-  it("표식 없음 · 모르는 도구 · 식별자 생략은 글자로 돌아가며 칸 규격이 같다(줄 높이 차 0px)", () => {
-    const logoClass = mount(<ToolMarkTile tool="claude" mark="C" logos={ALL_FOUR_SAMPLE} />)
+  it("codex · 모르는 도구 · 식별자 생략은 글자로 돌아가며 칸 규격이 같다(줄 높이 차 0px)", () => {
+    const logoClass = mount(<ToolMarkTile tool="claude" mark="C" />)
       .querySelector("[data-tool-mark]")
       ?.getAttribute("class");
     for (const [label, node, expectedText] of [
-      ["표식 없음(null)", <ToolMarkTile tool="claude" mark="C" />, "C"],
-      ["모르는 도구", <ToolMarkTile tool="unknown-tool" mark="U" logos={ALL_FOUR_SAMPLE} />, "U"],
+      ["codex(글자 칸)", <ToolMarkTile tool="codex" mark="X" />, "X"],
+      ["모르는 도구", <ToolMarkTile tool="unknown-tool" mark="U" />, "U"],
       ["식별자 생략", <ToolMarkTile mark="M" />, "M"],
     ] as const) {
       const tile = mount(node).querySelector("[data-tool-mark]");
       expect(tile?.getAttribute("data-tool-mark-kind"), label).toBe("text");
+      expect(tile?.querySelector("img"), label).toBeNull();
       expect(tile?.querySelector("svg"), label).toBeNull();
       expect(tile?.textContent, label).toBe(expectedText);
       expect(tile?.getAttribute("class"), label).toBe(logoClass);
@@ -106,18 +245,7 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
     expect(readRepo("clients/web/src/design/tokens.css")).toContain("--spacing-admin-tile: 36px;");
   });
 
-  it("ADR-0193 수용 기준 17: 지원 대상 넷 중 하나라도 빠지면 대조 함수가 누락을 잡는다", () => {
-    expect(missingOfficialToolLogos(ALL_FOUR_SAMPLE)).toEqual([]);
-    for (const id of LOCAL_TOOL_IDS) {
-      expect(missingOfficialToolLogos({ ...ALL_FOUR_SAMPLE, [id]: null }), id).toEqual([id]);
-      expect(missingOfficialToolLogos({ ...ALL_FOUR_SAMPLE, [id]: { ...SAMPLE_ASSET, paths: [] } }), `${id}:empty`).toEqual([id]);
-      expect(resolveToolLogo(id, { ...ALL_FOUR_SAMPLE, [id]: null })).toBeNull();
-    }
-    expect(Object.keys(VERIFIED_TOOL_LOGOS)).toEqual([...LOCAL_TOOL_IDS]);
-    expect(missingOfficialToolLogos(VERIFIED_TOOL_LOGOS)).toEqual([...LOCAL_TOOL_IDS]);
-  });
-
-  it("밝게 · 어둡게 · 사용자 테마 전체에서 표식 색(--ink)과 칸 바탕(--surface-muted) 대비가 3:1 이상이다", () => {
+  it("밝게 · 어둡게 · 사용자 테마 전체에서 글자 표식(--ink)과 칸 바탕(--surface-muted) 대비가 3:1 이상이다", () => {
     let checked = 0;
     for (const [id, pair] of Object.entries(THEMES)) {
       for (const mode of ["light", "dark"] as const) {
@@ -139,9 +267,28 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
     expect(checked).toBeGreaterThanOrEqual(63);
   });
 
-  it("D28 자리 경계: 내 도구 두 카드는 식별자를 넘기고 쓰지 않는 자리 4곳은 0건, 고지 문서에 4종과 상표 문구가 있다", () => {
+  it("D28 자리 경계: 내 도구 · 내 계정 · 연결 카드가 같은 표식 체계를 쓰고 쓰지 않는 자리 4곳은 0건, 고지 문서가 실제 출처를 적는다", () => {
     expect(readRepo("clients/web/src/features/aiHub/tools/HarnessCard.tsx")).toContain("<ToolMarkTile tool={harness}");
     expect(readRepo("clients/web/src/features/aiHub/tools/InstallOnlyToolCard.tsx")).toContain("<ToolMarkTile tool={tool}");
+    expect(readRepo("clients/web/src/features/settings/AiMyAccountsSection.tsx")).toContain("<AiLogo tool={row.harness}");
+    expect(readRepo("clients/web/src/features/chat/AiConnectCard.tsx")).toContain("tool={id}");
+    expect(readRepo("clients/web/src/features/chat/AiConnectCard.tsx")).toContain('tool="grok"');
+
+    // AiLogo도 코딩 도구 식별자가 오면 같은 공식 표식을, codex · 일반 키는 글자를 그린다.
+    {
+      const claudeBox = mount(<AiLogo tool="claude" mark="C" />);
+      expect(claudeBox.querySelector('[data-tool-mark="claude"]')?.getAttribute("data-tool-mark-kind")).toBe("logo");
+      expect(claudeBox.querySelector('img[data-tool-logo="claude"]')).not.toBeNull();
+
+      const codexBox = mount(<AiLogo tool="codex" mark="X" />);
+      expect(codexBox.querySelector('[data-tool-mark="codex"]')?.getAttribute("data-tool-mark-kind")).toBe("text");
+      expect(codexBox.textContent).toBe("X");
+
+      const keyBox = mount(<AiLogo mark="K" />);
+      expect(keyBox.querySelector("img")).toBeNull();
+      expect(keyBox.textContent).toBe("K");
+    }
+
     for (const rel of [
       "clients/web/src/features/welcome/harnessLogin/HarnessLoginDialog.tsx",
       "clients/web/src/features/settings/AddSubscriptionDialog.tsx",
@@ -150,9 +297,18 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
     ]) {
       expect(readRepo(rel), rel).not.toMatch(/ToolMarkTile|data-tool-mark|data-tool-logo/);
     }
+
     const notices = readRepo("legal/THIRD_PARTY_NOTICES.md");
     expect(notices).toContain("Coding tool marks (ADR-0193 D28, #7818)");
     expect(notices).toContain("상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다");
+    expect(notices).toContain("2026-12-21");
+    expect(notices).toContain("claude-mark-clay.svg");
+    expect(notices).toContain("grok.svg");
+    expect(notices).toContain("grok-mono-white.png");
+    expect(notices).toContain("antigravity-dark.svg");
+    expect(notices).toContain("antigravity-light.svg");
+    expect(notices).not.toContain("오프라인 작업 환경");
+    expect(notices).not.toContain("미탑재");
     for (const id of LOCAL_TOOL_IDS) expect(notices, id).toContain(`(\`${id}\`)`);
   });
 });

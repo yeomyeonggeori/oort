@@ -257,14 +257,14 @@ Direct desktop (Tauri shell) dependencies an ADR introduced. The full
 
 ### Coding tool marks (ADR-0193 D28, #7818)
 
-External coding tool marks rendered in `clients/web/src/features/aiHub/tools/toolCardParts.tsx` (`ToolMarkTile`). Unverified files are not bundled; until each official file's source, version, and license are verified, `VERIFIED_TOOL_LOGOS` keeps that entry `null` and falls back to the text mark.
+Official coding tool mark assets bundled unmodified under `clients/web/src/assets/tools/` and rendered via `clients/web/src/features/aiHub/tools/toolCardParts.tsx` (`ToolMarkTile` / `ToolMarkGraphic`, registry in `toolLogoCatalog.ts`). Files are used as received (no redrawing, cropping, or recoloring).
 
-| Tool (`LocalToolId`) | Source | Version | License | Trademark & usage notice |
-|---|---|---|---|---|
-| Claude Code (`claude`) | 미확인(오프라인 작업 환경 — 공식 원본·출처 확인 대기, 미탑재) | — | — | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
-| Codex CLI (`codex`) | 미확인(오프라인 작업 환경 — 공식 원본·출처 확인 대기, 미탑재) | — | — | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
-| Grok Build (`grok`) | 미확인(오프라인 작업 환경 — 공식 원본·출처 확인 대기, 미탑재) | — | — | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
-| Antigravity (`antigravity`) | 미확인(오프라인 작업 환경 — 공식 원본·출처 확인 대기, 미탑재) | — | — | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Tool (`LocalToolId`) | Bundled file(s) | Source | Version · Fetched | License / Usage terms | Trademark & usage notice |
+|---|---|---|---|---|---|
+| Claude Code (`claude`) | `claude-mark-clay.svg` (light · dark 공용) | https://www.anthropic.com/press-kit → https://assets.claude.com/ae59ca4ca194dac9c9dc3bc78c5829468cb0e8af.zip (`Anthropic media resources/Anthropic logos/Claude logos/3 Claude Spark/SVG/Claude Spark - Clay.svg`) | sha256 `6d53db4be375e899c937c26cf16684a80d6e869b1928d72b37748bef2560e219` (zip ETag `"4db2b7eab62bbb1112e5aade1e898a40"`, file date 2025-10-07) · fetched 2026-12-21 | 묶음 안 조건 문서 없음. Anthropic Trademark Guidelines (Effective Aug 1, 2024, https://www.anthropic.com/legal/trademark-guidelines); Claude Agent SDK Branding guidelines (https://code.claude.com/docs/en/agent-sdk/overview, 페이지 날짜 확인 못 함) | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Codex CLI (`codex`) | 없음(글자 없는 공식 표식이 없어 `VERIFIED_TOOL_LOGOS.codex = null`, 글자 칸 그대로) | 확인한 곳: https://openai.com/brand/ (`Codex-logos.zip`은 표식 + 글자 묶음 둘뿐) | 확인일 2026-12-21 | 해당 없음(파일 미수록) | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Grok Build (`grok`) | 밝음 `grok.svg` · 어두움 `grok-mono-white.png` | 밝음: https://grok.com/images/favicon.svg (docs.grok.com 배포 `93ab8b6b4a0603a0fce3672a1da994bbd3afd181` 아이콘과 sha256 동일) · 어두움: https://grok.com/images/android-chrome-monochrome-512x512.png (via https://grok.com/manifest.webmanifest) | `grok.svg`: sha256 `c3db0dfaf760b702b8490c6cbefe07fd8bfe00db43cae6a0acccf768f44d6179`, Last-Modified 2026-12-20, ETag `W/"261e-1a291b59430"`; `grok-mono-white.png`: sha256 `668792727b6783736b6f1df463c47a25d8cc2fc63dcebf4f96395d638b39cd95`, Last-Modified 2026-12-20, ETag `W/"1f43-1a291b59430"` · fetched 2026-12-21 | 사용 조건 확인 못 함(x.ai 주소 여섯 곳 자동 요청 403 응답; grok.com · docs.grok.com/build/overview 에 브랜드 · 프레스 링크 없음) | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Antigravity (`antigravity`) | 밝음 `antigravity-dark.svg` · 어두움 `antigravity-light.svg` | 밝음: https://antigravity.google/assets/image/brand/antigravity-icon__one-color.svg · 어두움: https://antigravity.google/assets/image/brand/antigravity-icon__white.svg (via https://antigravity.google/press/) | `antigravity-dark.svg`: sha256 `5b5d0cfd07cb79ba5d299d80b754e7c91d782dc1199811688dec67a0a11ba240`, ETag `"6b28700a-1b3"`, press kit file date 2026-10-02; `antigravity-light.svg`: sha256 `5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81`, ETag `"6b28700a-1b1"` · fetched 2026-12-21 | 프레스 페이지에 사용 조건 · 상표 문구 없음; Google Terms of Service (Effective July 30, 2026, https://policies.google.com/terms) 및 Google Brand Permissions 개요 (https://partnermarketinghub.withgoogle.com/brands/google/overview/, 세부 페이지 확인 못 함) | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
 
 ## Historical (frozen snapshots)
 

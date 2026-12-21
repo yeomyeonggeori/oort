@@ -5,6 +5,8 @@ import { literalSegments } from "@momo/core/features/settings/teamKeyForm";
 import { cn } from "@/design/lib/cn";
 import { IconButton } from "@/design/ui/icon-button";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { ToolMarkGraphic } from "@/features/aiHub/tools/toolCardParts";
+import { resolveToolLogo } from "@/features/aiHub/tools/toolLogoCatalog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -54,20 +56,26 @@ export function AiSource({ children }: { children: ReactNode }) {
   );
 }
 
-/** 시안 `.lg`: 로고 칸. 글자 한두 개를 싣는다(회사 로고 자산은 쓰지 않는다). */
+/** 시안 `.lg`: 로고 칸. 코딩 도구(`tool`)는 공식 표식을, 그 밖은 글자 한두 개를 싣는다. */
 export function AiLogo({
+  tool,
   mark,
   large = false,
   small = false,
 }: {
+  /** 공용 코딩 도구 식별자(`LOCAL_TOOL_IDS`). 표식이 있으면 공식 표식, 없으면 `mark` 글자. */
+  tool?: string;
   mark: string;
   large?: boolean;
   /** 채팅 연결 카드의 줄(시안 `.lg` 30, #2944). */
   small?: boolean;
 }) {
+  const logo = resolveToolLogo(tool);
   return (
     <span
       aria-hidden="true"
+      data-tool-mark={tool}
+      data-tool-mark-kind={tool ? (logo ? "logo" : "text") : undefined}
       className={cn(
         "grid shrink-0 place-items-center border border-line font-bold text-ink",
         large
@@ -77,7 +85,7 @@ export function AiLogo({
             : "ai-logo rounded-md bg-surface-muted text-meta"
       )}
     >
-      {mark}
+      {logo && tool ? <ToolMarkGraphic tool={tool} logo={logo} /> : mark}
     </span>
   );
 }
