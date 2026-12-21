@@ -344,6 +344,12 @@ export const catalog: MessageCatalog = {
       "value": "外部で実行するエージェントをメンバーとして追加します。接続情報は発行直後に一度だけ表示されます。"
     }
   ],
+  "aiHub.externalRow.outgoingDetail2": [
+    {
+      "type": 0,
+      "value": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。"
+    }
+  ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,

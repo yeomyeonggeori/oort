@@ -4,7 +4,29 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { findLegacyTerms, AI_EXTERNAL_ROWS, AI_EXTERNAL_KEYS } from "@momo/core/features/ai/aiHubModel";
-import type { AppLocale } from "@/i18n/localeStore";
+import enAiHub from "@momo/core/i18n/catalogs/en-US/aiHub.json";
+import esAiHub from "@momo/core/i18n/catalogs/es-419/aiHub.json";
+import frAiHub from "@momo/core/i18n/catalogs/fr-FR/aiHub.json";
+import jaAiHub from "@momo/core/i18n/catalogs/ja-JP/aiHub.json";
+import koAiHub from "@momo/core/i18n/catalogs/ko-KR/aiHub.json";
+import zhHansAiHub from "@momo/core/i18n/catalogs/zh-Hans/aiHub.json";
+import zhHantAiHub from "@momo/core/i18n/catalogs/zh-Hant/aiHub.json";
+import enOutbound from "@momo/core/i18n/catalogs/en-US/outboundNotifications.json";
+import esOutbound from "@momo/core/i18n/catalogs/es-419/outboundNotifications.json";
+import frOutbound from "@momo/core/i18n/catalogs/fr-FR/outboundNotifications.json";
+import jaOutbound from "@momo/core/i18n/catalogs/ja-JP/outboundNotifications.json";
+import koOutbound from "@momo/core/i18n/catalogs/ko-KR/outboundNotifications.json";
+import zhHansOutbound from "@momo/core/i18n/catalogs/zh-Hans/outboundNotifications.json";
+import zhHantOutbound from "@momo/core/i18n/catalogs/zh-Hant/outboundNotifications.json";
+import enSettings from "@momo/core/i18n/catalogs/en-US/settings.json";
+import esSettings from "@momo/core/i18n/catalogs/es-419/settings.json";
+import frSettings from "@momo/core/i18n/catalogs/fr-FR/settings.json";
+import jaSettings from "@momo/core/i18n/catalogs/ja-JP/settings.json";
+import koSettings from "@momo/core/i18n/catalogs/ko-KR/settings.json";
+import zhHansSettings from "@momo/core/i18n/catalogs/zh-Hans/settings.json";
+import zhHantSettings from "@momo/core/i18n/catalogs/zh-Hant/settings.json";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { ExternalInput } from "./aiHubOverviewModel";
@@ -32,9 +54,18 @@ vi.mock("@/features/settings/AgentCredentialsSection", () => ({ AgentCredentials
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 // 화면 글은 사전 키다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
 let koLocale: AppLocale;
+let enLocale: AppLocale;
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   koLocale = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
 });
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -45,7 +76,7 @@ afterEach(() => {
   host = null;
 });
 
-async function mountAt(path: string): Promise<HTMLElement> {
+async function mountAt(path: string, locale: AppLocale = koLocale): Promise<HTMLElement> {
   const { AiExternalPane } = await import("./AiExternalPane");
   host = document.createElement("div");
   document.body.append(host);
@@ -53,7 +84,7 @@ async function mountAt(path: string): Promise<HTMLElement> {
   act(() =>
     root?.render(
       createElement(LocaleProvider, {
-        locale: koLocale,
+        locale,
         children: createElement(
           MemoryRouter,
           { initialEntries: [`/ai/external${path === "/" ? "" : path}`] },
@@ -234,5 +265,37 @@ describe("외부 연결 상세 (AIH-8)", () => {
     reads.input = { apps: OK(0), incoming: OK(0), outgoing: OK(0), externalAgents: OK(0) };
     const el = await mountAt("/nope");
     expect(el.querySelector('[data-testid="ai-external-row-apps"]')).not.toBeNull();
+  });
+
+  it("H1: 외부로 보내는 알림 머리글이 새 두 범위 규칙을 말하고 7개 언어 모두 옛 단일 채널 금지 문구를 남기지 않는다", async () => {
+    reads.input = { apps: OK(0), incoming: OK(0), outgoing: OK(0), externalAgents: OK(0) };
+    const koEl = await mountAt("/outgoing", koLocale);
+    const koHead = koEl.querySelector('[data-testid="ai-external-detail-outgoing"]')?.textContent ?? "";
+    expect(koHead).toContain("공간 전체");
+    expect(koHead).toContain("채널 선택");
+    expect(koHead).not.toContain("채널 하나만 골라 보낼 수는 없어요");
+
+    act(() => root?.unmount());
+    host?.remove();
+    const enEl = await mountAt("/outgoing", enLocale);
+    const enHead = enEl.querySelector('[data-testid="ai-external-detail-outgoing"]')?.textContent ?? "";
+    expect(enHead).toContain("whole workspace");
+    expect(enHead).toContain("specific channels");
+    expect(enHead).not.toMatch(/can't pick just one channel|single channel/i);
+
+    const localeCatalogs = [
+      ["ko-KR", koAiHub, koSettings, koOutbound],
+      ["en-US", enAiHub, enSettings, enOutbound],
+      ["es-419", esAiHub, esSettings, esOutbound],
+      ["fr-FR", frAiHub, frSettings, frOutbound],
+      ["ja-JP", jaAiHub, jaSettings, jaOutbound],
+      ["zh-Hans", zhHansAiHub, zhHansSettings, zhHansOutbound],
+      ["zh-Hant", zhHantAiHub, zhHantSettings, zhHantOutbound],
+    ] as const;
+    for (const [locale, aiHub, settings, outbound] of localeCatalogs) {
+      const expectedScope = outbound["outboundNotifications.intro.scope"];
+      expect(aiHub["aiHub.externalRow.outgoingDetail2"], `${locale} aiHub`).toBe(expectedScope);
+      expect(settings["settings.eventSub.introLine2"], `${locale} settings`).toBe(expectedScope);
+    }
   });
 });

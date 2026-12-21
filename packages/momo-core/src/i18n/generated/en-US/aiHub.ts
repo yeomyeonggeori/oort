@@ -1065,7 +1065,7 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "Subscriptions cover the whole workspace. You can't pick just one channel."
+      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "aiHub.externalRow.outgoingDetailLegacy": [

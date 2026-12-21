@@ -51,6 +51,11 @@ export interface LiveActivityExternalEndEvent {
 export interface LiveActivitySystemStatus {
   readonly supported: boolean;
   readonly activitiesEnabled: boolean;
+  /**
+   * 서버의 Live Activity 지원이 확인되었는지 여부(#7988, fail-closed).
+   * 확인되기 전에는 새 시작·교체를 숨기고 이미 시작한 활동의 종료만 남긴다.
+   */
+  readonly serverSupported: boolean;
   readonly notificationPermission: PushPermissionView;
 }
 
@@ -61,6 +66,7 @@ export interface LiveActivitySystemStatus {
 export interface LiveActivityAdapter {
   isSupported(): boolean;
   areActivitiesEnabled(): boolean;
+  isServerSupported?(): boolean;
   start(target: LiveActivityTarget): Promise<ActiveLiveActivity>;
   stop(params: {
     activityId: string;
@@ -71,6 +77,7 @@ export interface LiveActivityAdapter {
   subscribeExternalEnd?(
     listener: (event: LiveActivityExternalEndEvent) => void,
   ): () => void;
+  subscribeAvailability?(listener: () => void): () => void;
 }
 
 export type LiveActivityErrorKind = 'start_failed' | 'stop_failed';
@@ -161,6 +168,46 @@ export function deriveRunLiveActivityView(input: {
     };
   }
 
+  const normalizedRunId = input.runId.toLowerCase();
+  const active = input.active;
+  const activeIsThis = active !== null && uuidEq(active.runId, input.runId);
+  const activeExpired = active !== null && input.nowMs >= active.expiresAtMs;
+  const activeLive = active !== null && !activeExpired;
+
+  const busy = input.busyRunId !== null && uuidEq(input.busyRunId, input.runId);
+  const errorKind =
+    input.error !== null && uuidEq(input.error.runId, input.runId)
+      ? input.error.kind
+      : null;
+
+  // 이미 시작한 활동의 종료는 서버 지원 확인 여부와 무관하게 남긴다(#7988).
+  if (activeIsThis && activeLive) {
+    return {
+      visible: true,
+      mode: 'on',
+      checked: true,
+      busy,
+      busyAction: busy ? input.busyAction : null,
+      showGeneralAlertOffNotice:
+        input.system.serverSupported &&
+        input.system.notificationPermission === 'denied',
+      errorKind,
+    };
+  }
+
+  // 서버 지원이 확인되지 않으면 새 시작 · 교체 · 설정 유도를 숨긴다(#7988, fail-closed).
+  if (!input.system.serverSupported) {
+    return {
+      visible: false,
+      mode: 'hidden',
+      checked: false,
+      busy: false,
+      busyAction: null,
+      showGeneralAlertOffNotice: false,
+      errorKind: null,
+    };
+  }
+
   if (!input.system.activitiesEnabled) {
     return {
       visible: true,
@@ -173,17 +220,9 @@ export function deriveRunLiveActivityView(input: {
     };
   }
 
-  const normalizedRunId = input.runId.toLowerCase();
-  const active = input.active;
-  const activeIsThis = active !== null && uuidEq(active.runId, input.runId);
-  const activeExpired = active !== null && input.nowMs >= active.expiresAtMs;
-  const activeLive = active !== null && !activeExpired;
-
   let mode: RunLiveActivityMode;
   let activeOtherAgentName: string | undefined;
-  if (activeIsThis && activeLive) {
-    mode = 'on';
-  } else if (
+  if (
     input.expiredRunIds.has(normalizedRunId) ||
     (activeIsThis && activeExpired)
   ) {
@@ -195,16 +234,10 @@ export function deriveRunLiveActivityView(input: {
     mode = 'off';
   }
 
-  const busy = input.busyRunId !== null && uuidEq(input.busyRunId, input.runId);
-  const errorKind =
-    input.error !== null && uuidEq(input.error.runId, input.runId)
-      ? input.error.kind
-      : null;
-
   return {
     visible: true,
     mode,
-    checked: mode === 'on',
+    checked: false,
     busy,
     busyAction: busy ? input.busyAction : null,
     showGeneralAlertOffNotice: input.system.notificationPermission === 'denied',

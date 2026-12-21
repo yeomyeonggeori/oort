@@ -557,7 +557,7 @@
   "settings.eventSub.eventsLabel": "要发送的事件",
   "settings.eventSub.eventsRequiredError": "请至少选择一个要发送的事件。",
   "settings.eventSub.introLine1": "将工作区中发生的事件推送到外部 HTTPS 地址。可用于接入 Slack 通知、内部仪表盘或自动化脚本。",
-  "settings.eventSub.introLine2": "订阅作用于整个工作区，无法仅针对单个频道发送。",
+  "settings.eventSub.introLine2": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。",
   "settings.eventSub.operatorOnlyContact": "如需向外推送事件，请联系所有者或管理员。",
   "settings.eventSub.operatorOnlyWho": "仅所有者和管理员可以创建或删除对外通知。",
   "settings.eventSub.pauseDelivery": "暂停推送",
