@@ -34,7 +34,7 @@ const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
 const MINSU = "00000000-0000-7000-8000-000000000102";
 const SEOYEON = "00000000-0000-7000-8000-000000000103";
-const KOMETTO = "00000000-0000-7000-8000-000000000401";
+const COMETTO = "00000000-0000-7000-8000-000000000401";
 const REL = "00000000-0000-7000-8000-000000000201";
 const PLAN = "00000000-0000-7000-8000-000000000202";
 const DESIGN = "00000000-0000-7000-8000-000000000203";
@@ -49,16 +49,16 @@ const COPY = {
   ko: {
     locale: "ko-KR",
     workspace: "달무리 스튜디오",
-    names: { [ME]: "이도현", [MINSU]: "최민수", [SEOYEON]: "박서연", [KOMETTO]: "코메토" },
+    names: { [ME]: "이도현", [MINSU]: "최민수", [SEOYEON]: "박서연", [COMETTO]: "코메토" },
     channels: { [REL]: "릴리스", [PLAN]: "계획", [DESIGN]: "design", [GENERAL]: "general" },
     before: [
       [SEOYEON, agoAt(18, 12), "내일 배포 노트 초안 올려 뒀어요. 빠진 항목 있으면 알려 주세요."],
       [ME, agoAt(18, 20), "좋아요, 내일 오전에 같이 봐요."],
     ],
     lines: [
-      [ME, 52, "@kometto 스테이징 로그랑 마이그레이션 상태를 정리해 줄래요?"],
-      [KOMETTO, 51, "네, 지금 볼게요. 스테이징 로그부터 훑고 마이그레이션 상태를 확인할게요."],
-      [KOMETTO, 42, "정리했어요. 마이그레이션은 전부 적용됐고, 결제 화면 오류가 한 건 남아 있어요. 점검 이야기는 따로 모아 두는 게 좋겠어서 채널 하나를 제안할게요."],
+      [ME, 52, "@cometto 스테이징 로그랑 마이그레이션 상태를 정리해 줄래요?"],
+      [COMETTO, 51, "네, 지금 볼게요. 스테이징 로그부터 훑고 마이그레이션 상태를 확인할게요."],
+      [COMETTO, 42, "정리했어요. 마이그레이션은 전부 적용됐고, 결제 화면 오류가 한 건 남아 있어요. 점검 이야기는 따로 모아 두는 게 좋겠어서 채널 하나를 제안할게요."],
     ],
     approval: {
       title: "채널 만들기",
@@ -71,20 +71,20 @@ const COPY = {
   en: {
     locale: "en-US",
     workspace: "Dalmuri Studio",
-    names: { [ME]: "Dohyun Lee", [MINSU]: "Minsu Choi", [SEOYEON]: "Seoyeon Park", [KOMETTO]: "Kometto" },
+    names: { [ME]: "Dohyun Lee", [MINSU]: "Minsu Choi", [SEOYEON]: "Seoyeon Park", [COMETTO]: "Cometto" },
     channels: { [REL]: "release", [PLAN]: "planning", [DESIGN]: "design", [GENERAL]: "general" },
     before: [
       [SEOYEON, agoAt(18, 12), "The draft release notes for tomorrow are up. Tell me if anything is missing."],
       [ME, agoAt(18, 20), "Great, let's go through them together in the morning."],
     ],
     lines: [
-      [ME, 52, "@kometto can you pull together the staging logs and where the migrations stand?"],
-      [KOMETTO, 51, "On it. I'll skim the staging logs first, then check the migrations."],
-      [KOMETTO, 42, "Done. Every migration is applied, and one checkout page error is still open. The release check deserves its own place, so I'm proposing a channel."],
+      [ME, 52, "@cometto can you pull together the staging logs and where the migrations stand?"],
+      [COMETTO, 51, "On it. I'll skim the staging logs first, then check the migrations."],
+      [COMETTO, 42, "Done. Every migration is applied, and one checkout page error is still open. The release check deserves its own place, so I'm proposing a channel."],
     ],
     approval: {
       title: "Create channel",
-      summary: "Kometto proposed this. Approving creates the channel with admin rights.",
+      summary: "Cometto proposed this. Approving creates the channel with admin rights.",
       rows: [["Channel", "#release-check"], ["Visibility", "Private"], ["Topic", "Tomorrow morning's release check"]],
       rationale: "You asked to keep the release check talk in one place",
     },
@@ -105,7 +105,7 @@ function fixture(lang) {
     person(ME, "human", "dohyun", { role: "owner" }),
     person(MINSU, "human", "minsu"),
     person(SEOYEON, "human", "seoyeon"),
-    person(KOMETTO, "agent", "kometto", { ownerMemberId: ME, capabilities: ["code"] }),
+    person(COMETTO, "agent", "cometto", { ownerMemberId: ME, capabilities: ["code"] }),
   ];
   const channels = [REL, PLAN, DESIGN, GENERAL].map((id) => ({ id, workspaceId: WS, kind: "public", name: c.channels[id], muted: false }));
   let seq = 400;
@@ -118,7 +118,7 @@ function fixture(lang) {
     };
   };
   const messages = [...c.before, ...c.lines].map(([author, ago, body]) => row(author, ago, body));
-  messages.push(row(KOMETTO, 42, c.approval.title, {
+  messages.push(row(COMETTO, 42, c.approval.title, {
     type: "approval_request",
     props: {
       approval_id: "0199aa11-2222-7000-8000-0000000000a1",

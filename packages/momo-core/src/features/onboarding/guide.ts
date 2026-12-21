@@ -17,8 +17,8 @@
 
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 
-/** 코메토 표정 id. #2806 규격 시트(`docs/brand/kometto/expressions.md`)와 같은 이름이다. */
-export const KOMETTO_EXPRESSIONS = [
+/** 코메토 표정 id. #2806 규격 시트(`docs/brand/cometto/expressions.md`)와 같은 이름이다. */
+export const COMETTO_EXPRESSIONS = [
   "idle",
   "thinking",
   "happy",
@@ -27,17 +27,17 @@ export const KOMETTO_EXPRESSIONS = [
   "sleepy",
 ] as const;
 
-export type KomettoExpression = (typeof KOMETTO_EXPRESSIONS)[number];
+export type ComettoExpression = (typeof COMETTO_EXPRESSIONS)[number];
 
 /** 표정의 이름(규격 시트·갤러리 표기)의 사전 키. 화면 문장이 아니고, 갤러리가 지금 언어로 푼다. */
-export const KOMETTO_EXPRESSION_NAME_KEYS = {
+export const COMETTO_EXPRESSION_NAME_KEYS = {
   idle: "onboarding.guide.expressionIdle",
   thinking: "onboarding.guide.expressionThinking",
   happy: "onboarding.guide.expressionHappy",
   flustered: "onboarding.guide.expressionFlustered",
   working: "onboarding.guide.expressionWorking",
   sleepy: "onboarding.guide.expressionSleepy",
-} as const satisfies Record<KomettoExpression, PlainMessageKey>;
+} as const satisfies Record<ComettoExpression, PlainMessageKey>;
 
 /** 온보딩 화면이 놓일 수 있는 상태. 화면은 상태를 고르고, 표정은 표가 고른다. */
 export const GUIDE_STATES = [
@@ -53,7 +53,7 @@ export type GuideState = (typeof GUIDE_STATES)[number];
 
 export type GuideStateRow = {
   readonly state: GuideState;
-  readonly expression: KomettoExpression;
+  readonly expression: ComettoExpression;
   /** ADR-0193 D11 표의 뜻의 사전 키. 사람이 읽는 설명이고 화면 문장이 아니다. */
   readonly meaningKey: PlainMessageKey;
 };
@@ -68,16 +68,16 @@ export const GUIDE_STATE_TABLE: readonly GuideStateRow[] = [
   { state: "skipped", expression: "sleepy", meaningKey: "onboarding.guide.stateSkipped" },
 ];
 
-export function expressionForState(state: GuideState): KomettoExpression {
+export function expressionForState(state: GuideState): ComettoExpression {
   const row = GUIDE_STATE_TABLE.find((r) => r.state === state);
   if (!row) throw new Error(`unknown onboarding guide state: ${String(state)}`);
   return row.expression;
 }
 
-export function isKomettoExpression(value: unknown): value is KomettoExpression {
+export function isComettoExpression(value: unknown): value is ComettoExpression {
   return (
     typeof value === "string" &&
-    (KOMETTO_EXPRESSIONS as readonly string[]).includes(value)
+    (COMETTO_EXPRESSIONS as readonly string[]).includes(value)
   );
 }
 
@@ -91,7 +91,7 @@ export function isKomettoExpression(value: unknown): value is KomettoExpression 
 export function assertGuideLine(line: string): string {
   if (typeof line !== "string" || line.trim() === "") {
     throw new Error(
-      "KomettoGuide needs a line: an expression alone does not tell the state (ADR-0193 D11)"
+      "ComettoGuide needs a line: an expression alone does not tell the state (ADR-0193 D11)"
     );
   }
   return line.trim();

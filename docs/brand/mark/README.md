@@ -132,8 +132,8 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 | `oort-mark-amber.svg` | regular | 단색 호박. 다크 바탕 |
 | `oort-mark-small-black.svg` | small | 16–32px 보정판 기준본 |
 | `clients/web/public/favicon.svg` | small | 탭 파비콘. 잉크 타일 + 오프화이트 링 + 호박 위성 |
-| `../kometto/I4-closeup-ink.png` | 레퍼런스 래스터 | 웹 아이콘(PWA·apple-touch)의 원본(owner 선택, 1254×1254, #2752; 데스크탑·폰은 #7642에서 C2-04로 전환) |
-| `../kometto/K6-flat-dark.png` | 레퍼런스 래스터 | S0 히어로의 원본(owner 선택, 1254×1254, #2732) |
+| `../cometto/I4-closeup-ink.png` | 레퍼런스 래스터 | 웹 아이콘(PWA·apple-touch)의 원본(owner 선택, 1254×1254, #2752; 데스크탑·폰은 #7642에서 C2-04로 전환) |
+| `../cometto/K6-flat-dark.png` | 레퍼런스 래스터 | S0 히어로의 원본(owner 선택, 1254×1254, #2732) |
 | `clients/web/public/oort-mark.svg` | small | 배경 없는 판. 채움이 스킴을 따라간다 |
 
 ## 웹 아이콘·S0 히어로: 코메토 레퍼런스 (#2732, #2752; 데스크탑·폰은 #7642에서 C2-04로 전환)
@@ -151,8 +151,8 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 
 | 원본 | 쓰는 곳 | 사실 |
 |---|---|---|
-| `docs/brand/kometto/I4-closeup-ink.png` | 웹 아이콘(PWA·apple-touch; #7642에서 데스크탑·폰은 C2-04로 분리) | 로컬 `claudedocs/brand-2.0/round4/I4-closeup-ink.png`와 같은 바이트. 1254×1254 RGB 불투명, full-bleed. 잉크 바탕(모서리 약 `#171419`) 위에 얼굴 창·후드가 타일을 채우고, 후드는 가장자리 밖으로 잘린다. 아래·오른쪽 가장자리는 몸과 꼬리 색이다 |
-| `docs/brand/kometto/K6-flat-dark.png` | 온보딩 S0 히어로·표정 6종 | 로컬 `claudedocs/brand-2.0/round3/K6-flat-dark.png`와 같은 바이트. 1254×1254 불투명. 잉크 바탕 `#161419` 위에 남색 배지 원(중심 (626.5, 625.5), 반지름 530.5) |
+| `docs/brand/cometto/I4-closeup-ink.png` | 웹 아이콘(PWA·apple-touch; #7642에서 데스크탑·폰은 C2-04로 분리) | 로컬 `claudedocs/brand-2.0/round4/I4-closeup-ink.png`와 같은 바이트. 1254×1254 RGB 불투명, full-bleed. 잉크 바탕(모서리 약 `#171419`) 위에 얼굴 창·후드가 타일을 채우고, 후드는 가장자리 밖으로 잘린다. 아래·오른쪽 가장자리는 몸과 꼬리 색이다 |
+| `docs/brand/cometto/K6-flat-dark.png` | 온보딩 S0 히어로·표정 6종 | 로컬 `claudedocs/brand-2.0/round3/K6-flat-dark.png`와 같은 바이트. 1254×1254 불투명. 잉크 바탕 `#161419` 위에 남색 배지 원(중심 (626.5, 625.5), 반지름 530.5) |
 
 - 두 장 모두 sha256을 렌더 검사와 `brandMark.test.ts`가 고정한다.
 - 라이트 변형을 넣을 슬롯은 지금 없다. PWA 매니페스트와 iOS 아이콘은 한 벌이다.
@@ -165,7 +165,7 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 | iOS 앱 아이콘 | `clients/mobile/ios/.../AppIcon-1024.png` | C2-04 정본 SVG + `tokens.css` (#7642) | `scripts/desktop/render_app_icons.sh`가 바탕(`--surface` 다크)이 끝까지 차는 1024 RGB(무알파·sRGB)로 생성·검증한다. iOS가 스퀴클로 자른다 |
 | 웹 apple-touch·PWA any | `apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` | I4 | `render-brand-icons.mjs`가 원본 전체를 줄인다 |
 | PWA maskable | `icon-maskable-512.png` | I4 | `render-brand-icons.mjs`가 원본 전체를 512로 뜬다. `icon-512.png`와 같은 바이트다(아래 「maskable」) |
-| 온보딩 S0 히어로 | `clients/web/src/assets/brand/kometto-badge.png` | K6 | `render-brand-icons.mjs`가 원본의 배지 원만 576으로 오려 낸다. 원 밖은 투명. `KomettoMark`가 `<img>`로 싣는다(#2732 그대로) |
+| 온보딩 S0 히어로 | `clients/web/src/assets/brand/cometto-badge.png` | K6 | `render-brand-icons.mjs`가 원본의 배지 원만 576으로 오려 낸다. 원 밖은 투명. `ComettoMark`가 `<img>`로 싣는다(#2732 그대로) |
 
 ### maskable: 줄이지 않고 전체를 쓴다
 
@@ -186,7 +186,7 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 | `icon-maskable-512.png` | 0.00, 0.00% | 0.97, 0.97% |
 | `icon-192.png` | 0.00, 0.00% | 1.44, 1.02% |
 | `apple-touch-icon.png` | 0.00, 0.00% | 1.49, 1.07% |
-| `kometto-badge.png` (K6, 원 안) | 0.84, 1.33% | 1.06, 1.48% (#2732 값, 파일 불변) |
+| `cometto-badge.png` (K6, 원 안) | 0.84, 1.33% | 1.06, 1.48% (#2732 값, 파일 불변) |
 
 - 남은 차이는 줄이는 보간법의 차이(가장자리 반 픽셀)뿐이다. 모양·비례·색은 원본과 같다.
 - 데스크탑(`app-icon.png`, `icons/*`)과 iOS(`AppIcon-1024.png`)는 #7642부터 코메토 I4가 아니라 C2-04 정본에서 생성하며 `scripts/desktop/render_app_icons.sh --check`로 바이트 일치를 검증한다.
@@ -202,7 +202,7 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
   - S0 배지는 원 밖이 투명하고 가운데가 불투명하다.
 - **maskable 안전 원:** 원본에서 얼굴 창과 두 눈을 flood fill로 찾고, maskable 배치로 옮긴 가장 먼 픽셀을 잰다. 얼굴 창 0.405 이하, 눈 0.38 이하다.
 - **데스크탑·iOS 앱 아이콘(`scripts/desktop/render_app_icons.sh --check`):** `render-brand-icons.mjs`가 이 스크립트를 호출해 C2-04 정본 SVG + `tokens.css`에서 다시 생성한 1024 원본 2종(`app-icon.png`, `AppIcon-1024.png`)과 `icons/*` 17개 파일(icns·ico·Windows 로고 포함)의 바이트 일치, 형식(iOS 무알파 RGB·데스크탑 RGBA·sRGB), `iconutil` 10슬롯 복원을 검증한다. `scripts/tests/test_render_app_icons.sh`가 60% 비율·중앙 정렬·16/32 small 정본 직접 대조·변조 탐지까지 검증한다.
-- **검사 밖:** 폰 홈 44px 배지(`clients/mobile/src/design/brand/kometto-badge*.png`, K6)는 어떤 검사에도 걸려 있지 않다(#2715 후속).
+- **검사 밖:** 폰 홈 44px 배지(`clients/mobile/src/design/brand/cometto-badge*.png`, K6)는 어떤 검사에도 걸려 있지 않다(#2715 후속).
 
 ### 작은 크기: 32px 이하는 C2-04 small
 
@@ -214,9 +214,9 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 
 | 표면 | 결정 | 근거 |
 |---|---|---|
-| 온보딩 S0 히어로(144–192px) | **K6 배지 원 유지**(`KomettoMark`) | #2752 판단. ① S0는 우주 바탕 위에 둥근 배지가 떠 있는 구도이고, 등장 애니메이션도 원 하나가 떠오르는 것이다. I4에는 오려 낼 원이 없다. I4를 원으로 자르면 후드·구슬이 잘려 owner가 고른 구도가 바뀐다. 정방형 그대로 올리면 앱 아이콘 타일이 화면 가운데 놓인 모양이 된다. ② 두 그림은 같은 캐릭터(코메토)의 같은 얼굴 창·눈·림이라, 앱 아이콘에서 S0로 넘어와도 한 캐릭터로 읽힌다. ③ owner 결정의 대상은 「정방형 앱 아이콘 틀」이다. S0를 I4로 바꾸려면 따로 결정한다 |
+| 온보딩 S0 히어로(144–192px) | **K6 배지 원 유지**(`ComettoMark`) | #2752 판단. ① S0는 우주 바탕 위에 둥근 배지가 떠 있는 구도이고, 등장 애니메이션도 원 하나가 떠오르는 것이다. I4에는 오려 낼 원이 없다. I4를 원으로 자르면 후드·구슬이 잘려 owner가 고른 구도가 바뀐다. 정방형 그대로 올리면 앱 아이콘 타일이 화면 가운데 놓인 모양이 된다. ② 두 그림은 같은 캐릭터(코메토)의 같은 얼굴 창·눈·림이라, 앱 아이콘에서 S0로 넘어와도 한 캐릭터로 읽힌다. ③ owner 결정의 대상은 「정방형 앱 아이콘 틀」이다. S0를 I4로 바꾸려면 따로 결정한다 |
 | 연결·초대 수락·소유자 온보딩 락업(24px) | **C2-04 유지**(`OortMark`) | 24px는 캐릭터가 읽히지 않는 크기다. 락업은 부모 `--accent` 한 색을 물려받는다 |
-| 폰 홈 머리 브랜드 배지(44px 원) | **K6 배지 원 유지**(`clients/mobile/src/design/brand/kometto-badge.png`, #2715) | S0와 같은 근거. 원 자리라 I4를 쓰려면 원으로 잘라야 한다. 이 래스터는 `render-brand-icons.mjs` 검사 밖이다(#2715 후속) |
+| 폰 홈 머리 브랜드 배지(44px 원) | **K6 배지 원 유지**(`clients/mobile/src/design/brand/cometto-badge.png`, #2715) | S0와 같은 근거. 원 자리라 I4를 쓰려면 원으로 잘라야 한다. 이 래스터는 `render-brand-icons.mjs` 검사 밖이다(#2715 후속) |
 | 데스크탑 앱 안 | 웹과 같다 | 데스크탑 셸은 웹 클라이언트를 싣는다 |
 
 - **iOS 18 다크·틴트 변형: 지금은 두지 않는다.** 바탕(`--surface` 다크 `#1b1e25`)이 이미 어둡다.
@@ -227,7 +227,7 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 owner 결정(2026-10-17): 「A가 심플하고 좋아보이네. A 방향으로 가자.」 링(사람·팀)은 가만히 있고 위성(에이전트)이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다.
 
 - **마크 로더(작은 자리)**: C2-04 small(24 격자)의 링을 그대로 쓰고(`OortMark` `ringOnly`) 위성은 같은 원을 따로 움직인다. 32px 이하 전용이다. 위성 위치·크기는 정본 위성 원(중심 (18, 6), 반지름 3)에서 나온 비율이고 `OortLoader.motion.test.tsx`가 그 일치를 잰다.
-- **큰 자리(웹 첫 로딩, 128px)**: 코메토 K6 배지가 가운데 서고 같은 위성이 그 둘레를 등속으로 돈다. 코메토 규칙(`docs/brand/kometto/faces/expressions.md` §5: 늘이기·기울이기·색 바꾸기 금지, 다른 그래픽과 겹치는 합성 금지, 32px 미만 금지)을 그대로 지킨다: 위성은 배지 바깥만 돌아 겹치지 않고, 감소된 동작에서도 코메토는 투명도를 건드리지 않고 위성 층만 숨 쉰다.
+- **큰 자리(웹 첫 로딩, 128px)**: 코메토 K6 배지가 가운데 서고 같은 위성이 그 둘레를 등속으로 돈다. 코메토 규칙(`docs/brand/cometto/faces/expressions.md` §5: 늘이기·기울이기·색 바꾸기 금지, 다른 그래픽과 겹치는 합성 금지, 32px 미만 금지)을 그대로 지킨다: 위성은 배지 바깥만 돌아 겹치지 않고, 감소된 동작에서도 코메토는 투명도를 건드리지 않고 위성 층만 숨 쉰다.
 - **폰**: 마크 로더만 쓴다(코메토 배지 래스터가 44pt@3x 132px뿐이라 큰 자리를 채우지 못한다). `react-native-svg`가 없어 링은 정본 링 path를 떠낸 PNG(`clients/mobile/src/design/brand/oort-loader-ring-{small,display}{,@2x,@3x}.png`, `tintColor`)이고 위성은 원이다. 이 래스터는 코메토 배지와 같이 `render-brand-icons.mjs` 검사 밖이고, 대신 정본 링 path의 해시 트립와이어가 폰 시험(`oortLoader.test.tsx`)에 있다. 다시 만드는 법도 그 머리말에 있다.
 - **위성 색은 신호(`--signal`)다.** 에이전트를 뜻하지만 owner 시안이 신호 호박을 골랐다.
 - 진행 중이 아닌 자리(오프라인·재시도 실패)는 정지 마크다. 감소된 동작에서는 위치만 정지이고 투명도가 1↔0.5로 숨 쉰다. 움직이는 마크는 「지금 시도 중」이라는 주장이다.

@@ -623,8 +623,8 @@ describe('다른 사람 프로필 시트 — 이메일 자리 (#4319)', () => {
     [false, null],
     [undefined, null],
   ] as const)('기본 신원 asleep=%s → 상태 글 %s', (asleep, text) => {
-    const kometto = { ...AGENT_MEMBER, displayName: '코메토', handle: 'kometto', defaultIdentity: true as const, asleep };
-    renderProfile(kometto, { directory: makeDirectory([SELF_MEMBER, HUMAN, kometto]) });
+    const cometto = { ...AGENT_MEMBER, displayName: '코메토', handle: 'cometto', defaultIdentity: true as const, asleep };
+    renderProfile(cometto, { directory: makeDirectory([SELF_MEMBER, HUMAN, cometto]) });
     const card = within(screen.getByTestId('profile-details'));
     expect(card.getByTestId('profile-owner')).toBeTruthy();
     if (text === null) {

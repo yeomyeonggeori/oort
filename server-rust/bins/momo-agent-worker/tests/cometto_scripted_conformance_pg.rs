@@ -1,19 +1,19 @@
-//! #6773 — Kometto's 「정해진 말」 against a real Postgres: a sleeping default identity speaks
+//! #6773 — Cometto's 「정해진 말」 against a real Postgres: a sleeping default identity speaks
 //! from the closed list, in its own name, with the mark, and calls no model.
 //!
 //! DB-backed and `#[ignore]`d like its siblings; run against an isolated `pgvector/pgvector:pg18`:
 //!
 //! ```text
 //! DATABASE_URL=postgres://momo:momo@localhost:<port>/momo \
-//!   cargo test -p momo-agent-worker --test kometto_scripted_conformance_pg \
+//!   cargo test -p momo-agent-worker --test cometto_scripted_conformance_pg \
 //!     -- --ignored --test-threads=1 --nocapture
 //! ```
 //!
 //! The provider is a counting script: 「model calls 0」 is the number of requests it saw, not the
 //! fact that it is a fake. The default identity is seated the way the seating (#6772) leaves it: the
-//! team AI switched on by the shipped function, given the handle `kometto` and the name 「코메토」,
+//! team AI switched on by the shipped function, given the handle `cometto` and the name 「코메토」,
 //! and named by the server-written key `team_ai::SETTINGS_DEFAULT_IDENTITY_KEY`. Only the key
-//! decides (`kometto_scripted::is_default_identity_in_tx` → `kometto_persona`'s settings-key rule);
+//! decides (`cometto_scripted::is_default_identity_in_tx` → `cometto_persona`'s settings-key rule);
 //! the handle and the name are seated too so the other tests read like a real workspace.
 //!
 //! | test | acceptance | revert that makes it red |
@@ -23,10 +23,10 @@
 //! | `doors_follow_the_callers_role_and_the_sentence_does_not` | 6 | drop `open_to` (every door for everyone) |
 //! | `an_unreachable_ai_is_a4_and_no_other_model_answers` | 7 | pass `None` from `settle_default_ai_unresolved` |
 //! | `a_stored_key_that_cannot_be_opened_is_a4_and_a_wrong_master_key_reads_as_no_ai` | 7 | answer `VAULT_CLOSED_SOURCE` with A3 in `sleeping_line_for_source` |
-//! | `other_agents_and_agent_authors_get_no_kometto_line` | 9 · 10 | drop the person check in `settle_scripted_turn_in_tx` (the agent-author half), or widen `is_default_identity_in_tx` to every team AI (the old-helper half). The 「another agent called」 half rests on the send route queuing a job for the called agent only — it is a regression check, not a guard of this change |
+//! | `other_agents_and_agent_authors_get_no_cometto_line` | 9 · 10 | drop the person check in `settle_scripted_turn_in_tx` (the agent-author half), or widen `is_default_identity_in_tx` to every team AI (the old-helper half). The 「another agent called」 half rests on the send route queuing a job for the called agent only — it is a regression check, not a guard of this change |
 //! | `a_model_answer_carries_no_mark` | 4 (model side) | put the mark on a model answer |
-//! | `a_team_ai_that_only_holds_the_handle_does_not_speak_from_the_list` | KM-V1 (#6772) | judge the default identity by the handle `kometto` instead of the settings keys, or by the team AI key alone |
-//! | `a_renamed_default_identity_still_speaks_from_the_list` | KM-V1 (#6772) | judge the default identity by the handle `kometto` instead of the settings keys |
+//! | `a_team_ai_that_only_holds_the_handle_does_not_speak_from_the_list` | KM-V1 (#6772) | judge the default identity by the handle `cometto` instead of the settings keys, or by the team AI key alone |
+//! | `a_renamed_default_identity_still_speaks_from_the_list` | KM-V1 (#6772) | judge the default identity by the handle `cometto` instead of the settings keys |
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
@@ -50,8 +50,8 @@ use momo_settings::{
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
 };
-use momo_workspace_actions::kometto_scripted::{
-    scripted_body, ScriptedLine, SlotValues, KOMETTO_SCRIPTED_SOURCE, SCRIPTED_SKIPPED_ACTION,
+use momo_workspace_actions::cometto_scripted::{
+    scripted_body, ScriptedLine, SlotValues, COMETTO_SCRIPTED_SOURCE, SCRIPTED_SKIPPED_ACTION,
     SCRIPTED_THROTTLED_ACTION, SLOT_VALUE_MAX_CHARS,
 };
 use momo_workspace_actions::team_ai::{
@@ -148,7 +148,7 @@ async fn join(su: &PgPool, workspace: Uuid, channel: Uuid, member: Uuid) {
 }
 
 /// A workspace with an owner, an admin, a plain member, a guest, and the team AI switched on by the
-/// shipped function — then seated as the default identity when `seat_default` (handle `kometto`,
+/// shipped function — then seated as the default identity when `seat_default` (handle `cometto`,
 /// name 「코메토」, and the server-written default-identity key naming it).
 /// One public **default** channel (found by its mark, as the welcome finds it) with everyone in it.
 async fn seed(su: &PgPool, pool: &PgPool, seat_default: bool) -> Tenant {
@@ -297,7 +297,7 @@ async fn mention(
     let (workspace_id, channel_id) = (t.workspace_id, t.channel_id);
     with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
-            let text = "@kometto 이거 좀 봐 줄래?".to_string();
+            let text = "@cometto 이거 좀 봐 줄래?".to_string();
             let sent = send_message_in_tx(
                 conn,
                 workspace_id,
@@ -488,7 +488,7 @@ async fn messages_by(su: &PgPool, workspace: Uuid, author: Uuid) -> Vec<Line> {
 }
 
 fn is_marked(line: &Line) -> bool {
-    line.props["source"] == json!(KOMETTO_SCRIPTED_SOURCE) && line.props["scripted"].is_object()
+    line.props["source"] == json!(COMETTO_SCRIPTED_SOURCE) && line.props["scripted"].is_object()
 }
 
 fn door_kinds(line: &Line) -> Vec<String> {
@@ -949,7 +949,7 @@ async fn a_stored_key_that_cannot_be_opened_is_a4_and_a_wrong_master_key_reads_a
 /// helper of a workspace that keeps `oort-helper`, are unchanged (sentence and shape).
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
-async fn other_agents_and_agent_authors_get_no_kometto_line() {
+async fn other_agents_and_agent_authors_get_no_cometto_line() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
@@ -1342,7 +1342,7 @@ async fn set_agent_handle(su: &PgPool, t: &Tenant, handle: &str, display: &str) 
 }
 
 /// KM-V1 (#6772) — the team AI of a workspace whose default-identity key does not name it keeps the
-/// old helper's sentences, even when it holds the handle `kometto` and the name 「코메토」: the handle
+/// old helper's sentences, even when it holds the handle `cometto` and the name 「코메토」: the handle
 /// is not the judgement.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
@@ -1354,7 +1354,7 @@ async fn a_team_ai_that_only_holds_the_handle_does_not_speak_from_the_list() {
     let t = seed(&su, &pool, false).await;
     set_agent_handle(&su, &t, DEFAULT_IDENTITY_HANDLE, "코메토").await;
     let (handle, team_ai_key, default_key) = identity_facts(&su, &t).await;
-    assert_eq!(handle, "kometto");
+    assert_eq!(handle, "cometto");
     assert_eq!(
         team_ai_key,
         Some(t.agent_id.to_string()),

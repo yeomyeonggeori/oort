@@ -251,14 +251,14 @@ function focused(): string | null {
 }
 
 function guideLine(): string | undefined {
-  return q("kometto-guide-line")?.textContent ?? undefined;
+  return q("cometto-guide-line")?.textContent ?? undefined;
 }
 
 /** 말풍선을 든 안내자(D1·D1′) 또는 D0 말풍선의 표정. */
 function guideExpression(): string | null {
   return (
-    q("kometto-guide")?.getAttribute("data-expression") ??
-    q("kometto-guide-bubble")?.getAttribute("data-expression") ??
+    q("cometto-guide")?.getAttribute("data-expression") ??
+    q("cometto-guide-bubble")?.getAttribute("data-expression") ??
     null
   );
 }
@@ -300,8 +300,8 @@ describe("D0 환영 (#2808 OB2-2)", () => {
     expect(q("onboarding-frame")).not.toBeNull();
     expect(q("onboarding-dots")).toBeNull();
     expect(q("onboarding-back")).toBeNull();
-    expect(q("kometto-face")?.getAttribute("data-size")).toBe("hero");
-    const line = q("kometto-guide-line");
+    expect(q("cometto-face")?.getAttribute("data-size")).toBe("hero");
+    const line = q("cometto-guide-line");
     expect(line?.tagName).toBe("H1");
     expect(line?.textContent).toBe("안녕하세요, 저는 코메토예요. 어디로 갈까요?");
     expect(guideExpression()).toBe("idle");
@@ -577,7 +577,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     setServerBase("https://team.example.com");
     const onLoggedIn = vi.fn();
     mount(onLoggedIn);
-    expect(q("kometto-guide")?.getAttribute("data-size")).toBe("head");
+    expect(q("cometto-guide")?.getAttribute("data-size")).toBe("head");
     expect(guideLine()).toBe("다시 왔군요. 이메일로 들어가요.");
     expect(guideExpression()).toBe("idle");
     expect(q("login-submit")?.textContent).toBe("들어가기");
@@ -1146,7 +1146,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     mount();
     expect(guideExpression()).toBe("happy");
     expect(guideLine()).toBe("초대를 받았어요.");
-    expect(q("kometto-guide-detail")?.textContent).toBe("세 칸만 채우면 바로 들어가요.");
+    expect(q("cometto-guide-detail")?.textContent).toBe("세 칸만 채우면 바로 들어가요.");
     expect(q("login-email")).not.toBeNull();
     expect(q("login-password")?.getAttribute("autocomplete")).toBe("new-password");
     expect(q("onboarding-profile-name")).not.toBeNull();

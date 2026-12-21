@@ -1,4 +1,4 @@
-//! Kometto's 「정해진 말」 — the closed list a sleeping default team AI speaks from (#6773).
+//! Cometto's 「정해진 말」 — the closed list a sleeping default team AI speaks from (#6773).
 //!
 //! The rule is the ADR-0201 증보 on the default agent 「코메토」 (정해진 말 조항): the six sentences
 //! below are the confirmed list of that amendment (2026-12-10), copied verbatim.
@@ -8,7 +8,7 @@
 //! * **The list is closed.** [`ScriptedLine`] is an enum with six members (A1 ~ A6). A sentence that
 //!   is not a member has no way to be written by [`post_scripted_in_tx`], the one writer.
 //! * **Every scripted message carries the mark.** The mark is `props.source` =
-//!   [`KOMETTO_SCRIPTED_SOURCE`] plus `props.scripted` (line, word key, place values, doors). It is
+//!   [`COMETTO_SCRIPTED_SOURCE`] plus `props.scripted` (line, word key, place values, doors). It is
 //!   put on by [`scripted_props`] **after** any caller props, so a caller cannot write a scripted line
 //!   without it or overwrite it. The `agent_worker.` prefix is in the server's provenance namespace
 //!   (`routes::messages::is_server_provenance_entry`), so a client's own send cannot forge it.
@@ -23,7 +23,7 @@
 //!   caller's transaction).
 //!
 //! Who speaks from this list is decided by [`is_default_identity_in_tx`] — one function, which
-//! calls the seating's settings-key rule (`kometto_persona::is_default_identity_in_tx`) as it is.
+//! calls the seating's settings-key rule (`cometto_persona::is_default_identity_in_tx`) as it is.
 
 use chrono::{DateTime, Utc};
 use momo_db::{DbError, PgConnection};
@@ -48,17 +48,17 @@ pub const SCRIPTED_PROPS_KEY: &str = "scripted";
 pub const SLOT_VALUE_MAX_CHARS: usize = 64;
 
 /// `props.source` of every scripted message — the mark. Server-owned by its prefix.
-pub const KOMETTO_SCRIPTED_SOURCE: &str = "agent_worker.kometto.scripted.v1";
+pub const COMETTO_SCRIPTED_SOURCE: &str = "agent_worker.cometto.scripted.v1";
 
 /// Same person, same thread, same line: at most one scripted message per window.
 pub const SCRIPTED_THROTTLE_SECONDS: i64 = 600;
 
 /// Audit actions of the call path (A3 · A4).
-pub const SCRIPTED_POSTED_ACTION: &str = "agent.kometto.scripted_posted";
-pub const SCRIPTED_THROTTLED_ACTION: &str = "agent.kometto.scripted_throttled";
+pub const SCRIPTED_POSTED_ACTION: &str = "agent.cometto.scripted_posted";
+pub const SCRIPTED_THROTTLED_ACTION: &str = "agent.cometto.scripted_throttled";
 /// The call came from someone who is not an active person (an agent, a delegation): no line.
-pub const SCRIPTED_SKIPPED_ACTION: &str = "agent.kometto.scripted_skipped";
-pub const SCRIPTED_AUDIT_SCHEMA: &str = "momo.agent.kometto_scripted.v1";
+pub const SCRIPTED_SKIPPED_ACTION: &str = "agent.cometto.scripted_skipped";
+pub const SCRIPTED_AUDIT_SCHEMA: &str = "momo.agent.cometto_scripted.v1";
 
 /// The closed list (owner-confirmed 2026-12-10). The numbers are the mockup's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -112,12 +112,12 @@ impl ScriptedLine {
     /// The word key a screen draws the sentence from, in the viewer's language.
     pub fn key(self) -> &'static str {
         match self {
-            Self::GreetingFirstOwner => "kometto.scripted.greetingFirstOwner",
-            Self::GreetingInvitee => "kometto.scripted.greetingInvitee",
-            Self::NoAi => "kometto.scripted.noAi",
-            Self::AiUnreachable => "kometto.scripted.aiUnreachable",
-            Self::QuietOn => "kometto.scripted.quietOn",
-            Self::QuietOff => "kometto.scripted.quietOff",
+            Self::GreetingFirstOwner => "cometto.scripted.greetingFirstOwner",
+            Self::GreetingInvitee => "cometto.scripted.greetingInvitee",
+            Self::NoAi => "cometto.scripted.noAi",
+            Self::AiUnreachable => "cometto.scripted.aiUnreachable",
+            Self::QuietOn => "cometto.scripted.quietOn",
+            Self::QuietOff => "cometto.scripted.quietOff",
         }
     }
 
@@ -408,7 +408,7 @@ pub fn scripted_props(
         .iter()
         .map(|door| json!({ "kind": door.kind(), "label": door.label(), "href": door.href() }))
         .collect();
-    props.insert("source".into(), json!(KOMETTO_SCRIPTED_SOURCE));
+    props.insert("source".into(), json!(COMETTO_SCRIPTED_SOURCE));
     props.insert(
         SCRIPTED_PROPS_KEY.into(),
         json!({
@@ -480,10 +480,10 @@ pub async fn post_scripted_in_tx(
 /// Is `agent_member_id` this workspace's **default identity** — the member that speaks from the
 /// closed list while it has no AI? **The one judgement**: every scripted path asks it.
 ///
-/// It is the seating's rule, called as it is: `crate::kometto_persona::is_default_identity_in_tx`
+/// It is the seating's rule, called as it is: `crate::cometto_persona::is_default_identity_in_tx`
 /// (KM-V1) — both server-written `workspace.settings` keys, the default-identity key and the team
 /// AI member key, name `agent_member_id`. Never judged by handle or display name: a team AI that
-/// merely holds the handle `kometto` (a workspace whose helper was turned on before the default
+/// merely holds the handle `cometto` (a workspace whose helper was turned on before the default
 /// identity existed) keeps its own sentences, and a default identity whose handle was changed still
 /// speaks from the list.
 pub async fn is_default_identity_in_tx(
@@ -491,7 +491,7 @@ pub async fn is_default_identity_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<bool, DbError> {
-    crate::kometto_persona::is_default_identity_in_tx(conn, workspace_id, agent_member_id).await
+    crate::cometto_persona::is_default_identity_in_tx(conn, workspace_id, agent_member_id).await
 }
 
 /// The reader's workspace role, for [`doors_for`] (`None` for someone who is not an active member).
@@ -542,7 +542,7 @@ pub async fn lock_and_find_recent_scripted_in_tx(
     recent: RecentScripted,
 ) -> Result<bool, DbError> {
     let key = format!(
-        "kometto_scripted:{}:{}:{}:{}:{}",
+        "cometto_scripted:{}:{}:{}:{}:{}",
         recent.author_member_id,
         recent.channel_id,
         recent.thread_key,
@@ -569,7 +569,7 @@ pub async fn lock_and_find_recent_scripted_in_tx(
     .bind(recent.workspace_id)
     .bind(recent.channel_id)
     .bind(recent.author_member_id)
-    .bind(KOMETTO_SCRIPTED_SOURCE)
+    .bind(COMETTO_SCRIPTED_SOURCE)
     .bind(recent.line.key())
     .bind(recent.recipient_member_id.to_string())
     .bind(recent.thread_key.to_string())
@@ -650,13 +650,13 @@ mod tests {
         assert_eq!(keys.len(), 6);
         for line in SCRIPTED_LINES {
             assert!(
-                line.key().starts_with("kometto.scripted."),
+                line.key().starts_with("cometto.scripted."),
                 "{}",
                 line.key()
             );
             assert_eq!(ScriptedLine::from_key(line.key()), Some(line));
         }
-        assert_eq!(ScriptedLine::from_key("kometto.scripted.unknown"), None);
+        assert_eq!(ScriptedLine::from_key("cometto.scripted.unknown"), None);
     }
 
     #[test]
@@ -759,7 +759,7 @@ mod tests {
             ("Ben", "이에요"),
             ("Paul", "이에요"),
             ("PAUL", "이에요"),
-            ("Kometto", "예요"),
+            ("Cometto", "예요"),
             ("Max", "예요"),
             ("☆", "예요"),
             ("", "예요"),
@@ -900,9 +900,9 @@ mod tests {
             &[Door::LocalAgent],
             json!({ "source": "client", "scripted": "fake", "run_id": "r" }),
         );
-        assert_eq!(props["source"], KOMETTO_SCRIPTED_SOURCE);
+        assert_eq!(props["source"], COMETTO_SCRIPTED_SOURCE);
         assert_eq!(props["scripted"]["line"], "A3");
-        assert_eq!(props["scripted"]["key"], "kometto.scripted.noAi");
+        assert_eq!(props["scripted"]["key"], "cometto.scripted.noAi");
         assert_eq!(props["scripted"]["params"], json!({}));
         assert_eq!(
             props["scripted"]["doors"],
@@ -932,6 +932,6 @@ mod tests {
     #[test]
     fn the_source_is_in_the_server_provenance_namespace() {
         // `routes::messages::SERVER_SOURCE_PREFIXES` — a client's `source` with this prefix is dropped.
-        assert!(KOMETTO_SCRIPTED_SOURCE.starts_with("agent_worker."));
+        assert!(COMETTO_SCRIPTED_SOURCE.starts_with("agent_worker."));
     }
 }

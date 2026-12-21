@@ -2,7 +2,7 @@ import type { MessageRef, MessageService, PlainMessageKey } from "@momo/core/i18
 import {
   expressionForState,
   type GuideState,
-  type KomettoExpression,
+  type ComettoExpression,
 } from "@momo/core/features/onboarding/guide";
 import type { OnboardingStep } from "./onboardingFlow";
 
@@ -35,7 +35,7 @@ export function connectGuideState(
 
 export type ConnectGuide = {
   state: GuideState;
-  expression: KomettoExpression;
+  expression: ComettoExpression;
   line: PlainMessageKey | MessageRef<"auth.connectGuide.invitedBy">;
   detail?: PlainMessageKey;
 };

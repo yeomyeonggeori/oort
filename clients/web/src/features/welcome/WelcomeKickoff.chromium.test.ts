@@ -457,7 +457,7 @@ describe("welcome kickoff Chromium harness", () => {
                 if (band?.getAttribute("data-state") === "joy" && joyFace === null) {
                   joyFace =
                     band
-                      .querySelector("[data-testid='kometto-face']")
+                      .querySelector("[data-testid='cometto-face']")
                       ?.getAttribute("data-expression") ?? null;
                 }
                 if (!band && bandGoneMs === 0) {

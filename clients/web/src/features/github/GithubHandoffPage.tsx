@@ -3,7 +3,7 @@ import { GITHUB_IDENTITY_CHECK_SENTENCE } from "@momo/core/features/github/model
 import { expressionForState, type GuideState } from "@momo/core/features/onboarding/guide";
 import { Button } from "@/design/ui/button";
 import { KeyValueRows } from "@/features/settings/SettingsFields";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
+import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import { OnboardingColumn, OnboardingFrame } from "@/features/onboarding/guide/OnboardingFrame";
 import { PublicExit } from "./GithubPublicExit";
 import {
@@ -122,11 +122,11 @@ export function GithubHandoffPage() {
   return (
     <OnboardingFrame>
       <OnboardingColumn testId="github-handoff-page">
-        <KomettoGuide as="h1" expression={expressionForState(state)} line={line} lineTestId="github-handoff-title">
+        <ComettoGuide as="h1" expression={expressionForState(state)} line={line} lineTestId="github-handoff-title">
           <p className="break-keep text-body text-ink-muted" data-testid="github-handoff-detail">
             {detail}
           </p>
-        </KomettoGuide>
+        </ComettoGuide>
         {read.ok ? <HandoffForm handoff={read.handoff} formRef={formRef} /> : <PublicExit />}
       </OnboardingColumn>
     </OnboardingFrame>

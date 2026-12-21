@@ -261,7 +261,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.guideCard": [
     {
       "type": 0,
-      "value": "请 Kometto “连接我的智能体”，即可在桌面端从卡片开始。"
+      "value": "请 Cometto “连接我的智能体”，即可在桌面端从卡片开始。"
     }
   ],
   "hostedAgents.entry.guideChannel": [
@@ -568,7 +568,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.phoneSuggested": [
     {
       "type": 0,
-      "value": "Kometto 的建议"
+      "value": "Cometto 的建议"
     }
   ],
   "hostedAgents.entry.registration": [

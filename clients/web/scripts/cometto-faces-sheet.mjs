@@ -3,11 +3,11 @@
 // 코메토 표정 규격 시트 캡처 (#2806). 커밋된 웹 에셋(576 RGBA)을 그대로 <img>로 놓고
 // 크로미움 스크린샷을 뜬다. 그림을 새로 그리지 않는다.
 //
-//   node scripts/kometto-faces-sheet.mjs
-//     -> docs/brand/kometto/faces/sheets/
+//   node scripts/cometto-faces-sheet.mjs
+//     -> docs/brand/cometto/faces/sheets/
 //          sizes-light.png  sizes-dark.png  sizes-transparent.png   크기 24·48·72·96·144
 //          hero.png                                                   히어로 280(데스크탑)·200(폰)
-//   node scripts/kometto-faces-sheet.mjs --candidates <dir>
+//   node scripts/cometto-faces-sheet.mjs --candidates <dir>
 //     -> <dir>/*.png(생성 원본 1254, 이름 {id}-dark-{a|b}.png)를 파이프라인과 같은
 //        합성·투명 컷으로 떠서 후보 비교 시트 candidates.png를 같은 폴더에 쓴다
 //
@@ -19,11 +19,11 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { ERODE, EYE_LUMA, FACE_IDS, FADE_FRAC, GEN_CROP, KEY_T, WEB_SIZE, composeInPage, cutInPage, faceSource, faceTargets } from "./kometto-faces.mjs";
+import { ERODE, EYE_LUMA, FACE_IDS, FADE_FRAC, GEN_CROP, KEY_T, WEB_SIZE, composeInPage, cutInPage, faceSource, faceTargets } from "./cometto-faces.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(WEB_ROOT, "..", "..");
-const OUT = resolve(REPO_ROOT, "docs/brand/kometto/faces/sheets");
+const OUT = resolve(REPO_ROOT, "docs/brand/cometto/faces/sheets");
 const WEB = faceTargets(REPO_ROOT, WEB_ROOT)[0];
 const SRC = faceSource(REPO_ROOT);
 

@@ -816,7 +816,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | `F8-7` | `agent_run`에는 별도 `requester_member_id` 열이 없다. 「내 작업」 단일 판정(`ActiveRunScope::Mine`)은 ① `channel.archived_at IS NULL` ∧ `membership.left_at IS NULL` ② `r.status IN ('queued','running','awaiting_approval','paused')` ③ `trigger_message_id` 작성자 = 호출자 또는 `audit_log(action='agent.work.queued')`의 `actor_member_id` = 호출자다 | `schema_v0.sql:267-297`, `server-rust/crates/momo-agent/src/run_progress.rs:293-332`, `server-rust/bins/momo-server/src/routes/agent_runs.rs:1105-1107` |
 | `F8-8` | `agent_run` 상태 어휘는 `queued` · `running` · `awaiting_approval` · `paused` · `succeeded` · `failed` · `cancelled` · `timed_out` 8종이고, 파생 `RunPhase`는 여기에 `claimed`를 더한 9종이다. `agent_run_event`가 마지막 이벤트 시각과 수명주기 사실을 보관한다 | `server-rust/crates/momo-agent/src/run.rs:35-81`, `run_progress.rs:38-68,185-205` |
 | `F8-9` | `badge_sync`([ADR-0109](0109-unread-read-state.md) D6)는 `apns-push-type: alert` · `apns-priority: 5` · `{"aps":{"badge":N}}`으로 동작하며, `BadgeSyncTracker`가 멤버별 합치기 창과 `defer_push_system`(재시도 횟수 미차감)으로 수렴시킨다 | `server-rust/bins/momo-notifier/src/push/badge_sync.rs:1-42,145-180` |
-| `F8-10` | 모바일 앱 번들에 코메토 배지 자산 `clients/mobile/src/design/brand/kometto-badge.png`(`@2x`/`@3x`)이 이미 존재하며, 외부 연결 `clientInfo` 자유 문자열은 제품명 사칭 방지를 위해 저장·표시하지 않는다 | `clients/mobile/src/screens/SidebarScreen.tsx:147`, `docs/adr/0162-external-agent-reception-agent-port.md:1757` |
+| `F8-10` | 모바일 앱 번들에 코메토 배지 자산 `clients/mobile/src/design/brand/cometto-badge.png`(`@2x`/`@3x`)이 이미 존재하며, 외부 연결 `clientInfo` 자유 문자열은 제품명 사칭 방지를 위해 저장·표시하지 않는다 | `clients/mobile/src/screens/SidebarScreen.tsx:147`, `docs/adr/0162-external-agent-reception-agent-port.md:1757` |
 | `F8-11` | `momo-notifier`의 모든 보존·만료 스위프(`inbox_retention_sweep.rs` · `webhook_payload_retention_sweep.rs` · `work_permission_sweep.rs`)는 **2풀(two-pool) 패턴**을 쓴다 — 기존 `BYPASSRLS` 역할 `momo_notifier` 읽기 풀로 대상 `workspace_id`만 최소 열 `SELECT`로 발견하고, 실제 `UPDATE`/`DELETE`는 `ensure_write_pool_rls_bound` 검증을 통과한 `momo_app`(`NOBYPASSRLS`) 쓰기 풀의 공간별 `with_tenant_tx`로 실행한다(쓰기·삭제 `BYPASSRLS` 0, 신규 `SECURITY DEFINER` 0) | `server-rust/bins/momo-notifier/src/inbox_retention_sweep.rs:6-49`, `webhook_payload_retention_sweep.rs:5-92`, `config.rs:183-216` |
 
 ---
@@ -1104,7 +1104,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 - **로컬 정적 속성(`ActivityAttributes`):** 사용자가 폰 앱 전경에서 작업을 선택해 `Activity.request()`를 호출하는 순간, 앱은 이미 세션으로 조회한 작업 정보에서 **닫힌 `logoKey`**를 결정해 기기 로컬 `ActivityAttributes`에 고정한다(실행 중 바뀌지 않으며 중계기·APNs로 나가지 않는다).
 - **Q6 섬 왼쪽 자리 매핑 규칙:**
   - 검증된 제품/하네스 식별자에 해당하는 공식 로고가 앱 번들에 있으면 그 공식 로고를 표시한다(예: `claude` · `codex` · `gemini` · `grok` · `hermes` · `opencode` 가운데 실제 번들 자산이 수록된 닫힌 키 집합).
-  - 해당하는 공식 로고가 없거나 알 수 없는 에이전트/미검증 외부 연결이면 **코메토 배지(`kometto`, `clients/mobile/src/design/brand/kometto-badge.png` `F8-10`)** 를 기본 폴백으로 표시한다.
+  - 해당하는 공식 로고가 없거나 알 수 없는 에이전트/미검증 외부 연결이면 **코메토 배지(`cometto`, `clients/mobile/src/design/brand/cometto-badge.png` `F8-10`)** 를 기본 폴백으로 표시한다.
   - 외부 연결이 제출한 `clientInfo.name` 같은 비신뢰 자유 문자열은 로고 키 결정에 쓰지 않는다([ADR-0162 증보 17](0162-external-agent-reception-agent-port.md#team-channel-quick-add) 제품명 사칭 방어와 동일).
 
 #### LA3-5. 화면 검수 대조표 — 확정 장면 `L0`~`L4`별 앱 · 서버 · 중계기 수신/비수신 값
@@ -1191,7 +1191,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 3. **구 활동 부활 0:** 한 번 `ended_at IS NOT NULL`로 닫힌 `activity_id`의 늦은 토큰은 `409 activity_already_ended`로 거절한다.
 4. **권한 회수 우선:** 세션 종료 · 멤버 정지/탈퇴 · 채널 퇴장/추방/보관/DM 나감 · 기기 해제 시 활성 행을 즉시 닫고 내용 없는 즉시 종료를 예약하며, `momo-notifier`도 발송 직전 권한을 재확인한다.
 5. **중계기 4대 금지 `0개` · 토픽 정확 고정 · 클라이언트 직접 publish 금지:** `momo.push.live_activity.v1`과 APNs 본문에는 이름 · 본문/`stage` · `approval_id` · 로고 주소가 `0개`이며, `event: "start"`(Push-to-Start)는 중계기가 `400`으로 거절한다. `apns_topic`은 중계기 설정 `<MOMO_APNS_IOS_BUNDLE_ID>.push-type.liveactivity` 한 값과 정확히 일치해야 하며(다른 번들 접두사 `400`), 원격 발행은 오직 `momo-notifier` → Ed25519 서명 검증 중계기 → APNs 경로만 수행하고 클라이언트 직접 publish는 금지한다.
-6. **로고 로컬 완결(`Q6`):** 로고는 폰 번들 자산 키 매핑(공식 로고, 없으면 코메토 배지 `kometto-badge`)으로만 그리며 4KB 페이로드 한도를 넘지 않는다.
+6. **로고 로컬 완결(`Q6`):** 로고는 폰 번들 자산 키 매핑(공식 로고, 없으면 코메토 배지 `cometto-badge`)으로만 그리며 4KB 페이로드 한도를 넘지 않는다.
 7. **앱 안 승인 재확인:** Live Activity에 잠금 화면 승인 버튼 `0개`. 승인 결정은 앱 안에서 `FullPersonSession`과 `approvals.rs` 기존 인가를 다시 통과한다.
 8. **6가지 시간·주기 분리:** 30초 합치기(긴급/종결/회수는 우회) · 4분 재확인 · 5분 지연 표시(정상 업데이트 `stale_date = max(timestamp, last_confirmed_at + 300)`, `delayed`는 **`stale_date = timestamp` 고정** · 과거 `last_confirmed_at` 보존, 90초 신호 소실 금지) · 정상 종결 후 5분(`dismissal-date = +300`) · 최대 8시간(회전 비연장) · 자동 재시작 `0회`.
 9. **토큰 최소 잔류 · RLS FORCE · 2풀 정리 · 존재 비노출:** `live_activity_registration`은 `workspace_id` + `RLS ENABLE + FORCE`, 쓰기·삭제 `BYPASSRLS` 0 · 신규 `SECURITY DEFINER` 0(7일 물리 삭제·만료 스위프는 `momo-notifier` 2풀: `momo_notifier` 최소 열 읽기 발견 → `momo_app` `NOBYPASSRLS` 공간별 배치 `UPDATE`/`DELETE`), 원시 토큰은 응답·감사·`outbox` 비노출 및 종료 후 `NULL` 즉시 소거. 활성 토큰 유니크 충돌은 타 공간·타 멤버 구분 없는 단일 `409 live_activity_token_conflict`(원인 미기재), 타 공간 기기는 없는/휴면 기기와 같은 `404`.
@@ -1227,7 +1227,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
   - `LA-P1` **URI·스위치·테이블 최종 철자:** `[제안 경로]`(`PUT|GET|DELETE .../devices/{deviceId}/live-activity`, `POST /v1/push/live-activity`), `[제안 스위치]`(`MOMO_LIVE_ACTIVITY_ENABLED`, 기본 `false`), `[제안 테이블]`(`live_activity_registration`, 마이그레이션 번호는 통합자 배정 — 현행 최신 `261`)는 `LA-E1` OpenAPI·마이그레이션에서 확정한다.
   - `LA-P2` **`outbox.kind` 분리 방식:** 기본안은 기존 `push_candidate`·`push_system`과 완전 격리된 새 `outbox.kind = 'live_activity_push'`다. 마이그레이션 범위를 줄이기 위해 `push_system` 하위 별도 `reason`으로 넣더라도 `push_dispatch_log` 비기록 · 원시 토큰 미저장 · 독립 드레인 불변식은 그대로 지킨다.
   - `LA-P3` **다중 iOS 폰 소유 멤버의 상한:** 기본안은 폰(`device_id`)당 1개 + 멤버당 전체 최대 `5`개(`SYSTEM_PUSH_MAX_TARGETS`와 동일, 초과 시 가장 오래된 활성 행 즉시 종료)다. 멤버 전체 1개로 더 좁힐지는 `LA-E1` 착수 전 확정 가능하다.
-  - `LA-P4` **`Q6` 공식 로고 번들 키 목록:** 기본안은 `kometto`(필수 폴백) + 번들 자산과 라이선스가 확보된 공식 제품 키(`claude` · `codex` · `gemini` · `grok` · `hermes` · `opencode`)만 닫힌 목록으로 활성화한다. 자산 미확보 제품은 모두 `kometto` 폴백을 쓴다.
+  - `LA-P4` **`Q6` 공식 로고 번들 키 목록:** 기본안은 `cometto`(필수 폴백) + 번들 자산과 라이선스가 확보된 공식 제품 키(`claude` · `codex` · `gemini` · `grok` · `hermes` · `opencode`)만 닫힌 목록으로 활성화한다. 자산 미확보 제품은 모두 `cometto` 폴백을 쓴다.
   - `LA-P5` **`paused` 상태 코드 유지 여부:** 기본안은 `ADR-0200` `RunPhase::Paused`와 1:1 정직 매핑을 위해 `paused`를 독립 코드로 둔다.
 
 #### LA5-8. 구현 칸에 넘기는 것
@@ -1236,7 +1236,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 - **중계기 운영자 가시 메타데이터 명시([ADR-0120](0120-push-notification-boundary.md) D2-A 확장):** 중계기 운영자가 `server_id` · 활동 토큰(`apns_token`) · 닫힌 상태 코드(`awaiting_approval` 포함) · 시각(`timestamp` · `selected_at` · `last_confirmed_at`)을 볼 수 있음을 「허용하는 메타데이터」로 명시하고(이름 · 본문 · `approval_id` · 로고 주소 0개 불변), 중계기 구현·운영 문서(`docs/PUSH_RELAY_RUNBOOK.md` 등)에도 함께 반영한다.
 - **`LA-P3` 멤버당 상한 확정:** 폰당 1개와 함께 둔 멤버당 전체 상한 `5`개를 유지할지 `1`개로 더 좁힐지 `LA-E1` 착수 전에 확정한다.
 - **시험표 보강 항목 구현 고정:** `LA-E1`~`LA-E3`에서 토큰 충돌 단일 응답(`409 live_activity_token_conflict`, `LA-T3`), 중계기 환경·번들 토픽 정확 고정(`LA-T8`), `R6` 종결 뒤 늦은 초기 등록(`409 run_already_finished`, `LA-T2`), 오프라인 회수 뒤 전경 복귀 시 로컬 즉시 종료(`LA-T7`)를 모두 자동화 회귀 시험으로 고정한다.
-- **`Q6` 공식 로고 키 목록 최종 확정:** 번들 자산과 사용 허가(라이선스)를 확보한 공식 제품 키만 닫힌 목록에 켜고 미확보 제품은 `kometto` 폴백을 쓰는 기본안을 유지하며, 최종 키 목록은 폰 구현 칸(`LA-E3`)에서 확정한다.
+- **`Q6` 공식 로고 키 목록 최종 확정:** 번들 자산과 사용 허가(라이선스)를 확보한 공식 제품 키만 닫힌 목록에 켜고 미확보 제품은 `cometto` 폴백을 쓰는 기본안을 유지하며, 최종 키 목록은 폰 구현 칸(`LA-E3`)에서 확정한다.
 - **`LA-P1`~`LA-P5` 기본안(가장 좁은 쪽) · 교차 포인터 유지:** 경로·스위치·테이블 철자(`LA-P1`), 새 `outbox.kind = 'live_activity_push'` 분리(`LA-P2`, `push_system` 하위 `reason`보다 드레인·로그 오염 분리가 안전), 멤버 상한(`LA-P3`), 로고 키(`LA-P4`), `paused` 독립 코드(`LA-P5`)는 가장 좁은 기본안으로 진행하며 교차 포인터 5곳(`0120` · `0109` · `0199` · `0200` · `0216`)은 모두 그대로 유지한다.
 
 ## owner 결정 (인용)

@@ -364,7 +364,7 @@ describe('LA-P2 Live Activity opaque deep-link & tap re-verification (#7524, AC3
       workspaceId: WS_A,
       channelId: CHANNEL_1,
       runId: RUN_1,
-      logoKey: 'kometto',
+      logoKey: 'cometto',
       canApprove: true,
       linkKey: LINK_KEY_1,
       state: 'active',

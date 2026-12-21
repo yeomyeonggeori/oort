@@ -5,7 +5,7 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { IS_TAURI } from "@/lib/env";
 import { openExternalUrl } from "@/lib/tauri";
-import { KomettoFace } from "@/features/onboarding/guide/KomettoFace";
+import { ComettoFace } from "@/features/onboarding/guide/ComettoFace";
 import {
   ONBOARDING_ACTION_CLASS,
   ONBOARDING_FIELD_CLASS,
@@ -82,7 +82,7 @@ export function WelcomeStep({
   return (
     <div className="onboarding-welcome" data-testid="onboarding-welcome" data-onboarding-screen="welcome">
       <div className="onboarding-welcome-hero">
-        <KomettoFace expression={guide.expression} size="hero" />
+        <ComettoFace expression={guide.expression} size="hero" />
         <p className="onboarding-welcome-wordmark" data-testid="onboarding-wordmark">
           {formatMessage("auth.entry.brand")}
         </p>
@@ -92,15 +92,15 @@ export function WelcomeStep({
       </div>
       <div className="onboarding-welcome-form">
         <div
-          className="kometto-guide-bubble"
+          className="cometto-guide-bubble"
           aria-live="polite"
           aria-atomic="true"
-          data-testid="kometto-guide-bubble"
+          data-testid="cometto-guide-bubble"
           data-expression={guide.expression}
         >
           <h1
             className="break-keep text-title font-semibold text-ink"
-            data-testid="kometto-guide-line"
+            data-testid="cometto-guide-line"
           >
             {line}
           </h1>

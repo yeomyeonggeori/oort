@@ -71,7 +71,7 @@ import {deviceLinkDevice} from '../features/deviceLink/deviceIdentity';
 import {focusTextInput} from '../features/deviceLink/focusTextInput';
 import {QrScannerSheet} from '../features/deviceLink/QrScannerSheet';
 import {RememberEmailRow} from '../features/onboarding/RememberEmailRow';
-import {KomettoGuide, OnboardingCanvas} from '../features/onboarding/KomettoGuide';
+import {ComettoGuide, OnboardingCanvas} from '../features/onboarding/ComettoGuide';
 import {
   OnboardingLink,
   OnboardingLinkRow,
@@ -134,12 +134,12 @@ import {
 //   P1a welcome     Quiet start screen (#6728). Primary button 「QR로 로그인」
 //                   requests camera permission and opens the scanner only when
 //                   pressed. One small link underneath: 「주소 · 초대 링크로 들어가기」.
-//                   A camera refusal turns Kometto flustered and points at the
+//                   A camera refusal turns Cometto flustered and points at the
 //                   entry screen (M1 거부).
 //   P1b scanner     `QrScannerSheet` (mounted only after 「QR로 로그인」).
 //   entry           One-field classifier (`classifyEntry` from `@momo/core`):
 //                   routes workspace addresses to M-b and invite links to M-a.
-//   M2  SAS         Kometto thinking + the four digits; 취소 and 번호가 달라요 drop
+//   M2  SAS         Cometto thinking + the four digits; 취소 and 번호가 달라요 drop
 //                   the voucher and return to M0. Poll, TTL 120s and the expiry
 //                   banner are untouched.
 //   M-b sign in     the old form in signIn mode (address + email + password).
@@ -952,7 +952,7 @@ export default function ConnectScreen({
           </>
         }>
         {scanner}
-        <KomettoGuide
+        <ComettoGuide
           expression={sasFailure || !online ? 'flustered' : 'thinking'}
           line={formatMessage(SAS_LINE_KEY)}
           detail={formatMessage(SAS_DETAIL_KEY)}
@@ -1060,7 +1060,7 @@ export default function ConnectScreen({
         }>
         {scanner}
         <View testID={guideTestID}>
-          <KomettoGuide
+          <ComettoGuide
             size="hero"
             expression={guide.expression}
             line={guide.line}
@@ -1123,7 +1123,7 @@ export default function ConnectScreen({
                 right={<LanguageChip />}
               />
 
-              <KomettoGuide
+              <ComettoGuide
                 expression={entryError || !online ? 'flustered' : 'idle'}
                 line={formatMessage(ENTRY_TITLE_KEY)}
                 detail={formatMessage(ENTRY_DETAIL_KEY)}
@@ -1238,7 +1238,7 @@ export default function ConnectScreen({
               right={<LanguageChip />}
             />
 
-            <KomettoGuide
+            <ComettoGuide
               expression={
                 phase.failure || !online ? 'flustered' : joining ? 'happy' : 'idle'
               }

@@ -52,7 +52,7 @@ import { teamAiSettingKey } from "@/features/settings/TeamAiSetting";
 import { TeamKeyForm } from "@/features/settings/TeamKeyForm";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { KomettoGuide } from "./guide/KomettoGuide";
+import { ComettoGuide } from "./guide/ComettoGuide";
 import { ONBOARDING_ACTION_CLASS, ONBOARDING_FIELD_CLASS } from "./guide/OnboardingFrame";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
@@ -239,7 +239,7 @@ export function TeamAiStage({
 
   return (
     <div className="flex flex-col gap-4" data-testid="onboarding-team-ai" data-view={view}>
-      <KomettoGuide
+      <ComettoGuide
         as="h1"
         expression={expressionForState(guide.state)}
         line={line}

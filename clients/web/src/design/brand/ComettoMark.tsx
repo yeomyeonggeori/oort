@@ -1,7 +1,7 @@
 // =============================================================================
 // oort 대표 캐릭터 코메토 (#2732). 온보딩 S0의 히어로 로고다.
 //
-// 채택된 레퍼런스(docs/brand/kometto/K6-flat-dark.png)를 **그대로** 쓴다
+// 채택된 레퍼런스(docs/brand/cometto/K6-flat-dark.png)를 **그대로** 쓴다
 // (#2732 R2 — 레퍼런스 원본 형태를 임의로 변형하지 않는다). 다시 그리지 않고,
 // 레퍼런스의 남색 배지 원만 오려 낸 래스터다.
 // scripts/render-brand-icons.mjs가 떠내고, 원본에서 파생됐는지(픽셀 차)를 검사한다.
@@ -14,9 +14,9 @@
 // (docs/brand/mark/README.md 「작은 크기」). 락업처럼 작은 자리는 OortMark다.
 // =============================================================================
 
-import badge from "@/assets/brand/kometto-badge.png";
+import badge from "@/assets/brand/cometto-badge.png";
 
-export function KomettoMark({ className, title }: { className?: string; title?: string }) {
+export function ComettoMark({ className, title }: { className?: string; title?: string }) {
   return (
     <img
       src={badge}

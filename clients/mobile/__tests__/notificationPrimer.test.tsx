@@ -645,11 +645,11 @@ describe('거부 뒤 → P3 「준비됐어요」 (ADR-0204 D4 → ADR-0193 증�
     expect(screen.getByTestId('phone-finish-start')).toBeTruthy();
   });
 
-  it('P3 draws the named objet slot, not Kometto (ADR-0193 증보 D22)', async () => {
+  it('P3 draws the named objet slot, not Cometto (ADR-0193 증보 D22)', async () => {
     await declineInThePrompt();
     expect(screen.getByTestId('objet-flag', HIDDEN)).toBeTruthy();
-    expect(screen.queryByTestId('kometto-guide')).toBeNull();
-    expect(screen.queryByTestId('kometto-face-current', HIDDEN)).toBeNull();
+    expect(screen.queryByTestId('cometto-guide')).toBeNull();
+    expect(screen.queryByTestId('cometto-face-current', HIDDEN)).toBeNull();
   });
 
   it('「oort 시작하기」 closes it and the app is all there is', async () => {

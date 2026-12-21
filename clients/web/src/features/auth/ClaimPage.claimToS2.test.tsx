@@ -371,9 +371,9 @@ describe("claim D1″ on the onboarding 2.0 frame (#2811)", () => {
     // (ADR-0215 D6): 「첫 주인」이라 말하면 재설정 링크를 연 멤버에게 거짓말이 된다.
     expect(title?.textContent).toBe("새 비밀번호를 정해요.");
     expect(title?.textContent).not.toContain("첫 주인");
-    expect(host.querySelector('[data-testid="kometto-guide-detail"]')).toBeNull();
+    expect(host.querySelector('[data-testid="cometto-guide-detail"]')).toBeNull();
     expect(
-      host.querySelector('[data-testid="kometto-guide"]')?.getAttribute("data-expression")
+      host.querySelector('[data-testid="cometto-guide"]')?.getAttribute("data-expression")
     ).toBe("idle");
     const dots = host.querySelector('[data-testid="onboarding-dots"]');
     // claim · S1 · AI 연결 셋(초대 · 팀 AI는 시작 카드로, #6840).

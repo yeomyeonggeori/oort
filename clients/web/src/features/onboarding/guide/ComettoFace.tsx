@@ -1,20 +1,20 @@
 import { useState, type AnimationEvent } from "react";
-import type { KomettoExpression } from "@momo/core/features/onboarding/guide";
+import type { ComettoExpression } from "@momo/core/features/onboarding/guide";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
-import { KOMETTO_EXPRESSION_ASSETS } from "./komettoExpressions";
+import { COMETTO_EXPRESSION_ASSETS } from "./comettoExpressions";
 
-export type KomettoGuideSize = "head" | "hero";
+export type ComettoGuideSize = "head" | "hero";
 
 /**
  * 머리·히어로 말고 채널 띠(#2817·#2818)의 52px 자리, 그리고 폰 카드 접힌 줄의
  * 32px(코메토 최소 크기). 말풍선과 짝이 아니라 face만 쓴다.
  */
-export type KomettoFaceSize = KomettoGuideSize | "band" | "band-small";
+export type ComettoFaceSize = ComettoGuideSize | "band" | "band-small";
 
 type FaceState = {
-  shown: KomettoExpression;
+  shown: ComettoExpression;
   /** 크로스페이드 동안 사라지는 앞 표정. 없으면 null. */
-  leaving: KomettoExpression | null;
+  leaving: ComettoExpression | null;
   /** 이 마운트에서 표정이 한 번이라도 바뀌었나(첫 그림은 페이드하지 않는다). */
   changed: boolean;
   /** 기쁨으로 들어선 직후 한 번 흔든다. */
@@ -33,12 +33,12 @@ type FaceState = {
  *
  * 그림은 장식이다(`alt=""`, 상자 `aria-hidden`). 상태는 말풍선 문장이 말한다.
  */
-export function KomettoFace({
+export function ComettoFace({
   expression,
   size = "head",
 }: {
-  expression: KomettoExpression;
-  size?: KomettoFaceSize;
+  expression: ComettoExpression;
+  size?: ComettoFaceSize;
 }) {
   const reduced = usePrefersReducedMotion();
   const [face, setFace] = useState<FaceState>({
@@ -64,21 +64,21 @@ export function KomettoFace({
 
   return (
     <span
-      className="kometto-face"
+      className="cometto-face"
       data-size={size}
       data-expression={face.shown}
       data-wag={face.wag ? "true" : undefined}
-      data-testid="kometto-face"
+      data-testid="cometto-face"
       aria-hidden="true"
       onAnimationEnd={onBoxAnimationEnd}
     >
       {face.leaving !== null && (
         <img
           key={`leaving-${face.leaving}`}
-          className="kometto-face-layer"
+          className="cometto-face-layer"
           data-phase="leaving"
-          data-testid="kometto-face-leaving"
-          src={KOMETTO_EXPRESSION_ASSETS[face.leaving]}
+          data-testid="cometto-face-leaving"
+          src={COMETTO_EXPRESSION_ASSETS[face.leaving]}
           alt=""
           draggable={false}
           onAnimationEnd={(event) => {
@@ -89,10 +89,10 @@ export function KomettoFace({
       )}
       <img
         key={face.shown}
-        className="kometto-face-layer"
+        className="cometto-face-layer"
         data-phase={face.changed ? "entering" : "rest"}
-        data-testid="kometto-face-current"
-        src={KOMETTO_EXPRESSION_ASSETS[face.shown]}
+        data-testid="cometto-face-current"
+        src={COMETTO_EXPRESSION_ASSETS[face.shown]}
         alt=""
         draggable={false}
         onAnimationEnd={(event) => event.stopPropagation()}

@@ -445,7 +445,7 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     ).toContain(S1_STALE_MESSAGE_ID);
     // 표정과 문장이 함께 바뀐다(ADR-0193 D11, #2811 review M).
     expect(
-      host.querySelector('[data-testid="kometto-guide"]')?.getAttribute("data-expression")
+      host.querySelector('[data-testid="cometto-guide"]')?.getAttribute("data-expression")
     ).toBe("flustered");
     expect(host.querySelector('[data-testid="onboarding-s1-title"]')?.textContent).toBe(
       S1_STALE_LINE
@@ -611,9 +611,9 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     expect(heading?.className).toContain("text-ink");
     expect(heading?.className).toContain("focus-visible:focus-ring");
     expect(
-      host.querySelector('[data-testid="kometto-guide"]')?.getAttribute("data-expression")
+      host.querySelector('[data-testid="cometto-guide"]')?.getAttribute("data-expression")
     ).toBe("idle");
-    expect(host.querySelector('[data-testid="kometto-guide-detail"]')?.textContent).toBe(
+    expect(host.querySelector('[data-testid="cometto-guide-detail"]')?.textContent).toBe(
       S1_DETAIL
     );
     for (const id of [

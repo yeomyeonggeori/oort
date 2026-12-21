@@ -44,7 +44,7 @@ function person(id: string, kind: "human" | "agent", displayName: string, handle
 const directory = makeDirectory([
   person(ME, "human", "한지후", "jihu"),
   person(OTHER, "human", "김하늘", "sky"),
-  person(AGENT, "agent", "코메토", "kometto"),
+  person(AGENT, "agent", "코메토", "cometto"),
 ]);
 
 vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => ({
