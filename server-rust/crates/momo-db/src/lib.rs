@@ -39,7 +39,7 @@ pub use heartbeat::{
 pub use migrate::{run_migrations, MigrationReport, SeedMode};
 pub use pool::{connect, PoolConfig};
 pub use tenant::{
-    rebind_tenant_guc, with_github_app_admin_tx, with_github_tx,
+    rebind_tenant_guc, run_as_worker_workspace_key_in_tx, with_github_app_admin_tx, with_github_tx,
     with_provider_link_admin_readonly_tx, with_provider_link_admin_tx,
     with_provider_quota_ingest_tx, with_tenant_tx, with_tenant_tx_prelude,
     with_worker_github_signal_pr_tx, with_worker_key_ledger_tx, with_worker_workspace_key_tx,

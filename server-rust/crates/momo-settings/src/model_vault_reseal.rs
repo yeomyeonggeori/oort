@@ -16,12 +16,12 @@
 //!   model calls and diagnostics after an isolated DB backup restore until the
 //!   DB epoch and every recorded revocation are reconciled.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use momo_db::{DbError, PgPool};
+use momo_db::{run_as_worker_workspace_key_in_tx, DbError, PgPool};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{Connection as _, PgConnection};
@@ -991,6 +991,19 @@ pub async fn reseal_model_vault_in_pg(
 // DB-external monotonic change epoch & revocation ledger (ADR-0228 line 176 & 285)
 // ---------------------------------------------------------------------------
 
+/// Workspace-scoped team key identity recorded in [`ExternalVaultEpochLedger`] (#7852).
+///
+/// Carrying `workspace_id` alongside `key_id` lets restore checks and reconciliation run
+/// exclusively under `SET LOCAL ROLE momo_workspace_key_worker` + `SET LOCAL app.workspace_id`
+/// under FORCE RLS while keeping BYPASSRLS `momo_worker` at zero direct privilege on
+/// `workspace_provider_link`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevokedWorkspaceTeamKey {
+    pub workspace_id: Uuid,
+    pub key_id: Uuid,
+}
+
 /// Non-secret DB-external ledger stored alongside the model master key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1002,6 +1015,8 @@ pub struct ExternalVaultEpochLedger {
     pub revoked_personal_link_ids: BTreeSet<Uuid>,
     pub revoked_primary_credential_ids: BTreeSet<Uuid>,
     pub revoked_chain_entry_ids: BTreeSet<Uuid>,
+    #[serde(default)]
+    pub revoked_workspace_team_keys: BTreeSet<RevokedWorkspaceTeamKey>,
 }
 
 impl ExternalVaultEpochLedger {
@@ -1014,6 +1029,7 @@ impl ExternalVaultEpochLedger {
             revoked_personal_link_ids: BTreeSet::new(),
             revoked_primary_credential_ids: BTreeSet::new(),
             revoked_chain_entry_ids: BTreeSet::new(),
+            revoked_workspace_team_keys: BTreeSet::new(),
         }
     }
 
@@ -1033,6 +1049,15 @@ impl ExternalVaultEpochLedger {
         h.update(b"\0chain:");
         for id in &self.revoked_chain_entry_ids {
             h.update(id.as_bytes());
+        }
+        // Only append the workspace_team section when non-empty so existing #7793
+        // ledgers with zero workspace team key revocations preserve identical digests.
+        if !self.revoked_workspace_team_keys.is_empty() {
+            h.update(b"\0workspace_team:");
+            for entry in &self.revoked_workspace_team_keys {
+                h.update(entry.workspace_id.as_bytes());
+                h.update(entry.key_id.as_bytes());
+            }
         }
         let digest = h.finalize();
         let mut hex = String::with_capacity(64);
@@ -1083,6 +1108,7 @@ pub enum VaultRevocationEvent {
     PersonalKey(Uuid),
     TeamPrimary(Uuid),
     TeamFallback(Uuid),
+    WorkspaceTeamKey { workspace_id: Uuid, key_id: Uuid },
     EpochBumpOnly,
 }
 
@@ -1132,6 +1158,7 @@ pub struct RestoreReconcileReport {
     pub personal_revocations_applied: u64,
     pub primary_revocations_applied: u64,
     pub chain_revocations_applied: u64,
+    pub workspace_team_revocations_applied: u64,
     pub verified_active_rows: usize,
     pub quarantined_rows: usize,
     pub inventory: ModelVaultLegacyInventory,
@@ -1235,6 +1262,33 @@ async fn count_unapplied_revocations_in_conn(
                 .await?;
         unapplied += usize::try_from(active_chain).unwrap_or(1);
     }
+    if !ledger.revoked_workspace_team_keys.is_empty() {
+        let mut by_ws: BTreeMap<Uuid, Vec<Uuid>> = BTreeMap::new();
+        for entry in &ledger.revoked_workspace_team_keys {
+            by_ws
+                .entry(entry.workspace_id)
+                .or_default()
+                .push(entry.key_id);
+        }
+        for (ws_id, key_ids) in by_ws {
+            let active_ws: i64 = run_as_worker_workspace_key_in_tx(conn, ws_id, move |ws_conn| {
+                let key_ids = key_ids.clone();
+                Box::pin(async move {
+                    let count: i64 = sqlx::query_scalar(
+                        "SELECT count(*) FROM workspace_provider_link \
+                          WHERE workspace_id = $1 AND id = ANY($2) AND revoked_at IS NULL",
+                    )
+                    .bind(ws_id)
+                    .bind(&key_ids)
+                    .fetch_one(&mut *ws_conn)
+                    .await?;
+                    Ok(count)
+                })
+            })
+            .await?;
+            unapplied += usize::try_from(active_ws).unwrap_or(1);
+        }
+    }
     Ok(unapplied)
 }
 
@@ -1321,6 +1375,17 @@ impl PreparedVaultEpoch {
                 VaultRevocationEvent::TeamFallback(id) => {
                     self.ledger.revoked_chain_entry_ids.insert(id);
                 }
+                VaultRevocationEvent::WorkspaceTeamKey {
+                    workspace_id,
+                    key_id,
+                } => {
+                    self.ledger
+                        .revoked_workspace_team_keys
+                        .insert(RevokedWorkspaceTeamKey {
+                            workspace_id,
+                            key_id,
+                        });
+                }
                 VaultRevocationEvent::EpochBumpOnly => {}
             }
         }
@@ -1374,7 +1439,7 @@ pub async fn initialize_epoch_ledger_in_pg(
             .await
             .map_err(|_| EpochLedgerError::UnauthorizedRole)?;
 
-        let existing_keys_or_epoch: bool = sqlx::query_scalar(
+        let mut existing_keys_or_epoch: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM provider_link) \
                  OR EXISTS(SELECT 1 FROM provider_link_chain) \
                  OR EXISTS(SELECT 1 FROM personal_provider_link) \
@@ -1383,6 +1448,30 @@ pub async fn initialize_epoch_ledger_in_pg(
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from)?;
+        if !existing_keys_or_epoch {
+            let workspace_ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM workspace")
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(DbError::from)?;
+            for ws_id in workspace_ids {
+                let has_ws_key = run_as_worker_workspace_key_in_tx(&mut tx, ws_id, move |ws_conn| {
+                    Box::pin(async move {
+                        let exists: bool = sqlx::query_scalar(
+                            "SELECT EXISTS(SELECT 1 FROM workspace_provider_link WHERE workspace_id = $1)",
+                        )
+                        .bind(ws_id)
+                        .fetch_one(&mut *ws_conn)
+                        .await?;
+                        Ok(exists)
+                    })
+                })
+                .await?;
+                if has_ws_key {
+                    existing_keys_or_epoch = true;
+                    break;
+                }
+            }
+        }
         if existing_keys_or_epoch {
             tx.rollback().await.map_err(DbError::from)?;
             return Err(EpochLedgerError::ExistingInstallationRefused);
@@ -1448,6 +1537,29 @@ pub async fn record_vault_revocation_epoch_in_pg(
                     .await
                     .map_err(DbError::from)?;
             }
+            VaultRevocationEvent::WorkspaceTeamKey {
+                workspace_id,
+                key_id,
+            } => {
+                run_as_worker_workspace_key_in_tx(&mut tx, workspace_id, move |ws_conn| {
+                    Box::pin(async move {
+                        sqlx::query(
+                            "UPDATE workspace_provider_link \
+                                SET revoked_at = now(), \
+                                    enabled = false, \
+                                    revision = revision + 1, \
+                                    updated_at = now() \
+                              WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL",
+                        )
+                        .bind(workspace_id)
+                        .bind(key_id)
+                        .execute(&mut *ws_conn)
+                        .await?;
+                        Ok(())
+                    })
+                })
+                .await?;
+            }
             VaultRevocationEvent::EpochBumpOnly => {}
         }
 
@@ -1478,43 +1590,53 @@ pub async fn verify_vault_epoch_gate_in_pg(
         return Err(VaultEpochBlocked::PendingMutationUnreconciled);
     }
 
-    let mut conn = pool
-        .acquire()
+    // Run the read-only epoch + unapplied-revocation check inside a transaction so
+    // `SET LOCAL ROLE momo_workspace_key_worker` + `SET LOCAL app.workspace_id`
+    // inside `count_unapplied_revocations_in_conn` stay transaction-scoped and
+    // never leak to the pool.
+    let mut tx = pool
+        .begin()
         .await
         .map_err(|_| VaultEpochBlocked::DbReadError)?;
     let row: Option<(i64, String)> = sqlx::query_as(
         "SELECT change_epoch, last_revocation_digest \
            FROM model_vault_change_epoch WHERE id = true",
     )
-    .fetch_optional(&mut *conn)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(|_| VaultEpochBlocked::DbReadError)?;
 
     let Some((db_epoch_raw, db_digest)) = row else {
+        let _ = tx.rollback().await;
         return Err(VaultEpochBlocked::DbEpochMissing);
     };
     let Ok(db_epoch) = u64::try_from(db_epoch_raw) else {
+        let _ = tx.rollback().await;
         return Err(VaultEpochBlocked::DbEpochMissing);
     };
     if db_epoch < ledger.change_epoch {
+        let _ = tx.rollback().await;
         return Err(VaultEpochBlocked::DbEpochBehind {
             db_epoch,
             external_epoch: ledger.change_epoch,
         });
     }
     if db_epoch > ledger.change_epoch {
+        let _ = tx.rollback().await;
         return Err(VaultEpochBlocked::DbEpochAhead {
             db_epoch,
             external_epoch: ledger.change_epoch,
         });
     }
     if db_digest != ledger.revocation_digest() {
+        let _ = tx.rollback().await;
         return Err(VaultEpochBlocked::RevocationDigestMismatch);
     }
 
-    let unapplied = count_unapplied_revocations_in_conn(&mut conn, &ledger)
+    let unapplied = count_unapplied_revocations_in_conn(&mut tx, &ledger)
         .await
         .map_err(|_| VaultEpochBlocked::DbReadError)?;
+    let _ = tx.rollback().await;
     if unapplied > 0 {
         return Err(VaultEpochBlocked::UnappliedRevocations { count: unapplied });
     }
@@ -1598,6 +1720,41 @@ pub async fn reconcile_restored_vault_in_pg(
                 .rows_affected()
         };
 
+        let mut workspace_team_revocations_applied: u64 = 0;
+        if !ledger.revoked_workspace_team_keys.is_empty() {
+            let mut by_ws: BTreeMap<Uuid, Vec<Uuid>> = BTreeMap::new();
+            for entry in &ledger.revoked_workspace_team_keys {
+                by_ws
+                    .entry(entry.workspace_id)
+                    .or_default()
+                    .push(entry.key_id);
+            }
+            for (ws_id, key_ids) in by_ws {
+                let applied: u64 =
+                    run_as_worker_workspace_key_in_tx(&mut tx, ws_id, move |ws_conn| {
+                        let key_ids = key_ids.clone();
+                        Box::pin(async move {
+                            let res = sqlx::query(
+                                "UPDATE workspace_provider_link \
+                                    SET revoked_at = now(), \
+                                        enabled = false, \
+                                        revision = revision + 1, \
+                                        updated_at = now() \
+                                  WHERE workspace_id = $1 AND id = ANY($2) AND revoked_at IS NULL",
+                            )
+                            .bind(ws_id)
+                            .bind(&key_ids)
+                            .execute(&mut *ws_conn)
+                            .await?;
+                            Ok(res.rows_affected())
+                        })
+                    })
+                    .await?;
+                workspace_team_revocations_applied =
+                    workspace_team_revocations_applied.saturating_add(applied);
+            }
+        }
+
         sqlx::query(
             "INSERT INTO model_vault_change_epoch (id, change_epoch, last_revocation_digest, updated_at) \
              VALUES (true, $1, $2, now()) \
@@ -1637,6 +1794,7 @@ pub async fn reconcile_restored_vault_in_pg(
             personal_revocations_applied,
             primary_revocations_applied,
             chain_revocations_applied,
+            workspace_team_revocations_applied,
             verified_active_rows,
             quarantined_rows,
             inventory,
@@ -1813,6 +1971,36 @@ mod tests {
         let loaded = ExternalVaultEpochLedger::load(&path).unwrap();
         assert_eq!(loaded, ledger);
         assert_eq!(loaded.revocation_digest(), next_digest);
+
+        // #7852: adding a workspace team key revocation changes the digest and round-trips.
+        let ws_rev = RevokedWorkspaceTeamKey {
+            workspace_id: Uuid::from_u128(0x7852_0001),
+            key_id: Uuid::from_u128(0x7852_0002),
+        };
+        ledger.revoked_workspace_team_keys.insert(ws_rev);
+        let ws_digest = ledger.revocation_digest();
+        assert_ne!(ws_digest, next_digest);
+        ledger.save_atomic(&path).unwrap();
+        let loaded_ws = ExternalVaultEpochLedger::load(&path).unwrap();
+        assert_eq!(loaded_ws, ledger);
+        assert_eq!(loaded_ws.revocation_digest(), ws_digest);
+
+        // #7793 backward compatibility: loading a ledger JSON written before #7852
+        // (without `revokedWorkspaceTeamKeys`) succeeds with an empty set and identical digest.
+        let legacy_json = serde_json::json!({
+            "schema": EXTERNAL_EPOCH_LEDGER_SCHEMA,
+            "installationId": "inst-7793",
+            "changeEpoch": 0,
+            "pendingEpoch": null,
+            "revokedPersonalLinkIds": [],
+            "revokedPrimaryCredentialIds": [],
+            "revokedChainEntryIds": []
+        });
+        let legacy_path = dir.join("legacy-epoch.json");
+        fs::write(&legacy_path, serde_json::to_vec(&legacy_json).unwrap()).unwrap();
+        let loaded_legacy = ExternalVaultEpochLedger::load(&legacy_path).unwrap();
+        assert!(loaded_legacy.revoked_workspace_team_keys.is_empty());
+        assert_eq!(loaded_legacy.revocation_digest(), empty_digest);
 
         let _ = fs::remove_dir_all(&dir);
     }

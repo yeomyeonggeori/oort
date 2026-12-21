@@ -43,11 +43,11 @@ use momo_settings::{
     normalize_allowed_models, normalize_billing_org, normalize_idempotency_key,
     normalize_pricing_version, prepare_vault_epoch_in_tx, read_chain, read_link,
     record_chain_mask_in_tx, record_link_mask_in_tx, redacted_endpoint_label,
-    replace_chain_entries, revoke_personal_link_in_tx, same_origin, seal_bearer, seal_v2,
-    sign_seal_response, upsert_link_envelope, upsert_link_with_id,
-    validate_workspace_team_destination, validate_workspace_team_slot, verify_seal_request,
-    verify_vault_epoch_gate_in_pg, ChainWriteEntry, EgressPolicy, EpochLedgerError,
-    FingerprintReconcileBlocked, IssueOutcome, KeyUsageFlags, LinkCredential,
+    replace_chain_entries, revoke_personal_link_in_tx, revoke_workspace_team_key_in_worker_tx,
+    same_origin, seal_bearer, seal_v2, sign_seal_response, upsert_link_envelope,
+    upsert_link_with_id, validate_workspace_team_destination, validate_workspace_team_slot,
+    verify_seal_request, verify_vault_epoch_gate_in_pg, ChainWriteEntry, EgressPolicy,
+    EpochLedgerError, FingerprintReconcileBlocked, IssueOutcome, KeyUsageFlags, LinkCredential,
     ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
     ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
     ModelVaultProbeRequest, ModelVaultRevokeRequest, ModelVaultRevokeResponse,
@@ -58,7 +58,8 @@ use momo_settings::{
     SealRequestAuthHeaders, SealValidationError, SealedCredentialRef, SealedModelEnvelope,
     SealedPersonalAssignedResult, SealedTeamChainEntryProjection, SealedTeamChainResult,
     SealedTeamHeadProjection, SealedTeamPrimaryResult, SealedWorkspaceTeamResult, StoredKeyMask,
-    VaultRevocationEvent, WorkspaceTeamKeyCreateOutcome, WorkspaceTeamProviderId,
+    VaultRevocationEvent, WorkspaceTeamKeyCreateOutcome, WorkspaceTeamKeyMeta,
+    WorkspaceTeamKeyMutationDenied, WorkspaceTeamKeyRevokeOutcome, WorkspaceTeamProviderId,
     WorkspaceTeamSlotKind, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_VERSION_V2,
     MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_PROBE_MAX_BODY_BYTES,
     MODEL_VAULT_PROBE_PATH, MODEL_VAULT_REVOKE_MAX_BODY_BYTES, MODEL_VAULT_REVOKE_PATH,
@@ -1435,6 +1436,19 @@ async fn handle_revoke(
             )
             .await
         }
+        RevokeTarget::WorkspaceTeam {
+            workspace_id,
+            key_id,
+        } => {
+            execute_revoke_workspace_team(
+                &state,
+                expected_inst,
+                &request.audit,
+                workspace_id,
+                key_id,
+            )
+            .await
+        }
     };
 
     let reply_now = (state.now_fn)();
@@ -1844,6 +1858,138 @@ async fn execute_revoke_personal_assigned(
             revoked_at_ms: info.revoked_at_ms,
         },
     ))
+}
+
+async fn execute_revoke_workspace_team(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    audit: &momo_settings::SealAuditContext,
+    workspace_id: Uuid,
+    key_id: Uuid,
+) -> Result<ModelVaultRevokeResponse, (StatusCode, SealErrorBody)> {
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
+    };
+
+    let actor_member_id = audit.actor_member_id;
+    let via_token_id = audit.via_token_id;
+    let result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!(
+                    "model vault revoke failed to begin DB transaction (workspace_team)"
+                );
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+
+        let outcome =
+            momo_db::run_as_worker_workspace_key_in_tx(&mut tx, workspace_id, move |conn| {
+                Box::pin(async move {
+                    revoke_workspace_team_key_in_worker_tx(
+                        conn,
+                        workspace_id,
+                        key_id,
+                        actor_member_id,
+                        via_token_id,
+                    )
+                    .await
+                })
+            })
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault revoke failed to revoke workspace_provider_link row");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to revoke workspace team key",
+                )
+            })?;
+
+        let (meta, staged_epoch) = match outcome {
+            Ok(WorkspaceTeamKeyRevokeOutcome::Revoked(meta)) => {
+                let staged = match prepared_epoch {
+                    Some(prepared) => Some(
+                        prepared
+                            .stage_in_tx(
+                                &mut tx,
+                                &[VaultRevocationEvent::WorkspaceTeamKey {
+                                    workspace_id,
+                                    key_id: meta.id,
+                                }],
+                            )
+                            .await
+                            .map_err(map_epoch_ledger_error)?,
+                    ),
+                    None => None,
+                };
+                (meta, staged)
+            }
+            Ok(WorkspaceTeamKeyRevokeOutcome::AlreadyRevoked(meta)) => (meta, None),
+            Err(WorkspaceTeamKeyMutationDenied::Forbidden) => {
+                return Err(err_response(
+                    StatusCode::FORBIDDEN,
+                    "workspace_admin_required",
+                    "active human workspace owner or admin required",
+                ));
+            }
+            Err(WorkspaceTeamKeyMutationDenied::NotFound) => {
+                return Err(err_response(
+                    StatusCode::NOT_FOUND,
+                    "workspace_team_key_not_found",
+                    "workspace team key not found",
+                ));
+            }
+            Err(_) => {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "workspace_team_key_revoke_rejected",
+                    "workspace team key revoke rejected",
+                ));
+            }
+        };
+
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault revoke failed to commit workspace_team transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok(meta)
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let meta = result?;
+    Ok(ModelVaultRevokeResponse::WorkspaceTeam(Box::new(
+        sealed_workspace_team_result_from_meta(meta, false),
+    )))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3449,77 +3595,154 @@ async fn execute_workspace_team(
         via_token_id: audit.via_token_id,
     };
 
-    let outcome = momo_db::with_worker_workspace_key_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move { insert_workspace_team_key_in_worker_tx(conn, &row_input).await })
-    })
-    .await
-    .map_err(|_| {
-        tracing::error!("model vault seal failed to persist workspace team key");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "failed to persist workspace team key",
-        )
-    })?;
-
-    let (meta, created) = match outcome {
-        WorkspaceTeamKeyCreateOutcome::Created(meta) => (meta, true),
-        WorkspaceTeamKeyCreateOutcome::IdempotentReplay(meta) => (meta, false),
-        WorkspaceTeamKeyCreateOutcome::ForbiddenNotWorkspaceAdmin => {
-            return Err(err_response(
-                StatusCode::FORBIDDEN,
-                "workspace_admin_required",
-                "active human workspace owner or admin required",
-            ));
-        }
-        WorkspaceTeamKeyCreateOutcome::SlotConflict => {
-            return Err(err_response(
-                StatusCode::CONFLICT,
-                "workspace_team_key_registration_rejected",
-                "registration rejected",
-            ));
-        }
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
     };
 
+    let result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!("model vault seal failed to begin DB transaction (workspace_team)");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+
+        let outcome =
+            momo_db::run_as_worker_workspace_key_in_tx(&mut tx, workspace_id, move |conn| {
+                Box::pin(
+                    async move { insert_workspace_team_key_in_worker_tx(conn, &row_input).await },
+                )
+            })
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault seal failed to persist workspace team key");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to persist workspace team key",
+                )
+            })?;
+
+        let (meta, created, staged_epoch) = match outcome {
+            WorkspaceTeamKeyCreateOutcome::Created(meta) => {
+                let staged = match prepared_epoch {
+                    Some(prepared) => Some(
+                        prepared
+                            .stage_in_tx(&mut tx, &[VaultRevocationEvent::EpochBumpOnly])
+                            .await
+                            .map_err(map_epoch_ledger_error)?,
+                    ),
+                    None => None,
+                };
+                (meta, true, staged)
+            }
+            WorkspaceTeamKeyCreateOutcome::IdempotentReplay(meta) => (meta, false, None),
+            WorkspaceTeamKeyCreateOutcome::ForbiddenNotWorkspaceAdmin => {
+                return Err(err_response(
+                    StatusCode::FORBIDDEN,
+                    "workspace_admin_required",
+                    "active human workspace owner or admin required",
+                ));
+            }
+            WorkspaceTeamKeyCreateOutcome::SlotConflict => {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "workspace_team_key_registration_rejected",
+                    "registration rejected",
+                ));
+            }
+        };
+
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault seal failed to commit workspace_team transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok((meta, created))
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let (meta, created) = result?;
     Ok(ModelVaultSealResponse::WorkspaceTeam(
-        SealedWorkspaceTeamResult {
-            reference: SealedCredentialRef {
-                credential_row_id: meta.id,
-                envelope_format: meta.envelope_format,
-                body_generation: Some(meta.body_generation),
-                wrap_generation: Some(meta.wrap_generation),
-                master_key_ref: Some(meta.master_key_ref.clone()),
-            },
-            workspace_id: meta.workspace_id,
-            slot_kind: meta.slot_kind,
-            position: meta.position,
-            provider: meta.provider.clone(),
-            provider_format: meta.provider_format.clone(),
-            endpoint_label: meta.endpoint_label(),
-            host: meta.host(),
-            is_direct_url: meta.is_direct_url,
-            billing_org: meta.billing_org,
-            allowed_models: meta.allowed_models,
-            pricing_version: meta.pricing_version,
-            key_source: meta.key_source,
-            use_team_agent_reply: meta.usage_flags.team_agent_reply,
-            use_automated_work: meta.usage_flags.automated_work,
-            use_voice_transcription: meta.usage_flags.voice_transcription,
-            enabled: meta.enabled,
-            bearer_configured: true,
-            bearer_last4: meta.bearer_last4,
-            revision: meta.revision,
-            status: if meta.revoked_at.is_some() {
-                "revoked".to_string()
-            } else {
-                "active".to_string()
-            },
-            created,
-            created_at_ms: meta.created_at.timestamp_millis(),
-            updated_at_ms: meta.updated_at.timestamp_millis(),
-            revoked_at_ms: meta.revoked_at.map(|ts| ts.timestamp_millis()),
-        },
+        sealed_workspace_team_result_from_meta(meta, created),
     ))
+}
+
+fn sealed_workspace_team_result_from_meta(
+    meta: WorkspaceTeamKeyMeta,
+    created: bool,
+) -> SealedWorkspaceTeamResult {
+    let endpoint_label = meta.endpoint_label();
+    let host = meta.host();
+    let status = if meta.revoked_at.is_some() {
+        "revoked".to_string()
+    } else {
+        "active".to_string()
+    };
+    let created_at_ms = meta.created_at.timestamp_millis();
+    let updated_at_ms = meta.updated_at.timestamp_millis();
+    let revoked_at_ms = meta.revoked_at.map(|ts| ts.timestamp_millis());
+    SealedWorkspaceTeamResult {
+        reference: SealedCredentialRef {
+            credential_row_id: meta.id,
+            envelope_format: meta.envelope_format,
+            body_generation: Some(meta.body_generation),
+            wrap_generation: Some(meta.wrap_generation),
+            master_key_ref: Some(meta.master_key_ref),
+        },
+        workspace_id: meta.workspace_id,
+        slot_kind: meta.slot_kind,
+        position: meta.position,
+        provider: meta.provider,
+        provider_format: meta.provider_format,
+        endpoint_label,
+        host,
+        is_direct_url: meta.is_direct_url,
+        billing_org: meta.billing_org,
+        allowed_models: meta.allowed_models,
+        pricing_version: meta.pricing_version,
+        key_source: meta.key_source,
+        use_team_agent_reply: meta.usage_flags.team_agent_reply,
+        use_automated_work: meta.usage_flags.automated_work,
+        use_voice_transcription: meta.usage_flags.voice_transcription,
+        enabled: meta.enabled,
+        bearer_configured: true,
+        bearer_last4: meta.bearer_last4,
+        revision: meta.revision,
+        status,
+        created,
+        created_at_ms,
+        updated_at_ms,
+        revoked_at_ms,
+    }
 }
 
 #[cfg(test)]
@@ -4147,6 +4370,81 @@ mod tests {
         assert!(
             txt_replay.contains("replayed_internal_auth"),
             "{txt_replay}"
+        );
+
+        // 5. Cross-workspace `WorkspaceTeam` revoke -> 400 scope_purpose_mismatch (#7852).
+        let ws_mismatch_body = serde_json::to_vec(&ModelVaultRevokeRequest {
+            installation_id: INST_ID.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: Uuid::from_u128(99),
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::WorkspaceTeam {
+                workspace_id: ws,
+                key_id: link,
+            },
+        })
+        .unwrap();
+        let h_ws_mis = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_REVOKE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &ws_mismatch_body,
+        );
+        let (st_ws_mis, txt_ws_mis) =
+            call_revoke(signed_headers(&h_ws_mis), ws_mismatch_body).await;
+        assert_eq!(st_ws_mis, 400);
+        assert!(
+            txt_ws_mis.contains("scope_purpose_mismatch"),
+            "{txt_ws_mis}"
+        );
+
+        // 6. Missing external epoch ledger fails closed with 503 on `WorkspaceTeam` revoke (#7852).
+        let gated_state = door_state().with_epoch_ledger_path(
+            std::env::temp_dir().join(format!("momo-missing-epoch-7852-{}", Uuid::new_v4())),
+        );
+        let ws_valid_body = serde_json::to_vec(&ModelVaultRevokeRequest {
+            installation_id: INST_ID.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::WorkspaceTeam {
+                workspace_id: ws,
+                key_id: link,
+            },
+        })
+        .unwrap();
+        let h_ws_ok = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_REVOKE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &ws_valid_body,
+        );
+        let res_gated = handle_revoke(
+            State(gated_state),
+            signed_headers(&h_ws_ok),
+            Bytes::from(ws_valid_body),
+        )
+        .await;
+        assert_eq!(res_gated.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let gated_bytes = axum::body::to_bytes(res_gated.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let gated_txt = String::from_utf8_lossy(&gated_bytes);
+        assert!(
+            gated_txt.contains("model_vault_restore_sync_required"),
+            "{gated_txt}"
         );
     }
 }

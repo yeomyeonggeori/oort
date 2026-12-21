@@ -1096,6 +1096,12 @@ pub enum RevokeTarget {
         #[serde(rename = "linkId")]
         link_id: Uuid,
     },
+    WorkspaceTeam {
+        #[serde(rename = "workspaceId")]
+        workspace_id: Uuid,
+        #[serde(rename = "keyId")]
+        key_id: Uuid,
+    },
 }
 
 /// Closed request body for `POST /internal/v1/model-vault/revoke` (API → worker).
@@ -1129,6 +1135,20 @@ impl ModelVaultRevokeRequest {
                 if workspace_id.is_nil() || link_id.is_nil() {
                     return Err(SealValidationError::InvalidBinding(
                         "personal_revoke_target",
+                    ));
+                }
+                if self.audit.audit_workspace_id != *workspace_id {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                Ok(())
+            }
+            RevokeTarget::WorkspaceTeam {
+                workspace_id,
+                key_id,
+            } => {
+                if workspace_id.is_nil() || key_id.is_nil() {
+                    return Err(SealValidationError::InvalidBinding(
+                        "workspace_team_revoke_target",
                     ));
                 }
                 if self.audit.audit_workspace_id != *workspace_id {
@@ -1170,6 +1190,7 @@ pub enum ModelVaultRevokeResponse {
         deleted_count: u64,
     },
     PersonalAssigned(RevokedPersonalAssignedResult),
+    WorkspaceTeam(Box<SealedWorkspaceTeamResult>),
 }
 
 /// Symbolic error payload returned by the worker seal door on 4xx/5xx.
@@ -1890,6 +1911,61 @@ mod tests {
             nil_link.validate(INST_A),
             Err(SealValidationError::InvalidBinding(
                 "personal_revoke_target"
+            ))
+        );
+
+        let key_id = Uuid::new_v4();
+        let valid_ws_team = ModelVaultRevokeRequest {
+            installation_id: INST_A.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::WorkspaceTeam {
+                workspace_id: ws,
+                key_id,
+            },
+        };
+        assert_eq!(valid_ws_team.validate(INST_A), Ok(()));
+        let ws_bytes = serde_json::to_vec(&valid_ws_team).expect("serialize ws team revoke");
+        let parsed_ws: ModelVaultRevokeRequest =
+            serde_json::from_slice(&ws_bytes).expect("deserialize ws team revoke");
+        assert_eq!(parsed_ws, valid_ws_team);
+
+        let cross_ws_team = ModelVaultRevokeRequest {
+            installation_id: INST_A.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: Uuid::new_v4(),
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::WorkspaceTeam {
+                workspace_id: ws,
+                key_id,
+            },
+        };
+        assert_eq!(
+            cross_ws_team.validate(INST_A),
+            Err(SealValidationError::ScopePurposeMismatch)
+        );
+
+        let nil_ws_key = ModelVaultRevokeRequest {
+            installation_id: INST_A.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::WorkspaceTeam {
+                workspace_id: ws,
+                key_id: Uuid::nil(),
+            },
+        };
+        assert_eq!(
+            nil_ws_key.validate(INST_A),
+            Err(SealValidationError::InvalidBinding(
+                "workspace_team_revoke_target"
             ))
         );
     }

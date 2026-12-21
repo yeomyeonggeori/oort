@@ -77,7 +77,17 @@ fn worker_wires_issuance_switch_three_purposes_and_strict_workspace_egress() {
         worker_failover.matches("check_vault_epoch_gate(").count() >= 2,
         "live_key_failover.rs must enforce check_vault_epoch_gate on initial entry and retry/failover transitions"
     );
-    assert!(worker_seal_door.contains("with_worker_workspace_key_tx("));
+    assert!(
+        worker_seal_door
+            .matches("run_as_worker_workspace_key_in_tx(")
+            .count()
+            >= 2,
+        "vault_seal_door.rs must run both workspace team key registration and revocation inside run_as_worker_workspace_key_in_tx (#7852)"
+    );
+    assert!(
+        worker_seal_door.contains("VaultRevocationEvent::WorkspaceTeamKey"),
+        "vault_seal_door.rs must record VaultRevocationEvent::WorkspaceTeamKey on revocation (#7852)"
+    );
     assert_eq!(
         momo_agent::tools::validate_private_tool_registration(
             MID_JOB_MUTATE_TOOL,

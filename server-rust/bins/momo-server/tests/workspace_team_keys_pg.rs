@@ -512,10 +512,30 @@ async fn ac1_ac2_ac3_ac6_isolation_direct_https_usage_flags_and_rls_lockdown() {
         "momo_workspace_key_worker must be rejected when writing another workspace's row"
     );
 
-    // `momo_workspace_key_worker` holds zero UPDATE/DELETE privilege on workspace_provider_link.
-    let worker_update_err = with_worker_workspace_key_tx(&worker_pool, ws_a, move |conn| {
+    // `momo_workspace_key_worker` holds ONLY narrow revoke-column UPDATE (0 UPDATE on
+    // non-revocation columns such as `billing_org` / `use_team_agent_reply` / `sealed_envelope`,
+    // and 0 DELETE), and `momo_app` holds 0 UPDATE privilege on `revoked_at` / `revoked_by` (#7852).
+    let worker_non_revoke_update_err =
+        with_worker_workspace_key_tx(&worker_pool, ws_a, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "UPDATE workspace_provider_link SET billing_org = 'tampered' WHERE id = $1",
+                )
+                .bind(key_a_id)
+                .execute(&mut *conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .await;
+    assert!(
+        worker_non_revoke_update_err.is_err(),
+        "momo_workspace_key_worker must hold 0 UPDATE privilege on non-revocation columns"
+    );
+
+    let worker_delete_err = with_worker_workspace_key_tx(&worker_pool, ws_a, move |conn| {
         Box::pin(async move {
-            sqlx::query("UPDATE workspace_provider_link SET enabled = false WHERE id = $1")
+            sqlx::query("DELETE FROM workspace_provider_link WHERE id = $1")
                 .bind(key_a_id)
                 .execute(&mut *conn)
                 .await?;
@@ -524,8 +544,25 @@ async fn ac1_ac2_ac3_ac6_isolation_direct_https_usage_flags_and_rls_lockdown() {
     })
     .await;
     assert!(
-        worker_update_err.is_err(),
-        "momo_workspace_key_worker must hold 0 UPDATE privilege on workspace_provider_link"
+        worker_delete_err.is_err(),
+        "momo_workspace_key_worker must hold 0 DELETE privilege on workspace_provider_link"
+    );
+
+    let app_direct_revoke_err = with_tenant_tx(&app_pool, ws_a, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE workspace_provider_link SET revoked_at = now(), enabled = false WHERE id = $1",
+            )
+            .bind(key_a_id)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await;
+    assert!(
+        app_direct_revoke_err.is_err(),
+        "momo_app must hold 0 UPDATE privilege on revoked_at/revoked_by so revocation always goes through the worker door (#7852)"
     );
 
     // AC2: Public HTTPS direct URL succeeds for workspace admin; internal / HTTP / operator host refused.
@@ -752,6 +789,70 @@ async fn ac4_revocation_race_expired_jwt_and_concurrent_idempotent_requests() {
         "denied PATCH race must leave row unchanged"
     );
 
+    // Re-promote admin, then verify concurrent permission revocation race on REVOKE:
+    // demotion holding `lock_membership_mutation` commits first -> POST /revoke gets 403,
+    // 0 updates, 0 revoke audit rows (#7852 AC4).
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'admin'::membership_role \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(admin_id)
+    .execute(&su)
+    .await
+    .expect("re-promote for revoke race");
+
+    let mut revoke_demote_tx = su.begin().await.expect("begin revoke demote tx");
+    momo_settings::lock_membership_mutation(&mut revoke_demote_tx, ws)
+        .await
+        .expect("lock membership mutation");
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member'::membership_role \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(admin_id)
+    .execute(&mut *revoke_demote_tx)
+    .await
+    .expect("demote under L0 lock");
+
+    let revoke_url = format!("{url}/{key_id}/revoke");
+    let rev_race_http = http.clone();
+    let rev_race_url = revoke_url.clone();
+    let rev_race_jwt = admin_jwt.clone();
+    let rev_race_task = tokio::spawn(async move {
+        call_api(
+            &rev_race_http,
+            Method::POST,
+            &rev_race_url,
+            &rev_race_jwt,
+            None,
+            None,
+        )
+        .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    revoke_demote_tx
+        .commit()
+        .await
+        .expect("commit demotion first for revoke race");
+
+    let (st_rev_race, _, _) = rev_race_task.await.expect("join revoke race task");
+    assert_eq!(
+        st_rev_race, 403,
+        "demotion finishing first must deny concurrent REVOKE with 403"
+    );
+    let revoked_after_race: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT revoked_at FROM workspace_provider_link WHERE id = $1")
+            .bind(key_id)
+            .fetch_one(&su)
+            .await
+            .expect("read revoked_at after race");
+    assert!(
+        revoked_after_race.is_none(),
+        "denied REVOKE race must leave key active"
+    );
+
     // Re-promote admin to verify concurrent identical revoke executes effect once.
     sqlx::query(
         "UPDATE workspace_membership SET role = 'admin'::membership_role \
@@ -763,7 +864,6 @@ async fn ac4_revocation_race_expired_jwt_and_concurrent_idempotent_requests() {
     .await
     .expect("re-promote");
 
-    let revoke_url = format!("{url}/{key_id}/revoke");
     let (rv1, rv2) = tokio::join!(
         call_api(&http, Method::POST, &revoke_url, &admin_jwt, None, None),
         call_api(&http, Method::POST, &revoke_url, &admin_jwt, None, None),
