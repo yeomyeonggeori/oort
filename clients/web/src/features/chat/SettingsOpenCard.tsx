@@ -14,8 +14,9 @@ import { Button } from "@/design/ui/button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useSurfaceProvidedPredicate } from "@/features/capabilities/useSurfaceProvided";
 import { reachableSettingsSections, resolveSettingsSection } from "@/features/settings/settingsNav";
-import type { CommandSuggestSlotProps } from "@/features/timeline/commandSuggestSlot";
+import type { CommandCardProps, CommandSuggestSlotProps } from "@/features/timeline/commandSuggestSlot";
 import { AiConnectSuggestion } from "./AiConnectCard";
+import { AppearanceSuggestCard } from "./AppearanceSuggestCard";
 import { WorkRequestOpenSuggestion } from "./WorkRequestOpenCard";
 
 // =============================================================================
@@ -43,10 +44,11 @@ import { WorkRequestOpenSuggestion } from "./WorkRequestOpenCard";
 // =============================================================================
 
 export function CommandSuggestion(props: CommandSuggestSlotProps) {
-  if (props.card.commandId === "settings.open") return <SettingsOpenSuggestion {...props} />;
+  if (props.card.kind === "appearance_suggest") return <AppearanceSuggestCard envelope={props.card} viewerMemberId={props.viewerMemberId} />;
+  if (props.card.commandId === "settings.open") return <SettingsOpenSuggestion {...props} card={props.card} />;
   // #4972: 「작업 요청 열기」 — 입력창을 미리 채우는 카드(`WorkRequestOpenCard.tsx`).
-  if (props.card.commandId === "work.request.open") return <WorkRequestOpenSuggestion {...props} />;
-  return <AiConnectSuggestion {...props} />;
+  if (props.card.commandId === "work.request.open") return <WorkRequestOpenSuggestion {...props} card={props.card} />;
+  return <AiConnectSuggestion {...props} card={props.card} />;
 }
 
 /**
@@ -65,7 +67,7 @@ function useSectionReachable(section: string | null): boolean {
   return reachableSettingsSections(provided).some((item) => item.id === resolved.id);
 }
 
-export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandSuggestSlotProps) {
+export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandCardProps) {
   const navigate = useNavigate();
   const headingId = useId();
   const formatMessage = useFormatMessage();
