@@ -802,6 +802,7 @@
   "timeline.appearanceCard.proposed": "Proposed",
   "timeline.appearanceCard.alreadyApplied": "Already using this",
   "timeline.appearanceCard.deviceScope": "Applies only to this device. Each device is set separately.",
+  "timeline.appearanceCard.readOnlyNote": "Shows current and proposed values only. You can change this in Settings.",
   "timeline.appearanceCard.clampMin": "Corner radius cannot be smaller than 0.",
   "timeline.appearanceCard.clampMax": "Corner radius cannot be larger than 24.",
   "timeline.appearanceCard.sideEffectScheme": "Color mode will also change to {mode}.",

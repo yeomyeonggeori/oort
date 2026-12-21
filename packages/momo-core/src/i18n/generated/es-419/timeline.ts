@@ -129,6 +129,12 @@ export const catalog: MessageCatalog = {
       "value": "px"
     }
   ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "Solo muestra el valor actual y la propuesta. Puedes cambiarlo en Configuración."
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,

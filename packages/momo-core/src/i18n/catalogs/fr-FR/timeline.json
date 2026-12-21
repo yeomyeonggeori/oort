@@ -69,6 +69,7 @@
   "timeline.appearanceCard.proposed": "Proposé",
   "timeline.appearanceCard.alreadyApplied": "Déjà utilisé",
   "timeline.appearanceCard.deviceScope": "S’applique uniquement à cet appareil. Chaque appareil est réglé séparément.",
+  "timeline.appearanceCard.readOnlyNote": "Affiche uniquement la valeur actuelle et la proposition. Vous pouvez la modifier dans les Réglages.",
   "timeline.appearanceCard.clampMin": "Le rayon d’angle ne peut pas être inférieur à 0.",
   "timeline.appearanceCard.clampMax": "Le rayon d’angle ne peut pas être supérieur à 24.",
   "timeline.appearanceCard.sideEffectScheme": "Le mode de couleur passera aussi à {mode}.",

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // #7904 마11-3a: 꾸미기 값 변경 8명령의 읽기 전용 제안 카드(ADR-0186 C10-2·C10-3·C10-7, ADR-0229 R64·R65).
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadMessageCatalog } from "@momo/core/i18n";
 import * as api from "@momo/core/lib/api";
@@ -12,7 +12,7 @@ import { APPEARANCE_CHANGE_TITLE_KEYS, APPEARANCE_SUGGEST_COPY } from "@momo/cor
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { APPEARANCE_STORAGE_KEY, reloadAppearanceForTest } from "@/design/theme";
 import { CommandSuggestSlot } from "@/features/timeline/commandSuggestSlot";
@@ -32,9 +32,17 @@ beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => { localStorage.clear(); reloadAppearanceForTest(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function renderRow(message: api.Message, viewer: string | undefined) {
+function Where() {
+  const loc = useLocation();
+  return <output data-testid="where">{loc.pathname + loc.search}</output>;
+}
+async function localeFor(loc: "ko-KR" | "en-US" | "ja-JP" | "zh-Hans" | "zh-Hant" | "es-419" | "fr-FR"): Promise<AppLocale> {
+  const catalog = await loadMessageCatalog(loc);
+  return createAppLocale({ readPreference: () => "ko-KR", writePreference: () => undefined, readDevice: () => ({ languages: [loc], timeZone: "Asia/Seoul" }) }, { pseudo: async () => ({ locale: loc, catalog }), applyLang: () => undefined });
+}
+function renderRow(message: api.Message, viewer: string | undefined, locale: AppLocale = ko) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const tree = (v: string | undefined) => <QueryClientProvider client={qc}><SessionProvider value={sess(v ?? OTHER)}><LocaleProvider locale={ko}><OpenMemberProfileContext.Provider value={() => undefined}><MemoryRouter initialEntries={["/c/general"]}><CommandSuggestSlot.Provider value={CommandSuggestion}><MessageRow message={message} startsGroup directory={dir} actions={v ? acts(v) : undefined} /></CommandSuggestSlot.Provider></MemoryRouter></OpenMemberProfileContext.Provider></LocaleProvider></SessionProvider></QueryClientProvider>;
+  const tree = (v: string | undefined) => <QueryClientProvider client={qc}><SessionProvider value={sess(v ?? OTHER)}><LocaleProvider locale={locale}><OpenMemberProfileContext.Provider value={() => undefined}><MemoryRouter initialEntries={["/c/general"]}><CommandSuggestSlot.Provider value={CommandSuggestion}><MessageRow message={message} startsGroup directory={dir} actions={v ? acts(v) : undefined} /></CommandSuggestSlot.Provider><Where /></MemoryRouter></OpenMemberProfileContext.Provider></LocaleProvider></SessionProvider></QueryClientProvider>;
   const res = render(tree(viewer)); return { ...res, rerenderViewer: (v: string | undefined) => res.rerender(tree(v)) };
 }
 describe("꾸미기 제안 카드 읽기 전용 (#7904)", () => {
@@ -42,7 +50,7 @@ describe("꾸미기 제안 카드 읽기 전용 (#7904)", () => {
     localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify({ v: 2, theme: "noeul", scheme: "light", wallpaper: { kind: "image", rev: 1 } })); reloadAppearanceForTest();
     const r1 = renderRow(msg(env("appearance.theme", { theme: "graphite" })), HUMAN), card = r1.getByTestId("appearance-suggest");
     expect(card.getAttribute("data-viewer")).toBe("requester"); expect(card.textContent).toContain("노을띠"); expect(card.textContent).toContain("흑연");
-    expect(card.textContent).toContain("이 기기에만 바뀌어요. 기기마다 따로 적용해요."); expect(card.textContent).not.toContain("스푸핑"); expect(card.querySelectorAll("button")).toHaveLength(0); r1.unmount();
+    expect(card.textContent).toContain("지금 값과 제안 값만 보여 줘요. 설정에서 직접 바꿀 수 있어요."); expect(card.textContent).not.toContain("이 기기에만 바뀌어요"); expect(card.textContent).not.toContain("스푸핑"); expect(card.querySelectorAll("button")).toHaveLength(0); r1.unmount();
     const c1 = hex("9ecbff"), c2 = hex("112233"), c3 = hex("445566");
     for (const [cmd, args, testId, expected] of [
       ["appearance.scheme", { scheme: "light" }, "appearance-suggest-already", "이미 쓰고 있어요"],
@@ -100,5 +108,37 @@ describe("꾸미기 제안 카드 읽기 전용 (#7904)", () => {
       expect(badge?.className).toContain("whitespace-nowrap");
     }
     r.unmount();
+  });
+
+  it("적용 단추가 없는 동안 일곱 언어 모두 적용을 암시하는 문구가 없고 기존 설정 열기는 그대로 동작한다 (#7991)", async () => {
+    const applyImplyingByLocale = {
+      "ko-KR": ["이 기기에만 바뀌", "기기마다 따로 적용"],
+      "en-US": ["Applies only to this device", "Each device is set separately"],
+      "ja-JP": ["この端末のみ変更", "端末ごとに適用"],
+      "zh-Hans": ["仅更改此设备", "每台设备需单独应用"],
+      "zh-Hant": ["僅變更此裝置", "每台裝置需個別套用"],
+      "es-419": ["Solo cambia en este dispositivo", "Se aplica por separado"],
+      "fr-FR": ["S’applique uniquement", "Chaque appareil est réglé séparément"],
+    } as const;
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify({ v: 2, theme: "noeul", scheme: "light" })); reloadAppearanceForTest();
+    for (const [loc, forbidden] of Object.entries(applyImplyingByLocale) as [keyof typeof applyImplyingByLocale, readonly string[]][]) {
+      const appLocale = await localeFor(loc);
+      const deviceScopeText = appLocale.service.formatMessage(APPEARANCE_SUGGEST_COPY.deviceScope);
+      const readOnlyText = appLocale.service.formatMessage(APPEARANCE_SUGGEST_COPY.readOnlyNote);
+      const r = renderRow(msg(env("appearance.theme", { theme: "graphite" })), HUMAN, appLocale);
+      const card = r.getByTestId("appearance-suggest");
+      const note = r.getByTestId("appearance-suggest-device-note");
+      expect(card.querySelectorAll("button"), `${loc}:apply-buttons`).toHaveLength(0);
+      expect(note.textContent, `${loc}:readOnlyNote`).toBe(readOnlyText);
+      expect(card.textContent, `${loc}:no-deviceScope`).not.toContain(deviceScopeText);
+      for (const phrase of forbidden) expect(card.textContent, `${loc}:no-apply-copy:${phrase}`).not.toContain(phrase);
+      r.unmount();
+    }
+    const rSettings = renderRow(msg(env("settings.open", { section: "appearance" })), HUMAN, ko);
+    expect(rSettings.queryByTestId("appearance-suggest")).toBeNull();
+    expect(rSettings.getByTestId("settings-suggest").getAttribute("data-section")).toBe("appearance");
+    fireEvent.click(rSettings.getByTestId("settings-suggest-open"));
+    expect(rSettings.getByTestId("where").textContent).toBe("/settings?section=appearance");
+    rSettings.unmount();
   });
 });

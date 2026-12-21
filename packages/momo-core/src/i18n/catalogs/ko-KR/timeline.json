@@ -802,6 +802,7 @@
   "timeline.appearanceCard.proposed": "제안",
   "timeline.appearanceCard.alreadyApplied": "이미 쓰고 있어요",
   "timeline.appearanceCard.deviceScope": "이 기기에만 바뀌어요. 기기마다 따로 적용해요.",
+  "timeline.appearanceCard.readOnlyNote": "지금 값과 제안 값만 보여 줘요. 설정에서 직접 바꿀 수 있어요.",
   "timeline.appearanceCard.clampMin": "모서리는 0보다 작을 수 없어요.",
   "timeline.appearanceCard.clampMax": "모서리는 24보다 클 수 없어요.",
   "timeline.appearanceCard.sideEffectScheme": "색 모드도 {mode}로 바뀌어요.",

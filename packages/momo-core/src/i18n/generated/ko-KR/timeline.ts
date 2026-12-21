@@ -657,6 +657,12 @@ export const catalog: MessageCatalog = {
       "value": "px"
     }
   ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "지금 값과 제안 값만 보여 줘요. 설정에서 직접 바꿀 수 있어요."
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
