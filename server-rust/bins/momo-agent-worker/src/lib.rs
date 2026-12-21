@@ -618,6 +618,11 @@ impl ResolvedTransport {
         self.endpoint.wire
     }
 
+    /// Database key reference UUID for the resolved credential, if backed by a stored key row.
+    pub fn key_ref_id(&self) -> Option<Uuid> {
+        self.key_ref_id
+    }
+
     /// Is the access token missing or (nearly) dead? Always `false` for a legacy
     /// bearer, which has no lifetime to reason about.
     pub fn needs_refresh(&self, now_ms: i64) -> bool {
@@ -7311,19 +7316,80 @@ impl AgentWorker {
         }
     }
 
-    /// Resolve a workspace team key specifically for voice transcription
-    /// (`KeyUsagePurpose::VoiceTranscription`, ADR-0228 D4 · #7794 AC3).
+    /// Resolve a workspace team key for voice transcription (ADR-0232 D3 · ADR-0228 D4 · #7942).
+    /// Blocks on zero rows instead of returning `NoWorkspaceKeys` (0 install-key fallback).
     pub async fn resolve_voice_transcription_transport(
         &self,
         workspace_id: Uuid,
         model: Option<&str>,
     ) -> WorkspaceTeamTransport {
-        self.resolve_workspace_team_transport_for_purpose(
-            workspace_id,
-            momo_settings::KeyUsagePurpose::VoiceTranscription,
-            model,
-        )
-        .await
+        let p = momo_settings::KeyUsagePurpose::VoiceTranscription;
+        let res = self.resolve_workspace_team_transport_for_purpose(workspace_id, p, model);
+        match res.await {
+            WorkspaceTeamTransport::NoWorkspaceKeys => {
+                WorkspaceTeamTransport::Blocked("workspace_team_key_missing")
+            }
+            other => other,
+        }
+    }
+
+    /// Re-verify caller eligibility, channel state, and pinned key before pending voice send (#7942).
+    pub async fn reverify_pending_voice_transcription_before_send(
+        &self,
+        workspace_id: Uuid,
+        key_ref_id: Option<Uuid>,
+        requester_member_id: Uuid,
+        channel_id: Option<Uuid>,
+        model: &str,
+    ) -> WorkspaceTeamTransport {
+        let check = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
+                let req_sql = "SELECT EXISTS (SELECT 1 FROM workspace_membership wm \
+                    JOIN member m ON m.workspace_id = wm.workspace_id AND m.id = wm.member_id \
+                    WHERE wm.workspace_id = $1 AND wm.member_id = $2 AND m.kind = 'human' \
+                      AND m.status = 'active' AND m.deleted_at IS NULL \
+                      AND wm.role <> 'guest'::membership_role)";
+                let ok: bool = momo_db::sqlx::query_scalar(req_sql)
+                    .bind(workspace_id)
+                    .bind(requester_member_id)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                if !ok {
+                    return Ok(Err("voice_requester_ineligible"));
+                }
+                if let Some(ch_id) = channel_id {
+                    let ch_sql = "SELECT (c.archived_at IS NOT NULL), EXISTS ( \
+                        SELECT 1 FROM membership ms WHERE ms.workspace_id = $1 \
+                          AND ms.channel_id = c.id AND ms.member_id = $3 AND ms.left_at IS NULL \
+                          AND ms.role <> 'guest'::membership_role \
+                        ) FROM channel c WHERE c.workspace_id = $1 AND c.id = $2 FOR SHARE";
+                    let row: Option<(bool, bool)> = momo_db::sqlx::query_as(ch_sql)
+                        .bind(workspace_id)
+                        .bind(ch_id)
+                        .bind(requester_member_id)
+                        .fetch_optional(&mut *conn)
+                        .await?;
+                    match row {
+                        None => return Ok(Err("voice_channel_missing")),
+                        Some((true, _)) => return Ok(Err("voice_channel_archived")),
+                        Some((_, false)) => return Ok(Err("voice_channel_membership_required")),
+                        Some((false, true)) => {}
+                    }
+                }
+                Ok(Ok(()))
+            })
+        })
+        .await;
+        let p = momo_settings::KeyUsagePurpose::VoiceTranscription;
+        match check {
+            Ok(Ok(())) => {
+                self.reverify_workspace_team_key_before_send(workspace_id, key_ref_id, p, model)
+                    .await
+            }
+            Ok(Err(reason)) => WorkspaceTeamTransport::Blocked(reason),
+            Err(_) => WorkspaceTeamTransport::ReadFailed("query failed"),
+        }
     }
 
     /// [`resolve_transport`](AgentWorker::resolve_transport), and whether its answer is a guess:
@@ -9085,6 +9151,16 @@ mod tests {
             ),
             WorkspaceTeamRowEligibility::Eligible
         );
+
+        // Disabling voice skips ONLY voice; reply & automated work stay eligible (#7942).
+        let mut nv = base_meta.clone();
+        nv.usage_flags.voice_transcription = false;
+        let e = |p| workspace_team_key_row_eligibility(&nv, p, "gpt-4o-mini", true);
+        use momo_settings::KeyUsagePurpose as P;
+        use WorkspaceTeamRowEligibility as E;
+        assert_eq!(e(P::VoiceTranscription), E::Skip);
+        assert_eq!(e(P::TeamAgentReply), E::Eligible);
+        assert_eq!(e(P::AutomatedWork), E::Eligible);
 
         // Revoked key is skipped for every purpose.
         let mut revoked = base_meta.clone();
