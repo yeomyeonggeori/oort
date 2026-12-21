@@ -6,6 +6,8 @@ export const messageKeys = [
   "directory.agentLifecycle.disabled",
   "directory.agentLifecycle.paused",
   "directory.agentLifecycle.unreadable",
+  "directory.agentPause.adminPausedReason",
+  "directory.agentPause.unverifiedReason",
   "directory.count.summary",
   "directory.defaultIdentity.asleep",
   "directory.hubDetail.model",
@@ -186,6 +188,8 @@ export const argumentSpecs = {
   "directory.agentLifecycle.disabled": {},
   "directory.agentLifecycle.paused": {},
   "directory.agentLifecycle.unreadable": {},
+  "directory.agentPause.adminPausedReason": {},
+  "directory.agentPause.unverifiedReason": {},
   "directory.count.summary": {
     "agents": "number",
     "people": "number"
@@ -457,6 +461,8 @@ export interface MessageArgs {
   "directory.agentLifecycle.disabled": Record<string, never>;
   "directory.agentLifecycle.paused": Record<string, never>;
   "directory.agentLifecycle.unreadable": Record<string, never>;
+  "directory.agentPause.adminPausedReason": Record<string, never>;
+  "directory.agentPause.unverifiedReason": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
   "directory.defaultIdentity.asleep": Record<string, never>;
   "directory.hubDetail.model": Record<string, never>;

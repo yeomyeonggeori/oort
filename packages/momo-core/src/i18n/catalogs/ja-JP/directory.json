@@ -61,5 +61,7 @@
   "directory.profileChangeNotice.loading": "管理者によるプロフィール変更通知を読み込んでいます。",
   "directory.profileChangeNotice.loadFailed": "プロフィール変更通知を読み込めませんでした。もう一度お試しください。",
   "directory.profileChangeNotice.retry": "再試行",
-  "directory.profileChangeNotice.retryLabel": "プロフィール変更通知を再試行"
+  "directory.profileChangeNotice.retryLabel": "プロフィール変更通知を再試行",
+  "directory.agentPause.adminPausedReason": "管理者がこの個人エージェントを一時停止しました。管理者が解除するまで再開できません。",
+  "directory.agentPause.unverifiedReason": "このサーバーは管理者による一時停止かどうかを返していないため、確認できるまで再開できません。"
 }

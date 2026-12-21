@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "상태를 볼 수 없음"
     }
   ],
+  "directory.agentPause.adminPausedReason": [
+    {
+      "type": 0,
+      "value": "관리자가 이 개인 에이전트를 멈췄어요. 관리자가 풀어야 재개할 수 있어요."
+    }
+  ],
+  "directory.agentPause.unverifiedReason": [
+    {
+      "type": 0,
+      "value": "이 서버가 관리자 중지 여부를 알려 주지 않아 확인 전에는 재개할 수 없어요."
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 0,

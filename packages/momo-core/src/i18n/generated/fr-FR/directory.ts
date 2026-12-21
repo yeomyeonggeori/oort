@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "Statut indisponible"
     }
   ],
+  "directory.agentPause.adminPausedReason": [
+    {
+      "type": 0,
+      "value": "Un administrateur a mis cet agent personnel en pause. Un administrateur doit lever la pause avant que vous puissiez le reprendre."
+    }
+  ],
+  "directory.agentPause.unverifiedReason": [
+    {
+      "type": 0,
+      "value": "Ce serveur n'a pas indiqué si un administrateur a mis cet agent en pause ; la reprise reste verrouillée jusqu'à confirmation."
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,

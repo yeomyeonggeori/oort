@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "状態を確認できません"
     }
   ],
+  "directory.agentPause.adminPausedReason": [
+    {
+      "type": 0,
+      "value": "管理者がこの個人エージェントを一時停止しました。管理者が解除するまで再開できません。"
+    }
+  ],
+  "directory.agentPause.unverifiedReason": [
+    {
+      "type": 0,
+      "value": "このサーバーは管理者による一時停止かどうかを返していないため、確認できるまで再開できません。"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
