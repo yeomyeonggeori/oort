@@ -35,6 +35,10 @@ tracing-subscriber.workspace = true
 # Conformance harness (tests/relay_conformance_pg.rs, #[ignore]): a mock
 # Centrifugo receiver (axum) plus the real write path to produce outbox rows.
 momo-messaging = { path = "../../crates/momo-messaging" }
+# #5393: the rail names a release closes must equal what their publishers spell.
+momo-agent = { path = "../../crates/momo-agent" }
+momo-ephemeral = { path = "../../crates/momo-ephemeral" }
+momo-settings = { path = "../../crates/momo-settings" }
 momo-test-support = { path = "../../crates/momo-test-support" }
 axum.workspace = true
 chrono.workspace = true

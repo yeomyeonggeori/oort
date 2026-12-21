@@ -754,9 +754,19 @@ running instance once pasted. The generator is for a new project.
   the image (dump uses `MIGRATE_DATABASE_URL` only); restore one into an
   isolated local PG and compare row counts.
 - Upgrade: move the digest in `releases/latest.json`, then every oort-image
-  service and `Dockerfile.caddy` in one change, redeploy (pre-deploy migrates),
-  re-run Verify. Roll back by redeploying the previous digest; migrations are
-  forward-only, so restore the dump if a migration must be undone.
+  service and `Dockerfile.caddy`, and redeploy **relay first**:
+  1. Deploy **relay** on the new digest.
+  2. Check that the old relay is off: the service has one running deployment and
+     it is the new one. A new relay that is up is not enough.
+  3. Deploy **api** (pre-deploy migrates), then the rest, and re-run Verify.
+
+  An old relay drops the rows with which a new api ends the realtime
+  subscriptions of people who left a room or were removed (#5393): they would
+  keep receiving it until they reconnect. If the two did overlap, or the new
+  relay needs a migration that api's pre-deploy has not run yet, follow
+  `docs/RELEASING.md` §8.
+- Roll back by redeploying the previous digest, **api first, relay last**;
+  migrations are forward-only, so restore the dump if a migration must be undone.
 
 ## Not verifiable from the repo
 
