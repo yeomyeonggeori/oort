@@ -241,18 +241,18 @@ export function ReactionCountRoll({
   const going = progress.interpolate({inputRange: [0, 1], outputRange: [0, -travel]});
   const fading = progress.interpolate({inputRange: [0, 1], outputRange: [1, 0]});
   return (
-    <View style={styles.roll} testID="reaction-count-roll">
+    <View style={layout.roll} testID="reaction-count-roll">
       <Animated.Text style={[style, {opacity: progress, transform: [{translateY: coming}]}]}>{count}</Animated.Text>
       <Animated.Text
         numberOfLines={1}
-        style={[style, styles.rollOut, {opacity: fading, transform: [{translateY: going}]}]}>
+        style={[style, layout.rollOut, {opacity: fading, transform: [{translateY: going}]}]}>
         {from}
       </Animated.Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const layout = StyleSheet.create({
   roll: {overflow: 'hidden'},
   // 자릿수가 줄 때(10 → 9) 앞 숫자가 새 칸의 폭에 갇혀 말줄임되지 않게 넉넉히 둔다. 칸 밖은 잘린다.
   rollOut: {position: 'absolute', top: 0, left: 0, minWidth: 64},
