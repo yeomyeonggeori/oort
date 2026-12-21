@@ -48,6 +48,7 @@ import { accountClaimOf, currentAccountClaim, getAccountLedger } from "@/lib/ses
 import { desktopDeviceKey, desktopWorkHost, detectLocalTools, isDesktop } from "@/lib/tauri";
 import { FirstAgentStage } from "./FirstAgentStage";
 import { setFirstAgentResumeHash, writeFirstAgentMarker } from "./firstAgentStore";
+import { OnboardingAccessStep } from "./OnboardingAccessStep";
 import { OnboardingDoneStep } from "./OnboardingDoneStep";
 import { OnboardingLookStep } from "./OnboardingLookStep";
 import {
@@ -88,6 +89,7 @@ type Step = OnboardingFlowStepId;
 const HEADING_ID: Readonly<Record<Exclude<Step, "local-agent">, string>> = {
   welcome: "onboarding-welcome-heading",
   look: "onboarding-look-heading",
+  access: "onboarding-access-heading",
   done: "onboarding-done-heading",
 };
 
@@ -418,6 +420,9 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       break;
     case "look":
       content = <OnboardingLookStep headingId={HEADING_ID.look} />;
+      break;
+    case "access":
+      content = <OnboardingAccessStep headingId={HEADING_ID.access} desktop={desktop} />;
       break;
     case "local-agent":
       content = <FirstAgentStage onContinue={next} onSkip={skip} mode="onboarding" />;

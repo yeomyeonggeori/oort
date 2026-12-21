@@ -2,6 +2,182 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "onboarding.access.browserOnly": [
+    {
+      "type": 0,
+      "value": "Mac アプリで利用できます"
+    }
+  ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "Codex CLI は実行前に ~/.codex/config.toml を必ずバックアップしてください。codex mcp add がこのファイルを書き直し、無関係な行が消えたことがあります。"
+    }
+  ],
+  "onboarding.access.commandClaude": [
+    {
+      "type": 0,
+      "value": "claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'"
+    }
+  ],
+  "onboarding.access.commandCodex": [
+    {
+      "type": 0,
+      "value": "codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN"
+    }
+  ],
+  "onboarding.access.copiedCommand": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " のコマンドをコピーしました"
+    }
+  ],
+  "onboarding.access.copiedPrompt": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " のプロンプトをコピーしました"
+    }
+  ],
+  "onboarding.access.copyCommand": [
+    {
+      "type": 0,
+      "value": "コマンドをコピー"
+    }
+  ],
+  "onboarding.access.copyFailed": [
+    {
+      "type": 0,
+      "value": "コピーできませんでした"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "コピーする前に: 設定で接続を作成し、ターミナルで read -rs OORT_TOKEN && export OORT_TOKEN を実行して値を入れ、同じターミナルからツールを起動してください。コピーした文の <server-url> は、チームの oort サーバーアドレスに置き換えてください。"
+    }
+  ],
+  "onboarding.access.copyPrompt": [
+    {
+      "type": 0,
+      "value": "プロンプトをコピー"
+    }
+  ],
+  "onboarding.access.detail": [
+    {
+      "type": 0,
+      "value": "この Mac のコーディングツールを oort に連携できます。"
+    }
+  ],
+  "onboarding.access.emptyMessage": [
+    {
+      "type": 0,
+      "value": "この Mac でコーディングツールが見つかりませんでした。下からインストール案内を開けます。"
+    }
+  ],
+  "onboarding.access.errorMessage": [
+    {
+      "type": 0,
+      "value": "確認できませんでした"
+    }
+  ],
+  "onboarding.access.guideOpened": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " の公式案内をブラウザで開きました。"
+    }
+  ],
+  "onboarding.access.guideOpenFailed": [
+    {
+      "type": 0,
+      "value": "ブラウザで案内を開けませんでした。"
+    }
+  ],
+  "onboarding.access.installGuide": [
+    {
+      "type": 0,
+      "value": "インストール案内"
+    }
+  ],
+  "onboarding.access.notGuidedYet": [
+    {
+      "type": 0,
+      "value": "まだ案内していません"
+    }
+  ],
+  "onboarding.access.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this coding tool. My token is already in the "
+    },
+    {
+      "type": 1,
+      "value": "envVar"
+    },
+    {
+      "type": 0,
+      "value": " environment variable. Follow the rules and steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never read, print, or write the value of OORT_TOKEN to any file or command argument; use only the variable name or reference syntax.\n- Do not edit config files (.mcp.json, ~/.codex/config.toml, etc.) directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list or codex mcp list). If it already exists, do not overwrite it; stop and ask me.\n2. If oort does not exist yet, add it with the official command for this tool. For tools not listed below (such as Grok Build or Antigravity), stop and tell me secret-free HTTP setup is not guided yet.\n   - Codex CLI: codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN\n   - Claude Code: claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'\n     (Keep the single quotes so ${OORT_TOKEN} is not expanded by the shell.)\n3. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes."
+    }
+  ],
+  "onboarding.access.rescan": [
+    {
+      "type": 0,
+      "value": "再検索"
+    }
+  ],
+  "onboarding.access.rescanning": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "onboarding.access.statusChecking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "onboarding.access.statusInstalled": [
+    {
+      "type": 0,
+      "value": "インストール済み"
+    }
+  ],
+  "onboarding.access.statusNotInstalled": [
+    {
+      "type": 0,
+      "value": "未インストール"
+    }
+  ],
+  "onboarding.access.title": [
+    {
+      "type": 0,
+      "value": "連携と権限"
+    }
+  ],
+  "onboarding.access.toolsDetail": [
+    {
+      "type": 0,
+      "value": "この Mac で見つかったツールに貼り付けるコマンドとプロンプトをコピーできます。"
+    }
+  ],
+  "onboarding.access.toolsHeading": [
+    {
+      "type": 0,
+      "value": "コーディングツールに oort を連携"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,
