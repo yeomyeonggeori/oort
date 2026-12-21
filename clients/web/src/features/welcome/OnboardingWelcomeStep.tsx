@@ -1,7 +1,7 @@
 import type { PlainMessageKey } from "@momo/core/i18n";
 import type { ObjetName } from "@momo/core/design/objets";
 import { ObjetSlot } from "@/design/objet/ObjetSlot";
-import { KomettoFace } from "@/features/onboarding/guide/KomettoFace";
+import { ComettoFace } from "@/features/onboarding/guide/ComettoFace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -22,7 +22,7 @@ export function OnboardingWelcomeStep({ headingId }: { headingId: string }) {
   return (
     <section className="onboarding-flow-step" data-testid="onboarding-welcome" aria-labelledby={headingId}>
       <div className="onboarding-flow-art" data-testid="onboarding-flow-art">
-        <KomettoFace expression="idle" size="hero" />
+        <ComettoFace expression="idle" size="hero" />
       </div>
       <h1 id={headingId} tabIndex={-1} className="onboarding-flow-title focus-visible:focus-ring">
         {formatMessage("onboarding.flow.welcomeTitle")}

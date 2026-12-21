@@ -144,8 +144,8 @@ describe('폰 한 칸 입력 화면 (#6728 Acceptance 5 · 6)', () => {
   it('워크스페이스 주소를 넣으면 로그인 폼으로 간다', () => {
     openEntryScreen();
     expect(screen.getByTestId('connect-entry')).toBeTruthy();
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent('주소로 들어가기');
-    expect(screen.getByTestId('kometto-guide-detail')).toHaveTextContent(
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent('주소로 들어가기');
+    expect(screen.getByTestId('cometto-guide-detail')).toHaveTextContent(
       '워크스페이스 주소나 초대 링크를 넣어요.',
     );
 

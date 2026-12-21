@@ -489,7 +489,7 @@ describe("onboarding S2 코메토와 발급 카드 (#2811 D3)", () => {
         onContinue: vi.fn(),
       })
     );
-    const guide = () => host.querySelector('[data-testid="kometto-guide"]');
+    const guide = () => host.querySelector('[data-testid="cometto-guide"]');
     const line = () =>
       host.querySelector('[data-testid="onboarding-s2-title"]')?.textContent;
     expect(guide()?.getAttribute("data-expression")).toBe("idle");
@@ -529,7 +529,7 @@ describe("onboarding S2 코메토와 발급 카드 (#2811 D3)", () => {
       expect(host.querySelector('[data-testid="onboarding-s2-error"]')).not.toBeNull();
     });
     expect(
-      host.querySelector('[data-testid="kometto-guide"]')?.getAttribute("data-expression")
+      host.querySelector('[data-testid="cometto-guide"]')?.getAttribute("data-expression")
     ).toBe("flustered");
     expect(
       host.querySelector('[data-testid="onboarding-s2-title"]')?.textContent

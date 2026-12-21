@@ -3,9 +3,9 @@
 
 pub mod action_resolve;
 pub mod card_suggest;
+pub mod cometto_persona;
+pub mod cometto_scripted;
 pub mod hosted_expression;
-pub mod kometto_persona;
-pub mod kometto_scripted;
 pub mod profile_avatar;
 pub mod team_ai;
 pub mod team_ai_attachments;

@@ -169,7 +169,7 @@ export const catalog: MessageCatalog = {
   "auth.connectGuide.welcome": [
     {
       "type": 0,
-      "value": "Hi, I’m Kometto. Where are we headed?"
+      "value": "Hi, I’m Cometto. Where are we headed?"
     }
   ],
   "auth.connectGuide.welcomeTrouble": [

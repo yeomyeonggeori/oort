@@ -133,8 +133,8 @@ export interface MomoLiveActivityNativeSpec {
   ): NativeEventSubscription;
 }
 
-export const LIVE_ACTIVITY_FALLBACK_LOGO_KEY = 'kometto' as const;
-export const LIVE_ACTIVITY_FALLBACK_ASSET_NAME = 'kometto-badge' as const;
+export const LIVE_ACTIVITY_FALLBACK_LOGO_KEY = 'cometto' as const;
+export const LIVE_ACTIVITY_FALLBACK_ASSET_NAME = 'cometto-badge' as const;
 export const LIVE_ACTIVITY_PAYLOAD_BUDGET_BYTES = 4096 as const;
 
 const defaultNativeModule =

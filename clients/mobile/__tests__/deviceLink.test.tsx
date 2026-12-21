@@ -417,7 +417,7 @@ describe('R2 B-1 SAS wait has an exit and a bounded poll', () => {
         jest.advanceTimersByTime(10_000);
       });
       // The poll is what must stop: no probe after the TTL. The timer count may
-      // only fall (#2819: Kometto's 120ms crossfade to 「당황」 and the stopped
+      // only fall (#2819: Cometto's 120ms crossfade to 「당황」 and the stopped
       // spinner loop finish in this window); a rescheduled poll would hold it up.
       expect(probes()).toBe(probesAtExpiry);
       expect(jest.getTimerCount()).toBeLessThanOrEqual(afterExpiry);
@@ -494,7 +494,7 @@ describe('R2 M-2 permission is decided before the Modal', () => {
     fireEvent.press(screen.getByTestId('qr-connect-button'));
     await waitFor(() => expect(screen.getByTestId('qr-permission-denied')).toBeTruthy());
     expect(screen.queryByTestId('qr-scanner-sheet')).toBeNull();
-    // M1 거부 (#2819): Kometto is flustered and says where to go instead; the
+    // M1 거부 (#2819): Cometto is flustered and says where to go instead; the
     // lead button is now the address path, not a QR that cannot open.
     expect(screen.getByTestId('qr-permission-denied')).toHaveTextContent(
       '카메라를 쓸 수 없어 QR을 찍지 못해요.',

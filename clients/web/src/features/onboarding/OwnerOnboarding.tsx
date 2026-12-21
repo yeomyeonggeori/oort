@@ -25,7 +25,7 @@ import { WorkspaceProfileStage } from "./WorkspaceProfileStage";
 // Table-driven: this file mounts whatever `resolveOwnerOnboardingStage`
 // returns from the pending marker. S1 uses the onboarding 2.0 frame
 // (ADR-0193 D11, #2811): 새벽하늘 바닥 위 질문, 코메토 머리, 점 줄. The stage
-// says its own question through KomettoGuide because only the stage knows its
+// says its own question through ComettoGuide because only the stage knows its
 // state (발급 뒤 기쁨, 실패 당황). Skipping S1 after a non-field failure keeps
 // the `workspace-profile` marker so a reload offers S1 again.
 //

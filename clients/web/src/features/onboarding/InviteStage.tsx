@@ -14,7 +14,7 @@ import {
   OWNER_INVITE_ROLE,
   OWNER_INVITE_TTL_MS,
 } from "@/features/auth/onboardingFlow";
-import { KomettoGuide } from "./guide/KomettoGuide";
+import { ComettoGuide } from "./guide/ComettoGuide";
 import { ONBOARDING_ACTION_CLASS } from "./guide/OnboardingFrame";
 import {
   S2_CODE_NOTE_KEY,
@@ -97,7 +97,7 @@ export function InviteStage({
 
   return (
     <div className="flex flex-col gap-4" data-testid="onboarding-s2">
-      <KomettoGuide
+      <ComettoGuide
         as="h1"
         expression={expressionForState(state)}
         line={guideLine}

@@ -15,7 +15,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {BUTTON_MAX_SCALE} from '../src/design/atoms';
-import {KomettoFace} from '../src/features/onboarding/KomettoGuide';
+import {ComettoFace} from '../src/features/onboarding/ComettoGuide';
 import {
   CAMERA_DENIED_DETAIL_KEY,
   CAMERA_DENIED_LINE_KEY,
@@ -123,7 +123,7 @@ afterEach(() => {
 const HIDDEN = {includeHiddenElements: true} as const;
 
 function expression(): string {
-  return screen.UNSAFE_getByType(KomettoFace).props.expression as string;
+  return screen.UNSAFE_getByType(ComettoFace).props.expression as string;
 }
 
 describe('P1a 시작 · P1b 카메라 (#6728)', () => {
@@ -135,15 +135,15 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     // 주 단추와 링크는 바닥에 붙들려 가장 작은 폰·가장 큰 글자 크기에서도 화면 안에 남는다.
     expect(screen.getByTestId('connect-welcome-pinned')).toBeTruthy();
     // 큰 그림은 지금 코메토 그대로다(Acceptance 12).
-    expect(screen.getAllByTestId('kometto-face', HIDDEN)).toHaveLength(1);
-    expect(screen.UNSAFE_getByType(KomettoFace).props.size).toBe('hero');
+    expect(screen.getAllByTestId('cometto-face', HIDDEN)).toHaveLength(1);
+    expect(screen.UNSAFE_getByType(ComettoFace).props.size).toBe('hero');
     expect(expression()).toBe('idle');
     expect(screen.getByText('oort')).toBeTruthy();
     expect(screen.getByText(WELCOME_TAGLINE)).toBeTruthy();
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent(WELCOME_LINE);
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent('oort 시작하기', {exact: true});
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(WELCOME_LINE);
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent('oort 시작하기', {exact: true});
     // 제목 아래 설명 문장은 없다(owner 확정 12-10).
-    expect(screen.queryByTestId('kometto-guide-detail')).toBeNull();
+    expect(screen.queryByTestId('cometto-guide-detail')).toBeNull();
 
     const qrButton = screen.getByTestId('qr-connect-button');
     expect(qrButton).toHaveTextContent(WELCOME_QR_LABEL);
@@ -181,9 +181,9 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
 
     expect(screen.getByTestId('welcome-guide')).toBeTruthy();
     expect(expression()).toBe('idle');
-    // 말풍선에는 제목 한 줄만 선다. 설명 줄(kometto-guide-detail)이 돌아오면 여기서 깨진다.
-    expect(screen.queryByTestId('kometto-guide-detail')).toBeNull();
-    const bubble = screen.getByTestId('kometto-guide-bubble');
+    // 말풍선에는 제목 한 줄만 선다. 설명 줄(cometto-guide-detail)이 돌아오면 여기서 깨진다.
+    expect(screen.queryByTestId('cometto-guide-detail')).toBeNull();
+    const bubble = screen.getByTestId('cometto-guide-bubble');
     // 낭독도 제목만 읽는다: 설명을 붙이면 「제목 설명」으로 길어진다.
     expect(bubble.props.accessibilityLabel).toBe(WELCOME_LINE);
     expect(bubble).toHaveTextContent(WELCOME_LINE, {exact: true});
@@ -229,7 +229,7 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     // 1) 기다림
     expect(screen.getByTestId('welcome-guide')).toBeTruthy();
     expect(expression()).toBe('idle');
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent(WELCOME_LINE);
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(WELCOME_LINE);
 
     // 2) 오프라인
     act(() => {
@@ -237,15 +237,15 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     });
     expect(screen.getByTestId('connect-offline')).toBeTruthy();
     expect(expression()).toBe('flustered');
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent(OFFLINE_LINE);
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(OFFLINE_LINE);
     expect(screen.queryByTestId('qr-permission-denied')).toBeNull();
 
     // 3) 카메라 거절 (오프라인과 겹쳐도 한 번에 한 상태만)
     fireEvent.press(screen.getByTestId('qr-connect-button'));
     await waitFor(() => expect(screen.getByTestId('qr-permission-denied')).toBeTruthy());
     expect(screen.queryByTestId('connect-offline')).toBeNull();
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent(CAMERA_DENIED_LINE);
-    expect(screen.getByTestId('kometto-guide-detail')).toHaveTextContent(CAMERA_DENIED_DETAIL);
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(CAMERA_DENIED_LINE);
+    expect(screen.getByTestId('cometto-guide-detail')).toHaveTextContent(CAMERA_DENIED_DETAIL);
     expect(screen.getByTestId('qr-permission-fallback')).toHaveTextContent(
       WELCOME_ADDRESS_ENTRY_LABEL,
     );
@@ -270,7 +270,7 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     });
     await waitFor(() => expect(screen.getByTestId('device-link-failure')).toBeTruthy());
     expect(screen.queryByTestId('qr-permission-denied')).toBeNull();
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent(LINK_FAILED_LINE);
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(LINK_FAILED_LINE);
 
     // 4-b) QR 연결 실패 (401 응답)
     screen.unmount();
@@ -280,7 +280,7 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     );
     render(<ConnectScreen />);
     await waitFor(() => expect(screen.getByTestId('device-link-failure')).toBeTruthy());
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent(LINK_FAILED_LINE);
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(LINK_FAILED_LINE);
     expect(screen.queryByTestId('qr-permission-denied')).toBeNull();
   });
 
@@ -363,11 +363,11 @@ describe('M2 확인 번호', () => {
     await waitFor(() => expect(screen.getByTestId('device-link-sas')).toBeTruthy());
   }
 
-  it('Kometto thinks and asks the question; four digit tiles; the server chip', async () => {
+  it('Cometto thinks and asks the question; four digit tiles; the server chip', async () => {
     await renderSas();
     expect(expression()).toBe('thinking');
-    expect(screen.getByTestId('kometto-guide-line')).toHaveTextContent(SAS_LINE);
-    expect(screen.getByTestId('kometto-guide-detail')).toHaveTextContent(SAS_DETAIL);
+    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(SAS_LINE);
+    expect(screen.getByTestId('cometto-guide-detail')).toHaveTextContent(SAS_DETAIL);
     const digits = screen.getByTestId('device-link-sas-digits');
     expect(digits).toHaveTextContent('4827');
     expect(digits.props.accessibilityLabel).toBe('확인 번호 4, 8, 2, 7');

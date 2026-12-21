@@ -73,7 +73,7 @@ public struct MomoWorkActivityAttributes: MomoActivityAttributesBase, Sendable {
     public let workspaceId: String
     public let channelId: String
     public let runId: String
-    /// Closed logo key resolved locally on the phone (`"kometto"` fallback).
+    /// Closed logo key resolved locally on the phone (`"cometto"` fallback).
     public let logoKey: String
     /// Local capability flag: when `false`, `awaiting_approval` renders as `running`.
     public let canApprove: Bool
@@ -161,11 +161,11 @@ public enum MomoLiveActivityDeepLink {
 /// - Only verified product keys with confirmed license/terms AND bundled asset files may render
 ///   a product logo.
 /// - Whenever product identity, terms/license, or bundled file is unverified, always fall back
-///   to the bundled `kometto-badge` asset.
+///   to the bundled `cometto-badge` asset.
 /// - Zero external network fetches.
 public enum MomoLiveActivityLogo {
-    public static let fallbackKey = "kometto"
-    public static let fallbackAssetName = "kometto-badge"
+    public static let fallbackKey = "cometto"
+    public static let fallbackAssetName = "cometto-badge"
 
     /// Closed map of verified product keys -> bundled asset catalog names.
     /// Currently empty until external product terms/licenses and bundled assets are confirmed.

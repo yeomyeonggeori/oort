@@ -5,7 +5,7 @@ import {
   WELCOME_KICKOFF_EXIT_ANIMATION_NAME,
   WELCOME_KICKOFF_EXIT_CLASS,
 } from "@/design/motion";
-import { KomettoFace } from "@/features/onboarding/guide/KomettoFace";
+import { ComettoFace } from "@/features/onboarding/guide/ComettoFace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   WELCOME_BACKSTOP_DETAIL_KEY,
@@ -39,7 +39,7 @@ import {
 //   - 120s 백스톱: 작업 중 + 「아직 준비하고 있어요.」 + 에이전트 허브 링크
 //   - 첫 말 도착: 기쁨 + 「첫 대화가 시작됐어요.」 → 잠시 뒤 띠가 접힌다
 // 진행 점은 없다. 토스트가 아니다(ADR-0182): 채널 안 제자리에 산다.
-// reduced-motion이면 표정만 바뀌고(`KomettoFace`가 크로스페이드·흔들기를 끈다)
+// reduced-motion이면 표정만 바뀌고(`ComettoFace`가 크로스페이드·흔들기를 끈다)
 // 띠는 접히지 않고 바로 빠진다.
 // =============================================================================
 
@@ -93,7 +93,7 @@ export function WelcomeKickoffStage({
   return (
     <div
       className={cn(
-        "welcome-band kometto-band",
+        "welcome-band cometto-band",
         collapsing && WELCOME_KICKOFF_EXIT_CLASS
       )}
       data-testid={state === "backstop" ? "welcome-kickoff-backstop" : "welcome-kickoff-stage"}
@@ -105,7 +105,7 @@ export function WelcomeKickoffStage({
           className="flex items-center gap-3 rounded-lg bg-surface-muted py-2 pl-2 pr-card"
           aria-label={formatMessage("onboarding.welcomeBand.label")}
         >
-          <KomettoFace expression={WELCOME_BAND_EXPRESSION[state]} size="band" />
+          <ComettoFace expression={WELCOME_BAND_EXPRESSION[state]} size="band" />
           <div role="status" className="min-w-0 flex-1 break-keep">
             <p className="text-body font-semibold text-ink">{title}</p>
             {state === "backstop" && (

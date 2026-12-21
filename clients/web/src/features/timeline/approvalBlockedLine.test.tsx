@@ -43,7 +43,7 @@ function consentCard(): Message {
     props: {
       approval_id: approvalId, run_id: "0199aa11-2222-7000-8000-0000000000b2", channel_id: "00000000-0000-7000-8000-000000000201",
       action_type: "workspace_action", status: "pending", title: "에이전트를 이 대화에 들이기", expires_at_ms: Date.now() + 900_000, target_member_id: DECIDER,
-      action: { id: "dm.agent.admit", required_role: "dm_participant", target_member_id: DECIDER, rows: [{ label: "에이전트", value: "코메토 (@kometto)" }] },
+      action: { id: "dm.agent.admit", required_role: "dm_participant", target_member_id: DECIDER, rows: [{ label: "에이전트", value: "코메토 (@cometto)" }] },
     },
   } as unknown as Message;
 }

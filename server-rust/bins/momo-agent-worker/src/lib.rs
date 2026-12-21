@@ -95,11 +95,11 @@ pub mod egress;
 pub mod embed;
 pub mod extract;
 // ADR-0205 증보 2026-12-10 §2-3 (#6853): the single GitHub gate. Not wired into the turn loop yet.
+/// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
+mod cometto;
 pub mod github_gate;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
-/// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
-mod kometto;
 /// #7443 (아17) — live-reply team-key failover, candidate policy, and ledger reservation/settlement.
 mod live_key_failover;
 pub mod oauth;
@@ -1361,7 +1361,7 @@ impl AgentWorker {
                     }
                 }
             }
-            let line = kometto::sleeping_line_for_source(transport.endpoint.source);
+            let line = cometto::sleeping_line_for_source(transport.endpoint.source);
             return self
                 .settle_provider_required(&job, &payload, run_id, line)
                 .await;
@@ -5056,7 +5056,7 @@ impl AgentWorker {
     }
 
     /// #6773 — is `agent_member_id` the workspace's default identity (the one judgement,
-    /// `kometto_scripted::is_default_identity_in_tx`), read in its own tenant transaction.
+    /// `cometto_scripted::is_default_identity_in_tx`), read in its own tenant transaction.
     async fn is_default_identity(
         &self,
         workspace_id: Uuid,
@@ -5064,7 +5064,7 @@ impl AgentWorker {
     ) -> Result<bool, DbError> {
         with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                momo_workspace_actions::cometto_scripted::is_default_identity_in_tx(
                     conn,
                     workspace_id,
                     agent_member_id,
@@ -5181,16 +5181,16 @@ impl AgentWorker {
                 }
                 // #6773: the sleeping default identity greets from the closed list (A1 · A2) —
                 // its own text, the mark on, no reaction; every other agent keeps the line below.
-                if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                if momo_workspace_actions::cometto_scripted::is_default_identity_in_tx(
                     conn,
                     workspace_id,
                     agent_member_id,
                 )
                 .await?
                 {
-                    kometto::commit_scripted_welcome_in_tx(
+                    cometto::commit_scripted_welcome_in_tx(
                         conn,
-                        kometto::ScriptedWelcome {
+                        cometto::ScriptedWelcome {
                             workspace_id,
                             channel_id,
                             agent_member_id,
@@ -5497,7 +5497,7 @@ impl AgentWorker {
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
-        sleeping: momo_workspace_actions::kometto_scripted::ScriptedLine,
+        sleeping: momo_workspace_actions::cometto_scripted::ScriptedLine,
     ) -> Settlement {
         self.settle_refused_turn_as(
             job,
@@ -5505,7 +5505,7 @@ impl AgentWorker {
             run_id,
             HostedSkipReason::ProviderRequired,
             json!({"code": PROVIDER_REQUIRED, "reason": "no team key"}),
-            kometto::call_line(payload, sleeping),
+            cometto::call_line(payload, sleeping),
         )
         .await
     }
@@ -5611,7 +5611,7 @@ impl AgentWorker {
         run_id: Uuid,
         reason: HostedSkipReason,
         error: Value,
-        sleeping: Option<momo_workspace_actions::kometto_scripted::ScriptedLine>,
+        sleeping: Option<momo_workspace_actions::cometto_scripted::ScriptedLine>,
     ) -> Settlement {
         let author_member_id = payload.author_member_id;
         let now = self.scripted_clock.as_ref().map(|clock| clock());
@@ -5637,17 +5637,17 @@ impl AgentWorker {
                     return Ok(false);
                 }
                 if let Some(line) = sleeping {
-                    if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                    if momo_workspace_actions::cometto_scripted::is_default_identity_in_tx(
                         conn,
                         workspace_id,
                         agent_member_id,
                     )
                     .await?
                     {
-                        kometto::settle_scripted_turn_in_tx(
+                        cometto::settle_scripted_turn_in_tx(
                             conn,
                             &snapshot,
-                            kometto::ScriptedTurn {
+                            cometto::ScriptedTurn {
                                 workspace_id,
                                 run_id,
                                 line,
@@ -6014,9 +6014,9 @@ impl AgentWorker {
             run_id,
             HostedSkipReason::DefaultAiUnresolved,
             json!({"code": DEFAULT_AI_UNRESOLVED, "reason": "default ai link changed"}),
-            kometto::call_line(
+            cometto::call_line(
                 payload,
-                momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable,
+                momo_workspace_actions::cometto_scripted::ScriptedLine::AiUnreachable,
             ),
         )
         .await
@@ -6235,7 +6235,7 @@ impl AgentWorker {
             run_id,
             HostedSkipReason::PinnedLinkUnresolved,
             json!({"code": PINNED_LINK_UNRESOLVED, "reason": "pinned link unavailable"}),
-            Some(momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable),
+            Some(momo_workspace_actions::cometto_scripted::ScriptedLine::AiUnreachable),
         )
         .await
     }

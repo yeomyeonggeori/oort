@@ -468,8 +468,8 @@ describe("멤버 프로필 구성 (#5780)", () => {
     [false, null],
     [undefined, null],
   ] as const)("기본 신원 asleep=%s → 상태 글 %s, 얼굴은 늘 K6 배지", async (asleep, text) => {
-    const kometto = rosterMember({ ...AGENT, displayName: "코메토", handle: "kometto", defaultIdentity: true, asleep });
-    mountProfile({ viewer: OWNER, targetId: AGENT_ID, roster: [OWNER, kometto] });
+    const cometto = rosterMember({ ...AGENT, displayName: "코메토", handle: "cometto", defaultIdentity: true, asleep });
+    mountProfile({ viewer: OWNER, targetId: AGENT_ID, roster: [OWNER, cometto] });
     await waitForDialog();
     expect(byId("member-profile-asleep")?.textContent ?? null).toBe(text);
     expect(byId("member-profile-owner")?.textContent).toBe("김도현 님이 관리");

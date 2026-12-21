@@ -2,7 +2,7 @@ import type { MessageRef } from "@momo/core/i18n";
 import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { rosterPaused } from "@momo/core/features/agents/agentOps";
-import type { KomettoExpression } from "@momo/core/features/onboarding/guide";
+import type { ComettoExpression } from "@momo/core/features/onboarding/guide";
 import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
 import { getCurrentSlot } from "@/lib/session";
@@ -76,7 +76,7 @@ export function welcomeBandWorkingCopy(speaker: string | null): MessageRef<
 export type WelcomeBandState = "working" | "sleepy" | "backstop" | "joy";
 
 /** 띠 상태 → 코메토 표정. ADR-0193 D11 표(상태와 표정 1:1)의 행을 그대로 쓴다. */
-export const WELCOME_BAND_EXPRESSION: Readonly<Record<WelcomeBandState, KomettoExpression>> = {
+export const WELCOME_BAND_EXPRESSION: Readonly<Record<WelcomeBandState, ComettoExpression>> = {
   // preparing: 에이전트 준비 중
   working: "working",
   // skipped: 지금은 사람이 할 일이 남아 기다림(대기이지 오류가 아니다)

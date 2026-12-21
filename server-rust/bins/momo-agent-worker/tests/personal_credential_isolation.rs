@@ -189,7 +189,7 @@ const MASTER_KEY: &str = "conformance-2882-master";
 /// while the team link is empty.
 const TEAM_ENV_BEARER: &str = "sk-team-env-2882-a9f3c1";
 const TEAM: &str = "hermes";
-const SUBSCRIBER: &str = "kometto";
+const SUBSCRIBER: &str = "cometto";
 
 struct Tenant {
     workspace_id: Uuid,

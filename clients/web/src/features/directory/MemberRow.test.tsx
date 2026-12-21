@@ -253,22 +253,22 @@ describe("MemberRow: the default identity (#6826)", () => {
   const subtitle = (el: HTMLElement) =>
     el.querySelector('[data-testid="directory-row-subtitle"]')?.textContent ?? "";
   const owner = () => member({ id: ME, displayName: "김도현", handle: "dohyeon", role: "owner" });
-  const kometto = (over: Partial<RosterMember> = {}) =>
+  const cometto = (over: Partial<RosterMember> = {}) =>
     member({
       id: AGENT,
       kind: "agent",
       displayName: "코메토",
-      handle: "kometto",
+      handle: "cometto",
       ownerHumanId: ME,
       defaultIdentity: true,
       ...over,
     });
 
-  it("asleep: 「코메토」 · 「@kometto · 정해진 말만 해요 · AI를 붙이면 깨어나요」, and the name says it too", () => {
-    const row = kometto({ asleep: true });
+  it("asleep: 「코메토」 · 「@cometto · 정해진 말만 해요 · AI를 붙이면 깨어나요」, and the name says it too", () => {
+    const row = cometto({ asleep: true });
     const el = render(row, "connected", [owner(), row]);
     expect(el.querySelector('[data-testid="directory-row-name"]')?.textContent).toBe("코메토");
-    expect(subtitle(el)).toBe("@kometto · 정해진 말만 해요 · AI를 붙이면 깨어나요");
+    expect(subtitle(el)).toBe("@cometto · 정해진 말만 해요 · AI를 붙이면 깨어나요");
     expect(name(el)).toContain("정해진 말만 해요 · AI를 붙이면 깨어나요");
     const face = el.querySelector('[data-testid="row-avatar"]');
     expect(face?.getAttribute("data-face-size")).toBe("32");
@@ -276,9 +276,9 @@ describe("MemberRow: the default identity (#6826)", () => {
   });
 
   it("awake, or no verdict: the agent line as it is today, and the same face", () => {
-    for (const row of [kometto({ asleep: false }), kometto()]) {
+    for (const row of [cometto({ asleep: false }), cometto()]) {
       const el = render(row, "connected", [owner(), row]);
-      expect(subtitle(el)).toBe("@kometto · 김도현 님이 관리");
+      expect(subtitle(el)).toBe("@cometto · 김도현 님이 관리");
       expect(el.textContent).not.toContain("정해진 말만");
       expect(el.querySelector('[data-testid="row-avatar"]')?.getAttribute("data-brand-face")).toBe("badge");
       act(() => root?.unmount());

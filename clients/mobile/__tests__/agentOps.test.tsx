@@ -548,7 +548,7 @@ describe('a row says what state the agent is in', () => {
         jsonResponse(200, {
           members: ROSTER.map(member =>
             member.id === HERMES
-              ? {...member, displayName: '코메토', handle: 'kometto', defaultIdentity: true, ...(asleep === undefined ? {} : {asleep})}
+              ? {...member, displayName: '코메토', handle: 'cometto', defaultIdentity: true, ...(asleep === undefined ? {} : {asleep})}
               : member,
           ),
         }),

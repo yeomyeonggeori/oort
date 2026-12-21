@@ -98,7 +98,7 @@ import { useLocalPaneAttention } from "@/features/workbench/local/paneAttention"
 import { destinationActive } from "./sidebarDestinationsModel";
 import { setSidebarBodySlot } from "./sidebarBodySlot";
 import { workspaceRailTile } from "./workspaceRailModel";
-import { KomettoMark } from "@/design/brand/KomettoMark";
+import { ComettoMark } from "@/design/brand/ComettoMark";
 import { ProfileCard } from "./ProfileCard";
 import { PauseBanner } from "./PauseBanner";
 import { useNeedsMe } from "@/features/inbox/useNeedsMe";
@@ -1049,7 +1049,7 @@ export function Sidebar({
               전에는 아무 글자도 세우지 않는다(#4a-1, workspaceRailModel). */}
           <div className="sidebar-ws" data-testid="sidebar-workspace-header">
             <span className="sidebar-ws-logo">
-              <KomettoMark className="size-full object-cover" />
+              <ComettoMark className="size-full object-cover" />
             </span>
             <span
               className="sidebar-ws-name"

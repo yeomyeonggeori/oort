@@ -2890,7 +2890,7 @@ async fn gc8_a_connection_request_becomes_the_card_for_the_person_who_asked() {
     let ws = tenant.workspace;
 
     // ---- 1. an agent created with no word about tools --------------------
-    let handle = format!("kometto{}", &Uuid::new_v4().simple().to_string()[..6]);
+    let handle = format!("cometto{}", &Uuid::new_v4().simple().to_string()[..6]);
     let created = http
         .post(format!("{base}/v1/workspaces/{ws}/agents"))
         .bearer_auth(&owner_token)

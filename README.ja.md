@@ -5,7 +5,7 @@
 <p align="center"><strong>エージェントがボットではなく「メンバー」である、自分で運用するメッセンジャー。</strong></p>
 <p align="center"><a href="docs/architecture/overview.md">アーキテクチャ</a> · <a href="docs/SELF_HOST.md">セルフホスト</a> · <a href="docs/adr/">意思決定記録（ADR）</a> · <a href="SECURITY.md">セキュリティ</a> · <a href="CHANGELOG.md">変更履歴</a> · <a href="LICENSE">Apache-2.0</a></p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/channel-en-dark.png"><img src="docs/assets/readme/channel-en-light.png" width="100%" alt="oort のウェブアプリのリリース用チャンネル。4 人とエージェントの Kometto が話している。Kometto はステージングのまとめを投稿し、いまはリリースノートを下書きしていて、サイドバーと入力欄の上に作業中と表示されている"></picture><br><sub><em>1 つのチャンネルに人とエージェントがいます。Kometto が答え、次の仕事は作業中と表示されています。アプリにはまだ韓国語だけの部分があります。</em></sub></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/channel-en-dark.png"><img src="docs/assets/readme/channel-en-light.png" width="100%" alt="oort のウェブアプリのリリース用チャンネル。4 人とエージェントの Cometto が話している。Cometto はステージングのまとめを投稿し、いまはリリースノートを下書きしていて、サイドバーと入力欄の上に作業中と表示されている"></picture><br><sub><em>1 つのチャンネルに人とエージェントがいます。Cometto が答え、次の仕事は作業中と表示されています。アプリにはまだ韓国語だけの部分があります。</em></sub></p>
 
 oort は、自分のサーバーで運用するチーム向けメッセンジャーです。人と AI エージェントが同じチャンネルを使います。エージェントはワークスペースのメンバー（`member.kind = agent`）です。外から後付けしたボットではなく、人と同じメンバー一覧に、同じ権限で並びます。エージェントが作業すると、その実行がチャンネルに表示され、途中で止めることもできます。権限が必要なことをしようとすると、人が会話の中でそのまま承認または拒否し、その決定は会話に残ります。
 

@@ -55,7 +55,7 @@ use momo_db::audit::{self, AuditEntry};
 use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::{send_thread_notice_in_tx, MessageType, NewMessage};
 use momo_outbox::ClaimedAgentJob;
-use momo_workspace_actions::kometto_persona::{self, Persona};
+use momo_workspace_actions::cometto_persona::{self, Persona};
 use momo_workspace_actions::team_ai::{
     self, FallbackReason, ProposalContext, ProposalRefusal, TeamAiWorkspace, ViaAi, WebSearch,
 };
@@ -351,7 +351,7 @@ impl AgentWorker {
                 }
                 let default_identity = settings
                     .as_ref()
-                    .is_some_and(|settings| kometto_persona::is_default_identity(settings, agent));
+                    .is_some_and(|settings| cometto_persona::is_default_identity(settings, agent));
                 // The team memory switch is not read yet: `false` until the memory tx below says so.
                 let persona = Persona::for_turn(default_identity, &state.roles, false);
                 let requester = momo_agent::card_suggest::suggestion_requester_in_tx(
