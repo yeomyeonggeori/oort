@@ -1933,10 +1933,28 @@ export const catalog: MessageCatalog = {
       "value": "다른 기억에 합쳐졌어요"
     }
   ],
+  "memory.topics.channelExcludedHeadline": [
+    {
+      "type": 0,
+      "value": "이 채널은 기억에서 빠져 있어요."
+    }
+  ],
+  "memory.topics.channelPausedHeadline": [
+    {
+      "type": 0,
+      "value": "이 채널의 기억이 잠시 멈춰 있어요."
+    }
+  ],
   "memory.topics.denied": [
     {
       "type": 0,
       "value": "이 채널의 주제를 볼 수 없어요."
+    }
+  ],
+  "memory.topics.deniedAll": [
+    {
+      "type": 0,
+      "value": "주제를 볼 수 없어요."
     }
   ],
   "memory.topics.failed": [
@@ -1977,16 +1995,22 @@ export const catalog: MessageCatalog = {
       "value": "개 이상"
     }
   ],
-  "memory.topics.noSummaryDetail": [
+  "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "요약 AI를 정하기 전에는 주제를 만들지 않아요. 저장된 기억은 아래에서 볼 수 있어요."
+      "value": "요약 AI를 정하기 전에는 주제를 만들지 않아요."
     }
   ],
   "memory.topics.offHeadline": [
     {
       "type": 0,
       "value": "팀 기억이 꺼져 있어요."
+    }
+  ],
+  "memory.topics.pausedHeadline": [
+    {
+      "type": 0,
+      "value": "팀 기억이 잠시 멈춰 있어요."
     }
   ]
 };

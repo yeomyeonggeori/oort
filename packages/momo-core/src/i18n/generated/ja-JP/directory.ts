@@ -279,6 +279,36 @@ export const catalog: MessageCatalog = {
       "value": "作業待機中"
     }
   ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "プロフィール変更通知を読み込めませんでした。もう一度お試しください。"
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "管理者によるプロフィール変更通知を読み込んでいます。"
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "管理者によるプロフィール変更通知"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "プロフィール変更通知を再試行"
+    }
+  ],
   "directory.roleName.admin": [
     {
       "type": 0,
