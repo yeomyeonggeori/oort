@@ -122,7 +122,6 @@ import { GrokBotInvite } from "@/features/hostedAgents/GrokBotInvite";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { HostedConnectionSection } from "@/features/hostedAgents/HostedConnectionSection";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
-import { HOSTED_WIZARD_TITLE } from "@momo/core/features/hostedAgents/wizard";
 import {
   isSurfaceProvided,
   type SurfaceId,
@@ -430,7 +429,7 @@ export function AgentHubRoute() {
                 }}
                 data-testid="agent-hub-hosted-pairing"
               >
-                {HOSTED_WIZARD_TITLE}
+                {formatMessage("hostedAgents.wizard.title")}
               </Button>
             )}
             {mayCreate && (
