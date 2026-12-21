@@ -589,6 +589,70 @@ export const catalog: MessageCatalog = {
       "value": "Votre demande"
     }
   ],
+  "timeline.originRef.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › Fil"
+    }
+  ],
+  "timeline.originRef.deleted": [
+    {
+      "type": 0,
+      "value": "Message supprimé"
+    }
+  ],
+  "timeline.originRef.dm": [
+    {
+      "type": 0,
+      "value": "Message direct avec "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.originRef.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Seuls les membres de cette conversation peuvent la voir"
+    }
+  ],
+  "timeline.originRef.requestedAnonymous": [
+    {
+      "type": 0,
+      "value": "Envoyé sur demande"
+    }
+  ],
+  "timeline.originRef.requestedBy": [
+    {
+      "type": 0,
+      "value": "Demandé par "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.originRef.requestedGone": [
+    {
+      "type": 0,
+      "value": "Demandé par un ancien membre"
+    }
+  ],
+  "timeline.originRef.requestedSelf": [
+    {
+      "type": 0,
+      "value": "Votre demande"
+    }
+  ],
   "timeline.requestWord.cancelled": [
     {
       "type": 0,

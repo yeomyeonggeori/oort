@@ -1,6 +1,8 @@
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
-import { threadRollup, uuidEq, type Message, type RosterMember, type ThreadRollup } from "@momo/core/lib/api";
+import { threadRollup, uuidEq, type Channel, type Message, type RosterMember, type ThreadRollup } from "@momo/core/lib/api";
+import { originRefStub, resolvedOriginRef, type ResolvedMessageRef } from "@momo/core/features/timeline/originRef";
+import { OriginRefLine } from "./OriginRefLine";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
 import { InlineBanner } from "@/features/common/States";
@@ -423,6 +425,9 @@ export function MessageRow({
   showThought = false,
   onOpenRemind,
   signalHandlers,
+  channels,
+  resolvedOriginRefs,
+  originRefFailed,
 }: {
   message: Message;
   startsGroup: boolean;
@@ -539,6 +544,9 @@ export function MessageRow({
   onOpenRemind?: (request: MessageRowRemindRequest) => void;
   /** 신호 글(ADR-0235, #7468) 조작·원문 보기 핸들러와 멤버십 문맥. */
   signalHandlers?: SignalRowHandlers;
+  channels?: readonly Channel[];
+  resolvedOriginRefs?: ReadonlyMap<string, readonly ResolvedMessageRef[]>;
+  originRefFailed?: boolean;
 }) {
   // 대화 밀도의 아바타 한 변(28 · 32 · 36) — `size-message-avatar`와 같은 값을 코어 표에서 읽어 얼굴 판정에 넘긴다(#6826).
   const messageAvatarSize = useMessageAvatarSize();
@@ -585,6 +593,9 @@ export function MessageRow({
   const owner = isAgent ? memberFor(directory, author?.ownerHumanId) : null;
   const viewerId = signalHandlers?.viewerMemberId ?? actions?.myMemberId ?? session?.member.id ?? null;
   const viewerMember = viewerId ? memberFor(directory, viewerId) : null;
+  const viewerIsGuest = (signalHandlers?.viewerRole ?? viewerMember?.role) === "guest";
+  const originStub = startsGroup ? originRefStub(message) : null;
+  const originResolved = originStub !== null ? resolvedOriginRef(message, resolvedOriginRefs) : null;
   const resolvedViewer =
     signal === null
       ? null
@@ -1321,6 +1332,7 @@ export function MessageRow({
             <SignalOriginBadges signal={signal} />
           </div>
         )}
+        {originStub !== null && <OriginRefLine resolved={originResolved} failed={originRefFailed} channels={channels} directory={directory} selfMemberId={viewerId} viewerIsGuest={viewerIsGuest} bubble={bubble !== undefined} />}
         {/* 본문 **위**: 본문을 싸는 카드의 윗칸이다(#5381 Q4). 스레드 롤업이 본문 아래 꼬리에
             있는 것과 대칭이고, 그 대칭이 ADR-0148의 두 장치를 화면에서 갈라 놓는 첫 번째 축이다.
             tombstone에도 그린다: 지워진 메시지도 무언가를 가리켰다는 사실은
