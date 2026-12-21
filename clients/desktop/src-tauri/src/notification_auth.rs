@@ -32,7 +32,7 @@ use objc2_user_notifications::{
 
 use crate::notification::{permission_from_status, NotificationPermission};
 
-/// How long a settings read may take before the caller falls back to the plugin's answer.
+/// How long a settings read may take before the caller treats the state as undecided (`default`).
 pub const READ_WAIT: Duration = Duration::from_secs(2);
 
 /// How long a permission request waits for the person to answer the OS alert. An alert nobody
@@ -62,6 +62,16 @@ pub fn readable() -> bool {
     std::env::current_exe().is_ok_and(|exe| in_app_bundle(&exe))
 }
 
+/// Waits up to `wait` for a raw `UNAuthorizationStatus` value from the completion handler.
+/// Returns `None` on timeout or disconnect so the caller stays undecided (`default`) instead of
+/// falling back to the plugin's always-`Granted` desktop answer (#7992).
+fn recv_permission(
+    receiver: &mpsc::Receiver<isize>,
+    wait: Duration,
+) -> Option<NotificationPermission> {
+    receiver.recv_timeout(wait).ok().map(permission_from_status)
+}
+
 /// The current decision, without prompting. `None` when the centre did not answer within
 /// [`READ_WAIT`]. Blocks: call it from a blocking thread, and only when [`readable`].
 pub fn read() -> Option<NotificationPermission> {
@@ -73,10 +83,7 @@ pub fn read() -> Option<NotificationPermission> {
         let _ = sender.try_send(status.0);
     });
     center.getNotificationSettingsWithCompletionHandler(&handler);
-    receiver
-        .recv_timeout(READ_WAIT)
-        .ok()
-        .map(permission_from_status)
+    recv_permission(&receiver, READ_WAIT)
 }
 
 /// Asks for alert, sound and badge (what the first banner's implicit request asked for, #2676)
@@ -103,8 +110,11 @@ pub fn request_and_read() -> Option<NotificationPermission> {
 
 #[cfg(test)]
 mod tests {
-    use super::in_app_bundle;
+    use super::{in_app_bundle, recv_permission};
+    use crate::notification::NotificationPermission;
     use std::path::Path;
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     #[test]
     fn an_executable_inside_an_app_bundle_may_ask() {
@@ -134,5 +144,35 @@ mod tests {
     #[test]
     fn this_test_binary_is_not_readable() {
         assert!(!super::readable());
+    }
+
+    /// When the notification centre does not answer within the wait limit, `recv_permission`
+    /// returns `None` (timed out) rather than `Some(Granted)`.
+    #[test]
+    fn recv_permission_returns_none_on_timeout_and_disconnect() {
+        let (_sender, receiver) = mpsc::sync_channel::<isize>(1);
+        assert_eq!(recv_permission(&receiver, Duration::from_millis(5)), None);
+
+        let (sender, receiver) = mpsc::sync_channel::<isize>(1);
+        drop(sender);
+        assert_eq!(recv_permission(&receiver, Duration::from_millis(5)), None);
+    }
+
+    /// Positive control: a status delivered within the wait limit maps to the OS decision.
+    #[test]
+    fn recv_permission_maps_timely_os_statuses() {
+        for (raw, expected) in [
+            (0, NotificationPermission::Default),
+            (1, NotificationPermission::Denied),
+            (2, NotificationPermission::Granted),
+        ] {
+            let (sender, receiver) = mpsc::sync_channel::<isize>(1);
+            sender.try_send(raw).unwrap();
+            assert_eq!(
+                recv_permission(&receiver, Duration::from_millis(5)),
+                Some(expected),
+                "status {raw}"
+            );
+        }
     }
 }
