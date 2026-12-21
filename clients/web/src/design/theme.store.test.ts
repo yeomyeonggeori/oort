@@ -11,13 +11,18 @@ import {
   THEME_STORAGE_KEY,
   getAccent,
   getAppearance,
+  getEffectiveAppearance,
   getThemeRef,
   initTheme,
+  isFollowingWorkspaceDefault,
+  isTryOnActive,
   reloadAppearanceForTest,
   setAccent,
+  setAppearancePreview,
   setTheme,
   setThemeModesLookupForTest,
   setThemeRef,
+  setWorkspaceDefaultAppearance,
   subscribeTheme,
   updateAppearance,
 } from "./theme";
@@ -325,5 +330,33 @@ describe("부트 캐시 정리", () => {
     initTheme();
     expect(root().style.getPropertyValue("--ink")).toBe(hex("2e3440"));
     expect(localStorage.getItem(THEME_CACHE_STORAGE_KEY)).not.toBeNull();
+  });
+});
+
+describe("입어 보기 임시 덮어쓰기 + 공간 기본 모양 공존 (#6245 · #7478)", () => {
+  it("공간 기본 모양을 따르는 기기에서 입어 보기를 켰다 끄면 저장소 쓰기 0건으로 공간 기본이 복원된다", () => {
+    setWorkspaceDefaultAppearance("ws-1", { theme: "graphite" });
+    expect(isFollowingWorkspaceDefault()).toBe(true);
+    expect(getAppearance().theme).toBe("graphite");
+    expect(getEffectiveAppearance().theme).toBe("graphite");
+    expect(root().getAttribute(ROOT_ATTRIBUTES.palette)).toBe("graphite");
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
+
+    setAppearancePreview({
+      state: { ...getAppearance(), theme: "noeul", scheme: "dark" },
+      userTheme: null,
+    });
+    expect(isTryOnActive()).toBe(true);
+    expect(getEffectiveAppearance().theme).toBe("noeul");
+    expect(getAppearance().theme).toBe("graphite");
+    expect(root().getAttribute(ROOT_ATTRIBUTES.palette)).toBe("noeul");
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
+
+    setAppearancePreview(null);
+    expect(isTryOnActive()).toBe(false);
+    expect(isFollowingWorkspaceDefault()).toBe(true);
+    expect(getEffectiveAppearance().theme).toBe("graphite");
+    expect(root().getAttribute(ROOT_ATTRIBUTES.palette)).toBe("graphite");
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
   });
 });

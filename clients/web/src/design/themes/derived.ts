@@ -35,6 +35,7 @@ import {
   type RowReason,
   type UserModeResult,
 } from "@momo/core/design/userThemeDerive";
+import { getPreviewUserTheme } from "@/design/theme";
 import { getUserTheme } from "@/design/userThemes";
 
 // =============================================================================
@@ -155,7 +156,7 @@ type LookState = { theme: ThemeRef; signal: SignalChoice; overrides?: Appearance
 function lookAttempts(state: LookState): UserTheme[] | null {
   const userId = userThemeIdOf(state.theme);
   if (userId !== null) {
-    const theme = getUserTheme(userId);
+    const theme = getPreviewUserTheme(userId) ?? getUserTheme(userId);
     if (!theme) return null;
     // 색상 카드의 강조색 칩이 내 테마 위에서도 듣게, 레코드의 강조색을 먼저 쓴다(내 테마를 고를 때 그 테마의 강조색이 레코드에 든다).
     return [withBands({ ...theme, signal: state.signal }, state.overrides), withBands(theme, state.overrides), theme];
@@ -257,7 +258,7 @@ export function paintFor(ref: ThemeRef, mode: Mode, signal: SignalChoice): TileP
   const userId = userThemeIdOf(ref);
   if (userId !== null) {
     // 내 테마의 타일은 그 테마가 든 강조색으로 칠한다(내 테마는 자기 신호를 든다).
-    const theme = getUserTheme(userId);
+    const theme = getPreviewUserTheme(userId) ?? getUserTheme(userId);
     return theme ? userPaintFor(deriveUserThemeMode(theme, mode)) : null;
   }
   const parts = splitThemeRef(ref);

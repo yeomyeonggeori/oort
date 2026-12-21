@@ -32,6 +32,7 @@ import { catalog as mobileCatalog } from "./fr-FR/mobile";
 import { catalog as myToolsCatalog } from "./fr-FR/myTools";
 import { catalog as notificationsCatalog } from "./fr-FR/notifications";
 import { catalog as onboardingCatalog } from "./fr-FR/onboarding";
+import { catalog as outboundNotificationsCatalog } from "./fr-FR/outboundNotifications";
 import { catalog as presenceCatalog } from "./fr-FR/presence";
 import { catalog as pwaCatalog } from "./fr-FR/pwa";
 import { catalog as readStateCatalog } from "./fr-FR/readState";
@@ -81,6 +82,7 @@ export const catalog: MessageCatalog = {
   ...myToolsCatalog,
   ...notificationsCatalog,
   ...onboardingCatalog,
+  ...outboundNotificationsCatalog,
   ...presenceCatalog,
   ...pwaCatalog,
   ...readStateCatalog,

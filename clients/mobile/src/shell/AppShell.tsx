@@ -308,7 +308,7 @@ export function Shell({
     (
       channelId: string,
       title: string,
-      anchor?: {messageId: string; seq: number},
+      anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'},
     ) => {
       dispatch({
         type: 'openConversation',
@@ -1069,6 +1069,7 @@ export function Shell({
               // 대화 안 검색의 「모든 대화에서 ›」(#5384): 같은 말로 검색 탭을 연다.
               onOpenSearch={onOpenSearch}
               onDmLeftReceipt={setDmLeftReceipt}
+              onOpenMemberAdd={setAddMembersTo}
             />
           </TopBandSurfaceScope>
         </EdgeSwipeBack>

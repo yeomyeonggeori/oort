@@ -496,7 +496,7 @@ export function commandSuggestOneLine(
 /** 대상에게 보이는 카드 머리. 「hermes가 제안했어요」. */
 export function commandSuggestHead(
   formatMessage: LocaleService["formatMessage"],
-  card: CommandSuggestCard
+  card: Pick<CommandSuggestCard, "agentName">
 ): string {
   // 한국어는 에이전트 이름 받침에 따라 이/가가 갈린다. 영어는 같은 인자를 쓰지 않는다.
   const josa = takesFinalForm(card.agentName) ? "final" : "other";

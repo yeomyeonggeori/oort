@@ -44,6 +44,8 @@ const getMemoryItemEvents = vi.hoisted(() => vi.fn());
 const editMemoryItem = vi.hoisted(() => vi.fn());
 const forgetMemoryItem = vi.hoisted(() => vi.fn());
 const getMemorySettings = vi.hoisted(() => vi.fn());
+const readChannelMemoryTopicsPage = vi.hoisted(() => vi.fn());
+const readWorkspaceMemoryTopicsPage = vi.hoisted(() => vi.fn());
 const listChannels = vi.hoisted(() => vi.fn());
 
 vi.mock("@momo/core/features/memory/api", async (importOriginal) => {
@@ -56,6 +58,8 @@ vi.mock("@momo/core/features/memory/api", async (importOriginal) => {
     editMemoryItem: (...a: unknown[]) => editMemoryItem(...a) as unknown,
     forgetMemoryItem: (...a: unknown[]) => forgetMemoryItem(...a) as unknown,
     getMemorySettings: (...a: unknown[]) => getMemorySettings(...a) as unknown,
+    readChannelMemoryTopicsPage: (...a: unknown[]) => readChannelMemoryTopicsPage(...a) as unknown,
+    readWorkspaceMemoryTopicsPage: (...a: unknown[]) => readWorkspaceMemoryTopicsPage(...a) as unknown,
   };
 });
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
@@ -81,6 +85,8 @@ beforeEach(() => {
   });
   forgetMemoryItem.mockReset().mockResolvedValue(1);
   getMemorySettings.mockReset().mockResolvedValue(settings());
+  readChannelMemoryTopicsPage.mockReset().mockRejectedValue(new ApiError(404, "off"));
+  readWorkspaceMemoryTopicsPage.mockReset().mockRejectedValue(new ApiError(404, "off"));
   listChannels.mockReset().mockResolvedValue([
     { id: CH, workspaceId: WS, kind: "public", name: "결제-개발", muted: false },
   ]);

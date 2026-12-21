@@ -5075,18 +5075,6 @@ export const catalog: MessageCatalog = {
       "value": "When a doorbell (webhook) signal arrives, check your oort inbox right away even if there is no message content or pending count."
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "Create a webhook routine in your external agent, then enter the https URL and sender key."
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "No doorbell yet."
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -5236,22 +5224,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "Prepare three things before starting"
+      "value": "Prepare two things before starting"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "Your server operator must set MOMO_DOORBELL_ENABLED to true."
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "Create a webhook routine in your external agent."
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "Have the routine's https URL and sender key ready."
@@ -5329,16 +5311,10 @@ export const catalog: MessageCatalog = {
       "value": "The sender key is too long."
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "Whether this server has doorbell enabled cannot be confirmed in advance. You will find out when you save or test the bell."
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "You cannot register or test a doorbell until an operator enables MOMO_DOORBELL_ENABLED. Being off is not an error."
+      "value": "You cannot register or test a doorbell until an operator turns it on. Being off is not an error."
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -5499,6 +5475,12 @@ export const catalog: MessageCatalog = {
       "value": "Bell test requested. Checking knock delivery and agent read."
     }
   ],
+  "settings.doorbell.unavailableNote": [
+    {
+      "type": 0,
+      "value": "Doorbell is not available on this installation right now. Your connection and inbox delivery work the same without it."
+    }
+  ],
   "settings.doorbell.unregister": [
     {
       "type": 0,
@@ -5532,7 +5514,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "Removing stops doorbell wakes for this connection immediately. Inbox delivery continues as before."
+      "value": "Removing stops doorbell wakes for this connection immediately. Inbox delivery continues as before. This version cannot register a doorbell again."
     }
   ],
   "settings.doorbell.urlHint": [
@@ -5742,7 +5724,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Subscriptions apply to the entire workspace. You cannot limit them to a single channel."
+      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
@@ -7329,6 +7311,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Use a name of 1 to 40 characters."
+    }
+  ],
+  "settings.myTheme.originFile": [
+    {
+      "type": 0,
+      "value": "Imported from file · "
+    },
+    {
+      "type": 1,
+      "value": "file"
+    }
+  ],
+  "settings.myTheme.originMine": [
+    {
+      "type": 0,
+      "value": "Mine"
+    }
+  ],
+  "settings.myTheme.originReceived": [
+    {
+      "type": 0,
+      "value": "From "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.myTheme.originStartedFrom": [
+    {
+      "type": 0,
+      "value": "Mine · Started from "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s setup"
     }
   ],
   "settings.myTheme.preview": [
@@ -10212,6 +10242,18 @@ export const catalog: MessageCatalog = {
       "value": "Received"
     }
   ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "Revert"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "Reverted to your previous look"
+    }
+  ],
   "settings.thisSetting.saved": [
     {
       "type": 0,
@@ -10414,6 +10456,74 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This file is too large. Theme files can be up to 8 KB."
+    }
+  ],
+  "settings.thisSetting.tryingOn": [
+    {
+      "type": 0,
+      "value": "Trying on "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "Try on"
+    }
+  ],
+  "settings.thisSetting.tryOnAppliedUndo": [
+    {
+      "type": 0,
+      "value": "Applied "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.thisSetting.tryOnBeamLabel": [
+    {
+      "type": 0,
+      "value": "Toggle try-on bar · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left"
+    }
+  ],
+  "settings.thisSetting.tryOnPillStatus": [
+    {
+      "type": 0,
+      "value": "Trying on · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    }
+  ],
+  "settings.thisSetting.tryOnRemaining": [
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left"
     }
   ],
   "settings.thisSetting.unreadable": [

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 afterEach(cleanup);
 import { CHANNEL_AUTOMATION_NOTICE_SOURCE } from "@momo/core/features/timeline/channelAutomationNotice";
+import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { createAppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -222,5 +223,96 @@ describe("SystemLine S10 비공개 채널 안내 · 신호 설정 변경 (#7471)
     expect(lines[0]?.textContent).toContain("진짜관리자");
     expect(lines[1]?.getAttribute("data-notice-kind")).toBeNull();
     expect(lines[1]?.textContent).not.toContain("진짜관리자");
+  });
+
+  it("#7997: 서버 보호 형식 event_subscription_channel_notice(시작 · 종료 · 삭제, body 없음, source 없음)를 웹·맥 채널 시스템 줄로 그린다", async () => {
+    const directory = makeDirectory([
+      {
+        id: "admin-1",
+        workspaceId: "ws-1",
+        kind: "human",
+        role: "admin",
+        status: "active",
+        displayName: "AdminA",
+        handle: "admin-a",
+        channelCount: 1,
+        channelIds: ["ch-priv"],
+        capabilities: [],
+        createdAtMs: 0,
+        updatedAtMs: 0,
+      },
+    ]);
+    const attached = {
+      id: "m-sub-attach",
+      seq: 30,
+      type: "system" as const,
+      authorMemberId: "admin-1",
+      body: undefined,
+      props: {
+        kind: "event_subscription_channel_notice",
+        action: "attached",
+        actor_member_id: "admin-1",
+        destination_host: "hooks.slack.com",
+      },
+    };
+    const detached = {
+      id: "m-sub-detach",
+      seq: 31,
+      type: "system" as const,
+      authorMemberId: "admin-1",
+      body: undefined,
+      props: {
+        kind: "event_subscription_channel_notice",
+        action: "detached",
+        actor_member_id: "admin-1",
+        destination_host: "hooks.slack.com",
+      },
+    };
+    const badAction = {
+      id: "m-sub-bad",
+      seq: 32,
+      type: "system" as const,
+      authorMemberId: "admin-1",
+      body: undefined,
+      props: {
+        kind: "event_subscription_channel_notice",
+        action: "unknown",
+        actor_member_id: "admin-1",
+      },
+    };
+
+    expect(isSystemLineMessage(attached)).toBe(true);
+    expect(isSystemLineMessage(detached)).toBe(true);
+    expect(isSystemLineMessage(badAction)).toBe(false);
+
+    const ko = await koreanLocale();
+    const { unmount } = render(
+      <LocaleProvider locale={ko}>
+        <SystemLine message={attached} directory={directory} />
+        <SystemLine message={detached} directory={directory} />
+      </LocaleProvider>
+    );
+    const koLines = screen.getAllByTestId("system-line");
+    expect(koLines[0]?.getAttribute("data-notice-kind")).toBe("outbound_private_started");
+    expect(koLines[0]?.textContent).toContain("AdminA");
+    expect(koLines[0]?.textContent).toContain("hooks.slack.com");
+    expect(koLines[1]?.getAttribute("data-notice-kind")).toBe("outbound_private_stopped");
+    expect(koLines[1]?.textContent).toContain("AdminA");
+    expect(koLines[1]?.textContent).not.toContain("hooks.slack.com");
+    unmount();
+
+    const en = await englishLocale();
+    render(
+      <LocaleProvider locale={en}>
+        <SystemLine message={attached} directory={directory} />
+        <SystemLine message={detached} directory={directory} />
+      </LocaleProvider>
+    );
+    const enLines = screen.getAllByTestId("system-line");
+    expect(enLines[0]?.textContent).toContain("AdminA");
+    expect(enLines[0]?.textContent).toContain("hooks.slack.com");
+    expect(enLines[0]?.textContent ?? "").not.toMatch(HANGUL);
+    expect(enLines[1]?.textContent).toContain("AdminA");
+    expect(enLines[1]?.textContent ?? "").not.toMatch(HANGUL);
   });
 });

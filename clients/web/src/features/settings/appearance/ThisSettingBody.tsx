@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { catalogEntry } from "@momo/core/design/deriveCatalog";
-import type { ThemeRef } from "@momo/core/design/themeResolve";
 import { THEME_LABELS, MODES, isThemeId, type Mode } from "@momo/core/design/themes";
 import {
   THEME_FILE_DEFAULT_ID,
@@ -20,21 +19,22 @@ import { judgeThemeFileText } from "@momo/core/design/themeFileVerdict";
 import {
   isUserThemeBase,
   userThemeIdOf,
-  userThemeRef,
   type UserThemeBase,
+  type UserThemeOrigin,
   type UserThemeOverrides,
   type UserThemeRole,
 } from "@momo/core/design/userTheme";
-import { getAppearance, updateAppearance, useAppearance } from "@/design/theme";
+import { getAppearance, useAppearance } from "@/design/theme";
+import { startThemeTryOn, undoLastAppliedTheme, useAppliedUndo } from "@/design/themeTryOn";
 import { Button } from "@/design/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
 import { useUserThemes } from "@/design/userThemes";
-import { storeUserTheme } from "@/design/userThemesWrite";
 import { IS_TAURI } from "@/lib/env";
 import { desktopDownloads } from "@/lib/tauri";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { applyThemePlan } from "./applyThemeFile";
 import { ShareThisSettingDialog } from "./ShareThisSettingDialog";
 import { THIS_SETTING_TEST_ID } from "./thisSettingIds";
 
@@ -103,6 +103,8 @@ export type ImportState =
       kind: "ready";
       fileName: string;
       bytes: number;
+      /** 입어 보기 뒤 적용 시 재판정에 쓰는 원문 텍스트. */
+      rawText: string;
       look: ThemeFileLook;
       nameAdjusted: boolean;
       dropped: string[];
@@ -124,7 +126,7 @@ export function inspectThemeText(text: string, fileName: string, bytes: number, 
     return { kind: "error", fileName, message };
   }
   const { look, nameAdjusted, dropped, adjusted, plan, bands } = verdict;
-  return { kind: "ready", fileName, bytes, look, nameAdjusted, dropped, adjusted, plan, bands };
+  return { kind: "ready", fileName, bytes, rawText: text, look, nameAdjusted, dropped, adjusted, plan, bands };
 }
 
 /** 고른 파일을 가져오기 창의 상태로. 던지지 않는다. */
@@ -267,6 +269,9 @@ export function ImportDialog({
   onClose,
   onApplied,
   mode = "apply",
+  origin,
+  sourceKey,
+  keepFontSize = false,
 }: {
   state: ImportState | null;
   opener: HTMLElement | null;
@@ -277,39 +282,47 @@ export function ImportDialog({
    * 넣고 지금 모양은 그대로다(#6244, C10-22 4).
    */
   mode?: "apply" | "save";
+  /** 내 테마에 남길 출처(이 기기에만 저장). 생략하면 파일 출처(`fileName`)다. */
+  origin?: UserThemeOrigin;
+  /** 적용 뒤 되돌리기 자리를 식별하는 열쇠. */
+  sourceKey?: string;
+  /** 남이 건넨 카드에서 열었으면 `true`(글자 크기 지킴). */
+  keepFontSize?: boolean;
 }) {
   const t = useFormatMessage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [state]);
+  const resolvedOrigin = (ready: Extract<ImportState, { kind: "ready" }>): UserThemeOrigin =>
+    origin ?? { kind: "file", fileName: ready.fileName };
+  const resolvedKey = (ready: Extract<ImportState, { kind: "ready" }>): string =>
+    sourceKey ?? `file:${ready.fileName}`;
   const apply = async () => {
     if (state?.kind !== "ready" || busy) return;
     setBusy(true);
-    const { theme, patch } = state.plan;
-    if (mode === "save") {
-      // 저장할 고친 색이 없으면(기본 제공 테마 그대로) 목록에 넣지 않는다 — 카드는 이때 「내 테마에 저장」을 내놓지 않는다.
-      if (themeFileOverrideCount(theme.overrides) === 0) {
-        setBusy(false);
-        return onClose();
-      }
-      const stored = await storeUserTheme({ id: "pending", ...theme }, { create: true });
-      setBusy(false);
-      if (!stored.ok) return setError(t(stored.reason === "full" ? "settings.thisSetting.full" : "settings.myTheme.storageFailed"));
-      onApplied();
-      return onClose();
-    }
-    let selected: ThemeRef = theme.base;
-    if (themeFileOverrideCount(theme.overrides) > 0) {
-      const stored = await storeUserTheme({ id: "pending", ...theme }, { create: true });
-      if (!stored.ok) {
-        setBusy(false);
-        return setError(t(stored.reason === "full" ? "settings.thisSetting.full" : "settings.myTheme.storageFailed"));
-      }
-      selected = userThemeRef(stored.id);
-    }
-    updateAppearance({ theme: selected, ...patch });
+    const result = await applyThemePlan({
+      plan: state.plan,
+      name: state.look.name,
+      mode,
+      origin: resolvedOrigin(state),
+      sourceKey: resolvedKey(state),
+      showBar: false,
+    });
     setBusy(false);
+    if (!result.ok) return setError(t(result.messageKey));
     onApplied();
+    onClose();
+  };
+  const tryOn = () => {
+    if (state?.kind !== "ready" || busy) return;
+    startThemeTryOn(state.plan, state.look.name, {
+      key: resolvedKey(state),
+      text: state.rawText,
+      fileName: state.fileName,
+      bytes: state.bytes,
+      keepFontSize,
+      origin: resolvedOrigin(state),
+    });
     onClose();
   };
   const received = (look: ThemeFileLook): string => {
@@ -390,6 +403,11 @@ export function ImportDialog({
               cancelDisabled={busy}
               onCancel={onClose}
             >
+              {mode === "apply" ? (
+                <Button type="button" variant="secondary" onClick={tryOn} disabled={busy} data-testid="this-setting-import-try-on">
+                  {t("settings.thisSetting.tryOn")}
+                </Button>
+              ) : null}
               <Button type="button" onClick={() => void apply()} disabled={busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.importApply}>
                 {t(mode === "save" ? "settings.thisSetting.saveToMine" : "settings.thisSetting.apply")}
               </Button>
@@ -421,6 +439,8 @@ export default function ThisSettingBody() {
   const [sharing, setSharing] = useState(false);
   const [importing, setImporting] = useState<ImportState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const appliedUndo = useAppliedUndo();
+  const canUndoImport = appliedUndo !== null && appliedUndo.sourceKey.startsWith("file:");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -438,9 +458,24 @@ export default function ThisSettingBody() {
         <div className="break-keep text-meta text-ink-muted" data-testid={THIS_SETTING_TEST_ID.gist}>
           {summary}
         </div>
-        <p role="status" className="break-keep text-meta text-ink empty:hidden" data-testid={THIS_SETTING_TEST_ID.notice}>
-          {notice ?? ""}
-        </p>
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          <p role="status" className="break-keep text-meta text-ink empty:hidden" data-testid={THIS_SETTING_TEST_ID.notice}>
+            {notice ?? (canUndoImport ? t("settings.thisSetting.applied") : "")}
+          </p>
+          {canUndoImport ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                if (undoLastAppliedTheme()) say(t("settings.thisSetting.reverted"));
+              }}
+              data-testid="this-setting-undo"
+            >
+              {t("settings.thisSetting.revert")}
+            </Button>
+          ) : null}
+        </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <Button ref={shareRef} type="button" variant="secondary" size="sm" onClick={() => setSharing(true)} data-testid={THIS_SETTING_TEST_ID.share}>

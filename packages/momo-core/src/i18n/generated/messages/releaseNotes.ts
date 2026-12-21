@@ -299,6 +299,55 @@ export const messageKeys = [
   "releaseNotes.v0147.tooltipsChanged",
   "releaseNotes.v0147.tooltipsTitle",
   "releaseNotes.v0147.tooltipsTryIt",
+  "releaseNotes.v0148.agentsLine1",
+  "releaseNotes.v0148.agentsLine2",
+  "releaseNotes.v0148.agentsLine3",
+  "releaseNotes.v0148.aiOverviewChanged",
+  "releaseNotes.v0148.aiOverviewTitle",
+  "releaseNotes.v0148.aiOverviewTryIt",
+  "releaseNotes.v0148.attachmentsLine1",
+  "releaseNotes.v0148.attachmentsLine2",
+  "releaseNotes.v0148.attachmentsLine3",
+  "releaseNotes.v0148.attachmentsLine4",
+  "releaseNotes.v0148.attachmentsLine5",
+  "releaseNotes.v0148.brandLine1",
+  "releaseNotes.v0148.brandLine2",
+  "releaseNotes.v0148.brandTopic",
+  "releaseNotes.v0148.conversationsLine1",
+  "releaseNotes.v0148.conversationsLine2",
+  "releaseNotes.v0148.conversationsLine3",
+  "releaseNotes.v0148.inboxDecideChanged",
+  "releaseNotes.v0148.inboxDecideTitle",
+  "releaseNotes.v0148.inboxDecideTryIt",
+  "releaseNotes.v0148.myBubblesChanged",
+  "releaseNotes.v0148.myBubblesTitle",
+  "releaseNotes.v0148.myBubblesTryIt",
+  "releaseNotes.v0148.myLookChanged",
+  "releaseNotes.v0148.myLookTitle",
+  "releaseNotes.v0148.myLookTryIt",
+  "releaseNotes.v0148.notificationsLine1",
+  "releaseNotes.v0148.notificationsLine2",
+  "releaseNotes.v0148.notificationsLine3",
+  "releaseNotes.v0148.notifyAgainChanged",
+  "releaseNotes.v0148.notifyAgainTitle",
+  "releaseNotes.v0148.notifyAgainTryIt",
+  "releaseNotes.v0148.phoneSearchChanged",
+  "releaseNotes.v0148.phoneSearchTitle",
+  "releaseNotes.v0148.phoneSearchTryIt",
+  "releaseNotes.v0148.photoSaveChanged",
+  "releaseNotes.v0148.photoSaveTitle",
+  "releaseNotes.v0148.photoSaveTryIt",
+  "releaseNotes.v0148.settingsLine1",
+  "releaseNotes.v0148.settingsLine2",
+  "releaseNotes.v0148.settingsLine3",
+  "releaseNotes.v0148.startLine1",
+  "releaseNotes.v0148.startLine2",
+  "releaseNotes.v0148.startLine3",
+  "releaseNotes.v0148.startTopic",
+  "releaseNotes.v0148.summary",
+  "releaseNotes.v0148.switchWorkspaceChanged",
+  "releaseNotes.v0148.switchWorkspaceTitle",
+  "releaseNotes.v0148.switchWorkspaceTryIt",
   "releaseNotes.version.current",
   "releaseNotes.version.label",
   "releaseNotes.version.releasedOn"
@@ -604,6 +653,55 @@ export const argumentSpecs = {
   "releaseNotes.v0147.tooltipsChanged": {},
   "releaseNotes.v0147.tooltipsTitle": {},
   "releaseNotes.v0147.tooltipsTryIt": {},
+  "releaseNotes.v0148.agentsLine1": {},
+  "releaseNotes.v0148.agentsLine2": {},
+  "releaseNotes.v0148.agentsLine3": {},
+  "releaseNotes.v0148.aiOverviewChanged": {},
+  "releaseNotes.v0148.aiOverviewTitle": {},
+  "releaseNotes.v0148.aiOverviewTryIt": {},
+  "releaseNotes.v0148.attachmentsLine1": {},
+  "releaseNotes.v0148.attachmentsLine2": {},
+  "releaseNotes.v0148.attachmentsLine3": {},
+  "releaseNotes.v0148.attachmentsLine4": {},
+  "releaseNotes.v0148.attachmentsLine5": {},
+  "releaseNotes.v0148.brandLine1": {},
+  "releaseNotes.v0148.brandLine2": {},
+  "releaseNotes.v0148.brandTopic": {},
+  "releaseNotes.v0148.conversationsLine1": {},
+  "releaseNotes.v0148.conversationsLine2": {},
+  "releaseNotes.v0148.conversationsLine3": {},
+  "releaseNotes.v0148.inboxDecideChanged": {},
+  "releaseNotes.v0148.inboxDecideTitle": {},
+  "releaseNotes.v0148.inboxDecideTryIt": {},
+  "releaseNotes.v0148.myBubblesChanged": {},
+  "releaseNotes.v0148.myBubblesTitle": {},
+  "releaseNotes.v0148.myBubblesTryIt": {},
+  "releaseNotes.v0148.myLookChanged": {},
+  "releaseNotes.v0148.myLookTitle": {},
+  "releaseNotes.v0148.myLookTryIt": {},
+  "releaseNotes.v0148.notificationsLine1": {},
+  "releaseNotes.v0148.notificationsLine2": {},
+  "releaseNotes.v0148.notificationsLine3": {},
+  "releaseNotes.v0148.notifyAgainChanged": {},
+  "releaseNotes.v0148.notifyAgainTitle": {},
+  "releaseNotes.v0148.notifyAgainTryIt": {},
+  "releaseNotes.v0148.phoneSearchChanged": {},
+  "releaseNotes.v0148.phoneSearchTitle": {},
+  "releaseNotes.v0148.phoneSearchTryIt": {},
+  "releaseNotes.v0148.photoSaveChanged": {},
+  "releaseNotes.v0148.photoSaveTitle": {},
+  "releaseNotes.v0148.photoSaveTryIt": {},
+  "releaseNotes.v0148.settingsLine1": {},
+  "releaseNotes.v0148.settingsLine2": {},
+  "releaseNotes.v0148.settingsLine3": {},
+  "releaseNotes.v0148.startLine1": {},
+  "releaseNotes.v0148.startLine2": {},
+  "releaseNotes.v0148.startLine3": {},
+  "releaseNotes.v0148.startTopic": {},
+  "releaseNotes.v0148.summary": {},
+  "releaseNotes.v0148.switchWorkspaceChanged": {},
+  "releaseNotes.v0148.switchWorkspaceTitle": {},
+  "releaseNotes.v0148.switchWorkspaceTryIt": {},
   "releaseNotes.version.current": {},
   "releaseNotes.version.label": {
     "version": "string"
@@ -913,6 +1011,55 @@ export interface MessageArgs {
   "releaseNotes.v0147.tooltipsChanged": Record<string, never>;
   "releaseNotes.v0147.tooltipsTitle": Record<string, never>;
   "releaseNotes.v0147.tooltipsTryIt": Record<string, never>;
+  "releaseNotes.v0148.agentsLine1": Record<string, never>;
+  "releaseNotes.v0148.agentsLine2": Record<string, never>;
+  "releaseNotes.v0148.agentsLine3": Record<string, never>;
+  "releaseNotes.v0148.aiOverviewChanged": Record<string, never>;
+  "releaseNotes.v0148.aiOverviewTitle": Record<string, never>;
+  "releaseNotes.v0148.aiOverviewTryIt": Record<string, never>;
+  "releaseNotes.v0148.attachmentsLine1": Record<string, never>;
+  "releaseNotes.v0148.attachmentsLine2": Record<string, never>;
+  "releaseNotes.v0148.attachmentsLine3": Record<string, never>;
+  "releaseNotes.v0148.attachmentsLine4": Record<string, never>;
+  "releaseNotes.v0148.attachmentsLine5": Record<string, never>;
+  "releaseNotes.v0148.brandLine1": Record<string, never>;
+  "releaseNotes.v0148.brandLine2": Record<string, never>;
+  "releaseNotes.v0148.brandTopic": Record<string, never>;
+  "releaseNotes.v0148.conversationsLine1": Record<string, never>;
+  "releaseNotes.v0148.conversationsLine2": Record<string, never>;
+  "releaseNotes.v0148.conversationsLine3": Record<string, never>;
+  "releaseNotes.v0148.inboxDecideChanged": Record<string, never>;
+  "releaseNotes.v0148.inboxDecideTitle": Record<string, never>;
+  "releaseNotes.v0148.inboxDecideTryIt": Record<string, never>;
+  "releaseNotes.v0148.myBubblesChanged": Record<string, never>;
+  "releaseNotes.v0148.myBubblesTitle": Record<string, never>;
+  "releaseNotes.v0148.myBubblesTryIt": Record<string, never>;
+  "releaseNotes.v0148.myLookChanged": Record<string, never>;
+  "releaseNotes.v0148.myLookTitle": Record<string, never>;
+  "releaseNotes.v0148.myLookTryIt": Record<string, never>;
+  "releaseNotes.v0148.notificationsLine1": Record<string, never>;
+  "releaseNotes.v0148.notificationsLine2": Record<string, never>;
+  "releaseNotes.v0148.notificationsLine3": Record<string, never>;
+  "releaseNotes.v0148.notifyAgainChanged": Record<string, never>;
+  "releaseNotes.v0148.notifyAgainTitle": Record<string, never>;
+  "releaseNotes.v0148.notifyAgainTryIt": Record<string, never>;
+  "releaseNotes.v0148.phoneSearchChanged": Record<string, never>;
+  "releaseNotes.v0148.phoneSearchTitle": Record<string, never>;
+  "releaseNotes.v0148.phoneSearchTryIt": Record<string, never>;
+  "releaseNotes.v0148.photoSaveChanged": Record<string, never>;
+  "releaseNotes.v0148.photoSaveTitle": Record<string, never>;
+  "releaseNotes.v0148.photoSaveTryIt": Record<string, never>;
+  "releaseNotes.v0148.settingsLine1": Record<string, never>;
+  "releaseNotes.v0148.settingsLine2": Record<string, never>;
+  "releaseNotes.v0148.settingsLine3": Record<string, never>;
+  "releaseNotes.v0148.startLine1": Record<string, never>;
+  "releaseNotes.v0148.startLine2": Record<string, never>;
+  "releaseNotes.v0148.startLine3": Record<string, never>;
+  "releaseNotes.v0148.startTopic": Record<string, never>;
+  "releaseNotes.v0148.summary": Record<string, never>;
+  "releaseNotes.v0148.switchWorkspaceChanged": Record<string, never>;
+  "releaseNotes.v0148.switchWorkspaceTitle": Record<string, never>;
+  "releaseNotes.v0148.switchWorkspaceTryIt": Record<string, never>;
   "releaseNotes.version.current": Record<string, never>;
   "releaseNotes.version.label": { version: string };
   "releaseNotes.version.releasedOn": { date: string };

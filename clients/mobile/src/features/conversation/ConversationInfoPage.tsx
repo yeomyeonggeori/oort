@@ -107,6 +107,8 @@ export interface ConversationInfoPageProps {
   onOpenAgent?: () => void;
   /** 큰 얼굴을 눌렀을 때 사진을 크게 보여 달라는 요청. 뷰어는 이 페이지가 아니라 대화 화면이 연다(층은 JSX 순서). 사진이 없는 얼굴은 눌리지 않는다. */
   onEnlargeAvatar?: (photo: ProfilePhoto) => void;
+  /** 시안 I1-a: 대화 정보의 「멤버 추가」 줄. 비게스트 채널에서만 넘긴다. */
+  onAddMember?: () => void;
   /** 「사진 · 동영상」 줄(#7678). 보관된 대화 · 꺼진 서버에서는 주지 않아 숨긴다. */
   media?: {
     workspaceId: string;
@@ -167,6 +169,7 @@ function InfoBody({
   topic,
   onOpenAgent,
   onEnlargeAvatar,
+  onAddMember,
   media,
   covered = false,
 }: ConversationInfoPageProps): React.JSX.Element {
@@ -392,6 +395,16 @@ function InfoBody({
                 {dmError !== null ? ( <Sentence style={styles.error} testID="dm-agent-remove-error">{dmError}</Sentence>
                   ) : null}
               </GroupCard>
+              ) : null}
+              {!isDm && onAddMember !== undefined ? (
+                <GroupCard testID="conversation-info-member-add">
+                  <ListRow
+                    title={formatMessage('hostedAgents.quickAdd.channelInfoAddMember')}
+                    accessory="chevron"
+                    onPress={onAddMember}
+                    testID="conversation-info-add-member"
+                  />
+                </GroupCard>
               ) : null}
               {media !== undefined ? (
                 <ChannelMediaPreviewRow

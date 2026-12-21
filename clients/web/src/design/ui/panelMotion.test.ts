@@ -454,7 +454,12 @@ describe.skipIf(!chromiumAvailable)(
               "import.meta.url": JSON.stringify(
                 "https://example.test/panel-motion-harness.js"
               ),
+              // Vite 전용 `import.meta.glob`은 테마 CSS를 붙이는 데만 쓰인다(`design/themes/index.ts`).
+              // ThreadPanel이 입어 보기 머리 칸(`TryOnHeadSlot`)을 실어 `@/design/theme`을 끌어오므로
+              // Vite 밖 esbuild 하네스에서도 빈 함수로 치환한다(#6245).
+              "import.meta.glob": "__viteGlobNoop",
             },
+            banner: { js: "var __viteGlobNoop = function () { return {}; };" },
             logLevel: "silent",
           });
           const js = bundled.outputFiles[0]?.text;

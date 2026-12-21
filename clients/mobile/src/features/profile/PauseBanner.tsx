@@ -157,6 +157,9 @@ export function PauseBanner({
     null,
   );
   const lastPress = useRef<{kind: PauseBannerKind; at: number} | null>(null);
+  // TanStack Query 의 `isPending` 갱신은 `notifyManager`(`setTimeout(..., 0)`) 뒤 다음 렌더에
+  // 도착한다. 그 전 같은 틱의 둘째 누름이 같은 쓰기를 두 번 보내지 않도록 동기 잠금을 함께 둔다.
+  const writingRef = useRef(false);
   const pending = pause.pending || setPresence.isPending;
 
   if (banner === null) return null;
@@ -172,7 +175,7 @@ export function PauseBanner({
       : null;
 
   const press = () => {
-    if (pending || !online) return;
+    if (pending || writingRef.current || !online) return;
     const previous = lastPress.current;
     const pressedAt = Date.now();
     // 방금 다른 종류의 줄을 누른 직후에 같은 자리에 올라온 단추는 더블탭의 둘째 누름일 수 있다.
@@ -185,9 +188,16 @@ export function PauseBanner({
     }
     lastPress.current = {kind: banner.kind, at: pressedAt};
     setFailure(null);
+    writingRef.current = true;
     const onError = () => setFailure({kind: banner.kind, untilMs: banner.untilMs});
-    if (banner.kind === 'paused') pause.resume({onError});
-    else setPresence.mutate({status: 'auto'}, {onError});
+    const onSettled = () => {
+      writingRef.current = false;
+    };
+    if (banner.kind === 'paused') {
+      if (!pause.resume({onError, onSettled})) writingRef.current = false;
+    } else {
+      setPresence.mutate({status: 'auto'}, {onError, onSettled});
+    }
   };
 
   return (

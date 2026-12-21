@@ -896,9 +896,13 @@ describe("every surface that watches the scheme also watches the toggle", () => 
   });
 
   it("subscribes each of them to the theme store as well", () => {
-    const deaf = watchers.filter(
-      (path) => !readFileSync(path, "utf8").includes("subscribeTheme")
-    );
+    // subscribeEffectiveAppearance 는 subscribeTheme 에 입어 보기 구독을 더한 래퍼라
+    // 테마 저장소를 그대로 듣는다(#6245). 올바른 길이므로 인식 목록에 더한다.
+    const THEME_STORE_SUBSCRIBERS = ["subscribeTheme", "subscribeEffectiveAppearance"];
+    const deaf = watchers.filter((path) => {
+      const src = readFileSync(path, "utf8");
+      return !THEME_STORE_SUBSCRIBERS.some((name) => src.includes(name));
+    });
     expect(
       deaf.map((path) => path.slice(srcRoot.length)),
       "미디어 질의만 듣는 표면은 설정 > 테마의 전환을 놓친다"

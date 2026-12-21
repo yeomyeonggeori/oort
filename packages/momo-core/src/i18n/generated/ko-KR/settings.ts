@@ -4847,18 +4847,6 @@ export const catalog: MessageCatalog = {
       "value": "초인종(webhook) 신호가 오면 글 내용이나 대기 건수가 없더라도 바로 oort inbox를 확인해 줘."
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "바깥 에이전트에 webhook 루틴을 만든 뒤, 받은 https 주소와 sender key를 넣으세요."
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "초인종이 아직 없어요."
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -5008,22 +4996,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "시작하기 전에 세 가지를 준비해요"
+      "value": "시작하기 전에 두 가지를 준비해요"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "서버 운영자가 MOMO_DOORBELL_ENABLED를 true로 켜 둬야 해요."
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "바깥 에이전트에 webhook 루틴을 만들어 둬야 해요."
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "루틴이 준 https 주소와 sender key가 있어야 해요."
@@ -5101,16 +5083,10 @@ export const catalog: MessageCatalog = {
       "value": "sender key가 너무 길어요."
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "서버가 초인종을 켜 뒀는지는 미리 확인할 수 없어요. 저장하거나 벨 시험을 눌러 보면 알 수 있어요."
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "운영자가 MOMO_DOORBELL_ENABLED를 켜기 전에는 초인종을 등록하거나 시험할 수 없어요. 꺼진 것은 고장이 아니에요."
+      "value": "운영자가 초인종을 켜기 전에는 등록하거나 시험할 수 없어요. 꺼진 것은 고장이 아니에요."
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -5267,6 +5243,12 @@ export const catalog: MessageCatalog = {
       "value": "벨 시험 요청을 보냈어요. 두드림 도착과 에이전트 읽기를 확인해요."
     }
   ],
+  "settings.doorbell.unavailableNote": [
+    {
+      "type": 0,
+      "value": "이 설치에서는 지금 초인종을 쓸 수 없어요. 초인종 없이도 연결과 받은함 전달은 그대로예요."
+    }
+  ],
   "settings.doorbell.unregister": [
     {
       "type": 0,
@@ -5300,7 +5282,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "해제하면 이 연결의 초인종 깨우기가 즉시 멈춰요. 받은함 전달은 그대로예요."
+      "value": "해제하면 이 연결의 초인종 깨우기가 즉시 멈춰요. 받은함 전달은 그대로예요. 이 판에서는 다시 등록할 수 없어요."
     }
   ],
   "settings.doorbell.urlHint": [
@@ -5506,7 +5488,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요."
+      "value": "공간 전체(공개 채널만) 또는 채널 선택(공개 여럿 · 비공개 1개)으로 범위를 나눠요. DM · 그룹 DM · 기밀 채널은 나갈 수 없어요."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
@@ -7013,6 +6995,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이름은 1~40자로 적어 주세요."
+    }
+  ],
+  "settings.myTheme.originFile": [
+    {
+      "type": 0,
+      "value": "파일에서 가져옴 · "
+    },
+    {
+      "type": 1,
+      "value": "file"
+    }
+  ],
+  "settings.myTheme.originMine": [
+    {
+      "type": 0,
+      "value": "내 것"
+    }
+  ],
+  "settings.myTheme.originReceived": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 받음 · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.myTheme.originStartedFrom": [
+    {
+      "type": 0,
+      "value": "내 것 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 세팅에서 시작"
     }
   ],
   "settings.myTheme.preview": [
@@ -9838,6 +9864,18 @@ export const catalog: MessageCatalog = {
       "value": "받은 것"
     }
   ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "원래 모양으로 되돌렸어요"
+    }
+  ],
   "settings.thisSetting.saved": [
     {
       "type": 1,
@@ -9998,6 +10036,74 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "파일이 너무 커요. 테마 파일은 8KB까지 받아요."
+    }
+  ],
+  "settings.thisSetting.tryingOn": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 입어 보는 중"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "입어 보기"
+    }
+  ],
+  "settings.thisSetting.tryOnAppliedUndo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 적용했어요"
+    }
+  ],
+  "settings.thisSetting.tryOnBeamLabel": [
+    {
+      "type": 0,
+      "value": "입어 보기 안내 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " 남음"
+    }
+  ],
+  "settings.thisSetting.tryOnPillStatus": [
+    {
+      "type": 0,
+      "value": "입어 보는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    }
+  ],
+  "settings.thisSetting.tryOnRemaining": [
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " 남음"
     }
   ],
   "settings.thisSetting.unreadable": [

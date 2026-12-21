@@ -5,6 +5,7 @@ import {
   hostedSeatRequestsQueryKey,
   listOwnHostedAgentSeatRequests,
   requestHostedAgentSeat,
+  withdrawHostedAgentSeatRequest,
 } from "./api";
 import type { HostedAgentConnection, HostedConnectionStatus } from "./model";
 import { canRequestHostedSeat, hostedConnectionForAgent } from "./seatRequest";
@@ -146,5 +147,35 @@ describe("agent to connection", () => {
     expect(hostedConnectionsQueryKey("ws")).toEqual(["hosted-agents", "connections", "ws"]);
     expect(hostedSeatRequestsQueryKey("ws", "m1", CONN)).toEqual(["hosted-agents", "seat-requests", "ws", "m1", CONN]);
     expect(hostedSeatRequestsQueryKey("ws", "m1", CONN)).not.toEqual(hostedSeatRequestsQueryKey("ws", "m2", CONN));
+  });
+});
+
+describe("withdrawHostedAgentSeatRequest", () => {
+  const WITHDRAW_URL = `${SEAT_URL}/${SEAT}/withdraw`;
+  const withdraw = () => withdrawHostedAgentSeatRequest("ws", CONN, SEAT);
+
+  it("posts withdraw with no-store and returns withdrawn on 200/204", async () => {
+    const fetch = serve(200, { seatRequestId: SEAT, status: "withdrawn" });
+    expect(await withdraw()).toEqual({ kind: "withdrawn", seatRequestId: SEAT });
+    expect(fetch.mock.calls[0]).toMatchObject([WITHDRAW_URL, { method: "POST", cache: "no-store" }]);
+
+    installCoreHost({ ...coreHost(), apiBase: () => "https://api.test", buildMode: () => "test" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    expect(await withdraw()).toEqual({ kind: "withdrawn", seatRequestId: SEAT });
+  });
+
+  it("classifies missing server route as unsupported, closed not_found, conflict, and failures", async () => {
+    serve(404, {});
+    expect(await withdraw()).toEqual({ kind: "unsupported" });
+    serve(405, {});
+    expect(await withdraw()).toEqual({ kind: "unsupported" });
+    serve(501, {});
+    expect(await withdraw()).toEqual({ kind: "unsupported" });
+    serve(404, { error: { code: "not_found" } });
+    expect(await withdraw()).toEqual({ kind: "notFound" });
+    serve(409, { error: { code: "already_decided" } });
+    expect(await withdraw()).toEqual({ kind: "alreadyClosed" });
+    serve(500, {});
+    expect(await withdraw()).toEqual({ kind: "failed", status: 500 });
   });
 });

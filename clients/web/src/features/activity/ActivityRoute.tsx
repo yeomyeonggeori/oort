@@ -11,6 +11,7 @@ import {
 } from "@momo/core/features/inbox/activityFilter";
 import type { FeedItem } from "@momo/core/features/inbox/model";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import {
   EmptyInvite,
   InlineBanner,
@@ -102,6 +103,7 @@ export function ActivityRoute() {
             {formatMessage("activity.header.title")}
           </h1>
         </div>
+        <TryOnHeadSlot className="ms-auto" />
         <span className="text-meta text-ink-muted">
           {formatMessage("activity.header.description")}
         </span>

@@ -12,6 +12,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
@@ -365,6 +366,7 @@ export function WorkConsoleRoute() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <TryOnHeadSlot />
           {panelChannelId !== null && (
             <Button variant="secondary" size="sm" className="tap-target" asChild>
               <Link

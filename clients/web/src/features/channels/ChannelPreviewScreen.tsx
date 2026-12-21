@@ -13,6 +13,7 @@ import {
 import { DELETED_TOMBSTONE_KEY } from "@momo/core/features/timeline/deletedFold";
 import { GONE_MEMBER_LABEL_KEY } from "@momo/core/features/workspace/directory";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
@@ -337,6 +338,7 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
             </div>
           </div>
           <div className="channel-head-tools flex items-center justify-end gap-2">
+            <TryOnHeadSlot />
             {memberCount !== undefined && (
               <span className="text-meta text-ink-muted" data-numeric data-testid="channel-preview-members">
                 {formatMessage("channels.browse.memberCount", { count: memberCount })}

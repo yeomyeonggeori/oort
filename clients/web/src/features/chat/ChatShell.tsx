@@ -1,4 +1,4 @@
-import { useAppearance } from "@/design/theme";
+import { useEffectiveAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import {
   readHeaderHuddleHint,
@@ -51,6 +51,7 @@ import { useDmVisibility } from "@/features/sidebar/useDmVisibility";
 import { rosterLoaded } from "@momo/core/features/sidebar/goneDm";
 import { applyFirstAgentFocus } from "@/features/welcome/firstAgentStore";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import {
   channelLabel,
   channelLabelParts,
@@ -75,12 +76,15 @@ import {
   watchForMessageId,
   type UrlAnchor,
 } from "@/features/inbox/anchor";
+import { useClearRenotifyNoticesForChannel } from "@/features/timeline/useMentionRenotify";
+import { RENOTIFY_MISSING_NOTICE_KEY } from "@momo/core/features/timeline/mentionRenotify";
 import {
   quoteDraftFor,
   quoteDraftStillValid,
   type QuoteDraft,
 } from "@momo/core/features/timeline/quote";
 import { Timeline, type TimelineJump } from "@/features/timeline/Timeline";
+import { isActiveOriginRefParticipant } from "@/features/timeline/OriginRefLine";
 import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
@@ -796,6 +800,7 @@ export function ChatShell() {
   const anchorMsg = searchParams.get("msg");
   const anchorThread = searchParams.get("thread");
   const anchorSeq = searchParams.get("seq");
+  const anchorRenotify = searchParams.get("renotify") === "1";
   const anchorFirstMention = searchParams.get("firstMention");
 
   // `?control=1`은 `?work=`의 부사다 — 혼자서는 아무 데도 가리키지 않는다
@@ -896,6 +901,7 @@ export function ChatShell() {
         channelId,
         msg: anchorMsg,
         seq: anchorSeq,
+        renotify: anchorRenotify,
       })
     );
     setSearchParams(
@@ -903,11 +909,12 @@ export function ChatShell() {
         const next = new URLSearchParams(current);
         next.delete("msg");
         next.delete("seq");
+        next.delete("renotify");
         return next;
       },
       { replace: true }
     );
-  }, [anchorMsg, anchorSeq, anchorThread, channelId, setSearchParams]);
+  }, [anchorMsg, anchorSeq, anchorRenotify, anchorThread, channelId, setSearchParams]);
   // 방을 옮기면 앞선 주소가 가리키던 자리는 이 화면의 사실이 아니다.
   // 무조건 비우면 콜드 마운트에서 방금 담은 자기 채널 앵커도 죽는다.
   useEffect(() => {
@@ -937,7 +944,8 @@ export function ChatShell() {
   //
   // 백필까지 가지 않고 **신호**로 갚는다. 다만 신호는 참이어야 하므로, 무슨 일이
   // 일어났는지 아는 만큼만 말한다.
-  const [anchorMissed, setAnchorMissed] = useState<"older" | "unknown" | null>(null);
+  const [anchorMissed, setAnchorMissed] = useState<"older" | "unknown" | "renotify-missing" | null>(null);
+  useClearRenotifyNoticesForChannel(channelId);
 
   // 주소가 가리키는 자리가 바뀌면 앞선 실패는 이 화면의 사실이 아니다.
   useEffect(() => {
@@ -984,18 +992,20 @@ export function ChatShell() {
     if (!anchorReady) return undefined;
     const live = urlAnchorForChannel(urlAnchor, channelId);
     if (live === null) return undefined;
-    const { msg, seq: rawSeq } = live;
+    const { msg, seq: rawSeq, renotify: isRenotify } = live;
 
     /**
      * 목표가 지금 로드된 창보다 **위쪽**인가. seq는 채널의 순서값이므로, 목표가
      * 가장 오래된 로드분보다 작으면 그것은 추측이 아니라 사실이다. seq를 모르면
      * (`?seq=` 없이 온 링크) 모른다고 답하고, 화면도 모르는 채로 말한다.
      */
-    const missKind = (): "older" | "unknown" =>
-      anchorMissKind(
-        rawSeq === null ? null : Number(rawSeq),
-        oldestLoadedSeq(messages)
-      );
+    const missKind = (): "older" | "unknown" | "renotify-missing" =>
+      isRenotify
+        ? "renotify-missing"
+        : anchorMissKind(
+            rawSeq === null ? null : Number(rawSeq),
+            oldestLoadedSeq(messages)
+          );
     const onExpire = () => setAnchorMissed(missKind());
     const nudge = () => {
       if (msg !== null) {
@@ -1013,6 +1023,52 @@ export function ChatShell() {
     // 콜드 오픈에서는 첫 scrollToIndex가 align-to-bottom에 덮이므로, 워처가
     // 매 틱 nudge로 다시 민다. 오버스캔에 걸린 행은 화면 안이 될 때까지 착지가 아니다.
     if (msg !== null) {
+      if (isRenotify) {
+        const matched = messages.find((m) => uuidEq(m.id, msg));
+        if (matched !== undefined) {
+          if (matched.state === "deleted") {
+            setAnchorMissed("renotify-missing");
+            return undefined;
+          }
+          if (timelineJump.current?.bringIntoView({ messageId: msg }) === false) {
+            setAnchorMissed("renotify-missing");
+            return undefined;
+          }
+          return watchForMessageId(msg, { onExpire, nudge });
+        }
+        if (typeof timeline.loadUntilMessage === "function") {
+          let cancelled = false;
+          let stopWatch: (() => void) | undefined;
+          const parsedSeq =
+            rawSeq !== null && Number.isFinite(Number(rawSeq))
+              ? Number(rawSeq)
+              : null;
+          void timeline.loadUntilMessage(msg, parsedSeq).then((outcome) => {
+            if (cancelled) return;
+            if (outcome === "found") {
+              stopWatch = watchForMessageId(msg, {
+                onExpire: () => setAnchorMissed("unknown"),
+                nudge,
+              });
+              nudge();
+              return;
+            }
+            if (outcome === "deleted" || outcome === "missing") {
+              setAnchorMissed("renotify-missing");
+              return;
+            }
+            if (outcome === "older") {
+              setAnchorMissed("older");
+              return;
+            }
+            setAnchorMissed("unknown");
+          });
+          return () => {
+            cancelled = true;
+            stopWatch?.();
+          };
+        }
+      }
       if (timelineJump.current?.bringIntoView({ messageId: msg }) === false) {
         setAnchorMissed(missKind());
         return undefined;
@@ -1085,7 +1141,7 @@ export function ChatShell() {
   // `drawerWidth`가 두 절 **밖**에 있는 것이 그 사실의 모양이다: 무엇이 덮느냐는
   // 절마다 다르지만 덮는 폭은 하나다. 절 안에 두 번 적으면 다음 사람이 한쪽만
   // 옮길 수 있고, 그것이 이 티켓이 고친 결함이다.
-  const { threadLayout, bubble: bubbleChoice } = useAppearance();
+  const { threadLayout, bubble: bubbleChoice } = useEffectiveAppearance();
   const focusOverlay = threadLayout === "focus";
   const covered =
     !workPanelOpen &&
@@ -1249,6 +1305,29 @@ export function ChatShell() {
     session.member,
     workspaceId,
   ]);
+  // 출처 줄 실시간 묶음 풀기 자격(ADR-0226 D5, #7841): 신호 판정과 분리해 현재 대화(채널·DM) 참여 여부로 가른다.
+  const viewerCanResolveOriginRefs = useMemo(() => {
+    if (stressCount > 0) return false;
+    const me = memberFor(directory, session.member.id);
+    return isActiveOriginRefParticipant({
+      workspaceId,
+      channel,
+      activeChannels: channelsQuery.groups.channels,
+      activeDms: channelsQuery.groups.dms,
+      viewerMember: me,
+      sessionMember: session.member,
+      directoryPending: directoryQuery.isPending,
+    });
+  }, [
+    channel,
+    channelsQuery.groups.channels,
+    channelsQuery.groups.dms,
+    directory,
+    directoryQuery.isPending,
+    session.member,
+    stressCount,
+    workspaceId,
+  ]);
   const channelMemberListStatus: ChannelMemberListStatus = directoryQuery.isFetching
     ? "loading"
     : directoryQuery.error !== null
@@ -1391,7 +1470,11 @@ export function ChatShell() {
           offline={offline}
           onRetry={() => void directoryQuery.refetch()}
           onAddMember={() =>
-            openAddMember({ id: channel.id, name: channel.name ?? label })
+            openAddMember({
+              id: channel.id,
+              name: channel.name ?? label,
+              kind: channel.kind === "private" ? "private" : "public",
+            })
           }
           grouped
         />
@@ -1657,6 +1740,7 @@ export function ChatShell() {
             모자라면(폰 320, 판이 좁은 600대에서 단추가 다 선 대화) 묶음 안에서 줄이 바뀐다(`flex-wrap`).
             어느 쪽이든 단추는 뷰포트 안에 남는다. */}
         <div className="channel-head-tools flex items-center justify-end gap-2">
+          <TryOnHeadSlot />
           {/* 재연결 횟수는 머리에 두지 않는다(#6025): 쓰는 사람이 뜻을 알 수 없는 글이었다. 같은 사실(연결이 바뀐 횟수)은
               설정 › 업데이트 › 연결 기록에 있다. */}
           <div
@@ -1756,9 +1840,11 @@ export function ChatShell() {
           <InlineBanner
             tone="neutral"
             message={
-              anchorMissed === "older"
-                ? formatMessage("chat.shell.anchorOlder")
-                : formatMessage("chat.shell.anchorMissing")
+              anchorMissed === "renotify-missing"
+                ? formatMessage(RENOTIFY_MISSING_NOTICE_KEY)
+                : anchorMissed === "older"
+                  ? formatMessage("chat.shell.anchorOlder")
+                  : formatMessage("chat.shell.anchorMissing")
             }
             actionLabel={formatMessage("chat.shell.anchorDismiss")}
             onAction={() => setAnchorMissed(null)}
@@ -1913,11 +1999,14 @@ export function ChatShell() {
               onDiscardAllPending={stressCount > 0 ? undefined : timeline.discardAll}
               discardablePendingCount={timeline.discardableCount}
               channelKind={channel?.kind}
+              channelArchived={channel?.archivedAtMs !== undefined}
               messageLayout={messageLayoutOf(bubbleChoice)}
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
               channelTopic={channel?.topic}
+              channels={channelsQuery.data}
               isChannelActiveMember={viewerIsActiveChannelMember}
+              canResolveOriginRefs={viewerCanResolveOriginRefs}
               peer={peer}
               dmGroup={dmGroup}
               reachedStart={timeline.reachedStart}
@@ -1928,7 +2017,11 @@ export function ChatShell() {
               )}
               onAddMember={() => {
                 if (channelId && channel)
-                  openAddMember({ id: channelId, name: channel.name ?? label });
+                  openAddMember({
+                    id: channelId,
+                    name: channel.name ?? label,
+                    kind: channel.kind === "private" ? "private" : "public",
+                  });
               }}
               // 에이전트가 한 명도 없는 워크스페이스의 관리자에게만(#3697). 로스터가
               // 정착하기 전에는 모르므로 세우지 않는다.
@@ -2033,6 +2126,7 @@ export function ChatShell() {
           realtime={realtime}
           directory={directory}
           channels={channelsQuery.groups.channels}
+          originChannels={channelsQuery.data}
           reactions={timeline.reactions}
           pins={timeline.pins}
           actions={{
@@ -2045,6 +2139,7 @@ export function ChatShell() {
           onOpenWorkSession={openWorkSession}
           onJumpToMessage={onJumpToMessage}
           isChannelActiveMember={viewerIsActiveChannelMember}
+          canResolveOriginRefs={viewerCanResolveOriginRefs}
           isPlayEntrance={timeline.isPlayEntrance}
           onEntranceConsumed={timeline.consumeEntrance}
           onThreadRead={timeline.applyThreadRead}
