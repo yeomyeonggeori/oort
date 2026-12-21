@@ -1,6 +1,7 @@
 import { AgentUsageLine, HiddenAgentUsage } from "@/features/settings/AgentUsage";
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -78,6 +79,7 @@ import {
   fetchAgentProfile,
   fetchAgentRunDetail,
   fetchAgentRunSummaries,
+  isPersonalAgentAdminPausedError,
   putAgentPause,
   uuidEq,
   type AgentProfile,
@@ -94,6 +96,8 @@ import {
   lifecycleLabel,
   mergeRunPages,
   normalizedId,
+  personalAgentResumeLock,
+  personalAgentResumeLockReasonKey,
   runStatusLabel,
   signalsForAgent,
   type AgentHubSection,
@@ -695,6 +699,7 @@ function AgentProfileSection({
   const { workspaceId, session } = useSession();
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
+  const pauseLockReasonId = useId();
   const viewerRow = memberFor(directory, session.member.id);
   const viewer = { id: session.member.id, kind: session.member.kind, role: viewerRow?.status === "active" ? viewerRow.role : undefined };
   const profileChangeNotice = useTeamProfileChangedNotice(workspaceId, viewer, agent);
@@ -731,6 +736,15 @@ function AgentProfileSection({
       putAgentPause(workspaceId, agent.id, paused),
     onSuccess: (profile) => {
       client.setQueryData(profileKey(workspaceId, agent.id), profile);
+    },
+    onError: (error) => {
+      if (isPersonalAgentAdminPausedError(error)) {
+        client.setQueryData<AgentProfile>(
+          profileKey(workspaceId, agent.id),
+          (prev) => (prev ? { ...prev, paused: true, pausedByAdmin: true } : prev)
+        );
+        void client.invalidateQueries({ queryKey: profileKey(workspaceId, agent.id) });
+      }
     },
   });
 
@@ -836,7 +850,18 @@ function AgentProfileSection({
     );
   }
 
-  const profilePaused = handle.profile?.paused ?? false;
+  const adminPausedRefused =
+    isPersonalAgentAdminPausedError(pauseMutation.error) &&
+    (handle.profile === null || handle.profile.paused);
+  const profilePaused =
+    adminPausedRefused || (handle.profile ? handle.profile.paused : agent.paused === true);
+  const resumeLock = adminPausedRefused
+    ? "admin_paused"
+    : personalAgentResumeLock(agent, handle.profile, agent.paused);
+  const resumeLocked = resumeLock !== null;
+  const resumeLockReason = resumeLock
+    ? formatMessage(personalAgentResumeLockReasonKey(resumeLock))
+    : null;
   const pausePending = pauseMutation.isPending;
   const currentWork = signals[0];
   const owner = memberFor(directory, agent.ownerHumanId);
@@ -881,7 +906,7 @@ function AgentProfileSection({
           testId="agent-hub-edit-unsupported"
         />
       )}
-      {canReadPrivate && pauseMutation.isError && (
+      {canReadPrivate && pauseMutation.isError && !adminPausedRefused && (
         <InlineBanner
           separator={false}
           message="에이전트 상태를 바꾸지 못했어요. 연결을 확인하고 다시 시도하세요."
@@ -958,27 +983,41 @@ function AgentProfileSection({
           </div>
         </dl>
         {canReadPrivate && (
-        <Button
-          type="button"
-          variant={profilePaused ? "default" : "outline"}
-          size="sm"
-          className="self-start"
-          disabled={offline || !editable}
-          aria-busy={pausePending || undefined}
-          onClick={() => {
-            if (!pausePending) pauseMutation.mutate(!profilePaused);
-          }}
-          data-testid="agent-hub-pause"
-        >
-          {pausePending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {pausePending
-            ? profilePaused
-              ? "재개 중"
-              : "일시정지 중"
-            : profilePaused
-              ? "에이전트 재개"
-              : "에이전트 일시정지"}
-        </Button>
+        <div className="flex flex-col items-start gap-2">
+          <Button
+            type="button"
+            variant={profilePaused ? "default" : "outline"}
+            size="sm"
+            className="self-start"
+            disabled={offline || !editable || resumeLocked}
+            aria-busy={pausePending || undefined}
+            aria-describedby={resumeLockReason ? pauseLockReasonId : undefined}
+            onClick={() => {
+              if (!pausePending && !resumeLocked) pauseMutation.mutate(!profilePaused);
+            }}
+            data-testid="agent-hub-pause"
+          >
+            {pausePending && <Loader2 aria-hidden="true" className="spinner-busy" />}
+            {pausePending
+              ? profilePaused
+                ? "재개 중"
+                : "일시정지 중"
+              : profilePaused
+                ? "에이전트 재개"
+                : "에이전트 일시정지"}
+          </Button>
+          {resumeLockReason && (
+            <p
+              id={pauseLockReasonId}
+              role="status"
+              className="text-meta text-ink-muted"
+              data-testid="agent-hub-pause-lock-reason"
+              data-lock-kind={resumeLock}
+            >
+              {resumeLockReason}
+            </p>
+          )}
+        </div>
         )}
       </section>
 
