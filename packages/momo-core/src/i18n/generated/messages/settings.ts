@@ -714,8 +714,6 @@ export const messageKeys = [
   "settings.doorbell.busyNote",
   "settings.doorbell.closeBanner",
   "settings.doorbell.connectPromptHint",
-  "settings.doorbell.emptyDetail",
-  "settings.doorbell.emptyHeadline",
   "settings.doorbell.errorConnectionNotActive",
   "settings.doorbell.errorConnectionNotFound",
   "settings.doorbell.errorContractMismatch",
@@ -742,7 +740,6 @@ export const messageKeys = [
   "settings.doorbell.precheckHeadline",
   "settings.doorbell.precheckItem1",
   "settings.doorbell.precheckItem2",
-  "settings.doorbell.precheckItem3",
   "settings.doorbell.register",
   "settings.doorbell.registeredLive",
   "settings.doorbell.registerFailedPrefix",
@@ -755,7 +752,6 @@ export const messageKeys = [
   "settings.doorbell.secretReplaceLabel",
   "settings.doorbell.secretRequired",
   "settings.doorbell.secretTooLong",
-  "settings.doorbell.serverCannotConfirm",
   "settings.doorbell.serverOffDetail",
   "settings.doorbell.serverOffHeadline",
   "settings.doorbell.statusFail",
@@ -782,7 +778,7 @@ export const messageKeys = [
   "settings.doorbell.testRecheck",
   "settings.doorbell.testRechecking",
   "settings.doorbell.testRequestedLive",
-  "settings.doorbell.unavailableDetail",
+  "settings.doorbell.unavailableNote",
   "settings.doorbell.unregister",
   "settings.doorbell.unregisterConfirm",
   "settings.doorbell.unregisteredLive",
@@ -2635,8 +2631,6 @@ export const argumentSpecs = {
   "settings.doorbell.busyNote": {},
   "settings.doorbell.closeBanner": {},
   "settings.doorbell.connectPromptHint": {},
-  "settings.doorbell.emptyDetail": {},
-  "settings.doorbell.emptyHeadline": {},
   "settings.doorbell.errorConnectionNotActive": {},
   "settings.doorbell.errorConnectionNotFound": {},
   "settings.doorbell.errorContractMismatch": {},
@@ -2666,7 +2660,6 @@ export const argumentSpecs = {
   "settings.doorbell.precheckHeadline": {},
   "settings.doorbell.precheckItem1": {},
   "settings.doorbell.precheckItem2": {},
-  "settings.doorbell.precheckItem3": {},
   "settings.doorbell.register": {},
   "settings.doorbell.registeredLive": {},
   "settings.doorbell.registerFailedPrefix": {},
@@ -2679,7 +2672,6 @@ export const argumentSpecs = {
   "settings.doorbell.secretReplaceLabel": {},
   "settings.doorbell.secretRequired": {},
   "settings.doorbell.secretTooLong": {},
-  "settings.doorbell.serverCannotConfirm": {},
   "settings.doorbell.serverOffDetail": {},
   "settings.doorbell.serverOffHeadline": {},
   "settings.doorbell.statusFail": {},
@@ -2708,7 +2700,7 @@ export const argumentSpecs = {
   "settings.doorbell.testRecheck": {},
   "settings.doorbell.testRechecking": {},
   "settings.doorbell.testRequestedLive": {},
-  "settings.doorbell.unavailableDetail": {},
+  "settings.doorbell.unavailableNote": {},
   "settings.doorbell.unregister": {},
   "settings.doorbell.unregisterConfirm": {},
   "settings.doorbell.unregisteredLive": {},
@@ -4628,8 +4620,6 @@ export interface MessageArgs {
   "settings.doorbell.busyNote": Record<string, never>;
   "settings.doorbell.closeBanner": Record<string, never>;
   "settings.doorbell.connectPromptHint": Record<string, never>;
-  "settings.doorbell.emptyDetail": Record<string, never>;
-  "settings.doorbell.emptyHeadline": Record<string, never>;
   "settings.doorbell.errorConnectionNotActive": Record<string, never>;
   "settings.doorbell.errorConnectionNotFound": Record<string, never>;
   "settings.doorbell.errorContractMismatch": Record<string, never>;
@@ -4656,7 +4646,6 @@ export interface MessageArgs {
   "settings.doorbell.precheckHeadline": Record<string, never>;
   "settings.doorbell.precheckItem1": Record<string, never>;
   "settings.doorbell.precheckItem2": Record<string, never>;
-  "settings.doorbell.precheckItem3": Record<string, never>;
   "settings.doorbell.register": Record<string, never>;
   "settings.doorbell.registeredLive": Record<string, never>;
   "settings.doorbell.registerFailedPrefix": Record<string, never>;
@@ -4669,7 +4658,6 @@ export interface MessageArgs {
   "settings.doorbell.secretReplaceLabel": Record<string, never>;
   "settings.doorbell.secretRequired": Record<string, never>;
   "settings.doorbell.secretTooLong": Record<string, never>;
-  "settings.doorbell.serverCannotConfirm": Record<string, never>;
   "settings.doorbell.serverOffDetail": Record<string, never>;
   "settings.doorbell.serverOffHeadline": Record<string, never>;
   "settings.doorbell.statusFail": Record<string, never>;
@@ -4696,7 +4684,7 @@ export interface MessageArgs {
   "settings.doorbell.testRecheck": Record<string, never>;
   "settings.doorbell.testRechecking": Record<string, never>;
   "settings.doorbell.testRequestedLive": Record<string, never>;
-  "settings.doorbell.unavailableDetail": Record<string, never>;
+  "settings.doorbell.unavailableNote": Record<string, never>;
   "settings.doorbell.unregister": Record<string, never>;
   "settings.doorbell.unregisterConfirm": Record<string, never>;
   "settings.doorbell.unregisteredLive": Record<string, never>;

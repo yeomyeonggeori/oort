@@ -2818,18 +2818,6 @@ export const catalog: MessageCatalog = {
       "value": "收到門鈴（webhook）訊號時，即使沒有訊息內容或待辦數量，也請立即檢查 oort inbox。"
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "在外部代理中建立 webhook 例程後，輸入取得的 https 網址與 sender key。"
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "尚未設定門鈴。"
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -2975,22 +2963,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "開始前請準備三項內容"
+      "value": "開始前請準備兩項內容"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "伺服器管理員已將 MOMO_DOORBELL_ENABLED 設為 true。"
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "已在外部代理中建立 webhook 例程。"
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "準備好例程提供的 https 網址與 sender key。"
@@ -3068,16 +3050,10 @@ export const catalog: MessageCatalog = {
       "value": "sender key 過長。"
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "無法確認此安裝是否已啟用門鈴，因此已隱藏註冊表單。即使不使用門鈴，連線與收件匣投遞仍會正常運作。"
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "在管理員啟用 MOMO_DOORBELL_ENABLED 之前，無法註冊或測試門鈴。關閉並非故障。"
+      "value": "在管理員啟用之前，無法註冊或測試門鈴。關閉並非故障。"
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -3234,10 +3210,10 @@ export const catalog: MessageCatalog = {
       "value": "已送出門鈴測試請求，正在確認敲門到達與代理讀取。"
     }
   ],
-  "settings.doorbell.unavailableDetail": [
+  "settings.doorbell.unavailableNote": [
     {
       "type": 0,
-      "value": "確認此伺服器已啟用門鈴後，即可在此註冊。現在可以不設定門鈴直接使用連線。"
+      "value": "此安裝目前無法使用門鈴。不使用門鈴，連線與收件匣投遞也照常運作。"
     }
   ],
   "settings.doorbell.unregister": [
@@ -3273,7 +3249,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "移除後會立即停止此連線的門鈴喚醒。收件匣投遞維持不變。"
+      "value": "移除後會立即停止此連線的門鈴喚醒。收件匣投遞維持不變。此版本無法重新註冊。"
     }
   ],
   "settings.doorbell.urlHint": [

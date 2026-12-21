@@ -2822,18 +2822,6 @@ export const catalog: MessageCatalog = {
       "value": "Cuando llegue una señal del timbre (webhook), revisa tu oort inbox de inmediato aunque no incluya contenido ni cantidad pendiente."
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "Crea una rutina webhook en tu agente externo e ingresa la URL https y la sender key."
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "Aún no hay timbre."
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -2983,22 +2971,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "Prepara tres cosas antes de empezar"
+      "value": "Prepara dos cosas antes de empezar"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "El operador del servidor debe activar MOMO_DOORBELL_ENABLED en true."
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "Crea una rutina webhook en tu agente externo."
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "Ten lista la URL https y la sender key de la rutina."
@@ -3076,16 +3058,10 @@ export const catalog: MessageCatalog = {
       "value": "La sender key es demasiado larga."
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "No se puede confirmar si el timbre está disponible en esta instalación, por lo que el formulario de registro está oculto. Tu conexión y la entrega en la bandeja de entrada siguen funcionando sin timbre."
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "No puedes registrar ni probar un timbre hasta que un operador active MOMO_DOORBELL_ENABLED. Estar desactivado no es un error."
+      "value": "No puedes registrar ni probar un timbre hasta que un operador lo active. Estar desactivado no es un error."
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -3246,10 +3222,10 @@ export const catalog: MessageCatalog = {
       "value": "Prueba de timbre enviada. Comprobando llegada del toque y lectura del agente."
     }
   ],
-  "settings.doorbell.unavailableDetail": [
+  "settings.doorbell.unavailableNote": [
     {
       "type": 0,
-      "value": "Cuando este servidor confirme que el timbre está activado, podrás registrarlo aquí. Por ahora puedes seguir usando la conexión sin timbre."
+      "value": "El timbre no está disponible en esta instalación por ahora. La conexión y la entrega en la bandeja funcionan igual sin él."
     }
   ],
   "settings.doorbell.unregister": [
@@ -3285,7 +3261,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "Quitarlo detiene de inmediato los avisos del timbre para esta conexión. La entrega en bandeja continúa igual."
+      "value": "Quitarlo detiene de inmediato los avisos del timbre para esta conexión. La entrega en bandeja continúa igual. Esta versión no permite volver a registrar un timbre."
     }
   ],
   "settings.doorbell.urlHint": [
