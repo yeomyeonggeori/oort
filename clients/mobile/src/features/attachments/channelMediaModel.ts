@@ -212,3 +212,157 @@ export function formatChannelMediaShortCount(
     ? formatMessage('attachments.mediaList.countCappedShort', {count})
     : formatMessage('attachments.mediaList.countShort', {count});
 }
+
+// ---- 선택 순서와 두 가지 상한 계산 (#7830, 시안 1 P3 · ADR-0151 증보 11) ----
+
+/** 한 번에 고를 수 있는 최대 항목 수. */
+export const CHANNEL_MEDIA_SELECTION_MAX_COUNT = 30;
+/** 한 번에 고를 수 있는 최대 합계 크기(300 MiB, ADR-0151 1024진법 관례). */
+export const CHANNEL_MEDIA_SELECTION_MAX_BYTES = 300 * 1024 * 1024;
+
+export interface ChannelMediaSelectionScope {
+  workspaceId: string;
+  channelId: string;
+  /** 현재 이 대화의 목록을 읽고 선택할 수 있는가(읽기 회수 · 표면 꺼짐 · 보관 시 false). */
+  readable: boolean;
+  archived?: boolean;
+}
+export type ChannelMediaSelectionRejection =
+  | 'inactive' | 'scope-changed' | 'not-readable'
+  | 'not-in-allowed-list' | 'invalid-size' | 'count-limit' | 'bytes-limit';
+export interface ChannelMediaSelectionState {
+  readonly workspaceId: string;
+  readonly channelId: string;
+  readonly active: boolean;
+  readonly items: readonly ChannelMediaItem[];
+  readonly totalBytes: number;
+}
+export interface ChannelMediaSelectionResult {
+  readonly state: ChannelMediaSelectionState;
+  readonly changed: boolean;
+  readonly rejected?: ChannelMediaSelectionRejection;
+}
+
+const normKey = (v: string): string => v.trim().toLowerCase();
+const isScopeReadable = (s: ChannelMediaSelectionScope): boolean =>
+  s.readable && s.archived !== true && normKey(s.workspaceId) !== '' && normKey(s.channelId) !== '';
+const sameScope = (a: ChannelMediaSelectionState, b: ChannelMediaSelectionScope): boolean =>
+  normKey(a.workspaceId) === normKey(b.workspaceId) && normKey(a.channelId) === normKey(b.channelId);
+const validSize = (n: number): boolean => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+const emptySelection = (scope: Pick<ChannelMediaSelectionScope, 'workspaceId' | 'channelId'>, active = false): ChannelMediaSelectionState =>
+  ({workspaceId: scope.workspaceId, channelId: scope.channelId, active, items: [], totalBytes: 0});
+
+function indexRowItems(rows: readonly ChannelMediaListRow[]): Map<string, ChannelMediaItem> {
+  const allowed = new Map<string, ChannelMediaItem>();
+  for (const row of rows) {
+    if (row.kind !== 'row') continue;
+    for (const item of row.items) {
+      const key = normKey(item.attachment.id);
+      if (key !== '' && !allowed.has(key)) allowed.set(key, item);
+    }
+  }
+  return allowed;
+}
+
+function reconcileWithAllowed(state: ChannelMediaSelectionState, allowed: ReadonlyMap<string, ChannelMediaItem>): ChannelMediaSelectionState {
+  const nextItems: ChannelMediaItem[] = [];
+  const seen = new Set<string>();
+  let totalBytes = 0;
+  let identical = true;
+  for (const prev of state.items) {
+    const key = normKey(prev.attachment.id);
+    const fresh = allowed.get(key);
+    if (fresh === undefined || seen.has(key) || !validSize(fresh.attachment.sizeBytes) ||
+      nextItems.length >= CHANNEL_MEDIA_SELECTION_MAX_COUNT || totalBytes + fresh.attachment.sizeBytes > CHANNEL_MEDIA_SELECTION_MAX_BYTES) {
+      identical = false;
+      continue;
+    }
+    seen.add(key);
+    nextItems.push(fresh);
+    totalBytes += fresh.attachment.sizeBytes;
+    if (fresh !== prev) identical = false;
+  }
+  return identical && nextItems.length === state.items.length && totalBytes === state.totalBytes ? state : {...state, items: nextItems, totalBytes};
+}
+
+function guardScope(state: ChannelMediaSelectionState, scope: ChannelMediaSelectionScope): ChannelMediaSelectionResult | null {
+  if (!sameScope(state, scope)) {
+    const changed = state.active || state.items.length > 0 || state.workspaceId !== scope.workspaceId || state.channelId !== scope.channelId;
+    return {state: emptySelection(scope), changed, rejected: 'scope-changed'};
+  }
+  if (!isScopeReadable(scope)) {
+    const cleared = exitChannelMediaSelection(state);
+    return {state: cleared, changed: cleared !== state, rejected: 'not-readable'};
+  }
+  return state.active ? null : {state, changed: false, rejected: 'inactive'};
+}
+
+/** 선택 모드를 연다. 읽기 불가 · 보관 채널에서는 닫힌 빈 상태 그대로다. */
+export const enterChannelMediaSelection = (scope: ChannelMediaSelectionScope): ChannelMediaSelectionState =>
+  emptySelection(scope, isScopeReadable(scope));
+/** 선택 종료 시 선택 항목과 합계를 모두 비운다. */
+export const exitChannelMediaSelection = (state: ChannelMediaSelectionState): ChannelMediaSelectionState =>
+  !state.active && state.items.length === 0 && state.totalBytes === 0 ? state : emptySelection(state);
+/** 공간 전환 · 읽기 회수 시 선택을 비우고, 날짜 묶음 · 다음 쪽 변경 시 고른 순서를 유지한다. */
+export function reconcileChannelMediaSelection(
+  state: ChannelMediaSelectionState, scope: ChannelMediaSelectionScope, rows: readonly ChannelMediaListRow[],
+): ChannelMediaSelectionState {
+  if (!sameScope(state, scope)) return emptySelection(scope);
+  if (!isScopeReadable(scope)) return exitChannelMediaSelection(state);
+  return !state.active || state.items.length === 0 ? state : reconcileWithAllowed(state, indexRowItems(rows));
+}
+
+/** 허용된 `buildChannelMediaRows` 항목 하나를 고른 순서 끝에 더한다(중복 선택 멱등). */
+export function selectChannelMediaItem(
+  state: ChannelMediaSelectionState, scope: ChannelMediaSelectionScope, rows: readonly ChannelMediaListRow[], attachmentId: string,
+): ChannelMediaSelectionResult {
+  const blocked = guardScope(state, scope);
+  if (blocked !== null) return blocked;
+  const allowed = indexRowItems(rows);
+  const base = state.items.length === 0 ? state : reconcileWithAllowed(state, allowed);
+  const key = normKey(attachmentId);
+  const target = key === '' ? undefined : allowed.get(key);
+  if (target === undefined) return {state: base, changed: base !== state, rejected: 'not-in-allowed-list'};
+  if (base.items.some(e => normKey(e.attachment.id) === key)) return {state: base, changed: base !== state};
+  const sizeBytes = target.attachment.sizeBytes;
+  if (!validSize(sizeBytes)) return {state: base, changed: base !== state, rejected: 'invalid-size'};
+  if (base.items.length >= CHANNEL_MEDIA_SELECTION_MAX_COUNT) return {state: base, changed: base !== state, rejected: 'count-limit'};
+  const nextTotalBytes = base.totalBytes + sizeBytes;
+  if (nextTotalBytes > CHANNEL_MEDIA_SELECTION_MAX_BYTES) return {state: base, changed: base !== state, rejected: 'bytes-limit'};
+  return {state: {...base, items: [...base.items, target], totalBytes: nextTotalBytes}, changed: true};
+}
+
+/** 선택된 항목 하나를 해제하고 합계에서 그 크기를 뺀다. */
+export function deselectChannelMediaItem(
+  state: ChannelMediaSelectionState, scope: ChannelMediaSelectionScope, attachmentId: string,
+): ChannelMediaSelectionResult {
+  const blocked = guardScope(state, scope);
+  if (blocked !== null) return blocked;
+  const key = normKey(attachmentId);
+  const nextItems = state.items.filter(e => normKey(e.attachment.id) !== key);
+  if (nextItems.length === state.items.length) return {state, changed: false};
+  return {state: {...state, items: nextItems, totalBytes: nextItems.reduce((sum, e) => sum + e.attachment.sizeBytes, 0)}, changed: true};
+}
+
+/** 이미 고른 항목이면 해제하고, 아니면 허용 목록 안에서 선택한다. */
+export function toggleChannelMediaItem(
+  state: ChannelMediaSelectionState, scope: ChannelMediaSelectionScope, rows: readonly ChannelMediaListRow[], attachmentId: string,
+): ChannelMediaSelectionResult {
+  const blocked = guardScope(state, scope);
+  if (blocked !== null) return blocked;
+  const key = normKey(attachmentId);
+  if (key !== '' && state.items.some(e => normKey(e.attachment.id) === key)) {
+    const synced = reconcileChannelMediaSelection(state, scope, rows);
+    return synced.items.some(e => normKey(e.attachment.id) === key)
+      ? deselectChannelMediaItem(synced, scope, attachmentId)
+      : {state: synced, changed: synced !== state, rejected: 'not-in-allowed-list'};
+  }
+  return selectChannelMediaItem(state, scope, rows, attachmentId);
+}
+
+/** 고른 항목의 1-기반 선택 순번을 돌려준다. 선택되지 않았으면 `null`. */
+export const channelMediaSelectionOrderOf = (state: ChannelMediaSelectionState, attachmentId: string): number | null => {
+  const key = normKey(attachmentId);
+  const idx = key === '' ? -1 : state.items.findIndex(e => normKey(e.attachment.id) === key);
+  return idx < 0 ? null : idx + 1;
+};
