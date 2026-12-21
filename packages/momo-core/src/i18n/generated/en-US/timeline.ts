@@ -574,6 +574,12 @@ export const catalog: MessageCatalog = {
       "value": "Change accent color"
     }
   ],
+  "timeline.appearanceCard.alreadyApplied": [
+    {
+      "type": 0,
+      "value": "Already using this"
+    }
+  ],
   "timeline.appearanceCard.bubbleTitle": [
     {
       "type": 0,
@@ -590,6 +596,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Change button shape"
+    }
+  ],
+  "timeline.appearanceCard.chatImage": [
+    {
+      "type": 0,
+      "value": "Image from conversation"
+    }
+  ],
+  "timeline.appearanceCard.clampMax": [
+    {
+      "type": 0,
+      "value": "Corner radius cannot be larger than 24."
+    }
+  ],
+  "timeline.appearanceCard.clampMin": [
+    {
+      "type": 0,
+      "value": "Corner radius cannot be smaller than 0."
+    }
+  ],
+  "timeline.appearanceCard.current": [
+    {
+      "type": 0,
+      "value": "Current"
+    }
+  ],
+  "timeline.appearanceCard.deviceScope": [
+    {
+      "type": 0,
+      "value": "Applies only to this device. Each device is set separately."
     }
   ],
   "timeline.appearanceCard.displayTitle": [
@@ -616,6 +652,35 @@ export const catalog: MessageCatalog = {
       "value": "See what you can customize"
     }
   ],
+  "timeline.appearanceCard.loading": [
+    {
+      "type": 0,
+      "value": "Checking theme colors on this device"
+    }
+  ],
+  "timeline.appearanceCard.photoProtected": [
+    {
+      "type": 0,
+      "value": "Your photo is currently set as the background. Change it in Settings."
+    }
+  ],
+  "timeline.appearanceCard.proposed": [
+    {
+      "type": 0,
+      "value": "Proposed"
+    }
+  ],
+  "timeline.appearanceCard.radiusPx": [
+    {
+      "type": 2,
+      "value": "px",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "px"
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
@@ -632,6 +697,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Change color mode"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectGlass": [
+    {
+      "type": 0,
+      "value": "Glass background will be turned off."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectScheme": [
+    {
+      "type": 0,
+      "value": "Color mode will also change to "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectTheme": [
+    {
+      "type": 0,
+      "value": "Theme will change to Dawn Sky."
     }
   ],
   "timeline.appearanceCard.themeTitle": [
