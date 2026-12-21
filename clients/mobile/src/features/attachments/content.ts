@@ -107,15 +107,33 @@ export type PreviewState =
 // (`forgetAttachmentContent` — 로그아웃 · 만료 · 계정 교체)에서 세대를 올려 둘 다 비운다. 경계 전에 떠난 요청의 답은 다음 세대의
 // 자리에 남지 않는다. 같은 폰의 다음 계정이 앞 계정의 파일 · 진행 중 요청을 이어받지 않는다.
 let contentGeneration = 0;
+const channelGenerations = new Map<string, number>();
 const forgottenListeners = new Set<() => void>();
 
 /** 세션 경계: 받은 파일 · 진행 중 요청을 모두 놓고 세대를 올린다. 이 기억 위에 선 다른 기억(세팅 카드)도 함께 비운다. */
 export function forgetAttachmentContent(): void {
   contentGeneration += 1;
+  channelGenerations.clear();
   cached.clear();
   inflight.clear();
   inflightProgress.clear();
   for (const listener of forgottenListeners) listener();
+}
+
+function channelCachePrefix(workspaceId: string, channelId: string): string {
+  const account = sessionStamp().member ?? '-';
+  return `${account}|${workspaceId}:${channelId}:`.toLowerCase();
+}
+
+/** 특정 대화의 열람 회수 시 해당 대화의 캐시 파일을 메모리·디스크에서 비우고 진행 중 답이 다시 쓰이지 않게 막는다(#7901). */
+export function forgetChannelAttachmentContent(workspaceId: string, channelId: string): void {
+  const prefix = channelCachePrefix(workspaceId, channelId);
+  channelGenerations.set(prefix, (channelGenerations.get(prefix) ?? 0) + 1);
+  for (const [key, file] of cached) {
+    if (!key.startsWith(prefix)) continue;
+    if (file.exists) file.delete();
+    cached.delete(key);
+  }
 }
 
 /** `forgetAttachmentContent`가 불릴 때 같이 비울 기억. */
@@ -223,13 +241,18 @@ export async function fetchToFile(
   url: string,
   destination: File,
   onProgress?: (progress: number | null) => void,
+  signal?: AbortSignal,
 ): Promise<File> {
+  if (signal?.aborted) throw new Error('batch-aborted');
   // 다시 받을 때는 처음 받은 세션으로만(#5816).
   const sentAs = sessionStamp();
   try {
     try {
-      return await streamToFile(url, destination, onProgress);
+      const file = await streamToFile(url, destination, onProgress);
+      if (signal?.aborted) throw new Error('batch-aborted');
+      return file;
     } catch (error: unknown) {
+      if (signal?.aborted) throw new Error('batch-aborted');
       if (
         !isUnauthorized(error) ||
         coreSession().getRefreshToken() === null
@@ -241,11 +264,14 @@ export async function fetchToFile(
       // 오류를 던진다. 그 문구는 401 로 읽히지 않으므로 바깥 catch 가 선언하지 않고,
       // 이 다운로드만 실패한다(다음 요청이 다시 갱신한다).
       if (!(await rotateAfterUnauthorized(sentAs))) throw error;
-      return await streamToFile(url, destination, onProgress);
+      if (signal?.aborted) throw new Error('batch-aborted');
+      const retried = await streamToFile(url, destination, onProgress);
+      if (signal?.aborted) throw new Error('batch-aborted');
+      return retried;
     }
   } catch (error: unknown) {
     if (destination.exists) destination.delete();
-    if (isUnauthorized(error)) coreSession().markAuthExpired();
+    if (!signal?.aborted && isUnauthorized(error)) coreSession().markAuthExpired();
     throw error;
   }
 }
@@ -313,7 +339,9 @@ export async function downloadAttachmentFile(
   inflightProgress.set(key, listeners);
 
   const destination = destinationFor(attachment);
+  const prefix = channelCachePrefix(workspaceId, channelId);
   const generation = contentGeneration;
+  const channelGen = channelGenerations.get(prefix) ?? 0;
   const request: Promise<File> = fetchToFile(
     contentUrl(workspaceId, channelId, attachment.id),
     destination,
@@ -322,8 +350,8 @@ export async function downloadAttachmentFile(
     },
   )
     .then(file => {
-      // 세션 경계를 지난 늦은 답은 기억하지 않는다(부른 쪽에는 그대로 돌려준다 — 그 쪽도 자기 세대를 본다).
-      if (generation !== contentGeneration) return file;
+      // 세션 경계 또는 채널 회수를 지난 늦은 답은 기억하지 않는다(부른 쪽에는 그대로 돌려준다 — 그 쪽도 자기 세대를 본다).
+      if (generation !== contentGeneration || (channelGenerations.get(prefix) ?? 0) !== channelGen) return file;
       cached.set(key, file);
       while (cached.size > PREVIEW_CACHE_LIMIT) {
         const oldest = cached.keys().next();
@@ -346,13 +374,17 @@ export async function downloadAttachmentFile(
 /** 저장 전 캐시를 우회해 서버 인가를 다시 확인하며 첨부를 받는다(#7831). 거절·실패 시 기존 캐시 항목도 지운다. */
 export async function downloadAttachmentFileFresh(
   workspaceId: string, channelId: string, attachment: Pick<MessageAttachment, 'id' | 'name'>,
-  onProgress?: (progress: number | null) => void,
+  onProgress?: (progress: number | null) => void, signal?: AbortSignal,
 ): Promise<File> {
+  if (signal?.aborted) throw new Error('batch-aborted');
   const key = cacheKey(workspaceId, channelId, attachment.id);
+  const prefix = channelCachePrefix(workspaceId, channelId);
   const generation = contentGeneration;
+  const channelGen = channelGenerations.get(prefix) ?? 0;
   try {
-    const file = await fetchToFile(contentUrl(workspaceId, channelId, attachment.id), destinationFor(attachment), onProgress);
-    if (generation === contentGeneration) {
+    const file = await fetchToFile(contentUrl(workspaceId, channelId, attachment.id), destinationFor(attachment), onProgress, signal);
+    if (signal?.aborted) { if (file.exists) file.delete(); throw new Error('batch-aborted'); }
+    if (generation === contentGeneration && (channelGenerations.get(prefix) ?? 0) === channelGen) {
       cached.set(key, file);
       while (cached.size > PREVIEW_CACHE_LIMIT) { const oldest = cached.keys().next(); if (oldest.done) break; cached.delete(oldest.value); }
     }
@@ -364,7 +396,8 @@ export async function downloadAttachmentFileFresh(
 export const createFreshSaveDownloader = (workspaceId: string, channelId: string) =>
   async (attachment: BatchSaveItem, signal?: AbortSignal): Promise<SaveFile> => {
     if (signal?.aborted) throw new Error('batch-aborted');
-    const file = await downloadAttachmentFileFresh(workspaceId, channelId, attachment);
+    const file = await downloadAttachmentFileFresh(workspaceId, channelId, attachment, undefined, signal);
+    if (signal?.aborted) throw new Error('batch-aborted');
     return { uri: file.uri, name: attachment.name, mime: attachment.mime };
   };
 
