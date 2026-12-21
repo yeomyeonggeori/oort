@@ -1321,6 +1321,7 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
         preview: 'Unclaimed for 15 min',
         atMs: NOW - 15 * MIN,
         unread: true,
+        onClaim: jest.fn(),
       },
     ];
     installFetch({

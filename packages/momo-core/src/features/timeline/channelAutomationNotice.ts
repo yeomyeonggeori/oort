@@ -35,6 +35,13 @@ type FormatMessage = LocaleService["formatMessage"];
  */
 export const CHANNEL_AUTOMATION_NOTICE_SOURCE = "server.channel_automation.notice.v1";
 
+/**
+ * 서버가 `SERVER_ONLY_PROPS_KINDS`(`messages.rs` · `webhook_ingress.rs`, ADR-0233 D4 · #7732)로
+ * 정확히 보호해 REST 전송과 외부 웹훅 입력에서 걷어 내는 비공개 채널 외부 구독 안내 `props.kind`.
+ * `event_subscriptions.rs`가 `body: None` · `props.source` 없이 `action: "attached" | "detached"`로 쓴다(#7997).
+ */
+export const EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND = "event_subscription_channel_notice";
+
 export type ChannelAutomationNoticeKind =
   | "outbound_private_started"
   | "outbound_private_stopped"
@@ -176,8 +183,11 @@ function firstString(
 
 /**
  * 이 메시지가 S10 비공개 채널 외부 알림 · 신호 설정 변경 서버 안내 한 줄인가.
- * `type === "system"`, 서버 전용 출처(`props.source === CHANNEL_AUTOMATION_NOTICE_SOURCE`),
- * 정본 5종 `props.kind`가 모두 일치할 때만 인정한다(미검증 출처·일반 글·미보호 별칭 스푸핑 차단).
+ * 다음 두 서버 보호 형식 중 하나와 정확히 일치할 때만 인정한다(미검증 출처·일반 글·미보호 별칭 스푸핑 차단):
+ * 1. `type === "system"` + 서버 보호 `props.kind === "event_subscription_channel_notice"`
+ *    (`SERVER_ONLY_PROPS_KINDS`) + `props.action === "attached" | "detached"` (비서버 `source` 거부).
+ * 2. `type === "system"` + 서버 전용 출처(`props.source === CHANNEL_AUTOMATION_NOTICE_SOURCE`)
+ *    + 정본 5종 `props.kind`.
  */
 export function parseChannelAutomationNotice(
   message: Partial<Pick<Message, "id" | "seq" | "type" | "props" | "authorMemberId">>
@@ -186,12 +196,30 @@ export function parseChannelAutomationNotice(
   const props = record(message.props);
   if (props === null) return null;
 
-  // 서버가 REST·웹훅 입력에서 걷어 내는 `server.*` 출처 표식을 정확히 확인한다.
-  if (str(props, "source") !== CHANNEL_AUTOMATION_NOTICE_SOURCE) return null;
-
   const rawKind = str(props, "kind");
-  if (rawKind === undefined || !CANONICAL_NOTICE_KINDS.has(rawKind)) return null;
-  const kind = rawKind as ChannelAutomationNoticeKind;
+  if (rawKind === undefined) return null;
+
+  const rawSource = str(props, "source");
+  let kind: ChannelAutomationNoticeKind;
+
+  if (rawKind === EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND) {
+    // 서버 `SERVER_ONLY_PROPS_KINDS`가 정확 일치 문자열로 클라이언트 REST · 웹훅에서 걷어 낸다.
+    // `source`가 없어도 서버 출처가 보장되나, 비서버 `source`가 명시돼 있으면 거부한다.
+    if (rawSource !== undefined && !rawSource.startsWith("server.")) return null;
+    const action = str(props, "action");
+    if (action === "attached") {
+      kind = "outbound_private_started";
+    } else if (action === "detached") {
+      kind = "outbound_private_stopped";
+    } else {
+      return null;
+    }
+  } else {
+    // 정본 5종은 서버가 REST·웹훅 입력에서 걷어 내는 `server.*` 출처 표식을 정확히 확인한다.
+    if (rawSource !== CHANNEL_AUTOMATION_NOTICE_SOURCE) return null;
+    if (!CANONICAL_NOTICE_KINDS.has(rawKind)) return null;
+    kind = rawKind as ChannelAutomationNoticeKind;
+  }
 
   const stage = normalizeStage(
     firstString(props, ["automationStage", "automation_stage", "stage"])

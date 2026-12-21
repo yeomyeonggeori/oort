@@ -10,6 +10,7 @@ vi.mock("@/i18n/useFormatMessage", async () => {
 });
 import type { FeedItem } from "@momo/core/features/inbox/model";
 import type { MailboxEntry } from "@momo/core/features/inbox/mailbox";
+import type { ServerInboxSignalItem } from "@momo/core/features/inbox/signalInbox";
 import { NetworkError } from "@momo/core/lib/http";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -89,6 +90,7 @@ const state = {
   serverUnreadCount: null as number | null,
   hasMore: false,
   ledgerAnswered: false,
+  signalItems: [] as ServerInboxSignalItem[],
 };
 const fetchMore = vi.fn();
 const refetchMailbox = vi.fn();
@@ -117,6 +119,7 @@ vi.mock("./useMailbox", () => ({
     capped: false,
     updatedAtMs: NOW,
     refetch: refetchMailbox,
+    signalItems: state.signalItems,
   }),
   useMailboxReadActions: () => ({ markRead, markUnread, markAllRead }),
 }));
@@ -135,6 +138,9 @@ vi.mock("./useInbox", () => ({
     labelFor: (id: string) => id,
     actorFor: () => ({ name: "x", isAgent: false }),
     isLoading: false,
+    channels: [{ id: CH, kind: "private" as const, name: "qa-signals" }],
+    channelsReady: true,
+    rosterReady: true,
   }),
   useMentionCount: () => mentionCount.value,
   useUnreadMentionChannels: () => [],
@@ -223,6 +229,7 @@ beforeEach(() => {
   state.serverUnreadCount = null;
   state.hasMore = false;
   state.ledgerAnswered = false;
+  state.signalItems = [];
   offlineFlag.value = false;
   fetchMore.mockClear();
   markAllRead.mockClear();
@@ -708,5 +715,36 @@ describe("InboxRoute: 오프라인 띠는 아래에 받아 둔 목록이 있을 
     expect(host.querySelector('[data-testid="inbox-empty"]')).not.toBeNull();
     expect(band(host)).toContain("마지막 동기화");
     expect(band(host)).not.toContain(NEVER);
+  });
+});
+
+describe("InboxRoute 신호 인수 단추 닫힘 (#7997)", () => {
+  it("인수 API가 없는 동안 실제 InboxRoute에서 신호 카드와 신호 열기는 보이되 내가 맡을게요 단추는 닫혀 있다", async () => {
+    state.entries = [];
+    state.signalItems = [
+      {
+        id: "sig-row-route",
+        signalId: "sig-route-7997",
+        installationId: "wh-1",
+        channelId: CH,
+        channelName: "qa-signals",
+        messageId: "msg-sig-1",
+        messageSeq: 12,
+        addressLabel: "QA 피드백",
+        assignedHumanId: MEMBER_ID,
+        status: "failed",
+        severity: "normal",
+        automationStage: "triage_and_work",
+        summary: "결제 오류 신호",
+        createdAtMs: NOW - 30 * 60_000,
+        updatedAtMs: NOW - 30 * 60_000,
+        claimedAtMs: null,
+        readAtMs: null,
+      },
+    ];
+    const host = await mount("/inbox", { korean: true });
+    expect(host.querySelector('[data-testid="inbox-signal-card-sig-route-7997"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="inbox-signal-open-sig-route-7997"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="inbox-signal-claim-sig-route-7997"]')).toBeNull();
   });
 });

@@ -18,7 +18,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 export interface SignalInboxSectionProps {
   items: readonly ProjectedSignalInboxItem[];
   nowMs?: number;
-  onClaim: (item: ProjectedSignalInboxItem) => Promise<void> | void;
+  /** 신호 인수 API가 열려 있을 때만 전달한다(#7997: API 부재 시 생략). */
+  onClaim?: (item: ProjectedSignalInboxItem) => Promise<void> | void;
   onOpenSignal: (item: ProjectedSignalInboxItem) => void;
   onOpenAddress?: (item: ProjectedSignalInboxItem) => void;
   onResumeAutomation?: (item: ProjectedSignalInboxItem) => Promise<void> | void;
@@ -87,6 +88,7 @@ export function SignalInboxSection({
   if (items.length === 0) return null;
 
   const handleClaim = async (item: ProjectedSignalInboxItem) => {
+    if (!item.canClaim || !onClaim) return;
     setBusyId(item.signalId);
     setErrorById((prev) => {
       const next = { ...prev };
@@ -144,6 +146,7 @@ export function SignalInboxSection({
       <ul ref={listRef} onKeyDown={onKeyDown} className="flex flex-col divide-y divide-line">
         {items.map((item) => {
           const isClaimed = item.settled || claimedIds.has(item.signalId);
+          const canClaim = !isClaimed && item.canClaim && onClaim !== undefined;
           const isResumed = resumedIds.has(item.signalId);
           const isBusy = busyId === item.signalId;
           const errorMsg = errorById[item.signalId];
@@ -244,7 +247,7 @@ export function SignalInboxSection({
                 className="flex min-w-0 flex-wrap items-center gap-2 pt-0.5"
                 data-testid={`inbox-signal-actions-${item.signalId}`}
               >
-                {!isClaimed && (
+                {canClaim && (
                   <Button
                     size="sm"
                     variant="default"

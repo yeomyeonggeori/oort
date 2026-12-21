@@ -80,6 +80,8 @@ export interface UseInboxSignalsInput {
   rosterError?: unknown;
   accessibleChannels?: readonly VisibleChannelFact[];
   channelsReady?: boolean;
+  /** 서버가 신호 인수 API를 지원하는지 여부(기본 false, #7997). */
+  handoffApiAvailable?: boolean;
   nowMs?: number;
   handlers?: MobileInboxSignalHandlers;
 }
@@ -105,7 +107,8 @@ export function toMobileInboxSignals(
     settled: item.settled,
     canManageAddress: item.addressPolicy.canOpenAddress,
     onPress: handlers.onOpen ? () => handlers.onOpen?.(item) : undefined,
-    onClaim: handlers.onClaim ? () => handlers.onClaim?.(item) : undefined,
+    onClaim:
+      item.canClaim && handlers.onClaim ? () => handlers.onClaim?.(item) : undefined,
     onOpen: handlers.onOpen ? () => handlers.onOpen?.(item) : undefined,
     onOpenPr: item.prUrl !== null && handlers.onOpenPr ? () => handlers.onOpenPr?.(item) : undefined,
     onViewAddress:
@@ -133,6 +136,7 @@ export function useInboxSignals(input?: UseInboxSignalsInput): readonly InboxSig
   const rosterError = input?.rosterError;
   const accessibleChannels = input?.accessibleChannels;
   const channelsReady = input?.channelsReady ?? false;
+  const handoffApiAvailable = input?.handoffApiAvailable ?? false;
   const nowMs = input?.nowMs ?? Date.now();
   const handlers = input?.handlers;
 
@@ -146,6 +150,7 @@ export function useInboxSignals(input?: UseInboxSignalsInput): readonly InboxSig
       rosterError,
       accessibleChannels,
       channelsReady,
+      handoffApiAvailable,
       nowMs,
     });
     if (projected.length === 0) return EMPTY_SIGNALS;
@@ -159,6 +164,7 @@ export function useInboxSignals(input?: UseInboxSignalsInput): readonly InboxSig
     rosterError,
     accessibleChannels,
     channelsReady,
+    handoffApiAvailable,
     nowMs,
     handlers,
   ]);

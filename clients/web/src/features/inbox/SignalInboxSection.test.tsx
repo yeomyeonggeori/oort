@@ -65,6 +65,7 @@ describe("SignalInboxSection (S11 · #7471)", () => {
       rosterReady: true,
       accessibleChannels: [QA_CHANNEL],
       channelsReady: true,
+      handoffApiAvailable: true,
       nowMs: NOW,
     });
     const onClaim = vi.fn().mockResolvedValue(undefined);
@@ -283,5 +284,36 @@ describe("SignalInboxSection (S11 · #7471)", () => {
     expect(screen.queryByTestId("inbox-signal-open-pr-sig-priv-leave")).toBeNull();
     expect(screen.queryByTestId("inbox-signal-open-address-sig-priv-leave")).toBeNull();
     expect(screen.queryByTestId("inbox-signal-resume-sig-priv-leave")).toBeNull();
+  });
+
+  it("#7997: 인수 API가 없는 기본 상태에서는 내가 맡을게요 단추가 닫혀 있고 신호 열기 · PR 열기만 보인다", async () => {
+    const items = projectSignalInboxItems([makeSignal({ signalId: "sig-no-handoff" })], {
+      viewerMemberId: ASSIGNEE,
+      viewerRole: "admin",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [QA_CHANNEL],
+      channelsReady: true,
+      nowMs: NOW,
+    });
+    const onClaim = vi.fn().mockResolvedValue(undefined);
+    const onOpenSignal = vi.fn();
+
+    const ko = await koreanLocale();
+    render(
+      <LocaleProvider locale={ko}>
+        <SignalInboxSection
+          items={items}
+          nowMs={NOW}
+          onClaim={onClaim}
+          onOpenSignal={onOpenSignal}
+        />
+      </LocaleProvider>
+    );
+
+    expect(screen.queryByTestId("inbox-signal-claim-sig-no-handoff")).toBeNull();
+    expect(screen.getByTestId("inbox-signal-open-sig-no-handoff")).toBeTruthy();
+    expect(screen.getByTestId("inbox-signal-open-pr-sig-no-handoff")).toBeTruthy();
+    expect(onClaim).not.toHaveBeenCalled();
   });
 });

@@ -40,10 +40,7 @@ import {
   projectSignalInboxItems,
   type ProjectedSignalInboxItem,
 } from "@momo/core/features/inbox/signalInbox";
-import {
-  claimSignalHandoff,
-  resumeSignalAutomation,
-} from "@momo/core/features/inbox/signalInboxApi";
+import { resumeSignalAutomation } from "@momo/core/features/inbox/signalInboxApi";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { SignalInboxSection } from "./SignalInboxSection";
 import { TeamMemoryNoticesSection } from "./TeamMemoryNoticesSection";
@@ -510,15 +507,6 @@ export function InboxRoute() {
     [navigate, session.member.workspaceId]
   );
 
-  const handleClaimSignal = useCallback(
-    async (item: ProjectedSignalInboxItem) => {
-      await claimSignalHandoff(session.member.workspaceId, item.signalId);
-      mailbox.refetch();
-      openSignalConversation(item);
-    },
-    [session.member.workspaceId, mailbox, openSignalConversation]
-  );
-
   const handleOpenSignalAddress = useCallback(
     (item: ProjectedSignalInboxItem) => {
       if (!item.addressPolicy.canOpenAddress) return;
@@ -706,7 +694,6 @@ export function InboxRoute() {
                       {hasVisibleSignals && (
                         <SignalInboxSection
                           items={visibleSignals}
-                          onClaim={handleClaimSignal}
                           onOpenSignal={openSignalConversation}
                           onOpenAddress={handleOpenSignalAddress}
                           onResumeAutomation={handleResumeSignalAutomation}

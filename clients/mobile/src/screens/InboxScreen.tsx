@@ -95,10 +95,7 @@ import {
   type MailboxView,
 } from '../features/inbox/inboxSections';
 import {hasAccessibleSignalChannel} from '@momo/core/features/inbox/signalInbox';
-import {
-  claimSignalHandoff,
-  resumeSignalAutomation,
-} from '@momo/core/features/inbox/signalInboxApi';
+import {resumeSignalAutomation} from '@momo/core/features/inbox/signalInboxApi';
 import {
   canActOnSignalAddress,
   signalRowView,
@@ -333,14 +330,6 @@ export default function InboxScreen({
   );
   const signalHandlers = useMemo<MobileInboxSignalHandlers>(
     () => ({
-      onClaim: item => {
-        void claimSignalHandoff(workspaceId, item.signalId)
-          .then(() => {
-            void mailbox.refetch();
-            onOpenConversation(item.channelId, item.messageId);
-          })
-          .catch(() => {});
-      },
       onOpen: item => {
         onOpenConversation(item.channelId, item.messageId);
       },
@@ -1405,12 +1394,14 @@ function SignalRow({
     if (signal.kind === 'unclaimed') {
       actions = (
         <View style={styles.signalActions} testID={`inbox-signal-actions-${signal.id}`}>
-          <PrimaryButton
-            size="small"
-            label={formatMessage('inbox.signal.claim')}
-            onPress={() => signal.onClaim?.()}
-            testID={`inbox-signal-claim-${signal.id}`}
-          />
+          {signal.onClaim !== undefined && (
+            <PrimaryButton
+              size="small"
+              label={formatMessage('inbox.signal.claim')}
+              onPress={() => signal.onClaim?.()}
+              testID={`inbox-signal-claim-${signal.id}`}
+            />
+          )}
           <OutlineButton
             size="small"
             onCard

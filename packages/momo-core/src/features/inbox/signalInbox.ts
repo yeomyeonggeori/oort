@@ -100,8 +100,18 @@ export interface ProjectedSignalInboxItem {
   failureReason: string | null;
   /** 채널 전체 재알림은 항상 0회다(불변식). */
   channelBroadcastCount: 0;
+  /** 신호 인수 API가 열려 있고 아직 미처리일 때만 true(#7997: 인수 API 미구현 동안 기본 false). */
+  canClaim: boolean;
   /** 비관리자 주소 열기 · 자동 실행 다시 켜기 정책. */
   addressPolicy: SignalAddressActionPolicy;
+}
+
+/**
+ * 신호 인수 API(`POST /v1/workspaces/{ws}/signals/{id}/handoff`) 지원 여부 판정(#7997).
+ * 서버에 인수 API가 열리기 전에는 기본 `false`로 닫아 두어 동작하지 않는 「내가 맡을게요」 단추를 노출하지 않는다.
+ */
+export function signalHandoffActionAvailable(handoffApiAvailable = false): boolean {
+  return handoffApiAvailable === true;
 }
 
 export interface SignalAddressActionPolicyInput {
@@ -310,6 +320,8 @@ export interface ProjectSignalInboxOptions {
   accessibleChannels: readonly VisibleChannelFact[] | undefined;
   /** 채널 목록 조회 완료 여부. 미완료·오류이면 신호 0건(fail-closed). */
   channelsReady: boolean;
+  /** 서버가 신호 인수 API를 지원하는지 여부. 미확인/미지원 기본값 `false`(#7997). */
+  handoffApiAvailable?: boolean;
   nowMs: number;
 }
 
@@ -375,6 +387,7 @@ export function projectSignalInboxItems(
       pausedReason: signal.pausedReason?.trim() || null,
       failureReason: signal.failureReason?.trim() || null,
       channelBroadcastCount: 0,
+      canClaim: !classified.settled && signalHandoffActionAvailable(options.handoffApiAvailable),
       addressPolicy,
     };
 
