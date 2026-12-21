@@ -9393,3 +9393,92 @@ export async function transferAgentToTeam(workspaceId: string, agentId: string, 
 export async function revertAgentToPersonal(workspaceId: string, agentId: string, options: RevertAgentToPersonalOptions = {}): Promise<AgentOwnershipTransitionResponse> {
   return postAgentOwnershipTransition(workspaceId, agentId, "revert_to_personal", {}, options.signal);
 }
+
+// ---- Channel access notifications (ADR-0229 R23·R24·R28·R29·R31·D3, #7892) ---
+export const CHANNEL_ACCESS_NOTIFICATION_KINDS = ["fallback_decision_needed", "execution_place_moved_outside", "reconfirm_90d"] as const;
+export type ChannelAccessNotificationKind = (typeof CHANNEL_ACCESS_NOTIFICATION_KINDS)[number];
+const CHANNEL_ACCESS_NOTIFICATION_KIND_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_KINDS);
+export const CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS = ["since_approved", "history"] as const;
+export type ChannelAccessNotificationRequestedTier = (typeof CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS)[number];
+const CHANNEL_ACCESS_NOTIFICATION_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS);
+export const CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessNotificationExecutionPlace = (typeof CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES)[number];
+const CHANNEL_ACCESS_NOTIFICATION_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES);
+export const CHANNEL_ACCESS_NOTIFICATION_MIN_LIMIT = 1, CHANNEL_ACCESS_NOTIFICATION_DEFAULT_LIMIT = 50, CHANNEL_ACCESS_NOTIFICATION_MAX_LIMIT = 200;
+export interface ChannelAccessNotification {
+  id: string; kind: ChannelAccessNotificationKind; agentMemberId: string;
+  requestId?: string; grantId?: string; requestedTier?: ChannelAccessNotificationRequestedTier;
+  executionPlace?: ChannelAccessNotificationExecutionPlace; summaryLine: string; createdAtMs: number; readAtMs?: number;
+}
+export interface ListChannelAccessNotificationsOptions { limit?: number; signal?: AbortSignal }
+export interface ChannelAccessNotificationScope { workspaceId?: string }
+
+function optionalIdField(source: Record<string, unknown>, key: string): string | undefined {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !value.trim()) throw new WireShapeError();
+  return value.trim().toLowerCase();
+}
+function optionalEnumField<T extends string>(source: Record<string, unknown>, key: string, allowed: ReadonlySet<string>): T | undefined {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !allowed.has(value)) throw new WireShapeError();
+  return value as T;
+}
+
+/** Parse one OpenAPI `ChannelAccessNotification` row; strips any non-contract channel/body fields. */
+export function channelAccessNotificationFromWire(value: unknown, expected?: ChannelAccessNotificationScope): ChannelAccessNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  if (source.workspaceId !== undefined) {
+    const rawWs = typeof source.workspaceId === "string" ? source.workspaceId.trim().toLowerCase() : "";
+    const expectedWs = expected?.workspaceId?.trim().toLowerCase();
+    if (!rawWs || (expectedWs && rawWs !== expectedWs)) throw new WireShapeError();
+  }
+  const kind = str(source, "kind"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!kind || !CHANNEL_ACCESS_NOTIFICATION_KIND_SET.has(kind) || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) throw new WireShapeError();
+  const requestId = optionalIdField(source, "requestId"), grantId = optionalIdField(source, "grantId"), readAtMs = optionalSafeIntField(source, "readAtMs");
+  const requestedTier = optionalEnumField<ChannelAccessNotificationRequestedTier>(source, "requestedTier", CHANNEL_ACCESS_NOTIFICATION_TIER_SET);
+  const executionPlace = optionalEnumField<ChannelAccessNotificationExecutionPlace>(source, "executionPlace", CHANNEL_ACCESS_NOTIFICATION_PLACE_SET);
+  return {
+    id: requiredIdField(source, "id"), kind: kind as ChannelAccessNotificationKind, agentMemberId: requiredIdField(source, "agentMemberId"),
+    ...(requestId === undefined ? {} : { requestId }), ...(grantId === undefined ? {} : { grantId }),
+    ...(requestedTier === undefined ? {} : { requestedTier }), ...(executionPlace === undefined ? {} : { executionPlace }),
+    summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+  };
+}
+
+/** Parse `ChannelAccessNotificationListResponse`: dedupe by normalized `id` and whitelist OpenAPI fields. */
+export function channelAccessNotificationsFromWire(value: unknown, expected?: ChannelAccessNotificationScope): ChannelAccessNotification[] {
+  const rawList = arrayField(responseRecord(value), "notifications");
+  if (rawList === null) throw new WireShapeError();
+  const seenIds = new Set<string>(), notifications: ChannelAccessNotification[] = [];
+  for (const entry of rawList) {
+    const item = channelAccessNotificationFromWire(entry, expected);
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    notifications.push(item);
+  }
+  return notifications;
+}
+
+/** OpenAPI `listChannelAccessNotifications`: omits `limit` by default (server 50), 0 recipient args. */
+export async function listChannelAccessNotifications(workspaceId: string, options: ListChannelAccessNotificationsOptions = {}): Promise<ChannelAccessNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid channel access notification limit");
+    query.set("limit", String(Math.min(CHANNEL_ACCESS_NOTIFICATION_MAX_LIMIT, Math.max(CHANNEL_ACCESS_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const suffix = query.toString();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channel-access-notifications${suffix ? `?${suffix}` : ""}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while reading channel access notifications.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return channelAccessNotificationsFromWire(raw, { workspaceId: ws });
+}
