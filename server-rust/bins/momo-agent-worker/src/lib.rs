@@ -7334,6 +7334,10 @@ impl AgentWorker {
     }
 
     /// Re-verify caller eligibility, channel state, and pinned key before pending voice send (#7942).
+    ///
+    /// Drops to NOBYPASSRLS `momo_helper_read` with `app.workspace_id` bound (FORCE RLS) for
+    /// requester and channel checks, then re-verifies the pinned key under
+    /// `momo_workspace_key_worker` with `app.workspace_id` bound.
     pub async fn reverify_pending_voice_transcription_before_send(
         &self,
         workspace_id: Uuid,
@@ -7344,40 +7348,14 @@ impl AgentWorker {
     ) -> WorkspaceTeamTransport {
         let check = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
-                let req_sql = "SELECT EXISTS (SELECT 1 FROM workspace_membership wm \
-                    JOIN member m ON m.workspace_id = wm.workspace_id AND m.id = wm.member_id \
-                    WHERE wm.workspace_id = $1 AND wm.member_id = $2 AND m.kind = 'human' \
-                      AND m.status = 'active' AND m.deleted_at IS NULL \
-                      AND wm.role <> 'guest'::membership_role)";
-                let ok: bool = momo_db::sqlx::query_scalar(req_sql)
-                    .bind(workspace_id)
-                    .bind(requester_member_id)
-                    .fetch_one(&mut *conn)
-                    .await?;
-                if !ok {
-                    return Ok(Err("voice_requester_ineligible"));
-                }
-                if let Some(ch_id) = channel_id {
-                    let ch_sql = "SELECT (c.archived_at IS NOT NULL), EXISTS ( \
-                        SELECT 1 FROM membership ms WHERE ms.workspace_id = $1 \
-                          AND ms.channel_id = c.id AND ms.member_id = $3 AND ms.left_at IS NULL \
-                          AND ms.role <> 'guest'::membership_role \
-                        ) FROM channel c WHERE c.workspace_id = $1 AND c.id = $2 FOR SHARE";
-                    let row: Option<(bool, bool)> = momo_db::sqlx::query_as(ch_sql)
-                        .bind(workspace_id)
-                        .bind(ch_id)
-                        .bind(requester_member_id)
-                        .fetch_optional(&mut *conn)
-                        .await?;
-                    match row {
-                        None => return Ok(Err("voice_channel_missing")),
-                        Some((true, _)) => return Ok(Err("voice_channel_archived")),
-                        Some((_, false)) => return Ok(Err("voice_channel_membership_required")),
-                        Some((false, true)) => {}
-                    }
-                }
-                Ok(Ok(()))
+                momo_workspace_actions::team_ai_tools::enter_helper_read_role(conn).await?;
+                verify_voice_requester_and_channel_in_rls_tx(
+                    conn,
+                    workspace_id,
+                    requester_member_id,
+                    channel_id,
+                )
+                .await
             })
         })
         .await;
@@ -9062,6 +9040,72 @@ fn workspace_team_key_row_eligibility(
     WorkspaceTeamRowEligibility::Eligible
 }
 
+/// Re-verify requester and optional channel eligibility inside a tenant transaction dropped to
+/// `momo_helper_read` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS, SELECT-only under FORCE RLS) (#7942).
+///
+/// Refuses to read any tenant row unless `current_user` is `momo_helper_read`, neither superuser
+/// nor BYPASSRLS, and `app.workspace_id` matches `workspace_id`. Serializes with membership
+/// lifecycle mutations, channel archiving, and channel member removals via
+/// [`momo_settings::lock_membership_state_shared`] (L0 shared advisory lock) without requiring
+/// `UPDATE` privilege for row-level `FOR SHARE`.
+pub async fn verify_voice_requester_and_channel_in_rls_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    requester_member_id: Uuid,
+    channel_id: Option<Uuid>,
+) -> Result<Result<(), &'static str>, DbError> {
+    let (role, bound_ws, bypass): (String, String, bool) = momo_db::sqlx::query_as(
+        "SELECT current_user::text, \
+                COALESCE(current_setting('app.workspace_id', true), ''), \
+                COALESCE((SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user), true)",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if role != momo_workspace_actions::team_ai_tools::HELPER_READ_ROLE
+        || bypass
+        || bound_ws != workspace_id.to_string()
+    {
+        return Err(DbError::from(momo_db::sqlx::Error::Protocol(
+            "voice eligibility check requires NOBYPASSRLS momo_helper_read with matching app.workspace_id"
+                .into(),
+        )));
+    }
+    momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
+    let req_sql = "SELECT EXISTS (SELECT 1 FROM workspace_membership wm \
+        JOIN member m ON m.workspace_id = wm.workspace_id AND m.id = wm.member_id \
+        WHERE wm.workspace_id = $1 AND wm.member_id = $2 AND m.kind = 'human' \
+          AND m.status = 'active' AND m.deleted_at IS NULL \
+          AND wm.role <> 'guest'::membership_role)";
+    let ok: bool = momo_db::sqlx::query_scalar(req_sql)
+        .bind(workspace_id)
+        .bind(requester_member_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if !ok {
+        return Ok(Err("voice_requester_ineligible"));
+    }
+    if let Some(ch_id) = channel_id {
+        let ch_sql = "SELECT (c.archived_at IS NOT NULL), EXISTS ( \
+            SELECT 1 FROM membership ms WHERE ms.workspace_id = $1 \
+              AND ms.channel_id = c.id AND ms.member_id = $3 AND ms.left_at IS NULL \
+              AND ms.role <> 'guest'::membership_role \
+            ) FROM channel c WHERE c.workspace_id = $1 AND c.id = $2";
+        let row: Option<(bool, bool)> = momo_db::sqlx::query_as(ch_sql)
+            .bind(workspace_id)
+            .bind(ch_id)
+            .bind(requester_member_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        match row {
+            None => return Ok(Err("voice_channel_missing")),
+            Some((true, _)) => return Ok(Err("voice_channel_archived")),
+            Some((_, false)) => return Ok(Err("voice_channel_membership_required")),
+            Some((false, true)) => {}
+        }
+    }
+    Ok(Ok(()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -9198,6 +9242,59 @@ mod tests {
                 true,
             ),
             WorkspaceTeamRowEligibility::Eligible
+        );
+    }
+
+    #[test]
+    fn workspace_team_key_voice_only_disabled_skips_only_voice_7942() {
+        let now = chrono::Utc::now();
+        let meta = momo_settings::WorkspaceTeamKeyMeta {
+            id: Uuid::new_v4(),
+            workspace_id: Uuid::new_v4(),
+            slot_kind: momo_settings::WorkspaceTeamSlotKind::Primary,
+            position: 0,
+            provider: "openai".to_string(),
+            provider_format: "openai".to_string(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            is_direct_url: false,
+            billing_org: "org-test".to_string(),
+            allowed_models: vec!["gpt-4o-mini".to_string()],
+            pricing_version: None,
+            key_source: momo_settings::WORKSPACE_TEAM_KEY_ORIGIN.to_string(),
+            usage_flags: momo_settings::KeyUsageFlags {
+                team_agent_reply: true,
+                automated_work: true,
+                voice_transcription: false,
+            },
+            enabled: true,
+            envelope_format: 2,
+            body_generation: 1,
+            wrap_generation: 1,
+            master_key_ref: "master-v1".to_string(),
+            bearer_kind: "bearer".to_string(),
+            bearer_last4: Some("7942".to_string()),
+            bearer_unsafe: false,
+            revision: 1,
+            created_by: None,
+            updated_by: None,
+            revoked_by: None,
+            created_at: now,
+            updated_at: now,
+            revoked_at: None,
+        };
+        use momo_settings::KeyUsagePurpose as P;
+        use WorkspaceTeamRowEligibility as E;
+        assert_eq!(
+            workspace_team_key_row_eligibility(&meta, P::VoiceTranscription, "gpt-4o-mini", true),
+            E::Skip
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(&meta, P::TeamAgentReply, "gpt-4o-mini", true),
+            E::Eligible
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(&meta, P::AutomatedWork, "gpt-4o-mini", true),
+            E::Eligible
         );
     }
 

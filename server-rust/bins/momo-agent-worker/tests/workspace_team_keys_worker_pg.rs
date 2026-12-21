@@ -27,7 +27,9 @@ use momo_agent_worker::provider::{
 use momo_agent_worker::vault_seal_door::{
     build_vault_seal_router, PhotoDoorDeps, VaultSealDoorState,
 };
-use momo_agent_worker::{AgentWorker, WorkerConfig, WorkspaceTeamTransport};
+use momo_agent_worker::{
+    verify_voice_requester_and_channel_in_rls_tx, AgentWorker, WorkerConfig, WorkspaceTeamTransport,
+};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, with_worker_workspace_key_tx, PgPool};
 use momo_image_model::{GuardedImageModel, ImageModelConfig, ImageProvider};
@@ -49,6 +51,7 @@ use momo_test_support::{
     ensure_schema_and_roles_pg_env as ensure_schema_and_roles, momo_worker_pool, superuser_pool,
     test_lock,
 };
+use momo_workspace_actions::team_ai_tools::{enter_helper_read_role, HELPER_READ_ROLE};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -65,6 +68,8 @@ fn worker_wires_issuance_switch_three_purposes_and_strict_workspace_egress() {
     assert!(worker_lib.contains("reverify_workspace_team_key_before_send("));
     assert!(worker_lib.contains("resolve_voice_transcription_transport("));
     assert!(worker_lib.contains("reverify_pending_voice_transcription_before_send("));
+    assert!(worker_lib.contains("enter_helper_read_role("));
+    assert!(worker_lib.contains("verify_voice_requester_and_channel_in_rls_tx("));
     assert!(worker_lib.contains("with_worker_workspace_key_tx("));
     assert!(worker_lib.contains("self.config.model_key_issuance_enabled"));
     assert!(worker_provider.contains("WORKSPACE_TEAM_KEY_SOURCE"));
@@ -2203,6 +2208,46 @@ async fn worker_revoke(pool: &PgPool, ws: Uuid, k: Uuid, who: Uuid) -> &'static 
     }
 }
 
+async fn wait_for_advisory_waiter<T>(
+    su: &PgPool,
+    holder_pid: i32,
+    task: &tokio::task::JoinHandle<T>,
+) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if task.is_finished() {
+            return false;
+        }
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM pg_locks holder \
+               JOIN pg_locks waiter \
+                 ON waiter.locktype = 'advisory' \
+                AND waiter.database IS NOT DISTINCT FROM holder.database \
+                AND waiter.classid IS NOT DISTINCT FROM holder.classid \
+                AND waiter.objid IS NOT DISTINCT FROM holder.objid \
+                AND waiter.objsubid IS NOT DISTINCT FROM holder.objsubid \
+                AND NOT waiter.granted \
+                AND waiter.pid <> holder.pid \
+               WHERE holder.pid = $1 \
+                 AND holder.locktype = 'advisory' \
+                 AND holder.granted \
+             )",
+        )
+        .bind(holder_pid)
+        .fetch_one(su)
+        .await
+        .expect("read pg_locks advisory waiter");
+        if waiting {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
 async fn voice_transcription_pending_rechecks_revocation_purpose_and_eligibility_7942() {
@@ -2284,9 +2329,108 @@ async fn voice_transcription_pending_rechecks_revocation_purpose_and_eligibility
     exec_ids(&su, q_on, &[key_a]).await;
     exec_ids(&su, q_ret, &[key_fb]).await;
 
+    // Real momo_worker connection: eligibility check must drop BYPASSRLS to NOBYPASSRLS
+    // `momo_helper_read` with matching `app.workspace_id` so PostgreSQL enforces FORCE RLS.
+    let (raw_role, raw_bypass, raw_err): (String, bool, bool) =
+        with_tenant_tx(&wp, ws_a, move |conn| {
+            Box::pin(async move {
+                let (u, b): (String, bool) = sqlx::query_as(
+                    "SELECT current_user::text, \
+                            (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user)",
+                )
+                .fetch_one(&mut *conn)
+                .await?;
+                let err =
+                    verify_voice_requester_and_channel_in_rls_tx(conn, ws_a, mem_a, Some(ch_a))
+                        .await
+                        .is_err();
+                Ok((u, b, err))
+            })
+        })
+        .await
+        .expect("raw worker check");
+    assert_eq!(
+        (raw_role.as_str(), raw_bypass, raw_err),
+        ("momo_worker", true, true)
+    );
+
+    let (rls_role, rls_super, rls_bypass, rls_ws, rls_ok): (String, bool, bool, String, bool) =
+        with_tenant_tx(&wp, ws_a, move |conn| {
+            Box::pin(async move {
+                enter_helper_read_role(conn).await?;
+                let (u, sup, byp, guc): (String, bool, bool, String) = sqlx::query_as(
+                    "SELECT current_user::text, \
+                            (SELECT rolsuper FROM pg_roles WHERE rolname = current_user), \
+                            (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user), \
+                            COALESCE(current_setting('app.workspace_id', true), '')",
+                )
+                .fetch_one(&mut *conn)
+                .await?;
+                let ok =
+                    verify_voice_requester_and_channel_in_rls_tx(conn, ws_a, mem_a, Some(ch_a))
+                        .await?
+                        .is_ok();
+                Ok((u, sup, byp, guc, ok))
+            })
+        })
+        .await
+        .expect("rls worker check");
+    assert_eq!(
+        (rls_role.as_str(), rls_super, rls_bypass, rls_ws, rls_ok),
+        (HELPER_READ_ROLE, false, false, ws_a.to_string(), true)
+    );
+
+    let (mismatch_err, cross_mem, cross_ch): (bool, i64, i64) =
+        with_tenant_tx(&wp, ws_b, move |conn| {
+            Box::pin(async move {
+                enter_helper_read_role(conn).await?;
+                let err =
+                    verify_voice_requester_and_channel_in_rls_tx(conn, ws_a, mem_a, Some(ch_a))
+                        .await
+                        .is_err();
+                let m_cnt: i64 = sqlx::query_scalar("SELECT count(*) FROM member WHERE id = $1")
+                    .bind(mem_a)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let c_cnt: i64 = sqlx::query_scalar("SELECT count(*) FROM channel WHERE id = $1")
+                    .bind(ch_a)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                Ok((err, m_cnt, c_cnt))
+            })
+        })
+        .await
+        .expect("cross-workspace rls check");
+    assert_eq!((mismatch_err, cross_mem, cross_ch), (true, 0, 0));
+
+    let x_req = w
+        .reverify_pending_voice_transcription_before_send(
+            ws_b,
+            Some(key_b),
+            mem_a,
+            Some(ch_a),
+            PRICED_MODEL,
+        )
+        .await;
+    assert_eq!(voice_res(x_req), Err("voice_requester_ineligible"));
+    let x_ch = w
+        .reverify_pending_voice_transcription_before_send(
+            ws_b,
+            Some(key_b),
+            adm_b,
+            Some(ch_a),
+            PRICED_MODEL,
+        )
+        .await;
+    assert_eq!(voice_res(x_ch), Err("voice_channel_missing"));
+
     // AC4: concurrent guest race, channel archive, and private-channel removal block send.
     let mut gtx = su.begin().await.expect("guest tx");
     lock_membership_mutation(&mut gtx, ws_a).await.expect("L0");
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *gtx)
+        .await
+        .expect("holder pid");
     let q_g = "UPDATE workspace_membership SET role='guest'::membership_role WHERE workspace_id=$1 AND member_id=$2";
     sqlx::query(q_g)
         .bind(ws_a)
@@ -2302,7 +2446,10 @@ async fn voice_transcription_pending_rechecks_revocation_purpose_and_eligibility
                 .await,
         )
     });
-    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    assert!(
+        wait_for_advisory_waiter(&su, holder_pid, &race).await,
+        "worker reverify must wait on exclusive L0 membership lock in pg_locks before guest commit"
+    );
     gtx.commit().await.expect("commit guest");
     assert_eq!(race.await.expect("join"), Err("voice_requester_ineligible"));
     let q_rm = "UPDATE workspace_membership SET role='member'::membership_role WHERE workspace_id=$1 AND member_id=$2";
