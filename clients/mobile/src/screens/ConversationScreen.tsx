@@ -504,7 +504,7 @@ export default function ConversationScreen({
 
   const directoryQuery = useDirectory(workspaceId);
   const {directory, data: rosterMembers, refetch: refetchDirectory} = directoryQuery;
-  const {groups, refetch: refetchChannels} = useChannels(workspaceId);
+  const {groups, data: allChannels, refetch: refetchChannels} = useChannels(workspaceId);
   const readStates = useReadStates(workspaceId);
   const roleLabels = useRoleLabels(workspaceId);
   const markRead = useMarkRead();
@@ -2733,6 +2733,9 @@ export default function ConversationScreen({
               onVisibleSeqRange={timeline.noteVisibleRange}
               // 링크 카드(#4883) — 목록이 줄마다 자기 메시지의 카드를 유도한다.
               unfurls={timeline.unfurls}
+              channels={allChannels}
+              originRefs={timeline.originRefs}
+              onVisibleMessages={timeline.resolveVisibleOrigins}
               myMemberId={member.id}
               loadingOlder={timeline.loadingOlder}
               reachedStart={displayedReachedStart}
@@ -2988,6 +2991,7 @@ export default function ConversationScreen({
           }
           timeline={timeline}
           directory={directory}
+          channels={allChannels}
           myMemberId={member.id}
           approvalGates={approvalGates}
           approvalReceipts={approvalReceipts}
@@ -3107,6 +3111,7 @@ export default function ConversationScreen({
           channelId={channelId}
           directory={directory}
           nowMs={nowMs}
+          archived={channel?.archivedAtMs !== undefined}
           onClose={closeMedia}
         />
       ) : null}

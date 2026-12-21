@@ -500,7 +500,7 @@ function AddChannelMemberPanel({
           <div
             role="tablist"
             aria-label={formatMessage("hostedAgents.quickAdd.tabsLabel")}
-            className="inline-flex gap-1 rounded-full bg-surface-muted p-1"
+            className="inline-flex gap-1 rounded-full bg-sheet p-1"
             data-testid="add-member-tabs"
           >
             <Button

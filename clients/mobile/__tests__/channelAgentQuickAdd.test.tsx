@@ -1,7 +1,6 @@
 import {
   approveHostedTeamAgentQuickAdd,
   getHostedConnection,
-  hostedSeatRequestsQueryKey,
   hostedTeamQuickAddQueryKey,
   listAddableHostedTeamAgents,
   listHostedConnections,

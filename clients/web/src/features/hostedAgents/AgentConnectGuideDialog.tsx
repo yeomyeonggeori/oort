@@ -5,9 +5,11 @@ import { externalAgentEntry } from "@momo/core/features/hostedAgents/entry";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -87,24 +89,16 @@ export function AgentConnectGuideDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
         <DialogContent opener={opener} data-testid="agent-connect-guide-dialog">
-          <div className="flex items-start gap-3 border-b border-line p-6">
-            <span
-              className="grid size-control-lg shrink-0 place-items-center rounded-md bg-surface-muted text-ink-muted"
-              aria-hidden="true"
-            >
-              <Plug className="size-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <DialogTitle className="break-keep">
-                {formatMessage("hostedAgents.quickAdd.guideDialogTitle")}
-              </DialogTitle>
-              <DialogDescription className="mt-1 break-keep">
-                {formatMessage("hostedAgents.quickAdd.guideDialogDescription")}
-              </DialogDescription>
-            </div>
-          </div>
+          <DialogHeader
+            icon={<Plug aria-hidden="true" />}
+            title={formatMessage("hostedAgents.quickAdd.guideDialogTitle")}
+          >
+            <DialogDescription className="break-keep">
+              {formatMessage("hostedAgents.quickAdd.guideDialogDescription")}
+            </DialogDescription>
+          </DialogHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
+          <DialogBody scrollClassName="flex flex-col gap-4">
             <section className="flex flex-col gap-2" data-testid="agent-guide-available">
               <h3 className="text-label font-semibold text-ink-muted">
                 {formatMessage("hostedAgents.quickAdd.guideAvailableGroup")}
@@ -187,19 +181,13 @@ export function AgentConnectGuideDialog({
                 {formatMessage("hostedAgents.quickAdd.guideLogoNotice")}
               </span>
             </p>
-          </div>
+          </DialogBody>
 
-          <div className="flex items-center justify-end border-t border-line px-6 py-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              data-testid="agent-connect-guide-close"
-            >
-              {formatMessage("common.action.close")}
-            </Button>
-          </div>
+          <DialogFooter
+            cancelLabel={formatMessage("common.action.close")}
+            onCancel={() => onOpenChange(false)}
+            cancelTestId="agent-connect-guide-close"
+          />
         </DialogContent>
       )}
     </Dialog>

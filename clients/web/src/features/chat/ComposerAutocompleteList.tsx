@@ -246,52 +246,49 @@ export function ComposerAutocompleteList({
     );
   });
 
-  if (!showFooter) {
-    return (
-      <ul
-        id={id}
-        role="listbox"
-        aria-label={formatMessage(spec.listLabelKey)}
-        data-testid={testId}
-        data-composer-popover="list"
-        className={cn(PANEL_CLASS, wide ? "w-pane max-w-full" : "w-pane-sm", className)}
-      >
-        {listItems}
-      </ul>
-    );
-  }
-
+  const popoverClass = cn(PANEL_CLASS, wide ? "w-pane max-w-full" : "w-pane-sm", className);
+  const Root = showFooter ? "div" : "ul";
   return (
-    <div
+    <Root
+      id={showFooter ? undefined : id}
+      role={showFooter ? undefined : "listbox"}
+      aria-label={showFooter ? undefined : formatMessage(spec.listLabelKey)}
+      data-testid={showFooter ? undefined : testId}
       data-composer-popover="list"
-      className={cn(PANEL_CLASS, wide ? "w-pane max-w-full" : "w-pane-sm", className)}
+      className={popoverClass}
     >
-      {candidates.length > 0 && (
-        <ul
-          id={id}
-          role="listbox"
-          aria-label={formatMessage(spec.listLabelKey)}
-          data-testid={testId}
-        >
-          {listItems}
-        </ul>
+      {showFooter ? (
+        <>
+          {candidates.length > 0 && (
+            <ul
+              id={id}
+              role="listbox"
+              aria-label={formatMessage(spec.listLabelKey)}
+              data-testid={testId}
+            >
+              {listItems}
+            </ul>
+          )}
+          <div className={candidates.length > 0 ? "mt-1 border-t border-line pt-1" : undefined}>
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={mentionFooter.onPress}
+              data-testid={mentionFooter.testId ?? "composer-mention-add-agent"}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-body font-semibold text-ink hover:bg-surface-hover focus-visible:focus-ring active:bg-surface-pressed"
+            >
+              <UserPlus className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              <span className="shrink-0">{mentionFooter.label}</span>
+              <span className="ml-auto min-w-0 truncate text-meta font-normal text-ink-muted">
+                {mentionFooter.hint}
+              </span>
+            </button>
+          </div>
+        </>
+      ) : (
+        listItems
       )}
-      <div className={candidates.length > 0 ? "mt-1 border-t border-line pt-1" : undefined}>
-        <button
-          type="button"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={mentionFooter.onPress}
-          data-testid={mentionFooter.testId ?? "composer-mention-add-agent"}
-          className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-body font-semibold text-ink hover:bg-surface-hover focus-visible:focus-ring active:bg-surface-pressed"
-        >
-          <UserPlus className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-          <span className="shrink-0">{mentionFooter.label}</span>
-          <span className="ml-auto min-w-0 truncate text-meta font-normal text-ink-muted">
-            {mentionFooter.hint}
-          </span>
-        </button>
-      </div>
-    </div>
+    </Root>
   );
 }
 

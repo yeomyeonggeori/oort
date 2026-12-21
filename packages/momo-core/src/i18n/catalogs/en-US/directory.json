@@ -170,5 +170,10 @@
   "directory.agentLifecycle.unreadable": "Status unavailable",
   "directory.hubDetail.status": "Status",
   "directory.hubDetail.started": "Started",
-  "directory.hubDetail.model": "Model"
+  "directory.hubDetail.model": "Model",
+  "directory.profileChangeNotice.regionLabel": "Admin profile change notice",
+  "directory.profileChangeNotice.loading": "Loading admin profile change notice.",
+  "directory.profileChangeNotice.loadFailed": "Could not load the profile change notice. Try again.",
+  "directory.profileChangeNotice.retry": "Try again",
+  "directory.profileChangeNotice.retryLabel": "Try again to load profile change notice"
 }

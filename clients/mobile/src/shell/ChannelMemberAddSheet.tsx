@@ -15,14 +15,15 @@ import {
 import {memberFor} from '@momo/core/features/workspace/directory';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {FlatList, StyleSheet, View} from 'react-native';
 
 import {FailureBanner, Sentence} from '../design/atoms';
 import {PageSheet, usePageSheetScrollProps} from '../design/PageSheet';
+import {SegmentedTabs} from '../design/SegmentedTabs';
 import {SheetHeader} from '../design/SheetChrome';
 import {GroupCardItem, InputPill, ListRow, SheetScroll} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
-import {font, radius, SAFE_GUTTER, SHEET, space, TOUCH_TARGET, type Palette} from '../design/tokens';
+import {font, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
 import {SHELL_ICONS} from '../design/icons';
 import {Avatar} from '../features/conversation/Avatar';
 import {useOnline} from '../features/inbox/useOnline';
@@ -187,33 +188,23 @@ function SheetBody({
     : formatMessage('hostedAgents.quickAdd.channelAddDescription', {name: target.name});
 
   const segmentControl = agentTabAllowed ? (
-    <View
-      style={styles.segmentWrap}
-      accessibilityRole="tablist"
-      testID="channel-member-add-tabs">
-      <Pressable
-        accessibilityRole="tab"
-        accessibilityState={{selected: activeTab === 'people'}}
-        onPress={() => setTab('people')}
-        style={[styles.segmentItem, activeTab === 'people' && styles.segmentActive]}
-        testID="channel-member-add-tab-people">
-        <Text
-          style={[styles.segmentLabel, activeTab === 'people' && styles.segmentLabelActive]}>
-          {formatMessage('hostedAgents.quickAdd.tabPeople')}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="tab"
-        accessibilityState={{selected: activeTab === 'agents'}}
-        onPress={() => setTab('agents')}
-        style={[styles.segmentItem, activeTab === 'agents' && styles.segmentActive]}
-        testID="channel-member-add-tab-agents">
-        <Text
-          style={[styles.segmentLabel, activeTab === 'agents' && styles.segmentLabelActive]}>
-          {formatMessage('hostedAgents.quickAdd.tabAgents')}
-        </Text>
-      </Pressable>
-    </View>
+    <SegmentedTabs
+      value={activeTab}
+      onChange={setTab}
+      testID="channel-member-add-tabs"
+      items={[
+        {
+          value: 'people',
+          label: formatMessage('hostedAgents.quickAdd.tabPeople'),
+          testID: 'channel-member-add-tab-people',
+        },
+        {
+          value: 'agents',
+          label: formatMessage('hostedAgents.quickAdd.tabAgents'),
+          testID: 'channel-member-add-tab-agents',
+        },
+      ]}
+    />
   ) : null;
 
   // 머리(원형 X·제목)는 목록 밖에 고정이다. 안내·검색·실패는 목록의 머리라 목록과 함께 스크롤한다.
@@ -389,32 +380,5 @@ const buildStyles = (color: Palette) =>
       paddingVertical: space.lg,
       fontSize: font.body,
       color: color.textMuted,
-    },
-    segmentWrap: {
-      flexDirection: 'row',
-      padding: space.xs,
-      borderRadius: radius.pill,
-      backgroundColor: color.surfacePressed,
-      gap: space.xs,
-    },
-    segmentItem: {
-      flex: 1,
-      minHeight: TOUCH_TARGET - 8,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.pill,
-      paddingHorizontal: space.md,
-      paddingVertical: space.xs,
-    },
-    segmentActive: {
-      backgroundColor: color.surface,
-    },
-    segmentLabel: {
-      fontSize: font.label,
-      fontWeight: '600',
-      color: color.textMuted,
-    },
-    segmentLabelActive: {
-      color: color.text,
     },
   });

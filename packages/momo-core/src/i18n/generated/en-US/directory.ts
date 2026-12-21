@@ -1029,6 +1029,36 @@ export const catalog: MessageCatalog = {
       "value": "Member profile"
     }
   ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "Could not load the profile change notice. Try again."
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "Loading admin profile change notice."
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "Admin profile change notice"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "Try again to load profile change notice"
+    }
+  ],
   "directory.role.cancel": [
     {
       "type": 0,

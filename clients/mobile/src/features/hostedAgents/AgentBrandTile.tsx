@@ -7,7 +7,7 @@ import {Image, StyleSheet, View, type ImageSourcePropType} from 'react-native';
 
 import {MENU_ICONS} from '../../design/icons';
 import {useStyles} from '../../design/theme';
-import type {Palette} from '../../design/tokens';
+import {radius, type Palette} from '../../design/tokens';
 
 // =============================================================================
 // 폰 초대 카드용 에이전트 로고 타일 (시안 I2 · 44×44 모서리 13, #7506).
@@ -30,7 +30,6 @@ export const VERIFIED_MOBILE_BRAND_LOGOS: Partial<
 };
 
 const TILE_SIZE = 44;
-const TILE_RADIUS = 13;
 const BOT_ICON_SIZE = 22;
 
 export function AgentBrandTile({
@@ -83,7 +82,7 @@ const buildStyles = (color: Palette) =>
     verifiedTile: {
       width: TILE_SIZE,
       height: TILE_SIZE,
-      borderRadius: TILE_RADIUS,
+      borderRadius: radius.row,
       overflow: 'hidden',
       backgroundColor: color.surface,
       borderWidth: StyleSheet.hairlineWidth,
@@ -98,7 +97,7 @@ const buildStyles = (color: Palette) =>
     defaultTile: {
       width: TILE_SIZE,
       height: TILE_SIZE,
-      borderRadius: TILE_RADIUS,
+      borderRadius: radius.row,
       backgroundColor: color.agentSurface,
       alignItems: 'center',
       justifyContent: 'center',

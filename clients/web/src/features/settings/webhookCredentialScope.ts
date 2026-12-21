@@ -1,12 +1,12 @@
 import type { QueryClient, UseMutationOptions } from "@tanstack/react-query";
+import { ApiError } from "@momo/core/lib/api";
 import {
-  listWebhookDeliveries,
   listWebhookInstallations,
+  listWebhookReceipts,
 } from "@momo/core/features/webhooks/api";
 import {
   parseInboundDeliveries,
   parseInstallations,
-  WEBHOOK_DELIVERY_LOG_LIMIT,
   type PrRepoCandidate,
   type WebhookHostedConnectionApproval,
 } from "@momo/core/features/webhooks/model";
@@ -36,44 +36,69 @@ export function webhookListQueryKey(workspaceId: string) {
 export function webhookListQuery(workspaceId: string) {
   return {
     queryKey: webhookListQueryKey(workspaceId),
-    queryFn: async () =>
-      parseInstallations(await listWebhookInstallations(workspaceId)),
+    queryFn: async ({ client }: { client?: QueryClient }) => {
+      try {
+        return parseInstallations(await listWebhookInstallations(workspaceId));
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403) && client) {
+          purgeWebhookReceipts(client, workspaceId);
+        }
+        throw error;
+      }
+    },
     // 목록 403 은 "누가 할 수 있는가"를 그리는 분기이지 일시 오류가 아니다.
     retry: false,
   };
 }
 
+let receiptsEpoch = 0;
+
+function wipeCachedQueries(client: QueryClient, queryKey: readonly unknown[]): void {
+  for (const q of client.getQueryCache().findAll({ queryKey })) {
+    q.setState({ data: undefined, dataUpdatedAt: 0, status: q.state.status === "error" ? "error" : "pending" });
+  }
+}
+
 /** 최근 받기 기록 쿼리 키 (거절 포함 최대 50건, 본문 0). */
-export function webhookDeliveriesQueryKey(
-  workspaceId: string,
-  installationId: string
-) {
-  return [
-    "settings",
-    "inbound-address-deliveries",
-    workspaceId,
-    installationId,
-  ] as const;
+export function webhookDeliveriesQueryKey(workspaceId: string, installationId: string) {
+  return ["settings", "inbound-address-deliveries", workspaceId, installationId] as const;
+}
+
+/** 관리권 회수 · 이탈 시 진행 중 요청을 취소하고 캐시된 받기 기록을 비운다. */
+export function purgeWebhookReceipts(client: QueryClient, workspaceId: string, installationId?: string): void {
+  receiptsEpoch += 1;
+  const queryKey = installationId
+    ? webhookDeliveriesQueryKey(workspaceId, installationId)
+    : (["settings", "inbound-address-deliveries", workspaceId] as const);
+  void client.cancelQueries({ queryKey });
+  wipeCachedQueries(client, queryKey);
+  client.removeQueries({ queryKey });
 }
 
 /** 최근 받기 기록 쿼리 옵션 (모듈 스코프). */
-export function webhookDeliveriesQuery(
-  workspaceId: string,
-  installationId: string,
-  enabled: boolean
-) {
+export function webhookDeliveriesQuery(workspaceId: string, installationId: string, enabled: boolean) {
+  const queryKey = webhookDeliveriesQueryKey(workspaceId, installationId);
   return {
-    queryKey: webhookDeliveriesQueryKey(workspaceId, installationId),
-    queryFn: async () =>
-      parseInboundDeliveries(
-        await listWebhookDeliveries(
-          workspaceId,
-          installationId,
-          WEBHOOK_DELIVERY_LOG_LIMIT
-        )
-      ),
-    enabled,
-    retry: false,
+    queryKey,
+    queryFn: async ({ client, signal }: { client?: QueryClient; signal?: AbortSignal }) => {
+      const startEpoch = receiptsEpoch;
+      try {
+        const wire = await listWebhookReceipts(workspaceId, installationId, signal ? { signal } : undefined);
+        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        if (startEpoch !== receiptsEpoch) {
+          if (client) wipeCachedQueries(client, queryKey);
+          throw new ApiError(403, "receipts_revoked");
+        }
+        return parseInboundDeliveries(wire);
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          receiptsEpoch += 1;
+          if (client) wipeCachedQueries(client, ["settings", "inbound-address-deliveries", workspaceId]);
+        } else if (error instanceof ApiError && error.status === 404 && client) wipeCachedQueries(client, queryKey);
+        throw error;
+      }
+    },
+    enabled, retry: false, gcTime: 0,
   };
 }
 

@@ -111,9 +111,11 @@ export function useMobileChannelAgentQuickAdd({
   const [unsupportedAtListSeq, setUnsupportedAtListSeq] = useState<number | null>(null);
 
   useEffect(() => {
+    const inFlightTeam = inFlightTeamRef.current;
+    const inFlightPersonal = inFlightPersonalRef.current;
     activeChannelRef.current = channelId;
-    inFlightTeamRef.current.clear();
-    inFlightPersonalRef.current.clear();
+    inFlightTeam.clear();
+    inFlightPersonal.clear();
     setPendingTeamIds(new Set());
     setTeamStates(new Map());
     setRetainedTeamCandidates(new Map());
@@ -126,8 +128,8 @@ export function useMobileChannelAgentQuickAdd({
     setUnsupportedAtListSeq(null);
     return () => {
       activeChannelRef.current = null;
-      inFlightTeamRef.current.clear();
-      inFlightPersonalRef.current.clear();
+      inFlightTeam.clear();
+      inFlightPersonal.clear();
     };
   }, [channelId]);
 

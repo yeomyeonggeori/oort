@@ -14,20 +14,18 @@ import {
 import type {Directory} from '@momo/core/features/workspace/directory';
 import type {MembershipRole} from '@momo/core/lib/api';
 import React, {useState} from 'react';
-import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Image, StyleSheet, Text, View} from 'react-native';
 
-import {OutlineButton, Sentence} from '../design/atoms';
-import {AI_CONNECT_ICONS, MENU_ICONS, SHEET_ICONS} from '../design/icons';
+import {OutlineButton, QuietButton, Sentence} from '../design/atoms';
+import {AI_CONNECT_ICONS, MENU_ICONS} from '../design/icons';
 import {PageSheet} from '../design/PageSheet';
+import {GroupCard, ListRow, RowIcon} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
 import {
-  DISABLED_OPACITY,
   font,
   line,
-  PRESSED_OPACITY,
   radius,
   space,
-  TOUCH_TARGET,
   type Palette,
 } from '../design/tokens';
 import {AgentBrandTile} from '../features/hostedAgents/AgentBrandTile';
@@ -153,20 +151,20 @@ function TeamAgentCard({
           </Sentence>
         ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{expanded: detailsOpen}}
-          onPress={() => setDetailsOpen(prev => !prev)}
-          style={({pressed}) => [styles.detailsToggle, pressed && styles.pressed]}
-          testID={`quick-add-details-toggle-${candidate.handle}`}>
-          <Text style={styles.detailsToggleText}>
-            {t(
+        <View style={styles.detailsToggleRow}>
+          <QuietButton
+            size="small"
+            flush="start"
+            expanded={detailsOpen}
+            label={t(
               detailsOpen
                 ? 'hostedAgents.quickAdd.detailsHide'
                 : 'hostedAgents.quickAdd.detailsShow',
             )}
-          </Text>
-        </Pressable>
+            onPress={() => setDetailsOpen(prev => !prev)}
+            testID={`quick-add-details-toggle-${candidate.handle}`}
+          />
+        </View>
 
         {detailsOpen ? (
           <View style={styles.detailsBox} testID={`quick-add-details-${candidate.handle}`}>
@@ -630,23 +628,17 @@ export function ChannelAgentInviteTab({
           <Sentence style={styles.emptyDetail}>
             {t('hostedAgents.quickAdd.emptyDetailPhone')}
           </Sentence>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setGuideOpen(true)}
-            style={({pressed}) => [styles.linkRow, pressed && styles.pressed]}
-            testID="quick-add-desktop-guide-row">
-            <Image
-              source={AI_CONNECT_ICONS.laptop}
-              style={styles.linkIcon}
-              accessibilityElementsHidden
-            />
-            <Text style={styles.linkText}>{t('hostedAgents.entry.guideTitle')}</Text>
-            <Image
-              source={SHEET_ICONS.chevron}
-              style={styles.linkChevron}
-              accessibilityElementsHidden
-            />
-          </Pressable>
+          <View style={styles.guideCardWrap}>
+            <GroupCard>
+              <ListRow
+                leading={<RowIcon source={AI_CONNECT_ICONS.laptop} />}
+                title={t('hostedAgents.entry.guideTitle')}
+                accessory="chevron"
+                onPress={() => setGuideOpen(true)}
+                testID="quick-add-desktop-guide-row"
+              />
+            </GroupCard>
+          </View>
         </View>
       ) : (
         <>
@@ -713,23 +705,15 @@ export function ChannelAgentInviteTab({
             </View>
           ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setGuideOpen(true)}
-            style={({pressed}) => [styles.linkRow, pressed && styles.pressed]}
-            testID="quick-add-connect-other">
-            <Image
-              source={AI_CONNECT_ICONS.plug}
-              style={styles.linkIcon}
-              accessibilityElementsHidden
+          <GroupCard>
+            <ListRow
+              leading={<RowIcon source={AI_CONNECT_ICONS.plug} />}
+              title={t('hostedAgents.quickAdd.connectOther')}
+              accessory="chevron"
+              onPress={() => setGuideOpen(true)}
+              testID="quick-add-connect-other"
             />
-            <Text style={styles.linkText}>{t('hostedAgents.quickAdd.connectOther')}</Text>
-            <Image
-              source={SHEET_ICONS.chevron}
-              style={styles.linkChevron}
-              accessibilityElementsHidden
-            />
-          </Pressable>
+          </GroupCard>
         </>
       )}
 
@@ -834,17 +818,8 @@ const buildStyles = (color: Palette) =>
       fontWeight: '600',
       color: color.agent,
     },
-    detailsToggle: {
+    detailsToggleRow: {
       alignSelf: 'flex-start',
-      minHeight: TOUCH_TARGET,
-      justifyContent: 'center',
-      paddingVertical: space.xs,
-    },
-    detailsToggleText: {
-      fontSize: font.meta,
-      lineHeight: line.meta,
-      fontWeight: '600',
-      color: color.textMuted,
     },
     detailsBox: {
       gap: space.xs,
@@ -915,33 +890,7 @@ const buildStyles = (color: Palette) =>
       color: color.textMuted,
       textAlign: 'center',
     },
-    linkRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: space.sm,
-      minHeight: TOUCH_TARGET,
-      paddingHorizontal: space.md,
-      paddingVertical: space.sm,
-      borderRadius: radius.card,
-      backgroundColor: color.surface,
+    guideCardWrap: {
+      alignSelf: 'stretch',
     },
-    linkIcon: {
-      width: 18,
-      height: 18,
-      tintColor: color.textMuted,
-    },
-    linkText: {
-      flex: 1,
-      fontSize: font.label,
-      lineHeight: line.label,
-      fontWeight: '600',
-      color: color.text,
-    },
-    linkChevron: {
-      width: 16,
-      height: 16,
-      tintColor: color.textMuted,
-    },
-    pressed: {opacity: PRESSED_OPACITY},
-    disabled: {opacity: DISABLED_OPACITY},
   });
