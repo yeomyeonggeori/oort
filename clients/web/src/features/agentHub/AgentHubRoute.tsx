@@ -21,6 +21,7 @@ import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { AgentIdentityCard, type TeamProfileChangeNoticeView } from "./AgentIdentityCard";
 import { canEditAgentIdentity } from "./identityCardModel";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
@@ -407,6 +408,7 @@ export function AgentHubRoute() {
           </div>
           {/* 머리 행동이 셋이 되며(#2870) 폰 폭에서 줄을 넘긴다. */}
           <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <TryOnHeadSlot />
             {!directoryQuery.isPending && !directoryQuery.isError && (
               <span className="text-meta text-ink-muted" data-numeric>
                 {agents.length}명

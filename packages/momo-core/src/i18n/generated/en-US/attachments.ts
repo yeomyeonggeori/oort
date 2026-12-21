@@ -1612,6 +1612,20 @@ export const catalog: MessageCatalog = {
       "value": "Applies to this device only."
     }
   ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "Trying on · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left · This device only"
+    }
+  ],
   "attachments.tray.countLabel": [
     {
       "type": 6,

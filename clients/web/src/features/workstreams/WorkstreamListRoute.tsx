@@ -4,6 +4,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { FilterTabs } from "@/features/common/FilterTabs";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -222,17 +223,20 @@ export function WorkstreamListRoute() {
               인수합니다.
             </p>
           </div>
-          {settled && (
-            <span
-              className="shrink-0 text-meta text-ink-muted"
-              data-testid="workstream-count"
-            >
-              <span data-numeric className="font-mono">
-                {workstreams.length}
+          <div className="flex shrink-0 items-center gap-3">
+            <TryOnHeadSlot />
+            {settled && (
+              <span
+                className="shrink-0 text-meta text-ink-muted"
+                data-testid="workstream-count"
+              >
+                <span data-numeric className="font-mono">
+                  {workstreams.length}
+                </span>
+                개
               </span>
-              개
-            </span>
-          )}
+            )}
+          </div>
         </div>
         {/* 인박스와 같은 탭 컨트롤이다(features/common/FilterTabs). 값만 이
             표면의 것이고 — 서버의 `?status=` 어휘 다섯 — 키보드 계약(정거장 1개,

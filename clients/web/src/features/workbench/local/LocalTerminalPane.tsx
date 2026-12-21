@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RotateCcw } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
-import { subscribeTheme } from "@/design/theme";
+import { subscribeEffectiveAppearance } from "@/design/theme";
 import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
 import { isTerminalAppKey, type KeyPlatform } from "@momo/core/features/workbench/keymap";
 import type { WorkbenchPaneInfo } from "../WorkbenchGrid";
@@ -277,7 +277,7 @@ export function LocalTerminalPane({
       };
       applyThemeRef.current = applyTheme;
       media.addEventListener("change", applyTheme);
-      const unsubscribeTheme = subscribeTheme(applyTheme);
+      const unsubscribeTheme = subscribeEffectiveAppearance(applyTheme);
       if (pane.focused && !paneOwnsFocus(mount)) terminal.focus();
 
       cleanup = () => {

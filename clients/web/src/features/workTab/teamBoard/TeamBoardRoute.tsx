@@ -27,6 +27,7 @@ import {
 import { relativeLabel } from "@momo/core/features/inbox/model";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { isDesktop, openExternalUrl } from "@/lib/tauri";
 import { Button } from "@/design/ui/button";
@@ -222,12 +223,14 @@ export function TeamBoardRoute() {
           {TEAM_BOARD_COPY.subtitle}
         </span>
         {/* 읽은 목록이 있을 때만 보기를 가른다(불러오는 중·오류에는 가를 것이 없다). */}
-        {list.data !== undefined && (
-          <div
-            role="group"
-            aria-label="보기"
-            className="ms-auto flex shrink-0 gap-1 rounded-lg bg-surface-muted p-1"
-          >
+        <div className="ms-auto flex shrink-0 items-center gap-2">
+          <TryOnHeadSlot />
+          {list.data !== undefined && (
+            <div
+              role="group"
+              aria-label="보기"
+              className="flex shrink-0 gap-1 rounded-lg bg-surface-muted p-1"
+            >
             {(
               [
                 ["now", TEAM_BOARD_COPY.viewNow, null],
@@ -257,6 +260,7 @@ export function TeamBoardRoute() {
           ))}
         </div>
         )}
+        </div>
       </header>
 
       {/* 읽은 목록이 있으면 앱 셸의 끊김 배너가 이미 말한다(같은 사실을 두 번 말하지 않는다).

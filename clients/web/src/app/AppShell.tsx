@@ -21,7 +21,7 @@ import { restoreSettingsOpener } from "@/features/settings/settingsFocus";
 import { MEMORY_SETTINGS_PATH } from "@/features/memory/memorySettingsNavigation";
 import { AI_CONNECT_REENTRY_PATH } from "@/features/welcome/aiConnectReentry";
 import { useInertRefWhile } from "@/app/inert";
-import { useAppearance } from "@/design/theme";
+import { useEffectiveAppearance } from "@/design/theme";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { currentQueryClient } from "@/app/queryClient";
 import { resetRouteQueries } from "@/app/retryScope";
@@ -196,7 +196,7 @@ export function AppShell({
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
   }, []);
-  const { threadLayout } = useAppearance();
+  const { threadLayout } = useEffectiveAppearance();
   const paneOverlaysRoute = paneDrawerWidth || threadLayout === "focus";
   // ADE 관제 서랍(ADR-0154 D2)도 라우트를 덮으므로 같은 규칙을 받는다. 다만
   // 문턱이 없다: 이 서랍은 어느 폭에서든 절대 위치로 덮는다(tokens.css

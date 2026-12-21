@@ -1,4 +1,4 @@
-import { useAppearance } from "@/design/theme";
+import { useEffectiveAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import {
   readHeaderHuddleHint,
@@ -51,6 +51,7 @@ import { useDmVisibility } from "@/features/sidebar/useDmVisibility";
 import { rosterLoaded } from "@momo/core/features/sidebar/goneDm";
 import { applyFirstAgentFocus } from "@/features/welcome/firstAgentStore";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import {
   channelLabel,
   channelLabelParts,
@@ -1086,7 +1087,7 @@ export function ChatShell() {
   // `drawerWidth`가 두 절 **밖**에 있는 것이 그 사실의 모양이다: 무엇이 덮느냐는
   // 절마다 다르지만 덮는 폭은 하나다. 절 안에 두 번 적으면 다음 사람이 한쪽만
   // 옮길 수 있고, 그것이 이 티켓이 고친 결함이다.
-  const { threadLayout, bubble: bubbleChoice } = useAppearance();
+  const { threadLayout, bubble: bubbleChoice } = useEffectiveAppearance();
   const focusOverlay = threadLayout === "focus";
   const covered =
     !workPanelOpen &&
@@ -1685,6 +1686,7 @@ export function ChatShell() {
             모자라면(폰 320, 판이 좁은 600대에서 단추가 다 선 대화) 묶음 안에서 줄이 바뀐다(`flex-wrap`).
             어느 쪽이든 단추는 뷰포트 안에 남는다. */}
         <div className="channel-head-tools flex items-center justify-end gap-2">
+          <TryOnHeadSlot />
           {/* 재연결 횟수는 머리에 두지 않는다(#6025): 쓰는 사람이 뜻을 알 수 없는 글이었다. 같은 사실(연결이 바뀐 횟수)은
               설정 › 업데이트 › 연결 기록에 있다. */}
           <div

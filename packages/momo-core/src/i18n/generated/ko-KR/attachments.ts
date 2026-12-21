@@ -1395,6 +1395,20 @@ export const catalog: MessageCatalog = {
       "value": "이 기기에만 적용돼요."
     }
   ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "입어 보는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " 남음 · 이 기기에만"
+    }
+  ],
   "attachments.tray.countLabel": [
     {
       "type": 0,
