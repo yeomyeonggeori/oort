@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { BellRing, ChevronRight } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
@@ -14,6 +14,14 @@ import { useOffline } from "@/features/common/useOffline";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf, loadFailureSentence } from "@/features/common/loadFailure";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
+import {
+  formatRenotifyClockLabel,
+  isEntryExcludedByRenotify,
+} from "@momo/core/features/timeline/mentionRenotify";
+import { Avatar } from "@/features/timeline/MessageRow";
+import { memberFor } from "@/features/workspace/useWorkspace";
+import { renotifyAnchorPath, watchForMessageId } from "./anchor";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { Button } from "@/design/ui/button";
 import { FilterTabs } from "@/features/common/FilterTabs";
@@ -40,7 +48,10 @@ import {
   projectSignalInboxItems,
   type ProjectedSignalInboxItem,
 } from "@momo/core/features/inbox/signalInbox";
-import { resumeSignalAutomation } from "@momo/core/features/inbox/signalInboxApi";
+import {
+  claimSignalHandoff,
+  resumeSignalAutomation,
+} from "@momo/core/features/inbox/signalInboxApi";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { SignalInboxSection } from "./SignalInboxSection";
 import { TeamMemoryNoticesSection } from "./TeamMemoryNoticesSection";
@@ -190,6 +201,7 @@ function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
 export function InboxRoute() {
   const { session } = useSession();
   const navigate = useNavigate();
+  const locale = useLocaleService();
   const needs = useNeedsMe();
   const localWaiting = needs.panes;
   const [params, setParams] = useSearchParams();
@@ -257,7 +269,23 @@ export function InboxRoute() {
     selected.task !== undefined &&
     live === null &&
     mailbox.ledgerAnswered;
-  const active: MailboxEntry | null = approvalGone ? null : (live ?? selected);
+  // 접근 상실·재알림 비노출 대상이 된 줄은 응답 순서와 무관하게 선택 스냅샷이 목록·상세에 되살리지 않는다(High 2).
+  const selectedSuppressed =
+    selected !== null &&
+    isEntryExcludedByRenotify(
+      selected,
+      mailbox.mentionRenotifyExclusion,
+      mailbox.suppressedChannelIds,
+      mailbox.accessibleChannelIds
+    );
+  // 목록에서 이미 빠진 선택 줄은 최신 채널 접근 확인이 끝나기 전(오프라인·재조회 대기·실패)에는 미리보기를 숨긴다.
+  const selectedUnverified =
+    selected !== null &&
+    live === null &&
+    (offline || mailbox.channelsAccessVerified === false);
+  const selectedGone = approvalGone || selectedSuppressed;
+  const active: MailboxEntry | null =
+    selectedGone || selectedUnverified ? null : (live ?? selected);
 
   // 결정 영수증이 눈에 보이는 자리는 하나다(#5174 L5). 상세 패널이 같은 승인의 같은 문장을 컨트롤 자리에서 이미 말하는
   // 동안 배너 노드는 눈에서만 물러나고(낭독은 이 노드가 한 번 맡는다), 패널이 닫히면 같은 노드가 눈에 보이게 올라온다.
@@ -275,7 +303,8 @@ export function InboxRoute() {
     const filtered = filterMailbox(mailbox.entries, filter);
     if (
       selected === null ||
-      approvalGone ||
+      selectedGone ||
+      selectedUnverified ||
       filtered.some((e) => e.key === selected.key)
     ) {
       return filtered;
@@ -289,7 +318,7 @@ export function InboxRoute() {
           ? 1
           : b.atMs - a.atMs
     );
-  }, [mailbox.entries, filter, selected, active, approvalGone]);
+  }, [mailbox.entries, filter, selected, active, selectedGone, selectedUnverified]);
 
   useEffect(() => {
     setNote(null);
@@ -304,10 +333,12 @@ export function InboxRoute() {
   // 마지막으로 그린 목록의 줄 순서: 사라진 줄이 어디에 있었는지는 사라진 뒤에는 알 수 없다.
   const shownKeys = useRef<string[]>([]);
   useEffect(() => {
-    if (!approvalGone) shownKeys.current = shown.map((entry) => entry.key);
+    if (!selectedGone && !selectedUnverified) {
+      shownKeys.current = shown.map((entry) => entry.key);
+    }
   });
   useEffect(() => {
-    if (!approvalGone || selected === null) return;
+    if (!selectedGone || selected === null) return;
     const before = shownKeys.current;
     const at = before.indexOf(selected.key);
     const remaining = new Set(shown.map((entry) => entry.key));
@@ -326,7 +357,7 @@ export function InboxRoute() {
       pane?.querySelectorAll<HTMLElement>("[data-mailbox-row]") ?? []
     ).find((element) => element.getAttribute("data-entry-key") === neighbor);
     (row ?? pane)?.focus();
-  }, [approvalGone, selected, shown]);
+  }, [selectedGone, selected, shown]);
 
   // 한 칸에서 열었다 돌아오면 열었던 줄에 초점을 주고 목록 스크롤을 되돌린다(목록 칸이 떼였다 다시 붙어 맨 위로 갔다).
   const openedRef = useRef<{ key: string; scrollTop: number } | null>(null);
@@ -342,8 +373,8 @@ export function InboxRoute() {
       if (entry.unread && entry.kind !== "task" && !offline) {
         setSelected({ ...entry, unread: false, unreadCount: 0 });
         void markRead(entry).catch(() => {
-          // 서버가 거절하면 되돌려 사실대로 안 읽음으로 둔다.
-          setSelected(entry);
+          // 서버가 거절하면 되돌려 사실대로 안 읽음으로 둔다(이미 선택이 비었거나 바뀐 경우 되살리지 않는다).
+          setSelected((current) => (current?.key === entry.key ? entry : current));
           setReadError(formatMessage("inbox.error.markRead"));
         });
       }
@@ -358,10 +389,14 @@ export function InboxRoute() {
       try {
         if (entry.unread) {
           await markRead(entry);
-          setSelected({ ...entry, unread: false, unreadCount: 0 });
+          setSelected((current) =>
+            current?.key === entry.key ? { ...entry, unread: false, unreadCount: 0 } : current
+          );
         } else {
           await markUnread(entry);
-          setSelected({ ...entry, unread: true });
+          setSelected((current) =>
+            current?.key === entry.key ? { ...entry, unread: true } : current
+          );
         }
       } catch {
         setReadError(formatMessage("inbox.error.toggleRead"));
@@ -533,8 +568,13 @@ export function InboxRoute() {
   // 로딩과 오류는 **이 탭에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 투영에 줄이
   // 있는 순간 「처리할 일」 탭이 원장의 실패·로딩을 가리고 「지금 처리할 일이 없어요」라고 말한다 —
   // 그 탭의 내용은 승인 원장 하나다(#5092).
+  // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
+  const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
   const hasVisibleItems =
-    shown.length > 0 || hasVisibleSignals || hasVisibleTeamMemoryNotices;
+    shown.length > 0 ||
+    visibleMentionRenotify != null ||
+    hasVisibleSignals ||
+    hasVisibleTeamMemoryNotices;
   const state =
     mailbox.isLoading && !hasVisibleItems
       ? "loading"
@@ -548,7 +588,7 @@ export function InboxRoute() {
   // 위에서는 그때의 상태가 아래에 없으므로 「아직 이 목록을 한 번도 받지 못했어요」로 말한다. 시각은 값이 없으면(0) 같은 갈래다.
   // 「나중에」 탭은 자기 목록(`RemindersPanel`)이 자기 로딩을 말하므로 그 목록의 시각을 그대로 쓴다.
   const bandSyncedAtMs = filter === "reminders" ? reminders.dataUpdatedAt : mailbox.updatedAtMs;
-  const bandListBelow = filter === "reminders" || shown.length > 0 || !(mailbox.isLoading || mailbox.error);
+  const bandListBelow = filter === "reminders" || hasVisibleItems || !(mailbox.isLoading || mailbox.error);
   const bandRelativeTime = bandListBelow && bandSyncedAtMs > 0 ? relativeLabel(formatMessage, bandSyncedAtMs, Date.now()) : null;
 
   const emptyCopy =
@@ -681,6 +721,98 @@ export function InboxRoute() {
                     />
                   ) : (
                     <>
+                      {visibleMentionRenotify && (() => {
+                        const { renotify, entry } = visibleMentionRenotify;
+                        const member =
+                          entry.actorMemberId === undefined
+                            ? null
+                            : (memberFor(context.directory, entry.actorMemberId) ?? null);
+                        const sourceText = formatMessage("inbox.renotify.sourceMention", {
+                          channel: entry.channelLabel,
+                        });
+                        const metaText = formatMessage("inbox.renotify.metaLine", {
+                          name: entry.actor,
+                          time: formatRenotifyClockLabel(locale, renotify.requestedAtMs, Date.now()),
+                        });
+                        return (
+                          <section
+                            aria-label={formatMessage("inbox.renotify.sectionTitle")}
+                            data-testid="inbox-renotify-section"
+                            className="border-b border-line pb-2 pt-2.5"
+                          >
+                            <div className="px-4 pb-1.5 text-meta font-semibold text-ink-muted">
+                              {formatMessage("inbox.renotify.sectionTitle")}
+                            </div>
+                            <div className="mx-3 overflow-hidden rounded-xl border border-line bg-surface-raised">
+                              <Link
+                                to={renotifyAnchorPath(
+                                  renotify.channelId,
+                                  renotify.messageId,
+                                  entry.seq
+                                )}
+                                data-mailbox-row=""
+                                data-testid="inbox-renotify-row"
+                                data-message-id={renotify.messageId.toLowerCase()}
+                                aria-label={formatMessage("inbox.renotify.rowAriaLabel", {
+                                  section: formatMessage("inbox.renotify.sectionTitle"),
+                                  actor: entry.actor,
+                                  source: sourceText,
+                                  time: entry.timeLabel,
+                                  preview: entry.preview,
+                                  meta: metaText,
+                                })}
+                                onClick={() => {
+                                  if (!offline) {
+                                    void markRead(entry).catch(() => undefined);
+                                  }
+                                  watchForMessageId(renotify.messageId);
+                                }}
+                                className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+                              >
+                                <span className="relative shrink-0 pt-0.5">
+                                  <Avatar member={member} />
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full bg-signal text-on-signal ring-2 ring-surface-raised"
+                                  >
+                                    <BellRing className="size-2.5" />
+                                  </span>
+                                </span>
+                                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                  <span className="flex items-baseline gap-1.5">
+                                    <span className="shrink-0 text-body font-semibold text-ink">
+                                      {entry.actor}
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate text-meta text-ink-muted">
+                                      {sourceText}
+                                    </span>
+                                    <span
+                                      className="shrink-0 text-timestamp text-ink-muted"
+                                      data-numeric
+                                    >
+                                      {entry.timeLabel}
+                                    </span>
+                                  </span>
+                                  <span className="flex items-center gap-2">
+                                    <span className="min-w-0 flex-1 line-clamp-2 text-body text-ink">
+                                      {entry.preview}
+                                    </span>
+                                    <span
+                                      data-testid="inbox-renotify-unread"
+                                      aria-hidden="true"
+                                      className="size-2 shrink-0 rounded-full bg-signal"
+                                    />
+                                  </span>
+                                  <span className="flex items-center gap-1 pt-0.5 text-meta text-ink-muted">
+                                    <BellRing className="size-3 shrink-0" aria-hidden="true" />
+                                    <span className="truncate">{metaText}</span>
+                                  </span>
+                                </span>
+                              </Link>
+                            </div>
+                          </section>
+                        );
+                      })()}
                       {hasVisibleTeamMemoryNotices && (
                         <TeamMemoryNoticesSection
                           notices={visibleTeamMemoryNotices}

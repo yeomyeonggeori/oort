@@ -348,6 +348,12 @@ import {ExpressionPlanCard} from '../expressions/ExpressionPlanCard';
 import {ExpressionSetApprovalCard} from '../expressions/ExpressionSetApprovalCard';
 import {hasRequestBundle, phoneRequestBundle} from './requestLoop';
 import {useApprovalBlockedLine} from '../connection/useApprovalBlockedLine';
+import {
+  buildMentionRenotifyInlineCopy,
+  buildMentionRenotifyMenuItem,
+  evaluateMentionRenotify,
+} from '@momo/core/features/timeline/mentionRenotify';
+import {useMobileMentionRenotifyForMessage} from './useMentionRenotify';
 
 // =============================================================================
 // One row of the conversation.
@@ -2611,6 +2617,8 @@ export interface MessageRowProps {
    * 아무거나 고정될 때마다 붙어 있는 행이 전부 다시 그려진다.
    */
   pinned?: boolean;
+  channelKind?: Channel['kind'];
+  channelArchived?: boolean;
   /** This paused-agent notice stands in for N of them (core folded the rest). */
   pausedRepeat?: number;
   /**
@@ -2836,6 +2844,8 @@ function MessageRowInner({
   directory,
   chips,
   pinned,
+  channelKind,
+  channelArchived = false,
   pausedRepeat,
   deletedRepeat,
   landed,
@@ -3122,6 +3132,48 @@ function MessageRowInner({
   // ===========================================================================
   // 시각을 문장으로 짓는 화면은 언어 서비스를 통째로 읽는다(`useFormatMessage` 는 `formatMessage` 만 준다, #5026).
   const locale = useLocaleService();
+  const renotifyState = useMobileMentionRenotifyForMessage(
+    actions?.workspaceId,
+    actions?.myMemberId,
+    message.channelId,
+    message.id,
+  );
+  const renotifyEval = actions
+    ? evaluateMentionRenotify({
+        message,
+        selfMemberId: actions.myMemberId,
+        channelKind,
+        channelArchived,
+        directory,
+        nowMs,
+        alreadyRequested: renotifyState.alreadyRequested,
+        rateLimitUntilMs: renotifyState.rateLimitUntilMs,
+      })
+    : ({status: 'hidden'} as const);
+  const renotifyMenuItem = buildMentionRenotifyMenuItem(
+    renotifyEval,
+    locale,
+    nowMs,
+    {
+      pending: renotifyState.notice?.phase === 'pending',
+      unsupported: renotifyState.unsupported,
+    },
+  );
+  const renotifyInline =
+    renotifyState.notice !== null
+      ? buildMentionRenotifyInlineCopy(renotifyState.notice, locale, nowMs)
+      : null;
+  const lastAnnouncedRenotify = useRef<string | null>(null);
+  useEffect(() => {
+    if (renotifyInline === null || renotifyState.notice === null) {
+      lastAnnouncedRenotify.current = null;
+      return;
+    }
+    const key = `${renotifyState.notice.phase}:${renotifyInline.text}`;
+    if (lastAnnouncedRenotify.current === key) return;
+    lastAnnouncedRenotify.current = key;
+    AccessibilityInfo.announceForAccessibility(renotifyInline.text);
+  }, [renotifyInline, renotifyState.notice]);
   // 한 접근성 원소가 읽는 답글 머리(「○○님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
   const replyToSpoken =
     isMarkedReply && !deleted && message.rootId !== undefined
@@ -4437,6 +4489,35 @@ function MessageRowInner({
           />
         ) : null}
 
+        {renotifyInline && renotifyState.notice ? (
+          <View
+            style={[
+              styles.renotifyRow,
+              sideMine && {...MINE_END, maxWidth: mineMax},
+            ]}
+            testID="message-renotify-notice">
+            <Text
+              style={[
+                styles.renotifyText,
+                renotifyInline.tone === 'warn' && styles.renotifyTextWarn,
+              ]}>
+              {renotifyInline.text}
+            </Text>
+            {renotifyInline.retryable ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={formatMessage('timeline.renotify.retry')}
+                hitSlop={META_HIT_SLOP}
+                onPress={() => void renotifyState.submit()}
+                testID="message-renotify-retry">
+                <Text style={styles.renotifyRetry}>
+                  {formatMessage('timeline.renotify.retry')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
         {rowReceipt ? (
           // 성공의 자리. 실패와 같은 상자를 쓰지 않는다 — 테두리도 danger 색도
           // 없고, 스스로 물러난다.
@@ -4555,6 +4636,15 @@ function MessageRowInner({
               ? () => {
                   setSheetOpen(false);
                   togglePin();
+                }
+              : undefined
+          }
+          renotify={renotifyMenuItem}
+          onRenotify={
+            renotifyMenuItem && !renotifyMenuItem.disabled
+              ? () => {
+                  setSheetOpen(false);
+                  void renotifyState.submit();
                 }
               : undefined
           }
@@ -4798,6 +4888,8 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   requestRun: true,
   requestThinking: true,
   registerRowNode: true,
+  channelKind: true,
+  channelArchived: true,
   standby: true,
   signalState: true,
   channels: true,
@@ -4899,6 +4991,8 @@ export function sameMessageRowProps(
     // 빠지면 필이 켜진 표면으로 옮겨 온 행이 노드를 알리지 않아 초점이 그 행에
     // 가지 못한다.
     a.registerRowNode === b.registerRowNode &&
+    a.channelKind === b.channelKind &&
+    a.channelArchived === b.channelArchived &&
     // #4455 r3 H3. 대기에서 드러남으로 바뀔 때 이 행이 다시 그려져야 한다 — 빠지면 서버 사본이 투명한 채 남는다.
     a.standby === b.standby &&
     // #7468 (ADR-0235 D1). 원글은 불변이고 서버 신호 상태만 바뀔 때 해당 행을 다시 그린다.
@@ -5940,6 +6034,29 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 내 글의 실패 상자는 내용 폭 상자(`alignSelf: flex-end` + 폭 상한)라 `flex: 1`(basis 0)이면 자연 폭이 0이 되어 문장이 사라진다(#6413) — `flex` 를 걷고 줄어들기만 한다(`flexBasis: auto` 만으로는 `flex > 0` 이 basis 0 을 되살린다).
   rowFailureTextMine: {flex: undefined, flexGrow: 0, flexShrink: 1},
   rowReceipt: {fontSize: font.meta, color: color.textMuted, paddingTop: space.xs},
+  renotifyRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.xs,
+    paddingTop: space.xs,
+  },
+  renotifyText: {
+    fontSize: font.meta,
+    lineHeight: line.meta,
+    color: color.textMuted,
+    flexShrink: 1,
+  },
+  renotifyTextWarn: {
+    color: color.warn,
+  },
+  renotifyRetry: {
+    fontSize: font.meta,
+    lineHeight: line.meta,
+    color: color.text,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
   rowFailureDismiss: {
     fontSize: font.meta,
     lineHeight: line.meta,

@@ -24,7 +24,7 @@ export const APPEARANCE_FIELD_LABEL_KEYS = {
   buttonShape: "settings.buttonShape.label", bubbleMine: "settings.bubble.mineLabel", bubbleOther: "settings.bubble.otherLabel", bubbleCorner: "settings.bubble.cornerLabel",
 } as const satisfies Record<AppearanceChangeField, PlainMessageKey>;
 export const APPEARANCE_SUGGEST_COPY = {
-  current: "timeline.appearanceCard.current", proposed: "timeline.appearanceCard.proposed", alreadyApplied: "timeline.appearanceCard.alreadyApplied", deviceScope: "timeline.appearanceCard.deviceScope",
+  current: "timeline.appearanceCard.current", proposed: "timeline.appearanceCard.proposed", alreadyApplied: "timeline.appearanceCard.alreadyApplied", deviceScope: "timeline.appearanceCard.deviceScope", readOnlyNote: "timeline.appearanceCard.readOnlyNote",
   clampMin: "timeline.appearanceCard.clampMin", clampMax: "timeline.appearanceCard.clampMax", sideEffectTheme: "timeline.appearanceCard.sideEffectTheme", sideEffectGlass: "timeline.appearanceCard.sideEffectGlass",
   loading: "timeline.appearanceCard.loading", chatImage: "timeline.appearanceCard.chatImage",
 } as const satisfies Record<string, PlainMessageKey>;

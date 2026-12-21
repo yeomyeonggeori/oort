@@ -300,6 +300,7 @@ export function Timeline({
   directory,
   status,
   channelKind,
+  channelArchived,
   messageLayout = "bubble",
   viewingThreadId,
   peer,
@@ -365,6 +366,7 @@ export function Timeline({
   status: "loading" | "ready" | "error";
   /** Decides what "empty" means here: a channel gains members, a DM cannot. */
   channelKind?: Channel["kind"];
+  channelArchived?: boolean;
   /** 글의 배치(ADR-0189 증보 8 D-2 · D-3b): 말풍선이 기본이고, 개인 설정의 줄 보기(`appearance.bubble.layout = "row"`)면 줄 꼴이다. */
   messageLayout?: MessageLayout;
   /**
@@ -1335,6 +1337,8 @@ export function Timeline({
               runEnded={isStreamRunEnded(item.message, endedRuns)}
               runStatus={runStatusFor(item.message)}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
+              channelKind={channelKind}
+              channelArchived={channelArchived}
               onOpenRemind={handleOpenRemind}
               channels={channels}
               resolvedOriginRefs={originRefs.resolved}

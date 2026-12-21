@@ -336,7 +336,7 @@ describe("ChatShell DM 실시간 출처 줄 조회와 신호 판정 분리 (#784
     timelineMessages = [resolvedMsg, signalInDm];
     const el = await renderShell();
     expect(resolveSpy).toHaveBeenCalledTimes(0);
-    expect(el.querySelector('[data-testid="origin-ref-line"]')?.textContent).toBe("내 요청·↗#배포");
+    expect(el.querySelector('[data-testid="origin-ref-line"]')?.textContent).toBe("내 요청·#배포");
     // DM에서는 신호 원문/조작 자격이 닫혀 있어야 한다(신호 판정 유지)
     expect(el.querySelector('[data-testid="signal-action-view-raw"]')).toBeNull();
     expect(el.querySelector('[data-testid="signal-action-pause"]')).toBeNull();
@@ -374,7 +374,7 @@ describe("ChatShell DM 실시간 출처 줄 조회와 신호 판정 분리 (#784
 
     const linesAfter = Array.from(el.querySelectorAll<HTMLElement>('[data-testid="origin-ref-line"]'));
     expect(linesAfter[1].getAttribute("data-state")).toBe("ready");
-    expect(linesAfter[1].textContent).toBe("한지후 님 요청·↗#배포");
+    expect(linesAfter[1].textContent).toBe("한지후 님 요청·#배포");
 
     // 3) 참여가 끝난 뒤 새 미해결 첫 글이 와도 추가 조회 0회, 이전 메모리 풀이도 비워진다
     channelsState.data = [pubChannel];
@@ -477,7 +477,7 @@ describe("ChatShell DM 실시간 출처 줄 조회와 신호 판정 분리 (#784
     expect(threadPanel).not.toBeNull();
     // 1) 이미 풀린 답글만 있으면 조회 0회
     await waitFor(() => {
-      expect(threadPanel!.querySelector('[data-testid="origin-ref-line"]')?.textContent).toBe("내 요청·↗#배포");
+      expect(threadPanel!.querySelector('[data-testid="origin-ref-line"]')?.textContent).toBe("내 요청·#배포");
     });
     expect(resolveSpy).toHaveBeenCalledTimes(0);
 
@@ -518,7 +518,7 @@ describe("ChatShell DM 실시간 출처 줄 조회와 신호 판정 분리 (#784
 
     const threadLinesAfter = Array.from(threadPanel!.querySelectorAll<HTMLElement>('[data-testid="origin-ref-line"]'));
     expect(threadLinesAfter[1].getAttribute("data-state")).toBe("ready");
-    expect(threadLinesAfter[1].textContent).toBe("한지후 님 요청·↗#배포");
+    expect(threadLinesAfter[1].textContent).toBe("한지후 님 요청·#배포");
 
     // 3) DM 참여가 끝난 뒤(memberIds에서 빠짐) 새 미해결 첫 답글이 와도 추가 조회 0회
     const departedDm: Channel = { ...activeDm, memberIds: [AGENT] };

@@ -83,9 +83,11 @@ import {
   parseInboxItemRead,
   parseInboxPage,
   parseInboxReadAll,
+  parseMentionRenotifyResponse,
   type InboxItemReadResult,
   type InboxQuery,
   type InboxReadAllResult,
+  type MentionRenotifyReceipt,
   type ServerInboxPage,
 } from "../features/inbox/serverInbox";
 import {
@@ -8786,6 +8788,12 @@ export interface AgentProfile {
    */
   triggers: AgentProfileTriggers;
   paused: boolean;
+  /**
+   * #6651 (ADR-0229 D1-3 · R06): `true` when the active pause was imposed by
+   * a workspace administrator on a personal agent. `undefined` when an older
+   * server does not send the discriminator (never defaulted to `false`).
+   */
+  pausedByAdmin?: boolean;
   version: number;
   updatedBy: string;
   updatedAtMs: number;
@@ -8816,6 +8824,33 @@ export interface AgentProfileInput {
   triggers?: AgentProfileTriggers;
 }
 
+export const PERSONAL_AGENT_ADMIN_PAUSED_CODE = "personal_agent_admin_paused" as const;
+
+export function isPersonalAgentAdminPausedError(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.code === PERSONAL_AGENT_ADMIN_PAUSED_CODE
+  );
+}
+
+/**
+ * Preserves `pausedByAdmin` only when the server explicitly sent a boolean.
+ * Missing or non-boolean wire values stay `undefined` so callers stay
+ * fail-closed until a server confirms the pause owner (#7996).
+ */
+export function sanitizeAgentProfile(raw: AgentProfile): AgentProfile {
+  if (!raw || typeof raw !== "object") return raw;
+  const candidate = (raw as { pausedByAdmin?: unknown }).pausedByAdmin;
+  if (typeof candidate === "boolean") return raw;
+  if ("pausedByAdmin" in raw) {
+    const rest = { ...raw };
+    delete rest.pausedByAdmin;
+    return rest;
+  }
+  return raw;
+}
+
 export async function fetchAgentProfile(
   workspaceId: string,
   agentMemberId: string
@@ -8825,7 +8860,7 @@ export async function fetchAgentProfile(
       workspaceId
     )}/agents/${encodeURIComponent(agentMemberId)}/profile`
   );
-  return res.profile;
+  return sanitizeAgentProfile(res.profile);
 }
 
 /**
@@ -8867,7 +8902,7 @@ export async function putAgentProfile(
     )}/agents/${encodeURIComponent(agentMemberId)}/profile`,
     { method: "PUT", body: JSON.stringify(input) }
   );
-  return res.profile;
+  return sanitizeAgentProfile(res.profile);
 }
 
 export type AgentToolCatalogRead =
@@ -8930,7 +8965,7 @@ export async function putAgentPause(
     )}/pause`,
     { method: "PUT", body: JSON.stringify({ paused }) }
   );
-  return res.profile;
+  return sanitizeAgentProfile(res.profile);
 }
 
 // ---- Agent owner notifications (ADR-0186 v11 Q2 · ADR-0229 R10·D3, #7829) ---
@@ -9397,6 +9432,27 @@ export function isInboxAbsent(error: unknown): boolean {
   return error instanceof ApiError && isInboxAbsentStatus(error.status);
 }
 
+
+/**
+ * ADR-0199 증보 3 (A1 #7508 · A2 #7509): request a privacy-preserving mention
+ * re-notification for an eligible source message. Sends only `clientRequestId`.
+ */
+export async function requestMentionRenotify(
+  workspaceId: string,
+  messageId: string,
+  clientRequestId: string
+): Promise<MentionRenotifyReceipt> {
+  const res = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}/mention-renotify`,
+    {
+      method: "POST",
+      body: JSON.stringify({ clientRequestId }),
+    }
+  );
+  const parsed = parseMentionRenotifyResponse(res);
+  if (parsed === null) throw new WireShapeError();
+  return parsed;
+}
 
 /** ADR-0217: any human DM participant may remove a consented agent. */
 export async function removeDmAgent(workspaceId: string, channelId: string, agentId: string): Promise<void> {

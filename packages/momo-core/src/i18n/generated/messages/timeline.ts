@@ -103,6 +103,7 @@ export const messageKeys = [
   "timeline.appearanceCard.photoProtected",
   "timeline.appearanceCard.proposed",
   "timeline.appearanceCard.radiusPx",
+  "timeline.appearanceCard.readOnlyNote",
   "timeline.appearanceCard.resetEmpty",
   "timeline.appearanceCard.resetTitle",
   "timeline.appearanceCard.schemeTitle",
@@ -575,6 +576,26 @@ export const messageKeys = [
   "timeline.reaction.namesExtra2",
   "timeline.reaction.namesExtra3",
   "timeline.reaction.selfToken",
+  "timeline.renotify.accepted",
+  "timeline.renotify.action",
+  "timeline.renotify.alreadyRequestedTitle",
+  "timeline.renotify.dateTime",
+  "timeline.renotify.dayTime",
+  "timeline.renotify.ineligible",
+  "timeline.renotify.missingMessage",
+  "timeline.renotify.networkError",
+  "timeline.renotify.onceHint",
+  "timeline.renotify.pending",
+  "timeline.renotify.rateLimited",
+  "timeline.renotify.rateLimitedAt",
+  "timeline.renotify.reasonAlreadyRequested",
+  "timeline.renotify.reasonEdited",
+  "timeline.renotify.reasonRateLimited",
+  "timeline.renotify.reasonRateLimitedAt",
+  "timeline.renotify.reasonTooEarly",
+  "timeline.renotify.reasonTooOld",
+  "timeline.renotify.retry",
+  "timeline.renotify.unsupported",
   "timeline.requestBundle.approvalRequest",
   "timeline.requestBundle.cancelled",
   "timeline.requestBundle.chipAfterOnly",
@@ -1030,6 +1051,7 @@ export const argumentSpecs = {
   "timeline.appearanceCard.radiusPx": {
     "px": "number"
   },
+  "timeline.appearanceCard.readOnlyNote": {},
   "timeline.appearanceCard.resetEmpty": {},
   "timeline.appearanceCard.resetTitle": {},
   "timeline.appearanceCard.schemeTitle": {},
@@ -1782,6 +1804,40 @@ export const argumentSpecs = {
     "extra": "number"
   },
   "timeline.reaction.selfToken": {},
+  "timeline.renotify.accepted": {},
+  "timeline.renotify.action": {},
+  "timeline.renotify.alreadyRequestedTitle": {},
+  "timeline.renotify.dateTime": {
+    "date": "string",
+    "time": "string"
+  },
+  "timeline.renotify.dayTime": {
+    "day": "string",
+    "time": "string"
+  },
+  "timeline.renotify.ineligible": {},
+  "timeline.renotify.missingMessage": {},
+  "timeline.renotify.networkError": {},
+  "timeline.renotify.onceHint": {
+    "target": "string"
+  },
+  "timeline.renotify.pending": {},
+  "timeline.renotify.rateLimited": {},
+  "timeline.renotify.rateLimitedAt": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonAlreadyRequested": {},
+  "timeline.renotify.reasonEdited": {},
+  "timeline.renotify.reasonRateLimited": {},
+  "timeline.renotify.reasonRateLimitedAt": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonTooEarly": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonTooOld": {},
+  "timeline.renotify.retry": {},
+  "timeline.renotify.unsupported": {},
   "timeline.requestBundle.approvalRequest": {},
   "timeline.requestBundle.cancelled": {},
   "timeline.requestBundle.chipAfterOnly": {
@@ -2446,6 +2502,7 @@ export interface MessageArgs {
   "timeline.appearanceCard.photoProtected": Record<string, never>;
   "timeline.appearanceCard.proposed": Record<string, never>;
   "timeline.appearanceCard.radiusPx": { px: number };
+  "timeline.appearanceCard.readOnlyNote": Record<string, never>;
   "timeline.appearanceCard.resetEmpty": Record<string, never>;
   "timeline.appearanceCard.resetTitle": Record<string, never>;
   "timeline.appearanceCard.schemeTitle": Record<string, never>;
@@ -2918,6 +2975,26 @@ export interface MessageArgs {
   "timeline.reaction.namesExtra2": { a: string; b: string; extra: number };
   "timeline.reaction.namesExtra3": { a: string; b: string; c: string; extra: number };
   "timeline.reaction.selfToken": Record<string, never>;
+  "timeline.renotify.accepted": Record<string, never>;
+  "timeline.renotify.action": Record<string, never>;
+  "timeline.renotify.alreadyRequestedTitle": Record<string, never>;
+  "timeline.renotify.dateTime": { date: string; time: string };
+  "timeline.renotify.dayTime": { day: string; time: string };
+  "timeline.renotify.ineligible": Record<string, never>;
+  "timeline.renotify.missingMessage": Record<string, never>;
+  "timeline.renotify.networkError": Record<string, never>;
+  "timeline.renotify.onceHint": { target: string };
+  "timeline.renotify.pending": Record<string, never>;
+  "timeline.renotify.rateLimited": Record<string, never>;
+  "timeline.renotify.rateLimitedAt": { time: string };
+  "timeline.renotify.reasonAlreadyRequested": Record<string, never>;
+  "timeline.renotify.reasonEdited": Record<string, never>;
+  "timeline.renotify.reasonRateLimited": Record<string, never>;
+  "timeline.renotify.reasonRateLimitedAt": { time: string };
+  "timeline.renotify.reasonTooEarly": { time: string };
+  "timeline.renotify.reasonTooOld": Record<string, never>;
+  "timeline.renotify.retry": Record<string, never>;
+  "timeline.renotify.unsupported": Record<string, never>;
   "timeline.requestBundle.approvalRequest": Record<string, never>;
   "timeline.requestBundle.cancelled": Record<string, never>;
   "timeline.requestBundle.chipAfterOnly": { after: string; label: string };

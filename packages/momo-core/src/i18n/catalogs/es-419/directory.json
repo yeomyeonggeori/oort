@@ -61,5 +61,7 @@
   "directory.profileChangeNotice.loading": "Cargando el aviso de cambio de perfil.",
   "directory.profileChangeNotice.loadFailed": "No se pudo cargar el aviso de cambio de perfil. Intenta de nuevo.",
   "directory.profileChangeNotice.retry": "Reintentar",
-  "directory.profileChangeNotice.retryLabel": "Reintentar cargar el aviso de cambio de perfil"
+  "directory.profileChangeNotice.retryLabel": "Reintentar cargar el aviso de cambio de perfil",
+  "directory.agentPause.adminPausedReason": "Un administrador pausó este agente personal. Un administrador debe levantar la pausa para poder reanudarlo.",
+  "directory.agentPause.unverifiedReason": "Este servidor no indicó si un administrador pausó este agente, así que la reanudación permanece bloqueada hasta confirmarlo."
 }

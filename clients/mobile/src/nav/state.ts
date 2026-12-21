@@ -145,7 +145,7 @@ export interface OpenConversation {
    * a search result. Both halves travel: the id finds the row, and the seq is
    * what lets a miss be *explained* instead of swallowed (B12 R2 High-3).
    */
-  anchor?: {messageId: string; seq: number};
+  anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'};
   /**
    * 알림 본문을 눌러 열렸을 때만 선다 — 어디에 착지할지 (#2569).
    *

@@ -2,6 +2,7 @@ import {ReactionPicker} from '../expressions/ReactionPicker';
 import type {Channel, Message} from '@momo/core/lib/api';
 import {attachmentPreviewLine} from '@momo/core/features/attachments/model';
 import type {MessageActionAvailability} from '@momo/core/features/timeline/model';
+import type {MentionRenotifyMenuItemState} from '@momo/core/features/timeline/mentionRenotify';
 import {QUOTE_ACTION_KEY} from '@momo/core/features/timeline/quote';
 import {editedMark} from '@momo/core/features/timeline/editedLabel';
 import {pinActionLabelKey} from '@momo/core/features/timeline/pins';
@@ -20,6 +21,7 @@ import {
   ConfirmStep,
   GroupCard,
   ListRow,
+  RowStatusIcon,
   SheetScroll,
 } from '../../design/sheetParts';
 import {
@@ -146,6 +148,9 @@ interface MessageActionSheetProps {
    * 진다. 고정은 **채널의 사실**이라 작성자 관문이 없다.
    */
   onPin?: () => void;
+  /** A2 #7509 (시안 R1-c/d): 내 글의 「다시 알리기」 항목 상태와 핸들러. */
+  renotify?: MentionRenotifyMenuItemState | null;
+  onRenotify?: () => void;
   /** 「고치기」. 시트가 미끄러져 내리고 iOS 가 그 Modal 을 **다 내린 뒤에** `onClose` 다음으로 불린다(#5417) - 편집 시트처럼 다른 Modal 을 곧바로 세워도 된다. */
   onEdit: () => void;
   onDelete: () => void;
@@ -193,6 +198,8 @@ function SheetBody({
   onQuote,
   onCopy,
   onPin,
+  renotify,
+  onRenotify,
   onEdit,
   onDelete,
   signalSheetActions,
@@ -278,6 +285,19 @@ function SheetBody({
         onPress={onPin}
         closesSheet
         testID="sheet-pin"
+      />
+    ) : null,
+    renotify ? (
+      <ListRow
+        key="renotify"
+        title={renotify.title}
+        detail={renotify.detail}
+        detailTone={renotify.warnDetail ? 'warn' : 'default'}
+        disabled={renotify.disabled}
+        closesSheet={!renotify.disabled}
+        onPress={renotify.disabled ? () => undefined : onRenotify}
+        trailing={<RowStatusIcon name="bell" />}
+        testID="sheet-renotify"
       />
     ) : null,
   ].filter(Boolean);
