@@ -6,10 +6,14 @@ checked: 2026-12-21
 sources:
 - docs/api/openapi.yaml
 - server-rust/crates/momo-webhook/src/lib.rs
+- server-rust/bins/momo-server/src/routes/webhooks.rs
 - server-rust/bins/momo-server/src/routes/webhook_ingress.rs
 - server-rust/bins/momo-server/src/routes/event_subscriptions.rs
+- server-rust/bins/momo-server/src/config.rs
 - server-rust/crates/momo-webhook/src/crypto.rs
 - server-rust/crates/momo-webhook/src/payload.rs
+- server-rust/crates/momo-webhook/src/raw_json.rs
+- server-rust/crates/momo-webhook/src/raw_payload.rs
 - server-rust/crates/momo-webhook/src/ingress.rs
 - server-rust/crates/momo-webhook/src/installations.rs
 - server-rust/bins/momo-server/src/routes/github_ingress.rs
@@ -30,23 +34,25 @@ Webhooks go both ways. An incoming webhook is an address other services use to p
 
 ## Incoming webhooks
 
-Three kinds are accepted. Whatever comes in is stored in the channel the same way as a message from a person.
+An incoming address (`POST /v1/workspaces/<workspace>/webhooks`) accepts three receive formats (`native`, `slack_compatible`, and `raw_json`). Whatever comes in is stored in the channel under a dedicated webhook author in the same way as a message from a person.
 
 | Kind | Address | What is checked |
 |---|---|---|
 | oort-signed | `POST /v1/webhooks/<workspace>/<installation>` | HMAC-SHA256 signature, send time, delivery id |
 | Slack-compatible | `POST /hooks/<token>` | The secret token in the address |
-| GitHub | `POST /v1/integrations/github/webhook` | `X-Hub-Signature-256` signature |
+| Raw JSON | `POST /hooks/<token>` | The secret token in the address |
+
+GitHub repository notifications use the separate [GitHub](#github) integration path below rather than these three per-channel incoming address formats.
 
 ### oort-signed
 
-Send five headers with each request.
+The `native` format requires five headers on each request. The signing secret is shown once on create or rotate and is never stored in plaintext on the server.
 
 | Header | Value |
 |---|---|
 | `X-Momo-Signature-Version` | `v1` |
 | `X-Momo-Key-Id` | The key id you got when the webhook was created |
-| `X-Momo-Timestamp` | The send time in Unix seconds. More than 5 minutes off the server clock is rejected |
+| `X-Momo-Timestamp` | The send time in Unix seconds. More than 5 minutes off the server clock is rejected with `401` |
 | `X-Momo-Delivery-Id` | A new value for each delivery. Resending the same value returns the first result |
 | `X-Momo-Signature` | `v1=` followed by the signature in hex |
 
@@ -62,7 +68,7 @@ POST
 <SHA-256 of the body, in hex>
 ```
 
-The body is JSON and must include `text`. `event_type` and `metadata` (up to 32 string values) are optional, and any other field is rejected. Bodies can be up to 256 KiB, and text up to 40,000 characters.
+The body is a JSON object and must include `text`. `event_type` (1 to 120 characters) and `metadata` (up to 32 string values, up to 1,000 characters each) are optional, and any other field is rejected with `400`. Bodies can be up to 256 KiB (262,144 bytes; `413` above that), and text up to 40,000 characters.
 
 ```json
 {
@@ -74,11 +80,58 @@ The body is JSON and must include `text`. `event_type` and `metadata` (up to 32 
 
 ### Slack-compatible
 
-Tools that already post to Slack incoming webhooks can switch over by changing the address. `text` and legacy `attachments` (up to 20) are accepted; `blocks` are not yet. The same body arriving again within the same 5-minute window is posted only once. The server stores the token only as a hash.
+With `slack_compatible`, tools that already post to Slack incoming webhooks can switch over by changing the address. The URL itself is the secret, shown once on create, and the server stores only the token's SHA-256 hash.
+
+`text` and legacy `attachments` (up to 20, with up to 20 `fields` per attachment) are accepted up to 256 KiB (262,144 bytes). Payloads containing `blocks` are rejected with `400`.
+
+```json
+{
+  "text": "The deploy is done",
+  "attachments": [
+    {
+      "title": "Release v1.2",
+      "text": "All checks passed"
+    }
+  ]
+}
+```
+
+### Raw JSON
+
+The `raw_json` format accepts arbitrary JSON from external tools. It uses the same `POST /hooks/<token>` URL-secret model as Slack-compatible webhooks, and the server stores only a hash of the token.
+
+- Object shape and limits: The top level must be a JSON object (arrays, primitives, and empty bodies return `400`). The body limit is 65,536 bytes (64 KiB; larger bodies return `413`). Payloads exceeding nesting depth 8 (root object is depth 1), 128 total keys (including duplicate keys), 50 items in an array, or 128 characters in a key name are rejected with `400` without truncating structure. Any single string value over 1,000 characters is truncated with `… [truncated]` appended.
+- Secret redaction before storage: Before truncating strings or rendering a summary, the server scans key names (passwords, tokens, secret keys, authorization headers, connection strings) and value patterns (private-key PEM blocks, URL credentials, Bearer or Basic auth, known token prefixes, JWTs, inline secrets) and replaces them with `[REDACTED]`. JSON objects or arrays carried inside string values are unwrapped and redacted with the same rules up to 2 layers deep; past 2 layers or past structural limits, the whole string becomes `[REDACTED]`. Unredacted payloads are never written to the database or logs.
+- Channel summary and raw payload access: The channel receives only a plain-text summary built from the redacted object (up to 1,000 characters, up to 8 top-level fields, 120 characters per value) with mentions, commands, Markdown, and link previews neutralized. The redacted raw JSON is kept in separate storage for 30 days and then deleted (the summary message remains). Reading it via `GET /v1/workspaces/<workspace>/messages/<message>/webhook-payload` requires a signed-in person's full app session, active workspace membership, and current membership in that channel (closed to agents, developer tokens, and push routes; answered with `Cache-Control: no-store` and `Pragma: no-cache`). Non-members, departed members, deleted messages, and expired payloads all receive `404`.
+
+```json
+{
+  "event": "deploy.finished",
+  "title": "Production deploy finished",
+  "service": "api",
+  "status": "ok"
+}
+```
+
+### Test signals and receive log
+
+- Test signal (`POST /v1/workspaces/<workspace>/webhooks/<installation>/test`, returns `201`): Posts one server-marked test message (`props.webhook_test = true`, formatted as `[label] Test signal`) to an active address's channel and records `outcome: "test"` in the receive log. It creates 0 agent runs, 0 work items, and 0 PRs, and returns a placeholder-only `requestExample` for that format. Calling it on a paused or revoked address returns `409`.
+- Newest 50 receive-log entries (`GET /v1/workspaces/<workspace>/webhooks/<installation>/receipts`): Returns up to 50 newest entries per address. Accepted deliveries and post-authentication rejections are all recorded (`accepted`, `paused`, `body_too_large`, `rate_limited`, `duplicate`, `invalid_payload`, `test`), while unauthenticated failures are not logged so unauthenticated floods cannot evict entries. Each row exposes only five metadata fields (`receivedAtMs`, `outcome`, `bodyBytes`, `redactedCount`, and optional `signalId`) and never stores or returns request bodies, headers, URL tokens, or signing secrets.
+
+### Pausing, resuming and rotating addresses
+
+- Pausing receiving vs. pausing automation: Control the two switches separately with `PATCH /v1/workspaces/<workspace>/webhooks/<installation>`. Pausing receiving (`ingressStatus: "paused"`) blocks incoming requests after authentication with `404` (`webhook address is not receiving`), creating 0 messages, 0 signals, and 0 runs (wrong signatures still receive the same `401` as an active address so status is not disclosed). Pausing automation (`automationPaused: true`) keeps receiving and posting to the channel while stopping agent runs (0 jobs).
+- Resuming and revoking: Turn receiving back on with `ingressStatus: "active"` and automation back on with `automationPaused: false`. Revoking (`DELETE /v1/workspaces/<workspace>/webhooks/<installation>`) is permanent; updating, rotating, or testing a revoked address returns `409`.
+- Two ways to rotate (`POST /v1/workspaces/<workspace>/webhooks/<installation>/rotate`): Issues a new signing secret (`native`) or URL token (`slack_compatible`, `raw_json`), revealed once with `Cache-Control: no-store` and `Pragma: no-cache`. Choose 24-hour overlap (default `overlapSeconds: 86400`; the API accepts `0` to `604800` seconds) so both old and new credentials work during the window, or immediate cut-off (`overlapSeconds: 0`) to stop the old credential right away. Once an old key or URL token expires or is cut off, requests using it receive `404`, the same as an unknown or revoked address.
+
+### Repeated requests and channel limits
+
+- Repeated requests (duplicates and rate limits): A first accepted delivery returns `201` (`duplicate: false`). Resending the same `X-Momo-Delivery-Id` on `native`, or the same body within the same 5-minute window on `slack_compatible` or `raw_json`, returns `200` (`duplicate: true`) with the original receipt instead of posting again. Exceeding the per-installation budget (60 requests per window by default) returns `429` with a `Retry-After` header.
+- Archived and private channel access limits: Only a human workspace owner or admin can create or manage incoming addresses (others receive `403`). Addresses can target only unarchived public channels or unarchived private channels where the admin is a current active member; targeting a DM, group DM, archived channel, or private channel the admin is not in returns `404`. Private-channel addresses are hidden from the list for admins outside that channel, and direct update, rotate, revoke, receipt-log, or test calls return `404` to hide existence. If a channel is archived later, its addresses drop from the list and external deliveries are rejected with `404`.
 
 ### GitHub
 
-Once the server operator has registered a GitHub App, a workspace owner or admin links repositories to channels. Pull request and issue updates come by default; reviews, comments, checks, commits and releases are opt-in. Posts appear under the workspace's "GitHub" member, so they never look like a person wrote them.
+GitHub notifications arrive on `POST /v1/integrations/github/webhook` verified with `X-Hub-Signature-256`, separate from the three per-channel incoming address formats (`native`, `slack_compatible`, and `raw_json`). Once the server operator has registered a GitHub App, a workspace owner or admin links repositories to channels. Pull request and issue updates come by default; reviews, comments, checks, commits and releases are opt-in. Posts appear under the workspace's "GitHub" member, so they never look like a person wrote them.
 
 ## Event subscriptions
 
