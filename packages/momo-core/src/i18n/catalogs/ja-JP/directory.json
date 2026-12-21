@@ -56,5 +56,10 @@
   "directory.agentLifecycle.unreadable": "状態を確認できません",
   "directory.hubDetail.status": "状態",
   "directory.hubDetail.started": "開始",
-  "directory.hubDetail.model": "モデル"
+  "directory.hubDetail.model": "モデル",
+  "directory.profileChangeNotice.regionLabel": "管理者によるプロフィール変更通知",
+  "directory.profileChangeNotice.loading": "管理者によるプロフィール変更通知を読み込んでいます。",
+  "directory.profileChangeNotice.loadFailed": "プロフィール変更通知を読み込めませんでした。もう一度お試しください。",
+  "directory.profileChangeNotice.retry": "再試行",
+  "directory.profileChangeNotice.retryLabel": "プロフィール変更通知を再試行"
 }

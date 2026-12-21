@@ -8369,4 +8369,33 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   }
 }
 
+/* 코딩 도구 공식 표식 밝음 · 어두움 전환 (ADR-0193 D28, #7818).
+ * 공식 원본 파일을 색 변형 없이 그대로 쓰므로 밝음 · 어두움 판이 다른 도구는
+ * 루트 스킴(`data-theme` · `prefers-color-scheme`)에 따라 한 장만 보인다. */
+.tool-mark-light {
+  display: block;
+}
+
+.tool-mark-dark {
+  display: none;
+}
+
+:root[data-theme="dark"] .tool-mark-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .tool-mark-dark {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tool-mark-light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .tool-mark-dark {
+    display: block;
+  }
+}
+
 @import "./styles/onboarding-flow.css";

@@ -279,6 +279,36 @@ export const catalog: MessageCatalog = {
       "value": "有任务等待"
     }
   ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "未能加载资料更改通知。请重试。"
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "正在加载管理员资料更改通知。"
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "管理员资料更改通知"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "重试加载资料更改通知"
+    }
+  ],
   "directory.roleName.admin": [
     {
       "type": 0,
