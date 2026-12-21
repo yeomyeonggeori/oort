@@ -568,6 +568,72 @@ export const catalog: MessageCatalog = {
       "value": "Working agents"
     }
   ],
+  "timeline.appearanceCard.accentTitle": [
+    {
+      "type": 0,
+      "value": "Change accent color"
+    }
+  ],
+  "timeline.appearanceCard.alreadyApplied": [
+    {
+      "type": 0,
+      "value": "Already using this"
+    }
+  ],
+  "timeline.appearanceCard.bubbleTitle": [
+    {
+      "type": 0,
+      "value": "Change message bubbles"
+    }
+  ],
+  "timeline.appearanceCard.buttonColorTitle": [
+    {
+      "type": 0,
+      "value": "Change button color"
+    }
+  ],
+  "timeline.appearanceCard.buttonShapeTitle": [
+    {
+      "type": 0,
+      "value": "Change button shape"
+    }
+  ],
+  "timeline.appearanceCard.chatImage": [
+    {
+      "type": 0,
+      "value": "Image from conversation"
+    }
+  ],
+  "timeline.appearanceCard.clampMax": [
+    {
+      "type": 0,
+      "value": "Corner radius cannot be larger than 24."
+    }
+  ],
+  "timeline.appearanceCard.clampMin": [
+    {
+      "type": 0,
+      "value": "Corner radius cannot be smaller than 0."
+    }
+  ],
+  "timeline.appearanceCard.current": [
+    {
+      "type": 0,
+      "value": "Current"
+    }
+  ],
+  "timeline.appearanceCard.deviceScope": [
+    {
+      "type": 0,
+      "value": "Applies only to this device. Each device is set separately."
+    }
+  ],
+  "timeline.appearanceCard.displayTitle": [
+    {
+      "type": 0,
+      "value": "Change conversation display"
+    }
+  ],
   "timeline.appearanceCard.guideEmpty": [
     {
       "type": 0,
@@ -586,6 +652,35 @@ export const catalog: MessageCatalog = {
       "value": "See what you can customize"
     }
   ],
+  "timeline.appearanceCard.loading": [
+    {
+      "type": 0,
+      "value": "Checking theme colors on this device"
+    }
+  ],
+  "timeline.appearanceCard.photoProtected": [
+    {
+      "type": 0,
+      "value": "Your photo is currently set as the background. Change it in Settings."
+    }
+  ],
+  "timeline.appearanceCard.proposed": [
+    {
+      "type": 0,
+      "value": "Proposed"
+    }
+  ],
+  "timeline.appearanceCard.radiusPx": [
+    {
+      "type": 2,
+      "value": "px",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "px"
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
@@ -596,6 +691,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reset to default"
+    }
+  ],
+  "timeline.appearanceCard.schemeTitle": [
+    {
+      "type": 0,
+      "value": "Change color mode"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectGlass": [
+    {
+      "type": 0,
+      "value": "Glass background will be turned off."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectScheme": [
+    {
+      "type": 0,
+      "value": "Color mode will also change to "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectTheme": [
+    {
+      "type": 0,
+      "value": "Theme will change to Dawn Sky."
+    }
+  ],
+  "timeline.appearanceCard.themeTitle": [
+    {
+      "type": 0,
+      "value": "Change theme"
+    }
+  ],
+  "timeline.appearanceCard.wallpaperTitle": [
+    {
+      "type": 0,
+      "value": "Change wallpaper"
     }
   ],
   "timeline.appNotice.egressKnown": [
@@ -3945,6 +4084,92 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "a repository"
+    }
+  ],
+  "timeline.origin.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › Thread"
+    }
+  ],
+  "timeline.origin.deleted": [
+    {
+      "type": 0,
+      "value": "Deleted message"
+    }
+  ],
+  "timeline.origin.dm": [
+    {
+      "type": 0,
+      "value": "Conversation with "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.origin.linePlain": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.lineReady": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · ↗ "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.requester": [
+    {
+      "type": 0,
+      "value": "Requested by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.origin.requesterAnonymous": [
+    {
+      "type": 0,
+      "value": "Sent on request"
+    }
+  ],
+  "timeline.origin.requesterGone": [
+    {
+      "type": 0,
+      "value": "Requested by a former member"
+    }
+  ],
+  "timeline.origin.requesterSelf": [
+    {
+      "type": 0,
+      "value": "Your request"
     }
   ],
   "timeline.pending.me": [

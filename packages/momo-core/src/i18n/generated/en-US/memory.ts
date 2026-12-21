@@ -2117,5 +2117,75 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Merged into another memory"
     }
+  ],
+  "memory.topics.denied": [
+    {
+      "type": 0,
+      "value": "You can’t view topics here."
+    }
+  ],
+  "memory.topics.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load topics."
+    }
+  ],
+  "memory.topics.heading": [
+    {
+      "type": 0,
+      "value": "Topics by channel"
+    }
+  ],
+  "memory.topics.itemCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "At least "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " confirmed memory"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "At least "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " confirmed memories"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.topics.noSummaryDetail": [
+    {
+      "type": 0,
+      "value": "Topics aren’t created until a summary AI is set. Saved memories still appear below."
+    }
+  ],
+  "memory.topics.offHeadline": [
+    {
+      "type": 0,
+      "value": "Team memory is off."
+    }
   ]
 };

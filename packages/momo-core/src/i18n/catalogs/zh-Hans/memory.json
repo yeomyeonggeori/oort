@@ -1,1 +1,8 @@
-{}
+{
+  "memory.topics.denied": "无法查看此频道的主题。",
+  "memory.topics.failed": "无法加载主题。",
+  "memory.topics.heading": "按频道查看主题",
+  "memory.topics.itemCount": "至少 {count, number, ::group-off} 条已确认记忆",
+  "memory.topics.noSummaryDetail": "在设置摘要 AI 之前不会创建主题。已保存的记忆仍会显示在下方。",
+  "memory.topics.offHeadline": "团队记忆已关闭。"
+}

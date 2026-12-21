@@ -33,6 +33,7 @@ import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Skeleton } from "@/features/common/States";
 import { MESSAGE_AVATAR_GUTTER_CLASS } from "@/features/timeline/spacing";
+import type { CommandSuggestSlotCard } from "@/features/timeline/commandSuggestSlot";
 import { IS_TAURI } from "@/lib/env";
 import { openExternalUrl } from "@/lib/tauri";
 import { AiLogo, AiPill, AiSource, CheckNumbers, CheckSentence } from "@/features/settings/aiAccountsParts";
@@ -449,7 +450,7 @@ export function AiConnectSuggestion({
   channelId,
   rootId,
 }: {
-  card: CommandSuggestCard;
+  card: CommandSuggestSlotCard;
   viewerMemberId: string | undefined;
   /** 「운영자에게 부탁하기」가 멘션할 운영자를 찾는 멤버 목록. */
   directory: Directory;
@@ -458,7 +459,8 @@ export function AiConnectSuggestion({
   /** 스레드 답글이면 그 뿌리: 멘션은 채널이 아니라 그 스레드 입력창에 심는다. */
   rootId?: string | undefined;
 }) {
-  const isTarget = commandSuggestViewer(card, viewerMemberId, false) === "target";
+  const isCommand = card.kind === "command_suggest";
+  const isTarget = isCommand && commandSuggestViewer(card, viewerMemberId, false) === "target";
   const operatorQuery = useQuery({
     queryKey: TEAM_QUERY_KEY,
     queryFn: fetchProviderLink,
@@ -467,8 +469,9 @@ export function AiConnectSuggestion({
     // 403(비운영자)은 데이터가 없는 채로 남는다. virtuoso가 행을 다시 세울 때마다
     // 다시 묻지 않게 한다(design-review #2948 M: `routing/capability.ts`와 같은 규율).
     retryOnMount: false,
-    enabled: card.shape === "ok" && !isTarget,
+    enabled: isCommand && card.shape === "ok" && !isTarget,
   });
+  if (!isCommand) return null;
   const viewer = commandSuggestViewer(card, viewerMemberId, operatorQuery.isSuccess);
   if (viewer === "target") {
     return <SuggestedCard
