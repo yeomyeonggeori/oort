@@ -7077,3 +7077,578 @@ async fn u7_backfill_migrates_preexisting_four_unknowns_once_and_holds_after_clo
 
     cleanup_team_chain_keys(&su, &[team_key_4, team_key_3]).await;
 }
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7995 · #7701 · #7252 ADR-0147 로18-2)"]
+async fn u8_unknown_attempts_list_and_close_http_unlocks_409_hold_confirm_under_r77() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool_with_max(8).await;
+
+    let fx_a = seed_workspace(&su, "u8-a").await;
+    let fx_b = seed_workspace(&su, "u8-b").await;
+    let model = format!("m-u8-{}", fx_a.ws.simple());
+    seed_unit_pricing(&su, fx_a.ws, &model).await;
+    let team_key = seed_team_chain_key(&su, 9796, true).await;
+    let personal_key = seed_personal_key(&su, fx_a.ws, fx_a.member.id, fx_a.member.id).await;
+
+    let mut team_atts = Vec::new();
+    let mut personal_atts = Vec::new();
+    for seq in 1..=4 {
+        let (t_att, _) = reserve_and_mark_unknown_7792(
+            &worker,
+            fx_a.ws,
+            fx_a.run,
+            seq,
+            team_key,
+            KeyLimitScope::Team,
+            None,
+            Some(fx_a.member.id),
+            &model,
+        )
+        .await;
+        team_atts.push(t_att);
+
+        let (p_att, _) = reserve_and_mark_unknown_7792(
+            &worker,
+            fx_a.ws,
+            fx_a.run,
+            10 + seq,
+            personal_key,
+            KeyLimitScope::Personal,
+            Some(fx_a.member.id),
+            Some(fx_a.member.id),
+            &model,
+        )
+        .await;
+        personal_atts.push(p_att);
+    }
+
+    // Seed one non-unknown (`reserved`) team attempt to verify 409 NotUnknown for authorized owner
+    // and uniform 404 for unauthorized member.
+    let now = Utc::now();
+    let cur_bounds = utc_bounds_at(&su, now).await;
+    let reserved_team_att = seed_reserved(&su, &fx_a, 99, team_key, cur_bounds, now).await;
+
+    let team_hold_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND confirmed_at IS NULL",
+    )
+    .bind(fx_a.ws)
+    .bind(team_key)
+    .fetch_one(&su)
+    .await
+    .expect("team hold id");
+    let personal_hold_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND confirmed_at IS NULL",
+    )
+    .bind(fx_a.ws)
+    .bind(personal_key)
+    .fetch_one(&su)
+    .await
+    .expect("personal hold id");
+
+    let settings = momo_server::config::SettingsConfig {
+        platform_admin_emails: vec![
+            fx_a.member.email.clone(),
+            fx_a.guest.email.clone(),
+            fx_b.owner.email.clone(),
+        ],
+        ..Default::default()
+    };
+    let state = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(settings);
+    let base = serve_state(state).await;
+    let http = reqwest::Client::new();
+
+    let tok_owner = login(&http, &base, fx_a.ws, &fx_a.owner.email).await;
+    let tok_admin = login(&http, &base, fx_a.ws, &fx_a.admin.email).await;
+    let tok_member = login(&http, &base, fx_a.ws, &fx_a.member.email).await;
+    let tok_guest = login(&http, &base, fx_a.ws, &fx_a.guest.email).await;
+    let tok_b_owner = login(&http, &base, fx_b.ws, &fx_b.owner.email).await;
+    let tok_member_install_op = mint_platform_read_session(&su, fx_a.ws, fx_a.member.id).await;
+    let tok_guest_install_op = mint_platform_read_session(&su, fx_a.ws, fx_a.guest.id).await;
+    let tok_b_install_op = mint_platform_read_session(&su, fx_b.ws, fx_b.owner.id).await;
+    let tok_owner_dev = {
+        use momo_auth::dev_token::{
+            issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
+        };
+        let card = NewDevCard {
+            label: "u8-non-full".to_string(),
+            tool: DevTool::Cli,
+            scopes: DEV_SCOPES.iter().map(|s| s.to_string()).collect(),
+            channel_ids: None,
+            expires_in_days: 30,
+        };
+        let owner_id = fx_a.owner.id;
+        with_tenant_tx(&app, fx_a.ws, move |conn| {
+            Box::pin(async move {
+                issue_dev_card_in_tx(conn, fx_a.ws, owner_id, &card, FIXED_POLICY)
+                    .await
+                    .map_err(momo_db::DbError::from)
+            })
+        })
+        .await
+        .expect("issue dev card tx")
+        .expect("issue dev card")
+        .secret
+    };
+    let tok_expired =
+        momo_auth::sign_app_token(fx_a.owner.id, fx_a.ws, &[], "access", -60, TEST_JWT_SECRET)
+            .expect("mint expired jwt")
+            .token;
+
+    let agent_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM member WHERE workspace_id = $1 AND kind = 'agent' LIMIT 1",
+    )
+    .bind(fx_a.ws)
+    .fetch_one(&su)
+    .await
+    .expect("agent id");
+    let tok_agent = momo_auth::mint_agent_bearer(fx_a.ws).expect("mint agent bearer");
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), ARRAY['agent:runs:callback'], 'u8-ag')",
+    )
+    .bind(fx_a.ws)
+    .bind(agent_id)
+    .bind(&tok_agent)
+    .execute(&su)
+    .await
+    .expect("insert agent token");
+
+    let holds_url = format!("{base}/v1/workspaces/{}/model-key-unknown-holds", fx_a.ws);
+    let team_confirm_url = format!("{holds_url}/{team_hold_id}/confirm");
+    let personal_confirm_url = format!("{holds_url}/{personal_hold_id}/confirm");
+    let attempts_url = format!(
+        "{base}/v1/workspaces/{}/model-key-unknown-attempts",
+        fx_a.ws
+    );
+    let team_close_url = format!("{attempts_url}/{}/close", team_atts[0]);
+    let personal_close_url = format!("{attempts_url}/{}/close", personal_atts[0]);
+    let reserved_close_url = format!("{attempts_url}/{reserved_team_att}/close");
+    let missing_close_url = format!("{attempts_url}/{}/close", Uuid::new_v4());
+
+    let billed_body = serde_json::json!({
+        "evidence": "billed",
+        "evidenceRef": "u8-team-inv/1",
+        "actualCostMicroUsd": USD
+    });
+    let not_billed_body = serde_json::json!({
+        "evidence": "not_billed",
+        "evidenceRef": "u8-personal#1"
+    });
+    let invalid_body = serde_json::json!({
+        "evidence": "not_billed",
+        "evidenceRef": "u8-bad",
+        "actualCostMicroUsd": 1
+    });
+
+    // 1. While 4 unknowns remain pending, both hold confirms are blocked with 409.
+    assert_eq!(
+        http.post(&team_confirm_url)
+            .bearer_auth(&tok_owner)
+            .send()
+            .await
+            .expect("team confirm 409")
+            .status(),
+        409
+    );
+    assert_eq!(
+        http.post(&personal_confirm_url)
+            .bearer_auth(&tok_member)
+            .send()
+            .await
+            .expect("personal confirm 409")
+            .status(),
+        409
+    );
+
+    // 2. Expired JWT -> 401 on GET and POST.
+    assert_eq!(
+        http.get(&attempts_url)
+            .bearer_auth(&tok_expired)
+            .send()
+            .await
+            .expect("exp get attempts")
+            .status(),
+        401
+    );
+    assert_eq!(
+        http.post(&team_close_url)
+            .bearer_auth(&tok_expired)
+            .json(&billed_body)
+            .send()
+            .await
+            .expect("exp post close")
+            .status(),
+        401
+    );
+
+    // 3. GET /model-key-unknown-attempts visibility split:
+    //    - owner & admin see ONLY the 4 team unknown attempts (0 personal, 0 reserved)
+    //    - member & member+install_op see ONLY their own 4 personal unknown attempts (0 team)
+    //    - guest, guest+install_op, agent, foreign, foreign+install_op, owner dev token -> 403.
+    for (label, tok) in [("owner", &tok_owner), ("admin", &tok_admin)] {
+        let resp = http
+            .get(&attempts_url)
+            .bearer_auth(tok)
+            .send()
+            .await
+            .expect(label);
+        assert_eq!(resp.status(), 200, "{label} GET attempts");
+        let list: Value = resp.json().await.expect("parse admin attempts");
+        assert_eq!(list["schema"], "momo.model_key_unknown_attempts.v0");
+        let arr = list["attempts"].as_array().expect("attempts array");
+        assert_eq!(arr.len(), 4, "{label} must see only 4 team unknowns");
+        for item in arr {
+            assert_eq!(item["keyScope"], "team");
+            assert_eq!(item["keyRefId"], team_key.to_string());
+            assert_eq!(item["maxReservedMicroUsd"], USD);
+            assert!(item.get("ownerMemberId").is_none());
+        }
+    }
+    for (label, tok) in [
+        ("member", &tok_member),
+        ("member_install_op", &tok_member_install_op),
+    ] {
+        let resp = http
+            .get(&attempts_url)
+            .bearer_auth(tok)
+            .send()
+            .await
+            .expect(label);
+        assert_eq!(resp.status(), 200, "{label} GET attempts");
+        let list: Value = resp.json().await.expect("parse member attempts");
+        let arr = list["attempts"].as_array().expect("attempts array");
+        assert_eq!(
+            arr.len(),
+            4,
+            "{label} must see only own 4 personal unknowns"
+        );
+        for item in arr {
+            assert_eq!(item["keyScope"], "personal");
+            assert_eq!(item["keyRefId"], personal_key.to_string());
+            assert_eq!(item["ownerMemberId"], fx_a.member.id.to_string());
+        }
+    }
+    for (label, tok) in [
+        ("guest", &tok_guest),
+        ("guest_install_op", &tok_guest_install_op),
+        ("agent", &tok_agent),
+        ("foreign_owner", &tok_b_owner),
+        ("foreign_install_op", &tok_b_install_op),
+        ("owner_dev_non_full", &tok_owner_dev),
+    ] {
+        assert_eq!(
+            http.get(&attempts_url)
+                .bearer_auth(tok)
+                .send()
+                .await
+                .expect(label)
+                .status(),
+            403,
+            "{label} GET attempts must be 403"
+        );
+    }
+
+    // 4. Negative controls on POST /close:
+    //    - Team attempt: member & member+install_op get 404 (even with invalid body, no oracle);
+    //      guest / guest+install_op / agent / foreign / foreign+install_op / owner dev -> 403.
+    //    - Personal attempt: ws owner & ws admin get 404 (even with invalid body, no oracle);
+    //      guest+install_op / foreign+install_op / owner dev -> 403.
+    //    - Missing UUID: owner gets identical 404.
+    for (label, tok, body) in [
+        ("member valid", &tok_member, &billed_body),
+        ("member invalid body", &tok_member, &invalid_body),
+        ("member_install_op", &tok_member_install_op, &billed_body),
+    ] {
+        let resp = http
+            .post(&team_close_url)
+            .bearer_auth(tok)
+            .json(body)
+            .send()
+            .await
+            .expect(label);
+        assert_eq!(resp.status(), 404, "{label} team close must be 404");
+        let err_json: Value = resp.json().await.expect("parse 404");
+        assert_eq!(
+            err_json["error"]["code"],
+            "model_key_unknown_attempt_not_found"
+        );
+    }
+    for (label, tok) in [
+        ("guest", &tok_guest),
+        ("guest_install_op", &tok_guest_install_op),
+        ("agent", &tok_agent),
+        ("foreign_owner", &tok_b_owner),
+        ("foreign_install_op", &tok_b_install_op),
+        ("owner_dev_non_full", &tok_owner_dev),
+    ] {
+        assert_eq!(
+            http.post(&team_close_url)
+                .bearer_auth(tok)
+                .json(&billed_body)
+                .send()
+                .await
+                .expect(label)
+                .status(),
+            403,
+            "{label} team close must be 403"
+        );
+    }
+    for (label, tok, body) in [
+        ("ws_owner valid", &tok_owner, &not_billed_body),
+        ("ws_owner invalid body", &tok_owner, &invalid_body),
+        ("ws_admin valid", &tok_admin, &not_billed_body),
+    ] {
+        let resp = http
+            .post(&personal_close_url)
+            .bearer_auth(tok)
+            .json(body)
+            .send()
+            .await
+            .expect(label);
+        assert_eq!(
+            resp.status(),
+            404,
+            "{label} must NOT close another member's personal attempt"
+        );
+    }
+    for (label, tok) in [
+        ("guest_install_op", &tok_guest_install_op),
+        ("foreign_install_op", &tok_b_install_op),
+        ("owner_dev_non_full", &tok_owner_dev),
+    ] {
+        assert_eq!(
+            http.post(&personal_close_url)
+                .bearer_auth(tok)
+                .json(&not_billed_body)
+                .send()
+                .await
+                .expect(label)
+                .status(),
+            403,
+            "{label} personal close must be 403"
+        );
+    }
+    assert_eq!(
+        http.post(&missing_close_url)
+            .bearer_auth(&tok_owner)
+            .json(&billed_body)
+            .send()
+            .await
+            .expect("missing close")
+            .status(),
+        404
+    );
+
+    // Authorized owner gets 400 on invalid billing evidence and 409 on non-unknown (`reserved`).
+    assert_eq!(
+        http.post(&team_close_url)
+            .bearer_auth(&tok_owner)
+            .json(&invalid_body)
+            .send()
+            .await
+            .expect("owner invalid body")
+            .status(),
+        400
+    );
+    let not_unknown_resp = http
+        .post(&reserved_close_url)
+        .bearer_auth(&tok_owner)
+        .json(&billed_body)
+        .send()
+        .await
+        .expect("close reserved attempt");
+    assert_eq!(not_unknown_resp.status(), 409);
+    let not_unknown_json: Value = not_unknown_resp.json().await.expect("parse 409");
+    assert_eq!(
+        not_unknown_json["error"]["code"],
+        "model_key_unknown_attempt_not_unknown"
+    );
+    assert_eq!(close_audits(&su, team_atts[0]).await.len(), 0);
+    assert_eq!(close_audits(&su, personal_atts[0]).await.len(), 0);
+
+    // 5. Revocation race: demote fx_a.admin while POST /close waits on workspace_membership lock ->
+    //    refused (404), 0 state changes, 0 audit rows.
+    let mut rev_tx = su.begin().await.expect("begin rev tx");
+    sqlx::query(
+        "SELECT 1 FROM workspace_membership WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(fx_a.ws)
+    .bind(fx_a.admin.id)
+    .fetch_one(&mut *rev_tx)
+    .await
+    .expect("lock admin membership");
+    let http_race = http.clone();
+    let url_race = team_close_url.clone();
+    let tok_race = tok_admin.clone();
+    let body_race = billed_body.clone();
+    let race_handle = tokio::spawn(async move {
+        http_race
+            .post(&url_race)
+            .bearer_auth(&tok_race)
+            .json(&body_race)
+            .send()
+            .await
+            .expect("race close")
+            .status()
+    });
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(fx_a.ws)
+    .bind(fx_a.admin.id)
+    .execute(&mut *rev_tx)
+    .await
+    .expect("demote admin");
+    rev_tx.commit().await.expect("commit demotion");
+    let race_status = timeout(Duration::from_secs(5), race_handle)
+        .await
+        .expect("race finished")
+        .expect("race join");
+    assert_eq!(
+        race_status, 404,
+        "close racing behind admin role revocation must be refused with 0 writes"
+    );
+    assert_eq!(close_audits(&su, team_atts[0]).await.len(), 0);
+
+    // 6. Positive control (team key): concurrent double HTTP close by owner -> 1 closed + 1
+    //    already_closed, 1 audit row, pending drops 4 -> 3, hold stays unconfirmed until explicit
+    //    POST /model-key-unknown-holds/{holdId}/confirm now returns 200!
+    let barrier = Arc::new(Barrier::new(2));
+    let mut tasks = Vec::new();
+    for _ in 0..2 {
+        let (http, url, tok, body, barrier) = (
+            http.clone(),
+            team_close_url.clone(),
+            tok_owner.clone(),
+            billed_body.clone(),
+            barrier.clone(),
+        );
+        tasks.push(tokio::spawn(async move {
+            barrier.wait().await;
+            let resp = http
+                .post(&url)
+                .bearer_auth(&tok)
+                .json(&body)
+                .send()
+                .await
+                .expect("concurrent close");
+            assert_eq!(resp.status(), 200);
+            resp.json::<Value>().await.expect("parse close resp")
+        }));
+    }
+    let mut outcomes = Vec::new();
+    let mut changed_count = 0usize;
+    for task in tasks {
+        let body = task.await.expect("join close");
+        assert_eq!(body["schema"], "momo.model_key_unknown_attempt_close.v0");
+        assert_eq!(body["attemptId"], team_atts[0].to_string());
+        assert_eq!(body["confirmedSpentMicroUsd"], USD);
+        assert_eq!(body["unknownReservedMicroUsd"], 3 * USD);
+        if body["changed"] == true {
+            changed_count += 1;
+        }
+        outcomes.push(body["outcome"].as_str().expect("outcome").to_string());
+    }
+    outcomes.sort();
+    assert_eq!(outcomes, ["already_closed", "closed"]);
+    assert_eq!(changed_count, 1);
+    assert_eq!(close_audits(&su, team_atts[0]).await.len(), 1);
+
+    let owner_after_list: Value = http
+        .get(&attempts_url)
+        .bearer_auth(&tok_owner)
+        .send()
+        .await
+        .expect("owner list after close")
+        .json()
+        .await
+        .expect("parse list after close");
+    assert_eq!(
+        owner_after_list["attempts"].as_array().expect("arr").len(),
+        3,
+        "closed attempt must leave pending list (4 -> 3)"
+    );
+    // Closing an attempt does NOT clear the hold automatically (ADR-0147 D4).
+    let hold_still_unconfirmed: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT confirmed_at FROM model_key_unknown_hold WHERE id = $1")
+            .bind(team_hold_id)
+            .fetch_one(&su)
+            .await
+            .expect("read team hold");
+    assert!(hold_still_unconfirmed.is_none());
+
+    // Now that pending == 3 (< 4), existing confirm endpoint succeeds with 200!
+    let team_confirm_resp = http
+        .post(&team_confirm_url)
+        .bearer_auth(&tok_owner)
+        .send()
+        .await
+        .expect("confirm team hold after close");
+    assert_eq!(team_confirm_resp.status(), 200);
+    let team_confirm_json: Value = team_confirm_resp.json().await.expect("parse team confirm");
+    assert_eq!(team_confirm_json["outcome"], "confirmed");
+    assert_eq!(team_confirm_json["changed"], true);
+
+    // 7. Positive control (personal key): member closes one own personal attempt via HTTP
+    //    (`not_billed`), pending drops 4 -> 3, hold stays latched until member confirms (200).
+    let p_close_resp = http
+        .post(&personal_close_url)
+        .bearer_auth(&tok_member)
+        .json(&not_billed_body)
+        .send()
+        .await
+        .expect("member close personal attempt");
+    assert_eq!(p_close_resp.status(), 200);
+    let p_close_json: Value = p_close_resp.json().await.expect("parse personal close");
+    assert_eq!(p_close_json["outcome"], "closed");
+    assert_eq!(p_close_json["changed"], true);
+    assert_eq!(p_close_json["confirmedSpentMicroUsd"], 0);
+    assert_eq!(p_close_json["unknownReservedMicroUsd"], 3 * USD);
+    assert_eq!(close_audits(&su, personal_atts[0]).await.len(), 1);
+
+    let member_after_list: Value = http
+        .get(&attempts_url)
+        .bearer_auth(&tok_member)
+        .send()
+        .await
+        .expect("member list after close")
+        .json()
+        .await
+        .expect("parse member list after close");
+    assert_eq!(
+        member_after_list["attempts"].as_array().expect("arr").len(),
+        3
+    );
+    let p_hold_still_unconfirmed: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT confirmed_at FROM model_key_unknown_hold WHERE id = $1")
+            .bind(personal_hold_id)
+            .fetch_one(&su)
+            .await
+            .expect("read personal hold");
+    assert!(p_hold_still_unconfirmed.is_none());
+
+    let p_confirm_resp = http
+        .post(&personal_confirm_url)
+        .bearer_auth(&tok_member)
+        .send()
+        .await
+        .expect("confirm personal hold after close");
+    assert_eq!(p_confirm_resp.status(), 200);
+    let p_confirm_json: Value = p_confirm_resp.json().await.expect("parse personal confirm");
+    assert_eq!(p_confirm_json["outcome"], "confirmed");
+    assert_eq!(p_confirm_json["changed"], true);
+
+    cleanup_team_chain_keys(&su, &[team_key]).await;
+}
