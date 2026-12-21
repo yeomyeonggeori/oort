@@ -222,6 +222,8 @@ pub enum ClassificationSource {
     LegacyTeamRegistration,
     LegacyCohostedHermes,
     LegacyTeamHosted,
+    PromotedFromPersonal,
+    RevertedFromTeam,
 }
 
 impl ClassificationSource {
@@ -236,6 +238,8 @@ impl ClassificationSource {
             Self::LegacyTeamRegistration => "legacy_team_registration",
             Self::LegacyCohostedHermes => "legacy_cohosted_hermes",
             Self::LegacyTeamHosted => "legacy_team_hosted",
+            Self::PromotedFromPersonal => "promoted_from_personal",
+            Self::RevertedFromTeam => "reverted_from_team",
         }
     }
 }
@@ -679,6 +683,57 @@ pub async fn member_qualification_in_tx(
         is_human: row.try_get("is_human")?,
         is_active: row.try_get("is_active")?,
         is_not_deleted: row.try_get("is_not_deleted")?,
+        role: role_raw.as_deref().and_then(RegistrationCallerRole::parse),
+    }))
+}
+
+/// Lock the member's `workspace_membership` and `member` rows `FOR SHARE` in
+/// deterministic order (`workspace_membership` first, then `member`) and read
+/// their current qualification facts inside a tenant-scoped transaction.
+///
+/// The two-statement order matches `membership_lifecycle::load_target`
+/// (`FOR UPDATE OF wm FOR NO KEY UPDATE OF m`),
+/// `momo_auth::active_workspace_role_for_update`, and
+/// `terminate_workspace_membership_in_tx` (`DELETE workspace_membership` before
+/// `UPDATE member`), so concurrent guest conversions (`UPDATE workspace_membership`)
+/// and suspensions (`UPDATE member SET status = 'suspended'`) serialize cleanly
+/// with creation transactions without deadlocking. `FOR SHARE` conflicts with
+/// `FOR NO KEY UPDATE`/`FOR UPDATE` while permitting FK `FOR KEY SHARE` locks.
+pub async fn lock_member_qualification_for_share_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<MemberQualificationFacts>, DbError> {
+    let role_raw: Option<String> = sqlx::query_scalar(
+        "SELECT role::text \
+           FROM workspace_membership \
+          WHERE workspace_id = $1 AND member_id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let member_row = sqlx::query(
+        "SELECT (kind = 'human') AS is_human, \
+                (status = 'active') AS is_active, \
+                (deleted_at IS NULL) AS is_not_deleted \
+           FROM member \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(member_row) = member_row else {
+        return Ok(None);
+    };
+    Ok(Some(MemberQualificationFacts {
+        is_human: member_row.try_get("is_human")?,
+        is_active: member_row.try_get("is_active")?,
+        is_not_deleted: member_row.try_get("is_not_deleted")?,
         role: role_raw.as_deref().and_then(RegistrationCallerRole::parse),
     }))
 }
@@ -2463,6 +2518,141 @@ pub async fn confirm_agent_classification_in_tx(
             confirmations: updated_confs.into_iter().map(|c| c.record).collect(),
         })),
     }
+}
+
+/// Transition a classified `personal` agent in place to `team` with
+/// `co_managing_owner_id = owner_member_id` as part of personal-to-team
+/// promotion (#7756 · ADR-0229 D1-4 · ADR-0228 D1).
+///
+/// Clears `connector_owner_human_id` while classified as `team` so retained
+/// personal apps cannot be read on anyone's request (owner or teammate), and
+/// optionally detaches the personal subscription link fields.
+pub(crate) async fn apply_personal_to_team_promotion_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    owner_member_id: Uuid,
+    detach_subscription: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'team', \
+                classification_status = 'classified', \
+                classification_source = $3, \
+                classification_pending_reason = NULL, \
+                co_managing_owner_id = $4, \
+                classified_at = now(), \
+                connector_owner_human_id = NULL, \
+                personal_agent = CASE WHEN $5 THEN false ELSE personal_agent END, \
+                personal_disabled_at = CASE WHEN $5 THEN NULL ELSE personal_disabled_at END, \
+                subscription_device_id = CASE WHEN $5 THEN NULL ELSE subscription_device_id END \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(ClassificationSource::PromotedFromPersonal.as_str())
+    .bind(owner_member_id)
+    .bind(detach_subscription)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Complete transfer of a co-managed team agent to full team ownership (#7787 · 승3):
+/// clears `co_managing_owner_id`, closes personal app binding (`connector_owner_human_id`),
+/// and optionally detaches personal subscription fields. Never alters `member.id` or
+/// `owner_only` final-guard columns.
+pub(crate) async fn apply_team_transfer_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    detach_subscription: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET co_managing_owner_id = NULL, \
+                connector_owner_human_id = NULL, \
+                personal_agent = CASE WHEN $3 THEN false ELSE personal_agent END, \
+                personal_disabled_at = CASE WHEN $3 THEN NULL ELSE personal_disabled_at END, \
+                subscription_device_id = CASE WHEN $3 THEN NULL ELSE subscription_device_id END, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(detach_subscription)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Detach a retained personal subscription on a transferred team agent (#7787 · 승3).
+pub(crate) async fn detach_personal_subscription_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET personal_agent = false, \
+                personal_disabled_at = NULL, \
+                subscription_device_id = NULL, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Revert a promoted team agent back to `personal` (#7787 · 승3):
+/// restores `classification = 'personal'`, records `classification_source = 'reverted_from_team'`,
+/// clears `co_managing_owner_id`, detaches team default AI (`model_source = 'agent'`), and
+/// restores `connector_owner_human_id` only when the owner had retained a suspended personal app.
+pub(crate) async fn apply_revert_to_personal_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    restored_connector_owner_id: Option<Uuid>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'personal', \
+                classification_status = 'classified', \
+                classification_source = $3, \
+                classification_pending_reason = NULL, \
+                co_managing_owner_id = NULL, \
+                model_source = 'agent', \
+                connector_owner_human_id = $4, \
+                classified_at = now(), \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(ClassificationSource::RevertedFromTeam.as_str())
+    .bind(restored_connector_owner_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Build the structured `audit_log.detail` payload written once when personal-to-team
+/// promotion settles (#7756).
+pub fn promotion_promoted_audit_detail(
+    proposal_id: Uuid,
+    team_co_owner: Option<Uuid>,
+    sole_admin_self_promotion: bool,
+    connections: serde_json::Value,
+) -> serde_json::Value {
+    serde_json::json!({
+        "proposal_id": proposal_id,
+        "co_managing_owner_id": team_co_owner,
+        "sole_admin_self_promotion": sole_admin_self_promotion,
+        "connections": connections,
+    })
 }
 
 #[cfg(test)]

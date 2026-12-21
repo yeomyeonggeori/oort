@@ -23,9 +23,11 @@ use async_trait::async_trait;
 use momo_settings::{
     generate_seal_nonce, parse_internal_auth_key, parse_seal_origin, sign_seal_request,
     verify_seal_response, ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultProbeRequest,
-    ModelVaultProbeResponse, ModelVaultSealRequest, ModelVaultSealResponse, PhotoDoorOp,
-    SealErrorBody, SealResponseAuthHeaders, MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES,
-    MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES, MODEL_VAULT_PROBE_PATH,
+    ModelVaultProbeResponse, ModelVaultRevokeRequest, ModelVaultRevokeResponse,
+    ModelVaultSealRequest, ModelVaultSealResponse, PhotoDoorOp, SealErrorBody,
+    SealResponseAuthHeaders, MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
+    MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES, MODEL_VAULT_PROBE_PATH,
+    MODEL_VAULT_REVOKE_MAX_RESPONSE_BYTES, MODEL_VAULT_REVOKE_PATH,
     MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
     MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
     VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
@@ -136,6 +138,14 @@ pub trait ModelVaultSealClient: Send + Sync {
         &self,
         request: &ModelVaultProbeRequest,
     ) -> Result<ModelVaultProbeResponse, SealClientError>;
+
+    /// Revoke or delete stored model credentials inside the worker so DB
+    /// `model_vault_change_epoch` and the external revocation ledger advance
+    /// atomically (ADR-0228 D4 / #7793).
+    async fn revoke(
+        &self,
+        request: &ModelVaultRevokeRequest,
+    ) -> Result<ModelVaultRevokeResponse, SealClientError>;
 }
 
 /// A drawing call waits for the image model (`momo_image_model::DEFAULT_DEADLINE`, 120 s) and a
@@ -442,6 +452,21 @@ impl ModelVaultSealClient for HttpModelVaultSealClient {
             body_bytes,
             Some(DEFAULT_VAULT_PROBE_TIMEOUT),
             MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES,
+        )
+        .await
+    }
+
+    async fn revoke(
+        &self,
+        request: &ModelVaultRevokeRequest,
+    ) -> Result<ModelVaultRevokeResponse, SealClientError> {
+        let body_bytes =
+            serde_json::to_vec(request).map_err(|_| SealClientError::RequestPrepFailed)?;
+        self.exchange(
+            MODEL_VAULT_REVOKE_PATH,
+            body_bytes,
+            None,
+            MODEL_VAULT_REVOKE_MAX_RESPONSE_BYTES,
         )
         .await
     }

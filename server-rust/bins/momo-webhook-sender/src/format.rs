@@ -205,6 +205,13 @@ fn project_event(event: &Value) -> EventProjection {
             };
             ("oort · 작업 상태 변경", Some(status_line))
         }
+        kind if kind.starts_with("system.")
+            && matches!(event["status"].as_str(), Some("firing" | "recovered")) =>
+        {
+            let st = event["status"].as_str().unwrap_or("firing");
+            metadata.push(("상태", st.into()));
+            ("oort · 시스템 경보", Some(format!("{kind} ({st})")))
+        }
         _ => {
             push_opt_str(&mut metadata, "채널", data, "channel_id");
             push_opt_str(&mut metadata, "글", data, "message_id");

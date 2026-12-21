@@ -676,6 +676,8 @@ pub enum VaultOriginalPublishError {
     AnchorChannelNotRegular,
     #[error("anchor channel is archived")]
     AnchorChannelArchived,
+    #[error("anchor channel is confidential")]
+    AnchorChannelConfidential,
     #[error("publisher must be an active non-guest member of the anchor channel")]
     NotAnchorChannelMember,
     #[error("attachment not found")]
@@ -1622,10 +1624,9 @@ pub async fn list_collections_with_items_in_tx(
 ///
 /// Enforces tenant binding, complete messageless attachment, live anchor-channel non-guest
 /// membership (`ms.left_at IS NULL AND ms.role <> 'guest'`), active non-deleted human viewer,
-/// and non-guest workspace membership BEFORE any count, page boundary, metadata, or byte read.
-/// Archived anchor channels stay readable to their current non-guest members (ADR-0231 D2 /
-/// ADR-0229 R20). The uploader is LEFT JOINed so the uploader leaving the workspace never hides
-/// a published original.
+/// non-guest workspace membership, and `channel_file_policy` (`cfp`) BEFORE any count, page
+/// boundary, metadata, or byte read. Archived regular anchor channels stay readable to current
+/// non-guest members (ADR-0231 D2 / D5 / 증보 §1 / ADR-0229 R20). The uploader is LEFT JOINed.
 const VAULT_ORIGINAL_AUTHORIZED_FROM: &str = "FROM file_vault_original fvo \
      JOIN attachment a \
        ON a.workspace_id = fvo.workspace_id \
@@ -1652,9 +1653,18 @@ const VAULT_ORIGINAL_AUTHORIZED_FROM: &str = "FROM file_vault_original fvo \
        ON viewer_wm.workspace_id = fvo.workspace_id \
       AND viewer_wm.member_id = $2 \
       AND viewer_wm.role <> 'guest' \
+     LEFT JOIN channel_file_policy cfp \
+       ON cfp.workspace_id = fvo.workspace_id \
+      AND cfp.channel_id = fvo.anchor_channel_id \
      LEFT JOIN member pub \
        ON pub.workspace_id = fvo.workspace_id \
       AND pub.id = fvo.published_by_member_id";
+
+/// Anchor-channel policy predicate for workspace vault reads (ADR-0231 D5 · D6 · 증보 §1):
+/// confidential channels and `channel_only` export channels stay closed in the workspace vault
+/// even for live anchor-channel members; channels with no policy row keep the regular default.
+const VAULT_ORIGINAL_ANCHOR_POLICY_OPEN: &str =
+    "NOT COALESCE(cfp.is_confidential, false) AND COALESCE(cfp.export_scope, 'workspace') = 'workspace'";
 
 /// Shared WHERE for authorized workspace vault original reads:
 /// `$1` = workspace_id, `$2` = viewer_member_id, `$3` = anchor_channel_id filter,
@@ -1665,6 +1675,7 @@ fn vault_original_where_sql() -> String {
     format!(
         "fvo.workspace_id = $1 \
          AND fvo.deleted_at IS NULL \
+         AND {VAULT_ORIGINAL_ANCHOR_POLICY_OPEN} \
          AND ($3::uuid IS NULL OR fvo.anchor_channel_id = $3) \
          AND ($4::text IS NULL OR fvo.source = $4) \
          AND {kind_pred} \
@@ -1675,10 +1686,19 @@ fn vault_original_where_sql() -> String {
     )
 }
 
+/// Anchor-channel policy check for [`publish_vault_original_in_tx`] (ADR-0231 D5 · D6 · #7828).
+fn vault_original_publish_policy_blocked_sql() -> String {
+    let publish_policy = VAULT_ORIGINAL_ANCHOR_POLICY_OPEN;
+    format!(
+        "SELECT NOT ({publish_policy}) FROM channel_file_policy cfp \
+          WHERE cfp.workspace_id = $1 AND cfp.channel_id = $2 FOR SHARE"
+    )
+}
+
 /// Storage-layer publish function: promotes one completed messageless attachment into a single
 /// published workspace vault original (`version_no = 1`) bound to one workspace, one closed source,
-/// and one regular non-archived anchor channel the publisher currently belongs to
-/// (ADR-0231 증보 #6249 1절 · #6702).
+/// and one regular non-archived non-confidential anchor channel the publisher currently belongs to
+/// (ADR-0231 D5 · D6 · 증보 #6249 1절 · #6702 · #7828).
 ///
 /// Multi-file batch jobs, storage quota reservations, and upload HTTP routes belong to the next
 /// slice.
@@ -1692,6 +1712,8 @@ pub async fn publish_vault_original_in_tx(
     via_token_id: Option<Uuid>,
 ) -> Result<Result<PublishedVaultOriginal, VaultOriginalPublishError>, DbError> {
     // 1. Publisher must be an active non-deleted non-guest human in this workspace.
+    //    Lock FOR SHARE (matching file_policy.rs lock order: wm/m -> channel -> membership -> cfp)
+    //    so concurrent workspace revocation/demotion serializes before publication.
     let publisher_role: Option<String> = sqlx::query_scalar(
         "SELECT wm.role::text \
            FROM workspace_membership wm \
@@ -1703,7 +1725,7 @@ pub async fn publish_vault_original_in_tx(
             AND m.kind = 'human' \
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
-          LIMIT 1",
+          FOR SHARE OF wm, m",
     )
     .bind(workspace_id)
     .bind(publisher_member_id)
@@ -1719,23 +1741,17 @@ pub async fn publish_vault_original_in_tx(
         return Ok(Err(VaultOriginalPublishError::PublisherNotEligible));
     }
 
-    // 2. Anchor channel must be an existing, non-archived regular channel (public or private;
-    //    never DM or group DM) where the publisher holds a live non-guest membership.
+    // 2. Lock anchor channel FOR UPDATE so concurrent archives or first-time confidential policy
+    //    inserts (which hold FOR KEY SHARE on channel via FK) serialize cleanly.
     let ch_row = sqlx::query(
-        "SELECT c.kind::text AS kind, c.archived_at, ms.role::text AS channel_role \
+        "SELECT c.kind::text AS kind, c.archived_at \
            FROM channel c \
-           LEFT JOIN membership ms \
-             ON ms.workspace_id = c.workspace_id \
-            AND ms.channel_id = c.id \
-            AND ms.member_id = $3 \
-            AND ms.left_at IS NULL \
           WHERE c.workspace_id = $1 \
             AND c.id = $2 \
-          FOR SHARE OF c",
+          FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(anchor_channel_id)
-    .bind(publisher_member_id)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(ch_row) = ch_row else {
@@ -1743,10 +1759,23 @@ pub async fn publish_vault_original_in_tx(
     };
     let ch_kind: String = ch_row.try_get("kind")?;
     let archived_at: Option<DateTime<Utc>> = ch_row.try_get("archived_at")?;
-    let channel_role_raw: Option<String> = ch_row.try_get("channel_role")?;
 
-    // Check live membership before channel kind / archived state so non-members cannot probe
-    // private or archived channels through error discrimination.
+    // Check live membership (FOR SHARE so concurrent leave/kick/demote serializes) before channel
+    // kind, archived state, and confidential policy so non-members cannot probe private channels.
+    let channel_role_raw: Option<String> = sqlx::query_scalar(
+        "SELECT ms.role::text \
+           FROM membership ms \
+          WHERE ms.workspace_id = $1 \
+            AND ms.channel_id = $2 \
+            AND ms.member_id = $3 \
+            AND ms.left_at IS NULL \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(anchor_channel_id)
+    .bind(publisher_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
     let Some(channel_role) = channel_role_raw
         .as_deref()
         .and_then(WorkspaceRole::from_db_label)
@@ -1761,6 +1790,19 @@ pub async fn publish_vault_original_in_tx(
     }
     if archived_at.is_some() {
         return Ok(Err(VaultOriginalPublishError::AnchorChannelArchived));
+    }
+
+    // Refuse confidential or channel_only anchor channels inside the same transaction; FOR SHARE
+    // serializes against concurrent UPDATE channel_file_policy transactions.
+    let policy_sql = vault_original_publish_policy_blocked_sql();
+    let policy_blocked = sqlx::query_scalar::<_, bool>(&policy_sql)
+        .bind(workspace_id)
+        .bind(anchor_channel_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .unwrap_or(false);
+    if policy_blocked {
+        return Ok(Err(VaultOriginalPublishError::AnchorChannelConfidential));
     }
 
     // 3. Lock the target attachment FOR UPDATE so concurrent message binds, schedules, or reclaim
@@ -1995,7 +2037,8 @@ pub async fn list_vault_originals_in_tx(
 }
 
 /// Read metadata for one active messageless vault original if and only if `viewer_member_id` is
-/// currently an active non-guest human member of its anchor channel.
+/// currently an active non-guest human member of its anchor channel and the anchor channel's
+/// current file policy allows workspace vault reads (not confidential / not `channel_only`).
 pub async fn load_readable_vault_original_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -2017,7 +2060,8 @@ pub async fn load_readable_vault_original_in_tx(
             AND am.attachment_id = a.id \
           WHERE fvo.workspace_id = $1 \
             AND fvo.id = $3 \
-            AND fvo.deleted_at IS NULL"
+            AND fvo.deleted_at IS NULL \
+            AND {VAULT_ORIGINAL_ANCHOR_POLICY_OPEN}"
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
@@ -2029,7 +2073,8 @@ pub async fn load_readable_vault_original_in_tx(
 }
 
 /// Load the underlying complete [`Attachment`] for one active messageless vault original if and
-/// only if `viewer_member_id` is currently an active non-guest human member of its anchor channel.
+/// only if `viewer_member_id` is currently an active non-guest human member of its anchor channel
+/// and the anchor channel's current file policy allows workspace vault reads.
 ///
 /// Used by `GET|HEAD /v1/workspaces/{ws}/file-vault/originals/{id}/content`.
 pub async fn load_readable_vault_original_attachment_in_tx(
@@ -2038,13 +2083,15 @@ pub async fn load_readable_vault_original_attachment_in_tx(
     viewer_member_id: Uuid,
     original_id: Uuid,
 ) -> Result<Option<Attachment>, DbError> {
+    let content_policy = VAULT_ORIGINAL_ANCHOR_POLICY_OPEN;
     let sql = format!(
         "SELECT a.id, a.channel_id, a.uploader_member_id, a.message_id, a.drive_file_id, \
                 a.name, a.mime, a.size_bytes, a.status, a.created_at \
            {VAULT_ORIGINAL_AUTHORIZED_FROM} \
           WHERE fvo.workspace_id = $1 \
             AND fvo.id = $3 \
-            AND fvo.deleted_at IS NULL"
+            AND fvo.deleted_at IS NULL \
+            AND {content_policy}"
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
@@ -2965,7 +3012,23 @@ mod tests {
         assert!(VAULT_ORIGINAL_AUTHORIZED_FROM.contains("viewer_wm.role <> 'guest'"));
         assert!(VAULT_ORIGINAL_AUTHORIZED_FROM.contains("a.status = 'complete'"));
         assert!(VAULT_ORIGINAL_AUTHORIZED_FROM.contains("a.message_id IS NULL"));
+        assert!(VAULT_ORIGINAL_AUTHORIZED_FROM.contains("LEFT JOIN channel_file_policy cfp"));
+        assert!(VAULT_ORIGINAL_AUTHORIZED_FROM.contains("cfp.workspace_id = fvo.workspace_id"));
+        assert!(VAULT_ORIGINAL_AUTHORIZED_FROM.contains("cfp.channel_id = fvo.anchor_channel_id"));
         assert!(vault_where.contains("fvo.deleted_at IS NULL"));
+        assert!(vault_where.contains("NOT COALESCE(cfp.is_confidential, false)"));
+        assert!(vault_where.contains("COALESCE(cfp.export_scope, 'workspace') = 'workspace'"));
+
+        let pub_policy = vault_original_publish_policy_blocked_sql();
+        assert!(pub_policy.contains("FROM channel_file_policy cfp"));
+        assert!(pub_policy.contains("cfp.workspace_id = $1 AND cfp.channel_id = $2"));
+        assert!(pub_policy.contains("NOT COALESCE(cfp.is_confidential, false)"));
+        assert!(pub_policy.contains("COALESCE(cfp.export_scope, 'workspace') = 'workspace'"));
+        assert!(pub_policy.contains("FOR SHARE"));
+        assert_eq!(
+            VaultOriginalPublishError::AnchorChannelConfidential.to_string(),
+            "anchor channel is confidential"
+        );
     }
 
     #[test]

@@ -374,6 +374,7 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `MOMO_DOORBELL_WORK_ONLY` | ✅ (기본 **on** — ADR-0171 증보, #6712). 미설정·빈값·`true`만 켬, 그 밖의 값은 끔. 켜져 있으면 맡긴 일(`agent_job`)과 실행 알림(`agent_run`)에만 울리고 일반 글은 받은함에만 쌓인다. 끄면 예전처럼 승인 채널의 모든 새 글에 울린다 |
 | `MOMO_DOORBELL_HOURLY_CAP` | ✅ (기본 `30`, 최소 `1` — ADR-0171 증보, #6712). 연결마다 슬라이딩 1시간 창에서 자동 초인종이 울릴 수 있는 최대 횟수. 넘친 시간에는 울리지 않고 받은함에만 쌓인다. 사람의 「다시 깨우기」 제한(60초 · 시간당 5회)은 별도로 유지된다 |
 | `MOMO_AGENT_PORT_EVENTS_ENABLED`·`MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS` | ✅ (기본 off — 옵트인, api 와 같은 값). 소문자 `true` 일 때만 사건 구독의 처음 확인과 「일이 왔다」 신호 drain 이 돈다(ADR-0162 증보 12). 요청마다 허용 목록 · 이름 풀이 · 공개 주소를 다시 검사하고 검사한 주소로만 연결한다 |
+| `MOMO_INSTALLATION_ALERT_ENABLED`·`_URL`·`_FORMAT`·`_STATUS_URL`·`_STATUS_TOKEN`·`_STATUS_TIMEOUT_MS`·`_POLL_INTERVAL_SECONDS`·`OORT_STATUS_DISABLED_WORKERS` | ✅ (기본 off — ADR-0234 D4 · #7778 · #7789). 정확히 `true`이고 `_URL`이 있을 때만 일반 발송 대기열(`webhook_delivery`)과 독립된 감시 루프가 돈다(끄면 요청 0건). `_FORMAT`은 `oort`(기본)·`slack`·`discord`, `_POLL_INTERVAL_SECONDS`는 기본 30초(최소 1초), 사설 `GET /v1/status` 조회 시간 제한 `_STATUS_TIMEOUT_MS`는 기본 **5000ms(5초, 최소 1ms)** 이다. `OORT_STATUS_DISABLED_WORKERS`는 api와 같은 규칙으로 꺼 둔 작업자를 뺀다(`relay`·모르는 이름은 기동 거부). 주소와 상태 토큰은 로그와 `Debug`에 남기지 않는다 |
 
 migrate/runtime-roles는 prod의 스위치를 그대로 읽는다: `DATABASE_URL`,
 `MOMO_RUNTIME_ROLE_PROVISION`(0|1), `MOMO_BOOTSTRAP_RUNTIME_ROLES`(0|1),

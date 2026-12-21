@@ -1,0 +1,4 @@
+# event-subscription-notice-lockdown (#7733; ADR-0233 D4):
+# momo_app alone holds SELECT/INSERT/UPDATE (no DELETE); every other role and PUBLIC hold nothing.
+event_subscription_notice
+allow event_subscription_notice momo_app SELECT,INSERT,UPDATE

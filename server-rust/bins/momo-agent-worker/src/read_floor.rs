@@ -56,6 +56,27 @@ pub async fn read_floor_snapshot_in_tx(
     if helper.member_id == Some(agent_member_id) {
         return Ok(ReadFloorSnapshot::Exempt);
     }
+    seat_read_floor_snapshot_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        access_layer_enabled,
+    )
+    .await
+}
+
+/// Read the raw channel read-floor snapshot for `(channel_id, agent_member_id)` through
+/// `public.agent_channel_read_floor_for_worker`, without the helper-window `Exempt` short-circuit
+/// (#7788): used to detect approval revocation or tier narrowing on channels read by helper tools
+/// between read time and reply publish time.
+pub async fn seat_read_floor_snapshot_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<ReadFloorSnapshot, DbError> {
     let tiered: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM channel \
           WHERE workspace_id = $1 AND id = $2 AND kind IN ('public', 'private'))",

@@ -3803,6 +3803,46 @@ paths:
         "422":
           description: Malformed JSON body or unknown key.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    delete:
+      tags: [membership]
+      operationId: revokeChannelAgentReadGrant
+      summary: Directly revoke an agent's live channel read grant (ADR-0229 D2 R28 · D3).
+      description: >
+        Closes a live channel read grant (`since_approved` or `history`) without
+        inserting a replacement row so only tier ① (`mention_thread`) remains when
+        the agent's channel seat and invocation permission are still valid, and
+        closes in-flight wide reads. Full human app session only; authorized for
+        either this channel's approver (R24) or the target agent's current active
+        non-guest human owner. Allowed on archived channels and while
+        `MOMO_CHANNEL_ACCESS_LAYER_ENABLED` is off. Idempotent (`changed: false`,
+        zero writes and zero audit rows) when no live grant exists; revoking a
+        live grant writes one audit row (`channel.agent_read_grant.revoked`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      responses:
+        "200":
+          description: Revoked (or already-narrow idempotent) read-grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeChannelReadGrantResponse"
+        "400":
+          description: Invalid channel or agent id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest (including guest owner), ordinary member, neighbor-channel admin, former owner, or outside workspace admin when an in-channel approver exists.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/access-requests:
     post:
@@ -4635,15 +4675,18 @@ paths:
       operationId: putWorkspaceModelKeyMonthlyCap
       summary: Set or clear the workspace-wide monthly team-key spend cap (with atomic audit).
       description: >
-        ADR-0147 addendum D1 / D2 / 로18 (#7737). Strictly limited to an active
-        workspace owner or admin on a human full app session in `{workspaceId}`.
-        `monthlyCapMicroUsd` is required: `null` clears the cap (unlimited),
-        `0` sets an explicit zero cap, up to `1000000000000` (1,000,000 USD in
-        integer micro-USD). Negatives, decimals, and out-of-range values are
-        refused (400) with a closed error code and zero storage changes. Writes
-        one `workspace_model_key_monthly_cap.updated` audit entry in the same
-        tenant transaction when the stored value changes (idempotent repeat with
-        the same value performs 0 writes and 0 extra audit entries).
+        ADR-0147 addendum D1 / D2 / 로18 (#7737, #7994). Strictly limited to an
+        active workspace owner or admin on a human full app session in
+        `{workspaceId}`. `monthlyCapMicroUsd` is required: `null` clears any
+        existing cap (unlimited). Until default-path ledger reservation and
+        cap-reached admin notifications are ready (#7994), setting or changing
+        any numeric cap (`0..=1000000000000`) is refused with `400`
+        (`workspace_monthly_cap_unavailable`) and zero storage or audit changes.
+        Negatives, decimals, and out-of-range values are refused (400) with a
+        closed error code and zero storage changes. Clearing a pre-existing cap
+        writes one `workspace_model_key_monthly_cap.updated` audit entry in the
+        same tenant transaction (idempotent repeat with `null` performs 0 writes
+        and 0 extra audit entries).
       security:
         - bearerAuth: []
       parameters:
@@ -4662,7 +4705,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkspaceModelKeyMonthlyCap"
         "400":
-          description: Missing, non-integer, negative, out-of-range `monthlyCapMicroUsd`, or unknown field.
+          description: >
+            Setting or changing a numeric cap is unavailable before enforcement
+            is ready (`workspace_monthly_cap_unavailable`), or `monthlyCapMicroUsd`
+            is missing, non-integer, negative, out of range, or paired with an
+            unknown field.
           content:
             application/json:
               schema:
@@ -4671,6 +4718,187 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-holds:
+    get:
+      tags: [agents]
+      operationId: listModelKeyUnknownHolds
+      summary: List persisted 4-unknown confirmation holds and deduplicated alerts visible to the caller.
+      description: >
+        ADR-0147 lines 389, 444, 538 and ADR-0228 line 281 (#7792). Requires a
+        human full app session in `{workspaceId}`. An active workspace owner or
+        admin sees team-key holds/alerts plus their own personal-key holds/alerts;
+        an active regular member sees only their own personal-key holds/alerts.
+        Guests, agents, foreign-workspace callers, and installation-operator-only
+        credentials are refused (403). Carries zero key material, zero
+        fingerprints, and zero provider response bodies.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Visible persisted holds and deduplicated alerts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelKeyUnknownHoldList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-holds/{holdId}/confirm:
+    post:
+      tags: [agents]
+      operationId: confirmModelKeyUnknownHold
+      summary: Confirm and clear one persisted 4-unknown confirmation hold once pending unknowns are below 4.
+      description: >
+        ADR-0147 lines 389, 444, 538, ADR-0228 line 281, and ADR-0229 R77
+        (#7792). Team-key holds may be confirmed only by an active human owner
+        or admin of `{workspaceId}`; personal-key holds may be confirmed only by
+        the active non-guest human owner of that personal key. Missing,
+        cross-workspace, and inaccessible holds return an identical 404 response.
+        Confirmation changes 0 period balances and never replays previously
+        stopped or queued requests. Concurrent or repeated confirmations apply
+        at most once (`already_confirmed`, `changed: false`, 0 extra audits).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: holdId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Hold confirmed once (or already confirmed on idempotent repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmModelKeyUnknownHoldResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Hold not found in this workspace or caller is not permitted to confirm it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Hold cannot be cleared while 4 or more unknown attempts remain unresolved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-attempts:
+    get:
+      tags: [agents]
+      operationId: listModelKeyUnknownAttempts
+      summary: List pending unknown model-key attempts visible to the caller.
+      description: >
+        ADR-0147 lines 389, 392, 536 and ADR-0228 line 281 (#7995). Requires a
+        human full app session in `{workspaceId}`. An active workspace owner or
+        admin sees team-key unknown attempts plus their own personal-key unknown
+        attempts; an active regular member sees only their own personal-key
+        unknown attempts. Guests, agents, foreign-workspace callers, and
+        installation-operator-only credentials are refused (403). Carries zero
+        key material, zero fingerprints, and zero provider response bodies.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Visible pending unknown attempts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelKeyUnknownAttemptList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-attempts/{attemptId}/close:
+    post:
+      tags: [agents]
+      operationId: closeModelKeyUnknownAttempt
+      summary: Close one pending unknown model-key attempt with verified billing evidence.
+      description: >
+        ADR-0147 lines 389, 392, 535-540, ADR-0228 line 281, and ADR-0229 R77
+        (#7252, #7995). Team-key attempts may be closed only by an active human
+        owner or admin of `{workspaceId}`; personal-key attempts may be closed
+        only by the active non-guest human owner of that personal key. Missing,
+        cross-workspace, and inaccessible attempts return an identical 404
+        response before request body validation. Settles or releases the attempt
+        in its original reservation period via `model_key_ledger_close_unknown`
+        with one atomic `model_key.unknown_attempt.closed` audit entry. Does not
+        clear any persisted 4-unknown confirmation hold (confirm separately once
+        pending unknowns are below 4). Concurrent or repeated closes apply at
+        most once (`already_closed`, `changed: false`, 0 extra audits).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: attemptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseModelKeyUnknownAttemptRequest"
+      responses:
+        "200":
+          description: Unknown attempt closed once (or already closed on idempotent repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloseModelKeyUnknownAttemptResponse"
+        "400":
+          description: Invalid billing evidence, reference format, or actual cost bounds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Attempt not found in this workspace or caller is not permitted to close it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Attempt is not in the pending unknown state.
           content:
             application/json:
               schema:
@@ -12591,6 +12819,63 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/teammate-device-delivery:
+    put:
+      tags: [memory]
+      operationId: putAgentTeamMemoryTeammateDeviceDelivery
+      summary: Allow or revoke teammate-invoked team memory delivery to an owner's device (workspace admin only, R55/R57).
+      description: >
+        ADR-0228 로5 · ADR-0229 R55/R57 (#7788). Only an active human workspace
+        owner or admin on a full person session may call this route. Enabling
+        requires a confirmed personal `local_machine` agent with a live
+        workspace admin team memory grant.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutTeammateDeviceDeliveryRequest"
+      responses:
+        "200":
+          description: Updated team memory grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace id, agent id, or request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Agent is not a confirmed personal local_machine agent or lacks a live admin grant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unknown field or malformed JSON payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/agents/pending-classifications:
     get:
       tags: [agents]
@@ -12709,3 +12994,517 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/promotion-proposals:
+    post:
+      tags: [agents]
+      operationId: createAgentPromotionProposal
+      summary: Propose promoting a classified personal agent to team and record the first decision.
+      description: >
+        ADR-0229 D1-4 · R13~R15 · D3 · ADR-0228 D1 (#7756). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off; answers 404 before DB access).
+        Requires a full human app session from the agent owner or an active
+        workspace admin. Records the proposer's decision without mutating agent
+        classification or connections until the counterparty approves the same
+        proposal. Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentPromotionProposalRequest"
+      responses:
+        "201":
+          description: Proposal created with proposer's first decision recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPromotionProposalResponse"
+        "400":
+          description: Invalid payload, missing actingRole for dual-role holder, or missing ownerPaysConfirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Agent owner or workspace admin on a full person session required, or admin tried to retain owner connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled or agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending, agent not personal, owner inactive, or open proposal already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/promotion-proposals/{proposalId}/decisions:
+    post:
+      tags: [agents]
+      operationId: decideAgentPromotionProposal
+      summary: Record counterparty decision on a promotion proposal and promote once when both roles agree.
+      description: >
+        ADR-0229 D1-4 · R14 · R15 · D3 · ADR-0228 D1 (#7756). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off). When both `owner` and
+        `workspace_admin` approve the exact same proposal (with two distinct
+        decisions required even when the sole workspace admin is also the owner),
+        atomically detaches unselected personal subscription/key/app connections,
+        preserves owner credentials/grants and channel read grants, and promotes
+        the agent in place to `team` with `coManagingOwnerId` set to the owner.
+        Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: proposalId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecideAgentPromotionRequest"
+      responses:
+        "200":
+          description: Decision recorded (pending, rejected, or promoted).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPromotionProposalResponse"
+        "400":
+          description: Invalid decision, missing actingRole, or missing ownerPaysConfirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Unauthorized caller, non-owner connection retention, or second workspace admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled, agent not found, or proposal not found for agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Proposal closed, decision already recorded, or agent state changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/transfer-to-team:
+    post:
+      tags: [agents]
+      operationId: transferAgentToTeam
+      summary: Transfer a co-managed team agent to full team ownership.
+      description: >
+        ADR-0229 D1-4 · R16 · ADR-0198 증보 3 D9 · ADR-0228 위협 (#7787). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off; answers 404 before DB access).
+        Requires a full human app session from the current active non-guest co-managing
+        owner. Re-evaluates live co-managing owner qualification (never reuses promotion
+        proposal decisions), detaches personal subscription and personal key by default
+        unless explicitly re-selected with `ownerPaysConfirmed: true`, always closes
+        retained personal app allowance on the agent while keeping the owner's `plugin_grant`
+        intact, clears `coManagingOwnerId`, preserves `member.id` and live channel read
+        grants, and records notifications to workspace admins and live grant approvers
+        (masking invisible private channel names and IDs) plus one audit row in the same
+        transaction. Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferAgentToTeamRequest"
+      responses:
+        "200":
+          description: Agent transferred to full team ownership.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentOwnershipTransitionResponse"
+        "400":
+          description: Invalid payload or missing ownerPaysConfirmed when keeping personal subscription or key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active non-guest co-managing owner on a full human session required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled or agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending or agent is not a classified team agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/revert-to-personal:
+    post:
+      tags: [agents]
+      operationId: revertAgentToPersonal
+      summary: Revert a team agent that was promoted from personal back to personal ownership.
+      description: >
+        ADR-0229 D1-4 · R16 · ADR-0198 증보 3 D9 (#7787). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off; answers 404 before DB access).
+        Requires a full human app session from the current active non-guest co-managing
+        owner AND verified promotion history (`promoted_from_personal` + matching
+        un-reverted promotion proposal). Team-created agents are refused with 409.
+        Detaches team connections (provider pin, team default AI `model_source`, team
+        execution profile preferences, waiting team subscription turns), disables
+        teammate calls until re-enabled by the owner, preserves `member.id` and live
+        channel read grants, and records notifications to workspace admins and live
+        grant approvers plus one audit row in the same transaction. Always responds
+        with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevertAgentToPersonalRequest"
+      responses:
+        "200":
+          description: Agent reverted to personal ownership.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentOwnershipTransitionResponse"
+        "400":
+          description: Invalid payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active non-guest co-managing owner on a full human session required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled or agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending, agent not team, or agent was not promoted from personal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/personal-connections/detach:
+    post:
+      tags: [agents]
+      operationId: detachAgentPersonalConnections
+      summary: Detach the caller's own retained personal subscription or key from a team agent.
+      description: >
+        ADR-0229 R16 · ADR-0198 증보 3 D9 · ADR-0228 위협 (#7787). Available on a full
+        human app session to the owner of a retained personal subscription or personal
+        key on a team agent (including after transfer to team). Detaches only the
+        selected connection(s) without deleting or revoking the owner's underlying
+        `personal_provider_link`. Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DetachPersonalConnectionsRequest"
+      responses:
+        "200":
+          description: Selected personal connection(s) detached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetachPersonalConnectionsResponse"
+        "400":
+          description: Invalid payload or no connection selected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not the owner of the retained personal connection on this agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending or agent not team.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agent-ownership-notifications:
+    get:
+      tags: [agents]
+      operationId: listAgentOwnershipNotifications
+      summary: List the caller's own agent ownership transition notifications.
+      description: >
+        ADR-0198 증보 3 D9 · ADR-0229 R16 (#7787). Caller-bound (`recipient_member_id = caller`)
+        on a full human app session. Returns remaining live channel grant places/tiers and
+        team-memory grant status; channels not currently visible to the caller have
+        `channelId` and `channelName` masked to `null` (`channelVisible: false`).
+        Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200}}
+      responses:
+        "200":
+          description: Caller's ownership transition notifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentOwnershipNotificationListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full human app session required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{ws}/team-keys:
+    get:
+      summary: List workspace-scoped team provider keys
+      description: >-
+        Active human workspace owners and admins read non-secret metadata for team keys
+        registered in this workspace (ADR-0228 D3/D4, ADR-0229 R36, #7794). Never returns
+        secret key material, ciphertext, or installation-global keys.
+      operationId: listWorkspaceTeamKeys
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Workspace-scoped team key list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required (installation operator alone is refused).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Register a workspace-scoped team provider key
+      description: >-
+        Active human workspace owners and admins register a workspace-owned primary or fallback
+        team key (ADR-0228 D3/D4, ADR-0229 R36, #7794). Direct custom destinations require public
+        HTTPS with zero local/operator host exemptions. Sealing runs solely on the worker vault door.
+      operationId: createWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWorkspaceTeamKeyRequest"
+      responses:
+        "200":
+          description: Idempotent replay of an already-registered workspace team key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "201":
+          description: Workspace team key registered and sealed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "400":
+          description: Invalid provider, slot, billingOrg, public HTTPS destination, or apiKey.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Registration rejected (uniform conflict without leaking other workspaces).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Model vault sealer unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{ws}/team-keys/{keyId}:
+    patch:
+      summary: Update workspace team key usage flags, order, models, or rate card version
+      description: >-
+        Active human workspace owners and admins toggle per-key usage flags (teamAgentReply,
+        automatedWork, voiceTranscription), reorder fallback position, or update billingOrg,
+        allowedModels, pricingVersion, and enabled without changing destination or secret (#7794).
+      operationId: updateWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchWorkspaceTeamKeyRequest"
+      responses:
+        "200":
+          description: Updated workspace team key metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "400":
+          description: Invalid field value.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace team key not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Revoked key, revision mismatch, or slot conflict.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{ws}/team-keys/{keyId}/revoke:
+    post:
+      summary: Monotonically revoke a workspace-scoped team provider key
+      description: >-
+        Active human workspace owners and admins revoke a workspace team key. Idempotent:
+        repeated calls return the revoked key state with zero extra audit rows (#7794).
+      operationId: revokeWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Revoked workspace team key metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace team key not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
