@@ -250,5 +250,11 @@
   "memory.timeline.stateClosed": "Period closed",
   "memory.timeline.stateCurrent": "Currently valid",
   "memory.timeline.stateDecayed": "Dropped from disuse",
-  "memory.timeline.stateMerged": "Merged into another memory"
+  "memory.timeline.stateMerged": "Merged into another memory",
+  "memory.topics.denied": "You can’t view topics here.",
+  "memory.topics.failed": "Couldn’t load topics.",
+  "memory.topics.heading": "Topics by channel",
+  "memory.topics.itemCount": "{count, plural, one {At least # confirmed memory} other {At least # confirmed memories}}",
+  "memory.topics.noSummaryDetail": "Topics aren’t created until a summary AI is set. Saved memories still appear below.",
+  "memory.topics.offHeadline": "Team memory is off."
 }

@@ -7,7 +7,7 @@ import {
   listChannelMemoryTopics, listWorkspaceMemoryTopics,
   readChannelMemoryTopicsPage, readWorkspaceMemoryTopicsPage,
 } from "./api";
-import { describeMemoryTopicItemCount, followEmptyTopicPages } from "./topics";
+import { describeMemoryTopicItemCount, followEmptyTopicPages, mergeMemoryTopicGroups } from "./topics";
 
 const WS = "00000000-0000-7000-8000-000000000001", CH = "00000000-0000-7000-8000-000000000201";
 const CH_EMPTY = "00000000-0000-7000-8000-000000000202", TOPIC = "00000000-0000-7000-8000-000000000801";
@@ -232,7 +232,18 @@ describe("memory topics list and paging (#7817)", () => {
     expect(steadyFetch).toHaveBeenCalledTimes(2);
     for (const call of steadyFetch.mock.calls) {
       expect(call[0]).toMatch(/^https:\/\/a\.oort\.test\//);
+      expect((call[1] as RequestInit).cache).toBe("no-store");
       expect(new Headers((call[1] as RequestInit).headers).get("Authorization")).toBe("Bearer token-a");
     }
+  });
+
+  it("deduplicates duplicate topic ids within a page and across repeated pages (#7903)", async () => {
+    installHost();
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, { topics: [topicWire(), topicWire()] })));
+    const page = await readChannelMemoryTopicsPage(WS, CH);
+    expect(page.topics).toHaveLength(1);
+    const merged = mergeMemoryTopicGroups([{ channelId: CH, topics: page.topics }], [{ channelId: CH, topics: [topicWire(), topicWire({ id: "00000000-0000-7000-8000-000000000802", name: "배포 절차" })] }]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.topics.map((t) => t.id)).toEqual([TOPIC, "00000000-0000-7000-8000-000000000802"]);
   });
 });
