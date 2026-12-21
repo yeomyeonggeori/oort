@@ -1,18 +1,21 @@
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
 import { SecretInput } from "@/design/ui/secret-input";
 import { useEscapeGuard } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
-import { useSubscriptionChannels } from "./useSubscriptionChannels";
+import {
+  isSubscriptionClientOnline,
+  useNoReplayMutation,
+  useSubscriptionChannels,
+  useSubscriptionDeliveriesQuery,
+} from "./useSubscriptionChannels";
 import { channelLabel, useDirectory } from "@/features/workspace/useWorkspace";
 import {
-  EVENT_SUBSCRIPTION_KINDS,
   EVENT_SUBSCRIPTION_ROTATE_OVERLAP_SECONDS,
   OUTBOUND_EVENT_SCOPE_SUPPORTED,
-  OUTBOUND_STAGE1_EVENT_KINDS,
   SUBSCRIPTION_FORMATS,
   canRedeliverDelivery,
   createEventSubscription,
@@ -37,11 +40,11 @@ import {
   isBodyOptionalKind,
   isChannelScopedSubscription,
   isSelectableSubscriptionChannel,
-  listEventSubscriptionDeliveries,
   listEventSubscriptions,
   maskSubscriptionDestination,
   nextSelectedChannelIds,
   normalizeDestination,
+  offeredOutboundEventKinds,
   redeliverEventSubscriptionDelivery,
   rotateEventSubscriptionSecret,
   sealedProviderOfUrl,
@@ -995,21 +998,12 @@ function DeliveryLogPanel({
     workspaceId,
     subscriptionId,
   ];
-  const deliveries = useGuardedCachedQuery({
-    queryKey,
-    queryFn: () => {
-      requireAccess();
-      return listEventSubscriptionDeliveries(workspaceId, subscriptionId);
-    },
-    // Scoped panels close on disconnect. Never enqueue their reads for
-    // automatic replay, even if an invalidation races with unmount.
-    ...(channelScoped && {
-      networkMode: "always" as const,
-      refetchOnReconnect: false,
-      refetchOnMount: "always" as const,
-    }),
-    retry: false,
-  });
+  const deliveries = useSubscriptionDeliveriesQuery(
+    workspaceId,
+    subscriptionId,
+    channelScoped,
+    requireAccess
+  );
   const [redeliverNotice, setRedeliverNotice] = useState<string | null>(null);
   const [redeliverError, setRedeliverError] = useState<string | null>(null);
 
@@ -1247,9 +1241,7 @@ function CreateForm({
   const [bodyNoticeShown, setBodyNoticeShown] = useState(false);
   const [attempted, setAttempted] = useState(false);
 
-  const offeredKinds: readonly OutboundStage1EventKind[] = extendedScopeSupported
-    ? OUTBOUND_STAGE1_EVENT_KINDS
-    : EVENT_SUBSCRIPTION_KINDS;
+  const offeredKinds = offeredOutboundEventKinds(format, extendedScopeSupported);
 
   const effectiveScope: EventSubscriptionScope = extendedScopeSupported
     ? scope
@@ -1286,9 +1278,8 @@ function CreateForm({
     [extendedScopeSupported, format, kinds]
   );
 
-  const create = useMutation({
+  const create = useNoReplayMutation({
     // A submit must never resume later with a different draft.
-    networkMode: "always",
     mutationFn: async (): Promise<{
       subscriptionId: string;
       format: EventSubscriptionFormat;
@@ -1304,7 +1295,7 @@ function CreateForm({
       }
       if (kinds.some((kind) => !offeredKinds.includes(kind))) throw new WireShapeError();
       const input = urlRef.current;
-      if (!input || rejectedSealedProvider || !onlineManager.isOnline()) throw new WireShapeError();
+      if (!input || rejectedSealedProvider || !isSubscriptionClientOnline()) throw new WireShapeError();
       const url = input.value;
       if (format !== "oort") input.value = "";
       const epoch = currentSessionEpoch();
@@ -1386,7 +1377,7 @@ function CreateForm({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (offline || create.isPending) return;
-    if (!onlineManager.isOnline()) return;
+    if (!isSubscriptionClientOnline()) return;
     onCreateAttempt();
     setAttempted(true);
     const input = urlRef.current;
@@ -1573,6 +1564,8 @@ function CreateForm({
           ) {
             setFormat(next);
             resetDestination();
+            const nextAllowed = offeredOutboundEventKinds(next, extendedScopeSupported);
+            setKinds((current) => current.filter((kind) => nextAllowed.includes(kind)));
             if (next !== "oort") {
               setIncludeBody(false);
               setBodyNoticeShown(false);
@@ -1583,7 +1576,7 @@ function CreateForm({
         choices={SUBSCRIPTION_FORMATS.map((fmt) => ({
           id: fmt,
           label: formatFormatLabel(formatMessage, fmt),
-          detail: fmt === "oort" && !extendedScopeSupported
+          detail: fmt === "oort"
             ? formatMessage("settings.eventSub.secretOnceHint")
             : formatFormatDetail(formatMessage, fmt),
         }))}
@@ -1797,11 +1790,6 @@ function CreateForm({
             ? formatMessage("common.state.creating")
             : formatMessage("settings.eventSub.createAction")}
         </Button>
-        {!offline && extendedScopeSupported && format === "oort" && (
-          <span className="break-keep text-meta text-ink-muted">
-            {formatMessage("settings.eventSub.secretOnceHint")}
-          </span>
-        )}
         <span
           id={offlineReasonId}
           className="break-keep text-meta text-ink-muted"

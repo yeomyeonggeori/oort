@@ -1,5 +1,5 @@
 import { createContext, type ComponentType } from "react";
-import type { CommandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
+import type { AppearanceSuggestionEnvelope, CommandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
 import type { Directory } from "@momo/core/features/workspace/directory";
 
 // =============================================================================
@@ -12,14 +12,16 @@ import type { Directory } from "@momo/core/features/workspace/directory";
 // 표면에서 행은 에이전트의 본문만 그린다(모르는 카드 = 본문 폴백과 같은 모양).
 // =============================================================================
 
+export type CommandSuggestSlotCard = CommandSuggestCard | AppearanceSuggestionEnvelope;
 export interface CommandSuggestSlotProps {
-  card: CommandSuggestCard;
+  card: CommandSuggestSlotCard;
   viewerMemberId: string | undefined;
   directory: Directory;
   channelId: string;
   /** 스레드 답글로 온 제안이면 그 스레드의 뿌리. 부탁 멘션은 그 스레드 입력창에 심는다. */
   rootId: string | undefined;
 }
+export type CommandCardProps = Omit<CommandSuggestSlotProps, "card"> & { card: CommandSuggestCard };
 
 /**
  * 행이 지금 그려진 스레드 패널의 뿌리. 스레드 패널 안의 행은 뿌리 행도(자기 `rootId`는

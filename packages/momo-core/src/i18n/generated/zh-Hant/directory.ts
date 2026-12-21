@@ -279,6 +279,36 @@ export const catalog: MessageCatalog = {
       "value": "有任務等待"
     }
   ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入個人檔案變更通知。請再試一次。"
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "正在載入管理員個人檔案變更通知。"
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "管理員個人檔案變更通知"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "重試載入個人檔案變更通知"
+    }
+  ],
   "directory.roleName.admin": [
     {
       "type": 0,

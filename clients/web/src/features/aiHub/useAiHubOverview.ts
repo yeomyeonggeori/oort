@@ -165,7 +165,9 @@ export function useExternalReads() {
     retry: false,
   });
   const offline = useOffline();
-  const channels = useSubscriptionChannels(workspaceId, offline);
+  const needsChannels =
+    Array.isArray(events.data) && events.data.some(isChannelScopedSubscription);
+  const channels = useSubscriptionChannels(workspaceId, offline, needsChannels);
   const apps = useAppsRead();
   const input: ExternalInput = {
     apps,

@@ -18,29 +18,9 @@
 // =============================================================================
 
 import { parseMarkdown, type Inline } from "./markdown";
+import type { MessageRefStub, ResolvedMessageRef } from "./originRef";
 
-/** 글 투영의 자리표 한 줄(OpenAPI `MessageRefStub`). 대상에 관한 것은 없어요. */
-export interface MessageRefStub {
-  id: string;
-  role: "origin" | "mention";
-  kind: "message" | "channel";
-  /** 0은 출처 줄, 1 ~ 5는 `{{ref:N}}`이 가리키는 고른 참조 줄. */
-  ordinal: number;
-}
-
-/** 보는 사람 기준으로 푼 답 한 줄(OpenAPI `ResolvedMessageRef`). 자리표와 `id`로 이어요. */
-export interface ResolvedMessageRef {
-  id: string;
-  role: "origin" | "mention";
-  kind: "message" | "channel";
-  state: "ready" | "deleted" | "hidden";
-  channelId?: string;
-  messageId?: string;
-  seq?: number;
-  rootId?: string;
-  messageType?: string;
-  excerpt?: string;
-}
+export type { MessageRefStub, ResolvedMessageRef };
 
 /** 본문 글자 한 조각: 평범한 글자, 또는 E1 꼴에 맞는 표시. */
 export type RefSegment =

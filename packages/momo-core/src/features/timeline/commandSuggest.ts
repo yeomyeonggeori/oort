@@ -354,6 +354,30 @@ export function externalConnectSuggestion(message: Message, directory: Directory
   };
 }
 
+/** 꾸미기 값 변경 8명령(ADR-0186 v10 C10-2). 초기화·안내는 `appearanceCardModel` 몫이라 뺀다. */
+export const APPEARANCE_CHANGE_COMMAND_IDS = [
+  "appearance.theme", "appearance.scheme", "appearance.accent", "appearance.display",
+  "appearance.wallpaper", "appearance.buttonColor", "appearance.buttonShape", "appearance.bubble",
+] as const;
+export type AppearanceChangeCommandId = (typeof APPEARANCE_CHANGE_COMMAND_IDS)[number];
+export interface AppearanceSuggestionEnvelope {
+  kind: "appearance_suggest"; commandId: AppearanceChangeCommandId; args: Record<string, unknown>;
+  forMemberId: string; forMemberName: MemberNameParts; agentName: string;
+}
+/** G3 다섯 키 봉투로 꾸미기 값 변경 8명령을 구분한다. 본문 흉내·초과 키·모르는 명령은 `null`. */
+export function appearanceSuggestionEnvelope(message: Message, directory: Directory): AppearanceSuggestionEnvelope | null {
+  const data = suggestionEnvelope(message, directory);
+  if (!data || data.extraKey || !data.labelOk || data.target.kind !== "human") return null;
+  const commandId = data.envelope["command_id"], args = data.envelope["args"];
+  if (!oneOf(APPEARANCE_CHANGE_COMMAND_IDS, commandId) || !SUGGESTABLE_CLIENT_IDS.has(commandId) || !isObj(args)) return null;
+  const agentName = data.author.displayName.trim() === "" ? `@${data.author.handle}` : data.author.displayName;
+  return { kind: "appearance_suggest", commandId, args, forMemberId: data.forMemberId, forMemberName: memberNameParts(directory, data.forMemberId, data.target.displayName), agentName };
+}
+/** 꾸미기 제안의 보는 사람 판정(ADR-0229 R64·R65). 본인 외에는 조작 0. */
+export function appearanceSuggestionViewer(card: Pick<AppearanceSuggestionEnvelope, "forMemberId">, viewerMemberId: string | undefined): "requester" | "other" {
+  return viewerMemberId !== undefined && viewerMemberId.toLowerCase() === card.forMemberId.toLowerCase() ? "requester" : "other";
+}
+
 /**
  * 메시지 → 제안 카드 모델. null이면 본문 폴백(머리말 1층).
  */
@@ -472,7 +496,7 @@ export function commandSuggestOneLine(
 /** 대상에게 보이는 카드 머리. 「hermes가 제안했어요」. */
 export function commandSuggestHead(
   formatMessage: LocaleService["formatMessage"],
-  card: CommandSuggestCard
+  card: Pick<CommandSuggestCard, "agentName">
 ): string {
   // 한국어는 에이전트 이름 받침에 따라 이/가가 갈린다. 영어는 같은 인자를 쓰지 않는다.
   const josa = takesFinalForm(card.agentName) ? "final" : "other";

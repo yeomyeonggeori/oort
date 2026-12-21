@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/host";
 import {
   authedRequest,
+  authedRequestOnce,
   authenticate,
   claimOwnerPassword,
   joinWithInvite,
@@ -75,6 +76,7 @@ afterEach(() => {
 // 「토큰 · 주소를 읽는 자리 표」의 자리마다 한 줄. 표에 자리를 더하면 여기에도 더한다.
 const readSites: Array<[string, () => Promise<unknown>]> = [
   ["요청 문(authedRequest)", () => authedRequest("/v1/me")],
+  ["단발 요청 문(authedRequestOnce)", () => authedRequestOnce("/v1/me")],
   ["기능 요청 문(reminders)", () => listReminders(WS)],
   ["기능 요청 문(settings)", () => fetchProviderLink()],
   ["기능 요청 문(memory)", () => listMemoryDigests(WS, "c1")],
@@ -182,6 +184,7 @@ describe("D4 — a request whose body carries a sign-in credential does not foll
 describe("D4 — a request that carries no credential is sent as before", () => {
   const tokenless: Array<[string, () => Promise<unknown> | void]> = [
     ["요청 문(authedRequest)", () => authedRequest("/v1/me")],
+    ["단발 요청 문(authedRequestOnce)", () => authedRequestOnce("/v1/me")],
     ["첨부 내용 받기", () => fetchAttachmentContent(WS, "c1", "f1")],
     ["아바타 받기", () => fetchMemberAvatar(`/v1/workspaces/${WS}/members/m1/avatar/content`)],
     ["화면을 떠날 때의 요청", () => leaveHuddleOnPageExit(WS, "h1")],

@@ -178,7 +178,7 @@ describe("EventSubscriptionSection (#7470)", () => {
     vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
     vi.mocked(listChannels).mockResolvedValue(sampleChannels());
 
-    mount(ko, { extendedScopeSupported: true });
+    mount(ko);
     await screen.findByTestId("event-subscription-empty");
 
     const channelsRadio = screen.getByLabelText(/채널 선택/);
@@ -213,7 +213,7 @@ describe("EventSubscriptionSection (#7470)", () => {
     vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
     vi.mocked(listChannels).mockResolvedValue(sampleChannels());
 
-    mount(ko, { extendedScopeSupported: true });
+    mount(ko);
     await screen.findByTestId("event-subscription-empty");
 
     expect(
@@ -231,9 +231,15 @@ describe("EventSubscriptionSection (#7470)", () => {
     ).toBe("false");
     expect(
       screen
-        .getByTestId("event-subscription-kind-signal.received")
+        .getByTestId("event-subscription-kind-approval.resolved")
         .getAttribute("data-sends-body")
     ).toBe("false");
+    expect(
+      screen
+        .getByTestId("event-subscription-kind-subscription.disabled")
+        .getAttribute("data-sends-body")
+    ).toBe("false");
+    expect(screen.queryByTestId("event-subscription-kind-signal.received")).toBeNull();
 
     const msgCheckbox = within(
       screen.getByTestId("event-subscription-kind-message.created")
@@ -254,9 +260,19 @@ describe("EventSubscriptionSection (#7470)", () => {
     ).toBe("true");
     expect(
       screen
-        .getByTestId("event-subscription-kind-signal.received")
+        .getByTestId("event-subscription-kind-approval.resolved")
         .getAttribute("data-sends-body")
     ).toBe("false");
+
+    // Switching to Slack narrows offered kinds to the 3 server-accepted adapter kinds and clears oort-only choices.
+    fireEvent.click(
+      within(screen.getByTestId("event-subscription-format")).getByLabelText(/Slack/)
+    );
+    expect(screen.queryByTestId("event-subscription-kind-message.created")).toBeNull();
+    expect(screen.queryByTestId("event-subscription-include-body")).toBeNull();
+    expect(
+      within(screen.getByTestId("event-subscription-kinds")).getAllByRole("checkbox")
+    ).toHaveLength(3);
   });
 
   it.each([
@@ -439,7 +455,7 @@ describe("EventSubscriptionSection (#7470)", () => {
     fireEvent.change(screen.getByTestId("event-subscription-url-input"), {
       target: { value: "https://hooks.example.com/channel-only" },
     });
-    rerender(section());
+    rerender(section(false));
     const form = screen.getByTestId("event-subscription-create-form");
     expect(within(form).getAllByRole("checkbox")).toHaveLength(3);
     expect(within(form).queryByTestId("event-subscription-channel-picker")).toBeNull();
@@ -450,7 +466,7 @@ describe("EventSubscriptionSection (#7470)", () => {
     expect((screen.getByTestId("event-subscription-url-input") as HTMLInputElement).value).toBe("");
   });
 
-  it("High 3: default build only offers engine-supported workspace scope + 3 kinds, sends clean payload, and refuses mismatched create response", async () => {
+  it("High 3: default build exposes live engine scope + 6 oort kinds (3 for Slack/Discord), sends clean payload, and refuses mismatched create response", async () => {
     const slackUrl = "https://hooks.slack.com/services/T111/B222/SECRETTOKEN9999";
     let storedSubs: Record<string, unknown>[] = [];
     vi.mocked(settingsRequest).mockImplementation(async (path, init) => {
@@ -488,18 +504,25 @@ describe("EventSubscriptionSection (#7470)", () => {
     mount(ko);
     await screen.findByTestId("event-subscription-empty");
 
-    // Default surface hides channel picker and offers only the 3 engine-supported kinds
-    expect(screen.queryByTestId("event-subscription-scope")).toBeNull();
-    expect(screen.getByTestId("event-subscription-workspace-only-note")).toBeTruthy();
-    expect(screen.queryByTestId("event-subscription-kind-message.created")).toBeNull();
+    // Default surface exposes channel scope and the 6 live engine oort kinds (never unlanded signal.* or false "모든 1단계 이벤트").
+    expect(screen.getByTestId("event-subscription-scope")).toBeTruthy();
+    expect(screen.queryByTestId("event-subscription-workspace-only-note")).toBeNull();
     expect(screen.getByTestId("event-subscription-kind-mention")).toBeTruthy();
     expect(screen.getByTestId("event-subscription-kind-approval_request")).toBeTruthy();
     expect(screen.getByTestId("event-subscription-kind-work.status_changed")).toBeTruthy();
+    expect(screen.getByTestId("event-subscription-kind-message.created")).toBeTruthy();
+    expect(screen.getByTestId("event-subscription-kind-approval.resolved")).toBeTruthy();
+    expect(screen.getByTestId("event-subscription-kind-subscription.disabled")).toBeTruthy();
+    expect(screen.queryByTestId("event-subscription-kind-signal.received")).toBeNull();
+    expect(screen.getByTestId("event-subscription-create-form").textContent).not.toContain(
+      "모든 1단계 이벤트"
+    );
 
-    // Create valid Slack subscription -> verify exact wire body has NO scope/channelIds/includeBody
+    // Create valid Slack subscription -> Slack offers only 3 core kinds and sends clean workspace payload
     fireEvent.click(
       within(screen.getByTestId("event-subscription-format")).getByLabelText(/Slack/)
     );
+    expect(screen.queryByTestId("event-subscription-kind-message.created")).toBeNull();
     fireEvent.change(screen.getByTestId("event-subscription-url-input"), {
       target: { value: slackUrl },
     });

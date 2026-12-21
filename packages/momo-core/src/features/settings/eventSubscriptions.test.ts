@@ -11,6 +11,8 @@ import {
   DELIVERY_REDELIVER_WINDOW_MS,
   DESTINATION_MAX_LENGTH,
   EVENT_SUBSCRIPTION_KINDS,
+  OUTBOUND_EVENT_SCOPE_SUPPORTED,
+  OUTBOUND_SERVER_OORT_EVENT_KINDS,
   OUTBOUND_STAGE1_EVENT_KINDS,
   UNVERIFIED_CREATE_MESSAGE,
   canRedeliverDelivery,
@@ -40,6 +42,7 @@ import {
   maskSubscriptionDestination,
   nextSelectedChannelIds,
   normalizeDestination,
+  offeredOutboundEventKinds,
   sealedProviderOfUrl,
   sortEventSubscriptions,
   type EventSubscription,
@@ -1073,18 +1076,42 @@ describe("ADR-0233 D2~D9 outbound notifications contract (#7470)", () => {
   it("distinguishes owner-orphaned vs auto-disabled in localized status and reason copy", () => {
     const orphaned = row({ enabled: true, ownerOrphaned: true });
     const gone = row({ enabled: false, disabledReason: "destination_gone" });
+    const noChannelAdmin = row({ enabled: false, disabledReason: "no_channel_admin" });
     expect(formatSubscriptionStatus(ko, orphaned).label).toBe("주인 없음");
     expect(formatSubscriptionStatus(ko, gone).label).toBe("자동 꺼짐");
+    expect(eventSubscriptionState(noChannelAdmin)).toBe("auto_disabled");
+    expect(formatSubscriptionStatus(ko, noChannelAdmin).label).toBe("자동 꺼짐");
     expect(formatDisabledReason(ko, orphaned)).toContain("관리자");
     expect(formatDisabledReason(ko, gone)).toContain("410/404");
+    expect(formatDisabledReason(ko, noChannelAdmin)).toBe(
+      ko("outboundNotifications.reason.adminAbsent")
+    );
 
     // English copy has zero Hangul characters.
     const enText = [
       formatSubscriptionStatus(en, orphaned).label,
       formatSubscriptionStatus(en, gone).label,
+      formatSubscriptionStatus(en, noChannelAdmin).label,
       formatDisabledReason(en, orphaned) ?? "",
       formatDisabledReason(en, gone) ?? "",
+      formatDisabledReason(en, noChannelAdmin) ?? "",
     ].join(" ");
     expect(enText).not.toMatch(/[가-힣]/);
+  });
+
+  it("enables extended scope by default and narrows offered kinds to live server contracts per format", () => {
+    expect(OUTBOUND_EVENT_SCOPE_SUPPORTED).toBe(true);
+    expect(offeredOutboundEventKinds("oort")).toEqual(OUTBOUND_SERVER_OORT_EVENT_KINDS);
+    expect(offeredOutboundEventKinds("oort")).toEqual([
+      "mention",
+      "approval_request",
+      "work.status_changed",
+      "message.created",
+      "approval.resolved",
+      "subscription.disabled",
+    ]);
+    expect(offeredOutboundEventKinds("slack")).toEqual(EVENT_SUBSCRIPTION_KINDS);
+    expect(offeredOutboundEventKinds("discord")).toEqual(EVENT_SUBSCRIPTION_KINDS);
+    expect(offeredOutboundEventKinds("oort", false)).toEqual(EVENT_SUBSCRIPTION_KINDS);
   });
 });

@@ -23,5 +23,16 @@
   "attachments.viewer.fractionCaption": "{position, number} / {total, number}",
   "attachments.viewer.fractionCaptionCapped": "{position, number} / {total, number}+",
   "attachments.viewer.fractionCaptionLabel": "{total, number}件中{position, number}番目",
-  "attachments.viewer.fractionCaptionCappedLabel": "{total, number}件以上中{position, number}番目"
+  "attachments.viewer.fractionCaptionCappedLabel": "{total, number}件以上中{position, number}番目",
+  "attachments.mediaList.select": "選択",
+  "attachments.mediaList.selectedCount": "{count, number}件選択",
+  "attachments.mediaList.save": "保存",
+  "attachments.mediaList.stop": "停止",
+  "attachments.mediaList.savingProgress": "保存中 {done, number}/{total, number}",
+  "attachments.mediaList.savedDone": "{count, number}件保存しました",
+  "attachments.mediaList.savedPartial": "{succeeded, number}件保存 · {failed, number}件失敗",
+  "attachments.mediaList.saveStopped": "保存を停止しました",
+  "attachments.mediaList.limitCount": "一度に{max, number}件まで選択できます",
+  "attachments.mediaList.limitBytes": "一度に300MBまで選択できます",
+  "attachments.mediaList.tileOrder": "{order, number}番目に選択済み"
 }

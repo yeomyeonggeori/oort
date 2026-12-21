@@ -1,9 +1,24 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { listChannels, type Channel } from "@momo/core/lib/api";
 import type {
   EventSubscription,
   SelectableChannel,
 } from "@momo/core/features/settings/eventSubscriptions";
+import { useSubscriptionChannels } from "@/features/settings/useSubscriptionChannels";
 import { toOutgoingSubscriptionsRead } from "./useAiHubOverview";
+
+vi.mock("@momo/core/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
+  return { ...actual, listChannels: vi.fn() };
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 const WS = "019f94e3-0000-7000-8000-000000000001";
 const ME = "019f94e3-aaaa-7000-8000-000000000001";
@@ -120,5 +135,49 @@ describe("toOutgoingSubscriptionsRead (#7470 High 2)", () => {
         ME
       )
     ).toEqual({ state: "ok", value: 1 });
+  });
+
+  it("defers /channels reads when disabled and forces a fresh check even over fresh cache when enabled flips on", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    const staleChannel: Channel = {
+      id: "c-priv-empty",
+      workspaceId: WS,
+      kind: "private",
+      name: "sec-ops",
+      memberIds: [],
+      muted: false,
+    };
+    client.setQueryData(["channels", WS], [staleChannel]);
+
+    let latestPaused: boolean | undefined;
+    let resolveFresh!: (rows: Channel[]) => void;
+    vi.mocked(listChannels).mockImplementationOnce(
+      () => new Promise<Channel[]>((resolve) => { resolveFresh = resolve; })
+    );
+
+    function Probe({ enabled }: { enabled: boolean }) {
+      const state = useSubscriptionChannels(WS, false, enabled);
+      latestPaused = state.isPaused;
+      return null;
+    }
+
+    const view = render(
+      createElement(QueryClientProvider, { client }, createElement(Probe, { enabled: false }))
+    );
+    expect(listChannels).toHaveBeenCalledTimes(0);
+
+    view.rerender(
+      createElement(QueryClientProvider, { client }, createElement(Probe, { enabled: true }))
+    );
+    expect(latestPaused).toBe(true);
+    await waitFor(() => expect(listChannels).toHaveBeenCalledTimes(1));
+    expect(latestPaused).toBe(true);
+
+    await act(async () => { resolveFresh([]); });
+    await waitFor(() => expect(latestPaused).toBe(false));
+    expect(listChannels).toHaveBeenCalledTimes(1);
+    view.unmount();
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import enExternalJson from "../../i18n/catalogs/en-US/externalWebhooks.json";
 import esExternalJson from "../../i18n/catalogs/es-419/externalWebhooks.json";
 import frExternalJson from "../../i18n/catalogs/fr-FR/externalWebhooks.json";
@@ -12,6 +12,7 @@ import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
+import { installCoreHost, resetCoreHost } from "../../runtime/host";
 import {
   eventKindLabel,
   eventSubscriptionState,
@@ -66,7 +67,10 @@ const CH_DM = "019f9b10-0000-7000-8000-000000000204";
 const CH_PUBLIC_UNJOINED = "019f9b10-0000-7000-8000-000000000205";
 const CH_ARCHIVED = "019f9b10-0000-7000-8000-000000000206";
 const INST_1 = "019f9b10-0000-7000-8000-0000000009a1";
+const INST_2 = "019f9b10-0000-7000-8000-0000000009a2";
+const SIG_1 = "019f9b10-0000-7000-8000-0000000007c1";
 const SUB_1 = "019f9b10-0000-7000-8000-0000000008b1";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SECRET_MARKER = "whsec_" + "0".repeat(32);
 const SLACK_SECRET_URL = [
@@ -728,5 +732,151 @@ describe("7-language externalWebhooks catalog completeness", () => {
         }
       }
     }
+  });
+});
+
+describe("OpenAPI WebhookReceipt keyless parsing and boundaries (#7869)", () => {
+  afterEach(() => {
+    resetCoreHost();
+    vi.unstubAllGlobals();
+  });
+
+  function installTestHost(): void {
+    installCoreHost({
+      apiBase: () => "https://oort.test",
+      absoluteApiBase: () => "https://oort.test",
+      buildMode: () => "test",
+      session: {
+        getAccessToken: () => "access", getRefreshToken: () => "refresh", getPersistedSession: () => null,
+        applyLogin: () => {}, applyRotation: () => {}, clearSession: () => {}, markAuthExpired: () => {},
+      },
+    });
+  }
+
+  it("keeps all 50 four-field OpenAPI receipts, distinguishes same-timestamp rows without signalId, and never exports list keys as server IDs", () => {
+    const fifty = Array.from({ length: 50 }, (_, index) => ({
+      receivedAtMs: 1_770_000_000_000 + index * 1000,
+      outcome: index % 2 === 0 ? "accepted" : "paused",
+      bodyBytes: 128 + index,
+      redactedCount: index % 3,
+    }));
+    const parsed = parseIncomingReceipts({ receipts: fifty }, INST_1);
+    expect(parsed).toHaveLength(50);
+    expect(parsed[0]).toMatchObject({ receivedAtMs: 1_770_000_049_000, payloadBytes: 177 });
+    expect(parsed[49]).toMatchObject({ receivedAtMs: 1_770_000_000_000, payloadBytes: 128 });
+    expect(new Set(parsed.map((row) => row.id)).size).toBe(50);
+
+    const sameTs = parseIncomingReceipts({
+      receipts: [
+        { receivedAtMs: 1_770_000_500_000, outcome: "accepted", bodyBytes: 64, redactedCount: 0 },
+        { receivedAtMs: 1_770_000_500_000, outcome: "accepted", bodyBytes: 64, redactedCount: 0 },
+        { receivedAtMs: 1_770_000_400_000, outcome: "accepted", bodyBytes: 96, redactedCount: 1, signalId: SIG_1 },
+      ],
+    }, INST_1);
+    expect(sameTs).toHaveLength(3);
+    expect(sameTs[0].id).not.toBe(sameTs[1].id);
+    expect([sameTs[0].signalLinked, sameTs[1].signalLinked, sameTs[2].signalLinked]).toEqual([false, false, true]);
+    for (const row of [...parsed, ...sameTs]) {
+      expect(row.id.startsWith("local:")).toBe(true);
+      expect(UUID_RE.test(row.id)).toBe(false);
+      expect(row.id).not.toContain(SIG_1);
+      expect(row.id).not.toContain(INST_1);
+    }
+    expect(JSON.stringify(sameTs)).not.toContain(SIG_1);
+  });
+
+  it("maps all seven OpenAPI outcomes, keeps test marker and bodyBytes, never promotes duplicate/rejected/unknown to accepted", () => {
+    const rows = parseIncomingReceipts({
+      receipts: [
+        { receivedAtMs: 7000, outcome: "accepted", bodyBytes: 512, redactedCount: 0 },
+        { receivedAtMs: 6000, outcome: "test", bodyBytes: 0, redactedCount: 0, signalId: SIG_1 },
+        { receivedAtMs: 5000, outcome: "paused", bodyBytes: 256, redactedCount: 0 },
+        { receivedAtMs: 4000, outcome: "body_too_large", bodyBytes: 300_000, redactedCount: 0 },
+        { receivedAtMs: 3000, outcome: "rate_limited", bodyBytes: 120, redactedCount: 0 },
+        { receivedAtMs: 2000, outcome: "duplicate", bodyBytes: 88, redactedCount: 0 },
+        { receivedAtMs: 1000, outcome: "invalid_payload", bodyBytes: 42, redactedCount: 2 },
+        { receivedAtMs: 900, outcome: "future_unknown_outcome", bodyBytes: 33, redactedCount: 0 },
+        { receivedAtMs: 800, outcome: "unauthorized", bodyBytes: 12, redactedCount: 0 },
+        { receivedAtMs: 700, outcome: "__proto__", bodyBytes: 12, redactedCount: 0 },
+      ],
+    }, INST_1);
+    expect(rows).toHaveLength(7);
+    expect(
+      rows.map((r) => [r.receivedAtMs, r.outcome, r.rejectionCode, r.test, r.payloadBytes, r.redactedCount, r.signalLinked])
+    ).toEqual([
+      [7000, "accepted", undefined, false, 512, 0, false],
+      [6000, "accepted", undefined, true, 0, 0, true],
+      [5000, "rejected", "paused", false, 256, 0, false],
+      [4000, "rejected", "payload_too_large", false, 300_000, 0, false],
+      [3000, "rejected", "rate_limited", false, 120, 0, false],
+      [2000, "rejected", "unknown", false, 88, 0, false],
+      [1000, "rejected", "invalid_payload", false, 42, 2, false],
+    ]);
+    expect(rows.filter((r) => r.outcome === "accepted")).toHaveLength(2);
+  });
+
+  it("contrasts pre-revoked 403 refusal against two identical OpenAPI GET refetches with 0 row growth, 0 writes, and 0 body/secret leaks", async () => {
+    installTestHost();
+    const openApiPayload = {
+      receipts: Array.from({ length: 50 }, (_, index) => ({
+        receivedAtMs: 1_770_100_000_000 + index * 1000,
+        outcome: index === 49 ? "test" : index % 5 === 0 ? "duplicate" : "accepted",
+        bodyBytes: 100 + index,
+        redactedCount: index % 2,
+        body: BODY_MARKER, secret: SECRET_MARKER, url: INCOMING_SECRET_URL,
+      })),
+    };
+    const methods: string[] = [];
+    let revoked = true;
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push((init?.method ?? "GET").toUpperCase());
+      return revoked
+        ? Response.json({ error: { message: `${BODY_MARKER} ${INCOMING_SECRET_URL}` } }, { status: 403 })
+        : Response.json(openApiPayload, { status: 200 });
+    }));
+
+    // Negative control: revocation already completed before read -> 403 denial, no receipts or leaked text
+    await expect(readonlyApi.fetchIncomingAddressReceipts(WS_A, INST_1)).rejects.toMatchObject({ status: 403 });
+    expect(canViewExternalWebhooks({ rosterReady: true, rosterError: new ApiError(403, BODY_MARKER), memberKind: "human", role: "owner" })).toBe(false);
+    expect(externalWebhookErrorKey(new ApiError(403, INCOMING_SECRET_URL))).toBe("externalWebhooks.error.forbidden");
+
+    // Positive control: two identical GET refetches return identical 50 rows with 0 growth and 0 writes
+    revoked = false;
+    const first = await readonlyApi.fetchIncomingAddressReceipts(WS_A, INST_1);
+    const second = await readonlyApi.fetchIncomingAddressReceipts(WS_A, INST_1);
+    expect(first).toHaveLength(50);
+    expect(second).toEqual(first);
+    expect(new Set([...first, ...second].map((r) => r.id)).size).toBe(50);
+    expect(methods).toEqual(["GET", "GET", "GET"]);
+    for (const marker of [BODY_MARKER, SECRET_MARKER, INCOMING_SECRET_URL]) {
+      expect(JSON.stringify(first)).not.toContain(marker);
+    }
+
+    // Cross-installation, guest, archived, and out-of-channel-private guards keep 0 leaks
+    const crossInst = parseIncomingReceipts(
+      { receipts: [{ installationId: INST_2, receivedAtMs: 1_770_200_000_000, outcome: "accepted", bodyBytes: 50, redactedCount: 0, body: BODY_MARKER, url: INCOMING_SECRET_URL }] },
+      INST_1
+    );
+    expect(crossInst).toHaveLength(0);
+    expect(JSON.stringify(crossInst)).not.toContain(BODY_MARKER);
+
+    expect(canViewExternalWebhooks({ rosterReady: true, memberKind: "human", role: "guest" })).toBe(false);
+    const channels = [
+      { id: CH_PUBLIC, kind: "public", name: "general" },
+      { id: CH_PRIVATE_IN, kind: "private", name: "priv-in" },
+      { id: CH_ARCHIVED, kind: "public", name: "arch", archivedAtMs: 1_700_000_000_000 },
+    ];
+    const addresses = parseIncomingAddresses({
+      installations: [
+        { id: INST_1, channelId: CH_PUBLIC, channelKind: "public", mode: "raw_json", label: "pub", status: "active", createdAtMs: 4, updatedAtMs: 4 },
+        { id: "019f9b10-0000-7000-8000-0000000009b2", channelId: CH_PRIVATE_IN, channelKind: "private", mode: "native", label: "priv-in", status: "active", createdAtMs: 3, updatedAtMs: 3 },
+        { id: "019f9b10-0000-7000-8000-0000000009b3", channelId: CH_PRIVATE_OUT, channelKind: "private", mode: "native", label: "priv-out", status: "active", createdAtMs: 2, updatedAtMs: 2, body: BODY_MARKER, url: INCOMING_SECRET_URL },
+        { id: "019f9b10-0000-7000-8000-0000000009b4", channelId: CH_ARCHIVED, channelKind: "public", mode: "native", label: "arch", status: "active", createdAtMs: 1, updatedAtMs: 1 },
+      ],
+    }, WS_A);
+    const visible = filterVisibleIncomingAddresses(addresses, channels);
+    expect(visible.map((r) => r.label)).toEqual(["pub", "priv-in"]);
+    expect(JSON.stringify(visible)).not.toContain(BODY_MARKER);
+    expect(JSON.stringify(visible)).not.toContain(INCOMING_SECRET_URL);
   });
 });

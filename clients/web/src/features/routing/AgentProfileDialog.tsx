@@ -57,6 +57,7 @@ import {
   OpenAgentProfileContext,
   useAgentProfile,
 } from "./useAgentProfile";
+import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { BlockedReason, useBlockedReason } from "@/features/common/BlockedReason";
 
 // =============================================================================
@@ -266,14 +267,20 @@ function AgentProfilePanel({
   onOpenChange: (open: boolean) => void;
 }) {
   const formatMessage = useFormatMessage();
-  const { workspaceId } = useSession();
-  const directory = useDirectory(workspaceId).directory;
+  const { workspaceId, session } = useSession();
+  const directoryQuery = useDirectory(workspaceId);
+  const directory = directoryQuery.directory;
   const member = memberFor(directory, agentMemberId);
+  const viewer = session?.member
+    ? { id: session.member.id, kind: session.member.kind, role: memberFor(directory, session.member.id)?.role }
+    : null;
+  const canReadPrivate = member != null && canReadAgentPrivateSettings(viewer, member);
+  const readTargetId = canReadPrivate ? agentMemberId : null;
   const capability = useRoutingCapability();
-  const allowedModels = useAllowedAgentModels(agentMemberId);
-  const editing = useAgentEditingCapability(agentMemberId);
+  const allowedModels = useAllowedAgentModels(readTargetId);
+  const editing = useAgentEditingCapability(readTargetId);
   const offline = useOffline();
-  const handle = useAgentProfile(agentMemberId);
+  const handle = useAgentProfile(readTargetId);
   const formRef = useRef<HTMLFormElement>(null);
 
   // 초안은 프로필이 도착한 뒤 한 번 심는다. 이후에는 사람이 편집한 값이 정본
@@ -380,6 +387,17 @@ function AgentProfilePanel({
     }
   };
 
+  if (!canReadPrivate) {
+    const closeOnly = (
+      <DialogFooter cancelLabel={formatMessage("common.action.cancel")} onCancel={() => onOpenChange(false)} cancelTestId="agent-profile-cancel" />
+    );
+    return (
+      <Frame title={title} description={description} agentMemberId={agentMemberId} footer={closeOnly} blockClose={false}>
+        {!member && directoryQuery.isPending ? <ProfileSkeleton /> : null}
+      </Frame>
+    );
+  }
+
   if (handle.isPending) {
     return (
       <Frame
@@ -423,7 +441,7 @@ function AgentProfilePanel({
   const models = modelOptions(
     table,
     inheritedModel,
-    knownAgentModels(directory.members),
+    knownAgentModels(directory.members.filter((m) => m.kind !== "agent" || canReadAgentPrivateSettings(viewer, m))),
     allowedModels
   );
   // 거절이 어느 상자로 가는가. 모델로 배달된 문장은 폼 아래 알림에서 빠진다.

@@ -6,7 +6,6 @@
  * 규칙 위반 상태임을 검증하므로, 이관 뒤 목록을 비우지 않으면 시험이 빨개진다.
  */
 export const DIALOG_MODAL_BODY_LEGACY_FILES = [
-  "src/features/memory/AgentTeamMemoryGrantDialog.tsx",
   "src/features/plugins/PluginSection.tsx",
 ];
 

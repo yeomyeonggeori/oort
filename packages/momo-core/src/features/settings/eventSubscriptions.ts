@@ -61,13 +61,37 @@ export const EVENT_SUBSCRIPTION_ROTATE_OVERLAP_SECONDS = 86_400;
 
 /**
  * Whether the live server accepts wh-W3/W4 extended outbound fields (`scope`,
- * `channelIds`, `includeBody`) and stage-1 event kinds beyond
- * `EVENT_SUBSCRIPTION_KINDS`. Current `origin/track/engine` (`dto.rs:7547-7556`,
- * `routes/event_subscriptions.rs:247-254`) enforces `deny_unknown_fields` and
- * only accepts the 3 core kinds, so extended create choices stay closed until
- * wh-W3/W4 land and wire field names are confirmed.
+ * `channelIds`, `includeBody`) and `oort` v1 extended kinds
+ * (`message.created`, `approval.resolved`, `subscription.disabled`).
+ * Landed in `origin/track/uxui` via migrations 270 · 278 · 279 · 285 · 289
+ * (`dto.rs` `CreateEventSubscriptionRequest`, `momo-webhook` `EVENT_KINDS`).
  */
-export const OUTBOUND_EVENT_SCOPE_SUPPORTED = false;
+export const OUTBOUND_EVENT_SCOPE_SUPPORTED = true;
+
+/**
+ * Closed set of event kinds accepted by the live server for `oort` v1
+ * subscriptions (`momo-webhook/src/subscriptions.rs` `EVENT_KINDS`,
+ * migrations 279 · 285). `slack` and `discord` only accept the 3 core
+ * `EVENT_SUBSCRIPTION_KINDS`.
+ */
+export const OUTBOUND_SERVER_OORT_EVENT_KINDS = [
+  "mention",
+  "approval_request",
+  "work.status_changed",
+  "message.created",
+  "approval.resolved",
+  "subscription.disabled",
+] as const;
+
+export function offeredOutboundEventKinds(
+  format: EventSubscriptionFormat,
+  extendedScopeSupported: boolean = OUTBOUND_EVENT_SCOPE_SUPPORTED
+): readonly OutboundStage1EventKind[] {
+  if (!extendedScopeSupported || format !== "oort") {
+    return EVENT_SUBSCRIPTION_KINDS;
+  }
+  return OUTBOUND_SERVER_OORT_EVENT_KINDS;
+}
 
 /** Stage-1 outbound event kinds offered on the create form (ADR-0233 D2). */
 export const OUTBOUND_STAGE1_EVENT_KINDS = [
@@ -672,6 +696,7 @@ export function eventSubscriptionState(subscription: {
     case "consecutive_failures":
     case "destination_gone":
     case "private_channel_admin_absent":
+    case "no_channel_admin":
       return "auto_disabled";
     default:
       return "needs_review";
@@ -1755,6 +1780,7 @@ export function formatDisabledReason(
       case "consecutive_failures":
         return formatMessage("outboundNotifications.reason.consecutiveFailures");
       case "private_channel_admin_absent":
+      case "no_channel_admin":
         return formatMessage("outboundNotifications.reason.adminAbsent");
       default:
         return formatMessage("outboundNotifications.reason.server5xx");
