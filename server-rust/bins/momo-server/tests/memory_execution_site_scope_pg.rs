@@ -239,6 +239,61 @@ async fn seed_memory(su: &PgPool, ws: Uuid, ch: Uuid, author: Uuid, marker: &str
     .expect("item evidence");
 }
 
+/// Retire a hosted connection through its real lifecycle. `disconnected` is reachable only from
+/// `cleanup_pending`, with a resolved cleanup manifest, no live credential and a paused agent
+/// (`hosted_agent_connection_terminal_guard`, migration 072), and a live connection per agent is
+/// unique (`hosted_agent_connection_workspace_agent_live_uniq`) — so a fixture cannot just write
+/// `disconnected`. The agent is un-paused afterwards: the next connection is attached to a running one.
+async fn disconnect_hosted_connection(su: &PgPool, ws: Uuid, agent: Uuid, conn: Uuid, actor: Uuid) {
+    sqlx::query("UPDATE token SET revoked_at = now() WHERE workspace_id = $1 AND hosted_connection_id = $2 AND revoked_at IS NULL")
+        .bind(ws)
+        .bind(conn)
+        .execute(su)
+        .await
+        .expect("revoke hosted credentials");
+    sqlx::query("UPDATE hosted_agent_connection SET status = 'cleanup_pending', active_token_id = NULL WHERE workspace_id = $1 AND id = $2")
+        .bind(ws)
+        .bind(conn)
+        .execute(su)
+        .await
+        .expect("cleanup_pending");
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection_artifact \
+           (workspace_id, connection_id, agent_member_id, kind, expected_action, \
+            current_status, disposition, required, source, acknowledged_by, acknowledged_at) \
+         VALUES ($1, $2, $3, 'secret', 'revoke', 'absent', 'revoked', true, 'server_verified', $4, now())",
+    )
+    .bind(ws)
+    .bind(conn)
+    .bind(agent)
+    .bind(actor)
+    .execute(su)
+    .await
+    .expect("cleanup manifest");
+    sqlx::query(
+        "UPDATE agent_profile SET paused = true WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("pause agent");
+    sqlx::query("UPDATE hosted_agent_connection SET status = 'disconnected' WHERE workspace_id = $1 AND id = $2")
+        .bind(ws)
+        .bind(conn)
+        .execute(su)
+        .await
+        .expect("disconnect old connection");
+    sqlx::query(
+        "UPDATE agent_profile SET paused = false WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("unpause agent");
+}
+
 async fn attach_hosted_connection(
     su: &PgPool,
     ws: Uuid,
@@ -822,11 +877,7 @@ async fn slice1_three_execution_sites_common_refusal_on_same_data() {
     // 4) R57 · ADR-0196:262 re-approval contrast:
     //    (a) New external connection replaces previous connection -> 0 auto & 0 tool until admin re-approves.
     join_channel(&su, ws, ch, owner, "member").await;
-    sqlx::query("UPDATE hosted_agent_connection SET status = 'disconnected', active_token_id = NULL WHERE id = $1")
-        .bind(ext.conn)
-        .execute(&su)
-        .await
-        .expect("disconnect old ext");
+    disconnect_hosted_connection(&su, ws, ext.agent, ext.conn, owner).await;
     let (ext_conn2, ext_tok2) = attach_hosted_connection(&su, ws, ext.agent, owner, &[ch]).await;
     let ext2 = HostedSite {
         agent: ext.agent,
@@ -1285,16 +1336,18 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
                 .any(|b| b.contains(TEAMMATE_ONLY_MARKER))
     );
 
-    // (b) Changing harness/model (`claude_code` -> `codex`) invalidates approval until re-approved.
+    // (b) Changing the model invalidates approval until re-approved. The approved fingerprint is
+    // `<harness>:<model>`; an `owner_only` device agent's harness is final (ADR-0193 D4,
+    // `agent_owner_only_is_final`), so the model is the half of the fingerprint that can change.
     sqlx::query(
-        "UPDATE agent SET subscription_harness = 'codex' \
+        "UPDATE agent SET model = 'hosted-agent-swapped' \
           WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(ws)
     .bind(dev.agent)
     .execute(&su)
     .await
-    .expect("swap harness");
+    .expect("swap model");
     let model_changed = sim_deliver(
         &app,
         &wp,
