@@ -339,7 +339,7 @@ describe("StartCards — 화면", () => {
     const phone = q("phone-link-card");
     expect(phone?.getAttribute("data-look")).toBe("card");
     expect(phone?.querySelector('[data-objet="phone"]')).not.toBeNull();
-    expect(phone?.querySelector('[data-testid="phone-link-card-kometto"]')).toBeNull();
+    expect(phone?.querySelector('[data-testid="phone-link-card-cometto"]')).toBeNull();
     expect(q("phone-link-card-create")).not.toBeNull();
     expect(q("phone-link-card-later")).not.toBeNull();
   });

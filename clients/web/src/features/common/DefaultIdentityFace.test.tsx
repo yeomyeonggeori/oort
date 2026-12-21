@@ -46,7 +46,7 @@ function member(over: Partial<RosterMember> = {}): RosterMember {
     kind: "agent",
     status: "active",
     displayName: "코메토",
-    handle: "kometto",
+    handle: "cometto",
     channelCount: 1,
     channelIds: [],
     capabilities: [],
@@ -55,7 +55,7 @@ function member(over: Partial<RosterMember> = {}): RosterMember {
     ...over,
   };
 }
-const KOMETTO = member({ defaultIdentity: true });
+const COMETTO = member({ defaultIdentity: true });
 const OTHER_AGENT = member({ id: "00000000-0000-7000-8000-0000000006a2", displayName: "레오", handle: "leo" });
 
 function render(element: ReactElement): HTMLElement {
@@ -73,7 +73,7 @@ function drawn(box: Element | null): "badge" | "mark" | "other" {
   const mark = box.querySelector('[data-testid="default-identity-mark"] svg');
   if (badge && mark) throw new Error("both pictures");
   if (badge) {
-    expect(badge.getAttribute("src")).toMatch(/kometto-badge/);
+    expect(badge.getAttribute("src")).toMatch(/cometto-badge/);
     return "badge";
   }
   if (mark) return "mark";
@@ -109,7 +109,7 @@ describe("each face part: its real size decides badge vs mark", () => {
       [THREAD_FACE_SIZE.web, "mark"],
     ];
     for (const [faceSize, want] of cases) {
-      const el = render(createElement(Avatar, { member: KOMETTO, faceSize }));
+      const el = render(createElement(Avatar, { member: COMETTO, faceSize }));
       const box = el.querySelector('[data-testid="row-avatar"]');
       expect(drawn(box), `faceSize ${faceSize}`).toBe(want);
       expect(box?.getAttribute("data-brand-face")).toBe(want);
@@ -123,7 +123,7 @@ describe("each face part: its real size decides badge vs mark", () => {
 
   it("MemberAvatar: sm (mention picker, 24) is the mark, md · lg · xl are the badge", () => {
     for (const size of ["sm", "md", "lg", "xl"] as const) {
-      const el = render(createElement(MemberAvatar, { member: KOMETTO, size }));
+      const el = render(createElement(MemberAvatar, { member: COMETTO, size }));
       const box = el.querySelector('[data-testid="member-avatar"]');
       expect(drawn(box), size).toBe(MEMBER_AVATAR_PX[size] >= 32 ? "badge" : "mark");
       expect(box?.className).not.toContain("rounded-full");
@@ -133,13 +133,13 @@ describe("each face part: its real size decides badge vs mark", () => {
   });
 
   it("DmAvatar (sidebar 1:1 row, 24) is the mark", () => {
-    const el = render(createElement(DmAvatar, { member: KOMETTO, nowMs: 0, viewerMayAct: false }));
+    const el = render(createElement(DmAvatar, { member: COMETTO, nowMs: 0, viewerMayAct: false }));
     expect(drawn(el.querySelector('[data-testid="dm-avatar-face"]'))).toBe("mark");
   });
 
   it("ProfileAvatar (profile card) is the badge at both sizes", () => {
     for (const size of ["row", "hero"] as const) {
-      const el = render(createElement(ProfileAvatar, { member: KOMETTO, size }));
+      const el = render(createElement(ProfileAvatar, { member: COMETTO, size }));
       expect(drawn(el.querySelector('[data-testid="profile-avatar"]')), size).toBe("badge");
       act(() => root?.unmount());
       root = null;
@@ -154,7 +154,7 @@ describe("useMessageAvatarSize: the size the root density attribute draws", () =
 
   it("follows data-density, and a compact timeline row draws the mark", () => {
     function Row() {
-      return createElement(Avatar, { member: KOMETTO, faceSize: useMessageAvatarSize() });
+      return createElement(Avatar, { member: COMETTO, faceSize: useMessageAvatarSize() });
     }
     const el = render(createElement(Row));
     const box = () => el.querySelector('[data-testid="row-avatar"]');
@@ -209,7 +209,7 @@ describe("what stays as it is", () => {
   });
 
   it("a badge that fails to load falls back to today's initial in the same box", () => {
-    const el = render(createElement(Avatar, { member: KOMETTO }));
+    const el = render(createElement(Avatar, { member: COMETTO }));
     const box = el.querySelector('[data-testid="row-avatar"]');
     const before = box?.className;
     const img = el.querySelector('[data-testid="default-identity-badge"]');
@@ -225,7 +225,7 @@ describe("what stays as it is", () => {
   });
 
   it("the face is decoration: the box is hidden from assistive tech and the picture has no name", () => {
-    const el = render(createElement(Avatar, { member: KOMETTO }));
+    const el = render(createElement(Avatar, { member: COMETTO }));
     expect(el.querySelector('[data-testid="row-avatar"]')?.getAttribute("aria-hidden")).toBe("true");
     expect(el.querySelector('[data-testid="default-identity-badge"]')?.getAttribute("alt")).toBe("");
   });

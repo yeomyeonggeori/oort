@@ -1,7 +1,7 @@
 // =============================================================================
 // 코메토 안내자 · 진행 점 · 새벽하늘 바닥 — 폰 (ADR-0193 D10·D11, #2807 OB2-1).
 //
-// 웹 `KomettoGuide`·`OnboardingDots`·`OnboardingFrame`의 폰 짝이다. 표는 core
+// 웹 `ComettoGuide`·`OnboardingDots`·`OnboardingFrame`의 폰 짝이다. 표는 core
 // (`@momo/core/features/onboarding/guide`) 한 곳을 두 클라이언트가 같이 읽는다.
 // 화면에 붙이는 일(M0 환영 #2819, M3 알림 미리 안내 #2820)은 후속 이슈 몫이다.
 //
@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 import {
   assertGuideLine,
-  type KomettoExpression,
+  type ComettoExpression,
   type OnboardingDots as OnboardingDotsModel,
 } from '@momo/core/features/onboarding/guide';
 
@@ -30,7 +30,7 @@ import {useStyles} from '../../design/theme';
 import {type Palette, font} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotion} from '../../lib/useReduceMotion';
-import {KOMETTO_EXPRESSION_ASSETS} from './komettoExpressions';
+import {COMETTO_EXPRESSION_ASSETS} from './comettoExpressions';
 
 /** 시안 CSS 값. 줄마다 원문. */
 export const ONBOARDING = {
@@ -59,7 +59,7 @@ export const ONBOARDING = {
   wagMs: 360,
 } as const;
 
-export type KomettoGuideSize = 'head' | 'hero';
+export type ComettoGuideSize = 'head' | 'hero';
 
 // ---- 얼굴 --------------------------------------------------------------------
 
@@ -68,14 +68,14 @@ export type KomettoGuideSize = 'head' | 'hero';
  * 표정이 바뀌면 120ms 크로스페이드, 기쁨으로 **바뀔 때** 한 번 흔든다(360ms).
  * 「동작 줄이기」면 앞 표정 겹을 만들지 않고 흔들지도 않는다. 그림은 장식이다.
  */
-export function KomettoFace({
+export function ComettoFace({
   expression,
   size = 'head',
   side: sideOverride,
   badge = false,
 }: {
-  expression: KomettoExpression;
-  size?: KomettoGuideSize;
+  expression: ComettoExpression;
+  size?: ComettoGuideSize;
   /** 크기 값을 바꿔 쓸 때(다크 M0 히어로 176, 시안 `.phone.T.dark .hero-k`). */
   side?: number;
   /** 시안 `.badge-k{border-radius:50%;box-shadow:var(--sh2)}` (다크 히어로의 원형 배지). */
@@ -84,7 +84,7 @@ export function KomettoFace({
   const badgeStyle = useStyles(buildStyles).badge;
   const reduceMotion = useReduceMotion();
   const [shown, setShown] = useState(expression);
-  const [leaving, setLeaving] = useState<KomettoExpression | null>(null);
+  const [leaving, setLeaving] = useState<ComettoExpression | null>(null);
   const fade = useRef(new Animated.Value(1)).current;
   const wag = useRef(new Animated.Value(0)).current;
   const side =
@@ -137,7 +137,7 @@ export function KomettoFace({
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      testID="kometto-face"
+      testID="cometto-face"
       style={[
         faceStyles.box,
         {width: side, height: side},
@@ -146,8 +146,8 @@ export function KomettoFace({
       ]}>
       {leaving !== null ? (
         <Animated.Image
-          testID="kometto-face-leaving"
-          source={KOMETTO_EXPRESSION_ASSETS[leaving]}
+          testID="cometto-face-leaving"
+          source={COMETTO_EXPRESSION_ASSETS[leaving]}
           style={[
             StyleSheet.absoluteFill,
             {width: side, height: side, opacity: Animated.subtract(1, fade)},
@@ -156,8 +156,8 @@ export function KomettoFace({
         />
       ) : null}
       <Animated.Image
-        testID="kometto-face-current"
-        source={KOMETTO_EXPRESSION_ASSETS[shown]}
+        testID="cometto-face-current"
+        source={COMETTO_EXPRESSION_ASSETS[shown]}
         style={[
           StyleSheet.absoluteFill,
           {width: side, height: side},
@@ -183,7 +183,7 @@ const faceStyles = StyleSheet.create({
  * 화면 제목). 같은 화면에서 문장이 바뀌면 바뀐 문장을 한 번 알린다
  * (`announceForAccessibility`, iOS에는 live region이 없다). 코메토 그림은 숨긴다.
  */
-export function KomettoGuide({
+export function ComettoGuide({
   expression,
   line,
   detail,
@@ -195,10 +195,10 @@ export function KomettoGuide({
   faceBadge,
   bubbleStyle,
 }: {
-  expression: KomettoExpression;
+  expression: ComettoExpression;
   line: string;
   detail?: string;
-  size?: KomettoGuideSize;
+  size?: ComettoGuideSize;
   /** 이 문장이 화면의 질문(제목)인가. */
   header?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -224,8 +224,8 @@ export function KomettoGuide({
   return (
     <View
       style={[hero ? styles.guideHero : styles.guide, style]}
-      testID="kometto-guide">
-      <KomettoFace
+      testID="cometto-guide">
+      <ComettoFace
         expression={expression}
         size={size}
         side={faceSide}
@@ -234,21 +234,21 @@ export function KomettoGuide({
       {between}
       <View
         style={[styles.bubble, hero && styles.bubbleHero, bubbleStyle]}
-        testID="kometto-guide-bubble"
+        testID="cometto-guide-bubble"
         accessible
         accessibilityRole={header ? 'header' : 'text'}
         accessibilityLabel={spoken}>
         <Text
           style={[styles.line, hero && styles.center]}
           lineBreakStrategyIOS="hangul-word"
-          testID="kometto-guide-line">
+          testID="cometto-guide-line">
           {text}
         </Text>
         {detail ? (
           <Text
             style={[styles.detail, hero && styles.center]}
             lineBreakStrategyIOS="hangul-word"
-            testID="kometto-guide-detail">
+            testID="cometto-guide-detail">
             {detail}
           </Text>
         ) : null}

@@ -1,10 +1,10 @@
 import type { ReactNode, Ref } from "react";
 import {
   assertGuideLine,
-  type KomettoExpression,
+  type ComettoExpression,
 } from "@momo/core/features/onboarding/guide";
 import { cn } from "@/design/lib/cn";
-import { KomettoFace, type KomettoGuideSize } from "./KomettoFace";
+import { ComettoFace, type ComettoGuideSize } from "./ComettoFace";
 
 // Reading this as: onboarding for internal team users on web+Tauri,
 // density 5/10, motion 2/10 (crossfade + one wag, reduced-motion off).
@@ -22,7 +22,7 @@ import { KomettoFace, type KomettoGuideSize } from "./KomettoFace";
  * - `lineRef`: 단계가 바뀔 때 포커스가 내려앉을 자리(#2811 claim 뒤 S1·S2). 주면
  *   문장이 `tabIndex={-1}`과 포커스 링을 얻는다.
  */
-export function KomettoGuide({
+export function ComettoGuide({
   expression,
   line,
   detail,
@@ -30,15 +30,15 @@ export function KomettoGuide({
   as: Line = "p",
   className,
   lineRef,
-  lineTestId = "kometto-guide-line",
+  lineTestId = "cometto-guide-line",
   lineId,
   children,
 }: {
-  expression: KomettoExpression;
+  expression: ComettoExpression;
   line: string;
   /** 말풍선 둘째 줄(시안 `.bubble small`). 선택. */
   detail?: string;
-  size?: KomettoGuideSize;
+  size?: ComettoGuideSize;
   as?: "p" | "h1" | "h2";
   className?: string;
   lineRef?: Ref<HTMLHeadingElement>;
@@ -51,17 +51,17 @@ export function KomettoGuide({
   const text = assertGuideLine(line);
   return (
     <div
-      className={cn("kometto-guide", className)}
+      className={cn("cometto-guide", className)}
       data-size={size}
       data-expression={expression}
-      data-testid="kometto-guide"
+      data-testid="cometto-guide"
     >
-      <KomettoFace expression={expression} size={size} />
+      <ComettoFace expression={expression} size={size} />
       <div
-        className="kometto-guide-bubble"
+        className="cometto-guide-bubble"
         aria-live="polite"
         aria-atomic="true"
-        data-testid="kometto-guide-bubble"
+        data-testid="cometto-guide-bubble"
       >
         <Line
           ref={lineRef as Ref<HTMLHeadingElement & HTMLParagraphElement>}
@@ -78,7 +78,7 @@ export function KomettoGuide({
         {detail && (
           <p
             className="break-keep text-body text-ink-muted"
-            data-testid="kometto-guide-detail"
+            data-testid="cometto-guide-detail"
           >
             {detail}
           </p>

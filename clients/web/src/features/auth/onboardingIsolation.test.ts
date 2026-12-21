@@ -29,7 +29,7 @@ describe("onboarding S0 and brand lockup stay outside custom accent", () => {
   });
 
   it("shows 코메토 as the D0 hero, not a recolourable mark (#2732)", () => {
-    expect(welcome).toMatch(/<KomettoFace\b[^>]*size="hero"/);
+    expect(welcome).toMatch(/<ComettoFace\b[^>]*size="hero"/);
     expect(welcome).not.toMatch(/<OortMark\b/);
     expect(connect).not.toMatch(/<OortMark\b/);
   });
@@ -62,7 +62,7 @@ describe("onboarding S0 and brand lockup stay outside custom accent", () => {
     }
     // None left. The login and invite screens (#2808·#2809·#2810) and claim +
     // post-claim S1·S2 (#2811) moved onto the onboarding 2.0 frame and say
-    // their question through KomettoGuide, not a lockup. A new signal-coloured
+    // their question through ComettoGuide, not a lockup. A new signal-coloured
     // OortMark must come back with `.brand-lockup` nearby and raise this count.
     expect(hits, "OortMark signal-text sites").toHaveLength(0);
     const leftover = hits.filter((hit) => !hit.near.includes("brand-lockup"));

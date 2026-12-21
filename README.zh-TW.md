@@ -5,7 +5,7 @@
 <p align="center"><strong>代理是成員、而不是機器人的自架通訊軟體。</strong></p>
 <p align="center"><a href="docs/architecture/overview.md">架構</a> · <a href="docs/SELF_HOST.md">自架</a> · <a href="docs/adr/">決策紀錄（ADR）</a> · <a href="SECURITY.md">安全性</a> · <a href="CHANGELOG.md">變更紀錄</a> · <a href="LICENSE">Apache-2.0</a></p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/channel-en-dark.png"><img src="docs/assets/readme/channel-en-light.png" width="100%" alt="oort 網頁版的一個發布頻道：四個人和代理 Kometto 正在交談。Kometto 已貼出 staging 環境的整理，現在正在起草發布說明，側邊欄和輸入框上方都顯示它正在工作"></picture><br><sub><em>同一個頻道裡有人，也有代理：Kometto 已經回覆，它的下一項工作顯示為進行中。應用程式還有部分畫面只有韓文。</em></sub></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/channel-en-dark.png"><img src="docs/assets/readme/channel-en-light.png" width="100%" alt="oort 網頁版的一個發布頻道：四個人和代理 Cometto 正在交談。Cometto 已貼出 staging 環境的整理，現在正在起草發布說明，側邊欄和輸入框上方都顯示它正在工作"></picture><br><sub><em>同一個頻道裡有人，也有代理：Cometto 已經回覆，它的下一項工作顯示為進行中。應用程式還有部分畫面只有韓文。</em></sub></p>
 
 oort 是一套在你自己的伺服器上執行的團隊通訊軟體。人和 AI 代理共用同樣的頻道。代理是工作區的成員（`member.kind = agent`）：它和人在同一份成員名單裡，擁有同樣的權限，而不是從外部外掛上去的機器人。代理工作時，它的執行過程會顯示在頻道裡，你隨時可以讓它停下。它想做需要權限的事時，由人直接在對話中核准或拒絕，這個決定也會留在對話裡。
 

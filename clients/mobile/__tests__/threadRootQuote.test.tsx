@@ -38,7 +38,7 @@ function member(over: Partial<RosterMember> & {id: string}): RosterMember {
 const DIRECTORY = makeDirectory([
   member({id: SELF, displayName: '한지후', handle: 'jihu'}),
   member({id: OTHER, displayName: '김인턴', handle: 'intern-kim'}),
-  member({id: AGENT, kind: 'agent', displayName: '코메토', handle: 'kometto'}),
+  member({id: AGENT, kind: 'agent', displayName: '코메토', handle: 'cometto'}),
 ]);
 
 function message(seq: number, over: Partial<Message> = {}): Message {

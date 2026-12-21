@@ -8,14 +8,14 @@
 
 | 무엇 | 경로 | 규격 |
 |---|---|---|
-| 생성 크롭(표정의 원본) | `docs/brand/kometto/faces/src/kometto-{id}-gen.png` | 452×416. codex 생성물의 얼굴 창 부분(K6-flat-dark 좌표 x 280, y 440). sha256 고정 |
-| 웹 에셋 | `clients/web/src/assets/brand/kometto-faces/{id}.png` | 576×576 RGBA, sRGB, 테마 공용 |
-| 폰 에셋 | `clients/mobile/src/design/brand/kometto-faces/{id}.png` | 600×600 RGBA, sRGB, 테마 공용 |
-| 매핑 | 웹 `clients/web/src/features/onboarding/guide/komettoExpressions.ts`, 폰 `clients/mobile/src/features/onboarding/komettoExpressions.ts` | `KOMETTO_ASSETS_PLACEHOLDER = false` |
-| 시트 캡처 | `docs/brand/kometto/faces/sheets/*.png` | 이 문서의 그림 |
+| 생성 크롭(표정의 원본) | `docs/brand/cometto/faces/src/cometto-{id}-gen.png` | 452×416. codex 생성물의 얼굴 창 부분(K6-flat-dark 좌표 x 280, y 440). sha256 고정 |
+| 웹 에셋 | `clients/web/src/assets/brand/cometto-faces/{id}.png` | 576×576 RGBA, sRGB, 테마 공용 |
+| 폰 에셋 | `clients/mobile/src/design/brand/cometto-faces/{id}.png` | 600×600 RGBA, sRGB, 테마 공용 |
+| 매핑 | 웹 `clients/web/src/features/onboarding/guide/comettoExpressions.ts`, 폰 `clients/mobile/src/features/onboarding/comettoExpressions.ts` | `COMETTO_ASSETS_PLACEHOLDER = false` |
+| 시트 캡처 | `docs/brand/cometto/faces/sheets/*.png` | 이 문서의 그림 |
 
 - `id`: `idle` · `thinking` · `happy` · `flustered` · `working` · `sleepy`
-- 에셋은 `clients/web/scripts/render-brand-icons.mjs`(`kometto-faces.mjs`)가 떠내고 검사한다. 손으로 고치지 않는다. 1254px 합성물은 커밋하지 않는다. 스크립트가 메모리에서 다시 만든다.
+- 에셋은 `clients/web/scripts/render-brand-icons.mjs`(`cometto-faces.mjs`)가 떠내고 검사한다. 손으로 고치지 않는다. 1254px 합성물은 커밋하지 않는다. 스크립트가 메모리에서 다시 만든다.
 - **테마 공용이다.** 원판을 걷어 냈으므로 라이트·다크 바닥에 같은 파일을 쓴다. K6-flat-light(크림 원판)는 쓰지 않는다. 크림 원판을 키잉하면 색이 가까운 크림 림·말풍선 꼬리까지 걷혀서다(시험 후 버림).
 
 ## 2. 표정 → 상태 (ADR-0193 D11)
@@ -89,17 +89,17 @@
 - 합성: 창 밖 = K6 원본(다른 픽셀 0개). 대기가 아닌 표정은 대기와 창 안 1% 이상, 서로 0.5% 이상 다르다
 - 에셋(웹·폰 12장): 크기·RGBA·sRGB. 합성물에서 다시 떠낸 것과 평균 차 ≤ 0.5, 16 초과 ≤ 0.1%, 알파 어긋남 ≤ 0.2%. 모서리·원판 자리 알파 0, 얼굴 알파 255
   - 처음엔 파생 임계를 3 / 2%로 두었다. 그랬더니 다른 표정 에셋으로 바꿔 끼워도 통과했다(표정 차이는 576 캔버스의 1–2%). 그래서 조였다
-- 대기 웹 에셋의 불투명 픽셀 = S0 배지(`kometto-badge.png`)의 같은 자리(평균 차 ≤ 3)
+- 대기 웹 에셋의 불투명 픽셀 = S0 배지(`cometto-badge.png`)의 같은 자리(평균 차 ≤ 3)
 
-시트는 `node scripts/kometto-faces-sheet.mjs`가 커밋된 웹 에셋을 그대로 놓고 캡처한다.
+시트는 `node scripts/cometto-faces-sheet.mjs`가 커밋된 웹 에셋을 그대로 놓고 캡처한다.
 
 ## 7. 후보와 선택 기록
 
-후보는 표정마다 둘(a·b)이다. 모두 codex CLI 생성 원본이며, 합성은 파이프라인과 같다(`kometto-faces-sheet.mjs --candidates`).
+후보는 표정마다 둘(a·b)이다. 모두 codex CLI 생성 원본이며, 합성은 파이프라인과 같다(`cometto-faces-sheet.mjs --candidates`).
 
 ![후보 비교](sheets/candidates.png)
 
-**선택 상태: 확정(planner, 위임 범위, 2026-09-26) — 워커 추천안 그대로.** owner가 나중에 바꾸고 싶으면 `src/kometto-{id}-gen.png`를 그 후보의 크롭으로 바꾸고 `kometto-faces.mjs`의 `GEN_SHA256`을 갱신한 뒤 `npm --prefix clients/web run icons:brand`(또는 `--faces-only`)를 돌린다. 경로·파일명은 바뀌지 않는다.
+**선택 상태: 확정(planner, 위임 범위, 2026-09-26) — 워커 추천안 그대로.** owner가 나중에 바꾸고 싶으면 `src/cometto-{id}-gen.png`를 그 후보의 크롭으로 바꾸고 `cometto-faces.mjs`의 `GEN_SHA256`을 갱신한 뒤 `npm --prefix clients/web run icons:brand`(또는 `--faces-only`)를 돌린다. 경로·파일명은 바뀌지 않는다.
 
 | 표정 | 추천 | 근거 |
 |---|---|---|
@@ -156,4 +156,4 @@
 
 - 캐릭터: oort 브랜드 자산(코메토 K6, owner 확정 2026-09-25). 저장소 라이선스를 따른다.
 - 생성 도구: OpenAI 이미지 생성(gpt-image, codex CLI 경유, ChatGPT 로그인). 출력물 권리는 OpenAI Terms of Use의 출력물(Output) 소유 조항을 따른다([S], 법률 검토 아님). 생성 원본 PNG에는 C2PA 출처 청크(`caBX`)가 들어 있다. 커밋한 크롭·에셋은 다시 인코딩해 그 청크가 없다. 생성 원본은 저장소에 넣지 않았다.
-- 합성·떠내기: 저장소 스크립트(`clients/web/scripts/kometto-faces.mjs`), 새 의존 없음.
+- 합성·떠내기: 저장소 스크립트(`clients/web/scripts/cometto-faces.mjs`), 새 의존 없음.

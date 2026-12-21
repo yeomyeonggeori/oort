@@ -27,7 +27,7 @@ import {BUTTON_MAX_SCALE, Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import {font, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useReduceMotion} from '../../lib/useReduceMotion';
-import {OnboardingCanvas, OnboardingDots} from './KomettoGuide';
+import {OnboardingCanvas, OnboardingDots} from './ComettoGuide';
 
 /** 시안 폰 CSS 값. 줄마다 원문. */
 export const PHONE_OB = {

@@ -188,12 +188,12 @@ describe("PhoneLinkChannelCard", () => {
     const card = q("phone-link-card");
     expect(card).not.toBeNull();
     expect(card?.getAttribute("data-state")).toBe("idle");
-    expect(q("phone-link-card-kometto")?.getAttribute("data-expression")).toBe(
+    expect(q("phone-link-card-cometto")?.getAttribute("data-expression")).toBe(
       "idle"
     );
-    expect(q("phone-link-card-kometto")?.getAttribute("aria-hidden")).toBe("true");
-    // 킥오프 띠(#2817)와 같은 그림: KomettoFace band(52), 표정도 같이 간다.
-    const face = q("phone-link-card-kometto")?.querySelector("[data-testid='kometto-face']");
+    expect(q("phone-link-card-cometto")?.getAttribute("aria-hidden")).toBe("true");
+    // 킥오프 띠(#2817)와 같은 그림: ComettoFace band(52), 표정도 같이 간다.
+    const face = q("phone-link-card-cometto")?.querySelector("[data-testid='cometto-face']");
     expect(face?.getAttribute("data-size")).toBe("band");
     expect(face?.getAttribute("data-expression")).toBe("idle");
     const status = card?.querySelector('[role="status"]');
@@ -216,9 +216,9 @@ describe("PhoneLinkChannelCard", () => {
       "설정 › 기기에서 언제든 연결할 수 있어요."
     );
     expect(
-      q("phone-link-card-kometto")?.getAttribute("data-expression")
+      q("phone-link-card-cometto")?.getAttribute("data-expression")
     ).toBe("sleepy");
-    const small = q("phone-link-card-kometto")?.querySelector("[data-testid='kometto-face']");
+    const small = q("phone-link-card-cometto")?.querySelector("[data-testid='cometto-face']");
     expect(small?.getAttribute("data-size")).toBe("band-small");
     expect(small?.getAttribute("data-expression")).toBe("sleepy");
     const link = q("phone-link-card-settings") as HTMLAnchorElement | null;
@@ -412,7 +412,7 @@ describe("PhoneLinkChannelCard", () => {
     expect(card?.getAttribute("data-state")).toBe("linked");
     expect(card?.textContent).toContain(koreanFormatMessage(PHONE_LINK_CARD_KEYS.linkedTitle));
     expect(
-      q("phone-link-card-kometto")?.getAttribute("data-expression")
+      q("phone-link-card-cometto")?.getAttribute("data-expression")
     ).toBe("happy");
     expect(readPhoneLinkCard(WS)).toBe("dismissed");
     // 누른 컨트롤이 사라진 자리 대신 [닫기]로 포커스가 온다.

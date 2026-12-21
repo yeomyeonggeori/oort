@@ -10,7 +10,7 @@ import WidgetKit
 // - Shares `MomoWorkActivityAttributes` and `ContentState` with `MomoLiveActivityNative`.
 // - Zero outbound network requests (no URLSession, no AsyncImage, no remote logo URLs).
 // - Zero names (agent/channel/run titles), zero stage slots, zero direct approve buttons.
-// - Leading logo uses verified bundled product logo or falls back to `kometto-badge`.
+// - Leading logo uses verified bundled product logo or falls back to `cometto-badge`.
 // - Compact trailing: elapsed timer on running, approval mark on awaiting_approval,
 //   pause mark on paused, empty on queued/claimed or missing start time.
 // - Minimal: single mark only.

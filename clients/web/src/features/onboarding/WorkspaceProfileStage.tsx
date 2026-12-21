@@ -40,7 +40,7 @@ import {
 import { StaleWorkspaceNameConflict } from "@/features/workspace/shared/StaleWorkspaceNameConflict";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { defaultWorkspaceName } from "./fallbackHandle";
-import { KomettoGuide } from "./guide/KomettoGuide";
+import { ComettoGuide } from "./guide/ComettoGuide";
 import {
   ONBOARDING_ACTION_CLASS,
   ONBOARDING_FIELD_CLASS,
@@ -368,7 +368,7 @@ export function WorkspaceProfileStage({
         onSubmit={onSubmit}
         onKeyDown={handleFormKeyDown}
       >
-        <KomettoGuide
+        <ComettoGuide
           as="h1"
           expression={expressionForState(guideState)}
           line={guideLine}

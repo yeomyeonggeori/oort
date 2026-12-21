@@ -9,21 +9,21 @@
 //   node scripts/render-brand-icons.mjs --check-only
 //                                 -> 다시 쓰지 않고 커밋된 SVG·웹 래스터·표정·앱 아이콘만 검사
 //   node scripts/render-brand-icons.mjs --faces-only [--check-only]
-//                                 -> 코메토 표정 6종(#2806, kometto-faces.mjs)만 합성·검사
+//                                 -> 코메토 표정 6종(#2806, cometto-faces.mjs)만 합성·검사
 //
 // 웹 아이콘(PWA·apple-touch)과 온보딩 S0 히어로는 채택된 **코메토 레퍼런스 래스터를 그대로**
 // 크롭·리사이즈한다(#2732 R2 — 레퍼런스 형태를 임의로 변형하지 않는다). 다시 그리거나 비례를
 // 바꾸지 않는다. 원본은 두 장이고, 해시를 아래에 고정한다.
 //
-//   웹 아이콘  docs/brand/kometto/I4-closeup-ink.png(1254×1254, 불투명, full-bleed)
+//   웹 아이콘  docs/brand/cometto/I4-closeup-ink.png(1254×1254, 불투명, full-bleed)
 //              #2752 — 정방형 웹 아이콘(apple-touch·PWA) 틀을 온전히 채운다
-//   S0 히어로  docs/brand/kometto/K6-flat-dark.png(1254×1254, 남색 배지 원) — #2732 그대로
+//   S0 히어로  docs/brand/cometto/K6-flat-dark.png(1254×1254, 남색 배지 원) — #2732 그대로
 //
 // 떠내는 것:
 //
 //   웹    public/apple-touch-icon.png  180 / public/icon-192.png / public/icon-512.png
 //         public/icon-maskable-512.png I4 전체를 512로(icon-512와 같다). 얼굴 창·눈이 안전 원 안
-//         src/assets/brand/kometto-badge.png  S0 히어로. K6의 배지 원만 오려 낸 576 RGBA
+//         src/assets/brand/cometto-badge.png  S0 히어로. K6의 배지 원만 오려 낸 576 RGBA
 //   탭    public/favicon-32.png  C2-04 small 타일(favicon.svg)
 //   앱    clients/desktop/src-tauri/app-icon.png, icons/*, clients/mobile/ios/.../AppIcon-1024.png
 //         → `scripts/desktop/render_app_icons.sh` 가 C2-04 정본 SVG + tokens.css 에서 생성·검사한다(#7642)
@@ -39,7 +39,7 @@
 //   - 데스크탑·iOS 앱 아이콘: `scripts/desktop/render_app_icons.sh --check`
 //   - C2-04: 단색판·파비콘 대비 3:1, small·파비콘 16/24/32px 틈(#2650)
 //   - 코메토 표정 6종(#2806): 생성 크롭 sha256, 얼굴 창 밖 = K6 원본, 표정끼리 구분,
-//     투명 컷 에셋(웹 576·폰 600)이 합성에서 파생(kometto-faces.mjs 머리말)
+//     투명 컷 에셋(웹 576·폰 600)이 합성에서 파생(cometto-faces.mjs 머리말)
 // =============================================================================
 
 import { createHash } from "node:crypto";
@@ -50,13 +50,13 @@ import { fileURLToPath } from "node:url";
 import { crc32 } from "node:zlib";
 import { chromium } from "playwright";
 import { COLORS, PARAMS, buildMark } from "./brand-mark.mjs";
-import { FACE_IDS, checkFaces, renderFaces } from "./kometto-faces.mjs";
+import { FACE_IDS, checkFaces, renderFaces } from "./cometto-faces.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(WEB_ROOT, "..", "..");
 const MARK_DIR = resolve(REPO_ROOT, "docs/brand/mark");
 const PUBLIC_DIR = resolve(WEB_ROOT, "public");
-const S0_BADGE = resolve(WEB_ROOT, "src/assets/brand/kometto-badge.png");
+const S0_BADGE = resolve(WEB_ROOT, "src/assets/brand/cometto-badge.png");
 const BRAND_MARK_SCRIPT = resolve(WEB_ROOT, "scripts/brand-mark.mjs");
 const APP_ICONS_SCRIPT = resolve(REPO_ROOT, "scripts/desktop/render_app_icons.sh");
 
@@ -67,10 +67,10 @@ const SMALL = resolve(MARK_DIR, "oort-mark-small-black.svg");
 // ---- 레퍼런스 ------------------------------------------------------------------
 
 /** 앱 아이콘 원본(#2752). claudedocs/brand-2.0/round4/I4-closeup-ink.png와 같은 바이트. */
-export const ICON_SOURCE = resolve(REPO_ROOT, "docs/brand/kometto/I4-closeup-ink.png");
+export const ICON_SOURCE = resolve(REPO_ROOT, "docs/brand/cometto/I4-closeup-ink.png");
 export const ICON_SOURCE_SHA256 = "d53a929d5f04bc013f20e0c436d08b8555caf82cc1f9a947bc7ea6f2494f9947";
 /** S0 히어로 원본(#2732). claudedocs/brand-2.0/round3/K6-flat-dark.png와 같은 바이트. */
-export const BADGE_SOURCE = resolve(REPO_ROOT, "docs/brand/kometto/K6-flat-dark.png");
+export const BADGE_SOURCE = resolve(REPO_ROOT, "docs/brand/cometto/K6-flat-dark.png");
 export const BADGE_SOURCE_SHA256 = "f0a75497fc609277ce5515ef96455f8f6d83d236dfa581290611b00ca08bab58";
 const SOURCE_SIZE = 1254; // 두 원본 모두
 /** K6의 남색 배지 원(픽셀 실측: 가로 96–1157, 세로 95–). 캐릭터는 모두 이 원 안이다. */
@@ -447,7 +447,7 @@ function printFaces(r) {
     console.log(
       `${path}  ${w.size}px  평균 차 ${w.mean.toFixed(2)}  16 초과 ${(w.over * 100).toFixed(2)}%  알파 어긋남 ${(w.alphaOff * 100).toFixed(2)}%  알파 모서리/원판/얼굴 ${w.corner}/${w.discPx}/${w.face}  자름 경계 ${w.cutPx}px`
     );
-  console.log(`대기 웹 에셋 ↔ kometto-badge.png(불투명 자리) 평균 차 ${r.idleVsS0.mean.toFixed(2)}  16 초과 ${(r.idleVsS0.over * 100).toFixed(2)}%`);
+  console.log(`대기 웹 에셋 ↔ cometto-badge.png(불투명 자리) 평균 차 ${r.idleVsS0.mean.toFixed(2)}  16 초과 ${(r.idleVsS0.over * 100).toFixed(2)}%`);
 }
 
 async function main() {
@@ -510,7 +510,7 @@ async function main() {
 
     const facts = await pixelFacts(page);
     const bf = facts.badge;
-    if (bf.corner !== 0 || bf.edgeOut !== 0 || bf.center !== 255) fail(`kometto-badge.png: 원 밖이 투명하지 않거나 가운데가 비었다 ${JSON.stringify(bf)}`);
+    if (bf.corner !== 0 || bf.edgeOut !== 0 || bf.center !== 255) fail(`cometto-badge.png: 원 밖이 투명하지 않거나 가운데가 비었다 ${JSON.stringify(bf)}`);
     // 얼굴 창은 W3C 안전 원(0.4) 경계까지 온다(실측 0.400). 눈은 여유 0.95를 둔 원 안.
     const { window: win, eyes } = facts.face;
     if (win.n < 100000 || eyes.some((e) => e.n < 5000))
@@ -537,7 +537,7 @@ async function main() {
     for (const [path, sha] of shas) console.log(`\n== 레퍼런스 ${rel(path)}  sha256 ${sha.slice(0, 16)}…`);
     console.log("\n== PNG");
     for (const [path, r] of results) console.log(`${path}  ${r.w}x${r.h}  색유형 ${r.colorType}  sRGB ${r.srgb ? "o" : "x"}`);
-    console.log(`kometto-badge.png 알파: ${JSON.stringify(bf)}`);
+    console.log(`cometto-badge.png 알파: ${JSON.stringify(bf)}`);
     console.log(`\n== 레퍼런스 파생 (평균 차 ≤ ${DERIVED.meanMax}, 16 초과 ≤ ${DERIVED.overMax * 100}%)`);
     for (const [path, kind, d] of derived)
       console.log(`${path}  [${kind}]  평균 차 ${d.mean.toFixed(2)}  16 초과 ${(d.over * 100).toFixed(2)}%`);

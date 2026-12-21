@@ -731,7 +731,7 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
       expect(input.props.value).toBe(partial);
     }
     expect(fetchMock).not.toHaveBeenCalled();
-    // Only Kometto's own guide face image exists on the screen — no workspace avatar preview.
+    // Only Cometto's own guide face image exists on the screen — no workspace avatar preview.
     const images = screen.UNSAFE_queryAllByType(Image);
     for (const img of images) {
       expect(img.props.testID).not.toMatch(/workspace/i);

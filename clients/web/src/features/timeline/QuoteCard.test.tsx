@@ -122,7 +122,7 @@ function member(id: string, name: string, kind: "human" | "agent" = "human"): Ro
     kind,
     status: "active",
     displayName: name,
-    handle: kind === "agent" ? "kometto" : name,
+    handle: kind === "agent" ? "cometto" : name,
     role: "member",
     channelCount: 1,
     channelIds: [CH],
@@ -286,7 +286,7 @@ describe("답장 한 덩어리 카드: 머리 + 구분선 + 본문", () => {
   it("에이전트의 이름은 행 머리줄처럼 @핸들이다", () => {
     const agentLine = text(1, { authorMemberId: AGENT, body: "마지막 50줄이에요." });
     showTimeline([agentLine, FILLER, replyTo(3, agentLine, ME)]);
-    expect(within(heads()[0]!).getByTestId("quote-head-label").textContent).toBe("@kometto에게 답장");
+    expect(within(heads()[0]!).getByTestId("quote-head-label").textContent).toBe("@cometto에게 답장");
   });
 
   it("지워진 원본은 같은 머리 자리에서 「삭제된 메시지」라고 말한다", () => {

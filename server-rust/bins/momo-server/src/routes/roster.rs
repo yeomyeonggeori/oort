@@ -960,35 +960,35 @@ mod tests {
     /// on no other row. `asleep` that could not be decided is absent, not `false`.
     #[test]
     fn the_default_identity_marks_only_its_own_row() {
-        let kometto = member(MemberKind::Agent);
+        let cometto = member(MemberKind::Agent);
         let mut other_agent = member(MemberKind::Agent);
         other_agent.id = Uuid::from_u128(99);
         let person = member(MemberKind::Human);
 
         for asleep in [Some(true), Some(false)] {
-            let mut dto = roster_dto(&kometto);
-            apply_default_identity(&mut dto, &kometto, Some(kometto.id), asleep);
+            let mut dto = roster_dto(&cometto);
+            apply_default_identity(&mut dto, &cometto, Some(cometto.id), asleep);
             let json = serde_json::to_value(&dto).expect("serialize");
             assert_eq!(json["defaultIdentity"], serde_json::json!(true), "{json}");
             assert_eq!(json["asleep"], serde_json::json!(asleep), "{json}");
         }
 
-        let mut undecided = roster_dto(&kometto);
-        apply_default_identity(&mut undecided, &kometto, Some(kometto.id), None);
+        let mut undecided = roster_dto(&cometto);
+        apply_default_identity(&mut undecided, &cometto, Some(cometto.id), None);
         let json = serde_json::to_value(&undecided).expect("serialize");
         assert_eq!(json["defaultIdentity"], serde_json::json!(true));
         assert!(json.get("asleep").is_none(), "unknown is not false: {json}");
 
         for (row, label) in [(&other_agent, "another agent"), (&person, "a person")] {
             let mut dto = roster_dto(row);
-            apply_default_identity(&mut dto, row, Some(kometto.id), Some(true));
+            apply_default_identity(&mut dto, row, Some(cometto.id), Some(true));
             let json = serde_json::to_value(&dto).expect("serialize");
             assert!(json.get("defaultIdentity").is_none(), "{label}: {json}");
             assert!(json.get("asleep").is_none(), "{label}: {json}");
         }
 
-        let mut no_identity = roster_dto(&kometto);
-        apply_default_identity(&mut no_identity, &kometto, None, Some(true));
+        let mut no_identity = roster_dto(&cometto);
+        apply_default_identity(&mut no_identity, &cometto, None, Some(true));
         let json = serde_json::to_value(&no_identity).expect("serialize");
         assert!(json.get("defaultIdentity").is_none(), "{json}");
         assert!(json.get("asleep").is_none(), "{json}");

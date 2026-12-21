@@ -156,16 +156,16 @@ describe('LA-P1 Live Activity packaging, signing, and shared model (#7523)', () 
     expect(ciPost).toContain('NSSupportsLiveActivities');
   });
 
-  it('bundles kometto-badge fallback assets and makes zero outbound network requests in the extension', () => {
+  it('bundles cometto-badge fallback assets and makes zero outbound network requests in the extension', () => {
     const imagesetDir = join(
       LIVE_ACTIVITY_DIR,
-      'Assets.xcassets/kometto-badge.imageset',
+      'Assets.xcassets/cometto-badge.imageset',
     );
     for (const file of [
       'Contents.json',
-      'kometto-badge.png',
-      'kometto-badge@2x.png',
-      'kometto-badge@3x.png',
+      'cometto-badge.png',
+      'cometto-badge@2x.png',
+      'cometto-badge@3x.png',
     ]) {
       expect(existsSync(join(imagesetDir, file))).toBe(true);
     }

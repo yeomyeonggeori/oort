@@ -1,4 +1,4 @@
-//! #6772 — a new workspace seats the default identity (코메토 · `kometto`).
+//! #6772 — a new workspace seats the default identity (코메토 · `cometto`).
 //!
 //! The two places a workspace is born — the instance's first owner claiming their account
 //! (`POST /v1/claim`, owner bootstrap) and the instance operator's `POST /v1/workspaces` — end
@@ -8,8 +8,8 @@
 //!
 //! | test | the line that turns it red |
 //! |---|---|
-//! | `claim_path_seats_one_kometto_…` | the seat call in `claim.rs`; the `team_ai_already_decided` guard (a second seat writes a handle-taken audit row); `ensure_agent_in_general_in_tx` in the seat; the static-line verdict (`asleep`); the keyless welcome not being 정해진 말 A1 with its mark (#6773 — also in `operator_path_…`) |
-//! | `operator_path_seats_kometto_…` | the seat or the welcome enqueue in `workspaces.rs` |
+//! | `claim_path_seats_one_cometto_…` | the seat call in `claim.rs`; the `team_ai_already_decided` guard (a second seat writes a handle-taken audit row); `ensure_agent_in_general_in_tx` in the seat; the static-line verdict (`asleep`); the keyless welcome not being 정해진 말 A1 with its mark (#6773 — also in `operator_path_…`) |
+//! | `operator_path_seats_cometto_…` | the seat or the welcome enqueue in `workspaces.rs` |
 //! | `a_creator_holding_the_handle_…` | the handle check in `seat_default_identity_in_tx` |
 //! | `the_switch_off_and_on_…` | `enable_in_tx` creating a new member instead of reusing the stored one |
 //! | `an_instance_that_declines_…` | the `default_identity_seat_enabled` gate in either route |
@@ -17,7 +17,7 @@
 //! | `asleep_agrees_with_the_worker_…` | `team_key_opens` drifting from the worker's gate (static = the worker said A1); the seat-time verdict write in `claim.rs` |
 //! | `the_roster_reads_the_recorded_verdict_…` | the roster deciding `asleep` from the live key row again (a member, a guest and an agent token all read the stored value); `record_team_key_opens_in_tx` writing on a workspace without a default identity |
 //! | `a_failed_seat_rolls_back_the_seat_alone_…` | `?` on the seat instead of the savepoint guard (the claim / the create fails); dropping the `ROLLBACK TO SAVEPOINT` (the transaction is aborted and the claim fails) |
-//! | `a_creator_holding_the_handle_…` (`Kometto`) | comparing the handle without folding case |
+//! | `a_creator_holding_the_handle_…` (`Cometto`) | comparing the handle without folding case |
 //!
 //! The roster's `asleep` is a read of `workspace.settings` (the verdict recorded when the default
 //! identity was seated); it opens no key row and calls no provider.
@@ -45,7 +45,7 @@ use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_password, role_pool,
     superuser_pool, test_lock,
 };
-use momo_workspace_actions::kometto_scripted::KOMETTO_SCRIPTED_SOURCE;
+use momo_workspace_actions::cometto_scripted::COMETTO_SCRIPTED_SOURCE;
 use momo_workspace_actions::team_ai::{
     record_team_key_opens_in_tx, seat_default_identity_in_tx, SeatOutcome,
     AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN, AUDIT_DEFAULT_IDENTITY_SEATED,
@@ -65,7 +65,7 @@ const PROVIDER_REQUIRED_BODY: &str = "AI 화면에서 연결하고 돌아오면 
 const SCRIPTED_A1_BODY: &str =
     "안녕하세요, 코메토예요. 지금은 AI가 없어서 정해진 말만 할 수 있고, AI를 붙이면 그때부터 직접 답해요.";
 /// The A1 word key (`props.scripted.key`).
-const SCRIPTED_A1_KEY: &str = "kometto.scripted.greetingFirstOwner";
+const SCRIPTED_A1_KEY: &str = "cometto.scripted.greetingFirstOwner";
 const MASTER_KEY: &str = "default-identity-provider-master-key";
 const LINK_BEARER: &str = "sk-live-default-identity-9f2c4a";
 
@@ -401,7 +401,7 @@ async fn scripted_a1_lines(su: &PgPool, workspace: Uuid, agent: Uuid, owner: Uui
     .bind(workspace)
     .bind(agent)
     .bind(SCRIPTED_A1_BODY)
-    .bind(KOMETTO_SCRIPTED_SOURCE)
+    .bind(COMETTO_SCRIPTED_SOURCE)
     .bind(SCRIPTED_A1_KEY)
     .bind(DEFAULT_IDENTITY_DISPLAY_NAME)
     .bind(owner.to_string())
@@ -491,7 +491,7 @@ async fn patch_settings(
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
-async fn claim_path_seats_one_kometto_in_the_default_channel_and_queues_one_welcome() {
+async fn claim_path_seats_one_cometto_in_the_default_channel_and_queues_one_welcome() {
     let _guard = test_lock().await;
     ensure_schema_and_roles();
     let su = superuser_pool().await;
@@ -519,13 +519,13 @@ async fn claim_path_seats_one_kometto_in_the_default_channel_and_queues_one_welc
     // One team AI member, the default identity, owned by the first owner.
     let seated = agents(&su, born.workspace).await;
     assert_eq!(seated.len(), 1, "exactly one agent: {seated:?}");
-    let kometto = &seated[0];
-    assert_eq!(kometto.display_name, DEFAULT_IDENTITY_DISPLAY_NAME);
-    assert_eq!(kometto.handle, DEFAULT_IDENTITY_HANDLE);
-    assert_eq!(kometto.owner_human_id, Some(born.owner));
+    let cometto = &seated[0];
+    assert_eq!(cometto.display_name, DEFAULT_IDENTITY_DISPLAY_NAME);
+    assert_eq!(cometto.handle, DEFAULT_IDENTITY_HANDLE);
+    assert_eq!(cometto.owner_human_id, Some(born.owner));
     // Found by the default-channel mark: the seeded channel is not called `general`.
     assert_eq!(
-        default_channel_seats(&su, born.workspace, kometto.id).await,
+        default_channel_seats(&su, born.workspace, cometto.id).await,
         1
     );
     assert_eq!(
@@ -541,11 +541,11 @@ async fn claim_path_seats_one_kometto_in_the_default_channel_and_queues_one_welc
     assert_eq!(stored["team_ai_fast_path"], json!(true), "{stored}");
     assert_eq!(
         stored["team_ai_agent_member_id"],
-        json!(kometto.id.to_string())
+        json!(cometto.id.to_string())
     );
     assert_eq!(
         stored[SETTINGS_DEFAULT_IDENTITY_KEY],
-        json!(kometto.id.to_string())
+        json!(cometto.id.to_string())
     );
     // The first verdict, recorded after the claim committed: no key on this server.
     assert_eq!(stored[SETTINGS_KEY_OPENS_KEY], json!(false), "{stored}");
@@ -584,12 +584,12 @@ async fn claim_path_seats_one_kometto_in_the_default_channel_and_queues_one_welc
     // #6773: the default identity greets the first owner from the closed list (정해진 말 A1), not
     // with the old one line (ADR-0201 KM6-8 · KM6-10).
     assert_eq!(
-        scripted_a1_lines(&su, born.workspace, kometto.id, born.owner).await,
+        scripted_a1_lines(&su, born.workspace, cometto.id, born.owner).await,
         1,
         "the keyless first welcome is 정해진 말 A1, marked"
     );
     assert_eq!(
-        old_static_lines(&su, born.workspace, kometto.id).await,
+        old_static_lines(&su, born.workspace, cometto.id).await,
         0,
         "the old one-line welcome is gone"
     );
@@ -598,12 +598,12 @@ async fn claim_path_seats_one_kometto_in_the_default_channel_and_queues_one_welc
     let plain_token = common::login(&http, &base, born.workspace, &plain_email).await;
     for token in [&plain_token, &owner_token] {
         let members = roster(&http, &base, token, born.workspace).await;
-        let kometto_row = row(&members, kometto.id);
-        assert_eq!(kometto_row["defaultIdentity"], json!(true), "{kometto_row}");
-        assert_eq!(kometto_row["asleep"], json!(true), "{kometto_row}");
+        let cometto_row = row(&members, cometto.id);
+        assert_eq!(cometto_row["defaultIdentity"], json!(true), "{cometto_row}");
+        assert_eq!(cometto_row["asleep"], json!(true), "{cometto_row}");
         for other in members
             .iter()
-            .filter(|m| m["id"] != json!(kometto.id.to_string()))
+            .filter(|m| m["id"] != json!(cometto.id.to_string()))
         {
             assert!(other.get("defaultIdentity").is_none(), "{other}");
             assert!(other.get("asleep").is_none(), "{other}");
@@ -661,7 +661,7 @@ async fn claim_path_seats_one_kometto_in_the_default_channel_and_queues_one_welc
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
-async fn operator_path_seats_kometto_and_adds_the_first_welcome() {
+async fn operator_path_seats_cometto_and_adds_the_first_welcome() {
     let _guard = test_lock().await;
     ensure_schema_and_roles();
     let su = superuser_pool().await;
@@ -742,9 +742,9 @@ async fn operator_path_seats_kometto_and_adds_the_first_welcome() {
 async fn a_creator_holding_the_handle_keeps_it_and_nothing_is_seated() {
     let _guard = test_lock().await;
     ensure_schema_and_roles();
-    // `Kometto` and `KOMETTO` are written straight into the table (the join rule would refuse
+    // `Cometto` and `COMETTO` are written straight into the table (the join rule would refuse
     // them): the seat folds case, so a look-alike handle is a collision too.
-    for holder_handle in [DEFAULT_IDENTITY_HANDLE, "Kometto", "KOMETTO"] {
+    for holder_handle in [DEFAULT_IDENTITY_HANDLE, "Cometto", "COMETTO"] {
         let su = superuser_pool().await;
         clean_instance(&su).await;
         let (home, _operator, operator_email) =
@@ -837,7 +837,7 @@ async fn the_switch_off_and_on_brings_back_the_same_member() {
         .to_string();
     let before = agents(&su, born.workspace).await;
     assert_eq!(before.len(), 1);
-    let kometto = before[0].id;
+    let cometto = before[0].id;
 
     patch_settings(
         &http,
@@ -852,7 +852,7 @@ async fn the_switch_off_and_on_brings_back_the_same_member() {
           WHERE workspace_id = $1 AND agent_member_id = $2",
     )
     .bind(born.workspace)
-    .bind(kometto)
+    .bind(cometto)
     .fetch_one(&su)
     .await
     .expect("paused flag");
@@ -869,7 +869,7 @@ async fn the_switch_off_and_on_brings_back_the_same_member() {
     let after = agents(&su, born.workspace).await;
     assert_eq!(after, before, "on brings back the same member, no new one");
     let members = roster(&http, &base, &token, born.workspace).await;
-    assert_eq!(row(&members, kometto)["defaultIdentity"], json!(true));
+    assert_eq!(row(&members, cometto)["defaultIdentity"], json!(true));
 }
 
 #[tokio::test]
@@ -1078,8 +1078,8 @@ async fn asleep_agrees_with_the_workers_static_line_verdict() {
             .as_str()
             .expect("access token")
             .to_string();
-        let kometto = agents(&su, born.workspace).await[0].id;
-        let asleep = row(&roster(&http, &base, &token, born.workspace).await, kometto)["asleep"]
+        let cometto = agents(&su, born.workspace).await[0].id;
+        let asleep = row(&roster(&http, &base, &token, born.workspace).await, cometto)["asleep"]
             .as_bool()
             .expect("the server could decide");
 
@@ -1091,9 +1091,9 @@ async fn asleep_agrees_with_the_workers_static_line_verdict() {
             .expect("drain the welcome");
         // Went static = the worker greeted from the closed list (정해진 말 A1, #6773) instead of
         // asking the model. The old one line is said on no round.
-        let went_static = scripted_a1_lines(&su, born.workspace, kometto, born.owner).await == 1;
+        let went_static = scripted_a1_lines(&su, born.workspace, cometto, born.owner).await == 1;
         assert_eq!(
-            old_static_lines(&su, born.workspace, kometto).await,
+            old_static_lines(&su, born.workspace, cometto).await,
             0,
             "{source:?}: the old one-line welcome is gone"
         );
@@ -1197,14 +1197,14 @@ async fn the_roster_reads_the_recorded_verdict_for_every_viewer() {
         .as_str()
         .expect("access token")
         .to_string();
-    let kometto = agents(&su, born.workspace).await[0].id;
+    let cometto = agents(&su, born.workspace).await[0].id;
     let channel = default_channel(&su, born.workspace).await;
     join_channel(&su, born.workspace, channel, guest).await;
     let member_token = common::login(&http, &base, born.workspace, &member_email).await;
     let guest_token = common::login(&http, &base, born.workspace, &guest_email).await;
     // The default identity's own agent bearer: refused before the roster query (the agent door's
     // allow-list), so no agent request reaches the read at all.
-    let agent_token = agent_bearer(&su, born.workspace, kometto).await;
+    let agent_token = agent_bearer(&su, born.workspace, cometto).await;
     let agent_read = http
         .get(format!("{base}/v1/workspaces/{}/roster", born.workspace))
         .bearer_auth(&agent_token)
@@ -1235,13 +1235,13 @@ async fn the_roster_reads_the_recorded_verdict_for_every_viewer() {
             let body: Value = response.json().await.unwrap_or(Value::Null);
             assert_eq!(status, 200, "{viewer}: roster read {body}");
             let members = body["members"].as_array().expect("members").clone();
-            let kometto_row = row(&members, kometto).clone();
+            let cometto_row = row(&members, cometto).clone();
             assert_eq!(
-                kometto_row["defaultIdentity"],
+                cometto_row["defaultIdentity"],
                 json!(true),
-                "the viewer sees the default identity's row: {kometto_row}"
+                "the viewer sees the default identity's row: {cometto_row}"
             );
-            kometto_row.get("asleep").cloned()
+            cometto_row.get("asleep").cloned()
         }
     };
 

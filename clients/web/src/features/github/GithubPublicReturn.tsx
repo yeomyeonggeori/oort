@@ -5,7 +5,7 @@ import {
   type GithubReturnKind,
 } from "@momo/core/features/github/model";
 import { expressionForState, type GuideState } from "@momo/core/features/onboarding/guide";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
+import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import { OnboardingColumn, OnboardingFrame } from "@/features/onboarding/guide/OnboardingFrame";
 import { PublicExit } from "./GithubPublicExit";
 import { usePublicTitle } from "./usePublicTitle";
@@ -52,7 +52,7 @@ export function GithubPublicReturn({ returned }: { returned: { kind: GithubRetur
   return (
     <OnboardingFrame>
       <OnboardingColumn testId="github-public-return">
-        <KomettoGuide
+        <ComettoGuide
           as="h1"
           expression={expressionForState(state)}
           line={sentence.sentence}

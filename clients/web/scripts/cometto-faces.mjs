@@ -1,11 +1,11 @@
 // =============================================================================
 // 코메토 플랫 표정 6종을 합성하고, 투명 컷 에셋을 떠내고, 검사한다 (#2806, ADR-0193 D9·D11).
-// render-brand-icons.mjs가 부른다. 규격은 docs/brand/kometto/faces/expressions.md.
+// render-brand-icons.mjs가 부른다. 규격은 docs/brand/cometto/faces/expressions.md.
 //
 // owner가 고른 K6 플랫(K6-flat-dark)을 **그대로** 바탕으로 쓰고, 검은 얼굴 창 안의 눈만
 // 바꾼다. 눈 모양은 codex CLI 이미지 생성(gpt-image)이 K6-flat-dark를 편집해 만든 래스터에서
 // 가져온다. 생성물은 창 밖이 원본과 미세하게 어긋나므로(실측 평균 차 2.9, 16 초과 1.6%) 얼굴
-// 창 부분만 잘라 `faces/src/kometto-{id}-gen.png`로 커밋한다. 그 크롭이 표정의 원본이다.
+// 창 부분만 잘라 `faces/src/cometto-{id}-gen.png`로 커밋한다. 그 크롭이 표정의 원본이다.
 //
 // 1. 합성(메모리 안, 파일로 쓰지 않는다): K6 원본에서 얼굴 창을 찾는다(씨앗 flood fill, 구멍
 //    채우기, 가장자리 ERODE px 깎기). 그 마스크 안만 생성 크롭의 밝기로 원본 창 검정 ↔ 원본
@@ -19,7 +19,7 @@
 //     서로 0.5% 이상 다르다
 //   - 에셋: 크기·RGBA·sRGB. 합성물에서 다시 떠낸 것과 같다(평균 차 ≤ 0.5, 16 초과 ≤ 0.1%,
 //     알파 어긋남 ≤ 0.2%). 모서리·원판 자리 투명, 얼굴 불투명
-//   - 대기 웹 에셋의 불투명 픽셀이 S0 배지(kometto-badge.png)와 같은 그림이다
+//   - 대기 웹 에셋의 불투명 픽셀이 S0 배지(cometto-badge.png)와 같은 그림이다
 // =============================================================================
 
 import { createHash } from "node:crypto";
@@ -55,7 +55,7 @@ export const PHONE_SIZE = 600;
 
 export function faceSource(repoRoot) {
   return {
-    source: resolve(repoRoot, "docs/brand/kometto/K6-flat-dark.png"),
+    source: resolve(repoRoot, "docs/brand/cometto/K6-flat-dark.png"),
     seed: [500, 560],
     /** 대기 눈 쌍의 상자(끝 픽셀 +1). composeInPage의 좌표 사상 기준(다크 → 다크, 항등). */
     eyes: { x0: 342, x1: 651, y0: 641, y1: 743 },
@@ -68,7 +68,7 @@ export function faceSource(repoRoot) {
 
 /**
  * 생성 크롭의 sha256. owner가 후보를 바꾸면 크롭과 이 값을 함께 바꾼다
- * (docs/brand/kometto/faces/expressions.md 「후보와 선택 기록」).
+ * (docs/brand/cometto/faces/expressions.md 「후보와 선택 기록」).
  */
 export const K6_DARK_SHA256 = "f0a75497fc609277ce5515ef96455f8f6d83d236dfa581290611b00ca08bab58";
 
@@ -83,11 +83,11 @@ export const GEN_SHA256 = {
 /** 에셋 두 벌: 웹 576(히어로 192×3x, 데스크탑 280@2x=560), 폰 600(히어로 200pt@3x). */
 export function faceTargets(repoRoot, webRoot) {
   return [
-    { name: "web", size: WEB_SIZE, path: (id) => resolve(webRoot, "src/assets/brand/kometto-faces", `${id}.png`) },
-    { name: "phone", size: PHONE_SIZE, path: (id) => resolve(repoRoot, "clients/mobile/src/design/brand/kometto-faces", `${id}.png`) },
+    { name: "web", size: WEB_SIZE, path: (id) => resolve(webRoot, "src/assets/brand/cometto-faces", `${id}.png`) },
+    { name: "phone", size: PHONE_SIZE, path: (id) => resolve(repoRoot, "clients/mobile/src/design/brand/cometto-faces", `${id}.png`) },
   ];
 }
-export const genPath = (repoRoot, id) => resolve(repoRoot, "docs/brand/kometto/faces/src", `kometto-${id}-gen.png`);
+export const genPath = (repoRoot, id) => resolve(repoRoot, "docs/brand/cometto/faces/src", `cometto-${id}-gen.png`);
 
 const b64 = (p) => readFileSync(p).toString("base64");
 const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
@@ -626,7 +626,7 @@ export async function checkFaces(page, { repoRoot, webRoot, fail, rel, s0Badge }
   // 대기 웹 에셋의 불투명 픽셀 = S0 배지의 같은 자리(캐릭터가 같은 그림인가).
   report.idleVsS0 = await page.evaluate(pngDiff, { a: b64(faceTargets(repoRoot, webRoot)[0].path("idle")), b: b64(s0Badge) });
   if (!(report.idleVsS0.mean <= DERIVED.meanMax && report.idleVsS0.over <= DERIVED.overMax))
-    fail(`대기 웹 에셋이 S0 배지(kometto-badge.png)와 다른 그림이다 ${JSON.stringify(report.idleVsS0)}`);
+    fail(`대기 웹 에셋이 S0 배지(cometto-badge.png)와 다른 그림이다 ${JSON.stringify(report.idleVsS0)}`);
 
   return report;
 }

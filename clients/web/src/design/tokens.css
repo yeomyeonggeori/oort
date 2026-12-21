@@ -575,7 +575,7 @@
    * `.kband`에서 그대로 옮겼다: 코메토 52, 띠 버튼 높이 34. 온보딩 머리(72)·
    * 히어로(280)와 다른 자리라 따로 이름을 준다. 34는 --spacing-icon-button과
    * 값만 같고 뜻이 다르다(아이콘 원형 버튼이 아니라 글자 버튼의 높이). */
-  --spacing-kometto-band: 52px;
+  --spacing-cometto-band: 52px;
   --spacing-band-action: 34px;
 
   /* 오르트 로더 히어로의 한 변 (#3961). 첫 로딩에서 코메토 배지(한 변의 62/128)가
@@ -2766,7 +2766,7 @@
 /* 첫 대화 채널의 코메토 띠 (#2818). 좌우는 컴포저 카드와 같은 선에 선다:
  * 폰 16, 600 이상 24(composer-dock의 form 인셋). 컴포저와의 틈은 시안 D5
  * `.composer` 위 12다(600 이상은 form 위 8 + 여기 4). */
-@utility kometto-band {
+@utility cometto-band {
   margin-inline: var(--spacing-4);
   margin-block-end: var(--spacing-2);
 
@@ -2778,18 +2778,18 @@
 
 /* 띠 안에서 열린 기기 연결 카드는 600 이상에서 문장과 같은 선(코메토 52 +
  * 틈 12)에 선다. 폰 폭에서는 QR 칸을 줄이지 않으려고 들여쓰지 않는다. */
-@utility kometto-band-body {
+@utility cometto-band-body {
   @media (width >= 600px) {
-    padding-inline-start: calc(var(--spacing-kometto-band) + var(--spacing-3));
+    padding-inline-start: calc(var(--spacing-cometto-band) + var(--spacing-3));
   }
 }
 
 /* 폰 폭에서는 띠의 버튼 묶음이 문장 아래 줄로 내려간다. 문장을 두세 줄로
  * 쪼개지 않기 위해서다. 들여쓰기는 코메토 52 + 틈 12로 문장과 같은 선이다. */
-@utility kometto-band-actions {
+@utility cometto-band-actions {
   @media (width < 600px) {
     flex-basis: 100%;
-    padding-inline-start: calc(var(--spacing-kometto-band) + var(--spacing-3));
+    padding-inline-start: calc(var(--spacing-cometto-band) + var(--spacing-3));
   }
 }
 
@@ -6378,7 +6378,7 @@
 }
 
 /* The S0 hero is the owner-chosen 코메토 K6 reference raster (#2732 R2,
-   KomettoMark). It is one image, so the old per-path satellite arrival
+   ComettoMark). It is one image, so the old per-path satellite arrival
    (#2650) became one arrival of the whole badge over the same 1.1s; the
    wordmark (1.1s) and tagline (1.4s) still follow it. */
 .onboarding-mark img {
@@ -6695,47 +6695,47 @@
   max-inline-size: var(--spacing-onboarding-col);
 }
 
-/* --- KomettoGuide ------------------------------------------------------ */
+/* --- ComettoGuide ------------------------------------------------------ */
 
-.kometto-guide {
+.cometto-guide {
   display: flex;
   align-items: flex-end;
   gap: var(--spacing-3);
 }
 
 /* 히어로는 코메토가 위, 말풍선이 아래(시안 폰 M0). 꼬리 없는 둥근 풍선이다. */
-.kometto-guide[data-size="hero"] {
+.cometto-guide[data-size="hero"] {
   flex-direction: column;
   align-items: center;
   text-align: center;
 }
 
-.kometto-face {
+.cometto-face {
   position: relative;
   flex: none;
   inline-size: var(--spacing-onboarding-guide-head);
   block-size: var(--spacing-onboarding-guide-head);
 }
 
-.kometto-face[data-size="hero"] {
+.cometto-face[data-size="hero"] {
   inline-size: var(--spacing-onboarding-guide-hero);
   block-size: var(--spacing-onboarding-guide-hero);
 }
 
 /* 첫 대화 채널 띠(#2817 킥오프 · #2818 폰 연결)의 코메토. 시안 D5 `.kband img` 52. */
-.kometto-face[data-size="band"] {
-  inline-size: var(--spacing-kometto-band);
-  block-size: var(--spacing-kometto-band);
+.cometto-face[data-size="band"] {
+  inline-size: var(--spacing-cometto-band);
+  block-size: var(--spacing-cometto-band);
 }
 
 /* 폰 카드 접힌 줄(#2818). 32px 미만은 쓰지 않는다(docs/brand/mark 「작은 크기」). */
-.kometto-face[data-size="band-small"] {
+.cometto-face[data-size="band-small"] {
   inline-size: var(--spacing-8);
   block-size: var(--spacing-8);
 }
 
 /* 두 겹(떠나는 표정·오는 표정)이 같은 상자에 겹친다. 머리가 움직이지 않는다. */
-.kometto-face-layer {
+.cometto-face-layer {
   position: absolute;
   inset: 0;
   inline-size: 100%;
@@ -6743,22 +6743,22 @@
   object-fit: contain;
 }
 
-.kometto-face-layer[data-phase="entering"] {
+.cometto-face-layer[data-phase="entering"] {
   animation: onboarding-fade-in var(--motion-instant) linear backwards;
 }
 
-.kometto-face-layer[data-phase="leaving"] {
+.cometto-face-layer[data-phase="leaving"] {
   animation: motion-fade-out var(--motion-instant) linear both;
 }
 
 /* 꼬리 흔들기. 표정 에셋이 한 장짜리 래스터라 꼬리만 떼어 돌릴 수 없어서, 꼬리가
  * 있는 아래쪽을 축으로 몸 전체를 작게 흔든다(PR 「시안과의 차이」). */
-.kometto-face[data-wag="true"] {
+.cometto-face[data-wag="true"] {
   transform-origin: 50% 85%;
-  animation: kometto-wag calc(var(--motion-instant) * 3) var(--motion-ease-standard) 1;
+  animation: cometto-wag calc(var(--motion-instant) * 3) var(--motion-ease-standard) 1;
 }
 
-.kometto-guide-bubble {
+.cometto-guide-bubble {
   position: relative;
   min-inline-size: 0;
   padding: var(--spacing-3) var(--spacing-4);
@@ -6770,11 +6770,11 @@
   word-break: keep-all;
 }
 
-.kometto-guide[data-size="hero"] .kometto-guide-bubble {
+.cometto-guide[data-size="hero"] .cometto-guide-bubble {
   border-radius: var(--radius-xl);
 }
 
-@keyframes kometto-wag {
+@keyframes cometto-wag {
   0%,
   100% {
     transform: rotate(0deg);
@@ -6931,7 +6931,7 @@
 }
 
 /* 로그인 모달(#2816). 패널 폭은 dialog-panel의 max-w-pane-md 그대로. */
-.harness-login .kometto-guide {
+.harness-login .cometto-guide {
   inline-size: 100%;
 }
 
@@ -7122,13 +7122,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kometto-face,
-  .kometto-face-layer {
+  .cometto-face,
+  .cometto-face-layer {
     animation: none;
     transform: none;
   }
 
-  .kometto-face-layer[data-phase="leaving"] {
+  .cometto-face-layer[data-phase="leaving"] {
     display: none;
   }
 }
@@ -7187,7 +7187,7 @@
     max-inline-size: var(--spacing-onboarding-col);
   }
 
-  .onboarding-welcome .kometto-face[data-size="hero"] {
+  .onboarding-welcome .cometto-face[data-size="hero"] {
     inline-size: 200px;
     block-size: 200px;
   }

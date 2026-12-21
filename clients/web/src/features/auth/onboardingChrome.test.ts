@@ -61,7 +61,7 @@ describe("머리 줄의 칸은 자식 순서가 아니라 자리로 정해진다
 
 describe("D0 hero lockup (#2808, 시안 D0)", () => {
   it("stacks 코메토 hero, wordmark and one-line intro on the left", () => {
-    expect(welcomeStepSource).toMatch(/<KomettoFace[^>]*size="hero"/);
+    expect(welcomeStepSource).toMatch(/<ComettoFace[^>]*size="hero"/);
     expect(welcomeStepSource).toContain("onboarding-welcome-wordmark");
     expect(welcomeStepSource).toContain('formatMessage("auth.entry.tagline")');
     expect(koreanFormatMessage("auth.entry.tagline")).toBe(

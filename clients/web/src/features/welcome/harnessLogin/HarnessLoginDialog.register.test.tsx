@@ -306,7 +306,7 @@ describe("Claude 멈춤은 오류 모양이 아니다", () => {
     const dialog = dq("harness-login-dialog")!;
     expect(dialog.querySelector('[role="alert"]')).toBeNull();
     expect(dialog.innerHTML).not.toMatch(/danger|destructive|text-warn|bg-warn/);
-    expect(dq("kometto-guide")?.getAttribute("data-expression")).not.toBe("flustered");
+    expect(dq("cometto-guide")?.getAttribute("data-expression")).not.toBe("flustered");
     expect(dq("register-retry")).toBeNull();
     expect(dq("register-failed")).toBeNull();
     expect(dialog.textContent).not.toMatch(/실패|오류|만들지 못했/);

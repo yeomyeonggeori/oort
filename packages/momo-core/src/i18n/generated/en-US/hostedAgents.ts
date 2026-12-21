@@ -257,7 +257,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.guideCard": [
     {
       "type": 0,
-      "value": "Ask Kometto to “Connect my agent” and you can start from the card on desktop."
+      "value": "Ask Cometto to “Connect my agent” and you can start from the card on desktop."
     }
   ],
   "hostedAgents.entry.guideChannel": [
@@ -564,7 +564,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.phoneSuggested": [
     {
       "type": 0,
-      "value": "Suggested by Kometto"
+      "value": "Suggested by Cometto"
     }
   ],
   "hostedAgents.entry.registration": [

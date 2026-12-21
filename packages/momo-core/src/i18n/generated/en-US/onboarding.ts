@@ -863,7 +863,7 @@ export const catalog: MessageCatalog = {
   "onboarding.guideGallery.greeting": [
     {
       "type": 0,
-      "value": "Hi, I’m Kometto."
+      "value": "Hi, I’m Cometto."
     }
   ],
   "onboarding.guideGallery.heading": [

@@ -98,7 +98,7 @@ function consentCard(
         id: 'dm.agent.admit',
         required_role: 'dm_participant',
         target_member_id: target,
-        rows: [{label: '에이전트', value: '코메토 (@kometto)'}],
+        rows: [{label: '에이전트', value: '코메토 (@cometto)'}],
       },
       ...extra,
     },

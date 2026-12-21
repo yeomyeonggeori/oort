@@ -33,7 +33,7 @@ function member(over: Partial<RosterMember> = {}): RosterMember {
     kind: "agent",
     status: "active",
     displayName: "코메토",
-    handle: "kometto",
+    handle: "cometto",
     channelCount: 1,
     channelIds: [],
     capabilities: [],
@@ -43,7 +43,7 @@ function member(over: Partial<RosterMember> = {}): RosterMember {
   };
 }
 
-const KOMETTO = member({ defaultIdentity: true });
+const COMETTO = member({ defaultIdentity: true });
 const face = (m: RosterMember, size: number) => defaultIdentityFace(m, avatarIdentity(m, null), size);
 
 describe("defaultIdentityFace — 32부터 배지, 그 아래는 작은 마크", () => {
@@ -54,16 +54,16 @@ describe("defaultIdentityFace — 32부터 배지, 그 아래는 작은 마크",
   it("자리마다의 실제 한 변으로 갈린다 — 32 미만 자리에 캐릭터 그림 0", () => {
     // 작은 자리: 스레드 얼굴(웹 20 · 폰 22) · 멘션 고르개 · 사이드바 1:1(24) · 폰 사이드바(28) · 촘촘한 대화 줄(28)
     for (const size of [THREAD_FACE_SIZE.web, THREAD_FACE_SIZE.phone, 24, 28, 31]) {
-      expect(face(KOMETTO, size), `${size}px`).toBe("mark");
+      expect(face(COMETTO, size), `${size}px`).toBe("mark");
     }
     // 큰 자리: 대화 줄 · 멤버 목록(32) · 대화 줄(여유롭게 36) · 프로필 카드(40 · 44 · 112) · 폰 대화 줄(40)
     for (const size of [32, 36, 40, 44, 112]) {
-      expect(face(KOMETTO, size), `${size}px`).toBe("badge");
+      expect(face(COMETTO, size), `${size}px`).toBe("badge");
     }
   });
 
   it("대화 밀도 세 단계의 대화 줄: 촘촘하게(28)만 작은 마크다", () => {
-    const byTier = Object.fromEntries(DENSITY_IDS.map((id) => [id, face(KOMETTO, DENSITY[id].messageAvatar)]));
+    const byTier = Object.fromEntries(DENSITY_IDS.map((id) => [id, face(COMETTO, DENSITY[id].messageAvatar)]));
     expect(byTier).toEqual({ compact: "mark", comfortable: "badge", spacious: "badge" });
   });
 
@@ -93,7 +93,7 @@ describe("defaultIdentityFace — 32부터 배지, 그 아래는 작은 마크",
   });
 
   it("값이 정확히 true일 때만 기본 신원이다", () => {
-    expect(isDefaultIdentity(KOMETTO)).toBe(true);
+    expect(isDefaultIdentity(COMETTO)).toBe(true);
     expect(isDefaultIdentity(member({ defaultIdentity: "true" as unknown as true }))).toBe(false);
     expect(isDefaultIdentity(member())).toBe(false);
   });
@@ -123,10 +123,10 @@ describe("defaultIdentityStatusKey — 잠든 동안만, 모르면 말하지 않
   it("멤버 목록 줄의 접근 가능한 이름이 그 글을 이어 말한다(잠든 때만)", () => {
     const asleep = memberRowLabel(ko, member({ defaultIdentity: true, asleep: true }), "첫 주인");
     expect(asleep).toBe(
-      "코메토 @kometto, 에이전트, 첫 주인 님이 관리, 정해진 말만 해요 · AI를 붙이면 깨어나요, 다이렉트 메시지 열기"
+      "코메토 @cometto, 에이전트, 첫 주인 님이 관리, 정해진 말만 해요 · AI를 붙이면 깨어나요, 다이렉트 메시지 열기"
     );
     const awake = memberRowLabel(ko, member({ defaultIdentity: true, asleep: false }), "첫 주인");
-    expect(awake).toBe("코메토 @kometto, 에이전트, 첫 주인 님이 관리, 다이렉트 메시지 열기");
+    expect(awake).toBe("코메토 @cometto, 에이전트, 첫 주인 님이 관리, 다이렉트 메시지 열기");
   });
 });
 

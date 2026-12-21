@@ -210,7 +210,7 @@ export function avatarCarriesIdentityColor(kind: AvatarKind): boolean {
 // 이미 있는 그림 둘 중 하나다:
 //   · 한 변이 `BRAND_FACE_MIN_SIZE`(32) 이상인 자리 → K6 배지(`badge`)
 //   · 그보다 작은 자리 → C2-04 작은 마크(`mark`). 32px 미만에서는 캐릭터의 눈과 말풍선 꼬리가
-//     읽히지 않는다(`docs/brand/kometto/faces/expressions.md` §3) — 그 자리에 캐릭터 그림 0.
+//     읽히지 않는다(`docs/brand/cometto/faces/expressions.md` §3) — 그 자리에 캐릭터 그림 0.
 //
 // 판정은 **그려지는 실제 한 변(px/pt)**으로 한다. 자리 이름(「대화 줄」)으로 하면 대화 밀도가
 // 「촘촘하게」(28)일 때 대화 줄에 배지가 선다. 틀(둥근 사각)과 색은 지금 에이전트 규칙 그대로이고
