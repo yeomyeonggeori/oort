@@ -1368,16 +1368,46 @@ pub async fn lock_hosted_connection_in_tx(
     Ok(count.map(|count| usize::try_from(count).unwrap_or(usize::MAX)))
 }
 
+fn grant_hosted_channels_qualifying_sql() -> String {
+    format!(
+        "SELECT c.id, \
+                (c.archived_at IS NULL AND c.kind IN ('public', 'private')) AS channel_live, \
+                {} AS open_to_people \
+           FROM channel c \
+          WHERE c.workspace_id = $1 AND c.id = ANY($2) \
+          ORDER BY c.id \
+          FOR SHARE OF c",
+        crate::channel_open::channel_open_to_people_sql("c"),
+    )
+}
+
+fn grant_hosted_channels_target_membership_sql() -> &'static str {
+    "SELECT (m.left_at IS NULL) \
+       FROM membership m \
+      WHERE m.workspace_id = $1 \
+        AND m.channel_id = ANY($2) \
+        AND m.member_id = $3 \
+      ORDER BY m.channel_id \
+      FOR NO KEY UPDATE OF m"
+}
+
 /// Widen a **live** hosted connection's approved channels by `channel_ids` and
 /// seat its agent in each (ADR-0186 증보 V5: `hosted.channels.grant`).
 ///
-/// One function, one transaction, in the hosted canon's lock order: the
-/// connection row `FOR UPDATE` first (and only an `active`, proved connection
-/// bound to `agent_member_id` qualifies), then the array, then the agent's
-/// `membership` rows. Every channel must be a live, non-DM channel of this workspace that is
-/// **open to people or one the agent is already a live member of** (ADR-0224 D13,
-/// [`crate::channel_open`]) — the caller's visibility rule, enforced here too so no
-/// future caller can seat an agent in a room it cannot see.
+/// One function, one transaction, in the canonical lock order: target `channel`
+/// rows `FOR SHARE OF c` in id order (projecting live qualification and
+/// `open_to_people` so a concurrent archive blocks and re-evaluates before any
+/// write), then the connection row `FOR UPDATE` (only an `active`, proved
+/// connection bound to `agent_member_id` qualifies), then for any private or
+/// unlisted channel (`!open_to_people`) the agent's target `membership` rows
+/// `FOR NO KEY UPDATE OF m` in channel id order (projecting `left_at IS NULL`
+/// so a concurrent channel removal blocks and re-evaluates before any write and
+/// can never be resurrected), then the array, then `membership` upsert for
+/// `open_to_people` channels only. Every channel must be a live, non-DM channel
+/// of this workspace that is **open to people or one the agent is already a
+/// live member of** (ADR-0224 D13, [`crate::channel_open`]) — the caller's
+/// visibility rule, enforced here too so no future caller can seat an agent in
+/// a room it cannot see.
 /// Returns the new approved set, or `None` when the connection is not live, a
 /// channel does not qualify, or the result would pass
 /// [`MAX_HOSTED_APPROVED_CHANNELS`] — and nothing is written then.
@@ -1395,6 +1425,41 @@ pub async fn grant_hosted_channels_in_tx(
     agent_member_id: Uuid,
     channel_ids: &[Uuid],
 ) -> Result<Option<Vec<Uuid>>, sqlx::Error> {
+    if channel_ids.is_empty() {
+        return Ok(None);
+    }
+    let mut distinct = channel_ids.to_vec();
+    distinct.sort_unstable();
+    distinct.dedup();
+    // Lock target `channel` rows in id order (`FOR SHARE OF c`) BEFORE locking
+    // `hosted_agent_connection` (`FOR UPDATE`), matching the canonical
+    // `channel -> hosted_agent_connection` order of `hosted_team_quick_add` and
+    // `decide_seat_request`. Projecting qualification rather than filtering on
+    // `archived_at` guarantees a concurrent archive (`FOR UPDATE` or
+    // `FOR NO KEY UPDATE`) blocks this read and PostgreSQL READ COMMITTED
+    // re-evaluates `archived_at` on the committed row before any write occurs.
+    let qualifying_sql = grant_hosted_channels_qualifying_sql();
+    let channel_rows: Vec<(Uuid, bool, bool)> = sqlx::query_as(&qualifying_sql)
+        .bind(workspace_id)
+        .bind(&distinct)
+        .fetch_all(&mut *conn)
+        .await?;
+    if channel_rows.len() != distinct.len()
+        || channel_rows
+            .iter()
+            .any(|(_, channel_live, _)| !*channel_live)
+    {
+        return Ok(None);
+    }
+    let mut open_to_people_ids = Vec::with_capacity(channel_rows.len());
+    let mut membership_required_ids = Vec::new();
+    for (channel_id, _, open_to_people) in channel_rows {
+        if open_to_people {
+            open_to_people_ids.push(channel_id);
+        } else {
+            membership_required_ids.push(channel_id);
+        }
+    }
     let locked: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM hosted_agent_connection \
           WHERE workspace_id=$1 AND id=$2 AND agent_member_id=$3 \
@@ -1405,26 +1470,30 @@ pub async fn grant_hosted_channels_in_tx(
     .bind(agent_member_id)
     .fetch_optional(&mut *conn)
     .await?;
-    if locked.is_none() || channel_ids.is_empty() {
+    if locked.is_none() {
         return Ok(None);
     }
-    let qualifying_sql = format!(
-        "SELECT count(*) FROM channel c WHERE c.workspace_id=$1 AND c.id = ANY($2) \
-            AND c.archived_at IS NULL AND c.kind IN ('public', 'private') \
-            AND {}",
-        crate::channel_open::channel_open_to_member_sql("c", "$3"),
-    );
-    let qualifying: i64 = sqlx::query_scalar(&qualifying_sql)
-        .bind(workspace_id)
-        .bind(channel_ids)
-        .bind(agent_member_id)
-        .fetch_one(&mut *conn)
-        .await?;
-    let mut distinct = channel_ids.to_vec();
-    distinct.sort_unstable();
-    distinct.dedup();
-    if qualifying != distinct.len() as i64 {
-        return Ok(None);
+    // ADR-0224 D13 (#7526 r4 High 1): for private or unlisted channels where
+    // pre-existing active agent membership is mandatory, lock the target
+    // `membership` rows in channel id order (`FOR NO KEY UPDATE OF m`) and
+    // re-evaluate `left_at IS NULL` via projection BEFORE any write. A
+    // concurrent `remove_channel_member_in_tx` / `leave_channel_in_tx` holds
+    // `FOR NO KEY UPDATE` / `FOR UPDATE` on the same row, so this blocks until
+    // the removal commits and refuses cleanly with zero writes instead of
+    // resurrecting `left_at = NULL`.
+    if !membership_required_ids.is_empty() {
+        let live_flags: Vec<bool> =
+            sqlx::query_scalar(grant_hosted_channels_target_membership_sql())
+                .bind(workspace_id)
+                .bind(&membership_required_ids)
+                .bind(agent_member_id)
+                .fetch_all(&mut *conn)
+                .await?;
+        if live_flags.len() != membership_required_ids.len()
+            || live_flags.into_iter().any(|live| !live)
+        {
+            return Ok(None);
+        }
     }
     // The array first: its UPDATE is the step that can refuse (the ceiling), and a
     // refusal must have written nothing.
@@ -1434,19 +1503,23 @@ pub async fn grant_hosted_channels_in_tx(
         return Ok(None);
     };
     // The agent reads a room only when it is BOTH approved and a member
-    // (`hosted_inbox.rs`), so the membership is part of the grant. `left_at` is
-    // cleared; an existing role is kept.
-    sqlx::query(
-        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
-         SELECT $1, c, $3, 'member'::membership_role FROM unnest($2::uuid[]) c \
-         ON CONFLICT (channel_id, member_id) DO UPDATE SET left_at = NULL \
-           WHERE membership.workspace_id = EXCLUDED.workspace_id",
-    )
-    .bind(workspace_id)
-    .bind(&distinct)
-    .bind(agent_member_id)
-    .execute(&mut *conn)
-    .await?;
+    // (`hosted_inbox.rs`), so the membership is part of the grant. Only
+    // `open_to_people` channels may create or re-seat a membership row here;
+    // private/unlisted channels were already locked and proved live above, so
+    // `DO UPDATE SET left_at = NULL` never runs on them.
+    if !open_to_people_ids.is_empty() {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             SELECT $1, c, $3, 'member'::membership_role FROM unnest($2::uuid[]) c \
+             ON CONFLICT (channel_id, member_id) DO UPDATE SET left_at = NULL \
+               WHERE membership.workspace_id = EXCLUDED.workspace_id",
+        )
+        .bind(workspace_id)
+        .bind(&open_to_people_ids)
+        .bind(agent_member_id)
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(Some(approved))
 }
 
@@ -1571,5 +1644,67 @@ mod tests {
         );
         assert!(!projected.to_string().contains("momo_pair_v1"));
         assert!(!projected.to_string().contains("tokenEndpoint"));
+    }
+
+    #[test]
+    fn grant_hosted_channels_locks_channels_for_share_and_projects_qualification() {
+        let sql = grant_hosted_channels_qualifying_sql();
+        let (select_part, tail) = sql
+            .rsplit_once("WHERE ")
+            .expect("qualifying SQL must contain outer WHERE");
+        assert!(
+            select_part.contains("c.archived_at IS NULL"),
+            "must project live channel check: {select_part}"
+        );
+        assert!(
+            select_part.contains("c.kind IN ('public', 'private')"),
+            "must project non-DM channel kind check: {select_part}"
+        );
+        assert!(
+            tail.contains("c.workspace_id = $1 AND c.id = ANY($2)"),
+            "must scope to workspace_id and channel id list: {tail}"
+        );
+        assert!(
+            tail.contains("ORDER BY c.id"),
+            "must lock channels in deterministic id order: {tail}"
+        );
+        assert!(
+            tail.trim_end().ends_with("FOR SHARE OF c"),
+            "must lock channel rows FOR SHARE OF c before writing grants: {tail}"
+        );
+        assert!(
+            !tail.contains("archived_at"),
+            "must not filter archived_at in outer WHERE so post-wait EPQ re-evaluates committed archive state: {tail}"
+        );
+    }
+
+    #[test]
+    fn grant_hosted_channels_locks_target_membership_and_projects_live_flag() {
+        let sql = grant_hosted_channels_target_membership_sql();
+        let (select_part, tail) = sql
+            .rsplit_once("WHERE ")
+            .expect("target membership SQL must contain WHERE");
+        assert!(
+            select_part.contains("m.left_at IS NULL"),
+            "must project live membership check: {select_part}"
+        );
+        assert!(
+            tail.contains("m.workspace_id = $1")
+                && tail.contains("m.channel_id = ANY($2)")
+                && tail.contains("m.member_id = $3"),
+            "must scope to workspace_id, channel id list, and agent member_id: {tail}"
+        );
+        assert!(
+            tail.contains("ORDER BY m.channel_id"),
+            "must lock target membership rows in deterministic channel id order: {tail}"
+        );
+        assert!(
+            tail.trim_end().ends_with("FOR NO KEY UPDATE OF m"),
+            "must lock target membership rows FOR NO KEY UPDATE OF m before writing grants: {tail}"
+        );
+        assert!(
+            !tail.contains("left_at"),
+            "must not filter left_at in WHERE so post-wait EPQ re-evaluates committed removal state: {tail}"
+        );
     }
 }
