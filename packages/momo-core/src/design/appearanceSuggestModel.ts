@@ -18,6 +18,16 @@ export const APPEARANCE_CHANGE_TITLE_KEYS = {
   "appearance.wallpaper": "timeline.appearanceCard.wallpaperTitle", "appearance.buttonColor": "timeline.appearanceCard.buttonColorTitle",
   "appearance.buttonShape": "timeline.appearanceCard.buttonShapeTitle", "appearance.bubble": "timeline.appearanceCard.bubbleTitle",
 } as const satisfies Record<AppearanceChangeCommandId, PlainMessageKey>;
+export const APPEARANCE_FIELD_LABEL_KEYS = {
+  theme: "settings.themeCard.styleLabel", scheme: "settings.themeCard.modeLabel", accent: "settings.myTheme.roleSignal", fontSize: "settings.appearanceD.fontSizeLabel",
+  density: "settings.appearanceD.densityLabel", threadLayout: "settings.appearance.threadLayoutLabel", wallpaper: "settings.appearance.wallpaperLabel", buttonColor: "timeline.appearanceCard.buttonColorTitle",
+  buttonShape: "settings.buttonShape.label", bubbleMine: "settings.bubble.mineLabel", bubbleOther: "settings.bubble.otherLabel", bubbleCorner: "settings.bubble.cornerLabel",
+} as const satisfies Record<AppearanceChangeField, PlainMessageKey>;
+export const APPEARANCE_SUGGEST_COPY = {
+  current: "timeline.appearanceCard.current", proposed: "timeline.appearanceCard.proposed", alreadyApplied: "timeline.appearanceCard.alreadyApplied", deviceScope: "timeline.appearanceCard.deviceScope",
+  clampMin: "timeline.appearanceCard.clampMin", clampMax: "timeline.appearanceCard.clampMax", sideEffectTheme: "timeline.appearanceCard.sideEffectTheme", sideEffectGlass: "timeline.appearanceCard.sideEffectGlass",
+  loading: "timeline.appearanceCard.loading", chatImage: "timeline.appearanceCard.chatImage",
+} as const satisfies Record<string, PlainMessageKey>;
 const VALUE_KEYS: Readonly<Record<string, Readonly<Record<string, PlainMessageKey>>>> = {
   theme: { dawnsky: "settings.workspace.defaultAppearanceThemeDawnsky", graphite: "settings.workspace.defaultAppearanceThemeGraphite", noeul: "settings.workspace.defaultAppearanceThemeNoeul" },
   scheme: { system: "settings.themeCard.modeSystem", light: "settings.themeCard.modeLight", dark: "settings.themeCard.modeDark" },
@@ -132,7 +142,7 @@ export function evaluateAppearanceSuggestion(
     const res = mode !== null && tokens ? resolveSignal(SIGNAL_PRESETS[parsed.values.accent as SignalPresetId][mode], isThemeId(device.theme) ? device.theme : DEFAULT_THEME_ID, mode, tokens, { agentYields: ctx.agentYields ?? !isThemeId(device.theme) }) : null;
     if (!res) blocked = ["unreachable", "settings.myTheme.reasonUnreachable"]; else if (!res.ok) blocked = [res.reason === "invalid-hex" ? "unreachable" : res.reason, SIGNAL_REJECT_KEYS[res.reason]];
   } else if (parsed.values.wallpaper !== undefined) {
-    if (device.wallpaper?.kind === "image") blocked = ["photo-protected", "settings.thisSetting.keptPhoto"];
+    if (device.wallpaper?.kind === "image") blocked = ["photo-protected", "timeline.appearanceCard.photoProtected"];
     else if (parsed.values.wallpaper !== "none") {
       const d = resolveWallpaper({ ref: { kind: "solid", id: "slate" }, verdict: mode !== null && tokens ? wallpaperTreatment(wallpaperTokensOf(tokens), mode).verdict : null, reduceTransparency: ctx.reduceTransparency ?? false, increaseContrast: ctx.increaseContrast ?? false, photoReady: true });
       if (!d.live && d.reason) blocked = [d.reason, WALLPAPER_OFF_COPY_KEYS[d.reason]];
