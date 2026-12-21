@@ -1,25 +1,28 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
+  type MutableRefObject,
   type ReactNode,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, MessageSquarePlus, Search } from "lucide-react";
 import type { RosterMember } from "@momo/core/lib/api";
 import { groupDirectory } from "@momo/core/features/directory/model";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
-  restoreDialogOpenerFocus,
+  DialogHeader,
+  useRestoreFocusOnClose,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
+import { applyKeyboardModality } from "@/design/focusModality";
 import { ListGroup, ListRow, ListRowSkeleton } from "@/design/ui/list-row";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -71,7 +74,7 @@ function PickRow({
 }) {
   const t = useFormatMessage();
   const isAgent = member.kind === "agent";
-  const dot = peerDot(member, Date.now());
+  const dot = peerDot(t, member, Date.now());
   return (
     <ListRow
       data-testid="new-dm-row"
@@ -120,7 +123,15 @@ function PickRow({
   );
 }
 
-function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+function NewDmPanel({
+  onOpenChange,
+  opener,
+  busyRef,
+}: {
+  onOpenChange: (open: boolean) => void;
+  opener?: DialogFocusTarget | null;
+  busyRef: MutableRefObject<boolean>;
+}) {
   const { session, workspaceId } = useSession();
   const t = useFormatMessage();
   const roster = useDirectory(workspaceId);
@@ -142,6 +153,13 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
   );
   const groups = useMemo(() => groupDirectory(candidates, query), [candidates, query]);
   const busy = dm.pendingMemberId !== null;
+  busyRef.current = busy;
+  useEffect(
+    () => () => {
+      busyRef.current = false;
+    },
+    [busyRef]
+  );
   // 대화를 여는 요청이 나가 있으면 곧 끝나는 일이라(성공하면 검색어는 쓰임을 다했다) 맡기지 않는다.
   useHoldDraftOnEntry<string>(draftKey, () => (!busy && query.trim() !== "" ? query : undefined));
 
@@ -157,18 +175,28 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
         onOpenChange(false);
         return;
       }
-      if (await dm.openDm(member)) onOpenChange(false);
+      if (await dm.openDm(member)) {
+        busyRef.current = false;
+        onOpenChange(false);
+      }
     },
-    [channels.groups.dms, session.member.id, navigate, onOpenChange, dm]
+    [channels.groups.dms, session.member.id, navigate, onOpenChange, dm, busyRef]
   );
 
   const rows = () =>
     Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-new-dm-row]") ?? []);
 
   function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      rows()[0]?.focus();
+      const first = rows()[0];
+      if (first) {
+        // 글 입력 칸 안의 화살표는 전역 모달리티가 탐색으로 치지 않으므로(focusModality.ts),
+        // 검색 칸에서 첫 줄로 초점을 넘길 때 keyboard 표지를 올려 초점 고리를 세운다(#5800).
+        applyKeyboardModality(document);
+        first.focus();
+      }
     } else if (event.key === "Enter") {
       // 거른 결과가 정확히 한 명이면 Enter 한 번으로 고른다.
       const all = [...groups.people, ...groups.agents];
@@ -235,6 +263,7 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
   } else if (candidates.length === 0) {
     body = (
       <EmptyInvite
+        className="px-0"
         headline={t("memberList.newDm.emptyHeadline")}
         detail={t("memberList.newDm.emptyDetail")}
         actions={
@@ -254,10 +283,11 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
   } else if (groups.matched === 0) {
     body = (
       <EmptyInvite
+        className="px-0"
         headline={t("memberList.noMatch.headline")}
         detail={t("memberList.newDm.noMatchDetail", { query: query.trim() })}
         actions={
-          <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+          <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
             {t("memberList.noMatch.clear")}
           </Button>
         }
@@ -275,6 +305,7 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
 
   return (
     <DialogContent
+      opener={opener}
       data-testid="new-dm-dialog"
       onOpenAutoFocus={(event) => {
         event.preventDefault();
@@ -287,60 +318,57 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
         if (busy) event.preventDefault();
       }}
     >
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{t("memberList.newDm.title")}</DialogTitle>
-        <DialogDescription>
-          {t("memberList.newDm.description")}
-        </DialogDescription>
-      </div>
+      <DialogHeader
+        icon={<MessageSquarePlus aria-hidden="true" />}
+        title={t("memberList.newDm.title")}
+        description={t("memberList.newDm.description")}
+        showClose
+      />
 
-      {offline ? (
-        <InlineBanner
-          tone="neutral"
-          message={<BlockedReason frame="openExistingDm" />}
-          testId="new-dm-offline"
-        />
-      ) : null}
+      <DialogBody className="mb-6">
+        {offline ? (
+          <InlineBanner
+            tone="neutral"
+            separator={false}
+            message={<BlockedReason frame="openExistingDm" />}
+            testId="new-dm-offline"
+          />
+        ) : null}
 
-      <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <label htmlFor="new-dm-to" className="shrink-0 text-meta font-medium text-ink-muted">
-          {t("memberList.newDm.toLabel")}
-        </label>
-        <Input
-          id="new-dm-to"
-          ref={searchRef}
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={onSearchKeyDown}
-          placeholder={t("memberList.newDm.placeholder")}
-          autoComplete="off"
-          spellCheck={false}
-          data-testid="new-dm-search"
-        />
-      </div>
+        <div className="flex min-w-0 flex-col gap-1" data-testid="new-dm-recipient-field">
+          <label htmlFor="new-dm-to" className="text-meta font-medium text-ink-muted">
+            {t("memberList.newDm.toLabel")}
+          </label>
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
+            />
+            <Input
+              id="new-dm-to"
+              ref={searchRef}
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={onSearchKeyDown}
+              placeholder={t("memberList.newDm.placeholder")}
+              autoComplete="off"
+              spellCheck={false}
+              className="ps-8"
+              data-testid="new-dm-search"
+            />
+          </div>
+        </div>
 
-      <div
-        ref={listRef}
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3"
-        data-testid="new-dm-list"
-        onKeyDown={onListKeyDown}
-      >
-        {body}
-      </div>
-
-      <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => onOpenChange(false)}
-          data-testid="new-dm-close"
+        <div
+          ref={listRef}
+          className="flex min-w-0 flex-col gap-4"
+          data-testid="new-dm-list"
+          onKeyDown={onListKeyDown}
         >
-          {t("memberList.newDm.close")}
-        </Button>
-      </div>
+          {body}
+        </div>
+      </DialogBody>
     </DialogContent>
   );
 }
@@ -349,21 +377,21 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
 export function NewDmProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const openerRef = useRef<DialogFocusTarget | null>(null);
+  const busyRef = useRef(false);
+  useRestoreFocusOnClose(open, openerRef);
   const openNewDm = useCallback((opener?: DialogFocusTarget | null) => {
     openerRef.current = opener ?? null;
     setOpen(true);
   }, []);
   const onOpenChange = useCallback((next: boolean) => {
+    if (!next && busyRef.current) return;
     setOpen(next);
-    if (next) return;
-    const opener = openerRef.current;
-    queueMicrotask(() => restoreDialogOpenerFocus(opener));
   }, []);
   return (
     <NewDmOpenContext.Provider value={openNewDm}>
       <NewDmOpenStateContext.Provider value={open}>{children}</NewDmOpenStateContext.Provider>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        {open && <NewDmPanel onOpenChange={onOpenChange} />}
+        {open && <NewDmPanel onOpenChange={onOpenChange} opener={openerRef.current} busyRef={busyRef} />}
       </Dialog>
     </NewDmOpenContext.Provider>
   );

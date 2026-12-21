@@ -166,7 +166,7 @@ name: 30-approval
       id: "inbox-approval-.*-approve"
     timeout: 60000
 
-# One tap decides (#3819, owner 10-14: 「승인을 누르면 그냥 승인이 되게 해줘」).
+# One tap decides (#3819): tapping Approve commits immediately without a second confirmation step.
 # The two-step this flow used to walk — `-approve` arms, `-confirm` shows
 # 「승인하면 에이전트가 이어서 진행합니다. 되돌릴 수 없습니다.」, `-commit` decides — was
 # taken out of ApprovalDecision; the guard that protects a mistaken tap is now

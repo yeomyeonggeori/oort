@@ -1,4 +1,6 @@
 import type {AgentRunProgress, RosterMember} from '@momo/core/lib/api';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit/i18n';
 import {runPhaseLabel} from '@momo/core/features/agents/runPhase';
 import {RUN_STATUS_WOKEN_FAILED} from '@momo/core/features/agents/runStatusLine';
 import {UNCOLLECTED_WORD} from '@momo/core/features/agents/runWaiting';
@@ -370,9 +372,10 @@ describe('폰 메시지 아래 예외 줄 (#4620 D: 사람이 움직여야 할 �
   it('줄은 네 가지다: 실패 · 신호 소실 · 아직 받지 않았어요(열림) · 서버가 그래서 끝낸 것(같은 낱말). 승인 대기·소식 끊긴 가져감은 줄이 아니다', async () => {
     const now = Date.now();
     mockFetchEvents.mockResolvedValue({runId: RUN, events: []});
+    const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
     const cases: [Partial<AgentRunProgress>, string][] = [
-      [{status: 'failed', phase: 'failed', claimedAtMs: now - 9 * SEC, finishedAtMs: now - SEC}, runPhaseLabel({phase: 'failed', leaseState: 'none', queuedAtMs: 0})],
-      [{status: 'timed_out', phase: 'timed_out', endReason: 'lease_abandoned', finishedAtMs: now - SEC}, runPhaseLabel({phase: 'timed_out', leaseState: 'none', queuedAtMs: 0, endReason: 'lease_abandoned'})],
+      [{status: 'failed', phase: 'failed', claimedAtMs: now - 9 * SEC, finishedAtMs: now - SEC}, runPhaseLabel({phase: 'failed', leaseState: 'none', queuedAtMs: 0}, ko)],
+      [{status: 'timed_out', phase: 'timed_out', endReason: 'lease_abandoned', finishedAtMs: now - SEC}, runPhaseLabel({phase: 'timed_out', leaseState: 'none', queuedAtMs: 0, endReason: 'lease_abandoned'}, ko)],
       [{...waitedFor(6 * MIN)}, UNCOLLECTED_WORD],
       [{status: 'timed_out', phase: 'timed_out', endReason: 'unclaimed_expired', finishedAtMs: now - SEC}, UNCOLLECTED_WORD],
     ];

@@ -75,6 +75,32 @@ async fn start_server(pool: PgPool, hosted_delivery_enabled: bool) -> String {
     start_server_with_gateway(pool, hosted_delivery_enabled, false).await
 }
 
+async fn start_server_with_access_layer(
+    pool: PgPool,
+    hosted_delivery_enabled: bool,
+    channel_access_layer_enabled: bool,
+) -> String {
+    let state = AppState::new(
+        pool,
+        TEST_JWT_SECRET.to_string(),
+        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+    )
+    .with_agent_port(AgentPortConfig {
+        external_origin: None,
+        window_seconds: 60,
+        per_token_limit: 0,
+        per_agent_limit: 0,
+        per_ip_limit: 0,
+        hosted_delivery_enabled,
+        hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
+        subscription_agents_enabled: true,
+        claude_subscription_agents_enabled: true,
+        oauth: Default::default(),
+    })
+    .with_channel_access_layer_enabled(channel_access_layer_enabled);
+    serve_state_with_connect_info(state).await
+}
+
 async fn start_server_with_gateway(
     pool: PgPool,
     hosted_delivery_enabled: bool,
@@ -3819,7 +3845,7 @@ async fn an_approved_workspace_action_mints_the_invite_and_shows_the_link_once()
             .expect("the ref names the invite"),
     )
     .expect("invite id is a uuid");
-    // 성재 결재 3 (V3-5): the approver is NOT handed the link. It goes to the agent
+    // owner 결재 3 (V3-5): the approver is NOT handed the link. It goes to the agent
     // that asked, through the one-time claim below.
     assert!(
         approved["result"].get("secretOnce").is_none(),
@@ -4833,7 +4859,7 @@ async fn a_members_dm_waits_for_the_owner_and_opens_per_dm() {
     let client = reqwest::Client::new();
     sqlx::query("UPDATE member SET display_name=$2 WHERE id=$1")
         .bind(fixture.human)
-        .bind("[성재](https://evil.example)")
+        .bind("[멤버 A](https://evil.example)")
         .execute(&su)
         .await
         .expect("rename owner");
@@ -4878,7 +4904,7 @@ async fn a_members_dm_waits_for_the_owner_and_opens_per_dm() {
         fixture.hosted_agent,
         member,
         "hosted_dm_owner_approval_required",
-        "［성재］(https：//evil.example)님에게 이 대화를 승인해 달라고 부탁해 주세요.",
+        "［멤버 A］(https：//evil.example)님에게 이 대화를 승인해 달라고 부탁해 주세요.",
     );
     assert!(
         notices[0]["props"].get("notice_action").is_none(),
@@ -13861,7 +13887,7 @@ async fn liveness_row_3742(
     .expect("liveness row")
 }
 
-/// RED PROOF (ADR-0200 D4-5, S3; 성재 결재 「생존 신호도 추가」). `oort_ping` proves a
+/// RED PROOF (ADR-0200 D4-5, S3 — 생존 신호 ping 포함). `oort_ping` proves a
 /// runtime is up and nothing more: on its own it is `alive_idle` — "alive, takes no
 /// work" — never `responsive`; a second ping inside 30 s is a harmless `recorded:false`
 /// that moves nothing; and the work signals (inbox read, a claim that took a job)

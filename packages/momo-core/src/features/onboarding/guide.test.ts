@@ -5,13 +5,24 @@ import {
   ONBOARDING_DOT_ROLES,
   GUIDE_STATE_TABLE,
   GUIDE_STATES,
-  KOMETTO_EXPRESSIONS,
+  COMETTO_EXPRESSIONS,
   assertGuideLine,
   expressionForState,
-  isKomettoExpression,
+  isComettoExpression,
   onboardingDotScreens,
   onboardingDots,
+  type OnboardingDots,
 } from "./guide";
+
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
+
+// 문장은 사전(`onboarding.json`)에 있다(#6064). 시험은 제품과 같은 한국어 생성물로 키를 풀어 예전 한국어를 그대로 단정한다.
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const stepLabel = (dots: OnboardingDots | null): string => {
+  if (dots === null) throw new Error("no dots");
+  return ko(dots.labelRef.key, dots.labelRef.values);
+};
 
 describe("상태 → 표정 표 (ADR-0193 D11)", () => {
   it("has the six rows of the decision table, in order", () => {
@@ -28,12 +39,12 @@ describe("상태 → 표정 표 (ADR-0193 D11)", () => {
   it("is one-to-one: every expression appears exactly once, every state exactly once", () => {
     const expressions = GUIDE_STATE_TABLE.map((r) => r.expression);
     expect(new Set(expressions).size).toBe(6);
-    expect([...expressions].sort()).toEqual([...KOMETTO_EXPRESSIONS].sort());
+    expect([...expressions].sort()).toEqual([...COMETTO_EXPRESSIONS].sort());
     expect(GUIDE_STATE_TABLE.map((r) => r.state)).toEqual([...GUIDE_STATES]);
   });
 
   it("keeps the #2806 expression ids", () => {
-    expect([...KOMETTO_EXPRESSIONS]).toEqual([
+    expect([...COMETTO_EXPRESSIONS]).toEqual([
       "idle",
       "thinking",
       "happy",
@@ -41,8 +52,8 @@ describe("상태 → 표정 표 (ADR-0193 D11)", () => {
       "working",
       "sleepy",
     ]);
-    expect(isKomettoExpression("happy")).toBe(true);
-    expect(isKomettoExpression("joy")).toBe(false);
+    expect(isComettoExpression("happy")).toBe(true);
+    expect(isComettoExpression("joy")).toBe(false);
   });
 
   it("resolves a state to its expression", () => {
@@ -66,21 +77,23 @@ describe("말풍선 문장 (표정만 있고 문장이 빈 사용 거부)", () =
 });
 
 describe("진행 점 흐름 모델 (ADR-0193 D10)", () => {
-  it("counts dots per route: login 1~2, invite 2, claim 5", () => {
+  it("counts dots per route: login 1~2, invite 2, claim 3", () => {
     expect(onboardingDotScreens("login")).toHaveLength(1);
     expect(onboardingDotScreens("login", { aiConnect: true })).toHaveLength(2);
     expect(onboardingDotScreens("invite")).toHaveLength(2);
-    expect(onboardingDotScreens("claim")).toHaveLength(5);
+    // 초대 · 팀 AI는 첫 대화의 시작 카드로 내려갔다(ADR-0185 2026-12-10 증보, #6840): 5 → 3.
+    expect(onboardingDotScreens("claim")).toHaveLength(3);
   });
 
   it("shares one line from before sign-in through AI 연결 on the claim route", () => {
     expect(onboardingDotScreens("claim")).toEqual([
       "claim",
       "workspace-profile",
-      "invite",
-      "team-ai",
       "ai-connect",
     ]);
+    // 초대 · 팀 AI는 더는 claim 경로의 화면이 아니다(시작 카드, #6840).
+    expect(onboardingDotScreens("claim")).not.toContain("invite");
+    expect(onboardingDotScreens("claim")).not.toContain("team-ai");
     expect(onboardingDotScreens("invite").at(-1)).toBe("ai-connect");
   });
 
@@ -98,25 +111,28 @@ describe("진행 점 흐름 모델 (ADR-0193 D10)", () => {
 
   it("marks done / current / todo and names the step for a screen reader", () => {
     expect(onboardingDots("claim", "workspace-profile")).toEqual({
-      total: 5,
+      total: 3,
       current: 2,
-      dots: ["done", "current", "todo", "todo", "todo"],
-      label: "5단계 중 2단계",
+      dots: ["done", "current", "todo"],
+      labelRef: { key: "onboarding.guide.stepLabel", values: { total: "3", current: "2" } },
     });
-    expect(onboardingDots("claim", "team-ai")?.label).toBe("5단계 중 4단계");
+    expect(stepLabel(onboardingDots("claim", "workspace-profile"))).toBe("3단계 중 2단계");
+    expect(stepLabel(onboardingDots("claim", "ai-connect"))).toBe("3단계 중 3단계");
+    // 내려간 단계에는 점이 없다(그 장이 서면 점 줄 밖이라는 뜻, #6840).
+    expect(onboardingDots("claim", "team-ai")).toBeNull();
+    expect(onboardingDots("claim", "invite")).toBeNull();
     expect(onboardingDots("invite", "team-ai")).toBeNull();
     expect(onboardingDots("invite", "join")).toEqual({
       total: 2,
       current: 1,
       dots: ["current", "todo"],
-      label: "2단계 중 1단계",
+      labelRef: { key: "onboarding.guide.stepLabel", values: { total: "2", current: "1" } },
     });
-    expect(onboardingDots("login", "sign-in", { aiConnect: true })?.label).toBe(
+    expect(stepLabel(onboardingDots("login", "sign-in", { aiConnect: true }))).toBe(
       "2단계 중 1단계"
     );
+    // claim 경로는 claim · S1 · AI 연결 셋(초대 · 팀 AI는 시작 카드로, #6840).
     expect(onboardingDots("claim", "ai-connect")?.dots).toEqual([
-      "done",
-      "done",
       "done",
       "done",
       "current",

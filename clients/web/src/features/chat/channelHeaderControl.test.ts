@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { channelHeaderControlClass } from "./channelHeaderControl";
+import {
+  CHANNEL_HEADER_GROUP_CLASS,
+  channelHeaderControlClass,
+} from "./channelHeaderControl";
 
 /**
  * 클래스 문자열을 토큰 목록으로 쪼갠다. `toContain("border-line")`은 `border-line-strong`의 앞부분에도 참이라
@@ -37,6 +41,17 @@ describe("channelHeaderControlClass", () => {
     expect(t.filter((c) => /^(hover:|active:)?bg-/.test(c) && !/surface-(hover|pressed)$/.test(c))).toEqual([]);
   });
 
+  it("suppresses hover/active/press affordances while aria-disabled is set (#6545)", () => {
+    const rest = tokens(channelHeaderControlClass());
+    expect(rest).toContain("aria-disabled:cursor-default");
+    expect(rest).toContain("aria-disabled:active:transform-none");
+    expect(rest).toContain("aria-disabled:hover:bg-transparent");
+    expect(rest).toContain("aria-disabled:active:bg-transparent");
+    const pressed = tokens(channelHeaderControlClass({ pressed: true }));
+    expect(pressed).toContain("aria-disabled:active:transform-none");
+    expect(pressed).toContain("aria-disabled:active:bg-accent-soft");
+  });
+
   it("widens for a count without leaving the control height", () => {
     const className = channelHeaderControlClass({ wide: true });
     expect(className).toContain("h-icon-button");
@@ -56,5 +71,51 @@ describe("channelHeaderControlClass", () => {
     expect(t).toContain("border-transparent");
     expect(t).not.toContain("border-line");
     expect(t).not.toContain("border-line-strong");
+  });
+
+  it("provides one faint-border rounded vessel and borderless 32px grouped buttons (#6680)", () => {
+    const vessel = tokens(CHANNEL_HEADER_GROUP_CLASS);
+    expect(vessel).toContain("rounded-md");
+    expect(vessel).toContain("border");
+    expect(vessel).toContain("border-line");
+    expect(vessel).toContain("contrast-more:border-line-strong");
+    expect(vessel).toContain("shrink-0");
+    expect(vessel).not.toContain("overflow-hidden");
+
+    const grouped = tokens(channelHeaderControlClass({ grouped: true }));
+    expect(grouped).toContain("size-control");
+    expect(grouped).toContain("rounded-md");
+    expect(grouped).not.toContain("border");
+    expect(grouped).not.toContain("border-line");
+    expect(grouped).toContain("hover:bg-surface-hover");
+    expect(grouped).toContain("active:bg-surface-pressed");
+    expect(grouped).toContain("focus-visible:focus-ring");
+    expect(grouped).toContain("press");
+
+    const groupedWide = tokens(channelHeaderControlClass({ wide: true, grouped: true }));
+    expect(groupedWide).toContain("h-control");
+    expect(groupedWide).not.toContain("size-control");
+    expect(groupedWide).not.toContain("border");
+    expect(groupedWide).toContain("px-2");
+  });
+
+  it("reserves a named three-digit width on wide headers and collapses member count to grouped icon size on narrow headers (#6644 · #6680)", () => {
+    const tokensCss = readFileSync(new URL("../../design/tokens.css", import.meta.url), "utf8");
+    expect(tokensCss).toMatch(/--spacing-header-count:\s*\d+px;/);
+    const start = tokensCss.indexOf("@utility channel-head-count-button {");
+    expect(start).toBeGreaterThan(-1);
+    const end = tokensCss.indexOf("\n}", start);
+    const utility = tokensCss.slice(start, end);
+    expect(utility).toMatch(
+      /@container channel-head \(inline-size >= 29rem\)\s*\{\s*min-inline-size:\s*var\(--spacing-header-count\);\s*\}/
+    );
+    expect(utility).toMatch(
+      /@container channel-head \(inline-size < 29rem\)[\s\S]*inline-size:\s*var\(--spacing-control\);[\s\S]*padding-inline:\s*0;[\s\S]*gap:\s*0;[\s\S]*&\s*\[data-numeric\]\s*\{\s*display:\s*none;\s*\}/
+    );
+    const memberSource = readFileSync(
+      new URL("../channels/ChannelContextControls.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(memberSource).toContain("channel-head-count-button");
   });
 });

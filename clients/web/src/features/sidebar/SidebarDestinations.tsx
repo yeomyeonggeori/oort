@@ -10,8 +10,10 @@ import {
 import { SCHEDULED_COPY } from "@momo/core/features/scheduled/copy";
 import { isFailedMark } from "@momo/core/features/workbench/paneStatus";
 import { scheduledNavEntry } from "@momo/core/features/scheduled/model";
+import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
 import { DraftsNavItem } from "@/features/drafts/DraftsNavItem";
 import { useScheduled } from "@/features/scheduled/useScheduled";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocalPaneAttention } from "@/features/workbench/local/paneAttention";
 import { SidebarRow, SidebarSection } from "./SidebarRow";
 import { AGENTS_NAV, AI_HUB_NAV } from "./workspaceNav";
@@ -27,7 +29,7 @@ import {
 // 목록 열의 머리(#3334): 「검색과 이동」 바로 아래의 목적지 두 구획.
 //
 //   구획 A  인박스 · 멤버(초안이 있으면 초안, 예약이 있으면 예약됨) — 「대화」 줄은 #3662로 없앴다: 채널·DM 목록이
-//           바로 아래에 서 있어 `/`로 가는 두 번째 문은 쓸모가 없었다(성재 2026-10-10)
+//           바로 아래에 서 있어 `/`로 가는 두 번째 문은 쓸모가 없었다(owner 2026-10-10)
 //   구획 B  「에이전트·작업」 — AI(허브, AIH-3) · 에이전트 · 작업 · 지금 도는 세션 줄
 //           (ADR-0202 D6: 내 작업·팀 작업·활동·작업 콘솔·작업 흐름 다섯 줄이 「작업」 한 줄이 됐다.
 //           라우트와 화면 코드는 남는다: 옛 링크는 계속 열리고, 진입점만 숨겼다.)
@@ -38,7 +40,7 @@ import {
 // 더하고 빼지 않는다 — 읽는 것은 선택 표시와 배지뿐이다. (있을 때만 서는 초안은 라우트가
 // 아니라 데이터의 사실이다.)
 //
-// 「메시지 검색」 줄은 없다: ⌘K 「검색과 이동」이 메시지 본문까지 덮는다(성재 2026-10-02).
+// 「메시지 검색」 줄은 없다: ⌘K 「검색과 이동」이 메시지 본문까지 덮는다(owner 2026-10-02).
 // 레일은 펼친 동안 워크스페이스 전용이고, ⌘B로 이 열이 접히면 레일이 같은 목적지 아이콘을
 // 이어 붙인다(`WorkspaceRail`).
 // =============================================================================
@@ -67,6 +69,7 @@ export function SidebarDestinations({
   // 아직 안 본 끝남(「끝남」은 칸을 보면 내려간다, `paneAttention`). 웹에는 칸이 없어 비어 있다.
   const donePanes = paneEntries.filter((e) => e.status === "done");
   // 「예약됨」 줄(ADR-0208): 보낼 예정 또는 보내지 못함이 있을 때만 선다. 알약은 보내지 못한 예약의 수다.
+  const formatMessage = useFormatMessage();
   const scheduled = useScheduled();
   const scheduledNav = scheduledNavEntry(scheduled.surface === "absent" ? [] : scheduled.rows);
   const failedUnseen = donePanes.some((e) => isFailedMark(e.mark));
@@ -81,33 +84,37 @@ export function SidebarDestinations({
   const liveRows = [...waitingPanes, ...donePanes].slice(0, 3);
   return (
     <div data-testid="sidebar-destinations" className="flex min-w-0 flex-col">
-      <nav aria-label="워크스페이스 탐색">
+      <nav aria-label={formatMessage("sidebar.destinations.navigationLabel")}>
         <ul className="sidebar-stack">
           <SidebarRow
             to="/inbox"
             icon={<Inbox className="size-4" />}
-            label="인박스"
+            label={formatMessage("sidebar.destinations.inbox")}
             testId="nav-inbox"
             isActive={active.inbox}
             mentionCount={marks.inbox.pill?.count ?? 0}
-            badgeLabel={needsMe.total > 0 ? `나에게 필요한 일 ${needsMe.total}개` : undefined}
+            badgeLabel={needsMe.total > 0 ? formatMessage("sidebar.destinations.needsMeCount", { count: needsMe.total }) : undefined}
           />
-          <SidebarRow to="/directory" icon={<Users className="size-4" />} label="멤버" testId="nav-directory" isActive={active.directory} />
+          <SidebarRow to="/directory" icon={<Users className="size-4" />} label={formatMessage("sidebar.destinations.members")} testId="nav-directory" isActive={active.directory} />
           <DraftsNavItem />
           {scheduledNav.visible && (
             <SidebarRow
               to="/scheduled"
               icon={<Clock className="size-4" />}
-              label={SCHEDULED_COPY.nav.label}
+              label={formatMessage(SCHEDULED_COPY.nav.label)}
               testId="nav-scheduled"
               mentionCount={marks.scheduled.pill?.count ?? 0}
-              badgeLabel={scheduledNav.badgeLabel ?? undefined}
+              badgeLabel={
+                scheduledNav.badgeLabel === null
+                  ? undefined
+                  : formatMessage(scheduledNav.badgeLabel.key, scheduledNav.badgeLabel.values as never)
+              }
             />
           )}
         </ul>
       </nav>
       <SidebarSection
-        title="에이전트·작업"
+        title={formatMessage("sidebar.destinations.agentsAndWork")}
         sectionId={AGENT_WORK_SECTION_ID}
         collapsed={collapsedSections[AGENT_WORK_SECTION_ID] === true}
         onCollapsedChange={(next) => setSidebarSectionCollapsed(AGENT_WORK_SECTION_ID, next)}
@@ -115,19 +122,20 @@ export function SidebarDestinations({
         dot={marks.mine.dot}
       >
         <SidebarRow to={AI_HUB_NAV.to} icon={<Sparkles className="size-4" />} label={AI_HUB_NAV.label} testId="nav-ai" isActive={active.ai} />
-        <SidebarRow to={AGENTS_NAV.to} icon={<Bot className="size-4" />} label={AGENTS_NAV.label} testId="nav-agents" isActive={active.agents} />
+        <SidebarRow to={AGENTS_NAV.to} icon={<Bot className="size-4" />} label={formatMessage(AGENTS_NAV.labelKey)} testId="nav-agents" isActive={active.agents} />
         {/* 「작업」 한 줄(ADR-0202 D6). 배지·점은 옛 「내 작업」의 것 그대로다(응답 필요 칸·안 본 끝남). */}
         <SidebarRow
           to={WORK_PATH}
           icon={<ListChecks className="size-4" />}
-          label={WORK_NAV.work}
+          label={WORK_ITEMS_LEDGER_ENABLED ? formatMessage("workItems.nav.title") : WORK_NAV.work}
           testId="nav-work"
           isActive={active.work}
-          mentionCount={marks.mine.pill?.count ?? 0}
-          dot={marks.mine.dot}
+          // 업무 원장(#7271)이 켜지면 `/work`에 세션의 「응답 필요」 칸이 없다: 그 표지는 구획 머리와 세션 줄에만 남긴다.
+          mentionCount={WORK_ITEMS_LEDGER_ENABLED ? 0 : (marks.mine.pill?.count ?? 0)}
+          dot={WORK_ITEMS_LEDGER_ENABLED ? undefined : marks.mine.dot}
           badgeLabel={
             // 점의 문장은 점과 같은 판정(`destinationMarks`)에서 나온다: 접힌 레일과 같은 말이다(#5584 r2 H1 (b)).
-            needsMe.panes > 0 ? `응답이 필요한 세션 ${needsMe.panes}개` : marks.mine.dotLabel
+            WORK_ITEMS_LEDGER_ENABLED ? undefined : needsMe.panes > 0 ? formatMessage("sidebar.destinations.sessionsNeedResponse", { count: needsMe.panes }) : marks.mine.dotLabel
           }
         />
         {liveRows.map((entry) => (
@@ -146,7 +154,7 @@ export function SidebarDestinations({
                     : "min-w-0 truncate text-meta text-ink"
                 }
               >
-                {entry.name} · 이 기기
+                {formatMessage("sidebar.destinations.localSession", { name: entry.name })}
               </span>
             </Link>
           </li>

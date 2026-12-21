@@ -1,16 +1,21 @@
 import { useSyncExternalStore } from "react";
 import {
-  DEFAULT_APPEARANCE,
   ROOT_ATTRIBUTES,
   WEB_APPEARANCE_ENTRY,
   WEB_APPEARANCE_ENTRY_V1,
   WEB_LEGACY_SCHEME_ENTRY,
-  normalizeAppearance,
+  changeAppearance,
+  hasChosenAppearance,
   readWebAppearance,
   serializeAppearance,
   type SchemeChoice,
   type WebAppearance,
 } from "@momo/core/design/appearance";
+import {
+  resolveWorkspaceDefaultForWeb,
+  workspaceDefaultAppearanceEqual,
+  type WorkspaceDefaultAppearance,
+} from "@momo/core/design/workspaceDefaultAppearance";
 import { normalizeFontName } from "@momo/core/design/fontName";
 import {
   STAMPED_ATTRIBUTES,
@@ -21,12 +26,15 @@ import {
 import { lookKeyOf } from "@momo/core/design/themeCache";
 import {
   DERIVED_PALETTE,
+  catalogModesLookup,
   modesOf,
   normalizeThemeRef,
   paletteOf,
   type ModesLookup,
   type ThemeRef,
 } from "@momo/core/design/themeResolve";
+import { userThemeIdOf, type UserTheme } from "@momo/core/design/userTheme";
+import { DEFAULT_THEME_ID } from "@momo/core/design/themes";
 import { isDesktop, onSystemThemeChanged } from "@/lib/tauri";
 import {
   ACCENT_ATTRIBUTE,
@@ -36,6 +44,8 @@ import {
 import { createSystemScheme, type MediaLike } from "./systemScheme";
 import { dropThemeCache, retireThemeCache, type CacheStorage } from "./themeCache";
 import { applyUserFonts, type FontDocument } from "./userFont";
+import { tabLockAvailable, withTabLock } from "./tabLock";
+import { getUserTheme, latestUserThemes, refreshUserThemes } from "./userThemes";
 
 export type { AccentId } from "./themes";
 export {
@@ -137,7 +147,7 @@ interface ThemeDocument {
 }
 
 /** 외양 한 벌을 통째로 적용할 때 필요한 문서: 스탬프 + 글꼴 변수(`style`)까지. */
-export type AppearanceDocument = ThemeDocument & FontDocument;
+type AppearanceDocument = ThemeDocument & FontDocument;
 
 const THEME_COLOR_SELECTOR = "meta[name='theme-color'][media]";
 
@@ -199,12 +209,28 @@ export function applyAccent(accent: AccentId, doc?: ThemeDocument): void {
 // 모른다(둘 다로 본다). 단일 모드 규칙을 가짜 참조로 재는 시험이 이 조회를 갈아 끼운다.
 let modesLookup: ModesLookup | undefined;
 
+/** 내 테마(`user:`)의 모드는 그 바탕의 모드다(#6186). 입어 보기 중인 임시 내 테마도 여기서 푼다(#6245). */
+const userAwareModes: ModesLookup = (ref) => {
+  const id = userThemeIdOf(ref);
+  if (id === null) return catalogModesLookup(ref);
+  const theme = getPreviewUserTheme(id) ?? getUserTheme(id);
+  return theme ? modesOf(theme.base) : undefined;
+};
+
+/**
+ * 참조가 가진 모드(내 테마는 그 바탕의 모드). 루트 스탬프 · 파생 적용기 · 설정의 「사이드바 색」 줄이 같은 답을 쓴다: 다크만 있는
+ * 바탕 위의 내 테마에서 한쪽만 「라이트」로 보면 고치는 값과 서는 값이 어긋난다.
+ */
+export function themeModes(ref: ThemeRef): ReturnType<typeof modesOf> {
+  return modesOf(ref, modesLookup ?? userAwareModes);
+}
+
 /** 시험 전용: 가짜 단일 모드 참조로 스토어의 `data-theme` 판정을 잰다. */
 export function setThemeModesLookupForTest(lookup: ModesLookup | undefined): void {
   modesLookup = lookup;
 }
 
-export interface ApplyAppearanceOptions {
+interface ApplyAppearanceOptions {
   doc?: AppearanceDocument;
   lookup?: ModesLookup;
   /** 낡은 부트 캐시를 걷을 저장소. 기본은 `localStorage`. */
@@ -219,7 +245,7 @@ export interface ApplyAppearanceOptions {
 export function applyAppearance(state: AppearanceState, options: ApplyAppearanceOptions = {}): void {
   const target = options.doc ?? (typeof document === "undefined" ? null : document);
   if (!target) return;
-  const stamp = rootStamp(state, modesOf(state.theme, options.lookup ?? modesLookup));
+  const stamp = rootStamp(state, modesOf(state.theme, options.lookup ?? modesLookup ?? userAwareModes));
   const root = target.documentElement;
   for (const name of STAMPED_ATTRIBUTES) {
     if (name === THEME_ATTRIBUTE) continue; // 스킴은 theme-color 줄과 함께 아래에서.
@@ -239,52 +265,252 @@ export function applyAppearance(state: AppearanceState, options: ApplyAppearance
 // ---- 저장된 선택 -------------------------------------------------------------
 
 function readStorage(): AppearanceState {
+  return readStored() ?? readWebAppearance({});
+}
+
+/** 외양 한 벌의 고치는 필드. */
+type AppearancePatch = Partial<Omit<AppearanceState, "v" | "marks">>;
+
+/** 저장소의 외양 기록. 저장소를 읽을 수 없으면(막힌 브라우저) `null`. */
+function readStored(): AppearanceState | null {
   try {
-    if (typeof localStorage === "undefined") return DEFAULT_APPEARANCE;
+    if (typeof localStorage === "undefined") return null;
     return readWebAppearance({
       v2: localStorage.getItem(APPEARANCE_STORAGE_KEY),
       v1: localStorage.getItem(APPEARANCE_STORAGE_KEY_V1),
       legacyScheme: localStorage.getItem(THEME_STORAGE_KEY),
     });
   } catch {
-    return DEFAULT_APPEARANCE;
+    return null;
   }
 }
 
-function writeStorage(state: AppearanceState): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(APPEARANCE_STORAGE_KEY, serializeAppearance(state));
-  } catch {
-    // 저장이 막힌 브라우저(프라이빗 모드, 임베디드 웹뷰 정책): 고른 것은 이 탭이
-    // 살아 있는 동안 유지되고 새로고침하면 기본값으로 돌아간다. 그 외에는 아무것도
-    // 나빠지지 않으므로 사람에게 알릴 실패가 아니다.
-  }
+/**
+ * 이 탭이 바꿨지만 아직 저장소에 쓰지 못한 고침(#6186, 바꾼 필드와 그 시각 · 바꾼 차례대로). 쓰기는 늘 「저장소의 최신 기록 + 이
+ * 고침만」이다: 같은 기기의 다른 탭도 이 항목을 쓰므로, 이 탭이 들고 있는 기록 전체를 다시 쓰면 그 탭이 그 사이 바꾼 필드(지운 내
+ * 테마에서 물러난 테마 등)를 낡은 값으로 되살린다. 쓰기가 실패하면(공간 부족 · 막힌 브라우저) 여기에 남았다가 저장소가 돌아온 뒤의
+ * 다음 쓰기에 최신 기록 위로 합쳐진다. 시각을 같이 두는 것은 이 탭에 먼저 선 기록과 저장한 기록의 표식이 같게 하려는 것이다.
+ */
+let unsaved: { fields: AppearancePatch; at: number }[] = [];
+
+/** `base` 위에 못 쓴 고침을 차례대로 얹는다. */
+function replay(base: AppearanceState, steps: readonly { fields: AppearancePatch; at: number }[]): AppearanceState {
+  return steps.reduce((state, step) => changeAppearance(state, step.fields, "self", step.at), base);
 }
 
-let appearance: AppearanceState = readStorage();
+/** 쓰기 직전의 최신 기록: 저장소의 기록 + 이 탭이 아직 못 쓴 고침. 저장소를 읽을 수 없으면 이 탭의 기록이다. */
+function latestAppearance(): AppearanceState {
+  const stored = readStored();
+  return stored === null ? localAppearance : replay(stored, unsaved);
+}
+
+/**
+ * 고른 내 테마(`user:<id>`)가 최신 목록에 없으면 그 참조를 쓰지 않는다(다른 탭이 그 사이 지웠다, 없는 참조를 골랐다): 적용기가
+ * 없어진 참조를 풀 때와 같은 기본 테마로 쓴다.
+ */
+function withoutGoneTheme(fields: AppearancePatch): AppearancePatch {
+  const id = fields.theme === undefined ? null : userThemeIdOf(fields.theme);
+  if (id === null || latestUserThemes().some((theme) => theme.id === id)) return fields;
+  return { ...fields, theme: DEFAULT_THEME_ID };
+}
+
+/**
+ * 못 쓴 필드를 저장소의 최신 기록에 합쳐 쓰고, 그 결과를 이 탭의 기록으로 삼는다. **탭 공통 잠금 안에서**(잠금이 없는 환경이면
+ * 그대로) 부른다: 읽기와 쓰기 사이에 다른 탭이 끼어들지 못한다. 저장소를 읽을 수 없으면 이 탭의 기록 위에만 합친다.
+ */
+function persistNow(): void {
+  const stored = readStored();
+  const next = stored === null ? replay(localAppearance, unsaved) : replay(stored, unsaved.map((step) => ({ ...step, fields: withoutGoneTheme(step.fields) })));
+  if (stored !== null) {
+    try {
+      if (next !== stored) localStorage.setItem(APPEARANCE_STORAGE_KEY, serializeAppearance(next));
+      unsaved = [];
+    } catch {
+      // 저장이 막힌 브라우저(공간 부족, 프라이빗 모드, 임베디드 웹뷰 정책): 고른 것은 이 탭이 살아 있는 동안 유지되고 못 쓴 필드는
+      // 다음 쓰기에 다시 합쳐진다. 그 외에는 아무것도 나빠지지 않으므로 사람에게 알릴 실패가 아니다.
+    }
+  }
+  if (serializeAppearance(next) !== serializeAppearance(localAppearance)) adopt(next);
+}
+
+let persistQueued = false;
+
+/**
+ * 못 쓴 필드를 쓴다. 탭 공통 잠금이 있으면 그 안에서(한 번에 몰아서), 없거나 거절되면 바로 쓴다: 외양은 실패를 말할 자리가 없고
+ * (고른 것은 이 탭에 이미 서 있다) 잠금이 없는 환경에서 두 탭의 쓰기가 같은 순간 겹치는 것까지는 막지 못한다.
+ */
+function persist(): void {
+  if (!tabLockAvailable()) return persistNow();
+  if (persistQueued) return;
+  persistQueued = true;
+  void withTabLock(() => {
+    persistQueued = false;
+    persistNow();
+  }).then(
+    (outcome) => {
+      if (outcome.ran) return;
+      persistQueued = false;
+      persistNow();
+    },
+    () => {
+      persistQueued = false;
+    }
+  );
+}
+
+let localAppearance: AppearanceState = readStorage();
+let workspaceDefault: { workspaceId: string; value: WorkspaceDefaultAppearance } | null = null;
+let effectiveAppearance: AppearanceState = localAppearance;
+let followingWorkspaceDefault = false;
 const listeners = new Set<() => void>();
+
+/** 입어 보기 중인 임시 덮어쓰기(#6245). 메모리에만 두며 `localStorage`를 만지지 않는다. */
+let previewOverride: { readonly state: AppearanceState; readonly userTheme: UserTheme | null } | null = null;
+const previewListeners = new Set<() => void>();
 
 function notify(): void {
   for (const listener of listeners) listener();
 }
 
-/**
- * 모든 쓰기의 길. 정규 형태로 맞추고, 달라진 것이 없으면 아무것도 하지 않고, 저장 → 적용 → 구독자
- * 순서로 간다. 테마·신호가 바뀌면 부트 캐시를 즉시 비운다(다음 부팅 첫 프레임에 지난 테마의
- * 색이 번쩍이지 않게; 파생 엔진은 새 변수를 꽂은 뒤 다시 쓴다).
- */
-function commit(next: AppearanceState): void {
-  const prev = appearance;
-  // 테마 참조의 문법은 core 의 일반 정규화가 모르는 웹의 몫이다: `updateAppearance`로 들어온 틀린 참조가
-  // 저장돼 다음 로드까지 `data-theme-ref`에 찍히지 않게 여기서 새벽하늘로 읽는다.
-  const normalized = normalizeAppearance({ ...next, theme: normalizeThemeRef(next.theme) });
-  if (serializeAppearance(normalized) === serializeAppearance(prev)) return;
-  appearance = normalized;
-  writeStorage(normalized);
-  applyAppearance(normalized);
-  if (lookKeyOf(prev) !== lookKeyOf(normalized)) dropThemeCache();
+function notifyPreview(): void {
+  for (const listener of previewListeners) listener();
+}
+
+/** 지금 화면에 실제로 그려지는 외양(입어 보기 중이면 임시 모양, 아니면 저장된·공간 기본 모양). */
+export function getEffectiveAppearance(): AppearanceState {
+  return previewOverride?.state ?? effectiveAppearance;
+}
+
+/** 입어 보기 중인 메모리 전용 내 테마 조회. */
+export function getPreviewUserTheme(id: string): UserTheme | null {
+  return previewOverride?.userTheme?.id === id ? previewOverride.userTheme : null;
+}
+
+/** 지금 입어 보기 중인지 여부. 참인 동안 부트 캐시 등 저장소 쓰기는 0건이다. */
+export function isTryOnActive(): boolean {
+  return previewOverride !== null;
+}
+
+/** 입어 보기 임시 덮어쓰기를 켜거나(`next`) 걷는다(`null`). 저장소 쓰기는 0건이다. */
+export function setAppearancePreview(next: { readonly state: AppearanceState; readonly userTheme: UserTheme | null } | null): void {
+  previewOverride = next;
+  applyAppearance(next?.state ?? effectiveAppearance, { storage: null });
+  notifyPreview();
+}
+
+/** 입어 보기 덮어쓰기 변동 구독(`startDerivedTheme`가 듣는다). */
+export function subscribePreview(listener: () => void): () => void {
+  previewListeners.add(listener);
+  return () => {
+    previewListeners.delete(listener);
+  };
+}
+
+function syncEffective(forceApply: boolean): void {
+  const resolved = resolveWorkspaceDefaultForWeb(localAppearance, workspaceDefault?.value);
+  const prevEffective = effectiveAppearance;
+  const prevFollowing = followingWorkspaceDefault;
+  const lookChanged = lookKeyOf(prevEffective) !== lookKeyOf(resolved.effective);
+  const stateChanged =
+    prevFollowing !== resolved.following ||
+    serializeAppearance(prevEffective) !== serializeAppearance(resolved.effective);
+  if (!forceApply && !stateChanged) return;
+  effectiveAppearance = resolved.effective;
+  followingWorkspaceDefault = resolved.following;
+  applyAppearance(effectiveAppearance);
+  if (lookChanged) dropThemeCache();
   notify();
+}
+
+/**
+ * 현재 활성 워크스페이스의 기본 모양을 반영한다(ADR-0174 증보 W, #7478).
+ * 개인 설정 저장소에는 절대 쓰지 않으며, 직접 고른 기기(`hasChosenAppearance`)에는 닿지 않는다.
+ * `workspaceId`가 `null`(로그아웃 · 로그인 전)이거나 `value`가 없으면 공간 기본을 즉시 비운다.
+ */
+export function setWorkspaceDefaultAppearance(
+  workspaceId: string | null,
+  value: WorkspaceDefaultAppearance | undefined
+): void {
+  const next = workspaceId && value ? { workspaceId, value } : null;
+  if (
+    workspaceDefault?.workspaceId === next?.workspaceId &&
+    workspaceDefaultAppearanceEqual(workspaceDefault?.value, next?.value)
+  ) {
+    return;
+  }
+  workspaceDefault = next;
+  syncEffective(false);
+}
+
+export function isFollowingWorkspaceDefault(): boolean {
+  return followingWorkspaceDefault;
+}
+
+/**
+ * 모든 쓰기의 길. 정규 형태로 맞추고, 달라진 것이 없으면 아무것도 하지 않고, 이 탭에 적용 → 구독자 → 저장 순서로 간다(저장은 탭
+ * 공통 잠금 안에서 최신 기록에 바꾸는 필드만 합친다, `persist`). 테마·신호가 바뀌면 부트 캐시를 즉시 비운다(다음 부팅 첫 프레임에
+ * 지난 테마의 색이 번쩍이지 않게; 파생 엔진은 새 변수를 꽂은 뒤 다시 쓴다).
+ */
+function commit(patch: AppearancePatch): void {
+  const latest = latestAppearance();
+  const baseFields: AppearancePatch =
+    !hasChosenAppearance(latest) && workspaceDefault !== null
+      ? (() => {
+          const shown = resolveWorkspaceDefaultForWeb(latest, workspaceDefault.value).effective;
+          return {
+            theme: shown.theme,
+            signal: shown.signal,
+            ...(shown.wallpaper ? { wallpaper: shown.wallpaper } : {}),
+          };
+        })()
+      : {};
+  const mergedPatch: AppearancePatch = { ...baseFields, ...patch };
+  const fields = "theme" in mergedPatch ? { ...mergedPatch, theme: normalizeThemeRef(mergedPatch.theme) } : mergedPatch;
+  const at = Date.now();
+  const normalized = changeAppearance(latest, fields, "self", at);
+  if (normalized === latest) {
+    // 저장된 기록에서는 바뀔 것이 없다. 이 탭의 기록이 낡았으면(다른 탭이 썼다) 저장된 기록을 따른다.
+    if (latest !== localAppearance && serializeAppearance(latest) !== serializeAppearance(localAppearance)) adopt(latest);
+    return;
+  }
+  unsaved = [...unsaved, { fields, at }];
+  adopt(normalized);
+  persist();
+}
+
+/** 이 탭의 기록을 `next`로 바꾸고 화면에 적용한다(쓰기는 부르는 쪽이 이미 했다). */
+function adopt(next: AppearanceState): void {
+  localAppearance = next;
+  syncEffective(true);
+}
+
+/**
+ * 고른 내 테마(`user:<id>`)가 목록에서 사라졌다(이 탭이나 다른 탭이 지웠다, 바탕이 카탈로그에서 빠졌다). 고른 칸이 빈 채로 남지
+ * 않게 유효한 테마로 푼다. 탭 공통 잠금 안에서 **최신 목록과 최신 선택**을 다시 본다: 최신 기록이 이미 다른 테마로 옮겨 갔으면(지운
+ * 탭이 옮겼다) 그것을 따르고, 최신 목록에 그 테마가 아직 있으면(이 탭의 목록만 늦었다) 풀지 않고 목록을 다시 읽는다. 그 밖에는 지운
+ * 테마의 바탕(`gone`을 모르면 기본 테마)으로 간다. 그 테마에서 가져온 강조색(고를 때 기록에 든 값)은 걷고, 색상 카드에서 따로 고른
+ * 것은 남긴다. 지우는 쪽(`MyThemesBody`)과 다른 탭에서 지운 것을 알아챈 적용기가 같은 규칙을 쓴다. 약속은 거절로 끝나지 않는다.
+ */
+export function releaseUserTheme(id: string, gone: Pick<UserTheme, "base" | "signal"> | null): Promise<void> {
+  const release = () => {
+    const latest = latestAppearance();
+    if (latestUserThemes().some((theme) => theme.id === id)) refreshUserThemes();
+    else if (userThemeIdOf(latest.theme) === id) {
+      const fromTheme = gone !== null && JSON.stringify(latest.signal) === JSON.stringify(gone.signal);
+      unsaved = [...unsaved, { fields: { theme: gone?.base ?? DEFAULT_THEME_ID, signal: fromTheme ? null : latest.signal }, at: Date.now() }];
+    }
+    persistNow();
+  };
+  if (!tabLockAvailable()) {
+    release();
+    return Promise.resolve();
+  }
+  return withTabLock(release).then(
+    (outcome) => {
+      if (!outcome.ran) release();
+    },
+    () => undefined
+  );
 }
 
 export function subscribeTheme(listener: () => void): () => void {
@@ -294,38 +520,51 @@ export function subscribeTheme(listener: () => void): () => void {
   };
 }
 
+/**
+ * 화면에 그리는 쪽(배경 · 유리 · 말풍선 · 스레드 배치)의 구독: 저장된 모양이 바뀔 때와 입어 보기 덮어쓰기가 켜지거나 걷힐 때
+ * 모두 부른다(#6245). 입어 본 모양과 적용한 모양이 같은 소비자를 지나게 하는 길이다. 저장소는 건드리지 않는다.
+ */
+export function subscribeEffectiveAppearance(listener: () => void): () => void {
+  const offTheme = subscribeTheme(listener);
+  const offPreview = subscribePreview(listener);
+  return () => {
+    offTheme();
+    offPreview();
+  };
+}
+
 export function getTheme(): ThemeChoice {
-  return appearance.scheme;
+  return effectiveAppearance.scheme;
 }
 
 /** 옛 액센트 id(ADR-0174). 신호가 프리셋이면 그 id, 아니면 기본(새벽). */
 export function getAccent(): AccentId {
-  return accentOfSignal(appearance.signal);
+  return accentOfSignal(effectiveAppearance.signal);
 }
 
 export function getAppearance(): AppearanceState {
-  return appearance;
+  return effectiveAppearance;
 }
 
 export function getThemeRef(): ThemeRef {
-  return appearance.theme;
+  return effectiveAppearance.theme;
 }
 
-export function getFontSans(): string | undefined {
-  return appearance.fontSans;
+function getFontSans(): string | undefined {
+  return effectiveAppearance.fontSans;
 }
 
-export function getFontMono(): string | undefined {
-  return appearance.fontMono;
+function getFontMono(): string | undefined {
+  return effectiveAppearance.fontMono;
 }
 
 /**
  * 레코드의 일부를 바꾼다. 이후 이슈(테마 갤러리·글자 크기·밀도·스레드 배치·유리·배경)가 이
  * 파일을 열지 않고 자기 필드를 저장하는 길이다. 정규화·비교·저장·적용·구독 알림은 `commit`이
- * 맡으므로 호출자는 값만 넘긴다. 달라진 것이 없으면 아무 일도 없다.
+ * 맡으므로 호출자는 값만 넘긴다. 첫 선택 뒤 같은 값을 다시 고르면 쓰기를 건너뛴다.
  */
-export function updateAppearance(patch: Partial<Omit<AppearanceState, "v">>): void {
-  commit({ ...appearance, ...patch });
+export function updateAppearance(patch: AppearancePatch): void {
+  commit(patch);
 }
 
 /** 고른 스킴을 저장하고 화면에 바로 적용한다. 저장 버튼이 없는 설정이다. */
@@ -348,7 +587,7 @@ export function setAccent(next: AccentId): void {
  * 먼저 `parseFontName`으로 사람에게 거절 이유를 말한다). 한 칸만 바꿔도 다른 칸은 그대로다.
  */
 export function setUserFonts(next: { fontSans?: string | null; fontMono?: string | null }): void {
-  const patch: Partial<Omit<AppearanceState, "v">> = {};
+  const patch: Partial<Omit<AppearanceState, "v" | "marks">> = {};
   if ("fontSans" in next) patch.fontSans = normalizeFontName(next.fontSans);
   if ("fontMono" in next) patch.fontMono = normalizeFontName(next.fontMono);
   updateAppearance(patch);
@@ -365,7 +604,7 @@ export function resetUserFonts(): void {
  * 적용이다.
  */
 export function initTheme(): void {
-  applyAppearance(appearance);
+  applyAppearance(effectiveAppearance);
 }
 
 export function useThemeChoice(): ThemeChoice {
@@ -389,15 +628,31 @@ export function useAppearance(): AppearanceState {
   return useSyncExternalStore(subscribeTheme, getAppearance, getAppearance);
 }
 
+/** 화면에 실제로 그려지는 외양 전체(입어 보기 중이면 입어 본 모양). 설정 행처럼 저장값을 고치는 곳은 `useAppearance`를 쓴다. */
+export function useEffectiveAppearance(): AppearanceState {
+  return useSyncExternalStore(subscribeEffectiveAppearance, getEffectiveAppearance, getEffectiveAppearance);
+}
+
 export function useThemeRef(): ThemeRef {
   return useSyncExternalStore(subscribeTheme, getThemeRef, getThemeRef);
 }
 
+export function useFollowingWorkspaceDefault(): boolean {
+  return useSyncExternalStore(subscribeTheme, isFollowingWorkspaceDefault, isFollowingWorkspaceDefault);
+}
+
 /** 시험이 저장소와 모듈 상태를 같은 자리에서 다시 읽게 한다. */
 export function reloadAppearanceForTest(): void {
-  appearance = readStorage();
-  applyAppearance(appearance);
+  unsaved = [];
+  persistQueued = false;
+  previewOverride = null;
+  workspaceDefault = null;
+  localAppearance = readStorage();
+  effectiveAppearance = localAppearance;
+  followingWorkspaceDefault = false;
+  applyAppearance(effectiveAppearance);
   notify();
+  notifyPreview();
 }
 
 // ---- 지금 이 기기의 시스템은 어느 쪽인가 -------------------------------------

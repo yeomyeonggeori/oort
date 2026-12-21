@@ -1,6 +1,7 @@
 import { DENSITY_DISPLAY_ORDER, type DensityId } from "@momo/core/design/density";
 import { updateAppearance, useAppearance } from "@/design/theme";
 import { SegmentedControl, type SegmentOption } from "@/design/ui/segmented-control";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
 
 // 대화 밀도: 촘촘하게·편하게·여유롭게 (AP-2a #4189, ADR-0189 증보 1 D1).
@@ -22,30 +23,30 @@ import { SettingsRow } from "../shell/SettingsRow";
  */
 export const DENSITY_ROW_OPEN: boolean = true;
 
-const LABELS: Readonly<Record<DensityId, string>> = {
-  compact: "촘촘하게",
-  comfortable: "편하게",
-  spacious: "여유롭게",
-};
-
-const OPTIONS: readonly SegmentOption<DensityId>[] = DENSITY_DISPLAY_ORDER.map((value) => ({
-  value,
-  label: LABELS[value],
-}));
+const DENSITY_LABEL_KEYS = {
+  compact: "settings.appearanceD.densityCompact",
+  comfortable: "settings.appearanceD.densityComfortable",
+  spacious: "settings.appearanceD.densitySpacious",
+} as const;
 
 export function DensityRow() {
+  const formatMessage = useFormatMessage();
   const { density } = useAppearance();
+  const options: readonly SegmentOption<DensityId>[] = DENSITY_DISPLAY_ORDER.map((value) => ({
+    value,
+    label: formatMessage(DENSITY_LABEL_KEYS[value]),
+  }));
   return (
     <SettingsRow
-      label="대화 밀도"
-      description="메시지 사이와 메시지 안 문단·목록 사이의 간격이에요."
+      label={formatMessage("settings.appearanceD.densityLabel")}
+      description={formatMessage("settings.appearanceD.densityDescription")}
       labelId="appearance-density-label"
       testId="density-row"
     >
       <SegmentedControl
-        legend="대화 밀도"
+        legend={formatMessage("settings.appearanceD.densityLabel")}
         name="density"
-        options={OPTIONS}
+        options={options}
         value={density}
         onValueChange={(next) => updateAppearance({ density: next })}
         testId="density-choice"

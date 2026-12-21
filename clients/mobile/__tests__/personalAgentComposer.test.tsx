@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Member, RosterMember} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
@@ -40,8 +41,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 function rosterMember(fields: Record<string, unknown>) {
@@ -78,7 +79,7 @@ function personal(id: string, handle: string, ownerId: string) {
 }
 
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({id: MATE, displayName: '동료', handle: 'mate'}),
   personal(MY_AGENT, 'my-claude', SELF_ID),
   personal(THEIR_AGENT, 'mate-claude', MATE),
@@ -90,7 +91,7 @@ const HOST = {
   scope: 'member',
   ownerMemberId: SELF_ID,
   type: 'workd',
-  displayName: '성재의 MacBook',
+  displayName: '지후의 MacBook',
   capabilities: {},
   createdAtMs: 1,
   lastSeenAtMs: 1000,
@@ -238,3 +239,6 @@ describe('폰 컴포저 → 개인 에이전트 호출', () => {
     expect(screen.queryByTestId('personal-call-notice-error')).toBeNull();
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

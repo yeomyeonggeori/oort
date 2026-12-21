@@ -9,7 +9,7 @@ import {ExpressionImage} from './ExpressionImage';
 import {useExpressionMessages} from './useExpressionMessages';
 
 // =============================================================================
-// 입력창 위의 이모티콘 추천 줄 - 폰 (#5478, 웹 `ComposerExpressionSuggest.tsx` #5476 의 짝, owner 2026-11-07 「안내 글 없이 카카오톡처럼」).
+// 입력창 위의 이모티콘 추천 줄 - 폰 (#5478, 웹 `ComposerExpressionSuggest.tsx` #5476 의 짝 — 안내 문구 없이 그림과 ✕만 노출).
 //
 // 글을 치다 0.3초 멈췄을 때 **방금 친 낱말**(짧은 글이면 글 전체도)이 꼬리표·이름과 맞으면 그림 몇 개(1~5)가 입력창 바로 위에 **얇게 뜬다**(#5602 M1). 서면 문구 안에서 맞은 낱말 모두가
 // 낱말이 나온 차례로 한 줄에 함께 선다(#5588: 「ㅋㅋ 개웃기네 진심」의 진심에서 → ㅋㅋ 쪽 + 진심 쪽). 이 줄에는 **그림과 끝의 작은 ✕ 뿐**이다: 안내 글도 힌트 글도
@@ -43,21 +43,21 @@ const TRAY_PAD = space.xs;
 const TRAY_TOP_EXTRA = space.xs;
 
 /** 쓸어내리기를 가져가기 시작하는 문턱(pt). 이보다 덜 움직인 손가락은 탭이거나 떨림이다(사진 뷰어 `CLAIM_SLOP_PT` 와 같은 값). */
-export const SWIPE_CLAIM_PT = 8;
+const SWIPE_CLAIM_PT = 8;
 /** 놓을 때 이만큼(pt) **넘게** 내렸으면 닫는다: 칸 높이(눌림 면 44)의 반. 띠가 입력창 바로 위라 짧은 거리로 정한다. */
 export const SWIPE_DISMISS_PT = TOUCH_TARGET / 2;
 /** 놓는 순간 아래로 이 속도(pt/ms, `PanResponder` 의 `vy` 단위)를 **넘게** 움직였으면 거리와 무관하게 닫는다. 사진 뷰어의 700pt/s 와 같다. */
-export const SWIPE_DISMISS_VELOCITY = 0.7;
+const SWIPE_DISMISS_VELOCITY = 0.7;
 /** 끄는 동안 띠가 밀려 내려가는 최대 거리(pt): 칸 높이 하나. 더 끌어도 입력창을 덮지 않는다. */
 const SWIPE_TRAVEL_PT = TOUCH_TARGET;
 
 /** 이 손가락을 쓸어내리기로 가져가는가: 아래로, 문턱을 넘게, 세로가 가로보다 크게. */
-export function claimsSuggestSwipe(dx: number, dy: number): boolean {
+function claimsSuggestSwipe(dx: number, dy: number): boolean {
   return dy > SWIPE_CLAIM_PT && dy > Math.abs(dx);
 }
 
 /** 놓을 때 닫는가: 반 칸 넘게 내렸거나 아래로 빠르게 튕겼다. */
-export function dismissesSuggestSwipe(dy: number, vy: number): boolean {
+function dismissesSuggestSwipe(dy: number, vy: number): boolean {
   return dy > SWIPE_DISMISS_PT || vy > SWIPE_DISMISS_VELOCITY;
 }
 

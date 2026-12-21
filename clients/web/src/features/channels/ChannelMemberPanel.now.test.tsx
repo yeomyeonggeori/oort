@@ -4,6 +4,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/i18n/useFormatMessage", async () => {
+  const { koreanFormatMessage } = await import("@/testing/koLocale");
+  return { useFormatMessage: () => koreanFormatMessage };
+});
 import { ApiError, type AgentRunProgress, type RosterMember } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -272,7 +276,7 @@ describe("채널 멤버 패널의 정지된 사람 (#5781)", () => {
     expect(count.getAttribute("aria-label")).toBe(`채널 멤버 ${MEMBERS.length}명`);
     await openKnown();
     const all = sections();
-    expect(all.at(-1)).toEqual({ group: "suspended", heading: "정지됨 1", ids: [SUSPENDED] });
+    expect(all.at(-1)).toEqual({ group: "suspended", heading: "이용 정지됨 1", ids: [SUSPENDED] });
     // 활성 묶음들의 합이 머리 수다.
     expect(all.filter((s) => s.group !== "suspended").reduce((n, s) => n + s.ids.length, 0)).toBe(MEMBERS.length);
     const row = rowOf(SUSPENDED)!;
@@ -312,8 +316,15 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     ]);
 
     const dalmuri = rowOf(DALMURI)!;
+    const dalmuriStack = dalmuri.firstElementChild!.children[1]!;
+    expect(dalmuriStack.children[0]?.textContent).toBe("달무리봇");
+    const dalmuriHandle = dalmuri.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+    expect(dalmuriHandle.textContent).toBe("@dalmuri");
+    expect(dalmuriHandle.className).not.toContain("hidden");
+    expect(dalmuriHandle.className).toContain("agent-now-handle-collapse");
+    expect(dalmuriHandle.nextElementSibling?.className).toContain("agent-now-handle-collapse");
     expect(dalmuri.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe(
-      "작업 중·설계 문서 읽는 중에이전트 보고·4분째"
+      "@dalmuri·작업 중·설계 문서 읽는 중에이전트 보고·4분째"
     );
     expect(dalmuri.querySelector('[data-testid="channel-member-agent-report"]')?.textContent).toBe("에이전트 보고");
     expect(dalmuri.querySelector(".sr-only")?.textContent).toBe(
@@ -321,20 +332,36 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     );
 
     const saebyeok = rowOf(SAEBYEOK)!;
+    const saebyeokHandle = saebyeok.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+    expect(saebyeokHandle.textContent).toBe("@saebyeok");
+    expect(saebyeokHandle.className).toContain("agent-now-handle-collapse");
+    expect(saebyeokHandle.nextElementSibling?.className).toContain("agent-now-handle-collapse");
     expect(saebyeok.querySelector('[data-testid="channel-member-request"]')?.textContent).toBe("「배포 준비 체크리스트」");
     expect(saebyeok.querySelector('[data-testid="channel-member-agent-report"]')).toBeNull();
     expect(saebyeok.querySelector(".sr-only")?.textContent).toBe(
       "새벽봇, @saebyeok, 에이전트, 작업 중, 요청: 배포 준비 체크리스트, 2분째"
     );
 
-    // 이 채널에 run이 없는 에이전트는 생존 낱말
+    // 이 채널에 run이 없는 에이전트는 둘째 층에 「@핸들 · 생존 낱말」(#6527)이며 핸들이 접히지 않는다(#6571)
     const byeolbit = rowOf(BYEOLBIT)!;
+    const byeolbitStack = byeolbit.firstElementChild!.children[1]!;
+    expect(byeolbitStack.children[0]?.textContent).toBe("별빛봇");
     expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    const byeolbitHandle = byeolbit.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+    expect(byeolbitHandle.textContent).toBe("@byeolbit");
+    expect(byeolbitHandle.className).not.toContain("agent-now-handle-collapse");
+    expect(byeolbitHandle.nextElementSibling?.className).not.toContain("agent-now-handle-collapse");
+    expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.textContent).toMatch(/^@byeolbit·/);
 
-    // 사람: 상태 글, 자리 비움은 낱말로, 온라인·오프라인은 머리가 말한다(점의 낱말과 같은 「온라인」「오프라인」)
+    // 사람(#6486): 첫 층은 이름·짧은 표식(「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · 상태 글 또는 자리 비움).
+    // 온라인·오프라인은 머리가 말한다(점의 낱말과 같은 「온라인」「오프라인」).
+    expect(rowOf(ME)!.querySelector('[data-testid="channel-member-self"]')?.textContent).toBe("나");
+    expect(rowOf(ME)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@dohyun");
+    expect(rowOf(SEOYEON)!.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@seoyeon");
     expect(rowOf(SEOYEON)!.querySelector('[data-testid="custom-status-text"]')?.textContent).toBe("회의 중");
-    expect(rowOf(JUNHO)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("자리 비움");
+    expect(rowOf(JUNHO)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@junho·자리 비움");
     expect(rowOf(YUNA)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
+    expect(rowOf(YUNA)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@yuna");
     expect(rowOf(YUNA)!.querySelector(".sr-only")?.textContent).toBe("최유나, @yuna, 오프라인");
   });
 
@@ -418,6 +445,9 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
       { group: "offline", heading: "오프라인 1", ids: [YUNA] },
     ]);
     expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    // 생존 답이 없는(404) 에이전트도 둘째 층이 비지 않고 @핸들이 선다(#6527)
+    expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
+    expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@saebyeok");
     const before = sections();
     await act(async () => answer({ runs: defaultRuns(), truncated: false, pages: 1 }));
     await settle();
@@ -612,6 +642,9 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
       expect(rowOf(id)!.querySelector('[data-testid="channel-member-elapsed"]')).toBeNull();
     }
     expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    // 생존 답이 없는(404) 에이전트도 둘째 층이 비지 않고 @핸들이 선다(#6527)
+    expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
+    expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@saebyeok");
     expect(panel()!.textContent).not.toContain("분째");
     // 새 답이 오면 줄만 채우고 묶음은 다시 짜지 않는다(이동 0)
     const before = sections();
@@ -731,5 +764,49 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     // 다시 읽는 중에도 같은 단추가 서 있고 초점은 그 단추다
     expect(retry()).toBe(button);
     expect(document.activeElement).toBe(button);
+  });
+
+  // ---- #6614: 같은 패널에 이름이 같은 에이전트가 둘 이상이면 그 줄에서는 핸들을 접지 않는다 ----------------------------
+  it("이름이 같은 에이전트 줄에서만 핸들 통째 접힘을 건너뛰고, 겹치지 않는 줄은 전과 같다", async () => {
+    const DALMURI_TWIN = "00000000-0000-7000-8000-000000000209";
+    const dupMembers = [
+      ...MEMBERS,
+      member(DALMURI_TWIN, "agent", "달무리봇", "dalmuri-staging"),
+    ];
+    const dupRuns = [
+      ...defaultRuns(),
+      run({
+        id: "0199aa11-2222-7000-8000-000000000099",
+        agentMemberId: DALMURI_TWIN,
+        latestStage: "설계 문서 읽는 중",
+        startedAtMs: Date.now() - 4 * MIN - 10_000,
+      }),
+    ];
+    api.fetchRoster.mockResolvedValue(dupMembers);
+    api.fetchAllActiveAgentRuns.mockResolvedValue({ runs: dupRuns, truncated: false, pages: 1 });
+    await mount(dupMembers);
+    client.setQueryData(activeAgentRunsQueryKey(WS), { runs: dupRuns, truncated: false, pages: 1 });
+    await open();
+
+    for (const id of [DALMURI, DALMURI_TWIN]) {
+      const row = rowOf(id)!;
+      const handle = row.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+      const stage = row.querySelector<HTMLElement>('[data-testid="channel-member-stage"]')!;
+      const badge = row.querySelector<HTMLElement>('[data-testid="channel-member-agent-report"]')!;
+      expect(handle.className).not.toContain("agent-now-handle-collapse");
+      expect(handle.className).toContain("agent-now-handle-keep-stage");
+      expect(handle.nextElementSibling?.className).not.toContain("agent-now-handle-collapse");
+      expect(stage.className).toContain("agent-now-stage-collapse-with-handle");
+      expect(badge.className).toContain("agent-now-stage-collapse-with-handle");
+    }
+
+    // 같은 패널에 있어도 이름이 겹치지 않는 에이전트 줄은 전과 같이 핸들이 먼저 접힌다
+    const saebyeok = rowOf(SAEBYEOK)!;
+    const saebyeokHandle = saebyeok.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+    const saebyeokReq = saebyeok.querySelector<HTMLElement>('[data-testid="channel-member-request"]')!;
+    expect(saebyeokHandle.className).toContain("agent-now-handle-collapse");
+    expect(saebyeokHandle.nextElementSibling?.className).toContain("agent-now-handle-collapse");
+    expect(saebyeokReq.className).toContain("agent-now-request-collapse");
+    expect(saebyeokReq.className).not.toContain("agent-now-request-collapse-with-handle");
   });
 });

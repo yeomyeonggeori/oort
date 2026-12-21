@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
@@ -38,8 +39,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const LOGIN_BODY = {
@@ -55,8 +56,8 @@ const ROSTER = [
     workspaceId: WS,
     kind: 'human',
     status: 'active',
-    displayName: '곽성재',
-    handle: 'seongjae',
+    displayName: '한지후',
+    handle: 'jihu',
     channelCount: 1,
     channelIds: [GENERAL],
     capabilities: [],
@@ -83,7 +84,7 @@ const MY_AGENT = {
   personalAgent: {
     label: '내 Claude Code',
     ownerId: SELF_ID,
-    ownerDisplayName: '곽성재',
+    ownerDisplayName: '한지후',
     harness: 'claude',
     enabled: true,
     mentionable: true,
@@ -324,3 +325,6 @@ describe('폰 채널 화면의 링크 미리보기 이음매 (#5016)', () => {
     expect(mockSigner.sign).not.toHaveBeenCalled();
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

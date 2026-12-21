@@ -17,6 +17,10 @@ import { describe, expect, it } from "vitest";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "..");
+const DOWNLOADS_CATALOG = "../../../packages/momo-core/src/i18n/catalogs/ko-KR/downloads.json";
+const AUTH_CATALOG = "../../../packages/momo-core/src/i18n/catalogs/ko-KR/auth.json";
+const SETTINGS_CATALOG = "../../../packages/momo-core/src/i18n/catalogs/ko-KR/settings.json";
+const CATALOGS: readonly string[] = [DOWNLOADS_CATALOG, AUTH_CATALOG, SETTINGS_CATALOG];
 const PATTERN = /연결이 끊|오프라인|연결이 없어요|끊겨/;
 const SKIP = /(?:^|\/)(?:testing|__tests__|generated)(?:\/|$)|\.(?:test|spec|stories)\.[cm]?[jt]sx?$|\.d\.ts$/;
 
@@ -33,14 +37,24 @@ const ALLOWED: readonly Allowed[] = [
   { file: "design/Gallery.tsx", includes: "연결이 끊겼습니다", why: "디자인 갤러리의 고정 견본이다(제품 화면이 아니다)" },
   { file: "features/agents/RequestThoughtLine.tsx", includes: "연결이 끊겼어요", why: "실시간 소켓(`!live`)이 끊긴 것을 말한다: 막지 않는 원인이고 문장도 그 원인 그대로다" },
   { file: "features/workbench/agent/agentPaneSource.tsx", includes: "새 진행을 받지 못하고", why: "실시간 소켓(`connStatus`)이 끊겨 새 진행을 받지 못하는 것을 말한다: 막지 않는 원인이고 문장도 그 원인 그대로다" },
-  { file: "features/auth/ClaimPage.tsx", includes: "오프라인입니다", why: DEVICE_CERTAIN },
-  { file: "features/auth/ClaimPage.tsx", includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
-  { file: "features/auth/ConnectPage.tsx", includes: "오프라인입니다", why: DEVICE_CERTAIN },
-  { file: "features/auth/ConnectPage.tsx", includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
-  { file: "features/downloads/downloadsCopy.ts", includes: "연결이 끊겨 받지 못했어요", why: "내려받기 한 건의 네트워크 실패 분류다: 연결 상태 모델의 게이트가 아니다" },
-  { file: "features/settings/DevAccessCreateForm.tsx", includes: "저절로 끊겨요", why: NOT_APP_SERVER },
-  { file: "features/settings/DevAccessList.tsx", includes: "만든 연결이 없어요", why: NOT_APP_SERVER },
-  { file: "features/settings/ThisMacHostBlock.tsx", includes: "등록됨, 오프라인", why: NOT_APP_SERVER },
+  // 가입 · 연결 화면(ClaimPage · ConnectPage)의 오프라인 문장은 사전으로 옮겨졌다(#6065): 문장이 사는 사전 파일에서 지킨다.
+  { file: AUTH_CATALOG, includes: "오프라인입니다", why: DEVICE_CERTAIN },
+  { file: AUTH_CATALOG, includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
+  { file: AUTH_CATALOG, includes: "모든 연결이 끊겨요", why: NOT_APP_SERVER },
+  { file: AUTH_CATALOG, includes: "이 연결을 쓰던 도구는 바로 끊겨요", why: NOT_APP_SERVER },
+  { file: AUTH_CATALOG, includes: "이 연결은 저절로 끊겨요", why: NOT_APP_SERVER },
+  // 폰 「명령줄·AI 도구」(DevToolsPage)의 문장도 사전으로 옮겨졌다(#7456): 웹 제품 화면이 쓰지 않으며,
+  // 빈 목록은 발급한 연결이 없다는 뜻이고 오프라인 안내는 폰 NetInfo(기기 인터넷 끊김)가 확정 원인이다.
+  { file: AUTH_CATALOG, includes: "만든 연결이 없어요", why: NOT_APP_SERVER },
+  { file: AUTH_CATALOG, includes: "인터넷 연결이 끊겨 있어요. 다시 연결되면 지울 수 있어요.", why: "폰 전용 키(auth.devAccessPhone.offline)로 웹에 서지 않으며, 폰 NetInfo 기준 기기 인터넷 오프라인이 확정 원인이다" },
+  { file: DOWNLOADS_CATALOG, includes: "연결이 끊겨 받지 못했어요", why: "내려받기 한 건의 네트워크 실패 분류다: 연결 상태 모델의 게이트가 아니다" },
+  // 설정 화면의 두 문장도 사전으로 옮겨졌다(#7422): 문장이 사는 사전 파일에서 지킨다.
+  { file: SETTINGS_CATALOG, includes: "만든 연결이 없어요", why: NOT_APP_SERVER },
+  { file: SETTINGS_CATALOG, includes: "등록됨, 오프라인", why: NOT_APP_SERVER },
+  { file: SETTINGS_CATALOG, includes: "지금 다시 시작하면 끊겨요", why: "앱을 다시 시작하면 도중에 끊기는 작업 목록이다: 앱과 서버 사이의 연결 상태가 아니다" },
+  { file: SETTINGS_CATALOG, includes: "기기 오프라인", why: "원인을 이름으로 말한다(기기가 오프라인): 원인을 가리지 않는 문장이 아니다" },
+  // 낡은 키: 어떤 소스도 부르지 않는다(한도 화면은 blocked.changeLimits 사전 키의 원인별 문장을 쓴다). 사전 정리는 별도 이슈의 몫이라 여기서 지우지 않는다.
+  { file: SETTINGS_CATALOG, includes: "연결이 끊겨 지금은 한도를 바꿀 수 없어요", why: "사용처가 없는 낡은 사전 키다(제품 화면에 서지 않는다)" },
   { file: "features/work/WorkPanel.tsx", includes: "연결이 끊긴 세션", why: NOT_APP_SERVER },
   { file: "features/work/WorkSessionDetail.tsx", includes: "호스트 연결이 끊긴", why: NOT_APP_SERVER },
   { file: "features/work/controlStream.ts", includes: "호스트 연결이 끊겨 이 세션을", why: NOT_APP_SERVER },
@@ -65,11 +79,12 @@ interface Hit {
 /** 주석을 제외한 문자열·템플릿·JSX 글에서 패턴이 든 문장을 모은다. */
 function scan(): Hit[] {
   const hits: Hit[] = [];
-  for (const path of sourceFiles(SRC).sort()) {
+  for (const path of [...sourceFiles(SRC).sort(), ...CATALOGS.map((catalogPath) => join(SRC, catalogPath))]) {
     const file = relative(SRC, path).split("\\").join("/");
-    if (!/\.[cm]?[jt]sx?$/.test(file) || SKIP.test(file)) continue;
+    const catalog = CATALOGS.includes(file);
+    if (!catalog && (!/\.[cm]?[jt]sx?$/.test(file) || SKIP.test(file))) continue;
     const text = readFileSync(path, "utf8");
-    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, catalog ? ts.ScriptKind.JSON : /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const visit = (node: ts.Node): void => {
       const literal =
         ts.isStringLiteral(node) ||

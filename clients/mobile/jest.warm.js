@@ -76,6 +76,30 @@ const LAZY_EXPORTS = [
   'useWindowDimensions',
 ];
 
+/**
+ * jest 30 이 실패한 `expect(<ReactTestInstance>).toBeNull()` 의 메시지를 만드느라 쓰는 시간을 없앤다 (#6426).
+ *
+ * `waitFor(() => expect(screen.queryByTestId(x)).toBeNull())` 는 줄이 아직 서 있는 동안 50 ms 마다 단정을 다시 돌고, 실패할 때마다 jest 가 받은 값을
+ * (`ReactTestInstance` → 안쪽의 `_fiber` 그래프 전체) pretty-format 으로 펼쳐 메시지를 만든다. jest 29 에서는 눈에 띄지 않았지만 jest 30 에서는
+ * 한 번에 0.7 초 안팎이 걸려(`DOMElement` 플러그인이 그래프의 모든 값을 훑는다) 그 동안 이벤트 루프가 서서 기다리던 일(요청 · 렌더)도 함께 멈춘다 —
+ * 단정은 맞게 쓰였는데 `waitFor` 의 시간만 다 쓰고 빨개진다. 인스턴스가 `toJSON` 을 가지면 pretty-format 이 그것을 대신 펼치므로, 메시지에는
+ * 요소의 종류와 testID 만 남는다. 단정의 판정은 건드리지 않는다(`toJSON` 은 메시지를 만들 때만 읽힌다).
+ */
+function slimTestInstanceFormatting(instance) {
+  const proto = Object.getPrototypeOf(instance);
+  if (typeof proto.toJSON === 'function') return;
+  Object.defineProperty(proto, 'toJSON', {
+    configurable: true,
+    writable: true,
+    value() {
+      const testID = this.props?.testID;
+      return `[ReactTestInstance ${String(this.type?.displayName ?? this.type?.name ?? this.type)}${
+        testID === undefined ? '' : ` testID=${String(testID)}`
+      }]`;
+    },
+  });
+}
+
 async function warmTree() {
   const React = require('react');
   const RN = require('react-native');
@@ -139,6 +163,7 @@ async function warmTree() {
       ),
     ),
   );
+  slimTestInstanceFormatting(tree.UNSAFE_root);
   fireEvent.press(tree.getByTestId('warm-press'));
   fireEvent.scroll(scrollRef.current, {
     nativeEvent: {

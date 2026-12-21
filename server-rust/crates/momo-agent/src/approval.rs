@@ -467,7 +467,7 @@ pub async fn lock_approval_in_tx(
 ///
 /// The 409 a late click receives must tell the truth about the **original**
 /// decision. It used to stamp the receipt with the second presser and the
-/// second press time, so a card approved at 22:52 rendered 「승인 · kwak ·
+/// second press time, so a card approved at 22:52 rendered 「승인 · owner ·
 /// 22:54」 (prod, 2026-10-13). `decided_by` is `NULL` for a system settlement
 /// (expiry, cancellation), which is preserved rather than invented.
 pub async fn decision_stamp_in_tx(
@@ -749,6 +749,44 @@ pub async fn list_approval_page_in_tx(
         rows: approvals,
         next,
     })
+}
+
+/// Count of pending `approval` rows visible to `member_id` under [`ApprovalScope::Team`],
+/// using the exact same membership and `server_in_place` visibility predicate as
+/// [`list_approval_page_in_tx`]. Capped at `cap` (matching `INBOX_UNREAD_COUNT_CAP`)
+/// so `GET /inbox` `todoCount` stays exact across filters and continuation pages (#7526).
+pub async fn count_pending_approvals_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    cap: i64,
+) -> Result<i64, DbError> {
+    let cap = cap.max(0);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM ( \
+           SELECT 1 \
+             FROM approval a \
+             JOIN membership ms \
+               ON ms.workspace_id = a.workspace_id \
+              AND ms.channel_id = a.channel_id \
+              AND ms.member_id = $2 \
+              AND ms.left_at IS NULL \
+            WHERE a.workspace_id = $1 \
+              AND a.status = 'pending'::approval_status \
+              AND (a.payload->>'origin' IS DISTINCT FROM 'server_in_place' \
+                   OR EXISTS (SELECT 1 FROM workspace_membership wm \
+                               WHERE wm.workspace_id = a.workspace_id \
+                                 AND wm.member_id = $2 \
+                                 AND wm.role IN ('owner', 'admin'))) \
+            LIMIT $3 \
+         ) capped",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(cap)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(count.min(cap))
 }
 
 /// What the run progress read says about the approval a run is waiting on, or last

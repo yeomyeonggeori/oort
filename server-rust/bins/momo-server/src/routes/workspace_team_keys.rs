@@ -33,12 +33,12 @@ use momo_provider_probe::SealClientError;
 use momo_settings::{
     authorize_workspace_team_key_admin, list_workspace_team_keys_in_tx, normalize_allowed_models,
     normalize_billing_org, normalize_idempotency_key, normalize_pricing_version,
-    revoke_workspace_team_key_with_audit_in_tx, update_workspace_team_key_with_audit_in_tx,
-    validate_workspace_team_api_key, validate_workspace_team_destination,
-    validate_workspace_team_slot, EgressPolicy, ModelVaultSealRequest, ModelVaultSealResponse,
-    ProviderFormat, SealAuditContext, SealPayload, SealPlaintext, SealedWorkspaceTeamResult,
-    UpdateWorkspaceTeamKeyInput, WorkspaceTeamKeyInvalid, WorkspaceTeamKeyMeta,
-    WorkspaceTeamKeyMutationDenied, WorkspaceTeamKeyRevokeOutcome, WorkspaceTeamProviderId,
+    update_workspace_team_key_with_audit_in_tx, validate_workspace_team_api_key,
+    validate_workspace_team_destination, validate_workspace_team_slot, EgressPolicy,
+    ModelVaultRevokeRequest, ModelVaultRevokeResponse, ModelVaultSealRequest,
+    ModelVaultSealResponse, ProviderFormat, RevokeTarget, SealAuditContext, SealPayload,
+    SealPlaintext, SealedWorkspaceTeamResult, UpdateWorkspaceTeamKeyInput, WorkspaceTeamKeyInvalid,
+    WorkspaceTeamKeyMeta, WorkspaceTeamKeyMutationDenied, WorkspaceTeamProviderId,
     WorkspaceTeamSlotKind,
 };
 use serde::{Deserialize, Serialize};
@@ -347,6 +347,29 @@ fn map_workspace_seal_error(error: SealClientError) -> ApiError {
     map_seal_client_error("workspace_team_keys.create", error)
 }
 
+fn map_workspace_revoke_error(error: SealClientError) -> ApiError {
+    if let SealClientError::WorkerRefused {
+        status, ref code, ..
+    } = error
+    {
+        if status == 403 && code == "workspace_admin_required" {
+            return ApiError::coded(
+                StatusCode::FORBIDDEN,
+                "workspace_admin_required",
+                "active human workspace owner or admin required",
+            );
+        }
+        if status == 404 && code == "workspace_team_key_not_found" {
+            return ApiError::coded(
+                StatusCode::NOT_FOUND,
+                "workspace_team_key_not_found",
+                "workspace team key not found",
+            );
+        }
+    }
+    map_seal_client_error("workspace_team_keys.revoke", error)
+}
+
 fn require_full_human_session(
     principal: &Principal,
     full_person_session: Option<Extension<FullPersonSession>>,
@@ -589,26 +612,55 @@ pub async fn revoke(
     let actor = principal.member_id;
     let via_token = audit_via_token_id(&principal);
 
-    let outcome: DbRejectable<WorkspaceTeamKeyRevokeOutcome> =
-        with_tenant_tx(&state.pool, workspace_id, move |conn| {
-            Box::pin(async move {
-                revoke_workspace_team_key_with_audit_in_tx(
-                    conn,
-                    workspace_id,
-                    key_uuid,
-                    actor,
-                    via_token,
-                )
+    // Pre-check active human workspace Owner/Admin BEFORE contacting the worker revoke door
+    // so non-admins, guests, and installation-only operators get 403 with 0 worker calls.
+    // The worker transaction re-verifies the role under `lock_membership_state_shared` so
+    // concurrent demotion/revocation races remain serialized (#7852).
+    let auth_outcome: DbRejectable<()> = with_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            let role = active_workspace_role(conn, workspace_id, actor)
                 .await
-                .map(|res| res.map_err(map_mutation_denied))
-            })
+                .map_err(DbError::from)?;
+            if !authorize_workspace_team_key_admin(role, workspace_id, workspace_id, true) {
+                return Ok(Err(ApiError::coded(
+                    StatusCode::FORBIDDEN,
+                    "workspace_admin_required",
+                    "active human workspace owner or admin required",
+                )));
+            }
+            Ok(Ok(()))
         })
-        .await;
+    })
+    .await;
+    settle_db("workspace_team_keys.revoke.auth", auth_outcome)?;
 
-    let revoked = settle_db("workspace_team_keys.revoke", outcome)?;
-    let meta = match revoked {
-        WorkspaceTeamKeyRevokeOutcome::Revoked(meta)
-        | WorkspaceTeamKeyRevokeOutcome::AlreadyRevoked(meta) => meta,
+    let sealer = require_model_vault_sealer(&state)?;
+    let installation_id = require_seal_installation_id(&state)?;
+    let revoke_request = ModelVaultRevokeRequest {
+        installation_id: installation_id.to_string(),
+        audit: SealAuditContext {
+            audit_workspace_id: workspace_id,
+            actor_member_id: actor,
+            via_token_id: via_token,
+        },
+        target: RevokeTarget::WorkspaceTeam {
+            workspace_id,
+            key_id: key_uuid,
+        },
     };
-    Ok(Json(dto_from_meta(&meta)))
+    let revoked = sealer
+        .revoke(&revoke_request)
+        .await
+        .map_err(map_workspace_revoke_error)?;
+    let ModelVaultRevokeResponse::WorkspaceTeam(result) = revoked else {
+        tracing::error!(
+            "internal model vault revoke returned mismatched variant for workspace_team"
+        );
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당 응답 형식이 맞지 않아 공간 팀 키 회수를 확인할 수 없어요.",
+        ));
+    };
+    Ok(Json(dto_from_sealed(&result)))
 }

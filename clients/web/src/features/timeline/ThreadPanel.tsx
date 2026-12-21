@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, usePresence, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import {
+  fetchSentPlaces,
   fetchThreadReplies,
   markThreadRead,
   type Channel,
   type Message,
   type ThreadReadState,
 } from "@momo/core/lib/api";
-import type { Directory } from "@/features/workspace/useWorkspace";
+import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
+import { useVisibleOriginRefs } from "./OriginRefLine";
 import type { OpenWorkSession } from "@/features/work/openWorkSession";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBox";
@@ -20,18 +22,25 @@ import { startsAuthorGroup } from "@momo/core/features/timeline/model";
 import { createThreadReadSender } from "@momo/core/features/timeline/threadRead";
 import { readSignalSeq } from "@momo/core/features/timeline/threadSummary";
 import { MessageRow, type MessageRowActions } from "./MessageRow";
+import type { HostSignalHandlers, SignalRowHandlers } from "./SignalMessageParts";
+import { lookupMessageSignalState, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
+import { mapSentPlacesToReplies, SentPlacesCards } from "./SentPlacesCards";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { ThreadComposer } from "./ThreadComposer";
 import { chipsFor, type ReactionMap } from "@momo/core/features/timeline/reactions";
 import { isPinned, type PinMap } from "@momo/core/features/timeline/pins";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import { overlayOwnsEscape } from "@/design/ui/escapeLayer";
 import { PANEL_MOTION } from "@/design/motion";
 import { cn } from "@/design/lib/cn";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
+import { usePaneOverlaysRoute } from "@/features/settings/appearance/tryOnSlot";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { useDocumentForeground } from "@/features/chat/useChannelViewingBeat";
 import { THREAD_REPLIES_LEAD_CLASS } from "./spacing";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
@@ -44,6 +53,14 @@ import { followOnReplyHint } from "@momo/core/features/timeline/threadFollow";
 import { ThreadFollowButton } from "./ThreadFollowButton";
 import { useThreadFollow } from "./useThreadFollow";
 import { holdScrollPosition, plainListHold, type ScrollHold } from "./scrollHold";
+import { PendingRow } from "./PendingRow";
+import { stacksOnFailedAbove } from "./sendMark";
+import { useThreadSendRows } from "./useThreadSendRows";
+import { hasFreshSelfSend } from "./navigation";
+import type { SendLine } from "./sendLine";
+import { returnRejectedReplyToThreadComposer } from "./rejectedToComposer";
+import { isFailedRow } from "@momo/core/features/connection/sendFailure";
+import { getCurrentSlot } from "@/lib/session";
 
 const NO_REPLIES: Message[] = [];
 
@@ -69,6 +86,8 @@ type ThreadPanelProps = {
   directory: Directory;
   /** 답글 컴포저의 `#` 후보 (#1930). 채널 컴포저와 같은 목록을 내려 준다. */
   channels: Channel[];
+  /** 출처 줄 풀이 채널 목록(서버가 내준 범위, 보관 채널·DM 포함, #7841). */
+  originChannels?: readonly Channel[];
   /**
    * B11 — the same actions the channel row offers, so a reply is edited,
    * deleted and reacted to exactly where it is read. Omitted by the work
@@ -79,6 +98,15 @@ type ThreadPanelProps = {
   /** 이슈 #1112 — a reply is pinned from where it is read, like every other action. */
   pins?: PinMap;
   onOpenWorkSession?: OpenWorkSession;
+  onJumpToMessage?: (messageId: string, seq: number | null) => void;
+  /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
+  isChannelActiveMember?: boolean;
+  /** Host-verified active participation in the current conversation (channels and DMs) for origin-ref resolution (ADR-0226 D5, #7841). */
+  canResolveOriginRefs?: boolean;
+  /** Optional host-verified signal control/raw callbacks (closed when absent, ADR-0235 D5). */
+  signalHandlers?: HostSignalHandlers;
+  /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
+  signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
   onClose: () => void;
   isPlayEntrance?: (messageId: string) => boolean;
   onEntranceConsumed?: (messageId: string) => void;
@@ -98,7 +126,7 @@ type ThreadPanelProps = {
   followable?: boolean;
 };
 
-const CLOSE_LABEL = "스레드 닫기";
+const CLOSE_LABEL_KEY = "timeline.thread.close" as const;
 
 export function ThreadPanel(props: ThreadPanelProps) {
   const { root, onClose } = props;
@@ -144,10 +172,16 @@ function ThreadPanelFrame({
   root,
   directory,
   channels,
+  originChannels,
   actions,
   reactions,
   pins,
   onOpenWorkSession,
+  onJumpToMessage,
+  isChannelActiveMember,
+  canResolveOriginRefs,
+  signalHandlers,
+  signalStates,
   onClose: closePanel,
   isPlayEntrance,
   onEntranceConsumed,
@@ -156,6 +190,8 @@ function ThreadPanelFrame({
   onThreadRead,
   followable = true,
 }: ThreadPanelProps & { root: Message }) {
+  const formatMessage = useFormatMessage();
+  const closeLabel = formatMessage(CLOSE_LABEL_KEY);
   const [isPresent, safeToRemove] = usePresence();
   const reduceMotion = useReducedMotion();
   const asideRef = useRef<HTMLElement>(null);
@@ -278,6 +314,57 @@ function ThreadPanelFrame({
     ownReplyRef.current = { newestAtSend: newestReplyRef.current, untilMs: Date.now() + OWN_REPLY_FOLLOW_MS };
     void refetchReplies();
   }, [refetchReplies]);
+
+  // 보낸 답글의 대기 · 실패 줄(#6910 W-10): 대화와 같은 보내기 줄 · 같은 부품(`PendingRow`). 확정되면 줄이 행을 빼는 같은 순간에 확정본을
+  // 목록에 들이고(다시 읽기를 기다리는 빈 틈 없이) 내 답글을 따라 맨 아래로 간다. 대화 표면(`actions`가 있는 곳)만이다.
+  const sendRows = useThreadSendRows({
+    workspaceId,
+    memberId: actions?.myMemberId,
+    channelId,
+    rootId: root.id,
+    onConfirmed: (message) => {
+      queryClient.setQueryData<{ messages: Message[] }>(queryKey, (page) =>
+        page === undefined || page.messages.some((known) => known.id === message.id) ? page : { ...page, messages: [...page.messages, message] }
+      );
+      onReplySent();
+    },
+  });
+  const threadLine = sendRows.line;
+  const pendingReplies = actions === undefined ? [] : sendRows.rows;
+  // 보낸 순간 맨 아래로 (#6923): 대화(`Timeline.tsx`)와 같은 규칙이다. 입력창은 보내는 순간 비는데 확정 때만 내려가면, 위를 읽던 중 보낸 답글의
+  // 대기 줄이 화면 밖에 서고 거절 · 실패면 아무 표시 없이 사라진 것처럼 보인다. 신호는 **처음 나타난 내 메아리**다(`hasFreshSelfSend`).
+  // 스레드가 바뀌었거나 줄을 막 잡은 첫 그림의 행(패널을 다시 열 때 되살린 행)은 보낸 것이 아니라 바탕으로만 적는다. 다시 보내기는 같은 열쇠라
+  // 새 메아리가 아니다. 옮기는 손은 확정 때와 같은 `expectBottom`이다(아래 레이아웃 효과).
+  const seenRepliesRef = useRef<{ rootId: string; line: SendLine | null; ids: ReadonlySet<string> } | null>(null);
+  const selfSendTickRef = useRef(0);
+  {
+    const seen = seenRepliesRef.current;
+    if (seen === null || seen.rootId !== root.id || seen.line !== threadLine) {
+      seenRepliesRef.current = { rootId: root.id, line: threadLine, ids: new Set(pendingReplies.map((row) => row.clientMsgId)) };
+    } else if (pendingReplies.some((row) => !seen.ids.has(row.clientMsgId))) {
+      if (hasFreshSelfSend(seen.ids, pendingReplies, Date.now())) selfSendTickRef.current += 1;
+      seenRepliesRef.current = { rootId: root.id, line: threadLine, ids: new Set(pendingReplies.map((row) => row.clientMsgId)) };
+    }
+  }
+  const handledSelfSendRef = useRef(0);
+  useLayoutEffect(() => {
+    if (selfSendTickRef.current === handledSelfSendRef.current) return;
+    handledSelfSendRef.current = selfSendTickRef.current;
+    holdRef.current?.expectBottom();
+  }, [sendRows.rows, root.id]);
+  const [composerOccupied, setComposerOccupied] = useState(false);
+  const [accountSlot] = useState(getCurrentSlot);
+  const onPencilReply = (clientMsgId: string) => {
+    const row = pendingReplies.find((one) => one.clientMsgId === clientMsgId);
+    if (row === undefined || threadLine === null) return;
+    returnRejectedReplyToThreadComposer(row, {
+      workspaceId,
+      rootId: root.id,
+      slot: accountSlot,
+      occupied: composerOccupied,
+      discard: (id) => threadLine.discard(id),
+    });
+  };
   useLayoutEffect(() => {
     const armed = ownReplyRef.current;
     if (armed === null) return;
@@ -335,8 +422,32 @@ function ThreadPanelFrame({
   const replyIds = useRef(new Set<string>());
   replyIds.current = new Set(allReplies.map((message) => message.id.toLowerCase()));
   const replies = presentableRows(allReplies);
+  const visibleOriginMessages = useMemo(() => [root, ...replies.filter((r, i) => startsAuthorGroup(replies[i - 1], r))], [root, replies]);
+  const resolvedOriginChannels = originChannels ?? channels;
+  const originRefs = useVisibleOriginRefs({ workspaceId, messages: visibleOriginMessages, viewerMemberId: actions?.myMemberId ?? null, viewerRole: actions?.myMemberId ? memberFor(directory, actions.myMemberId)?.role : undefined, channels: resolvedOriginChannels, active: (canResolveOriginRefs ?? isChannelActiveMember) !== false });
+  const askedIds = useMemo(
+    () =>
+      replies.some((r) => directory.byId.get(r.authorMemberId)?.kind === "agent")
+        ? [root, ...replies].filter((m) => directory.byId.get(m.authorMemberId)?.kind !== "agent").map((m) => m.id).slice(-50)
+        : [],
+    [root, replies, directory]
+  );
+  const sentPlacesQuery = useQuery({
+    queryKey: ["threadSentPlaces", workspaceId, root.id, allReplies.length, newestReplyId],
+    queryFn: () => fetchSentPlaces(workspaceId, askedIds),
+    enabled: askedIds.length > 0,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === root.id ? previous : undefined),
+  });
+  const sentByReplyId = useMemo(
+    () => mapSentPlacesToReplies(root, replies, directory, sentPlacesQuery.data?.sent),
+    [root, replies, directory, sentPlacesQuery.data]
+  );
   // 생각 줄(#4761)의 24px 자리는 **이 스레드에 run이 하나라도 있을 때만** 선다. run이 없는 평범한 스레드에서도 자리가 늘
-  // 서면 내 루트 아래에 빈 줄이 생긴다(#4878, owner 10-31 「루트 아래 빈 공간이 크다」). 요청 스레드·에이전트가 답한
+  // 서면 내 루트 아래에 불필요한 빈 공간이 생긴다(#4878). 요청 스레드·에이전트가 답한
   // 스레드는 run이 있으므로 예전과 같다. 스레드에서 처음 에이전트를 부르는 답글은 run이 생기는 순간 줄이 서고 그때
   // 자리가 한 번 생긴다(예약은 두 번째 요청부터).
   const threadHasRuns = [root, ...replies].some((message) => (runStatusFor(message)?.length ?? 0) > 0);
@@ -371,6 +482,7 @@ function ThreadPanelFrame({
     });
   }, [requestLanding, root.id, allReplies]);
   const targetMissing = requestLanding?.rootId.toLowerCase() === root.id.toLowerCase() && !query.isLoading && !query.isFetching && !query.error && !allReplies.some((message) => message.id.toLowerCase() === requestLanding.messageId.toLowerCase());
+  const overlaysRoute = usePaneOverlaysRoute();
 
   /**
    * Per-row actions, with this row's chips and pin state folded in.
@@ -407,7 +519,7 @@ function ThreadPanelFrame({
     // strip between the timeline and the arriving paint (#1997 N-1).
     <aside
       ref={asideRef}
-      aria-label="스레드"
+      aria-label={formatMessage("timeline.thread.title")}
       data-testid="thread-panel"
       data-state={isPresent ? "open" : "closed"}
       data-root-id={root.id}
@@ -424,6 +536,7 @@ function ThreadPanelFrame({
         // 닫힘 동안의 *다음* Escape는 새 이벤트라 서랍이 받는다 (#1996 M-1).
         if (event.key !== "Escape") return;
         if (event.defaultPrevented) return;
+        if (isComposingEvent(event.nativeEvent)) return;
         if (overlayOwnsEscape(undefined, event.nativeEvent)) return;
         closePanel();
       }}
@@ -437,22 +550,22 @@ function ThreadPanelFrame({
       {/* 머리의 닫기는 채널 머리의 아이콘 단추와 같은 문법이다(#4878: 24px 맨 아이콘이던 것을 `.a-ibtn` 34px 둥근 사각 +
           아주 연한 선으로, 툴팁은 아래 — 머리 단추는 전부 공유 `Tooltip`을 입는다). */}
       <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
-        <h2 className="text-body font-semibold">스레드</h2>
+        <h2 className="text-body font-semibold">{formatMessage("timeline.thread.title")}</h2>
         <div className="flex items-center gap-2">
+          {overlaysRoute ? <TryOnHeadSlot layer="pane-overlay" /> : null}
           {showFollow && (
             <ThreadFollowButton view={follow.view} copy={follow.copy} onToggle={follow.toggle} />
           )}
-          <Tooltip label={CLOSE_LABEL} side="bottom">
-            <button
-              type="button"
-              onClick={closePanel}
-              aria-label={CLOSE_LABEL}
-              data-testid="thread-close"
-              className={channelHeaderControlClass()}
-            >
-              <X className="size-4" />
-            </button>
-          </Tooltip>
+          <IconButton
+            size="default"
+            onClick={closePanel}
+            label={closeLabel}
+            tooltipSide="bottom"
+            data-testid="thread-close"
+            className={channelHeaderControlClass()}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </IconButton>
         </div>
       </header>
       {showFollow && follow.view.failed && (
@@ -474,9 +587,8 @@ function ThreadPanelFrame({
         <ThreadSurfaceRoot.Provider value={root.id}>
         {/* 루트에 「답글 N개」를 적지 않는다 (goal RN-U2).
 
-            성재(iOS 실기기): "답글에서 개수 업데이트는 굳이 왜 해? 목록에 나오면
-            몇 개의 reply가 있는지는 자연스러운데, 답글에서 '답글 1개' 이런 식으로
-            보이는 건 자연스럽지 않은 거 같아."
+            답글 개수는 채널 본류 목록에서 요약으로 보여 줄 때 자연스럽고, 이미 스레드
+            안으로 들어온 화면의 루트 아래에 다시 개수를 반복해 띄울 필요가 없다.
 
             같은 제품 판단이므로 웹도 같이 고친다. 롤업은 **채널 목록에서 "여기
             스레드가 있다"를 알리는 장치**이고, 이미 그 스레드를 열어 둔 사람에게는
@@ -487,12 +599,33 @@ function ThreadPanelFrame({
             (죽은 컨트롤을 없앴다), 나머지 절반이 이것이다: 글이어도 여기서는 할 말이
             없다. */}
         <MessageRow
+          key={root.id}
           message={root}
           startsGroup
           directory={directory}
           actions={rowActions(root)}
           onOpenWorkSession={onOpenWorkSession}
+          onJumpToMessage={onJumpToMessage}
+          signalHandlers={(() => {
+            const signalState = lookupMessageSignalState(root, signalStates);
+            if (
+              isChannelActiveMember === undefined &&
+              signalHandlers === undefined &&
+              signalState === undefined
+            ) {
+              return undefined;
+            }
+            const merged: SignalRowHandlers = {
+              ...(signalHandlers ?? {}),
+              ...(isChannelActiveMember !== undefined ? { isChannelActiveMember } : {}),
+              ...(signalState !== undefined ? { signalState } : {}),
+            };
+            return merged;
+          })()}
           showRollup={false}
+          channels={resolvedOriginChannels}
+          resolvedOriginRefs={originRefs.resolved}
+          originRefFailed={originRefs.failed.has(root.id.toLowerCase())}
           runStatus={runStatusFor(root)}
           showThought={threadHasRuns}
           playEntrance={isPlayEntrance?.(root.id) ?? false}
@@ -506,7 +639,7 @@ function ThreadPanelFrame({
             말한다. 이 칸은 **뒤집힌 루트 툴바가 걸치는 띠**다: 높이와 이유는 `THREAD_REPLIES_LEAD_CLASS`(spacing.ts)가
             적고, 실제 엔진에서 잰다(`threadSurface.browser.test.ts`). */}
         <div className={THREAD_REPLIES_LEAD_CLASS} data-testid="thread-replies">
-          {(landingMissed || targetMissing) && <InlineBanner message="알림의 카드를 찾지 못했어요. 답글을 다시 불러와 주세요." actionLabel="다시 불러오기" onAction={() => void query.refetch()} testId="thread-landing-missing" />}
+          {(landingMissed || targetMissing) && <InlineBanner message={formatMessage("timeline.thread.landingMissing")} actionLabel={formatMessage("timeline.thread.reload")} onAction={() => void query.refetch()} testId="thread-landing-missing" />}
           <Skeleton ready={!query.isLoading} rows={3} className="p-4">
             {query.error &&
               (replies.length === 0 ? (
@@ -524,16 +657,18 @@ function ThreadPanelFrame({
                   testId="thread-error"
                 />
               ))}
-            {!query.isLoading && !query.error && replies.length === 0 && (
+            {!query.isLoading && !query.error && replies.length === 0 && pendingReplies.length === 0 && (
               <EmptyInvite
-                headline="첫 답글을 남겨 이 대화를 이어가세요."
+                headline={formatMessage("timeline.thread.empty")}
                 className="mx-4 rounded-md border border-dashed border-line"
                 testId="thread-empty"
               />
             )}
-            {replies.map((reply, index) => (
+            {replies.map((reply, index) => {
+              const sentEntry = sentByReplyId.get(reply.id);
+              return (
+              <Fragment key={reply.seq}>
               <MessageRow
-                key={reply.seq}
                 message={reply}
                 startsGroup={startsAuthorGroup(replies[index - 1], reply)}
                 // 스레드 목록은 루트 다음에 답글이 줄줄이 이어지고(구분선도 사이의 벽도 없다) 바로 위는 앞 답글이거나 첫 답글의 루트다. 에이전트의 답이
@@ -542,11 +677,31 @@ function ThreadPanelFrame({
                 directory={directory}
                 actions={rowActions(reply)}
                 onOpenWorkSession={onOpenWorkSession}
+                onJumpToMessage={onJumpToMessage}
+                signalHandlers={(() => {
+                  const signalState = lookupMessageSignalState(reply, signalStates);
+                  if (
+                    isChannelActiveMember === undefined &&
+                    signalHandlers === undefined &&
+                    signalState === undefined
+                  ) {
+                    return undefined;
+                  }
+                  const merged: SignalRowHandlers = {
+                    ...(signalHandlers ?? {}),
+                    ...(isChannelActiveMember !== undefined ? { isChannelActiveMember } : {}),
+                    ...(signalState !== undefined ? { signalState } : {}),
+                  };
+                  return merged;
+                })()}
                 // 답글은 애초에 롤업을 갖지 않는다(서버 투영이 `root_id IS NULL` 로
                 // 거른다 — 스레드는 한 단계다). 명시해 두는 것은 그 불변식이 깨져
                 // 답글에 `thread` 가 실려 오는 날에도 이 화면이 답글 밑에 답글이 있다고
                 // 말하지 않게 하기 위해서다.
                 showRollup={false}
+                channels={resolvedOriginChannels}
+                resolvedOriginRefs={originRefs.resolved}
+                originRefFailed={originRefs.failed.has(reply.id.toLowerCase())}
                 runStatus={runStatusFor(reply)}
                 showThought={threadHasRuns}
                 playEntrance={isPlayEntrance?.(reply.id) ?? false}
@@ -556,8 +711,39 @@ function ThreadPanelFrame({
                     : undefined
                 }
               />
-            ))}
+              {sentEntry && (
+                <SentPlacesCards
+                  entry={sentEntry}
+                  channels={channels}
+                  directory={directory}
+                  selfMemberId={actions?.myMemberId}
+                />
+              )}
+              </Fragment>
+              );
+            })}
           </Skeleton>
+          {pendingReplies.map((row, index) => {
+            const previous = index === 0 ? replies[replies.length - 1] : pendingReplies[index - 1];
+            const startsGroup = startsAuthorGroup(previous, row);
+            const above = index === 0 ? undefined : pendingReplies[index - 1];
+            return (
+              // 대화와 같은 부품 · 같은 표시 · 같은 자리 규칙(글의 오른쪽, 자리가 모자라면 글 아래). 여러 글 알약은 스레드에 없다(시안 W-10).
+              <PendingRow
+                key={`p-${row.clientMsgId}`}
+                pending={row}
+                startsGroup={startsGroup}
+                directory={directory}
+                onResend={threadLine === null ? undefined : (id) => threadLine.resend(id)}
+                onDiscard={threadLine === null ? undefined : (id) => void threadLine.discard(id)}
+                failureKind={threadLine?.failureKinds().get(row.clientMsgId) ?? null}
+                sendEntry={threadLine?.entryFor(row.clientMsgId)}
+                onPencil={onPencilReply}
+                pencilBlocked={composerOccupied}
+                stacked={stacksOnFailedAbove(above !== undefined && isFailedRow(above), { failed: isFailedRow(row), startsGroup })}
+              />
+            );
+          })}
         </div>
         </ThreadSurfaceRoot.Provider>
         </TimelineLiveRegionProvider>
@@ -576,6 +762,8 @@ function ThreadPanelFrame({
           channels={channels}
           onSent={onReplySent}
           followHint={followHint}
+          rowsShown
+          onOccupiedChange={setComposerOccupied}
         />
       )}
       </div>

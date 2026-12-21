@@ -1,5 +1,7 @@
 import {uuidEq, type Message} from '@momo/core/lib/api';
 import type {DividerSegment} from '@momo/core/features/timeline/divider';
+import type { MessageService } from '@momo/core/i18n/types';
+import { koreanConversationFormat } from './conversationFormat';
 
 // =============================================================================
 // 타임라인 점프 필의 산수와 문장 (#1892 — 웹 UnreadPill 의미론의 RN 이식).
@@ -120,31 +122,43 @@ export function shouldShowJumpUnread(
 // `data-numeric` 이 하는 일이다.
 
 /** 아래 필. 쌓인 게 있으면 그 수를, 없으면 목적지를 말한다. */
-export function jumpLatestSegments(newCount: number): DividerSegment[] {
+export function jumpLatestSegments(newCount: number,
+  formatMessage: MessageService['formatMessage'] = koreanConversationFormat): DividerSegment[] {
   if (newCount > 0) {
+    const sentence = formatMessage('chat.jump.latestCount', {
+      count: newCount,
+    });
+    const figure = `${newCount}`;
+    const at = sentence.indexOf(figure);
+    if (at < 0)
     return [
-      {kind: 'prose', text: '새 메시지 '},
-      {kind: 'figure', text: `${newCount}`},
-      {kind: 'prose', text: '개 보기'},
+      {kind: 'prose', text: sentence }];
+    return [
+      { kind: 'prose', text: sentence.slice(0, at)},
+      {kind: 'figure', text: figure},
+      {kind: 'prose', text: sentence.slice(at + figure.length)},
     ];
   }
-  return [{kind: 'prose', text: '최신 메시지로 이동'}];
+  return [{kind: 'prose', text: formatMessage('chat.jump.latest')}];
 }
 
 /** 위 필. 아래 필과 같은 낱말이고, 방향은 화살표가 진다 (웹 design-review L-1). */
-export function jumpUnreadSegments(count: number): DividerSegment[] {
-  return jumpLatestSegments(count);
+export function jumpUnreadSegments(count: number,
+  formatMessage: MessageService['formatMessage'] = koreanConversationFormat): DividerSegment[] {
+  return jumpLatestSegments(count, formatMessage);
 }
 
 /** 보이는 문장과 같은 이름. 다른 이름을 붙이면 낭독이 화면과 갈라진다. */
-export function jumpLatestAccessibilityLabel(newCount: number): string {
-  return newCount > 0 ? `새 메시지 ${newCount}개 보기` : '최신 메시지로 이동';
+export function jumpLatestAccessibilityLabel(newCount: number,
+  formatMessage: MessageService['formatMessage'] = koreanConversationFormat): string {
+  return newCount > 0 ? formatMessage('chat.jump.latestCount', { count:newCount}) : formatMessage('chat.jump.latest');
 }
 
 /**
  * 위 필만 「위쪽의」를 붙인다. N 이 동결이라 그 방향이 참이고, 두 필의 이름이
  * 숫자만 다른 낭독을 가른다.
  */
-export function jumpUnreadAccessibilityLabel(count: number): string {
-  return `위쪽의 새 메시지 ${count}개 보기`;
+export function jumpUnreadAccessibilityLabel(count: number,
+  formatMessage: MessageService['formatMessage'] = koreanConversationFormat): string {
+  return formatMessage('chat.jump.unreadCount', {count});
 }

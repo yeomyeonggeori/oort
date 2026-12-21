@@ -12,6 +12,10 @@
 //! Under every ceiling is **not** a permission to run — automation pause,
 //! assignee eligibility and the automation stage are separate checks.
 
+use uuid::Uuid;
+
+use crate::ingress::IngressStatus;
+
 /// Runs one signal address may start in the last hour.
 pub const SIGNAL_RUNS_PER_ADDRESS_HOURLY: i64 = 6;
 /// Runs one signal address may start in the last day.
@@ -182,6 +186,155 @@ pub fn signal_pr_limit(counts: SignalPrCounts) -> SignalPrLimitDecision {
         return SignalPrLimitDecision::RefusePr(SignalPrLimitHit::RepoOpen);
     }
     SignalPrLimitDecision::WithinLimits
+}
+
+/// Consecutive signal run failures on one address that pause automation (ADR-0235 D9 · P5 · S8).
+pub const SIGNAL_CONSECUTIVE_RUN_FAILURES_TO_PAUSE: u32 = 3;
+/// Consecutive PR gate refusals on one address that pause automation (ADR-0235 D9 · P5 · S8).
+pub const SIGNAL_CONSECUTIVE_PR_REFUSALS_TO_PAUSE: u32 = 5;
+
+/// Per-address consecutive failure state prior to a new outcome (ADR-0235 D2 · D4 · D5 · D9).
+/// Separate from [`AddressSignalLimits::effective_runs_per_hour`] rate ceilings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignalAddressFailureState {
+    pub workspace_id: Uuid,
+    pub address_id: Uuid,
+    pub ingress_status: IngressStatus,
+    pub automation_paused: bool,
+    pub consecutive_run_failures: u32,
+    pub consecutive_pr_gate_refusals: u32,
+    pub last_run_result_id: Option<Uuid>,
+    pub last_pr_gate_result_id: Option<Uuid>,
+}
+
+/// Outcome kind for one signal address; run and PR-gate counts are strictly separate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalOutcomeKind {
+    RunFailed,
+    RunSucceeded,
+    PrGateRefused,
+    PrGateSucceeded,
+}
+
+/// One new run or PR-gate outcome scoped to `(workspace_id, address_id)` with its `result_id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignalAddressOutcome {
+    pub workspace_id: Uuid,
+    pub address_id: Uuid,
+    pub result_id: Uuid,
+    pub kind: SignalOutcomeKind,
+}
+
+/// Why automatic execution must transition to `automation_paused = true` (ADR-0235 D9 · S8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalAutoPauseReason {
+    ConsecutiveRunFailures,
+    ConsecutivePrGateRefusals,
+}
+
+/// Verdict action of [`evaluate_signal_failure_pause`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalFailureAction {
+    KeepRunning,
+    PauseAutomation(SignalAutoPauseReason),
+    AlreadyPaused,
+    DuplicateIgnored,
+    Ignored,
+}
+
+/// Pure verdict of [`evaluate_signal_failure_pause`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignalFailureDecision {
+    pub next_state: SignalAddressFailureState,
+    pub action: SignalFailureAction,
+}
+
+impl SignalFailureDecision {
+    pub fn should_pause_automation(self) -> bool {
+        self.pause_reason().is_some()
+    }
+    pub fn pause_reason(self) -> Option<SignalAutoPauseReason> {
+        match self.action {
+            SignalFailureAction::PauseAutomation(reason) => Some(reason),
+            _ => None,
+        }
+    }
+}
+
+/// Pure per-address consecutive failure evaluator (ADR-0235 D2 · D4 · D5 · D9 · S8).
+/// 3 run failures or 5 PR refusals pause automation while preserving `ingress_status`.
+pub fn evaluate_signal_failure_pause(
+    prior: &SignalAddressFailureState,
+    outcome: &SignalAddressOutcome,
+) -> SignalFailureDecision {
+    use SignalAutoPauseReason as R;
+    use SignalFailureAction as A;
+    use SignalOutcomeKind as K;
+
+    let same = |action| SignalFailureDecision {
+        next_state: *prior,
+        action,
+    };
+    if prior.workspace_id.is_nil()
+        || prior.address_id.is_nil()
+        || outcome.workspace_id.is_nil()
+        || outcome.address_id.is_nil()
+        || outcome.result_id.is_nil()
+        || outcome.workspace_id != prior.workspace_id
+        || outcome.address_id != prior.address_id
+        || prior.ingress_status == IngressStatus::Revoked
+    {
+        return same(A::Ignored);
+    }
+    let dup = match outcome.kind {
+        K::RunFailed | K::RunSucceeded => prior.last_run_result_id == Some(outcome.result_id),
+        K::PrGateRefused | K::PrGateSucceeded => {
+            prior.last_pr_gate_result_id == Some(outcome.result_id)
+        }
+    };
+    if dup {
+        return same(A::DuplicateIgnored);
+    }
+    if prior.automation_paused {
+        return same(A::AlreadyPaused);
+    }
+
+    let mut next = *prior;
+    let triggered = match outcome.kind {
+        K::RunFailed => {
+            next.last_run_result_id = Some(outcome.result_id);
+            next.consecutive_run_failures = next.consecutive_run_failures.saturating_add(1);
+            (next.consecutive_run_failures >= SIGNAL_CONSECUTIVE_RUN_FAILURES_TO_PAUSE)
+                .then_some(R::ConsecutiveRunFailures)
+        }
+        K::RunSucceeded => {
+            next.last_run_result_id = Some(outcome.result_id);
+            next.consecutive_run_failures = 0;
+            None
+        }
+        K::PrGateRefused => {
+            next.last_pr_gate_result_id = Some(outcome.result_id);
+            next.consecutive_pr_gate_refusals = next.consecutive_pr_gate_refusals.saturating_add(1);
+            (next.consecutive_pr_gate_refusals >= SIGNAL_CONSECUTIVE_PR_REFUSALS_TO_PAUSE)
+                .then_some(R::ConsecutivePrGateRefusals)
+        }
+        K::PrGateSucceeded => {
+            next.last_pr_gate_result_id = Some(outcome.result_id);
+            next.consecutive_pr_gate_refusals = 0;
+            None
+        }
+    };
+    let action = match triggered {
+        Some(reason) => {
+            next.automation_paused = true;
+            A::PauseAutomation(reason)
+        }
+        None => A::KeepRunning,
+    };
+    SignalFailureDecision {
+        next_state: next,
+        action,
+    }
 }
 
 #[cfg(test)]
@@ -381,5 +534,139 @@ mod tests {
             signal_run_limit_with(counts(0, 30, 0), inflated),
             SignalLimitDecision::HoldJob(SignalLimitHit::AddressDaily)
         );
+    }
+
+    #[test]
+    fn consecutive_run_and_pr_failures_track_separately_and_respect_boundaries() {
+        use crate::ingress::{ingress_gate, AddressGateState, AutomationStage as Stg, IngressGate};
+        use crate::signal_dispatch::{post_only_reason, PostOnlyReason};
+        use crate::signal_run_counts::{signal_job_step as step, SignalJobStep as Step};
+        use IngressStatus::{Active as Act, Paused as Psd, Revoked as Rev};
+        use SignalAutoPauseReason::{
+            ConsecutivePrGateRefusals as PrR, ConsecutiveRunFailures as RunR,
+        };
+        use SignalFailureAction::{
+            AlreadyPaused as Ap, DuplicateIgnored as Dup, Ignored as Ign, KeepRunning as Keep,
+            PauseAutomation as Pause,
+        };
+        use SignalLimitDecision::WithinLimits as OkLim;
+        use SignalOutcomeKind::{
+            PrGateRefused as PrF, PrGateSucceeded as PrS, RunFailed as RunF, RunSucceeded as RunS,
+        };
+
+        let st0 = |ingress_status| SignalAddressFailureState {
+            workspace_id: Uuid::from_u128(1),
+            address_id: Uuid::from_u128(10),
+            ingress_status,
+            automation_paused: false,
+            consecutive_run_failures: 0,
+            consecutive_pr_gate_refusals: 0,
+            last_run_result_id: None,
+            last_pr_gate_result_id: None,
+        };
+        let ev = |ws, addr, id, kind| SignalAddressOutcome {
+            workspace_id: Uuid::from_u128(ws),
+            address_id: Uuid::from_u128(addr),
+            result_id: Uuid::from_u128(id),
+            kind,
+        };
+        let run = |st: &SignalAddressFailureState, id, k| {
+            evaluate_signal_failure_pause(st, &ev(1, 10, id, k))
+        };
+        let chk = |d: SignalFailureDecision, a, r, p, ap, ing| {
+            let n = d.next_state;
+            assert_eq!(d.action, a);
+            assert_eq!(
+                (n.consecutive_run_failures, n.consecutive_pr_gate_refusals),
+                (r, p)
+            );
+            assert_eq!((n.automation_paused, n.ingress_status), (ap, ing));
+        };
+
+        // 1) Run failures: 2 keep, success resets to 0, 3rd pauses (ingress stays Active).
+        let mut s = st0(Act);
+        for (id, c) in [(101, 1), (102, 2)] {
+            let d = run(&s, id, RunF);
+            chk(d, Keep, c, 0, false, Act);
+            assert!(!d.should_pause_automation() && d.pause_reason().is_none());
+            s = d.next_state;
+        }
+        let rst = run(&s, 103, RunS);
+        chk(rst, Keep, 0, 0, false, Act);
+        let s2 = run(&run(&rst.next_state, 104, RunF).next_state, 105, RunF).next_state;
+        let rstop = run(&s2, 106, RunF);
+        assert_eq!(rstop, run(&s2, 106, RunF));
+        assert!(rstop.should_pause_automation() && rstop.pause_reason() == Some(RunR));
+        chk(rstop, Pause(RunR), 3, 0, true, Act);
+
+        // 2) PR refusals: 4 keep alongside 2 run failures; foreign scope ignored; 5th pauses.
+        let mut mix = run(&run(&st0(Act), 201, RunF).next_state, 202, RunF).next_state;
+        for (i, id) in [301, 302, 303, 304].into_iter().enumerate() {
+            let d = run(&mix, id, PrF);
+            chk(d, Keep, 2, (i + 1) as u32, false, Act);
+            mix = d.next_state;
+        }
+        for (ws, addr, id, k) in [
+            (1, 11, 401, RunF),
+            (1, 11, 402, PrF),
+            (2, 10, 403, RunF),
+            (1, 10, 0, RunF),
+        ] {
+            let d = evaluate_signal_failure_pause(&mix, &ev(ws, addr, id, k));
+            assert_eq!((d.action, d.next_state), (Ign, mix));
+        }
+        let rok = run(&mix, 203, RunS);
+        chk(rok, Keep, 0, 4, false, Act);
+        chk(run(&rok.next_state, 305, PrF), Pause(PrR), 0, 5, true, Act);
+        let pok = run(&mix, 306, PrS);
+        chk(pok, Keep, 2, 0, false, Act);
+        assert_eq!(run(&pok.next_state, 204, RunF).pause_reason(), Some(RunR));
+
+        // 3) Replay dedup (interleaved & post-pause), already-paused & ingress preservation.
+        assert_eq!(
+            (run(&mix, 202, RunF).action, run(&mix, 304, PrF).action),
+            (Dup, Dup)
+        );
+        let dstop = run(&rstop.next_state, 106, RunF);
+        chk(dstop, Dup, 3, 0, true, Act);
+        assert!(!dstop.should_pause_automation());
+        for (id, k) in [(501, RunS), (502, PrS), (503, RunF)] {
+            let d = run(&rstop.next_state, id, k);
+            assert_eq!((d.action, d.next_state), (Ap, rstop.next_state));
+        }
+        let mut pin = st0(Psd);
+        pin.consecutive_run_failures = 2;
+        let ps = run(&pin, 601, RunF);
+        chk(ps, Pause(RunR), 3, 0, true, Psd);
+        chk(run(&ps.next_state, 602, RunS), Ap, 3, 0, true, Psd);
+        assert_eq!(run(&st0(Rev), 701, RunF).action, Ign);
+
+        // 4) Separate from effective_runs_per_hour and never opens closed gates.
+        let gate = |st: &SignalAddressFailureState, stage| AddressGateState {
+            ingress_status: st.ingress_status,
+            automation_paused: st.automation_paused,
+            assigned_agent_id: Some(Uuid::from_u128(99)),
+            automation_stage: stage,
+        };
+        let pg = gate(&rstop.next_state, Stg::PullRequest);
+        assert_eq!(ingress_gate(&pg), IngressGate::PostOnly);
+        assert!(post_only_reason(&pg) == Some(PostOnlyReason::AutomationPaused));
+        assert_eq!(step(ingress_gate(&pg), OkLim), Step::NoJob);
+        let keep = run(&st0(Act), 801, RunS);
+        let lim = AddressSignalLimits {
+            max_runs_per_hour: 2,
+            ..Default::default()
+        };
+        assert_eq!((keep.action, lim.effective_runs_per_hour()), (Keep, 2));
+        let open = ingress_gate(&gate(&keep.next_state, Stg::PullRequest));
+        let hit = signal_run_limit_with(counts(2, 2, 2), lim);
+        assert!(step(open, hit) == Step::HoldJob(SignalLimitHit::AddressHourly));
+        for g in [
+            gate(&st0(Rev), Stg::PullRequest),
+            gate(&st0(Psd), Stg::PullRequest),
+            gate(&keep.next_state, Stg::NotifyOnly),
+        ] {
+            assert_eq!(step(ingress_gate(&g), OkLim), Step::NoJob);
+        }
     }
 }

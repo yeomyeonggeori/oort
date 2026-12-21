@@ -1,4 +1,5 @@
 import { useChannelNameLocale } from "@/i18n/useChannelNameLocale";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useExpressions } from "@/features/expressions/context";
 import { searchExpressions } from "@momo/core/features/expressions/search";
 import { expressionToken } from "@momo/core/features/expressions/message";
@@ -132,6 +133,7 @@ export function useComposerAutocomplete({
    */
   commandCardAvailable?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const [caret, setCaret] = useState(0);
   const [highlight, setHighlight] = useState(0);
   const [open, setOpen] = useState(false);
@@ -151,7 +153,7 @@ export function useComposerAutocomplete({
   const channelLocale = useChannelNameLocale();
   const candidates = useMemo(() => {
     if (kind === null || queryText === null) return NO_CANDIDATES;
-    if (kind === "mention") return memberCandidates(members, queryText, undefined, viewerHumanId);
+    if (kind === "mention") return memberCandidates(formatMessage, members, queryText, undefined, viewerHumanId);
     if (kind === "channel") return channelCandidates(channels, queryText, undefined, channelLocale);
     if (kind === "command") {
       return commandsEnabled
@@ -159,7 +161,11 @@ export function useComposerAutocomplete({
         : NO_CANDIDATES;
     }
     const team: ComposerCandidate[] = searchExpressions(expressionCache.items, queryText, expressionUsage).slice(0, 6).map((item) => ({
-      kind: "emoji", id: item.id, lead: expressionToken(item.name), hint: `${item.displayName} · 우리 팀`, insert: `${expressionToken(item.name)} `,
+      kind: "emoji",
+      id: item.id,
+      lead: expressionToken(item.name),
+      hint: formatMessage("chat.autocomplete.teamExpressionHint", { name: item.displayName }),
+      insert: `${expressionToken(item.name)} `,
     }));
     return [...team, ...emojiCandidates(entries, queryText, tone)].slice(0, 6);
   }, [
@@ -173,6 +179,7 @@ export function useComposerAutocomplete({
     expressionCache.items,
     expressionUsage,
     tone,
+    formatMessage,
     commandsEnabled,
     commandCardAvailable,
   ]);
@@ -200,6 +207,7 @@ export function useComposerAutocomplete({
             : "ready";
 
   const close = useCallback(() => setOpen(false), []);
+  const reopen = useCallback(() => setOpen(true), []);
   // textarea의 keydown보다 먼저 받는 공용 층이다. 스레드 패널의 Esc까지 함께
   // 닫히지 않게 이 목록 하나만 물러나고 전파를 끊는다. 사유를 말하는 상자도
   // 화면에 선 것이므로 같은 층을 잡는다 — Esc 한 번이 그것을 치운다.
@@ -302,6 +310,7 @@ export function useComposerAutocomplete({
     highlight,
     setCaret,
     close,
+    reopen,
     replaceValue,
     insertTrigger,
     choose,

@@ -1,8 +1,11 @@
+import type { MessageRef } from "@momo/core/i18n";
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { rosterPaused } from "@momo/core/features/agents/agentOps";
-import type { KomettoExpression } from "@momo/core/features/onboarding/guide";
-import { attachParticle } from "@momo/core/lib/koreanParticle";
+import type { ComettoExpression } from "@momo/core/features/onboarding/guide";
+import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
+import { getCurrentSlot } from "@/lib/session";
 
 // =============================================================================
 // Welcome kickoff model (UX-R2b / ADR-0181 D7).
@@ -20,21 +23,21 @@ export const WELCOME_SHOWN_STORAGE_PREFIX = "oort.welcomeKickoffShown.v1";
 export const WELCOME_DEFAULT_CHANNEL_NAME = "general";
 
 /** 120s 백스톱 띠의 첫 문장(굵게). 실패 문구가 아니다(ADR-0181 D7). */
-export const WELCOME_BACKSTOP_TITLE = "아직 준비하고 있어요.";
+export const WELCOME_BACKSTOP_TITLE_KEY = "onboarding.welcomeBand.backstopTitle";
 
 /** 백스톱 둘째 문장. 에이전트 허브 링크를 감싼다. */
-export const WELCOME_BACKSTOP_BEFORE = "진행 상황은 ";
-export const WELCOME_BACKSTOP_AFTER = "에서 볼 수 있어요.";
+export const WELCOME_BACKSTOP_DETAIL_KEY = "onboarding.welcomeBand.backstopDetail";
 
-export const WELCOME_BACKSTOP_COPY = `${WELCOME_BACKSTOP_TITLE} ${WELCOME_BACKSTOP_BEFORE}${AGENTS_NAV.label}${WELCOME_BACKSTOP_AFTER}`;
-
-export const WELCOME_BACKSTOP_LINK_LABEL = AGENTS_NAV.label;
+export const WELCOME_BACKSTOP_LINK_LABEL = AGENTS_NAV.labelKey;
 
 export const WELCOME_BACKSTOP_HREF = AGENTS_NAV.to;
 
 export const WELCOME_PROMPT_MAX_CHARS = 2000;
 
-export const WELCOME_PROMPT_LIMIT_SENTENCE = `${WELCOME_PROMPT_MAX_CHARS}자까지 쓸 수 있어요.`;
+export const WELCOME_PROMPT_LIMIT_REF = {
+  key: "onboarding.welcomePrompt.limit",
+  values: { maxChars: String(WELCOME_PROMPT_MAX_CHARS) },
+} satisfies MessageRef<"onboarding.welcomePrompt.limit">;
 
 export type WelcomeKickoffPhase = "hidden" | "stage" | "exiting" | "backstop";
 
@@ -56,23 +59,24 @@ export const WELCOME_BAND_JOY_HOLD_MS = 1_200;
  * 열라고 약속하지 않는다: Claude 구독 에이전트는 서버가 기본으로 닫아 두므로(ADR-0193
  * D18, ADR-0198 D2) 「Claude Code를 열어 두면」은 지켜지지 않는 약속이 된다(#3697).
  */
-export const WELCOME_BAND_SLEEPY_COPY = "에이전트가 깨어나면 바로 인사해요.";
+export const WELCOME_BAND_SLEEPY_COPY_KEY = "onboarding.welcomeBand.sleepy";
 
 /** 오프너가 도착한 순간(시안 D5 `.kband`의 굵은 문장). */
-export const WELCOME_BAND_JOY_COPY = "첫 대화가 시작됐어요.";
-
-/** 이름을 하나로 정할 수 없을 때의 화자. */
-export const WELCOME_BAND_FALLBACK_SPEAKER = "에이전트";
+export const WELCOME_BAND_JOY_COPY_KEY = "onboarding.welcomeBand.joy";
 
 /** 「{에이전트}가 인사하러 오고 있어요.」 조사는 이름의 받침이 정한다. */
-export function welcomeBandWorkingCopy(speaker: string | null): string {
-  return `${attachParticle(speaker ?? WELCOME_BAND_FALLBACK_SPEAKER, "subject")} 인사하러 오고 있어요.`;
+export function welcomeBandWorkingCopy(speaker: string | null): MessageRef<
+  "onboarding.welcomeBand.workingUnnamed" | "onboarding.welcomeBand.workingNamed"
+> {
+  return speaker === null
+    ? { key: "onboarding.welcomeBand.workingUnnamed" }
+    : { key: "onboarding.welcomeBand.workingNamed", values: { name: speaker, josa: takesFinalForm(speaker) ? "final" : "other" } };
 }
 
 export type WelcomeBandState = "working" | "sleepy" | "backstop" | "joy";
 
 /** 띠 상태 → 코메토 표정. ADR-0193 D11 표(상태와 표정 1:1)의 행을 그대로 쓴다. */
-export const WELCOME_BAND_EXPRESSION: Readonly<Record<WelcomeBandState, KomettoExpression>> = {
+export const WELCOME_BAND_EXPRESSION: Readonly<Record<WelcomeBandState, ComettoExpression>> = {
   // preparing: 에이전트 준비 중
   working: "working",
   // skipped: 지금은 사람이 할 일이 남아 기다림(대기이지 오류가 아니다)
@@ -141,8 +145,12 @@ export function decideWelcomeBand(input: {
   }
 }
 
-export function welcomeShownKey(workspaceId: string, memberId: string): string {
-  return `${WELCOME_SHOWN_STORAGE_PREFIX}:${workspaceId}:${memberId}`;
+export function welcomeShownKey(
+  workspaceId: string,
+  memberId: string,
+  slot: number = getCurrentSlot()
+): string {
+  return `${slotScopedName(WELCOME_SHOWN_STORAGE_PREFIX, slot)}:${workspaceId}:${memberId}`;
 }
 
 export function isDefaultWelcomeChannel(channel: {
@@ -261,25 +269,56 @@ function localStore(): Storage | null {
   }
 }
 
-export function readShownMarker(workspaceId: string, memberId: string): boolean {
+export function readShownMarker(
+  workspaceId: string,
+  memberId: string,
+  slot: number = getCurrentSlot()
+): boolean {
   try {
-    return localStore()?.getItem(welcomeShownKey(workspaceId, memberId)) === "1";
+    return localStore()?.getItem(welcomeShownKey(workspaceId, memberId, slot)) === "1";
   } catch {
     return false;
   }
 }
 
-export function writeShownMarker(workspaceId: string, memberId: string): void {
+export function writeShownMarker(
+  workspaceId: string,
+  memberId: string,
+  slot: number = getCurrentSlot()
+): void {
   try {
-    localStore()?.setItem(welcomeShownKey(workspaceId, memberId), "1");
+    localStore()?.setItem(welcomeShownKey(workspaceId, memberId, slot), "1");
   } catch {
     // Quota or a locked store: the server opener still lands once.
   }
 }
 
-export function welcomePromptTooLong(value: string): string | null {
+export function forgetWelcomeKickoff(
+  slot: number,
+  workspaceId: string | null,
+  memberId: string | null
+): void {
+  const store = localStore();
+  if (!store) return;
+  try {
+    if (workspaceId && memberId) store.removeItem(welcomeShownKey(workspaceId, memberId, slot));
+    if (slot !== FIRST_SLOT) {
+      const prefix = `${slotScopedName(WELCOME_SHOWN_STORAGE_PREFIX, slot)}:`;
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i += 1) {
+        const key = store.key(i);
+        if (key !== null && key.startsWith(prefix)) keys.push(key);
+      }
+      for (const key of keys) store.removeItem(key);
+    }
+  } catch {
+    // 저장소 거부
+  }
+}
+
+export function welcomePromptTooLong(value: string): typeof WELCOME_PROMPT_LIMIT_REF | null {
   if (value.length <= WELCOME_PROMPT_MAX_CHARS) return null;
-  return WELCOME_PROMPT_LIMIT_SENTENCE;
+  return WELCOME_PROMPT_LIMIT_REF;
 }
 
 /** Fresh marker is present and roster/backlog have not settled — hold the write CTA. */

@@ -9,6 +9,11 @@ import {
   THEMES,
 } from "@momo/core/design/themes";
 
+import {
+  readComposedTokensCss,
+  readSharedTokensCss,
+} from "../../scripts/lib/cssSource.mjs";
+
 /**
  * The Dawn palette is not "checked by eye". tokens.css is parsed here and every
  * foreground/surface pair is measured with the WCAG 2.1 relative-luminance
@@ -16,7 +21,7 @@ import {
  * test fails before the pixel ever ships (MOMO-597 / ADR-0133 P1).
  */
 
-const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+const css = readSharedTokensCss();
 
 /**
  * `--name: light-dark(#aaa, #bbb);` -> { name: [light, dark] }.
@@ -500,10 +505,7 @@ const SECTION_SOURCE = readFileSync(
   new URL("../features/sidebar/SidebarRow.tsx", import.meta.url),
   "utf8"
 );
-const FOCUS_RING_SOURCE = readFileSync(
-  new URL("./tokens.css", import.meta.url),
-  "utf8"
-);
+const FOCUS_RING_SOURCE = readComposedTokensCss();
 
 /** `outline-<낱말>` 중 색이 아닌 것들. 꼴(파선)은 위 단정이 따로 잰다. */
 const OUTLINE_STYLE_WORDS = new Set([

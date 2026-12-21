@@ -1,10 +1,6 @@
-import { REQUEST_WORD } from "./runPhase";
-import type {
-  AgentProfile,
-  AgentRunStatus,
-  AgentRunSummary,
-  RosterMember,
-} from "../../lib/api";
+import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessageService } from "../../i18n/types";
+import { uuidEq, type AgentProfile, type AgentRunStatus, type AgentRunSummary, type MembershipRole, type RosterMember } from "../../lib/api";
 import { isStaleSignal, type AgentWorkingSignal } from "./workingSignal";
 
 // =============================================================================
@@ -69,19 +65,22 @@ export function mergeRunPages(
   return [...byId.values()];
 }
 
-const RUN_STATUS_LABELS: Record<AgentRunStatus, string> = {
-  queued: "대기 중",
-  running: "실행 중",
-  awaiting_approval: REQUEST_WORD.approval,
-  paused: "일시정지",
-  succeeded: "완료",
-  failed: "실패",
-  cancelled: "취소됨",
-  timed_out: "시간 초과",
+const RUN_STATUS_KEYS: Readonly<Record<AgentRunStatus, PlainMessageKey>> = {
+  queued: "sidebar.now.queued",
+  running: "timeline.requestWord.executing",
+  awaiting_approval: "sidebar.now.awaitingApproval",
+  paused: "timeline.runPhase.pausedCompact",
+  succeeded: "timeline.runPhase.succeeded",
+  failed: "timeline.requestWord.failed",
+  cancelled: "timeline.runPhase.cancelled",
+  timed_out: "timeline.runPhase.timedOut",
 };
 
-export function runStatusLabel(status: AgentRunStatus): string {
-  return RUN_STATUS_LABELS[status];
+export function runStatusLabel(
+  status: AgentRunStatus,
+  formatMessage: MessageService["formatMessage"]
+): string {
+  return formatMessage(RUN_STATUS_KEYS[status]);
 }
 
 // ---- 프로필 카드: 모델 · 추론 강도 · 상태 ------------------------------------
@@ -131,11 +130,81 @@ export function lifecycleLabel(
   agent: RosterMember,
   profile: AgentProfile | null,
   profilePending: boolean,
-  profileFailed: boolean
+  profileFailed: boolean,
+  formatMessage: MessageService["formatMessage"]
 ): string {
-  if (agent.status !== "active") return "사용 중지";
-  if (agent.paused !== undefined) return agent.paused ? "일시정지" : "활성";
-  if (profilePending) return "상태 확인 중";
-  if (profileFailed) return "상태 확인 실패";
-  return profile?.paused ? "일시정지" : "활성";
+  if (agent.status !== "active") {
+    return formatMessage("directory.agentLifecycle.disabled");
+  }
+  if (agent.paused !== undefined) {
+    return agent.paused
+      ? formatMessage("directory.agentLifecycle.paused")
+      : formatMessage("directory.agentLifecycle.active");
+  }
+  if (profilePending) {
+    return formatMessage("directory.agentLifecycle.checking");
+  }
+  if (profileFailed) {
+    return formatMessage("directory.agentLifecycle.checkFailed");
+  }
+  return profile?.paused
+    ? formatMessage("directory.agentLifecycle.paused")
+    : formatMessage("directory.agentLifecycle.active");
+}
+
+// 개인 에이전트 역할별 노출 · 읽기 경계 (ADR-0229 D1 · R03 · R04, #7815)
+export interface AgentViewer { id: string; kind: "human" | "agent"; role?: MembershipRole }
+export type PersonalAgentFacts = Pick<RosterMember, "classification" | "classificationStatus" | "brain" | "callableBy" | "executionPlace"> & { personalAgent?: unknown };
+
+export function isPersonalAgent(agent: PersonalAgentFacts): boolean {
+  if (agent.classificationStatus === "pending") return false;
+  if (agent.classification === "personal") return true;
+  if (agent.classification === "team") return false;
+  return agent.brain === "subscription" || agent.brain === "personal_key" ||
+    agent.callableBy === "owner_only" || agent.callableBy === "owner" ||
+    agent.executionPlace === "local_machine" || agent.personalAgent != null;
+}
+
+/** 활성 비게스트 사람 주인만 참(미확정 · 게스트 · 비주인 관리자는 fail-closed). */
+export function isPersonalAgentOwner(viewer: AgentViewer | null | undefined, agent: Pick<RosterMember, "ownerHumanId" | "owner">): boolean {
+  if (!viewer || viewer.kind !== "human") return false;
+  if (viewer.role !== "owner" && viewer.role !== "admin" && viewer.role !== "member") return false;
+  return uuidEq(agent.ownerHumanId ?? agent.owner?.id, viewer.id);
+}
+
+export function canReadAgentPrivateSettings(viewer: AgentViewer | null | undefined, agent: PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">): boolean {
+  return !isPersonalAgent(agent) || isPersonalAgentOwner(viewer, agent);
+}
+
+export function canManageAgentConnection(viewer: AgentViewer | null | undefined, agent: PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">, mayManageTeam: boolean): boolean {
+  return isPersonalAgent(agent) ? isPersonalAgentOwner(viewer, agent) : mayManageTeam;
+}
+
+/**
+ * 개인 에이전트 주인 화면의 「에이전트 재개」 잠금 판정 (ADR-0229 D1-3 · R05 · R06, #7996).
+ *
+ * - 개인 에이전트가 아니거나 일시정지 상태가 아니면 잠그지 않는다(`null`).
+ * - 서버가 `pausedByAdmin: true`를 주면 관리자 중지(`"admin_paused"`): 주인 재개는 409이므로 잠근다.
+ * - 서버가 `pausedByAdmin` 불리언 구분값을 주지 않으면(`undefined` 등) 확인 전까지 잠근다(`"unverified"`).
+ * - 서버가 명시적으로 `pausedByAdmin: false`를 준 경우에만 주인 재개를 연다(`null`).
+ */
+export type PersonalAgentResumeLock = "admin_paused" | "unverified";
+
+export function personalAgentResumeLock(
+  agent: PersonalAgentFacts,
+  profile: Pick<AgentProfile, "paused" | "pausedByAdmin"> | null | undefined,
+  rosterPaused?: boolean
+): PersonalAgentResumeLock | null {
+  if (!isPersonalAgent(agent)) return null;
+  const paused = profile ? profile.paused === true : rosterPaused === true;
+  if (!paused) return null;
+  if (profile?.pausedByAdmin === true) return "admin_paused";
+  if (profile?.pausedByAdmin === false) return null;
+  return "unverified";
+}
+
+export function personalAgentResumeLockReasonKey(lock: PersonalAgentResumeLock): PlainMessageKey {
+  return lock === "admin_paused"
+    ? "directory.agentPause.adminPausedReason"
+    : "directory.agentPause.unverifiedReason";
 }

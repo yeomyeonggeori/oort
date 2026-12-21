@@ -232,7 +232,7 @@ export const ROW_END_GLYPHS = {
   },
 } as const satisfies Record<string, {source: ImageSourcePropType; ink: Record<AssetScale, InkGapsPx>}>;
 
-export type RowEndGlyph = keyof typeof ROW_END_GLYPHS;
+type RowEndGlyph = keyof typeof ROW_END_GLYPHS;
 
 /**
  * 줄 끝 글리프를 열에 세우는 여백·이동(pt). 그림 배율은 RN 이 고르는 그림과 같다(기기 배율 이상 중 가장 작은 것 — iOS 는 2배·3배뿐).
@@ -294,7 +294,7 @@ export function RowStatusIcon({name}: {name: 'bell' | 'bell-off'}): React.JSX.El
   return <RowEndImage glyph={name} style={styles.statusIcon} importantForAccessibility="no" />;
 }
 
-export type RowAccessory = 'none' | 'chevron' | 'expand' | 'copy' | 'toggle';
+type RowAccessory = 'none' | 'chevron' | 'expand' | 'copy' | 'toggle';
 
 /**
  * 행. 오른쪽 한 자리(`accessory`)가 그 행이 무엇인지 말한다 — 셰브론은 「더 들어간다」, 펼침은 「이
@@ -304,6 +304,7 @@ export type RowAccessory = 'none' | 'chevron' | 'expand' | 'copy' | 'toggle';
 export function ListRow({
   title,
   detail,
+  detailTone = 'default',
   value,
   leading,
   leadingWidth = SHEET.iconSlot,
@@ -319,13 +320,21 @@ export function ListRow({
   accessibilityHint,
   accessibilityRole,
   trailing,
+  valueLines = 2,
   testID,
 }: {
   title: string;
   /** 이름 아래 보조 줄(회색). */
   detail?: string;
+  /** 보조 줄 강조 톤(예: 다시 알리기 까닭 `warn`). */
+  detailTone?: 'default' | 'warn';
   /** 오른쪽 회색 값. */
   value?: string;
+  /**
+   * 값이 차지할 수 있는 줄 수(기본 2, 넘으면 말줄임). `0` 은 줄 수를 막지 않는다 — 끝의 낱말이 뜻을 가르는 값
+   * (「… · 주인 컴퓨터」)을 쓰는 쪽이 말줄임 없이 다 보이려고 쓴다.
+   */
+  valueLines?: number;
   /** 앞 아이콘·이모지·아바타. `RowIcon`·`RowEmoji` 를 쓴다. */
   leading?: React.ReactNode;
   /** 앞 칸의 폭. 기본은 아이콘 칸(22)이고 아바타는 자기 크기를 준다. 카드의 `inset` 과 같은 값이어야 선이 맞는다. */
@@ -405,7 +414,9 @@ export function ListRow({
         ) : null}
         {detail ? (
           // 문장이다 — 어절 가운데서 끊기지 않는다(옛 `GroupRow.detail` 도 `Sentence` 였다).
-          <Sentence style={styles.rowDetail} testID={testID ? `${testID}-detail` : undefined}>
+          <Sentence
+            style={[styles.rowDetail, detailTone === 'warn' && styles.rowDetailWarn]}
+            testID={testID ? `${testID}-detail` : undefined}>
             {detail}
           </Sentence>
         ) : null}
@@ -417,7 +428,7 @@ export function ListRow({
           // 길면(80자 상태 글) 말줄임이고, 그 글은 호스트가 따로 전문을 보인다. **줄바꿈은 어절 단위다**(`hangul-word`) — 제목과
           // 쌓인 값(아래)이 이미 그러하고, 두 줄을 허용한 값이 그 규칙 없이 「온보/딩」 으로 어절 가운데서 끊겼다(r2 H1).
           lineBreakStrategyIOS="hangul-word"
-          numberOfLines={2}
+          numberOfLines={valueLines}
           testID={testID ? `${testID}-value` : undefined}>
           {value}
         </Text>
@@ -1053,6 +1064,9 @@ const buildStyles = (color: Palette) =>
       fontSize: font.label,
       lineHeight: line.label,
       color: color.textMuted,
+    },
+    rowDetailWarn: {
+      color: color.warn,
     },
     rowValue: {
       flexShrink: 1,

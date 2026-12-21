@@ -1,4 +1,5 @@
 import type {Member, Message} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -55,8 +56,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const LOGIN_BODY = {
@@ -83,7 +84,7 @@ function rosterMember(over: Record<string, unknown>) {
 }
 
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({id: OTHER_ID, displayName: '김민수', handle: 'minsu'}),
 ];
 
@@ -149,19 +150,6 @@ function jsonResponse(status: number, body: unknown): Response {
   } as unknown as Response;
 }
 
-interface Deferred {
-  promise: Promise<void>;
-  release: () => void;
-}
-
-function deferred(): Deferred {
-  let release: () => void = () => undefined;
-  const promise = new Promise<void>(resolve => {
-    release = resolve;
-  });
-  return {promise, release};
-}
-
 /** `before=` 요청의 기록. 쪽 하나가 한 칸이다. */
 interface BeforeCall {
   before: number;
@@ -176,7 +164,7 @@ interface Server {
   /** 앞으로 올 `before=` 요청 중 실패시킬 수. */
   failBefore: number;
   /** 서 있으면 `before=` 요청은 이것이 풀릴 때까지 답하지 않는다. */
-  hold: Deferred | null;
+  hold: ReturnType<typeof createDeferred<void>> | null;
 }
 
 /**
@@ -428,7 +416,7 @@ describe('#5383 — 다른 입구도 같은 문이다', () => {
 describe('#5383 — 읽는 동안: 찾는 중과 취소', () => {
   it('읽는 줄이 서고, 취소하면 늦게 온 답이 합쳐지지도 점프를 다시 걸지도 않는다', async () => {
     const server = installServer();
-    server.hold = deferred();
+    server.hold = createDeferred<void>();
     await openFromSearch();
 
     // 답이 오지 않는 동안 입력창 위 한 줄이 「찾는 중」을 말하고 취소가 있다.
@@ -444,7 +432,7 @@ describe('#5383 — 읽는 동안: 찾는 중과 취소', () => {
 
     // 이미 나간 요청의 답이 이제 온다.
     await act(async () => {
-      server.hold?.release();
+      server.hold?.resolve();
       await jest.advanceTimersByTimeAsync(0);
     });
     await flush();

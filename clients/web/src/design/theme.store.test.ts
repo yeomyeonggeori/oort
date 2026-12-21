@@ -11,13 +11,18 @@ import {
   THEME_STORAGE_KEY,
   getAccent,
   getAppearance,
+  getEffectiveAppearance,
   getThemeRef,
   initTheme,
+  isFollowingWorkspaceDefault,
+  isTryOnActive,
   reloadAppearanceForTest,
   setAccent,
+  setAppearancePreview,
   setTheme,
   setThemeModesLookupForTest,
   setThemeRef,
+  setWorkspaceDefaultAppearance,
   subscribeTheme,
   updateAppearance,
 } from "./theme";
@@ -71,12 +76,23 @@ describe("저장: v2 하나만 쓰고 v1·옛 키는 그대로 둔다 (롤백 �
       signal: { preset: "gamram" },
       density: "comfortable",
       fontSans: "Pretendard",
+      marks: {
+        scheme: { source: "self", changedAtMs: expect.any(Number) },
+        signal: { source: "self", changedAtMs: null },
+        fontSans: { source: "self", changedAtMs: null },
+      },
     });
     expect(localStorage.getItem(APPEARANCE_STORAGE_KEY_V1)).toBe(v1);
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
   });
 
-  it("달라진 것이 없으면 쓰지도 알리지도 않는다", () => {
+  it("처음 고른 기본값은 기록하고 같은 값을 다시 골라도 쓰거나 알리지 않는다", () => {
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, record({ marks: null }));
+    reloadAppearanceForTest();
+    setTheme("system");
+    const first = JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "null");
+    expect(first?.marks).toEqual({ scheme: { source: "self", changedAtMs: expect.any(Number) } });
+    reloadAppearanceForTest();
     const write = vi.spyOn(Storage.prototype, "setItem");
     const listener = vi.fn();
     const off = subscribeTheme(listener);
@@ -314,5 +330,33 @@ describe("부트 캐시 정리", () => {
     initTheme();
     expect(root().style.getPropertyValue("--ink")).toBe(hex("2e3440"));
     expect(localStorage.getItem(THEME_CACHE_STORAGE_KEY)).not.toBeNull();
+  });
+});
+
+describe("입어 보기 임시 덮어쓰기 + 공간 기본 모양 공존 (#6245 · #7478)", () => {
+  it("공간 기본 모양을 따르는 기기에서 입어 보기를 켰다 끄면 저장소 쓰기 0건으로 공간 기본이 복원된다", () => {
+    setWorkspaceDefaultAppearance("ws-1", { theme: "graphite" });
+    expect(isFollowingWorkspaceDefault()).toBe(true);
+    expect(getAppearance().theme).toBe("graphite");
+    expect(getEffectiveAppearance().theme).toBe("graphite");
+    expect(root().getAttribute(ROOT_ATTRIBUTES.palette)).toBe("graphite");
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
+
+    setAppearancePreview({
+      state: { ...getAppearance(), theme: "noeul", scheme: "dark" },
+      userTheme: null,
+    });
+    expect(isTryOnActive()).toBe(true);
+    expect(getEffectiveAppearance().theme).toBe("noeul");
+    expect(getAppearance().theme).toBe("graphite");
+    expect(root().getAttribute(ROOT_ATTRIBUTES.palette)).toBe("noeul");
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
+
+    setAppearancePreview(null);
+    expect(isTryOnActive()).toBe(false);
+    expect(isFollowingWorkspaceDefault()).toBe(true);
+    expect(getEffectiveAppearance().theme).toBe("graphite");
+    expect(root().getAttribute(ROOT_ATTRIBUTES.palette)).toBe("graphite");
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
   });
 });

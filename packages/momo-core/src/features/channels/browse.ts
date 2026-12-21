@@ -1,5 +1,5 @@
 import { ApiError, authedRequest, type Channel, type MembershipRole } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorRef, type NetworkErrorRef } from "../../lib/http";
 import { arrayField, bool, num, record, responseRecord, str, WireShapeError } from "../../lib/wire";
 import type { MessageKey } from "../../i18n/generated/messages";
 
@@ -166,8 +166,8 @@ export type ChannelBrowseFailureKey = Extract<MessageKey, `channels.browse.${str
 export interface ChannelBrowseFailure {
   kind: ChannelBrowseFailureKind;
   key: ChannelBrowseFailureKey;
-  /** `network` 의 `{reason}`: 전송 계층이 이미 쓴 「아무도 답하지 않았다」 문장(시간 초과 대 닿지 못함). */
-  values?: { reason: string };
+  /** `network` 의 `{reason}` 사전 참조. */
+  reasonRef?: NetworkErrorRef;
 }
 
 function failureKind(error: unknown): ChannelBrowseFailureKind {
@@ -201,7 +201,7 @@ const JOIN_KEYS: Record<ChannelBrowseFailureKind, ChannelBrowseFailureKey> = {
 function failureOf(error: unknown, keys: Record<ChannelBrowseFailureKind, ChannelBrowseFailureKey>): ChannelBrowseFailure {
   const kind = failureKind(error);
   if (kind === "network") {
-    return { kind, key: keys.network, values: { reason: (error as NetworkError).message } };
+    return { kind, key: keys.network, reasonRef: networkErrorRef(error as NetworkError) };
   }
   return { kind, key: keys[kind] };
 }
@@ -284,8 +284,8 @@ export type ChannelBrowseSwitchFailureKind =
 export interface ChannelBrowseSwitchFailure {
   kind: ChannelBrowseSwitchFailureKind;
   key: ChannelBrowseFailureKey;
-  /** `network` 의 `{reason}` (`ChannelBrowseFailure.values` 와 같다). */
-  values?: { reason: string };
+  /** `network` 의 `{reason}` 사전 참조(`ChannelBrowseFailure.reasonRef` 와 같다). */
+  reasonRef?: NetworkErrorRef;
 }
 
 /**
@@ -303,7 +303,7 @@ export function channelBrowseSwitchFailure(error: unknown): ChannelBrowseSwitchF
     return { kind: "generic", key: "channels.browse.switchGeneric" };
   }
   if (error instanceof NetworkError) {
-    return { kind: "network", key: "channels.browse.switchNetwork", values: { reason: error.message } };
+    return { kind: "network", key: "channels.browse.switchNetwork", reasonRef: networkErrorRef(error) };
   }
   return { kind: "generic", key: "channels.browse.switchGeneric" };
 }
@@ -423,7 +423,7 @@ export type ChannelPreviewFailureKey = Extract<MessageKey, `channels.preview.${s
 export interface ChannelPreviewFailure {
   kind: ChannelBrowseFailureKind;
   key: ChannelPreviewFailureKey;
-  values?: { reason: string };
+  reasonRef?: NetworkErrorRef;
 }
 
 const PREVIEW_KEYS: Record<ChannelBrowseFailureKind, ChannelPreviewFailureKey> = {
@@ -439,7 +439,7 @@ const PREVIEW_KEYS: Record<ChannelBrowseFailureKind, ChannelPreviewFailureKey> =
 export function channelPreviewFailure(error: unknown): ChannelPreviewFailure {
   const kind = failureKind(error);
   if (kind === "network") {
-    return { kind, key: PREVIEW_KEYS.network, values: { reason: (error as NetworkError).message } };
+    return { kind, key: PREVIEW_KEYS.network, reasonRef: networkErrorRef(error as NetworkError) };
   }
   return { kind, key: PREVIEW_KEYS[kind] };
 }

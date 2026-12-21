@@ -28,7 +28,6 @@ import {
 import {ThreadPanel} from '../src/features/conversation/ThreadPanel';
 import {PUSH_ACTION} from '../src/push/contract';
 import {
-  NOTIFICATION_TAP_COPY,
   planNotificationLanding,
   tapArrival,
   workSessionForTap,
@@ -38,6 +37,14 @@ import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
 // 목록 자리 상자의 제목이자 알림 탭이 막혔을 때의 낭독 문장(#5285): 손으로 적은 합쇼체 상수 대신 사전의 해요체 문장이다. 상자와 낭독이 **같은 키**를 읽는다.
+const NOTIFICATION_TAP_COPY = {
+  unreadable: '이 알림이 가리키는 곳을 읽지 못해 앱만 열었습니다.',
+  otherWorkspace: '이 알림은 다른 워크스페이스의 것이라 여기서 열 수 없습니다.',
+  channelGone: '이 알림의 대화가 없어졌거나 볼 권한이 없습니다.',
+  messageDeleted: '이 알림의 메시지는 삭제됐습니다.',
+  threadRootNotLoaded: '스레드 첫 메시지를 이 화면에서 찾지 못해 채널에서 답글 위치로 이동했습니다.',
+};
+
 const CHANNEL_LIST_FAILED = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage(
   CONNECTION_KEYS.loadChannelListTitle,
 );
@@ -133,8 +140,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const LOGIN_BODY = {
@@ -161,7 +168,7 @@ function rosterMember(over: Record<string, unknown>) {
 }
 
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({id: MINSU, displayName: '김민수', handle: 'minsu'}),
   rosterMember({id: HERMES, kind: 'agent', displayName: '헤르메스', handle: 'hermes'}),
 ];
@@ -957,7 +964,7 @@ describe('세 상태 × 대상 종류 (#2569 수용기준 1·3)', () => {
 
 // =============================================================================
 describe('승인 푸시로 도착한 카드의 도착 강조는 결정되면 곧바로 물러난다 (#3921)', () => {
-  // 성재가 본 그대로의 흐름이다: 승인 알림 본문 탭 → 승인 카드에 착지(앰버 강조) → 카드에서
+  // owner가 본 그대로의 흐름이다: 승인 알림 본문 탭 → 승인 카드에 착지(앰버 강조) → 카드에서
   // 「승인」. 위 모듈 모킹이 시한을 10분으로 늘려 두었으므로 강조를 거둘 수 있는 것은 결정
   // 하나뿐이다 — 시계가 거뒀다는 우연으로는 이 시험이 초록이 될 수 없다.
   it('착지한 승인 카드에서 승인을 누르면 영수증이 서고 같은 순간 강조가 사라진다', async () => {

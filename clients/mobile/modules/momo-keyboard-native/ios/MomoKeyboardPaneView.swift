@@ -116,6 +116,21 @@ public final class MomoKeyboardPaneView: ExpoView {
       name: UIResponder.keyboardWillChangeFrameNotification,
       object: nil
     )
+    // #6028: Focused inputs that unmount (such as closing in-conversation search)
+    // can deliver hide notifications without a clean final frame overlap=0.
+    // Listening to willHide/didHide guarantees the pane returns to lift=0 (0pt drift).
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(keyboardWillHide(_:)),
+      name: UIResponder.keyboardWillHideNotification,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(keyboardDidHide(_:)),
+      name: UIResponder.keyboardDidHideNotification,
+      object: nil
+    )
   }
 
   deinit {
@@ -146,7 +161,15 @@ public final class MomoKeyboardPaneView: ExpoView {
     // or Stage Manager, where the window is not the screen; without it this
     // view and React Native's own keyboard height would disagree.
     let endFrame = window.convert(endValue.cgRectValue, from: window.screen.coordinateSpace)
-    let overlap = max(0, window.bounds.maxY - endFrame.minY)
+    let overlap: CGFloat
+    if endFrame.width <= 0 || endFrame.height <= 0 {
+      overlap = 0
+    } else {
+      let intersection = window.bounds.intersection(endFrame)
+      overlap = intersection.isNull || intersection.isEmpty
+        ? 0
+        : max(0, window.bounds.maxY - intersection.minY)
+    }
     let target = targetLift(forKeyboardHeight: overlap)
 
     keyboardHeight = overlap
@@ -179,6 +202,26 @@ public final class MomoKeyboardPaneView: ExpoView {
     if record != nil {
       record?.commitMs = (CACurrentMediaTime() - startedAt) * 1000
     }
+  }
+
+  @objc
+  private func keyboardWillHide(_ notification: Notification) {
+    keyboardHeight = 0
+    let target = targetLift(forKeyboardHeight: 0)
+    guard abs(target - lift) > 0.5 else { return }
+
+    let info = notification.userInfo
+    let durationRaw = (info?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0
+    let duration = durationRaw > 0.01 ? durationRaw : 0.25
+    let curve = (info?[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int) ?? 7
+    applyLift(target, animated: true, duration: duration, curve: curve)
+  }
+
+  @objc
+  private func keyboardDidHide(_ notification: Notification) {
+    keyboardHeight = 0
+    guard abs(lift) > 0.5 || abs(presentedLift()) > 0.5 else { return }
+    applyLift(0, animated: false)
   }
 
   private func applyLift(

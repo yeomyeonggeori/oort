@@ -26,6 +26,8 @@
 //! | `c1_concurrent_double_close_next_month_charges_the_original_month_once` | (#7252) drop the advisory lock + `FOR UPDATE` or the `already_closed` return from `model_key_ledger_close_unknown`, close in `now()`'s period, or skip the closing audit |
 //! | `c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothing` | (#7252) drop the owner/admin or personal-owner check, the `app.requester_member_id` match, the evidence check, or the `app.workspace_id` match; grant EXECUTE beyond `momo_app`; or write the audit outside the closing transaction |
 //! | `w1_two_requesters_on_two_team_keys_race_for_the_workspace_ceiling_and_one_reserves` | (#7256) drop or narrow the workspace advisory lock in `model_key_ledger_reserve`, or sum only the requested key's balance under the workspace ceiling |
+//! | `w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve` | (#7737 · #7994) weaken owner/admin-only auth, drop `check_workspace_monthly_cap_write_allowed` (letting numeric PUT persist before enforcement is ready), break `null` clear + atomic audit rollback, or ignore pre-existing workspace cap during concurrent reserves |
+//! | `w2_workspace_monthly_cap_crossing_from_real_settle_and_budget_totals` | (#7943) add active/unknown reservations to confirmed spend, skip `SettleOutcome::Settled` or `b_conf < cap` guard, or drop workspace/month match in `evaluate_workspace_monthly_cap_crossing` |
 //! | `f1_replay_carries_existing_attempt_status_and_denies_transmit_right_for_finished_attempts` | (#6592 AC1) drop `attempt_status` on replay or treat `IdempotentReplay` as `KeyLimitVerdict::Fits` / granted transmit right |
 //! | `f2_settle_release_state_guards_and_unknown_close_preserves_sibling_active_reservation` | (#6592 AC2) let worker settle/release proceed on `unknown` without `55000` guard, or subtract unknown close from `active_reserved` |
 //! | `f3_mixed_capped_and_uncapped_concurrent_reserves_respect_db_workspace_and_task_ceilings` | (#6592 AC3) gate workspace/task advisory locks on caller arguments or ignore DB-stored workspace/task ceilings when caller passes `NULL` |
@@ -57,6 +59,10 @@ use momo_settings::{
     RecordShortfallAlertRequest, ReleaseOutcome, ReserveAttemptRequest, ReserveOutcome,
     ReserveTransmitRight, SelectedEntitlement, SettleAttemptRequest, SettleOutcome,
     ShortfallAlertOutcome, TeamCostAttribution, TeamLimitMode, MICRO_USD_PER_USD,
+};
+use momo_settings::{
+    evaluate_workspace_monthly_cap_crossing, read_model_key_budget_totals_in_worker_tx,
+    WorkspaceBudgetTotalsSnapshot,
 };
 use momo_test_support::{
     ensure_schema_and_roles, momo_app_pool, momo_worker_pool, momo_worker_pool_with_max,
@@ -4641,6 +4647,108 @@ async fn w1_two_requesters_on_two_team_keys_race_for_the_workspace_ceiling_and_o
     cleanup_team_chain_keys(&su, &keys).await;
 }
 
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18-3-1 #7943)"]
+async fn w2_workspace_monthly_cap_crossing_from_real_settle_and_budget_totals() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, w) = (superuser_pool().await, momo_worker_pool().await);
+    let keys = [
+        seed_team_chain_key(&su, 9741, true).await,
+        seed_team_chain_key(&su, 9742, true).await,
+    ];
+    let (fx_a, run_a2, ma) = wsc_workspace(&su, &w, "wsc-x-a", keys).await;
+    let (fx_b, run_b2, mb) = wsc_workspace(&su, &w, "wsc-x-b", keys).await;
+    let (fx_c, _, mc) = wsc_workspace(&su, &w, "wsc-x-c", keys).await;
+    let snap = |ws, run, period_start, period_end| {
+        let pool = w.clone();
+        async move {
+            let totals = with_worker_key_ledger_tx(&pool, ws, move |c| {
+                Box::pin(async move { read_model_key_budget_totals_in_worker_tx(c, ws, run).await })
+            })
+            .await
+            .expect("totals");
+            WorkspaceBudgetTotalsSnapshot {
+                workspace_id: ws,
+                period_start,
+                period_end,
+                totals,
+            }
+        }
+    };
+    let res = |ws, run, k, m: &str, u| run_reserve(&w, wsc_req(ws, run, 2, k, m, u));
+    let settle = |ws, run, attempt_id, idem: &str, usd: i64| {
+        let (pool, key) = (w.clone(), idem.to_string());
+        let usage = ActualUsageInput {
+            prompt_tokens: u32::try_from(usd * USD).unwrap(),
+            ..Default::default()
+        };
+        let req = SettleAttemptRequest {
+            workspace_id: ws,
+            run_id: run,
+            attempt_id,
+            settlement_idempotency_key: key,
+            usage,
+        };
+        async move { run_settle(&pool, req).await.expect("settle") }
+    };
+    let cap10 = OptionalKeyLimit::Capped(10 * USD);
+    let unlim = OptionalKeyLimit::Unlimited;
+    let eval = evaluate_workspace_monthly_cap_crossing;
+
+    // A: 8 + active 2 -> 0; 8->10 crosses once (repeatable, 0 writes); unlimited/replay/10->11 -> 0.
+    let ra1 = res(fx_a.ws, fx_a.run, keys[0], &ma, 1).await.unwrap();
+    let ra2 = res(fx_a.ws, run_a2, keys[1], &ma, 1).await.unwrap();
+    let (wa, p0, p1) = (fx_a.ws, ra1.period_start, ra1.period_end);
+    let a0 = snap(wa, fx_a.run, p0, p1).await;
+    assert_eq!(a0.totals.ws_confirmed_spent_micro_usd, 8 * USD);
+    assert_eq!(a0.totals.ws_active_reserved_micro_usd, 2 * USD);
+    assert_eq!(eval(cap10, &a0, &a0, None), None);
+    let sa1 = settle(wa, fx_a.run, ra1.attempt_id.unwrap(), "w2-a1", 2).await;
+    let a10 = snap(wa, fx_a.run, p0, p1).await;
+    let sums10 = wsc_sums(&su, wa).await;
+    let hit = eval(cap10, &a0, &a10, Some((wa, &sa1))).expect("8->10");
+    assert_eq!(eval(cap10, &a0, &a10, Some((wa, &sa1))), Some(hit));
+    assert_eq!(wsc_sums(&su, wa).await, sums10);
+    assert_eq!(eval(unlim, &a0, &a10, Some((wa, &sa1))), None);
+    let sa1_rep = settle(wa, fx_a.run, ra1.attempt_id.unwrap(), "w2-a1", 2).await;
+    assert_eq!(sa1_rep.outcome, SettleOutcome::AlreadySettled);
+    assert_eq!(eval(cap10, &a0, &a10, Some((wa, &sa1_rep))), None);
+    let sa2 = settle(wa, run_a2, ra2.attempt_id.unwrap(), "w2-a2", 1).await;
+    let a11 = snap(wa, run_a2, p0, p1).await;
+    assert_eq!(eval(cap10, &a10, &a11, Some((wa, &sa2))), None);
+
+    // B: 8->9 with unknown 1 (confirmed+unknown = 10) -> 0; cross-ws & cross-month -> 0.
+    let rb1 = res(fx_b.ws, fx_b.run, keys[0], &mb, 1).await.unwrap();
+    let rb2 = res(fx_b.ws, run_b2, keys[1], &mb, 1).await.unwrap();
+    let (wb, r1, att1) = (fx_b.ws, fx_b.run, rb1.attempt_id.unwrap());
+    let mk = with_worker_key_ledger_tx(&w, wb, move |c| {
+        Box::pin(
+            async move { mark_unknown_model_key_attempt_in_worker_tx(c, wb, r1, att1, None).await },
+        )
+    })
+    .await
+    .expect("mark unknown");
+    assert_eq!(mk.outcome, MarkUnknownOutcome::MarkedUnknown);
+    let b0 = snap(wb, run_b2, rb2.period_start, rb2.period_end).await;
+    let sb2 = settle(wb, run_b2, rb2.attempt_id.unwrap(), "w2-b2", 1).await;
+    let b9 = snap(wb, run_b2, rb2.period_start, rb2.period_end).await;
+    let mut next_m = a10;
+    (next_m.period_start, next_m.period_end) = (p1, p1 + chrono::Duration::days(31));
+    assert_eq!(eval(cap10, &b0, &b9, Some((wb, &sb2))), None);
+    assert_eq!(eval(cap10, &b0, &a10, Some((wa, &sa1))), None);
+    assert_eq!(eval(cap10, &a0, &next_m, Some((wa, &sa1))), None);
+
+    // C: 8->11 overage crosses once.
+    let rc1 = res(fx_c.ws, fx_c.run, keys[0], &mc, 2).await.unwrap();
+    let c0 = snap(fx_c.ws, fx_c.run, rc1.period_start, rc1.period_end).await;
+    let sc1 = settle(fx_c.ws, fx_c.run, rc1.attempt_id.unwrap(), "w2-c1", 3).await;
+    let c11 = snap(fx_c.ws, fx_c.run, rc1.period_start, rc1.period_end).await;
+    let hit11 = eval(cap10, &c0, &c11, Some((fx_c.ws, &sc1))).expect("8->11");
+    assert_eq!(hit11.after_confirmed_spent_micro_usd, 11 * USD);
+    cleanup_team_chain_keys(&su, &keys).await;
+}
+
 // ---------------------------------------------------------------------------
 // #6592 — 키 한도 장부 ① 보안 검수 후속 (AC1~AC5)
 // ---------------------------------------------------------------------------
@@ -5642,13 +5750,16 @@ async fn f5_limit_guard_allows_fk_update_after_key_delete_while_blocking_identit
 }
 
 // ---------------------------------------------------------------------------
-// #7737 (로18-3 앞 · 설정 길) — GET/PUT /v1/workspaces/{ws}/model-key-monthly-cap
+// #7737 · #7994 (로18-3 · 끊기 점검) — GET/PUT /v1/workspaces/{ws}/model-key-monthly-cap
 //   - Owner/Admin allow, Member/Guest/Agent/Foreign-Admin/Install-Op deny (0 writes, 0 audits)
-//   - Integer micro-USD bounds (0..=1e12) + null clear, closed 400 on negative/decimal/overflow
-//   - Atomic same-tx audit (actor/time/before/after), idempotent repeat (1 change / 1 audit),
-//     audit-failure rollback (0 changes persisted)
-//   - Live concurrent reserve (cap 10, spent 8, two concurrent 2 USD -> 1 reserved + 1 stop)
-//     via API-set cap only (no direct UPDATE workspace), cross-ws isolation, and clear -> uncapped
+//   - Invalid values (negative, > 1e12, decimal, string, missing, unknown) -> closed 400 (0 writes)
+//   - #7994 cut-over: setting or changing any numeric cap (0, positive, max) is refused with
+//     `400 workspace_monthly_cap_unavailable` (0 DB writes, 0 audits), while explicit `null`
+//     (clear to unlimited) stays allowed with atomic audit, idempotent repeat, and rollback on
+//     audit failure
+//   - Pre-existing stored cap (seeded via SQL): GET reads it, numeric PUT change is refused,
+//     live concurrent reserve enforces it (cap 10, spent 8, two concurrent 2 USD -> 1 reserved +
+//     1 stop), cross-ws isolation holds, and `PUT null` clears it back to uncapped
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -5824,36 +5935,132 @@ async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve()
     assert_eq!(read_db_cap(fx_a.ws).await, None);
     assert!(read_cap_audits(fx_a.ws).await.is_empty());
 
-    // 4) Admin sets cap = 10 USD -> 200, stored = 10 USD, 1 audit row (actor/time/before/after).
-    let set_resp = http
+    // 4) #7994 cut-over: setting any new numeric cap (0, typical amount, max bound) by owner or
+    //    admin must be refused with `400 workspace_monthly_cap_unavailable` (0 DB writes, 0 audits).
+    for (label, tok, amount) in [
+        ("admin_10_usd", &tok_a_admin, 10 * USD),
+        ("owner_zero", &tok_a_owner, 0_i64),
+        (
+            "owner_max",
+            &tok_a_owner,
+            momo_settings::MAX_KEY_LIMIT_MICRO_USD,
+        ),
+    ] {
+        let resp = http
+            .put(&cap_url)
+            .bearer_auth(tok)
+            .json(&json!({"monthlyCapMicroUsd": amount}))
+            .send()
+            .await
+            .expect("cut-over refused PUT");
+        assert_eq!(resp.status(), 400, "{label} numeric cap must be 400");
+        let body: Value = resp.json().await.expect("parse cut-over 400");
+        assert_eq!(
+            body["error"]["code"], "workspace_monthly_cap_unavailable",
+            "{label} closed unavailable code"
+        );
+    }
+    assert_eq!(read_db_cap(fx_a.ws).await, None);
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
+
+    // 5) Positive control: explicit `null` on an already-uncapped workspace succeeds as a 200 no-op
+    //    (0 DB changes, 0 audit rows).
+    let noop_null_resp = http
         .put(&cap_url)
         .bearer_auth(&tok_a_admin)
-        .json(&json!({"monthlyCapMicroUsd": 10 * USD}))
+        .json(&json!({"monthlyCapMicroUsd": null}))
         .send()
         .await
-        .expect("admin PUT 10 USD");
-    assert_eq!(set_resp.status(), 200);
-    let set_body: Value = set_resp.json().await.expect("parse set body");
-    assert_eq!(set_body["monthlyCapMicroUsd"], 10 * USD);
-    assert_eq!(read_db_cap(fx_a.ws).await, Some(10 * USD));
+        .expect("no-op null PUT");
+    assert_eq!(noop_null_resp.status(), 200);
+    let noop_null_body: Value = noop_null_resp.json().await.expect("parse no-op null body");
+    assert!(noop_null_body["monthlyCapMicroUsd"].is_null());
+    assert_eq!(read_db_cap(fx_a.ws).await, None);
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
 
-    // 5) Same value sent a second time -> 200, STILL 1 change and 1 audit row total.
-    let dup_resp = http
-        .put(&cap_url)
+    // 6) Pre-existing cap (10 USD seeded in DB): GET returns it, changing to any numeric cap (even
+    //    repeating 10 USD or 0) is refused with `400 workspace_monthly_cap_unavailable` (0 writes,
+    //    0 audits), while the stored 10 USD cap stays intact.
+    sqlx::query("UPDATE workspace SET model_key_monthly_cap_micro_usd = $2 WHERE id = $1")
+        .bind(fx_a.ws)
+        .bind(10 * USD)
+        .execute(&su)
+        .await
+        .expect("seed pre-existing workspace cap");
+
+    let get_existing = http
+        .get(&cap_url)
         .bearer_auth(&tok_a_owner)
-        .json(&json!({"monthlyCapMicroUsd": 10 * USD}))
         .send()
         .await
-        .expect("owner repeat PUT 10 USD");
-    assert_eq!(dup_resp.status(), 200);
-    let audits = read_cap_audits(fx_a.ws).await;
-    assert_eq!(audits.len(), 1, "same value twice must produce 1 audit row");
-    assert_eq!(audits[0].0, Some(fx_a.admin.id));
-    assert!(audits[0].1["changed_at_ms"].is_i64());
-    assert!(audits[0].1["before_monthly_cap_micro_usd"].is_null());
-    assert_eq!(audits[0].1["after_monthly_cap_micro_usd"], 10 * USD);
+        .expect("GET pre-existing cap");
+    assert_eq!(get_existing.status(), 200);
+    let get_existing_body: Value = get_existing.json().await.expect("parse GET pre-existing");
+    assert_eq!(get_existing_body["monthlyCapMicroUsd"], 10 * USD);
 
-    // 6) Audit insert failure rolls back the workspace cap update (0 changes persisted).
+    for (label, tok, amount) in [
+        ("change_25_usd", &tok_a_admin, 25 * USD),
+        ("repeat_same_10_usd", &tok_a_owner, 10 * USD),
+        ("change_zero", &tok_a_owner, 0_i64),
+    ] {
+        let resp = http
+            .put(&cap_url)
+            .bearer_auth(tok)
+            .json(&json!({"monthlyCapMicroUsd": amount}))
+            .send()
+            .await
+            .expect("change numeric cap PUT");
+        assert_eq!(resp.status(), 400, "{label} must be 400");
+        let body: Value = resp.json().await.expect("parse change 400");
+        assert_eq!(
+            body["error"]["code"], "workspace_monthly_cap_unavailable",
+            "{label} closed unavailable code"
+        );
+    }
+    assert_eq!(read_db_cap(fx_a.ws).await, Some(10 * USD));
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
+
+    // 7) Live concurrent reservation using the stored 10 USD cap (caller passes None):
+    //    cap 10 USD, settled 8 USD, two concurrent 2 USD reserves -> 1 Reserved + 1 StopWorkspaceCapExceeded.
+    let mut r1 = wsc_req(fx_a.ws, fx_a.run, 701, keys[0], &model_a, 2);
+    r1.workspace_limit_micro_usd = None;
+    let mut r2 = wsc_req(fx_a.ws, run_a2, 702, keys[1], &model_a, 2);
+    r2.workspace_limit_micro_usd = None;
+    let (res1, res2) = tokio::join!(run_reserve(&worker, r1), run_reserve(&worker, r2));
+    let (res1, res2) = (res1.expect("reserve 1"), res2.expect("reserve 2"));
+    let outcomes = [res1.outcome, res2.outcome];
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|o| **o == ReserveOutcome::Reserved)
+            .count(),
+        1,
+        "exactly 1 of 2 concurrent 2-USD requests fits in stored 10-USD cap: {outcomes:?}"
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|o| **o == ReserveOutcome::StopWorkspaceCapExceeded)
+            .count(),
+        1,
+        "second concurrent request must hit StopWorkspaceCapExceeded: {outcomes:?}"
+    );
+    let winner_attempt = res1.attempt_id.or(res2.attempt_id).expect("winner attempt");
+    let winner_run = if res1.attempt_id.is_some() {
+        fx_a.run
+    } else {
+        run_a2
+    };
+    wsc_settle(&worker, fx_a.ws, winner_run, winner_attempt, 2).await;
+    assert_eq!(wsc_sums(&su, fx_a.ws).await.0, 10 * USD);
+
+    // Cross-workspace isolation: workspace B (uncapped) is NOT blocked by workspace A's cap.
+    let mut rb = wsc_req(fx_b.ws, fx_b.run, 703, keys[0], &model_b, 5);
+    rb.workspace_limit_micro_usd = None;
+    let rb_res = run_reserve(&worker, rb).await.expect("ws_b reserve");
+    assert_eq!(rb_res.outcome, ReserveOutcome::Reserved);
+
+    // 8) Audit insert failure rolls back clearing the pre-existing workspace cap (0 changes persisted).
     sqlx::query(
         "CREATE OR REPLACE FUNCTION test_fail_ws_cap_audit() RETURNS trigger \
          LANGUAGE plpgsql AS $$ BEGIN \
@@ -5881,10 +6088,10 @@ async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve()
     let fail_resp = http
         .put(&cap_url)
         .bearer_auth(&tok_a_owner)
-        .json(&json!({"monthlyCapMicroUsd": 25 * USD}))
+        .json(&json!({"monthlyCapMicroUsd": null}))
         .send()
         .await
-        .expect("audit-fail PUT");
+        .expect("audit-fail clear PUT");
     sqlx::query("DROP TRIGGER IF EXISTS test_fail_ws_cap_audit_trg ON audit_log")
         .execute(&su)
         .await
@@ -5897,52 +6104,12 @@ async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve()
     assert_eq!(
         read_db_cap(fx_a.ws).await,
         Some(10 * USD),
-        "failed audit write must roll back workspace monthly cap update"
+        "failed audit write must roll back workspace monthly cap clear"
     );
-    assert_eq!(read_cap_audits(fx_a.ws).await.len(), 1);
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
 
-    // 7) Live concurrent reservation using ONLY the API-set cap (caller passes None):
-    //    cap 10 USD, settled 8 USD, two concurrent 2 USD reserves -> 1 Reserved + 1 StopWorkspaceCapExceeded.
-    let mut r1 = wsc_req(fx_a.ws, fx_a.run, 701, keys[0], &model_a, 2);
-    r1.workspace_limit_micro_usd = None;
-    let mut r2 = wsc_req(fx_a.ws, run_a2, 702, keys[1], &model_a, 2);
-    r2.workspace_limit_micro_usd = None;
-    let (res1, res2) = tokio::join!(run_reserve(&worker, r1), run_reserve(&worker, r2));
-    let (res1, res2) = (res1.expect("reserve 1"), res2.expect("reserve 2"));
-    let outcomes = [res1.outcome, res2.outcome];
-    assert_eq!(
-        outcomes
-            .iter()
-            .filter(|o| **o == ReserveOutcome::Reserved)
-            .count(),
-        1,
-        "exactly 1 of 2 concurrent 2-USD requests fits in 10-USD cap set via API: {outcomes:?}"
-    );
-    assert_eq!(
-        outcomes
-            .iter()
-            .filter(|o| **o == ReserveOutcome::StopWorkspaceCapExceeded)
-            .count(),
-        1,
-        "second concurrent request must hit StopWorkspaceCapExceeded: {outcomes:?}"
-    );
-    let winner_attempt = res1.attempt_id.or(res2.attempt_id).expect("winner attempt");
-    let winner_run = if res1.attempt_id.is_some() {
-        fx_a.run
-    } else {
-        run_a2
-    };
-    wsc_settle(&worker, fx_a.ws, winner_run, winner_attempt, 2).await;
-    assert_eq!(wsc_sums(&su, fx_a.ws).await.0, 10 * USD);
-
-    // Cross-workspace isolation: workspace B (uncapped) is NOT blocked by workspace A's cap.
-    let mut rb = wsc_req(fx_b.ws, fx_b.run, 703, keys[0], &model_b, 5);
-    rb.workspace_limit_micro_usd = None;
-    let rb_res = run_reserve(&worker, rb).await.expect("ws_b reserve");
-    assert_eq!(rb_res.outcome, ReserveOutcome::Reserved);
-
-    // 8) Clearing cap to null via PUT -> 200, 2nd audit row (before 10 USD -> after null),
-    //    and subsequent 2 USD reserve in workspace A succeeds with 0 cap stop.
+    // 9) Clearing pre-existing cap to null via PUT -> 200, 1 audit row (before 10 USD -> after null),
+    //    idempotent repeat stays at 1 audit row, and subsequent 2 USD reserve in workspace A succeeds.
     let clear_resp = http
         .put(&cap_url)
         .bearer_auth(&tok_a_owner)
@@ -5952,14 +6119,27 @@ async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve()
         .expect("clear cap PUT");
     assert_eq!(clear_resp.status(), 200);
     assert_eq!(read_db_cap(fx_a.ws).await, None);
+    let dup_clear_resp = http
+        .put(&cap_url)
+        .bearer_auth(&tok_a_admin)
+        .json(&json!({"monthlyCapMicroUsd": null}))
+        .send()
+        .await
+        .expect("repeat clear cap PUT");
+    assert_eq!(dup_clear_resp.status(), 200);
     let audits_after_clear = read_cap_audits(fx_a.ws).await;
-    assert_eq!(audits_after_clear.len(), 2);
-    assert_eq!(audits_after_clear[1].0, Some(fx_a.owner.id));
     assert_eq!(
-        audits_after_clear[1].1["before_monthly_cap_micro_usd"],
+        audits_after_clear.len(),
+        1,
+        "clearing then repeating null must produce 1 audit row total"
+    );
+    assert_eq!(audits_after_clear[0].0, Some(fx_a.owner.id));
+    assert!(audits_after_clear[0].1["changed_at_ms"].is_i64());
+    assert_eq!(
+        audits_after_clear[0].1["before_monthly_cap_micro_usd"],
         10 * USD
     );
-    assert!(audits_after_clear[1].1["after_monthly_cap_micro_usd"].is_null());
+    assert!(audits_after_clear[0].1["after_monthly_cap_micro_usd"].is_null());
 
     let mut r_after_clear = wsc_req(fx_a.ws, fx_a.run, 704, keys[0], &model_a, 2);
     r_after_clear.workspace_limit_micro_usd = None;
@@ -6969,4 +7149,579 @@ async fn u7_backfill_migrates_preexisting_four_unknowns_once_and_holds_after_clo
     assert!(!st_after_confirm.confirmation_hold);
 
     cleanup_team_chain_keys(&su, &[team_key_4, team_key_3]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7995 · #7701 · #7252 ADR-0147 로18-2)"]
+async fn u8_unknown_attempts_list_and_close_http_unlocks_409_hold_confirm_under_r77() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool_with_max(8).await;
+
+    let fx_a = seed_workspace(&su, "u8-a").await;
+    let fx_b = seed_workspace(&su, "u8-b").await;
+    let model = format!("m-u8-{}", fx_a.ws.simple());
+    seed_unit_pricing(&su, fx_a.ws, &model).await;
+    let team_key = seed_team_chain_key(&su, 9796, true).await;
+    let personal_key = seed_personal_key(&su, fx_a.ws, fx_a.member.id, fx_a.member.id).await;
+
+    let mut team_atts = Vec::new();
+    let mut personal_atts = Vec::new();
+    for seq in 1..=4 {
+        let (t_att, _) = reserve_and_mark_unknown_7792(
+            &worker,
+            fx_a.ws,
+            fx_a.run,
+            seq,
+            team_key,
+            KeyLimitScope::Team,
+            None,
+            Some(fx_a.member.id),
+            &model,
+        )
+        .await;
+        team_atts.push(t_att);
+
+        let (p_att, _) = reserve_and_mark_unknown_7792(
+            &worker,
+            fx_a.ws,
+            fx_a.run,
+            10 + seq,
+            personal_key,
+            KeyLimitScope::Personal,
+            Some(fx_a.member.id),
+            Some(fx_a.member.id),
+            &model,
+        )
+        .await;
+        personal_atts.push(p_att);
+    }
+
+    // Seed one non-unknown (`reserved`) team attempt to verify 409 NotUnknown for authorized owner
+    // and uniform 404 for unauthorized member.
+    let now = Utc::now();
+    let cur_bounds = utc_bounds_at(&su, now).await;
+    let reserved_team_att = seed_reserved(&su, &fx_a, 99, team_key, cur_bounds, now).await;
+
+    let team_hold_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND confirmed_at IS NULL",
+    )
+    .bind(fx_a.ws)
+    .bind(team_key)
+    .fetch_one(&su)
+    .await
+    .expect("team hold id");
+    let personal_hold_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND confirmed_at IS NULL",
+    )
+    .bind(fx_a.ws)
+    .bind(personal_key)
+    .fetch_one(&su)
+    .await
+    .expect("personal hold id");
+
+    let settings = momo_server::config::SettingsConfig {
+        platform_admin_emails: vec![
+            fx_a.member.email.clone(),
+            fx_a.guest.email.clone(),
+            fx_b.owner.email.clone(),
+        ],
+        ..Default::default()
+    };
+    let state = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(settings);
+    let base = serve_state(state).await;
+    let http = reqwest::Client::new();
+
+    let tok_owner = login(&http, &base, fx_a.ws, &fx_a.owner.email).await;
+    let tok_admin = login(&http, &base, fx_a.ws, &fx_a.admin.email).await;
+    let tok_member = login(&http, &base, fx_a.ws, &fx_a.member.email).await;
+    let tok_guest = login(&http, &base, fx_a.ws, &fx_a.guest.email).await;
+    let tok_b_owner = login(&http, &base, fx_b.ws, &fx_b.owner.email).await;
+    let tok_member_install_op = mint_platform_read_session(&su, fx_a.ws, fx_a.member.id).await;
+    let tok_guest_install_op = mint_platform_read_session(&su, fx_a.ws, fx_a.guest.id).await;
+    let tok_b_install_op = mint_platform_read_session(&su, fx_b.ws, fx_b.owner.id).await;
+    let tok_owner_dev = {
+        use momo_auth::dev_token::{
+            issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
+        };
+        let card = NewDevCard {
+            label: "u8-non-full".to_string(),
+            tool: DevTool::Cli,
+            scopes: DEV_SCOPES.iter().map(|s| s.to_string()).collect(),
+            channel_ids: None,
+            expires_in_days: 30,
+        };
+        let owner_id = fx_a.owner.id;
+        with_tenant_tx(&app, fx_a.ws, move |conn| {
+            Box::pin(async move {
+                issue_dev_card_in_tx(conn, fx_a.ws, owner_id, &card, FIXED_POLICY)
+                    .await
+                    .map_err(momo_db::DbError::from)
+            })
+        })
+        .await
+        .expect("issue dev card tx")
+        .expect("issue dev card")
+        .secret
+    };
+    let tok_expired =
+        momo_auth::sign_app_token(fx_a.owner.id, fx_a.ws, &[], "access", -60, TEST_JWT_SECRET)
+            .expect("mint expired jwt")
+            .token;
+
+    let agent_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM member WHERE workspace_id = $1 AND kind = 'agent' LIMIT 1",
+    )
+    .bind(fx_a.ws)
+    .fetch_one(&su)
+    .await
+    .expect("agent id");
+    let tok_agent = momo_auth::mint_agent_bearer(fx_a.ws).expect("mint agent bearer");
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), ARRAY['agent:runs:callback'], 'u8-ag')",
+    )
+    .bind(fx_a.ws)
+    .bind(agent_id)
+    .bind(&tok_agent)
+    .execute(&su)
+    .await
+    .expect("insert agent token");
+
+    let holds_url = format!("{base}/v1/workspaces/{}/model-key-unknown-holds", fx_a.ws);
+    let team_confirm_url = format!("{holds_url}/{team_hold_id}/confirm");
+    let personal_confirm_url = format!("{holds_url}/{personal_hold_id}/confirm");
+    let attempts_url = format!(
+        "{base}/v1/workspaces/{}/model-key-unknown-attempts",
+        fx_a.ws
+    );
+    let team_close_url = format!("{attempts_url}/{}/close", team_atts[0]);
+    let personal_close_url = format!("{attempts_url}/{}/close", personal_atts[0]);
+    let reserved_close_url = format!("{attempts_url}/{reserved_team_att}/close");
+    let missing_close_url = format!("{attempts_url}/{}/close", Uuid::new_v4());
+
+    let billed_body = serde_json::json!({
+        "evidence": "billed",
+        "evidenceRef": "u8-team-inv/1",
+        "actualCostMicroUsd": USD
+    });
+    let not_billed_body = serde_json::json!({
+        "evidence": "not_billed",
+        "evidenceRef": "u8-personal#1"
+    });
+    let invalid_body = serde_json::json!({
+        "evidence": "not_billed",
+        "evidenceRef": "u8-bad",
+        "actualCostMicroUsd": 1
+    });
+
+    // 1. While 4 unknowns remain pending, both hold confirms are blocked with 409.
+    assert_eq!(
+        http.post(&team_confirm_url)
+            .bearer_auth(&tok_owner)
+            .send()
+            .await
+            .expect("team confirm 409")
+            .status(),
+        409
+    );
+    assert_eq!(
+        http.post(&personal_confirm_url)
+            .bearer_auth(&tok_member)
+            .send()
+            .await
+            .expect("personal confirm 409")
+            .status(),
+        409
+    );
+
+    // 2. Expired JWT -> 401 on GET and POST.
+    assert_eq!(
+        http.get(&attempts_url)
+            .bearer_auth(&tok_expired)
+            .send()
+            .await
+            .expect("exp get attempts")
+            .status(),
+        401
+    );
+    assert_eq!(
+        http.post(&team_close_url)
+            .bearer_auth(&tok_expired)
+            .json(&billed_body)
+            .send()
+            .await
+            .expect("exp post close")
+            .status(),
+        401
+    );
+
+    // 3. GET /model-key-unknown-attempts visibility split:
+    //    - owner & admin see ONLY the 4 team unknown attempts (0 personal, 0 reserved)
+    //    - member & member+install_op see ONLY their own 4 personal unknown attempts (0 team)
+    //    - guest, guest+install_op, agent, foreign, foreign+install_op, owner dev token -> 403.
+    for (label, tok) in [("owner", &tok_owner), ("admin", &tok_admin)] {
+        let resp = http
+            .get(&attempts_url)
+            .bearer_auth(tok)
+            .send()
+            .await
+            .expect(label);
+        assert_eq!(resp.status(), 200, "{label} GET attempts");
+        let list: Value = resp.json().await.expect("parse admin attempts");
+        assert_eq!(list["schema"], "momo.model_key_unknown_attempts.v0");
+        let arr = list["attempts"].as_array().expect("attempts array");
+        assert_eq!(arr.len(), 4, "{label} must see only 4 team unknowns");
+        for item in arr {
+            assert_eq!(item["keyScope"], "team");
+            assert_eq!(item["keyRefId"], team_key.to_string());
+            assert_eq!(item["maxReservedMicroUsd"], USD);
+            assert!(item.get("ownerMemberId").is_none());
+        }
+    }
+    for (label, tok) in [
+        ("member", &tok_member),
+        ("member_install_op", &tok_member_install_op),
+    ] {
+        let resp = http
+            .get(&attempts_url)
+            .bearer_auth(tok)
+            .send()
+            .await
+            .expect(label);
+        assert_eq!(resp.status(), 200, "{label} GET attempts");
+        let list: Value = resp.json().await.expect("parse member attempts");
+        let arr = list["attempts"].as_array().expect("attempts array");
+        assert_eq!(
+            arr.len(),
+            4,
+            "{label} must see only own 4 personal unknowns"
+        );
+        for item in arr {
+            assert_eq!(item["keyScope"], "personal");
+            assert_eq!(item["keyRefId"], personal_key.to_string());
+            assert_eq!(item["ownerMemberId"], fx_a.member.id.to_string());
+        }
+    }
+    for (label, tok) in [
+        ("guest", &tok_guest),
+        ("guest_install_op", &tok_guest_install_op),
+        ("agent", &tok_agent),
+        ("foreign_owner", &tok_b_owner),
+        ("foreign_install_op", &tok_b_install_op),
+        ("owner_dev_non_full", &tok_owner_dev),
+    ] {
+        assert_eq!(
+            http.get(&attempts_url)
+                .bearer_auth(tok)
+                .send()
+                .await
+                .expect(label)
+                .status(),
+            403,
+            "{label} GET attempts must be 403"
+        );
+    }
+
+    // 4. Negative controls on POST /close:
+    //    - Team attempt: member & member+install_op get 404 (even with invalid body, no oracle);
+    //      guest / guest+install_op / agent / foreign / foreign+install_op / owner dev -> 403.
+    //    - Personal attempt: ws owner & ws admin get 404 (even with invalid body, no oracle);
+    //      guest+install_op / foreign+install_op / owner dev -> 403.
+    //    - Missing UUID: owner gets identical 404.
+    for (label, tok, body) in [
+        ("member valid", &tok_member, &billed_body),
+        ("member invalid body", &tok_member, &invalid_body),
+        ("member_install_op", &tok_member_install_op, &billed_body),
+    ] {
+        let resp = http
+            .post(&team_close_url)
+            .bearer_auth(tok)
+            .json(body)
+            .send()
+            .await
+            .expect(label);
+        assert_eq!(resp.status(), 404, "{label} team close must be 404");
+        let err_json: Value = resp.json().await.expect("parse 404");
+        assert_eq!(
+            err_json["error"]["code"],
+            "model_key_unknown_attempt_not_found"
+        );
+    }
+    for (label, tok) in [
+        ("guest", &tok_guest),
+        ("guest_install_op", &tok_guest_install_op),
+        ("agent", &tok_agent),
+        ("foreign_owner", &tok_b_owner),
+        ("foreign_install_op", &tok_b_install_op),
+        ("owner_dev_non_full", &tok_owner_dev),
+    ] {
+        assert_eq!(
+            http.post(&team_close_url)
+                .bearer_auth(tok)
+                .json(&billed_body)
+                .send()
+                .await
+                .expect(label)
+                .status(),
+            403,
+            "{label} team close must be 403"
+        );
+    }
+    for (label, tok, body) in [
+        ("ws_owner valid", &tok_owner, &not_billed_body),
+        ("ws_owner invalid body", &tok_owner, &invalid_body),
+        ("ws_admin valid", &tok_admin, &not_billed_body),
+    ] {
+        let resp = http
+            .post(&personal_close_url)
+            .bearer_auth(tok)
+            .json(body)
+            .send()
+            .await
+            .expect(label);
+        assert_eq!(
+            resp.status(),
+            404,
+            "{label} must NOT close another member's personal attempt"
+        );
+    }
+    for (label, tok) in [
+        ("guest_install_op", &tok_guest_install_op),
+        ("foreign_install_op", &tok_b_install_op),
+        ("owner_dev_non_full", &tok_owner_dev),
+    ] {
+        assert_eq!(
+            http.post(&personal_close_url)
+                .bearer_auth(tok)
+                .json(&not_billed_body)
+                .send()
+                .await
+                .expect(label)
+                .status(),
+            403,
+            "{label} personal close must be 403"
+        );
+    }
+    assert_eq!(
+        http.post(&missing_close_url)
+            .bearer_auth(&tok_owner)
+            .json(&billed_body)
+            .send()
+            .await
+            .expect("missing close")
+            .status(),
+        404
+    );
+
+    // Authorized owner gets 400 on invalid billing evidence and 409 on non-unknown (`reserved`).
+    assert_eq!(
+        http.post(&team_close_url)
+            .bearer_auth(&tok_owner)
+            .json(&invalid_body)
+            .send()
+            .await
+            .expect("owner invalid body")
+            .status(),
+        400
+    );
+    let not_unknown_resp = http
+        .post(&reserved_close_url)
+        .bearer_auth(&tok_owner)
+        .json(&billed_body)
+        .send()
+        .await
+        .expect("close reserved attempt");
+    assert_eq!(not_unknown_resp.status(), 409);
+    let not_unknown_json: Value = not_unknown_resp.json().await.expect("parse 409");
+    assert_eq!(
+        not_unknown_json["error"]["code"],
+        "model_key_unknown_attempt_not_unknown"
+    );
+    assert_eq!(close_audits(&su, team_atts[0]).await.len(), 0);
+    assert_eq!(close_audits(&su, personal_atts[0]).await.len(), 0);
+
+    // 5. Revocation race: demote fx_a.admin while POST /close waits on workspace_membership lock ->
+    //    refused (404), 0 state changes, 0 audit rows.
+    let mut rev_tx = su.begin().await.expect("begin rev tx");
+    sqlx::query(
+        "SELECT 1 FROM workspace_membership WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(fx_a.ws)
+    .bind(fx_a.admin.id)
+    .fetch_one(&mut *rev_tx)
+    .await
+    .expect("lock admin membership");
+    let http_race = http.clone();
+    let url_race = team_close_url.clone();
+    let tok_race = tok_admin.clone();
+    let body_race = billed_body.clone();
+    let race_handle = tokio::spawn(async move {
+        http_race
+            .post(&url_race)
+            .bearer_auth(&tok_race)
+            .json(&body_race)
+            .send()
+            .await
+            .expect("race close")
+            .status()
+    });
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(fx_a.ws)
+    .bind(fx_a.admin.id)
+    .execute(&mut *rev_tx)
+    .await
+    .expect("demote admin");
+    rev_tx.commit().await.expect("commit demotion");
+    let race_status = timeout(Duration::from_secs(5), race_handle)
+        .await
+        .expect("race finished")
+        .expect("race join");
+    assert_eq!(
+        race_status, 404,
+        "close racing behind admin role revocation must be refused with 0 writes"
+    );
+    assert_eq!(close_audits(&su, team_atts[0]).await.len(), 0);
+
+    // 6. Positive control (team key): concurrent double HTTP close by owner -> 1 closed + 1
+    //    already_closed, 1 audit row, pending drops 4 -> 3, hold stays unconfirmed until explicit
+    //    POST /model-key-unknown-holds/{holdId}/confirm now returns 200!
+    let barrier = Arc::new(Barrier::new(2));
+    let mut tasks = Vec::new();
+    for _ in 0..2 {
+        let (http, url, tok, body, barrier) = (
+            http.clone(),
+            team_close_url.clone(),
+            tok_owner.clone(),
+            billed_body.clone(),
+            barrier.clone(),
+        );
+        tasks.push(tokio::spawn(async move {
+            barrier.wait().await;
+            let resp = http
+                .post(&url)
+                .bearer_auth(&tok)
+                .json(&body)
+                .send()
+                .await
+                .expect("concurrent close");
+            assert_eq!(resp.status(), 200);
+            resp.json::<Value>().await.expect("parse close resp")
+        }));
+    }
+    let mut outcomes = Vec::new();
+    let mut changed_count = 0usize;
+    for task in tasks {
+        let body = task.await.expect("join close");
+        assert_eq!(body["schema"], "momo.model_key_unknown_attempt_close.v0");
+        assert_eq!(body["attemptId"], team_atts[0].to_string());
+        assert_eq!(body["confirmedSpentMicroUsd"], USD);
+        assert_eq!(body["unknownReservedMicroUsd"], 3 * USD);
+        if body["changed"] == true {
+            changed_count += 1;
+        }
+        outcomes.push(body["outcome"].as_str().expect("outcome").to_string());
+    }
+    outcomes.sort();
+    assert_eq!(outcomes, ["already_closed", "closed"]);
+    assert_eq!(changed_count, 1);
+    assert_eq!(close_audits(&su, team_atts[0]).await.len(), 1);
+
+    let owner_after_list: Value = http
+        .get(&attempts_url)
+        .bearer_auth(&tok_owner)
+        .send()
+        .await
+        .expect("owner list after close")
+        .json()
+        .await
+        .expect("parse list after close");
+    assert_eq!(
+        owner_after_list["attempts"].as_array().expect("arr").len(),
+        3,
+        "closed attempt must leave pending list (4 -> 3)"
+    );
+    // Closing an attempt does NOT clear the hold automatically (ADR-0147 D4).
+    let hold_still_unconfirmed: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT confirmed_at FROM model_key_unknown_hold WHERE id = $1")
+            .bind(team_hold_id)
+            .fetch_one(&su)
+            .await
+            .expect("read team hold");
+    assert!(hold_still_unconfirmed.is_none());
+
+    // Now that pending == 3 (< 4), existing confirm endpoint succeeds with 200!
+    let team_confirm_resp = http
+        .post(&team_confirm_url)
+        .bearer_auth(&tok_owner)
+        .send()
+        .await
+        .expect("confirm team hold after close");
+    assert_eq!(team_confirm_resp.status(), 200);
+    let team_confirm_json: Value = team_confirm_resp.json().await.expect("parse team confirm");
+    assert_eq!(team_confirm_json["outcome"], "confirmed");
+    assert_eq!(team_confirm_json["changed"], true);
+
+    // 7. Positive control (personal key): member closes one own personal attempt via HTTP
+    //    (`not_billed`), pending drops 4 -> 3, hold stays latched until member confirms (200).
+    let p_close_resp = http
+        .post(&personal_close_url)
+        .bearer_auth(&tok_member)
+        .json(&not_billed_body)
+        .send()
+        .await
+        .expect("member close personal attempt");
+    assert_eq!(p_close_resp.status(), 200);
+    let p_close_json: Value = p_close_resp.json().await.expect("parse personal close");
+    assert_eq!(p_close_json["outcome"], "closed");
+    assert_eq!(p_close_json["changed"], true);
+    assert_eq!(p_close_json["confirmedSpentMicroUsd"], 0);
+    assert_eq!(p_close_json["unknownReservedMicroUsd"], 3 * USD);
+    assert_eq!(close_audits(&su, personal_atts[0]).await.len(), 1);
+
+    let member_after_list: Value = http
+        .get(&attempts_url)
+        .bearer_auth(&tok_member)
+        .send()
+        .await
+        .expect("member list after close")
+        .json()
+        .await
+        .expect("parse member list after close");
+    assert_eq!(
+        member_after_list["attempts"].as_array().expect("arr").len(),
+        3
+    );
+    let p_hold_still_unconfirmed: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT confirmed_at FROM model_key_unknown_hold WHERE id = $1")
+            .bind(personal_hold_id)
+            .fetch_one(&su)
+            .await
+            .expect("read personal hold");
+    assert!(p_hold_still_unconfirmed.is_none());
+
+    let p_confirm_resp = http
+        .post(&personal_confirm_url)
+        .bearer_auth(&tok_member)
+        .send()
+        .await
+        .expect("confirm personal hold after close");
+    assert_eq!(p_confirm_resp.status(), 200);
+    let p_confirm_json: Value = p_confirm_resp.json().await.expect("parse personal confirm");
+    assert_eq!(p_confirm_json["outcome"], "confirmed");
+    assert_eq!(p_confirm_json["changed"], true);
+
+    cleanup_team_chain_keys(&su, &[team_key]).await;
 }

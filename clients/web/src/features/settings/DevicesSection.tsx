@@ -13,7 +13,8 @@ import { DeviceLinkCard } from "./DeviceLinkCard";
 import { LinkedDevicesList, type BeforeUnlink } from "./LinkedDevicesList";
 import { LINKED_DEVICES_QUERY_KEY } from "./linkedDevicesQuery";
 import { DeviceKeysBlock } from "./DeviceKeysBlock";
-import { DEVICE_KEYS_QUERY_KEY, hostDeliveryCopy } from "./deviceKeysShared";
+import { DEVICE_KEYS_QUERY_KEY, PHONE_REVOKED_TOO_KEYS } from "./deviceKeysShared";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 설정 > 기기 (#3578 S4). 전부 **내 것**이다: 내 계정에 QR로 연결한 기기, 지시에 서명하는
@@ -39,6 +40,7 @@ export function DevicesSection({
   workPolicy?: boolean;
 }) {
   const client = useQueryClient();
+  const formatMessage = useFormatMessage();
   // The R2 root lives in the desktop shell (#3025). A browser tab shows the
   // linked devices as before and nothing about signing.
   const signing = isDesktop() && workspaceId && memberId ? { workspaceId, memberId } : null;
@@ -69,9 +71,9 @@ export function DevicesSection({
             revokedAtMs: letter.revokedAtMs,
             signature: letter.signature,
           });
-          return `그 폰의 지시 권한도 끊었어요. ${hostDeliveryCopy(letter.host)}`;
+          return formatMessage(PHONE_REVOKED_TOO_KEYS[letter.host.state]);
         } catch {
-          return "지시 권한 해제에 서명하지 못했어요. 연결을 끊으면 서버에서는 그 폰의 키도 함께 해제돼요.";
+          return formatMessage("settings.devices.revokeSignFailed");
         } finally {
           void client.invalidateQueries({
             queryKey: DEVICE_KEYS_QUERY_KEY(signing.workspaceId),
@@ -102,8 +104,8 @@ export function DevicesSection({
       )}
       <LinkedDevicesList offline={offline} beforeUnlink={beforeUnlink} />
       <SettingsSection
-        title="폰 연결"
-        description="이 계정을 폰에서도 쓰려면 QR을 만들어 폰으로 찍어요."
+        title={formatMessage("settings.devices.linkTitle")}
+        description={formatMessage("settings.devices.linkDescription")}
         testId="device-link-section"
       >
         <DeviceLinkCard

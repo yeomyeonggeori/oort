@@ -1,8 +1,9 @@
 import {beforeAll, describe, expect, it} from 'vitest';
 import {
-  anchorSeal, ceilings, checkSurface, compareSurface, compareWithBase, dirtyScannedFiles, extractDirectCopy,
-  isProductSource, landLedger, messageKeys, raiseLedger, readLedger, scanSurface, serializeLedger, shrinkLedger,
-  surfaceFiles, surfaceOf, validateLedger, type Ledger,
+  LANGUAGE_DATA, anchorSeal, ceilings, checkLanguageData, checkSurface, compareSurface, compareWithBase,
+  dirtyScannedFiles, extractDirectCopy, extractLanguageData, findLanguageDataRenderViolations, isProductSource,
+  landLedger, messageKeys, raiseLedger, readLedger, scanSurface, serializeLedger, shrinkLedger, surfaceFiles,
+  surfaceOf, validateLedger, type Ledger,
 } from './tooling/direct-copy.mjs';
 import {ANCHOR_SCENARIO_FILES, readRepoFile, runAnchorScenario, withTempTree} from './tooling/direct-copy-ci-fixture.mjs';
 
@@ -376,5 +377,80 @@ describe('committed ledger', () => {
 
   it('keeps shared-core direct copy within its allowance', () => {
     expect(() => checkSurface('core')).not.toThrow();
+  });
+});
+
+describe('language-data category (#6851)', () => {
+  const AI_HUB_MODEL = 'packages/momo-core/src/features/ai/aiHubModel.ts';
+
+  it('counts non-rendered language data separately from UI copy in aiHubModel.ts', () => {
+    const source = readRepoFile(AI_HUB_MODEL);
+    const extracted = extractDirectCopy(AI_HUB_MODEL, source, messageKeys());
+    const lang = extractLanguageData(AI_HUB_MODEL, source, messageKeys());
+    // 화면 글은 0이고, 설정 문구 칸(#6848) 몫인 다리 상수 1(AI_TEAM_AGENT_ROW_NAME_KO)만 남는다.
+    expect({ko: extracted.ko, en: extracted.en, cat: extracted.cat}).toEqual({ko: 1, en: 0, cat: 0});
+    expect(lang.total).toBe(148);
+    expect(lang.slots).toEqual({
+      LEGACY_TERM_MAP: 93,
+      AI_GLOSSARY_ABSORBS: 40,
+      AI_GLOSSARY_BANS: 1,
+      'AI_HUB_SECTIONS.keywords': 14,
+    });
+    expect(checkLanguageData('core', {[AI_HUB_MODEL]: lang})).toEqual([]);
+  });
+
+  it('RED: language-data counts may not grow in any declared slot', () => {
+    const base = readRepoFile(AI_HUB_MODEL);
+    const moreLegacy = base.replace(
+      'export const AI_GLOSSARY_BANS =',
+      'export const AI_GLOSSARY_BANS = "추가 금지어" + ',
+    );
+    const res1 = extractLanguageData(AI_HUB_MODEL, moreLegacy, messageKeys());
+    expect(checkLanguageData('core', {[AI_HUB_MODEL]: res1}).join('\n'))
+      .toMatch(/AI_GLOSSARY_BANS\): language-data 1 → 2/);
+
+    const moreKeyword = base.replace(
+      'keywords: ["구독", "로그인", "claude", "codex", "api 키"]',
+      'keywords: ["구독", "로그인", "새별칭", "claude", "codex", "api 키"]',
+    );
+    const res2 = extractLanguageData(AI_HUB_MODEL, moreKeyword, messageKeys());
+    expect(checkLanguageData('core', {[AI_HUB_MODEL]: res2}).join('\n'))
+      .toMatch(/AI_HUB_SECTIONS\.keywords\): language-data 14 → 15/);
+    expect(LANGUAGE_DATA[AI_HUB_MODEL]?.['AI_HUB_SECTIONS.keywords']?.max).toBe(14);
+  });
+
+  it('has zero render paths for language-data constants across all product sources', () => {
+    expect(findLanguageDataRenderViolations()).toEqual([]);
+  });
+
+  it('RED: catches any product file that imports, renders, or misuses a language-data constant', () => {
+    const fakeWeb = 'clients/web/src/features/aiHub/LeakyPane.tsx';
+    const fakeBypass = 'clients/web/src/features/aiHub/BypassPane.tsx';
+    const fakeRegistry = 'packages/momo-core/src/features/commands/registry.ts';
+    const overrides: Record<string, string> = {
+      [fakeWeb]: [
+        'import { AI_GLOSSARY_BANS, AI_HUB_SECTIONS, LEGACY_TERM_MAP } from "@momo/core/features/ai/aiHubModel";',
+        'export function LeakyPane() { return <div>{AI_GLOSSARY_BANS}{LEGACY_TERM_MAP.length}{AI_HUB_SECTIONS[0].keywords.join(",")}</div>; }',
+      ].join('\n'),
+      [fakeBypass]: [
+        'import * as m from "@momo/core/features/ai/aiHubModel";',
+        'const a = m["AI_GLOSSARY_BANS"];',
+        'const b = m.AI_HUB_SECTIONS.map(s => s.keywords.join(","));',
+        'const c = m.AI_HUB_SECTIONS.map(({ keywords }) => keywords.join(","));',
+        'const d = m.aiHubSection("accounts"); export const out = [a, b, c, d.keywords[0]];',
+      ].join('\n'),
+      [fakeRegistry]: 'const x = AI_HUB_SECTIONS.map(s => ({ title: s.keywords[0] }));',
+    };
+    const violations = findLanguageDataRenderViolations({
+      files: [fakeWeb, fakeBypass, fakeRegistry],
+      readSource: file => overrides[file] ?? '',
+    });
+    expect(violations.join('\n')).toMatch(/LeakyPane\.tsx: references language-data constant AI_GLOSSARY_BANS/);
+    expect(violations.join('\n')).toMatch(/LeakyPane\.tsx: references language-data constant LEGACY_TERM_MAP/);
+    expect(violations.join('\n')).toMatch(/LeakyPane\.tsx: reads language-data field AI_HUB_SECTIONS\.keywords/);
+    expect(violations.join('\n')).toMatch(/BypassPane\.tsx: references language-data constant AI_GLOSSARY_BANS via bracket access/);
+    expect(violations.join('\n')).toMatch(/BypassPane\.tsx: reads language-data field AI_HUB_SECTIONS\.keywords/);
+    expect(violations.join('\n')).toMatch(/BypassPane\.tsx: destructures language-data field AI_HUB_SECTIONS\.keywords/);
+    expect(violations.join('\n')).toMatch(/registry\.ts: uses language-data field AI_HUB_SECTIONS\.keywords/);
   });
 });

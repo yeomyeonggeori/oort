@@ -1,4 +1,5 @@
 import type { NeedsMe } from "@momo/core/features/inbox/needsMe";
+import { idleCounts, type IdleCheckState } from "@momo/core/features/workspace/idleAccountCheck";
 import { PANE_UNSEEN_LABEL } from "@momo/core/features/workbench/paneStatus";
 
 // =============================================================================
@@ -109,4 +110,17 @@ export function destinationMarks(input: {
     mine,
     scheduled: { pill: badgeFor({ needsMe: input.scheduledFailed }), dot: null },
   };
+}
+
+/**
+ * 쉬는 워크스페이스 타일의 표지(ADR-0227 D10 · 시안 5 K1). 같은 문법이다: 나를 부른 글의 수는 잉크 알약,
+ * 안 읽은 글만 있으면 수 없는 호박 점, 둘이 겹치면 알약 하나만(필요 > 일반). 수는 「준비됨」에만 있다 —
+ * 모름 · 불러오는 중 · 오류는 아무것도 그리지 않는다(I-13: 확인하지 못한 곳을 「없음」처럼 그리지 않는다).
+ */
+export function idleWorkspaceMark(state: IdleCheckState): DestinationMark {
+  const counts = idleCounts(state);
+  if (counts === null) return NONE;
+  const pill = badgeFor({ needsMe: counts.needsMe });
+  if (pill !== null) return { pill, dot: null };
+  return counts.hasUnread ? { pill: null, dot: "amber" } : NONE;
 }

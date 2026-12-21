@@ -5,9 +5,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/i18n/useFormatMessage", async () => {
+  const { koreanFormatMessage } = await import("@/testing/koLocale");
+  return { useFormatMessage: () => koreanFormatMessage };
+});
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import type { MailboxEntry } from "@momo/core/features/inbox/mailbox";
 import type { FeedItem } from "@momo/core/features/inbox/model";
+import { currentAccountKey } from "@/app/queryClient";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import {
   rememberSettledApproval,
@@ -45,7 +50,7 @@ vi.mock("@/features/timeline/ApprovalActions", () => ({
     onSettled,
   }: {
     approvalId: string;
-    onSettled: (outcome: DecisionOutcome) => void;
+    onSettled: (outcome: DecisionOutcome, accountKey: string) => void;
   }) =>
     createElement(
       "button",
@@ -53,7 +58,7 @@ vi.mock("@/features/timeline/ApprovalActions", () => ({
         type: "button",
         "data-testid": "inbox-approval-approve",
         "data-id": approvalId,
-        onClick: () => onSettled(settleWith.outcome as unknown as DecisionOutcome),
+        onClick: () => onSettled(settleWith.outcome as unknown as DecisionOutcome, currentAccountKey()),
       },
       "승인"
     ),
@@ -165,7 +170,7 @@ describe("InboxDetail: 결정한 승인 (#5092 D1)", () => {
   });
 
   it("이미 결정한 승인은 스냅샷으로 다시 열어도 컨트롤이 서지 않고, 다른 승인에는 번지지 않는다", async () => {
-    rememberSettledApproval("a1", { status: "rejected", decidedAtMs: NOW });
+    rememberSettledApproval("a1", { status: "rejected", decidedAtMs: NOW }, currentAccountKey());
 
     const decided = await mount(taskEntry("a1"));
     expect(decided.querySelector('[data-testid="inbox-approval-approve"]')).toBeNull();

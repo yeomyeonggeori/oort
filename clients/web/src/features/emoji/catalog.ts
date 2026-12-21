@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import {
   Clock,
   Coffee,
@@ -106,16 +107,16 @@ export function resetCatalogForTests(): void {
 
 export const EMOJI_CATEGORY_TABS: ReadonlyArray<{
   id: "frequent" | EmojiCategoryId;
-  label: string;
+  labelKey: PlainMessageKey;
   Icon: LucideIcon;
 }> = [
-  { id: "frequent", label: "자주 씀", Icon: Clock },
-  { id: "people", label: "사람", Icon: Smile },
-  { id: "nature", label: "자연", Icon: Leaf },
-  { id: "foods", label: "음식", Icon: Coffee },
-  { id: "activity", label: "활동", Icon: Trophy },
-  { id: "places", label: "장소", Icon: MapPin },
-  { id: "objects", label: "물건", Icon: Lightbulb },
-  { id: "symbols", label: "기호", Icon: Hash },
-  { id: "flags", label: "깃발", Icon: Flag },
+  { id: "frequent", labelKey: "emoji.category.frequent", Icon: Clock },
+  { id: "people", labelKey: "emoji.category.people", Icon: Smile },
+  { id: "nature", labelKey: "emoji.category.nature", Icon: Leaf },
+  { id: "foods", labelKey: "emoji.category.foods", Icon: Coffee },
+  { id: "activity", labelKey: "emoji.category.activity", Icon: Trophy },
+  { id: "places", labelKey: "emoji.category.places", Icon: MapPin },
+  { id: "objects", labelKey: "emoji.category.objects", Icon: Lightbulb },
+  { id: "symbols", labelKey: "emoji.category.symbols", Icon: Hash },
+  { id: "flags", labelKey: "emoji.category.flags", Icon: Flag },
 ];

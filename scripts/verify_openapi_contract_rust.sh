@@ -4466,23 +4466,23 @@ guard_jq --arg ref "$MODEL_KEY_LIMIT_REF_ID" '.schema == "momo.model_key_limits.
   "the workspace admin list shows the saved team key limit"
 sample model-key-monthly-cap-put put \
   "/v1/workspaces/{workspaceId}/model-key-monthly-cap" \
-  "/v1/workspaces/$WS/model-key-monthly-cap" 200 \
+  "/v1/workspaces/$WS/model-key-monthly-cap" 400 \
   '{"monthlyCapMicroUsd":10000000}' \
   "$ACCESS"
-guard_jq '.schema == "momo.workspace_model_key_monthly_cap.v0" and .monthlyCapMicroUsd == 10000000' \
-  "workspace admin sets integer micro-USD workspace monthly cap"
+guard_jq '.error.code == "workspace_monthly_cap_unavailable"' \
+  "setting a numeric workspace monthly cap is refused until enforcement is ready (#7994)"
 sample model-key-monthly-cap-get get \
   "/v1/workspaces/{workspaceId}/model-key-monthly-cap" \
   "/v1/workspaces/$WS/model-key-monthly-cap" 200 "" "$ACCESS"
-guard_jq '.schema == "momo.workspace_model_key_monthly_cap.v0" and .monthlyCapMicroUsd == 10000000' \
-  "workspace admin reads the saved workspace monthly cap"
+guard_jq '.schema == "momo.workspace_model_key_monthly_cap.v0" and .monthlyCapMicroUsd == null' \
+  "workspace admin reads the unchanged null workspace monthly cap"
 sample model-key-monthly-cap-clear put \
   "/v1/workspaces/{workspaceId}/model-key-monthly-cap" \
   "/v1/workspaces/$WS/model-key-monthly-cap" 200 \
   '{"monthlyCapMicroUsd":null}' \
   "$ACCESS"
 guard_jq '.schema == "momo.workspace_model_key_monthly_cap.v0" and .monthlyCapMicroUsd == null' \
-  "workspace admin clears workspace monthly cap back to unlimited"
+  "workspace admin clearing workspace monthly cap with null stays allowed"
 run_sql -v ref_id="$MODEL_KEY_LIMIT_REF_ID" <<'SQL'
 BEGIN;
 SET LOCAL app.provider_link_admin = 'on';

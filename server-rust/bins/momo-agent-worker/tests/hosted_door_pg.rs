@@ -166,7 +166,7 @@ async fn seed(su: &PgPool) -> Tenant {
         .await
         .expect("workspace");
     for (id, kind, display) in [
-        (t.human_id, "human", "성재"),
+        (t.human_id, "human", "멤버 A"),
         (t.agent_id, "agent", "hermes"),
     ] {
         sqlx::query(
@@ -311,7 +311,7 @@ async fn enqueue_mention(
                     "recent_messages": [{
                         "message_id": sent.message.id, "channel_id": channel_id,
                         "seq": sent.message.seq, "author_member_id": human,
-                        "author_kind": "human", "author_display": "성재",
+                        "author_kind": "human", "author_display": "멤버 A",
                         "type": "text", "body": body,
                     }],
                     "max_output_tokens": 256,
@@ -1276,6 +1276,17 @@ async fn a_retried_attempt_whose_run_reads_failed_still_raises_the_card() {
     sqlx::query(
         "UPDATE agent_run SET status = 'failed', finished_at = now(), \
                 error = '{\"code\":\"provider_failed\"}'::jsonb WHERE id = $1",
+    )
+    .bind(run)
+    .execute(&su)
+    .await
+    .unwrap();
+    // A real retry is a job claimed a second time. Since #7790 only a re-claim (`attempts > 1`)
+    // takes the run `failed → running`; a first claim of a `failed` run is refused before the model.
+    // The job here was never claimed, so say it already had one attempt: this claim is the second.
+    sqlx::query(
+        "UPDATE outbox SET attempts = 1 \
+          WHERE kind = 'agent_job' AND (payload->>'run_id')::uuid = $1",
     )
     .bind(run)
     .execute(&su)
@@ -2413,10 +2424,18 @@ async fn a_run_that_is_not_live_is_refused_before_the_model_is_called() {
         );
         let (_, job_status, reason) = job_of(&su, run).await;
         assert_eq!(job_status, "done", "{status}");
+        // A run already cancelled is closed one step earlier, by the worker's own liveness check
+        // (#7388, `check_run_liveness`, before the door is even considered): the reason is the
+        // worker's. A run that is over or parked in another way reaches the door's refusal.
+        let expected_reason = if status == "cancelled" {
+            "run cancelled"
+        } else {
+            "hosted_door_run_not_usable"
+        };
         assert_eq!(
             reason.as_deref(),
-            Some("hosted_door_run_not_usable"),
-            "{status}: settled by the door's own refusal"
+            Some(expected_reason),
+            "{status}: settled by the refusal that comes first"
         );
         assert_eq!(ledger_rows(&su, run).await, 0, "{status}: no tokens spent");
     }

@@ -1,5 +1,7 @@
 import type { KeyboardEvent } from "react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/design/lib/cn";
+import { StatusChip } from "@/design/ui/status-chip";
 
 // =============================================================================
 // 결과 문장을 상시 노출하는 선택 목록 — 라디오와 체크박스 한 벌.
@@ -47,6 +49,10 @@ export interface ChoiceListItem {
    * 서버가 반드시 요구하는 권한이 이 자리다.
    */
   locked?: boolean;
+  /** 이름 옆 칩 한 마디(「먼저 권해요」 등). 없으면 줄은 예전 그대로다. */
+  tag?: string;
+  /** `look="card"`의 머리 아이콘 칸. */
+  icon?: LucideIcon;
 }
 
 export function ChoiceList({
@@ -61,6 +67,7 @@ export function ChoiceList({
   onActivate,
   disabled,
   lockMode = "native",
+  look = "list",
   testId,
 }: {
   name: string;
@@ -91,8 +98,14 @@ export function ChoiceList({
    * `aria` = native disabled 없이 `aria-disabled` + 보이는 잠금. 퍼널만 쓴다.
    */
   lockMode?: "native" | "aria";
+  /**
+   * `list`(기본) = 테두리 하나 + 헤어라인 줄(다른 소비자 그대로).
+   * `card` = 따로 선 카드(머리 아이콘 칸 · 오른쪽 라디오 · 고른 카드에 잉크 테두리, 주소 연결 X-1 시안).
+   */
+  look?: "list" | "card";
   testId?: string;
 }) {
+  const card = look === "card";
   const hintId = hint ? `${name}-hint` : undefined;
   const groupDescribedBy = [describedBy, hintId].filter(Boolean).join(" ") || undefined;
   const activateOnly = onActivate !== undefined;
@@ -158,8 +171,8 @@ export function ChoiceList({
       aria-describedby={groupDescribedBy}
       data-testid={testId}
     >
-      <legend className="pb-1 text-meta text-ink-muted">{legend}</legend>
-      <div className="flex flex-col overflow-hidden rounded-md border border-line">
+      <legend className={card ? "sr-only" : "pb-1 text-meta text-ink-muted"}>{legend}</legend>
+      <div className={card ? "flex flex-col gap-2" : "flex flex-col overflow-hidden rounded-md border border-line"}>
         {items.map((item) => {
           const checked = item.locked || selected.includes(item.id);
           const inert = Boolean(item.disabled) || Boolean(item.locked);
@@ -172,13 +185,16 @@ export function ChoiceList({
               key={item.id}
               htmlFor={`${name}-${item.id}`}
               className={cn(
-                "flex min-w-0 items-start gap-2 border-b border-line p-2 last:border-b-0",
+                card
+                  ? "flex min-w-0 items-start gap-3 rounded-lg p-3"
+                  : "flex min-w-0 items-start gap-2 border-b border-line p-2 last:border-b-0",
+                card && (checked ? "bg-surface outline-2 -outline-offset-2 outline-ink" : "bg-sheet"),
                 ariaLock
                   ? "cursor-default"
                   : item.disabled
                     ? "cursor-not-allowed bg-surface-hover"
                     : checked
-                      ? "cursor-pointer bg-accent-soft active:bg-surface-pressed"
+                      ? cn("cursor-pointer active:bg-surface-pressed", !card && "bg-accent-soft")
                       : "cursor-pointer hover:bg-surface-hover active:bg-surface-pressed"
               )}
               data-testid={`${name}-row`}
@@ -198,19 +214,33 @@ export function ChoiceList({
                 onChange={() => toggle(item)}
                 onKeyDown={(event) => handleKeyDown(event, item)}
                 className={cn(
-                  "mt-1 accent-accent focus-visible:focus-ring",
+                  "mt-1 focus-visible:focus-ring",
+                  card ? "order-last accent-ink" : "accent-accent",
                   ariaLock && "opacity-50"
                 )}
               />
-              <span className="flex min-w-0 flex-col gap-px">
+              {card && item.icon && (
+                <span aria-hidden="true" className="flex size-admin-tile shrink-0 items-center justify-center rounded-md bg-surface-muted text-ink [&_svg]:size-4">
+                  <item.icon />
+                </span>
+              )}
+              <span className={cn("flex min-w-0 flex-col gap-px", card && "flex-1")}>
+                {item.tag ? (
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className={cn("break-keep text-body", card && "font-semibold", ariaLock ? "text-ink-muted" : "text-ink")}>{item.label}</span>
+                    <StatusChip tone="agent" testId={`${name}-${item.id}-tag`}>{item.tag}</StatusChip>
+                  </span>
+                ) : (
                 <span
                   className={cn(
                     "break-keep text-body",
+                    card && "font-semibold",
                     ariaLock ? "text-ink-muted" : "text-ink"
                   )}
                 >
                   {item.label}
                 </span>
+                )}
                 {/* 결과 문장은 hover 뒤가 아니라 언제나 여기 있다. 그룹 잠금은
                     컨트롤만 흐리고 이름은 ink-muted, 사유는 읽힌다. 빈 설명은
                     묶지도 그리지 않는다. */}

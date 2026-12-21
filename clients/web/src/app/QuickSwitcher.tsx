@@ -21,6 +21,7 @@ import {
   MessageSquare,
   ListChecks,
   Milestone,
+  Headphones,
   PanelLeft,
   Plug,
   Sparkles,
@@ -88,6 +89,7 @@ import {
 import { globalShortcutsHeld } from "@/app/globalShortcutHold";
 import { Keycaps } from "@/app/ShortcutHelpDialog";
 import { useShortcutBindingsVersion } from "@/app/shortcutBindings";
+import { useHuddleToggle } from "@/features/huddles/useHuddleToggle";
 import {
   commandSearchTerms,
   visibleCommands,
@@ -96,14 +98,11 @@ import {
   type CommandIcon,
 } from "@momo/core/features/commands/registry";
 import {
-  COMMAND_USAGE_STORAGE_KEY,
-  EMPTY_COMMAND_USAGE,
-  parseCommandUsage,
   rankCommands,
   recordCommandUse,
-  serializeCommandUsage,
   type CommandUsage,
 } from "@momo/core/features/commands/usage";
+import { readCommandUsage, writeCommandUsage } from "@/app/commandUsageStore";
 import {
   ACTION_DESTINATION_META,
   actionDestination,
@@ -193,6 +192,7 @@ const COMMAND_ICONS: Record<CommandIcon, LucideIcon> = {
   "ai-connect": Plug,
   "ai-hub": Sparkles,
   sidebar: PanelLeft,
+  huddle: Headphones,
 };
 
 /** 명령 id → 그 명령과 같은 일을 하는 단축키. 없으면 키캡을 그리지 않는다. */
@@ -201,32 +201,6 @@ const SHORTCUT_BY_COMMAND_ID = new Map<string, KeyboardShortcut>(
     (shortcut) => shortcut.paletteCommandId !== undefined
   ).map((shortcut) => [shortcut.paletteCommandId as string, shortcut])
 );
-
-/**
- * 이 기기의 명령 사용 기록. 규칙은 코어에 있고 여기는 **저장소**만 안다.
- *
- * 저장이 막힌 브라우저(프라이빗 모드·임베디드 웹뷰 정책)에서 읽기도 쓰기도
- * 던질 수 있다. 둘 다 삼킨다: 랭킹이 없어지면 팔레트는 레지스트리의 바닥
- * 순서로 그려지고, 그 외에는 아무것도 나빠지지 않는다. 사람에게 알릴 실패가
- * 아니다 (`design/theme.ts`가 외양 저장에서 세운 규율과 같다).
- */
-function readCommandUsage(): CommandUsage {
-  try {
-    if (typeof localStorage === "undefined") return EMPTY_COMMAND_USAGE;
-    return parseCommandUsage(localStorage.getItem(COMMAND_USAGE_STORAGE_KEY));
-  } catch {
-    return EMPTY_COMMAND_USAGE;
-  }
-}
-
-function writeCommandUsage(usage: CommandUsage): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(COMMAND_USAGE_STORAGE_KEY, serializeCommandUsage(usage));
-  } catch {
-    // 위 주석과 같은 이유로 조용하다.
-  }
-}
 
 /**
  * 상태줄이 문장을 쥐고 있는 시간 (ADR-0182 D5 ② = 3s). 숫자는 한 번만 적는다: 컴포저의 예약 확정 줄이
@@ -297,10 +271,15 @@ function CommandRow({
   command: PaletteCommand;
   onRun: (command: PaletteCommand) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const Icon = COMMAND_ICONS[command.icon];
   // 재지정된 키를 힌트가 다시 읽게 한다 (#3281).
   useShortcutBindingsVersion();
   const shortcut = SHORTCUT_BY_COMMAND_ID.get(command.id);
+  const label = command.titleKey ? formatMessage(command.titleKey) : command.title;
+  const baseTerms = commandSearchTerms(command);
+  const searchTerms =
+    command.titleKey && !baseTerms.includes(label) ? [label, ...baseTerms] : baseTerms;
   return (
     <Command.Item
       role="option"
@@ -308,7 +287,7 @@ function CommandRow({
       // 줄의 정체는 id다. 검색 재료는 `keywords`(이름·작은 글씨·별칭)뿐이다 —
       // id까지 재료로 실으면 「ai」가 `nav.inbox`의 a…i에도 걸린다(#4111).
       value={command.id}
-      keywords={commandSearchTerms(command)}
+      keywords={searchTerms}
       data-testid={command.testId}
       data-command-id={command.id}
       data-member-id={command.memberId}
@@ -323,7 +302,7 @@ function CommandRow({
         )}
         aria-hidden="true"
       />
-      {command.title}
+      {label}
       {command.meta !== undefined && (
         <span className="text-meta text-ink-muted">{command.meta}</span>
       )}
@@ -460,6 +439,7 @@ export function QuickSwitcher({
 }) {
   const { session, workspaceId } = useSession();
   const sidebarCollapsed = sidebarList?.collapsed;
+  const { action: huddleAction, run: runHuddle } = useHuddleToggle();
   const navigate = useNavigate();
   const location = useLocation();
   const { showNav: showDrafts } = useDraftsPanel();
@@ -721,6 +701,8 @@ export function QuickSwitcher({
           canOpenLocalCard: () => hasLocalCardHost(currentChannelId),
           sidebarList:
             sidebarCollapsed === undefined ? undefined : { collapsed: sidebarCollapsed },
+          // 허들 단축키와 같은 판단(#2766): 머리의 단추가 서 있는 때만 줄이 선다.
+          huddle: huddleAction === null ? undefined : { action: huddleAction },
         }),
         usage
       ),
@@ -732,6 +714,7 @@ export function QuickSwitcher({
       surfaceProvided,
       currentChannelId,
       sidebarCollapsed,
+      huddleAction,
     ]
   );
 
@@ -754,6 +737,9 @@ export function QuickSwitcher({
     desktop: isDesktop(),
     // 접기는 한 프레임 뒤에 한다(위 폼들과 같은 이유): 팔레트가 캐럿을 먼저 돌려놓아야
     // 셸이 「목록 열 안의 캐럿」을 단추로 옮겨 <body>로 떨어지지 않는다.
+    // 통화는 마이크 허용 창을 띄울 수 있어 팔레트가 캐럿을 돌려놓은 뒤 한 프레임 늦게 시작한다(위 폼들과 같은 이유).
+    toggleHuddle:
+      huddleAction === null ? undefined : () => requestAnimationFrame(runHuddle),
     toggleSidebarList:
       sidebarList === undefined
         ? undefined
@@ -812,7 +798,7 @@ export function QuickSwitcher({
       writeCommandUsage(next);
       return next;
     });
-    announce(result.status);
+    announce(result.statusKey ? formatMessage(result.statusKey) : result.status);
     if (result.closesSurface) onOpenChange(false);
   }
 
@@ -939,7 +925,7 @@ export function QuickSwitcher({
                   범위 이름은 표면의 칩과 **같은 한 줄**에서 온다
                   (`searchScopeLabel`) — 진입점이 「이 채널에서」라 하고 도착한
                   칩이 다른 말을 하면 사람은 매번 대조해야 한다. */}
-              {searchEntryLabel("workspace", null, typed)}
+              {searchEntryLabel(formatMessage, "workspace", null, typed)}
             </Command.Item>
             {/* 채널 안에서 ⌘K를 열었다면 「이 채널에서」로 곧장 갈 수 있다
                 (BT-3 / #1931). 이 줄이 검색 범위의 **유일한 진입 배선**이다:
@@ -961,6 +947,7 @@ export function QuickSwitcher({
               >
                 <Search className="size-4 opacity-70" />
                 {searchEntryLabel(
+                  formatMessage,
                   "channel",
                   {
                     channelId: currentChannel.id,
@@ -1126,6 +1113,7 @@ export function QuickSwitcher({
               // Here it never has, so the handle rides along and the agent 김인턴
               // and the human 김인턴 stop being two identical lines.
               const label = channelLabelParts(
+                formatMessage,
                 channel,
                 directory,
                 session.member.id
@@ -1156,7 +1144,7 @@ export function QuickSwitcher({
 
         {people.length > 0 && (
           <Command.Group heading="사람">
-            {people.map(({ member, selectable, reason }) => (
+            {people.map(({ member, selectable, reasonKey }) => (
               <Command.Item role="option"
                 key={member.id}
                 value={`${member.displayName} ${member.handle} ${member.id}`}
@@ -1187,7 +1175,7 @@ export function QuickSwitcher({
                 </span>
                 {/* Same word the directory row uses, same token, so the two
                  * surfaces do not invent two vocabularies for one status. */}
-                {reason && <span className="text-meta text-warn">{reason}</span>}
+                {reasonKey && <span className="text-meta text-warn">{formatMessage(reasonKey)}</span>}
                 {dm.pendingMemberId === member.id && (
                   <span className="text-meta text-ink-muted">여는 중</span>
                 )}

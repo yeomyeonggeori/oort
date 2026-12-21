@@ -24,6 +24,7 @@ import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { openWorkPanel } from "@/features/agents/workLogStore";
 import { messageAnchorPath, workSessionPath } from "@/features/inbox/anchor";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   channelLabel,
   useChannels,
@@ -31,6 +32,8 @@ import {
 } from "@/features/workspace/useWorkspace";
 import { restoreDialogOpenerFocus } from "@/design/ui/dialog";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
+import { IconButton } from "@/design/ui/icon-button";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useAdeControl } from "./useAdeControl";
 import {
   ADE_DRAWER_DOM_ID,
@@ -327,6 +330,7 @@ function AdeCard({
 }
 
 export function AdeDrawer() {
+  const formatMessage = useFormatMessage();
   const { workspaceId, session } = useSession();
   const { items, nowMs, sessionsFailed, sessionsError, retrySessions } = useAdeControl(true);
   const navigate = useNavigate();
@@ -343,9 +347,9 @@ export function AdeDrawer() {
       // 명부가 아직이거나 내가 못 보는 방이면 방 이름을 지어내지 않는다.
       return channel === undefined
         ? "다른 채널"
-        : channelLabel(channel, directory, session.member.id);
+        : channelLabel(formatMessage, channel, directory, session.member.id);
     };
-  }, [channels, directory, session.member.id]);
+  }, [formatMessage, channels, directory, session.member.id]);
 
   // 캐럿을 서랍 안으로 들인다. 덮인 라우트가 `inert` 라 밖에 두면 탭이 갈 곳이
   // 없다(design/ui/dialog.tsx 의 집 규칙과 같은 이유).
@@ -451,15 +455,16 @@ export function AdeDrawer() {
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
           작업 목록
         </h2>
-        <button
-          type="button"
+        <TryOnHeadSlot layer="drawer-overlay" />
+        <IconButton
+          size="sm"
+          label={formatMessage("desktop.adeDrawer.close")}
           onClick={close}
-          aria-label="작업 목록 닫기"
           data-testid="ade-drawer-close"
-          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+          className="size-6 rounded-sm text-ink-muted"
         >
-          <X className="size-4" />
-        </button>
+          <X className="size-4" aria-hidden="true" />
+        </IconButton>
       </header>
       {sessionsFailed && (
         // 결과(아래 목록에는 에이전트 턴만 있다)가 정보라 제목 키가 그것까지 말하고, 원인은 뒤에 붙는다. 아래 턴 목록은 그대로 선다(#5279 B).

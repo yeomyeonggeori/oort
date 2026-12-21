@@ -1,9 +1,10 @@
-import {missingMemberLabel} from '@momo/core/features/workspace/directory';
+import type {PhoneShape} from './groupEnds';
+import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {
-  QUOTE_CANCEL_LABEL,
-  QUOTE_DELETED_TEXT,
-  QUOTE_JUMP_HINT,
-  QUOTE_NESTED_MARK,
+  QUOTE_CANCEL_KEY,
+  QUOTE_DELETED_KEY,
+  QUOTE_JUMP_KEY,
+  QUOTE_NESTED_KEY,
   quoteHeadAuthorId,
   type QuoteBlock as QuoteBlockModel,
 } from '@momo/core/features/timeline/quote';
@@ -16,7 +17,7 @@ import React, {useMemo} from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
-import {font, line, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, line, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {appNote} from './appVoice';
 import {otherBubbleFill, quoteHeadFor, type QuoteHeadColors} from './bubble';
@@ -47,8 +48,8 @@ import {CONV} from './convDesign';
 //   │ 세 단계예요. 릴리스 태그를 …      │  본문
 //   └────────────────────────────────┘
 //
-// 1차(ADR-0148)는 말풍선 **위**에 왼쪽 세로 규칙(2px)이 달린 블록을 세웠다. owner 의견은 「왼쪽 둥근 세로
-// 테두리는 흔한 AI 모양」이었고, 그래서 **세로 규칙은 이 표면 어디에도 없다.** 머리는 말풍선과 한 덩어리라
+// 1차(ADR-0148)는 말풍선 **위**에 왼쪽 세로 규칙(2px)이 달린 블록을 세웠다. 전형적인 AI 인용
+// 인상을 주는 왼쪽 세로 막대를 없애기로 해 **세로 규칙은 이 표면 어디에도 없다.** 머리는 말풍선과 한 덩어리라
 // 말풍선 코드(`MessageBody`)가 머리를 자기 첫 말풍선의 윗칸으로 그리고, 말풍선이 없는 자리(코드 블록뿐인
 // 글·이모티콘·첨부만 보낸 답장·줄 보기 배치)에서는 같은 머리가 **자기 말풍선**으로 선다(`QuoteHeadBubble`).
 //
@@ -94,16 +95,23 @@ import {CONV} from './convDesign';
  * 칸으로 두면 블록이 이유 없이 자리만 차지한다. `MessageRow` 가 같은 경우에 이미
  * 쓰는 낱말이다 — 같은 사실에 두 가지 말을 만들지 않는다.
  */
-const EMPTY_BODY_TEXT = '내용 없는 메시지';
-
 /** 발췌 줄들을 한 덩이로. 비었으면 빈 칸 대신 그렇다고 말한다. */
-function excerptText(lines: readonly string[], separator: string): string {
-  return lines.length === 0 ? EMPTY_BODY_TEXT : lines.join(separator);
+function excerptText(
+  lines: readonly string[],
+  separator: string,
+  emptyText: string,
+): string {
+  return lines.length === 0 ? emptyText : lines.join(separator);
 }
 
-function authorLabel(directory: Directory, memberId: string | null): string {
-  if (memberId === null) return missingMemberLabel(directory);
-  return memberNameParts(directory, memberId, missingMemberLabel(directory)).name;
+function authorLabel(
+  formatMessage: MessageService['formatMessage'],
+  directory: Directory,
+  memberId: string | null,
+): string {
+  const missing = formatMessage(missingMemberLabelKey(directory));
+  if (memberId === null) return missing;
+  return memberNameParts(directory, memberId, missing).name;
 }
 
 /**
@@ -113,14 +121,16 @@ function authorLabel(directory: Directory, memberId: string | null): string {
  * 지워진 원본) 이름을 지어내지 않고 이름 없는 문장을 말한다. 순수 함수다 — 행의 화면 낭독 문장이 같은 낱말을
  * 읽도록 `quoteAccessibilityPhrase` 도 이 함수를 쓴다(눈과 귀가 다른 문장을 말하지 않는다).
  */
-export function quoteHeadLabel(
+function quoteHeadLabel(
   block: QuoteBlockModel,
   directory: Directory,
   formatMessage: MessageService['formatMessage'],
 ): string {
   const authorId = quoteHeadAuthorId(block);
   if (authorId === null) return formatMessage('timeline.quote.headUnnamed');
-  return formatMessage('timeline.quote.head', {name: authorLabel(directory, authorId)});
+  return formatMessage('timeline.quote.head', {
+    name: authorLabel(formatMessage, directory, authorId),
+  });
 }
 
 /**
@@ -146,6 +156,7 @@ export function QuoteBlock({
   colors,
   divider = false,
   radius = 0,
+  corners,
 }: {
   block: QuoteBlockModel;
   directory: Directory;
@@ -160,6 +171,7 @@ export function QuoteBlock({
    * 띠가 모서리를 따라간다. 아래에 본문이 없으면(`divider` 없음: 머리뿐인 말풍선) 아래 두 모서리도 같은 반경이다.
    */
   radius?: number;
+  corners?: PhoneShape['corners'];
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -173,10 +185,10 @@ export function QuoteBlock({
   const label = quoteHeadLabel(block, directory, formatMessage);
   const headStyle = [
     styles.head,
-    {backgroundColor: c.fill, borderTopLeftRadius: radius, borderTopRightRadius: radius},
+    {backgroundColor: c.fill, borderTopLeftRadius: corners?.topLeft ?? radius, borderTopRightRadius: corners?.topRight ?? radius},
     divider
       ? {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line}
-      : {borderBottomLeftRadius: radius, borderBottomRightRadius: radius},
+      : {borderBottomLeftRadius: corners?.bottomLeft ?? radius, borderBottomRightRadius: corners?.bottomRight ?? radius},
   ];
   const inner = (
     <>
@@ -195,25 +207,25 @@ export function QuoteBlock({
           // 사실을 적어 두지 않으면 사람은 자기가 인용한 문장이 조용히
           // 달라진 것을 모른다.
           <Text style={[styles.mark, {color: c.excerpt}]} testID="quote-edited">
-            수정됨
+            {formatMessage('chat.quote.edited')}
           </Text>
         ) : null}
         {block.kind === 'ready' && block.quotesAnother ? (
           <Text style={[styles.mark, {color: c.excerpt}]} testID="quote-nested">
-            {QUOTE_NESTED_MARK}
+            {formatMessage(QUOTE_NESTED_KEY)}
           </Text>
         ) : null}
       </View>
       {block.kind === 'unresolved' ? (
         // 「인용했다」는 참이고 「무엇을」은 모른다. 모르면 모른다고 말한다.
         <Text style={[styles.excerpt, {color: c.excerpt}]} numberOfLines={1} testID="quote-unresolved">
-          {appNote('인용한 원본을 아직 불러오지 않았습니다')}
+          {appNote(formatMessage('chat.quote.unresolved'))}
         </Text>
       ) : block.kind === 'deleted' ? (
         // 사본을 남기지 않는 것이 삭제의 뜻이다(규칙 3). 행의 묘비와 같은
         // 낱말이고, 그 낱말은 코어가 든다.
         <Text style={[styles.excerpt, {color: c.excerpt}]} numberOfLines={1} testID="quote-tombstone">
-          {appNote(QUOTE_DELETED_TEXT)}
+          {appNote(formatMessage(QUOTE_DELETED_KEY))}
         </Text>
       ) : (
         <Text style={[styles.excerpt, {color: c.excerpt}]} numberOfLines={1} testID="quote-body">
@@ -224,13 +236,13 @@ export function QuoteBlock({
               줄이 하나도 없는 경우가 있다: 본문이 공백뿐인 메시지다(코어의
               `normalizeLines` 가 빈 줄을 버린다). 묘비가 **아니므로** 삭제라 말할 수 없고, 빈 칸으로
               두면 머리가 이유 없이 자리만 차지한다. 행이 같은 경우에 이미 쓰는 낱말을 그대로 쓴다. */}
-          {excerptText(block.lines, ' ')}
+          {excerptText(block.lines, ' ', formatMessage('chat.quote.empty'))}
           {block.truncated ? '…' : ''}
         </Text>
       )}
       {block.kind === 'ready' && attachmentCount > 0 ? (
         <Text style={[styles.mark, {color: c.excerpt}]} numberOfLines={1} testID="quote-attachments">
-          {`첨부 파일 ${attachmentCount}개`}
+          {formatMessage('chat.quote.attachments', {count: attachmentCount})}
         </Text>
       ) : null}
     </>
@@ -246,7 +258,7 @@ export function QuoteBlock({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={QUOTE_JUMP_HINT}
+      accessibilityLabel={formatMessage(QUOTE_JUMP_KEY)}
       onPress={onJump}
       style={({pressed}) => [headStyle, pressed && styles.headPressed]}
       testID="quote-block">
@@ -273,11 +285,21 @@ export function quoteAccessibilityPhrase(
   attachmentCount = 0,
 ): string {
   const head = quoteHeadLabel(block, directory, formatMessage);
-  if (block.kind === 'unresolved') return `${head}, 원본을 아직 불러오지 않음`;
-  if (block.kind === 'deleted') return `${head}, ${QUOTE_DELETED_TEXT}`;
-  return `${head}, ${excerptText(block.lines, ' ')}${
-    attachmentCount > 0 ? `, 첨부 파일 ${attachmentCount}개` : ''
-  }`;
+  if (block.kind === 'unresolved')
+    return formatMessage('chat.quote.unresolvedSpoken', {head});
+  if (block.kind === 'deleted') return formatMessage('timeline.quote.deletedSpoken', {head});
+  const excerpt = excerptText(
+    block.lines,
+    ' ',
+    formatMessage('chat.quote.empty'),
+  );
+  return attachmentCount > 0
+    ? formatMessage('chat.quote.spokenWithAttachments', {
+        head,
+        excerpt,
+        count: attachmentCount,
+      })
+    : formatMessage('chat.quote.spoken', {head, excerpt});
 }
 
 // -----------------------------------------------------------------------------
@@ -290,7 +312,7 @@ export function quoteAccessibilityPhrase(
  *
  * ## 나오는 길이 있다
  *
- * ADR-0148 미결 세 번째가 이것이고, 성재의 지적("채팅창 닫는 UX가 미흡")이 그
+ * ADR-0148 미결 세 번째(입력창·인용 닫기 수단 보강)에 해당한다:
  * 계열이다: **들어가는 길만 있고 나오는 길이 없으면 안 된다.** 그래서 닫기는
  * 44pt 를 깔고 앉은 눈에 보이는 버튼이다.
  *
@@ -315,10 +337,10 @@ export function QuoteDraftBar({
   const label = quoteHeadLabel(block, directory, formatMessage);
   const preview =
     block.kind === 'deleted'
-      ? QUOTE_DELETED_TEXT
+      ? formatMessage(QUOTE_DELETED_KEY)
       : block.kind === 'unresolved'
-      ? '원본을 아직 불러오지 않음'
-      : excerptText(block.lines, ' ');
+      ? formatMessage('chat.quote.draftUnresolved')
+      : excerptText(block.lines, ' ', formatMessage('chat.quote.empty'));
   return (
     <View style={styles.draft} testID="quote-draft">
       <View style={styles.draftText}>
@@ -339,7 +361,7 @@ export function QuoteDraftBar({
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={QUOTE_CANCEL_LABEL}
+        accessibilityLabel={formatMessage(QUOTE_CANCEL_KEY)}
         onPress={onCancel}
         style={({pressed}) => [styles.draftCancel, pressed && styles.pressed]}
         testID="quote-draft-cancel">
@@ -398,5 +420,5 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     justifyContent: 'center',
   },
   cross: {width: CONV_ICON_SIZE.cross, height: CONV_ICON_SIZE.cross},
-  pressed: {opacity: 0.6},
+  pressed: {opacity: PRESSED_OPACITY},
 });

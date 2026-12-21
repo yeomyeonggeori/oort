@@ -18,6 +18,14 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
 vi.mock("@/features/attachments/uploadTransport", () => ({
   putAttachmentBytes: (...a: unknown[]) => put(...a),
 }));
+vi.mock("@/features/attachments/imageSanitize", () => ({
+  sanitizeImageFile: async (f: File) => ({
+    ok: true,
+    file: f,
+    changed: false,
+    action: "pass-through",
+  }),
+}));
 
 const file = new File([new Uint8Array([1, 2, 3])], "me.png", { type: "image/png" });
 

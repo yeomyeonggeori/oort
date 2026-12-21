@@ -18,10 +18,11 @@ import {
 } from "@momo/core/features/settings/loginRelay";
 import { ApiError } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { InlineBanner } from "@/features/common/States";
 import { IS_TAURI } from "@/lib/env";
 import { openExternalUrl } from "@/lib/tauri";
+import { useFormatMessage } from "../../i18n/useFormatMessage";
 
 // Reading this as: settings › AI 연결 › 로그인 진행 (instance operator only) for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
@@ -68,6 +69,7 @@ export function LoginRelaySession({
   /** 열어도 되는 벤더 호스트. 앱 로그인(주소가 앱마다 다르다)은 서버의 검사에 맡기고 `null`을 넘긴다. */
   allowedHosts?: readonly string[] | null;
 }) {
+  const formatMessage = useFormatMessage();
   const [status, setStatus] = useState<LoginStatus>({ status: "pending", reason: null });
   const [now, setNow] = useState(() => Date.now());
   // 서버 시각과 이 기기 시계가 어긋나도 즉시 만료되지 않게, 시작 순간에 길이로 바꿔 이 기기의 경과만 센다.
@@ -193,7 +195,7 @@ export function LoginRelaySession({
   return (
     <div className="mt-2 flex min-w-0 flex-col gap-3 break-keep border-t border-line py-4" data-testid="login-session">
       {safe === null ? (
-        <InlineBanner message="서버가 준 주소를 열 수 없어요. 처음부터 다시 시작해 주세요." testId="login-url-refused" />
+        <InlineBanner message={formatMessage("settings.fieldsD.loginUrlRefused")} testId="login-url-refused" />
       ) : (
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <a
@@ -236,9 +238,9 @@ export function LoginRelaySession({
           <p className="break-keep text-body text-ink-muted">{copy.pasteSteps}</p>
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-meta text-ink-muted">{copy.pasteLabel}</span>
-            <Input
+            <SecretInput
               ref={pasteRef}
-              type="password"
+              revealable={false}
               autoComplete="one-time-code"
               autoCorrect="off"
               autoCapitalize="off"

@@ -1,17 +1,16 @@
 import {AgentMonthlyReport} from '../agents/AgentUsage';
 import {AGENT_USAGE_COPY} from '@momo/core/features/settings/agentUsage';
 import {
-  declaredStatusLabel,
-  effectivePresenceLabel,
-  PRESENCE_DND_HINT,
-  PRESENCE_MENU_LABEL,
+  declaredStatusLabelKey,
+  effectivePresenceLabelKey,
+  PRESENCE_DND_HINT_KEY,
+  PRESENCE_MENU_LABEL_KEY,
   PRESENCE_OPTIONS,
-  PRESENCE_WRITE_FAILED,
+  PRESENCE_WRITE_FAILED_KEY,
 } from '@momo/core/features/presence/model';
 import {
-  PAUSE_ACTIVE_NOTE,
-  PAUSE_UNTIL_CHANGE_ACTION,
-  PAUSE_UNTIL_NONE_ACTION_LABEL,
+  PAUSE_ACTIVE_NOTE_KEY,
+  PAUSE_UNTIL_NONE_ACTION_LABEL_KEY,
   pauseUntilLabel,
 } from '@momo/core/features/presence/pauseUntil';
 import {
@@ -23,7 +22,7 @@ import {
   PUSH_WORK_COMPLETE_LABEL,
 } from '@momo/core/features/settings/notificationRules';
 import {
-  CUSTOM_STATUS_MENU_LABEL,
+  CUSTOM_STATUS_MENU_LABEL_KEY,
   statusExpiryShortLabel,
   visibleCustomStatus,
 } from '@momo/core/features/presence/customStatus';
@@ -58,19 +57,19 @@ import {
 import {useNow} from '../../lib/useNow';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {
-  PUSH_PREVIEW_DETAIL,
-  PUSH_PREVIEW_LABEL,
-  PUSH_SHOW_SENDER_DETAIL,
-  PUSH_SHOW_SENDER_LABEL,
+  PUSH_PREVIEW_DETAIL_KEY,
+  PUSH_PREVIEW_LABEL_KEY,
+  PUSH_SHOW_SENDER_DETAIL_KEY,
+  PUSH_SHOW_SENDER_LABEL_KEY,
   setPushPreview,
   setPushShowSender,
   usePushPreview,
   usePushShowSender,
 } from '../../push/presentation';
 import {
-  PUSH_SWITCH_LABEL,
-  PUSH_SWITCH_OFF_FAILED,
-  pushSwitchDetail,
+  PUSH_SWITCH_LABEL_KEY,
+  PUSH_SWITCH_OFF_FAILED_KEY,
+  pushSwitchDetailKey,
   usePushSwitch,
 } from '../../push/usePushSwitch';
 import {getServerBase} from '../../storage/serverBase';
@@ -94,7 +93,7 @@ import {AvatarPage} from './AvatarPage';
 import {PauseUntilPage} from './PauseUntilPage';
 import {StatusSheet} from './StatusSheet';
 import {ActionRow, SettingsNote, SettingsSection, SwitchRow} from './settingsRows';
-import {DEVICE_KEY_TITLE, deviceKeyCopy} from '../deviceKey/copy';
+import {DEVICE_KEY_TITLE_KEY, deviceKeyCopy} from '../deviceKey/copy';
 import {DeviceKeyPanel} from '../deviceKey/DeviceKeyPanel';
 import {useDeviceKey} from '../deviceKey/useDeviceKey';
 import {MemoryPauseSection} from '../memory/MemoryPauseSection';
@@ -129,9 +128,8 @@ import {
 // =============================================================================
 // 「설정」 페이지 — 홈 머리의 내 얼굴이 여는 전체 화면 (#4457, owner 2026-10-25; 옛 `ProfileSheet` 의 자리).
 //
-// owner(2026-10-25, Buzz 설정 화면과 우리 프로필 시트를 나란히 보내며): 「버즈 기준으로 홈의 우측 위
-// 프로필을 누르면 저런식으로 보여. 우리랑 배치랑 디자인 그리고 닫기 텍스트 대신에 저런 x버튼… 페이지나
-// 드로어와 바텀시트의 적재적소 활용이 저런 느낌이야. 우리꺼는 너무 구려」.
+// Buzz 설정 구조에 맞춰 홈 우측 상단 프로필 아바타에서 진입하는 전체 화면 설정 페이지로
+// 개편하고, 닫기 글자 대신 원형 X 버튼을 두며 페이지·바텀시트의 역할을 분리했다.
 //
 // ## 페이지이지 시트가 아니다 — 전환 방식은 스택
 //
@@ -184,8 +182,8 @@ import {
 //
 // ## 상태와 알림을 여기서 바로 바꾼다 (#2848)
 //
-// 방해 금지와 알림 일시 중지는 서버에서 다른 필드지만 묶여 있다(ADR-0124 증보 2 「묶어」, owner 결재
-// 2026-09-27): 방해 금지(선언 상태)를 고르면 서버가 같은 트랜잭션에서 알림 일시 중지도 같은 기한으로 켜고,
+// 방해 금지와 알림 일시 중지는 서버에서 다른 필드지만 한 트랜잭션으로 연동된다(ADR-0124 증보 2):
+// 방해 금지(선언 상태)를 고르면 서버가 같은 트랜잭션에서 알림 일시 중지도 같은 기한으로 켜고,
 // 풀면 켜기 전 값으로 돌린다. 쓰기는 `selfStatus.ts` 가 서버의 기존 두 계약으로만 한다. 두 스위치는
 // **기한을 고르고서야 켜진다**(ADR-0204 D2, #2899): 「직접 끌 때까지」는 없다.
 //
@@ -219,17 +217,15 @@ const SUB_PAGE_TOP = space.md;
 const SUB_PAGE_TITLE: Record<
   Exclude<
     SettingsSubPage,
-    'language' | 'releaseNotes' | 'linkPreview' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    'language' | 'releaseNotes' | 'linkPreview' | 'dndUntil' | 'deviceKey' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
   >,
   string
 > = {
   usage: AGENT_USAGE_COPY.report,
   theme: '테마',
-  deviceKey: DEVICE_KEY_TITLE,
   devTools: DEV_TOOLS_TITLE,
   avatar: '프로필 사진',
   pauseUntil: NOTIFICATION_PAUSE_LABEL,
-  dndUntil: declaredStatusLabel('dnd'),
 };
 
 export function SettingsPage({
@@ -383,6 +379,7 @@ function SubPage({
   directory: Directory;
   onBack: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
@@ -397,7 +394,12 @@ function SubPage({
     () => scrollRef.current?.scrollTo({y: 0, animated: false}),
     [],
   );
-  const title = SUB_PAGE_TITLE[page];
+  const title =
+    page === 'dndUntil'
+      ? formatMessage(declaredStatusLabelKey('dnd'))
+      : page === 'deviceKey'
+        ? formatMessage(DEVICE_KEY_TITLE_KEY)
+        : SUB_PAGE_TITLE[page];
   // ‹ · VoiceOver escape · 「기한/사진을 고른 뒤 돌아가기」는 모두 같은 길로 한 겹만 벗긴다: 들어온 길의 반대로
   // 물러난 뒤 `onBack`(층 밖에서는 곧바로 `onBack`).
   const closeLayer = useLayerClose();
@@ -434,7 +436,12 @@ function SubPage({
           ) : page === 'deviceKey' ? (
             <DeviceKeyPage workspaceId={workspaceId} />
           ) : page === 'devTools' ? (
-            <DevToolsPage workspaceId={workspaceId} selfId={member.id} onTop={scrollToTop} />
+            <DevToolsPage
+              workspaceId={workspaceId}
+              selfId={member.id}
+              memberRole={memberFor(directory, member.id)?.role}
+              onTop={scrollToTop}
+            />
           ) : page === 'avatar' ? (
             <AvatarPage
               workspaceId={workspaceId}
@@ -601,7 +608,7 @@ export function SettingsContent({
   // 시안 `.a-status .fx` — 「집중 모드 · 18:00까지」. 만료가 있을 때만 붙인다.
   const customPill =
     customLine && self?.statusExpiresAtMs !== undefined
-      ? `${customLine} · ${statusExpiryShortLabel(self.statusExpiresAtMs, now)}`
+      ? `${customLine} · ${statusExpiryShortLabel(formatMessage, self.statusExpiresAtMs, now)}`
       : customLine;
   const declared: PresenceStatus | null = self
     ? setPresence.isPending && setPresence.variables
@@ -614,9 +621,9 @@ export function SettingsContent({
     : !pause.ready
       ? formatMessage('settings.notifications.checking')
       : pause.paused
-        ? PAUSE_ACTIVE_NOTE
+        ? formatMessage(PAUSE_ACTIVE_NOTE_KEY)
         : NOTIFICATION_PAUSE_DESCRIPTION;
-  const pushDetail = pushSwitchDetail(push);
+  const pushDetail = formatMessage(pushSwitchDetailKey(push));
   // 켜진 스위치는 한 번에 끄고, 꺼진 스위치는 기한을 고르는 장으로 간다(ADR-0204 D2).
   const togglePause = () => {
     if (pauseLocked) return;
@@ -636,6 +643,7 @@ export function SettingsContent({
   const server = getServerBase();
   // 줄의 값만 읽는다 — 승인을 기다리며 목록을 되읽는 일은 그 장이 열렸을 때만 한다.
   const deviceKey = deviceKeyCopy(useDeviceKey(workspaceId, {poll: false}).view);
+  const deviceKeyBadge = formatMessage(deviceKey.badgeKey);
   const themeValue = themeSummary(themeId, choice);
   // 만들 수 있거나 이미 만든 연결이 있는 사람에게만 행이 선다(`useDevToolsEntry`). 정책이 오기 전에는 서지 않는다.
   const devTools = useDevToolsEntry(workspaceId, member.id, onOpenDevTools !== undefined);
@@ -651,7 +659,7 @@ export function SettingsContent({
     <>
       <View style={styles.hero}>
         {/* 큰 얼굴과 「프로필」 카드의 「사진 바꾸기」 행이 같은 장을 연다(#4384). 얼굴만 누르게 두면
-            바꿀 수 있다는 것을 아는 사람만 바꾼다 — owner 가 「수단이 없다」고 했다. */}
+            변경 진입점을 알아채기 어려워 사진 바꾸기 수단이 없는 것처럼 보이므로 명시적 행을 함께 둔다. */}
         <Pressable
           // 낭독은 아래 「사진 바꾸기」 행이 맡는다 — 같은 단추를 두 번 읽지 않게 얼굴은 눈으로 누르는 길이다.
           accessible={onOpenAvatar === undefined}
@@ -684,12 +692,14 @@ export function SettingsContent({
             {presence ? (
               <View
                 accessible
-                accessibilityLabel={`내 상태: ${effectivePresenceLabel(presence)}`}
+                accessibilityLabel={formatMessage('presence.menu.statusLine', {
+                  status: formatMessage(effectivePresenceLabelKey(presence)),
+                })}
                 style={[styles.pill, pillTone(styles, presence)]}
                 testID="self-profile-presence">
                 <View style={[styles.pillDot, dotTone(styles, presence)]} />
                 <Text style={[styles.pillLabel, pillLabelTone(styles, presence)]}>
-                  {effectivePresenceLabel(presence)}
+                  {formatMessage(effectivePresenceLabelKey(presence))}
                 </Text>
               </View>
             ) : null}
@@ -737,11 +747,13 @@ export function SettingsContent({
       {self ? (
         <GroupCard testID="settings-status-card">
           <ListRow
-            title={CUSTOM_STATUS_MENU_LABEL}
+            title={formatMessage(CUSTOM_STATUS_MENU_LABEL_KEY)}
             value={customLine ?? '없음'}
             accessory="chevron"
             onPress={onOpenStatus}
-            accessibilityLabel={`${CUSTOM_STATUS_MENU_LABEL}, ${customLine ?? '없음'}`}
+            accessibilityLabel={formatMessage('presence.statusDialog.menuAria', {
+              line: customLine ?? '없음',
+            })}
             accessibilityHint="이모지와 짧은 글, 사라질 때를 고릅니다."
             testID="profile-status-row"
           />
@@ -753,23 +765,23 @@ export function SettingsContent({
           r1 H1). 상태의 색은 머리의 알약이 말하고, 고른 줄은 강조색·굵게·✓ 세 신호가 말한다. */}
       {declared ? (
         <SettingsSection>
-          <View accessibilityRole="radiogroup" accessibilityLabel={PRESENCE_MENU_LABEL}>
-            <GroupCard label={PRESENCE_MENU_LABEL} testID="settings-presence-card">
+          <View accessibilityRole="radiogroup" accessibilityLabel={formatMessage(PRESENCE_MENU_LABEL_KEY)}>
+            <GroupCard label={formatMessage(PRESENCE_MENU_LABEL_KEY)} testID="settings-presence-card">
               {PRESENCE_OPTIONS.map(status => {
                 const selected = status === declared;
-                const label = declaredStatusLabel(status);
+                const label = formatMessage(declaredStatusLabelKey(status));
                 return (
                   <ChoiceRow
                     key={status}
                     title={label}
-                    detail={status === 'dnd' ? PRESENCE_DND_HINT : undefined}
+                    detail={status === 'dnd' ? formatMessage(PRESENCE_DND_HINT_KEY) : undefined}
                     selected={selected}
                     disabled={setPresence.isPending && !selected}
                     onPress={() => choosePresence(status)}
                     accessibilityLabel={label}
                     accessibilityHint={
                       status === 'dnd'
-                        ? `${PRESENCE_DND_HINT} 누르면 기한을 골라요.`
+                        ? formatMessage('presence.dnd.hintPick')
                         : undefined
                     }
                     testID={`presence-option-${status}`}
@@ -783,8 +795,10 @@ export function SettingsContent({
                 <ListRow
                   title={
                     self?.dndUntilMs === undefined
-                      ? PAUSE_UNTIL_NONE_ACTION_LABEL
-                      : `${pauseUntilLabel(self.dndUntilMs, now)} · ${PAUSE_UNTIL_CHANGE_ACTION}`
+                      ? formatMessage(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)
+                      : formatMessage('presence.pauseUntil.labelWithChange', {
+                          label: pauseUntilLabel(formatMessage, self.dndUntilMs, now),
+                        })
                   }
                   accessory="chevron"
                   onPress={onOpenDndUntil}
@@ -796,7 +810,7 @@ export function SettingsContent({
           </View>
           {setPresence.isError ? (
             <SettingsNote tone="danger" testID="presence-failure">
-              {PRESENCE_WRITE_FAILED}
+              {formatMessage(PRESENCE_WRITE_FAILED_KEY)}
             </SettingsNote>
           ) : null}
         </SettingsSection>
@@ -826,7 +840,7 @@ export function SettingsContent({
               않는다. OS 가 막았으면 누르는 것이 허용 창(묻지 않음)·iOS 설정(거부)을 연다 — 두 길 다
               스위치가 대신 서므로 따로 줄을 두지 않는다. */}
           <SwitchRow
-            title={PUSH_SWITCH_LABEL}
+            title={formatMessage(PUSH_SWITCH_LABEL_KEY)}
             detail={pushDetail}
             checked={push.on}
             a11yDisabled={push.busy || push.permission === 'checking'}
@@ -850,11 +864,11 @@ export function SettingsContent({
               MMKV 를 읽지 못해서 바꿀 때 App Group 으로도 쓴다(`push/presentation.ts`). 「보낸 사람 표시」를
               끄면 건넨 사진·채널 이름과 시스템에 기부한 기록이 함께 지워진다. */}
           <SwitchRow
-            title={PUSH_PREVIEW_LABEL}
-            detail={PUSH_PREVIEW_DETAIL}
+            title={formatMessage(PUSH_PREVIEW_LABEL_KEY)}
+            detail={formatMessage(PUSH_PREVIEW_DETAIL_KEY)}
             checked={previewOn}
             onPress={() => setPushPreview(!previewOn)}
-            accessibilityHint={PUSH_PREVIEW_DETAIL}
+            accessibilityHint={formatMessage(PUSH_PREVIEW_DETAIL_KEY)}
             control={{
               kind: 'switch',
               value: previewOn,
@@ -864,11 +878,11 @@ export function SettingsContent({
             testID="profile-preview-row"
           />
           <SwitchRow
-            title={PUSH_SHOW_SENDER_LABEL}
-            detail={PUSH_SHOW_SENDER_DETAIL}
+            title={formatMessage(PUSH_SHOW_SENDER_LABEL_KEY)}
+            detail={formatMessage(PUSH_SHOW_SENDER_DETAIL_KEY)}
             checked={showSenderOn}
             onPress={() => setPushShowSender(!showSenderOn)}
-            accessibilityHint={PUSH_SHOW_SENDER_DETAIL}
+            accessibilityHint={formatMessage(PUSH_SHOW_SENDER_DETAIL_KEY)}
             control={{
               kind: 'switch',
               value: showSenderOn,
@@ -912,8 +926,10 @@ export function SettingsContent({
             <ListRow
               title={
                 pause.untilMs === undefined
-                  ? PAUSE_UNTIL_NONE_ACTION_LABEL
-                  : `${pauseUntilLabel(pause.untilMs, now)} · ${PAUSE_UNTIL_CHANGE_ACTION}`
+                  ? formatMessage(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)
+                  : formatMessage('presence.pauseUntil.labelWithChange', {
+                      label: pauseUntilLabel(formatMessage, pause.untilMs, now),
+                    })
               }
               accessory="chevron"
               onPress={onOpenPauseUntil}
@@ -981,7 +997,7 @@ export function SettingsContent({
         </GroupCard>
         {push.failed ? (
           <SettingsNote tone="danger" testID="push-failure">
-            {PUSH_SWITCH_OFF_FAILED}
+            {formatMessage(PUSH_SWITCH_OFF_FAILED_KEY)}
           </SettingsNote>
         ) : null}
         {pause.failed ? (
@@ -1007,18 +1023,24 @@ export function SettingsContent({
           testID="profile-server-row"
         />
         <ListRow
-          title={DEVICE_KEY_TITLE}
-          value={deviceKey.badge}
+          title={formatMessage(DEVICE_KEY_TITLE_KEY)}
+          value={deviceKeyBadge}
           accessory="chevron"
           onPress={onOpenDeviceKey}
-          accessibilityLabel={`${DEVICE_KEY_TITLE}, ${deviceKey.badge}`}
+          accessibilityLabel={formatMessage('auth.phoneKeyStatus.rowAccessibility', {badge: deviceKeyBadge})}
           accessibilityHint="이 폰이 에이전트에게 지시할 수 있는지와 지문을 봅니다."
           testID="profile-device-key-row"
         />
         {devTools.visible && onOpenDevTools ? (
           <ListRow
             title={DEV_TOOLS_TITLE}
-            value={devTools.count ? devToolsCountLabel(devTools.count) : undefined}
+            value={
+              devTools.count
+                ? devToolsCountLabel(devTools.count)
+                : devTools.off
+                  ? formatMessage('auth.devAccessPhone.entryOff')
+                  : undefined
+            }
             accessory="chevron"
             onPress={onOpenDevTools}
             accessibilityHint={DEV_TOOLS_ROW_HINT}

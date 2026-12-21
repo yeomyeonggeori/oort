@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, usePresence, useReducedMotion } from "motion/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -13,6 +13,18 @@ import { useQuery } from "@tanstack/react-query";
 import { uuidEq, type Channel } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { useSession } from "@/app/session";
+import { beginWorkspaceReauth, requestWorkspaceSwitch } from "@/app/workspaceSwitch";
+import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
+import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
+import type { WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
+import { copyTileServerAddress, leaveFromTile, signOutOfWorkspace, tileFocusTarget } from "./workspaceTileActions";
+import { useIdleWorkspaceStates } from "./useIdleWorkspaceStates";
+import {
+  getCurrentSlot,
+  getRailAccountsSnapshot,
+  subscribeSession,
+  updateLedgerWorkspaceCopy,
+} from "@/lib/session";
 import { isSidebarTreeInert } from "@/app/sidebarPane";
 import { useInertWhile, useShellNav } from "@/app/shellNav";
 import { useApprovalWaits } from "@/features/inbox/useInbox";
@@ -26,7 +38,6 @@ import {
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
 import {
   agentTurnBadgeCopy,
-  UNKNOWN_AGENT_NAME,
 } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
@@ -48,8 +59,8 @@ import {
 } from "@momo/core/features/sidebar/rowEmphasis";
 import {
   canCreateChannelNow,
-  DM_CLOSE_FAILURE,
-  dmCloseButtonLabel,
+  DM_CLOSE_FAILURE_KEY,
+  dmCloseButtonRef,
 } from "@momo/core/features/channels/model";
 import {
   useCreateChannelOpen,
@@ -87,7 +98,7 @@ import { useLocalPaneAttention } from "@/features/workbench/local/paneAttention"
 import { destinationActive } from "./sidebarDestinationsModel";
 import { setSidebarBodySlot } from "./sidebarBodySlot";
 import { workspaceRailTile } from "./workspaceRailModel";
-import { KomettoMark } from "@/design/brand/KomettoMark";
+import { ComettoMark } from "@/design/brand/ComettoMark";
 import { ProfileCard } from "./ProfileCard";
 import { PauseBanner } from "./PauseBanner";
 import { useNeedsMe } from "@/features/inbox/useNeedsMe";
@@ -109,12 +120,12 @@ import {
 } from "./SidebarSectionDialogs";
 import {
   deriveSidebarSections,
-  SECTION_CREATE_TITLE,
-  sidebarEmptySectionHint,
-  sidebarSectionCapMessage,
-  SIDEBAR_DMS_ALL_CLOSED_HINT,
-  SIDEBAR_PREFS_LOAD_RETRY_LABEL,
-  SIDEBAR_STARRED_TOUCH_HINT,
+  SECTION_CREATE_TITLE_KEY,
+  sidebarEmptySectionHintKey,
+  sidebarSectionCapRef,
+  SIDEBAR_DMS_ALL_CLOSED_HINT_KEY,
+  SIDEBAR_PREFS_LOAD_RETRY_KEY,
+  SIDEBAR_STARRED_TOUCH_HINT_KEY,
 } from "@momo/core/features/sidebar/sidebarSections";
 import { useSidebarDrag, type SidebarDropAction } from "./sidebarDnd";
 import {
@@ -139,14 +150,18 @@ import { findSidebarChannelRow } from "./sidebarRowFocus";
 import { dmLeaveMode, dmLeaveOffered } from "@momo/core/features/channels/dmLeave";
 import { dmCloseOffered } from "@momo/core/features/sidebar/dmVisibility";
 import { rosterLoaded } from "@momo/core/features/sidebar/goneDm";
+import { SidebarMyAgent } from "./SidebarMyAgent";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import {
   setSidebarSectionCollapsed,
   useSidebarSectionsCollapsed,
 } from "./sidebarSectionPreference";
 import { ConnectionCard } from "./ConnectionCard";
+import { HuddleBar } from "@/features/huddles/HuddleBar";
+import { HuddleSidebarGlyph } from "@/features/huddles/HuddleSidebarGlyph";
 import { showsConnectionCard } from "@momo/core/features/connection/screenState";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { cn } from "@/design/lib/cn";
 import { DRAWER_SCRIM_MOTION } from "@/design/motion";
@@ -195,8 +210,12 @@ function AgentTurnBadge({
   /** The realtime rail is connected, so this state is confirmed, not remembered. */
   live: boolean;
 }) {
-  const copy = agentTurnBadgeCopy(turns, (memberId) =>
-    memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME)
+  const formatMessage = useFormatMessage();
+  const fallbackName = formatMessage("directory.profile.kindAgent");
+  const copy = agentTurnBadgeCopy(
+    turns,
+    (memberId) => memberNameParts(directory, memberId, fallbackName),
+    formatMessage
   );
   if (!copy) return null;
   return (
@@ -226,7 +245,9 @@ export function Sidebar({
    */
   listInRoute?: boolean;
 }) {
-  const { session, workspaceId, connStatus } = useSession();
+  const { session, workspaceId, connStatus, logout } = useSession();
+  // 레일 타일 메뉴의 「워크스페이스 나가기」 확인 창(#7173). 지금 타일에만 서는 항목이다.
+  const [leaveTile, setLeaveTile] = useState<{ slot: number; name: string } | null>(null);
   const navigate = useNavigate();
   const navRef = useRef<HTMLDivElement>(null);
   // 「작업」 한 줄(ADR-0202 D6). 선택은 `/work`의 어느 보기든 「작업」이다. 옛 팀 작업 탭은 목록
@@ -279,6 +300,7 @@ export function Sidebar({
   const directoryQuery = useDirectory(workspaceId);
   const readStates = useReadStates(workspaceId);
   const { channels, dms } = channelsQuery.groups;
+  const formatMessage = useFormatMessage();
 
   // 레일이 그리는 이름은 워크스페이스의 것이다 (검수 피드백 #4a-1). 소스는 이미
   // 있는 GET /v1/workspaces/{ws} 이고, 설정 > 워크스페이스가 쓰는 것과 같은
@@ -290,7 +312,24 @@ export function Sidebar({
     retry: false,
   });
 
+  // 기기 장부의 워크스페이스 이름 사본을 최신 서버 응답으로 맞춘다(ADR-0227 D1 · 시안 5 K1).
+  const railAccounts = useSyncExternalStore(
+    subscribeSession,
+    getRailAccountsSnapshot,
+    getRailAccountsSnapshot
+  );
+  // 쉬는 워크스페이스의 안 읽은 표시(ADR-0227 D10 · #7200): 레일 타일의 배지와 낭독 이름이 읽는다.
+  const idleStateOf = useIdleWorkspaceStates();
+  const resolvedWorkspaceName = workspaceQuery.data?.name;
+  useEffect(() => {
+    if (!resolvedWorkspaceName) return;
+    updateLedgerWorkspaceCopy(getCurrentSlot(), workspaceId, {
+      workspaceName: resolvedWorkspaceName,
+    });
+  }, [resolvedWorkspaceName, workspaceId]);
+
   const wsTile = workspaceRailTile(
+    formatMessage,
     {
       name: workspaceQuery.data?.name,
       isPending: workspaceQuery.isPending,
@@ -364,7 +403,6 @@ export function Sidebar({
   // 채널 둘러보기의 문(ADR-0224 화면 ①, #5842): 정식 멤버 모두에게 같은 + 가 선다. 만들 수 있는 사람에게는 「채널 둘러보기」
   // 「새 채널 만들기」 두 줄의 메뉴이고, 일반 멤버는 줄이 하나라 바로 둘러보기가 열린다. 게스트에게는 서지 않는다(D8).
   // 셸 밖(창이 없는 화면)에서는 둘러보기 문이 없고 + 는 예전대로 만들기다.
-  const formatMessage = useFormatMessage();
   const openChannelBrowse = useOpenChannelBrowse();
   const channelBrowseOpen = useChannelBrowseOpen();
   const canBrowse =
@@ -456,12 +494,12 @@ export function Sidebar({
         .map(({ channel, reason }) => ({
           id: channel.id,
           reason,
-          name: channelLabelParts(channel, directoryQuery.directory, session.member.id, {
+          name: channelLabelParts(formatMessage, channel, directoryQuery.directory, session.member.id, {
             rosterReady,
             selfName,
           }).text,
         })),
-    [dmVisibility.closedList, openId, directoryQuery.directory, session.member.id, rosterReady, selfName]
+    [formatMessage, dmVisibility.closedList, openId, directoryQuery.directory, session.member.id, rosterReady, selfName]
   );
   // 명부·읽음 투영이 **한 번도 못 온 채 실패했을 때** 사람에게 이유를 말한다(design-review #4252 H2·M1): 전자는 상대가 있는 DM
   // 도 「불러오는 중」으로 남고, 후자는 접어야 할 나간 멤버 DM 이 도로 보인다. 말은 영향을 받는 DM 구역에만 선다(영향받는 DM 이
@@ -472,12 +510,12 @@ export function Sidebar({
       rosterFailed &&
       dms.some(
         (channel) =>
-          channelLabelParts(channel, directoryQuery.directory, session.member.id, {
+          channelLabelParts(formatMessage, channel, directoryQuery.directory, session.member.id, {
             rosterReady,
             selfName,
           }).kind === "pending"
       ),
-    [rosterFailed, dms, directoryQuery.directory, session.member.id, rosterReady, selfName]
+    [formatMessage, rosterFailed, dms, directoryQuery.directory, session.member.id, rosterReady, selfName]
   );
   const goneUnfoldedByReadFailure = useMemo(
     () =>
@@ -485,12 +523,12 @@ export function Sidebar({
       rosterReady &&
       dms.some(
         (channel) =>
-          channelLabelParts(channel, directoryQuery.directory, session.member.id, {
+          channelLabelParts(formatMessage, channel, directoryQuery.directory, session.member.id, {
             rosterReady,
             selfName,
           }).kind === "gone"
       ),
-    [readPhase, rosterReady, dms, directoryQuery.directory, session.member.id, selfName]
+    [formatMessage, readPhase, rosterReady, dms, directoryQuery.directory, session.member.id, selfName]
   );
   // 닫아 둔 DM 이 **열리는** 순간(주소 · ⌘K · 새 DM · 「숨긴 대화」)이 곧 다시 연다는 뜻이다(ADR-0177 D8). 다시 열지 않으면 사람이
   // 일부러 연 대화가 다른 곳으로 옮겨 가는 순간 도로 사라진다. 서버가 닫기를 기억하면 `DELETE` 를 보내고(**닫은 적이 있을 때만**:
@@ -776,6 +814,7 @@ export function Sidebar({
     // not decide which one it is. 이름은 어느 표면에서나 같은 한 함수(channelLabelParts)가
     // 정한다 - 상대를 못 찾아도 「다이렉트 메시지」가 아니라 「나간 멤버」 등이다(#3675).
     const label = channelLabelParts(
+      formatMessage,
       channel,
       directoryQuery.directory,
       session.member.id,
@@ -853,7 +892,11 @@ export function Sidebar({
         onClose={
           closeOffered && !touchSurface ? () => closeDmRow(channel) : undefined
         }
-        closeLabel={channel.kind === "dm" ? dmCloseButtonLabel(label.text) : undefined}
+        closeLabel={
+          channel.kind === "dm"
+            ? formatMessage("channels.menu.dmCloseAria", dmCloseButtonRef(label.text).values)
+            : undefined
+        }
         unreadCount={counts.unreadCount}
         mentionCount={counts.mentionCount}
         trailing={
@@ -873,6 +916,8 @@ export function Sidebar({
               directory={directoryQuery.directory}
               live={railLive}
             />
+            {/* 통화 중인 채널 · DM의 표지는 안 읽음 알약 앞에 선다(#2766, 시안 19 U2). */}
+            <HuddleSidebarGlyph channel={channel} />
           </>
         }
         testId="channel-item"
@@ -924,6 +969,27 @@ export function Sidebar({
     );
   }
 
+  const tileMenu: WorkspaceTileMenuActions = {
+    copyAddress: copyTileServerAddress,
+    openSettings: (slot) => {
+      if (slot !== railAccounts.currentSlot) {
+        // 쉬는 타일(#7188): 그 칸으로 전환하고, 전환이 끝났을 때만 설정을 연다(실패면 전환 배너 그대로).
+        const name = railAccounts.accounts.find((account) => account.slot === slot)?.workspaceName ?? "";
+        requestWorkspaceSwitch({ targetSlot: slot, targetLabel: name, fromSlot: railAccounts.currentSlot, fromSession: session, thenRoute: "/settings?section=workspace" });
+        return;
+      }
+      rememberSettingsOpener(document.querySelector<HTMLElement>('[data-testid="workspace-current"]'));
+      navigate("/settings?section=workspace");
+    },
+    signOut: (slot) => {
+      signOutOfWorkspace(slot, { session, logoutCurrent: () => logout() });
+    },
+    leave: (slot, name) => setLeaveTile({ slot, name }),
+    reauth: (slot, name) => {
+      beginWorkspaceReauth({ targetSlot: slot, targetLabel: name, fromSlot: railAccounts.currentSlot, fromSession: session });
+    },
+  };
+
   return (
     <>
       <div
@@ -943,12 +1009,25 @@ export function Sidebar({
           }}
           workspaceId={workspaceId}
           avatarUrl={workspaceQuery.data?.avatarUrl}
+          accounts={railAccounts.accounts}
+          currentSlot={railAccounts.currentSlot}
+          onSelectSlot={(targetSlot, targetLabel, viaKeyboard) => {
+            requestWorkspaceSwitch({
+              targetSlot,
+              targetLabel,
+              fromSlot: railAccounts.currentSlot,
+              fromSession: session,
+              focusTarget: viaKeyboard,
+            });
+          }}
           active={railActive}
           collapsed={railCollapsed}
           marks={railMarks}
+          tileMenu={tileMenu}
+          idleStateOf={idleStateOf}
           footer={
             <div className="safe-area-bottom flex flex-col items-center gap-2">
-              {/* 「업데이트」 알약의 작은 모양(owner 2026-11-11 「접힌 사이드바에서도 보이게」): 접힘(⌘B)에서만, 아바타 위.
+              {/* 「업데이트」 알약의 작은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
                   레일은 위(목적지)와 아래(아바타)에 붙어 있고 그 사이 빈 칸이 이 자리를 받으므로 뜨고 질 때 아무것도 움직이지 않는다. */}
               {railCollapsed && <UpdateButton placement="rail" />}
               {/* 접힘(⌘B)에서만 프로필이 레일에 아바타로 선다. 펼친 동안은 목록 끝의 한 줄이다(#3574). */}
@@ -970,7 +1049,7 @@ export function Sidebar({
               전에는 아무 글자도 세우지 않는다(#4a-1, workspaceRailModel). */}
           <div className="sidebar-ws" data-testid="sidebar-workspace-header">
             <span className="sidebar-ws-logo">
-              <KomettoMark className="size-full object-cover" />
+              <ComettoMark className="size-full object-cover" />
             </span>
             <span
               className="sidebar-ws-name"
@@ -981,18 +1060,18 @@ export function Sidebar({
             </span>
             {/* 폰에서만 서는 닫기 (goal B6). 넓은 창에서 사이드바는 닫히는 것이
                 아니라 그냥 거기 있으므로, 이 버튼은 그때 아무 일도 하지 않는다. */}
-            <Tooltip label="채널 목록 닫기" side="bottom" className="mobile-only">
-              <button
-                ref={closeRef}
-                type="button"
-                onClick={closeDrawer}
-                aria-label="채널 목록 닫기"
-                data-testid="close-sidebar-drawer"
-                className="mobile-only tap-target flex size-control shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <IconButton
+              ref={closeRef}
+              size="md"
+              onClick={closeDrawer}
+              label={formatMessage("sidebar.action.closeChannelList")}
+              tooltipSide="bottom"
+              tooltipClassName="mobile-only"
+              data-testid="close-sidebar-drawer"
+              className="mobile-only tap-target rounded-md text-ink-muted"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </IconButton>
           </div>
           <div className="flex items-center">
             {/* 데스크톱 접기 토글은 타이틀바에 한 자리만 산다 (#1864). 여기 두면
@@ -1007,7 +1086,7 @@ export function Sidebar({
               data-testid="open-quick-switcher"
             >
               <Search className="size-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 truncate">검색과 이동</span>
+              <span className="min-w-0 truncate">{formatMessage("sidebar.action.searchAndNavigate")}</span>
               {/* 폰에는 ⌘ 키가 없다 (goal B6). 누를 수 없는 단축키를 컨트롤에
                   적어 두면 그만큼의 폭을 쓰면서 아무것도 알려주지 않는다.
 
@@ -1025,9 +1104,11 @@ export function Sidebar({
               className="px-2 py-1 text-meta text-warn"
               data-testid="agent-fixture-notice"
             >
-              {fixtureMode === "live"
-                ? "에이전트 활동 픽스처: 아래 턴과 연결 상태는 실제가 아닙니다."
-                : "에이전트 활동 픽스처: 아래 턴은 실제가 아니고 레일은 끊긴 상태입니다."}
+              {formatMessage(
+                fixtureMode === "live"
+                  ? "sidebar.fixture.liveNotice"
+                  : "sidebar.fixture.offlineNotice"
+              )}
             </p>
           )}
 
@@ -1091,7 +1172,7 @@ export function Sidebar({
               className="sidebar-list-body overscroll-contain min-h-0 flex-1 overflow-y-auto"
               data-testid="channel-list"
             >
-            <nav aria-label="채널과 메시지">
+            <nav aria-label={formatMessage("sidebar.navigation.channelsAndMessages")}>
               {/* 배치에 대해 사이드바가 하는 말은 **한 번에 하나**다.
  
                   · 읽기 실패(design-review #1932 B-1): 배치를 한 번도 못 읽었다.
@@ -1108,15 +1189,15 @@ export function Sidebar({
                   된다. 읽기 실패가 더 근본이므로 그것이 이긴다. */}
               {sidebarPrefs.loadError ? (
                 <InlineBanner
-                  message={sidebarPrefs.loadError}
-                  actionLabel={SIDEBAR_PREFS_LOAD_RETRY_LABEL}
+                  message={formatMessage(sidebarPrefs.loadError.key, sidebarPrefs.loadError.values as never)}
+                  actionLabel={formatMessage(SIDEBAR_PREFS_LOAD_RETRY_KEY)}
                   onAction={sidebarPrefs.retryLoad}
                   testId="sidebar-prefs-load-error"
                 />
               ) : sidebarPrefs.error ? (
                 <InlineBanner
-                  message={sidebarPrefs.error}
-                  actionLabel="닫기"
+                  message={formatMessage(sidebarPrefs.error.key, sidebarPrefs.error.values as never)}
+                  actionLabel={formatMessage("notifications.banner.dismiss")}
                   onAction={sidebarPrefs.dismissError}
                   testId="sidebar-prefs-error"
                 />
@@ -1133,7 +1214,7 @@ export function Sidebar({
                   별표를 붙이는 일이고, 그 뜻은 `resolveSidebarDrop` 이 갖는다. */}
               {starredSection.channels.length > 0 && (
                 <SidebarSection
-                  title={starredSection.title}
+                  title={formatMessage(starredSection.titleKey)}
                   sectionId={starredSection.id}
                   collapsed={collapsedSections[starredSection.id] === true}
                   onCollapsedChange={(next) =>
@@ -1153,14 +1234,14 @@ export function Sidebar({
                       표면이 자기 문에 대해 참말을 한다(BT-4 H-1 규율). */}
                   {touchSurface && (
                     <li className="px-2 py-1 text-meta text-ink-muted">
-                      {SIDEBAR_STARRED_TOUCH_HINT}
+                      {formatMessage(SIDEBAR_STARRED_TOUCH_HINT_KEY)}
                     </li>
                   )}
                 </SidebarSection>
               )}
 
               <SidebarSection
-                title={baseChannelSection.title}
+                title={formatMessage(baseChannelSection.titleKey)}
                 sectionId={baseChannelSection.id}
                 collapsed={collapsedSections[baseChannelSection.id] === true}
                 onCollapsedChange={(next) =>
@@ -1185,16 +1266,17 @@ export function Sidebar({
                       <DropdownMenu onOpenChange={setChannelAddMenuOpen}>
                         <Tooltip label={formatMessage("channels.browse.menuLabel")} side="bottom">
                           <DropdownMenuTrigger asChild>
-                            <button
+                            <IconButton
                               ref={newChannelRef}
-                              type="button"
-                              aria-label={formatMessage("channels.browse.menuLabel")}
+                              size="sm"
+                              label={formatMessage("channels.browse.menuLabel")}
+                              tooltip={false}
                               data-testid="new-channel"
                               data-section-action=""
-                              className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+                              className="tap-target rounded-sm text-ink-muted"
                             >
                               <Plus className="size-4" aria-hidden="true" />
-                            </button>
+                            </IconButton>
                           </DropdownMenuTrigger>
                         </Tooltip>
                         <DropdownMenuContent align="end" data-testid="new-channel-menu">
@@ -1219,37 +1301,35 @@ export function Sidebar({
                         </DropdownMenuContent>
                       </DropdownMenu>
                     ) : canBrowse ? (
-                      <Tooltip label={formatMessage("channels.browse.title")} side="bottom">
-                        <button
-                          ref={newChannelRef}
-                          type="button"
-                          onClick={() => openChannelBrowse?.({ opener: newChannelRef.current })}
-                          aria-label={formatMessage("channels.browse.title")}
-                          data-testid="new-channel"
-                          data-section-action=""
-                          className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-                        >
-                          <Plus className="size-4" aria-hidden="true" />
-                        </button>
-                      </Tooltip>
+                      <IconButton
+                        ref={newChannelRef}
+                        size="sm"
+                        onClick={() => openChannelBrowse?.({ opener: newChannelRef.current })}
+                        label={formatMessage("channels.browse.title")}
+                        tooltipSide="bottom"
+                        data-testid="new-channel"
+                        data-section-action=""
+                        className="tap-target rounded-sm text-ink-muted"
+                      >
+                        <Plus className="size-4" aria-hidden="true" />
+                      </IconButton>
                     ) : canCreate ? (
                     /* size-control-sm(28px): WCAG 2.2 최소 타깃 24px에 딱 걸치던
                        크기를 하우스 컨트롤 높이로 올린다. 사이드바의 아이콘 버튼
                        셋(+ · 새 DM)이 같은 규격이다. 설정은 프로필 카드 행으로
                        이사했다. */
-                    <Tooltip label="새 채널 만들기" side="bottom">
-                      <button
-                        ref={newChannelRef}
-                        type="button"
-                        onClick={() => openCreateChannel(newChannelRef.current)}
-                        aria-label="새 채널 만들기"
-                        data-testid="new-channel"
-                        data-section-action=""
-                        className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-                      >
-                        <Plus className="size-4" aria-hidden="true" />
-                      </button>
-                    </Tooltip>
+                    <IconButton
+                      ref={newChannelRef}
+                      size="sm"
+                      onClick={() => openCreateChannel(newChannelRef.current)}
+                      label={formatMessage("channels.browse.menuCreate")}
+                      tooltipSide="bottom"
+                      data-testid="new-channel"
+                      data-section-action=""
+                      className="tap-target rounded-sm text-ink-muted"
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                    </IconButton>
                     ) : rosterSettled ? null : (
                       /* 명부를 기다리는 동안 자리만 지킨다. 호버 클러스터가 열렸을
                          때만 마운트되므로 rest 헤더 높이는 흔들리지 않는다. */
@@ -1266,34 +1346,30 @@ export function Sidebar({
                         비활성으로 남기고 **사유를 이름으로 든다**(M-3). 사라진 문과
                         아직 못 찾은 문을 사람은 구분하지 못한다. */}
                     {canEditSections && (
-                      <Tooltip
-                        label={sidebarPrefs.canCreate ? SECTION_CREATE_TITLE : sidebarSectionCapMessage()}
-                        side="bottom"
+                      <IconButton
+                        ref={newSectionRef}
+                        size="sm"
+                        disabled={!sidebarPrefs.canCreate}
+                        onClick={() =>
+                          setNameDialog({
+                            mode: "create",
+                            sectionId: null,
+                            name: "",
+                            opener: newSectionRef.current,
+                          })
+                        }
+                        label={
+                          sidebarPrefs.canCreate
+                            ? formatMessage(SECTION_CREATE_TITLE_KEY)
+                            : formatMessage(sidebarSectionCapRef().key, sidebarSectionCapRef().values)
+                        }
+                        tooltipSide="bottom"
+                        data-testid="new-section"
+                        data-section-action=""
+                        className="tap-target rounded-sm text-ink-muted"
                       >
-                        <button
-                          ref={newSectionRef}
-                          type="button"
-                          disabled={!sidebarPrefs.canCreate}
-                          onClick={() =>
-                            setNameDialog({
-                              mode: "create",
-                              sectionId: null,
-                              name: "",
-                              opener: newSectionRef.current,
-                            })
-                          }
-                          aria-label={
-                            sidebarPrefs.canCreate
-                              ? SECTION_CREATE_TITLE
-                              : sidebarSectionCapMessage()
-                          }
-                          data-testid="new-section"
-                          data-section-action=""
-                          className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50"
-                        >
-                          <FolderPlus className="size-4" aria-hidden="true" />
-                        </button>
-                      </Tooltip>
+                        <FolderPlus className="size-4" aria-hidden="true" />
+                      </IconButton>
                     )}
                   </>
                 }
@@ -1329,7 +1405,7 @@ export function Sidebar({
                     !channelsQuery.error &&
                     channels.length === 0 && (
                       <EmptyInvite
-                        headline="채널 목록이 비어 있습니다."
+                        headline={formatMessage("sidebar.channels.empty")}
                         actions={
                           canCreate ? (
                             <Button
@@ -1341,7 +1417,7 @@ export function Sidebar({
                               onClick={() => openCreateChannel()}
                               data-testid="sidebar-create-channel"
                             >
-                              채널 만들기
+                              {formatMessage("inbox.workspaceAction.channelCreate")}
                             </Button>
                           ) : undefined
                         }
@@ -1445,7 +1521,7 @@ export function Sidebar({
                         !channelsQuery.error &&
                         section.channels.length === 0 && (
                           <li className="px-2 py-1 text-meta text-ink-muted">
-                            {sidebarEmptySectionHint(!touchSurface)}
+                            {formatMessage(sidebarEmptySectionHintKey(!touchSurface))}
                           </li>
                         )}
                       {section.channels.map((channel) => rowFor(channel))}
@@ -1458,7 +1534,7 @@ export function Sidebar({
                   워크스페이스에서 DM을 시작할 길이 ⌘⇧K뿐이면 안 된다. 로딩 중에는 스켈레톤이
                   이미 위에서 한 번 말했으므로 빈 안내는 목록이 도착한 뒤에만 선다. */}
               <SidebarSection
-                title={dmSection.title}
+                title={formatMessage(dmSection.titleKey)}
                 sectionId={dmSection.id}
                 collapsed={collapsedSections[dmSection.id] === true}
                 onCollapsedChange={(next) =>
@@ -1475,18 +1551,18 @@ export function Sidebar({
                       onOpenChange={setOpenDmMenu}
                       onReopen={reopenClosedDm}
                     />
-                    <Tooltip label="새 다이렉트 메시지 (⌘⇧K)" side="bottom">
-                      <button
-                        type="button"
-                        aria-label="새 다이렉트 메시지 시작"
-                        data-testid="new-dm"
-                        data-section-action=""
-                        onClick={(event) => openNewDm(event.currentTarget)}
-                        className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-                      >
-                        <Plus className="size-4" aria-hidden="true" />
-                      </button>
-                    </Tooltip>
+                    <IconButton
+                      size="sm"
+                      label={formatMessage("sidebar.dms.newAction")}
+                      tooltip={formatMessage("sidebar.dms.newShortcut")}
+                      tooltipSide="bottom"
+                      data-testid="new-dm"
+                      data-section-action=""
+                      onClick={(event) => openNewDm(event.currentTarget)}
+                      className="tap-target rounded-sm text-ink-muted"
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                    </IconButton>
                   </>
                 }
               >
@@ -1527,8 +1603,8 @@ export function Sidebar({
                   <li>
                     <InlineBanner
                       tone="neutral"
-                      message={DM_CLOSE_FAILURE}
-                      actionLabel="확인"
+                      message={formatMessage(DM_CLOSE_FAILURE_KEY)}
+                      actionLabel={formatMessage("sidebar.action.acknowledge")}
                       onAction={() => setDmCloseFailed(false)}
                       separator={false}
                       className="px-2"
@@ -1554,11 +1630,19 @@ export function Sidebar({
                     >
                       {/* 닫은 대화가 있으면 「아직 대화가 없습니다」는 거짓이다(#3963). */}
                       {closedListItems.length > 0
-                        ? SIDEBAR_DMS_ALL_CLOSED_HINT
-                        : "아직 대화가 없습니다. ⌘⇧K로 시작하세요."}
+                        ? formatMessage(SIDEBAR_DMS_ALL_CLOSED_HINT_KEY)
+                        : formatMessage("sidebar.dms.emptyHint")}
                     </li>
                   )}
               </SidebarSection>
+
+              {/* 「에이전트」 줄(#6840, 시안 O6): 내 개인 에이전트의 이름과 「나만」, 없으면 「에이전트 연결」. */}
+              <SidebarMyAgent
+                rosterReady={rosterReady}
+                members={directoryQuery.directory.members}
+                selfId={session.member.id}
+                role={selfMember?.role}
+              />
 
               {/* The turn pill covers a bounded number of (channel, agent) pairs.
                   Past that bound a row's empty trailing cell means "not watched",
@@ -1570,12 +1654,11 @@ export function Sidebar({
                 <p
                   className="px-4 py-2 text-meta text-ink-muted"
                   data-testid="agent-coverage-notice"
-                  title={`에이전트 활동 미표시: ${uncovered
-                    .map((c) => c.name ?? c.id)
-                    .join(", ")}`}
+                  title={formatMessage("sidebar.agentCoverage.hiddenTitle", {
+                    names: uncovered.map((c) => c.name ?? c.id).join(", "),
+                  })}
                 >
-                  에이전트 활동 표시가 한도에 닿았습니다. 위 목록 아래쪽 채널 일부는
-                  작업 중이어도 표시되지 않습니다.
+                  {formatMessage("sidebar.agentCoverage.hiddenDetail")}
                 </p>
               )}
             </nav>
@@ -1597,7 +1680,7 @@ export function Sidebar({
           {/* 홈 인디케이터 위로 물러나는 안전 영역은 프로필 줄과 그 위 멈춤 줄이 **함께** 진다. */}
           <div className="safe-area-bottom">
             {/* 알림이 멈춰 있으면 그 사실이 프로필 줄 **위** 한 줄로 선다(ADR-0204 D3, #3923). 카드가 뜨고
-                지는 것이 프로필 줄을 움직이면 안 된다(#4107, 성재 0.1.32 실기): 프로필 줄은 사이드바 맨
+                지는 것이 프로필 줄을 움직이면 안 된다(#4107, owner 0.1.32 실기): 프로필 줄은 사이드바 맨
                 아래에 붙어 있고 줄이 그 위로 쌓이므로, 목록이 그만큼 줄 뿐 프로필 줄의 자리는 같다.
                 프로필 카드는 전체가 버튼이라 그 안에 단추를 둘 수 없어 형제로 둔다. 접힘(⌘B)에서는 이 줄
                 대신 레일의 아바타만 있어 서지 않는다. */}
@@ -1613,12 +1696,15 @@ export function Sidebar({
                 셸의 위쪽 띠가 같은 문장으로 말한다(`showsConnectionCard`·`showsConnectionBanner`는 서로의 여집합이다).
                 뜨고 지는 것이 프로필 줄을 움직이지 않는 이유는 알림 멈춤 줄과 같다(위, #4107). */}
             {showsConnectionCard({ asDrawer, listCollapsed: channelPaneCollapsed }) && <ConnectionCard />}
+            {/* 통화 중이면 프로필 줄 바로 위에 떠 있는 허들 줄(#2764, 시안 3 S11). 통화는 셸이 쥐고 있어 접힘(⌘B)에서
+                줄이 서지 않아도 이어진다. */}
+            {!railCollapsed && <HuddleBar />}
             <div
               className="flex items-center gap-1 pt-2"
               data-testid="sidebar-profile-foot"
             >
               {!railCollapsed && profileCard(false)}
-              {/* 「업데이트」 알약(성재 결재 2026-10-16, Cursor 방식): 새 버전이 있는 동안만,
+              {/* 「업데이트」 알약(owner 결재 2026-10-16, Cursor 방식): 새 버전이 있는 동안만,
                   펼친 프로필 줄 오른쪽 도움말 아이콘 앞에. 접힘에서는 레일 아바타 위의 작은 모양이 대신 선다. */}
               {!railCollapsed && <UpdateButton />}
               <ShortcutHelpDialog />
@@ -1665,6 +1751,20 @@ export function Sidebar({
         />
       </div>
       <SidebarDrawerScrimLayer open={asDrawer && drawerOpen} onClose={closeDrawer} />
+      <LeaveWorkspaceDialog
+        open={leaveTile !== null}
+        onOpenChange={(next) => {
+          if (!next) setLeaveTile(null);
+        }}
+        workspaceId={workspaceId}
+        workspaceName={leaveTile?.name}
+        opener={leaveTile ? tileFocusTarget(leaveTile.slot) : null}
+        body={formatMessage("workspace.rail.leaveBody")}
+        send={leaveTile ? () => leaveFromTile(leaveTile.slot, workspaceId) : undefined}
+        onLeft={() => {
+          if (leaveTile) signOutOfWorkspace(leaveTile.slot, { session, logoutCurrent: () => logout() });
+        }}
+      />
     </>
   );
 }
@@ -1688,6 +1788,7 @@ export function SidebarDrawerScrimLayer({
 }
 
 export function SidebarDrawerScrim({ onClose }: { onClose: () => void }) {
+  const formatMessage = useFormatMessage();
   const [isPresent, safeToRemove] = usePresence();
   const reduceMotion = useReducedMotion();
   const ref = useRef<HTMLButtonElement>(null);
@@ -1732,7 +1833,7 @@ export function SidebarDrawerScrim({ onClose }: { onClose: () => void }) {
       className={cn("sidebar-scrim scrim-blur scrim-press", DRAWER_SCRIM_MOTION)}
       data-state={isPresent ? "open" : "closed"}
       onClick={onClose}
-      aria-label="채널 목록 닫기"
+      aria-label={formatMessage("sidebar.action.closeChannelList")}
       data-testid="sidebar-scrim"
       data-overlay-layer="scrim"
     />

@@ -1,12 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { catalog as koCatalog } from "../i18n/generated/ko-KR";
+import { createMessageCopy } from "../testkit";
 import {
   LATE_WAKE_MS,
   NetworkError,
   fetchWithDeadline,
+  networkErrorMessage,
+  networkErrorRef,
   parseRetryAfterSeconds,
   subscribeRestOutcome,
   type RestOutcome,
 } from "./http";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US" });
 
 // The bug this file exists for (MOMO-609 / parity gate G-1): a connect attempt
 // against a name the webview could not resolve left `fetch` pending, so the
@@ -53,7 +60,23 @@ describe("request deadline", () => {
       .catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(NetworkError);
     expect((failure as NetworkError).failure).toBe("timeout");
-    expect((failure as NetworkError).message).toContain("응답하지 않았어요");
+    expect((failure as NetworkError).timeoutSeconds).toBe(1);
+    expect(networkErrorRef(failure as NetworkError)).toEqual({
+      key: "connection.http.timeout",
+      values: { seconds: 1 },
+    });
+    expect(networkErrorMessage(ko, failure as NetworkError)).toBe(
+      "서버가 1초 안에 응답하지 않았어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    );
+    expect(networkErrorMessage(en, failure as NetworkError)).toBe(
+      "The server didn't respond within 1 second. Check the address and network, then try again."
+    );
+    expect(networkErrorMessage(ko, new NetworkError("timeout", 15_000))).toBe(
+      "서버가 15초 안에 응답하지 않았어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    );
+    expect(networkErrorMessage(en, new NetworkError("timeout", 15_000))).toBe(
+      "The server didn't respond within 15 seconds. Check the address and network, then try again."
+    );
   });
 
   it("counts the deadline against the body too, not just the headers", async () => {
@@ -93,7 +116,15 @@ describe("request deadline", () => {
       .then(() => null)
       .catch((error: unknown) => error);
     expect((failure as NetworkError).failure).toBe("unreachable");
-    expect((failure as NetworkError).message).toContain("서버에 닿지 못했어요");
+    expect(networkErrorRef(failure as NetworkError)).toEqual({
+      key: "connection.http.unreachable",
+    });
+    expect(networkErrorMessage(ko, failure as NetworkError)).toBe(
+      "서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    );
+    expect(networkErrorMessage(en, failure as NetworkError)).toBe(
+      "We couldn't reach the server. Check the address and network, then try again."
+    );
   });
 
   it("keeps the caller's own cancellation a cancellation", async () => {

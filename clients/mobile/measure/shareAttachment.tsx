@@ -1,16 +1,16 @@
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Appearance, AppState, Dimensions, Keyboard, Settings, Share, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Appearance, AppState, Dimensions, Keyboard, Settings, Share, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import type {GestureResponderEvent} from 'react-native';
 import {Screen} from '../src/design/atoms';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
-import {CONV} from '../src/features/conversation/convDesign';
 import type {MessageRowActions} from '../src/features/conversation/MessageRow';
 import {Timeline} from '../src/features/conversation/Timeline';
+import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 import {ShareSheetTouchShield} from '../src/lib/ShareSheetTouchShield';
 import {isShareSheetHeld, useShareSheetHeld} from '../src/lib/shareSheet';
 import type {ScrollLogEntry} from '../src/features/conversation/Timeline';
@@ -257,6 +257,7 @@ function ProbeLine({log, sink, show}: {log: React.MutableRefObject<ScrollLogEntr
 }
 
 export function ShareAttachSurface({which}: {which: string}): React.JSX.Element {
+  const {fontScale} = useWindowDimensions();
   const flags = new Set(which.split('+'));
   const has = (name: string) => flags.has(name);
   const sinkRef = useRef<Sink | null>(null);
@@ -416,7 +417,7 @@ export function ShareAttachSurface({which}: {which: string}): React.JSX.Element 
               myMemberId={SELF}
               nowMs={NOW}
               actions={actions}
-              tailGap={CONV.conversationTail}
+              tailGap={conversationTailHeight(fontScale)}
               jumpPills
               reachedStart={false}
               onRefresh={onRefresh}

@@ -264,7 +264,7 @@ GUI after claim is [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
 **The team AI seated at claim (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
 owner claims the account — and when the operator creates another workspace —
-the api seats one team AI member (코메토, handle `kometto`) in that workspace's
+the api seats one team AI member (코메토, handle `cometto`) in that workspace's
 default channel. Unset, blank or exactly `true` keeps this on; any other value
 (for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
 start. Existing workspaces never change either way. The password path
@@ -1084,6 +1084,42 @@ is refused ([two checkouts](#using-two-checkouts-at-once)).
 ## Monitoring
 
 `GET /metrics` gives Prometheus text from the api process alone (worker numbers come from the heartbeat table each worker writes; no worker opens a port). It is off by default: set `OORT_METRICS_ENABLED=true` **and** `OORT_STATUS_TOKEN` (32+ random bytes, distinct from every other key) in the api's env — the switch without the token refuses to boot. Scrape it over the private network (the compose network, or `api.railway.internal:8080` on Railway), sending the token in the `X-Oort-Status-Token` header (Prometheus: `http_headers` in the scrape config); without it, with a wrong one, or with any `Authorization` header the answer is 401, and repeated failures from one address get 429. Every edge Caddyfile answers `/metrics` with an explicit 403, so it is never reachable from the public origin. Labels are a closed list (`service` · `kind` · `route_group` · `status_class` · `version` and the reserved `format` · `result` · `reason` · `stage`) and never carry a workspace, channel, member or address id. For log shippers, `LOG_FORMAT=json` writes one JSON object per log line (unset keeps the text format; an unreadable value keeps the text format and says so in one line); secrets are hidden the same way in both. `LOG_FORMAT` applies to the api process only (the workers keep the text format). `http_headers` in a Prometheus scrape config needs Prometheus 2.52 or newer; on an older one, put the token through a proxy that adds the header.
+
+### Installation alerts setup and monitoring conditions
+
+Installation alerts run inside `webhook-sender` via an independent monitor loop (`observe_and_send_until`) that gathers health observations on each tick and calls the direct sender (`send_installation_alert_until`) to POST to a single operator URL only when an alert opens or recovers (ADR-0234 D4 · H7 · P4).
+
+- **Off by default and 0 calls when URL is missing.** `MOMO_INSTALLATION_ALERT_ENABLED` defaults to off (`false`) and turns on only for exact lowercase `true` with no extra whitespace (`True`, `1`, `yes`, and blanks stay off). While the switch is off or `MOMO_INSTALLATION_ALERT_URL` is unset or blank, both private status polling and alert delivery make **0 calls** (and 0 audit rows).
+- **Configuring a single operator destination.** Set `MOMO_INSTALLATION_ALERT_ENABLED=true`, one destination URL (`MOMO_INSTALLATION_ALERT_URL`), and the payload format (`MOMO_INSTALLATION_ALERT_FORMAT`: `oort` default, `slack`, or `discord`; any other value refuses to boot) in the `webhook-sender` process environment and restart `webhook-sender`. The base `infra/rust/docker-compose.rust.yml` does not yet pass these variables to `webhook-sender`, so on Compose supply them via a separate override or service environment injection. Regardless of `allow_development_http`, only public `https://` URLs are allowed (plain HTTP, loopback/private IPs, private DNS answers, 3xx redirects, and proxies are rejected; each POST pins the vetted IP). `slack` accepts only `https://hooks.slack.com/services/<workspace>/<bot>/<path>` and `discord` accepts only `https://discord.com/api/webhooks/<id>/<path>` (or `/api/v<n>/webhooks/...`, no explicit port or query).
+- **Optional private status polling conditions.** Private-network polling of `GET /v1/status` activates only when alerts are active **and** both `MOMO_INSTALLATION_ALERT_STATUS_URL` and `MOMO_INSTALLATION_ALERT_STATUS_TOKEN` are non-empty. It sends `X-Oort-Status-Token` with proxies and redirects disabled (`MOMO_INSTALLATION_ALERT_STATUS_TIMEOUT_MS` defaults to 5000 ms, floor 1 ms), reading only `components.scheduler.status` and `components.storage.status` from HTTP `200` or `503` responses (`degraded`/`down` = abnormal; `ok`/`inactive` = normal). If either variable is missing, status polling stays off, both kinds remain `Unknown`, and monitoring continues on the 5 database-backed kinds alone.
+- **Why monitoring continues when normal delivery is blocked.** The monitor loop (`observe_and_send_until`) runs in a task separate from the normal webhook delivery drain every `MOMO_INSTALLATION_ALERT_POLL_INTERVAL_SECONDS` (default 30 s, floor 1 s) and never reads from or writes to the normal delivery queue (`webhook_delivery` / `outbox`). Worker heartbeats for `relay`, `webhook-sender`, `notifier`, and `agent-worker` (stale over 90 s or missing, pending lag ≥ 60 s for the three non-notifier workers, or `recent_failure_count > 0` for `notifier`) and migration count mismatch (`MOMO_MIGRATIONS_DIR` or `/opt/momo/migrations` file count vs. `schema_migrations` row count) are queried straight from Postgres so monitoring keeps running even while `api` is down, and alerts POST directly through `send_installation_alert_until`. Exclude workers this installation does not run via `OORT_STATUS_DISABLED_WORKERS` (comma list of `webhook-sender`, `notifier`, `agent-worker`; `relay` or any unknown name refuses to boot). Because the loop lives in `webhook-sender`, pair it with pull-based `GET /v1/status` to catch a dead sender process.
+
+```text
+# Example webhook-sender process environment (replace placeholders; never commit real secrets)
+MOMO_INSTALLATION_ALERT_ENABLED=true
+MOMO_INSTALLATION_ALERT_URL=https://alerts.example.invalid/oort-alerts
+MOMO_INSTALLATION_ALERT_FORMAT=oort
+MOMO_INSTALLATION_ALERT_STATUS_URL=http://api:8080/v1/status
+MOMO_INSTALLATION_ALERT_STATUS_TOKEN=<OORT_STATUS_TOKEN>
+MOMO_INSTALLATION_ALERT_STATUS_TIMEOUT_MS=5000
+MOMO_INSTALLATION_ALERT_POLL_INTERVAL_SECONDS=30
+OORT_STATUS_DISABLED_WORKERS=notifier
+```
+
+### Firing vs. recovery alerts
+
+`observe_and_send_until` tracks 7 closed alert pairs (14 events) independently: `system.relay.lagging` / `.recovered`, `system.webhook_sender.stalled` / `.recovered`, `system.push.failing` / `.recovered`, `system.agent_worker.stalled` / `.recovered`, `system.scheduler.overdue` / `.recovered`, `system.storage.failing` / `.recovered`, and `system.database.migration_mismatch` / `.recovered` (workspace events such as `system.signal.paused` are not part of installation alerts). Each alert sends `{"kind":"<event>","status":"firing"|"recovered"}` formatted as `oort`, `slack`, or `discord`. The anti-flap sustain window is **120 seconds (2 minutes)**.
+
+1. **Example 1 — Recovery at 119 s:** An abnormal state observed at `0 s` and still abnormal at `119 s` returns to normal at `119 s`. Because duration stayed under 120 s, **0 firing alerts and 0 recovery alerts** are sent and the window resets.
+2. **Example 2 — Sustained for 2 minutes (120 s):** An abnormal state starting at `0 s` and still abnormal at `120 s` emits **1 firing alert** (`status: "firing"`, e.g. `system.relay.lagging`).
+3. **Example 3 — Re-observation while still abnormal:** Repeated abnormal readings after firing (e.g. at `121 s` or `300 s`) or failed observations (`Unknown` from status/DB read errors) emit **0 additional alerts** (a fired alert never repeats until recovery, and `Unknown` neither closes an open alert nor resets a pending sustain window).
+4. **Example 4 — Recovery:** On the first normal observation after an alert has fired, **1 recovery alert** (`status: "recovered"`, e.g. `system.relay.recovered`) is sent. Subsequent normal ticks send 0 alerts, and a later abnormal episode must last a fresh 2-minute window before firing again.
+
+### Turning off, retries on failure, and URL redaction
+
+- **Turning off.** Unset `MOMO_INSTALLATION_ALERT_ENABLED`, set it to `false` (any value other than exact `true`), or clear `MOMO_INSTALLATION_ALERT_URL`, then restart `webhook-sender` to drop status polling and alert sends to 0 calls. On `SIGTERM`/`SIGINT`, `webhook-sender` cancels any in-flight status probe, blocks new alert sends and remaining retries (including retry sleeps), and lets at most one already-started HTTP POST finish and record its outcome before exit (a signal during URL/DNS vetting produces 0 HTTP requests and 0 audit rows).
+- **Retries on failure.** `send_installation_alert_until` tries once plus up to **2 retries (3 attempts total)** with a **1-second** delay between retries and per-request timeout `WEBHOOK_SENDER_TIMEOUT_MS` (default 5000 ms). Only `5xx` server failures, `429` rate limits, and transient network/timeout errors are retried. URL/format/private-IP vetting failures (0 HTTP calls), permanent `4xx` responses, and `3xx` redirects (stopped after 1 attempt) fail immediately without retry. The final outcome (`sent` or `failed`) is recorded as `(event, result)` in `installation_alert_audit`; failed alerts are never queued into the normal delivery queue.
+- **URL redaction.** `MOMO_INSTALLATION_ALERT_URL`, `MOMO_INSTALLATION_ALERT_STATUS_URL`, and `MOMO_INSTALLATION_ALERT_STATUS_TOKEN` are omitted from `Debug` output and logs on `SenderConfig`, `AlertMonitor`, and `StatusProbe`, and the status token header is marked sensitive. Send logs (`event`, `format`, `result`), status-probe failure warnings (closed failure codes `Request`, `Timeout`, `HttpStatus`, `Body`), `installation_alert_audit` rows (`id`, `event`, `result`, `recorded_at`), and alert payloads never include raw alert URLs, tokens, upstream response/error text, or workspace/channel/member IDs.
 
 ## When stuck
 

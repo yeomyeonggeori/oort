@@ -1,9 +1,9 @@
-import {PRESENCE_WRITE_FAILED} from '@momo/core/features/presence/model';
+import {PRESENCE_WRITE_FAILED_KEY} from '@momo/core/features/presence/model';
 import {
   pauseBanner,
   type PauseBannerKind,
 } from '@momo/core/features/presence/pauseBanner';
-import {PAUSE_UNTIL_OFFLINE_REASON} from '@momo/core/features/presence/pauseUntil';
+import {PAUSE_UNTIL_OFFLINE_REASON_KEY} from '@momo/core/features/presence/pauseUntil';
 import {NOTIFICATION_PAUSE_SAVE_FAILED} from '@momo/core/features/settings/notificationRules';
 import {memberFor} from '@momo/core/features/workspace/directory';
 import {useQueryClient} from '@tanstack/react-query';
@@ -32,10 +32,11 @@ import {
   useSetPresence,
 } from './selfStatus';
 
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 // =============================================================================
 // 멈춤이 보인다 — 인박스 맨 위의 한 줄 (ADR-0204 D3, #3923).
 //
-// 성재 계정은 방해 금지를 고른 뒤 15일 동안 기한 없는 알림 일시 중지 상태였는데, 그 사실은
+// owner 계정은 방해 금지를 고른 뒤 15일 동안 기한 없는 알림 일시 중지 상태였는데, 그 사실은
 // 프로필 시트 안에만 있어서 어디에도 보이지 않았다. 알림이 오지 않는 이유를 가장 먼저 찾는 자리가
 // 인박스라서 그 맨 위에 한 줄을 둔다:
 //
@@ -105,6 +106,7 @@ export function PauseBanner({
   /** 이 탭이 지금 보이는가. 보이게 되는 순간 서버에 다시 묻는다(탭은 언마운트되지 않는다). */
   active: boolean;
 }): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const client = useQueryClient();
   const now = useNow();
@@ -115,6 +117,7 @@ export function PauseBanner({
   const self = memberFor(directory, selfId);
 
   const banner = pauseBanner(
+    formatMessage,
     {
       rulesReady: pause.ready,
       paused: pause.paused,
@@ -154,6 +157,9 @@ export function PauseBanner({
     null,
   );
   const lastPress = useRef<{kind: PauseBannerKind; at: number} | null>(null);
+  // TanStack Query 의 `isPending` 갱신은 `notifyManager`(`setTimeout(..., 0)`) 뒤 다음 렌더에
+  // 도착한다. 그 전 같은 틱의 둘째 누름이 같은 쓰기를 두 번 보내지 않도록 동기 잠금을 함께 둔다.
+  const writingRef = useRef(false);
   const pending = pause.pending || setPresence.isPending;
 
   if (banner === null) return null;
@@ -161,15 +167,15 @@ export function PauseBanner({
   const failed =
     failure !== null && failure.kind === banner.kind && failure.untilMs === banner.untilMs;
   const note = !online
-    ? PAUSE_UNTIL_OFFLINE_REASON
+    ? formatMessage(PAUSE_UNTIL_OFFLINE_REASON_KEY)
     : failed
       ? banner.kind === 'paused'
         ? NOTIFICATION_PAUSE_SAVE_FAILED
-        : PRESENCE_WRITE_FAILED
+        : formatMessage(PRESENCE_WRITE_FAILED_KEY)
       : null;
 
   const press = () => {
-    if (pending || !online) return;
+    if (pending || writingRef.current || !online) return;
     const previous = lastPress.current;
     const pressedAt = Date.now();
     // 방금 다른 종류의 줄을 누른 직후에 같은 자리에 올라온 단추는 더블탭의 둘째 누름일 수 있다.
@@ -182,9 +188,16 @@ export function PauseBanner({
     }
     lastPress.current = {kind: banner.kind, at: pressedAt};
     setFailure(null);
+    writingRef.current = true;
     const onError = () => setFailure({kind: banner.kind, untilMs: banner.untilMs});
-    if (banner.kind === 'paused') pause.resume({onError});
-    else setPresence.mutate({status: 'auto'}, {onError});
+    const onSettled = () => {
+      writingRef.current = false;
+    };
+    if (banner.kind === 'paused') {
+      if (!pause.resume({onError, onSettled})) writingRef.current = false;
+    } else {
+      setPresence.mutate({status: 'auto'}, {onError, onSettled});
+    }
   };
 
   return (

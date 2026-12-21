@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, Loader2 } from "lucide-react";
 import { cn } from "@/design/lib/cn";
-import { subscribeTheme } from "@/design/theme";
+import { subscribeEffectiveAppearance, useEffectiveAppearance } from "@/design/theme";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import {
@@ -744,7 +744,7 @@ export function ObserverTerminal({
     // 있던 관전 터미널만 이전 스킴의 색으로 남는다(라이트 종이 위의 검은 판). 이
     // 구독이 불릴 때 스탬프는 이미 붙어 있으므로, 여기서 읽는 계산값은 새 스킴의
     // 것이다(src/design/theme.ts setTheme).
-    const unsubscribeTheme = subscribeTheme(applyTheme);
+    const unsubscribeTheme = subscribeEffectiveAppearance(applyTheme);
     const mount = mountRef.current;
     const observer = new ResizeObserver(() => refitRef.current?.());
     // The wheel is the way a reader leaves the tail, and it does not go through
@@ -830,7 +830,8 @@ export function ObserverTerminal({
   // R2 M2 measured what that left behind: a permanent "긴 줄은 접혀서 보입니다"
   // over zero controls. The remedy at that width is the window, so the notice
   // says the window instead of pointing at a button that is not there.
-  const paneAtFullWidth = wide || paneAtWindowWidth;
+  const { threadLayout } = useEffectiveAppearance();
+  const paneAtFullWidth = wide || paneAtWindowWidth || threadLayout === "focus";
   const Heading =
     headingLevel === 2 ? "h2" : headingLevel === 3 ? "h3" : "h4";
   const docked = variant === "dock";
@@ -993,7 +994,7 @@ export function ObserverTerminal({
           </p>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => void start()}
             data-testid="work-observer-start"
@@ -1126,7 +1127,7 @@ export function ObserverTerminal({
             {link === "unverified" && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => void start()}
                 data-testid="work-observer-relink"
@@ -1154,7 +1155,7 @@ export function ObserverTerminal({
             </p>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={jumpToTail}
               data-testid="work-observer-tail-jump"
@@ -1185,7 +1186,7 @@ export function ObserverTerminal({
             {!paneAtFullWidth && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 className="pane-wide-toggle"
                 onClick={() => onWideChange(true)}
@@ -1233,7 +1234,7 @@ export function ObserverTerminal({
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={stop}
               data-testid="work-observer-stop"

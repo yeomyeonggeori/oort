@@ -4,6 +4,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { FilterTabs } from "@/features/common/FilterTabs";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -28,6 +29,7 @@ import {
 import { useWorkstreams } from "./useWorkstreams";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
 // 작업 흐름 목록 (MOMO-677 / ADR-0143 이행 3).
 //
@@ -91,6 +93,7 @@ function WorkstreamRow({
   starterName: string;
   nowMs: number;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <li
       className="border-b border-line"
@@ -163,7 +166,7 @@ function WorkstreamRow({
             </span>
             <span className="shrink-0">· 갱신</span>
             <span className="shrink-0" data-testid="workstream-updated">
-              {relativeLabel(workstream.updatedAtMs, nowMs)}
+              {relativeLabel(formatMessage, workstream.updatedAtMs, nowMs)}
             </span>
           </span>
         </span>
@@ -173,6 +176,7 @@ function WorkstreamRow({
 }
 
 export function WorkstreamListRoute() {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId } = useSession();
   const offline = useOffline();
   const [params, setParams] = useSearchParams();
@@ -219,17 +223,20 @@ export function WorkstreamListRoute() {
               인수합니다.
             </p>
           </div>
-          {settled && (
-            <span
-              className="shrink-0 text-meta text-ink-muted"
-              data-testid="workstream-count"
-            >
-              <span data-numeric className="font-mono">
-                {workstreams.length}
+          <div className="flex shrink-0 items-center gap-3">
+            <TryOnHeadSlot />
+            {settled && (
+              <span
+                className="shrink-0 text-meta text-ink-muted"
+                data-testid="workstream-count"
+              >
+                <span data-numeric className="font-mono">
+                  {workstreams.length}
+                </span>
+                개
               </span>
-              개
-            </span>
-          )}
+            )}
+          </div>
         </div>
         {/* 인박스와 같은 탭 컨트롤이다(features/common/FilterTabs). 값만 이
             표면의 것이고 — 서버의 `?status=` 어휘 다섯 — 키보드 계약(정거장 1개,
@@ -287,7 +294,7 @@ export function WorkstreamListRoute() {
               detail="다른 상태에는 있을 수 있습니다."
               actions={
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setStatus(null)}
                   data-testid="workstream-empty-all"
@@ -311,6 +318,7 @@ export function WorkstreamListRoute() {
                 key={workstream.id}
                 workstream={workstream}
                 channelName={channelDisplayName(
+                  formatMessage,
                   workstream.channelId,
                   channels,
                   directoryQuery.directory,

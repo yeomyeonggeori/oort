@@ -23,7 +23,7 @@ const hoisted = vi.hoisted(() => ({
   panes: 0,
   readRows: [] as unknown[],
   refetchable: false,
-  threadAnswers: [] as { status: number; body: unknown; delayMs?: number; after?: () => void }[],
+  threadAnswers: [] as { status: number; body: unknown; wait?: Promise<void>; after?: () => void }[],
   showNotification: vi.fn(async (_text: string, _body?: string, _options?: { ask?: boolean }) => true),
   items: [] as unknown[],
   adeProvided: true,
@@ -156,6 +156,7 @@ function readRow(channelId: string, over: Partial<ReadState> = {}): ReadState {
 }
 let fetchMock: ReturnType<typeof vi.fn>;
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
 beforeEach(() => {
   hoisted.needsMe = 4;
@@ -164,6 +165,7 @@ beforeEach(() => {
   hoisted.readRows = [];
   hoisted.refetchable = false;
   queryClient.clear();
+  invalidateSpy.mockClear();
   hoisted.threadAnswers = [];
   hoisted.showNotification.mockClear();
   hoisted.showNotification.mockImplementation(async () => true);
@@ -172,7 +174,7 @@ beforeEach(() => {
     // 스레드 읽음 길(#5689): 시험이 `hoisted.threadAnswers`에 답을 줄줄이 넣는다. 비어 있으면 「더 없음」.
     if (String(url).endsWith("/threads/read-all")) {
       const answer = hoisted.threadAnswers.shift() ?? { status: 200, body: { read_states: [], marked_thread_count: 0, has_more: false } };
-      if (answer.delayMs) await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+      if (answer.wait) await answer.wait;
       if (answer.status === 200) answer.after?.();
       return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } });
     }
@@ -240,6 +242,39 @@ function render() {
 }
 const lastStatus = () => hoisted.setTrayStatus.mock.lastCall?.[0] as TrayStatusWire;
 const pick = (payload: unknown) => act(() => hoisted.trayHandler?.(payload));
+/** `markChannelsRead`·`markFollowedThreads`가 끝날 때 부르는 읽음 투영 다시 읽기 요청 횟수. */
+const readStateInvalidations = () =>
+  invalidateSpy.mock.calls.filter(([filters]) => {
+    const key = filters?.queryKey;
+    return Array.isArray(key) && key[0] === "read-state" && key[1] === "w";
+  }).length;
+const flushTick = async () => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+};
+/** 단정이 통과할 때까지 조건을 기다린다(고정 시간 대기에 기대지 않는다). */
+async function waitForExpect(check: () => void, timeoutMs = 3_000): Promise<void> {
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+  }, timeoutMs);
+  let lastError: unknown;
+  try {
+    for (;;) {
+      try {
+        check();
+        return;
+      } catch (error) {
+        lastError = error;
+      }
+      if (timedOut) throw lastError;
+      await flushTick();
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 describe("TrayStatus: 셸로 보내기 (#5193)", () => {
   it("메뉴 막대의 수는 독 배지가 그리는 수와 늘 같다 — 기본(안 읽은 DM 포함, #5660), DM 끔, 배지 끔", () => {
@@ -440,8 +475,9 @@ describe("TrayStatus: 모두 읽음 처리 (#5195)", () => {
     mount();
     await act(async () => {});
     pick({ action: "read-all" });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
+    await waitForExpect(() => {
+      expect(readStateInvalidations()).toBe(1);
+      expect(lastStatus().readAll).toBe(false);
     });
     // 「읽음 처리」 메뉴와 같은 명시 행동(`explicit_open`)으로, 채널마다 PUT 하나다.
     const puts = putCalls();
@@ -465,9 +501,7 @@ describe("TrayStatus: 모두 읽음 처리 (#5195)", () => {
     mount();
     await act(async () => {});
     pick({ action: "read-all" });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    });
+    await flushTick();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -476,10 +510,6 @@ describe("TrayStatus: 모두 읽음 처리 (#5195)", () => {
 describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
   const MENTION_CH = "0a1b2c3d-0000-4000-8000-0000000000c1";
   const THREAD_CH = "0a1b2c3d-0000-4000-8000-0000000000c3";
-  const settle = async () =>
-    act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    });
   const calls = () =>
     fetchMock.mock.calls.map((call) => ({
       method: (call[1] as { method?: string } | undefined)?.method ?? "GET",
@@ -507,7 +537,7 @@ describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
     mount();
     expect(lastStatus().readAll).toBe(true);
     pick({ action: "read-all" });
-    await settle();
+    await waitForExpect(() => expect(readStateInvalidations()).toBe(1));
     expect(calls().map((c) => [c.method, c.url.replace(/^.*\/v1/, ""), c.body])).toEqual([
       ["POST", "/workspaces/w/threads/read-all", {}],
       ["POST", "/workspaces/w/threads/read-all", {}],
@@ -521,8 +551,10 @@ describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
     ];
     mount();
     pick({ action: "read-all" });
-    await settle();
-    expect(calls().map((c) => c.method).sort()).toEqual(["POST", "PUT"]);
+    await waitForExpect(() => {
+      expect(readStateInvalidations()).toBe(2);
+      expect(calls().map((c) => c.method).sort()).toEqual(["POST", "PUT"]);
+    });
     expect(calls().filter((c) => c.method === "PUT").map((c) => c.url.split("/channels/")[1])).toEqual([`${MENTION_CH}/read-state`]);
   });
 
@@ -530,7 +562,10 @@ describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
     hoisted.readRows = [readRow(MENTION_CH, { latestSeq: 40, lastReadSeq: 30, mentionCount: 1, followedUnreadReplyCount: 0 })];
     mount();
     pick({ action: "read-all" });
-    await settle();
+    await waitForExpect(() => {
+      expect(readStateInvalidations()).toBe(1);
+      expect(lastStatus().readAll).toBe(false);
+    });
     expect(calls().map((c) => c.method)).toEqual(["PUT"]);
   });
 
@@ -544,8 +579,9 @@ describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
     mount();
     for (let press = 0; press < 3; press += 1) {
       pick({ action: "read-all" });
-      await settle();
+      await waitForExpect(() => expect(readStateInvalidations()).toBe(press + 1));
     }
+    await flushTick();
     expect(calls().filter((c) => c.method === "POST")).toHaveLength(3);
     expect(lastStatus().readAll).toBe(true); // 응답을 못 받은 동안 남은 수는 그대로라 단추도 그대로다
     expect(lastStatus().unread).toBe(6); // 합계(응답 필요 4 + 답글 몫 2)도 그대로
@@ -563,8 +599,7 @@ describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
     mount();
     expect(lastStatus()).toMatchObject({ unread: 7, readAll: true });
     pick({ action: "read-all" });
-    await settle();
-    expect(lastStatus()).toMatchObject({ unread: 4, readAll: false });
+    await waitForExpect(() => expect(lastStatus()).toMatchObject({ unread: 4, readAll: false }));
   });
 
   it("누르면 끝의 읽음 투영 다시 읽기가 서버의 현재 줄로 맞춘다(응답 줄이 비어도)", async () => {
@@ -574,8 +609,7 @@ describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
     mount();
     expect(lastStatus()).toMatchObject({ unread: 7, readAll: true });
     pick({ action: "read-all" });
-    await settle();
-    expect(lastStatus()).toMatchObject({ unread: 4, readAll: false });
+    await waitForExpect(() => expect(lastStatus()).toMatchObject({ unread: 4, readAll: false }));
   });
 
   it("서버가 500이면 합계와 항목이 그대로다", async () => {
@@ -583,11 +617,16 @@ describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
     hoisted.threadAnswers = [{ status: 500, body: { error: { message: "boom" } } }];
     mount();
     pick({ action: "read-all" });
-    await settle();
+    await waitForExpect(() => expect(readStateInvalidations()).toBe(1));
+    await flushTick();
     expect(lastStatus()).toMatchObject({ unread: 7, readAll: true });
   });
 
   it("채널 읽음 응답 뒤에 옛 위치·멘션 수를 실은 스레드 응답 줄이 늦게 와도 멘션 수가 되살아나지 않는다(답글 몫만 끼운다)", async () => {
+    let releaseThread!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      releaseThread = resolve;
+    });
     hoisted.readRows = [readRow(MENTION_CH, { latestSeq: 40, lastReadSeq: 30, unreadCount: 10, mentionCount: 2, followedUnreadReplyCount: 3 })];
     hoisted.threadAnswers = [
       {
@@ -595,41 +634,43 @@ describe("TrayStatus: 모두 읽음 처리의 스레드 몫 (#5690)", () => {
           marked_thread_count: 3,
           read_states: [wireRow(MENTION_CH, { last_read_seq: 30, latest_seq: 40, unread_count: 10, mention_count: 2, followed_unread_reply_count: 0 })],
         }),
-        delayMs: 30,
+        wait,
       },
     ];
     mount();
     pick({ action: "read-all" });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 80));
+    // 채널 읽음 응답이 캐시에 먼저 들어간 것을 확인한 뒤에 스레드 응답을 풀어 준다(시간에 기대지 않는다).
+    await waitForExpect(() => {
+      const current = (queryClient.getQueryData(["read-state", "w"]) as ReadState[])[0];
+      expect(current).toMatchObject({ lastReadSeq: 40, unreadCount: 0, mentionCount: 0, followedUnreadReplyCount: 3 });
     });
-    const row = (queryClient.getQueryData(["read-state", "w"]) as ReadState[])[0];
-    expect(row).toMatchObject({ lastReadSeq: 40, unreadCount: 0, mentionCount: 0, followedUnreadReplyCount: 0 });
-    expect(lastStatus().readAll).toBe(false);
+    releaseThread();
+    await waitForExpect(() => {
+      expect(readStateInvalidations()).toBe(2);
+      const row = (queryClient.getQueryData(["read-state", "w"]) as ReadState[])[0];
+      expect(row).toMatchObject({ lastReadSeq: 40, unreadCount: 0, mentionCount: 0, followedUnreadReplyCount: 0 });
+      expect(lastStatus().readAll).toBe(false);
+    });
   });
 });
 
 describe("TrayStatus: 창을 치웠다는 안내 (#5196)", () => {
-  const settle = async () =>
-    act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    });
-
   it("처음 한 번만 OS 알림으로 말하고, 보인 뒤에는 다시 말하지 않는다", async () => {
     mount();
     await act(async () => {});
     pick({ action: "window-hidden" });
-    await settle();
-    expect(hoisted.showNotification).toHaveBeenCalledTimes(1);
+    await waitForExpect(() => {
+      expect(hoisted.showNotification).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(CLOSE_NOTICE_STORAGE_KEY)).not.toBeNull();
+    });
     // 권한을 묻지 않는 호출이다(`ask: false`): 창이 막 사라진 순간에 OS 권한 창이 뜨지 않는다.
     expect(hoisted.showNotification).toHaveBeenCalledWith(
       "Closing the window keeps oort in the menu bar, so you still get notifications",
       undefined,
       { ask: false }
     );
-    expect(localStorage.getItem(CLOSE_NOTICE_STORAGE_KEY)).not.toBeNull();
     pick({ action: "window-hidden" });
-    await settle();
+    await flushTick();
     expect(hoisted.showNotification).toHaveBeenCalledTimes(1);
   });
 
@@ -638,14 +679,15 @@ describe("TrayStatus: 창을 치웠다는 안내 (#5196)", () => {
     mount();
     await act(async () => {});
     pick({ action: "window-hidden" });
-    await settle();
-    expect(hoisted.showNotification).toHaveBeenCalledTimes(1);
+    await waitForExpect(() => expect(hoisted.showNotification).toHaveBeenCalledTimes(1));
+    await flushTick();
     expect(localStorage.getItem(CLOSE_NOTICE_STORAGE_KEY)).toBeNull();
     hoisted.showNotification.mockImplementation(async () => true);
     pick({ action: "window-hidden" });
-    await settle();
-    expect(hoisted.showNotification).toHaveBeenCalledTimes(2);
-    expect(localStorage.getItem(CLOSE_NOTICE_STORAGE_KEY)).not.toBeNull();
+    await waitForExpect(() => {
+      expect(hoisted.showNotification).toHaveBeenCalledTimes(2);
+      expect(localStorage.getItem(CLOSE_NOTICE_STORAGE_KEY)).not.toBeNull();
+    });
   });
 });
 

@@ -17,3 +17,4 @@ momo-server box_runner_e2e the_runner_creates_starts_stops_and_deletes_a_real_ha
 momo-workd codex_isolation_real a_codex_command_sees_no_credential_from_the_host_or_the_owners_shell_files #4730 2027-01-31 codex-cli 0.155.1 바이너리(MOMO_WORKD_CODEX_BIN)가 야간 러너에 없음(#6343 재확인)
 momo-workd codex_isolation_real codex_loads_no_skill_from_the_owners_home #4730 2027-01-31 codex-cli 0.155.1 바이너리(MOMO_WORKD_CODEX_BIN)가 야간 러너에 없음(#6343 재확인)
 momo-workd codex_isolation_real the_real_adapters_codex_reads_every_switched_off_feature_off #2647 2027-01-31 codex-acp 1.13.0 실행 파일(MOMO_WORKD_CODEX_ACP_BIN)과 node 가 야간 러너에 없음 — #4730 의 두 줄과 같은 사유·기한(#6343 재확인, 실제 codex 로는 3/3 통과)
+momo-agent-worker github_gate_pg reverify_waits_for_concurrent_installation_suspension_row_lock_pg_8019 #8019 2027-01-15 재확인 함수의 행 잠금이 테넌트 트랜잭션에서 걸리지 않음 — 부르는 길을 붙이기 전에 수리

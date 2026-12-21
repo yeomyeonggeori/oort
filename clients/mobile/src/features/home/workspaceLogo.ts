@@ -1,3 +1,5 @@
+import type {MessageService} from '@momo/core/i18n/types';
+
 // =============================================================================
 // 홈 머리의 로고 자리와 큰 제목 — 순수 판정 (DS2-3 #2715).
 //
@@ -21,7 +23,7 @@
 // =============================================================================
 
 /** 워크스페이스 조회에서 이 자리가 읽는 조각. `WorkspaceNameState`의 폰 짝. */
-export interface WorkspaceIdentityState {
+interface WorkspaceIdentityState {
   name?: string;
   avatarUrl?: string;
   isPending: boolean;
@@ -36,7 +38,7 @@ export type WorkspaceLogo =
   /** 아직 모른다 — 빈 원. */
   | {kind: 'pending'};
 
-export interface WorkspaceHeading {
+interface WorkspaceHeading {
   logo: WorkspaceLogo;
   /** 큰 제목. 이름이 오기 전에는 빈 문자열이다(대체 낱말을 세우지 않는다). */
   title: string;
@@ -52,13 +54,16 @@ export function isWorkspaceAvatarPath(path: string): boolean {
   return /^\/v1\/workspaces\/[^/]+\/avatar\/content(\?|$)/.test(path);
 }
 
-export function workspaceHeading(query: WorkspaceIdentityState): WorkspaceHeading {
+export function workspaceHeading(
+  formatMessage: MessageService['formatMessage'],
+  query: WorkspaceIdentityState,
+): WorkspaceHeading {
   const name = query.name?.trim() ?? '';
   if (name === '' && query.isPending) {
     return {
       logo: {kind: 'pending'},
       title: '',
-      accessibilityLabel: '워크스페이스 불러오는 중',
+      accessibilityLabel: formatMessage('sidebar.workspace.loading'),
     };
   }
   const avatar = query.avatarUrl;
@@ -68,7 +73,7 @@ export function workspaceHeading(query: WorkspaceIdentityState): WorkspaceHeadin
       : {kind: 'brand'};
   if (name === '') {
     // 실패·빈 이름: 사람의 이름을 빌리지 않고 일반 낱말로 선다(웹과 같은 판정).
-    return {logo, title: '워크스페이스', accessibilityLabel: '워크스페이스'};
+    return {logo, title: formatMessage('workspace.menu.fallbackTitle'), accessibilityLabel: formatMessage('workspace.menu.fallbackTitle')};
   }
-  return {logo, title: name, accessibilityLabel: `워크스페이스 ${name}`};
+  return {logo, title: name, accessibilityLabel: formatMessage('workspace.menu.phoneHeading', {name})};
 }

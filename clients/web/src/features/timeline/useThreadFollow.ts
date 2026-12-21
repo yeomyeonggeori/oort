@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { followThread, unfollowThread, type ThreadRepliesPage } from "@momo/core/lib/api";
 import {
@@ -7,6 +7,7 @@ import {
   type ThreadFollowCopy,
   type ThreadFollowView,
 } from "@momo/core/features/timeline/threadFollow";
+import { currentAccountKey } from "@/app/queryClient";
 import { noteFollowing } from "@/features/notifications/threadFollowStore";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -43,6 +44,7 @@ export function useThreadFollow({
 }): ThreadFollowState {
   const formatMessage = useFormatMessage();
   const queryClient = useQueryClient();
+  const startedAccountKeyRef = useRef(currentAccountKey());
   // 서버 값이 처음 닿는 순간에 컨트롤러를 **그 값으로** 새로 만든다(`known` 이 켜질 때 한 번). 값이 닿은 뒤에 효과로 `sync` 하면
   // 첫 그림에 거꾸로 선 모양이 한 프레임 보인다. 이후의 재조회는 `sync` 가 맡는다(누르기 전까지만 받는다).
   const known = serverFollowing !== undefined;
@@ -50,12 +52,14 @@ export function useThreadFollow({
     () =>
       createThreadFollowController({
         initial: serverFollowing === true,
-        send: (follow) =>
-          follow
+        send: (follow) => {
+          startedAccountKeyRef.current = currentAccountKey();
+          return follow
             ? followThread(workspaceId, channelId, rootId)
-            : unfollowThread(workspaceId, channelId, rootId),
+            : unfollowThread(workspaceId, channelId, rootId);
+        },
         onSettled: (following) => {
-          noteFollowing(workspaceId, rootId, following);
+          noteFollowing(workspaceId, rootId, following, undefined, startedAccountKeyRef.current);
           queryClient.setQueryData<ThreadRepliesPage>(queryKey, (page) =>
             page === undefined ? page : { ...page, following }
           );

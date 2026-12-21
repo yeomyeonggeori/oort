@@ -1,3 +1,4 @@
+import fixtureData from "./fixtureData.json";
 import { FIXTURE_MEDIA } from "./fixtureMedia";
 import { FIXTURE_NOW_MS, FIXTURE_WORKSPACE_ID } from "./fixtures";
 import type {
@@ -26,7 +27,7 @@ export const FIXTURE_SET_ID = "00000000-0000-4000-8000-000000000401";
 export const FIXTURE_SET_APPROVAL_ID = "00000000-0000-4000-8000-000000000411";
 export const FIXTURE_SET_REFUSED_APPROVAL_ID = "00000000-0000-4000-8000-000000000412";
 export const FIXTURE_SET_SAME_NAME_APPROVAL_ID = "00000000-0000-4000-8000-000000000413";
-export const FIXTURE_SET_PROMPT = "둥근 얼굴의 고양이가 인사하고 기뻐하는 메신저 스티커 세트";
+export const FIXTURE_SET_PROMPT = fixtureData.set.prompt;
 
 export function fixtureSetDraftId(index: number): string {
   return `00000000-0000-4000-8000-0000000003${index.toString(16).padStart(2, "0")}`;
@@ -82,21 +83,21 @@ export const FIXTURE_SET_REFERENCE_PROBES_TOO_BIG_INPUT: ExpressionSetReferenceP
 
 /** The plan: six stills with words, two with a face or a gesture only, then two GIFs made from stills 0 and 5. */
 const PLAN: Array<[ExpressionSetKind, string, string]> = [
-  ["still", "cat_hello", "안녕"], ["still", "cat_thanks", "고마워"], ["still", "cat_sorry", "미안해"],
-  ["still", "cat_ok", "좋아요"], ["still", "cat_later", "나중에"], ["still", "cat_done", "다 했어요"],
-  ["still", "cat_happy", "기쁨"], ["still", "cat_sleepy", "졸림"],
-  ["gif", "cat_hello_bounce", "안녕 통통"], ["gif", "cat_done_wobble", "다 했어요 흔들"],
+  ["still", "cat_hello", fixtureData.set.labels.cat_hello], ["still", "cat_thanks", fixtureData.set.labels.cat_thanks], ["still", "cat_sorry", fixtureData.set.labels.cat_sorry],
+  ["still", "cat_ok", fixtureData.set.labels.cat_ok], ["still", "cat_later", fixtureData.set.labels.cat_later], ["still", "cat_done", fixtureData.set.labels.cat_done],
+  ["still", "cat_happy", fixtureData.set.labels.cat_happy], ["still", "cat_sleepy", fixtureData.set.labels.cat_sleepy],
+  ["gif", "cat_hello_bounce", fixtureData.set.labels.cat_hello_bounce], ["gif", "cat_done_wobble", fixtureData.set.labels.cat_done_wobble],
 ];
 
 function approvalOf(slots: ExpressionSetSlot[], over: Partial<ExpressionSetApproval> = {}): ExpressionSetApproval {
   return {
-    v: 1, workspaceId: FIXTURE_WORKSPACE_ID, setId: FIXTURE_SET_ID, title: "고양이 세트", prefix: "cat", subjectMemberId: null,
+    v: 1, workspaceId: FIXTURE_WORKSPACE_ID, setId: FIXTURE_SET_ID, title: fixtureData.set.title, prefix: "cat", subjectMemberId: null,
     prompt: FIXTURE_SET_PROMPT, references: [], expiresAtMs: FIXTURE_NOW_MS + 3_600_000, slots, ...over,
   };
 }
 
 export const FIXTURE_SET_NORMAL: ExpressionSetApproval = approvalOf(
-  PLAN.map(([kind, name, displayName], index) => fixtureSetReadySlot(index, kind, name, displayName, ["고양이"])),
+  PLAN.map(([kind, name, displayName], index) => fixtureSetReadySlot(index, kind, name, displayName, [fixtureData.set.tag])),
   { references: FIXTURE_SET_REFERENCES },
 );
 
@@ -111,8 +112,8 @@ export const FIXTURE_SET_REFUSED_ATTEMPTS = ["made", "made", "refused", "refused
 export const FIXTURE_SET_REFUSED_GIF_BASES = [2, 5] as const;
 export const FIXTURE_SET_REFUSED: ExpressionSetApproval = approvalOf(
   PLAN.map(([kind, name, displayName], index) => GRAY_AT[index]
-    ? fixtureSetGraySlot(index, kind, GRAY_AT[index], name, displayName, ["고양이"])
-    : fixtureSetReadySlot(index, kind, name, displayName, ["고양이"])),
+    ? fixtureSetGraySlot(index, kind, GRAY_AT[index], name, displayName, [fixtureData.set.tag])
+    : fixtureSetReadySlot(index, kind, name, displayName, [fixtureData.set.tag])),
   { references: FIXTURE_SET_REFERENCES },
 );
 
@@ -126,21 +127,21 @@ export const FIXTURE_SET_STREAK_GIF_BASES = [0, 5] as const;
 export const FIXTURE_SET_STREAK_CLOSED: ExpressionSetApproval = approvalOf(
   PLAN.map(([kind, name, displayName], index) => {
     const code: ExpressionSetGrayCode | undefined = ({ 2: "refused", 3: "refused", 4: "refused", 5: "not_made", 6: "not_made", 7: "not_made", 9: "base_missing" } as Record<number, ExpressionSetGrayCode>)[index];
-    return code ? fixtureSetGraySlot(index, kind, code, name, displayName, ["고양이"]) : fixtureSetReadySlot(index, kind, name, displayName, ["고양이"]);
+    return code ? fixtureSetGraySlot(index, kind, code, name, displayName, [fixtureData.set.tag]) : fixtureSetReadySlot(index, kind, name, displayName, [fixtureData.set.tag]);
   }),
   { references: FIXTURE_SET_REFERENCES },
 );
 
 /** `thumbs_up` is in the team library already (the first fixture list); the other three are free. */
 export const FIXTURE_SET_SAME_NAME: ExpressionSetApproval = approvalOf(
-  [["thumbs_up", "엄지"], ["thumbs_wave", "손 흔들기"], ["thumbs_clap", "박수"], ["thumbs_heart", "하트"]]
+  [["thumbs_up", fixtureData.set.labels.thumbs_up], ["thumbs_wave", fixtureData.set.labels.thumbs_wave], ["thumbs_clap", fixtureData.set.labels.thumbs_clap], ["thumbs_heart", fixtureData.set.labels.thumbs_heart]]
     .map(([name, displayName], index) => fixtureSetReadySlot(index, "still", name, displayName)),
-  { prefix: "thumbs", title: "엄지 세트" },
+  { prefix: "thumbs", title: fixtureData.set.thumbsTitle },
 );
 
 /** One slot more than the ceiling. The wire schema, the card builder and the server all refuse it. */
 export function fixtureSetOverLimit(): ExpressionSetApproval {
-  return approvalOf(Array.from({ length: 41 }, (_, index) => fixtureSetReadySlot(index % 40, "still", `cat_scene_${index}`, `장면 ${index}`)));
+  return approvalOf(Array.from({ length: 41 }, (_, index) => fixtureSetReadySlot(index % 40, "still", `cat_scene_${index}`, `${fixtureData.set.scenePrefix}${index}`)));
 }
 
 /**
@@ -149,7 +150,7 @@ export function fixtureSetOverLimit(): ExpressionSetApproval {
  */
 export function fixtureSetBytesHeavy(): ExpressionSetApproval {
   const heavy = (index: number) => {
-    const slot = fixtureSetReadySlot(index, "gif", `cat_big_${index}`, `큰 움직임 ${index}`);
+    const slot = fixtureSetReadySlot(index, "gif", `cat_big_${index}`, `${fixtureData.set.bigMotionPrefix}${index}`);
     slot.media = {
       small: { ...slot.media.small, bytes: 262_144 },
       large: { ...slot.media.large, bytes: 1_048_576 },
@@ -170,7 +171,7 @@ export const FIXTURE_SET_CARDS: ExpressionSetCard[] = [
 export const FIXTURE_SET_ACTION: ExpressionSetAction = {
   action: "expression.set.create",
   args: {
-    setId: FIXTURE_SET_ID, title: "고양이 세트", prefix: "cat", tags: ["고양이"], backend: "hermes", subjectMemberId: null, prompt: FIXTURE_SET_PROMPT,
+    setId: FIXTURE_SET_ID, title: fixtureData.set.title, prefix: "cat", tags: [fixtureData.set.tag], backend: "hermes", subjectMemberId: null, prompt: FIXTURE_SET_PROMPT,
     slots: FIXTURE_SET_NORMAL.slots.map((slot) => ({ index: slot.index, name: slot.name, displayName: slot.displayName, tags: [] })),
   },
 };
@@ -180,25 +181,19 @@ export const FIXTURE_SET_ACTION_RESERVED_BACKEND: ExpressionSetAction = { ...FIX
 // ---------------------------------------------------------------------------------------------------------------
 // The 「세트 계획」 card (ADR-0218 §12 L2.5): the plan as the person reads it before anything leaves.
 // ---------------------------------------------------------------------------------------------------------------
-const PLAN_SCENES = [
-  "손을 흔들며 활짝 웃는 고양이, 굵은 글씨 '안녕'", "두 손을 모으고 고개를 숙이는 고양이, 굵은 글씨 '고마워'",
-  "귀를 내리고 미안한 얼굴의 고양이, 굵은 글씨 '미안해'", "엄지를 들어 올린 고양이, 굵은 글씨 '좋아요'",
-  "시계를 가리키며 어깨를 으쓱하는 고양이, 굵은 글씨 '나중에'", "작은 서류를 높이 든 고양이, 굵은 글씨 '다 했어요'",
-  "눈을 반짝이며 기뻐하는 얼굴, 글자 없음", "꾸벅꾸벅 졸고 있는 얼굴, 글자 없음",
-];
 /** The two GIFs move still 0 (bounce) and still 5 (wobble): the same bases the refusal fixtures use. */
 const PLAN_GIFS: Array<[number, "bounce" | "wobble"]> = [[0, "bounce"], [5, "wobble"]];
 
 export function fixtureSetPlanSlots(): ExpressionSetPlanSlotView[] {
   return PLAN.map(([kind, name, displayName], index) => {
     const gif = kind === "gif" ? PLAN_GIFS[index - 8] : null;
-    return { index, kind, name, displayName, scene: kind === "still" ? PLAN_SCENES[index] : null, baseIndex: gif ? gif[0] : null, motion: gif ? gif[1] : null };
+    return { index, kind, name, displayName, scene: kind === "still" ? fixtureData.set.scenes[index] : null, baseIndex: gif ? gif[0] : null, motion: gif ? gif[1] : null };
   });
 }
 
 export function fixtureSetPlanCard(over: Partial<ExpressionSetPlanCard> = {}): ExpressionSetPlanCard {
   return {
-    v: 1, workspaceId: FIXTURE_WORKSPACE_ID, setId: FIXTURE_SET_ID, title: "고양이 세트", prefix: "cat", prompt: FIXTURE_SET_PROMPT,
+    v: 1, workspaceId: FIXTURE_WORKSPACE_ID, setId: FIXTURE_SET_ID, title: fixtureData.set.title, prefix: "cat", prompt: FIXTURE_SET_PROMPT,
     references: FIXTURE_SET_REFERENCES, noticeDue: true, state: "planned", expiresAtMs: FIXTURE_NOW_MS + 3_600_000, slots: fixtureSetPlanSlots(), ...over,
   };
 }

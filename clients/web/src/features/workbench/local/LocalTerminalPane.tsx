@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RotateCcw } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
-import { subscribeTheme } from "@/design/theme";
+import { subscribeEffectiveAppearance } from "@/design/theme";
+import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
 import { isTerminalAppKey, type KeyPlatform } from "@momo/core/features/workbench/keymap";
 import type { WorkbenchPaneInfo } from "../WorkbenchGrid";
 import { localSessions, type LocalSessions, type LocalSessionView } from "./localSessions";
@@ -130,9 +131,9 @@ export function useLocalSessionView(
 
 /** 하네스 표시 이름. 새 세션 메뉴·칸 제목·다시 시작 단추가 같은 이름을 쓴다. */
 export const HARNESS_LABEL: Readonly<Record<string, string>> = {
-  claude: "Claude Code",
-  codex: "Codex",
-  grok: "Grok",
+  claude: LOCAL_TOOL_NAME.claude,
+  codex: LOCAL_TOOL_NAME.codex,
+  grok: LOCAL_TOOL_NAME.grok,
 };
 
 function programLabel(view: LocalSessionView | null): string {
@@ -276,7 +277,7 @@ export function LocalTerminalPane({
       };
       applyThemeRef.current = applyTheme;
       media.addEventListener("change", applyTheme);
-      const unsubscribeTheme = subscribeTheme(applyTheme);
+      const unsubscribeTheme = subscribeEffectiveAppearance(applyTheme);
       if (pane.focused && !paneOwnsFocus(mount)) terminal.focus();
 
       cleanup = () => {

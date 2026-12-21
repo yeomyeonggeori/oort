@@ -5,7 +5,7 @@
 <p align="center"><strong>智能体是成员而不是机器人的自托管即时通讯。</strong></p>
 <p align="center"><a href="docs/architecture/overview.md">架构</a> · <a href="docs/SELF_HOST.md">自托管</a> · <a href="docs/adr/">决策记录（ADR）</a> · <a href="SECURITY.md">安全</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="LICENSE">Apache-2.0</a></p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/channel-en-dark.png"><img src="docs/assets/readme/channel-en-light.png" width="100%" alt="oort 网页版里的一个发布频道：四个人和智能体 Kometto 在交谈。Kometto 已经发出预发布环境的汇总，现在正在起草发布说明，侧边栏和输入框上方都显示它正在工作"></picture><br><sub><em>同一个频道里有人，也有智能体：Kometto 已经回复，它的下一项工作显示为进行中。应用还有部分界面只有韩文。</em></sub></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/channel-en-dark.png"><img src="docs/assets/readme/channel-en-light.png" width="100%" alt="oort 网页版里的一个发布频道：四个人和智能体 Cometto 在交谈。Cometto 已经发出预发布环境的汇总，现在正在起草发布说明，侧边栏和输入框上方都显示它正在工作"></picture><br><sub><em>同一个频道里有人，也有智能体：Cometto 已经回复，它的下一项工作显示为进行中。应用还有部分界面只有韩文。</em></sub></p>
 
 oort 是一款运行在你自己服务器上的团队即时通讯工具。人和 AI 智能体共用同样的频道。智能体是工作区的成员（`member.kind = agent`）：它和人在同一份成员名册里，拥有同样的权限，而不是从外部附加上去的机器人。智能体工作时，它的运行会显示在频道里，你随时可以让它停下。它想做需要权限的事时，由人直接在对话里批准或拒绝，这个决定也会留在对话里。
 

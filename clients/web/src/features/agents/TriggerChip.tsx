@@ -1,14 +1,15 @@
 import { Ban, CircleAlert, CircleDot, CircleX, Clock, Eye, Hand, ShieldQuestion, type LucideIcon } from "lucide-react";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { nextUncollectedDeadlineMs } from "@momo/core/features/agents/runException";
-import { UNKNOWN_AGENT_NAME } from "@momo/core/features/agents/turnCopy";
+import { unknownAgentName } from "@momo/core/features/agents/turnCopy";
 import {
-  TRIGGER_CHIP_FACES,
+  triggerChipFaces,
   triggerChip,
   type TriggerChip,
   type TriggerChipKind,
   type TriggerChipMark,
 } from "@momo/core/features/agents/triggerChip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { TRIGGER_CHIP_CLASS, TRIGGER_CHIP_TONE_CLASS } from "./triggerChipClasses";
@@ -146,6 +147,7 @@ export function TriggerChipView({
   reserve?: boolean;
   onOpenBundle?: (opener: HTMLButtonElement) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const className = cn(CHIP_CLASS, TRIGGER_CHIP_CLASS, TRIGGER_CHIP_TONE_CLASS[chip.tone]);
   const current = `${chip.word}|${chip.mark}`;
   const faces =
@@ -158,7 +160,7 @@ export function TriggerChipView({
             <Face word={chip.word} mark={chip.mark} />
           </span>
           {reserve &&
-            TRIGGER_CHIP_FACES.filter((face) => `${face.word}|${face.mark}` !== current).map((face) => (
+            triggerChipFaces(formatMessage).filter((face) => `${face.word}|${face.mark}` !== current).map((face) => (
               <span
                 key={`${face.word}|${face.mark}`}
                 aria-hidden="true"
@@ -210,8 +212,15 @@ export function TriggerChipView({
  * 경과를 말하지 않으므로 매초 도는 시계가 필요 없다.
  */
 function useTriggerChip(runs: readonly AgentRunProgress[], directory: Directory): TriggerChip | null {
+  const formatMessage = useFormatMessage();
   const nowMs = useRerenderAt(nextUncollectedDeadlineMs(runs, Date.now()));
-  return triggerChip(runs, (memberId) => memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME), nowMs);
+  const fallbackName = unknownAgentName(formatMessage);
+  return triggerChip(
+    runs,
+    (memberId) => memberNameParts(directory, memberId, fallbackName),
+    nowMs,
+    { formatMessage }
+  );
 }
 
 /** 머리 줄(이름 · 시각 옆)의 칩. 좁은 줄에서는 아이콘만 남는다. 모든 run이 성공이면 칩이 없다(null). */
@@ -224,11 +233,12 @@ export function MessageTriggerChip({
   directory: Directory;
   onOpenBundle?: (opener: HTMLButtonElement, runIds: readonly string[]) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const chip = useTriggerChip(runs, directory);
   if (chip === null) return null;
   const selectedRun = runs.find((run) => chip.runIds.includes(run.id));
   const bundle = selectedRun ? runBundleSnapshot(selectedRun) : undefined;
-  const namedChip = bundle?.intent && selectedRun ? { ...chip, label: `${memberNameParts(directory, selectedRun.agentMemberId, UNKNOWN_AGENT_NAME).name} ${chip.word}: ${bundle.intent}` } : chip;
+  const namedChip = bundle?.intent && selectedRun ? { ...chip, label: `${memberNameParts(directory, selectedRun.agentMemberId, unknownAgentName(formatMessage)).name} ${chip.word}: ${bundle.intent}` } : chip;
   return (
     <TriggerChipView
       chip={namedChip}

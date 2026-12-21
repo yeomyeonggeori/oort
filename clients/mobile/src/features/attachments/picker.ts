@@ -3,6 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import {File} from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 
+import type {ImageUploadSource} from '@momo/core/features/attachments/imageSanitizePolicy';
 import type {UploadIssue} from '@momo/core/features/attachments/model';
 
 export interface PickedAttachmentFile {
@@ -12,9 +13,15 @@ export interface PickedAttachmentFile {
   sizeBytes: number;
   /** provider 값 또는 읽을 수 있는 native 파일에서 실제로 잰 값인가. */
   sizeKnown: boolean;
+  /** 앱이 만든 임시 파일인가(붙여넣기 단추 · 사진 정리본, #6367 · #7346) — 첨부를 빼거나 보낸 뒤 지운다. 고른 파일은 건드리지 않는다. */
+  temporary?: boolean;
+  /** 사진·파일이 들어온 길(#7346). `'file'`이면 바이트를 손대지 않는다. */
+  uploadSource?: ImageUploadSource;
+  /** OS/앨범이 알려 준 스크린샷 여부(#7346). 스크린샷은 줄이지 않고 정리만 한다. */
+  isScreenshot?: boolean;
 }
 
-export type AttachmentPickerOutcome =
+type AttachmentPickerOutcome =
   | {kind: 'picked'; files: PickedAttachmentFile[]}
   | {kind: 'issue'; issue: UploadIssue};
 
@@ -50,20 +57,26 @@ function fileSize(
 /** 사진 한 장을 고른(또는 찍은) 결과를 첨부 입력으로. picker 둘이 같은 모양으로 답한다. */
 function photoOutcome(
   result: ImagePicker.ImagePickerResult,
+  uploadSource: 'camera' | 'library',
 ): AttachmentPickerOutcome {
   if (result.canceled || result.assets.length === 0) {
     return {kind: 'issue', issue: 'selection-cancelled'};
   }
   const asset = result.assets[0];
   const size = fileSize(asset.uri, asset.fileSize);
+  const name = asset.fileName ?? fileNameFromUri(asset.uri, 'photo.jpg');
+  const isScreenshot =
+    uploadSource === 'library' && /(?:screenshot|스크린샷)/i.test(name);
   return {
     kind: 'picked',
     files: [
       {
         uri: asset.uri,
-        name: asset.fileName ?? fileNameFromUri(asset.uri, 'photo.jpg'),
+        name,
         mime: asset.mimeType ?? 'image/jpeg',
         ...size,
+        uploadSource,
+        ...(isScreenshot ? {isScreenshot: true} : {}),
       },
     ],
   };
@@ -83,6 +96,7 @@ export async function pickPhoto(): Promise<AttachmentPickerOutcome> {
         allowsMultipleSelection: false,
         quality: 1,
       }),
+      'library',
     );
   } catch {
     try {
@@ -137,6 +151,7 @@ export async function pickCamera(): Promise<AttachmentPickerOutcome> {
         allowsEditing: false,
         quality: 1,
       }),
+      'camera',
     );
   } catch {
     return {kind: 'issue', issue: 'camera-unavailable'};
@@ -164,6 +179,7 @@ export async function pickDocument(): Promise<AttachmentPickerOutcome> {
           name: asset.name,
           mime: asset.mimeType ?? 'application/octet-stream',
           ...size,
+          uploadSource: 'file',
         },
       ],
     };

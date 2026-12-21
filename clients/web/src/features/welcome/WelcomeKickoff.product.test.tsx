@@ -37,20 +37,34 @@ import { markFreshSignup, peekFreshSignup, clearFreshSignup } from "./freshSignu
 import { useWelcomeKickoff } from "./useWelcomeKickoff";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
 import {
-  WELCOME_BACKSTOP_AFTER,
-  WELCOME_BACKSTOP_BEFORE,
+  WELCOME_BACKSTOP_DETAIL_KEY,
   WELCOME_BACKSTOP_MS,
-  WELCOME_BACKSTOP_TITLE,
-  WELCOME_BAND_JOY_COPY,
+  WELCOME_BACKSTOP_TITLE_KEY,
+  WELCOME_BAND_JOY_COPY_KEY,
   WELCOME_BAND_JOY_HOLD_MS,
-  WELCOME_BAND_SLEEPY_COPY,
+  WELCOME_BAND_SLEEPY_COPY_KEY,
   readShownMarker,
   welcomeShownKey,
   writeShownMarker,
 } from "./welcomeKickoff";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
-import { EMPTY_WRITE_ACTION_LABEL } from "@momo/core/features/timeline/model";
+import { EMPTY_WRITE_ACTION_KEY } from "@momo/core/features/timeline/model";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageCopy } from "@momo/core/testkit";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+let koLocale: AppLocale;
+const WELCOME_BACKSTOP_TITLE = koreanFormatMessage(WELCOME_BACKSTOP_TITLE_KEY);
+const WELCOME_BAND_JOY_COPY = koreanFormatMessage(WELCOME_BAND_JOY_COPY_KEY);
+const WELCOME_BAND_SLEEPY_COPY = koreanFormatMessage(WELCOME_BAND_SLEEPY_COPY_KEY);
+
+const withKo = (node: ReturnType<typeof createElement>) => createElement(LocaleProvider, { locale: koLocale, children: node });
+beforeAll(async () => { koLocale = await koreanLocale(); });
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const EMPTY_WRITE_ACTION_LABEL = ko(EMPTY_WRITE_ACTION_KEY);
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const OTHER_WS = "00000000-0000-7000-8000-000000000002";
@@ -281,8 +295,8 @@ function sessionValue(): SessionContextValue {
         id: ME,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -426,7 +440,7 @@ async function mountWelcome(over: {
   });
   await act(async () => {
     mountedRoot?.render(
-      wrap(
+      withKo(wrap(
         createElement(WelcomeTimeline, {
           channelKind: over.channelKind,
           channelName: over.channelName,
@@ -434,7 +448,7 @@ async function mountWelcome(over: {
           directoryStatus: over.directoryStatus,
         }),
         client
-      )
+      ))
     );
   });
   await settle();
@@ -560,6 +574,7 @@ describe("welcome kickoff product path", () => {
   });
 
   it("120s without an opener → guidance card; seam cleared and shown-marker written; later opener still exits the card", async () => {
+    const agentsLabel = "에이전트";
     vi.useFakeTimers();
     const root = await mountWelcome();
     expect(root.querySelector("[data-testid='welcome-kickoff-stage']")).not.toBeNull();
@@ -570,15 +585,15 @@ describe("welcome kickoff product path", () => {
     expect(card?.getAttribute("data-state")).toBe("backstop");
     expect(card?.textContent).toContain(WELCOME_BACKSTOP_TITLE);
     expect(card?.textContent).toContain(
-      `${WELCOME_BACKSTOP_BEFORE}${AGENTS_NAV.label}${WELCOME_BACKSTOP_AFTER}`
+      koreanFormatMessage(WELCOME_BACKSTOP_DETAIL_KEY, { link: agentsLabel })
     );
     expect(card?.textContent).not.toMatch(/실패|오류|error|fail/i);
-    expect((card?.textContent ?? "").split(AGENTS_NAV.label).length - 1).toBe(1);
+    expect((card?.textContent ?? "").split(agentsLabel).length - 1).toBe(1);
     expect(peekFreshSignup()).toBeNull();
     expect(readShownMarker(WS, ME)).toBe(true);
     const link = card?.querySelector("a");
     expect(link?.getAttribute("href")).toBe(AGENTS_NAV.to);
-    expect(link?.textContent).toBe(AGENTS_NAV.label);
+    expect(link?.textContent).toBe(agentsLabel);
     await act(async () => {
       rail.handlers?.onMessage(
         frame(OPENER_ID, AGENT, 1, "AI에서 연결하고 돌아오면 시작해요")
@@ -643,12 +658,12 @@ describe("welcome kickoff product path", () => {
     const fed = (messages: Message[]) =>
       wrap(createElement(WelcomeFed, { messages }), client);
     await act(async () => {
-      mountedRoot?.render(fed([restAgentMessage()]));
+      mountedRoot?.render(withKo(fed([restAgentMessage()])));
     });
     await settle();
     expect(host.querySelector("[data-testid='welcome-kickoff-stage']")).toBeNull();
     await act(async () => {
-      mountedRoot?.render(fed([]));
+      mountedRoot?.render(withKo(fed([])));
     });
     await settle();
     expect(
@@ -719,7 +734,7 @@ describe("welcome kickoff product path", () => {
     await settle();
     const band = root.querySelector(BAND);
     expect(band?.getAttribute("data-state")).toBe("joy");
-    expect(band?.querySelector("[data-testid='kometto-face']")?.getAttribute("data-expression")).toBe(
+    expect(band?.querySelector("[data-testid='cometto-face']")?.getAttribute("data-expression")).toBe(
       "happy"
     );
     await act(async () => {
@@ -755,13 +770,13 @@ describe("welcome kickoff product path", () => {
     expect(root.querySelector("[data-testid='welcome-kickoff-stage']")).toBeNull();
     await act(async () => {
       mountedRoot?.render(
-        wrap(
+        withKo(wrap(
           createElement(WelcomeTimeline, {
             directory,
             directoryStatus: "success",
           }),
           new QueryClient({ defaultOptions: { queries: { retry: false } } })
-        )
+        ))
       );
     });
     await settle();
@@ -793,7 +808,7 @@ describe("welcome kickoff product path", () => {
       });
     }
     await act(async () => {
-      mountedRoot?.render(wrap(createElement(DelayedRoster), client));
+      mountedRoot?.render(withKo(wrap(createElement(DelayedRoster), client)));
     });
     await settle();
     await act(async () => {
@@ -824,7 +839,7 @@ describe("welcome kickoff product path", () => {
     const root = await mountWelcome();
     const band = root.querySelector(BAND);
     expect(band?.textContent).toContain("김인턴이 인사하러 오고 있어요.");
-    expect(band?.querySelector("[data-testid='kometto-face']")?.getAttribute("data-expression")).toBe(
+    expect(band?.querySelector("[data-testid='cometto-face']")?.getAttribute("data-expression")).toBe(
       "working"
     );
     expect(band?.querySelector("[role='status']")).not.toBeNull();
@@ -834,7 +849,7 @@ describe("welcome kickoff product path", () => {
     vi.useFakeTimers();
     const mine: RosterMember = {
       ...agentMember(),
-      displayName: "곽성재의 Claude",
+      displayName: "한지후의 Claude",
       paused: true,
       ownerHumanId: ME,
     };
@@ -844,7 +859,7 @@ describe("welcome kickoff product path", () => {
     const band = root.querySelector(BAND);
     expect(band?.getAttribute("data-state")).toBe("sleepy");
     expect(band?.textContent).toContain(WELCOME_BAND_SLEEPY_COPY);
-    expect(band?.querySelector("[data-testid='kometto-face']")?.getAttribute("data-expression")).toBe(
+    expect(band?.querySelector("[data-testid='cometto-face']")?.getAttribute("data-expression")).toBe(
       "sleepy"
     );
     await act(async () => {
@@ -856,7 +871,7 @@ describe("welcome kickoff product path", () => {
     expect(root.querySelector("[data-testid='welcome-kickoff-backstop']")).toBeNull();
     expect(root.querySelector(BAND)?.getAttribute("data-state")).toBe("sleepy");
     await act(async () => {
-      rail.handlers?.onMessage(frame(OPENER_ID, AGENT, 1, "안녕하세요 @곽성재님"));
+      rail.handlers?.onMessage(frame(OPENER_ID, AGENT, 1, "안녕하세요 @한지후님"));
     });
     await settle();
     await finishBandExit(root);
@@ -925,7 +940,7 @@ describe("welcome kickoff product path", () => {
         WELCOME_KICKOFF_EXIT_CLASS,
         "welcome-band",
         "welcome-band-clip",
-        "kometto-band",
+        "cometto-band",
       ]);
       const browser = await chromium.launch();
       try {
@@ -933,7 +948,7 @@ describe("welcome kickoff product path", () => {
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await page.setContent(
           `<!doctype html><html><head><style>${css}</style></head><body>
-            <div id="stage" class="welcome-band kometto-band ${WELCOME_KICKOFF_EXIT_CLASS}">
+            <div id="stage" class="welcome-band cometto-band ${WELCOME_KICKOFF_EXIT_CLASS}">
               <div class="welcome-band-clip"><p>첫 대화가 시작됐어요.</p></div>
             </div>
           </body></html>`

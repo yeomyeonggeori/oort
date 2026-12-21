@@ -1,5 +1,7 @@
 import { ApiError } from "../../lib/api";
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { MembershipRole } from "../../lib/api";
+import type { MessageKey } from "../../i18n/generated/messages";
 import { memberMayWriteMemory } from "./browser";
 import type {
   ConsolidationRevertKind,
@@ -25,70 +27,64 @@ import type {
 
 // ---- 자동 정리 안내 ------------------------------------------------------------
 
-export const TIMELINE_VIEW_LIST = "목록";
-export const TIMELINE_VIEW_TIMELINE = "결정 타임라인";
-export const TIMELINE_LABEL = "결정 타임라인";
-export const TIMELINE_LEAD =
-  "채널의 결정이 시간에 따라 어떻게 바뀌었는지 보여 줘요. 카드를 누르면 근거와 이력이 열려요.";
-export const CLEANUP_NOTE =
-  "겹치거나 오래 쓰지 않은 기억은 밤사이 자동으로 정리해요. 정리한 기록은 남고, 멤버는 되돌릴 수 있어요. 이미 되돌렸거나 그 사이 상태가 바뀐 정리는 되돌릴 수 없어요.";
+// 타임라인 문구는 사전 `memory.timeline.*`에 있다(#7193). 여기는 키만 정하고 화면이 그릴 때 지금 언어로 푼다.
+export const TIMELINE_LABEL_KEY = "memory.browser.timeline" satisfies PlainMessageKey;
+export const TIMELINE_LEAD_KEY = "memory.timeline.lead" satisfies PlainMessageKey;
+export const CLEANUP_NOTE_KEY = "memory.timeline.cleanupNote" satisfies PlainMessageKey;
 /** 상세 이력 위의 짧은 안내. 같은 화면에 타임라인의 긴 안내가 이미 있어서 되풀이하지 않는다. */
-export const HISTORY_CLEANUP_NOTE = "정리한 기록은 남고, 멤버는 되돌릴 수 있어요.";
-export const TIMELINE_EMPTY_HEADLINE = "아직 결정 기억이 없어요.";
-export const TIMELINE_EMPTY_DETAIL =
-  "채널에서 결정이 기억으로 남으면 바뀐 순서대로 여기에 쌓여요.";
-export const TIMELINE_LOAD_ERROR = "결정 타임라인을 불러오지 못했어요.";
-export const TIMELINE_LINKS_CAPPED =
-  "결정이 많아서 일부는 바뀐 결정 링크를 그리지 않았어요.";
-export const TIMELINE_LINKS_ERROR =
-  "일부 결정의 변경 기록을 불러오지 못했어요.";
-export const TIMELINE_LOAD_MORE = "결정 더 불러오기";
-export const TIMELINE_LOAD_MORE_NOTE = "지금까지 불러온 결정만 그렸어요.";
-export const TIMELINE_NO_SUBJECT = "주제 없음";
-export const TIMELINE_ORDER_NOTE = "오래된 결정이 위, 최근 결정이 아래예요.";
+export const HISTORY_CLEANUP_NOTE_KEY = "memory.revert.historyNote" satisfies PlainMessageKey;
+export const TIMELINE_EMPTY_HEADLINE_KEY = "memory.timeline.emptyHeadline" satisfies PlainMessageKey;
+export const TIMELINE_EMPTY_DETAIL_KEY = "memory.timeline.emptyDetail" satisfies PlainMessageKey;
+export const TIMELINE_LOAD_ERROR_KEY = "memory.timeline.loadError" satisfies PlainMessageKey;
+export const TIMELINE_LINKS_CAPPED_KEY = "memory.timeline.linksCapped" satisfies PlainMessageKey;
+export const TIMELINE_LINKS_ERROR_KEY = "memory.timeline.linksError" satisfies PlainMessageKey;
+export const TIMELINE_LOAD_MORE_KEY = "memory.timeline.loadMore" satisfies PlainMessageKey;
+export const TIMELINE_LOAD_MORE_NOTE_KEY = "memory.timeline.loadMoreNote" satisfies PlainMessageKey;
+export const TIMELINE_NO_SUBJECT_KEY = "memory.timeline.noSubject" satisfies PlainMessageKey;
+export const TIMELINE_ORDER_NOTE_KEY = "memory.timeline.orderNote" satisfies PlainMessageKey;
 
 export type DecisionState = "current" | "closed" | "merged" | "decayed";
 
-export const DECISION_STATE_LABEL: Readonly<Record<DecisionState, string>> = {
-  current: "지금 유효해요",
-  closed: "기간이 닫혔어요",
-  merged: "다른 기억에 합쳐졌어요",
-  decayed: "오래 쓰지 않아 내려갔어요",
-};
+export const DECISION_STATE_LABEL_KEY = {
+  current: "memory.timeline.stateCurrent",
+  closed: "memory.timeline.stateClosed",
+  merged: "memory.timeline.stateMerged",
+  decayed: "memory.timeline.stateDecayed",
+} as const satisfies Readonly<Record<DecisionState, PlainMessageKey>>;
 
-export function decisionStateLabel(state: DecisionState): string {
-  return DECISION_STATE_LABEL[state];
+export function decisionStateLabelKey(state: DecisionState): PlainMessageKey {
+  return DECISION_STATE_LABEL_KEY[state];
 }
 
 /** 「10월 3일부터 지금까지」 / 「10월 3일 ~ 10월 9일」. 날짜 글자는 화면이 형식을 정해 넘긴다. */
-export function decisionIntervalLabel(
+export function decisionIntervalRef(
   state: DecisionState,
   fromLabel: string,
   toLabel: string | null
-): string {
+): MessageRef<"memory.timeline.fromTo" | "memory.timeline.fromUntilNow" | "memory.timeline.from"> {
   if (state === "closed" && toLabel !== null)
-    return `${fromLabel} ~ ${toLabel}`;
-  if (state === "current") return `${fromLabel}부터 지금까지`;
-  return `${fromLabel}부터`;
+    return { key: "memory.timeline.fromTo", values: { from: fromLabel, to: toLabel } };
+  if (state === "current") return { key: "memory.timeline.fromUntilNow", values: { from: fromLabel } };
+  return { key: "memory.timeline.from", values: { from: fromLabel } };
 }
 
-export function replacedByLine(dateLabel: string | null): string {
+export function replacedByRef(
+  dateLabel: string | null
+): MessageRef<"memory.timeline.replacedBy" | "memory.timeline.replacedByOn"> {
   return dateLabel === null
-    ? "다른 결정으로 바뀌었어요"
-    : `다른 결정으로 바뀌었어요 (${dateLabel})`;
+    ? { key: "memory.timeline.replacedBy" }
+    : { key: "memory.timeline.replacedByOn", values: { date: dateLabel } };
 }
 
-export const OPEN_REPLACEMENT = "바뀐 결정 보기";
-export const OPEN_REPLACED = "이 결정이 바꾼 이전 결정 보기";
+export const OPEN_REPLACEMENT_KEY = "memory.timeline.openReplacement" satisfies PlainMessageKey;
+export const OPEN_REPLACED_KEY = "memory.timeline.openReplaced" satisfies PlainMessageKey;
 
-export function replacesLine(count: number): string {
-  return count === 1
-    ? "이전 결정 1개를 바꿨어요"
-    : `이전 결정 ${count}개를 바꿨어요`;
+export function replacesRef(count: number): MessageRef<"memory.timeline.replaces"> {
+  return { key: "memory.timeline.replaces", values: { count } };
 }
 
-export const MERGED_INTO_LINE = "비슷한 기억에 합쳐졌어요";
-export const OPEN_MERGE_WINNER = "합쳐진 기억 보기";
+export const MERGED_INTO_LINE_KEY = "memory.timeline.merged" satisfies PlainMessageKey;
+export const OPEN_MERGE_WINNER_KEY = "memory.timeline.openMergeWinner" satisfies PlainMessageKey;
 
 // ---- 타임라인 모델 -------------------------------------------------------------
 
@@ -284,50 +280,44 @@ export function canRevertEvent(
   );
 }
 
-export const REVERT_LABEL = "되돌리기";
-export const REVERT_ALREADY = "되돌렸어요";
-export const REVERT_HISTORY_HEADING = "자동 정리 이력";
-export const REVERT_AUTOMATIC = "자동 정리";
-export const REVERT_GUEST_READONLY =
-  "게스트는 정리 이력을 볼 수만 있어요. 되돌리는 건 멤버만 할 수 있어요.";
-export const REVERT_OFFLINE = "연결이 끊겨 있어서 지금은 되돌릴 수 없어요.";
-export const REVERT_CONFIRM_LABEL = "되돌리기";
-export const REVERT_CANCEL_LABEL = "취소";
-export const REVERT_BUSY = "되돌리는 중";
-export const REVERT_TITLE = "이 정리를 되돌릴까요?";
+// 되돌리기 문구는 `i18n/catalogs/<언어>/memory.json`의 `memory.revert.*`에 있다(#7180). 여기는 어느 자리가
+// 어느 키를 읽는지만 정하고, 문장은 화면이 그릴 때 지금 언어로 푼다(`formatMessage(key)`).
+export const REVERT_LABEL_KEY = "memory.revert.action" satisfies PlainMessageKey;
+export const REVERT_ALREADY_KEY = "memory.revert.done" satisfies PlainMessageKey;
+/** 행위자 없는 정리 사건의 「자동 정리 · {at}」. `at`은 화면이 형식을 정한 시각 글자다. */
+export const REVERT_AUTOMATIC_AT_KEY = "memory.revert.automaticAt" satisfies MessageKey;
+export const REVERT_GUEST_READONLY_KEY = "memory.revert.guestReadonly" satisfies PlainMessageKey;
+export const REVERT_OFFLINE_KEY = "memory.revert.offline" satisfies PlainMessageKey;
+export const REVERT_CONFIRM_LABEL_KEY = "memory.revert.action" satisfies PlainMessageKey;
+export const REVERT_CANCEL_LABEL_KEY = "common.action.cancel" satisfies PlainMessageKey;
+export const REVERT_BUSY_KEY = "memory.revert.busy" satisfies PlainMessageKey;
+export const REVERT_TITLE_KEY = "memory.revert.title" satisfies PlainMessageKey;
 
-export const REVERT_CONSEQUENCE: Readonly<Record<ConsolidationKind, string>> = {
-  merged:
-    "합쳐진 기억을 다시 따로 보이게 해요. 이긴 쪽에 옮겨 둔 근거도 원래대로 돌려요. 되돌린 뒤에는 이 둘을 자동으로 다시 합치지 않아요.",
-  closed:
-    "닫힌 결정을 다시 지금 유효한 결정으로 열어요. 되돌린 뒤에는 이 둘을 자동으로 다시 정리하지 않아요.",
-  decayed:
-    "오래 쓰지 않아 내려간 기억을 다시 살려요. 살아난 기억은 14일을 새로 얻고, 그 뒤에도 쓰이지 않으면 다시 정리될 수 있어요.",
-};
+export const REVERT_CONSEQUENCE_KEY = {
+  merged: "memory.revert.consequenceMerged",
+  closed: "memory.revert.consequenceClosed",
+  decayed: "memory.revert.consequenceDecayed",
+} as const satisfies Readonly<Record<ConsolidationKind, PlainMessageKey>>;
 
-export function revertSuccessMessage(kind: ConsolidationRevertKind): string {
-  if (kind === "merged")
-    return "합치기를 되돌렸어요. 두 기억이 다시 따로 보여요.";
-  if (kind === "superseded")
-    return "닫힌 기간을 되돌렸어요. 이 결정이 다시 지금 유효해요.";
-  return "내려간 기억을 다시 살렸어요.";
+export function revertSuccessKey(kind: ConsolidationRevertKind): PlainMessageKey {
+  if (kind === "merged") return "memory.revert.doneMerged";
+  if (kind === "superseded") return "memory.revert.doneClosed";
+  return "memory.revert.doneDecayed";
 }
 
-export function revertedSuccessFrom(result: RevertedConsolidation): string {
-  return revertSuccessMessage(result.reverted);
+export function revertedSuccessKeyFrom(result: RevertedConsolidation): PlainMessageKey {
+  return revertSuccessKey(result.reverted);
 }
 
-export const REVERT_FORBIDDEN_MESSAGE = "게스트는 정리를 되돌릴 수 없어요.";
-export const REVERT_GONE_MESSAGE = "없는 기록이거나 볼 수 없는 기록이에요.";
+export const REVERT_FORBIDDEN_MESSAGE_KEY = "memory.revert.forbidden" satisfies PlainMessageKey;
+export const REVERT_GONE_MESSAGE_KEY = "memory.revert.gone" satisfies PlainMessageKey;
 /** 이미 되돌림·그 사이 바뀜·채널 기억이 꺼짐·잊은 내용이 되살아날 경우가 모두 같은 답이다. */
-export const REVERT_CONFLICT_MESSAGE =
-  "이미 되돌렸거나 그 사이 상태가 바뀌어서 지금은 되돌릴 수 없어요. 지금 상태를 다시 불러왔어요.";
-export const REVERT_UNSUPPORTED_MESSAGE = "이 기록은 되돌릴 수 없는 종류예요.";
-export const REVERT_FAILED_MESSAGE =
-  "되돌리지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
+export const REVERT_CONFLICT_MESSAGE_KEY = "memory.revert.conflict" satisfies PlainMessageKey;
+export const REVERT_UNSUPPORTED_MESSAGE_KEY = "memory.revert.unsupported" satisfies PlainMessageKey;
+export const REVERT_FAILED_MESSAGE_KEY = "memory.revert.failed" satisfies PlainMessageKey;
 
 export interface RevertErrorView {
-  message: string;
+  messageKey: PlainMessageKey;
   /** 목록·이력을 다시 읽어야 하는가. */
   refetch: boolean;
   /** 이 항목이 더는 없다(또는 볼 수 없다). 상세를 닫는다. */
@@ -341,20 +331,20 @@ export interface RevertErrorView {
 export function revertError(error: unknown): RevertErrorView {
   if (error instanceof ApiError) {
     if (error.status === 403) {
-      return { message: REVERT_FORBIDDEN_MESSAGE, refetch: false, gone: false };
+      return { messageKey: REVERT_FORBIDDEN_MESSAGE_KEY, refetch: false, gone: false };
     }
     if (error.status === 404)
-      return { message: REVERT_GONE_MESSAGE, refetch: true, gone: true };
+      return { messageKey: REVERT_GONE_MESSAGE_KEY, refetch: true, gone: true };
     if (error.status === 409) {
-      return { message: REVERT_CONFLICT_MESSAGE, refetch: true, gone: false };
+      return { messageKey: REVERT_CONFLICT_MESSAGE_KEY, refetch: true, gone: false };
     }
     if (error.status === 422) {
       return {
-        message: REVERT_UNSUPPORTED_MESSAGE,
+        messageKey: REVERT_UNSUPPORTED_MESSAGE_KEY,
         refetch: false,
         gone: false,
       };
     }
   }
-  return { message: REVERT_FAILED_MESSAGE, refetch: false, gone: false };
+  return { messageKey: REVERT_FAILED_MESSAGE_KEY, refetch: false, gone: false };
 }

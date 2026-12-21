@@ -1,15 +1,34 @@
-import { ApiError } from "../../lib/api";
-import { fetchWithDeadline } from "../../lib/http";
-import { num, responseRecord, WireShapeError } from "../../lib/wire";
-import { apiBase, coreSession } from "../../runtime/host";
+import { ApiError, authedResponse } from "../../lib/api";
+import { fetchWithDeadline, type HttpResponse } from "../../lib/http";
+import { bool, num, responseRecord, WireShapeError } from "../../lib/wire";
+import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
-import type { HostedInvocationScope, SubscriptionHarnessWire } from "./model";
+import {
+  parseHostedConnection,
+  type HostedAgentConnection,
+  type HostedInvocationScope,
+  type SubscriptionHarnessWire,
+} from "./model";
 import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
+import {
+  parseHostedSeatList,
+  parseHostedSeatSend,
+  parseHostedSeatWithdraw,
+  type HostedSeatListResult,
+  type HostedSeatSendResult,
+  type HostedSeatWithdrawResult,
+} from "./seatRequest";
+import {
+  parseQuickAddApprove,
+  parseQuickAddList,
+  type QuickAddApproveResult,
+  type QuickAddListResult,
+} from "./quickAdd";
 
 // =============================================================================
 // REST client for hosted agent connections (ADR-0162 HAP-E3, openapi `agents`).
 //
-// 열 동작만 있고 전부 이미 서버에 있다. 새로 지어낸 wire 는 없다:
+//   GET  /v1/workspaces/{ws}/members/me/personal-external-registration    registration
 //   POST /v1/workspaces/{ws}/hosted-agent-connections                       create
 //   GET  /v1/workspaces/{ws}/hosted-agent-connections                       list
 //   GET  /v1/workspaces/{ws}/hosted-agent-connections/{id}                  get
@@ -22,6 +41,8 @@ import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
 //   DELETE …/{id}/doorbell                                                  unregister doorbell
 //   GET/PUT/DELETE …/{id}/dm-approvals[/{channel}]                          1:1 DM 승인 (#2915)
 //   GET  /v1/workspaces/{ws}/channels/{channel}/agent-dm-delivery           DM 전달 상태 (#2891)
+//   POST …/{id}/seat-requests                                               채널 앉히기 요청 (R91)
+//   GET  …/{id}/seat-requests                                               내 앉히기 요청 (R97)
 //
 // 아래 셋은 HAP-UX2(#1362)가 열었다. 앞선 다섯과 한 파일에 사는 이유는 자격증명
 // 경계가 같기 때문이다 — 다만 방향이 반대다: 앞의 셋이 원문을 **받아** 오는 반면
@@ -50,19 +71,32 @@ async function hostedRequest(
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetchWithDeadline(`${apiBase()}${path}`, { ...init, headers });
+  const bound = bindCredential();
+  if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
+  const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers });
   if (!res.ok) {
-    // STATUS 만 쓴다. 화면은 `hostedFailureMessage` 로 한국어를 짓고, 이 문자열은
+    // 화면은 `hostedFailureMessage` 로 한국어를 짓고, 이 문자열은
     // 진단용으로 오류에만 남는다.
     const body = res.jsonOrNull<{ error?: { message?: string; code?: string } }>();
     // `error.code`는 서버가 이름 붙인 거절(예: claude_subscription_agent_paused)이다.
     // 문장은 다시 쓰일 수 있지만 코드는 그렇지 않다 — 화면은 코드로 가른다(#3389).
     const code = typeof body?.error?.code === "string" ? body.error.code : undefined;
-    throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code);
+    throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code, res.retryAfterSeconds);
   }
   return responseRecord(res.json<unknown>());
+}
+
+export function personalExternalRegistrationQueryKey(workspaceId: string, memberId: string) {
+  return ["hosted-agents", "personal-external-registration", workspaceId, memberId] as const;
+}
+
+export async function getMyPersonalExternalRegistration(workspaceId: string): Promise<boolean> {
+  const response = await hostedRequest(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/personal-external-registration`
+  );
+  const canRegister = bool(response, "canRegister");
+  if (canRegister === undefined) throw new WireShapeError();
+  return canRegister;
 }
 
 function collection(workspaceId: string): string {
@@ -132,12 +166,62 @@ export function listHostedConnections(workspaceId: string): Promise<unknown> {
   return hostedRequest(collection(workspaceId));
 }
 
-/** 비밀값 없는 단건. 마법사가 상태 전이를 이걸로 따라간다. */
+/** 비밀값 없는 단건. 마법사와 빠른 추가 복구 재확인이 상태·승인 채널을 이걸로 따라간다. */
 export function getHostedConnection(
   workspaceId: string,
   connectionId: string
 ): Promise<unknown> {
-  return hostedRequest(connection(workspaceId, connectionId));
+  return hostedRequest(connection(workspaceId, connectionId), { cache: "no-store" });
+}
+
+// Do not forward server text or JSON excerpts from this flow.
+function oauthConnectionFailure(error: unknown): never {
+  if (error instanceof ApiError) {
+    throw new ApiError(error.status, `HTTP ${error.status}`, error.code, error.retryAfterSeconds);
+  }
+  if (error instanceof SyntaxError) throw new WireShapeError();
+  throw error;
+}
+
+/** ADR-0162 OA1. Keep the 201 deadline on the connection for subsequent reads. */
+export async function createHostedOauthConnection(
+  workspaceId: string,
+  { displayName, handle }: Pick<CreateHostedConnectionInput, "displayName" | "handle">
+) {
+  const wire = await createHostedConnection(workspaceId, {
+    displayName, handle, authMode: "oauth",
+  }).catch(oauthConnectionFailure);
+  const connection = parseHostedConnection(wire);
+  const authorizationExpiresAtMs = num(wire, "authorizationExpiresAtMs");
+  if (
+    connection.authMode !== "oauth" ||
+    connection.status !== "pairing_pending" ||
+    authorizationExpiresAtMs === undefined ||
+    !Number.isSafeInteger(authorizationExpiresAtMs)
+  ) {
+    throw new WireShapeError();
+  }
+  return { connection: { ...connection, authorizationExpiresAtMs }, authorizationExpiresAtMs };
+}
+
+/** One instance per open connection, shared by manual and scheduled checks. */
+export function hostedOauthChecker(workspaceId: string, initial: HostedAgentConnection) {
+  let deadline = initial.authorizationExpiresAtMs;
+  let pending: Promise<HostedAgentConnection> | undefined;
+  async function read() {
+    const wire = await getHostedConnection(workspaceId, initial.id).catch(oauthConnectionFailure);
+    const next = parseHostedConnection(wire);
+    if (next.id !== initial.id || next.authMode !== "oauth") throw new WireShapeError();
+    if (next.status !== "pairing_pending") return next;
+    deadline = next.authorizationExpiresAtMs ?? deadline;
+    return deadline === undefined ? next : { ...next, authorizationExpiresAtMs: deadline };
+  }
+  return () => {
+    pending ??= read().finally(() => {
+      pending = undefined;
+    });
+    return pending;
+  };
 }
 
 /**
@@ -415,10 +499,10 @@ export async function ringHostedDoorbell(
   const headers = new Headers();
   headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const bound = bindCredential();
+  if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
   const res = await fetchWithDeadline(
-    `${apiBase()}${connection(workspaceId, connectionId)}/doorbell/ring`,
+    credentialUrl(bound, `${connection(workspaceId, connectionId)}/doorbell/ring`),
     { method: "POST", headers }
   );
   if (res.status === 429) {
@@ -441,4 +525,106 @@ export async function ringHostedDoorbell(
     throw new WireShapeError();
   }
   return { requestedAtMs, nextAllowedAtMs };
+}
+
+// ---- 채널 앉히기 요청 (ADR-0162 증보 13 PX2 · ADR-0229 R91 · R97) ------------
+// 둘 다 던지지 않고 닫힌 결과(`./seatRequest`)를 돌려준다. 201 · 200 을 가르려고 상태와 상관없이
+// 답을 받는 공용 길(`authedResponse` — 401 한 번 회전 · 만료 선언)을 쓴다. `no-store`, 로그 0.
+
+/** 웹 · 폰의 연결 목록 key 와 글자 그대로 같다. 훅은 각 클라이언트가 둔다(ADR-0137 D3). */
+export function hostedConnectionsQueryKey(workspaceId: string) {
+  return ["hosted-agents", "connections", workspaceId] as const;
+}
+
+/** 답이 부르는 사람마다 다르다(자기 요청만) — 그래서 멤버 id 도 key 에 든다. */
+export function hostedSeatRequestsQueryKey(workspaceId: string, memberId: string, connectionId: string) {
+  return ["hosted-agents", "seat-requests", workspaceId, memberId, connectionId] as const;
+}
+
+async function seatExchange(path: string, init: RequestInit): Promise<HttpResponse | null> {
+  try {
+    return await authedResponse(path, { ...init, cache: "no-store" });
+  } catch {
+    return null;
+  }
+}
+
+/** POST …/seat-requests, 본문은 `{channelId}` 하나. */
+export async function requestHostedAgentSeat(
+  workspaceId: string,
+  connectionId: string,
+  channelId: string
+): Promise<HostedSeatSendResult> {
+  const path = `${connection(workspaceId, connectionId)}/seat-requests`;
+  const res = await seatExchange(path, { method: "POST", body: JSON.stringify({ channelId }) });
+  return res === null ? { kind: "failed" } : parseHostedSeatSend(res.status, res.jsonOrNull(), channelId);
+}
+
+/** GET …/seat-requests — 새것부터 최대 50줄. */
+export async function listOwnHostedAgentSeatRequests(
+  workspaceId: string,
+  connectionId: string
+): Promise<HostedSeatListResult> {
+  const res = await seatExchange(`${connection(workspaceId, connectionId)}/seat-requests`, { method: "GET" });
+  return res === null ? { kind: "failed" } : parseHostedSeatList(res.status, res.jsonOrNull(), connectionId);
+}
+
+/**
+ * POST …/seat-requests/{seatRequestId}/withdraw — 내 대기 요청 거두기(I3-Q1).
+ * 서버 경로가 아직 없으면(404/405/501) `{ kind: "unsupported" }`를 돌려주며,
+ * 모든 클라이언트의 요청 거두기 호출은 이 함수 한 곳에 모은다.
+ */
+export async function withdrawHostedAgentSeatRequest(
+  workspaceId: string,
+  connectionId: string,
+  seatRequestId: string
+): Promise<HostedSeatWithdrawResult> {
+  const path = `${connection(workspaceId, connectionId)}/seat-requests/${encodeURIComponent(
+    seatRequestId
+  )}/withdraw`;
+  const res = await seatExchange(path, { method: "POST" });
+  return res === null
+    ? { kind: "failed" }
+    : parseHostedSeatWithdraw(res.status, res.jsonOrNull(), seatRequestId);
+}
+
+// ---- 채널 팀 에이전트 빠른 추가 (ADR-0162 증보 17 · #7505 / #7506) ----------
+// 둘 다 던지지 않고 닫힌 결과(`./quickAdd`)를 돌려준다. `cache: "no-store"`, 로그 0.
+// previewToken 은 POST 본문 `{"previewToken": ...}` 외에 어디에도 쓰지 않는다.
+
+/** 채널별 팀 에이전트 빠른 추가 후보 목록 키. 방을 바꾸면 키가 달라져 이전 응답과 섞이지 않는다. */
+export function hostedTeamQuickAddQueryKey(workspaceId: string, channelId: string) {
+  return ["hosted-agents", "quick-add", workspaceId, channelId] as const;
+}
+
+function quickAddCollection(workspaceId: string, channelId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/hosted-team-agents`;
+}
+
+/** GET …/channels/{channel}/hosted-team-agents/addable — 공간 관리자 전용. */
+export async function listAddableHostedTeamAgents(
+  workspaceId: string,
+  channelId: string
+): Promise<QuickAddListResult> {
+  const res = await seatExchange(`${quickAddCollection(workspaceId, channelId)}/addable`, {
+    method: "GET",
+  });
+  return res === null ? { kind: "failed" } : parseQuickAddList(res.status, res.jsonOrNull(), channelId);
+}
+
+/** POST …/channels/{channel}/hosted-team-agents/{connection}/approve — 닫힌 1키 본문. */
+export async function approveHostedTeamAgentQuickAdd(
+  workspaceId: string,
+  channelId: string,
+  connectionId: string,
+  previewToken: string
+): Promise<QuickAddApproveResult> {
+  const path = `${quickAddCollection(workspaceId, channelId)}/${encodeURIComponent(connectionId)}/approve`;
+  const res = await seatExchange(path, {
+    method: "POST",
+    body: JSON.stringify({ previewToken }),
+  });
+  return res === null
+    ? { kind: "failed" }
+    : parseQuickAddApprove(res.status, res.jsonOrNull(), channelId, connectionId);
 }

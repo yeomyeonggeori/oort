@@ -154,7 +154,7 @@ const SELFTEST_CASES = [
   {
     want: ["legacy_term"],
     file: "features/settings/DeviceKeysBlock.tsx",
-    why: "설정 › 기기의 합쇼체 JSX 텍스트 — 성재 피드백(0.1.18 캡처)이 나온 자리",
+    why: "설정 › 기기의 합쇼체 JSX 텍스트 — owner 피드백(0.1.18 캡처)이 나온 자리",
     src: "export const C = () => <p>이 맥을 등록해야 폰을 승인할 수 있습니다.</p>;",
   },
   {

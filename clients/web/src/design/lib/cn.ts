@@ -49,10 +49,12 @@ const TEXT_ROLES = ["timestamp", "meta", "code", "label", "body", "heading", "ti
  */
 export const NAMED_MEASURES = [
   "marker",
+  "meter",
   "row",
   "row-fixed",
   "row-head",
   "message-avatar",
+  "bubble-avatar",
   "prose",
   "list-item",
   "thread-face",
@@ -76,12 +78,27 @@ export const NAMED_MEASURES = [
   "work-tab-bar",
   "work-board-bar",
   "work-board-drawer",
+  "work-item-props",
+  "work-item-key",
   "pane-sm",
+  "menu-wide",
+  "select-list-min",
+  "select-list-max",
+  "sent-place-card",
+  "menu-schedule",
+  "menu-two-line",
+  "tooltip-reason",
+  "composer-banner",
+  "dialog-fact-min",
+  "dialog-body-min",
   "pane",
   "pane-md",
+  "pane-calendar",
   "pane-lg",
   "pane-picker",
   "pane-command",
+  "calendar-day",
+  "calendar-list",
   "qr-module",
   "diff-body",
   "terminal-body",
@@ -115,13 +132,27 @@ export const NAMED_MEASURES = [
   "onboarding-wide",
   "onboarding-aside",
   "onboarding-aside-gap",
+  "objet-large",
+  "objet-medium",
+  "objet-small",
   "overflow-bowl",
   "pill",
   "pill-inline",
   "field",
   "icon-button",
+  "header-count",
   "card",
-  "kometto-band",
+  "tab",
+  "tab-dot",
+  "admin-chip",
+  "admin-tile",
+  "admin-band-y",
+  "admin-card-gap",
+  "admin-body",
+  "admin-head-gap",
+  "admin-max",
+  "admin-hero-avatar",
+  "cometto-band",
   "band-action",
   "loader-hero",
   "loader-bleed",
@@ -138,22 +169,46 @@ const LAYER_NAMES = [
   "overlay-surface",
 ] as const;
 
-const twMerge = extendTailwindMerge({
+/** Dialog panel inline-size utilities (#7486). Registering them in the `w`
+ * class group makes caller `w-*` overrides (and sheet/full roles) evict
+ * `dialog-panel-width` deterministically instead of losing to stylesheet order. */
+const DIALOG_WIDTH_UTILITIES = [
+  "dialog-panel-width",
+  "dialog-panel-full",
+  "sheet-panel",
+] as const;
+
+/** Dialog panel block-size cap utility (#7486). Registering `dialog-panel` in
+ * `max-h` lets caller `max-h-*` overrides and full-viewport `lightbox-panel`
+ * evict the default `calc(100dvh - 64px)` cap deterministically instead of
+ * depending on stylesheet emission order. */
+const DIALOG_MAX_HEIGHT_UTILITIES = ["dialog-panel"] as const;
+
+const twMerge = extendTailwindMerge<"lightbox-panel">({
   extend: {
     classGroups: {
       "font-size": [{ text: [...TEXT_ROLES] }],
-      w: [{ w: [...NAMED_MEASURES] }],
+      w: [{ w: [...NAMED_MEASURES] }, ...DIALOG_WIDTH_UTILITIES],
       "min-w": [{ "min-w": [...NAMED_MEASURES] }],
       "max-w": [{ "max-w": [...NAMED_MEASURES] }],
       h: [{ h: [...NAMED_MEASURES] }],
       "min-h": [{ "min-h": [...NAMED_MEASURES] }],
-      "max-h": [{ "max-h": [...NAMED_MEASURES] }],
+      "max-h": [{ "max-h": [...NAMED_MEASURES, "none"] }, ...DIALOG_MAX_HEIGHT_UTILITIES],
+      // 전체 화면 뷰어(`ImageLightbox` · `DecisionStage`)는 폭(`inline-size: 100%`)과
+      // 높이 상한(`max-block-size: 100dvh`) 두 축을 함께 덮으므로 별도 그룹으로 두고
+      // 아래 `conflictingClassGroups`에서 `w` · `max-h`를 모두 교체한다(#7486 r2 H1).
+      "lightbox-panel": ["lightbox-panel"],
       // DS2-1: 프리미티브가 이름 치수를 패딩·정사각에도 쓴다(`px-pill-inline`,
       // `p-card`, `size-icon-button`). 호출처가 `px-2` 를 넘기면 나중 것이 이긴다.
       size: [{ size: [...NAMED_MEASURES] }],
       p: [{ p: [...NAMED_MEASURES] }],
       px: [{ px: [...NAMED_MEASURES] }],
       z: [{ layer: [...LAYER_NAMES] }],
+      // 단추 모양(C10-16): 단추 모서리 유틸도 반경 묶음이다. 호출처가 `rounded-md` 를 넘기면 나중 것이 이긴다.
+      rounded: [{ rounded: ["button", "button-sm"] }],
+    },
+    conflictingClassGroups: {
+      "lightbox-panel": ["w", "max-h"],
     },
   },
 });

@@ -331,6 +331,36 @@ describe('the app adopts the UIScene life cycle (#6015)', () => {
       `/* ${declaring[0]} in Sources */,`,
     );
   });
+
+  // The scene delegate takes the React Native factory from the app delegate with a
+  // run-time `as?` cast and stops the app with `fatalError` when the cast fails
+  // (expo's ExpoAppSceneDelegate). Dropping the protocol from the class still builds.
+  const appDelegate = readFileSync(
+    join(APP_ROOT, 'ios/MomoMobile/AppDelegate.swift'),
+    'utf8',
+  ).replace(/^\s*\/\/.*$/gm, '');
+
+  it('has the app delegate adopt ExpoReactNativeFactoryProvider', () => {
+    const adopted = appDelegate
+      .match(/^class AppDelegate:([^{]+)\{/m)?.[1]
+      ?.split(',')
+      .map(name => name.trim());
+    expect(adopted).toContain('ExpoReactNativeFactoryProvider');
+  });
+
+  // Without this property the provider's default, "main", starts a surface nothing
+  // registers: index.js registers the app under app.json's name. The app opens on
+  // an empty screen and nothing fails.
+  it('starts React Native under the name index.js registers (app.json name)', () => {
+    const started = appDelegate.match(
+      /var reactNativeFactoryModuleName: String\s*\{\s*(?:return\s+)?"([^"]*)"\s*\}/,
+    )?.[1];
+    const registered = JSON.parse(
+      readFileSync(join(APP_ROOT, 'app.json'), 'utf8'),
+    ).name;
+    expect(registered).toEqual(expect.any(String));
+    expect(started).toBe(registered);
+  });
 });
 
 describe('the Xcode Cloud lane stays reachable (#1115, docs/cicd/10 §8)', () => {
@@ -415,7 +445,7 @@ describe('the Xcode Cloud lane stays reachable (#1115, docs/cicd/10 §8)', () =>
   });
 });
 
-describe('Android is on hold, not half-started (성재 결정 6)', () => {
+describe('Android is on hold, not half-started (owner 결정 6)', () => {
   it('has no android directory', () => {
     expect(existsSync(join(APP_ROOT, 'android'))).toBe(false);
   });
@@ -474,12 +504,25 @@ describe('the push inheritance identifiers match the Portal (ADR-0137 D7)', () =
     expect(pbxproj).toContain('name = "Embed Foundation Extensions"');
   });
 
+  it('carries the live activity widget extension under its own App ID (#7523)', () => {
+    const la = pbxproj.match(
+      /PRODUCT_BUNDLE_IDENTIFIER = app\.momo\.ios\.LiveActivity;/g,
+    );
+    expect(la?.length).toBe(2);
+    expect(pbxproj).toContain('MomoMobileLiveActivity.appex in Embed Foundation Extensions');
+    const plist = readFileSync(
+      join(APP_ROOT, 'ios/MomoMobile/Info.plist'),
+      'utf8',
+    );
+    expect(plist).toMatch(/<key>NSSupportsLiveActivities<\/key>\s*<true\/>/);
+  });
+
   it('is signed by the team that owns those capabilities', () => {
     expect(pbxproj).toContain('DEVELOPMENT_TEAM = YWQQFQM38J;');
-    // Four, not two: two targets (app + notification extension) x two
-    // configurations. The count is the point — a target that quietly loses its
+    // Six, not four: three targets (app + notification extension + live activity extension)
+    // x two configurations. The count is the point — a target that quietly loses its
     // team keeps building locally and stops being signable in CI.
-    expect(pbxproj.match(/DEVELOPMENT_TEAM = YWQQFQM38J;/g)?.length).toBe(4);
+    expect(pbxproj.match(/DEVELOPMENT_TEAM = YWQQFQM38J;/g)?.length).toBe(6);
   });
 
   it('registers both invite URL schemes', () => {
@@ -757,6 +800,7 @@ describe('what the upload declares stays true of the code (#2568)', () => {
     const native = [
       'ios/MomoMobile',
       'ios/NotificationService',
+      'ios/LiveActivity',
       'ios/MomoPushKit',
       'modules',
     ]

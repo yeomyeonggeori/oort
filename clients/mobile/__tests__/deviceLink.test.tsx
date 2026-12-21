@@ -5,16 +5,19 @@ import {Linking} from 'react-native';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit';
 import {
-  DEVICE_LINK_CAMERA_ERROR_COPY,
-  DEVICE_LINK_CAMERA_OPENING_COPY,
-  DEVICE_LINK_EXPIRED_COPY,
-  DEVICE_LINK_MALFORMED_COPY,
-  DEVICE_LINK_QR_INSTRUCTION,
-  DEVICE_LINK_SAS_WAIT_COPY,
+  DEVICE_LINK_CAMERA_ERROR_KEY,
+  DEVICE_LINK_CAMERA_OPENING_KEY,
+  DEVICE_LINK_EXPIRED_KEY,
+  DEVICE_LINK_MALFORMED_KEY,
+  DEVICE_LINK_POLL_MS,
+  DEVICE_LINK_QR_INSTRUCTION_KEY,
+  DEVICE_LINK_SAS_WAIT_KEY,
   DEVICE_LINK_TOKEN_LEN,
-  DEVICE_LINK_UNREACHABLE_COPY,
-  DEVICE_LINK_USED_COPY,
+  DEVICE_LINK_UNREACHABLE_KEY,
+  DEVICE_LINK_USED_KEY,
 } from '@momo/core/features/auth/deviceLinkModel';
 import {parseDeviceLinkDeepLink} from '@momo/core/features/auth/deepLink';
 
@@ -23,6 +26,19 @@ import {deviceLinkDevice} from '../src/features/deviceLink/deviceIdentity';
 import {focusTextInput} from '../src/features/deviceLink/focusTextInput';
 import {__resetSessionStore, keychainSettled} from '../src/storage/secureSession';
 import {__resetServerBaseCache} from '../src/storage/serverBase';
+import {installAppClock} from './fixtures/fakeClock';
+
+// 문장은 사전(`auth.json`)에 있다(#6064). 폰 화면은 제공자가 없으면 한국어로 읽으므로, 시험은 같은 한국어 생성물로 키를 풀어
+// 예전 한국어 문장을 그대로 단정한다.
+const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+const DEVICE_LINK_CAMERA_ERROR_COPY = ko(DEVICE_LINK_CAMERA_ERROR_KEY);
+const DEVICE_LINK_CAMERA_OPENING_COPY = ko(DEVICE_LINK_CAMERA_OPENING_KEY);
+const DEVICE_LINK_EXPIRED_COPY = ko(DEVICE_LINK_EXPIRED_KEY);
+const DEVICE_LINK_MALFORMED_COPY = ko(DEVICE_LINK_MALFORMED_KEY);
+const DEVICE_LINK_QR_INSTRUCTION = ko(DEVICE_LINK_QR_INSTRUCTION_KEY);
+const DEVICE_LINK_SAS_WAIT_COPY = ko(DEVICE_LINK_SAS_WAIT_KEY);
+const DEVICE_LINK_UNREACHABLE_COPY = ko(DEVICE_LINK_UNREACHABLE_KEY);
+const DEVICE_LINK_USED_COPY = ko(DEVICE_LINK_USED_KEY);
 
 jest.mock('../src/features/deviceLink/focusTextInput', () => ({
   focusTextInput: jest.fn(),
@@ -53,8 +69,8 @@ const LOGIN_BODY = {
     id: '11111111-1111-4111-8111-111111111111',
     workspaceId: '22222222-2222-4222-8222-222222222222',
     kind: 'human',
-    displayName: '곽성재 Seongjae Kwak 프로덕션 워크스페이스 멤버',
-    handle: 'seongjae',
+    displayName: '한지후 Jihu Han 프로덕션 워크스페이스 멤버',
+    handle: 'jihu',
   },
 };
 
@@ -311,12 +327,15 @@ describe('R2 B-1 SAS wait has an exit and a bounded poll', () => {
     await waitFor(() => expect(screen.getByTestId('qr-scanner-sheet')).toBeTruthy());
   });
 
-  it('「취소」 returns to M0, not the scanner; the address form is one tap from there', async () => {
+  it('「취소」 returns to P1a, not the scanner; the address flow is reachable from there', async () => {
     await renderPendingSas();
     fireEvent.press(screen.getByTestId('device-link-sas-cancel'));
     expect(screen.queryByTestId('qr-scanner-sheet')).toBeNull();
     expect(screen.queryByTestId('device-link-sas')).toBeNull();
     fireEvent.press(screen.getByTestId('welcome-address'));
+    expect(screen.getByTestId('entry-input')).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId('entry-input'), 'https://api.example.com');
+    fireEvent.press(screen.getByTestId('entry-continue'));
     expect(screen.getByTestId('server-url-input')).toBeTruthy();
   });
 
@@ -398,7 +417,7 @@ describe('R2 B-1 SAS wait has an exit and a bounded poll', () => {
         jest.advanceTimersByTime(10_000);
       });
       // The poll is what must stop: no probe after the TTL. The timer count may
-      // only fall (#2819: Kometto's 120ms crossfade to 「당황」 and the stopped
+      // only fall (#2819: Cometto's 120ms crossfade to 「당황」 and the stopped
       // spinner loop finish in this window); a rescheduled poll would hold it up.
       expect(probes()).toBe(probesAtExpiry);
       expect(jest.getTimerCount()).toBeLessThanOrEqual(afterExpiry);
@@ -439,15 +458,25 @@ describe('R2 H-2 SAS offline and unreachable states', () => {
       }
       return jsonResponse(500, {error: {message: 'unexpected'}});
     });
-    render(<ConnectScreen />);
-    await waitFor(() => expect(screen.getByTestId('device-link-failure')).toBeTruthy());
-    expect(screen.getByText(DEVICE_LINK_UNREACHABLE_COPY)).toBeTruthy();
-    await waitFor(
-      () => expect(keychainItems.size).toBeGreaterThan(0),
-      {timeout: 8000},
-    );
-    expect(probes).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByText(DEVICE_LINK_UNREACHABLE_COPY)).toBeNull();
+    installAppClock();
+    try {
+      render(<ConnectScreen />);
+      await waitFor(() => expect(screen.getByTestId('device-link-failure')).toBeTruthy());
+      expect(screen.getByText(DEVICE_LINK_UNREACHABLE_COPY)).toBeTruthy();
+      await keychainSettled();
+      expect(probes).toBe(1);
+      expect(keychainItems.size).toBe(0);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(DEVICE_LINK_POLL_MS);
+      });
+      await keychainSettled();
+      expect(probes).toBe(2);
+      expect(keychainItems.size).toBeGreaterThan(0);
+      expect(screen.queryByText(DEVICE_LINK_UNREACHABLE_COPY)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   }, 10000);
 });
 
@@ -465,7 +494,7 @@ describe('R2 M-2 permission is decided before the Modal', () => {
     fireEvent.press(screen.getByTestId('qr-connect-button'));
     await waitFor(() => expect(screen.getByTestId('qr-permission-denied')).toBeTruthy());
     expect(screen.queryByTestId('qr-scanner-sheet')).toBeNull();
-    // M1 거부 (#2819): Kometto is flustered and says where to go instead; the
+    // M1 거부 (#2819): Cometto is flustered and says where to go instead; the
     // lead button is now the address path, not a QR that cannot open.
     expect(screen.getByTestId('qr-permission-denied')).toHaveTextContent(
       '카메라를 쓸 수 없어 QR을 찍지 못해요.',
@@ -481,10 +510,10 @@ describe('R2 M-2 permission is decided before the Modal', () => {
     focus.mockClear();
     fireEvent.press(screen.getByTestId('qr-permission-fallback'));
     expect(openSettings).toHaveBeenCalledTimes(1);
-    // The form opens and the cursor lands on the address, in-app.
-    expect(screen.getByTestId('server-url-input')).toBeTruthy();
+    // The single-field address/invite entry opens and the cursor lands on it, in-app.
+    expect(screen.getByTestId('entry-input')).toBeTruthy();
     expect(focus).toHaveBeenCalledWith(
-      expect.objectContaining({props: expect.objectContaining({testID: 'server-url-input'})}),
+      expect.objectContaining({props: expect.objectContaining({testID: 'entry-input'})}),
     );
   });
 });
@@ -567,8 +596,10 @@ describe('R2 M-7 server base is not kept on a failed redeem', () => {
         call => String(call[0]) === `${SERVER_B}/v1/auth/device-link/redeem`,
       ),
     ).toBe(true);
-    // The failure is said on M0 (#2819); the address form behind it still holds A.
+    // The failure is said on P1a (#2819 · #6728); the stored address A stays in entry and the form.
     fireEvent.press(screen.getByTestId('welcome-address'));
+    expect(screen.getByTestId('entry-input').props.value).toBe(STORED_SERVER_A);
+    fireEvent.press(screen.getByTestId('entry-continue'));
     expect(screen.getByTestId('server-url-input').props.value).toBe(STORED_SERVER_A);
     expect(mmkvStore.get('momo.mobile.server.v1')).toBe(STORED_SERVER_A);
   });

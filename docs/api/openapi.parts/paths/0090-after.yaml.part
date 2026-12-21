@@ -4818,8 +4818,29 @@
         exists). Re-evaluated at read time against the 24-hour display window, live message/channel/
         membership integrity, existing `mention` inbox item, unread item + channel read cursor, and
         recipient notification rules (DND, work hours, channel mute + `mention_overrides_mute`,
-        `kinds.mentionHuman`). Pure read: never mutates `items`, `nextCursor`, `unreadCount`, or
-        read state, and never notifies the requester.
+        `kinds.mentionHuman`). Pure read: never mutates `items`, `nextCursor`, `unreadCount`,
+        `todoCount`, or read state, and never notifies the requester.
+
+
+        **`hostedSeatRequestsPending`, `hostedSeatRequestsNextCursor`, and `todoCount` (ADR-0162 증보 13 PX2 · ADR-0229 R92, #7526).**
+        Pending personal hosted-agent channel seat requests (`hosted_seat_request.status = 'pending'`)
+        that the signed-in human can currently decide, evaluated with the exact same decider judgment
+        as `POST /v1/workspaces/{workspaceId}/hosted-seat-requests/{requestId}/decision`: active
+        workspace owner/admin who is an active member of the target channel and is neither the
+        requester nor the connection's owner. Requests whose actual permissions (active proved
+        connection, live active token, valid scopes, resolvable channel read tier, and guaranteed
+        tier ① `mention_thread` initial floor for never-tiered `messages:read` seats) cannot be
+        confirmed fail closed and are excluded from both list and count. Populated on a full human
+        app session when `filter` is `all` (default) or `unread` (up to 50 items per page, ordered
+        newest first, at most 1 row per `seatRequestId`, 0 duplicates on refresh or message-only
+        `cursor` continuation); when more than 50 decidable requests exist, `hostedSeatRequestsNextCursor`
+        returns a keyset token to pass back in `seatRequestsCursor` to reach every remaining request
+        without omissions or duplicates. Empty (`[]`, `hostedSeatRequestsNextCursor: null`) on
+        message-only `cursor` continuation pages, other filters, developer tokens, and non-eligible
+        viewers. `todoCount` counts visible pending approvals plus decidable pending personal seat
+        requests (1 per distinct request ID, capped at 1000, zero addition from `mentionRenotify`,
+        `0` for developer tokens). Carries zero connection values, tokens, URLs, or external
+        `clientInfo`.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -4827,6 +4848,7 @@
         - $ref: "#/components/parameters/WorkspaceId"
         - {name: filter, in: query, required: false, schema: {type: string, enum: [all, unread, mention, reply, dm, thread]}}
         - {name: cursor, in: query, required: false, schema: {type: string}}
+        - {name: seatRequestsCursor, in: query, required: false, description: 'Opaque keyset continuation cursor returned in `hostedSeatRequestsNextCursor` to read past the first 50 decidable personal seat requests on `filter=all` or `filter=unread` (full human session only; malformed cursor returns 400).', schema: {type: string}}
         - {name: limit, in: query, required: false, description: 'Clamped to 1..100; unparsable is the default 30.', schema: {type: integer}}
         - {name: muted, in: query, required: false, schema: {type: string, enum: [hide, show]}}
       responses:
@@ -4836,6 +4858,51 @@
             application/json:
               schema:
                 $ref: "#/components/schemas/InboxPage"
+              examples:
+                adminWithPendingPersonalSeatRequest:
+                  summary: First page for another workspace admin in the target channel with one decidable personal seat request
+                  value:
+                    items: []
+                    nextCursor: null
+                    unreadCount: 0
+                    approvalsPending: []
+                    hostedSeatRequestsPending:
+                      - kind: "hosted_seat_request"
+                        seatRequestId: "00000000-0000-4000-8000-000000000501"
+                        requestedAt: "2026-12-16T03:00:00.000000Z"
+                        requester:
+                          memberId: "00000000-0000-4000-8000-000000000502"
+                          displayName: "Member A"
+                          handle: "member-a"
+                        agent:
+                          memberId: "00000000-0000-4000-8000-000000000503"
+                          displayName: "Personal Assistant"
+                          handle: "personal-assistant"
+                          classification: "personal"
+                          executionPlace: "external_connection"
+                          verifiedBrandBadge: null
+                        channel:
+                          id: "00000000-0000-4000-8000-000000000504"
+                          name: "general"
+                          kind: "public"
+                          hasGuests: false
+                          isConfidential: false
+                        effectiveScopes:
+                          - "agent:inbox:read"
+                          - "agent:port:connect"
+                          - "messages:read"
+                          - "messages:write"
+                        effectiveReadTier: "mention_thread"
+                        effectiveReadGrantId: null
+                        effectiveReadApprovedAtMs: null
+                        canWriteMessages: true
+                        canReportRuns: false
+                        canReceiveInbox: true
+                        canClaimJobs: false
+                        canProposeWorkspaceActions: false
+                        callableAudience: "owner_only"
+                    hostedSeatRequestsNextCursor: null
+                    todoCount: 1
         "400":
           description: Unknown `filter` or `muted` value, or a malformed cursor.
           content:
@@ -7911,8 +7978,11 @@
         Revoked installations return 409. Assigning an agent requires an active workspace
         agent in the bound channel (and an approved channel for external connections).
         Omitting `automationStage` when changing `assignedAgentId` defaults to `notify_only`
-        without an agent and `open_work` with one; `pull_request` is refused until a
-        repository allowlist exists. Designating `assigneeMemberId` requires an active
+        without an agent and `open_work` with one. While incoming webhook automatic execution
+        is unavailable, any change that selects or raises `automationStage` above `notify_only`
+        or sets `automationPaused` to `false` is refused (`webhook_automation_unavailable`),
+        while receive and `notify_only` settings remain writable. Designating `assigneeMemberId`
+        requires an active
         non-guest human member of the signal channel; nominating someone other than the
         caller records `pendingAssigneeMemberId` without switching `assigneeMemberId` until
         the nominee accepts via `assignee-decision` (before acceptance, the creating admin
@@ -7943,7 +8013,7 @@
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, invalid setting value, signal limit outside server ceilings (`invalid_signal_limits`), ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
+          description: Empty update, unknown field, invalid setting value, signal limit outside server ceilings (`invalid_signal_limits`), ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), raising `automationStage` above `notify_only` or resuming automatic execution while unavailable (`webhook_automation_unavailable`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
           content:
             application/json:
               schema:

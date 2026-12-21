@@ -8,6 +8,8 @@
 //! PUT  /v1/workspaces/{ws}/model-key-monthly-cap
 //! GET  /v1/workspaces/{ws}/model-key-unknown-holds
 //! POST /v1/workspaces/{ws}/model-key-unknown-holds/{holdId}/confirm
+//! GET  /v1/workspaces/{ws}/model-key-unknown-attempts
+//! POST /v1/workspaces/{ws}/model-key-unknown-attempts/{attemptId}/close
 //! ```
 //!
 //! ## Authorization & atomicity contract
@@ -42,13 +44,16 @@ use momo_auth::{
 };
 use momo_db::{with_tenant_tx, with_tenant_tx_prelude, DbError};
 use momo_settings::{
-    authorize_workspace_monthly_cap_access, confirm_model_key_unknown_hold_with_audit_in_tx,
-    list_model_key_limits_with_spend_in_tx, list_model_key_unknown_holds_and_alerts_in_tx,
-    read_workspace_monthly_cap_in_tx, set_model_key_limit_with_audit_in_tx,
-    set_workspace_monthly_cap_with_audit_in_tx, ConfirmUnknownHoldError, KeyLimitInvalid,
-    KeyLimitScope, KeyLimitWriteError, LimitWriteActor, LimitWriteDenied, ModelKeyLimitRecord,
-    ModelKeyLimitWithSpend, ModelKeyUnknownAlertRecord, ModelKeyUnknownHoldRecord,
-    ModelKeyUnknownHoldsAndAlerts, OptionalKeyLimit, SetModelKeyLimitInput,
+    authorize_unknown_attempt_close_in_tx, authorize_workspace_monthly_cap_access,
+    close_authorized_unknown_attempt_in_tx, confirm_model_key_unknown_hold_with_audit_in_tx,
+    list_model_key_limits_with_spend_in_tx, list_model_key_unknown_attempts_in_tx,
+    list_model_key_unknown_holds_and_alerts_in_tx, read_workspace_monthly_cap_in_tx,
+    set_model_key_limit_with_audit_in_tx, set_workspace_monthly_cap_with_audit_in_tx,
+    CloseUnknownAttemptError, CloseUnknownAttemptInput, CloseUnknownAttemptInvalid,
+    ConfirmUnknownHoldError, KeyLimitInvalid, KeyLimitScope, KeyLimitWriteError, LimitWriteActor,
+    LimitWriteDenied, ModelKeyLimitRecord, ModelKeyLimitWithSpend, ModelKeyUnknownAlertRecord,
+    ModelKeyUnknownAttemptRecord, ModelKeyUnknownHoldRecord, ModelKeyUnknownHoldsAndAlerts,
+    OptionalKeyLimit, SetModelKeyLimitInput, UnknownAttemptCloseEvidence,
     WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
 };
 use serde::{Deserialize, Serialize};
@@ -64,8 +69,11 @@ use crate::AppState;
 pub const MODEL_KEY_LIMIT_SCHEMA: &str = "momo.model_key_limit.v0";
 pub const MODEL_KEY_LIMITS_SCHEMA: &str = "momo.model_key_limits.v0";
 pub const WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA: &str = "momo.workspace_model_key_monthly_cap.v0";
+pub const WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE: &str = "workspace_monthly_cap_unavailable";
 pub const MODEL_KEY_UNKNOWN_HOLDS_SCHEMA: &str = "momo.model_key_unknown_holds.v0";
 pub const MODEL_KEY_UNKNOWN_HOLD_CONFIRM_SCHEMA: &str = "momo.model_key_unknown_hold_confirm.v0";
+pub const MODEL_KEY_UNKNOWN_ATTEMPTS_SCHEMA: &str = "momo.model_key_unknown_attempts.v0";
+pub const MODEL_KEY_UNKNOWN_ATTEMPT_CLOSE_SCHEMA: &str = "momo.model_key_unknown_attempt_close.v0";
 pub const WORKSPACE_SPEND_SCOPE_NOTE: &str = "workspace_recorded_estimate_only";
 
 /// Required nullable integer field: omitting `optionalLimitMicroUsd` from JSON is rejected
@@ -268,6 +276,24 @@ pub fn parse_put_workspace_monthly_cap_request(
             "monthlyCapMicroUsd must be an integer micro-USD amount or null",
         )),
     }
+}
+
+/// Cut-over guard (#7994 · #7737): the default outbound send path (`live_key_failover_enabled = false`)
+/// does not reserve against the model-key ledger and cap-reached admin notifications are not wired
+/// yet. Refuse setting or changing any numeric workspace monthly cap until enforcement is ready,
+/// while keeping explicit `null` (`OptionalKeyLimit::Unlimited`) open so an operator can clear a
+/// pre-existing cap.
+pub fn check_workspace_monthly_cap_write_allowed(
+    requested: OptionalKeyLimit,
+) -> Result<(), ApiError> {
+    if matches!(requested, OptionalKeyLimit::Capped(_)) {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE,
+            "workspace monthly cap enforcement is not ready yet; setting or changing a cap is unavailable",
+        ));
+    }
+    Ok(())
 }
 
 fn dto_from_row(row: &ModelKeyLimitWithSpend) -> ModelKeyLimitDto {
@@ -501,8 +527,11 @@ pub async fn get_workspace_cap(
 
 /// `PUT /v1/workspaces/{ws}/model-key-monthly-cap`
 ///
-/// Sets or clears `workspace.model_key_monthly_cap_micro_usd` and writes one
-/// `workspace_model_key_monthly_cap.updated` audit entry in the same tenant transaction (#7737).
+/// Clears `workspace.model_key_monthly_cap_micro_usd` (with one
+/// `workspace_model_key_monthly_cap.updated` audit entry in the same tenant transaction when the
+/// stored value changes, #7737) and refuses setting or changing any numeric cap with
+/// `400 workspace_monthly_cap_unavailable` until default-path ledger reservation and admin
+/// notification enforcement are ready (#7994).
 /// Strictly limited to an active `Owner` or `Admin` of `{ws}` on a human full app session.
 pub async fn put_workspace_cap(
     State(state): State<AppState>,
@@ -543,6 +572,9 @@ pub async fn put_workspace_cap(
                     Ok(cap) => cap,
                     Err(err) => return Ok(Err(err)),
                 };
+                if let Err(err) = check_workspace_monthly_cap_write_allowed(new_cap) {
+                    return Ok(Err(err));
+                }
                 match set_workspace_monthly_cap_with_audit_in_tx(
                     conn,
                     workspace_id,
@@ -798,6 +830,306 @@ pub async fn confirm_unknown_hold(
         outcome: result.outcome.as_str(),
         changed: result.changed,
         hold: unknown_hold_dto_from_record(&result.hold),
+    }))
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelKeyUnknownAttemptDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub run_id: String,
+    pub key_ref_id: String,
+    pub key_scope: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester_member_id: Option<String>,
+    pub model: String,
+    pub period_tz: String,
+    pub period_start_ms: i64,
+    pub period_end_ms: i64,
+    pub max_reserved_micro_usd: i64,
+    pub unknown_marked_at_ms: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelKeyUnknownAttemptListResponse {
+    pub schema: &'static str,
+    pub attempts: Vec<ModelKeyUnknownAttemptDto>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CloseModelKeyUnknownAttemptResponse {
+    pub schema: &'static str,
+    pub outcome: &'static str,
+    pub changed: bool,
+    pub attempt_id: String,
+    pub period_start_ms: i64,
+    pub confirmed_spent_micro_usd: i64,
+    pub active_reserved_micro_usd: i64,
+    pub unknown_reserved_micro_usd: i64,
+}
+
+pub fn unknown_attempt_dto_from_record(
+    rec: &ModelKeyUnknownAttemptRecord,
+) -> ModelKeyUnknownAttemptDto {
+    ModelKeyUnknownAttemptDto {
+        id: rec.id.to_string(),
+        workspace_id: rec.workspace_id.to_string(),
+        run_id: rec.run_id.to_string(),
+        key_ref_id: rec.key_ref_id.to_string(),
+        key_scope: rec.key_scope.as_str(),
+        owner_member_id: rec.owner_member_id.map(|id| id.to_string()),
+        requester_member_id: rec.requester_member_id.map(|id| id.to_string()),
+        model: rec.model.clone(),
+        period_tz: rec.period_tz.clone(),
+        period_start_ms: rec.period_start.timestamp_millis(),
+        period_end_ms: rec.period_end.timestamp_millis(),
+        max_reserved_micro_usd: rec.max_reserved_micro_usd,
+        unknown_marked_at_ms: rec.unknown_marked_at.timestamp_millis(),
+    }
+}
+
+/// Strictly parse `POST /v1/workspaces/{ws}/model-key-unknown-attempts/{attemptId}/close` JSON
+/// body (#7995): accepts only `evidence` (`"billed"` | `"not_billed"`), `evidenceRef`
+/// (`^[A-Za-z0-9._:#/-]{1,200}$`), and `actualCostMicroUsd` (`0..=1e12` integer for `billed`,
+/// omitted or `null` for `not_billed`). Rejects unknown fields, decimals, and out-of-range values.
+pub fn parse_close_unknown_attempt_request(
+    body: &serde_json::Value,
+) -> Result<CloseUnknownAttemptInput, ApiError> {
+    let Some(map) = body.as_object() else {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "model_key_unknown_attempt_invalid_request",
+            "request body must be a JSON object",
+        ));
+    };
+    if map.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "evidence" | "evidenceRef" | "actualCostMicroUsd"
+        )
+    }) {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "model_key_unknown_attempt_invalid_request",
+            "unknown field in close unknown attempt request",
+        ));
+    }
+    let evidence = map
+        .get("evidence")
+        .and_then(serde_json::Value::as_str)
+        .and_then(UnknownAttemptCloseEvidence::parse)
+        .ok_or_else(|| map_close_attempt_invalid(CloseUnknownAttemptInvalid::InvalidEvidence))?;
+    let evidence_ref = map
+        .get("evidenceRef")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| map_close_attempt_invalid(CloseUnknownAttemptInvalid::InvalidEvidenceRef))?;
+    let actual_cost_micro_usd = match map.get("actualCostMicroUsd") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::Number(num)) => {
+            if let Some(signed) = num.as_i64() {
+                Some(signed)
+            } else {
+                return Err(map_close_attempt_invalid(
+                    CloseUnknownAttemptInvalid::InvalidActualCost,
+                ));
+            }
+        }
+        Some(_) => {
+            return Err(map_close_attempt_invalid(
+                CloseUnknownAttemptInvalid::InvalidActualCost,
+            ));
+        }
+    };
+    CloseUnknownAttemptInput::new(evidence, evidence_ref, actual_cost_micro_usd)
+        .map_err(map_close_attempt_invalid)
+}
+
+fn map_close_attempt_invalid(invalid: CloseUnknownAttemptInvalid) -> ApiError {
+    let code = match invalid {
+        CloseUnknownAttemptInvalid::InvalidEvidence => "model_key_unknown_attempt_invalid_evidence",
+        CloseUnknownAttemptInvalid::InvalidEvidenceRef => {
+            "model_key_unknown_attempt_invalid_evidence_ref"
+        }
+        CloseUnknownAttemptInvalid::InvalidActualCost => {
+            "model_key_unknown_attempt_invalid_actual_cost"
+        }
+    };
+    ApiError::coded(StatusCode::BAD_REQUEST, code, invalid.to_string())
+}
+
+pub(crate) fn map_close_attempt_error(error: CloseUnknownAttemptError) -> ApiError {
+    match error {
+        CloseUnknownAttemptError::Denied(LimitWriteDenied::KeyNotAccessible) => ApiError::coded(
+            StatusCode::NOT_FOUND,
+            "model_key_unknown_attempt_not_found",
+            "model key unknown attempt not found",
+        ),
+        CloseUnknownAttemptError::Denied(denied) => map_denied(denied),
+        CloseUnknownAttemptError::Invalid(invalid) => map_close_attempt_invalid(invalid),
+        CloseUnknownAttemptError::NotUnknown => ApiError::coded(
+            StatusCode::CONFLICT,
+            "model_key_unknown_attempt_not_unknown",
+            "only an unknown attempt can be closed",
+        ),
+        CloseUnknownAttemptError::Db(db_error) => {
+            ApiError::internal("model_key_unknown_attempts.close", db_error)
+        }
+    }
+}
+
+enum CloseAttemptTxError {
+    Api(ApiError),
+    Db(DbError),
+}
+
+impl From<DbError> for CloseAttemptTxError {
+    fn from(err: DbError) -> Self {
+        Self::Db(err)
+    }
+}
+
+impl From<CloseUnknownAttemptError> for CloseAttemptTxError {
+    fn from(err: CloseUnknownAttemptError) -> Self {
+        Self::Api(map_close_attempt_error(err))
+    }
+}
+
+/// `GET /v1/workspaces/{ws}/model-key-unknown-attempts`
+///
+/// Lists pending `status = 'unknown'` model-key attempts visible to the caller in `{ws}`
+/// (#7995, ADR-0147 389·392·536줄, ADR-0228 281줄, R77): workspace owners/admins see team-key
+/// unknown attempts plus their own personal-key unknown attempts; active regular members see only
+/// their own personal-key unknown attempts. Guests, agents, non-full sessions, foreign callers,
+/// and installation-operator-only callers are refused (403).
+pub async fn list_unknown_attempts(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+) -> Result<Json<ModelKeyUnknownAttemptListResponse>, ApiError> {
+    require_human(
+        &principal,
+        "model key unknown attempts require a human bearer",
+    )?;
+    if full_person_session.is_none() {
+        return Err(map_denied(LimitWriteDenied::HumanFullSessionRequired));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<Vec<ModelKeyUnknownAttemptRecord>> =
+        with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let role = active_workspace_role(conn, workspace_id, member_id)
+                    .await
+                    .map_err(DbError::from)?;
+                let include_team_keys = match role {
+                    Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => true,
+                    Some(WorkspaceRole::Member) => false,
+                    Some(WorkspaceRole::Guest) | None => {
+                        return Ok(Err(map_denied(LimitWriteDenied::ActiveMemberRequired)));
+                    }
+                };
+                let rows = list_model_key_unknown_attempts_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    include_team_keys,
+                )
+                .await?;
+                Ok(Ok(rows))
+            })
+        })
+        .await;
+
+    let rows = settle_db("model_key_unknown_attempts.list", outcome)?;
+    Ok(Json(ModelKeyUnknownAttemptListResponse {
+        schema: MODEL_KEY_UNKNOWN_ATTEMPTS_SCHEMA,
+        attempts: rows.iter().map(unknown_attempt_dto_from_record).collect(),
+    }))
+}
+
+/// `POST /v1/workspaces/{ws}/model-key-unknown-attempts/{attemptId}/close`
+///
+/// Closes one pending `unknown` model-key attempt with verified billing evidence through
+/// `public.model_key_ledger_close_unknown` (#7252 · #7995, ADR-0147 389·392·535–540줄,
+/// ADR-0228 281줄, R77). Team-key attempts require an active human owner/admin of `{ws}`;
+/// personal-key attempts require the active non-guest human owner of that personal key.
+/// Missing, cross-workspace, and inaccessible attempts return an identical 404 before body
+/// validation. Does NOT clear any persisted 4-unknown hold — callers confirm the hold separately
+/// once pending unknowns drop below 4.
+pub async fn close_unknown_attempt(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path((workspace, raw_attempt_id)): Path<(String, String)>,
+    Json(raw_body): Json<serde_json::Value>,
+) -> Result<Json<CloseModelKeyUnknownAttemptResponse>, ApiError> {
+    require_human(
+        &principal,
+        "closing a model key unknown attempt requires a human bearer",
+    )?;
+    if full_person_session.is_none() {
+        return Err(map_denied(LimitWriteDenied::HumanFullSessionRequired));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let attempt_id = path_uuid(&raw_attempt_id, "invalid attemptId")?;
+
+    let principal_workspace_id = principal.workspace_id;
+    let actor_member_id = principal.member_id;
+    let is_installation_operator = has_platform_read_scope(&principal);
+
+    let result = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |_conn| Box::pin(async move { Ok(()) }),
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                let workspace_role =
+                    active_workspace_role_for_update(conn, workspace_id, actor_member_id)
+                        .await
+                        .map_err(DbError::from)?;
+                let actor = LimitWriteActor {
+                    is_human: true,
+                    has_full_person_session: true,
+                    principal_workspace_id,
+                    actor_member_id,
+                    workspace_role,
+                    is_installation_operator,
+                };
+                let target =
+                    authorize_unknown_attempt_close_in_tx(conn, workspace_id, &actor, attempt_id)
+                        .await?;
+                let input = parse_close_unknown_attempt_request(&raw_body)
+                    .map_err(CloseAttemptTxError::Api)?;
+                momo_messaging::bind_owner_guc(conn, actor_member_id).await?;
+                close_authorized_unknown_attempt_in_tx(conn, target, &input)
+                    .await
+                    .map_err(CloseAttemptTxError::from)
+            })
+        },
+    )
+    .await
+    .map_err(|err| match err {
+        CloseAttemptTxError::Api(api) => api,
+        CloseAttemptTxError::Db(db) => ApiError::internal("model_key_unknown_attempts.close", db),
+    })?;
+
+    Ok(Json(CloseModelKeyUnknownAttemptResponse {
+        schema: MODEL_KEY_UNKNOWN_ATTEMPT_CLOSE_SCHEMA,
+        outcome: result.outcome.as_str(),
+        changed: result.changed,
+        attempt_id: result.attempt_id.to_string(),
+        period_start_ms: result.period_start.timestamp_millis(),
+        confirmed_spent_micro_usd: result.confirmed_spent_micro_usd,
+        active_reserved_micro_usd: result.active_reserved_micro_usd,
+        unknown_reserved_micro_usd: result.unknown_reserved_micro_usd,
     }))
 }
 
@@ -1106,5 +1438,242 @@ mod tests {
         assert!(val
             .get("monthlyCapMicroUsd")
             .is_some_and(serde_json::Value::is_null));
+    }
+
+    #[tokio::test]
+    async fn workspace_monthly_cap_cut_refuses_numeric_caps_and_allows_explicit_null() {
+        use axum::response::IntoResponse;
+
+        // Positive control: explicit `null` (clear to unlimited) stays allowed so a workspace with
+        // a pre-existing cap can still clear it.
+        let cleared = parse_put_workspace_monthly_cap_request(&serde_json::json!({
+            "monthlyCapMicroUsd": null
+        }))
+        .expect("null parses");
+        assert_eq!(cleared, OptionalKeyLimit::Unlimited);
+        assert!(
+            check_workspace_monthly_cap_write_allowed(cleared).is_ok(),
+            "clearing workspace monthly cap with null must remain allowed"
+        );
+
+        // Negative controls: any numeric cap (0, small positive, typical cap, max bound) must be
+        // refused with closed 400 `workspace_monthly_cap_unavailable`.
+        for (label, amount) in [
+            ("zero", 0_i64),
+            ("one_micro_usd", 1_i64),
+            ("ten_usd", 10_000_000_i64),
+            ("max_bound", MAX_KEY_LIMIT_MICRO_USD),
+        ] {
+            let parsed = parse_put_workspace_monthly_cap_request(&serde_json::json!({
+                "monthlyCapMicroUsd": amount
+            }))
+            .expect("valid numeric cap parses before cut-over guard");
+            assert_eq!(parsed, OptionalKeyLimit::Capped(amount), "{label}");
+            let err = check_workspace_monthly_cap_write_allowed(parsed)
+                .expect_err(&format!("{label} numeric cap must be refused"));
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{label}");
+            assert_eq!(
+                err.code,
+                Some(WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE),
+                "{label}"
+            );
+            let response = err.into_response();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{label}");
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .expect("read error response body");
+            let wire: serde_json::Value =
+                serde_json::from_slice(&bytes).expect("parse wire error JSON");
+            assert_eq!(
+                wire["error"]["code"], WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE,
+                "{label} wire error.code"
+            );
+            assert!(
+                wire["error"]["message"].is_string(),
+                "{label} wire error.message"
+            );
+        }
+
+        // Handler wiring guard: `put_workspace_cap` must call `check_workspace_monthly_cap_write_allowed`
+        // BEFORE `set_workspace_monthly_cap_with_audit_in_tx` so no numeric cap can be persisted.
+        let prod_src = include_str!("model_key_limits.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .expect("production half");
+        let put_fn_start = prod_src
+            .find("pub async fn put_workspace_cap(")
+            .expect("put_workspace_cap exists");
+        let put_fn_body = &prod_src[put_fn_start..];
+        let guard_pos = put_fn_body
+            .find("check_workspace_monthly_cap_write_allowed(new_cap)")
+            .expect("put_workspace_cap must invoke check_workspace_monthly_cap_write_allowed");
+        let persist_pos = put_fn_body
+            .find("set_workspace_monthly_cap_with_audit_in_tx(")
+            .expect("put_workspace_cap persists after guard");
+        assert!(
+            guard_pos < persist_pos,
+            "cut-over guard must execute before set_workspace_monthly_cap_with_audit_in_tx"
+        );
+    }
+
+    #[tokio::test]
+    async fn close_unknown_attempt_request_parser_enforces_billing_evidence_contract() {
+        use axum::response::IntoResponse;
+
+        let billed = parse_close_unknown_attempt_request(&serde_json::json!({
+            "evidence": "billed",
+            "evidenceRef": "inv-2026-12/42",
+            "actualCostMicroUsd": 1_250_000
+        }))
+        .expect("valid billed request parses");
+        assert_eq!(billed.evidence, UnknownAttemptCloseEvidence::Billed);
+        assert_eq!(billed.evidence_ref, "inv-2026-12/42");
+        assert_eq!(billed.actual_cost_micro_usd, Some(1_250_000));
+
+        let billed_zero = parse_close_unknown_attempt_request(&serde_json::json!({
+            "evidence": "billed",
+            "evidenceRef": "inv:0",
+            "actualCostMicroUsd": 0
+        }))
+        .expect("billed zero parses");
+        assert_eq!(billed_zero.actual_cost_micro_usd, Some(0));
+
+        let not_billed_null = parse_close_unknown_attempt_request(&serde_json::json!({
+            "evidence": "not_billed",
+            "evidenceRef": "usage-log#9",
+            "actualCostMicroUsd": null
+        }))
+        .expect("not_billed with explicit null parses");
+        assert_eq!(
+            not_billed_null.evidence,
+            UnknownAttemptCloseEvidence::NotBilled
+        );
+        assert_eq!(not_billed_null.actual_cost_micro_usd, None);
+
+        let not_billed_omitted = parse_close_unknown_attempt_request(&serde_json::json!({
+            "evidence": "not_billed",
+            "evidenceRef": "usage-log#10"
+        }))
+        .expect("not_billed with omitted actualCostMicroUsd parses");
+        assert_eq!(not_billed_omitted.actual_cost_micro_usd, None);
+
+        for (label, body, expected_code) in [
+            (
+                "non-object",
+                serde_json::json!([]),
+                "model_key_unknown_attempt_invalid_request",
+            ),
+            (
+                "unknown field",
+                serde_json::json!({
+                    "evidence": "not_billed",
+                    "evidenceRef": "ref-1",
+                    "extra": true
+                }),
+                "model_key_unknown_attempt_invalid_request",
+            ),
+            (
+                "missing evidence",
+                serde_json::json!({"evidenceRef": "ref-1"}),
+                "model_key_unknown_attempt_invalid_evidence",
+            ),
+            (
+                "unknown evidence",
+                serde_json::json!({"evidence": "waived", "evidenceRef": "ref-1"}),
+                "model_key_unknown_attempt_invalid_evidence",
+            ),
+            (
+                "empty evidenceRef",
+                serde_json::json!({"evidence": "not_billed", "evidenceRef": ""}),
+                "model_key_unknown_attempt_invalid_evidence_ref",
+            ),
+            (
+                "evidenceRef with space",
+                serde_json::json!({"evidence": "not_billed", "evidenceRef": "bad ref"}),
+                "model_key_unknown_attempt_invalid_evidence_ref",
+            ),
+            (
+                "billed missing actual",
+                serde_json::json!({"evidence": "billed", "evidenceRef": "inv-1"}),
+                "model_key_unknown_attempt_invalid_actual_cost",
+            ),
+            (
+                "billed null actual",
+                serde_json::json!({
+                    "evidence": "billed",
+                    "evidenceRef": "inv-1",
+                    "actualCostMicroUsd": null
+                }),
+                "model_key_unknown_attempt_invalid_actual_cost",
+            ),
+            (
+                "billed negative actual",
+                serde_json::json!({
+                    "evidence": "billed",
+                    "evidenceRef": "inv-1",
+                    "actualCostMicroUsd": -1
+                }),
+                "model_key_unknown_attempt_invalid_actual_cost",
+            ),
+            (
+                "billed over max actual",
+                serde_json::json!({
+                    "evidence": "billed",
+                    "evidenceRef": "inv-1",
+                    "actualCostMicroUsd": MAX_KEY_LIMIT_MICRO_USD + 1
+                }),
+                "model_key_unknown_attempt_invalid_actual_cost",
+            ),
+            (
+                "billed decimal actual",
+                serde_json::json!({
+                    "evidence": "billed",
+                    "evidenceRef": "inv-1",
+                    "actualCostMicroUsd": 1.5
+                }),
+                "model_key_unknown_attempt_invalid_actual_cost",
+            ),
+            (
+                "not_billed with cost",
+                serde_json::json!({
+                    "evidence": "not_billed",
+                    "evidenceRef": "usage-1",
+                    "actualCostMicroUsd": 0
+                }),
+                "model_key_unknown_attempt_invalid_actual_cost",
+            ),
+        ] {
+            let err = parse_close_unknown_attempt_request(&body)
+                .expect_err(&format!("{label} must fail"));
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{label}");
+            assert_eq!(err.code, Some(expected_code), "{label}");
+            let response = err.into_response();
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .expect("read error response body");
+            let wire: serde_json::Value =
+                serde_json::from_slice(&bytes).expect("parse wire error JSON");
+            assert_eq!(wire["error"]["code"], expected_code, "{label}");
+        }
+
+        // Error mapping: NotUnknown -> 409, KeyNotAccessible -> 404, non-full session -> 403.
+        assert_eq!(
+            map_close_attempt_error(CloseUnknownAttemptError::NotUnknown).status,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            map_close_attempt_error(CloseUnknownAttemptError::Denied(
+                LimitWriteDenied::KeyNotAccessible
+            ))
+            .status,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            map_close_attempt_error(CloseUnknownAttemptError::Denied(
+                LimitWriteDenied::HumanFullSessionRequired
+            ))
+            .status,
+            StatusCode::FORBIDDEN
+        );
     }
 }

@@ -3,7 +3,11 @@ import { Loader2, Lock, MoreHorizontal, WifiOff, X } from "lucide-react";
 import type { AiPillTone } from "@momo/core/features/settings/aiLinkPill";
 import { literalSegments } from "@momo/core/features/settings/teamKeyForm";
 import { cn } from "@/design/lib/cn";
+import { IconButton } from "@/design/ui/icon-button";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { ToolMarkGraphic } from "@/features/aiHub/tools/toolCardParts";
+import { resolveToolLogo } from "@/features/aiHub/tools/toolLogoCatalog";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // AI의 부품 (#2877). 시안: claudedocs/ai-accounts/mockups.html §1·§6.
@@ -52,20 +56,26 @@ export function AiSource({ children }: { children: ReactNode }) {
   );
 }
 
-/** 시안 `.lg`: 로고 칸. 글자 한두 개를 싣는다(회사 로고 자산은 쓰지 않는다). */
+/** 시안 `.lg`: 로고 칸. 코딩 도구(`tool`)는 공식 표식을, 그 밖은 글자 한두 개를 싣는다. */
 export function AiLogo({
+  tool,
   mark,
   large = false,
   small = false,
 }: {
+  /** 공용 코딩 도구 식별자(`LOCAL_TOOL_IDS`). 표식이 있으면 공식 표식, 없으면 `mark` 글자. */
+  tool?: string;
   mark: string;
   large?: boolean;
   /** 채팅 연결 카드의 줄(시안 `.lg` 30, #2944). */
   small?: boolean;
 }) {
+  const logo = resolveToolLogo(tool);
   return (
     <span
       aria-hidden="true"
+      data-tool-mark={tool}
+      data-tool-mark-kind={tool ? (logo ? "logo" : "text") : undefined}
       className={cn(
         "grid shrink-0 place-items-center border border-line font-bold text-ink",
         large
@@ -75,7 +85,7 @@ export function AiLogo({
             : "ai-logo rounded-md bg-surface-muted text-meta"
       )}
     >
-      {mark}
+      {logo && tool ? <ToolMarkGraphic tool={tool} logo={logo} /> : mark}
     </span>
   );
 }
@@ -94,6 +104,7 @@ export function AiSectionHead({
   locked?: boolean;
   action?: ReactNode;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-line pb-2">
       <h3 id={id} className="text-body font-bold text-ink">
@@ -104,7 +115,7 @@ export function AiSectionHead({
       {locked && (
         <span className="inline-flex items-center gap-1 text-meta text-ink-muted">
           <Lock className="size-3 shrink-0" aria-hidden="true" />
-          운영자만 바꿔요
+          {formatMessage("settings.aiAccounts.operatorOnly")}
         </span>
       )}
       {action}
@@ -223,19 +234,20 @@ export const AiAccountRow = forwardRef<
       <div data-slot="use" className="min-w-0 text-meta text-ink-muted">
         {use}
       </div>
-      <button
-        ref={moreRef}
-        type="button"
-        data-slot="more"
-        aria-label={moreLabel}
-        aria-expanded={selected}
-        aria-controls={selected ? asideId : undefined}
-        onClick={onOpen}
-        className="ai-more tap-target press grid place-items-center rounded-md text-icon hover:bg-surface-hover focus-visible:focus-ring"
-        data-testid={testId ? `${testId}-more` : undefined}
-      >
-        <MoreHorizontal className="size-4" aria-hidden="true" />
-      </button>
+      <span data-slot="more" className="inline-flex">
+        <IconButton
+          ref={moreRef}
+          size="sm"
+          label={moreLabel}
+          aria-expanded={selected}
+          aria-controls={selected ? asideId : undefined}
+          onClick={onOpen}
+          className="ai-more tap-target rounded-md text-icon"
+          data-testid={testId ? `${testId}-more` : undefined}
+        >
+          <MoreHorizontal className="size-4" aria-hidden="true" />
+        </IconButton>
+      </span>
     </div>
   );
 });
@@ -262,6 +274,7 @@ export function AiAside({
   children: ReactNode;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <aside
       id={id}
@@ -281,15 +294,15 @@ export function AiAside({
           </h3>
           <span className="break-keep text-meta text-ink-muted">{subtitle}</span>
         </div>
-        <button
-          type="button"
+        <IconButton
+          size="default"
           onClick={onClose}
-          aria-label="곁판 닫기"
-          className="tap-target press grid size-icon-button shrink-0 place-items-center rounded-md text-icon hover:bg-surface-hover focus-visible:focus-ring"
+          label={formatMessage("settings.aiAside.close")}
+          className="tap-target rounded-md text-icon"
           data-testid={testId ? `${testId}-close` : undefined}
         >
           <X className="size-4" aria-hidden="true" />
-        </button>
+        </IconButton>
       </div>
       {children}
     </aside>
@@ -325,6 +338,7 @@ export function AiCard({
  * 일반 문장으로는 무엇을 쓸 수 있는지 말하지 못한다.
  */
 export function AiOfflineBanner() {
+  const formatMessage = useFormatMessage();
   return (
     <div
       className="flex min-w-0 items-start gap-3 rounded-md bg-warn-soft px-3 py-2 text-body text-ink"
@@ -333,8 +347,8 @@ export function AiOfflineBanner() {
     >
       <WifiOff className="mt-1 size-4 shrink-0 text-warn" aria-hidden="true" />
       <p className="min-w-0 break-keep">
-        <b className="font-semibold"><BlockedReason frame="aiKeysLead" /></b> 팀 AI 키는 마지막으로 받은 값을
-        보여 주고, 바꾸기는 다시 연결된 뒤에 할 수 있어요. 내 계정(이 맥)은 그대로 쓸 수 있어요.
+        <b className="font-semibold"><BlockedReason frame="aiKeysLead" /></b>{" "}
+        {formatMessage("settings.aiAccounts.offlineBannerBody")}
       </p>
     </div>
   );

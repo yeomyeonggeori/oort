@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { Bot, Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
+import { StatusChip as UiStatusChip } from "@/design/ui/status-chip";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -144,6 +148,7 @@ import {
 import { absoluteApiBase } from "@/lib/serverBase";
 import { agentPortReplaceCredential } from "@/lib/tauri";
 import { ChoiceList, type ChoiceListItem } from "./ChoiceList";
+import { DoorbellSection } from "./DoorbellSection";
 import {
   hostedConnectionQuery,
   hostedConnectionQueryKey,
@@ -211,6 +216,7 @@ export function HostedAgentWizard({
   opener,
   launch = null,
   entry = "hub",
+  doorbellAvailable = false,
   onPairingSaved,
 }: {
   open: boolean;
@@ -223,6 +229,11 @@ export function HostedAgentWizard({
    * 허브는 기존처럼 진행 중인 연결을 먼저 보여 준다.
    */
   entry?: "hub" | "settings";
+  /**
+   * 서버가 초인종 사용 가능(`MOMO_DOORBELL_ENABLED=true`)을 확인해 준 경우에만 `true` (#7989).
+   * 기본값 `false`에서는 6단계 등록 양식을 가리고 안내와 건너뛰기만 남긴다.
+   */
+  doorbellAvailable?: boolean;
   /** 연결 값을 저장한 뒤. 호출부가 감지 폴링을 이어받을 때 쓴다. */
   onPairingSaved?: (connectionId: string) => void;
 }) {
@@ -234,6 +245,7 @@ export function HostedAgentWizard({
         opener={opener ?? null}
         launch={launch}
         entry={entry}
+        doorbellAvailable={doorbellAvailable}
         onPairingSaved={onPairingSaved}
       />
     </Dialog>
@@ -245,18 +257,23 @@ function HostedWizardBody({
   opener,
   launch,
   entry,
+  doorbellAvailable,
   onPairingSaved,
 }: {
   onClose: () => void;
   opener: DialogFocusTarget | null;
   launch: HostedWizardLaunch | null;
   entry: "hub" | "settings";
+  doorbellAvailable: boolean;
   onPairingSaved?: (connectionId: string) => void;
 }) {
   const { workspaceId, session } = useSession();
   const client = useQueryClient();
   const offline = useOffline();
-  const { directory, isPending: rosterPending } = useDirectory(workspaceId);
+  const rosterQuery = useDirectory(workspaceId);
+  const { directory, isPending: rosterPending } = rosterQuery;
+  // 명부 읽기가 실패했고 받아 둔 명부가 없다(#5966): 줄은 잠긴 채 「확인하지 못함」을 말하고 다시 읽는 단추가 선다.
+  const rosterUnread = rosterQuery.isError && rosterQuery.data === undefined;
   const { groups } = useChannels(workspaceId);
   const formatMessage = useFormatMessage();
 
@@ -312,7 +329,9 @@ function HostedWizardBody({
 
   const connection: HostedAgentConnection | null =
     detail.data ?? issued?.connection ?? pairing?.connection ?? null;
-  const step = hostedWizardStep(connection, pairing !== null);
+  const [doorbellStepOpen, setDoorbellStepOpen] = useState(false);
+  const [doorbellBusy, setDoorbellBusy] = useState(false);
+  const step = hostedWizardStep(connection, pairing !== null, doorbellStepOpen);
   const screen: WizardScreen = resolveScreen({
     step,
     selectedId,
@@ -348,6 +367,8 @@ function HostedWizardBody({
   const [swapTicks, setSwapTicks] = useState({ replace: false, run: false });
   useEffect(() => {
     setSwapTicks({ replace: false, run: false });
+    setDoorbellStepOpen(false);
+    setDoorbellBusy(false);
   }, [selectedId]);
   const stall = appManaged ? null : hostedSwapStall(connection, nowMs, swapTicks.replace);
 
@@ -440,7 +461,7 @@ function HostedWizardBody({
       );
       void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
     },
-    onError: (error) => setFailure(hostedFailureMessage("create", error)),
+    onError: (error) => setFailure(hostedFailureMessage(formatMessage, "create", error)),
     onSettled: () => setAutoAdvancePending(false),
   });
 
@@ -464,7 +485,7 @@ function HostedWizardBody({
       );
       void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
     },
-    onError: (error) => setFailure(hostedFailureMessage("regenerate", error)),
+    onError: (error) => setFailure(hostedFailureMessage(formatMessage, "regenerate", error)),
     onSettled: () => setAutoAdvancePending(false),
   });
 
@@ -503,12 +524,13 @@ function HostedWizardBody({
       approvalChannelInputs(
         [...groups.channels, ...groups.dms],
         (channel) => {
-          const name = channelLabel(channel, directory, session.member.id);
+          const name = channelLabel(formatMessage, channel, directory, session.member.id);
           return channel.kind === "dm" ? name : `#${name}`;
         },
-        agentChannelIds
+        agentChannelIds,
+        rosterUnread
       ),
-    [groups.channels, groups.dms, directory, session.member.id, agentChannelIds]
+    [formatMessage, groups.channels, groups.dms, directory, session.member.id, agentChannelIds, rosterUnread]
   );
 
   const confirm = useMutation({
@@ -546,7 +568,7 @@ function HostedWizardBody({
     onError: (error) => {
       const refused = approvalChannelsRefusedKey(error);
       if (refused === null) {
-        setFailure(hostedFailureMessage("confirm", error));
+        setFailure(hostedFailureMessage(formatMessage, "confirm", error));
         return;
       }
       // 그 사이 채널의 표시나 에이전트의 멤버십이 바뀌었다: 문장으로 말하고 두 목록을 다시 읽는다.
@@ -556,7 +578,8 @@ function HostedWizardBody({
     },
   });
 
-  const busy = create.isPending || regenerate.isPending || confirm.isPending;
+  const wizardBusy = create.isPending || regenerate.isPending || confirm.isPending;
+  const busy = wizardBusy || doorbellBusy;
   // 자동 시도가 발사한 뮤테이션에만 스켈레톤을 묶는다. 실패 뒤 수동 재시도는
   // 푸터 버튼 안 스피너로 남기고 identity 초점을 유지한다.
   const advancingToPairing = autoAdvancePending && pairing === null;
@@ -570,7 +593,9 @@ function HostedWizardBody({
         ? "연결 상태를 불러오는 중이에요."
         : presetId === "grok" && step === "pairing"
           ? "1단계. 연결 프롬프트가 만들어졌어요. 복사해 그록봇에게 붙여 넣으세요."
-          : hostedLiveMessage(step, connection);
+          : step === "doorbell"
+            ? formatMessage("settings.doorbell.wizardStepPurpose")
+            : hostedLiveMessage(step, connection);
 
   return (
     <DialogContent
@@ -584,11 +609,23 @@ function HostedWizardBody({
       }}
       data-testid="hosted-agent-wizard"
     >
-      <div className="flex min-w-0 flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{HOSTED_WIZARD_TITLE}</DialogTitle>
-        <DialogDescription className="break-keep">
-          {HOSTED_WIZARD_LEAD}
-        </DialogDescription>
+      <DialogHeader
+        icon={<Bot aria-hidden="true" />}
+        iconTone="agent"
+        title={HOSTED_WIZARD_TITLE}
+        chip={
+          agentLabel && screen !== "picker" && screen !== "identity" ? (
+            <UiStatusChip
+              tone="agent"
+              className="max-w-full whitespace-normal break-keep [overflow-wrap:anywhere]"
+              testId="hosted-wizard-agent-chip"
+            >
+              {boundedLabel(agentLabel)}
+            </UiStatusChip>
+          ) : undefined
+        }
+        description={HOSTED_WIZARD_LEAD}
+      >
         {screen !== "picker" && screen !== "closed" && (
           <StepRail
             current={preset.id === "grok" ? compactStepNumber(step) : spec.number}
@@ -599,25 +636,30 @@ function HostedWizardBody({
         <p role="status" aria-live="polite" className="sr-only">
           {live}
         </p>
-      </div>
+      </DialogHeader>
 
-      {offline && (
-        <InlineBanner
-          tone="neutral"
-          message={<BlockedReason frame="keepViewIssueLater" />}
-          testId="hosted-wizard-offline"
-        />
-      )}
-      {failure && (
-        <InlineBanner
-          message={failure}
-          actionLabel="닫기"
-          onAction={() => setFailure(null)}
-          testId="hosted-wizard-failure"
-        />
-      )}
+      <DialogBody>
+        {offline && (
+          <InlineBanner
+            tone="neutral"
+            separator={false}
+            className="rounded-lg"
+            message={<BlockedReason frame="keepViewIssueLater" />}
+            testId="hosted-wizard-offline"
+          />
+        )}
+        {failure && (
+          <InlineBanner
+            separator={false}
+            className="rounded-lg"
+            message={failure}
+            actionLabel="닫기"
+            onAction={() => setFailure(null)}
+            testId="hosted-wizard-failure"
+          />
+        )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
+        <div className="flex min-w-0 flex-col gap-6">
         {(advancingToPairing || detailLoading) && (
           <div
             data-testid={advancingToPairing ? "hosted-wizard-auto-advance" : undefined}
@@ -628,7 +670,7 @@ function HostedWizardBody({
         {detailError !== null && (
           <InlineBanner
             separator={false}
-            message={hostedFailureMessage("get", detailError)}
+            message={hostedFailureMessage(formatMessage, "get", detailError)}
             actionLabel="다시 시도"
             onAction={() => void detail.refetch()}
             testId="hosted-wizard-detail-error"
@@ -708,6 +750,8 @@ function HostedWizardBody({
             agentHandle={agentHandle}
             channels={channelInputs}
             channelsReady={!rosterPending}
+            rosterUnread={rosterUnread}
+            onRetryRoster={() => void rosterQuery.refetch()}
             channelSelection={channelSelection}
             setChannelSelection={setChannelSelection}
             scopeSelection={scopeSelection}
@@ -729,6 +773,7 @@ function HostedWizardBody({
             checking={detail.isFetching}
             channelName={approvedChannelName(connection, channelInputs)}
             onRecheck={() => void detail.refetch()}
+            onOpenDoorbell={() => setDoorbellStepOpen(true)}
             swapPrompt={
               preset.id === "grok" && endpoint !== null
                 ? {
@@ -753,6 +798,31 @@ function HostedWizardBody({
           />
         )}
 
+        {screen === "doorbell" && connection !== null && (
+          <div
+            className="flex min-w-0 flex-col gap-4"
+            data-testid="hosted-wizard-doorbell-step"
+          >
+            <StepHeading
+              step="doorbell"
+              connection={connection}
+              purpose={formatMessage("settings.doorbell.wizardStepPurpose")}
+            />
+            <DoorbellSection
+              workspaceId={workspaceId}
+              connectionId={connection.id}
+              connection={connection}
+              loading={detail.isPending}
+              offline={offline}
+              writesLocked={wizardBusy}
+              doorbellAvailable={doorbellAvailable}
+              onBusyChange={setDoorbellBusy}
+              onRecheck={() => void detail.refetch()}
+              rechecking={detail.isFetching}
+            />
+          </div>
+        )}
+
         {screen === "closed" && (
           <InlineBanner
             tone="neutral"
@@ -761,9 +831,10 @@ function HostedWizardBody({
             testId="hosted-wizard-closed"
           />
         )}
-      </div>
+        </div>
+      </DialogBody>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-4">
+      <DialogFooter>
         <WizardActions
           screen={screen}
           connection={connection}
@@ -799,7 +870,7 @@ function HostedWizardBody({
           }}
           onClose={onClose}
         />
-      </div>
+      </DialogFooter>
     </DialogContent>
   );
 }
@@ -859,15 +930,24 @@ function approvedChannelName(
  * 이 화면이 아니라 서버가 연다. 순서가 있는 목록이므로 `ol` 이다.
  */
 function StepRail({ current, compact = false }: { current: number; compact?: boolean }) {
-  // 그록봇은 프롬프트 한 덩어리로 전하므로 다섯이 아니라 셋이다(#3773, 번호만 묶고
-  // 서버 단계 기계는 그대로).
+  const formatMessage = useFormatMessage();
+  // 그록봇은 프롬프트 한 덩어리로 전하므로 기존 셋 + 초인종(선택) 넷이다(#3773 · #7467).
   const steps: readonly { id: string; number: number; title: string }[] = compact
     ? HOSTED_COMPACT_STEPS.map((item) => ({
         id: `compact-${item.number}`,
         number: item.number,
-        title: item.title,
+        title: item.covers.includes("doorbell")
+          ? formatMessage("settings.doorbell.wizardStepCompactTitle")
+          : item.title,
       }))
-    : HOSTED_WIZARD_STEPS;
+    : HOSTED_WIZARD_STEPS.map((item) => ({
+        id: item.id,
+        number: item.number,
+        title:
+          item.id === "doorbell"
+            ? formatMessage("settings.doorbell.wizardStepTitle")
+            : item.title,
+      }));
   return (
     <nav aria-label="연결 단계" className="pt-2" data-step-count={steps.length}>
       <ol className="flex flex-wrap gap-2">
@@ -934,10 +1014,15 @@ function StepHeading({
   /** 있으면 단계 기계의 일반 purpose 대신 쓴다. Grok pairing 이 그 자리다. */
   purpose?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const spec = hostedStepSpec(step);
+  const title =
+    step === "doorbell"
+      ? formatMessage("settings.doorbell.wizardStepTitle")
+      : spec.title;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <h3 className="break-keep text-body font-semibold text-ink">{spec.title}</h3>
+      <h3 className="break-keep text-body font-semibold text-ink">{title}</h3>
       <p className="break-keep text-meta text-ink-muted">
         {purpose ?? hostedStepPurpose(step, connection)}
       </p>
@@ -964,6 +1049,7 @@ function PickerScreen({
   onStartNew: () => void;
   nameFor: (agentMemberId: string) => string;
 }) {
+  const formatMessage = useFormatMessage();
   if (pending) {
     return (
       <div role="status">
@@ -999,7 +1085,7 @@ function PickerScreen({
     return (
       <InlineBanner
         separator={false}
-        message={hostedFailureMessage("list", error)}
+        message={hostedFailureMessage(formatMessage, "list", error)}
         actionLabel="다시 시도"
         onAction={onRetry}
         testId="hosted-wizard-list-error"
@@ -1045,7 +1131,7 @@ function PickerScreen({
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={onStartNew}
           data-testid="hosted-wizard-start-new"
@@ -1070,14 +1156,12 @@ function chipTone(connection: HostedAgentConnection) {
 /** 시작 전 미리 안내(#3521): 값을 두 번 옮긴다는 사실을 1단계에서 먼저 말한다. */
 function TwoValuesPreview() {
   return (
-    <section
-      aria-labelledby="hosted-preview-headline"
-      className="flex min-w-0 flex-col gap-2 rounded-md border border-line p-3"
+    <DialogGroup
+      title={HOSTED_PREVIEW_HEADLINE}
+      divided={false}
+      wellClassName="flex flex-col gap-2 p-3"
       data-testid="hosted-preview"
     >
-      <h4 id="hosted-preview-headline" className="break-keep text-body font-medium text-ink">
-        {HOSTED_PREVIEW_HEADLINE}
-      </h4>
       <ol className="flex min-w-0 flex-col gap-2">
         {HOSTED_PREVIEW_STEPS.map((item) => (
           <li key={item.id} className="flex min-w-0 flex-col gap-px">
@@ -1089,7 +1173,7 @@ function TwoValuesPreview() {
         ))}
       </ol>
       <p className="break-keep text-meta text-ink-muted">{HOSTED_PREVIEW_NOTE}</p>
-    </section>
+    </DialogGroup>
   );
 }
 
@@ -1204,6 +1288,7 @@ function PairingStep({
   nowMs: number;
   onDone: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const grok = preset.id === "grok";
   const expiry = pairingExpiry(pairing.pairingExpiresAtMs, nowMs);
   const rows = [
@@ -1229,8 +1314,8 @@ function PairingStep({
       : null;
   const prompt = promptInput
     ? {
-        value: buildConnectPrompt(promptInput),
-        preview: buildConnectPrompt(promptInput, { reveal: false }),
+        value: buildConnectPrompt(promptInput, { reveal: true, formatMessage }),
+        preview: buildConnectPrompt(promptInput, { reveal: false, formatMessage }),
         label: "연결 프롬프트 복사",
         subject: "그록봇에게 전할 연결 프롬프트",
         hint: GROK_PROMPT_HINT,
@@ -1389,7 +1474,7 @@ function DetectingStep({
         actions={
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             aria-busy={checking || undefined}
             onClick={onRecheck}
@@ -1481,6 +1566,8 @@ function ApprovalStep({
   agentHandle,
   channels,
   channelsReady,
+  rosterUnread,
+  onRetryRoster,
   channelSelection,
   setChannelSelection,
   scopeSelection,
@@ -1493,6 +1580,9 @@ function ApprovalStep({
   channels: readonly ApprovalChannelInput[];
   /** 명부가 한 번 정해졌다 — 그 전에는 에이전트의 멤버십을 몰라 줄이 풀렸다 잠겼다 한다. */
   channelsReady: boolean;
+  /** 명부 읽기가 실패했고 받아 둔 명부가 없다(#5966). 목록 위에 그 사실과 「다시 시도」가 선다. */
+  rosterUnread: boolean;
+  onRetryRoster: () => void;
   channelSelection: string[];
   setChannelSelection: (next: string[]) => void;
   scopeSelection: string[];
@@ -1549,6 +1639,16 @@ function ApprovalStep({
           testId="hosted-approval-no-channels"
         />
       ) : (
+        <>
+        {rosterUnread && (
+        <InlineBanner
+          tone="neutral"
+          message={formatMessage("timeline.approval.rosterUnread")}
+          actionLabel={formatMessage("common.action.retry")}
+          onAction={onRetryRoster}
+          testId="hosted-channels-roster-unread"
+        />
+        )}
         <ChoiceList
           name="hosted-channels"
           legend="닿을 채널"
@@ -1560,6 +1660,7 @@ function ApprovalStep({
           disabled={disabled}
           testId="hosted-channels"
         />
+        </>
       )}
       <ChoiceList
         name="hosted-scopes"
@@ -1571,12 +1672,14 @@ function ApprovalStep({
         disabled={disabled}
         testId="hosted-scopes"
       />
-      <div className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-hover p-3">
-        <p className="break-keep text-body text-ink" data-testid="hosted-consequence">
-          {approvalConsequence(agentLabel, approvedCount, scopes)}
-        </p>
-        <p className="break-keep text-meta text-ink-muted">{APPROVAL_CHANGE_NOTE}</p>
-      </div>
+      <DialogGroup divided={false}>
+        <DialogNote kind="scope">
+          <p className="break-keep text-body text-ink" data-testid="hosted-consequence">
+            {approvalConsequence(agentLabel, approvedCount, scopes)}
+          </p>
+          <p className="break-keep text-meta text-ink-muted">{APPROVAL_CHANGE_NOTE}</p>
+        </DialogNote>
+      </DialogGroup>
     </div>
   );
 }
@@ -1632,6 +1735,7 @@ function ActivationStep({
   checking,
   channelName,
   onRecheck,
+  onOpenDoorbell,
   swapPrompt,
   onDone,
 }: {
@@ -1647,8 +1751,10 @@ function ActivationStep({
   checking: boolean;
   channelName: string | null;
   onRecheck: () => void;
+  onOpenDoorbell: () => void;
   onDone: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const waiting = awaitingProof(connection);
   const mention = testMentionGate(connection);
   const firstChannel = connection.approvedChannelIds[0];
@@ -1723,7 +1829,7 @@ function ActivationStep({
           actions={
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               aria-busy={checking || undefined}
               onClick={onRecheck}
@@ -1745,19 +1851,42 @@ function ActivationStep({
               <p className="break-keep text-body text-ink-muted">
                 {testMentionSentence(channelName ?? "승인한 채널", agentHandle)}
               </p>
-              <Button variant="outline" size="sm" className="self-start" asChild>
-                <Link
-                  to={`/c/${normalizedId(firstChannel)}?firstMention=${normalizedId(connection.agentMemberId)}`}
-                  data-testid="hosted-test-mention"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" size="sm" asChild>
+                  <Link
+                    to={`/c/${normalizedId(firstChannel)}?firstMention=${normalizedId(connection.agentMemberId)}`}
+                    data-testid="hosted-test-mention"
+                  >
+                    채널 열고 테스트 멘션
+                  </Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={onOpenDoorbell}
+                  data-testid="hosted-wizard-open-doorbell"
                 >
-                  채널 열고 테스트 멘션
-                </Link>
-              </Button>
+                  {formatMessage("settings.doorbell.wizardOpenButton")}
+                </Button>
+              </div>
             </div>
           ) : (
-            <p className="break-keep text-body text-ink-muted" data-testid="hosted-mention-blocked">
-              {mention.blockedCopy}
-            </p>
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="break-keep text-body text-ink-muted" data-testid="hosted-mention-blocked">
+                {mention.blockedCopy}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="self-start"
+                onClick={onOpenDoorbell}
+                data-testid="hosted-wizard-open-doorbell"
+              >
+                {formatMessage("settings.doorbell.wizardOpenButton")}
+              </Button>
+            </div>
           )}
         </div>
       )}
@@ -1810,6 +1939,7 @@ function WizardActions({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   // 값이 떠 있는 동안 나가는 길은 그 카드의 「저장했습니다」 하나다. 닫기 버튼을
   // 함께 세우면 다시 만들 수 없는 값 옆에 그것을 버리는 버튼을 놓는 셈이다.
   if (holdingSecret) {
@@ -1829,13 +1959,37 @@ function WizardActions({
   const regen = regenerateGate(connection);
   const confirmState = confirmStateGate(connection);
 
+  if (screen === "doorbell") {
+    const hasDoorbell =
+      connection?.doorbellUrl !== undefined &&
+      connection?.doorbellSecretMasked !== undefined;
+    return (
+      <Button
+        type="button"
+        variant={hasDoorbell ? "default" : "secondary"}
+        size="sm"
+        aria-disabled={busy || undefined}
+        className={cn(busy && "opacity-50")}
+        onClick={() => {
+          if (busy) return;
+          onClose();
+        }}
+        data-testid={hasDoorbell ? "hosted-close" : "hosted-doorbell-skip"}
+      >
+        {hasDoorbell
+          ? formatMessage("settings.doorbell.wizardDoneButton")
+          : formatMessage("settings.doorbell.wizardSkipButton")}
+      </Button>
+    );
+  }
+
   return (
     <>
       {(screen === "detecting" || screen === "expired" || stalled) &&
         (regen.allowed ? (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             aria-disabled={offline || busy || undefined}
             aria-busy={regenerating || undefined}
@@ -1911,7 +2065,7 @@ function CloseAction({ busy, onClose }: { busy: boolean; onClose: () => void }) 
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="secondary"
       size="sm"
       aria-disabled={busy || undefined}
       className={cn(busy && "opacity-50")}

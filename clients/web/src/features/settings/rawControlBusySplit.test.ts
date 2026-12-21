@@ -1,6 +1,20 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
+import { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY } from "./inviteLabels";
+
+const KEY_CONSTANTS: Record<string, string> = { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY };
+
+/** 소스의 `formatMessage("키")` · `formatMessage(키 상수)`를 한국어 사전 문장으로 펴서, 보이는 낱말을 소스에서 잰다. */
+function spoken(body: string): string {
+  return body
+    .replace(/formatMessage\("([^"]+)"\)/g, (_whole, key: string) => koreanFormatMessage(key as never))
+    .replace(/formatMessage\(([A-Z_]+)\)/g, (whole, name: string) => {
+      const key = KEY_CONSTANTS[name];
+      return key ? koreanFormatMessage(key as never) : whole;
+    });
+}
 
 // =============================================================================
 // (#4711) 이 파일이 들던 **그물**(native disabled 스캔 · 별칭 스캔 · fieldset · 사유 노드
@@ -256,12 +270,12 @@ describe("RED PROOF ② 진행은 aria-busy 와 낱말로 말해진다", () => {
       // (잠금 식에 진행이 끼지 않는다는 것은 린트 `selfLock` 이 별칭까지 펴서 잰다.)
       // 낱말은 실제로 보인다. 흐리지 않는 진행이 눈에 보이는 방법은 이것뿐이다.
       if (site.rendersVia === null) {
-        for (const word of site.words) expect(body).toContain(word);
+        for (const word of site.words) expect(spoken(body)).toContain(word);
         return;
       }
       expect(body).toContain(site.rendersVia);
       for (const word of site.words) {
-        expect(FILES[site.file]).toContain(`"${word}"`);
+        expect(spoken(FILES[site.file])).toContain(word);
       }
     });
   }
@@ -272,7 +286,15 @@ describe("RED PROOF ② 진행은 aria-busy 와 낱말로 말해진다", () => {
     // 「멈추는 중」이 된 뒤에도 이름은 「전송 멈추기」로 남는다 — label-in-name
     // (WCAG 2.5.3). `ConfirmButton` 이 `triggerText` 로 푼 것과 같은 방법이다.
     const file = FILES["EventSubscriptionSection.tsx"];
-    expect(file).toContain("aria-label={`${subject} ${toggleText}`}");
+    expect(file).toMatch(
+      /aria-label=\{formatMessage\("settings\.eventSub\.rowActionAria",\s*\{\s*subject,\s*action:\s*toggleText,?\s*\}\)\}/
+    );
+    expect(
+      koreanFormatMessage("settings.eventSub.rowActionAria", {
+        subject: "S",
+        action: "A",
+      })
+    ).toBe("S A");
     expect(file).toContain("{toggleText}");
     expect(file).not.toContain("${subject} 전송 멈추기");
   });
@@ -292,10 +314,10 @@ describe("RED PROOF ④ 형제 쓰기로 잠긴 줄이 사유를 든다 (#1542)"
   const file = FILES["EventSubscriptionSection.tsx"];
 
   it("두 번째 사유 문장이 있고, 코드가 아니라 문장이다", () => {
-    expect(file).toContain("const BUSY_ROW_REASON =");
-    expect(file).toContain("앞서 누른 것이 아직 끝나지 않았어요.");
+    expect(file).toContain('formatMessage("settings.eventSub.busyRowReason")');
+    expect(spoken(file)).toContain("앞서 누른 것이 아직 끝나지 않았어요.");
     // 뒷문장은 오프라인 문장의 동사를 그대로 받는다 — 같은 목록의 같은 두 행동.
-    expect(file).toContain("이어서 멈추거나 지울 수 있어요.");
+    expect(spoken(file)).toContain("이어서 멈추거나 지울 수 있어요.");
   });
 
   it("한 번에 하나만 선다", () => {
@@ -454,8 +476,8 @@ const REMAINDER = [
     marker: "data-testid={`webhook-rotate-${installation.id}`}",
     lock: "rotateLocked",
     busy: "rotating",
-    // 「회전」은 한자어 동작명사 → 「명사 + 중」 (#1501).
-    words: ["회전 중"],
+    // #7469 (Acceptance 4): 「주소 다시 만들기」 -> 「다시 만드는 중」.
+    words: ["다시 만드는 중"],
     // 낱말이 본문이 아니라 위에서 지어진다: 낭독되는 이름이 그 낱말을 따라
     // 움직여야 하므로(아래 label-in-name 절) 글자와 이름이 한 곳에서 나온다.
     rendersVia: "{rotateText}",
@@ -514,12 +536,12 @@ describe("#1559 RED PROOF ② 진행은 낱말과 aria-busy 로만 말해진다"
       }
       expect(tag).toContain(`aria-busy={${site.busy} || undefined}`);
       if (site.rendersVia === null) {
-        for (const word of site.words) expect(body).toContain(word);
+        for (const word of site.words) expect(spoken(body)).toContain(word);
         return;
       }
       expect(body).toContain(site.rendersVia);
       for (const word of site.words) {
-        expect(FILES[site.file]).toContain(`"${word}"`);
+        expect(spoken(FILES[site.file])).toContain(word);
       }
     });
   }
@@ -615,7 +637,7 @@ describe("#1559 RED PROOF ④ 잠긴 컨트롤이 사유를 든다", () => {
   it("웹훅 목록 — 두 문장이 같은 자리에 서고 한 번에 하나만 그려진다", () => {
     const file = FILES["WebhookSection.tsx"];
     expect(file).toContain("const OFFLINE_ROW_REASON: BlockedFrame =");
-    expect(file).toContain("const BUSY_ROW_REASON =");
+    expect(file).toContain('formatMessage("settings.webhook.busyRowReason")');
     expect(file).toContain("if (offline) return offlineReasonId;");
     expect(file).toContain("return busy && !mine ? busyReasonId : undefined;");
     expect(file).toContain("{rows.length > 0 && offline && (");
@@ -696,8 +718,8 @@ describe("#1559 회전 1 · 웹훅 만들기가 사유를 든다 (#1595 H2)", ()
 
   it("잠그는 사실 셋이 각자의 문장을 갖는다", () => {
     expect(file).toContain("const OFFLINE_CREATE_REASON: BlockedFrame =");
-    expect(file).toContain("const NO_CHANNEL_CREATE_REASON =");
-    expect(file).toContain("const BUSY_CREATE_REASON =");
+    expect(file).toContain('formatMessage("settings.webhook.noChannelCreateReason")');
+    expect(file).toContain('formatMessage("settings.webhook.busyCreateReason")');
     expect(
       controlByMarker("WebhookSection.tsx", 'data-testid="webhook-create"').tag
     ).toContain("aria-describedby={createLockReason()}");
@@ -786,7 +808,7 @@ describe("#1559 회전 1 · 되돌리기가 사유 없이 침묵하지 않는다
       "const hintId = hint ? choiceRadiosHintId(name) : undefined;"
     );
     expect(file).toContain("const modeRadiosName = `work-tier-mode-${scope}`;");
-    expect(file).toContain("정책을 저장하는 중이에요.");
+    expect(spoken(file)).toContain("정책을 저장하는 중이에요.");
   });
 });
 
@@ -796,14 +818,28 @@ describe("#1559 회전 1 · 줄의 이름과 폭 (#1595 Low 둘)", () => {
   it("이름이 줄을 지고 낱말을 따라 움직인다 — label-in-name", () => {
     // 2.5.3 은 보이는 글자를 **포함**할 것만 요구한다. 스무 줄이 같은 이름의 탭
     // 스톱 스무 개가 되는 문제는 같은 줄의 `CopyButton` 이 `subject` 로 이미 푼다.
-    expect(file).toContain('const rotateText = rotating ? "회전 중" : "비밀값 회전";');
-    expect(file).toContain('const revokeText = revoking ? "폐기 중" : "폐기";');
+    expect(spoken(file)).toMatch(
+      /const rotateText = rotating\s*\?\s*다시 만드는 중\s*:\s*주소 다시 만들기;/
+    );
+    expect(spoken(file)).toMatch(
+      /const revokeText = revoking\s*\?\s*폐기 중\s*:\s*폐기;/
+    );
+    expect(
+      koreanFormatMessage("settings.webhook.rowActionAria", {
+        label: "L",
+        action: "A",
+      })
+    ).toBe("L A");
     for (const [marker, text] of [
       ["data-testid={`webhook-rotate-${installation.id}`}", "rotateText"],
       ["data-testid={`webhook-revoke-${installation.id}`}", "revokeText"],
     ] as const) {
       const tag = controlByMarker("WebhookSection.tsx", marker).tag;
-      expect(tag).toContain(`aria-label={\`\${installation.label} \${${text}}\`}`);
+      expect(tag).toMatch(
+        new RegExp(
+          `aria-label=\\{formatMessage\\("settings\\.webhook\\.rowActionAria",\\s*\\{\\s*label:\\s*installation\\.label,\\s*action:\\s*${text},?\\s*\\}\\)\\}`
+        )
+      );
     }
   });
 

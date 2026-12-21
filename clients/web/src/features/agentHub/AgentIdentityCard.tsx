@@ -1,11 +1,12 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { renameAgent, type RosterMember } from "@momo/core/lib/api";
 import { visibleCustomStatus } from "@momo/core/features/presence/customStatus";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { useSession } from "@/app/session";
-import { InlineBanner } from "@/features/common/States";
+import { InlineBanner, Skeleton } from "@/features/common/States";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { renameDraftState, renameErrorCopy } from "./identityCardModel";
@@ -26,20 +27,41 @@ function expiryLabel(expiresAtMs: number): string {
   });
 }
 
+export type TeamProfileChangeNoticeView =
+  | { status: "hidden" }
+  | { status: "empty" }
+  | { status: "loading" }
+  | { status: "ready"; summaryLine: string }
+  | { status: "error"; retry: () => void };
+
 export function AgentIdentityCard({
   agent,
   canEdit,
   offline,
+  profileChangeNotice,
 }: {
   agent: RosterMember;
   canEdit: boolean;
   offline: boolean;
+  profileChangeNotice?: TeamProfileChangeNoticeView;
 }) {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   // 편집이 끝나면 입력이 사라지므로 포커스를 열었던 버튼으로 돌려 준다(키보드 길).
   const editButton = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const retryFocusRef = useRef(false);
+  const noticeStatus = profileChangeNotice?.status ?? "hidden";
+  useEffect(() => {
+    if (!retryFocusRef.current || noticeStatus === "loading") return;
+    retryFocusRef.current = false;
+    if (noticeStatus === "ready") noticeRef.current?.focus();
+    else if (noticeStatus === "error") noticeRef.current?.querySelector("button")?.focus();
+    else (editButton.current ?? cardRef.current)?.focus();
+  }, [noticeStatus]);
   const closeEditor = () => {
     setEditing(false);
     requestAnimationFrame(() => editButton.current?.focus());
@@ -70,6 +92,8 @@ export function AgentIdentityCard({
 
   return (
     <section
+      ref={cardRef}
+      tabIndex={-1}
       className="flex flex-col gap-3"
       aria-label="에이전트 프로필 카드"
       data-testid="agent-identity-card"
@@ -148,7 +172,7 @@ export function AgentIdentityCard({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   ref={editButton}
                   className="self-start"
                   disabled={offline}
@@ -170,6 +194,20 @@ export function AgentIdentityCard({
           )}
         </div>
       </div>
+      {profileChangeNotice && (profileChangeNotice.status === "loading" || profileChangeNotice.status === "error" || profileChangeNotice.status === "ready") && (
+        <div ref={noticeRef} tabIndex={-1} role="region" aria-label={formatMessage("directory.profileChangeNotice.regionLabel")} className="min-w-0 rounded-lg focus-visible:focus-ring" data-testid="agent-profile-change-notice-region">
+          {profileChangeNotice.status === "loading" ? (
+            <div role="status" data-testid="agent-profile-change-notice-loading">
+              <span className="sr-only">{formatMessage("directory.profileChangeNotice.loading")}</span>
+              <Skeleton ready={false} rows={1} />
+            </div>
+          ) : profileChangeNotice.status === "error" ? (
+            <InlineBanner variant="band" tone="error" quiet message={formatMessage("directory.profileChangeNotice.loadFailed")} actionLabel={formatMessage("directory.profileChangeNotice.retry")} actionAriaLabel={formatMessage("directory.profileChangeNotice.retryLabel")} onAction={() => { retryFocusRef.current = true; profileChangeNotice.retry(); }} testId="agent-profile-change-notice-error" />
+          ) : (
+            <InlineBanner variant="band" tone="neutral" message={profileChangeNotice.summaryLine} testId="agent-profile-change-notice" />
+          )}
+        </div>
+      )}
       <dl className="flex flex-col gap-2 text-body">
         <div className="grid grid-cols-3 gap-2">
           <dt className="min-w-0 text-ink-muted">소개</dt>

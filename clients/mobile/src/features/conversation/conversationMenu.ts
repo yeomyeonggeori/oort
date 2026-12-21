@@ -2,7 +2,7 @@ import {
   type ChannelActionItem,
   type ChannelActionKey,
 } from '@momo/core/features/channels/actionModel';
-import {channelMenuAccessibleLabel} from '@momo/core/features/channels/model';
+import {channelMenuAccessibleRef} from '@momo/core/features/channels/model';
 import type {MessageService} from '@momo/core/i18n/types';
 import type {Channel} from '@momo/core/lib/api';
 import {
@@ -13,7 +13,7 @@ import {
 } from '../sidebar/channelRowActions';
 
 // =============================================================================
-// 대화 머리 ⋮ 시트가 **무엇을 내놓는가** (#4319, owner 10-27 「DM 에서는 대화 정보 · 고정한 메시지 · 알림 끄기 · …」).
+// 대화 머리 ⋮ 시트가 **무엇을 내놓는가** (#4319 — DM·채널 유형별 공용 메뉴 항목 구성).
 //
 // 항목이 두 갈래다. 이 파일이 둘을 갈라 말한다:
 //
@@ -42,11 +42,11 @@ export const CONVERSATION_MENU_ACTION_KEYS: ReadonlySet<ChannelActionKey> = new 
 
 /**
  * 코어 `row` 표의 답에서 이 시트의 넷만(알림 · DM 닫기 · 채널 나가기 · 대화 나가기) — 차례·낱말·위험색·진행 낱말은 표의 것 그대로다.
- * `formatMessage` 가 없으면 「대화 나가기」가 서지 않는다(코어 표의 규칙).
+ * `formatMessage` 는 코어 표가 모든 항목의 이름을 읽는 데 쓴다.
  */
 export function conversationMenuActionItems(
   target: ChannelRowTarget,
-  formatMessage?: MessageService['formatMessage'],
+  formatMessage: MessageService['formatMessage'],
 ): ChannelActionItem[] {
   return channelRowActionItems(target, NOTHING_COPIED, formatMessage).filter(item =>
     CONVERSATION_MENU_ACTION_KEYS.has(item.key),
@@ -75,7 +75,7 @@ export const CONVERSATION_INFO_ACTION_KEYS: ReadonlySet<ChannelActionKey> = new 
 export function conversationInfoActionItems(
   target: ChannelRowTarget,
   copied: ChannelRowCopied = NOTHING_COPIED,
-  formatMessage?: MessageService['formatMessage'],
+  formatMessage: MessageService['formatMessage'],
 ): ChannelActionItem[] {
   return channelRowActionItems(target, copied, formatMessage).filter(item =>
     CONVERSATION_INFO_ACTION_KEYS.has(item.key),
@@ -83,10 +83,10 @@ export function conversationInfoActionItems(
 }
 
 /** 「정보」 행의 낱말. 코어에 없는 폰의 문이다(위 머리말 1). DM 은 대화, 채널은 채널. */
-export const CONVERSATION_INFO_LABEL = {dm: '대화 정보', channel: '채널 정보'} as const;
+export const CONVERSATION_INFO_KEYS = {dm: 'chat.menu.infoConversation', channel: 'chat.menu.infoChannel'} as const;
 
 /** 「작업 맡기기」 — 일대일 에이전트 DM 의 문. AI 시트의 행과 같은 낱말이다. */
-export const CONVERSATION_DELEGATE_LABEL = '작업 맡기기';
+export const CONVERSATION_DELEGATE_KEY = 'chat.menu.delegate' as const;
 
 /** 시트 머리의 제목: DM 은 상대 이름, 채널은 `# 이름`. 종류를 모르는 동안(채널 목록이 오기 전)은 이름만 — 모르는 것을 채널이라 부르지 않는다. */
 export function conversationMenuTitle(name: string, kind: Channel['kind'] | undefined): string {
@@ -94,6 +94,12 @@ export function conversationMenuTitle(name: string, kind: Channel['kind'] | unde
 }
 
 /** 시트가 보조기술에 자기를 부르는 이름. 사이드바 행 시트와 같은 코어 문장이고, 종류를 모르면 이름 + 「메뉴」다. */
-export function conversationMenuAccessibleLabel(name: string, kind: Channel['kind'] | undefined): string {
-  return kind === undefined ? `${name} 메뉴` : channelMenuAccessibleLabel(name, kind === 'dm');
+export function conversationMenuAccessibleLabel(
+  name: string,
+  kind: Channel['kind'] | undefined,
+  formatMessage: MessageService['formatMessage'],
+): string {
+  if (kind === undefined) return formatMessage('chat.menu.accessibleUnknown', {name});
+  const ref = channelMenuAccessibleRef(name, kind === 'dm');
+  return formatMessage(ref.key, ref.values as never);
 }

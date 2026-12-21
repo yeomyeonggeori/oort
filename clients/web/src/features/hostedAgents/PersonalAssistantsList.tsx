@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { AI_EXTERNAL_BASE_PATH } from "@momo/core/features/ai/aiHubModel";
@@ -16,7 +17,7 @@ import {
   type PersonalAssistantBadge,
   type PersonalAssistantRow,
 } from "@momo/core/features/hostedAgents/personalAssistants";
-import { AI_EXTERNAL_COPY } from "@momo/core/features/ai/aiHubModel";
+import { AI_EXTERNAL_KEYS } from "@momo/core/features/ai/aiHubModel";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { canCreateAgentNow } from "@/features/agentHub/createModel";
 import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
@@ -162,8 +163,16 @@ function Row({
   );
 }
 
-export function PersonalAssistantsList({ className }: { className?: string }) {
+export function PersonalAssistantsList({
+  className,
+  headless = false,
+}: {
+  className?: string;
+  /** 머리(제목 · 앞글)를 접는다: 「외부 연결」의 「개인 비서」 줄이 같은 제목과 앞글을 이미 말한 뒤 펼쳐 보일 때(시안 10 H7). */
+  headless?: boolean;
+}) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const offline = useOffline();
   const navigate = useNavigate();
   const directory = useDirectory(workspaceId);
@@ -207,15 +216,18 @@ export function PersonalAssistantsList({ className }: { className?: string }) {
   return (
     <section
       className={cn("flex min-w-0 flex-col gap-3", className)}
-      aria-labelledby="assistants-heading"
+      aria-labelledby={headless ? undefined : "assistants-heading"}
+      aria-label={headless ? COPY.title : undefined}
       data-testid="personal-assistants"
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        <h3 id="assistants-heading" className="text-title font-semibold text-ink">
-          {COPY.title}
-        </h3>
-        <p className="max-w-2xl break-keep text-body text-ink-muted">{COPY.lead}</p>
-      </div>
+      {!headless && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 id="assistants-heading" className="text-title font-semibold text-ink">
+            {COPY.title}
+          </h3>
+          <p className="max-w-2xl break-keep text-body text-ink-muted">{COPY.lead}</p>
+        </div>
+      )}
       {offline && (
         <InlineBanner
           tone="neutral"
@@ -227,7 +239,7 @@ export function PersonalAssistantsList({ className }: { className?: string }) {
       )}
       {failed && (
         <InlineBanner
-          message={hostedFailureMessage("list", list.error)}
+          message={hostedFailureMessage(formatMessage, "list", list.error)}
           actionLabel="다시 시도"
           onAction={() => void list.refetch()}
           testId="assistants-error"
@@ -255,12 +267,12 @@ export function PersonalAssistantsList({ className }: { className?: string }) {
       )}
       {!list.isPending && !denied && !mayCreate && rosterSettled && (
         <p className="break-keep text-meta text-ink-muted" data-testid="assistants-permission">
-          {AI_EXTERNAL_COPY.permission}
+          {formatMessage(AI_EXTERNAL_KEYS.permission)}
         </p>
       )}
       {denied && (
         <p className="break-keep text-meta text-ink-muted" data-testid="assistants-denied">
-          {AI_EXTERNAL_COPY.permission}
+          {formatMessage(AI_EXTERNAL_KEYS.permission)}
         </p>
       )}
       <p className="break-keep text-meta text-ink-muted" data-testid="assistants-boundary">

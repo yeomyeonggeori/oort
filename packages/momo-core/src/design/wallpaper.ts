@@ -32,12 +32,14 @@
 // =============================================================================
 
 import type { WallpaperRef } from "./appearance";
+import type { PlainMessageKey } from "../i18n/keys";
 import {
   FIT_MARGIN,
   INK_MIN_ON_BACKDROP,
   NON_TEXT_MIN_ON_BACKDROP,
   TEXT_MIN_ON_BACKDROP,
   fitForeground,
+  holdsOnBoth,
   minimumScrimAlpha,
   scrimColor,
   worstCaseBackdrops,
@@ -165,7 +167,8 @@ export interface EncodedPhoto<B> {
  * 사진을 읽고 줄이는 일의 포트. 웹의 실제 구현은 `createImageBitmap` → 캔버스 → `toBlob` → `stripJpegMetadata`다.
  * 시험은 가짜 포트로 계단의 산수와 실패 갈래를 잰다. `decode`는 읽지 못하면 `null`이고, `encode`는 JPEG로 다시
  * 쓰지 못하면(또는 메타데이터를 걷지 못한 출력이면) `null`이다. 항상 다시 쓰므로 원본의 EXIF(위치 포함)가 벗겨지고,
- * 인코더가 쓴 메타데이터는 포트가 걷는다(`jpegMetadata.ts`).
+ * 인코더가 쓴 개인·편집 메타데이터(APP1 Exif/XMP · APP13 IPTC/Photoshop · COM 주석 등)는 포트가 걷는다(`jpegMetadata.ts`;
+ * 색 보존용 `ICC_PROFILE` APP2 조각은 개인 정보가 아니므로 사진 길 출력에서 그대로 남는다).
  */
 export interface PhotoPorts<S, H, B> {
   decode(source: S): Promise<DecodedPhoto<H> | null>;
@@ -333,8 +336,9 @@ export interface WallpaperTreatment {
  * `on-primary` 중 대비가 가장 큰 쪽으로 다시 고른다. 라이트에서 어두운 글자를 쓰는 테마(예: 노을띠)는
  * 채움이 어두워지면 대비가 줄기 때문이다.
  */
-export function wallpaperTreatment(tokens: WallpaperTokens, mode: Mode): WallpaperTreatment {
-  const floor = minimumScrimAlpha(tokens.canvas, tokens.ink, INK_MIN_ON_BACKDROP);
+export function wallpaperTreatment(tokens: WallpaperTokens, mode: Mode, pane?: string): WallpaperTreatment {
+  const surface = pane ?? tokens.canvas;
+  const floor = minimumScrimAlpha(surface, tokens.ink, INK_MIN_ON_BACKDROP);
   const percent = Math.round(floor * 100);
   const verdict: WallpaperVerdict =
     percent > WALLPAPER_USABLE_MAX_PERCENT
@@ -342,8 +346,13 @@ export function wallpaperTreatment(tokens: WallpaperTokens, mode: Mode): Wallpap
       : percent >= WALLPAPER_BLURRY_MIN_PERCENT
         ? "blurry"
         : "ok";
-  const alpha = floor;
-  const hosts = worstCaseBackdrops(tokens.canvas, alpha);
+  let alpha = floor;
+  if (pane !== undefined) {
+    const byte = Math.round(floor * 255);
+    const sufficient = holdsOnBoth(tokens.ink, worstCaseBackdrops(surface, byte / 255), INK_MIN_ON_BACKDROP);
+    alpha = Math.min(255, sufficient ? byte : byte + 1) / 255;
+  }
+  const hosts = worstCaseBackdrops(surface, alpha);
   const roles = {} as Record<WallpaperVarRole, string>;
   for (const role of WALLPAPER_TEXT_ROLES) {
     roles[role] = fitForeground(tokens.roles[role], hosts, TEXT_MIN_ON_BACKDROP + FIT_MARGIN, mode);
@@ -352,7 +361,7 @@ export function wallpaperTreatment(tokens: WallpaperTokens, mode: Mode): Wallpap
     roles[role] = fitForeground(tokens.roles[role], hosts, NON_TEXT_MIN_ON_BACKDROP + FIT_MARGIN, mode);
   }
   roles["on-signal"] = bestOn(roles.signal, [tokens.onSignal, tokens.ink, tokens.onPrimary]);
-  return { mode, floor, alpha, verdict, scrim: scrimColor(tokens.canvas, alpha), roles };
+  return { mode, floor, alpha, verdict, scrim: scrimColor(surface, alpha), roles };
 }
 
 /** 채움 위에서 대비가 가장 큰 글자색(소문자 hex). 원래 후보(첫째)가 4.5를 지키면 그대로 둔다. */
@@ -424,8 +433,7 @@ export function wallpaperBlocksGlass(ref: WallpaperRef | undefined): boolean {
 
 export const WALLPAPER_COPY = {
   label: "배경화면",
-  description:
-    "사이드바 뒤와 창 가장자리에 깔려요. 글자가 읽히도록 반투명 면이 한 겹 얹혀서 사진이 조금 흐리게 보여요.",
+  descriptionKey: "settings.appearance.wallpaperDescription",
   none: "기본",
   noneDetail: "테마의 바닥 그대로예요.",
   solid: "단색",
@@ -467,6 +475,62 @@ export const IMPORT_FAILURE_COPY: Readonly<Record<ImportFailure | "save-failed",
   "too-large": "이 사진은 줄여도 너무 커요. 다른 사진을 골라 주세요.",
   "save-failed": "사진을 이 기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.",
 };
+
+// ---- 사전 키 (웹 배경 카드 일곱 언어 대응, #6635) ----------------------------------
+
+export const WALLPAPER_COPY_KEYS = {
+  label: "settings.appearance.wallpaperLabel",
+  description: "settings.appearance.wallpaperDescription",
+  none: "settings.appearance.wallpaperNone",
+  noneDetail: "settings.appearance.wallpaperNoneDetail",
+  solid: "settings.appearance.wallpaperSolid",
+  preset: "settings.appearance.wallpaperPreset",
+  photo: "settings.appearance.wallpaperPhoto",
+  pickPhoto: "settings.appearance.wallpaperPickPhoto",
+  pickAnotherPhoto: "settings.appearance.wallpaperPickAnotherPhoto",
+  busyPhoto: "settings.appearance.wallpaperBusyPhoto",
+  reset: "settings.appearance.wallpaperReset",
+  privacy: "settings.appearance.wallpaperPrivacy",
+  replaceNote: "settings.appearance.wallpaperReplaceNote",
+} as const satisfies Record<string, PlainMessageKey>;
+
+export const WALLPAPER_SOLID_LABEL_KEYS = {
+  slate: "settings.appearance.wallpaperSolidSlate",
+  rose: "settings.appearance.wallpaperSolidRose",
+  amber: "settings.appearance.wallpaperSolidAmber",
+  sage: "settings.appearance.wallpaperSolidSage",
+  sky: "settings.appearance.wallpaperSolidSky",
+  plum: "settings.appearance.wallpaperSolidPlum",
+  clay: "settings.appearance.wallpaperSolidClay",
+  ink: "settings.appearance.wallpaperSolidInk",
+} as const satisfies Record<SolidId, PlainMessageKey>;
+
+export const WALLPAPER_PRESET_LABEL_KEYS = {
+  saebyeok: "settings.appearance.wallpaperPresetSaebyeok",
+  noeul: "settings.appearance.wallpaperPresetNoeul",
+  angae: "settings.appearance.wallpaperPresetAngae",
+  sup: "settings.appearance.wallpaperPresetSup",
+  bam: "settings.appearance.wallpaperPresetBam",
+  jinju: "settings.appearance.wallpaperPresetJinju",
+} as const satisfies Record<PresetId, PlainMessageKey>;
+
+export const WALLPAPER_OFF_COPY_KEYS = {
+  "reduce-transparency": "settings.appearance.wallpaperOffReduceTransparency",
+  "increase-contrast": "settings.appearance.wallpaperOffIncreaseContrast",
+  unavailable: "settings.appearance.wallpaperOffUnavailable",
+  unresolved: "settings.appearance.wallpaperOffUnresolved",
+  "no-photo": "settings.appearance.wallpaperOffNoPhoto",
+} as const satisfies Record<WallpaperOffReason, PlainMessageKey>;
+
+export const WALLPAPER_BLURRY_COPY_KEY = "settings.appearance.wallpaperBlurry" satisfies PlainMessageKey;
+export const WALLPAPER_NARROW_COPY_KEY = "settings.appearance.wallpaperNarrow" satisfies PlainMessageKey;
+export const WALLPAPER_BAND_COPY_KEY = "settings.appearance.wallpaperBand" satisfies PlainMessageKey;
+
+export const IMPORT_FAILURE_COPY_KEYS = {
+  unreadable: "settings.appearance.wallpaperImportUnreadable",
+  "too-large": "settings.appearance.wallpaperImportTooLarge",
+  "save-failed": "settings.appearance.wallpaperImportSaveFailed",
+} as const satisfies Record<ImportFailure | "save-failed", PlainMessageKey>;
 
 // ---- CSS 변수 ------------------------------------------------------------------
 

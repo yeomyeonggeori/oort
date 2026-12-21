@@ -5,13 +5,13 @@ import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
 import {useStyles} from '../../design/theme';
 import {WORD} from '../../lib/techWords';
-import {font, line, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, line, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {ExpressionImage} from './ExpressionImage';
 import {EXPRESSION_POINTS} from './expressionBox';
 import {useExpressionMessages} from './useExpressionMessages';
 
 // =============================================================================
-// 입력창 위의 이모티콘 미리 보기 (#5452, owner 2026-11-07 「안내 글 없이 카카오톡처럼」).
+// 입력창 위의 이모티콘 미리 보기 (#5452 — 안내 문구 없이 그림과 ✕만 간결하게 노출).
 //
 // 이모티콘·GIF 를 고르면 입력창 위에 **그림과 작은 ✕만** 선다. 설명 글이나 힌트 글은 화면에 두지 않고 낭독 이름만 둔다(✕ 의 「…미리 보기 지우기」). 창이 열려 있든 키보드가 올라와
 // 있든 그대로이고, 다른 것을 누르면 바뀌고, 보내면 사라진다. 그림은 대화 줄의 큰 이모티콘과 **같은 부품**(`ExpressionImage`, #5451 이 칸을 못 박았다)이라 받는 동안에도 칸이 안 흔들린다.
@@ -93,7 +93,7 @@ const buildStyles = (color: Palette) =>
       // 큰 글자에서도 눌림 면이 44 아래로 내려가지 않게 바깥쪽 여백으로 채운다.
       marginTop: Math.max(0, (TOUCH_TARGET - CLEAR_SIZE) / 2 - space.xs),
     },
-    pressed: {opacity: 0.6},
+    pressed: {opacity: PRESSED_OPACITY},
     glyph: {
       width: CONV_ICON_SIZE.cross,
       height: CONV_ICON_SIZE.cross,

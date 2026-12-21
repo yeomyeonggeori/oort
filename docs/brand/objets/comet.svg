@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>혜성</title>
+  <path d="M38 13.5C26 19.5 15.5 33 9.5 55C29 47.5 43 39 51.5 26.5Z" fill="#fffefc"/>
+  <path d="M35 29C28 34 23 40 19.5 46"/>
+  <circle cx="45" cy="20" r="8.5" fill="#ff8a3d" stroke="none"/>
+  <circle cx="14" cy="14" r="1.2" fill="#16171b" stroke="none"/>
+  <circle cx="24" cy="9" r="1" fill="#16171b" stroke="none"/>
+  <circle cx="54" cy="44" r="1" fill="#16171b" stroke="none"/>
+</svg>

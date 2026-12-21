@@ -25,16 +25,44 @@
 import {
   fetchWithDeadline,
   NetworkError,
+  networkErrorRef,
   parseRetryAfterSeconds,
   REQUEST_TIMEOUT_MS,
   type HttpResponse,
+  type NetworkErrorRef,
 } from "./http";
-import { absoluteApiBase, apiBase, coreSession, type RefreshDeviceProof } from "../runtime/host";
+import {
+  absoluteApiBase,
+  apiBase,
+  coreSession,
+  type AccountPort,
+  type RefreshDeviceProof,
+} from "../runtime/host";
 import { attachmentMediaFromWire } from "./attachmentMedia";
 import { parseExecutionPlan, type SpawnExecutionPlan } from "./executionPlan";
 import { restoredLoginResponse } from "./sessionModel";
 import { tokenExpiresAtMs } from "./tokenLifetime";
-import { anotherSessionStored, nextSessionEpoch, sessionStamp, type SessionStamp } from "./sessionStamp";
+import {
+  accountStillHolds,
+  anotherSessionStored,
+  currentAccount,
+  isCurrentSession,
+  nextSessionEpoch,
+  sessionStamp,
+  type SessionStamp,
+} from "./sessionStamp";
+import {
+  assertOwnOrigin,
+  AUTHED_REDIRECT,
+  bearerHeaders,
+  bindCredential,
+  bindingOfAccount,
+  credentialUrl,
+  currentPin,
+  isRedirectAnswer,
+  pinOfIssuer,
+  type OriginPin,
+} from "./requestBinding";
 import {
   isUnfurlProxyPath,
   messageUnfurlFromWire,
@@ -55,9 +83,11 @@ import {
   parseInboxItemRead,
   parseInboxPage,
   parseInboxReadAll,
+  parseMentionRenotifyResponse,
   type InboxItemReadResult,
   type InboxQuery,
   type InboxReadAllResult,
+  type MentionRenotifyReceipt,
   type ServerInboxPage,
 } from "../features/inbox/serverInbox";
 import {
@@ -77,8 +107,18 @@ import {
 import { normalizeWorkRunInput, type WorkRunDraft } from "../features/agents/workRunRequest";
 import { APPROVAL_AVATAR_PREVIEW_PATH } from "../features/approvals/avatarPreview";
 import { parseAliases } from "../features/routing/helperAliases";
+import {
+  chunkMessageIdsForResolve, messageRefStubsFromWire, pendingOriginRefMessageIds,
+  RESOLVE_MESSAGE_REFS_BATCH_SIZE, resolvedMessageRefsFromWire,
+  type MessageRefKind, type MessageRefRole, type MessageRefStub,
+  type OriginRefMessageShape, type ResolvedMessageRef, type ResolveMessageRefsResponse,
+} from "../features/timeline/originRef";
 
-export type { AgentToolCatalogEntry };
+export { RESOLVE_MESSAGE_REFS_BATCH_SIZE };
+export type {
+  AgentToolCatalogEntry, MessageRefKind, MessageRefRole, MessageRefStub,
+  ResolvedMessageRef, ResolveMessageRefsResponse,
+};
 
 export type { PresenceSnapshot, PresenceWrite } from "../features/presence/customStatus";
 
@@ -146,8 +186,14 @@ export interface RosterMember {
   channelCount: number;
   channelIds: string[];
   capabilities: string[];
+  /** AgentExecutionPlace (ADR-0228). Older rosters omit it. */
+  executionPlace?: string;
+  /** AgentAuthLocation (ADR-0228). Older rosters omit it. */
+  authLocation?: string;
   /** Agents only: the human accountable for this agent (ADR-0131). */
   ownerHumanId?: string;
+  classification?: "personal" | "team";
+  classificationStatus?: "classified" | "pending";
   agentModel?: string;
   /**
    * AI 허브 읽기 계약(AIH-2, #3392). 에이전트 행에만 실린다. 값은 서버 문자열을 그대로 받고,
@@ -233,6 +279,19 @@ export interface RosterMember {
    * consumer goes through `features/routing/helperAliases`.
    */
   aliases?: string[];
+  /**
+   * #6826 (ADR-0201 증보 2026-12-10 KM-V1): `true` on exactly one row — the team AI the server
+   * seated as the workspace's default identity (코메토). Absent on every other row and on servers
+   * that predate it. Anything but `true` drops the column (`sanitizeRosterMember`), so a
+   * non-literal can never turn another agent's face into the brand face.
+   */
+  defaultIdentity?: true;
+  /**
+   * #6826 (KM-V2): on the default-identity row only — `true` while the team AI key does not
+   * open, `false` once it does. **Not `paused`** (that is the admin switch). ABSENT means the
+   * server recorded no verdict: say nothing about sleep (`defaultIdentityAsleep`).
+   */
+  asleep?: boolean;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -277,6 +336,16 @@ function sanitizeRosterMember(value: unknown): unknown {
     const { online: _unreadable, ...rest } = row;
     row = rest;
   }
+  // Default identity and its sleep verdict (#6826, ADR-0201 KM-V1 · KM-V2): only the literal
+  // `true` names the default identity, only a boolean is a verdict. Anything else drops the column.
+  if ("defaultIdentity" in row && row.defaultIdentity !== true) {
+    const { defaultIdentity: _bad, ...rest } = row;
+    row = rest;
+  }
+  if ("asleep" in row && typeof row.asleep !== "boolean") {
+    const { asleep: _bad, ...rest } = row;
+    row = rest;
+  }
   // Custom-status columns follow the same drop-the-column rule: a bad value
   // must not delete the member. Empty strings stay and `visibleCustomStatus`
   // treats them as absence.
@@ -288,8 +357,17 @@ function sanitizeRosterMember(value: unknown): unknown {
     const { statusText: _bad, ...rest } = row;
     row = rest;
   }
-  // v3 agent profile text, and the human's email (#5780): a non-string drops the column, never the member.
-  for (const key of ["tagline", "roleLabel", "avatarPreset", "email"] as const) {
+  if ("classification" in row && row.classification !== "personal" && row.classification !== "team") {
+    const { classification: _bad, ...rest } = row;
+    row = rest;
+  }
+  if ("classificationStatus" in row && row.classificationStatus !== "classified" && row.classificationStatus !== "pending") {
+    const { classificationStatus: _bad, ...rest } = row;
+    row = rest;
+  }
+  // v3 agent profile text, execution/auth placement (ADR-0228), and the human's email (#5780):
+  // a non-string drops the column, never the member.
+  for (const key of ["tagline", "roleLabel", "avatarPreset", "email", "executionPlace", "authLocation"] as const) {
     if (key in row && typeof row[key] !== "string") {
       const { [key]: _bad, ...rest } = row;
       row = rest;
@@ -358,11 +436,29 @@ export interface Channel {
   /** ADR-0224 D6 (#5837, additive). 새로 합류하는 사람이 자동으로 들어가는 기본 채널인가. 없으면 아니다. */
   isDefault?: boolean;
   /**
+   * ADR-0122 증보 2026-09-26 D-H6 (#2763, additive). 이 채널에 서 있는 허들 — 사이드바가 채널을 열지 않고도 어디서 통화 중인지 안다.
+   * **와이어 그대로 snake_case**다(채널 DTO의 다른 키는 camelCase지만 이 키만 ADR이 적은 모양이다). `listChannels` 는 이 값을
+   * `channelActiveHuddleFromWire` 로 풀어 `activeHuddle` 에 싣고, `channelActiveHuddleOf`(huddleModel)는 `activeHuddle` 과 원시
+   * `active_huddle` 둘 다 읽는다.
+   */
+  active_huddle?: ChannelActiveHuddleWire | null;
+  /**
    * ADR-0122 증보 D-H6 (#2763, additive). 이 채널에서 지금 열려 있는 허들 — 사이드바가 채널을 열지 않고 읽는다.
    * `listChannels` 가 wire 의 `active_huddle` 을 `channelActiveHuddleFromWire` 로 풀어 싣는다: 허들이 없거나, 옛 서버가 싣지
    * 않았거나, 모양이 틀리면 `null`. 다른 길(만들기 · 고치기 · 들어가기 · DM 응답)은 풀지 않아 `undefined` 다.
    */
   activeHuddle?: ChannelActiveHuddle | null;
+}
+
+/** `Channel.active_huddle`의 와이어 모양 (openapi `ChannelActiveHuddle`). */
+export interface ChannelActiveHuddleWire {
+  huddle_id: string;
+  /** RFC 3339, 밀리초, UTC. */
+  started_at: string;
+  /** 채널의 살아 있는 활성 멤버인 참가자 수. */
+  participant_count: number;
+  /** 그 참가자 중 최대 셋, 참가 순서. */
+  member_ids: string[];
 }
 
 /** ADR-0122 증보 D-H6 — 채널 줄의 진행 중 허들. 그 채널을 읽을 수 있는 사람의 응답에만 실린다. */
@@ -690,6 +786,10 @@ export interface Message {
    * 쓴 다른 행 — 실시간으로 뒤늦게 도착한 행까지 — 이 같은 답을 받는다.
    */
   runEnded?: boolean;
+  /** ADR-0226 D5 (#6366 · #7813): 비민감 참조 자리표 목록(`origin` · `mention`). */
+  refs?: MessageRefStub[];
+  /** ADR-0226 D5 (#6366 · #7813): 앱 세션 읽기 응답에 함께 실리는 보는 사람 기준 풀린 답. */
+  resolvedRefs?: ResolvedMessageRef[];
 }
 
 function isMessage(value: unknown): value is Message {
@@ -708,22 +808,29 @@ function isMessage(value: unknown): value is Message {
 }
 
 /**
- * REST 응답으로 받은 글의 `sentVia`를 닫힌 어휘로 정규화한다(#7449).
+ * REST 응답으로 받은 글의 `sentVia`를 닫힌 어휘로 정규화한다(#7449 · #7454).
  *
- * 키가 없거나 이미 유효한 값(`"dev"` · `"server_template"`)이면 같은 객체를 그대로 돌려준다.
- * `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
+ * 빈 응답·객체가 아닌 값·키가 없거나 이미 유효한 값(`"dev"` · `"server_template"`)이면
+ * 입력을 그대로 돌려준다. `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
  */
-function normalizeMessageFromWire(message: Message): Message {
-  if (message === null || typeof message !== "object" || !("sentVia" in message)) {
-    return message;
+export function normalizeMessageFromWire(message: Message): Message {
+  if (message === null || typeof message !== "object" || (!("sentVia" in message) && !("refs" in message) && !("resolvedRefs" in message))) return message;
+  let copy: Message | null = null;
+  if ("sentVia" in message) {
+    const raw = (message as { sentVia?: unknown }).sentVia, sentVia = messageSentViaFromWire(raw);
+    if (sentVia === undefined || sentVia !== raw) { copy = { ...message }; delete copy.sentVia; if (sentVia !== undefined) copy.sentVia = sentVia; }
   }
-  const raw = (message as { sentVia?: unknown }).sentVia;
-  const sentVia = messageSentViaFromWire(raw);
-  if (sentVia !== undefined && sentVia === raw) return message;
-  const copy: Message = { ...message };
-  delete copy.sentVia;
-  if (sentVia !== undefined) copy.sentVia = sentVia;
-  return copy;
+  if ("refs" in message) {
+    copy ??= { ...message };
+    const stubs = messageRefStubsFromWire((message as { refs?: unknown }).refs);
+    if (stubs.length > 0) copy.refs = stubs; else delete copy.refs;
+  }
+  if ("resolvedRefs" in message) {
+    copy ??= { ...message };
+    const resolved = resolvedMessageRefsFromWire((message as { resolvedRefs?: unknown }).resolvedRefs);
+    if (resolved.length > 0) copy.resolvedRefs = resolved; else delete copy.resolvedRefs;
+  }
+  return copy ?? message;
 }
 
 /** Normalised reply rollup, or null when the message has no replies. */
@@ -788,6 +895,14 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+/** 허들 변경이 받은 503에 Retry-After가 있었지만 대기 초를 읽을 수 없었다. */
+export class HuddleRetryLaterError extends ApiError {
+  constructor(base: ApiError) {
+    super(base.status, base.message, base.code);
+    this.name = "HuddleRetryLaterError";
   }
 }
 
@@ -915,15 +1030,26 @@ export async function fetchActiveHuddle(
   );
 }
 
+async function requestHuddleMutation(path: string): Promise<unknown> {
+  const response = await authedResponse(path, { method: "POST", body: "{}" });
+  if (
+    response.status === 503 &&
+    response.retryAfter != null &&
+    response.retryAfterSeconds === undefined
+  ) {
+    throw new HuddleRetryLaterError(parseError(response));
+  }
+  return requireSuccessfulResponse(response).json<unknown>();
+}
+
 export async function startHuddle(
   workspaceId: string,
   channelId: string
 ): Promise<Huddle> {
-  const source = await request<unknown>(
+  const source = await requestHuddleMutation(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
-    )}/channels/${encodeURIComponent(channelId)}/huddles`,
-    { method: "POST", body: "{}" }
+    )}/channels/${encodeURIComponent(channelId)}/huddles`
   );
   return huddleResponse(source);
 }
@@ -933,11 +1059,10 @@ export async function joinHuddle(
   huddleId: string
 ): Promise<JoinedHuddle> {
   const source = responseRecord(
-    await request<unknown>(
+    await requestHuddleMutation(
       `/v1/workspaces/${encodeURIComponent(
         workspaceId
-      )}/huddles/${encodeURIComponent(huddleId)}/join`,
-      { method: "POST", body: "{}" }
+      )}/huddles/${encodeURIComponent(huddleId)}/join`
     )
   );
   const livekitUrl = str(source, "livekitUrl");
@@ -972,11 +1097,10 @@ export async function leaveHuddle(
   huddleId: string
 ): Promise<LeftHuddle> {
   const source = responseRecord(
-    await request<unknown>(
+    await requestHuddleMutation(
       `/v1/workspaces/${encodeURIComponent(
         workspaceId
-      )}/huddles/${encodeURIComponent(huddleId)}/leave`,
-      { method: "POST", body: "{}" }
+      )}/huddles/${encodeURIComponent(huddleId)}/leave`
     )
   );
   const ended = bool(source, "ended");
@@ -995,15 +1119,26 @@ export function leaveHuddleOnPageExit(
   workspaceId: string,
   huddleId: string
 ): void {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  void fetch(
-    `${apiBase()}/v1/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/huddles/${encodeURIComponent(huddleId)}/leave`,
-    { method: "POST", headers, body: "{}", keepalive: true }
-  ).catch(() => {
+  // The account this page belongs to, read once (ADR-0227 I-1 · D4 #6176).
+  const bound = bindCredential();
+  const headers = bearerHeaders(bound.token, { "Content-Type": "application/json" });
+  let url: string;
+  try {
+    url = credentialUrl(
+      bound,
+      `/v1/workspaces/${encodeURIComponent(workspaceId)}/huddles/${encodeURIComponent(huddleId)}/leave`
+    );
+  } catch {
+    return; // the token would leave its own server: send nothing
+  }
+  void fetch(url, {
+    method: "POST",
+    headers,
+    body: "{}",
+    keepalive: true,
+    // Only a request that carries the token refuses redirects; one without is sent as before.
+    ...(bound.token ? { redirect: AUTHED_REDIRECT } : {}),
+  }).catch(() => {
     // The document is leaving and cannot present a retry. The durable path is
     // attempted above; the next active projection heals any missed departure.
   });
@@ -1023,16 +1158,41 @@ interface RefreshResponse {
 // caller that read the credential and then awaits anything before sending passes
 // the base it read in the same tick: the stored server can change in between
 // (#5816), and the request must still go where the credential came from.
+//
+// `pin` is the origin that credential is pinned to (ADR-0227 I-1, #6176), read
+// with it: a token-bearing request whose URL leaves it is refused before the
+// network.
+//
+// `bodyCredential`: the body carries a credential of its own (a refresh token,
+// or before sign-in a password, an invite code, a claim or device-link voucher —
+// each held to the issuing server's own pin, `pinOfIssuer(base)`) though no
+// bearer rides in the headers. Such a request is held to the same
+// rule as a bearer one — refused before the network off its pin, and never
+// following a redirect (ADR-0227 D4, #6176). A request with neither is sent
+// exactly as before.
 function rawRequest(
   path: string,
   init: RequestInit,
   token: string | null,
-  base: string = apiBase()
+  base: string = apiBase(),
+  pin: OriginPin = currentPin(),
+  bodyCredential = false
 ): Promise<HttpResponse> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetchWithDeadline(`${base}${path}`, { ...init, headers });
+  let url: string;
+  try {
+    url = credentialUrl({ token, base, pin }, path);
+    if (bodyCredential) assertOwnOrigin(url, pin);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  return fetchWithDeadline(url, {
+    ...init,
+    headers,
+    ...(bodyCredential ? { redirect: AUTHED_REDIRECT } : {}),
+  });
 }
 
 function parseError(res: HttpResponse): ApiError {
@@ -1084,6 +1244,7 @@ export type RefreshOutcome = "rotated" | "rejected" | "unreachable";
  */
 interface Rotation {
   outcome: RefreshOutcome;
+  serverWaitMs?: number;
   pair: RefreshResponse | null;
   /**
    * The pair's refresh token is the host's handle, not a token (#3106): the
@@ -1093,6 +1254,8 @@ interface Rotation {
   handle?: boolean;
   /** The server that minted `pair` (#5816): a pair is revoked there and nowhere else. */
   base?: string;
+  /** `base`'s pin, read with it (ADR-0227 I-1). */
+  pin?: OriginPin;
 }
 
 // ---- refresh proof (#3106, ADR-0146 D-7 증보 #3079) ----------------------------
@@ -1173,8 +1336,21 @@ export function serverSkewMs(date: string | null | undefined, localNowMs: number
   return Number.isFinite(server) ? server - localNowMs : null;
 }
 
+function refreshDateWaitMs(value?: string | null, date?: string | null): number {
+  if (!value || !value.endsWith("GMT")) return 0;
+  const serverTime = Date.parse(date ?? "");
+  return Math.max(0, serverSkewMs(value, Number.isFinite(serverTime) ? serverTime : Date.now()) ?? 0);
+}
+
+class RefreshServerFailure extends Error {
+  constructor(status: number, readonly waitMs: number) {
+    super(`refresh answered ${status}`);
+  }
+}
+
 /** One refresh attempt's answer, whoever carried it. */
 interface RefreshAttempt {
+  retryAfterMs?: number;
   status: number;
   code?: string;
   date?: string | null;
@@ -1193,9 +1369,10 @@ async function refreshAttempt(
   identity: { workspaceId: string; memberId: string } | null,
   skewMs: number,
   bind: boolean,
-  base: string
+  base: string,
+  session: AccountPort,
+  pin: OriginPin
 ): Promise<RefreshAttempt> {
-  const session = coreSession();
   if (identity && session.refreshThroughHost) {
     const answer = await session.refreshThroughHost({
       ...identity,
@@ -1241,7 +1418,9 @@ async function refreshAttempt(
       body: JSON.stringify(deviceProof ? { refreshToken, deviceProof } : { refreshToken }),
     },
     null,
-    base
+    base,
+    pin,
+    true
   );
   if (res.ok) {
     return {
@@ -1254,6 +1433,9 @@ async function refreshAttempt(
   return {
     status: res.status,
     code: parseError(res).code,
+    retryAfterMs: res.retryAfterSeconds !== undefined
+      ? res.retryAfterSeconds * 1000
+      : refreshDateWaitMs(res.retryAfter, res.date),
     date: res.date ?? null,
     pair: null,
     proved: deviceProof !== null,
@@ -1272,16 +1454,26 @@ async function refreshWithRetries(
   refreshToken: string,
   identity: { workspaceId: string; memberId: string } | null,
   bind: boolean,
-  base: string
+  base: string,
+  pin: OriginPin,
+  account: AccountPort = currentAccount()
 ): Promise<{ pair: RefreshResponse; handle: boolean } | null> {
+  // The refresh token rides in the body: it leaves only for the origin it is
+  // pinned to (ADR-0227 I-1, #6176). A refusal throws — nothing answered.
+  assertOwnOrigin(`${base}/v1/auth/refresh`, pin);
   let skewMs = 0;
   let plainRetried = false;
   for (let attempt = 1; attempt <= MAX_REFRESH_ATTEMPTS; attempt++) {
-    const answer = await refreshAttempt(refreshToken, identity, skewMs, bind, base);
+    const answer = await refreshAttempt(refreshToken, identity, skewMs, bind, base, account, pin);
     if (answer.pair) return { pair: answer.pair, handle: answer.handle };
     const retry = refreshRetry(answer.status, answer.code, answer.proved, plainRetried);
     if (retry === "sign-out") return null;
-    if (retry === "keep") throw new Error(`refresh answered ${answer.status}`);
+    if (retry === "keep") {
+      if (answer.status === 429 || answer.status >= 500) {
+        throw new RefreshServerFailure(answer.status, answer.retryAfterMs ?? 0);
+      }
+      throw new Error(`refresh answered ${answer.status}`);
+    }
     if (retry === "re-sign-with-server-time") {
       skewMs = serverSkewMs(answer.date, Date.now()) ?? skewMs;
     } else if (answer.code !== "refresh_proof_replayed") {
@@ -1296,42 +1488,169 @@ async function refreshWithRetries(
   throw new Error("refresh proof retries exhausted");
 }
 
-function identityOf(): { workspaceId: string; memberId: string } | null {
-  const member = coreSession().getPersistedSession()?.member;
+function identityOf(
+  account: AccountPort = currentAccount()
+): { workspaceId: string; memberId: string } | null {
+  const member = account.getPersistedSession()?.member;
   return member ? { workspaceId: member.workspaceId, memberId: member.id } : null;
 }
 
-let rotationInFlight: Promise<Rotation> | null = null;
 /**
- * The in-flight rotation's refresh POST has left (#3067). Before that, the
- * rotation may still be queued behind another tab's lock and has spent nothing,
- * so `logout()` does not wait for it — the wait bought nothing and delayed the
- * server revocation by up to the lock wait.
+ * One rotation in flight per account (ADR-0227 D2 · I-2, #6176): two accounts
+ * rotate side by side, the same account's callers join one rotation. Keyed by
+ * the account's port, captured when the rotation starts — a switch while it is
+ * in the air leaves it, and the pair it mints, with the account that sent it.
  */
-let rotationPosted = false;
-/** `logout()` joined the in-flight rotation and will revoke the pair it mints. */
-let rotationJoinedByLogout = false;
+interface RotationState {
+  inFlight: Promise<Rotation> | null;
+  /**
+   * The in-flight rotation's refresh POST has left (#3067). Before that, the
+   * rotation may still be queued behind another tab's lock and has spent
+   * nothing, so `logout()` does not wait for it — the wait bought nothing and
+   * delayed the server revocation by up to the lock wait.
+   */
+  posted: boolean;
+  /** `logout()` joined the in-flight rotation and will revoke the pair it mints. */
+  joinedByLogout: boolean;
+}
 
-function rotateSession(): Promise<Rotation> {
-  rotationInFlight ??= (async (): Promise<Rotation> => {
+const rotations = new Map<AccountPort, RotationState>();
+
+/**
+ * How long a request the server refused right after an accepted rotation is
+ * not rotated for again (ADR-0227 D7, #6176). The rotation proved the session
+ * alive and the same request was still refused: asking the refresh endpoint
+ * again for that request proves nothing new, so inside this window its 401 is
+ * handed straight to the caller — no rotation, no end of session. Without it,
+ * a request the server keeps refusing (polled every 30 s, retried once by the
+ * query layer) turned the refresh token over on every attempt. Only that
+ * request (method and path) on that account in that session is held; every
+ * other request's 401 still rotates, so a session the server ended is still
+ * found out at the next one. Past the window the request may rotate once more.
+ */
+export const REFUSED_REQUEST_HOLD_MS = 5 * 60_000;
+
+/**
+ * Different operations refused after an accepted rotation that each still
+ * cost one rotation inside a window (code r3 High 2, #6176). Past them, the
+ * account's next rotations for a 401 are spaced `REFUSED_ROTATION_GAP_MS`
+ * apart until the window lets the oldest go — so no run of refused requests
+ * turns the token over without bound, and an independent request still
+ * rotates (and finds a session the server ended) within a minute.
+ */
+export const REFUSED_OPERATIONS_PER_WINDOW = 3;
+export const REFUSED_ROTATION_GAP_MS = 60_000;
+
+/** One account's refusals in one session: operation → when it was held, and when each hold was taken. */
+interface RefusalBook {
+  epoch: number;
+  held: Map<string, number>;
+  rotations: number[];
+}
+
+const refusedAfterRotation = new WeakMap<AccountPort, RefusalBook>();
+
+/** The account's book for this session, with what the window has let go dropped. */
+function refusalBook(sentAs: SessionStamp): RefusalBook | null {
+  const book = refusedAfterRotation.get(sentAs.account);
+  if (!book) return null;
+  if (book.epoch !== sentAs.epoch) {
+    refusedAfterRotation.delete(sentAs.account);
+    return null;
+  }
+  const since = Date.now() - REFUSED_REQUEST_HOLD_MS;
+  for (const [key, at] of book.held) if (at <= since) book.held.delete(key);
+  book.rotations = book.rotations.filter((at) => at > since);
+  return book;
+}
+
+/**
+ * A path as the operation it names: no query or fragment, and every segment
+ * that is not a plain word (an id, a cursor, a version-less number) folded to
+ * `*` — the same request on another item or page is the same operation.
+ */
+function operationOf(path: string): string {
+  const bare = path.split(/[?#]/, 1)[0] ?? "";
+  return bare
+    .split("/")
+    .map((segment) => (segment === "" || /^v\d+$/.test(segment) || /^[a-z][a-z_.-]*$/.test(segment) ? segment : "*"))
+    .join("/");
+}
+
+/** The key a request is held under: its method and the operation its path names. */
+export function refusedRequestKey(path: string, init: RequestInit = {}): string {
+  return `${(init.method ?? "GET").toUpperCase()} ${operationOf(path)}`;
+}
+
+/**
+ * True while `key` sent as `sentAs` is not to be rotated for: that operation
+ * was refused after a rotation in this session inside the window, or the
+ * account has spent its refused rotations for now (see
+ * `REFUSED_OPERATIONS_PER_WINDOW`).
+ */
+export function refusedRequestHeld(sentAs: SessionStamp, key: string): boolean {
+  const book = refusalBook(sentAs);
+  if (!book) return false;
+  if (book.held.has(key)) return true;
+  const last = book.rotations[book.rotations.length - 1];
+  return book.rotations.length >= REFUSED_OPERATIONS_PER_WINDOW && last !== undefined && Date.now() - last < REFUSED_ROTATION_GAP_MS;
+}
+
+/** `key` was refused again right after an accepted rotation: hold it (see `REFUSED_REQUEST_HOLD_MS`). */
+export function holdRefusedRequest(sentAs: SessionStamp, key: string): void {
+  let book = refusalBook(sentAs);
+  if (!book) {
+    book = { epoch: sentAs.epoch, held: new Map(), rotations: [] };
+    refusedAfterRotation.set(sentAs.account, book);
+  }
+  const now = Date.now();
+  book.held.set(key, now);
+  book.rotations.push(now);
+}
+
+/**
+ * Answers that are a refused request on a live session (ADR-0227 D7): a 401
+ * after an accepted rotation, or this same request's 401 while it is held.
+ * The session is not over; the screen says the request was not accepted, not
+ * that the sign-in expired, and an automatic retry would only ask again.
+ */
+const refusedOnLiveSession = new WeakSet<object>();
+
+export function isRefusedOnLiveSession(response: object): boolean {
+  return refusedOnLiveSession.has(response);
+}
+
+/** `authedRequest`'s throw for such an answer: still an `ApiError` with its status. */
+export class RequestRefusedError extends ApiError {
+  constructor(base: ApiError) {
+    super(base.status, base.message, base.code, base.retryAfterSeconds);
+    this.name = "RequestRefusedError";
+  }
+}
+
+function rotateSession(account: AccountPort = currentAccount()): Promise<Rotation> {
+  const running = rotations.get(account)?.inFlight;
+  if (running) return running;
+  const state: RotationState = { inFlight: null, posted: false, joinedByLogout: false };
+  rotations.set(account, state);
+  state.inFlight = (async (): Promise<Rotation> => {
     try {
-      const session = coreSession();
-      return session.exclusiveRotation
-        ? await session.exclusiveRotation(rotateOnce)
-        : await rotateOnce();
-    } catch {
+      return account.exclusiveRotation
+        ? await account.exclusiveRotation(() => rotateOnce(account, state))
+        : await rotateOnce(account, state);
+    } catch (error) {
+      if (error instanceof RefreshServerFailure) {
+        return { outcome: "unreachable", pair: null, serverWaitMs: error.waitMs };
+      }
       // Offline, unreachable server, a blown deadline, a cross-context lock that
-      // never came free, or a server that said it could not look at the token
-      // (5xx, 429, 408): the caller keeps rendering cached content (P15) and the
+      // never came free, or a 408: the caller keeps rendering cached content (P15) and the
       // session is not declared dead, because nothing answered to say it is.
       return { outcome: "unreachable", pair: null };
     } finally {
-      rotationInFlight = null;
-      rotationPosted = false;
-      rotationJoinedByLogout = false;
+      if (rotations.get(account) === state) rotations.delete(account);
     }
   })();
-  return rotationInFlight;
+  return state.inFlight;
 }
 
 /**
@@ -1339,20 +1658,26 @@ function rotateSession(): Promise<Rotation> {
  * exclusive section, after its re-read — so a token another tab already spent
  * is never the one presented.
  */
-async function rotateOnce(): Promise<Rotation> {
-  const refreshToken = coreSession().getRefreshToken();
-  // The server that token belongs to, read in the same tick: every attempt of
-  // this rotation (and the revocation of a pair nobody holds) goes there.
-  const base = apiBase();
+async function rotateOnce(account: AccountPort, state: RotationState): Promise<Rotation> {
+  const refreshToken = account.getRefreshToken();
+  // The server that token belongs to and the pin it is held to, read from the
+  // rotating account in the same tick (ADR-0227 I-1 · I-2): every attempt of
+  // this rotation (and the revocation of a pair nobody holds) goes there, and
+  // off its pin the refresh is refused before the network.
+  const { base, pin } = bindingOfAccount(account);
   // Having no token to present is not a network problem: there is nothing
   // to rotate and nothing to keep waiting for.
   if (!refreshToken) return { outcome: "rejected", pair: null };
-  rotationPosted = true;
-  const bind = nextRotationBinds;
-  nextRotationBinds = false;
-  const rotated = await refreshWithRetries(refreshToken, identityOf(), bind, base);
+  state.posted = true;
+  const bind = bindPending.has(account);
+  bindPending.delete(account);
+  const rotated = await refreshWithRetries(refreshToken, identityOf(account), bind, base, pin, account);
   if (!rotated) {
-    coreSession().markAuthExpired();
+    // The refusal is about the token presented. A sign-in that landed on this
+    // account while it was in the air (or another tab's rotation) is another
+    // session: nothing is declared over and nothing is wiped (ADR-0227 I-2).
+    if (account.getRefreshToken() !== refreshToken) return { outcome: "unreachable", pair: null };
+    account.markAuthExpired();
     return { outcome: "rejected", pair: null };
   }
   const { pair, handle } = rotated;
@@ -1362,23 +1687,24 @@ async function rotateOnce(): Promise<Rotation> {
   // session that was presented, so it is applied only if that session is still
   // the stored one — otherwise it would land under someone else's identity
   // (#3072 review H1: `{member: Y, refreshToken: X's}`).
-  if (coreSession().getRefreshToken() !== refreshToken) {
+  if (account.getRefreshToken() !== refreshToken) {
     // Nobody will hold this pair. A logout that joined this rotation revokes it
     // itself; otherwise end it here so it does not live on the server for 30
     // days (#3072 review M1).
-    if (!rotationJoinedByLogout) void revokePair(pair, handle, base);
+    if (!state.joinedByLogout) void revokePair(pair, handle, base, pin);
     // Nothing is proven about the session now in the store — it is not ours.
-    return { outcome: "unreachable", pair, handle, base };
+    return { outcome: "unreachable", pair, handle, base, pin };
   }
-  if (apiBase() !== base) {
+  if (bindingOfAccount(account).base !== base) {
     // The stored session always belongs to the stored server (#5816): a pair
-    // minted by another one is ended there and not kept.
-    void revokePair(pair, handle, base);
-    coreSession().clearSession();
-    return { outcome: "rejected", pair, handle, base };
+    // minted by another one is ended there and not kept. The account's own
+    // server (ADR-0227 I-1): the device's chosen one while that is its origin.
+    void revokePair(pair, handle, base, pin);
+    account.clearSession();
+    return { outcome: "rejected", pair, handle, base, pin };
   }
-  coreSession().applyRotation(pair.accessToken, pair.refreshToken);
-  return { outcome: "rotated", pair, handle, base };
+  account.applyRotation(pair.accessToken, pair.refreshToken);
+  return { outcome: "rotated", pair, handle, base, pin };
 }
 
 /**
@@ -1386,7 +1712,12 @@ async function rotateOnce(): Promise<Rotation> {
  * token: the server would refuse the whole logout over it (it validates the
  * refresh half first), so only the access half goes.
  */
-async function revokePair(pair: RefreshResponse, handle: boolean, base: string): Promise<void> {
+async function revokePair(
+  pair: RefreshResponse,
+  handle: boolean,
+  base: string,
+  pin: OriginPin = currentPin()
+): Promise<void> {
   try {
     await rawRequest(
       "/v1/auth/logout",
@@ -1395,7 +1726,8 @@ async function revokePair(pair: RefreshResponse, handle: boolean, base: string):
         body: JSON.stringify(handle ? {} : { refreshToken: pair.refreshToken }),
       },
       pair.accessToken,
-      base
+      base,
+      pin
     );
   } catch {
     // The pair expires on its own; there is no one to tell.
@@ -1410,6 +1742,23 @@ export function refreshSessionOutcome(): Promise<RefreshOutcome> {
 /** Boolean view, for callers that only need "did I end up with a usable token". */
 export function refreshSession(): Promise<boolean> {
   return refreshSessionOutcome().then((outcome) => outcome === "rotated");
+}
+
+/**
+ * One rotation of a given account's token, through that account's own single
+ * flight and host lock (ADR-0227 D10, #6829): the idle-workspace check renews
+ * a slot this context is not showing. The rules are every rotation's — a
+ * refusal ends only that account (`markAuthExpired` on its own port), and
+ * `unreachable` declares nothing.
+ */
+export function rotateAccountOutcome(
+  account: AccountPort,
+  onServerFailure?: (waitMs: number) => void
+): Promise<RefreshOutcome> {
+  return rotateSession(account).then((rotation) => {
+    if (rotation.serverWaitMs !== undefined) onServerFailure?.(rotation.serverWaitMs);
+    return rotation.outcome;
+  });
 }
 
 /** How long to wait before retrying a bind refresh nothing answered. */
@@ -1442,9 +1791,18 @@ function adoptSignIn(response: LoginResponse, base: string): void {
  * stored session always belongs to the stored server. Otherwise the pair is
  * ended where it was minted and the sign-in fails the way an unanswered one does.
  */
+/**
+ * End a pair a server has just issued and nobody will hold (ADR-0227 D8: an
+ * account that was already on this device, signed in again). Best effort,
+ * sent to the issuing server only.
+ */
+export function revokeIssuedPair(response: LoginResponse, base: string): Promise<void> {
+  return revokePair(response, false, base, pinOfIssuer(base));
+}
+
 function refuseIfServerMoved(response: LoginResponse, base: string): void {
   if (apiBase() === base) return;
-  void revokePair(response, false, base);
+  void revokePair(response, false, base, pinOfIssuer(base));
   throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
 }
 
@@ -1453,22 +1811,26 @@ function hostProvesRefresh(): boolean {
   return Boolean(session.signRefreshProof || session.refreshThroughHost);
 }
 
-/** The next rotation is a sign-in's bind refresh (see `HostRefreshRequest.bind`). */
-let nextRotationBinds = false;
+/**
+ * Accounts whose next rotation is a sign-in's bind refresh (see
+ * `HostRefreshRequest.bind`). Per account (ADR-0227 D2, #6176): another
+ * account's rotation must not take a new sign-in's bind.
+ */
+const bindPending = new Set<AccountPort>();
 
-function bindRefreshKey(retry: number): void {
+function bindRefreshKey(retry: number, account: AccountPort = currentAccount()): void {
   if (!hostProvesRefresh()) return;
-  nextRotationBinds = true;
-  void refreshSessionOutcome().then((outcome) => {
-    nextRotationBinds = false;
+  bindPending.add(account);
+  void rotateSession(account).then(({ outcome }) => {
+    bindPending.delete(account);
     if (outcome !== "unreachable" || retry >= BIND_RETRIES) return;
     // Nothing answered, so what is stored now is still the sign-in's first
     // token (or the desktop shell's handle for it).
-    const first = coreSession().getRefreshToken();
+    const first = account.getRefreshToken();
     setTimeout(() => {
       // Only while that is still what is stored: once anything rotated it,
       // the bind window has been used (or has passed).
-      if (first && coreSession().getRefreshToken() === first) bindRefreshKey(retry + 1);
+      if (first && account.getRefreshToken() === first) bindRefreshKey(retry + 1, account);
     }, BIND_RETRY_MS);
   });
 }
@@ -1490,8 +1852,9 @@ function bindRefreshKey(retry: number): void {
  *                  timer, and not after the network comes back. (A refusal the
  *                  server gave has already been declared by the rotation itself;
  *                  the caller's declaration is idempotent and covers what the
- *                  rotation cannot see: nothing was left to present, or the new
- *                  token met a 401 again.)
+ *                  rotation cannot see: nothing was left to present. A 401 the
+ *                  new token meets again after `true` is the request's own
+ *                  answer and declares nothing — ADR-0227 D7, #6176.)
  *   unreachable  → throws a `NetworkError`. The connection dropped between the
  *                  401 and the rotation (a subway, a lift, a radio still waking
  *                  after the lock screen), the deadline blew, or the server could
@@ -1509,9 +1872,19 @@ export async function rotateAfterUnauthorized(sentAs: SessionStamp): Promise<boo
   // the token it carried, #5816). Another stored session's credentials are never
   // spent on it: the request fails like an unanswered one, and that session is
   // not declared over.
-  if (anotherSessionStored(sentAs)) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
-  const outcome = await refreshSessionOutcome();
-  if (outcome === "unreachable" || anotherSessionStored(sentAs)) {
+  //
+  // The app may switch to another account before the 401 or while its rotation
+  // is in the air (ADR-0227 D4 · I-2, #6176): the request is still its own
+  // account's — a write is not cut off — so that account's token is rotated and
+  // the request goes again as that account, to the server it was bound to. Only
+  // while that account still holds the session the request went out as. While
+  // it is still the current account the rule is the single-login one above.
+  const own = sentAs.account;
+  const stillOwn = (): boolean =>
+    own === currentAccount() ? !anotherSessionStored(sentAs) : accountStillHolds(sentAs);
+  if (!stillOwn()) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+  const outcome = (await rotateSession(own)).outcome;
+  if (outcome === "unreachable" || !stillOwn()) {
     throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
   }
   return outcome === "rotated";
@@ -1520,8 +1893,10 @@ export async function rotateAfterUnauthorized(sentAs: SessionStamp): Promise<boo
 /**
  * Authenticated exchange with exactly one 401 rotation, answering with the
  * response **whatever its status** (#3926). A 401 that survives a rotation the
- * server refused, or that the new token meets again, ends the session
- * (`markAuthExpired`); only that owner may declare expiry. A rotation that never
+ * server refused, or one with no refresh token to present, ends the session
+ * (`markAuthExpired`); only that owner may declare expiry. A 401 the new token
+ * meets again after an accepted rotation is the caller's answer and ends
+ * nothing (ADR-0227 D7, #6176). A rotation that never
  * reached the server declares nothing and fails the request as a `NetworkError`
  * (see `rotateAfterUnauthorized`, #3993).
  * `init.body` is always a string here, so replaying it on the retry is safe,
@@ -1546,13 +1921,68 @@ export async function authedResponse(
   // The session this request goes out as (#5816): it is sent again only as that
   // session.
   const sentAs = sessionStamp();
-  let res = await rawRequest(path, init, coreSession().getAccessToken());
-  if (res.status === 401 && coreSession().getRefreshToken()) {
-    if (await rotateAfterUnauthorized(sentAs)) {
-      res = await rawRequest(path, init, coreSession().getAccessToken());
+  // Its server and pin, read with the token (ADR-0227 I-2): the retry after a
+  // rotation goes to the same server, never to whatever is stored by then.
+  const bound = bindCredential();
+  let res = await rawRequest(path, init, bound.token, bound.base, bound.pin);
+  // Its own account's tokens from here on, whichever account is current now.
+  // `live`: the session is proven alive — a rotation was accepted for this
+  // request, or this same request was refused right after one moments ago.
+  let live = false;
+  const key = refusedRequestKey(path, init);
+  if (res.status === 401 && sentAs.account.getRefreshToken()) {
+    if (refusedRequestHeld(sentAs, key)) live = true;
+    else if (await rotateAfterUnauthorized(sentAs)) {
+      live = true;
+      res = await rawRequest(path, init, sentAs.account.getAccessToken(), bound.base, bound.pin);
+      if (res.status === 401) holdRefusedRequest(sentAs, key);
     }
   }
-  if (res.status === 401) coreSession().markAuthExpired();
+  // A 401 on a live session is this request's own answer, not the session's
+  // end (ADR-0227 D7, #6176): it goes to the caller and nothing is declared.
+  if (res.status === 401) {
+    if (live) refusedOnLiveSession.add(res);
+    else sentAs.account.markAuthExpired();
+  }
+  return res;
+}
+
+/**
+ * A raw GET for bytes (pictures, attachment content, avatars) with the bearer,
+ * bound to the account that started it (ADR-0227 I-1 · I-2 · D4, #6176): the
+ * token, server and pin are read once; the URL is refused before the network
+ * when it would leave the pin; a redirect is not followed; the one 401 rotation
+ * resends to the same server. Answers the `Response` whatever its status.
+ */
+async function boundContentFetch(path: string, signal?: AbortSignal): Promise<Response> {
+  const sentAs = sessionStamp();
+  const bound = bindCredential();
+  const send = async (token: string | null): Promise<Response> => {
+    const url = credentialUrl({ token, base: bound.base, pin: bound.pin }, path);
+    const res = await fetch(url, {
+      headers: bearerHeaders(token),
+      ...(token ? { redirect: AUTHED_REDIRECT } : {}),
+      ...(signal ? { signal } : {}),
+    });
+    if (token && isRedirectAnswer(res)) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+    return res;
+  };
+  let res = await send(bound.token);
+  let live = false;
+  const key = refusedRequestKey(path);
+  if (res.status === 401 && sentAs.account.getRefreshToken()) {
+    if (refusedRequestHeld(sentAs, key)) live = true;
+    else if (await rotateAfterUnauthorized(sentAs)) {
+      live = true;
+      res = await send(sentAs.account.getAccessToken());
+      if (res.status === 401) holdRefusedRequest(sentAs, key);
+    }
+  }
+  // As in `authedResponse`: on a live session a 401 is the caller's.
+  if (res.status === 401) {
+    if (live) refusedOnLiveSession.add(res);
+    else sentAs.account.markAuthExpired();
+  }
   return res;
 }
 
@@ -1566,8 +1996,33 @@ export async function authedRequest(
   path: string,
   init: RequestInit = {}
 ): Promise<HttpResponse> {
-  const res = await authedResponse(path, init);
-  if (!res.ok) throw parseError(res);
+  return requireSuccessfulResponse(await authedResponse(path, init));
+}
+
+/**
+ * Single-shot `authedRequest`: keeps the same session/account binding, server
+ * origin pin, and manual-redirect refusal, but never rotates or replays on 401.
+ * Only declares `markAuthExpired()` on 401 when the session has no refresh token
+ * to present; when a refresh token exists, skipping rotation leaves session
+ * liveness undecided.
+ */
+export async function authedRequestOnce(
+  path: string,
+  init: RequestInit = {}
+): Promise<HttpResponse> {
+  const sentAs = sessionStamp();
+  const bound = bindCredential();
+  const res = await rawRequest(path, init, bound.token, bound.base, bound.pin);
+  if (res.status === 401 && !sentAs.account.getRefreshToken()) {
+    if (sentAs.account !== currentAccount() || !anotherSessionStored(sentAs)) {
+      sentAs.account.markAuthExpired();
+    }
+  }
+  return requireSuccessfulResponse(res);
+}
+
+function requireSuccessfulResponse(res: HttpResponse): HttpResponse {
+  if (!res.ok) throw isRefusedOnLiveSession(res) ? new RequestRefusedError(parseError(res)) : parseError(res);
   return res;
 }
 
@@ -1652,18 +2107,59 @@ export async function login(
   workspace?: string
 ): Promise<LoginResponse> {
   const body: Record<string, string> = { email: normalizeEmail(email), password };
-  if (workspace && workspace.trim()) body.workspace = workspace.trim();
+  // ADR-0227 D9 (#6493): send the typed workspace value verbatim — the server
+  // handles case folding and leading/trailing whitespace. An empty/blank field
+  // omits `workspace` so the request body stays identical to before.
+  if (workspace !== undefined && workspace.trim() !== "") body.workspace = workspace;
   const base = apiBase();
   const res = await rawRequest(
     "/v1/auth/login",
     { method: "POST", body: JSON.stringify(body) },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw parseError(res);
   const loginResponse = loginResponseFromWire(res.json<unknown>());
   adoptSignIn(loginResponse, base);
   return loginResponse;
+}
+
+/**
+ * POST /v1/auth/login WITHOUT adopting the answer (ADR-0227 D8 · I-8, #6176):
+ * adding an account leaves the current one — its tokens, its server, its
+ * caches — untouched until the new sign-in has succeeded. `base` is the server
+ * the credentials go to; the caller admits its origin first (I-15). Nothing is
+ * stored here; `adoptAuthenticated` takes the answer once a slot is ready.
+ */
+export async function authenticate(
+  email: string,
+  password: string,
+  workspace: string | undefined,
+  base: string
+): Promise<LoginResponse> {
+  const body: Record<string, string> = { email: normalizeEmail(email), password };
+  if (workspace && workspace.trim()) body.workspace = workspace.trim();
+  const res = await rawRequest(
+    "/v1/auth/login",
+    { method: "POST", body: JSON.stringify(body) },
+    null,
+    base,
+    pinOfIssuer(base),
+    true
+  );
+  if (!res.ok) throw parseError(res);
+  return loginResponseFromWire(res.json<unknown>());
+}
+
+/**
+ * Adopt a sign-in `authenticate` returned as the current session — the same
+ * step `login` takes (a new session epoch, the store's `applyLogin`, the
+ * refresh-key bind on a host that proves). `base` is where it was issued.
+ */
+export function adoptAuthenticated(response: LoginResponse, base: string): void {
+  adoptSignIn(response, base);
 }
 
 // ---- invite self-signup (POST /v1/join) -------------------------------------
@@ -1716,12 +2212,41 @@ export async function joinWithInvite(
   password: string,
   displayName?: string
 ): Promise<JoinResponse> {
+  const base = apiBase();
+  const joinResponse = await requestJoin(code, email, password, displayName, base);
+  adoptSignIn(joinResponse, base);
+  return joinResponse;
+}
+
+/**
+ * POST /v1/join WITHOUT adopting the answer (ADR-0227 D8 · I-8): the invite
+ * analogue of `authenticate`. Adding a workspace from the signed-in app leaves
+ * the current account untouched until the new account has a slot; `base` is
+ * the server the invite belongs to and the caller admits its origin first
+ * (I-15). Nothing is stored here.
+ */
+export function redeemInvite(
+  code: string,
+  email: string,
+  password: string,
+  displayName: string | undefined,
+  base: string
+): Promise<JoinResponse> {
+  return requestJoin(code, email, password, displayName, base);
+}
+
+async function requestJoin(
+  code: string,
+  email: string,
+  password: string,
+  displayName: string | undefined,
+  base: string
+): Promise<JoinResponse> {
   // Normalised rather than merely trimmed, and the derivations read the same
   // value: the row this creates will hold `lower(btrim(...))`, so deriving the
   // display name from any other spelling would name the account after a string
   // it does not contain (`ADA@…` had been shouting "ADA" back at people).
   const normalizedEmail = normalizeEmail(email);
-  const base = apiBase();
   const res = await rawRequest(
     "/v1/join",
     {
@@ -1739,12 +2264,12 @@ export async function joinWithInvite(
       }),
     },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw parseError(res);
-  const joinResponse = joinResponseFromWire(res.json<unknown>());
-  adoptSignIn(joinResponse, base);
-  return joinResponse;
+  return joinResponseFromWire(res.json<unknown>());
 }
 
 /**
@@ -1804,7 +2329,9 @@ export async function claimOwnerPassword(
       body: JSON.stringify({ token: token.trim(), password }),
     },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw claimErrorFromResponse(res);
   const body = res.json<unknown>();
@@ -1868,7 +2395,9 @@ export async function redeemDeviceLink(
       }),
     },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw parseError(res);
   const result = deviceLinkRedeemFromWire(res.json<unknown>(), base);
@@ -1907,7 +2436,8 @@ export async function probeDeviceLinkAccess(
       `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels`,
       { method: "GET" },
       accessToken,
-      server
+      server,
+      pinOfIssuer(server)
     );
     if (res.ok) return "active";
     if (res.status === 401) return "pending";
@@ -1927,18 +2457,29 @@ export async function probeDeviceLinkAccess(
  * beside a token that still looks valid.
  */
 export async function restoreSession(): Promise<LoginResponse | null> {
-  if (!coreSession().getPersistedSession()) return null;
-  const outcome = await refreshSessionOutcome();
+  // The account this restore is for, captured now (ADR-0227 I-2 · D4, #6176):
+  // its rotation, its result and any wipe are that account's alone, whichever
+  // account is current by the time the rotation answers.
+  const account = currentAccount();
+  if (!account.getPersistedSession()) return null;
+  // The sign-in this restore resumes: a newer one on the same account (signed
+  // in while the restore was still in the air) is never wiped or replaced here.
+  const presented = account.getRefreshToken();
+  const outcome = (await rotateSession(account)).outcome;
   // **Nothing answered ⇒ nothing is proven.** Keep the credentials and let the
   // caller render cached content (P15); the next launch with a network can still
   // rotate. Wiping here is what signed people out after one offline start.
   if (outcome === "unreachable") return null;
-  const persisted = coreSession().getPersistedSession();
-  const token = coreSession().getAccessToken();
+  const persisted = account.getPersistedSession();
+  const token = account.getAccessToken();
   if (outcome !== "rotated" || !persisted || !token) {
-    coreSession().clearSession();
+    if (outcome !== "rotated" && account.getRefreshToken() !== presented) return null;
+    account.clearSession();
     return null;
   }
+  // Switched away meanwhile: the restored session is its own account's and is
+  // not handed to the screen now showing another one.
+  if (account !== currentAccount()) return null;
   return restoredLoginResponse(persisted, token);
 }
 
@@ -1980,33 +2521,77 @@ export interface LogoutOptions {
  * Changing the stored server afterwards never redirects them.
  */
 export async function logout(options: LogoutOptions = {}): Promise<void> {
+  await endSession(currentAccount(), options, false);
+}
+
+/**
+ * What signing an account out achieved on the server (ADR-0227 D7, #6176). The
+ * device half is done before any of these: nothing is left on the device
+ * whatever the answer.
+ *   revoked      the server confirmed the revocation;
+ *   unconfirmed  a revocation was sent and not confirmed (unreachable, refused,
+ *                or the pair had already ended) — the session ends on its own;
+ *   nothing      there was no token to revoke.
+ */
+export type SignOutOutcome = "revoked" | "unconfirmed" | "nothing";
+
+/**
+ * Sign out an account this context is NOT showing (ADR-0227 D7 「○○에서
+ * 로그아웃」 · 「모든 워크스페이스에서 로그아웃」, #6176): its device half at
+ * once, then its server half with its own tokens to its own pin. It has no
+ * access token in memory, so its refresh token is rotated once (with a proof,
+ * or through the desktop shell) and the minted pair revoked. The current
+ * account's work is untouched: no session epoch moves.
+ */
+export function logoutAccount(account: AccountPort, options: LogoutOptions = {}): Promise<SignOutOutcome> {
+  return endSession(account, options, true);
+}
+
+/**
+ * `everyToken`: with no access token in memory, the refresh token is rotated
+ * once and the minted pair revoked (an account signed out by name, D7). The
+ * single sign-in's `logout()` keeps its rule: no access token, nothing sent.
+ */
+async function endSession(account: AccountPort, options: LogoutOptions, everyToken: boolean): Promise<SignOutOutcome> {
+  // The account signing out, captured by the caller (ADR-0227 I-2): everything
+  // below is its own, whichever account is current by the time it runs.
+  const idle = account !== currentAccount();
   // Whatever this session still has in the air is no longer sent again (#5816).
-  nextSessionEpoch();
+  // Another account's session is not this context's: its epoch stays.
+  if (!idle) nextSessionEpoch();
   // The server this session belongs to. Read first, with the tokens below, in
   // the same tick: nothing after an `await` re-reads it. A pair a joined
   // rotation minted is revoked where that rotation sent its refresh.
-  let base = apiBase();
+  // The origin the leaving tokens are pinned to is read with it (ADR-0227 I-1).
+  let { base, pin } = bindingOfAccount(account);
   // Join only a rotation that has actually presented its token. One still
   // waiting for another tab's lock has spent nothing: once the store is wiped
   // below it finds no token and never posts (#3072 review M1).
-  const rotation = rotationPosted ? rotationInFlight : null;
-  if (rotation) rotationJoinedByLogout = true;
-  let access = coreSession().getAccessToken();
-  let refresh = coreSession().getRefreshToken();
+  const state = rotations.get(account);
+  const rotation = state?.posted ? state.inFlight : null;
+  if (state && rotation) state.joinedByLogout = true;
+  let access = account.getAccessToken();
+  let refresh = account.getRefreshToken();
   // Captured before the wipe: the proof and the host's revocation name them.
-  const identity = identityOf();
-  coreSession().clearSession();
+  const identity = identityOf(account);
+  // A sign-out the person asked for: the account goes, not only its tokens (ADR-0227 D7).
+  account.clearSession("signed-out");
   if (rotation) {
     // Never rejects: the rotation turns its own failures into an outcome.
-    const { pair, base: mintedAt } = await rotation;
+    const { pair, base: mintedAt, pin: mintedPin } = await rotation;
     if (pair) {
       access = pair.accessToken;
       refresh = pair.refreshToken;
       if (mintedAt !== undefined) base = mintedAt;
+      if (mintedPin !== undefined) pin = mintedPin;
     }
   }
-  if (!access) return; // nothing the server will accept a revocation for
-  if (options.beforeRevoke) {
+  // Nothing the server will accept a revocation for — unless the account is
+  // signed out by name (not the one on screen, or every account at once): it
+  // may never have held an access token in this context, and its refresh token
+  // is rotated below to revoke the pair (D7).
+  if (!access && !((idle || everyToken) && refresh)) return "nothing";
+  if (access && options.beforeRevoke) {
     try {
       await options.beforeRevoke(access, base);
     } catch {
@@ -2015,21 +2600,22 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
   }
   // The desktop shell holds the refresh token (#3106): it revokes with it,
   // and rotates it with a proof first when the access token has expired.
-  const session = coreSession();
+  const session = account;
   if (session.revokeThroughHost && identity) {
     try {
-      if (
-        await session.revokeThroughHost({
-          accessToken: access,
-          refreshToken: refresh,
-          ...identity,
-          apiBase: base,
-        })
-      )
-        return;
+      const carried = await session.revokeThroughHost({
+        // No access token: the shell's logout meets a 401 and rotates the
+        // stashed refresh token with a proof, then revokes the minted pair.
+        accessToken: access ?? "",
+        refreshToken: refresh,
+        ...identity,
+        apiBase: base,
+      });
+      if (carried === "revoked") return "revoked";
+      if (carried) return "unconfirmed";
     } catch {
       // Best effort, like every revocation here.
-      return;
+      return "unconfirmed";
     }
   }
   const revoke = (accessToken: string, refreshToken: string | null) =>
@@ -2040,20 +2626,24 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
         body: JSON.stringify(refreshToken ? { refreshToken } : {}),
       },
       accessToken,
-      base
+      base,
+      pin
     );
   try {
-    const res = await revoke(access, refresh);
-    if (res.status === 401 && refresh) {
+    // No access token (an account not on screen): straight to the rotation.
+    const res = access ? await revoke(access, refresh) : null;
+    if (res && res.ok) return "revoked";
+    if ((res === null || res.status === 401) && refresh) {
       // The access token expired before the server revoked anything, while the
       // refresh token is alive for 30 days. Rotate that pair once and revoke
       // the result, otherwise the session stays valid on the server. The store
       // is already wiped, so this rotation is carried by locals only — with
       // the refresh key's proof like every refresh (#3106): under `require`
       // an unproven one would be refused and the lineage would live on.
-      const rotated = await refreshWithRetries(refresh, identity, false, base);
+      const rotated = await refreshWithRetries(refresh, identity, false, base, pin, account);
       if (rotated && !rotated.handle) {
-        await revoke(rotated.pair.accessToken, rotated.pair.refreshToken);
+        const done = await revoke(rotated.pair.accessToken, rotated.pair.refreshToken);
+        if (done.ok) return "revoked";
       }
     }
   } catch {
@@ -2062,6 +2652,20 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
     // deadline on every call this now also ENDS: before, a logout aimed at an
     // unreachable server left a promise pending for the life of the app.
   }
+  return "unconfirmed";
+}
+
+/**
+ * The realtime token callback of a connection made as `createdAs` (ADR-0227
+ * 마3-17, #6176): it answers that session's token only. Once the app has
+ * switched to another account (or signed out) it fails the way an unanswered
+ * request does, so the old connection never dials with the new account's token.
+ */
+export async function fetchRealtimeTokenAs(createdAs: SessionStamp): Promise<string> {
+  if (!isCurrentSession(createdAs)) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+  const token = await fetchRealtimeToken();
+  if (!isCurrentSession(createdAs)) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+  return token;
 }
 
 export async function fetchRealtimeToken(): Promise<string> {
@@ -2087,7 +2691,7 @@ export async function listChannels(workspaceId: string): Promise<Channel[]> {
   const res = await request<{ channels: Channel[] }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels`
   );
-  return (arrayField<Channel>(res, "channels") ?? []).map((row) => {
+  return (arrayField<Channel>(res, "channels") ?? []).filter((row) => record(row)?.archivedAtMs == null).map((row) => {
     // A row that is not an object stays as it was: this decoder adds one field, it does not judge rows.
     if (record(row) === null) return row;
     const { active_huddle: wire, ...channel } = row as Channel & { active_huddle?: unknown };
@@ -2166,6 +2770,137 @@ export function openDirectMessage(
   );
 }
 
+/** Closed five-section partition of visible active agents (ADR-0229 「아8·아9 · 명부」, #7424). */
+export type RosterAgentSectionId =
+  | "local_machine"
+  | "our_space"
+  | "teammate_agents"
+  | "team_agents"
+  | "external";
+
+export type RosterAgentSectionStatus = "ok" | "forbidden";
+
+export interface RosterAgentSectionDto {
+  section: RosterAgentSectionId;
+  status: RosterAgentSectionStatus;
+  count: number;
+  agentMemberIds: string[];
+}
+
+/** Closed three-group overview order (ADR-0229 「아8·아9 · 명부」, #7424): mine → team → teammates. */
+export type RosterAgentOverviewGroupId = "mine" | "team" | "teammates";
+
+export interface RosterAgentOverviewItemDto {
+  agentMemberId: string;
+  group: RosterAgentOverviewGroupId;
+}
+
+export interface RosterAgentOverviewGroupDto {
+  group: RosterAgentOverviewGroupId;
+  count: number;
+  agentMemberIds: string[];
+}
+
+export interface RosterAgentOverviewDto {
+  totalCount: number;
+  maxCards: number;
+  items: RosterAgentOverviewItemDto[];
+  groups: RosterAgentOverviewGroupDto[];
+}
+
+export interface WorkspaceRosterMeta {
+  agentSections?: RosterAgentSectionDto[];
+  agentOverview?: RosterAgentOverviewDto;
+}
+
+const VALID_ROSTER_SECTIONS = new Set<string>([
+  "local_machine",
+  "our_space",
+  "teammate_agents",
+  "team_agents",
+  "external",
+]);
+
+const VALID_OVERVIEW_GROUPS = new Set<string>(["mine", "team", "teammates"]);
+
+const rosterMetaByResult = new WeakMap<readonly RosterMember[], WorkspaceRosterMeta>();
+
+/** Read additive `#7424` roster projection metadata attached to a `fetchRoster` result, if present. */
+export function getRosterMeta(
+  members: readonly RosterMember[] | undefined
+): WorkspaceRosterMeta | undefined {
+  return members ? rosterMetaByResult.get(members) : undefined;
+}
+
+function parseRosterAgentSections(raw: unknown): RosterAgentSectionDto[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const parsed: RosterAgentSectionDto[] = [];
+  for (const item of raw) {
+    const rec = record(item);
+    if (!rec) continue;
+    const section = str(rec, "section");
+    const status = str(rec, "status");
+    const count = num(rec, "count");
+    const ids = arrayField(rec, "agentMemberIds");
+    if (
+      !section ||
+      !VALID_ROSTER_SECTIONS.has(section) ||
+      (status !== "ok" && status !== "forbidden") ||
+      count === undefined ||
+      !ids
+    ) {
+      continue;
+    }
+    const agentMemberIds = ids.filter((id): id is string => typeof id === "string" && id.trim() !== "");
+    parsed.push({
+      section: section as RosterAgentSectionId,
+      status,
+      count: Math.max(0, Math.floor(count)),
+      agentMemberIds,
+    });
+  }
+  return parsed.length > 0 ? parsed : undefined;
+}
+
+function parseRosterAgentOverview(raw: unknown): RosterAgentOverviewDto | undefined {
+  const rec = record(raw);
+  if (!rec) return undefined;
+  const totalCount = num(rec, "totalCount");
+  const maxCards = num(rec, "maxCards");
+  const rawItems = arrayField(rec, "items");
+  const rawGroups = arrayField(rec, "groups");
+  if (totalCount === undefined || maxCards === undefined || !rawItems || !rawGroups) return undefined;
+  const items: RosterAgentOverviewItemDto[] = [];
+  for (const entry of rawItems) {
+    const item = record(entry);
+    if (!item) continue;
+    const agentMemberId = str(item, "agentMemberId");
+    const group = str(item, "group");
+    if (!agentMemberId || !group || !VALID_OVERVIEW_GROUPS.has(group)) continue;
+    items.push({ agentMemberId, group: group as RosterAgentOverviewGroupId });
+  }
+  const groups: RosterAgentOverviewGroupDto[] = [];
+  for (const entry of rawGroups) {
+    const item = record(entry);
+    if (!item) continue;
+    const group = str(item, "group");
+    const count = num(item, "count");
+    const ids = arrayField(item, "agentMemberIds");
+    if (!group || !VALID_OVERVIEW_GROUPS.has(group) || count === undefined || !ids) continue;
+    groups.push({
+      group: group as RosterAgentOverviewGroupId,
+      count: Math.max(0, Math.floor(count)),
+      agentMemberIds: ids.filter((id): id is string => typeof id === "string" && id.trim() !== ""),
+    });
+  }
+  return {
+    totalCount: Math.max(0, Math.floor(totalCount)),
+    maxCards: Math.max(0, Math.floor(maxCards)),
+    items,
+    groups,
+  };
+}
+
 /**
  * Active workspace members, humans and agents alike (agents are members).
  *
@@ -2177,15 +2912,27 @@ export function openDirectMessage(
  */
 export async function fetchRoster(
   workspaceId: string,
-  options: { includeSuspended?: boolean } = {}
+  options: { includeSuspended?: boolean; section?: RosterAgentSectionId } = {}
 ): Promise<RosterMember[]> {
-  const query = options.includeSuspended === true ? "?include=suspended" : "";
-  const res = await request<{ members: RosterMember[] }>(
-    `/v1/workspaces/${encodeURIComponent(workspaceId)}/roster${query}`
-  );
-  return (arrayField(res, "members") ?? [])
+  const params = new URLSearchParams();
+  if (options.includeSuspended === true) params.set("include", "suspended");
+  if (options.section) params.set("section", options.section);
+  const qs = params.toString();
+  const query = qs ? `?${qs}` : "";
+  const res = await request<{
+    members: RosterMember[];
+    agentSections?: unknown;
+    agentOverview?: unknown;
+  }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/roster${query}`);
+  const members = (arrayField(res, "members") ?? [])
     .map(sanitizeRosterMember)
     .filter(isRosterMember);
+  const agentSections = parseRosterAgentSections(record(res)?.agentSections);
+  const agentOverview = parseRosterAgentOverview(record(res)?.agentOverview);
+  if (agentSections || agentOverview) {
+    rosterMetaByResult.set(members, { agentSections, agentOverview });
+  }
+  return members;
 }
 
 // ---- Presence (ADR-0160, 사용자 프레즌스 6b) -------------------------------
@@ -3051,7 +3798,7 @@ export async function fetchReadStates(
 }
 
 /** The rows of a `read_states` array that have the six required fields, as domain rows. */
-function readStatesFromWire(states: readonly unknown[] | null): ReadState[] {
+export function readStatesFromWire(states: readonly unknown[] | null): ReadState[] {
   return states === null ? [] : states.filter((state): state is WireReadState => {
     return typeof state === "object" && state !== null &&
       typeof (state as Record<string, unknown>).channel_id === "string" &&
@@ -3346,20 +4093,7 @@ export async function fetchUnfurlImage(
   if (!isUnfurlProxyPath(imageUrl)) {
     throw new ApiError(400, "not an unfurl image proxy path");
   }
-  const send = (token: string | null): Promise<Response> => {
-    const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(`${apiBase()}${imageUrl}`, {
-      headers,
-      ...(signal ? { signal } : {}),
-    });
-  };
-  const sentAs = sessionStamp();
-  let res = await send(coreSession().getAccessToken());
-  if (res.status === 401 && coreSession().getRefreshToken()) {
-    if (await rotateAfterUnauthorized(sentAs)) res = await send(coreSession().getAccessToken());
-  }
-  if (res.status === 401) coreSession().markAuthExpired();
+  const res = await boundContentFetch(imageUrl, signal);
   // A 429 from the proxy says when to come back (#4956); keep it so a screen can wait that long
   // instead of asking again on every remount.
   if (!res.ok) {
@@ -3419,6 +4153,8 @@ export interface MessageSearchPage {
   hits: MessageSearchHit[];
   /** 다음 페이지가 없으면 서버가 이 키를 아예 빼고 보낸다. */
   nextCursor?: string;
+  /** 조건이 적용된 서버 전체 건수(나27 계약). 구형 서버에서는 생략된다. */
+  totalCount?: number;
 }
 
 function searchHitFromWire(value: unknown): MessageSearchHit | null {
@@ -3465,6 +4201,9 @@ export async function searchMessages(
     limit?: number;
     cursor?: string;
     channelId?: string;
+    authorMemberId?: string;
+    fromMs?: number;
+    toMs?: number;
     signal?: AbortSignal;
   } = {}
 ): Promise<MessageSearchPage> {
@@ -3472,6 +4211,9 @@ export async function searchMessages(
   params.set("limit", String(options.limit ?? SEARCH_LIMIT_DEFAULT));
   if (options.cursor !== undefined) params.set("cursor", options.cursor);
   if (options.channelId !== undefined) params.set("channel", options.channelId);
+  if (options.authorMemberId !== undefined) params.set("author", options.authorMemberId);
+  if (options.fromMs !== undefined) params.set("from", String(Math.trunc(options.fromMs)));
+  if (options.toMs !== undefined) params.set("to", String(Math.trunc(options.toMs)));
   const res = await request<unknown>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
@@ -3481,11 +4223,17 @@ export async function searchMessages(
   const source = responseRecord(res);
   const hits = arrayField<unknown>(source, "hits") ?? [];
   const nextCursor = str(source, "nextCursor");
+  const rawTotal = num(source, "totalCount");
+  const totalCount =
+    rawTotal !== undefined && Number.isInteger(rawTotal) && rawTotal >= 0
+      ? rawTotal
+      : undefined;
   return {
     hits: hits
       .map(searchHitFromWire)
       .filter((hit): hit is MessageSearchHit => hit !== null),
     ...(nextCursor === undefined ? {} : { nextCursor }),
+    ...(totalCount === undefined ? {} : { totalCount }),
   };
 }
 
@@ -3529,6 +4277,56 @@ export async function fetchThreadReplies(
     ...page,
     messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
   };
+}
+
+/** 「보낸 곳」 카드 한 장(OpenAPI `SentPlace`, ADR-0226 증보 E5 · #7207). */
+export interface SentPlace {
+  state: "ready" | "deleted" | "hidden";
+  channelId?: string;
+  messageId?: string;
+  seq?: number;
+  rootId?: string;
+  authorMemberId?: string;
+  messageType?: Message["type"];
+  excerpt?: string;
+  createdAtMs?: number;
+}
+export interface SentPlacesEntry { places: SentPlace[]; more: number; }
+export interface SentPlacesResponse { sent: Record<string, SentPlacesEntry>; }
+
+/** 요청한 글 id 목록으로 다른 자리에 올라간 글(앞 3장 + `more`)을 읽는다(앱 세션만, 폴링 없음). */
+export function fetchSentPlaces(workspaceId: string, messageIds: readonly string[]): Promise<SentPlacesResponse> {
+  const unique = Array.from(new Set(messageIds)).slice(0, 50);
+  if (unique.length === 0) return Promise.resolve({ sent: {} });
+  return request<SentPlacesResponse>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/sent-places`,
+    { method: "POST", body: JSON.stringify({ messageIds: unique }) }
+  );
+}
+
+/** 실시간 글 등의 참조를 보는 사람 권한으로 묶어 푼다(ADR-0226 D5 · D10, 최대 50개씩 분할). */
+export async function resolveMessageRefs(
+  workspaceId: string, messageIds: readonly string[], init?: Pick<RequestInit, "signal">
+): Promise<ResolveMessageRefsResponse> {
+  const chunks = chunkMessageIdsForResolve(messageIds, RESOLVE_MESSAGE_REFS_BATCH_SIZE);
+  if (chunks.length === 0) return { refs: {} };
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/resolve`, merged: Record<string, ResolvedMessageRef[]> = {};
+  for (const chunk of chunks) {
+    const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify({ messageIds: chunk }), ...(init?.signal ? { signal: init.signal } : {}) });
+    const map = record(record(raw)?.refs);
+    if (map) for (const [id, entries] of Object.entries(map)) merged[id] = resolvedMessageRefsFromWire(entries);
+  }
+  return { refs: merged };
+}
+
+/** 현재 보이는 글 중 읽기 응답에 풀린 답이 없는 출처 글만 골라 `resolveMessageRefs`를 부른다. */
+export function resolveVisibleOriginRefs(
+  workspaceId: string, visibleMessages: readonly OriginRefMessageShape[],
+  resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]> | ReadonlySet<string>,
+  init?: Pick<RequestInit, "signal"> & { readonly ignoreInline?: boolean }
+): Promise<ResolveMessageRefsResponse> {
+  const ids = pendingOriginRefMessageIds(visibleMessages, resolvedByMessageId, init);
+  return ids.length === 0 ? Promise.resolve({ refs: {} }) : resolveMessageRefs(workspaceId, ids, init);
 }
 
 function threadFollowPath(workspaceId: string, channelId: string, rootId: string): string {
@@ -3965,6 +4763,181 @@ export async function setAttachmentMedia(
   return media;
 }
 
+/** openapi `listChannelMedia` 기본 쪽 크기(ADR-0151 증보 11 VD7). */
+export const CHANNEL_MEDIA_LIMIT_DEFAULT = 60;
+
+/** openapi `listChannelMedia` 쪽 크기 상한(ADR-0151 증보 11 VD7). */
+export const CHANNEL_MEDIA_LIMIT_MAX = 100;
+
+/** openapi `ChannelMediaPage.total` 셈 상한(ADR-0151 증보 11 VD8). */
+export const CHANNEL_MEDIA_TOTAL_CAP = 5000;
+
+/** openapi `ChannelMediaItem.message` — 첨부를 실은 글의 최소 사실(본문 · 반응 · 인용 없음). */
+export interface ChannelMediaMessage {
+  id: string;
+  seq: number;
+  authorMemberId: string;
+  createdAtMs: number;
+  /** 스레드 답글일 때만 있다. */
+  rootId?: string;
+}
+
+/** openapi `ChannelMediaItem` — 한 대화의 사진 · 동영상 목록 한 줄. */
+export interface ChannelMediaItem {
+  attachment: MessageAttachment;
+  message: ChannelMediaMessage;
+}
+
+/**
+ * openapi `ChannelMediaPage` — `listChannelMedia` 한 쪽(ADR-0151 증보 11 VD1 · VD8).
+ *
+ * `total`과 `totalCapped`는 커서 없는 첫 쪽에만 실린다. 둘째 쪽부터는 두 키가 없다.
+ */
+export interface ChannelMediaPage {
+  items: ChannelMediaItem[];
+  /** 다음 쪽을 여는 불투명 커서. 끝이면 `null`. */
+  nextCursor: string | null;
+  /** 첫 쪽에만 있다. 5,000까지 센 개수. */
+  total?: number;
+  /** 첫 쪽에만 있다. 셈이 5,000에서 멈췄으면 `true`. */
+  totalCapped?: boolean;
+}
+
+export interface ListChannelMediaOptions {
+  /** 서버 기본 60, 상한 100. 비우면 서버 기본을 따른다. */
+  limit?: number;
+  /** 앞 쪽의 `nextCursor` 그대로. 비우거나 `null`이면 첫 쪽이다. */
+  cursor?: string | null;
+  signal?: AbortSignal;
+}
+
+function channelMediaAttachmentFromWire(value: unknown): MessageAttachment {
+  const source = record(value);
+  const id = str(source, "id");
+  const name = str(source, "name");
+  const mime = str(source, "mime");
+  const sizeBytes = num(source, "sizeBytes");
+  if (
+    source === null ||
+    id === undefined ||
+    id === "" ||
+    name === undefined ||
+    mime === undefined ||
+    sizeBytes === undefined ||
+    !Number.isSafeInteger(sizeBytes) ||
+    sizeBytes < 0
+  ) {
+    throw new WireShapeError();
+  }
+  const media = attachmentMediaFromWire(source.media);
+  return media === undefined
+    ? { id, name, mime, sizeBytes }
+    : { id, name, mime, sizeBytes, media };
+}
+
+function channelMediaMessageFromWire(value: unknown): ChannelMediaMessage {
+  const source = record(value);
+  const id = str(source, "id");
+  const seq = num(source, "seq");
+  const authorMemberId = str(source, "authorMemberId");
+  const createdAtMs = num(source, "createdAtMs");
+  if (
+    source === null ||
+    id === undefined ||
+    id === "" ||
+    seq === undefined ||
+    !Number.isSafeInteger(seq) ||
+    seq < 0 ||
+    authorMemberId === undefined ||
+    authorMemberId === "" ||
+    createdAtMs === undefined
+  ) {
+    throw new WireShapeError();
+  }
+  const rawRootId = source.rootId;
+  if (rawRootId !== undefined && rawRootId !== null && typeof rawRootId !== "string") {
+    throw new WireShapeError();
+  }
+  const rootId = typeof rawRootId === "string" && rawRootId !== "" ? rawRootId : undefined;
+  return {
+    id,
+    seq,
+    authorMemberId,
+    createdAtMs,
+    ...(rootId === undefined ? {} : { rootId }),
+  };
+}
+
+function channelMediaItemFromWire(value: unknown): ChannelMediaItem {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  return {
+    attachment: channelMediaAttachmentFromWire(source.attachment),
+    message: channelMediaMessageFromWire(source.message),
+  };
+}
+
+/**
+ * `GET …/channels/{ch}/attachments?kind=media` 응답 한 쪽을 파싱한다.
+ *
+ * 필수 키(`items`, `nextCursor`)나 각 줄의 필수 키가 어긋나면 `WireShapeError`를 던진다.
+ * `attachment.media`의 어긋난 요약만 버리고 첨부 줄은 살린다(ADR-0151 증보 5 · 9).
+ */
+export function channelMediaPageFromWire(value: unknown): ChannelMediaPage {
+  const source = responseRecord(value);
+  const rawItems = arrayField(source, "items");
+  if (rawItems === null) throw new WireShapeError();
+  const rawNextCursor = source.nextCursor;
+  if (rawNextCursor !== null && typeof rawNextCursor !== "string") {
+    throw new WireShapeError();
+  }
+  const nextCursor = rawNextCursor === null || rawNextCursor === "" ? null : rawNextCursor;
+
+  const rawTotal = source.total;
+  if (
+    rawTotal !== undefined &&
+    (typeof rawTotal !== "number" || !Number.isInteger(rawTotal) || rawTotal < 0)
+  ) {
+    throw new WireShapeError();
+  }
+
+  const rawTotalCapped = source.totalCapped;
+  if (rawTotalCapped !== undefined && typeof rawTotalCapped !== "boolean") {
+    throw new WireShapeError();
+  }
+
+  return {
+    items: rawItems.map(channelMediaItemFromWire),
+    nextCursor,
+    ...(rawTotal === undefined ? {} : { total: rawTotal }),
+    ...(rawTotalCapped === undefined ? {} : { totalCapped: rawTotalCapped }),
+  };
+}
+
+/**
+ * 한 대화의 사진 · 동영상 목록 한 쪽을 읽는다 (`GET …/channels/{ch}/attachments?kind=media`, ADR-0151 증보 11).
+ *
+ * 최신 글 순번 내림차순, 같은 글 안에서는 첨부 id 내림차순이다. 커서가 없는 첫 쪽에만 `total`과 `totalCapped`가 실린다.
+ * 이 길은 켜져 있을 때 스스로 404를 내지 않는다(비멤버 · 보관된 채널은 403, 잘못된 인자 · 커서는 400). 운영자가 스위치를 끄거나
+ * 옛 서버면 404 · 405 · 501이 오고, 호출자는 `features/attachments/channelMedia`의 표면 열쇠로 접는다.
+ */
+export async function listChannelMedia(
+  workspaceId: string,
+  channelId: string,
+  options: ListChannelMediaOptions = {}
+): Promise<ChannelMediaPage> {
+  const params = new URLSearchParams({ kind: "media" });
+  if (options.limit !== undefined) params.set("limit", String(options.limit));
+  if (options.cursor !== undefined && options.cursor !== null && options.cursor !== "") {
+    params.set("cursor", options.cursor);
+  }
+  const raw = await request<unknown>(
+    `${attachmentPath(workspaceId, channelId)}?${params.toString()}`,
+    options.signal === undefined ? {} : { signal: options.signal }
+  );
+  return channelMediaPageFromWire(raw);
+}
+
 /**
  * 인가 프록시로 바이트를 받는다.
  *
@@ -3984,20 +4957,7 @@ export async function fetchAttachmentContent(
   const path = `${attachmentPath(workspaceId, channelId)}/${encodeURIComponent(
     attachmentId
   )}/content`;
-  const send = (token: string | null): Promise<Response> => {
-    const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(`${apiBase()}${path}`, {
-      headers,
-      ...(signal ? { signal } : {}),
-    });
-  };
-  const sentAs = sessionStamp();
-  let res = await send(coreSession().getAccessToken());
-  if (res.status === 401 && coreSession().getRefreshToken()) {
-    if (await rotateAfterUnauthorized(sentAs)) res = await send(coreSession().getAccessToken());
-  }
-  if (res.status === 401) coreSession().markAuthExpired();
+  const res = await boundContentFetch(path, signal);
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
   return onProgress === undefined ? res.blob() : readBlobWithProgress(res, onProgress);
 }
@@ -4141,17 +5101,7 @@ async function fetchAvatarBlob(
   if (!shape.test(avatarUrl)) {
     throw new ApiError(400, refusal);
   }
-  const send = (token: string | null): Promise<Response> => {
-    const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(`${apiBase()}${avatarUrl}`, { headers });
-  };
-  const sentAs = sessionStamp();
-  let res = await send(coreSession().getAccessToken());
-  if (res.status === 401 && coreSession().getRefreshToken()) {
-    if (await rotateAfterUnauthorized(sentAs)) res = await send(coreSession().getAccessToken());
-  }
-  if (res.status === 401) coreSession().markAuthExpired();
+  const res = await boundContentFetch(avatarUrl);
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
   return res.blob();
 }
@@ -4337,10 +5287,43 @@ export async function leaveWorkspace(
       { method: "DELETE" }
     )
   );
+  return leftFromWire(source);
+}
+
+function leftFromWire(source: unknown): { memberId: string; status: string } {
   const memberId = str(source, "memberId");
   const status = str(source, "status");
   if (memberId === undefined || status === undefined) throw new WireShapeError();
   return { memberId, status };
+}
+
+/**
+ * 「워크스페이스 나가기」 as an account this context is NOT showing (ADR-0227 D7 · I-1 · I-2, #7188): its own token,
+ * server and pin only. No access token in memory → rotate its refresh token first (`rotateSession(account)`); nothing
+ * goes without a bearer. One 401 gets one more rotation. Non-2xx throws the server's `ApiError` (409 = last owner).
+ */
+export async function leaveWorkspaceAs(
+  account: AccountPort,
+  workspaceId: string
+): Promise<{ memberId: string; status: string }> {
+  const { base, pin } = bindingOfAccount(account);
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me`;
+  const tokenNow = (): string | null => account.getAccessToken();
+  const rotated = async (): Promise<string | null> => {
+    const { outcome } = await rotateSession(account);
+    if (outcome === "unreachable") throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+    return outcome === "rotated" ? tokenNow() : null;
+  };
+  const send = (token: string) => rawRequest(path, { method: "DELETE" }, token, base, pin);
+  const first = tokenNow() ?? (await rotated());
+  if (!first) throw new ApiError(401, "Session expired");
+  let res = await send(first);
+  if (res.status === 401) {
+    const again = await rotated();
+    if (again) res = await send(again);
+  }
+  if (!res.ok) throw parseError(res);
+  return leftFromWire(responseRecord(res.json<unknown>()));
 }
 
 // ---- 워크스페이스 멤버 역할 (#1848 / ADR-0128 D2) ---------------------------
@@ -5234,75 +6217,25 @@ export async function fetchSharedWorkSessions(
   return sharedWorkSessionPageFromWire(res);
 }
 
-// ---- 「작업」 한 화면의 읽기 (ADR-0202 D4, U1 #3842) ------------------------------
+// ---- 「작업」 한 화면의 읽기 (ADR-0202 D4, U1 #3842 · #6383) ----------------------
 //
-// 새 서버는 같은 보드 경로에 `include=runs,jobs`·`who=mine|team`을 받는다(E1). 배포된 서버는
-// `include`를 **정확히 "runs"일 때만** 알아보고 그 밖의 값은 400 없이 조용히 무시한다
-// (`work_board.rs`의 `== Some("runs")`, `who`도 모르는 키라 무시). 그래서 400만 보고 물러서면
-// 옛 서버에서 호스팅 에이전트 줄이 소리 없이 사라진다. 판정은 **응답이 `who`를 되울리는가**다:
-// 새 서버는 페이지에 `who`를 싣고(E1이 지킬 계약), 옛 서버는 싣지 않는다. 되울리지 않거나 400이면
-// 이 워크스페이스는 이번 실행 동안 옛 방식(`include=runs`, 「내 것」은 화면이 고른다)으로 읽고
-// 다시 묻지 않는다.
+// 같은 보드 경로에 `include=runs,jobs`·`who=mine|team`을 보낸다(v0.1.26부터 서버가 늘 지원).
 
 export type WorkJobsWho = "mine" | "team";
-/** `jobs` = 새 서버가 D3 줄과 `who`를 맞춰 준다. `legacy` = 옛 보드(호스팅 에이전트 work run만). */
-export type WorkJobsMode = "jobs" | "legacy";
-
-export interface WorkJobsPage extends SharedWorkSessionPage {
-  mode: WorkJobsMode;
-}
-
-const legacyWorkJobsWorkspaces = new Set<string>();
-
-/** 시험용: 기억한 판정을 지운다. */
-export function resetWorkJobsDetection(): void {
-  legacyWorkJobsWorkspaces.clear();
-}
-
-/** 이 워크스페이스를 이미 옛 서버로 판정했나(이번 실행 동안). */
-export function workJobsKnownLegacy(workspaceId: string): boolean {
-  return legacyWorkJobsWorkspaces.has(workspaceId.toLowerCase());
-}
-
-/** 새 서버의 표지: 페이지 머리에 보낸 `who`를 그대로 되울린다. */
-export function pageEchoesWho(value: unknown, who: WorkJobsWho): boolean {
-  const source = record(value);
-  return source !== null && source["who"] === who;
-}
 
 export async function fetchWorkJobs(
   workspaceId: string,
   opts: { who: WorkJobsWho; cursor?: string | null; limit?: number }
-): Promise<WorkJobsPage> {
-  const key = workspaceId.toLowerCase();
-  if (!legacyWorkJobsWorkspaces.has(key)) {
-    const query = new URLSearchParams();
-    if (opts.limit !== undefined) query.set("limit", String(opts.limit));
-    if (opts.cursor) query.set("cursor", opts.cursor);
-    query.set("include", "runs,jobs");
-    query.set("who", opts.who);
-    let res: unknown;
-    let answered = true;
-    try {
-      res = await request<unknown>(
-        `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-sessions/shared?${query.toString()}`
-      );
-    } catch (error) {
-      // 400 = `include=jobs`나 `who`를 모르는 서버(ADR-0202 D4의 물러서기). 다른 실패는 그대로 올린다.
-      if (!(error instanceof ApiError && error.status === 400)) throw error;
-      answered = false;
-    }
-    if (answered && pageEchoesWho(res, opts.who)) {
-      return { ...sharedWorkSessionPageFromWire(res), mode: "jobs" };
-    }
-    legacyWorkJobsWorkspaces.add(key);
-  }
-  const page = await fetchSharedWorkSessions(workspaceId, {
-    cursor: opts.cursor,
-    limit: opts.limit,
-    include: "runs",
-  });
-  return { ...page, mode: "legacy" };
+): Promise<SharedWorkSessionPage> {
+  const query = new URLSearchParams();
+  if (opts.limit !== undefined) query.set("limit", String(opts.limit));
+  if (opts.cursor) query.set("cursor", opts.cursor);
+  query.set("include", "runs,jobs");
+  query.set("who", opts.who);
+  const res = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-sessions/shared?${query.toString()}`
+  );
+  return sharedWorkSessionPageFromWire(res);
 }
 
 /** 단건. 보이지 않는 이유가 무엇이든 404 하나다(보드에서 지우라는 뜻). */
@@ -7435,12 +8368,13 @@ export function agentRunActivePageFromWire(value: unknown): AgentRunActivePage {
 /** 「지금 실행 중」 한 쪽을 읽는다. 구 서버는 404/405/501 — 호출자는 `serverSaysAbsent`로 접는다. */
 export async function fetchActiveAgentRuns(
   workspaceId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; scope?: "team" | "mine" } = {}
 ): Promise<AgentRunActivePage> {
   const query = new URLSearchParams({
     state: "active",
     limit: String(options.limit ?? ACTIVE_RUN_PAGE_LIMIT),
   });
+  if (options.scope !== undefined) query.set("scope", options.scope);
   if (options.cursor !== undefined) query.set("cursor", options.cursor);
   return agentRunActivePageFromWire(
     await request<unknown>(
@@ -7458,7 +8392,11 @@ export async function fetchActiveAgentRuns(
  */
 export async function fetchAllActiveAgentRuns(
   workspaceId: string,
-  options: { maxPages?: number; fetchPage?: typeof fetchActiveAgentRuns } = {}
+  options: {
+    maxPages?: number;
+    scope?: "team" | "mine";
+    fetchPage?: typeof fetchActiveAgentRuns;
+  } = {}
 ): Promise<{ runs: AgentRunProgress[]; truncated: boolean; pages: number }> {
   const fetchPage = options.fetchPage ?? fetchActiveAgentRuns;
   const maxPages = Math.max(1, options.maxPages ?? 3);
@@ -7468,6 +8406,7 @@ export async function fetchAllActiveAgentRuns(
   for (let pages = 1; ; pages += 1) {
     const page = await fetchPage(workspaceId, {
       limit: ACTIVE_RUN_PAGE_LIMIT,
+      ...(options.scope === undefined ? {} : { scope: options.scope }),
       ...(cursor === undefined ? {} : { cursor }),
     });
     for (const run of page.runs) {
@@ -7559,7 +8498,7 @@ export function resetRunLedgerIncludeProbe(): void {
 // ---- Hosted agent liveness (ADR-0200 D4, #3742) -----------------------------
 // GET /v1/workspaces/{ws}/agents/{agent}/liveness
 //
-// 「토큰이 연결돼 있다고 연결이 아니라, 지금 살아있는지가 궁금한거야」(성재). 연결
+// 토큰 등록 여부가 아니라 런타임의 현재 생존 여부를 확인하기 위한 엔드포인트다. 연결
 // 상태(`status: active`)는 자격증명이 한 번 증명됐다는 뜻이고 시간이 지나도 변하지
 // 않는다. 이 라벨은 서버가 자기 사실(수령·읽기·run 이벤트·ping)로 **지금** 파생한다.
 
@@ -7849,6 +8788,12 @@ export interface AgentProfile {
    */
   triggers: AgentProfileTriggers;
   paused: boolean;
+  /**
+   * #6651 (ADR-0229 D1-3 · R06): `true` when the active pause was imposed by
+   * a workspace administrator on a personal agent. `undefined` when an older
+   * server does not send the discriminator (never defaulted to `false`).
+   */
+  pausedByAdmin?: boolean;
   version: number;
   updatedBy: string;
   updatedAtMs: number;
@@ -7879,6 +8824,33 @@ export interface AgentProfileInput {
   triggers?: AgentProfileTriggers;
 }
 
+export const PERSONAL_AGENT_ADMIN_PAUSED_CODE = "personal_agent_admin_paused" as const;
+
+export function isPersonalAgentAdminPausedError(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.code === PERSONAL_AGENT_ADMIN_PAUSED_CODE
+  );
+}
+
+/**
+ * Preserves `pausedByAdmin` only when the server explicitly sent a boolean.
+ * Missing or non-boolean wire values stay `undefined` so callers stay
+ * fail-closed until a server confirms the pause owner (#7996).
+ */
+export function sanitizeAgentProfile(raw: AgentProfile): AgentProfile {
+  if (!raw || typeof raw !== "object") return raw;
+  const candidate = (raw as { pausedByAdmin?: unknown }).pausedByAdmin;
+  if (typeof candidate === "boolean") return raw;
+  if ("pausedByAdmin" in raw) {
+    const rest = { ...raw };
+    delete rest.pausedByAdmin;
+    return rest;
+  }
+  return raw;
+}
+
 export async function fetchAgentProfile(
   workspaceId: string,
   agentMemberId: string
@@ -7888,7 +8860,7 @@ export async function fetchAgentProfile(
       workspaceId
     )}/agents/${encodeURIComponent(agentMemberId)}/profile`
   );
-  return res.profile;
+  return sanitizeAgentProfile(res.profile);
 }
 
 /**
@@ -7930,14 +8902,14 @@ export async function putAgentProfile(
     )}/agents/${encodeURIComponent(agentMemberId)}/profile`,
     { method: "PUT", body: JSON.stringify(input) }
   );
-  return res.profile;
+  return sanitizeAgentProfile(res.profile);
 }
 
 export type AgentToolCatalogRead =
   | { kind: "ready"; tools: AgentToolCatalogEntry[] }
   | { kind: "absent" }
   | { kind: "forbidden"; message: string }
-  | { kind: "unknown"; message: string };
+  | { kind: "unknown"; message: string; reasonRef?: NetworkErrorRef };
 
 export const AGENT_TOOL_CATALOG_FORBIDDEN =
   "이 계정으로는 이 에이전트의 도구 허용을 바꿀 수 없습니다.";
@@ -7974,7 +8946,7 @@ export async function fetchAgentToolCatalog(
       }
     }
     if (error instanceof NetworkError) {
-      return { kind: "unknown", message: error.message };
+      return { kind: "unknown", message: AGENT_TOOL_CATALOG_UNKNOWN, reasonRef: networkErrorRef(error) };
     }
     return { kind: "unknown", message: AGENT_TOOL_CATALOG_UNKNOWN };
   }
@@ -7993,7 +8965,361 @@ export async function putAgentPause(
     )}/pause`,
     { method: "PUT", body: JSON.stringify({ paused }) }
   );
-  return res.profile;
+  return sanitizeAgentProfile(res.profile);
+}
+
+// ---- Agent owner notifications (ADR-0186 v11 Q2 · ADR-0229 R10·D3, #7829) ---
+export const AGENT_OWNER_NOTIFICATION_ACTIONS = [
+  "paused", "resumed", "archived", "restored", "suspended", "removed", "profile_changed",
+] as const;
+export type AgentOwnerNotificationAction = (typeof AGENT_OWNER_NOTIFICATION_ACTIONS)[number];
+const AGENT_OWNER_NOTIFICATION_ACTION_SET: ReadonlySet<string> = new Set(AGENT_OWNER_NOTIFICATION_ACTIONS);
+export const AGENT_OWNER_NOTIFICATION_MIN_LIMIT = 1;
+export const AGENT_OWNER_NOTIFICATION_DEFAULT_LIMIT = 50;
+export const AGENT_OWNER_NOTIFICATION_MAX_LIMIT = 200;
+
+export interface AgentOwnerNotification {
+  id: string; workspaceId: string; agentMemberId: string; actorMemberId: string;
+  action: AgentOwnerNotificationAction; auditLogId: string;
+  summaryLine: string; createdAtMs: number; readAtMs?: number;
+}
+export interface ListAgentOwnerNotificationsOptions { agentMemberId?: string; limit?: number; signal?: AbortSignal }
+export interface AgentOwnerNotificationScope { workspaceId?: string; agentMemberId?: string }
+
+function requiredIdField(source: Record<string, unknown>, key: string): string {
+  const value = str(source, key)?.trim();
+  if (!value) throw new WireShapeError();
+  return value.toLowerCase();
+}
+
+function optionalSafeIntField(source: Record<string, unknown>, key: string): number | undefined {
+  const value = source[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Parse one `AgentOwnerNotification` row without altering `summaryLine`. */
+export function agentOwnerNotificationFromWire(value: unknown): AgentOwnerNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const action = str(source, "action"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!action || !AGENT_OWNER_NOTIFICATION_ACTION_SET.has(action) || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) {
+    throw new WireShapeError();
+  }
+  const readAtMs = optionalSafeIntField(source, "readAtMs");
+  return {
+    id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
+    agentMemberId: requiredIdField(source, "agentMemberId"), actorMemberId: requiredIdField(source, "actorMemberId"),
+    action: action as AgentOwnerNotificationAction, auditLogId: requiredIdField(source, "auditLogId"),
+    summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+  };
+}
+
+/** Parse list response: fail closed on cross-workspace/filter rows, dedupe `id`, preserve `summaryLine`. */
+export function agentOwnerNotificationsFromWire(
+  value: unknown, expected?: AgentOwnerNotificationScope
+): AgentOwnerNotification[] {
+  const rawList = arrayField(responseRecord(value), "notifications");
+  if (rawList === null) throw new WireShapeError();
+  let expectedWs = expected?.workspaceId?.trim().toLowerCase() || undefined;
+  const expectedAgent = expected?.agentMemberId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), notifications: AgentOwnerNotification[] = [];
+  for (const entry of rawList) {
+    const item = agentOwnerNotificationFromWire(entry);
+    if (expectedWs === undefined) expectedWs = item.workspaceId;
+    else if (item.workspaceId !== expectedWs) throw new WireShapeError();
+    if (expectedAgent !== undefined && item.agentMemberId !== expectedAgent) throw new WireShapeError();
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    notifications.push(item);
+  }
+  return notifications;
+}
+
+function ownerNotificationSessionAbortError(): Error {
+  const msg = "Session changed while reading agent owner notifications.";
+  if (typeof DOMException === "function") return new DOMException(msg, "AbortError");
+  const err = new Error(msg);
+  err.name = "AbortError";
+  return err;
+}
+
+/** OpenAPI `listAgentOwnerNotifications`: omits `limit` by default (server 50), 0 recipient args. */
+export async function listAgentOwnerNotifications(
+  workspaceId: string, options: ListAgentOwnerNotificationsOptions = {}
+): Promise<AgentOwnerNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  const agentMemberId = options.agentMemberId?.trim().toLowerCase() || undefined;
+  if (agentMemberId !== undefined) query.set("agentMemberId", agentMemberId);
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid agent owner notification limit");
+    const bounded = Math.min(AGENT_OWNER_NOTIFICATION_MAX_LIMIT, Math.max(AGENT_OWNER_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)));
+    query.set("limit", String(bounded));
+  }
+  const suffix = query.toString();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-owner-notifications${suffix ? `?${suffix}` : ""}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, options.signal ? { signal: options.signal } : {});
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentOwnerNotificationsFromWire(raw, { workspaceId: ws, ...(agentMemberId === undefined ? {} : { agentMemberId }) });
+}
+
+// ---- Agent promotion proposals & decisions (ADR-0229 D1-4·R13~R15·D3, #7879) ---
+export const AGENT_PROMOTION_SCHEMA = "momo.agent.promotion.v1" as const;
+export type AgentPromotionRole = "owner" | "workspace_admin";
+export type AgentPromotionDecisionKind = "approve" | "reject";
+export type AgentPromotionStatus = "pending" | "promoted" | "rejected";
+export type AgentPromotionClassification = "personal" | "team";
+export type AgentPromotionConnectionState = "none" | "detached" | "retained";
+export type AgentPromotionAppState = "none" | "detached" | "retained_suspended";
+const PROMOTION_ROLES = new Set<string>(["owner", "workspace_admin"]);
+const PROMOTION_DECISIONS = new Set<string>(["approve", "reject"]);
+const PROMOTION_STATUSES = new Set<string>(["pending", "promoted", "rejected"]);
+const PROMOTION_CLASSES = new Set<string>(["personal", "team"]);
+const PROMOTION_CONNS = new Set<string>(["none", "detached", "retained"]);
+const PROMOTION_APPS = new Set<string>(["none", "detached", "retained_suspended"]);
+export interface AgentPromotionRetentionInput { keepPersonalSubscription?: boolean; keepPersonalKey?: boolean; keepPersonalApp?: boolean; ownerPaysConfirmed?: boolean }
+export interface CreateAgentPromotionProposalInput extends AgentPromotionRetentionInput { actingRole?: AgentPromotionRole; signal?: AbortSignal }
+export interface DecideAgentPromotionProposalInput extends AgentPromotionRetentionInput { actingRole?: AgentPromotionRole; decision: AgentPromotionDecisionKind; signal?: AbortSignal }
+export interface AgentPromotionDecisionRecord {
+  role: AgentPromotionRole; decidedByMemberId: string; decision: AgentPromotionDecisionKind;
+  keepPersonalSubscription: boolean; keepPersonalKey: boolean; keepPersonalApp: boolean; ownerPaysConfirmed: boolean; decidedAtMs: number;
+}
+export interface AgentPromotionConnections { personalSubscription: AgentPromotionConnectionState; personalKey: AgentPromotionConnectionState; personalApp: AgentPromotionAppState; ownerPaysConfirmed: boolean }
+export interface AgentPromotionProposal {
+  schema: typeof AGENT_PROMOTION_SCHEMA; proposalId: string; agentId: string; status: AgentPromotionStatus; classification: AgentPromotionClassification;
+  coManagingOwnerId: string | null; soleAdminSelfPromotion: boolean; promoted: boolean; promotedNow: boolean; changed: boolean;
+  decisions: AgentPromotionDecisionRecord[]; connections: AgentPromotionConnections | null;
+}
+export interface AgentPromotionExpectedScope { agentId?: string; proposalId?: string }
+
+function requireBoolField(source: Record<string, unknown>, key: string): boolean {
+  const value = bool(source, key);
+  if (value === undefined) throw new WireShapeError();
+  return value;
+}
+function requireBoolOpt(value: boolean | undefined, field: string): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") throw new RangeError(`Invalid ${field}`);
+  return value;
+}
+function buildAgentPromotionBody(input: AgentPromotionRetentionInput & { actingRole?: AgentPromotionRole }, decision?: AgentPromotionDecisionKind): Record<string, unknown> {
+  if (input.actingRole !== undefined && !PROMOTION_ROLES.has(input.actingRole)) throw new RangeError("Invalid actingRole");
+  if (decision !== undefined && !PROMOTION_DECISIONS.has(decision)) throw new RangeError("Invalid decision");
+  const keepPersonalSubscription = requireBoolOpt(input.keepPersonalSubscription, "keepPersonalSubscription");
+  const keepPersonalKey = requireBoolOpt(input.keepPersonalKey, "keepPersonalKey");
+  const keepPersonalApp = requireBoolOpt(input.keepPersonalApp, "keepPersonalApp");
+  const ownerPaysConfirmed = requireBoolOpt(input.ownerPaysConfirmed, "ownerPaysConfirmed");
+  const anyKept = keepPersonalSubscription || keepPersonalKey || keepPersonalApp;
+  if (input.actingRole === "workspace_admin" && (anyKept || ownerPaysConfirmed)) throw new RangeError("Only owner may retain personal connections");
+  if (decision === "reject" && (anyKept || ownerPaysConfirmed)) throw new RangeError("Reject cannot retain personal connections");
+  if (anyKept && !ownerPaysConfirmed) throw new RangeError("ownerPaysConfirmed is required");
+  return { ...(input.actingRole !== undefined ? { actingRole: input.actingRole } : {}), ...(decision !== undefined ? { decision } : {}), keepPersonalSubscription, keepPersonalKey, keepPersonalApp, ownerPaysConfirmed };
+}
+/** Parse `AgentPromotionProposalResponse`: whitelist keys (no raw keys), enforce two-role invariants and id scope. */
+export function agentPromotionProposalFromWire(value: unknown, expected?: AgentPromotionExpectedScope): AgentPromotionProposal {
+  const s = responseRecord(value), status = str(s, "status"), classification = str(s, "classification"), rawDecisions = arrayField(s, "decisions");
+  if (str(s, "schema") !== AGENT_PROMOTION_SCHEMA || !status || !PROMOTION_STATUSES.has(status) || !classification || !PROMOTION_CLASSES.has(classification) || rawDecisions === null) throw new WireShapeError();
+  const proposalId = requiredIdField(s, "proposalId"), agentId = requiredIdField(s, "agentId");
+  if ((expected?.agentId !== undefined && !uuidEq(agentId, expected.agentId)) || (expected?.proposalId !== undefined && !uuidEq(proposalId, expected.proposalId))) throw new WireShapeError();
+  const coManagingOwnerId = s.coManagingOwnerId === null ? null : requiredIdField(s, "coManagingOwnerId");
+  const soleAdminSelfPromotion = requireBoolField(s, "soleAdminSelfPromotion"), promoted = requireBoolField(s, "promoted"), promotedNow = requireBoolField(s, "promotedNow"), changed = requireBoolField(s, "changed");
+  const seenRoles = new Set<string>(), decisions: AgentPromotionDecisionRecord[] = [];
+  for (const entry of rawDecisions) {
+    const d = record(entry), role = str(d, "role"), decision = str(d, "decision"), decidedAtMs = num(d, "decidedAtMs");
+    if (!d || !role || !PROMOTION_ROLES.has(role) || seenRoles.has(role) || !decision || !PROMOTION_DECISIONS.has(decision) || decidedAtMs === undefined || !Number.isSafeInteger(decidedAtMs)) throw new WireShapeError();
+    seenRoles.add(role);
+    decisions.push({ role: role as AgentPromotionRole, decidedByMemberId: requiredIdField(d, "decidedByMemberId"), decision: decision as AgentPromotionDecisionKind, keepPersonalSubscription: requireBoolField(d, "keepPersonalSubscription"), keepPersonalKey: requireBoolField(d, "keepPersonalKey"), keepPersonalApp: requireBoolField(d, "keepPersonalApp"), ownerPaysConfirmed: requireBoolField(d, "ownerPaysConfirmed"), decidedAtMs });
+  }
+  let connections: AgentPromotionConnections | null = null;
+  if (s.connections !== null) {
+    const c = record(s.connections), personalSubscription = str(c, "personalSubscription"), personalKey = str(c, "personalKey"), personalApp = str(c, "personalApp");
+    if (!c || !personalSubscription || !PROMOTION_CONNS.has(personalSubscription) || !personalKey || !PROMOTION_CONNS.has(personalKey) || !personalApp || !PROMOTION_APPS.has(personalApp)) throw new WireShapeError();
+    connections = { personalSubscription: personalSubscription as AgentPromotionConnectionState, personalKey: personalKey as AgentPromotionConnectionState, personalApp: personalApp as AgentPromotionAppState, ownerPaysConfirmed: requireBoolField(c, "ownerPaysConfirmed") };
+  }
+  const bothApproved = decisions.some((d) => d.role === "owner" && d.decision === "approve") && decisions.some((d) => d.role === "workspace_admin" && d.decision === "approve");
+  if (status === "promoted") {
+    if (classification !== "team" || !promoted || connections === null || !bothApproved || (promotedNow && !changed)) throw new WireShapeError();
+  } else if (classification !== "personal" || promoted || promotedNow || soleAdminSelfPromotion || coManagingOwnerId !== null || connections !== null || (status === "rejected" && !decisions.some((d) => d.decision === "reject"))) {
+    throw new WireShapeError();
+  }
+  return { schema: AGENT_PROMOTION_SCHEMA, proposalId, agentId, status: status as AgentPromotionStatus, classification: classification as AgentPromotionClassification, coManagingOwnerId, soleAdminSelfPromotion, promoted, promotedNow, changed, decisions, connections };
+}
+async function postAgentPromotion(path: string, body: Record<string, unknown>, scope: AgentPromotionExpectedScope, signal?: AbortSignal): Promise<AgentPromotionProposal> {
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { method: "POST", cache: "no-store", body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentPromotionProposalFromWire(raw, scope);
+}
+/** OpenAPI `createAgentPromotionProposal`: POST `/promotion-proposals` with closed body and `no-store`. */
+export async function createAgentPromotionProposal(workspaceId: string, agentId: string, input: CreateAgentPromotionProposalInput = {}): Promise<AgentPromotionProposal> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals`, buildAgentPromotionBody(input), { agentId: agent }, input.signal);
+}
+/** OpenAPI `decideAgentPromotionProposal`: POST `/promotion-proposals/{proposalId}/decisions` with closed body and `no-store`. */
+export async function decideAgentPromotionProposal(workspaceId: string, agentId: string, proposalId: string, input: DecideAgentPromotionProposalInput): Promise<AgentPromotionProposal> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase(), proposal = proposalId.trim().toLowerCase();
+  if (!ws || !agent || !proposal) throw new WireShapeError();
+  return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals/${encodeURIComponent(proposal)}/decisions`, buildAgentPromotionBody(input, input.decision), { agentId: agent, proposalId: proposal }, input.signal);
+}
+
+// ---- Team agent archive & restore (ADR-0229 D1-8·R18·D3 · ADR-0228 D1, #7886) ---
+export const TEAM_AGENT_LIFECYCLE_STATUSES = ["active", "resting", "archived"] as const;
+export type TeamAgentLifecycleStatus = (typeof TEAM_AGENT_LIFECYCLE_STATUSES)[number];
+export type TeamAgentArchiveAction = "archive" | "restore";
+export type TeamAgentArchiveFailureKind = "forbidden" | "unavailable" | "conflict" | "error";
+export interface TeamAgentLifecycleResponse {
+  agentMemberId: string; lifecycleStatus: TeamAgentLifecycleStatus; paused: boolean; pausedByAdmin: boolean;
+  archivedAtMs: number | null; restoredAtMs: number | null; changed: boolean;
+}
+export interface TeamAgentArchiveOptions { signal?: AbortSignal }
+export interface TeamAgentArchiveExpectation { agentMemberId?: string; action?: TeamAgentArchiveAction }
+const TEAM_AGENT_ARCHIVE_STATUSES: ReadonlySet<string> = new Set<TeamAgentLifecycleStatus>(["active", "resting", "archived"]);
+
+function requiredNullableSafeIntField(source: Record<string, unknown>, key: string): number | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Archived truth comes from `lifecycleStatus` + `archivedAtMs`, never `paused` alone. */
+export function isTeamAgentArchived(lifecycle: Pick<TeamAgentLifecycleResponse, "lifecycleStatus" | "archivedAtMs">): boolean {
+  return lifecycle.lifecycleStatus === "archived" && lifecycle.archivedAtMs !== null;
+}
+
+/** Distinguish permission revocation / guest refusal (401/403), feature-off/missing (404), and 409 conflicts. */
+export function classifyTeamAgentArchiveFailure(error: unknown): TeamAgentArchiveFailureKind {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) return "forbidden";
+    if (error.status === 404) return "unavailable";
+    if (error.status === 409) return "conflict";
+  }
+  return "error";
+}
+
+/** Parse OpenAPI `TeamAgentLifecycleResponse` with 7-key whitelist and archive/restore invariants. */
+export function teamAgentArchiveLifecycleFromWire(value: unknown, expected?: TeamAgentArchiveExpectation): TeamAgentLifecycleResponse {
+  const s = responseRecord(value), agentMemberId = requiredIdField(s, "agentMemberId"), status = str(s, "lifecycleStatus");
+  if (!status || !TEAM_AGENT_ARCHIVE_STATUSES.has(status)) throw new WireShapeError();
+  const lifecycleStatus = status as TeamAgentLifecycleStatus;
+  const paused = requireBoolField(s, "paused"), pausedByAdmin = requireBoolField(s, "pausedByAdmin");
+  const archivedAtMs = requiredNullableSafeIntField(s, "archivedAtMs"), restoredAtMs = requiredNullableSafeIntField(s, "restoredAtMs");
+  const changed = requireBoolField(s, "changed");
+  if (pausedByAdmin && !paused) throw new WireShapeError();
+  if (expected?.agentMemberId !== undefined && !uuidEq(agentMemberId, expected.agentMemberId)) throw new WireShapeError();
+  if (lifecycleStatus === "archived") { if (archivedAtMs === null) throw new WireShapeError(); }
+  else if (archivedAtMs !== null || (lifecycleStatus === "active" && paused) || (lifecycleStatus === "resting" && !paused)) throw new WireShapeError();
+  if (expected?.action === "archive" && lifecycleStatus !== "archived") throw new WireShapeError();
+  if (expected?.action === "restore" && (lifecycleStatus === "archived" || (changed && restoredAtMs === null))) throw new WireShapeError();
+  return { agentMemberId, lifecycleStatus, paused, pausedByAdmin, archivedAtMs, restoredAtMs, changed };
+}
+
+async function postTeamAgentArchiveAction(workspaceId: string, agentMemberId: string, action: TeamAgentArchiveAction, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${action}`, { method: "POST", cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return teamAgentArchiveLifecycleFromWire(raw, { agentMemberId: agent, action });
+}
+
+/** OpenAPI `archiveTeamAgent` / `restoreTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/{archive|restore}`. */
+export function archiveTeamAgent(workspaceId: string, agentMemberId: string, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  return postTeamAgentArchiveAction(workspaceId, agentMemberId, "archive", options);
+}
+export function restoreTeamAgent(workspaceId: string, agentMemberId: string, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  return postTeamAgentArchiveAction(workspaceId, agentMemberId, "restore", options);
+}
+
+// ---- Channel access request decisions (ADR-0229 R23·R24·R28·R29·R31·D3, #7891) ---
+export const CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE = "access_request_already_decided" as const;
+export const CHANNEL_ACCESS_DECISION_ARCHIVED_CODE = "channel_archived" as const;
+export const CHANNEL_ACCESS_DECISION_LAYER_DISABLED_CODE = "channel_access_layer_disabled" as const;
+export type ChannelAccessDecisionExecutionPlace = "local_machine" | "same_server" | "shared_runner" | "dedicated_runner" | "external_connection";
+export type ChannelAccessDecisionRequestedTier = "since_approved" | "history";
+export type ChannelAccessDecisionReadTier = "mention_thread" | "since_approved" | "history";
+export type ChannelAccessDecisionRequesterKind = "human" | "agent";
+export type ChannelAccessDecisionStatus = "approved" | "declined";
+export type ChannelAccessDecisionMode = "in_channel" | "out_of_channel_fallback";
+export type ChannelAccessDecisionGrantSource = "legacy_team_migration" | "direct_channel_add" | "access_request";
+export type ChannelAccessDecisionFailureKind = "already_decided" | "archived" | "conflict" | "forbidden" | "not_found" | "error";
+export interface DecideChannelAccessRequestBody { approve: boolean }
+export interface DecideChannelAccessRequestOptions { signal?: AbortSignal }
+export interface ChannelAccessDecisionExpectation { workspaceId?: string; requestId?: string; approve?: boolean }
+export interface ChannelAccessDecisionRequest {
+  id: string; workspaceId: string; agentMemberId: string; agentDisplayName: string; agentHandle: string;
+  ownerMemberId: string | null; ownerDisplayName: string | null; executionPlace: ChannelAccessDecisionExecutionPlace;
+  channelId?: string; channelName?: string; requestedTier: ChannelAccessDecisionRequestedTier; ownerIsChannelMember: boolean;
+  requesterKind: ChannelAccessDecisionRequesterKind; requestedByMemberId: string; cardMessageId?: string;
+  status: ChannelAccessDecisionStatus; decidedByMemberId: string; decidedAtMs: number;
+  approvedGrantId: string | null; decidedAsFallback: boolean; decisionMode: ChannelAccessDecisionMode; createdAtMs: number;
+}
+export interface ChannelAccessDecisionGrantSummary {
+  id: string; channelId?: string; agentMemberId: string; tier: ChannelAccessDecisionReadTier;
+  grantSource: ChannelAccessDecisionGrantSource; approvedByMemberId: string | null; approvedAtMs: number;
+}
+export interface DecideChannelAccessRequestResponse { changed: boolean; request: ChannelAccessDecisionRequest; grant?: ChannelAccessDecisionGrantSummary }
+const DECISION_PLACES = new Set(["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"]);
+const DECISION_REQ_TIERS = new Set(["since_approved", "history"]), DECISION_READ_TIERS = new Set(["mention_thread", "since_approved", "history"]), DECISION_GRANT_SOURCES = new Set(["legacy_team_migration", "direct_channel_add", "access_request"]);
+const reqNullableId = (s: Record<string, unknown>, k: string): string | null => { if (!(k in s)) throw new WireShapeError(); const v = s[k]; if (v === null) return null; if (typeof v !== "string" || !v.trim()) throw new WireShapeError(); return v.trim().toLowerCase(); };
+const reqNullableStr = (s: Record<string, unknown>, k: string): string | null => { if (!(k in s)) throw new WireShapeError(); const v = s[k]; if (v === null) return null; if (typeof v !== "string") throw new WireShapeError(); return v; };
+
+/** Closed 1-key body for `decideChannelAccessRequest` preserving boolean `approve` verbatim. */
+export function buildDecideChannelAccessRequestBody(approve: boolean): DecideChannelAccessRequestBody { if (typeof approve !== "boolean") throw new RangeError("Invalid approve flag"); return { approve }; }
+/** True iff the server refused an opposite decision with `409 access_request_already_decided`. */
+export function isChannelAccessAlreadyDecidedError(error: unknown): boolean { return error instanceof ApiError && error.status === 409 && error.code === CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE; }
+/** Classify decision refusals without ever turning archived, revoked, or guest failures into success. */
+export function classifyChannelAccessDecisionFailure(error: unknown): ChannelAccessDecisionFailureKind {
+  if (!(error instanceof ApiError)) return "error";
+  if (error.status === 401 || error.status === 403) return "forbidden";
+  if (error.status === 404) return "not_found";
+  return error.status === 409 ? (error.code === CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE ? "already_decided" : error.code === CHANNEL_ACCESS_DECISION_ARCHIVED_CODE ? "archived" : "conflict") : "error";
+}
+/** Parse OpenAPI `DecideChannelAccessRequestResponse` enforcing request id, status, grant, and fallback redaction. */
+export function decideChannelAccessRequestFromWire(value: unknown, expected?: ChannelAccessDecisionExpectation): DecideChannelAccessRequestResponse {
+  const s = responseRecord(value), changed = requireBoolField(s, "changed"), r = record(s.request);
+  if (r === null) throw new WireShapeError();
+  const id = requiredIdField(r, "id"), workspaceId = requiredIdField(r, "workspaceId"), agentMemberId = requiredIdField(r, "agentMemberId"), requestedByMemberId = requiredIdField(r, "requestedByMemberId");
+  if ((expected?.requestId !== undefined && !uuidEq(id, expected.requestId)) || (expected?.workspaceId !== undefined && !uuidEq(workspaceId, expected.workspaceId))) throw new WireShapeError();
+  const agentDisplayName = str(r, "agentDisplayName"), agentHandle = str(r, "agentHandle"), executionPlace = str(r, "executionPlace"), requestedTier = str(r, "requestedTier"), requesterKind = str(r, "requesterKind"), status = str(r, "status"), decisionMode = str(r, "decisionMode"), createdAtMs = num(r, "createdAtMs"), decidedAtMs = num(r, "decidedAtMs");
+  if (agentDisplayName === undefined || agentHandle === undefined || !executionPlace || !DECISION_PLACES.has(executionPlace) || !requestedTier || !DECISION_REQ_TIERS.has(requestedTier) || (requesterKind !== "human" && requesterKind !== "agent") || (status !== "approved" && status !== "declined") || (decisionMode !== "in_channel" && decisionMode !== "out_of_channel_fallback") || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs) || decidedAtMs === undefined || !Number.isSafeInteger(decidedAtMs)) throw new WireShapeError();
+  if ((expected?.approve === true && status !== "approved") || (expected?.approve === false && status !== "declined")) throw new WireShapeError();
+  const decidedByMemberId = requiredIdField(r, "decidedByMemberId"), approvedGrantId = reqNullableId(r, "approvedGrantId");
+  if ((status === "approved" && approvedGrantId === null) || (status === "declined" && approvedGrantId !== null)) throw new WireShapeError();
+  const ownerMemberId = reqNullableId(r, "ownerMemberId"), ownerDisplayName = reqNullableStr(r, "ownerDisplayName"), ownerIsChannelMember = requireBoolField(r, "ownerIsChannelMember"), decidedAsFallback = requireBoolField(r, "decidedAsFallback");
+  let channelId: string | undefined, channelName: string | undefined, cardMessageId: string | undefined;
+  if (decisionMode === "out_of_channel_fallback") { if (r.channelId !== undefined || r.channelName !== undefined || r.cardMessageId !== undefined) throw new WireShapeError(); }
+  else { channelId = requiredIdField(r, "channelId"); channelName = str(r, "channelName"); if (channelName === undefined) throw new WireShapeError(); if (r.cardMessageId !== undefined) cardMessageId = requiredIdField(r, "cardMessageId"); }
+  let grant: ChannelAccessDecisionGrantSummary | undefined;
+  if (s.grant !== undefined) {
+    if (status !== "approved") throw new WireShapeError();
+    const g = record(s.grant); if (g === null) throw new WireShapeError();
+    const grantId = requiredIdField(g, "id"), grantAgentId = requiredIdField(g, "agentMemberId"), tier = str(g, "tier"), grantSource = str(g, "grantSource"), approvedAtMs = num(g, "approvedAtMs");
+    if (!uuidEq(grantAgentId, agentMemberId) || (changed && (approvedGrantId === null || !uuidEq(grantId, approvedGrantId))) || !tier || !DECISION_READ_TIERS.has(tier) || (changed && tier !== requestedTier) || !grantSource || !DECISION_GRANT_SOURCES.has(grantSource) || approvedAtMs === undefined || !Number.isSafeInteger(approvedAtMs)) throw new WireShapeError();
+    let grantChannelId: string | undefined;
+    if (decisionMode === "out_of_channel_fallback") { if (g.channelId !== undefined) throw new WireShapeError(); }
+    else { grantChannelId = requiredIdField(g, "channelId"); if (!uuidEq(grantChannelId, channelId)) throw new WireShapeError(); }
+    grant = { id: grantId, ...(grantChannelId === undefined ? {} : { channelId: grantChannelId }), agentMemberId: grantAgentId, tier: tier as ChannelAccessDecisionReadTier, grantSource: grantSource as ChannelAccessDecisionGrantSource, approvedByMemberId: reqNullableId(g, "approvedByMemberId"), approvedAtMs };
+  } else if (status === "approved" && changed) throw new WireShapeError();
+  return {
+    changed, ...(grant === undefined ? {} : { grant }),
+    request: { id, workspaceId, agentMemberId, agentDisplayName, agentHandle, ownerMemberId, ownerDisplayName, executionPlace: executionPlace as ChannelAccessDecisionExecutionPlace, ...(channelId === undefined ? {} : { channelId }), ...(channelName === undefined ? {} : { channelName }), requestedTier: requestedTier as ChannelAccessDecisionRequestedTier, ownerIsChannelMember, requesterKind, requestedByMemberId, ...(cardMessageId === undefined ? {} : { cardMessageId }), status, decidedByMemberId, decidedAtMs, approvedGrantId, decidedAsFallback, decisionMode, createdAtMs },
+  };
+}
+/** OpenAPI `decideChannelAccessRequest`: POST `/v1/workspaces/{ws}/channel-access-requests/{requestId}/decision` with closed `{ approve }` body. */
+export async function decideChannelAccessRequest(workspaceId: string, requestId: string, approve: boolean, options: DecideChannelAccessRequestOptions = {}): Promise<DecideChannelAccessRequestResponse> {
+  const ws = workspaceId.trim().toLowerCase(), reqId = requestId.trim().toLowerCase();
+  if (!ws || !reqId) throw new WireShapeError();
+  const body = buildDecideChannelAccessRequestBody(approve), startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channel-access-requests/${encodeURIComponent(reqId)}/decision`, { method: "POST", cache: "no-store", body: JSON.stringify(body), ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return decideChannelAccessRequestFromWire(raw, { workspaceId: ws, requestId: reqId, approve });
 }
 
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------
@@ -8107,7 +9433,817 @@ export function isInboxAbsent(error: unknown): boolean {
 }
 
 
+/**
+ * ADR-0199 증보 3 (A1 #7508 · A2 #7509): request a privacy-preserving mention
+ * re-notification for an eligible source message. Sends only `clientRequestId`.
+ */
+export async function requestMentionRenotify(
+  workspaceId: string,
+  messageId: string,
+  clientRequestId: string
+): Promise<MentionRenotifyReceipt> {
+  const res = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}/mention-renotify`,
+    {
+      method: "POST",
+      body: JSON.stringify({ clientRequestId }),
+    }
+  );
+  const parsed = parseMentionRenotifyResponse(res);
+  if (parsed === null) throw new WireShapeError();
+  return parsed;
+}
+
 /** ADR-0217: any human DM participant may remove a consented agent. */
 export async function removeDmAgent(workspaceId: string, channelId: string, agentId: string): Promise<void> {
   await request<unknown>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/dm-agents/${encodeURIComponent(agentId)}`, { method: "DELETE" });
+}
+
+// ---- Agent ownership transitions: transfer & revert (ADR-0229 D1-4·R16, #7880) ---
+export const AGENT_OWNERSHIP_TRANSITION_SCHEMA = "momo.agent.ownership_transition.v1" as const;
+export const AGENT_OWNERSHIP_TRANSITION_KINDS = ["transfer_to_team", "revert_to_personal"] as const;
+export type AgentOwnershipTransitionKind = (typeof AGENT_OWNERSHIP_TRANSITION_KINDS)[number];
+export type AgentOwnershipClassification = "personal" | "team";
+export type OwnershipPersonalConnectionState = "none" | "detached" | "retained";
+export type OwnershipPersonalAppState = "none" | "detached" | "retained_suspended" | "restored";
+const OWNERSHIP_CONN_STATES: ReadonlySet<string> = new Set(["none", "detached", "retained"]);
+const OWNERSHIP_APP_STATES: ReadonlySet<string> = new Set(["none", "detached", "retained_suspended", "restored"]);
+export interface OwnershipTransitionConnections { personalSubscription: OwnershipPersonalConnectionState; personalKey: OwnershipPersonalConnectionState; personalApp: OwnershipPersonalAppState; ownerPaysConfirmed: boolean }
+export interface DetachedTeamConnections { providerPinDetached: boolean; modelSourceReset: boolean; executionProfileReset: boolean; waitingTeamTurnsCancelled: number; teammateCallsDisabled: boolean }
+export interface AgentOwnershipTransitionResponse {
+  schema: typeof AGENT_OWNERSHIP_TRANSITION_SCHEMA; transitionId: string; agentId: string;
+  transitionKind: AgentOwnershipTransitionKind; classification: AgentOwnershipClassification;
+  coManagingOwnerId: string | null; sourcePromotionProposalId: string | null;
+  connections: OwnershipTransitionConnections; detachedTeamConnections?: DetachedTeamConnections;
+  teamMemoryAllowed: boolean; remainingGrantCount: number; notifiedRecipientCount: number; changed: boolean;
+}
+export interface TransferAgentToTeamBody { keepPersonalSubscription: boolean; keepPersonalKey: boolean; ownerPaysConfirmed: boolean }
+export interface TransferAgentToTeamOptions { keepPersonalSubscription?: boolean; keepPersonalKey?: boolean; ownerPaysConfirmed?: boolean; signal?: AbortSignal }
+export interface RevertAgentToPersonalOptions { signal?: AbortSignal }
+export interface AgentOwnershipTransitionScope { agentId?: string; transitionKind?: AgentOwnershipTransitionKind }
+const reqBool = (s: Record<string, unknown>, k: string): boolean => { const v = bool(s, k); if (v === undefined) throw new WireShapeError(); return v; };
+const reqNonNegInt = (s: Record<string, unknown>, k: string): number => { const v = num(s, k); if (v === undefined || !Number.isSafeInteger(v) || v < 0) throw new WireShapeError(); return v; };
+
+/** Closed 3-key body for `transferAgentToTeam` without promotion's `keepPersonalApp`. */
+export function buildTransferAgentToTeamBody(options: Omit<TransferAgentToTeamOptions, "signal"> = {}): TransferAgentToTeamBody {
+  const keepPersonalSubscription = options.keepPersonalSubscription ?? false, keepPersonalKey = options.keepPersonalKey ?? false, ownerPaysConfirmed = options.ownerPaysConfirmed ?? false;
+  if (typeof keepPersonalSubscription !== "boolean" || typeof keepPersonalKey !== "boolean" || typeof ownerPaysConfirmed !== "boolean") throw new RangeError("Invalid transfer retention flags");
+  if ((keepPersonalSubscription || keepPersonalKey) && !ownerPaysConfirmed) throw new RangeError("ownerPaysConfirmed is required when retaining personal subscription or key");
+  return { keepPersonalSubscription, keepPersonalKey, ownerPaysConfirmed };
+}
+
+/** Parse OpenAPI `AgentOwnershipTransitionResponse` with strict kind, target, and enum checks. */
+export function agentOwnershipTransitionFromWire(value: unknown, expected?: AgentOwnershipTransitionScope): AgentOwnershipTransitionResponse {
+  const src = responseRecord(value);
+  if (str(src, "schema") !== AGENT_OWNERSHIP_TRANSITION_SCHEMA) throw new WireShapeError();
+  const transitionId = requiredIdField(src, "transitionId"), agentId = requiredIdField(src, "agentId");
+  const kind = str(src, "transitionKind"), classification = str(src, "classification");
+  if ((kind !== "transfer_to_team" && kind !== "revert_to_personal") || (classification !== "personal" && classification !== "team")) throw new WireShapeError();
+  if ((expected?.agentId && !uuidEq(agentId, expected.agentId)) || (expected?.transitionKind && kind !== expected.transitionKind)) throw new WireShapeError();
+  if ((kind === "transfer_to_team" && classification !== "team") || (kind === "revert_to_personal" && classification !== "personal")) throw new WireShapeError();
+  if (src.coManagingOwnerId !== null) throw new WireShapeError();
+  const rawProp = src.sourcePromotionProposalId;
+  const sourcePromotionProposalId = rawProp === null ? null : typeof rawProp === "string" && rawProp.trim() ? rawProp.trim().toLowerCase() : undefined;
+  if (sourcePromotionProposalId === undefined || (kind === "revert_to_personal" && sourcePromotionProposalId === null)) throw new WireShapeError();
+  const conn = record(src.connections);
+  if (conn === null) throw new WireShapeError();
+  const personalSubscription = str(conn, "personalSubscription"), personalKey = str(conn, "personalKey"), personalApp = str(conn, "personalApp");
+  if (!personalSubscription || !OWNERSHIP_CONN_STATES.has(personalSubscription) || !personalKey || !OWNERSHIP_CONN_STATES.has(personalKey) || !personalApp || !OWNERSHIP_APP_STATES.has(personalApp)) throw new WireShapeError();
+  if (kind === "transfer_to_team" && (personalApp === "retained_suspended" || personalApp === "restored")) throw new WireShapeError();
+  const connections: OwnershipTransitionConnections = {
+    personalSubscription: personalSubscription as OwnershipPersonalConnectionState, personalKey: personalKey as OwnershipPersonalConnectionState,
+    personalApp: personalApp as OwnershipPersonalAppState, ownerPaysConfirmed: reqBool(conn, "ownerPaysConfirmed"),
+  };
+  let detachedTeamConnections: DetachedTeamConnections | undefined;
+  if (kind === "revert_to_personal") {
+    const dt = record(src.detachedTeamConnections);
+    if (dt === null) throw new WireShapeError();
+    detachedTeamConnections = {
+      providerPinDetached: reqBool(dt, "providerPinDetached"), modelSourceReset: reqBool(dt, "modelSourceReset"),
+      executionProfileReset: reqBool(dt, "executionProfileReset"), waitingTeamTurnsCancelled: reqNonNegInt(dt, "waitingTeamTurnsCancelled"),
+      teammateCallsDisabled: reqBool(dt, "teammateCallsDisabled"),
+    };
+  } else if (src.detachedTeamConnections !== undefined) throw new WireShapeError();
+  return {
+    schema: AGENT_OWNERSHIP_TRANSITION_SCHEMA, transitionId, agentId, transitionKind: kind, classification, coManagingOwnerId: null,
+    sourcePromotionProposalId, connections, ...(detachedTeamConnections === undefined ? {} : { detachedTeamConnections }),
+    teamMemoryAllowed: reqBool(src, "teamMemoryAllowed"), remainingGrantCount: reqNonNegInt(src, "remainingGrantCount"),
+    notifiedRecipientCount: reqNonNegInt(src, "notifiedRecipientCount"), changed: reqBool(src, "changed"),
+  };
+}
+
+async function postAgentOwnershipTransition(
+  workspaceId: string, agentId: string, transitionKind: AgentOwnershipTransitionKind, body: Record<string, unknown>, signal?: AbortSignal
+): Promise<AgentOwnershipTransitionResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (ws === "" || agent === "") throw new WireShapeError();
+  const slug = transitionKind === "transfer_to_team" ? "transfer-to-team" : "revert-to-personal";
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${slug}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify(body), cache: "no-store", ...(signal ? { signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while applying agent ownership transition.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return agentOwnershipTransitionFromWire(raw, { agentId: agent, transitionKind });
+}
+
+/** OpenAPI `transferAgentToTeam`: closed 3-key body, no `keepPersonalApp`. */
+export async function transferAgentToTeam(workspaceId: string, agentId: string, options: TransferAgentToTeamOptions = {}): Promise<AgentOwnershipTransitionResponse> {
+  return postAgentOwnershipTransition(workspaceId, agentId, "transfer_to_team", { ...buildTransferAgentToTeamBody(options) }, options.signal);
+}
+/** OpenAPI `revertAgentToPersonal`: empty JSON object body only. */
+export async function revertAgentToPersonal(workspaceId: string, agentId: string, options: RevertAgentToPersonalOptions = {}): Promise<AgentOwnershipTransitionResponse> {
+  return postAgentOwnershipTransition(workspaceId, agentId, "revert_to_personal", {}, options.signal);
+}
+
+// ---- Archived channel list separation (ADR-0229 D1-8·R19·R20, #7883) --------
+export const CHANNEL_LIST_MIN_LIMIT = 1;
+export const CHANNEL_LIST_DEFAULT_LIMIT = 200;
+export const CHANNEL_LIST_MAX_LIMIT = 500;
+export interface ListArchivedChannelsOptions { limit?: number; signal?: AbortSignal }
+export interface ChannelListPartition { active: Channel[]; archived: Channel[] }
+
+function optionalTyped<T>(source: Record<string, unknown>, key: string, kind: "string" | "boolean"): T | undefined {
+  const value = source[key];
+  if (value == null) return undefined;
+  if (typeof value !== kind) throw new WireShapeError();
+  return value as T;
+}
+
+function decodeArchivedListChannelRow(value: unknown): Channel {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const kind = str(source, "kind"), muted = bool(source, "muted");
+  if ((kind !== "public" && kind !== "private" && kind !== "dm") || muted === undefined) throw new WireShapeError();
+  const name = optionalTyped<string>(source, "name", "string"), topic = optionalTyped<string>(source, "topic", "string");
+  const dmKey = optionalTyped<string>(source, "dmKey", "string"), archivedAtMs = optionalSafeIntField(source, "archivedAtMs");
+  const browseListed = optionalTyped<boolean>(source, "browseListed", "boolean"), isDefault = optionalTyped<boolean>(source, "isDefault", "boolean");
+  const memberIds = source.memberIds == null ? undefined : stringArrayField(source, "memberIds");
+  if (memberIds === null) throw new WireShapeError();
+  return {
+    id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
+    kind, muted, activeHuddle: channelActiveHuddleFromWire(source.active_huddle),
+    ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }),
+    ...(dmKey === undefined ? {} : { dmKey }), ...(memberIds === undefined ? {} : { memberIds }),
+    ...(archivedAtMs === undefined ? {} : { archivedAtMs }),
+    ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),
+  };
+}
+
+/** Partition `GET .../channels?include_archived=true` into active and archived candidates with 0 duplicates. */
+export function channelsWithArchivedFromWire(value: unknown, expectedWorkspaceId?: string): ChannelListPartition {
+  const rawList = arrayField(responseRecord(value), "channels");
+  if (rawList === null) throw new WireShapeError();
+  let expectedWs = expectedWorkspaceId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), active: Channel[] = [], archived: Channel[] = [];
+  for (const entry of rawList) {
+    const row = decodeArchivedListChannelRow(entry);
+    if (expectedWs === undefined) expectedWs = row.workspaceId;
+    else if (row.workspaceId !== expectedWs) throw new WireShapeError();
+    if (seenIds.has(row.id)) continue;
+    seenIds.add(row.id);
+    if (row.archivedAtMs !== undefined) { if (row.kind !== "dm") archived.push(row); } else active.push(row);
+  }
+  return { active, archived };
+}
+
+/** Return only archived non-DM candidates from an `include_archived=true` wire payload. */
+export function archivedChannelsFromWire(value: unknown, expectedWorkspaceId?: string): Channel[] {
+  return channelsWithArchivedFromWire(value, expectedWorkspaceId).archived;
+}
+
+/** OpenAPI `listChannels` with `include_archived=true`, separated from default `listChannels`. */
+export async function listArchivedChannels(workspaceId: string, options: ListArchivedChannelsOptions = {}): Promise<Channel[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams({ include_archived: "true" });
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid channel list limit");
+    query.set("limit", String(Math.min(CHANNEL_LIST_MAX_LIMIT, Math.max(CHANNEL_LIST_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channels?${query.toString()}`, {
+    cache: "no-store", ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while reading archived channels.";
+    throw typeof DOMException === "function" ? new DOMException(msg, "AbortError") : Object.assign(new Error(msg), { name: "AbortError" });
+  }
+  return archivedChannelsFromWire(raw, ws);
+}
+
+// ---- Team agent rest & wake (ADR-0229 D1-8 · R17 · D3, ADR-0228 D1, #7885) -
+// Shares `TEAM_AGENT_LIFECYCLE_STATUSES`, `TeamAgentLifecycleStatus`, and `TeamAgentLifecycleResponse` declared above (#7886).
+const TEAM_AGENT_LIFECYCLE_STATUS_SET: ReadonlySet<string> = new Set(TEAM_AGENT_LIFECYCLE_STATUSES);
+export const TEAM_AGENT_HIGHER_STOP_ACTIVE_CODE = "team_agent_higher_stop_active" as const;
+export const TEAM_AGENT_ARCHIVED_CODE = "team_agent_archived" as const;
+export const TEAM_AGENT_REQUIRED_CODE = "team_agent_required" as const;
+export interface TeamAgentRestWakeOptions { signal?: AbortSignal }
+export interface TeamAgentLifecycleExpectation { agentMemberId?: string; action?: "rest" | "wake" }
+
+/** True when wake was refused because a higher-level stop (`paused_by_admin` or suspension) is active. */
+export function isTeamAgentHigherStopError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 409 && error.code === TEAM_AGENT_HIGHER_STOP_ACTIVE_CODE;
+}
+function nullableSafeIntField(source: Record<string, unknown>, key: string): number | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Parse OpenAPI `TeamAgentLifecycleResponse` with whitelist copy and action/state consistency checks. */
+export function teamAgentLifecycleFromWire(value: unknown, expected?: TeamAgentLifecycleExpectation): TeamAgentLifecycleResponse {
+  const source = responseRecord(value), agentMemberId = requiredIdField(source, "agentMemberId");
+  const expectedAgent = expected?.agentMemberId?.trim().toLowerCase() || undefined;
+  if (expectedAgent !== undefined && agentMemberId !== expectedAgent) throw new WireShapeError();
+  const lifecycleStatus = str(source, "lifecycleStatus"), paused = bool(source, "paused");
+  const pausedByAdmin = bool(source, "pausedByAdmin"), changed = bool(source, "changed");
+  if (!lifecycleStatus || !TEAM_AGENT_LIFECYCLE_STATUS_SET.has(lifecycleStatus) || paused === undefined || pausedByAdmin === undefined || changed === undefined) throw new WireShapeError();
+  const archivedAtMs = nullableSafeIntField(source, "archivedAtMs"), restoredAtMs = nullableSafeIntField(source, "restoredAtMs");
+  if ((!paused && pausedByAdmin) || (lifecycleStatus === "active" && (paused || archivedAtMs !== null)) ||
+    (lifecycleStatus === "resting" && (!paused || archivedAtMs !== null)) || (lifecycleStatus === "archived" && archivedAtMs === null) ||
+    (expected?.action === "rest" && lifecycleStatus !== "resting") || (expected?.action === "wake" && lifecycleStatus !== "active")) {
+    throw new WireShapeError();
+  }
+  return { agentMemberId, lifecycleStatus: lifecycleStatus as TeamAgentLifecycleStatus, paused, pausedByAdmin, archivedAtMs, restoredAtMs, changed };
+}
+
+async function postTeamAgentRestWake(
+  workspaceId: string, agentMemberId: string, action: "rest" | "wake", options: TeamAgentRestWakeOptions = {}
+): Promise<TeamAgentLifecycleResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${action}`,
+    { method: "POST", cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) }
+  );
+  if (!isCurrentSession(startedAs)) {
+    throw typeof DOMException === "function" ? new DOMException("Session changed during team agent action.", "AbortError") : Object.assign(new Error("Session changed during team agent action."), { name: "AbortError" });
+  }
+  return teamAgentLifecycleFromWire(raw, { agentMemberId: agent, action });
+}
+
+/** OpenAPI `restTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/rest` (separate from `putAgentPause`). */
+export const restTeamAgent = (workspaceId: string, agentMemberId: string, options?: TeamAgentRestWakeOptions): Promise<TeamAgentLifecycleResponse> =>
+  postTeamAgentRestWake(workspaceId, agentMemberId, "rest", options);
+/** OpenAPI `wakeTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/wake` (separate from `putAgentPause`). */
+export const wakeTeamAgent = (workspaceId: string, agentMemberId: string, options?: TeamAgentRestWakeOptions): Promise<TeamAgentLifecycleResponse> =>
+  postTeamAgentRestWake(workspaceId, agentMemberId, "wake", options);
+
+// ---- Channel archive & unarchive (ADR-0229 D1-8·R19·D3 · ADR-0225, #7884) --
+export const CHANNEL_ARCHIVE_CONFLICT_CODES = [
+  "default_channel_not_archivable", "channel_not_archived", "channel_name_conflict", "general_channel_locked",
+] as const;
+export type ChannelArchiveConflictCode = (typeof CHANNEL_ARCHIVE_CONFLICT_CODES)[number];
+export type ChannelArchiveAction = "archive" | "unarchive";
+export interface ChannelArchiveRequestOptions { signal?: AbortSignal }
+export interface UnarchiveChannelOptions extends ChannelArchiveRequestOptions { name?: string }
+export interface UnarchiveChannelBody { name?: string }
+export interface ChannelArchiveWireExpected { action: ChannelArchiveAction; workspaceId?: string; channelId?: string }
+
+/** Closed 1-key body for `POST .../unarchive`: omits `name` when unnamed, never appends suffixes. */
+export function buildUnarchiveChannelBody(options?: Pick<UnarchiveChannelOptions, "name">): UnarchiveChannelBody {
+  if (options === undefined || options.name === undefined) return {};
+  if (typeof options.name !== "string" || options.name.trim() === "") throw new RangeError("Replacement channel name must be a non-empty string");
+  return { name: options.name };
+}
+
+function optionalWireField<T>(source: Record<string, unknown>, key: string, kind: "string" | "boolean"): T | undefined {
+  const v = source[key];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== kind) throw new WireShapeError();
+  return v as T;
+}
+
+/** Parse `UpdateChannelResponse` (`{ channel }`) for archive/unarchive; whitelist-copies permitted `Channel` keys. */
+export function channelArchiveResultFromWire(value: unknown, expected: ChannelArchiveWireExpected): Channel {
+  const raw = record(responseRecord(value).channel);
+  if (raw === null) throw new WireShapeError();
+  const id = requiredIdField(raw, "id"), workspaceId = requiredIdField(raw, "workspaceId"), kind = str(raw, "kind"), muted = bool(raw, "muted");
+  if ((kind !== "public" && kind !== "private") || muted === undefined || raw.isGroup === true || (raw.dmKey !== undefined && raw.dmKey !== null)) throw new WireShapeError();
+  const expectedWs = expected.workspaceId?.trim().toLowerCase() || undefined, expectedCh = expected.channelId?.trim().toLowerCase() || undefined;
+  if ((expectedWs !== undefined && workspaceId !== expectedWs) || (expectedCh !== undefined && id !== expectedCh)) throw new WireShapeError();
+  const archivedAtMs = optionalSafeIntField(raw, "archivedAtMs"), isDefault = optionalWireField<boolean>(raw, "isDefault", "boolean");
+  if ((expected.action === "archive" && (archivedAtMs === undefined || isDefault === true)) || (expected.action === "unarchive" && archivedAtMs !== undefined)) throw new WireShapeError();
+  const name = optionalWireField<string>(raw, "name", "string"), topic = optionalWireField<string>(raw, "topic", "string"), browseListed = optionalWireField<boolean>(raw, "browseListed", "boolean");
+  const parsedIds = raw.memberIds === undefined || raw.memberIds === null ? undefined : stringArrayField(raw, "memberIds");
+  if (parsedIds === null) throw new WireShapeError();
+  const memberIds = parsedIds?.map((entry) => entry.toLowerCase());
+  return {
+    id, workspaceId, kind, muted, activeHuddle: channelActiveHuddleFromWire(raw.active_huddle),
+    ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }), ...(memberIds === undefined ? {} : { memberIds }),
+    ...(archivedAtMs === undefined ? {} : { archivedAtMs }), ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),
+  };
+}
+
+async function postChannelArchiveAction(
+  workspaceId: string, channelId: string, action: ChannelArchiveAction, options: UnarchiveChannelOptions = {}
+): Promise<Channel> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase();
+  if (!ws || !ch) throw new WireShapeError();
+  const body = action === "unarchive" ? buildUnarchiveChannelBody(options) : undefined;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/${action}`, {
+    method: "POST", cache: "no-store", ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed during channel archive request.";
+    throw typeof DOMException === "function" ? new DOMException(msg, "AbortError") : Object.assign(new Error(msg), { name: "AbortError" });
+  }
+  return channelArchiveResultFromWire(raw, { action, workspaceId: ws, channelId: ch });
+}
+
+/** OpenAPI `archiveChannel`: archives a public/private channel without leaving or removing members (#7884). */
+export const archiveChannel = (workspaceId: string, channelId: string, options?: ChannelArchiveRequestOptions): Promise<Channel> => postChannelArchiveAction(workspaceId, channelId, "archive", options);
+/** OpenAPI `unarchiveChannel`: restores an archived channel under its same id; omits `name` unless explicitly given (#7884). */
+export const unarchiveChannel = (workspaceId: string, channelId: string, options?: UnarchiveChannelOptions): Promise<Channel> => postChannelArchiveAction(workspaceId, channelId, "unarchive", options);
+
+// ---- Channel agent read grant (ADR-0229 D3·R23·R24·R28·R29·R31, #7887) -----
+export const CHANNEL_READ_TIERS = ["mention_thread", "since_approved", "history"] as const;
+export type ChannelReadTier = (typeof CHANNEL_READ_TIERS)[number];
+const CHANNEL_READ_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_READ_TIERS);
+export const CHANNEL_READ_GRANT_SOURCES = ["legacy_team_migration", "direct_channel_add", "access_request"] as const;
+export type ChannelReadGrantSource = (typeof CHANNEL_READ_GRANT_SOURCES)[number];
+const CHANNEL_READ_GRANT_SOURCE_SET: ReadonlySet<string> = new Set(CHANNEL_READ_GRANT_SOURCES);
+export interface ChannelReadGrant {
+  id: string; workspaceId: string; channelId: string; agentMemberId: string; tier: ChannelReadTier;
+  grantSource: ChannelReadGrantSource; approvedByMemberId: string | null; approvedAtMs: number;
+  revokedByMemberId: string | null; revokedAtMs: number | null;
+}
+export interface ChannelReadGrantResponse {
+  channelId: string; agentMemberId: string; effectiveTier: ChannelReadTier;
+  grant: ChannelReadGrant | null; lastRevokedAtMs: number | null;
+}
+export interface GetChannelAgentReadGrantOptions { signal?: AbortSignal }
+export interface ChannelReadGrantExpectedScope { workspaceId?: string; channelId?: string; agentMemberId?: string }
+
+function nullableIdField(source: Record<string, unknown>, key: string): string | null {
+  if (!(key in source)) throw new WireShapeError();
+  return source[key] === null ? null : requiredIdField(source, key);
+}
+function readGrantSessionAbortError(): Error {
+  const msg = "Session changed while reading channel agent read grant.";
+  if (typeof DOMException === "function") return new DOMException(msg, "AbortError");
+  const err = new Error(msg); err.name = "AbortError"; return err;
+}
+/** Parse live `ChannelReadGrant` row (OpenAPI 10-key whitelist; rejects revoked rows). */
+export function channelReadGrantFromWire(value: unknown): ChannelReadGrant {
+  const s = record(value);
+  if (s === null) throw new WireShapeError();
+  const tier = str(s, "tier"), grantSource = str(s, "grantSource"), approvedAtMs = num(s, "approvedAtMs");
+  if (!tier || !CHANNEL_READ_TIER_SET.has(tier) || !grantSource || !CHANNEL_READ_GRANT_SOURCE_SET.has(grantSource) || approvedAtMs === undefined || !Number.isSafeInteger(approvedAtMs)) throw new WireShapeError();
+  const revokedByMemberId = nullableIdField(s, "revokedByMemberId"), revokedAtMs = nullableSafeIntField(s, "revokedAtMs");
+  if (revokedByMemberId !== null || revokedAtMs !== null) throw new WireShapeError();
+  return { id: requiredIdField(s, "id"), workspaceId: requiredIdField(s, "workspaceId"), channelId: requiredIdField(s, "channelId"), agentMemberId: requiredIdField(s, "agentMemberId"), tier: tier as ChannelReadTier, grantSource: grantSource as ChannelReadGrantSource, approvedByMemberId: nullableIdField(s, "approvedByMemberId"), approvedAtMs, revokedByMemberId, revokedAtMs };
+}
+/** Parse `ChannelReadGrantResponse`: keeps `effectiveTier` and `grant` separate with OpenAPI 5-key whitelist. */
+export function channelReadGrantResponseFromWire(value: unknown, expected?: ChannelReadGrantExpectedScope): ChannelReadGrantResponse {
+  const s = responseRecord(value), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId"), effectiveTier = str(s, "effectiveTier");
+  if (!effectiveTier || !CHANNEL_READ_TIER_SET.has(effectiveTier) || !("grant" in s)) throw new WireShapeError();
+  if ((expected?.channelId !== undefined && !uuidEq(channelId, expected.channelId)) || (expected?.agentMemberId !== undefined && !uuidEq(agentMemberId, expected.agentMemberId))) throw new WireShapeError();
+  const grant = s.grant === null ? null : channelReadGrantFromWire(s.grant);
+  if (grant !== null && (grant.channelId !== channelId || grant.agentMemberId !== agentMemberId || (expected?.workspaceId !== undefined && !uuidEq(grant.workspaceId, expected.workspaceId)))) throw new WireShapeError();
+  return { channelId, agentMemberId, effectiveTier: effectiveTier as ChannelReadTier, grant, lastRevokedAtMs: nullableSafeIntField(s, "lastRevokedAtMs") };
+}
+/** OpenAPI `getChannelAgentReadGrant`: GET read-grant with `no-store`, 0 query params, and session-switch abort. */
+export async function getChannelAgentReadGrant(workspaceId: string, channelId: string, agentId: string, options: GetChannelAgentReadGrantOptions = {}): Promise<ChannelReadGrantResponse> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !ch || !agent) throw new WireShapeError();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/agents/${encodeURIComponent(agent)}/read-grant`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw readGrantSessionAbortError();
+  return channelReadGrantResponseFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent });
+}
+
+// ---- Channel agent read-grant downgrade & direct revoke (ADR-0229 R24·R28·D3, #7888) ---
+// Shares `CHANNEL_READ_TIERS`, `ChannelReadTier`, `CHANNEL_READ_GRANT_SOURCES`, `ChannelReadGrantSource`, `CHANNEL_READ_GRANT_SOURCE_SET`, and `ChannelReadGrant` declared above (#7887).
+export const CHANNEL_READ_TIER_UPGRADE_NOT_ALLOWED_CODE = "read_tier_upgrade_not_allowed" as const;
+export const CHANNEL_READ_GRANT_ARCHIVED_CODE = "channel_archived" as const;
+export const CHANNEL_ACCESS_LAYER_DISABLED_CODE = "channel_access_layer_disabled" as const;
+export const CHANNEL_READ_GRANT_UPGRADE_409_CODES = [CHANNEL_READ_TIER_UPGRADE_NOT_ALLOWED_CODE, CHANNEL_READ_GRANT_ARCHIVED_CODE, CHANNEL_ACCESS_LAYER_DISABLED_CODE] as const;
+const CHANNEL_READ_TIER_RANK: Record<ChannelReadTier, number> = { mention_thread: 1, since_approved: 2, history: 3 };
+const CHANNEL_READ_GRANT_UPGRADE_409_SET: ReadonlySet<string> = new Set(CHANNEL_READ_GRANT_UPGRADE_409_CODES);
+export interface DowngradeChannelAgentReadGrantInput { tier: ChannelReadTier; signal?: AbortSignal }
+export interface RevokeChannelAgentReadGrantOptions { signal?: AbortSignal }
+export interface DowngradeChannelReadGrantResponse { channelId: string; agentMemberId: string; previousTier: ChannelReadTier; effectiveTier: ChannelReadTier; changed: boolean; grant: ChannelReadGrant | null }
+export interface RevokeChannelReadGrantResponse { channelId: string; agentMemberId: string; previousTier: ChannelReadTier; effectiveTier: ChannelReadTier; changed: boolean; revokedGrant: ChannelReadGrant | null; lastRevokedAtMs: number | null }
+export interface ChannelReadGrantMutationScope { workspaceId?: string; channelId?: string; agentMemberId?: string; tier?: ChannelReadTier; priorGrant?: Pick<ChannelReadGrant, "id" | "approvedByMemberId" | "approvedAtMs"> }
+export const isWideChannelReadTier = (tier: ChannelReadTier): boolean => tier === "since_approved" || tier === "history";
+export const isChannelReadGrantUpgradeConflict = (error: unknown): boolean => error instanceof ApiError && error.status === 409 && error.code !== undefined && CHANNEL_READ_GRANT_UPGRADE_409_SET.has(error.code);
+const reqReadTier = (s: Record<string, unknown>, k: string): ChannelReadTier => { const raw = str(s, k); if (!raw || !(raw in CHANNEL_READ_TIER_RANK)) throw new WireShapeError(); return raw as ChannelReadTier; };
+const optIdField = (s: Record<string, unknown>, k: string): string | null => (s[k] === null ? null : requiredIdField(s, k));
+const optIntField = (s: Record<string, unknown>, k: string): number | null => { if (s[k] === null) return null; const v = num(s, k); if (v === undefined || !Number.isSafeInteger(v)) throw new WireShapeError(); return v; };
+function parseChannelReadGrantRow(value: unknown, expected: { workspaceId?: string; channelId: string; agentMemberId: string }, expectRevoked: boolean): ChannelReadGrant {
+  const s = record(value); if (!s) throw new WireShapeError();
+  const id = requiredIdField(s, "id"), workspaceId = requiredIdField(s, "workspaceId"), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId");
+  const tier = reqReadTier(s, "tier"), grantSource = str(s, "grantSource"), approvedAtMs = num(s, "approvedAtMs");
+  const approvedByMemberId = optIdField(s, "approvedByMemberId"), revokedByMemberId = optIdField(s, "revokedByMemberId"), revokedAtMs = optIntField(s, "revokedAtMs");
+  if (!grantSource || !CHANNEL_READ_GRANT_SOURCE_SET.has(grantSource) || approvedAtMs === undefined || !Number.isSafeInteger(approvedAtMs)) throw new WireShapeError();
+  if ((expected.workspaceId && !uuidEq(workspaceId, expected.workspaceId)) || !uuidEq(channelId, expected.channelId) || !uuidEq(agentMemberId, expected.agentMemberId)) throw new WireShapeError();
+  if (expectRevoked ? (revokedAtMs === null || revokedAtMs < approvedAtMs) : (revokedAtMs !== null || revokedByMemberId !== null)) throw new WireShapeError();
+  return { id, workspaceId, channelId, agentMemberId, tier, grantSource: grantSource as ChannelReadGrantSource, approvedByMemberId, approvedAtMs, revokedByMemberId, revokedAtMs };
+}
+/** Parse OpenAPI `DowngradeChannelReadGrantResponse`: 6-key whitelist, non-widening & immutable approval origin. */
+export function downgradeChannelReadGrantFromWire(value: unknown, expected?: ChannelReadGrantMutationScope): DowngradeChannelReadGrantResponse {
+  const s = responseRecord(value), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId"), previousTier = reqReadTier(s, "previousTier"), effectiveTier = reqReadTier(s, "effectiveTier"), changed = reqBool(s, "changed");
+  if ((expected?.channelId && !uuidEq(channelId, expected.channelId)) || (expected?.agentMemberId && !uuidEq(agentMemberId, expected.agentMemberId)) || (expected?.tier && effectiveTier !== expected.tier) || CHANNEL_READ_TIER_RANK[effectiveTier] > CHANNEL_READ_TIER_RANK[previousTier]) throw new WireShapeError();
+  const grant = s.grant === null ? null : parseChannelReadGrantRow(s.grant, { workspaceId: expected?.workspaceId, channelId, agentMemberId }, false);
+  if (changed ? (CHANNEL_READ_TIER_RANK[effectiveTier] >= CHANNEL_READ_TIER_RANK[previousTier] || grant === null) : effectiveTier !== previousTier) throw new WireShapeError();
+  if (grant === null ? effectiveTier !== "mention_thread" : grant.tier !== effectiveTier) throw new WireShapeError();
+  const prior = expected?.priorGrant;
+  if (prior && grant && uuidEq(grant.id, prior.id) && (!(prior.approvedByMemberId === null ? grant.approvedByMemberId === null : uuidEq(prior.approvedByMemberId, grant.approvedByMemberId ?? undefined)) || grant.approvedAtMs !== prior.approvedAtMs)) throw new WireShapeError();
+  return { channelId, agentMemberId, previousTier, effectiveTier, changed, grant };
+}
+/** Parse OpenAPI `RevokeChannelReadGrantResponse`: 7-key whitelist, strict `mention_thread` post-revoke invariant. */
+export function revokeChannelReadGrantFromWire(value: unknown, expected?: ChannelReadGrantMutationScope): RevokeChannelReadGrantResponse {
+  const s = responseRecord(value), channelId = requiredIdField(s, "channelId"), agentMemberId = requiredIdField(s, "agentMemberId"), previousTier = reqReadTier(s, "previousTier"), effectiveTier = reqReadTier(s, "effectiveTier"), changed = reqBool(s, "changed"), lastRevokedAtMs = optIntField(s, "lastRevokedAtMs");
+  if ((expected?.channelId && !uuidEq(channelId, expected.channelId)) || (expected?.agentMemberId && !uuidEq(agentMemberId, expected.agentMemberId)) || effectiveTier !== "mention_thread") throw new WireShapeError();
+  const revokedGrant = s.revokedGrant === null ? null : parseChannelReadGrantRow(s.revokedGrant, { workspaceId: expected?.workspaceId, channelId, agentMemberId }, true);
+  if (changed ? (revokedGrant === null || lastRevokedAtMs === null || revokedGrant.tier !== previousTier || lastRevokedAtMs !== revokedGrant.revokedAtMs) : (previousTier !== "mention_thread" || revokedGrant !== null)) throw new WireShapeError();
+  return { channelId, agentMemberId, previousTier, effectiveTier, changed, revokedGrant, lastRevokedAtMs };
+}
+async function requestChannelReadGrantMutation(workspaceId: string, channelId: string, agentId: string, init: RequestInit): Promise<{ raw: unknown; ws: string; ch: string; agent: string }> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !ch || !agent) throw new WireShapeError();
+  const startedAs = sessionStamp(), raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/agents/${encodeURIComponent(agent)}/read-grant`, { ...init, cache: "no-store" });
+  if (!isCurrentSession(startedAs)) { const msg = "Session changed while mutating channel agent read grant."; if (typeof DOMException === "function") throw new DOMException(msg, "AbortError"); const err = new Error(msg); err.name = "AbortError"; throw err; }
+  return { raw, ws, ch, agent };
+}
+/** OpenAPI `downgradeChannelAgentReadGrant`: `PATCH .../read-grant` with closed `{ tier }` body and `no-store`. */
+export async function downgradeChannelAgentReadGrant(workspaceId: string, channelId: string, agentId: string, input: DowngradeChannelAgentReadGrantInput): Promise<DowngradeChannelReadGrantResponse> {
+  if (!(input.tier in CHANNEL_READ_TIER_RANK)) throw new RangeError("Invalid channel read tier");
+  const { raw, ws, ch, agent } = await requestChannelReadGrantMutation(workspaceId, channelId, agentId, { method: "PATCH", body: JSON.stringify({ tier: input.tier }), ...(input.signal ? { signal: input.signal } : {}) });
+  return downgradeChannelReadGrantFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent, tier: input.tier });
+}
+/** OpenAPI `revokeChannelAgentReadGrant`: `DELETE .../read-grant` with no body and `no-store`. */
+export async function revokeChannelAgentReadGrant(workspaceId: string, channelId: string, agentId: string, options: RevokeChannelAgentReadGrantOptions = {}): Promise<RevokeChannelReadGrantResponse> {
+  const { raw, ws, ch, agent } = await requestChannelReadGrantMutation(workspaceId, channelId, agentId, { method: "DELETE", ...(options.signal ? { signal: options.signal } : {}) });
+  return revokeChannelReadGrantFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent });
+}
+
+// ---- Channel agent access requests: human session only (ADR-0229 R23·R24·D3, #7889) ---
+export const REQUESTABLE_CHANNEL_READ_TIERS = ["since_approved", "history"] as const;
+export type RequestableChannelReadTier = (typeof REQUESTABLE_CHANNEL_READ_TIERS)[number];
+export const CHANNEL_ACCESS_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessExecutionPlace = (typeof CHANNEL_ACCESS_EXECUTION_PLACES)[number];
+export type ChannelAccessRequesterKind = "human" | "agent";
+export const CHANNEL_ACCESS_REQUEST_STATUSES = ["pending", "approved", "declined"] as const;
+export type ChannelAccessRequestStatus = (typeof CHANNEL_ACCESS_REQUEST_STATUSES)[number];
+// Shares `ChannelAccessDecisionMode` declared above (#7891).
+const CHANNEL_ACCESS_EXECUTION_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_EXECUTION_PLACES);
+const CHANNEL_ACCESS_REQUEST_STATUS_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_STATUSES);
+export interface CreateChannelAccessRequestBody { requestedTier: RequestableChannelReadTier }
+export interface CreateChannelAccessRequestOptions { signal?: AbortSignal }
+export interface ChannelAccessRequest {
+  id: string; workspaceId: string; agentMemberId: string; agentDisplayName: string; agentHandle: string;
+  ownerMemberId: string | null; ownerDisplayName: string | null; executionPlace: ChannelAccessExecutionPlace;
+  channelId?: string; channelName?: string; requestedTier: RequestableChannelReadTier;
+  ownerIsChannelMember: boolean; requesterKind: ChannelAccessRequesterKind; requestedByMemberId: string;
+  cardMessageId?: string; status: ChannelAccessRequestStatus; decidedByMemberId: string | null;
+  decidedAtMs: number | null; approvedGrantId: string | null; decidedAsFallback: boolean;
+  decisionMode: ChannelAccessDecisionMode; createdAtMs: number;
+}
+export interface CreateChannelAccessRequestResponse { created: boolean; request: ChannelAccessRequest }
+export interface ChannelAccessRequestExpectedScope { workspaceId?: string; channelId?: string; agentMemberId?: string; requestedTier?: RequestableChannelReadTier }
+// Reuses `nullableIdField` (#7887) and `nullableSafeIntField` (#7885) declared above.
+const nullableStrField = (s: Record<string, unknown>, k: string): string | null => { if (s[k] === null) return null; const v = str(s, k); if (v === undefined) throw new WireShapeError(); return v; };
+
+/** Closed 1-key body for human `createChannelAgentAccessRequest` (no `runId`, no requester override). */
+export function buildCreateChannelAccessRequestBody(requestedTier: RequestableChannelReadTier): CreateChannelAccessRequestBody {
+  if (requestedTier !== "since_approved" && requestedTier !== "history") throw new RangeError("Invalid requestedTier");
+  return { requestedTier };
+}
+
+/** Parse OpenAPI `ChannelAccessRequest` with closed enums, whitelist copy, and cross-workspace checks. */
+export function channelAccessRequestFromWire(value: unknown, expected?: ChannelAccessRequestExpectedScope): ChannelAccessRequest {
+  const s = responseRecord(value);
+  const id = requiredIdField(s, "id"), workspaceId = requiredIdField(s, "workspaceId"), agentMemberId = requiredIdField(s, "agentMemberId");
+  const agentDisplayName = str(s, "agentDisplayName"), agentHandle = str(s, "agentHandle"), executionPlace = str(s, "executionPlace");
+  const requestedTier = str(s, "requestedTier"), requesterKind = str(s, "requesterKind"), status = str(s, "status"), decisionMode = str(s, "decisionMode");
+  const createdAtMs = num(s, "createdAtMs");
+  if (
+    agentDisplayName === undefined || agentHandle === undefined || !executionPlace || !CHANNEL_ACCESS_EXECUTION_PLACE_SET.has(executionPlace) ||
+    (requestedTier !== "since_approved" && requestedTier !== "history") || (requesterKind !== "human" && requesterKind !== "agent") ||
+    !status || !CHANNEL_ACCESS_REQUEST_STATUS_SET.has(status) || (decisionMode !== "in_channel" && decisionMode !== "out_of_channel_fallback") ||
+    createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)
+  ) throw new WireShapeError();
+  const channelId = s.channelId === undefined ? undefined : requiredIdField(s, "channelId");
+  const channelName = s.channelName === undefined ? undefined : str(s, "channelName");
+  if (s.channelName !== undefined && channelName === undefined) throw new WireShapeError();
+  const cardMessageId = s.cardMessageId === undefined ? undefined : requiredIdField(s, "cardMessageId");
+  if (
+    (expected?.workspaceId && !uuidEq(workspaceId, expected.workspaceId)) ||
+    (expected?.channelId && channelId !== undefined && !uuidEq(channelId, expected.channelId)) ||
+    (expected?.agentMemberId && !uuidEq(agentMemberId, expected.agentMemberId)) ||
+    (expected?.requestedTier && requestedTier !== expected.requestedTier)
+  ) throw new WireShapeError();
+  return {
+    id, workspaceId, agentMemberId, agentDisplayName, agentHandle,
+    ownerMemberId: nullableIdField(s, "ownerMemberId"), ownerDisplayName: nullableStrField(s, "ownerDisplayName"),
+    executionPlace: executionPlace as ChannelAccessExecutionPlace, ...(channelId === undefined ? {} : { channelId }),
+    ...(channelName === undefined ? {} : { channelName }), requestedTier, ownerIsChannelMember: reqBool(s, "ownerIsChannelMember"),
+    requesterKind, requestedByMemberId: requiredIdField(s, "requestedByMemberId"),
+    ...(cardMessageId === undefined ? {} : { cardMessageId }), status: status as ChannelAccessRequestStatus,
+    decidedByMemberId: nullableIdField(s, "decidedByMemberId"), decidedAtMs: nullableSafeIntField(s, "decidedAtMs"),
+    approvedGrantId: nullableIdField(s, "approvedGrantId"), decidedAsFallback: reqBool(s, "decidedAsFallback"), decisionMode, createdAtMs,
+  };
+}
+
+/** Parse OpenAPI `CreateChannelAccessRequestResponse` for the human session route (`201`/`200`). */
+export function createChannelAgentAccessRequestResponseFromWire(value: unknown, expected?: ChannelAccessRequestExpectedScope): CreateChannelAccessRequestResponse {
+  const src = responseRecord(value), created = reqBool(src, "created"), req = channelAccessRequestFromWire(src.request, expected);
+  if (req.status !== "pending" || req.decisionMode !== "in_channel" || req.channelId === undefined || req.decidedByMemberId !== null || req.decidedAtMs !== null || req.approvedGrantId !== null || req.decidedAsFallback) throw new WireShapeError();
+  if ((expected?.channelId && !uuidEq(req.channelId, expected.channelId)) || (created && req.requesterKind !== "human")) throw new WireShapeError();
+  return { created, request: req };
+}
+
+/** OpenAPI `createChannelAgentAccessRequest`: human session only, closed body, `no-store`, and session-stamp guard. */
+export async function createChannelAgentAccessRequest(
+  workspaceId: string, channelId: string, agentMemberId: string, requestedTier: RequestableChannelReadTier, options: CreateChannelAccessRequestOptions = {}
+): Promise<CreateChannelAccessRequestResponse> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
+  if (ws === "" || ch === "" || agent === "") throw new WireShapeError();
+  const startedAs = sessionStamp();
+  if (startedAs.member !== null && startedAs.memberKind !== "human") throw new RangeError("Human session required for channel access request");
+  const body = buildCreateChannelAccessRequestBody(requestedTier);
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/agents/${encodeURIComponent(agent)}/access-requests`;
+  const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify(body), cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while creating channel access request.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return createChannelAgentAccessRequestResponseFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent, requestedTier });
+}
+
+// ---- Channel access request read & out-of-channel redaction (ADR-0229 R23·R24·R28·R29·R31·D3, #7890) ---
+// Shares `CHANNEL_ACCESS_REQUEST_STATUSES` and `ChannelAccessRequestStatus` declared above (#7889).
+export const CHANNEL_ACCESS_REQUEST_READ_TIERS = ["since_approved", "history"] as const;
+export type ChannelAccessRequestReadTier = (typeof CHANNEL_ACCESS_REQUEST_READ_TIERS)[number];
+export const CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessRequestExecutionPlace = (typeof CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES)[number];
+export const CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS = ["human", "agent"] as const;
+export type ChannelAccessRequestRequesterKind = (typeof CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS)[number];
+export const CHANNEL_ACCESS_REQUEST_DECISION_MODES = ["in_channel", "out_of_channel_fallback"] as const;
+export type ChannelAccessRequestDecisionMode = (typeof CHANNEL_ACCESS_REQUEST_DECISION_MODES)[number];
+const ACCESS_REQUEST_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_READ_TIERS);
+const ACCESS_REQUEST_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES);
+const ACCESS_REQUEST_STATUS_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_STATUSES);
+const ACCESS_REQUEST_REQUESTER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS);
+const ACCESS_REQUEST_MODE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_DECISION_MODES);
+const OUT_OF_CHANNEL_REDACTED_KEYS = ["channelId", "channelName", "cardMessageId", "body", "messageBody"] as const;
+
+export interface ChannelAccessRequestCommonFields {
+  id: string; workspaceId: string; agentMemberId: string; agentDisplayName: string; agentHandle: string;
+  ownerMemberId: string | null; ownerDisplayName: string | null; executionPlace: ChannelAccessRequestExecutionPlace;
+  requestedTier: ChannelAccessRequestReadTier; ownerIsChannelMember: boolean;
+  requesterKind: ChannelAccessRequestRequesterKind; requestedByMemberId: string;
+  status: ChannelAccessRequestStatus; decidedByMemberId: string | null; decidedAtMs: number | null;
+  approvedGrantId: string | null; decidedAsFallback: boolean; createdAtMs: number;
+}
+export interface InChannelAccessRequestView extends ChannelAccessRequestCommonFields { decisionMode: "in_channel"; channelId: string; channelName: string; cardMessageId?: string }
+export interface OutOfChannelFallbackAccessRequestView extends ChannelAccessRequestCommonFields { decisionMode: "out_of_channel_fallback" }
+export type ChannelAccessRequestView = InChannelAccessRequestView | OutOfChannelFallbackAccessRequestView;
+export interface GetChannelAccessRequestOptions { signal?: AbortSignal }
+export interface ChannelAccessRequestReadScope { workspaceId?: string; requestId?: string }
+
+function requiredNullableStrField(source: Record<string, unknown>, key: string, normalizeId = false): string | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "string" || value.trim() === "") throw new WireShapeError();
+  return normalizeId ? value.trim().toLowerCase() : value;
+}
+
+/** Parse OpenAPI `ChannelAccessRequestResponse`, splitting `in_channel` vs redacted `out_of_channel_fallback`. */
+export function channelAccessRequestViewFromWire(value: unknown, expected?: ChannelAccessRequestReadScope): ChannelAccessRequestView {
+  const s = record(responseRecord(value).request);
+  if (s === null) throw new WireShapeError();
+  const id = requiredIdField(s, "id"), workspaceId = requiredIdField(s, "workspaceId");
+  if ((expected?.workspaceId && !uuidEq(workspaceId, expected.workspaceId)) || (expected?.requestId && !uuidEq(id, expected.requestId))) throw new WireShapeError();
+  const agentDisplayName = str(s, "agentDisplayName"), agentHandle = str(s, "agentHandle"), executionPlace = str(s, "executionPlace");
+  const requestedTier = str(s, "requestedTier"), requesterKind = str(s, "requesterKind"), status = str(s, "status");
+  const decisionMode = str(s, "decisionMode"), createdAtMs = num(s, "createdAtMs");
+  if (
+    !agentDisplayName?.trim() || !agentHandle?.trim() || !executionPlace || !ACCESS_REQUEST_PLACE_SET.has(executionPlace) ||
+    !requestedTier || !ACCESS_REQUEST_TIER_SET.has(requestedTier) || !requesterKind || !ACCESS_REQUEST_REQUESTER_SET.has(requesterKind) ||
+    !status || !ACCESS_REQUEST_STATUS_SET.has(status) || !decisionMode || !ACCESS_REQUEST_MODE_SET.has(decisionMode) ||
+    createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)
+  ) throw new WireShapeError();
+  const ownerMemberId = requiredNullableStrField(s, "ownerMemberId", true), ownerDisplayName = requiredNullableStrField(s, "ownerDisplayName");
+  const ownerIsChannelMember = requireBoolField(s, "ownerIsChannelMember");
+  if (ownerMemberId === null && (ownerDisplayName !== null || ownerIsChannelMember)) throw new WireShapeError();
+  const decidedByMemberId = requiredNullableStrField(s, "decidedByMemberId", true), decidedAtMs = requiredNullableSafeIntField(s, "decidedAtMs");
+  const approvedGrantId = requiredNullableStrField(s, "approvedGrantId", true), decidedAsFallback = requireBoolField(s, "decidedAsFallback");
+  if (status === "pending" && (decidedByMemberId !== null || decidedAtMs !== null || approvedGrantId !== null || decidedAsFallback)) throw new WireShapeError();
+  if (status === "approved" && (decidedByMemberId === null || decidedAtMs === null || approvedGrantId === null)) throw new WireShapeError();
+  if (status === "declined" && (decidedByMemberId === null || decidedAtMs === null || approvedGrantId !== null)) throw new WireShapeError();
+  const common: ChannelAccessRequestCommonFields = {
+    id, workspaceId, agentMemberId: requiredIdField(s, "agentMemberId"), agentDisplayName, agentHandle,
+    ownerMemberId, ownerDisplayName, executionPlace: executionPlace as ChannelAccessRequestExecutionPlace,
+    requestedTier: requestedTier as ChannelAccessRequestReadTier, ownerIsChannelMember,
+    requesterKind: requesterKind as ChannelAccessRequestRequesterKind, requestedByMemberId: requiredIdField(s, "requestedByMemberId"),
+    status: status as ChannelAccessRequestStatus, decidedByMemberId, decidedAtMs, approvedGrantId, decidedAsFallback, createdAtMs,
+  };
+  if (decisionMode === "out_of_channel_fallback") {
+    if (OUT_OF_CHANNEL_REDACTED_KEYS.some((key) => s[key] !== undefined)) throw new WireShapeError();
+    return { ...common, decisionMode: "out_of_channel_fallback" };
+  }
+  const channelId = requiredIdField(s, "channelId"), channelName = str(s, "channelName");
+  if (!channelName?.trim()) throw new WireShapeError();
+  const cardMessageId = s.cardMessageId === undefined ? undefined : requiredIdField(s, "cardMessageId");
+  return { ...common, decisionMode: "in_channel", channelId, channelName, ...(cardMessageId === undefined ? {} : { cardMessageId }) };
+}
+
+/** OpenAPI `getChannelAccessRequest`: GET `/v1/workspaces/{ws}/channel-access-requests/{requestId}` (`no-store`, human session). */
+export async function getChannelAccessRequest(workspaceId: string, requestId: string, options: GetChannelAccessRequestOptions = {}): Promise<ChannelAccessRequestView> {
+  const ws = workspaceId.trim().toLowerCase(), reqId = requestId.trim().toLowerCase();
+  if (!ws || !reqId) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  if (startedAs.member !== null && startedAs.memberKind !== "human") throw new RangeError("Human session required for channel access request");
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channel-access-requests/${encodeURIComponent(reqId)}`, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return channelAccessRequestViewFromWire(raw, { workspaceId: ws, requestId: reqId });
+}
+
+// ---- Channel access notifications (ADR-0229 R23·R24·R28·R29·R31·D3, #7892) ---
+export const CHANNEL_ACCESS_NOTIFICATION_KINDS = ["fallback_decision_needed", "execution_place_moved_outside", "reconfirm_90d"] as const;
+export type ChannelAccessNotificationKind = (typeof CHANNEL_ACCESS_NOTIFICATION_KINDS)[number];
+const CHANNEL_ACCESS_NOTIFICATION_KIND_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_KINDS);
+export const CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS = ["since_approved", "history"] as const;
+export type ChannelAccessNotificationRequestedTier = (typeof CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS)[number];
+const CHANNEL_ACCESS_NOTIFICATION_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS);
+export const CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessNotificationExecutionPlace = (typeof CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES)[number];
+const CHANNEL_ACCESS_NOTIFICATION_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES);
+export const CHANNEL_ACCESS_NOTIFICATION_MIN_LIMIT = 1, CHANNEL_ACCESS_NOTIFICATION_DEFAULT_LIMIT = 50, CHANNEL_ACCESS_NOTIFICATION_MAX_LIMIT = 200;
+export interface ChannelAccessNotification {
+  id: string; kind: ChannelAccessNotificationKind; agentMemberId: string;
+  requestId?: string; grantId?: string; requestedTier?: ChannelAccessNotificationRequestedTier;
+  executionPlace?: ChannelAccessNotificationExecutionPlace; summaryLine: string; createdAtMs: number; readAtMs?: number;
+}
+export interface ListChannelAccessNotificationsOptions { limit?: number; signal?: AbortSignal }
+export interface ChannelAccessNotificationScope { workspaceId?: string }
+
+function optionalIdField(source: Record<string, unknown>, key: string): string | undefined {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !value.trim()) throw new WireShapeError();
+  return value.trim().toLowerCase();
+}
+function optionalEnumField<T extends string>(source: Record<string, unknown>, key: string, allowed: ReadonlySet<string>): T | undefined {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !allowed.has(value)) throw new WireShapeError();
+  return value as T;
+}
+
+/** Parse one OpenAPI `ChannelAccessNotification` row; strips any non-contract channel/body fields. */
+export function channelAccessNotificationFromWire(value: unknown, expected?: ChannelAccessNotificationScope): ChannelAccessNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  if (source.workspaceId !== undefined) {
+    const rawWs = typeof source.workspaceId === "string" ? source.workspaceId.trim().toLowerCase() : "";
+    const expectedWs = expected?.workspaceId?.trim().toLowerCase();
+    if (!rawWs || (expectedWs && rawWs !== expectedWs)) throw new WireShapeError();
+  }
+  const kind = str(source, "kind"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!kind || !CHANNEL_ACCESS_NOTIFICATION_KIND_SET.has(kind) || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) throw new WireShapeError();
+  const requestId = optionalIdField(source, "requestId"), grantId = optionalIdField(source, "grantId"), readAtMs = optionalSafeIntField(source, "readAtMs");
+  const requestedTier = optionalEnumField<ChannelAccessNotificationRequestedTier>(source, "requestedTier", CHANNEL_ACCESS_NOTIFICATION_TIER_SET);
+  const executionPlace = optionalEnumField<ChannelAccessNotificationExecutionPlace>(source, "executionPlace", CHANNEL_ACCESS_NOTIFICATION_PLACE_SET);
+  return {
+    id: requiredIdField(source, "id"), kind: kind as ChannelAccessNotificationKind, agentMemberId: requiredIdField(source, "agentMemberId"),
+    ...(requestId === undefined ? {} : { requestId }), ...(grantId === undefined ? {} : { grantId }),
+    ...(requestedTier === undefined ? {} : { requestedTier }), ...(executionPlace === undefined ? {} : { executionPlace }),
+    summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+  };
+}
+
+/** Parse `ChannelAccessNotificationListResponse`: dedupe by normalized `id` and whitelist OpenAPI fields. */
+export function channelAccessNotificationsFromWire(value: unknown, expected?: ChannelAccessNotificationScope): ChannelAccessNotification[] {
+  const rawList = arrayField(responseRecord(value), "notifications");
+  if (rawList === null) throw new WireShapeError();
+  const seenIds = new Set<string>(), notifications: ChannelAccessNotification[] = [];
+  for (const entry of rawList) {
+    const item = channelAccessNotificationFromWire(entry, expected);
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    notifications.push(item);
+  }
+  return notifications;
+}
+
+/** OpenAPI `listChannelAccessNotifications`: omits `limit` by default (server 50), 0 recipient args. */
+export async function listChannelAccessNotifications(workspaceId: string, options: ListChannelAccessNotificationsOptions = {}): Promise<ChannelAccessNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid channel access notification limit");
+    query.set("limit", String(Math.min(CHANNEL_ACCESS_NOTIFICATION_MAX_LIMIT, Math.max(CHANNEL_ACCESS_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const suffix = query.toString();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channel-access-notifications${suffix ? `?${suffix}` : ""}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while reading channel access notifications.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return channelAccessNotificationsFromWire(raw, { workspaceId: ws });
+}
+
+// ---- Agent ownership transition notifications (ADR-0198 v3 D9 · ADR-0229 R16, #7882) ---
+export const AGENT_OWNERSHIP_NOTIFICATION_SCHEMA = "momo.agent.ownership_notifications.v1" as const;
+export const AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS = ["transfer_to_team", "revert_to_personal"] as const;
+export type AgentOwnershipNotificationTransitionKind = (typeof AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS)[number];
+const AGENT_OWNERSHIP_NOTIFICATION_KIND_SET: ReadonlySet<string> = new Set(AGENT_OWNERSHIP_NOTIFICATION_TRANSITION_KINDS);
+export const AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS = ["mention_thread", "since_approved", "history"] as const;
+export type RemainingChannelGrantTier = (typeof AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS)[number];
+const AGENT_OWNERSHIP_NOTIFICATION_TIER_SET: ReadonlySet<string> = new Set(AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS);
+export const AGENT_OWNERSHIP_NOTIFICATION_MIN_LIMIT = 1, AGENT_OWNERSHIP_NOTIFICATION_DEFAULT_LIMIT = 50, AGENT_OWNERSHIP_NOTIFICATION_MAX_LIMIT = 200;
+export interface RemainingChannelGrantNotice {
+  grantId: string; channelId: string | null; channelName: string | null; channelVisible: boolean; tier: RemainingChannelGrantTier;
+}
+export interface AgentOwnershipNotification {
+  id: string; transitionId: string; agentMemberId: string; transitionKind: AgentOwnershipNotificationTransitionKind;
+  teamMemoryAllowed: boolean; remainingGrants: RemainingChannelGrantNotice[]; summaryLine: string; createdAtMs: number; readAtMs: number | null;
+}
+export interface ListAgentOwnershipNotificationsOptions { limit?: number; signal?: AbortSignal }
+
+/** Parse one grant notice: clears channelId/channelName whenever channelVisible is false. */
+export function remainingChannelGrantNoticeFromWire(value: unknown): RemainingChannelGrantNotice {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const grantId = requiredIdField(source, "grantId"), channelVisible = bool(source, "channelVisible"), tier = str(source, "tier");
+  if (channelVisible === undefined || !tier || !AGENT_OWNERSHIP_NOTIFICATION_TIER_SET.has(tier)) throw new WireShapeError();
+  if (!channelVisible) return { grantId, channelId: null, channelName: null, channelVisible: false, tier: tier as RemainingChannelGrantTier };
+  const channelId = requiredIdField(source, "channelId"), rawName = source.channelName;
+  if (rawName !== undefined && rawName !== null && typeof rawName !== "string") throw new WireShapeError();
+  return { grantId, channelId, channelName: typeof rawName === "string" ? rawName : null, channelVisible: true, tier: tier as RemainingChannelGrantTier };
+}
+
+/** Parse one ownership notification: separates grants and teamMemoryAllowed, whitelists keys. */
+export function agentOwnershipNotificationFromWire(value: unknown, expectedWorkspaceId?: string): AgentOwnershipNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  if ("workspaceId" in source && source.workspaceId !== undefined) {
+    const rowWs = str(source, "workspaceId")?.trim().toLowerCase();
+    if (!rowWs || (expectedWorkspaceId !== undefined && rowWs !== expectedWorkspaceId)) throw new WireShapeError();
+  }
+  const transitionKind = str(source, "transitionKind"), teamMemoryAllowed = bool(source, "teamMemoryAllowed");
+  const rawGrants = arrayField(source, "remainingGrants"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!transitionKind || !AGENT_OWNERSHIP_NOTIFICATION_KIND_SET.has(transitionKind) || teamMemoryAllowed === undefined ||
+      rawGrants === null || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) throw new WireShapeError();
+  const seenGrantIds = new Set<string>(), remainingGrants: RemainingChannelGrantNotice[] = [];
+  for (const entry of rawGrants) {
+    const grant = remainingChannelGrantNoticeFromWire(entry);
+    if (!seenGrantIds.has(grant.grantId)) { seenGrantIds.add(grant.grantId); remainingGrants.push(grant); }
+  }
+  return {
+    id: requiredIdField(source, "id"), transitionId: requiredIdField(source, "transitionId"),
+    agentMemberId: requiredIdField(source, "agentMemberId"), transitionKind: transitionKind as AgentOwnershipNotificationTransitionKind,
+    teamMemoryAllowed, remainingGrants, summaryLine, createdAtMs, readAtMs: optionalSafeIntField(source, "readAtMs") ?? null,
+  };
+}
+
+/** Parse list response: validates schema, dedupes ids, preserves summaryLine and server mask. */
+export function agentOwnershipNotificationsFromWire(value: unknown, expectedWorkspaceId?: string): AgentOwnershipNotification[] {
+  const root = responseRecord(value);
+  if (str(root, "schema") !== AGENT_OWNERSHIP_NOTIFICATION_SCHEMA) throw new WireShapeError();
+  const rawList = arrayField(root, "notifications");
+  if (rawList === null) throw new WireShapeError();
+  const expectedWs = expectedWorkspaceId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), notifications: AgentOwnershipNotification[] = [];
+  for (const entry of rawList) {
+    const item = agentOwnershipNotificationFromWire(entry, expectedWs);
+    if (!seenIds.has(item.id)) { seenIds.add(item.id); notifications.push(item); }
+  }
+  return notifications;
+}
+
+/** OpenAPI `listAgentOwnershipNotifications`: omits limit by default (50), sends 0 recipient args. */
+export async function listAgentOwnershipNotifications(
+  workspaceId: string, options: ListAgentOwnershipNotificationsOptions = {}
+): Promise<AgentOwnershipNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid agent ownership notification limit");
+    query.set("limit", String(Math.min(AGENT_OWNERSHIP_NOTIFICATION_MAX_LIMIT, Math.max(AGENT_OWNERSHIP_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const suffix = query.toString(), startedAs = sessionStamp();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-ownership-notifications${suffix ? `?${suffix}` : ""}`;
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentOwnershipNotificationsFromWire(raw, ws);
 }

@@ -1,4 +1,5 @@
 import {addChannelMember, type RosterMember} from '@momo/core/lib/api';
+import {formatFailureWithReason} from '@momo/core/lib/http';
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import {
@@ -7,23 +8,31 @@ import {
   isChannelMember,
   withChannelMemberAdded,
 } from '@momo/core/features/channels/memberAdd';
+import {
+  canOpenChannelAgentInvite,
+  canRequestChannelPersonalAgent,
+} from '@momo/core/features/hostedAgents/quickAdd';
+import {memberFor} from '@momo/core/features/workspace/directory';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, View} from 'react-native';
 
 import {FailureBanner, Sentence} from '../design/atoms';
 import {PageSheet, usePageSheetScrollProps} from '../design/PageSheet';
+import {SegmentedTabs} from '../design/SegmentedTabs';
 import {SheetHeader} from '../design/SheetChrome';
-import {GroupCardItem, InputPill, ListRow} from '../design/sheetParts';
+import {GroupCardItem, InputPill, ListRow, SheetScroll} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
 import {font, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
 import {SHELL_ICONS} from '../design/icons';
 import {Avatar} from '../features/conversation/Avatar';
+import {useOnline} from '../features/inbox/useOnline';
 import {FaceWithStatusDot} from '../features/presence/FaceWithStatusDot';
 import {useHumanStatusDot} from '../features/presence/useHumanStatusDot';
 import {useDirectory, workspaceKeys} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useSession} from '../session/useSession';
+import {ChannelAgentInviteTab} from './ChannelAgentInviteTab';
 
 // =============================================================================
 // 채널에 멤버 추가 시트 — 채널을 만든 직후 이어서 뜬다(#5784, 공개·비공개 모두).
@@ -46,8 +55,14 @@ import {useSession} from '../session/useSession';
 export interface ChannelMemberAddTarget {
   id: string;
   name: string;
-  /** 방금 만든 채널의 공개 범위 — 안내 한 줄이 달라진다(공개: 앞으로 들어오는 사람은 자동, 비공개: 추가한 멤버에게만). */
+  /** 채널의 공개 범위. */
   kind: 'public' | 'private';
+  /** 방금 만든 채널에서 이어 열렸는지(생략 시 기존 동작대로 true). 기존 채널에서 열면 false. */
+  afterCreate?: boolean;
+  /** 처음 열어 둘 칸(시안 I1: 멘션 입구는 `'agents'`, 멤버 추가 입구는 `'people'`). */
+  initialTab?: 'people' | 'agents';
+  /** 시트가 닫힌 직후 호출한다(시안 I1-Q4: 멘션 입구 초점 복원). */
+  onAfterClose?: () => void;
 }
 
 export function ChannelMemberAddSheet({
@@ -58,13 +73,17 @@ export function ChannelMemberAddSheet({
   onClose: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
+  const handleClose = useCallback(() => {
+    onClose();
+    target.onAfterClose?.();
+  }, [onClose, target]);
   return (
     <PageSheet
-      onClose={onClose}
+      onClose={handleClose}
       accessibilityLabel={formatMessage('mobile.addMember.title')}
       scrimLabel={formatMessage('mobile.addMember.close')}
       testID="channel-member-add-sheet">
-      <SheetBody target={target} />
+      <SheetBody key={target.id} target={target} onClose={handleClose} />
     </PageSheet>
   );
 }
@@ -74,6 +93,7 @@ export function ChannelMemberAddSheet({
  * 않게 먼저 세우고, 서버가 받으면 다시 읽어 진짜 행으로 맞춘다.
  */
 function useAddMember(workspaceId: string, channelId: string) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
   const [failure, setFailure] = useState<{memberId: string; message: string} | null>(null);
@@ -96,7 +116,8 @@ function useAddMember(workspaceId: string, channelId: string) {
         void client.invalidateQueries({queryKey: key});
       } catch (error) {
         client.setQueryData<RosterMember[]>(key, previous);
-        setFailure({memberId, message: addChannelMemberFailure(error)});
+        const refused = addChannelMemberFailure(error);
+        setFailure({memberId, message: formatFailureWithReason(formatMessage, refused)});
       } finally {
         inFlight.current.delete(memberId);
         setPendingIds(prev => {
@@ -106,22 +127,41 @@ function useAddMember(workspaceId: string, channelId: string) {
         });
       }
     },
-    [client, workspaceId, channelId],
+    [client, workspaceId, channelId, formatMessage],
   );
 
   return {pendingIds, failure, add};
 }
 
-function SheetBody({target}: {target: ChannelMemberAddTarget}): React.JSX.Element {
+function SheetBody({
+  target,
+  onClose,
+}: {
+  target: ChannelMemberAddTarget;
+  onClose: () => void;
+}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   // 목록은 날 `FlatList` 라 스스로 시트에 알려야 한다(#4612) — 새 DM 시트와 같다.
   const sheetScroll = usePageSheetScrollProps();
   const {member, workspaceId} = useSession();
+  const online = useOnline();
   const directoryQuery = useDirectory(workspaceId);
   const directory = directoryQuery.directory;
   const [query, setQuery] = useState('');
   const {pendingIds, failure, add} = useAddMember(workspaceId, target.id);
+
+  const viewer = memberFor(directory, member.id);
+  const viewerRole =
+    viewer?.kind === 'human' && viewer.status === 'active' ? viewer.role : undefined;
+  // 활성 비게스트 사람이고 해당 채널의 활성 멤버임이 확인될 때만 에이전트 탭을 연다(ADR-0229 R91).
+  const agentTabAllowed =
+    canOpenChannelAgentInvite(viewerRole, target.kind) &&
+    canRequestChannelPersonalAgent(viewer, target.id);
+  const [tab, setTab] = useState<'people' | 'agents'>(
+    target.initialTab === 'agents' ? 'agents' : 'people',
+  );
+  const activeTab = agentTabAllowed ? tab : 'people';
 
   const groups = useMemo(
     () => channelMemberCandidates(directory.members, member.id, query),
@@ -137,16 +177,42 @@ function SheetBody({target}: {target: ChannelMemberAddTarget}): React.JSX.Elemen
       ? formatMessage('mobile.addMember.emptyWorkspace')
       : formatMessage('mobile.addMember.noMatch', {query: trimmed});
 
+  const isAfterCreate = target.afterCreate !== false;
+  const leadText = isAfterCreate
+    ? formatMessage(
+        target.kind === 'public'
+          ? 'timeline.addMember.createdDescriptionPublic'
+          : 'timeline.addMember.createdDescription',
+        {name: target.name},
+      )
+    : formatMessage('hostedAgents.quickAdd.channelAddDescription', {name: target.name});
+
+  const segmentControl = agentTabAllowed ? (
+    <SegmentedTabs
+      value={activeTab}
+      onChange={setTab}
+      testID="channel-member-add-tabs"
+      items={[
+        {
+          value: 'people',
+          label: formatMessage('hostedAgents.quickAdd.tabPeople'),
+          testID: 'channel-member-add-tab-people',
+        },
+        {
+          value: 'agents',
+          label: formatMessage('hostedAgents.quickAdd.tabAgents'),
+          testID: 'channel-member-add-tab-agents',
+        },
+      ]}
+    />
+  ) : null;
+
   // 머리(원형 X·제목)는 목록 밖에 고정이다. 안내·검색·실패는 목록의 머리라 목록과 함께 스크롤한다.
   const listHeader = (
     <View style={styles.listHeader}>
+      {segmentControl}
       <Sentence style={styles.lead} testID="channel-member-add-lead">
-        {formatMessage(
-          target.kind === 'public'
-            ? 'timeline.addMember.createdDescriptionPublic'
-            : 'timeline.addMember.createdDescription',
-          {name: target.name},
-        )}
+        {leadText}
       </Sentence>
       <InputPill
         icon={SHELL_ICONS.search}
@@ -159,14 +225,14 @@ function SheetBody({target}: {target: ChannelMemberAddTarget}): React.JSX.Elemen
         accessibilityLabel={formatMessage('mobile.addMember.searchLabel')}
         testID="channel-member-add-search"
       />
-      {directoryQuery.error !== null && groups.total === 0 ? (
+      {activeTab === 'people' && directoryQuery.error !== null && groups.total === 0 ? (
         <FailureBanner
           message={formatMessage('connection.load.membersTitle')}
           onRetry={() => void directoryQuery.refetch()}
           testID="channel-member-add-roster-error"
         />
       ) : null}
-      {failure ? (
+      {activeTab === 'people' && failure ? (
         <FailureBanner
           message={failure.message}
           onRetry={() => void add(failure.memberId)}
@@ -183,34 +249,54 @@ function SheetBody({target}: {target: ChannelMemberAddTarget}): React.JSX.Elemen
         closeLabel={formatMessage('mobile.addMember.close')}
         closeTestID="channel-member-add-close"
       />
-      <FlatList
-        {...sheetScroll}
-        data={rows}
-        keyExtractor={candidate => candidate.id}
-        ListHeaderComponent={listHeader}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={styles.list}
-        ListEmptyComponent={
-          directoryQuery.error !== null && groups.total === 0 ? null : (
-            <Sentence style={styles.empty} testID="channel-member-add-empty">
-              {emptyText}
-            </Sentence>
-          )
-        }
-        renderItem={({item, index}) => (
-          <CandidateRow
-            member={item}
-            directory={directory}
+      {activeTab === 'agents' ? (
+        <SheetScroll
+          contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+          testID="channel-member-add-agents-scroll">
+          {listHeader}
+          <ChannelAgentInviteTab
+            workspaceId={workspaceId}
             channelId={target.id}
-            index={index}
-            count={rows.length}
-            pending={pendingIds.has(item.id)}
-            onAdd={() => void add(item.id)}
+            channelName={target.name}
+            viewerId={member.id}
+            viewerRole={viewerRole}
+            directory={directory}
+            offline={!online}
+            query={query}
+            onClose={onClose}
           />
-        )}
-        testID="channel-member-add-list"
-      />
+        </SheetScroll>
+      ) : (
+        <FlatList
+          {...sheetScroll}
+          data={rows}
+          keyExtractor={candidate => candidate.id}
+          ListHeaderComponent={listHeader}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            directoryQuery.error !== null && groups.total === 0 ? null : (
+              <Sentence style={styles.empty} testID="channel-member-add-empty">
+                {emptyText}
+              </Sentence>
+            )
+          }
+          renderItem={({item, index}) => (
+            <CandidateRow
+              member={item}
+              directory={directory}
+              channelId={target.id}
+              index={index}
+              count={rows.length}
+              pending={pendingIds.has(item.id)}
+              onAdd={() => void add(item.id)}
+            />
+          )}
+          testID="channel-member-add-list"
+        />
+      )}
     </View>
   );
 }

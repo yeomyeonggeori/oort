@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -13,6 +14,8 @@ import {
   getMemoryItemEvents,
   getMemoryNotice,
   getMemorySettings,
+  readChannelMemoryTopicsPage,
+  readWorkspaceMemoryTopicsPage,
   resetWorkspaceMemory,
   listMemoryItems,
   listMemoryProposals,
@@ -24,7 +27,19 @@ import {
   patchMyMemorySettings,
   patchWorkspaceMemorySettings,
 } from "@momo/core/features/memory/api";
-import { fetchMessages, type Message } from "@momo/core/lib/api";
+import { mergeMemoryTopicGroups, type ChannelMemoryTopicsGroup } from "@momo/core/features/memory/topics";
+import { createGuardedQuery } from "@momo/core/lib/guardedQuery";
+import {
+  agentTeamMemoryGrantQueryKey,
+  agentTeamMemoryGrantsQueryKey,
+  getAgentTeamMemoryGrant,
+  grantAgentTeamMemory,
+  listAgentTeamMemoryGrants,
+  putAgentTeamMemoryOwnerOptOut,
+  revokeAgentTeamMemory,
+} from "@momo/core/features/memory/agentGrantsApi";
+import type { AgentTeamMemoryGrant } from "@momo/core/features/memory/agentGrantsModel";
+import { ApiError, fetchMessages, type Message } from "@momo/core/lib/api";
 import { evidenceSeqRange } from "@momo/core/features/memory/browser";
 import type {
   EditMemoryItemInput,
@@ -42,7 +57,9 @@ import type {
   PatchWorkspaceMemorySettingsInput,
 } from "@momo/core/features/memory/model";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
+import { fetchProviderLink } from "@momo/core/features/settings/api";
 import type { MemoryQueryView } from "@momo/core/features/memory/presentation";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
 // =============================================================================
 // Team memory v2 queries (ADR-0196, #3165). The server decides visibility, so
@@ -54,6 +71,13 @@ function retryUnlessAbsent(count: number, error: unknown): boolean {
   return !serverSaysAbsent(error) && count < 1;
 }
 
+/** Admin grant reads also skip retry on 403 so non-admin/stale sessions fold immediately. */
+function retryUnlessAbsentOrForbidden(count: number, error: unknown): boolean {
+  if (serverSaysAbsent(error)) return false;
+  if (error instanceof ApiError && error.status === 403) return false;
+  return count < 1;
+}
+
 export const memoryKeys = {
   settings: (workspaceId: string) => ["memory", "settings", workspaceId] as const,
   notice: (workspaceId: string) => ["memory", "notice", workspaceId] as const,
@@ -63,7 +87,7 @@ export const memoryKeys = {
     ["memory", "receipt", workspaceId, runId] as const,
   proposals: (workspaceId: string, channelId: string, runId: string) =>
     ["memory", "proposals", workspaceId, channelId, runId] as const,
-  evidenceText: (workspaceId: string, channelId: string, ids: string) =>
+  evidenceMessages: (workspaceId: string, channelId: string, ids: string) =>
     ["memory", "evidence-text", workspaceId, channelId, ids] as const,
   items: (workspaceId: string) => ["memory", "items", workspaceId] as const,
   itemList: (workspaceId: string, options: ListMemoryItemsOptions) =>
@@ -72,6 +96,9 @@ export const memoryKeys = {
     ["memory", "items", workspaceId, "one", itemId] as const,
   itemEvents: (workspaceId: string, itemId: string) =>
     ["memory", "items", workspaceId, "events", itemId] as const,
+  agentGrants: (workspaceId: string) => agentTeamMemoryGrantsQueryKey(workspaceId),
+  agentGrant: (workspaceId: string, agentId: string) =>
+    agentTeamMemoryGrantQueryKey(workspaceId, agentId),
 };
 
 export function useMemorySettings(workspaceId: string, enabled = true) {
@@ -85,11 +112,19 @@ export function useMemorySettings(workspaceId: string, enabled = true) {
 
 /** 「팀 고지」: any active human member may read it, guests included (#3212). */
 export function useMemoryNotice(workspaceId: string, enabled = true) {
+  const client = useQueryClient();
+  const queryKey = memoryKeys.notice(workspaceId);
+  const absentCached = serverSaysAbsent(client.getQueryState<MemoryNotice>(queryKey)?.error);
   return useQuery<MemoryNotice>({
-    queryKey: memoryKeys.notice(workspaceId),
+    queryKey,
     queryFn: () => getMemoryNotice(workspaceId),
-    enabled,
+    // A server that answered 404/405/501 has no memory routes; mounting another observer
+    // (e.g. falling back from /ai/memory to Overview) must not retry and flap back to pending.
+    enabled: enabled && !absentCached,
     retry: retryUnlessAbsent,
+    retryOnMount: !absentCached,
+    refetchOnMount: (query) => !serverSaysAbsent(query.state.error),
+    refetchOnWindowFocus: (query) => !serverSaysAbsent(query.state.error),
   });
 }
 
@@ -245,7 +280,7 @@ export function useEvidenceMessages(
 ) {
   const ids = evidence.map((row) => row.messageId).join(",");
   return useQuery<Record<string, Message | null>>({
-    queryKey: memoryKeys.evidenceText(workspaceId, channelId, ids),
+    queryKey: memoryKeys.evidenceMessages(workspaceId, channelId, ids),
     queryFn: async () => {
       const wanted = new Set(evidence.map((row) => row.messageId.toLowerCase()));
       const found = new Map<string, Message>();
@@ -275,6 +310,44 @@ export function useEvidenceMessages(
     },
     enabled: enabled && evidence.length > 0,
     staleTime: 60_000,
+    retry: false,
+  });
+}
+
+// ---- 기억 주제 목록 (ADR-0196 증보 기2, #7903) --------------------------------
+interface MemoryTopicsSnapshot { readonly groups: readonly ChannelMemoryTopicsGroup[]; readonly nextCursor?: string; readonly hasMore: boolean }
+export function useMemoryTopics(workspaceId: string, memberId: string, channelId: string, enabled: boolean) {
+  const scopeKey = `${workspaceId.toLowerCase()}:${memberId.toLowerCase()}:${channelId.toLowerCase()}`;
+  const [controller] = useState(() => createGuardedQuery<MemoryTopicsSnapshot>());
+  const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
+  const fetchPage = useCallback(async (signal: AbortSignal, cursor?: string): Promise<MemoryTopicsSnapshot> => {
+    const opts = { ...(cursor ? { cursor } : {}), signal };
+    if (channelId !== "") { const r = await readChannelMemoryTopicsPage(workspaceId, channelId, opts); return { groups: r.topics.length > 0 ? [{ channelId, topics: r.topics }] : [], ...(r.nextCursor ? { nextCursor: r.nextCursor } : {}), hasMore: r.hasMore }; }
+    const r = await readWorkspaceMemoryTopicsPage(workspaceId, opts);
+    return { groups: r.channels, ...(r.nextCursor ? { nextCursor: r.nextCursor } : {}), hasMore: r.hasMore };
+  }, [workspaceId, channelId]);
+  const reload = useCallback(() => controller.run(({ signal }) => fetchPage(signal), { scopeKey }), [controller, fetchPage, scopeKey]);
+  const loadMore = useCallback(() => {
+    const cur = controller.getState();
+    if (cur.status !== "granted" || cur.scopeKey !== scopeKey || !cur.data.hasMore || !cur.data.nextCursor || cur.fetching) return;
+    const base = cur.data;
+    return controller.run(async ({ signal }) => {
+      const next = await fetchPage(signal, base.nextCursor);
+      const dup = next.nextCursor === base.nextCursor;
+      return { groups: mergeMemoryTopicGroups(base.groups, next.groups), ...(!dup && next.nextCursor ? { nextCursor: next.nextCursor } : {}), hasMore: !dup && next.hasMore };
+    }, { scopeKey });
+  }, [controller, fetchPage, scopeKey]);
+  useEffect(() => { if (!enabled) { controller.purgeScope(scopeKey); return; } void reload(); }, [enabled, controller, scopeKey, reload]);
+  const cur = state.scopeKey === scopeKey ? state : null, absent = cur?.status === "denied" && serverSaysAbsent(cur.error);
+  return { groups: cur?.status === "granted" ? cur.data.groups : [], hasMore: cur?.status === "granted" && cur.data.hasMore, isFetchingMore: cur?.status === "granted" && cur.fetching, isPending: enabled && (cur === null || cur.status === "checking"), isError: cur?.status === "error", denied: cur?.status === "denied" && !absent, absent, reload, loadMore };
+}
+
+/** Server-operator check for summary AI selection (`GET /v1/provider/link`, fail-closed). */
+export function useSummaryAiOperator(enabled: boolean) {
+  return useGuardedCachedQuery({
+    queryKey: ["settings", "provider-link"],
+    queryFn: fetchProviderLink,
+    enabled,
     retry: false,
   });
 }
@@ -385,5 +458,139 @@ export function useTimelineEvents(workspaceId: string, itemIds: readonly string[
       queryFn: () => getMemoryItemEvents(workspaceId, itemId),
       retry: false,
     })),
+  });
+}
+
+// ---- 에이전트별 팀 기억 허용 (ADR-0196 증보 2026-12-02 · ADR-0229 R55, #7410) ---
+
+/**
+ * Workspace-admin eligible agent list for per-agent team-memory grants.
+ * Caller passes `enabled = isTeamMemoryAdminRole(role)` so members and guests
+ * never fire a request; older servers (404/405/501) and stale 403s do not retry.
+ */
+export function useAgentTeamMemoryGrants(workspaceId: string, enabled: boolean) {
+  return useQuery<AgentTeamMemoryGrant[]>({
+    queryKey: memoryKeys.agentGrants(workspaceId),
+    queryFn: () => listAgentTeamMemoryGrants(workspaceId),
+    enabled,
+    retry: retryUnlessAbsentOrForbidden,
+  });
+}
+
+function replaceGrantInList(
+  previous: AgentTeamMemoryGrant[] | undefined,
+  updated: AgentTeamMemoryGrant
+): AgentTeamMemoryGrant[] | undefined {
+  if (!previous) return previous;
+  let replaced = false;
+  const next = previous.map((row) => {
+    if (row.agentId === updated.agentId) {
+      replaced = true;
+      return updated;
+    }
+    return row;
+  });
+  return replaced ? next : previous;
+}
+
+/**
+ * Grant team-memory reading to one agent (R55). Never mutates optimistically:
+ * updates the list from the server response and invalidates so the list always
+ * reflects authoritative server state.
+ */
+export function useGrantAgentTeamMemory(workspaceId: string) {
+  const client = useQueryClient();
+  const key = memoryKeys.agentGrants(workspaceId);
+  return useMutation({
+    mutationFn: (agentId: string) => grantAgentTeamMemory(workspaceId, agentId),
+    onSuccess: (result) => {
+      client.setQueryData<AgentTeamMemoryGrant[]>(key, (prev) =>
+        replaceGrantInList(prev, result.grant)
+      );
+      client.setQueryData<AgentTeamMemoryGrant>(
+        memoryKeys.agentGrant(workspaceId, result.grant.agentId),
+        result.grant
+      );
+      void client.invalidateQueries({ queryKey: key });
+      void client.invalidateQueries({
+        queryKey: memoryKeys.agentGrant(workspaceId, result.grant.agentId),
+      });
+    },
+    onError: () => {
+      void client.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/**
+ * Revoke team-memory reading from one agent (R55). Confirmation-free one click;
+ * updates from the server response and re-syncs the list on both success and failure.
+ */
+export function useRevokeAgentTeamMemory(workspaceId: string) {
+  const client = useQueryClient();
+  const key = memoryKeys.agentGrants(workspaceId);
+  return useMutation({
+    mutationFn: (agentId: string) => revokeAgentTeamMemory(workspaceId, agentId),
+    onSuccess: (result) => {
+      client.setQueryData<AgentTeamMemoryGrant[]>(key, (prev) =>
+        replaceGrantInList(prev, result.grant)
+      );
+      client.setQueryData<AgentTeamMemoryGrant>(
+        memoryKeys.agentGrant(workspaceId, result.grant.agentId),
+        result.grant
+      );
+      void client.invalidateQueries({ queryKey: key });
+      void client.invalidateQueries({
+        queryKey: memoryKeys.agentGrant(workspaceId, result.grant.agentId),
+      });
+    },
+    onError: () => {
+      void client.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/**
+ * Single-agent team-memory grant state (R55/R56, #7412).
+ * Only the agent's active non-guest human owner or a workspace admin may read it;
+ * callers pass `enabled` accordingly so other members never send a 403 request.
+ */
+export function useAgentTeamMemoryGrant(
+  workspaceId: string,
+  agentId: string,
+  enabled: boolean
+) {
+  return useGuardedCachedQuery<AgentTeamMemoryGrant>({
+    queryKey: memoryKeys.agentGrant(workspaceId, agentId),
+    queryFn: () => getAgentTeamMemoryGrant(workspaceId, agentId),
+    enabled,
+    retry: retryUnlessAbsentOrForbidden,
+  });
+}
+
+/**
+ * Turn off (`optedOut: true`) or resume (`optedOut: false`) team-memory reading
+ * for an agent owned by the current human member (R56, #7412). Never mutates
+ * optimistically: updates both single and list caches from the server response.
+ */
+export function useOwnerAgentTeamMemoryOptOut(workspaceId: string, agentId: string) {
+  const client = useQueryClient();
+  const singleKey = memoryKeys.agentGrant(workspaceId, agentId);
+  const listKey = memoryKeys.agentGrants(workspaceId);
+  return useMutation({
+    mutationFn: (optedOut: boolean) =>
+      putAgentTeamMemoryOwnerOptOut(workspaceId, agentId, optedOut),
+    onSuccess: (result) => {
+      client.setQueryData<AgentTeamMemoryGrant>(singleKey, result.grant);
+      client.setQueryData<AgentTeamMemoryGrant[]>(listKey, (prev) =>
+        replaceGrantInList(prev, result.grant)
+      );
+      void client.invalidateQueries({ queryKey: singleKey });
+      void client.invalidateQueries({ queryKey: listKey });
+    },
+    onError: () => {
+      void client.invalidateQueries({ queryKey: singleKey });
+      void client.invalidateQueries({ queryKey: listKey });
+    },
   });
 }

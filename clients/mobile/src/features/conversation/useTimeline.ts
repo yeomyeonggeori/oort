@@ -6,8 +6,6 @@ import {
   fetchMessages,
   fetchReactionSnapshot,
   fetchThreadReplies,
-  sendMessage,
-  sendThreadReply,
   setPin,
   setReaction,
   uuidEq,
@@ -40,7 +38,6 @@ import {
   type ReconnectResync,
   type VisibleSeqRange,
 } from '@momo/core/features/timeline/reconnectResync';
-import {isMessageBeforeLeave, pendingAfterSendFailure} from '@momo/core/features/channels/dmLeave';
 import {
   pruneRecoveryMarkers,
   RECOVERY_MARKER_TTL_MS,
@@ -51,34 +48,37 @@ import {
   NO_RECOVERY,
   type RecoveryMarkerVerdict,
 } from '@momo/core/features/timeline/recoveryMarker';
-import {subscribeRestOutcome} from '@momo/core/lib/http';
 import {
   isFailedRow,
   isSendingRow,
-  isServerAnswer,
-  pickAutoResends,
-  recordSendFailure,
-  resendAllContinuesAfter,
   type SendFailureKind,
-  type SendFailureRecord,
 } from '@momo/core/features/connection/sendFailure';
-import NetInfo from '@react-native-community/netinfo';
-import {isOnlineFromNetInfo} from '../../query/queryClient';
-import {onAppBackground} from '../connection/appBackground';
-import {deviceOnlineNow} from '../connection/deviceOnline';
 import {
   bundleCarriesOptions,
-  bundleHead,
-  bundleMayPost,
-  failBundleTail,
   planSendBundle,
-  postBundleInOrder,
-  retryBundleTail,
-  type BundlePoster,
 } from '@momo/core/features/expressions/sendBundle';
 import type {Expression} from '@momo/core/features/expressions/types';
-import {forgetFailedSend, readFailedSends, rememberFailedSend} from './failedSends';
-import {SEEK_MAX_PAGES, seekPageLimit, SeekOutcome} from './jumpSeek';
+import {forgetFailedSend, readStoredSends} from './failedSends';
+import type {SendFailure} from './sendMark';
+import {
+  listenSendLine,
+  restoreSendLine,
+  sendLineDiscard,
+  sendLineEntry,
+  sendLineFailure,
+  sendLineFailureKind,
+  sendLineResend,
+  sendLineRows,
+  sendLineSend,
+} from './sendLine';
+import {
+  AROUND_MAX_PAGES,
+  SEEK_MAX_PAGES,
+  seekAroundPageLimit,
+  seekAroundStartCursor,
+  seekPageLimit,
+  SeekOutcome,
+} from './jumpSeek';
 import {
   addPending,
   applyEditedMessage,
@@ -90,6 +90,7 @@ import {
   pinSettledEchoes,
   reconcileMessages,
   removePending,
+  retryPending,
   unsettledPending,
   type EchoPins,
   type PendingMessage,
@@ -108,12 +109,19 @@ import {
 } from '@momo/core/features/timeline/reactions';
 import {endedStreamRunIds} from '@momo/core/features/timeline/streamStop';
 import type {UnfurlMap} from '@momo/core/features/timeline/unfurl';
+import type {OriginRefMessageShape, ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
 import {isBelowHistoryFloor} from '@momo/core/features/channels/dmLeave';
 import {seedEndedRuns} from '../agents/endedRuns';
 import {useMessageUnfurls} from './useMessageUnfurls';
+import {useOriginRefs} from './OriginLine';
+import {
+  isWorkspaceAuthStale,
+  nextWorkspaceAuthSeq,
+  recordWorkspaceAuthDenial,
+} from '../workspace/queries';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ChannelRail} from '../../realtime/channelRail';
-import {hapticScope} from '../../lib/haptics';
+import {hapticScope, type HapticEvent} from '../../lib/haptics';
 
 // =============================================================================
 // One channel's messages: load, receive, send.
@@ -286,6 +294,18 @@ export interface UseTimelineResult {
    */
   failureKinds: ReadonlyMap<string, SendFailureKind>;
   /**
+   * 못 보낸 글마다 줄의 사실(#6838): 이유 여덟 가운데 하나와 거절 판정. 말풍선 옆 연필(「입력창으로」)과 눌러 펼치는 이유 문장이 읽는다.
+   * 줄이 모르는 실패 행은 키가 없다.
+   */
+  failures: ReadonlyMap<string, SendFailure>;
+  /** 이 대화의 실패한 글을 모두 이 기기에서 지운다(#6838 알약의 「모두 지우기」 — 확인은 부르는 쪽이 받는다). 지운 수를 돌려준다. */
+  discardAll: () => number;
+  /**
+   * 10초가 지난 기다리는 글을 지운다(#6838, 길게 누르면 뜨는 메뉴). 줄이 먼저 지운다: 요청이 날아가 있으면 줄이 거절하고(같은 열쇠의 요청을 서버가
+   * 받았을 수 있다) 행도 그대로다. 지웠으면 그 글의 요청은 더 나가지 않는다.
+   */
+  discardWaiting: (clientMsgId: string) => boolean;
+  /**
    * 보내지 못한 메시지를 이 기기에서만 지운다(#5210). 판정은 코어 `discardPending` 이고 서버로 가는 길이
    * 없다. 지운 행을 돌려주고, 지우지 않았으면(보내는 중·이미 없음) null.
    */
@@ -332,6 +352,16 @@ export interface UseTimelineResult {
    * 수치(쪽 크기·쪽 상한·맥락 줄)와 그 이유는 `jumpSeek.ts` 머리말이다. 읽는 동안 `loadingOlder` 가 서서 손으로 올리는 읽기와 겹치지 않는다.
    */
   seekOlder: (untilSeq: number, isCancelled: () => boolean) => Promise<SeekOutcome>;
+  /**
+   * 300줄 경계 밖의 오래된 검색 결과로 갈 때 그 줄 주변만 따로 띄운 창(#6028).
+   * 라이브 `state` 는 건드리지 않아 끊긴 틈이 생기지 않으며, `exitWindow` 나 새 전송 · 채널 이동으로 돌아온다.
+   */
+  windowState: TimelineState | null;
+  windowReachedStart: boolean;
+  /** `untilSeq` 주변 한 창을 `before=` 로 읽어 `windowState` 에 세운다. */
+  seekAround: (untilSeq: number, isCancelled: () => boolean) => Promise<SeekOutcome>;
+  /** 주변 창을 닫고 라이브 타임라인으로 돌아간다. */
+  exitWindow: () => void;
   reload: () => void;
   loadingOlder: boolean;
   reachedStart: boolean;
@@ -362,9 +392,22 @@ export interface UseTimelineResult {
   unfurls: UnfurlMap;
   /** 작성자가 이 메시지의 링크 미리보기를 모두에게서 지운다. **던진다** — 문장은 부른 쪽이 고른다. */
   removeUnfurls: (message: Message) => Promise<void>;
+  originRefs: ReadonlyMap<string, readonly ResolvedMessageRef[]>;
+  resolveVisibleOrigins: (visibleMessages: readonly OriginRefMessageShape[]) => void;
 }
 
 export {RECOVERY_MARKER_TTL_MS};
+
+function stripMessageResolvedRefs(message: Message): Message {
+  if (message.resolvedRefs === undefined) return message;
+  const rest: Message = {...message};
+  delete rest.resolvedRefs;
+  return rest;
+}
+
+function stripMessagesResolvedRefs(batch: Message[]): Message[] {
+  return batch.some(m => m.resolvedRefs !== undefined) ? batch.map(stripMessageResolvedRefs) : batch;
+}
 
 export function useTimeline(
   rail: ChannelRail | null,
@@ -382,6 +425,8 @@ export function useTimeline(
   const historyFloorRef = useRef(historyFloor);
   historyFloorRef.current = historyFloor;
   const [state, setState] = useState<TimelineState>(emptyTimeline);
+  const [windowState, setWindowState] = useState<TimelineState | null>(null);
+  const [windowReachedStart, setWindowReachedStart] = useState(false);
   const [status, setStatus] = useState<UseTimelineResult['status']>('loading');
   const [loadedChannelId, setLoadedChannelId] = useState<string | null>(null);
   const [resume, setResume] = useState<ResumeInfo>({
@@ -485,7 +530,8 @@ export function useTimeline(
       serverOffsetRef.current = measuredOffset;
       setServerOffsetMs(measuredOffset);
     }
-    setState(s => reconcileMessages(s, batch));
+    const cleanBatch = stripMessagesResolvedRefs(batch);
+    setState(s => reconcileMessages(s, cleanBatch));
     // 복구 표지는 「여기까지 복구했다」는 한 번의 알림이다(#4016). 표지보다 새 메시지가 오면 그 알림은
     // 할 일을 마쳤으므로 걷는다 — 상시로 남으면 지난 일을 계속 말하는 줄이 된다. 같은 배치로 표지가
     // 서는 순서는 `addMarker` 가 배치 **뒤**에 부르므로 이 줄이 방금 선 표지를 지우지 않는다.
@@ -496,10 +542,20 @@ export function useTimeline(
   // 줄을 들이지 않으므로 `applyBatch` 의 도착 장부(`newestSeqRef` 커서·든 줄 id·복구 표지 판정)를
   // 지나지 않는다. 지나면 못 찾은 줄의 편집이 꼬리 커서를 앞세우고 「든 줄」로 등록된다. 든 줄에 대한
   // 장부는 모두 이미 되어 있다. 판정은 코어 한 곳이다.
+  const {
+    originRefs,
+    acceptInline: acceptInlineOrigins,
+    resolveVisible: resolveVisibleOrigins,
+    clearMessage: clearOriginRef,
+    reset: resetOriginRefs,
+  } = useOriginRefs(workspaceId, channelId, authorMemberId);
   const applyEdited = useCallback((edited: Message) => {
     touchResync(edited.id);
-    setState(s => applyEditedMessage(s, edited));
-  }, [touchResync]);
+    if (edited.refs !== undefined && edited.resolvedRefs === undefined) clearOriginRef(edited.id);
+    const cleanEdited = stripMessageResolvedRefs(edited);
+    setState(s => applyEditedMessage(s, cleanEdited));
+    setWindowState(w => (w === null ? null : applyEditedMessage(w, cleanEdited)));
+  }, [touchResync, clearOriginRef]);
 
   // 새 메시지가 오지 않아도 표지는 오래 남지 않는다 — 일정 시간 뒤에 스스로 걷힌다.
   const markerTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
@@ -559,151 +615,112 @@ export function useTimeline(
   // list needs it to draw a failed reply with its 「↳ ○○님 스레드에 답글」 line (#4888), and both surfaces still share
   // one array and one settle effect.
 
-  // 보내지 못한 글의 장부(#5222). 코어 `PendingMessage` 는 웹과 나눠 쓰므로 건드리지 않고 행 곁에 clientMsgId 로 둔다(`replyToId` 같은 칸과 달리
-  // 행에 싣지 않는다). 자동 재전송의 판정(어떤 실패를 몇 번 얼마 동안)은 코어 `pickAutoResends` 하나다 - 웹 `useTimeline` 과 같은 길이다.
-  const failuresRef = useRef(new Map<string, SendFailureRecord>());
+  // 보내지 못한 글의 원인 한 줄(#5222). 언제 · 몇 번 다시 보내고 무엇을 실패로 보는지는 보내기 줄(`sendLine.ts` → 코어 #6720)이 쥐고, 이 훅은 자기
+  // 대화의 행 모양과 이 한 줄만 그린다. 원인은 줄의 기록에서 읽는다(`sendLineFailureKind`) - 화면 훅에 따로 된 재시도 판정은 없다.
   const [failureKinds, setFailureKinds] = useState<ReadonlyMap<string, SendFailureKind>>(
     () => new Map(),
   );
+  const [failures, setFailures] = useState<ReadonlyMap<string, SendFailure>>(() => new Map());
   const syncFailureKinds = useCallback(() => {
     const next = new Map<string, SendFailureKind>();
-    for (const [id, record] of failuresRef.current) {
-      if (record.kind !== null) next.set(id, record.kind);
+    const facts = new Map<string, SendFailure>();
+    for (const row of pendingRef.current) {
+      if (!isFailedRow(row)) continue;
+      const kind = sendLineFailureKind(row.clientMsgId);
+      if (kind !== null) next.set(row.clientMsgId, kind);
+      const fact = sendLineFailure(row.clientMsgId);
+      if (fact !== null) facts.set(row.clientMsgId, fact);
     }
-    setFailureKinds(next);
+    setFailures(current =>
+      current.size === facts.size &&
+      [...facts].every(([id, fact]) => current.get(id)?.reason === fact.reason && current.get(id)?.rejected === fact.rejected)
+        ? current
+        : facts,
+    );
+    // 줄이 스스로 다시 보내는 동안 사건이 잦다: 같은 내용이면 같은 지도를 둬서 목록 전체를 다시 그리지 않는다.
+    setFailureKinds(current =>
+      current.size === next.size &&
+      [...next].every(([id, kind]) => current.get(id) === kind)
+        ? current
+        : next,
+    );
   }, []);
-  // 채널을 떠날 때 아직 날아가던 요청의 열쇠. 그 요청이 실패로 끝나면 이 기기에 남겨 돌아왔을 때 실패 행이 되게 한다.
-  const orphansRef = useRef(new Set<string>());
-  /** 이 글은 끝났다(보냈다·지웠다·서버가 이미 받았다): 장부와 이 기기의 저장본에서 지운다. */
+  // 사람이 누른 보내기 · 다시 보내기의 진동 자리(글 열쇠 → 그때 잡은 범위). 그 글이 끝내 실패하면 한 번 울리고, 그 사이 화면 · 앱을 떠났다 돌아왔으면
+  // 울리지 않는다(`hapticScope`). 묶음은 머리 행에만 둔다: 한 번 누른 일에 한 번이다.
+  const failureFeedbackRef = useRef(new Map<string, (event: HapticEvent) => void>());
+  const armFailureFeedback = useCallback((row: Pick<PendingMessage, 'clientMsgId' | 'channelId'>) => {
+    const epoch = sendEpochRef.current;
+    failureFeedbackRef.current.set(
+      row.clientMsgId,
+      hapticScope(() => sendEpochRef.current === epoch && channelRef.current === row.channelId),
+    );
+  }, []);
+  /** 이 글은 끝났다(지웠다·서버가 이미 받았다): 보내기 줄과 이 기기의 저장본에서 지운다. */
   const forgetRow = useCallback(
     (row: Pick<PendingMessage, 'clientMsgId' | 'channelId'>) => {
-      orphansRef.current.delete(row.clientMsgId);
+      sendLineDiscard(row.clientMsgId);
       forgetFailedSend(workspaceId, row.channelId, row.clientMsgId);
-      if (failuresRef.current.delete(row.clientMsgId)) syncFailureKinds();
     },
-    [workspaceId, syncFailureKinds],
+    [workspaceId],
   );
 
-  const post = useCallback(
-    async (row: PendingMessage, automatic = false): Promise<boolean> => {
-      const epoch = sendEpochRef.current;
-      const feedback = hapticScope(() =>
-        sendEpochRef.current === epoch && channelRef.current === row.channelId,
-      );
-      try {
-        const rootId = row.rootId;
-        const attachmentIds = row.attachments?.map(attachment => attachment.id);
-        // 입력칸 ✕로 끈 채 보낸 메시지의 재시도도 **같은 요청**이다(#5016). 서버는 이미 저장된 메시지의 재시도에서 이
-        // 필드를 다시 판단하지 않으므로, 여기서 떨구는 순간 사람이 끈 카드가 되살아난다. 켠 때만 키가 간다.
-        const suppress = row.suppressUnfurl === true ? {suppressUnfurl: true as const} : {};
-        const attached =
-          attachmentIds === undefined || attachmentIds.length === 0 ? {} : {attachmentIds};
-        const replyOptions = {...attached, ...suppress};
-        const confirmed = await (rootId === undefined
-          ? sendMessage(workspaceId, row.channelId, row.clientMsgId, row.body, {
-              ...(row.replyToId === undefined
-                ? {}
-                : {replyToId: row.replyToId}),
-              ...attached,
-              ...suppress,
-            })
-          : sendThreadReply(
-              workspaceId,
-              row.channelId,
-              rootId,
-              row.clientMsgId,
-              row.body,
-              // 아무것도 싣지 않는 답글은 예전과 같은 호출(옵션 자리가 비어 있음)이다.
-              Object.keys(replyOptions).length === 0 ? undefined : replyOptions,
-            ));
-        // The response IS the committed server echo (seq-authoritative), so
-        // merging it is not optimistic rendering: it is the same reconcile the
-        // realtime frame gets, and whichever arrives second dedupes by seq.
-        if (channelRef.current === row.channelId) applyBatch([confirmed]);
-        expressionStore?.recordSuccess(`message:${row.clientMsgId}`, row.body);
-        updatePending(list => removePending(list, row.clientMsgId));
-        forgetRow(row);
-        return true;
-      } catch (error: unknown) {
-        // ADR-0177 증보 2026-11-14 D17: 같은 키의 글이 이미 내 읽기 하한 아래에 저장돼 있다(나가기 전 대화의 글). 실패 행·실패
-        // 기록·이 기기의 못 보낸 글·진동 없이 조용히 지운다.
-        if (isMessageBeforeLeave(error)) {
-          updatePending(list => pendingAfterSendFailure(list, row.clientMsgId, error).list);
-          forgetRow(row);
-          return false;
+  // 보내기 줄의 사건을 이 대화의 행에 옮긴다. 다른 대화의 글은 이 목록에 없어 지나간다(줄은 그 글을 계속 보낸다).
+  //   단계가 바뀜   보내는 모양 하나다(줄 서는 중 · 보내는 중 · 다음 시도를 기다리는 중) - 스스로 다시 보내는 동안 실패 모양과 오가지 않는다.
+  //   확정         서버의 확정본을 같은 합류(`applyBatch`)로 들인 **뒤에** 행을 뺀다(에코의 시각을 잇는 장부가 대기 목록을 읽는다).
+  //   실패         지금의 실패 줄이다. 진동은 사람이 누른 보내기의 이 마지막 실패에 한 번이고, 스스로 다시 보낸 시도의 실패에는 사건이 없다. 되살린 글은
+  //                누른 범위가 없어 울리지 않는다.
+  //   조용히 지움 · 사라짐   행만 뺀다(나가기 전 대화의 글 · 저장본이 지워진 글).
+  useEffect(
+    () =>
+      listenSendLine(event => {
+        const listed = pendingRef.current.find(p => p.clientMsgId === event.clientMsgId);
+        switch (event.type) {
+          case 'confirmed': {
+            const message = event.result as Message | undefined;
+            const channel = event.row?.channelId ?? message?.channelId;
+            if (message !== undefined && channelRef.current !== null && uuidEq(channelRef.current, channel)) {
+              applyBatch([message]);
+            }
+            if (event.row !== null) {
+              expressionStore?.recordSuccess(`message:${event.clientMsgId}`, event.row.body);
+            }
+            failureFeedbackRef.current.delete(event.clientMsgId);
+            if (listed !== undefined) {
+              updatePending(list => removePending(list, event.clientMsgId));
+              syncFailureKinds();
+            }
+            return;
+          }
+          case 'dropped':
+          case 'gone':
+            failureFeedbackRef.current.delete(event.clientMsgId);
+            if (listed !== undefined) {
+              updatePending(list => removePending(list, event.clientMsgId));
+              syncFailureKinds();
+            }
+            return;
+          case 'stage':
+            if (listed !== undefined && !isSendingRow(listed)) {
+              updatePending(list => retryPending(list, event.clientMsgId));
+              syncFailureKinds();
+            }
+            return;
+          case 'failed': {
+            const feedback = failureFeedbackRef.current.get(event.clientMsgId);
+            failureFeedbackRef.current.delete(event.clientMsgId);
+            if (listed === undefined) return;
+            updatePending(list => failPending(list, event.clientMsgId));
+            syncFailureKinds();
+            feedback?.('actionFailed');
+            return;
+          }
         }
-        // The row stays where it is and states 전송 실패 with a retry, in place.
-        // No toast: a failure reported far from the message it belongs to makes
-        // the person hunt for which message failed.
-        const record = recordSendFailure(
-          failuresRef.current.get(row.clientMsgId),
-          error,
-          deviceOnlineNow(),
-          Date.now(),
-          automatic,
-        );
-        const listed = pendingRef.current.some(p => p.clientMsgId === row.clientMsgId);
-        const orphan = orphansRef.current.delete(row.clientMsgId);
-        // 목록에도 없고 떠난 채널의 고아도 아니면 서버의 echo 가 이미 정착시킨 행이다(응답만 늦게 실패했다): 글은 서버에 있으므로
-        // 되살릴 것이 없다.
-        if (listed || orphan) {
-          failuresRef.current.set(row.clientMsgId, record);
-          syncFailureKinds();
-          if (listed) updatePending(list => failPending(list, row.clientMsgId));
-          // 스레드 답글(`rootId` 가 있는 행)도 대화의 글과 똑같이 남긴다(#5262): 행이 뿌리(`rootId`)를 싣고 다녀서
-          // 되살린 행이 스스로 어느 스레드의 답글인지 안다. 돌아온 행은 스레드 화면(`repliesPending`)과 대화 목록(실패한 답글은 목록에도
-          // 선다, `isChannelListEcho`) 어느 쪽에서나 기존 실패 행 그대로 그려지고, 다시 보내기는 `post` 가 뿌리로 답글 길을 탄다.
-          rememberFailedSend(workspaceId, row, record.kind);
-        }
-        // 저절로 다시 보낸 시도가 실패한 것은 소리 없이 지나간다: 사람이 누르지 않은 일에 진동을 주지 않는다.
-        if (!automatic) feedback('actionFailed');
-        return false;
-      }
-    },
-    [workspaceId, applyBatch, updatePending, expressionStore, forgetRow, syncFailureKinds],
-  );
-
-  // 이모티콘 + 글 묶음의 앞 메시지가 나가지 못했다(#5452): 보내지 않은 뒤 메시지를 실패 모양으로 맞춘다. 글을 잃지 않게 행은 남기고, 이유 한 줄은 앞 메시지와 같다(같은 실패다).
-  // 이 기기에도 남겨서 앱을 다시 켠 뒤에도 같은 순서 규칙(`after`)이 돌아온다.
-  const heldRows = useCallback(
-    (rows: PendingMessage[], because: PendingMessage) => {
-      const record = failuresRef.current.get(because.clientMsgId);
-      updatePending(list => failBundleTail(list, because.clientMsgId));
-      for (const row of rows) {
-        if (record !== undefined) {
-          failuresRef.current.set(
-            row.clientMsgId,
-            recordSendFailure(
-              failuresRef.current.get(row.clientMsgId),
-              record.failure,
-              deviceOnlineNow(),
-              Date.now(),
-              false,
-            ),
-          );
-        }
-        rememberFailedSend(workspaceId, row, record?.kind ?? null);
-      }
-      syncFailureKinds();
-    },
-    [workspaceId, updatePending, syncFailureKinds],
-  );
-
-  /** 머리 행을 보내고, 묶음이면 뒤 행을 이어서 보낸다. 처음 보내기·다시·모두 다시·저절로 다시가 모두 이 한 길을 지난다(순서 문은 코어 `postBundleInOrder`). */
-  const postChain = useCallback(
-    (head: PendingMessage, automatic: boolean): Promise<boolean> => {
-      const poster: BundlePoster = {
-        list: () => pendingRef.current,
-        post: row => post(row, automatic),
-        held: heldRows,
-      };
-      return postBundleInOrder(head, poster);
-    },
-    [post, heldRows],
+      }),
+    [applyBatch, expressionStore, updatePending, syncFailureKinds],
   );
 
   /**
-   * 보내기의 한 길: 행을 대기 목록에 세우고 머리 행부터 보낸다. 채널 글(`send`)과 스레드 답글(`sendReply`)이 같은 길이다(#5490) - 표현이 있으면 행이 둘이고 순서·멱등·실패 규칙은 둘 다 코어 묶음 규칙 하나다.
+   * 보내기의 한 길: 행을 대기 목록에 세우고 보내기 줄에 넘긴다. 채널 글(`send`)과 스레드 답글(`sendReply`)이 같은 길이다(#5490) - 표현이 있으면 행이 둘이고 순서·멱등·실패 규칙은 둘 다 코어 묶음 규칙 하나다.
    * 답글이면 **모든 행이** `rootId` 를 싣는다(큰 그림도 같은 스레드에 달린다). 인용·첨부·링크 미리보기 끄기는 마지막 행만 나른다.
    */
   const sendRows = useCallback(
@@ -773,10 +790,17 @@ export function useTimeline(
                 message.after,
               ),
             );
+      // 목록에 먼저 세운다: 줄의 사건(단계 · 거절 실패)은 넘기는 그 자리에서 온다.
+      if (rootId === undefined) {
+        setWindowState(null);
+        setWindowReachedStart(false);
+      }
       updatePending(list => rows.reduce(addPending, list));
-      await postChain(rows[0], false);
+      armFailureFeedback(rows[0]);
+      // 묶음의 뒤 메시지는 앞 메시지가 확정되기 전에는 나가지 않는다(줄이 코어 `bundleMayPost` 로 지킨다).
+      for (const row of rows) sendLineSend(workspaceId, row);
     },
-    [channelId, authorMemberId, postChain, updatePending],
+    [workspaceId, channelId, authorMemberId, updatePending, armFailureFeedback],
   );
 
   const send = useCallback(
@@ -799,120 +823,80 @@ export function useTimeline(
     [applyBatch],
   );
 
+  // The key is REUSED on purpose: a failed POST may still have committed (a dropped response, a timeout), and the
+  // idempotency key is exactly what turns that ambiguity into "the server returns the original message". 손으로 다시 보내면
+  // 새 5분이고, 이모티콘 + 글 묶음의 뒤 메시지에서 눌러도 앞 메시지부터다(#5452, 줄의 코어 `resendSend`).
   const resend = useCallback(
     async (clientMsgId: string) => {
       const row = pendingRef.current.find(p => p.clientMsgId === clientMsgId);
       if (!row || isSendingRow(row)) return;
-      // 이모티콘 + 글 묶음의 뒤 메시지에서 눌러도 앞 메시지부터다(#5452): 뒤가 앞지르지 못한다. 묶음이 아니면 머리는 이 행 자신이다.
-      const head = bundleHead(pendingRef.current, row);
-      if (isSendingRow(head)) return;
-      // The key is REUSED on purpose: a failed POST may still have committed
-      // (a dropped response, a timeout), and the idempotency key is exactly what
-      // turns that ambiguity into "the server returns the original message".
-      updatePending(list => retryBundleTail(list, head.clientMsgId));
-      await postChain(head, false);
+      // 묶음의 뒤 메시지에서 눌러도 앞 메시지부터 나간다: 진동은 그 머리 행의 끝에 한 번이다.
+      const head = pendingRef.current.find(p => p.clientMsgId === row.after && isFailedRow(p)) ?? row;
+      armFailureFeedback(head);
+      if (sendLineResend(clientMsgId)) return;
+      // 줄이 모르는 실패 행(줄이 그사이 거둬졌다)은 같은 행으로 새로 세운다.
+      if (sendLineEntry(clientMsgId) === undefined) {
+        updatePending(list => retryPending(list, clientMsgId));
+        syncFailureKinds();
+        sendLineSend(workspaceId, row);
+      }
     },
-    [postChain, updatePending],
+    [workspaceId, updatePending, syncFailureKinds, armFailureFeedback],
   );
 
-  // 「모두 다시 보내기」(#5222): 이 대화의 실패한 글 전부를, 보낸 순서대로, 각자 **같은 멱등 키로 한 번씩**, 앞의 글이 끝난 뒤에 다음
-  // 글을 보낸다(서버가 도착 순서로 seq 를 매기므로 뒤의 글이 앞서 나가지 않게). 네트워크로 또 실패하면 멈춘다: 서버에 닿지 못하는데 뒤의
-  // 글을 계속 두드려도 같은 실패만 쌓인다. 서버가 거절한 글은 그 글만 실패로 남기고 이어 간다(`resendAllContinuesAfter`, 웹과 같은 판정).
-  // 도는 동안 사람이 한 줄을 지웠거나 이미 나간 줄은 건너뛴다(그때그때 지금의 행을 다시 읽는다). 대상은 대화 화면 목록이 그리는 실패 행 전부다
-  // (`isChannelListEcho`: 밀어서 보낸 답글의 실패 행도 목록에 서므로 포함한다, #4888) - 단추가 센 수와 보내는 수가 같다. 답글은 `post` 가 행의 `rootId` 로 답글 길을 탄다.
+  // 「모두 다시 보내기」(#5222): 이 대화의 실패한 글 전부를, 보낸 순서대로, 각자 **같은 멱등 키로** 줄에 다시 세운다. 한 대화에서는 앞의 글이 끝난 뒤에
+  // 다음 글이 나가고(서버가 도착 순서로 seq 를 매긴다), 서버에 닿지 못하면 줄이 스스로 다시 보낸다. 서버가 거절한 글은 그 글만 실패로 남고 뒤의 글은 이어서
+  // 나간다. 대상은 대화 화면 목록이 그리는 실패 행 전부다(`isChannelListEcho`: 밀어서 보낸 답글의 실패 행도 목록에 서므로 포함한다, #4888) - 단추가 센 수와
+  // 보내는 수가 같다. 답글은 줄이 행의 `rootId` 로 답글 길을 탄다.
   const resendAll = useCallback(async () => {
+    // 거절된 글은 세지도 보내지도 않는다(#6838): 다시 보내도 같은 답이다 — 알약이 센 수(M)와 보내는 수가 같다.
     const failed = pendingRef.current.filter(
-      row => isFailedRow(row) && isChannelListEcho(row),
+      row => isFailedRow(row) && isChannelListEcho(row) && sendLineFailure(row.clientMsgId)?.rejected !== true,
     );
     for (const snapshot of failed) {
       const row = pendingRef.current.find(p => p.clientMsgId === snapshot.clientMsgId);
+      // 묶음의 뒤 메시지는 앞 메시지를 다시 보낼 때 함께 줄에 섰다(지금은 보내는 모양이다).
       if (!row || !isFailedRow(row)) continue;
-      // 묶음의 뒤 메시지는 앞 메시지의 차례에 함께 나간다(#5452). 앞이 서버에 거절돼 남아 있어도 뒤가 앞지르지 않는다.
-      if (!bundleMayPost(row, pendingRef.current)) continue;
-      updatePending(list => retryBundleTail(list, row.clientMsgId));
-      const sent = await postChain(row, false);
-      if (!sent && !resendAllContinuesAfter(failuresRef.current.get(row.clientMsgId))) break;
+      await resend(row.clientMsgId);
     }
-  }, [postChain, updatePending]);
-
-  // 결정 ⑤: 네트워크로 못 보낸 글만 연결이 돌아오면 같은 멱등 키로 저절로 다시 보낸다(한 글 3회·5분). 한 번에 한 행이고, 실패하면
-  // 다음 신호까지 쉰다. 기기가 꺼져 있다고 알면 신호를 기다린다. 판정은 코어 `pickAutoResends`(→ `judgeAutoResend`) 하나다.
-  const autoRunningRef = useRef(false);
-  const autoResendPass = useCallback(async () => {
-    if (autoRunningRef.current || deviceOnlineNow() === false) return;
-    autoRunningRef.current = true;
-    try {
-      for (;;) {
-        const [id] = pickAutoResends(pendingRef.current, failuresRef.current, Date.now());
-        const row = id === undefined ? undefined : pendingRef.current.find(p => p.clientMsgId === id);
-        if (row === undefined) return;
-        updatePending(list => retryBundleTail(list, row.clientMsgId));
-        if (!(await postChain(row, true))) return;
-      }
-    } finally {
-      autoRunningRef.current = false;
-    }
-  }, [postChain, updatePending]);
-
-  // 「연결이 돌아왔다」는 신호 둘: 기기가 꺼졌다 켜졌다(NetInfo), 서버가 답했다(5xx 응답은 아니다). 실패한 행이 없으면 콜백은 아무 일도
-  // 하지 않는다. S-A 모델이 「서버에 닿음」을 선언·해제하는 것과 같은 사실이다.
-  useEffect(() => {
-    const trigger = () => {
-      void autoResendPass();
-    };
-    let wasOnline: boolean | null = null;
-    const unsubscribeNet = NetInfo.addEventListener(netState => {
-      const online = isOnlineFromNetInfo(netState);
-      if (wasOnline === false && online) trigger();
-      wasOnline = online;
-    });
-    const unsubscribeRest = subscribeRestOutcome(outcome => {
-      if (isServerAnswer(outcome)) trigger();
-    });
-    return () => {
-      unsubscribeNet();
-      unsubscribeRest();
-    };
-  }, [autoResendPass]);
+  }, [resend]);
 
   const discard = useCallback(
     (clientMsgId: string): PendingMessage | null => {
       const result = discardPending(pendingRef.current, clientMsgId);
       if (result.discarded === null) return null;
       updatePending(() => result.list);
-      // 지운 글은 이 기기의 저장본과 장부에서도 지운다(#5222): 지우지 않으면 다음에 이 채널을 열 때 되살아난다.
+      // 지운 글은 보내기 줄과 이 기기의 저장본에서도 지운다(#5222): 지우지 않으면 다음에 이 채널을 열 때 되살아난다.
       forgetRow(result.discarded);
+      syncFailureKinds();
       return result.discarded;
     },
-    [updatePending, forgetRow],
+    [updatePending, forgetRow, syncFailureKinds],
   );
 
-  // 이 채널을 떠날 때(채널 이동·화면 닫힘)와 앱이 뒤로 갈 때(프로세스가 죽을 수 있다): 아직 날아가는 요청의 결과는 알 수 없다. 그 글을
-  // 이 기기에 「못 보낸 글」로 남겨 돌아왔을 때 같은 키의 실패 행이 되게 한다(서버가 이미 받았다면 채널을 열 때 확정 메시지와 만나 정리된다).
-  // 이미 실패한 행은 실패한 순간에 남겨 두었다. 스레드 답글의 행도 같다(#5262, `post` 의 같은 이유).
-  useEffect(() => {
-    if (!channelId) return;
-    // 장부는 한 번 만든 Map 하나를 끝까지 쓴다(다시 대입하지 않는다). 정리 함수가 같은 Map 을 읽는다.
-    const failures = failuresRef.current;
-    const keepInFlight = (leaving: boolean) => {
-      for (const row of pendingRef.current) {
-        if (row.channelId !== channelId || !isSendingRow(row)) continue;
-        if (leaving) orphansRef.current.add(row.clientMsgId);
-        rememberFailedSend(workspaceId, row, null);
-      }
-    };
-    const stopWatching = onAppBackground(() => keepInFlight(false));
-    return () => {
-      stopWatching();
-      keepInFlight(true);
-      // 떠난 채널 행의 기록은 더 읽는 곳이 없다(돌아오면 남겨 둔 저장본에서 새로 만든다).
-      let changed = false;
-      for (const row of pendingRef.current) {
-        if (row.channelId === channelId && failures.delete(row.clientMsgId)) changed = true;
-      }
-      if (changed) syncFailureKinds();
-    };
-  }, [workspaceId, channelId, syncFailureKinds]);
+  // 「모두 지우기」(#6838): 알약이 센 실패 행 전부(`isChannelListEcho` — 「모두 다시 보내기」와 같은 대상).
+  const discardAll = useCallback((): number => {
+    let gone = 0;
+    for (const row of pendingRef.current.filter(one => isFailedRow(one) && isChannelListEcho(one))) {
+      if (discard(row.clientMsgId) !== null) gone += 1;
+    }
+    return gone;
+  }, [discard]);
+
+  const discardWaiting = useCallback(
+    (clientMsgId: string): boolean => {
+      const row = pendingRef.current.find(p => p.clientMsgId === clientMsgId);
+      if (row === undefined || isFailedRow(row)) return false;
+      // 줄이 모르는 글은 지우지 않는다(줄이 거둬졌으면 이 행은 곧 실패 줄이다).
+      if (sendLineEntry(clientMsgId) === undefined) return false;
+      if (!sendLineDiscard(clientMsgId)) return false;
+      updatePending(list => removePending(list, clientMsgId));
+      forgetFailedSend(workspaceId, row.channelId, clientMsgId);
+      failureFeedbackRef.current.delete(clientMsgId);
+      return true;
+    },
+    [updatePending, workspaceId],
+  );
 
   // ---- message actions (goal RN-C5) -----------------------------------------
 
@@ -1045,6 +1029,11 @@ export function useTimeline(
       const tombstone = await deleteMessageRequest(workspaceId, message.id);
       touchResync(message.id);
       applyBatch([tombstone]);
+      setWindowState(w =>
+        w === null
+          ? null
+          : applyTombstone(w, tombstone.id, tombstone.deletedAtMs ?? Date.now()),
+      );
       // The server deletes the reaction rows with the message, so chips for a
       // tombstone would be counts for rows that no longer exist.
       reactionsRef.current = clearMessageReactions(
@@ -1054,26 +1043,39 @@ export function useTimeline(
       setReactions(reactionsRef.current);
       applyPins(removePin(pinsRef.current, message.id));
       clearUnfurls(message.id);
+      clearOriginRef(message.id);
     },
-    [workspaceId, applyBatch, applyPins, clearUnfurls, touchResync],
+    [workspaceId, applyBatch, applyPins, clearUnfurls, clearOriginRef, touchResync],
   );
 
   const loadReplies = useCallback(
     async (rootId: string): Promise<ThreadRepliesLoad> => {
       const channel = channelRef.current;
       if (channel === null) return {following: false};
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return {following: false};
       let cursor: number | undefined;
       let following = false;
       // Ascending pages until the server stops offering one. Replies are ordinary
       // channel messages, so every page lands in the same seq-ordered state the
       // channel is drawn from — loading a thread also heals the channel.
       for (;;) {
-        const page = await fetchThreadReplies(
-          workspaceId,
-          channel,
-          rootId,
-          cursor,
-        );
+        let page;
+        try {
+          page = await fetchThreadReplies(
+            workspaceId,
+            channel,
+            rootId,
+            cursor,
+          );
+        } catch (err) {
+          recordWorkspaceAuthDenial(workspaceId, err);
+          throw err;
+        }
+        if (channelRef.current !== channel || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+          return {following: false};
+        }
+        acceptInlineOrigins(page.messages, startedAtSeq);
         applyBatch(page.messages);
         hydrateUnfurls(page.messages, channel);
         // 모든 쪽이 내 따라가기 상태를 싣는다. 가장 나중에 읽은 쪽의 값이 가장 새 값이다.
@@ -1083,7 +1085,7 @@ export function useTimeline(
       }
       return {following};
     },
-    [workspaceId, applyBatch, hydrateUnfurls],
+    [workspaceId, acceptInlineOrigins, applyBatch, hydrateUnfurls],
   );
 
   const sendReply = useCallback(
@@ -1117,12 +1119,20 @@ export function useTimeline(
         from === undefined ? (newestSeqRef.current ?? 0) : (from ?? 0);
       let total = 0;
       let verdict = NO_RECOVERY;
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return {fetched: 0, verdict};
       for (;;) {
-        const page = await fetchMessages(workspaceId, channel, {
-          after,
-          limit: PAGE_LIMIT,
-        });
-        if (!stillCurrent()) break;
+        let page;
+        try {
+          page = await fetchMessages(workspaceId, channel, {
+            after,
+            limit: PAGE_LIMIT,
+          });
+        } catch (err) {
+          recordWorkspaceAuthDenial(workspaceId, err);
+          throw err;
+        }
+        if (!stillCurrent() || isWorkspaceAuthStale(workspaceId, startedAtSeq)) break;
         if (page.messages.length === 0) break;
         total += page.messages.length;
         // 이 읽기가 **새로** 들여온 남의 줄 — 병합 **전**에 코어가 판정한다. 읽는 사이 이미 들어온 줄(내 REST 응답, 레일)과 내 줄은
@@ -1133,6 +1143,7 @@ export function useTimeline(
           authorRef.current,
           verdict,
         );
+        acceptInlineOrigins(page.messages, startedAtSeq);
         applyBatch(page.messages);
         hydrateUnfurls(page.messages, channel);
         const maxSeq = page.messages.reduce((m, x) => Math.max(m, x.seq), after);
@@ -1142,7 +1153,7 @@ export function useTimeline(
       }
       return {fetched: total, verdict};
     },
-    [workspaceId, applyBatch, hydrateUnfurls],
+    [workspaceId, acceptInlineOrigins, applyBatch, hydrateUnfurls],
   );
 
   useEffect(() => {
@@ -1184,26 +1195,14 @@ export function useTimeline(
     knownIdsRef.current = new Set();
     replayWatchRef.current = null;
     markerCounterRef.current = 0;
-    // 이 기기가 남겨 둔 이 채널의 못 보낸 글을 실패 행으로 되살린다(#5222). 되살린 행은 자동 재전송 대상이 아니다(처음 실패한 때를 몰라
-    // 5분을 셀 수 없다): 장부에는 원인 한 줄의 종류만 남긴다. 다른 채널·지난 목록의 기록은 걷는다.
-    const restored = readFailedSends(workspaceId, channelId, authorMemberId);
-    const restoredIds = new Set(restored.map(r => r.row.clientMsgId));
-    for (const id of [...failuresRef.current.keys()]) {
-      if (!restoredIds.has(id)) failuresRef.current.delete(id);
-    }
-    for (const {row, kind} of restored) {
-      if (!failuresRef.current.has(row.clientMsgId)) {
-        failuresRef.current.set(row.clientMsgId, {
-          failure: null,
-          kind,
-          firstFailedAt: row.createdAtMs,
-          autoAttempts: 0,
-        });
-      }
-    }
+    // 이 기기가 남겨 둔 이 채널의 글을 보내기 줄에 되살리고(#5222, #6805), 줄이 아는 이 채널의 글을 행으로 세운다. 처음 보낸 때로부터 5분 안의 글은
+    // 줄이 이어 보내고(보내는 모양), 넘었거나 거절됐거나 옛 꼴로 남은 글은 실패 행이다. 이미 줄에 있는 글(다른 대화로 갔다 돌아옴)은 그대로 이어진다.
+    restoreSendLine(workspaceId, readStoredSends(workspaceId, authorMemberId, channelId));
+    updatePending(() => sendLineRows(workspaceId, channelId, authorMemberId));
     syncFailureKinds();
-    updatePending(() => restored.map(r => r.row));
     setState(emptyTimeline());
+    setWindowState(null);
+    setWindowReachedStart(false);
     setStatus('loading');
     setLoadedChannelId(null);
     setReachedStart(false);
@@ -1213,6 +1212,7 @@ export function useTimeline(
     setReactions(reactionsRef.current);
     applyPins(emptyPins());
     resetUnfurls();
+    resetOriginRefs();
     visibleRangeRef.current = null;
 
     // 복구되지 않은 (재)구독은 REST 로 꼬리를 메운다. 머리 페이지가 이미 왔으면
@@ -1243,9 +1243,11 @@ export function useTimeline(
     };
 
     // 1) REST head (descending page; the merge is order-agnostic).
+    const headStartedAtSeq = nextWorkspaceAuthSeq();
     fetchMessages(workspaceId, channelId, {limit: HEAD_LIMIT})
       .then(page => {
-        if (cancelled) return;
+        if (cancelled || isWorkspaceAuthStale(workspaceId, headStartedAtSeq)) return;
+        acceptInlineOrigins(page.messages, headStartedAtSeq);
         applyBatch(page.messages);
         hydrateUnfurls(page.messages, channelId);
         setReachedStart(page.nextBefore === undefined);
@@ -1263,7 +1265,8 @@ export function useTimeline(
           healTail(isFirst, headEnd);
         }
       })
-      .catch(() => {
+      .catch(err => {
+        recordWorkspaceAuthDenial(workspaceId, err);
         if (!cancelled) setStatus('error');
       });
 
@@ -1295,19 +1298,30 @@ export function useTimeline(
     // 다시 붙으면(복구 여부와 무관하게, 앱이 앞으로 돌아온 재연결 포함) 화면에 든 구간의 이력 · 반응 · 고정을 한 번 읽어 **든 줄만** 맞춘다.
     // 같으면 같은 객체라 그리기 0, 실패는 조용히(코어 `readOpenConversation`). 언제 · 몇 번은 코어 `createReconnectResync` 가 정한다(웹과 같다).
     const resync = createReconnectResync(async () => {
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return;
       const read = await readOpenConversation({
         query: resyncHistoryQuery(newestSeqRef.current, visibleRangeRef.current),
-        fetchMessages: query => fetchMessages(workspaceId, channelId, query),
+        fetchMessages: async query => {
+          try {
+            return await fetchMessages(workspaceId, channelId, query);
+          } catch (err) {
+            recordWorkspaceAuthDenial(workspaceId, err);
+            throw err;
+          }
+        },
         fetchReactions: () => fetchReactionSnapshot(workspaceId, channelId),
         fetchPins: () => fetchChannelPins(workspaceId, channelId),
       });
-      if (cancelled) return;
+      if (cancelled || isWorkspaceAuthStale(workspaceId, startedAtSeq)) return;
       const skip = resync.touched();
       if (read.messages !== null) {
         const rows = read.messages.filter(
           m => !isBelowHistoryFloor(m.seq, historyFloorRef.current),
         );
-        setState(s => reprojectHeldRows(s, rows, skip));
+        acceptInlineOrigins(rows, startedAtSeq);
+        const cleanRows = stripMessagesResolvedRefs(rows);
+        setState(s => reprojectHeldRows(s, cleanRows, skip));
         for (const m of rows) {
           if (m.state === 'deleted' && !skip.has(m.id.toLowerCase())) clearUnfurls(m.id);
         }
@@ -1394,6 +1408,7 @@ export function useTimeline(
         const messageId = event.payload.message_id;
         touchResync(messageId);
         setState(s => applyTombstone(s, messageId, event.ts));
+        setWindowState(w => (w === null ? null : applyTombstone(w, messageId, event.ts)));
         reactionsRef.current = clearMessageReactions(
           reactionsRef.current,
           messageId,
@@ -1404,6 +1419,7 @@ export function useTimeline(
         // place the pin list learns about it.
         applyPins(removePin(pinsRef.current, messageId));
         clearUnfurls(messageId);
+        clearOriginRef(messageId);
       },
       onReaction: event => {
         if (cancelled) return;
@@ -1456,6 +1472,7 @@ export function useTimeline(
     channelId,
     backfillAfter,
     applyBatch,
+    acceptInlineOrigins,
     applyEdited,
     applyPins,
     loadPins,
@@ -1463,8 +1480,10 @@ export function useTimeline(
     updatePending,
     hydrateUnfurls,
     resetUnfurls,
+    resetOriginRefs,
     applyUnfurlFrame,
     clearUnfurls,
+    clearOriginRef,
     reloadNonce,
     authorMemberId,
     syncFailureKinds,
@@ -1484,22 +1503,42 @@ export function useTimeline(
     if (channelId) loadPins(channelId);
   }, [channelId, loadPins]);
 
+  const exitWindow = useCallback(() => {
+    setWindowState(null);
+    setWindowReachedStart(false);
+  }, []);
+
   const loadOlder = useCallback(async () => {
-    if (!channelId || loadingOlder || reachedStart) return;
-    const oldest = state.oldestSeq;
+    const activeReachedStart = windowState !== null ? windowReachedStart : reachedStart;
+    const oldest = windowState !== null ? windowState.oldestSeq : state.oldestSeq;
+    if (!channelId || loadingOlder || activeReachedStart) return;
     if (oldest === null) return;
+    const startedIn = channelId;
+    const startedAtSeq = nextWorkspaceAuthSeq();
+    if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return;
+    const targetWindow = windowState !== null;
     setLoadingOlder(true);
     try {
-      const page = await fetchMessages(workspaceId, channelId, {
+      const page = await fetchMessages(workspaceId, startedIn, {
         before: oldest,
         limit: PAGE_LIMIT,
       });
-      // 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 — 그 줄의 id 도 「이미 든 줄」이다(끊긴 사이 그 오래된 줄이 수정돼 되쏘기로 오면 새 줄이 아니다).
-      for (const message of page.messages) knownIdsRef.current.add(messageIdKey(message.id));
-      setState(s => reconcileMessages(s, page.messages));
-      hydrateUnfurls(page.messages, channelId);
-      if (page.nextBefore === undefined) setReachedStart(true);
-    } catch {
+      if (channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) return;
+      acceptInlineOrigins(page.messages, startedAtSeq);
+      const cleanMessages = stripMessagesResolvedRefs(page.messages);
+      if (targetWindow) {
+        setWindowState(w => (w === null ? null : reconcileMessages(w, cleanMessages)));
+        hydrateUnfurls(page.messages, startedIn);
+        if (page.nextBefore === undefined) setWindowReachedStart(true);
+      } else {
+        // 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 — 그 줄의 id 도 「이미 든 줄」이다(끊긴 사이 그 오래된 줄이 수정돼 되쏘기로 오면 새 줄이 아니다).
+        for (const message of page.messages) knownIdsRef.current.add(messageIdKey(message.id));
+        setState(s => reconcileMessages(s, cleanMessages));
+        hydrateUnfurls(page.messages, startedIn);
+        if (page.nextBefore === undefined) setReachedStart(true);
+      }
+    } catch (err) {
+      recordWorkspaceAuthDenial(workspaceId, err);
       // Silent: the rows already on screen are still true, and the person can
       // pull again. Replacing a readable timeline with an error because its
       // NEXT page failed is the trade `status: "error"` is reserved for.
@@ -1510,17 +1549,24 @@ export function useTimeline(
     workspaceId,
     channelId,
     state.oldestSeq,
+    windowState,
+    windowReachedStart,
     loadingOlder,
     reachedStart,
+    acceptInlineOrigins,
     hydrateUnfurls,
   ]);
 
   const seekOlder = useCallback(
     async (untilSeq: number, isCancelled: () => boolean): Promise<SeekOutcome> => {
       const startedIn = channelId;
-      const from = state.oldestSeq;
+      const targetWindow = windowState !== null;
+      const from = targetWindow ? windowState.oldestSeq : state.oldestSeq;
+      const startReached = targetWindow ? windowReachedStart : reachedStart;
       if (!startedIn || from === null) return SeekOutcome.Failed;
-      if (reachedStart) return SeekOutcome.Start;
+      if (startReached) return SeekOutcome.Start;
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return SeekOutcome.Cancelled;
       // 읽는 동안 손으로 올리는 읽기(`loadOlder`)가 같은 쪽을 또 읽지 않게 한다.
       setLoadingOlder(true);
       try {
@@ -1529,13 +1575,17 @@ export function useTimeline(
         let outcome: SeekOutcome = SeekOutcome.Capped;
         let atStart = false;
         for (let turn = 0; turn < SEEK_MAX_PAGES; turn += 1) {
-          if (isCancelled() || channelRef.current !== startedIn) return SeekOutcome.Cancelled;
+          if (isCancelled() || channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+            return SeekOutcome.Cancelled;
+          }
           const page = await fetchMessages(workspaceId, startedIn, {
             before: cursor,
             limit: seekPageLimit(cursor, untilSeq),
           });
-          // 늦게 온 답은 버린다: 접었거나 방을 옮겼다.
-          if (isCancelled() || channelRef.current !== startedIn) return SeekOutcome.Cancelled;
+          // 늦게 온 답은 버린다: 접었거나 방을 옮겼거나 권한이 회수됐다.
+          if (isCancelled() || channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+            return SeekOutcome.Cancelled;
+          }
           pages.push(...page.messages);
           const lowest = page.messages.reduce<number | null>(
             (min, message) => (min === null || message.seq < min ? message.seq : min),
@@ -1554,20 +1604,85 @@ export function useTimeline(
           cursor = page.nextBefore ?? cursor;
         }
         if (outcome === SeekOutcome.Arrived || outcome === SeekOutcome.Start) {
-          // 닿은 끝만 합친다. 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 - `loadOlder` 와 같은 이유다.
-          for (const message of pages) knownIdsRef.current.add(messageIdKey(message.id));
-          setState(s => reconcileMessages(s, pages));
-          hydrateUnfurls(pages, startedIn);
-          if (atStart) setReachedStart(true);
+          acceptInlineOrigins(pages, startedAtSeq);
+          const cleanPages = stripMessagesResolvedRefs(pages);
+          if (targetWindow) {
+            setWindowState(w => (w === null ? null : reconcileMessages(w, cleanPages)));
+            hydrateUnfurls(pages, startedIn);
+            if (atStart) setWindowReachedStart(true);
+          } else {
+            // 닿은 끝만 합친다. 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 - `loadOlder` 와 같은 이유다.
+            for (const message of pages) knownIdsRef.current.add(messageIdKey(message.id));
+            setState(s => reconcileMessages(s, cleanPages));
+            hydrateUnfurls(pages, startedIn);
+            if (atStart) setReachedStart(true);
+          }
         }
         return outcome;
-      } catch {
+      } catch (err) {
+        recordWorkspaceAuthDenial(workspaceId, err);
         return SeekOutcome.Failed;
       } finally {
         setLoadingOlder(false);
       }
     },
-    [workspaceId, channelId, state.oldestSeq, reachedStart, hydrateUnfurls],
+    [workspaceId, channelId, state.oldestSeq, windowState, windowReachedStart, reachedStart, acceptInlineOrigins, hydrateUnfurls],
+  );
+
+  const seekAround = useCallback(
+    async (untilSeq: number, isCancelled: () => boolean): Promise<SeekOutcome> => {
+      const startedIn = channelId;
+      if (!startedIn) return SeekOutcome.Failed;
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      if (isWorkspaceAuthStale(workspaceId, startedAtSeq)) return SeekOutcome.Cancelled;
+      setLoadingOlder(true);
+      try {
+        const pages: Message[] = [];
+        let cursor = seekAroundStartCursor(untilSeq);
+        let outcome: SeekOutcome = SeekOutcome.Capped;
+        let atStart = false;
+        for (let turn = 0; turn < AROUND_MAX_PAGES; turn += 1) {
+          if (isCancelled() || channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+            return SeekOutcome.Cancelled;
+          }
+          const page = await fetchMessages(workspaceId, startedIn, {
+            before: cursor,
+            limit: seekAroundPageLimit(cursor, untilSeq),
+          });
+          if (isCancelled() || channelRef.current !== startedIn || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+            return SeekOutcome.Cancelled;
+          }
+          pages.push(...page.messages);
+          const lowest = page.messages.reduce<number | null>(
+            (min, message) => (min === null || message.seq < min ? message.seq : min),
+            null,
+          );
+          atStart = page.nextBefore === undefined;
+          if (lowest !== null && lowest <= untilSeq) {
+            outcome = SeekOutcome.Arrived;
+            break;
+          }
+          if (atStart) {
+            outcome = SeekOutcome.Start;
+            break;
+          }
+          cursor = page.nextBefore ?? cursor;
+        }
+        if (outcome === SeekOutcome.Arrived && pages.length > 0) {
+          acceptInlineOrigins(pages, startedAtSeq);
+          setWindowState(reconcileMessages(emptyTimeline(), stripMessagesResolvedRefs(pages)));
+          setWindowReachedStart(atStart);
+          hydrateUnfurls(pages, startedIn);
+        }
+        return outcome;
+      } catch (err) {
+        recordWorkspaceAuthDenial(workspaceId, err);
+        return SeekOutcome.Failed;
+      } finally {
+        setLoadingOlder(false);
+      }
+    },
+    [workspaceId, channelId, acceptInlineOrigins, hydrateUnfurls],
   );
 
   const reload = useCallback(() => setReloadNonce(n => n + 1), []);
@@ -1591,7 +1706,10 @@ export function useTimeline(
     resend,
     resendAll,
     failureKinds,
+    failures,
     discard,
+    discardAll,
+    discardWaiting,
     toggleReaction,
     editBody,
     removeMessage,
@@ -1601,6 +1719,10 @@ export function useTimeline(
     repliesPending,
     loadOlder,
     seekOlder,
+    windowState,
+    windowReachedStart,
+    seekAround,
+    exitWindow,
     reload,
     loadingOlder,
     reachedStart,
@@ -1612,5 +1734,7 @@ export function useTimeline(
     togglePin,
     unfurls,
     removeUnfurls,
+    originRefs,
+    resolveVisibleOrigins,
   };
 }

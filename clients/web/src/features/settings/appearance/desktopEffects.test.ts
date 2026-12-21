@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { GLASS_VARS, firstPartyGlassSources, type GlassSource, type GlassSources } from "@momo/core/design/glass";
+import { GLASS_VARS, firstPartyGlassSources, glassVariables, type GlassSource, type GlassSources } from "@momo/core/design/glass";
 import type { ThemeRef } from "@momo/core/design/themeResolve";
 import { THEMES } from "@momo/core/design/themes";
+import { glassSourcesFor } from "@/design/themes/derived";
 import { GLASS_ATTRIBUTE, computeView } from "./desktopEffects";
 import { Deferred, makeEnv, fromChannels, settle } from "./desktopEffectsTestKit";
 
@@ -465,6 +466,34 @@ describe("값이 바뀌면 다시 꽂는다", () => {
     await settle();
     expect(env.root.vars.get(GLASS_VARS.tintDark)).not.toBe(dawn);
     expect(env.painted()).toBe(true);
+  });
+
+  it("유리를 쓸 수 없는 환경(브라우저)에서는 원천을 한 번도 풀지 않는다", async () => {
+    let calls = 0;
+    const env = makeEnv({ supported: false, glass: ON, resolve: () => (calls++, firstPartyGlassSources("dawnsky")) });
+    env.effects.start();
+    env.set({ density: "compact" });
+    env.set({ overrides: { light: { band: fromChannels(0x0b, 0x0c, 0x0e) } } });
+    await settle();
+    expect(calls).toBe(0);
+    expect(env.effects.getSnapshot().view.decision.reason).toBe("unsupported");
+  });
+
+  it("유리를 먼저 켠 뒤 사이드바 띠를 더하거나 바꾸거나 걷으면 루트의 보정 변수가 그 띠로 다시 꽂힌다", async () => {
+    const opacity = 95;
+    const env = makeEnv({ glass: { on: true, opacity }, scheme: "light", resolve: (a) => glassSourcesFor(a.theme, a.signal, a.overrides) ?? firstPartyGlassSources("dawnsky", a.signal) });
+    env.effects.start();
+    await settle();
+    expect(env.painted()).toBe(true);
+    const expected = () =>
+      glassVariables(glassSourcesFor("dawnsky", null, env.appearance().overrides) ?? firstPartyGlassSources("dawnsky", null), opacity);
+    const rootVars = () => Object.fromEntries(Object.keys(expected()).map((name) => [name, env.root.vars.get(name)]));
+    const steps = [{ light: { band: fromChannels(0x0b, 0x0c, 0x0e) } }, { light: { band: fromChannels(0x1c, 0x24, 0x40) } }, undefined];
+    for (const overrides of steps) {
+      env.set({ overrides });
+      await settle();
+      expect(rootVars(), JSON.stringify(overrides)).toEqual(expected());
+    }
   });
 
   it("그리는 동안 이름이 줄어든 변수는 걷는다(남은 변수 0)", async () => {

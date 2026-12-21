@@ -9,7 +9,7 @@ import {
   type RealtimeStatus,
 } from "@/lib/realtime";
 import { DecisionStageHost } from "@/features/decisionStage/DecisionStage";
-import { SessionProvider } from "@/app/session";
+import { SessionProvider, type SignOutOptions } from "@/app/session";
 import {
   ROUTE_REGION_DOM_ID,
   ShellNavProvider,
@@ -18,13 +18,23 @@ import {
 } from "@/app/shellNav";
 import { restoreDialogOpenerFocus } from "@/design/ui/dialog";
 import { restoreSettingsOpener } from "@/features/settings/settingsFocus";
+import { MEMORY_SETTINGS_PATH } from "@/features/memory/memorySettingsNavigation";
 import { AI_CONNECT_REENTRY_PATH } from "@/features/welcome/aiConnectReentry";
 import { useInertRefWhile } from "@/app/inert";
+import { useEffectiveAppearance } from "@/design/theme";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
-import { queryClient } from "@/app/queryClient";
+import { currentQueryClient } from "@/app/queryClient";
 import { resetRouteQueries } from "@/app/retryScope";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
 import { ConnectionBanner } from "@/features/common/ConnectionBanner";
+import { WorkspaceSwitchErrorBanner } from "@/app/WorkspaceSwitchingScreen";
+import {
+  beginWorkspaceReauth,
+  dismissWorkspaceSwitchError,
+  requestWorkspaceSwitch,
+  useWorkspaceSwitch,
+} from "@/app/workspaceSwitch";
+import { getCurrentSlot } from "@/lib/session";
 import { ConnectionProvider } from "@/features/common/connectionModel";
 import { showsConnectionBanner } from "@momo/core/features/connection/screenState";
 import { QuickSwitcher } from "@/app/QuickSwitcher";
@@ -41,10 +51,12 @@ import {
 } from "@/app/sidebarCollapseStore";
 import { useSidebarShortcut } from "@/app/useSidebarShortcut";
 import { Sidebar } from "@/features/sidebar/Sidebar";
+import { HuddleSessionProvider } from "@/features/huddles/huddleSession";
 import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
 import { ChannelBrowseProvider } from "@/features/channels/ChannelBrowseDialog";
 import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceDialog";
 import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberDialog";
+import { ExternalAgentDoorProvider } from "@/features/hostedAgents/ExternalAgentDoor";
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileDialog";
 import { MemberProfileProvider } from "@/features/directory/MemberProfileDialog";
@@ -52,6 +64,9 @@ import { InboxHotkeys } from "@/features/inbox/InboxHotkeys";
 import { DesktopNotifications } from "@/features/notifications/DesktopNotifications";
 import { ApprovalsLiveSync } from "@/features/inbox/ApprovalsLiveSync";
 import { ReadStateLiveSync } from "@/features/workspace/ReadStateLiveSync";
+import { WorkspaceDefaultAppearanceSync } from "@/features/workspace/WorkspaceDefaultAppearanceSync";
+import { HuddleChannelListSync } from "@/features/huddles/HuddleChannelListSync";
+import { HuddleHotkeys } from "@/features/huddles/HuddleHotkeys";
 import { DockBadge } from "@/features/notifications/DockBadge";
 import { TrayStatus } from "@/features/notifications/TrayStatus";
 import { RestartWorkWatch } from "@/features/updates/localWorkSource";
@@ -82,6 +97,7 @@ import { WallpaperLayer } from "@/design/wallpaper/WallpaperLayer";
 import { ConnectedTerminalDock } from "@/features/workbench/agent/ConnectedTerminalDock";
 import { useDockState } from "@/features/workbench/local/dockState";
 import { isMyWorkTab } from "@momo/core/features/workbench/workTab";
+import { useSessionSendLine } from "@/features/timeline/sendLine";
 
 // =============================================================================
 // Signed-in shell: owns the single realtime rail for the session and renders
@@ -96,15 +112,18 @@ export function AppShell({
   replaceSessionMember,
 }: {
   session: LoginResponse;
-  onLogout: () => void;
+  onLogout: (options?: SignOutOptions) => void;
   replaceSessionMember: (member: Member) => void;
 }) {
   const [realtime, setRealtime] = useState<RealtimeHandle | null>(null);
   const [connStatus, setConnStatus] = useState<RealtimeStatus>("connecting");
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const workspaceSwitch = useWorkspaceSwitch();
+  const switchError =
+    workspaceSwitch.phase === "idle" ? workspaceSwitch.error : null;
   // 목록 열 접힘 (#1864 → #3280). 모든 탭이 공유하는 한 벌이고(「내 작업」의 세션 목록
-  // 포함) 기기별로 기억한다: #1864는 저장하지 않는 셸 수명 상태로 뒀으나 성재가 이 범위에서
-  // 「기기별로 기억」을 결재했다(2026-10-01). 저장소 접근은 store가 try/catch로 감싼다.
+  // 포함) 기기별로 기억한다: #1864는 저장하지 않는 셸 수명 상태로 뒀으나 #3280부터
+  // 기기별 localStorage 영속 상태로 전환했다. 저장소 접근은 store가 try/catch로 감싼다.
   const sidebarPaneCollapsed = useSidebarCollapsed();
   const setSidebarPaneCollapsed = setSidebarCollapsed;
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
@@ -177,6 +196,8 @@ export function AppShell({
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
   }, []);
+  const { threadLayout } = useEffectiveAppearance();
+  const paneOverlaysRoute = paneDrawerWidth || threadLayout === "focus";
   // ADE 관제 서랍(ADR-0154 D2)도 라우트를 덮으므로 같은 규칙을 받는다. 다만
   // 문턱이 없다: 이 서랍은 어느 폭에서든 절대 위치로 덮는다(tokens.css
   // `ade-drawer` — 열고 닫을 때 라우트를 밀지 않는 것이 그 유틸리티의 존재
@@ -184,7 +205,7 @@ export function AppShell({
   // 이유는 `adeDrawerStore` 주석) 시계가 셸을 다시 그리지 않는다.
   const adeDrawerOpen = useAdeDrawerOpen();
   const routeRef = useInertWhile<HTMLDivElement>(
-    (paneDrawerWidth && workPanelOpen) || adeDrawerOpen
+    (paneOverlaysRoute && workPanelOpen) || adeDrawerOpen
   );
 
   const openDrawer = useCallback((opener?: HTMLElement | null) => {
@@ -226,6 +247,8 @@ export function AppShell({
   }, [routePath]);
   // 설정 전면은 이전 라우트를 언마운트하므로, 떠난 뒤에야 이전 포커스 자리
   // (같은 testid의 새 노드)로 되돌린다 (#1867 M-4).
+  // 단, 설정 목차의 「기억 열기」로 기억 설정 하위 화면(`/memory/settings`)에 들어갈 때는
+  // 기억 설정 첫 조절 초점을 뺏지 않고 opener도 보존한다 (#6679).
   useEffect(() => {
     if (isSettingsSurface) {
       wasSettingsSurface.current = true;
@@ -233,8 +256,9 @@ export function AppShell({
     }
     if (!wasSettingsSurface.current) return;
     wasSettingsSurface.current = false;
+    if (routePath === MEMORY_SETTINGS_PATH) return;
     restoreSettingsOpener();
-  }, [isSettingsSurface]);
+  }, [isSettingsSurface, routePath]);
   // 창이 넓어져 사이드바가 다시 열로 서면 서랍이라는 상태 자체가 사라진다.
   useEffect(() => {
     if (!isMobile) setDrawerOpen(false);
@@ -255,7 +279,7 @@ export function AppShell({
     setSwitcherOpen(false);
     if (drawerOpen) closeDrawer();
     closeAdeDrawer();
-    if (paneDrawerWidth && workPanelOpen) closeWorkPanel();
+    if (paneOverlaysRoute && workPanelOpen) closeWorkPanel();
   });
 
   const onDesktopToggleBlur = (event: FocusEvent<HTMLButtonElement>) => {
@@ -323,6 +347,14 @@ export function AppShell({
     onToggle: requestListChange,
   });
 
+  // 보내기 줄은 세션에 하나다(#6804): 셸이 쥐어 채널 화면이 내려가도(설정 · 다른 화면) 보내던 글을 이어 보낸다. 소켓의 붙음도 여기서 알린다.
+  useSessionSendLine({
+    workspaceId: session.member.workspaceId,
+    memberId: session.member.id,
+    connected: connStatus === "connected",
+    enabled: !stress,
+  });
+
   useEffect(() => {
     if (stress) return;
     const handle = createRealtime(
@@ -364,6 +396,8 @@ export function AppShell({
       {/* 연결 상태 모델은 앱에 하나다(#5220). 위의 connStatus(`?agentwork=` 덮어쓰기까지 거친 값)를 읽으므로
        * 세션 공급자 **안**에 서고, 쓰기 게이트(`useOffline`)와 연결 카드·띠가 모두 이 한 벌을 읽는다. */}
       <ConnectionProvider>
+      {/* 허들 통화의 수명은 셸이 진다(#2764): 채널을 옮겨도 나가지 않고, 셸이 내려갈 때(로그아웃)만 함께 끝난다. */}
+      <HuddleSessionProvider workspaceId={session.member.workspaceId} realtime={realtime}>
       <TeamExpressionsProvider>
       {/* app-shell is the named two-pane grid from tokens.css (sidebar --w-sidebar,
        * viewport height), so the shell needs no arbitrary grid-cols value. The
@@ -402,6 +436,7 @@ export function AppShell({
         <NewDmProvider>
         <AgentProfileProvider>
         <MemberProfileProvider>
+        <ExternalAgentDoorProvider>
           <div
             ref={sidebarPaint.shellRef}
             className="app-shell"
@@ -458,6 +493,28 @@ export function AppShell({
                 showsConnectionBanner({ asDrawer: isMobile, listCollapsed: listColumnCollapsed }) && (
                   <ConnectionBanner />
                 )}
+              {switchError && (
+                <WorkspaceSwitchErrorBanner
+                  error={switchError}
+                  onRetry={() =>
+                    requestWorkspaceSwitch({
+                      targetSlot: switchError.targetSlot,
+                      targetLabel: switchError.targetLabel,
+                      fromSlot: getCurrentSlot(),
+                      fromSession: session,
+                    })
+                  }
+                  onReauth={() =>
+                    beginWorkspaceReauth({
+                      targetSlot: switchError.targetSlot,
+                      targetLabel: switchError.targetLabel,
+                      fromSlot: getCurrentSlot(),
+                      fromSession: session,
+                    })
+                  }
+                  onDismiss={dismissWorkspaceSwitchError}
+                />
+              )}
               {/* ADE 관제 요약 한 줄 (ADR-0154 D2, 이슈 1135). 연결 배너와 같은
                * 자리에 있고 이유도 같다: 재료의 절반이 워크스페이스 전역이라
                * 채널 헤더에 두면 지금 보고 있는 방 밖의 작업이 화면에서 사라진다.
@@ -505,7 +562,7 @@ export function AppShell({
                     title="이 화면을 열지 못했습니다"
                     message="서버에서 받은 내용을 읽지 못했습니다. 다른 화면은 그대로 쓸 수 있습니다."
                     retryLabel="다시 시도"
-                    onRetry={() => resetRouteQueries(queryClient)}
+                    onRetry={() => resetRouteQueries(currentQueryClient())}
                   >
                     <Outlet />
                   </RenderErrorBoundary>
@@ -540,6 +597,11 @@ export function AppShell({
           {!stress && <ApprovalsLiveSync />}
           {/* 나를 부른 새 글이 오면 읽음 투영(독 배지·메뉴 막대 점·탭 제목의 수)을 바로 다시 읽는다(#5660). */}
           {!stress && <ReadStateLiveSync />}
+          <WorkspaceDefaultAppearanceSync workspaceId={session.member.workspaceId} />
+          {/* 사이드바 줄의 「통화 중」 표지를 개인 채널의 허들 신호로 다시 읽는다(#2766). */}
+          {!stress && <HuddleChannelListSync />}
+          {/* ⌘/Ctrl+Shift+H 시작 · 참가 · 나가기, ⌘/Ctrl+Shift+Space 마이크(#2766). 아무것도 그리지 않는다. */}
+          <HuddleHotkeys />
           {!stress && <DockBadge />}
           {/* 메뉴 막대 아이콘(#5193): 독 배지와 같은 수에 실행 중인 작업을 얹어 셸에 보내고, 메뉴에서 고른 것을 받아 간다. 아무것도 그리지 않는다. */}
           {!stress && <TrayStatus />}
@@ -576,6 +638,7 @@ export function AppShell({
                 : undefined
             }
           />
+        </ExternalAgentDoorProvider>
         </MemberProfileProvider>
         </AgentProfileProvider>
         </NewDmProvider>
@@ -585,6 +648,7 @@ export function AppShell({
       </AddChannelMemberProvider>
       </ShellNavProvider>
       </TeamExpressionsProvider>
+      </HuddleSessionProvider>
       </ConnectionProvider>
     </SessionProvider>
   );

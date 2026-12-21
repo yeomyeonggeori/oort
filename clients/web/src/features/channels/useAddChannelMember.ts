@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { addChannelMember, type RosterMember } from "@momo/core/lib/api";
+import { formatFailureWithReason } from "@momo/core/lib/http";
 import {
   addChannelMemberFailure,
   withChannelMemberAdded,
 } from "@momo/core/features/channels/memberAdd";
 import { useSession } from "@/app/session";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 채널에 멤버 추가 (검수 #2): one dialog for the whole shell adds people to a
@@ -26,13 +28,19 @@ import type { DialogFocusTarget } from "@/design/ui/dialog";
 export interface AddChannelMemberTarget {
   id: string;
   name: string;
+  /** 채널 종류(공개 · 비공개). 에이전트 초대 칸 자격 판정에 쓴다. */
+  kind?: "public" | "private";
   /**
    * 방금 만든 채널에서 이어서 열렸다 — 그 채널의 공개 범위(#5784). 설명이 「만들었어요」와 공개 범위의 뜻을 말하고, 아직 아무도
    * 추가하지 않았으면 닫는 단추가 「나중에」다.
    */
   afterCreate?: "public" | "private";
+  /** 처음 열어 둘 칸(시안 I1: 멘션 입구는 `"agents"`, 멤버 추가 입구는 `"people"`). */
+  initialTab?: "people" | "agents";
   /** 닫힐 때 캐럿을 돌려줄 자리. 만들기 창에서 이어 열면 그 창을 열었던 자리다. 없으면 열 때의 activeElement. */
   opener?: DialogFocusTarget | null;
+  /** 창이 닫힌 직후 호출한다(시안 I1-Q4: 멘션 입구에서 쓰던 글 · `@` · 목록 복원). */
+  onAfterClose?: (outcome: { addedAgentHandle?: string }) => void;
 }
 
 export interface AddChannelMemberHandle {
@@ -54,6 +62,7 @@ export interface AddChannelMemberHandle {
 export function useAddChannelMember(channelId: string): AddChannelMemberHandle {
   const { workspaceId } = useSession();
   const client = useQueryClient();
+  const formatMessage = useFormatMessage();
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
   const [failures, setFailures] = useState<ReadonlyMap<string, string>>(
     new Map()
@@ -91,8 +100,9 @@ export function useAddChannelMember(channelId: string): AddChannelMemberHandle {
         // 실패하면 낙관적 편집을 통째로 되돌린다. `withChannelMemberAdded`가
         // 입력을 건드리지 않으므로 previous는 추가 이전 상태 그대로다.
         client.setQueryData<RosterMember[]>(key, previous);
+        const failure = addChannelMemberFailure(error);
         setFailures((prev) =>
-          new Map(prev).set(memberId, addChannelMemberFailure(error))
+          new Map(prev).set(memberId, formatFailureWithReason(formatMessage, failure))
         );
         return false;
       } finally {
@@ -103,7 +113,7 @@ export function useAddChannelMember(channelId: string): AddChannelMemberHandle {
         });
       }
     },
-    [pendingIds, workspaceId, channelId, client]
+    [pendingIds, workspaceId, channelId, client, formatMessage]
   );
 
   const clearFailure = useCallback((memberId: string) => {

@@ -61,8 +61,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 function rosterMember(fields: Record<string, unknown>) {
@@ -94,7 +94,7 @@ function personalAgent(
     personalAgent: {
       label: over.label ?? '내 Claude Code',
       ownerId: over.ownerId ?? SELF_ID,
-      ownerDisplayName: '곽성재',
+      ownerDisplayName: '한지후',
       harness: over.harness ?? 'claude',
       enabled: over.enabled ?? true,
       mentionable: true,
@@ -107,7 +107,7 @@ const THEIRS = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
 const RETIRED = 'cccccccc-1111-4111-8111-cccccccccccc';
 const OFF = 'dddddddd-1111-4111-8111-dddddddddddd';
 
-const HUMANS = [rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'})];
+const HUMANS = [rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'})];
 
 function host(online: boolean, over: Record<string, unknown> = {}) {
   return {
@@ -116,7 +116,7 @@ function host(online: boolean, over: Record<string, unknown> = {}) {
     scope: 'member',
     ownerMemberId: SELF_ID,
     type: 'workd',
-    displayName: '성재의 MacBook',
+    displayName: '지후의 MacBook',
     capabilities: {},
     createdAtMs: 1,
     lastSeenAtMs: 1000,
@@ -445,16 +445,23 @@ describe('개인 에이전트 거르기', () => {
       myTools: false,
       personal: false,
       apps: false,
+      externalWebhooks: false,
     });
     expect(aiSheetSections({gateOpen: true, personal: [], appsProvided: false})).toEqual({
       agents: true,
       myTools: true,
       personal: false,
       apps: false,
+      externalWebhooks: false,
     });
     expect(
-      aiSheetSections({gateOpen: true, personal: one, appsProvided: true}),
-    ).toMatchObject({personal: true, apps: true});
+      aiSheetSections({
+        gateOpen: true,
+        personal: one,
+        appsProvided: true,
+        canManageExternalWebhooks: true,
+      }),
+    ).toMatchObject({personal: true, apps: true, externalWebhooks: true});
     expect(macChip(null)).toBeNull();
     expect(macChip(macState([]))).toBeNull();
     expect(macChip(macState(ownMacs([host(true)] as never, SELF_ID)))).toMatchObject({on: true});

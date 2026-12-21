@@ -13,10 +13,14 @@ import {
   createHostedConnection,
   disconnectHostedConnection,
   getHostedConnection,
+  hostedOauthChecker,
   listHostedConnections,
   regenerateHostedPairing,
 } from "@momo/core/features/hostedAgents/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { SETTINGS_SECTIONS, resolveSettingsSection } from "./settingsNav";
 import {
   AgentCredentialsSection,
@@ -47,6 +51,7 @@ vi.mock("@momo/core/features/hostedAgents/api", () => ({
   completeHostedDisconnect: vi.fn(),
   registerHostedDoorbell: vi.fn(),
   unregisterHostedDoorbell: vi.fn(),
+  hostedOauthChecker: vi.fn(() => vi.fn()),
 }));
 
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
@@ -151,8 +156,8 @@ function human(): RosterMember {
     workspaceId: WS,
     kind: "human",
     status: "active",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
     role: "owner",
     channelCount: 0,
     channelIds: [],
@@ -203,8 +208,8 @@ function sessionValue(): SessionContextValue {
         id: MEMBER_ID,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -222,7 +227,10 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
 
-beforeAll(() => {
+let koLocale: AppLocale;
+
+beforeAll(async () => {
+  koLocale = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -271,7 +279,7 @@ afterEach(() => {
   mountedHost = null;
 });
 
-function mountSection(offline = false): HTMLElement {
+function mountSection(offline = false, korean = false): HTMLElement {
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
@@ -287,7 +295,7 @@ function mountSection(offline = false): HTMLElement {
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
+  const page: ReactElement = createElement(
     QueryClientProvider,
     { client },
     createElement(
@@ -300,6 +308,8 @@ function mountSection(offline = false): HTMLElement {
       )
     )
   );
+  // 한국어 문구를 단정하는 시험만 한국어 언어 객체로 감싼다. 감싸지 않으면 번들된 영어로 그려진다.
+  const tree = korean ? createElement(LocaleProvider, { locale: koLocale, children: page }) : page;
   act(() => mountedRoot?.render(tree));
   return host;
 }
@@ -378,13 +388,6 @@ describe("소스 규율", () => {
     expect(source).not.toMatch(/localStorage\s*\./);
   });
 
-  it("해제 완료를 지역 상태로 선언하지 않는다", () => {
-    const source = sectionSource();
-    expect(source).not.toContain("TERMINAL_DONE_HEADLINE");
-    expect(source).not.toContain("이 연결은 해제됐어요");
-    expect(source).not.toMatch(/status:\s*"disconnected"/);
-  });
-
   it("행 액션은 이름 붙은 버튼이고 선택은 연결 id 다", () => {
     const source = sectionSource();
     expect(source).not.toContain("KeyValueRows");
@@ -410,14 +413,14 @@ describe("소스 규율", () => {
       /agent-credentials-row-body[\s\S]{0,220}bg-accent-soft/
     );
     expect(source).not.toContain("border-l-2");
-    expect(source).toMatch(/<dt className="sr-only">마지막 활동<\/dt>/);
+    expect(source).toMatch(/<dt className="sr-only">\{formatMessage\("settings\.agentCreds\.lastActivity"\)\}<\/dt>/);
     expect(source).not.toMatch(
       /agent-credentials-row-actions[\s\S]{0,220}bg-accent-soft/
     );
     expect(source).toContain("border-line/50");
     expect(source).not.toContain("hidden sm:block");
     expect(source).toContain("mx-1 flex min-w-0 flex-wrap");
-    expect(source).toContain("기록 보기");
+    expect(source).toContain('formatMessage("settings.agentCreds.viewRecord")');
     expect(source).toContain("relativeLabel");
     expect(source).not.toContain("agent-credentials-row-select");
     expect(source).toContain("hostedPresetIdForMember");
@@ -438,8 +441,8 @@ describe("소스 규율", () => {
     expect(source).toContain('"min-w-0 flex-1"');
     expect(source).toContain("credentials-row-name-fold");
     expect(source).not.toContain("hover:bg-surface-hover");
-    expect(source).toContain("도어벨 설정");
-    expect(source).toContain("마지막 활동");
+    expect(source).toContain('formatMessage("settings.agentCreds.doorbellSettings")');
+    expect(source).toContain('formatMessage("settings.agentCreds.lastActivity")');
     expect(source).toContain("offersDoorbell");
     expect(source).toContain("offersRecord");
     expect(source).toContain('openLedger(row, "record")');
@@ -466,7 +469,7 @@ describe("목록 네 상태", () => {
 
   it("빈 목록은 발급 초대를 연다", async () => {
     vi.mocked(listHostedConnections).mockResolvedValue({ connections: [] });
-    const host = mountSection();
+    const host = mountSection(false, true);
     await waitFor(
       () => host.querySelector('[data-testid="agent-credentials-empty"]') !== null,
       "empty"
@@ -474,7 +477,7 @@ describe("목록 네 상태", () => {
     expect(host.textContent).toContain("아직 연결된 에이전트가 없어요");
     expect(
       host.querySelector('[data-testid="agent-credentials-issue"]')?.textContent
-    ).toBe("새 연결 값 발급");
+    ).toBe("새 연결 정보 발급");
   });
 
   it("오류는 자리의 배너다", async () => {
@@ -515,7 +518,7 @@ describe("목록 네 상태", () => {
         }),
       ],
     });
-    const host = mountSection();
+    const host = mountSection(false, true);
     await waitFor(
       () => host.querySelector('[data-testid="agent-credentials-list"]') !== null,
       "list"
@@ -530,7 +533,7 @@ describe("목록 네 상태", () => {
     expect(
       host.querySelector('[data-testid="agent-credentials-doorbell"]')
         ?.textContent
-    ).toBe("도어벨 설정");
+    ).toBe("초인종 설정");
     const time = host.querySelector(
       '[data-testid="agent-credentials-row-time"]'
     ) as HTMLTimeElement;
@@ -553,7 +556,7 @@ describe("목록 네 상태", () => {
         }),
       ],
     });
-    const host = mountSection();
+    const host = mountSection(false, true);
     await waitFor(
       () => host.querySelector('[data-testid="agent-credentials-list"]') !== null,
       "list"
@@ -836,7 +839,7 @@ describe("사보타주 ② 해제는 서버가 정한다", () => {
     expect(
       host.querySelector('[data-testid="hosted-connection-section"] h3')
         ?.textContent
-    ).toBe("김인턴 · 활성");
+    ).toBe("김인턴 · Active"); // #6952: 장부 제목의 상태 낱말은 사전 키(영어 화면에 한국어 고정 문구 0)
     act(() => {
       (
         host.querySelector(
@@ -930,7 +933,8 @@ describe("B-1 선택은 연결 id 다", () => {
       updatedAtMs: 1_000,
     });
     mockListAndDetail([active, expired]);
-    const host = mountSection();
+    // 상태 칩은 사전 문구다(X-6): 한국어 낱말을 보려면 한국어 언어 객체로 감싼다.
+    const host = mountSection(false, true);
     await waitFor(
       () =>
         host.querySelectorAll('[data-testid="agent-credentials-row"]').length ===
@@ -1206,7 +1210,8 @@ describe("H-1 터미널 행은 도어벨을 두지 않는다", () => {
       wireConnection({ id: pendingId, status: "cleanup_pending" }),
       wireConnection({ id: doneId, status: "disconnected" }),
     ]);
-    const host = mountSection();
+    // 상태 칩은 사전 문구다(X-6): 한국어 낱말을 세려면 한국어 언어 객체로 감싼다.
+    const host = mountSection(false, true);
     await waitFor(
       () =>
         host.querySelectorAll('[data-testid="agent-credentials-row"]').length ===
@@ -1301,7 +1306,7 @@ describe("여섯 상태는 빈 액션 칸이 없다", () => {
         })
       )
     );
-    const host = mountSection();
+    const host = mountSection(false, true);
     await waitFor(
       () =>
         host.querySelectorAll('[data-testid="agent-credentials-row"]').length ===
@@ -1331,3 +1336,217 @@ describe("여섯 상태는 빈 액션 칸이 없다", () => {
   });
 });
 
+
+describe("X-6 줄마다 방식 칩 · 상태 칩", () => {
+  function factChips(host: HTMLElement, connectionId: string) {
+    const row = host.querySelector(
+      `[data-connection-id="${connectionId}"]`
+    ) as HTMLElement | null;
+    const facts = row?.querySelector("[data-credentials-facts]");
+    const chips = [...(facts?.children ?? [])].filter(
+      (node) => node.tagName === "SPAN"
+    ) as HTMLElement[];
+    return chips.map((chip) => ({ text: chip.textContent, className: chip.className }));
+  }
+
+  it("방식은 연결 값 · 주소 연결 · 모름으로 서고, 모르는 방식도 줄이 남는다", async () => {
+    const ids = [
+      "019f9a01-0000-7000-8000-0000000009c1",
+      "019f9a01-0000-7000-8000-0000000009c2",
+      "019f9a01-0000-7000-8000-0000000009c3",
+    ] as const;
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({ id: ids[0], status: "active", authMode: "static_bearer" }),
+        wireConnection({ id: ids[1], status: "active", authMode: "oauth" }),
+        wireConnection({ id: ids[2], status: "active", authMode: "future_mode" }),
+      ],
+    });
+    const host = mountSection(false, true);
+    await waitFor(
+      () =>
+        host.querySelectorAll('[data-testid="agent-credentials-row"]').length === 3,
+      "three rows"
+    );
+    const expected = [
+      [ids[0], "연결 값"],
+      [ids[1], "주소 연결"],
+      [ids[2], "모름"],
+    ] as const;
+    for (const [id, method] of expected) {
+      const chips = factChips(host, id);
+      expect(chips.map((chip) => chip.text)).toEqual([method, "활성"]);
+      expect(chips[0]?.className).toContain("text-ink-muted");
+      expect(chips[1]?.className).toContain("text-ok");
+    }
+  });
+
+  it("상태 칩은 코어 모형의 판정이다: 주소 연결의 동의 기한이 지나면 만료됨", async () => {
+    const lapsedId = "019f9a01-0000-7000-8000-000000000ac1";
+    const waitingId = "019f9a01-0000-7000-8000-000000000ac2";
+    const credentialId = "019f9a01-0000-7000-8000-000000000ac3";
+    const now = Date.now();
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({
+          id: lapsedId,
+          authMode: "oauth",
+          status: "pairing_pending",
+          authorizationExpiresAtMs: now - 60_000,
+        }),
+        wireConnection({
+          id: waitingId,
+          authMode: "oauth",
+          status: "pairing_pending",
+          authorizationExpiresAtMs: now + 10 * 60_000,
+        }),
+        // 연결 값 방식은 동의 기한이 없다: 오래된 대기 줄도 만료로 바뀌지 않는다.
+        wireConnection({
+          id: credentialId,
+          authMode: "static_bearer",
+          status: "pairing_pending",
+        }),
+      ],
+    });
+    const host = mountSection(false, true);
+    await waitFor(
+      () =>
+        host.querySelectorAll('[data-testid="agent-credentials-row"]').length === 3,
+      "three pending rows"
+    );
+    const lapsed = factChips(host, lapsedId);
+    expect(lapsed.map((chip) => chip.text)).toEqual(["주소 연결", "만료됨"]);
+    expect(lapsed[1]?.className).toContain("text-danger");
+    const waiting = factChips(host, waitingId);
+    expect(waiting.map((chip) => chip.text)).toEqual(["주소 연결", "연결 대기"]);
+    expect(waiting[1]?.className).toContain("text-ink-muted");
+    expect(factChips(host, credentialId).map((chip) => chip.text)).toEqual([
+      "연결 값",
+      "연결 대기",
+    ]);
+  });
+});
+
+// #6917: 주소 연결 줄의 단추는 코어 목록 줄 모형의 상태를 따른다(재발급 없음, 기한이 지나는 순간 다시 그림).
+describe("#6917 주소 연결 줄의 단추", () => {
+  // 기한이 지난 연결은 서버를 한 번 읽고 X-5를 정한다(리뷰 r1 H1): 읽기 답은 그 연결 그대로(아직 대기).
+  beforeEach(() => {
+    vi.mocked(hostedOauthChecker).mockImplementation((_workspaceId, connection) => async () => connection);
+  });
+
+  it("기다리는 줄은 만들기 흐름을 열고, 기한이 지나는 순간 「해제」 대신 「다시 연결하기」로 다시 그린다", async () => {
+    const addressId = "019f9a01-0000-7000-8000-000000000bc1";
+    const credentialId = "019f9a01-0000-7000-8000-000000000bc2";
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: Date.now() + 1_500 }),
+        wireConnection({ id: credentialId, authMode: "static_bearer", status: "pairing_pending" }),
+      ],
+    });
+    const host = mountSection(false, true);
+    await waitFor(() => host.querySelectorAll('[data-testid="agent-credentials-row"]').length === 2, "two rows");
+    const button = (id: string, testId: string) =>
+      host.querySelector<HTMLElement>(`[data-connection-id="${id}"] [data-testid="${testId}"]`);
+    expect(button(addressId, "agent-credentials-resume")?.textContent).toBe("승인 기다리기");
+    expect(button(addressId, "agent-credentials-regenerate")).toBeNull();
+    expect(button(addressId, "agent-credentials-disconnect")).not.toBeNull();
+    expect(button(credentialId, "agent-credentials-regenerate")).not.toBeNull();
+    expect(button(credentialId, "agent-credentials-resume")).toBeNull();
+    await waitFor(() => button(addressId, "agent-credentials-resume")?.textContent === "다시 연결하기", "redrawn at the deadline");
+    expect(host.querySelector(`[data-connection-id="${addressId}"] [data-credentials-facts]`)?.textContent).toContain("만료됨");
+    expect(button(addressId, "agent-credentials-disconnect")).toBeNull();
+    act(() => button(addressId, "agent-credentials-resume")?.click());
+    await waitFor(() => document.querySelector('[data-testid="oauth-connect"]')?.getAttribute("data-step") === "expired", "expired after one read");
+  });
+
+  it("목록에서 연 창: 다시 연결하기 → 이전 → 「연결 값」 → 계속은 연결 값 만들기 흐름을 연다(창만 닫히지 않는다)", async () => {
+    const addressId = "019f9a01-0000-7000-8000-000000000bc3";
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: Date.now() - 60_000 })],
+    });
+    const host = mountSection(false, true);
+    const resume = () => host.querySelector<HTMLElement>(`[data-connection-id="${addressId}"] [data-testid="agent-credentials-resume"]`);
+    await waitFor(() => resume() !== null, "address row");
+    act(() => resume()?.click());
+    const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    await waitFor(() => q("oauth-connect")?.getAttribute("data-step") === "expired", "expired");
+    act(() => q("oauth-restart")?.click());
+    act(() => q("oauth-back")?.click());
+    expect(q("oauth-connect")?.getAttribute("data-step")).toBe("method");
+    act(() => document.getElementById("oauth-method-credential")?.click());
+    act(() => q("oauth-continue")?.click());
+    await waitFor(() => q("hosted-agent-wizard") !== null, "credential wizard");
+    expect(q("oauth-connect")).toBeNull();
+  });
+  it("X-6 줄: 머리 타일 · 이름 아래 @핸들과 코어 모형의 덧말 · ›, 기한이 지나면 덧말도 모형 값으로 바뀐다(#6952)", async () => {
+    const addressId = "019f9a01-0000-7000-8000-000000000bc4";
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: Date.now() + 1_500 })],
+    });
+    const host = mountSection(false, true);
+    const row = () => host.querySelector<HTMLElement>(`[data-connection-id="${addressId}"]`);
+    await waitFor(() => row() !== null, "address row");
+    expect(row()?.querySelector('[data-testid="agent-credentials-row-tile"]')?.textContent).toBe("김");
+    expect(row()?.querySelector('[data-testid="agent-credentials-row-tile"]')?.getAttribute("aria-hidden")).toBe("true");
+    expect(row()?.querySelector('[data-testid="agent-credentials-row-sub"]')?.textContent).toBe("@intern · 승인을 기다리는 중");
+    expect(row()?.querySelector("[data-credentials-facts] > svg:last-child")?.getAttribute("aria-hidden")).toBe("true");
+    await waitFor(
+      () => row()?.querySelector('[data-testid="agent-credentials-row-sub"]')?.textContent === "@intern · 새로 만들어야 해요",
+      "meta redrawn at the deadline"
+    );
+  });
+});
+
+// #7058 (#6952 검수 M2): 창이 읽은 결과로 줄이 「활성」이 되어 「승인 기다리기」 단추가 사라져도, 창을 닫으면 초점은 그 연결 줄로 간다.
+describe("#7058 목록에서 연 창을 닫을 때의 초점", () => {
+  const addressId = "019f9a01-0000-7000-8000-000000000cc1";
+  const otherId = "019f9a01-0000-7000-8000-000000000cc2";
+  const rowOf = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-connection-id="${id}"]`);
+  const resumeOf = (host: HTMLElement, id: string) =>
+    host.querySelector<HTMLElement>(`[data-connection-id="${id}"] [data-testid="agent-credentials-resume"]`);
+  const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  async function openFromList(answer: "active" | "pending") {
+    const expiresAt = Date.now() + 10 * 60_000;
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({ id: otherId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: expiresAt }),
+        wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: expiresAt }),
+      ],
+    });
+    vi.mocked(hostedOauthChecker).mockImplementation((_workspaceId, connection) => async () =>
+      answer === "active" ? { ...connection, status: "active" as const } : connection
+    );
+    const host = mountSection(false, true);
+    await waitFor(() => resumeOf(host, addressId) !== null, "address row");
+    const opener = resumeOf(host, addressId) as HTMLElement;
+    act(() => {
+      opener.focus();
+      opener.click();
+    });
+    await waitFor(() => q("oauth-connect") !== null, "dialog open");
+    return { host, opener };
+  }
+
+  it("승인되어 단추가 사라지면 닫을 때 그 연결 줄로(body 0)", async () => {
+    const { host, opener } = await openFromList("active");
+    await waitFor(() => q("oauth-connect")?.getAttribute("data-step") === "connected", "approved");
+    await waitFor(() => resumeOf(host, addressId) === null, "button gone with the row now active");
+    expect(opener.isConnected).toBe(false);
+    act(() => q("oauth-close")?.click());
+    await waitFor(() => q("oauth-connect") === null, "dialog closed");
+    await waitFor(() => document.activeElement !== document.body && document.activeElement !== null, "focus landed");
+    expect(document.activeElement).toBe(rowOf(host, addressId));
+    expect(document.activeElement).not.toBe(rowOf(host, otherId));
+  });
+
+  it("아직 기다리는 중이라 단추가 남아 있으면 닫을 때 그 단추로 돌아간다", async () => {
+    const { host, opener } = await openFromList("pending");
+    await waitFor(() => vi.mocked(hostedOauthChecker).mock.calls.length > 0, "read on open");
+    act(() => q("oauth-close")?.click());
+    await waitFor(() => q("oauth-connect") === null, "dialog closed");
+    await waitFor(() => document.activeElement !== document.body && document.activeElement !== null, "focus landed");
+    expect(resumeOf(host, addressId)).toBe(opener);
+    expect(document.activeElement).toBe(opener);
+  });
+});

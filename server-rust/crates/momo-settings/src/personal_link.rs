@@ -1,5 +1,5 @@
 //! Personal API keys — an owner-scoped BYOK (migration 117, ADR-0147 증보
-//! 2026-10-03, 성재 결재 2026-10-03).
+//! 2026-10-03, owner 결재 2026-10-03).
 //!
 //! The organisation (a workspace admin) issues one provider API key to one
 //! person. Only that person's own `owner_only` agent (`agent.uses_owner_key`)
@@ -26,6 +26,7 @@
 
 use std::fmt;
 
+use momo_auth::WorkspaceRole;
 use momo_db::DbError;
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
@@ -39,6 +40,7 @@ use crate::model_vault::{
 };
 use crate::oauth::LinkCredential;
 use crate::presets::ProviderFormat;
+use crate::workspace_team_key::WORKSPACE_TEAM_OFFICIAL_CATALOG;
 
 pub const PERSONAL_LINK_ISSUED_ACTION: &str = "provider.personal_link.issued";
 pub const PERSONAL_LINK_REVOKED_ACTION: &str = "provider.personal_link.revoked";
@@ -747,6 +749,144 @@ fn parse_personal_key_plaintext(
     })
 }
 
+/// Closed official catalog for member-direct personal keys (ADR-0228 D4 / 로6-1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DirectPersonalKeyProvider {
+    Openai,
+    Anthropic,
+    Xai,
+    Google,
+    Openrouter,
+}
+
+impl DirectPersonalKeyProvider {
+    pub fn catalog_entry(self) -> (&'static str, &'static str, ProviderFormat) {
+        WORKSPACE_TEAM_OFFICIAL_CATALOG[self as usize]
+    }
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "openai" => Some(Self::Openai),
+            "anthropic" => Some(Self::Anthropic),
+            "xai" => Some(Self::Xai),
+            "google" => Some(Self::Google),
+            "openrouter" => Some(Self::Openrouter),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectPersonalKeyMemberStatus {
+    Active,
+    Suspended,
+    Removed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirectPersonalKeyActor {
+    pub workspace_id: Uuid,
+    pub member_id: Uuid,
+    pub is_human: bool,
+    pub status: DirectPersonalKeyMemberStatus,
+    pub workspace_role: Option<WorkspaceRole>,
+}
+
+#[derive(Clone, Copy)]
+pub struct DirectPersonalKeyInput<'a> {
+    pub workspace_id: Uuid,
+    pub owner_member_id: Uuid,
+    pub provider: &'a str,
+    pub direct_base_url: Option<&'a str>,
+}
+
+impl fmt::Debug for DirectPersonalKeyInput<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("DirectPersonalKeyInput(<redacted>)")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirectPersonalKeyCandidate {
+    pub workspace_id: Uuid,
+    pub owner_member_id: Uuid,
+    pub provider: DirectPersonalKeyProvider,
+    pub official_base_url: &'static str,
+    pub format: ProviderFormat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum DirectPersonalKeyRefusal {
+    #[error("direct personal key registration is not allowed for this caller or scope")]
+    CallerOrScopeDenied,
+    #[error("direct personal key registration requires an official catalog provider")]
+    ProviderNotInCatalog,
+    #[error("direct URL is not allowed for personal keys")]
+    DirectUrlNotAllowed,
+}
+
+/// Pure, side-effect-free input gate for member-direct personal keys (ADR-0228 로6-1).
+/// Separated from admin `issue`/`revoke`; never inherits legacy URL allowance, never stores/seals.
+pub fn evaluate_direct_personal_key_input(
+    actor: &DirectPersonalKeyActor,
+    input: &DirectPersonalKeyInput<'_>,
+) -> Result<DirectPersonalKeyCandidate, DirectPersonalKeyRefusal> {
+    let role_ok = matches!(
+        actor.workspace_role,
+        Some(WorkspaceRole::Owner | WorkspaceRole::Admin | WorkspaceRole::Member)
+    );
+    if !actor.is_human
+        || actor.status != DirectPersonalKeyMemberStatus::Active
+        || !role_ok
+        || actor.workspace_id.is_nil()
+        || actor.workspace_id != input.workspace_id
+        || actor.member_id.is_nil()
+        || actor.member_id != input.owner_member_id
+    {
+        return Err(DirectPersonalKeyRefusal::CallerOrScopeDenied);
+    }
+    if input.direct_base_url.is_some() {
+        return Err(DirectPersonalKeyRefusal::DirectUrlNotAllowed);
+    }
+    let provider = DirectPersonalKeyProvider::parse(input.provider)
+        .ok_or(DirectPersonalKeyRefusal::ProviderNotInCatalog)?;
+    let (_, official_base_url, format) = provider.catalog_entry();
+    Ok(DirectPersonalKeyCandidate {
+        workspace_id: input.workspace_id,
+        owner_member_id: input.owner_member_id,
+        provider,
+        official_base_url,
+        format,
+    })
+}
+
+/// Read-only snapshot of live member status and workspace role in a tenant transaction.
+pub async fn read_direct_personal_key_actor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<DirectPersonalKeyActor>, DbError> {
+    let q = "SELECT m.kind::text, m.status::text, (m.deleted_at IS NOT NULL), wm.role::text \
+             FROM member m LEFT JOIN workspace_membership wm \
+               ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+             WHERE m.workspace_id = $1 AND m.id = $2";
+    let row: Option<(String, String, bool, Option<String>)> = sqlx::query_as(q)
+        .bind(workspace_id)
+        .bind(member_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    Ok(row.map(|(kind, st, del, role)| DirectPersonalKeyActor {
+        workspace_id,
+        member_id,
+        is_human: kind == "human",
+        status: match (del, st.as_str()) {
+            (false, "active") => DirectPersonalKeyMemberStatus::Active,
+            (false, "suspended") => DirectPersonalKeyMemberStatus::Suspended,
+            _ => DirectPersonalKeyMemberStatus::Removed,
+        },
+        workspace_role: role.as_deref().and_then(WorkspaceRole::from_db_label),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -806,5 +946,90 @@ mod tests {
         assert!(decrypt_personal_link(&stored("openai", grant), "master").is_err());
         // wrong master key
         assert!(decrypt_personal_link(&stored("openai", "sk-test-1"), "other").is_err());
+    }
+
+    #[test]
+    fn direct_personal_key_input_enforces_catalog_self_owner_and_leak_free_refusal() {
+        use evaluate_direct_personal_key_input as eval;
+        use DirectPersonalKeyMemberStatus as S;
+        use DirectPersonalKeyProvider as P;
+        use DirectPersonalKeyRefusal as R;
+        use WorkspaceRole as WR;
+        let (w1, w2) = (Uuid::from_u128(11), Uuid::from_u128(12));
+        let (me, other, nil) = (Uuid::from_u128(21), Uuid::from_u128(22), Uuid::nil());
+        let ok = DirectPersonalKeyActor {
+            workspace_id: w1,
+            member_id: me,
+            is_human: true,
+            status: S::Active,
+            workspace_role: Some(WR::Member),
+        };
+        let mk_i = |ws, o, p, u| DirectPersonalKeyInput {
+            workspace_id: ws,
+            owner_member_id: o,
+            provider: p,
+            direct_base_url: u,
+        };
+        let opens = crate::crypto::thread_open_bearer_call_count();
+        assert_eq!(P::parse(" OpenAI "), Some(P::Openai));
+        for (cid, curl, cfmt) in WORKSPACE_TEAM_OFFICIAL_CATALOG {
+            let p = P::parse(cid).unwrap();
+            assert_eq!(p.catalog_entry(), (cid, curl, cfmt));
+            for role in [WR::Member, WR::Admin, WR::Owner] {
+                let mut a = ok;
+                a.workspace_role = Some(role);
+                let i = mk_i(w1, me, cid, None);
+                let c = eval(&a, &i).unwrap();
+                assert_eq!(eval(&a, &i), Ok(c));
+                assert_eq!((c.workspace_id, c.owner_member_id, c.provider), (w1, me, p));
+                assert_eq!((c.official_base_url, c.format), (curl, cfmt));
+            }
+        }
+        let urls = [
+            "https://api.provider-one.example/v1",
+            "https://api.openai.com/v1",
+            "http://127.0.0.1:9000/v1",
+            "https://169.254.169.254/v1",
+            "",
+        ];
+        for (p, u, exp, raw) in urls
+            .into_iter()
+            .map(|u| ("openai", Some(u), R::DirectUrlNotAllowed, "provider-one"))
+            .chain(
+                ["custom", "raw-probe", "", " ", "https://api.openai.com/v1"]
+                    .into_iter()
+                    .map(|p| (p, None, R::ProviderNotInCatalog, "raw-probe")),
+            )
+        {
+            let i = mk_i(w1, me, p, u);
+            let e = eval(&ok, &i).unwrap_err();
+            assert_eq!(e, exp);
+            assert!(!format!("{i:?}|{e}|{e:?}").contains(raw));
+        }
+        let (w2s, os) = (w2.to_string(), other.to_string());
+        let leaks = [w2s.as_str(), os.as_str(), "exists", "duplicate", "attached"];
+        for (aws, aid, h, st, role, tws, owner) in [
+            (w1, me, true, S::Active, Some(WR::Owner), w1, other),
+            (w1, me, true, S::Active, Some(WR::Admin), w1, other),
+            (w1, me, true, S::Active, Some(WR::Member), w1, other),
+            (w1, me, true, S::Active, Some(WR::Owner), w2, me),
+            (w1, me, true, S::Active, Some(WR::Guest), w1, me),
+            (w1, me, true, S::Suspended, Some(WR::Owner), w1, me),
+            (w1, me, true, S::Removed, Some(WR::Member), w1, me),
+            (w1, me, true, S::Active, None, w1, me),
+            (w1, me, false, S::Active, Some(WR::Member), w1, me),
+            (nil, me, true, S::Active, Some(WR::Member), nil, me),
+            (w1, nil, true, S::Active, Some(WR::Member), w1, nil),
+        ] {
+            let mut a = ok;
+            (a.workspace_id, a.member_id, a.is_human) = (aws, aid, h);
+            (a.status, a.workspace_role) = (st, role);
+            let i = mk_i(tws, owner, "openai", None);
+            let e = eval(&a, &i).unwrap_err();
+            assert_eq!((e, eval(&a, &i)), (R::CallerOrScopeDenied, Err(e)));
+            let txt = format!("{e}|{e:?}");
+            assert!(leaks.iter().all(|s| !txt.contains(s)), "leaked in `{txt}`");
+        }
+        assert_eq!(crate::crypto::thread_open_bearer_call_count(), opens);
     }
 }

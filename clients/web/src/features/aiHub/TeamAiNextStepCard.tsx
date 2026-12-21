@@ -1,10 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Card } from "@/design/ui/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { cn } from "@/design/lib/cn";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { fetchProviderLink } from "@momo/core/features/settings/api";
 import { fetchProviderDefaultAi } from "@momo/core/features/settings/defaultAi";
 import {
@@ -80,6 +82,7 @@ export function TeamAiNextStepCard({
 }) {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const formatMessage = useFormatMessage();
   const titleId = useId();
   const channelSelectId = useId();
   const blockedId = useId();
@@ -166,9 +169,10 @@ export function TeamAiNextStepCard({
       helperName
     );
     return (
+      <Card className="min-w-0 p-card">
       <section
         aria-labelledby={titleId}
-        className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4"
+        className="flex min-w-0 flex-col gap-3"
         data-testid="team-ai-next-step"
         data-state="enabled"
       >
@@ -217,7 +221,10 @@ export function TeamAiNextStepCard({
                 placeholder={COPY.channelLabel}
                 options={roomChannels.map((row) => ({
                   value: row.id,
-                  label: row.kind === "private" ? `${row.name} (비공개)` : `#${row.name}`,
+                  label:
+                    row.kind === "private"
+                      ? formatMessage("teamAi.nextStep.privateChannel", { name: row.name ?? "" })
+                      : `#${row.name}`,
                 }))}
                 data-testid="team-ai-next-step-channel"
               />
@@ -239,6 +246,7 @@ export function TeamAiNextStepCard({
           </div>
         )}
       </section>
+      </Card>
     );
   }
 
@@ -259,9 +267,10 @@ export function TeamAiNextStepCard({
     .join(" ");
 
   return (
+    <Card className="min-w-0 p-card">
     <section
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-surface p-4"
+      className="flex min-w-0 flex-col gap-4"
       data-testid="team-ai-next-step"
       data-state="steps"
     >
@@ -347,6 +356,7 @@ export function TeamAiNextStepCard({
         </p>
       </div>
     </section>
+    </Card>
   );
 }
 

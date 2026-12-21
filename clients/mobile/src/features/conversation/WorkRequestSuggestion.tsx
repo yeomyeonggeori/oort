@@ -11,6 +11,7 @@ import {
 import {
   font,
   line,
+  PRESSED_OPACITY,
   slopTo,
   space,
   TOUCH_TARGET,
@@ -75,7 +76,7 @@ export function WorkRequestSuggestion({
             accessibilityIgnoresInvertColors
           />
           <Text style={styles.onelineText} lineBreakStrategyIOS="hangul-word">
-            {commandSuggestOneLine(card)}
+            {commandSuggestOneLine(formatMessage, card)}
           </Text>
         </View>
       </View>
@@ -94,7 +95,7 @@ export function WorkRequestSuggestion({
           numberOfLines={2}
           lineBreakStrategyIOS="hangul-word"
           accessibilityRole="header">
-          {commandSuggestHead(card)}
+          {commandSuggestHead(formatMessage, card)}
         </Text>
       </View>
       <View style={styles.section}>
@@ -175,7 +176,7 @@ function build(color: Palette) {
       backgroundColor: color.sheet,
     },
     actionText: {fontSize: font.meta, fontWeight: '600', color: color.agent},
-    pressed: {opacity: 0.6},
+    pressed: {opacity: PRESSED_OPACITY},
     oneline: {
       flexDirection: 'row',
       alignItems: 'center',

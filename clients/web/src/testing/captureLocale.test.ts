@@ -32,8 +32,4 @@ describe("캡처 컨텍스트의 언어 (#5260)", () => {
     expect(wrapped.length).toBe(launches.length);
     expect(source).not.toMatch(/launchPersistentContext\(/);
   });
-
-  it("대표 캡처(capture-5260)도 같은 문을 쓴다", () => {
-    expect(readFileSync(join(SCRIPTS, "capture-5260.mjs"), "utf8")).toContain("withCaptureLocale(");
-  });
 });

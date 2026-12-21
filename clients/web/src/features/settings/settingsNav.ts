@@ -16,6 +16,7 @@ import { aiExternalRowFromSettings, aiHubSection } from "@momo/core/features/ai/
 import { isDesktop } from "@/lib/tauri";
 import type { MessageArgs, MessageKey, MessageService } from "@momo/core/i18n";
 import { RELEASE_NOTES_SETTINGS_PAGE } from "@momo/core/features/releaseNotes/model";
+import { MEMORY_SETTINGS_PATH } from "@/features/memory/memorySettingsNavigation";
 
 export type SettingsSectionId =
   | "profile"
@@ -23,6 +24,7 @@ export type SettingsSectionId =
   | "notifications"
   | "shortcuts"
   | "devices"
+  | "security"
   | "workspace"
   | "members"
   | "memory"
@@ -33,9 +35,9 @@ export type SettingsSectionId =
   | "devTools"
   | "aiHub";
 
-export type SettingsGroupId = "개인" | "워크스페이스" | "앱·연결";
+export type SettingsGroupId = "personal" | "workspace" | "app";
 
-/** 페이지 머리 칩이 말하는 범위. 문장은 `SCOPE_LABELS`에 있다. */
+/** 페이지 머리 칩이 말하는 범위. 사전 키는 `SCOPE_LABEL_KEYS`에 있다. */
 export type SettingsScope =
   | "workspace-member"
   | "device"
@@ -45,20 +47,40 @@ export type SettingsScope =
   | "workspace-mixed"
   | "workspace-readable";
 
-export const SCOPE_LABELS: Record<SettingsScope, string> = {
-  "workspace-member": "이 워크스페이스에서 보여요",
-  device: "이 기기에만 저장돼요",
-  "account-device": "내 계정과 이 기기",
-  account: "내 계정",
-  workspace: "워크스페이스 전체",
-  "workspace-mixed": "내 설정과 워크스페이스",
-  "workspace-readable": "워크스페이스 · 누구나 볼 수 있어요",
-};
-
 /** 인자 없이 읽는 사전 키(`MessageArgs`가 빈 모양인 것). 섹션 이름처럼 값이 안 들어가는 문구가 쓴다. */
 export type PlainMessageKey = {
   [K in MessageKey]: MessageArgs[K] extends Record<string, never> ? K : never;
 }[MessageKey];
+
+export const SCOPE_LABEL_KEYS: Record<SettingsScope, PlainMessageKey> = {
+  "workspace-member": "settings.navD.scopeWorkspaceMember",
+  device: "settings.navD.scopeDevice",
+  "account-device": "settings.navD.scopeAccountDevice",
+  account: "settings.navD.scopeAccount",
+  workspace: "settings.navD.scopeWorkspace",
+  "workspace-mixed": "settings.navD.scopeWorkspaceMixed",
+  "workspace-readable": "settings.navD.scopeWorkspaceReadable",
+};
+
+export function settingsScopeLabel(
+  scope: SettingsScope,
+  messages: Pick<MessageService, "formatMessage">
+): string {
+  return messages.formatMessage(SCOPE_LABEL_KEYS[scope]);
+}
+
+export const SETTINGS_GROUP_KEYS: Record<SettingsGroupId, PlainMessageKey> = {
+  personal: "settings.navD.groupPersonal",
+  workspace: "settings.navD.groupWorkspace",
+  app: "settings.navD.groupApp",
+};
+
+export function settingsGroupLabel(
+  group: SettingsGroupId,
+  messages: Pick<MessageService, "formatMessage">
+): string {
+  return messages.formatMessage(SETTINGS_GROUP_KEYS[group]);
+}
 
 export interface SettingsSectionMeta {
   id: SettingsSectionId;
@@ -71,7 +93,7 @@ export interface SettingsSectionMeta {
   scope?: SettingsScope;
   /**
    * `false` 면 칩을 눈에는 그리지 않고 낭독(sr-only)으로만 말한다. 프로필의 「이 워크스페이스에서
-   * 보여요」는 화면에서 군더더기라(성재 0.1.32 실기, #4109) 눈에서 뺐고, 보조기술 사용자에게는
+   * 보여요」는 화면에서 군더더기라(owner 0.1.32 실기, #4109) 눈에서 뺐고, 보조기술 사용자에게는
    * 범위가 계속 읽힌다. 값(`scope`)은 그대로 있어 「모든 행은 범위를 가진다」 계약이 유지된다.
    */
   scopeVisible?: boolean;
@@ -79,7 +101,7 @@ export interface SettingsSectionMeta {
    * 설정 안의 화면이 아니라 다른 화면으로 가는 행. 목차에서는 행으로 서되 눌러도
    * 설정 페이지가 바뀌지 않는다(끝 아이콘이 그 사실을 말한다).
    */
-  link?: "ai-hub";
+  link?: "ai-hub" | "memory-settings";
   /** Only in the desktop shell: a browser tab has no app bundle to update. */
   desktopOnly?: boolean;
   /** Hide the nav row unless this server surface is provided (#2166). */
@@ -96,8 +118,8 @@ export interface SettingsSectionMeta {
 
 const updatesRow: SettingsSectionMeta = {
   id: "updates",
-  label: "업데이트",
-  group: "앱·연결",
+  labelKey: "settings.navD.sectionUpdates",
+  group: "app",
   scope: "device",
   desktopOnly: true,
 };
@@ -110,34 +132,35 @@ const updatesRow: SettingsSectionMeta = {
 const releaseNotesRow: SettingsSectionMeta = {
   ...updatesRow,
   id: RELEASE_NOTES_SETTINGS_PAGE,
-  label: undefined,
   labelKey: "releaseNotes.page.title",
   desktopOnly: undefined,
   scopeVisible: false,
 };
 
 export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
-  { id: "profile", label: "프로필", group: "개인", scope: "workspace-member", scopeVisible: false },
-  { id: "appearance", label: "모양", group: "개인", scope: "device" },
-  { id: "notifications", label: "알림", group: "개인", scope: "account-device" },
-  { id: "shortcuts", label: "단축키", group: "개인", scope: "device" },
-  { id: "devices", label: "기기", group: "개인", scope: "account" },
-  { id: "workspace", label: "워크스페이스", group: "워크스페이스", scope: "workspace" },
-  { id: "members", label: "멤버와 초대", group: "워크스페이스", scope: "workspace" },
-  // 팀 기억(ADR-0196 D9, #3165): 내 일시정지는 누구나, 팀 스위치는 관리자만 —
-  // 권한은 섹션이 서버 답과 역할로 가른다. 서버가 싣지 않으면 목차에서 접힌다.
+  { id: "profile", labelKey: "settings.navD.sectionProfile", group: "personal", scope: "workspace-member", scopeVisible: false },
+  { id: "appearance", labelKey: "settings.navD.sectionAppearance", group: "personal", scope: "device" },
+  { id: "notifications", labelKey: "settings.navD.sectionNotifications", group: "personal", scope: "account-device" },
+  { id: "shortcuts", labelKey: "settings.shortcuts.title", group: "personal", scope: "device" },
+  { id: "devices", labelKey: "settings.navD.sectionDevices", group: "personal", scope: "account" },
+  { id: "security", labelKey: "settings.navD.sectionSecurity", group: "personal", scope: "workspace-mixed" },
+  { id: "workspace", labelKey: "settings.navD.sectionWorkspace", group: "workspace", scope: "workspace" },
+  { id: "members", labelKey: "settings.navD.sectionMembers", group: "workspace", scope: "workspace" },
+  // 팀 기억(ADR-0196 D9 · QA 시안 12-09 Q6, #6679): 기억 설정은 기억 화면의 하위 화면
+  // (`/memory/settings`)이다. 설정 목차에는 「기억 열기」 링크 한 줄만 남고, 거기서 들어온
+  // 사람은 기억 설정 머리의 「← 설정」으로 온 곳으로 돌아간다. 서버가 싣지 않으면 목차에서 접힌다.
   {
     id: "memory",
-    label: "기억",
-    group: "워크스페이스",
-    scope: "workspace-mixed",
+    labelKey: "settings.memory.openRow",
+    group: "workspace",
+    link: "memory-settings",
     surface: "teamMemory",
   },
-  { id: "usage", label: "사용량", group: "워크스페이스", scope: "workspace-readable" },
+  { id: "usage", labelKey: "settings.navD.sectionUsage", group: "workspace", scope: "workspace-readable" },
   {
     id: "code",
-    label: "실행 호스트",
-    group: "워크스페이스",
+    labelKey: "settings.navD.sectionCode",
+    group: "workspace",
     scope: "workspace",
     surface: "work",
     desktopAlways: true,
@@ -148,13 +171,13 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   // 만들고 지우는 화면이다. AI 허브가 아니다: 개발자 토큰은 사람이 자기 도구에 쥐여 주는 「내 도구」
   // (ADR-0198)이고 에이전트 멤버의 자격이 아니다. 설정 안의 페이지라 링크 행(`aiHub`)보다 앞에 두어,
   // 그룹의 끝은 계속 바깥으로 나가는 문이다.
-  { id: "devTools", label: "명령줄·AI 도구", group: "앱·연결", scope: "account" },
+  { id: "devTools", labelKey: "settings.navD.sectionDevTools", group: "app", scope: "account" },
   // AI 설정은 AI 허브 한 곳이다(#4141). 목차의 「AI」 행은 화면이 아니라 허브로 가는 문이다.
   // 옛 「AI 연결」 화면(`?section=ai`)과 그 묘비 줄(「AI 화면으로 옮겼어요」)은 걷었다.
-  { id: "aiHub", label: "AI", group: "앱·연결", link: "ai-hub" },
+  { id: "aiHub", labelKey: "settings.navD.sectionAiHub", group: "app", link: "ai-hub" },
 ];
 
-export const SETTINGS_GROUPS: SettingsGroupId[] = ["개인", "워크스페이스", "앱·연결"];
+export const SETTINGS_GROUPS: SettingsGroupId[] = ["personal", "workspace", "app"];
 
 export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = "profile";
 
@@ -166,17 +189,20 @@ export const LEGACY_SECTION_ALIAS: Readonly<Record<string, SettingsSectionId>> =
   account: "profile",
   "link-previews": "appearance",
   terminal: "shortcuts",
+  vault: "security",
 };
 
 export type SettingsSectionResolution =
   | { kind: "section"; id: SettingsSectionId; alias: string | null }
   | { kind: "ai-hub"; path: string }
+  | { kind: "memory-settings"; path: string }
   | { kind: "unknown" };
 
 /**
  * `?section=` 값이 무엇을 뜻하는지 푼다. 별칭은 합쳐진 페이지로, AI 허브로 옮겨 간
- * 옛 구획(`agents`·`plugins`·`webhooks`·`events`)은 그 허브 경로로 간다. 옛 `ai`(AI 연결)도 허브 AI 계정 구획으로 간다(#4141). 목차에는 허브로 가는 링크 행 `aiHub` 하나뿐이다. 목차에
- * 서는지(서버 표면·셸 종류)는 이 함수가 묻지 않는다 — `reachableSettingsSections`가 안다.
+ * 옛 구획(`agents`·`plugins`·`webhooks`·`events`·`ai`)은 그 허브 경로로 간다.
+ * 기억 설정(`memory`·`memory-settings`)은 기억 화면의 하위 화면(`/memory/settings`)으로 간다(#6679).
+ * 목차에 서는지(서버 표면·셸 종류)는 이 함수가 묻지 않는다 — `reachableSettingsSections`가 안다.
  */
 export function resolveSettingsSection(raw: string | null | undefined): SettingsSectionResolution {
   if (raw === null || raw === undefined) return { kind: "unknown" };
@@ -184,9 +210,13 @@ export function resolveSettingsSection(raw: string | null | undefined): Settings
   if (moved) return { kind: "ai-hub", path: moved };
   // 옛 「AI 연결」 화면: 같은 서버 Hermes 카드까지 허브가 품는다. 옛 주소는 허브로 보낸다(#4141).
   if (raw === "ai") return { kind: "ai-hub", path: aiHubSection("accounts").path };
+  // 옛 「설정 › 기억」 주소(`?section=memory`): 기억 화면의 하위 화면으로 보낸다(#6679).
+  if (raw === "memory" || raw === "memory-settings") {
+    return { kind: "memory-settings", path: MEMORY_SETTINGS_PATH };
+  }
   const alias = LEGACY_SECTION_ALIAS[raw];
   if (alias !== undefined) return { kind: "section", id: alias, alias: raw };
-  // 링크 행(`aiHub`)은 가는 곳이지 `?section=` 값이 아니다.
+  // 링크 행(`aiHub` 등)은 가는 곳이지 `?section=` 값이 아니다.
   if (SETTINGS_SECTIONS.some((item) => item.id === raw && item.link === undefined)) {
     return { kind: "section", id: raw as SettingsSectionId, alias: null };
   }
@@ -230,6 +260,7 @@ export function reachableSettingsSections(
 export function isReachableSettingsSection(section: string): boolean {
   const resolved = resolveSettingsSection(section);
   if (resolved.kind === "ai-hub") return true;
+  if (resolved.kind === "memory-settings") return isSurfaceProvided("teamMemory");
   if (resolved.kind === "unknown") return false;
   return reachableSettingsSections().some((item) => item.id === resolved.id);
 }

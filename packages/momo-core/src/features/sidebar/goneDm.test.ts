@@ -7,7 +7,7 @@ import {
 } from "../workspace/directory";
 import {
   dmHiddenAsGone,
-  goneDmDisclosureLabel,
+  goneDmDisclosureRef,
   goneUnreadProbeAfterSeq,
   goneUnreadSignature,
   goneUnreadVerdict,
@@ -19,6 +19,12 @@ import {
   type GoneUnreadVerdict,
   type ReadProjectionPhase,
 } from "./goneDm";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
+
+// 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 같은 문장을 그대로 단정한다.
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const refText = (ref: { key: string; values?: object }) => ko(ref.key as never, ref.values as never);
 
 // #4252: 나간 멤버와의 대화는 안 읽은 것이 없으면 사이드바에서 접힌다. 웹과 폰이 이 한 함수를 읽으므로
 // 규칙은 여기서 잰다. 이름 있는 시험이 사보타주(함수를 「절대 숨기지 않는다」로 되돌림)의 과녁이다.
@@ -109,8 +115,8 @@ describe("dmHiddenAsGone: 나간 멤버 DM 은 안 읽음이 없으면 숨는다
 
   it("실제 라벨 판정과 이어 본다: 명부에 없는 상대의 DM 은 gone 이라 숨고, 명부에 있는 상대의 DM 은 안 숨는다", () => {
     const directory = makeDirectory([self, member({ displayName: "이도현" })]);
-    const gone = channelLabelParts(dm([ME, GONE]), directory, ME);
-    const live = channelLabelParts(dm([ME, PEER]), directory, ME);
+    const gone = channelLabelParts(ko, dm([ME, GONE]), directory, ME);
+    const live = channelLabelParts(ko, dm([ME, PEER]), directory, ME);
     expect(gone.kind).toBe("gone");
     expect(live.kind).toBe("peer");
     expect(dmHiddenAsGone({ labelKind: gone.kind, ...QUIET })).toBe(true);
@@ -118,7 +124,7 @@ describe("dmHiddenAsGone: 나간 멤버 DM 은 안 읽음이 없으면 숨는다
   });
 
   it("명부를 아직 못 받았을 때의 DM 은 gone 이 아니라 pending 이라 숨지 않는다", () => {
-    const parts = channelLabelParts(dm([ME, GONE]), makeDirectory([]), ME);
+    const parts = channelLabelParts(ko, dm([ME, GONE]), makeDirectory([]), ME);
     expect(parts.kind).toBe("pending");
     expect(dmHiddenAsGone({ labelKind: parts.kind, ...QUIET })).toBe(false);
   });
@@ -283,9 +289,9 @@ describe("readProjectionPhase", () => {
   });
 });
 
-describe("goneDmDisclosureLabel", () => {
+describe("goneDmDisclosureRef", () => {
   it("접힌 대화의 수를 센다", () => {
-    expect(goneDmDisclosureLabel(1)).toBe("나간 멤버와의 대화 1개");
-    expect(goneDmDisclosureLabel(12)).toBe("나간 멤버와의 대화 12개");
+    expect(refText(goneDmDisclosureRef(1))).toBe("나간 멤버와의 대화 1개");
+    expect(refText(goneDmDisclosureRef(12))).toBe("나간 멤버와의 대화 12개");
   });
 });

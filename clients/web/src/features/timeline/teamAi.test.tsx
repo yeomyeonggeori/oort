@@ -3,6 +3,9 @@
 
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +58,7 @@ function roster(id: string, kind: "human" | "agent", displayName: string, handle
 }
 
 const DIRECTORY = makeDirectory([
-  roster(ME, "human", "곽성재", "seongjae"),
+  roster(ME, "human", "한지후", "jihu"),
   roster(OTHER, "human", "김하늘", "haneul"),
   roster(HELPER, "agent", "oort 도우미", "oort-helper"),
   roster(GROK, "agent", "그록봇", "grokbot"),
@@ -66,7 +69,7 @@ function sessionValue(): SessionContextValue {
     session: {
       accessToken: "access",
       refreshToken: "refresh",
-      member: { id: ME, workspaceId: WS, kind: "human", displayName: "곽성재", handle: "seongjae" },
+      member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
     workspaceId: WS,
@@ -81,7 +84,11 @@ const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENV
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-beforeAll(() => {
+// 이 파일은 한국어 문구를 단정한다(#6044): 공급자 밖의 화면은 번들된 영어로 그리므로 한국어 언어 객체로 감싼다.
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {
     configurable: true,
@@ -126,7 +133,7 @@ function mount(node: ReactElement): HTMLElement {
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   act(() => {
-    root?.render(
+    root?.render(createElement(LocaleProvider, { locale: ko, children: 
       createElement(
         MemoryRouter,
         null,
@@ -140,7 +147,7 @@ function mount(node: ReactElement): HTMLElement {
           )
         )
       )
-    );
+     }));
   });
   return host;
 }

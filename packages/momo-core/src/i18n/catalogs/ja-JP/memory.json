@@ -1,0 +1,12 @@
+{
+  "memory.topics.channelExcludedHeadline": "このチャンネルは記憶の対象外です。",
+  "memory.topics.channelPausedHeadline": "このチャンネルの記憶は一時停止しています。",
+  "memory.topics.denied": "このチャンネルのトピックは表示できません。",
+  "memory.topics.deniedAll": "トピックを表示できません。",
+  "memory.topics.failed": "トピックを読み込めませんでした。",
+  "memory.topics.heading": "チャンネル別のトピック",
+  "memory.topics.itemCount": "確認済みの記憶 {count, number, ::group-off}件以上",
+  "memory.topics.noSummaryHeadline": "要約AIを設定するまでトピックは作成されません。",
+  "memory.topics.offHeadline": "チーム記憶はオフになっています。",
+  "memory.topics.pausedHeadline": "チーム記憶は一時停止しています。"
+}

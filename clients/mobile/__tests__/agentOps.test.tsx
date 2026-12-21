@@ -16,6 +16,7 @@ import '../src/boot/coreHost';
 
 import {FixedScheme, type ColorScheme} from '../src/design/theme';
 import {lightPalette} from '../src/design/tokens';
+import {circleLook} from '../src/design/sheetModel';
 import {channelListText, spokenChannels} from '../src/features/agents/channelTags';
 import AppShell from '../src/shell/AppShell';
 import {
@@ -56,8 +57,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const LOGIN_BODY = {
@@ -89,7 +90,7 @@ function rosterMember(over: Record<string, unknown>): Record<string, unknown> {
  * 인코딩한다. 사람 행에 이 키를 넣지 않는 것이 이 픽스처의 요점 중 하나다.
  */
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({
     id: 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb',
     displayName: '김인턴',
@@ -227,7 +228,7 @@ const WORK_HOSTS = [
     scope: 'member',
     ownerMemberId: SELF_ID,
     type: 'app',
-    displayName: '성재의 맥',
+    displayName: '지후의 맥',
     publicKey: 'k',
     capabilities: {},
     createdAtMs: 0,
@@ -429,7 +430,7 @@ describe('the 에이전트 tab exists at all', () => {
     // workspace holds two of them, because the human one is not an agent.
     expect(screen.getByTestId(`agent-row-${KIM_AGENT}`)).toBeTruthy();
     expect(screen.getByTestId(`agent-row-${HERMES}`)).toBeTruthy();
-    expect(screen.queryByText('곽성재')).toBeNull();
+    expect(screen.queryByText('한지후')).toBeNull();
     expect(screen.getAllByText('김인턴')).toHaveLength(1);
   });
 
@@ -535,6 +536,36 @@ describe('a row says what state the agent is in', () => {
     expect(row).not.toHaveTextContent(/일시정지/);
   });
 
+  // #6826 (장면 K-10): 기본 신원(코메토)이 잠든 동안 목록 줄에 상태 글이 서고 행의 이름도 그것을 말한다. 깨어났거나
+  // 서버가 판정을 적지 않았으면 없다. 다른 에이전트 줄은 변화 0.
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ] as const)('기본 신원 asleep=%s → 잠든 상태 글 %s', async (asleep, shown) => {
+    installFetch({
+      roster: () =>
+        jsonResponse(200, {
+          members: ROSTER.map(member =>
+            member.id === HERMES
+              ? {...member, displayName: '코메토', handle: 'cometto', defaultIdentity: true, ...(asleep === undefined ? {} : {asleep})}
+              : member,
+          ),
+        }),
+    });
+    await openAgentsTab();
+    const sentence = '정해진 말만 해요 · AI를 붙이면 깨어나요';
+    const row = await waitFor(() => screen.getByTestId(`agent-row-${HERMES}`));
+    if (shown) {
+      expect(within(row).getByTestId(`agent-asleep-${HERMES}`)).toHaveTextContent(sentence);
+      expect(row.props.accessibilityLabel).toContain(sentence);
+    } else {
+      expect(within(row).queryByTestId(`agent-asleep-${HERMES}`)).toBeNull();
+      expect(row).not.toHaveTextContent(/정해진 말만/);
+    }
+    expect(screen.getByTestId(`agent-row-${KIM_AGENT}`)).not.toHaveTextContent(/정해진 말만/);
+  });
+
   it('says 상태를 볼 수 없음 when the roster does not carry the fact', async () => {
     // 예전에는 이 문장이 **403 때문에** 나왔다(에이전트당 한 번의 거절). 이제
     // 그 문장이 나오는 자리는 명부가 `paused`를 싣지 않는 서버 하나뿐이고,
@@ -571,7 +602,7 @@ describe('a row says what state the agent is in', () => {
   });
 });
 
-describe('폰 에이전트 상세 (성재 2026-10-16)', () => {
+describe('폰 에이전트 상세 (owner 2026-10-16)', () => {
   const THREE_CHANNELS = () => [
     {id: 'ch-agent-lab', workspaceId: WS, kind: 'public', name: 'agent-lab', muted: false},
     {id: 'ch-general', workspaceId: WS, kind: 'public', name: 'general', muted: false},
@@ -667,9 +698,9 @@ describe('폰 에이전트 상세 (성재 2026-10-16)', () => {
     const secondary = screen.getByTestId('agent-delegate-work');
     const sec = flat(secondary);
     expect(secondary).toHaveTextContent('작업 맡기기');
-    // 보조는 채움이 아니라 테두리 — 주 행동과 같은 위계가 아니다.
-    expect(sec.backgroundColor).toBeUndefined();
-    expect(sec.borderWidth).toBe(1);
+    // 보조는 잉크 채움이 아니라 옅은 채움(시트 위 알약 문법, 폰 단추 네 종류 #6075) — 주 행동과 같은 위계가 아니다.
+    expect(sec.backgroundColor).not.toBe(lightPalette.primary);
+    expect(sec.backgroundColor).toBe(circleLook(lightPalette).fill);
     expect(sec.minHeight).toBeGreaterThanOrEqual(44);
     // 같은 묶음 안에서 주가 먼저다.
     const group = screen.getByTestId('agent-actions');

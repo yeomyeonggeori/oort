@@ -1,4 +1,5 @@
 import {
+  BellRing,
   Clock,
   Copy,
   EllipsisVertical,
@@ -29,8 +30,11 @@ import {
 import { useHoverToolbarPlacement } from "./useHoverToolbarPlacement";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from "@/design/ui/dialog";
 import {
@@ -47,7 +51,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
-import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 
@@ -92,10 +96,13 @@ import { useEscapeLayer } from "@/design/ui/escapeLayer";
 // =============================================================================
 
 import type { MessageActionAvailability } from "@momo/core/features/timeline/model";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   actionKeepsMenuOpen,
   messageActionGroups,
   messageActionItemsForSurface,
+  messageActionAccessibleLabel,
+  messageActionLabel,
   messageToolbarItems,
   type MessageActionCopyState,
   type MessageActionItem,
@@ -126,6 +133,8 @@ export interface MessageActionCallbacks {
   onPin: () => void;
   /** ADR-0175 — open the later-reminder dialog for this row. */
   onRemind: () => void;
+  /** ADR-0199 증보 3 (#7509) — request one privacy-preserving mention re-notification. */
+  onRenotify?: () => void;
   /** ADR-0178 — mark this channel unread from this message's seq. */
   onMarkUnread?: () => void;
   onEdit: () => void;
@@ -167,6 +176,8 @@ function actionIcon(item: MessageActionItem, pinned: boolean) {
       );
     case "remind":
       return <Clock className="size-4" aria-hidden="true" />;
+    case "renotify":
+      return <BellRing className="size-4 shrink-0" aria-hidden="true" />;
     case "mark-unread":
       return <Mail className="size-4" aria-hidden="true" />;
     case "edit":
@@ -207,6 +218,9 @@ function invokeAction(
     case "remind":
       callbacks.onRemind();
       return;
+    case "renotify":
+      callbacks.onRenotify?.();
+      return;
     case "mark-unread":
       callbacks.onMarkUnread?.();
       return;
@@ -233,20 +247,47 @@ function ActionMenuItem({
   callbacks: MessageActionCallbacks;
   onOpenPicker: (opener?: HTMLElement | null) => void;
 }) {
+  const formatMessage = useFormatMessage();
+  const hasDetail = item.detail !== undefined;
   const props = {
     "data-testid": `${prefix}-${item.testKey}`,
-    "aria-label": item.accessibleLabel,
+    "aria-label": messageActionAccessibleLabel(item, formatMessage),
     tone: item.tone,
+    disabled: item.disabled === true,
+    layout: hasDetail ? ("stack" as const) : undefined,
+    className: hasDetail ? "max-w-[17.5rem]" : undefined,
     onSelect: (event: Event) => {
+      if (item.disabled) {
+        event.preventDefault();
+        return;
+      }
       // Copy receipts only work while the row stays visible: the label flips in
       // place (「복사됨」), so the menu has to stay open for the person to read it.
       if (actionKeepsMenuOpen(item.key)) event.preventDefault();
       invokeAction(item.key, callbacks, onOpenPicker);
     },
-    children: (
+    children: hasDetail ? (
+      <span className="flex min-w-0 items-start gap-2.5">
+        <span className="pt-0.5 text-ink-muted">{actionIcon(item, pinned)}</span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+          <span className={cn("text-body", item.disabled ? "text-ink-muted" : "text-ink")}>
+            {messageActionLabel(item, formatMessage)}
+          </span>
+          <span
+            data-testid={`${prefix}-${item.testKey}-detail`}
+            className={cn(
+              "break-keep text-meta leading-snug whitespace-normal",
+              item.warnDetail ? "text-warn" : "text-ink-muted"
+            )}
+          >
+            {item.detail}
+          </span>
+        </span>
+      </span>
+    ) : (
       <>
         {actionIcon(item, pinned)}
-        {item.label}
+        {messageActionLabel(item, formatMessage)}
       </>
     ),
   };
@@ -394,6 +435,7 @@ export function MessageHoverToolbar({
   // the next unmount+mount picks up the new order (#1743 H-2). aria-pressed
   // still follows live `mineEmojis`.
   const [slots] = useState(liveSlots);
+  const formatMessage = useFormatMessage();
   // 도구 막대의 단추는 모델의 표가 정한다(`MESSAGE_ACTION_GROUP_PLACEMENT`): 표와 화면이 따로 놀지 않는다.
   const toolbarItems = messageToolbarItems(available, copyState);
   const hasReact = toolbarItems.some((item) => item.key.startsWith("react:"));
@@ -402,6 +444,7 @@ export function MessageHoverToolbar({
   // 도구 막대에도 복사본이 서는 메뉴 항목(`toolbarCopy`): 연필(고치기, #5326) 하나다. 내 메시지에만 선다(`available.edit`가 작성자 문이다).
   // 이름은 메뉴의 같은 항목에서 읽는다: 메뉴의 첫 줄과 같은 낱말이고 이 파일이 낱말을 두 번 적지 않는다.
   const editCopy = toolbarItems.find((item) => item.toolbarCopy === true);
+  const editLabel = editCopy ? messageActionLabel(editCopy, formatMessage) : "";
   const hasMenu =
     messageActionItemsForSurface("menu", available, copyState).length > 0;
   if (toolbarItems.length === 0 && !hasMenu) return null;
@@ -412,7 +455,7 @@ export function MessageHoverToolbar({
     <div
       ref={barRef}
       role="toolbar"
-      aria-label="메시지 액션"
+      aria-label={formatMessage("timeline.actions.group")}
       aria-orientation="horizontal"
       data-testid="message-hover-toolbar"
       data-straddle={straddleBelow ? "below" : "top"}
@@ -426,7 +469,10 @@ export function MessageHoverToolbar({
       {hasReact &&
         slots.map((emoji) => {
           const mine = mineEmojis.has(emoji);
-          const label = mine ? `${emoji} 반응 취소` : `${emoji} 반응 남기기`;
+          const label = formatMessage(
+            mine ? "timeline.actions.unreact" : "timeline.actions.react",
+            { emoji }
+          );
           return (
             <Tooltip key={emoji} label={label} side={tipSide}>
               <button
@@ -455,52 +501,49 @@ export function MessageHoverToolbar({
         <div className={toolbarDividerClass} aria-hidden="true" />
       )}
       {hasReactMore && (
-        <Tooltip label="다른 반응 고르기" side={tipSide}>
-          <button
-            type="button"
-            data-toolbar-item=""
-            data-row-action=""
-            data-testid="toolbar-react-more"
-            aria-label="다른 반응 고르기"
-            onClick={(event) => onOpenPicker(event.currentTarget)}
-            className={toolbarItemClass}
-          >
-            <SmilePlus className={toolbarIconClass} aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <IconButton
+          size="md"
+          data-toolbar-item=""
+          data-row-action=""
+          data-testid="toolbar-react-more"
+          label={formatMessage("timeline.actions.moreReactions")}
+          tooltipSide={tipSide}
+          onClick={(event) => onOpenPicker(event.currentTarget)}
+          className={toolbarItemClass}
+        >
+          <SmilePlus className={toolbarIconClass} aria-hidden="true" />
+        </IconButton>
       )}
       {hasReply && (
-        <Tooltip label="답글 달기" side={tipSide}>
-          <button
-            type="button"
-            data-toolbar-item=""
-            data-row-action=""
-            data-testid="toolbar-reply"
-            aria-label="답글 달기"
-            onClick={() => callbacks.onReply()}
-            className={toolbarItemClass}
-          >
-            <MessageSquareReply
-              className={toolbarIconClass}
-              aria-hidden="true"
-            />
-          </button>
-        </Tooltip>
+        <IconButton
+          size="md"
+          data-toolbar-item=""
+          data-row-action=""
+          data-testid="toolbar-reply"
+          label={formatMessage("timeline.actions.reply")}
+          tooltipSide={tipSide}
+          onClick={() => callbacks.onReply()}
+          className={toolbarItemClass}
+        >
+          <MessageSquareReply
+            className={toolbarIconClass}
+            aria-hidden="true"
+          />
+        </IconButton>
       )}
       {editCopy && (
-        <Tooltip label={editCopy.label} side={tipSide}>
-          <button
-            type="button"
-            data-toolbar-item=""
-            data-row-action=""
-            data-testid="toolbar-edit"
-            aria-label={editCopy.label}
-            onClick={() => callbacks.onEdit()}
-            className={toolbarItemClass}
-          >
-            <Pencil className={toolbarIconClass} aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <IconButton
+          size="md"
+          data-toolbar-item=""
+          data-row-action=""
+          data-testid="toolbar-edit"
+          label={editLabel}
+          tooltipSide={tipSide}
+          onClick={() => callbacks.onEdit()}
+          className={toolbarItemClass}
+        >
+          <Pencil className={toolbarIconClass} aria-hidden="true" />
+        </IconButton>
       )}
       {hasMenu && (
         <DropdownMenu
@@ -508,15 +551,16 @@ export function MessageHoverToolbar({
           onOpenChange={onMenuOpenChange}
           modal={false}
         >
-          <Tooltip label="더 많은 액션" side={tipSide} align="end">
+          <Tooltip label={formatMessage("timeline.actions.more")} side={tipSide} align="end">
             <DropdownMenuTrigger asChild>
-              <button
-                type="button"
+              <IconButton
+                size="md"
                 ref={triggerRef}
                 data-toolbar-item=""
                 data-testid="message-actions-trigger"
                 data-row-action="primary"
-                aria-label="더 많은 액션"
+                label={formatMessage("timeline.actions.more")}
+                tooltip={false}
                 className={cn(
                   toolbarItemClass,
                   "data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
@@ -526,13 +570,13 @@ export function MessageHoverToolbar({
                   className={toolbarIconClass}
                   aria-hidden="true"
                 />
-              </button>
+              </IconButton>
             </DropdownMenuTrigger>
           </Tooltip>
           <DropdownMenuContent
             align="end"
             data-testid="message-action-menu"
-            aria-label="메시지 액션"
+            aria-label={formatMessage("timeline.actions.group")}
             // Radix 는 이 핸들러 **뒤에** 초점을 ⋮ 로 돌려준다(바깥을 눌러 닫았으면 돌려주지 않는다). 마이크로태스크로 그 뒤에 읽는다.
             onCloseAutoFocus={() => {
               if (onMenuSettled) queueMicrotask(onMenuSettled);
@@ -572,6 +616,7 @@ export function MessageActionContextMenu({
   onOpenPicker: (opener?: HTMLElement | null) => void;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [open, setOpen] = useState(false);
   const setMenuOpen = (next: boolean) => {
     setOpen(next);
@@ -588,7 +633,7 @@ export function MessageActionContextMenu({
       </ContextMenuTrigger>
       <ContextMenuContent
         data-testid="message-context-menu"
-        aria-label="메시지 액션"
+        aria-label={formatMessage("timeline.actions.group")}
       >
         <MessageActionMenuItems
           surface="context"
@@ -606,12 +651,18 @@ export function MessageActionContextMenu({
 /** One row of the phone sheet. Full width, 44px tall, label beside the glyph. */
 function SheetAction({
   label,
+  detail,
+  disabled,
+  warnDetail,
   testId,
   tone,
   onSelect,
   children,
 }: {
   label: string;
+  detail?: string;
+  disabled?: boolean;
+  warnDetail?: boolean;
   testId: string;
   tone?: "danger";
   onSelect: () => void;
@@ -621,14 +672,33 @@ function SheetAction({
     <button
       type="button"
       data-testid={testId}
+      disabled={disabled}
       onClick={onSelect}
       className={cn(
-        "tap-target flex w-full items-center gap-3 rounded-sm px-3 text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring",
-        tone === "danger" ? "text-danger" : "text-ink"
+        "tap-target flex w-full items-center gap-3 rounded-sm px-3 py-2 text-left text-body focus-visible:focus-ring",
+        disabled
+          ? "cursor-not-allowed opacity-75"
+          : "hover:bg-surface-hover active:bg-surface-pressed",
+        tone === "danger" ? "text-danger" : disabled ? "text-ink-muted" : "text-ink"
       )}
     >
       {children}
-      {label}
+      {detail !== undefined ? (
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span>{label}</span>
+          <span
+            data-testid={`${testId}-detail`}
+            className={cn(
+              "break-keep text-meta leading-snug",
+              warnDetail ? "text-warn" : "text-ink-muted"
+            )}
+          >
+            {detail}
+          </span>
+        </span>
+      ) : (
+        label
+      )}
     </button>
   );
 }
@@ -660,6 +730,7 @@ export function MessageActionSheet({
   onOpenPicker: (opener?: HTMLElement | null) => void;
 }) {
   const close = () => onOpenChange(false);
+  const formatMessage = useFormatMessage();
   const items = messageActionItemsForSurface("sheet", available, copyState);
   const quick = items.filter((item) => item.key.startsWith("react:"));
   const more = items.find((item) => item.key === "react-more");
@@ -669,12 +740,11 @@ export function MessageActionSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        variant="sheet"
         data-testid="message-action-sheet"
-        // Bottom-anchored sheet: modal zoom would inherit origin-center and
-        // lift the panel off the screen edge on the opening frame (UX-R1a M-4).
-        className="safe-area-bottom bottom-0 left-0 top-auto max-w-none origin-bottom translate-x-0 gap-2 rounded-lg p-3"
+        className="gap-2 p-3"
       >
-        <DialogTitle className="px-3 pt-1 text-body">메시지 액션</DialogTitle>
+        <DialogTitle className="px-3 pt-1 text-body">{formatMessage("timeline.actions.group")}</DialogTitle>
         <DialogDescription className="line-clamp-2 px-3 text-meta">
           {preview}
         </DialogDescription>
@@ -685,21 +755,21 @@ export function MessageActionSheet({
                 key={item.key}
                 type="button"
                 data-testid={`sheet-${item.testKey}`}
-                aria-label={item.accessibleLabel}
+                aria-label={messageActionAccessibleLabel(item, formatMessage)}
                 onClick={() => {
                   invokeAction(item.key, callbacks, onOpenPicker);
                   close();
                 }}
                 className="tap-target flex items-center justify-center rounded-sm text-title press hover:bg-surface-hover focus-visible:focus-ring"
               >
-                <span aria-hidden="true">{item.label}</span>
+                <span aria-hidden="true">{messageActionLabel(item, formatMessage)}</span>
               </button>
             ))}
             {more && (
               <button
                 type="button"
                 data-testid={`sheet-${more.testKey}`}
-                aria-label={more.label}
+                aria-label={messageActionLabel(more, formatMessage)}
                 onClick={() => {
                   close();
                   invokeAction(more.key, callbacks, onOpenPicker);
@@ -714,10 +784,14 @@ export function MessageActionSheet({
         {regular.map((item) => (
           <SheetAction
             key={item.key}
-            label={item.label}
+            label={messageActionLabel(item, formatMessage)}
+            detail={item.detail}
+            disabled={item.disabled}
+            warnDetail={item.warnDetail}
             testId={`sheet-${item.testKey}`}
             tone={item.tone}
             onSelect={() => {
+              if (item.disabled) return;
               // As in the pointer menus, the copy receipt has to remain visible.
               if (!actionKeepsMenuOpen(item.key)) close();
               invokeAction(item.key, callbacks, onOpenPicker);
@@ -753,35 +827,29 @@ export function DeleteMessageDialog({
   onConfirm: () => void;
   pending: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="delete-message-dialog" className="gap-3 p-4">
-        <DialogTitle>메시지를 지울까요?</DialogTitle>
-        <DialogDescription>
-          지운 메시지는 되돌릴 수 없습니다. 자리에는 「삭제된 메시지」가 남고,
-          달려 있던 반응도 함께 지워집니다.
-        </DialogDescription>
+      <DialogContent data-testid="delete-message-dialog">
+        <DialogHeader
+          title={formatMessage("timeline.delete.title")}
+          description={formatMessage("timeline.delete.description")}
+        />
+        <DialogBody />
         {/* 두 버튼의 `tap-target`은 이제 Button의 `default` 크기가 준다
             (goal P3 1-4). 같은 유틸리티를 여기서 한 번 더 적는 것은 중복이고,
             44px는 캡처 게이트가 `delete-message-commit`/`-cancel`을 직접 재서
             지킨다. */}
-        <div className="flex justify-end gap-2 pt-1">
-          <Button
-            variant="secondary"
-            data-testid="delete-message-cancel"
-            onClick={() => onOpenChange(false)}
-          >
-            취소
-          </Button>
-          <Button
-            variant="destructive"
-            data-testid="delete-message-commit"
-            disabled={pending}
-            onClick={onConfirm}
-          >
-            {pending ? "지우는 중…" : "지우기"}
-          </Button>
-        </div>
+        <DialogFooter
+          cancelLabel={formatMessage("timeline.delete.cancel")}
+          cancelTestId="delete-message-cancel"
+          onCancel={() => onOpenChange(false)}
+          primaryLabel={formatMessage(pending ? "timeline.delete.pending" : "timeline.delete.confirm")}
+          primaryTone="destructive"
+          primaryDisabled={pending}
+          primaryTestId="delete-message-commit"
+          onPrimary={onConfirm}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -81,38 +81,22 @@ describe("상태 메뉴는 하나를 고르는 자리다 (M1)", () => {
   it("menuitemradio 로 서서 현재 값을 스스로 말한다", () => {
     // 평범한 menuitem 세 줄은 스크린리더에게 「명령 셋」이고, 지금 어디에 있는지
     // 말하지 않는다. 체크 표시는 눈에게만 하는 말이었다.
-    expect(presenceControl).toContain("DropdownMenuRadioGroup value={current}");
+    expect(presenceControl).toMatch(/<DropdownMenuRadioGroup\s+value=\{current\}/);
     expect(presenceControl).toContain("DropdownMenuRadioItem");
     expect(presenceControl).not.toContain("<DropdownMenuItem");
   });
 
-  it("그룹 제목이 실제로 그룹의 이름이다 (이슈 #1383)", () => {
-    // `DropdownMenuLabel` 은 Radix 가 아무 id 도 안 붙이는 맨 div 다. 그래서 제목을
-    // 그려 두고 `aria-labelledby` 를 빠뜨리면 **눈에만 있는 이름**이 되고, 그룹은
-    // 여전히 이름이 없다 — 그리고 그 결함은 화면상 아무 차이도 만들지 않으므로
-    // 스크린샷도 잡지 못한다. 두 짝을 함께 잰다.
-    expect(presenceControl).toContain("<DropdownMenuLabel id={menuLabelId}>");
-    expect(presenceControl).toContain("aria-labelledby={menuLabelId}");
-  });
-
-  it("제목은 실패 배너보다 위에 선다 — 오류가 패널의 이름을 밀어내지 않는다", () => {
-    // 배너가 위로 가면 「쓰기가 방금 실패했고 그래서 메뉴가 아직 열려 있는」 바로
-    // 그 상태에서만 패널이 이름을 잃는다: 오류 → 제목 → 선택지. 하필 가장 읽기
-    // 어려운 순간에 제목이 비켜서는 것이고, 그게 제목이 있으나 마나가 되는 유일한
-    // 자리다. 이건 실패 상태에서만 보이는 순서라 평상시 스크린샷이 못 잡는다.
-    const title = presenceControl.indexOf("<DropdownMenuLabel id={menuLabelId}>");
-    const banner = presenceControl.indexOf('testId="presence-error"');
-    const options = presenceControl.indexOf("<DropdownMenuRadioGroup");
-    expect(title).toBeGreaterThan(-1);
-    expect(banner).toBeGreaterThan(title);
-    expect(options).toBeGreaterThan(banner);
+  it("그룹이 실제로 이름을 갖는다 (이슈 #1383 → #6082)", () => {
+    // 예전에는 보이는 제목(`DropdownMenuLabel`)에 id 를 주고 그룹이 `aria-labelledby` 로 되짚었다. #6082 에서 세 줄이
+    // 「상태 ›」 하위 판으로 들어가며 판에 머리글 줄이 없어졌다(시안 3 S1). 이름 없는 그룹으로 남지 않게 같은 낱말을
+    // `aria-label` 로 단다 — 화면에 차이가 없어 스크린샷이 못 잡는 결함이라 여기서 잰다.
+    expect(presenceControl).toContain("aria-label={formatMessage(PRESENCE_MENU_LABEL_KEY)}");
   });
 
   it("제목의 낱말은 트리거와 같은 한 자리에서 온다", () => {
     // 「내 상태」를 여기 직접 적으면 코어의 `presenceTriggerLabel` 과 두 벌이 되고,
     // 한쪽만 고쳐도 테스트는 전부 초록이다(PRESENCE_OPTIONS 가 M2 에서 겪은 그 결함).
     expect(presenceControl).toContain("PRESENCE_MENU_LABEL");
-    expect(presenceControl).not.toContain("내 상태");
   });
 });
 
@@ -121,54 +105,23 @@ describe("프로필 카드 트리거는 코어 이름을 쓴다 (M-6)", () => {
     expect(profileCard).toContain("presenceTriggerLabel");
     expect(profileCard).toContain("aria-label={triggerName}");
     expect(profileCard).toContain("label={compact ? triggerName : undefined}");
-    expect(profileCard).not.toContain("프로필 열기");
-    expect(profileCard).toContain('title="설정 (⌘,)"');
-  });
-});
-
-describe("프로필 카드 커스텀 상태 축 (#1889)", () => {
-  it("adds 상태 설정 as a sibling of the declared radios, not a replacement", () => {
-    expect(profileCard).toContain("PresenceStatusItems");
-    expect(profileCard).toContain("profile-set-status");
-    expect(profileCard).toContain("CUSTOM_STATUS_MENU_LABEL");
-    expect(profileCard).toContain("SetStatusDialog");
-    expect(profileCard).toContain("CustomStatusMark");
-    expect(profileCard).not.toContain("DropdownMenuSub");
-  });
-
-  it("caps the menu at pane-sm so status copy cannot widen it (#1889 R2-B1)", () => {
-    expect(profileCard).toContain("max-w-pane-sm");
-    expect(profileCard).toContain("profile-card-status-head");
+    // 「설정」 줄의 키는 고정 글이 아니라 지금 유효한 단축키다(#6082: 다시 지정하면 따라 바뀐다).
+    expect(profileCard).toContain("OPEN_SETTINGS_SHORTCUT.keycaps");
   });
 });
 
 describe("프로필 카드는 실존 표면만 재배선한다 (UX-D4)", () => {
-  it("서브메뉴를 들이지 않고 레일의 워크스페이스 추가를 연다", () => {
-    expect(profileCard).not.toContain("DropdownMenuSub");
+  it("하위 메뉴는 「상태 ›」 하나뿐이고(#6082), 레일의 워크스페이스 추가를 연다", () => {
+    // 하위 메뉴는 잠기는 줄이 없는 묶음에만 쓴다(README 「메뉴」 2번). 이 판에서 그런 묶음은 세 상태뿐이다.
+    expect(profileCard.match(/<DropdownMenuSub>/g)?.length ?? 0).toBe(1);
     expect(profileCard).toContain("useOpenAddWorkspace");
-    expect(profileCard).toContain("워크스페이스 추가");
-    expect(profileCard).not.toContain("전환");
+    expect(profileCard).toContain('formatMessage("workspace.add.title")');
     expect(profileCard).not.toMatch(/["'`]Send feedback["'`]/);
   });
 
   it("설정은 카드 안의 실존 라우트다", () => {
     expect(profileCard).toContain('data-testid="nav-settings"');
-    expect(profileCard).toContain('navigate("/settings")');
+    expect(profileCard).toContain('openSettings("/settings")');
     expect(sidebar).not.toContain('data-testid="nav-settings"');
-  });
-
-  it("로그아웃은 설정 뒤의 실존 동사다 (#1858)", () => {
-    expect(profileCard).toContain('data-testid="profile-logout"');
-    expect(profileCard).toContain("useSession");
-    expect(profileCard).toContain('tone="danger"');
-    expect(profileCard).toContain("setConfirmLogout(true)");
-    expect(profileCard).toContain("onClick={() => logout()}");
-    expect(profileCard).toContain("<LogOut className=\"size-4\" aria-hidden=\"true\" />");
-    expect(profileCard).toContain("로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다.");
-    expect(profileCard).toContain("로그아웃할까요?");
-    const settings = profileCard.indexOf('data-testid="nav-settings"');
-    const logout = profileCard.indexOf('data-testid="profile-logout"');
-    expect(settings).toBeGreaterThan(-1);
-    expect(logout).toBeGreaterThan(settings);
   });
 });

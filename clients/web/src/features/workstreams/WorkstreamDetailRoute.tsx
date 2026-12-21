@@ -1,5 +1,6 @@
 import { useHumanControlSigning, useResumeWorkSession } from "@/features/work/signedWork";
-import { resumeFailureLine } from "@momo/core/features/auth/signedControl";
+import { failureMessageText } from "@momo/core/features/auth/failureMessage";
+import { resumeFailureMessage } from "@momo/core/features/auth/signedControl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,6 +9,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -52,6 +54,7 @@ import {
 import { useWorkstream, useWorkstreamRuns } from "./useWorkstreams";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
 // 작업 흐름 상세 (MOMO-677 / ADR-0143 이행 3).
 //
@@ -297,6 +300,7 @@ function ContinuationBlock({
     errorRef.current?.focus({ preventScroll: true });
   }, [error]);
 
+  const formatMessage = useFormatMessage();
   const takeOver = useCallback(
     async (run: WorkstreamRun, hostId: string) => {
       setPendingHostId(hostId);
@@ -328,12 +332,14 @@ function ContinuationBlock({
         // 세 가지 — 상태 변화 · `pool_exhausted` · `member_limit` — 에 전부
         // 「이력을 새로고침하세요」라고 답했다. 슬롯이 찬 사람에게 그것은 아무리
         // 반복해도 풀리지 않는 지시다.
-        setError(resumeFailureLine(cause, takeoverFailureCopy));
+        setError(
+          failureMessageText(formatMessage, resumeFailureMessage(cause, takeoverFailureCopy))
+        );
       } finally {
         setPendingHostId(null);
       }
     },
-    [queryClient, resume, workspaceId]
+    [formatMessage, queryClient, resume, workspaceId]
   );
 
   // 끝난 목표에는 이력을 기다릴 이유가 없다. 목표의 상태는 이 페이지가 이미
@@ -423,7 +429,7 @@ function ContinuationBlock({
           <TakeoverDisclosure testId="workstream-continue-disclosure" />
           {/* 열기 전에는 이 토글이 블록의 결정이므로 채움이고, 열린 뒤에는
               결정이 호스트 버튼으로 옮겨가므로 ghost로 물러난다. v1은 둘이 같은
-              outline·같은 size라, `호스트 선택 닫기`와 `성재 맥북`이 같은 무게로
+              outline·같은 size라, `호스트 선택 닫기`와 `지후 맥북`이 같은 무게로
               쌓였다(PR 918 R1 M3, skill §8 "default action emphasized"). */}
           <div className="mt-2 flex flex-wrap justify-end gap-2">
             <Button
@@ -462,6 +468,7 @@ function ContinuationBlock({
 }
 
 export function WorkstreamDetailRoute() {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId } = useSession();
   const offline = useOffline();
   const params = useParams();
@@ -500,6 +507,7 @@ export function WorkstreamDetailRoute() {
       <header className="flex items-center gap-2 border-b border-line px-4 py-2">
         <SidebarDrawerToggle />
         {back}
+        <TryOnHeadSlot className="ms-auto" />
       </header>
 
       {/* Dates the page and nothing else: what the disconnection means for the
@@ -532,7 +540,7 @@ export function WorkstreamDetailRoute() {
             headline="이 작업 흐름을 찾을 수 없습니다."
             detail="주소가 오래됐거나, 내가 속한 채널의 작업 흐름이 아닙니다."
             actions={
-              <Button variant="outline" size="sm" asChild>
+              <Button variant="secondary" size="sm" asChild>
                 {/* 동사로 끝나는 라벨(skill §7). 명사구 `작업 흐름 목록`은
                     버튼이 아니라 표지판처럼 읽힌다. */}
                 <Link to="/workstreams">작업 흐름 목록 보기</Link>
@@ -580,6 +588,7 @@ export function WorkstreamDetailRoute() {
               <dl className="pt-1">
                 <MetaRow label="채널" testId="workstream-detail-channel">
                   {channelDisplayName(
+                    formatMessage,
                     workstream.channelId,
                     [
                       ...channelsQuery.groups.channels,
@@ -619,7 +628,7 @@ export function WorkstreamDetailRoute() {
                   )}
                 </MetaRow>
                 <MetaRow label="마지막 갱신">
-                  {relativeLabel(workstream.updatedAtMs, nowMs)}
+                  {relativeLabel(formatMessage, workstream.updatedAtMs, nowMs)}
                 </MetaRow>
               </dl>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -629,7 +638,7 @@ export function WorkstreamDetailRoute() {
                     scrolls to that card once the timeline mounts it; if the
                     card is older than the loaded head the watcher expires
                     quietly and the reader is still in the right channel. */}
-                <Button variant="outline" size="sm" asChild>
+                <Button variant="secondary" size="sm" asChild>
                   <Link
                     to={messageAnchorPath(
                       workstream.channelId,

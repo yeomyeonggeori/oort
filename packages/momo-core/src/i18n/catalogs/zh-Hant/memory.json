@@ -1,0 +1,12 @@
+{
+  "memory.topics.channelExcludedHeadline": "此頻道已排除在記憶之外。",
+  "memory.topics.channelPausedHeadline": "此頻道的記憶已暫停。",
+  "memory.topics.denied": "無法查看此頻道的主題。",
+  "memory.topics.deniedAll": "無法查看主題。",
+  "memory.topics.failed": "無法載入主題。",
+  "memory.topics.heading": "依頻道查看主題",
+  "memory.topics.itemCount": "至少 {count, number, ::group-off} 條已確認記憶",
+  "memory.topics.noSummaryHeadline": "在設定摘要 AI 之前不會建立主題。",
+  "memory.topics.offHeadline": "團隊記憶已關閉。",
+  "memory.topics.pausedHeadline": "團隊記憶已暫停。"
+}

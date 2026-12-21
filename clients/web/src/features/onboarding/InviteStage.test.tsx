@@ -1,18 +1,17 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { act, createElement, type ReactElement } from "react";
+import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreatedInvite } from "@momo/core/features/settings/api";
 import { ApiError, type LoginResponse } from "@momo/core/lib/api";
 import { buttonVariants } from "@/design/ui/button";
-import { INVITE_ISSUE_ERROR } from "@/features/settings/inviteIssueError";
+import { INVITE_ISSUE_ERROR_KEY } from "@/features/settings/inviteIssueError";
 import {
-  INVITE_COPY_CARD_LABEL,
-  INVITE_CREATE_LABEL,
+  INVITE_COPY_CARD_LABEL_KEY,
+  INVITE_CREATE_LABEL_KEY,
 } from "@/features/settings/inviteLabels";
 import { InviteStage } from "./InviteStage";
 import { OwnerOnboarding } from "./OwnerOnboarding";
@@ -21,13 +20,26 @@ import {
   markOwnerOnboardingStage,
 } from "./ownerOnboardingStore";
 import {
-  S2_CODE_NOTE,
-  S2_ISSUED_LINE,
-  S2_PRIMARY_LABEL,
-  S2_REENTRY,
-  S2_TITLE,
-  S2_TROUBLE_LINE,
+  S2_CODE_NOTE_KEY,
+  S2_ISSUED_LINE_KEY,
+  S2_PRIMARY_LABEL_KEY,
+  S2_TITLE_KEY,
+  S2_TROUBLE_LINE_KEY,
 } from "./s2Copy";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+
+// 진행 점의 숨김 문장 등은 사전에서 오므로(#6064) 화면을 한국어 언어 객체 아래에서 그린다.
+const S2_CODE_NOTE = koreanFormatMessage(S2_CODE_NOTE_KEY);
+const S2_ISSUED_LINE = koreanFormatMessage(S2_ISSUED_LINE_KEY);
+const S2_TITLE = koreanFormatMessage(S2_TITLE_KEY);
+const S2_TROUBLE_LINE = koreanFormatMessage(S2_TROUBLE_LINE_KEY);
+// 설정 › 멤버와 초대와 함께 쓰는 문장(사전 키 하나)의 한국어.
+const INVITE_ISSUE_ERROR = koreanFormatMessage(INVITE_ISSUE_ERROR_KEY);
+const INVITE_COPY_CARD_LABEL = koreanFormatMessage(INVITE_COPY_CARD_LABEL_KEY);
+const INVITE_CREATE_LABEL = koreanFormatMessage(INVITE_CREATE_LABEL_KEY);
+
+const koLocale = await koreanLocale();
 
 const createInvite = vi.hoisted(() => vi.fn());
 const fetchWorkspace = vi.hoisted(() => vi.fn());
@@ -70,8 +82,8 @@ const session: LoginResponse = {
     id: "00000000-0000-7000-8000-000000000101",
     workspaceId: WS,
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: "wss://example.test/connection/websocket",
 };
@@ -89,7 +101,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   clearOwnerOnboardingPending();
-  markOwnerOnboardingStage("invite");
+  markOwnerOnboardingStage("workspace-profile");
   createInvite.mockReset();
   createInvite.mockResolvedValue(issued);
   fetchWorkspace.mockReset();
@@ -129,23 +141,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function wrap(node: ReactElement): ReactElement {
+/** `english`: 공급자 없이 세워 번들된 영어 사전이 읽는 장면(영어 틀을 직접 단정하는 시험). */
+function wrap(node: ReactElement, english = false): ReactElement {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
     },
   });
-  return createElement(QueryClientProvider, { client }, node);
+  const tree = createElement(QueryClientProvider, { client }, node);
+  return english ? tree : createElement(LocaleProvider, { locale: koLocale, children: tree });
 }
 
-function mount(node: ReactElement): HTMLElement {
+function mount(node: ReactElement, english = false): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(wrap(node));
+    mountedRoot?.render(wrap(node, english));
   });
   return host;
 }
@@ -207,7 +221,10 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
     expect(onSkip).not.toHaveBeenCalled();
   });
 
-  it("점은 claim 경로 다섯 중 셋째다(ADR-0185 증보 §5-2, 팀 AI 단계 #4945)", () => {
+  // 2026-12-10 증보(ADR-0185 §5-2 · ADR-0193 D26, #6840): 초대 장은 claim 경로의 점 줄에서 빠지고 첫 대화의
+  // 시작 카드가 된다. 옛 시험(「다섯 중 셋째」)이 재던 「첫 주인 장의 점 줄이 경로 표대로 선다」를 새 표(셋 중 둘째 = S1)로
+  // 재고, 첫 주인 장에 초대 화면이 서지 않는 것을 함께 잰다.
+  it("점은 claim 경로 셋 중 둘째(S1)이고, 첫 주인 장에 초대 화면이 서지 않는다(#6840)", () => {
     const host = mount(
       createElement(OwnerOnboarding, {
         session,
@@ -218,11 +235,13 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
     expect(host.querySelector('[data-testid="onboarding-progress"]')).toBeNull();
     const dots = host.querySelector('[data-testid="onboarding-dots"]');
     expect(dots, "dots").not.toBeNull();
-    expect(dots?.getAttribute("data-total")).toBe("5");
-    expect(dots?.getAttribute("data-current")).toBe("3");
+    expect(dots?.getAttribute("data-total")).toBe("3");
+    expect(dots?.getAttribute("data-current")).toBe("2");
     expect(
       host.querySelector('[data-testid="onboarding-dots-label"]')?.textContent
-    ).toBe("5단계 중 3단계");
+    ).toBe("3단계 중 2단계");
+    expect(host.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
+    expect(createInvite).not.toHaveBeenCalled();
   });
 
   it("탈출구 문장이 재진입 위치를 말한다", () => {
@@ -233,7 +252,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
         onContinue: vi.fn(),
       })
     );
-    expect(host.textContent).toContain(S2_REENTRY);
+    expect(host.textContent).toContain("설정 › 멤버와 초대에서 언제든");
     expect(host.querySelector('[data-testid="onboarding-s2-skip"]')?.textContent).toBe(
       "나중에"
     );
@@ -268,6 +287,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
   });
 
   it("focuses the stage heading on mount (M-6)", async () => {
+    // 첫 주인 장은 이제 S1 하나다(#6840). 장이 설 때 제목에 초점이 가는 규칙은 그대로 잰다.
     const host = mount(
       createElement(OwnerOnboarding, {
         session,
@@ -275,7 +295,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
         onFinished: vi.fn(),
       })
     );
-    const heading = host.querySelector('[data-testid="onboarding-s2-title"]');
+    const heading = host.querySelector('[data-testid="onboarding-s1-title"]');
     expect(heading).not.toBeNull();
     await act(async () => {
       await Promise.resolve();
@@ -319,7 +339,8 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
         workspaceId: WS,
         onSkip: vi.fn(),
         onContinue: vi.fn(),
-      })
+      }),
+      true
     );
     await act(async () => {
       click("onboarding-s2-issue");
@@ -334,6 +355,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
     );
     expect(banner).not.toContain("guest invites are paused until channel-scoped");
     expect(host.textContent).not.toContain(INVITE_ISSUE_ERROR);
+    expect(host.textContent).not.toContain("Couldn't create the invite link");
   });
 
   it("issued state has one continue and one copy control (M-4)", async () => {
@@ -404,21 +426,15 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
       onLine: true,
       clipboard: { writeText },
     });
+    // 초대 장은 첫 주인 장에서 내려갔다(#6840). 장 부품은 그대로라 워크스페이스 이름을 받아 같은 글을 만드는지 잰다.
     const host = mount(
-      createElement(OwnerOnboarding, {
-        session,
-        replaceSessionMember: vi.fn(),
-        onFinished: vi.fn(),
+      createElement(InviteStage, {
+        workspaceId: WS,
+        workspaceName: "새벽",
+        onSkip: vi.fn(),
+        onContinue: vi.fn(),
       })
     );
-    await vi.waitFor(() => {
-      expect(fetchWorkspace).toHaveBeenCalled();
-    });
-    await act(async () => {
-      await Promise.resolve(fetchWorkspace.mock.results[0]?.value);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
     await act(async () => {
       click("onboarding-s2-issue");
     });
@@ -440,8 +456,8 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
 
 describe("S2 naming parity with 설정 › 멤버와 초대 (#2356 M-9)", () => {
   it("issue CTA is the same constant as settings", () => {
-    expect(S2_PRIMARY_LABEL).toBe(INVITE_CREATE_LABEL);
-    expect(S2_PRIMARY_LABEL).toBe("초대 링크 만들기");
+    expect(S2_PRIMARY_LABEL_KEY).toBe(INVITE_CREATE_LABEL_KEY);
+    expect(koreanFormatMessage(S2_PRIMARY_LABEL_KEY)).toBe("초대 링크 만들기");
   });
 
   it("copy control uses the shared card-copy label", async () => {
@@ -473,7 +489,7 @@ describe("onboarding S2 코메토와 발급 카드 (#2811 D3)", () => {
         onContinue: vi.fn(),
       })
     );
-    const guide = () => host.querySelector('[data-testid="kometto-guide"]');
+    const guide = () => host.querySelector('[data-testid="cometto-guide"]');
     const line = () =>
       host.querySelector('[data-testid="onboarding-s2-title"]')?.textContent;
     expect(guide()?.getAttribute("data-expression")).toBe("idle");
@@ -494,7 +510,7 @@ describe("onboarding S2 코메토와 발급 카드 (#2811 D3)", () => {
     expect(note?.className).toContain("text-meta");
     // 발급 뒤에는 「나중에」가 없고 재진입 문장은 남는다.
     expect(host.querySelector('[data-testid="onboarding-s2-skip"]')).toBeNull();
-    expect(host.textContent).toContain(S2_REENTRY);
+    expect(host.textContent).toContain("설정 › 멤버와 초대에서 언제든");
   });
 
   it("코메토: 발급 실패는 당황, 문장이 사정을 말한다 (#2811 D11)", async () => {
@@ -513,7 +529,7 @@ describe("onboarding S2 코메토와 발급 카드 (#2811 D3)", () => {
       expect(host.querySelector('[data-testid="onboarding-s2-error"]')).not.toBeNull();
     });
     expect(
-      host.querySelector('[data-testid="kometto-guide"]')?.getAttribute("data-expression")
+      host.querySelector('[data-testid="cometto-guide"]')?.getAttribute("data-expression")
     ).toBe("flustered");
     expect(
       host.querySelector('[data-testid="onboarding-s2-title"]')?.textContent
@@ -521,7 +537,7 @@ describe("onboarding S2 코메토와 발급 카드 (#2811 D3)", () => {
   });
 
   it("건너뛰기는 둘레 재진입 문장보다 한 단 크다 (시안 .btn.ghost, review High)", () => {
-    const css = readFileSync(join(process.cwd(), "src/design/tokens.css"), "utf8");
+    const css = readComposedTokensCss();
     const rule = (selector: string) => {
       const start = css.indexOf(`${selector} {`);
       expect(start, selector).toBeGreaterThan(0);

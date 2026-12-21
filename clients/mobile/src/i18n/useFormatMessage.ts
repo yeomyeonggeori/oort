@@ -24,6 +24,10 @@ function fallbackService(): MessageService {
   return fallback;
 }
 
+/** Korean for isolated helpers called without a mounted locale provider. */
+export const formatIsolatedKoreanMessage: MessageService['formatMessage'] = (key, ...args) =>
+  fallbackService().formatMessage(key, ...args);
+
 export function useFormatMessage(): MessageService['formatMessage'] {
   const current = useMobileLocale();
   return current ? current.locale.formatMessage : fallbackService().formatMessage;

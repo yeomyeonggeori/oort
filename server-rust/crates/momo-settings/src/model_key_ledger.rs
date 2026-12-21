@@ -1147,6 +1147,87 @@ pub struct WorkerKeyBudgetTotals {
     pub server_now: DateTime<Utc>,
 }
 
+/// Open-period totals from [`read_model_key_budget_totals_in_worker_tx`] with workspace & period (#7943).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspaceBudgetTotalsSnapshot {
+    pub workspace_id: Uuid,
+    pub period_start: DateTime<Utc>,
+    pub period_end: DateTime<Utc>,
+    pub totals: WorkerKeyBudgetTotals,
+}
+
+/// Alert candidate when a priced settlement moves workspace confirmed spend from `< cap` to `>= cap` (#7943).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspaceMonthlyCapReachedCandidate {
+    pub workspace_id: Uuid,
+    pub period_start: DateTime<Utc>,
+    pub period_end: DateTime<Utc>,
+    pub attempt_id: Uuid,
+    pub workspace_monthly_cap_micro_usd: i64,
+    pub before_confirmed_spent_micro_usd: i64,
+    pub after_confirmed_spent_micro_usd: i64,
+    pub settled_actual_cost_micro_usd: i64,
+}
+
+/// Pure judgment for whether a settlement crossed the workspace monthly cap (ADR-0147 로18, #7943).
+pub fn evaluate_workspace_monthly_cap_crossing(
+    cap: OptionalKeyLimit,
+    before: &WorkspaceBudgetTotalsSnapshot,
+    after: &WorkspaceBudgetTotalsSnapshot,
+    settlement: Option<(Uuid, &SettleAttemptResult)>,
+) -> Option<WorkspaceMonthlyCapReachedCandidate> {
+    let OptionalKeyLimit::Capped(cap) = cap else {
+        return None;
+    };
+    let (ws_settle, settle) = settlement?;
+    let actual = settle.actual_cost_micro_usd?;
+    let span = (settle.period_start, settle.period_end);
+    if cap <= 0
+        || cap > MAX_KEY_LIMIT_MICRO_USD
+        || settle.outcome != SettleOutcome::Settled
+        || settle.cost_state != AttemptCostState::Priced
+        || actual <= 0
+        || before.workspace_id.is_nil()
+        || before.workspace_id != after.workspace_id
+        || before.workspace_id != ws_settle
+        || span.0 >= span.1
+        || (before.period_start, before.period_end) != span
+        || (after.period_start, after.period_end) != span
+    {
+        return None;
+    }
+    let (bt, at) = (&before.totals, &after.totals);
+    let in_period = |t| span.0 <= t && t < span.1;
+    let non_neg = |t: &WorkerKeyBudgetTotals| {
+        t.ws_confirmed_spent_micro_usd >= 0
+            && t.ws_active_reserved_micro_usd >= 0
+            && t.ws_unknown_reserved_micro_usd >= 0
+    };
+    let (b_conf, a_conf) = (
+        bt.ws_confirmed_spent_micro_usd,
+        at.ws_confirmed_spent_micro_usd,
+    );
+    if !in_period(bt.server_now)
+        || !in_period(at.server_now)
+        || at.server_now < bt.server_now
+        || !non_neg(bt)
+        || !non_neg(at)
+        || i128::from(a_conf) - i128::from(b_conf) < i128::from(actual)
+    {
+        return None;
+    }
+    (b_conf < cap && a_conf >= cap).then_some(WorkspaceMonthlyCapReachedCandidate {
+        workspace_id: before.workspace_id,
+        period_start: span.0,
+        period_end: span.1,
+        attempt_id: settle.attempt_id,
+        workspace_monthly_cap_micro_usd: cap,
+        before_confirmed_spent_micro_usd: b_conf,
+        after_confirmed_spent_micro_usd: a_conf,
+        settled_actual_cost_micro_usd: actual,
+    })
+}
+
 /// Closed outcome returned by `model_key_ledger_record_shortfall_alert` (#7792).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShortfallAlertOutcome {
@@ -1315,6 +1396,203 @@ pub enum ConfirmUnknownHoldError {
     PendingUnresolved { pending_unknown_count: i32 },
     #[error("database error: {0}")]
     Db(#[from] DbError),
+}
+
+/// Closed billing-evidence verdict for closing an unknown model key attempt (#7252 · #7995).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnknownAttemptCloseEvidence {
+    Billed,
+    NotBilled,
+}
+
+impl UnknownAttemptCloseEvidence {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Billed => "billed",
+            Self::NotBilled => "not_billed",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "billed" => Some(Self::Billed),
+            "not_billed" => Some(Self::NotBilled),
+            _ => None,
+        }
+    }
+}
+
+/// Validation failure modes for closing an unknown model key attempt (#7995).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum CloseUnknownAttemptInvalid {
+    #[error("evidence must be billed or not_billed")]
+    InvalidEvidence,
+    #[error("evidenceRef must be 1..=200 ASCII characters in [A-Za-z0-9._:#/-]")]
+    InvalidEvidenceRef,
+    #[error("billed evidence requires actualCostMicroUsd in 0..=1000000000000; not_billed requires null")]
+    InvalidActualCost,
+}
+
+/// Returns `true` iff `raw` matches `^[A-Za-z0-9._:#/-]{1,200}$` enforced by
+/// `public.model_key_ledger_close_unknown` (#7252 · #7995).
+pub fn is_valid_unknown_close_evidence_ref(raw: &str) -> bool {
+    !raw.is_empty()
+        && raw.len() <= 200
+        && raw.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'#' | b'/' | b'-')
+        })
+}
+
+/// Validated billing-evidence input forwarded to `public.model_key_ledger_close_unknown` (#7995).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloseUnknownAttemptInput {
+    pub evidence: UnknownAttemptCloseEvidence,
+    pub evidence_ref: String,
+    pub actual_cost_micro_usd: Option<i64>,
+}
+
+impl CloseUnknownAttemptInput {
+    pub fn new(
+        evidence: UnknownAttemptCloseEvidence,
+        evidence_ref: impl Into<String>,
+        actual_cost_micro_usd: Option<i64>,
+    ) -> Result<Self, CloseUnknownAttemptInvalid> {
+        let evidence_ref = evidence_ref.into();
+        if !is_valid_unknown_close_evidence_ref(&evidence_ref) {
+            return Err(CloseUnknownAttemptInvalid::InvalidEvidenceRef);
+        }
+        match (evidence, actual_cost_micro_usd) {
+            (UnknownAttemptCloseEvidence::Billed, Some(cost))
+                if (0..=MAX_KEY_LIMIT_MICRO_USD).contains(&cost) => {}
+            (UnknownAttemptCloseEvidence::NotBilled, None) => {}
+            _ => return Err(CloseUnknownAttemptInvalid::InvalidActualCost),
+        }
+        Ok(Self {
+            evidence,
+            evidence_ref,
+            actual_cost_micro_usd,
+        })
+    }
+}
+
+/// Closed outcome returned by `public.model_key_ledger_close_unknown` (#7252 · #7995).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseUnknownAttemptOutcome {
+    Closed,
+    AlreadyClosed,
+}
+
+impl CloseUnknownAttemptOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Closed => "closed",
+            Self::AlreadyClosed => "already_closed",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "closed" => Some(Self::Closed),
+            "already_closed" => Some(Self::AlreadyClosed),
+            _ => None,
+        }
+    }
+}
+
+/// Pending unknown attempt row visible to an authorized caller (#7995). Holds zero secret key
+/// material, zero fingerprints, and zero provider response bodies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelKeyUnknownAttemptRecord {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub run_id: Uuid,
+    pub key_ref_id: Uuid,
+    pub key_scope: KeyLimitScope,
+    pub owner_member_id: Option<Uuid>,
+    pub requester_member_id: Option<Uuid>,
+    pub model: String,
+    pub period_tz: String,
+    pub period_start: DateTime<Utc>,
+    pub period_end: DateTime<Utc>,
+    pub max_reserved_micro_usd: i64,
+    pub unknown_marked_at: DateTime<Utc>,
+}
+
+/// Result of closing one unknown attempt via `public.model_key_ledger_close_unknown` (#7995).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloseUnknownAttemptResult {
+    pub outcome: CloseUnknownAttemptOutcome,
+    pub changed: bool,
+    pub attempt_id: Uuid,
+    pub period_start: DateTime<Utc>,
+    pub confirmed_spent_micro_usd: i64,
+    pub active_reserved_micro_usd: i64,
+    pub unknown_reserved_micro_usd: i64,
+}
+
+/// Failure modes for closing an unknown `model_key_attempt` row (#7995).
+#[derive(Debug, thiserror::Error)]
+pub enum CloseUnknownAttemptError {
+    #[error("{0}")]
+    Denied(#[from] LimitWriteDenied),
+    #[error("{0}")]
+    Invalid(#[from] CloseUnknownAttemptInvalid),
+    #[error("only an unknown attempt can be closed")]
+    NotUnknown,
+    #[error("database error: {0}")]
+    Db(#[from] DbError),
+}
+
+/// Server-authorized target produced only after verifying actor session, active membership,
+/// and team/personal key ownership inside the tenant transaction (#7995).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuthorizedUnknownAttemptClose {
+    workspace_id: Uuid,
+    run_id: Uuid,
+    attempt_id: Uuid,
+}
+
+/// Strict authorization rule for closing an unknown model key attempt
+/// (ADR-0147 389·392·536줄, ADR-0228 281줄, R77, #7995):
+/// * **Team key**: ONLY an active human `Owner` or `Admin` of `target_workspace_id`.
+/// * **Personal key**: ONLY the active non-guest human `owner_member_id` recorded on
+///   `personal_provider_link` in `target_workspace_id` (even workspace owners/admins who are not
+///   the key owner are refused).
+/// * Installation-operator status NEVER elevates into workspace unknown-attempt closure.
+pub fn authorize_unknown_attempt_close(
+    actor: &LimitWriteActor,
+    target_workspace_id: Uuid,
+    attempt_key_scope: KeyLimitScope,
+    personal_key_owner_member_id: Option<Uuid>,
+) -> Result<(), LimitWriteDenied> {
+    if !actor.is_human || !actor.has_full_person_session {
+        return Err(LimitWriteDenied::HumanFullSessionRequired);
+    }
+    if actor.principal_workspace_id != target_workspace_id {
+        return Err(LimitWriteDenied::WorkspaceMismatch);
+    }
+    // Deliberately ignore `actor.is_installation_operator`: installation operator status
+    // must NEVER elevate into workspace unknown-attempt closures (ADR-0229 R77).
+    let _ = actor.is_installation_operator;
+
+    let role = match actor.workspace_role {
+        Some(role @ (WorkspaceRole::Owner | WorkspaceRole::Admin | WorkspaceRole::Member)) => role,
+        _ => return Err(LimitWriteDenied::ActiveMemberRequired),
+    };
+
+    match attempt_key_scope {
+        KeyLimitScope::Team => match role {
+            WorkspaceRole::Owner | WorkspaceRole::Admin => Ok(()),
+            WorkspaceRole::Member | WorkspaceRole::Guest => Err(LimitWriteDenied::KeyNotAccessible),
+        },
+        KeyLimitScope::Personal => {
+            if personal_key_owner_member_id == Some(actor.actor_member_id) {
+                Ok(())
+            } else {
+                Err(LimitWriteDenied::KeyNotAccessible)
+            }
+        }
+    }
 }
 
 /// Strict authorization rule for confirming a persisted 4-unknown confirmation hold
@@ -2536,6 +2814,241 @@ pub async fn confirm_model_key_unknown_hold_with_audit_in_tx(
         hold: confirmed,
         audit_id: Some(audit_id),
     })
+}
+
+fn parse_unknown_attempt_row(
+    row: &sqlx::postgres::PgRow,
+) -> Result<ModelKeyUnknownAttemptRecord, DbError> {
+    let scope_raw: String = row.try_get("key_scope")?;
+    let key_scope = KeyLimitScope::parse(&scope_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown model_key_attempt.key_scope: {scope_raw}").into(),
+        ))
+    })?;
+    Ok(ModelKeyUnknownAttemptRecord {
+        id: row.try_get("id")?,
+        workspace_id: row.try_get("workspace_id")?,
+        run_id: row.try_get("run_id")?,
+        key_ref_id: row.try_get("key_ref_id")?,
+        key_scope,
+        owner_member_id: row.try_get("owner_member_id")?,
+        requester_member_id: row.try_get("requester_member_id")?,
+        model: row.try_get("model")?,
+        period_tz: row.try_get("period_tz")?,
+        period_start: row.try_get("period_start")?,
+        period_end: row.try_get("period_end")?,
+        max_reserved_micro_usd: row.try_get("max_reserved_micro_usd")?,
+        unknown_marked_at: row.try_get("unknown_marked_at")?,
+    })
+}
+
+/// List pending `status = 'unknown'` attempts visible to `caller_member_id` in `workspace_id`
+/// under FORCE RLS (`momo_app`, #7995):
+/// * Active workspace owner/admin (`include_team_keys = true`): team-key unknown attempts in this
+///   workspace plus the caller's own personal-key unknown attempts (never another member's).
+/// * Active regular member (`include_team_keys = false`): ONLY the caller's own personal-key
+///   unknown attempts.
+pub async fn list_model_key_unknown_attempts_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller_member_id: Uuid,
+    include_team_keys: bool,
+) -> Result<Vec<ModelKeyUnknownAttemptRecord>, DbError> {
+    let rows = sqlx::query(
+        "SELECT a.id, a.workspace_id, a.run_id, a.key_ref_id, a.key_scope, \
+                p.owner_member_id, a.requester_member_id, a.model, \
+                a.period_tz, a.period_start, a.period_end, \
+                COALESCE(a.max_reserved_micro_usd, 0) AS max_reserved_micro_usd, \
+                COALESCE(a.unknown_marked_at, a.updated_at) AS unknown_marked_at \
+           FROM model_key_attempt a \
+           LEFT JOIN personal_provider_link p \
+             ON a.key_scope = 'personal' \
+            AND p.workspace_id = a.workspace_id \
+            AND p.id = a.key_ref_id \
+          WHERE a.workspace_id = $1 \
+            AND a.status = 'unknown' \
+            AND ( \
+              ($3::boolean AND a.key_scope = 'team') \
+              OR (a.key_scope = 'personal' AND p.owner_member_id = $2) \
+            ) \
+          ORDER BY COALESCE(a.unknown_marked_at, a.updated_at) DESC, a.id DESC",
+    )
+    .bind(workspace_id)
+    .bind(caller_member_id)
+    .bind(include_team_keys)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut attempts = Vec::with_capacity(rows.len());
+    for row in &rows {
+        attempts.push(parse_unknown_attempt_row(row)?);
+    }
+    Ok(attempts)
+}
+
+/// Lock the actor's `member` row (`FOR SHARE`), look up `attempt_id` in `workspace_id`, resolve
+/// personal-key ownership (`FOR SHARE`), and authorize closing the attempt (#7995).
+///
+/// Missing, cross-workspace, and inaccessible attempts return an identical
+/// [`LimitWriteDenied::KeyNotAccessible`] so existence and scope never leak.
+/// Caller must already have locked `workspace_membership` (`active_workspace_role_for_update`)
+/// so concurrent role revocations serialize before any ledger write.
+pub async fn authorize_unknown_attempt_close_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor: &LimitWriteActor,
+    attempt_id: Uuid,
+) -> Result<AuthorizedUnknownAttemptClose, CloseUnknownAttemptError> {
+    if !actor.is_human || !actor.has_full_person_session {
+        return Err(LimitWriteDenied::HumanFullSessionRequired.into());
+    }
+    if actor.principal_workspace_id != workspace_id {
+        return Err(LimitWriteDenied::WorkspaceMismatch.into());
+    }
+    if !matches!(
+        actor.workspace_role,
+        Some(WorkspaceRole::Owner | WorkspaceRole::Admin | WorkspaceRole::Member)
+    ) {
+        return Err(LimitWriteDenied::ActiveMemberRequired.into());
+    }
+
+    let active_human: Option<bool> = sqlx::query_scalar(
+        "SELECT (kind = 'human' AND status = 'active' AND deleted_at IS NULL) \
+           FROM member \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(actor.actor_member_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    if active_human != Some(true) {
+        return Err(LimitWriteDenied::ActiveMemberRequired.into());
+    }
+
+    let meta_row = sqlx::query(
+        "SELECT run_id, key_ref_id, key_scope \
+           FROM model_key_attempt \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(attempt_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(meta_row) = meta_row else {
+        return Err(LimitWriteDenied::KeyNotAccessible.into());
+    };
+    let run_id: Uuid = meta_row.try_get("run_id").map_err(DbError::from)?;
+    let key_ref_id: Uuid = meta_row.try_get("key_ref_id").map_err(DbError::from)?;
+    let scope_raw: String = meta_row.try_get("key_scope").map_err(DbError::from)?;
+    let key_scope = KeyLimitScope::parse(&scope_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown model_key_attempt.key_scope: {scope_raw}").into(),
+        ))
+    })?;
+
+    let personal_owner: Option<Uuid> = if key_scope == KeyLimitScope::Personal {
+        sqlx::query_scalar(
+            "SELECT owner_member_id \
+               FROM personal_provider_link \
+              WHERE workspace_id = $1 AND id = $2 \
+              FOR SHARE",
+        )
+        .bind(workspace_id)
+        .bind(key_ref_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(DbError::from)?
+    } else {
+        None
+    };
+
+    authorize_unknown_attempt_close(actor, workspace_id, key_scope, personal_owner)?;
+
+    Ok(AuthorizedUnknownAttemptClose {
+        workspace_id,
+        run_id,
+        attempt_id,
+    })
+}
+
+/// Execute `public.model_key_ledger_close_unknown` for an already-authorized target inside a
+/// `momo_app` tenant transaction where `app.member_id` and `app.requester_member_id` are bound to
+/// the authenticated human actor (#7252 · #7995).
+///
+/// The database function re-verifies actor/requester/role/ownership, acquires the canonical
+/// per-key advisory lock, settles or releases the attempt in its original reservation period,
+/// writes one `model_key.unknown_attempt.closed` audit row in the same transaction, and leaves
+/// any persisted 4-unknown confirmation hold untouched (separate confirm step).
+pub async fn close_authorized_unknown_attempt_in_tx(
+    conn: &mut PgConnection,
+    target: AuthorizedUnknownAttemptClose,
+    input: &CloseUnknownAttemptInput,
+) -> Result<CloseUnknownAttemptResult, CloseUnknownAttemptError> {
+    let row = sqlx::query(
+        "SELECT outcome, attempt_id, period_start, confirmed_spent_micro_usd, \
+                active_reserved_micro_usd, unknown_reserved_micro_usd \
+           FROM model_key_ledger_close_unknown($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(target.workspace_id)
+    .bind(target.run_id)
+    .bind(target.attempt_id)
+    .bind(input.evidence.as_str())
+    .bind(&input.evidence_ref)
+    .bind(input.actual_cost_micro_usd)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|err| match &err {
+        sqlx::Error::Database(db_err) => match db_err.code().as_deref() {
+            Some("55000") => CloseUnknownAttemptError::NotUnknown,
+            Some("22023") => {
+                CloseUnknownAttemptError::Invalid(CloseUnknownAttemptInvalid::InvalidEvidence)
+            }
+            Some("23503") => CloseUnknownAttemptError::Denied(LimitWriteDenied::KeyNotAccessible),
+            Some("42501") => {
+                CloseUnknownAttemptError::Denied(LimitWriteDenied::ActiveMemberRequired)
+            }
+            _ => CloseUnknownAttemptError::Db(DbError::from(err)),
+        },
+        _ => CloseUnknownAttemptError::Db(DbError::from(err)),
+    })?;
+
+    let outcome_raw: String = row.try_get("outcome").map_err(DbError::from)?;
+    let outcome = CloseUnknownAttemptOutcome::parse(&outcome_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown close_unknown outcome: {outcome_raw}").into(),
+        ))
+    })?;
+    Ok(CloseUnknownAttemptResult {
+        outcome,
+        changed: outcome == CloseUnknownAttemptOutcome::Closed,
+        attempt_id: row.try_get("attempt_id").map_err(DbError::from)?,
+        period_start: row.try_get("period_start").map_err(DbError::from)?,
+        confirmed_spent_micro_usd: row
+            .try_get("confirmed_spent_micro_usd")
+            .map_err(DbError::from)?,
+        active_reserved_micro_usd: row
+            .try_get("active_reserved_micro_usd")
+            .map_err(DbError::from)?,
+        unknown_reserved_micro_usd: row
+            .try_get("unknown_reserved_micro_usd")
+            .map_err(DbError::from)?,
+    })
+}
+
+/// Authorize and close one unknown attempt in a single call (#7995).
+pub async fn close_model_key_unknown_attempt_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor: &LimitWriteActor,
+    attempt_id: Uuid,
+    input: &CloseUnknownAttemptInput,
+) -> Result<CloseUnknownAttemptResult, CloseUnknownAttemptError> {
+    let target =
+        authorize_unknown_attempt_close_in_tx(conn, workspace_id, actor, attempt_id).await?;
+    close_authorized_unknown_attempt_in_tx(conn, target, input).await
 }
 
 /// DB-stored workspace monthly cap and per-run task budget caps read by the worker
@@ -4223,5 +4736,304 @@ mod tests {
         assert_eq!(audit.target_id, Some(hold.id));
         assert_eq!(audit.detail["key_scope"], "team");
         assert_eq!(audit.detail["confirmed_at_ms"], ts.timestamp_millis());
+    }
+
+    #[test]
+    fn unknown_attempt_close_auth_and_evidence_validation_match_r77_and_sql_contract() {
+        let a = ws_a();
+        let b = ws_b();
+        let owner_id = human(1);
+        let other_id = human(2);
+        let mk = |is_human, full, p_ws, actor_id, role, install_op| LimitWriteActor {
+            is_human,
+            has_full_person_session: full,
+            principal_workspace_id: p_ws,
+            actor_member_id: actor_id,
+            workspace_role: role,
+            is_installation_operator: install_op,
+        };
+
+        // Team key unknown attempt: ONLY active human Owner/Admin in same workspace.
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Owner), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Admin), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Member), true),
+                a,
+                KeyLimitScope::Team,
+                None,
+            ),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Guest), true),
+                a,
+                KeyLimitScope::Team,
+                None,
+            ),
+            Err(LimitWriteDenied::ActiveMemberRequired)
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(false, true, a, other_id, Some(WorkspaceRole::Owner), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+            ),
+            Err(LimitWriteDenied::HumanFullSessionRequired)
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, false, a, other_id, Some(WorkspaceRole::Owner), false),
+                a,
+                KeyLimitScope::Team,
+                None,
+            ),
+            Err(LimitWriteDenied::HumanFullSessionRequired)
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, b, other_id, Some(WorkspaceRole::Owner), true),
+                a,
+                KeyLimitScope::Team,
+                None,
+            ),
+            Err(LimitWriteDenied::WorkspaceMismatch)
+        );
+
+        // Personal key unknown attempt: ONLY active non-guest human key owner (NOT ws owner/admin).
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, owner_id, Some(WorkspaceRole::Member), false),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Owner), true),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+            ),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, other_id, Some(WorkspaceRole::Admin), false),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+            ),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, owner_id, Some(WorkspaceRole::Guest), false),
+                a,
+                KeyLimitScope::Personal,
+                Some(owner_id),
+            ),
+            Err(LimitWriteDenied::ActiveMemberRequired)
+        );
+        assert_eq!(
+            authorize_unknown_attempt_close(
+                &mk(true, true, a, owner_id, Some(WorkspaceRole::Member), false),
+                a,
+                KeyLimitScope::Personal,
+                None,
+            ),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+
+        // Evidence validation mirrors `model_key_ledger_close_unknown` (#7252).
+        assert_eq!(
+            UnknownAttemptCloseEvidence::parse("billed"),
+            Some(UnknownAttemptCloseEvidence::Billed)
+        );
+        assert_eq!(
+            UnknownAttemptCloseEvidence::parse("not_billed"),
+            Some(UnknownAttemptCloseEvidence::NotBilled)
+        );
+        assert_eq!(UnknownAttemptCloseEvidence::parse(" billed "), None);
+        assert_eq!(
+            CloseUnknownAttemptOutcome::parse("closed"),
+            Some(CloseUnknownAttemptOutcome::Closed)
+        );
+        assert_eq!(
+            CloseUnknownAttemptOutcome::parse("already_closed"),
+            Some(CloseUnknownAttemptOutcome::AlreadyClosed)
+        );
+        assert_eq!(CloseUnknownAttemptOutcome::parse("other"), None);
+
+        assert!(CloseUnknownAttemptInput::new(
+            UnknownAttemptCloseEvidence::Billed,
+            "inv-2026.12_01:req#42/a",
+            Some(0),
+        )
+        .is_ok());
+        assert!(CloseUnknownAttemptInput::new(
+            UnknownAttemptCloseEvidence::Billed,
+            "r".repeat(200),
+            Some(MAX_KEY_LIMIT_MICRO_USD),
+        )
+        .is_ok());
+        assert!(CloseUnknownAttemptInput::new(
+            UnknownAttemptCloseEvidence::NotBilled,
+            "usage-ref#1",
+            None,
+        )
+        .is_ok());
+
+        for bad_ref in ["", "has space", "inv?1", "한글", &"a".repeat(201)] {
+            assert_eq!(
+                CloseUnknownAttemptInput::new(
+                    UnknownAttemptCloseEvidence::NotBilled,
+                    bad_ref,
+                    None,
+                ),
+                Err(CloseUnknownAttemptInvalid::InvalidEvidenceRef),
+                "bad_ref={bad_ref:?}"
+            );
+        }
+        assert_eq!(
+            CloseUnknownAttemptInput::new(UnknownAttemptCloseEvidence::Billed, "inv-1", None),
+            Err(CloseUnknownAttemptInvalid::InvalidActualCost)
+        );
+        assert_eq!(
+            CloseUnknownAttemptInput::new(UnknownAttemptCloseEvidence::Billed, "inv-1", Some(-1)),
+            Err(CloseUnknownAttemptInvalid::InvalidActualCost)
+        );
+        assert_eq!(
+            CloseUnknownAttemptInput::new(
+                UnknownAttemptCloseEvidence::Billed,
+                "inv-1",
+                Some(MAX_KEY_LIMIT_MICRO_USD + 1),
+            ),
+            Err(CloseUnknownAttemptInvalid::InvalidActualCost)
+        );
+        assert_eq!(
+            CloseUnknownAttemptInput::new(
+                UnknownAttemptCloseEvidence::NotBilled,
+                "usage-1",
+                Some(0),
+            ),
+            Err(CloseUnknownAttemptInvalid::InvalidActualCost)
+        );
+    }
+
+    #[test]
+    fn workspace_monthly_cap_crossing_matches_confirmed_boundaries_and_rejects_noise() {
+        use AttemptCostState::{Priced, UnknownUnpriced};
+        use OptionalKeyLimit::{Capped, Unlimited};
+        use SettleOutcome::{AlreadySettled, DuplicateSettlementKey, Settled};
+        let p0 = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap();
+        let (p1, p2) = (
+            p0 + chrono::Duration::days(31),
+            p0 + chrono::Duration::days(62),
+        );
+        let (t0, t1) = (
+            p0 + chrono::Duration::days(19),
+            p0 + chrono::Duration::days(20),
+        );
+        let (wa, wb, cap10) = (ws_a(), ws_b(), Capped(10 * USD));
+        let snap = |ws, s, e, c, a, u, now| WorkspaceBudgetTotalsSnapshot {
+            workspace_id: ws,
+            period_start: s,
+            period_end: e,
+            totals: WorkerKeyBudgetTotals {
+                ws_confirmed_spent_micro_usd: c,
+                ws_active_reserved_micro_usd: a,
+                ws_unknown_reserved_micro_usd: u,
+                task_confirmed_spent_micro_usd: 0,
+                task_active_reserved_micro_usd: 0,
+                task_unknown_reserved_micro_usd: 0,
+                server_now: now,
+            },
+        };
+        let mk_s = |outcome, cost_state, actual| SettleAttemptResult {
+            outcome,
+            attempt_id: Uuid::from_u128(0x7943),
+            cost_state,
+            period_start: p0,
+            period_end: p1,
+            max_reserved_micro_usd: Some(2 * USD),
+            actual_cost_micro_usd: actual,
+            overage_micro_usd: 0,
+            confirmed_spent_micro_usd: 6 * USD,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+        };
+        let b8 = snap(wa, p0, p1, 8 * USD, 2 * USD, 0, t0);
+        let a9 = snap(wa, p0, p1, 9 * USD, 0, 0, t1);
+        let a10 = snap(wa, p0, p1, 10 * USD, 0, 0, t1);
+        let a11 = snap(wa, p0, p1, 11 * USD, 0, 0, t1);
+        let b8_u2 = snap(wa, p0, p1, 8 * USD, 0, 2 * USD, t0);
+        let a9_u2 = snap(wa, p0, p1, 9 * USD, 0, 2 * USD, t1);
+        let b8_u3 = snap(wa, p0, p1, 8 * USD, 2 * USD, 3 * USD, t0);
+        let a10_u3 = snap(wa, p0, p1, 10 * USD, 0, 3 * USD, t1);
+        let a10_wsb = snap(wb, p0, p1, 10 * USD, 0, 0, t1);
+        let a10_next = snap(wa, p1, p2, 10 * USD, 0, 0, p1);
+        let a10_roll = snap(wa, p0, p1, 10 * USD, 0, 0, p1);
+        let b8_late = snap(wa, p0, p1, 8 * USD, 2 * USD, 0, t1);
+        let a10_early = snap(wa, p0, p1, 10 * USD, 0, 0, t0);
+        let b8_nil = snap(Uuid::nil(), p0, p1, 8 * USD, 2 * USD, 0, t0);
+        let a10_nil = snap(Uuid::nil(), p0, p1, 10 * USD, 0, 0, t1);
+        let s1 = mk_s(Settled, Priced, Some(USD));
+        let s2 = mk_s(Settled, Priced, Some(2 * USD));
+        let s3 = mk_s(Settled, Priced, Some(3 * USD));
+        let s0 = mk_s(Settled, Priced, Some(0));
+        let s_rep = mk_s(AlreadySettled, Priced, Some(2 * USD));
+        let s_dup = mk_s(DuplicateSettlementKey, Priced, Some(2 * USD));
+        let s_unp = mk_s(Settled, UnknownUnpriced, None);
+        let eval = evaluate_workspace_monthly_cap_crossing;
+        let hit10 = eval(cap10, &b8, &a10, Some((wa, &s2))).expect("8->10");
+        assert_eq!(hit10.before_confirmed_spent_micro_usd, 8 * USD);
+        assert_eq!(hit10.after_confirmed_spent_micro_usd, 10 * USD);
+        assert_eq!(hit10.settled_actual_cost_micro_usd, 2 * USD);
+        assert_eq!(eval(cap10, &b8, &a10, Some((wa, &s2))), Some(hit10));
+        let hit11 = eval(cap10, &b8, &a11, Some((wa, &s3))).expect("8->11");
+        assert_eq!(hit11.after_confirmed_spent_micro_usd, 11 * USD);
+        assert!(eval(cap10, &b8_u3, &a10_u3, Some((wa, &s2))).is_some());
+        for (label, cap, before, after, s) in [
+            ("reserve only", cap10, &b8, &b8, None),
+            ("ends at 9", cap10, &b8, &a9, Some((wa, &s1))),
+            ("zero actual", cap10, &b8, &a10, Some((wa, &s0))),
+            ("replay", cap10, &b8, &a10, Some((wa, &s_rep))),
+            ("dup key", cap10, &b8, &a10, Some((wa, &s_dup))),
+            ("unpriced", cap10, &b8, &a10, Some((wa, &s_unp))),
+            ("already 10->11", cap10, &a10, &a11, Some((wa, &s1))),
+            ("unknown+confirmed", cap10, &b8_u2, &a9_u2, Some((wa, &s1))),
+            ("unlimited", Unlimited, &b8, &a10, Some((wa, &s2))),
+            ("zero cap", Capped(0), &b8, &a10, Some((wa, &s2))),
+            ("nil ws", cap10, &b8_nil, &a10_nil, Some((Uuid::nil(), &s2))),
+            ("mixed after ws", cap10, &b8, &a10_wsb, Some((wa, &s2))),
+            ("mixed settle ws", cap10, &b8, &a10, Some((wb, &s2))),
+            ("mixed month", cap10, &b8, &a10_next, Some((wa, &s2))),
+            ("rolled server_now", cap10, &b8, &a10_roll, Some((wa, &s2))),
+            ("reversed ts", cap10, &b8_late, &a10_early, Some((wa, &s2))),
+            ("actual > delta", cap10, &b8, &a10, Some((wa, &s3))),
+        ] {
+            assert_eq!(eval(cap, before, after, s), None, "{label}");
+        }
     }
 }

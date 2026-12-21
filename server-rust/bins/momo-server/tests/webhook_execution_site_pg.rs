@@ -199,7 +199,7 @@ async fn webhook_execution_site_confirmations_enforce_roles_matrix_spoofing_and_
     assert_eq!(
         http.patch(format!("{coll}/{priv_id}"))
             .bearer_auth(&owner)
-            .json(&json!({"assignedAgentId": priv_agent}))
+            .json(&json!({"assignedAgentId": priv_agent, "automationStage": "notify_only"}))
             .send()
             .await
             .unwrap()
@@ -260,16 +260,23 @@ async fn webhook_execution_site_confirmations_enforce_roles_matrix_spoofing_and_
         "execution_site_confirmation_requires_agent"
     );
 
-    // Assign external agent hosted1 (both conditions apply) on raw_id and nat_id.
+    // Assign external agent hosted1 in notify_only, then seed pre-existing open_work (#7987).
     for id in [&raw_id, &nat_id.to_string()] {
         let r = http
             .patch(format!("{coll}/{id}"))
             .bearer_auth(&admin)
-            .json(&json!({"assignedAgentId": hosted1}))
+            .json(&json!({"assignedAgentId": hosted1, "automationStage": "notify_only"}))
             .send()
             .await
             .unwrap();
         assert_eq!(r.status(), 200);
+        sqlx::query(
+            "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+        )
+        .bind(id)
+        .execute(&su)
+        .await
+        .unwrap();
     }
 
     let eval_raw = || {
@@ -283,7 +290,8 @@ async fn webhook_execution_site_confirmations_enforce_roles_matrix_spoofing_and_
                         .expect("raw target");
                     let exec_ok =
                         execution_site_confirmed_for_target_in_tx(conn, ws, &target).await?;
-                    let live_checks = remaining_checks_for_ingress_in_tx(conn, ws, &target).await?;
+                    let live_checks =
+                        remaining_checks_for_ingress_in_tx(conn, ws, &target, None).await?;
                     let isolated_checks = RemainingChecks {
                         assignee_person_valid: true,
                         execution_site_confirmed: exec_ok,
@@ -385,13 +393,20 @@ async fn webhook_execution_site_confirmations_enforce_roles_matrix_spoofing_and_
     let swapped: Value = http
         .patch(format!("{coll}/{raw_id}"))
         .bearer_auth(&owner)
-        .json(&json!({"assignedAgentId": hosted2}))
+        .json(&json!({"assignedAgentId": hosted2, "automationStage": "notify_only"}))
         .send()
         .await
         .unwrap()
         .json()
         .await
         .unwrap();
+    sqlx::query(
+        "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+    )
+    .bind(&raw_id)
+    .execute(&su)
+    .await
+    .unwrap();
     assert_eq!(swapped["installation"]["externalPayloadConfirmed"], false);
     assert_eq!(swapped["installation"]["unrestrictedToolsConfirmed"], false);
     assert!(!eval_raw().await.0);
@@ -488,10 +503,17 @@ async fn webhook_execution_site_confirmations_enforce_roles_matrix_spoofing_and_
     // Co-hosted Hermes: payload stays on server, tools cannot be restricted per request.
     assert_eq!(
         http.patch(format!("{coll}/{raw_id}")).bearer_auth(&owner)
-            .json(&json!({"assignedAgentId": hermes, "confirmExternalPayload": true, "confirmUnrestrictedTools": false}))
+            .json(&json!({"assignedAgentId": hermes, "automationStage": "notify_only", "confirmExternalPayload": true, "confirmUnrestrictedTools": false}))
             .send().await.unwrap().status(),
         200
     );
+    sqlx::query(
+        "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+    )
+    .bind(&raw_id)
+    .execute(&su)
+    .await
+    .unwrap();
     assert!(
         !eval_raw().await.0,
         "Hermes without tool confirmation must stay closed"
@@ -515,7 +537,7 @@ async fn webhook_execution_site_confirmations_enforce_roles_matrix_spoofing_and_
     assert_eq!(
         http.patch(format!("{coll}/{raw_id}"))
             .bearer_auth(&owner)
-            .json(&json!({"assignedAgentId": managed}))
+            .json(&json!({"assignedAgentId": managed, "automationStage": "notify_only"}))
             .send()
             .await
             .unwrap()

@@ -113,6 +113,11 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   requestThinking: {requestThinking: true},
   message: {message: message(2)},
   startsGroup: {startsGroup: false},
+  shape: {shape: {conversation: 'channel', mine: false, showName: true, avatarSize: 0, shapePosition: 'first', cornerPosition: 'first', corners: {topLeft: 18, topRight: 18, bottomLeft: 4, bottomRight: 18}}},
+  // #6187. 묶음의 마지막 줄인가 — 내 글은 이 줄에만 시각이 선다. 비교자가 이것을 안 보면 넷째 글이 붙어도 셋째 줄에 시각이 남는다.
+  endsGroup: {endsGroup: false},
+  // #6188. 남의 글의 시각이 서는 자리 — 같은 분에 넷째 글이 붙으면 셋째 줄이 시각을 내려놓는다. 비교자가 이것을 안 보면 시각이 두 줄에 남는다.
+  sideTime: {sideTime: null},
   directory: {directory: OTHER_DIRECTORY},
   chips: {chips: [{emoji: '👍', count: 2, mine: false}]},
   // 이슈 #1112. 고정 여부가 바뀌면 행 메뉴의 낱말이 바뀐다 — 스칼라라 동일성이
@@ -195,9 +200,34 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   // 비교자가 이것을 안 보면, 필이 켜진 표면에서 붙은 행이 노드를 알리지 않은 채
   // 남아 점프가 그 행에 초점을 주지 못한다.
   registerRowNode: {registerRowNode: () => () => {}},
+  channelKind: {channelKind: 'dm'},
+  channelArchived: {channelArchived: true},
   // #4455 r3 H3. 대기 중인 서버 사본(사진 메아리가 걷히기 전에 눈에 안 보이는 채 미리 마운트된 행)이 드러남으로 바뀔 때 행이 다시 그려져야
   // 한다. 스칼라라 동일성이 곧 값이다. 비교자가 이것을 안 보면 서버 사본이 투명한 채(높이 0) 남는다.
   standby: {standby: true},
+  channels: {channels: []},
+  resolvedOriginRefs: {resolvedOriginRefs: new Map([['msg-1', [{id: 'ref-1', role: 'origin', kind: 'message', state: 'hidden'}]]])},
+  signalState: {
+    signalState: {
+      status: 'paused',
+      statusOrigin: 'server',
+      agentMemberId: null,
+      agentName: null,
+      assigneeMemberId: null,
+      assigneeName: null,
+      workItemNumber: null,
+      prNumber: null,
+      prVerifiedByServer: false,
+      mergeVerifiedByServer: false,
+      agentStep: null,
+      dismissKind: null,
+      dismissReason: null,
+      duplicateOfMessageId: null,
+      decisionReversible: false,
+      pauseKind: 'automation_paused',
+      failureReason: null,
+    },
+  },
 };
 
 describe('memo 비교자는 모든 prop 을 본다', () => {

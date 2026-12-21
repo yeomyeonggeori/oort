@@ -414,7 +414,7 @@ async fn webhook_assignee_designation_acceptance_proxy_refusal_and_rls() {
         let r = http
             .patch(format!("{coll}/{pub_id}"))
             .bearer_auth(&owner_jwt)
-            .json(&json!({"assignedAgentId": ag}))
+            .json(&json!({"assignedAgentId": ag, "automationStage": "notify_only"}))
             .send()
             .await
             .unwrap();
@@ -430,7 +430,7 @@ async fn webhook_assignee_designation_acceptance_proxy_refusal_and_rls() {
     let auto_r: Value = http
         .patch(format!("{coll}/{pub_id}"))
         .bearer_auth(&owner_jwt)
-        .json(&json!({"assignedAgentId": ag_with_eligible_owner}))
+        .json(&json!({"assignedAgentId": ag_with_eligible_owner, "automationStage": "notify_only"}))
         .send()
         .await
         .unwrap()
@@ -594,6 +594,13 @@ async fn webhook_assignee_designation_acceptance_proxy_refusal_and_rls() {
 
     // H-1: another admin sending `assigneeMemberId: null` must never proxy-accept `created_by`
     // (neither as fallback nor as agent owner) after creator is no longer the active assignee.
+    sqlx::query(
+        "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+    )
+    .bind(&pub_id)
+    .execute(&su)
+    .await
+    .unwrap();
     assert_eq!(
         http.patch(format!("{coll}/{pub_id}"))
             .bearer_auth(&admin_jwt)
@@ -627,7 +634,9 @@ async fn webhook_assignee_designation_acceptance_proxy_refusal_and_rls() {
     assert_eq!(
         http.patch(format!("{coll}/{h_null_id}"))
             .bearer_auth(&owner_jwt)
-            .json(&json!({"assignedAgentId": ag_owned_by_creator}))
+            .json(
+                &json!({"assignedAgentId": ag_owned_by_creator, "automationStage": "notify_only"})
+            )
             .send()
             .await
             .unwrap()
@@ -789,6 +798,7 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
     let mk_hook = |jwt: &str, label: &str| {
         let http = http.clone();
         let coll = coll.clone();
+        let su = su.clone();
         let jwt = jwt.to_string();
         let label = label.to_string();
         async move {
@@ -807,13 +817,20 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             assert_eq!(
                 http.patch(format!("{coll}/{id}"))
                     .bearer_auth(&jwt)
-                    .json(&json!({"assignedAgentId": ag}))
+                    .json(&json!({"assignedAgentId": ag, "automationStage": "notify_only"}))
                     .send()
                     .await
                     .unwrap()
                     .status(),
                 200
             );
+            sqlx::query(
+                "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+            )
+            .bind(&id)
+            .execute(&su)
+            .await
+            .unwrap();
             (id, url)
         }
     };
@@ -954,7 +971,8 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
         assert_eq!(n, 0, "{table_sql}");
     }
 
-    // Re-enable manually (owner is eligible), nominate m1, m1 accepts -> m1 leaves channel -> paused!
+    // #7987: manual resume over PATCH is refused (400 webhook_automation_unavailable);
+    // nominate m1, unpause pre-existing row in DB, m1 accepts -> m1 leaves channel -> paused!
     assert_eq!(
         http.patch(format!("{coll}/{h_main}"))
             .bearer_auth(&owner_jwt)
@@ -963,8 +981,23 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             .await
             .unwrap()
             .status(),
+        400
+    );
+    assert_eq!(
+        http.patch(format!("{coll}/{h_main}"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"assigneeMemberId": m1_id}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
         200
     );
+    sqlx::query("UPDATE webhook_installation SET automation_paused = false WHERE id = $1::uuid")
+        .bind(&h_main)
+        .execute(&su)
+        .await
+        .unwrap();
     assert_eq!(
         http.post(format!("{coll}/{h_main}/assignee-decision"))
             .bearer_auth(&m1_jwt)
@@ -988,84 +1021,26 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
     );
     assert_eq!(db_assignee_state(&su, &h_main).await, (None, None, true));
 
-    // Trying to resume without an eligible assignee is refused (400 assignee_person_required).
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"automationPaused": false}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        400
-    );
-
-    // H-2 (part 1): 2-step PATCH omitting `automationPaused: false` cannot bypass assignee guard.
-    // Path A: clear agent + unpause, then re-attach agent without `automationPaused`.
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"assignedAgentId": null, "automationPaused": false}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"assignedAgentId": ag}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        400,
-        "attaching an agent while unpaused and assignee is NULL must be refused"
-    );
-    // Restore paused + assignedAgentId so Path B tests lowering stage + unpause -> raising stage.
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"assignedAgentId": ag, "automationPaused": true}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"automationStage": "notify_only", "automationPaused": false}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"automationStage": "open_work"}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        400,
-        "raising stage to open_work while unpaused and assignee is NULL must be refused"
-    );
-    // Restore paused + open_work state for step 3 below.
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"automationStage": "open_work", "automationPaused": true}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
+    // Trying to resume without an eligible assignee (and #7987 resume/stage cut) is refused (400).
+    for bad in [
+        json!({"automationPaused": false}),
+        json!({"assignedAgentId": null, "automationPaused": false}),
+        json!({"automationStage": "notify_only", "automationPaused": false}),
+        json!({"automationStage": "open_work"}),
+        json!({"automationStage": "open_work", "automationPaused": true}),
+    ] {
+        assert_eq!(
+            http.patch(format!("{coll}/{h_main}"))
+                .bearer_auth(&owner_jwt)
+                .json(&bad)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            400,
+            "must refuse {bad}"
+        );
+    }
     assert_eq!(db_assignee_state(&su, &h_main).await, (None, None, true));
 
     // 3) Accepted assignee m2 suspended -> paused; reinstating does NOT auto-unpause (AC-4, AC-5).
@@ -1089,12 +1064,11 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             .status(),
         200
     );
-    // Accepting alone does NOT auto-unpause (AC-5).
+    // Accepting alone does NOT auto-unpause (AC-5); PATCH resume refused (#7987); SQL-unpause to test trigger.
     assert_eq!(
         db_assignee_state(&su, &h_main).await,
         (Some(m2_id), None, true)
     );
-    // Owner explicitly resumes.
     assert_eq!(
         http.patch(format!("{coll}/{h_main}"))
             .bearer_auth(&owner_jwt)
@@ -1103,8 +1077,13 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             .await
             .unwrap()
             .status(),
-        200
+        400
     );
+    sqlx::query("UPDATE webhook_installation SET automation_paused = false WHERE id = $1::uuid")
+        .bind(&h_main)
+        .execute(&su)
+        .await
+        .unwrap();
     assert_eq!(
         http.post(format!("{base}/v1/workspaces/{ws}/members/{m2_id}/suspend"))
             .bearer_auth(&owner_jwt)
@@ -1149,16 +1128,11 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             .status(),
         200
     );
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"automationPaused": false}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
+    sqlx::query("UPDATE webhook_installation SET automation_paused = false WHERE id = $1::uuid")
+        .bind(&h_main)
+        .execute(&su)
+        .await
+        .unwrap();
     assert_eq!(
         http.patch(format!("{base}/v1/workspaces/{ws}/members/{m3_id}/role"))
             .bearer_auth(&owner_jwt)
@@ -1204,16 +1178,11 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             .status(),
         200
     );
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"automationPaused": false}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
+    sqlx::query("UPDATE webhook_installation SET automation_paused = false WHERE id = $1::uuid")
+        .bind(&h_main)
+        .execute(&su)
+        .await
+        .unwrap();
     assert_eq!(
         http.patch(format!(
             "{base}/v1/workspaces/{ws}/channels/{ch}/members/{m4_id}/role"
@@ -1227,7 +1196,7 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
         200
     );
     assert_eq!(db_assignee_state(&su, &h_main).await, (None, None, true));
-    // Restore m4, re-assign, accept, resume, then withdraw.
+    // Restore m4, re-assign, accept, SQL-unpause, then withdraw.
     assert_eq!(
         http.patch(format!(
             "{base}/v1/workspaces/{ws}/channels/{ch}/members/{m4_id}/role"
@@ -1260,16 +1229,11 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             .status(),
         200
     );
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"automationPaused": false}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
+    sqlx::query("UPDATE webhook_installation SET automation_paused = false WHERE id = $1::uuid")
+        .bind(&h_main)
+        .execute(&su)
+        .await
+        .unwrap();
     assert_eq!(
         http.post(format!("{coll}/{h_main}/assignee-decision"))
             .bearer_auth(&m4_jwt)
@@ -1303,16 +1267,11 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             .status(),
         200
     );
-    assert_eq!(
-        http.patch(format!("{coll}/{h_main}"))
-            .bearer_auth(&owner_jwt)
-            .json(&json!({"automationPaused": false}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
+    sqlx::query("UPDATE webhook_installation SET automation_paused = false WHERE id = $1::uuid")
+        .bind(&h_main)
+        .execute(&su)
+        .await
+        .unwrap();
     assert_eq!(
         http.delete(format!("{base}/v1/workspaces/{ws}/members/me"))
             .bearer_auth(&m5_jwt)
@@ -1397,7 +1356,7 @@ async fn webhook_ingress_assignee_recheck_race_and_dedupe() {
     ) -> (RemainingChecks, SignalDispatch) {
         momo_db::with_tenant_tx(app, ws, move |conn| {
             Box::pin(async move {
-                let c = remaining_checks_for_ingress_in_tx(conn, ws, &t).await?;
+                let c = remaining_checks_for_ingress_in_tx(conn, ws, &t, None).await?;
                 let mut g = address_gate_state(&t);
                 g.automation_paused &= !unpause;
                 let at = SignalAddress {
@@ -1439,7 +1398,18 @@ async fn webhook_ingress_assignee_recheck_race_and_dedupe() {
         let url = c["url"].as_str().unwrap().to_string();
         let h = token_hash(url.strip_prefix("/hooks/").unwrap());
         let p = http.patch(format!("{coll}/{id}")).bearer_auth(&owner_jwt);
-        hit(p.json(&json!({"assignedAgentId": ag_ok})), 200).await;
+        hit(
+            p.json(&json!({"assignedAgentId": ag_ok, "automationStage": "notify_only"})),
+            200,
+        )
+        .await;
+        sqlx::query(
+            "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+        )
+        .bind(&id)
+        .execute(&su)
+        .await
+        .unwrap();
         hooks.push((id, url, h));
     }
     let [(h_priv, h_priv_url, h_priv_h), (_, h_arch_url, h_arch_h)] = hooks.try_into().unwrap();
@@ -1493,11 +1463,33 @@ async fn webhook_ingress_assignee_recheck_race_and_dedupe() {
     let (d1b, d2b): (Value, Value) = (d1.json().await.unwrap(), d2.json().await.unwrap());
     assert!(d2b["duplicate"] == json!(true) && d2b["messageId"] == d1b["messageId"]);
     assert_eq!(cnt().await, before + 1);
-    hit(patch_p(json!({"assignedAgentId": ag_hm})), 200).await;
+    hit(
+        patch_p(json!({"assignedAgentId": ag_hm, "automationStage": "notify_only"})),
+        200,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+    )
+    .bind(&h_priv)
+    .execute(&su)
+    .await
+    .unwrap();
     let (hc, hd) = eval_t(&app, ws, load_t(&app, ws, &h_priv_h).await, false).await;
     assert!(hc.assignee_person_valid && !hc.execution_site_confirmed && !hc.switches_on);
     assert_eq!(hd, SignalDispatch::Blocked(SignalCheck::ExecutionSite));
-    hit(patch_p(json!({"assignedAgentId": ag_ok})), 200).await;
+    hit(
+        patch_p(json!({"assignedAgentId": ag_ok, "automationStage": "notify_only"})),
+        200,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+    )
+    .bind(&h_priv)
+    .execute(&su)
+    .await
+    .unwrap();
     zero_jobs(&su, ws, other_ws).await;
 
     // AC-1 & AC-2: withdraw -> nominated-only + body spoofing never pass; decline -> paused.
@@ -1534,7 +1526,14 @@ async fn webhook_ingress_assignee_recheck_race_and_dedupe() {
     ] {
         hit(patch_p(json!({"assigneeMemberId": uid})), 200).await;
         hit(dec_p(jwt, "accept"), 200).await;
-        hit(patch_p(json!({"automationPaused": false})), 200).await;
+        hit(patch_p(json!({"automationPaused": false})), 400).await;
+        sqlx::query(
+            "UPDATE webhook_installation SET automation_paused = false WHERE id = $1::uuid",
+        )
+        .bind(&h_priv)
+        .execute(&su)
+        .await
+        .unwrap();
         let stale_t = load_t(&app, ws, &h_priv_h).await;
         let (pre_c, _) = eval_t(&app, ws, stale_t.clone(), false).await;
         assert!(pre_c.assignee_person_valid, "{tag} pre");
@@ -1560,7 +1559,12 @@ async fn webhook_ingress_assignee_recheck_race_and_dedupe() {
     // AC-2: foreign workspace (foreign tenant tx & foreign member id) -> false.
     hit(patch_p(json!({"assigneeMemberId": m_ok})), 200).await;
     hit(dec_p(&m_ok_jwt, "accept"), 200).await;
-    hit(patch_p(json!({"automationPaused": false})), 200).await;
+    hit(patch_p(json!({"automationPaused": false})), 400).await;
+    sqlx::query("UPDATE webhook_installation SET automation_paused = false WHERE id = $1::uuid")
+        .bind(&h_priv)
+        .execute(&su)
+        .await
+        .unwrap();
     let mut valid_t = load_t(&app, ws, &h_priv_h).await;
     let (vc, _) = eval_t(&app, ws, valid_t.clone(), false).await;
     assert!(vc.assignee_person_valid);

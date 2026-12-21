@@ -34,6 +34,7 @@ set -euo pipefail
 
 APP_BUNDLE_ID="app.momo.ios"
 NSE_BUNDLE_ID="app.momo.ios.NotificationService"
+LIVE_ACTIVITY_BUNDLE_ID="app.momo.ios.LiveActivity"
 KEYCHAIN_GROUP_SUFFIX="app.momo.ios.shared"
 # App-only (#3026, ADR-0146 개정 2026-09-28 D-2): the Secure Enclave device key.
 DEVICE_KEY_GROUP_SUFFIX="app.momo.ios.devicekey"
@@ -136,7 +137,7 @@ assert_keychain_grant() {
   # the same build was green. The property this script exists to defend is the
   # keychain grant below, and the team prefix lives inside that group string —
   # so the team assertion holds either way, and this key is asserted only when
-  # the signer provided it. (성재 승인 2026-08-09 — 검증 게이트 전제 수정)
+  # the signer provided it. (owner 승인 2026-08-09 — 검증 게이트 전제 수정)
   app_id="$(entitlement "$plist" application-identifier)"
   if [ -n "$app_id" ]; then
     prefix="${app_id%%.*}"
@@ -286,4 +287,25 @@ done
        ios/MomoMobile/Images.xcassets must hold its 1024 image (#2643)."
 echo "ok: CFBundleIconName=$(plist_value "$APP" CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName) in CFBundleIcons and CFBundleIcons~ipad, Assets.car present"
 
-log "notification-service embed and app icon verified on a profile-signed archive"
+# ---- 7. the Live Activity widget extension (#7523, LA-P1) -------------------
+LIVE_APPEX="$APP/PlugIns/MomoMobileLiveActivity.appex"
+[ "$(plist_value "$APP" NSSupportsLiveActivities)" = "true" ] ||
+  fail "the app's Info.plist does not declare NSSupportsLiveActivities=true."
+echo "ok: NSSupportsLiveActivities=true"
+
+[ -d "$LIVE_APPEX" ] ||
+  fail "$LIVE_APPEX is missing — this archive embedded no Live Activity widget extension.
+       Check the 'Embed Foundation Extensions' phase and the target dependency."
+assert_signed_as "$LIVE_APPEX" "$LIVE_ACTIVITY_BUNDLE_ID"
+
+dump_entitlements "$LIVE_APPEX" "$WORK/live_appex.plist"
+[ -z "$(entitlement "$WORK/live_appex.plist" aps-environment)" ] ||
+  fail "MomoMobileLiveActivity was signed WITH aps-environment; it is not an APNs client."
+[ -z "$(entitlement "$WORK/live_appex.plist" "$COMMUNICATION_KEY")" ] ||
+  fail "MomoMobileLiveActivity was signed WITH communication notifications; that belongs to the app only."
+live_kc_groups="$(plutil -extract keychain-access-groups json -o - "$WORK/live_appex.plist" 2>/dev/null || true)"
+[ -z "$live_kc_groups" ] ||
+  fail "MomoMobileLiveActivity was signed WITH keychain-access-groups ($live_kc_groups); it must carry none."
+echo "ok: MomoMobileLiveActivity signed under $LIVE_ACTIVITY_BUNDLE_ID with least-privilege entitlements"
+
+log "notification-service, live-activity embed and app icon verified on a profile-signed archive"

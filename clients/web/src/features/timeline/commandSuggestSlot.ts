@@ -1,5 +1,5 @@
 import { createContext, type ComponentType } from "react";
-import type { CommandSuggestCard } from "@momo/core/features/timeline/commandSuggest";
+import type { AppearanceSuggestionEnvelope, CommandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
 import type { Directory } from "@momo/core/features/workspace/directory";
 
 // =============================================================================
@@ -12,14 +12,16 @@ import type { Directory } from "@momo/core/features/workspace/directory";
 // 표면에서 행은 에이전트의 본문만 그린다(모르는 카드 = 본문 폴백과 같은 모양).
 // =============================================================================
 
+export type CommandSuggestSlotCard = CommandSuggestCard | AppearanceSuggestionEnvelope;
 export interface CommandSuggestSlotProps {
-  card: CommandSuggestCard;
+  card: CommandSuggestSlotCard;
   viewerMemberId: string | undefined;
   directory: Directory;
   channelId: string;
   /** 스레드 답글로 온 제안이면 그 스레드의 뿌리. 부탁 멘션은 그 스레드 입력창에 심는다. */
   rootId: string | undefined;
 }
+export type CommandCardProps = Omit<CommandSuggestSlotProps, "card"> & { card: CommandSuggestCard };
 
 /**
  * 행이 지금 그려진 스레드 패널의 뿌리. 스레드 패널 안의 행은 뿌리 행도(자기 `rootId`는
@@ -29,3 +31,19 @@ export interface CommandSuggestSlotProps {
 export const ThreadSurfaceRoot = createContext<string | null>(null);
 
 export const CommandSuggestSlot = createContext<ComponentType<CommandSuggestSlotProps> | null>(null);
+
+/**
+ * 코메토 카드 「바깥 에이전트 연결」의 자리(시안 E-4a, ADR-0162 증보 14 EN4). 코어 `commandSuggestCard`는 이 명령을
+ * 모르고(본문 폴백) 전용 판독기 `externalConnectSuggestion`만 읽는다. 그래서 위 자리와 따로 둔다: 이 자리를 건네지
+ * 않은 표면은 본문만 그린다(시안 E-4d).
+ */
+export interface ExternalConnectSlotProps {
+  suggestion: NonNullable<ReturnType<typeof externalConnectSuggestion>>;
+  viewerMemberId: string | undefined;
+  directory: Directory;
+  channelId: string;
+  /** 제안한 에이전트(머리 「{에이전트}가 제안했어요」). 판독기가 에이전트 작성자만 통과시킨다. */
+  authorMemberId: string;
+}
+
+export const ExternalConnectSlot = createContext<ComponentType<ExternalConnectSlotProps> | null>(null);

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { agentRunProgressFromWire, type AgentRunBundle, type AgentRunProgress } from "../../lib/api";
 import { UNCOLLECTED_AFTER_MS, UNCOLLECTED_WORD } from "./runWaiting";
 import type { AgentNameLookup, AgentNameParts } from "./turnCopy";
@@ -7,8 +9,17 @@ import {
   CHIP_WORD_UNCOLLECTED,
   TRIGGER_CHIP_FACES,
   TRIGGER_CHIP_KINDS,
-  triggerChip,
+  triggerChip as rawTriggerChip,
+  type TriggerChipContext,
 } from "./triggerChip";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const triggerChip = (
+  runs: readonly AgentRunProgress[],
+  nameFor: AgentNameLookup,
+  nowMs: number,
+  context: Omit<TriggerChipContext, "formatMessage"> = {}
+) => rawTriggerChip(runs, nameFor, nowMs, { formatMessage: ko, ...context });
 
 // =============================================================================
 // 트리거 메시지 칩의 모델 (#4619 B): run들 → 칩 하나, 급한 순서, 성공은 칩이 없음(#5382), 초 단위 없음.

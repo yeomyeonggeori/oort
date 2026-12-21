@@ -10,6 +10,7 @@ import { AgentCard } from "@/features/timeline/AgentCard";
 import { ThreadRequestSummary } from "@/features/timeline/ThreadRequestSummary";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { TriggerChipView } from "@/features/agents/TriggerChip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import "@/lib/coreHost";
 import "@/design/tokens.css";
 
@@ -39,6 +40,7 @@ function requestLoopRun(phase: AgentRunProgress["phase"]): AgentRunProgress {
 
 // eslint-disable-next-line react-refresh/only-export-components -- 독립 브라우저 시험의 마운트 함수와 같은 파일에서만 쓰는 화면이에요.
 function Harness() {
+  const formatMessage = useFormatMessage();
   const [phase, setPhase] = useState<AgentRunProgress["phase"] | null>(null);
   const [cardStatus, setCardStatus] = useState("pending");
   const [summaryMode, setSummaryMode] = useState("inline");
@@ -48,7 +50,7 @@ function Harness() {
   const summaryRun = agentRunProgressFromWire({ ...requestLoopRun("awaiting_approval"), bundle: {
     approvalId: "approval", status: cardStatus, decisionMode: summaryMode, canDecide: true, actionType: "workspace_action", intent: "소개를 바꿔도 될까요?",
   } });
-  const chip = triggerChip([current], () => ({ name: "달무리봇" }), Date.now());
+  const chip = triggerChip([current], () => ({ name: "달무리봇" }), Date.now(), { formatMessage });
   const message = {
     id: "card", channelId: CH, authorMemberId: AGENT, type: "approval_request", seq: 10, state: "sent", createdAtMs: Date.now(), hlcTs: Date.now(), hlcCount: 0,
     props: { approval_id: "approval", status: cardStatus, action_type: "workspace_action", intent: "소개를 바꾸려고 해요", can_decide: true,

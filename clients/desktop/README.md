@@ -73,7 +73,9 @@ src-tauri/
                       # harness-profile.json: the four harness_profile_*
                       # commands, same fence (D3-f, #2878)
                       # downloads.json: the five download_* commands, same fence (#4587)
-  icons/              # generated via `cargo tauri icon app-icon.png`
+  icons/              # desktop app icons (icns, ico, size PNGs, Windows logos) and `app-icon.png`,
+                      # generated from the C2-04 brand mark and web tokens (`--surface` dark, `--signal` dark)
+                      # by `scripts/desktop/render_app_icons.sh` (`--check` verifies parity, #7642).
   icons/tray/         # the menu-bar icon's eight PNGs (18pt: @1x 18x18, @2x 36x36), made from the brand mark by
                       # `scripts/desktop/render_tray_icons.sh` (`--check` compares them with the mark and the `--signal` token).
                       # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (mark + dot, the safe fallback).
@@ -121,15 +123,17 @@ interface HostedAgentProbe {
 | `deep_link_take_pending` | — | `DeepLinkJoin[]` | Drains links buffered before the webview subscribed **and** marks it ready. Call once. |
 | `discovery_start` | `{ timeoutMs?: number }` | `void` \| error | Default 4000 ms, capped at 30000. Results arrive as events. |
 | `discovery_stop` | — | `void` | Idempotent. |
-| `notification_permission` | — | `"granted" \| "denied" \| "default"` | No prompt. Desktop: always `"granted"` — the plugin does not read the OS setting (#2676). |
-| `notification_request_permission` | — | same | Desktop: always `"granted"`, no prompt. macOS asks on the first `notification_show` instead (#2676). |
-| `notification_show` | `{ title: string, body?: string }` | `boolean` | `false` = not shown because permission is not granted. Desktop never returns `false`: a banner macOS drops is still `true` (#2676). |
+| `notification_permission` | — | `"granted" \| "denied" \| "default"` | No prompt. macOS inside an app bundle: the OS decision read through `UNUserNotificationCenter` (`notification_auth.rs`, #2684) — NotDetermined → `default`, Denied → `denied`, Authorized/Provisional → `granted`, and a read that took over 2 s stays `default` instead of falling back to the plugin (#7992). Elsewhere (another OS or a binary outside a `.app`) the plugin's answer, which on desktop is always `"granted"` (#2676). |
+| `notification_request_permission` | — | same | macOS inside an app bundle: the OS permission alert itself (alert, sound, badge), then the state read after it; an alert nobody answers within 120 s or a post-request read over 2 s leaves `default` rather than falling back to the plugin (#2684, #7992), and a decided app is not asked again. Elsewhere: the plugin's answer (desktop: `"granted"`, no prompt). |
+| `notification_show` | `{ title: string, body?: string }` | `boolean` | `false` = not shown because permission is not granted — on macOS inside an app bundle that is the OS decision (#2684), re-read once if the first read timed out (#7992), so a denial or persistent timeout is `false` instead of a banner macOS drops. Where the shell cannot ask the OS at all (another OS or outside a `.app`), the plugin's `granted` stands (#2676). |
+| `notification_settings_open` | — | `void` \| error | Opens 시스템 설정 › 알림 at this app (`x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=<bundle identifier>`, through `/usr/bin/open`): the way back after 허용 안 함, which macOS never asks again (#2684). No arguments; the address is fixed and the identifier is the shell's own. macOS only, an error elsewhere. Granted to the `main` window only. The `?id=` landing is `runtime-unverified`. |
 | `notification_click_supported` | — | `boolean` | `true` only on macOS, where the shell keeps each banner's handle and reports its click (#5059). The web bundle asks once per run; a shell build without this command is refused, which the bundle reads as `false` and keeps the old focus guess. Granted to the `main` window only. |
 | `notification_show_clickable` | `{ title: string, body?: string, id: string, target: string }` | `"clickable" \| "plain" \| "refused"` | Shows one banner and, where it can, reports its click as `momo:notification-click` carrying `{ id, target }` unchanged (#5059). `clickable` = a click will arrive as an event; `plain` = shown through the plugin as before and **no event will come** (another OS, more than 8 banners already waiting, a thread that could not start, a malformed `id` — `[A-Za-z0-9_-]`, ≤ 64 bytes — or `target` — an absolute app path starting with one `/`, ≤ 512 bytes, no scheme/backslash/control characters); `refused` = permission is not granted. A dismissed banner, or one cleared from Notification Center, emits nothing. Granted to the `main` window only. |
 | `dock_badge_set` | `{ count: number }` | `void` \| error | Dock badge = the web bundle's 「나에게 필요한 일」 count (`useNeedsMeCount`); `0` clears it, capped at 999. Granted to the `main` window only (#3339). |
 | `tray_status_set` | `{ status: { unread: number, compose: boolean, readAll: boolean, labels: { running, none, newMessage, readAll, open, quit }, running: { id, title, state }[], more: string \| null, remaining: string \| null } }` | `void` \| error | Draws the menu-bar icon and its menu (#5193). `unread` is the very number `dock_badge_set` gets (`useDockBadgeCount`): above 0 the icon is the mark with a dot, otherwise the mark. Both are macOS **template** images (the OS tints them for a light or a dark bar). `labels` and `state` are already in the person's language (the shell holds no copy); `compose` enables 「새 메시지」 and says someone is signed in (see below); `readAll` enables 「모두 읽음 처리」 (the page derives it from the very list its pick will mark, #5195); `remaining` is the dimmed line right under that item that says what it leaves — approvals and answers still waiting close only by a decision (`null`: no line); `running` is at most 6 rows (`MAX_RUN_ROWS`), most urgent first, each `id` `[A-Za-z0-9_-]` ≤ 64 bytes and unique, `title` cleaned of control/bidi characters and cut at 24 characters (the state after it is never cut), every label non-blank, ≤ 256 bytes, no control/bidi characters (`more` and `remaining` too); `more` is the dimmed 「외 N개」 line. Anything else is an error and the menu keeps what it had. Quit is macOS's own Quit item (the app menu's Cmd+Q path). The first valid call creates the icon; it lives until the app exits. **The red button (#5196):** while the icon is up and `compose` is true (someone is signed in) the red button / Cmd+W only puts the window away — the webview keeps running, so realtime banners, the Dock badge and the menu-bar dot keep following — and the app ends only by 「oort 종료」 or Cmd+Q. A fullscreen window first leaves fullscreen (the next press puts it away). With no icon yet, no one signed in, or on another OS than macOS, the red button ends the app as it always did (`main_window.rs` is the one place that decides; `rotation_hold.rs` still holds a close that ends the app for an open refresh rotation). The window comes back by 「oort 열기」 (and every pick but 「모두 읽음 처리」), a Dock icon click, a clicked banner or an invite link. Left and right click open the same menu. A pick that needs the page arrives as `momo:tray-action`. Other desktops answer `Ok(())` after the same validation. Granted to the `main` window only; tauri's own JS tray API (`plugin:tray\|*`) is **denied** in `capabilities/default.json` (`core:default` would otherwise open it once the `tray-icon` feature is on), which `shell_contract.rs` and `desktopShellContract.test.ts` pin. The wire shape is pinned by `tests/fixtures/tray_status.json`, read by the shell's test and by `trayModel.test.ts`. |
 | `window_vibrancy_set` | `{ enabled: boolean, material?: "sidebar" \| "under-window-background" \| "hud-window" }` | `void` \| error | 「유리 배경」의 창 쪽(ADR-0189 증보 3 D6, #4190). macOS: `enabled` 면 이전 블러 층을 지우고 `NSVisualEffectView`(기본 `sidebar`, 모르는 이름도 `sidebar`)를 웹뷰 뒤에 깐 **다음** 웹뷰 캔버스만 투명으로 만든다(wry `drawsBackground`, 비공개 API). 끄면 층만 지운다. 창은 처음부터 불투명이고 런타임에 투명으로 만들지 않는다. macOS가 아니면 `Ok(())`. 웹은 이 호출이 성공한 **뒤에** `data-glass`를 찍고, 끌 때는 `data-glass`를 **먼저** 걷는다. Granted to the `main` window only. |
 | `app_theme_set` | `{ scheme: "light" \| "dark" \| "system" }` | `void` | 앱 네이티브 appearance를 웹이 보여 주는 스킴에 맞춘다(`Sidebar` 재질은 페이지가 아니라 창의 effective appearance로 밝게·어둡게 흐려진다). 모르는 값은 `system`. 이 호출은 페이지의 `prefers-color-scheme`도 바꾸므로 웹은 유리가 켜져 있고 스킴이 고정일 때만 `light`·`dark`를 보내고 그 밖에는 `system`으로 돌려준다. Granted to the `main` window only (#4190). |
+| `installed_fonts_list` | — | `InstalledFont[]` \| error | Returns the sorted, deduplicated list of font families installed on this Mac via CoreText (`CTFontCollectionCreateFromAvailableFonts` + `kCTFontFamilyNameAttribute` + `kCTFontLanguagesAttribute`, #6603, #6703). Takes zero arguments; each record carries only the sanitized family `name`, optional sanitized `localizedName`, and closed CJK `languages` tags (`ja` · `ko` · `zh-Hans` · `zh-Hant`) — never file paths, URLs, or font bytes. Other desktops answer `unsupported_platform`. Granted only by `capabilities/fonts.json` (`webviews: ["main"]`, `platforms: ["macOS"]`, local origin only). |
 | `keychain_available` | — | `boolean` | Probes the credential store. |
 | `keychain_refresh_token_handle` | — | `string \| null` | `shell:` + 32 hex of the stored token's SHA-256, or `null` (#3106). The token itself never comes back to the webview (`keychain_load_refresh_token` was removed). |
 | `keychain_store_refresh_token` | `{ token: string, origin: string }` | `void` \| error | Rejects an empty token, a `shell:` handle, or a missing/non-http(s) origin. `origin` pins the token to its server: the shell presents it nowhere else (#3106). |
@@ -146,7 +150,7 @@ interface HostedAgentProbe {
 | `download_open` | `{ request: { fileName: string } }` | `void` \| error | Opens one saved file with its default application, by the same resolution as `download_reveal`. Refused (`refused: this kind of file is not opened from here`) for extensions whose handler runs or installs what it is given (`.command`, `.terminal`, `.pkg`, `.mobileconfig`, `.jar`, scripts, `.exe`, local `.html`/`.svg`, …; closed list `NOT_OPENED_EXTENSIONS` in `downloads.rs`): those can still be revealed. |
 | `download_folder_open` | — | `void` \| error | Opens the Downloads folder itself. No argument. |
 | `detect_hosted_agents` | — | `HostedAgentProbe[]` | Passive allowlist only (app bundle path, bundle id, process name). Never scans ports. Empty-flags, not an error, when nothing matches. Desktop only. |
-| `detect_local_harnesses` | — | `{ id: "claude" \| "codex", installed: boolean, auth: "logged_in" \| "needs_login" \| "unknown" }[]` | Finds `claude`/`codex` on the inherited PATH plus fixed install folders (no login-shell probe) and runs only `claude auth status` / `codex login status` by absolute path, no shell, fixed arguments, 6 s limit each (in parallel). Exit code only: 0 = logged in, the CLI ran and exited non-zero = needs login, missing/failed to start/126·127 (did not run)/signal/timed out = unknown. stdout/stderr are discarded, credential files are never opened (ADR-0190 D3-a·D3-b, #2813). Desktop only. |
+| `detect_local_harnesses` | — | `{ id: "claude" \| "codex" \| "grok" \| "antigravity", installed: boolean, auth: "logged_in" \| "needs_login" \| "unknown" }[]` | Finds four allowlisted CLIs on the inherited PATH plus fixed install folders (no login-shell probe): `claude` and `codex` run only `claude auth status` / `codex login status` by absolute path, no shell, fixed arguments, 6 s limit each (in parallel), exit code only (0 = logged in, CLI ran and exited non-zero = needs login, missing/failed to start/permission denied/126·127/signal/timed out = unknown); `grok` (Grok Build) and `antigravity` (Antigravity, executable `agy`) check PATH presence only with zero status commands executed (`auth` is always `unknown`). stdout/stderr are discarded, credential files and auth env values are never opened (ADR-0190 D3-a·D3-b, ADR-0191 D2, ADR-0228 D1·로1 and its 2026-12-10 amendment, #2813, #6494, #7187). Desktop only. |
 | `app_version` | — | `string` | The running build, e.g. `0.1.0-next.1`. |
 | `updater_check` | — | `AvailableUpdate \| null` \| error | `null` = already newest. **Rejects** on a failed check; see below. A build without the channel flag (local, dev, debug, `--public` DMG) never asks the feed and rejects with the closed code `updater_disabled` — not `null`, so it is never shown as up to date (#5661). |
 | `updater_install` | — | `void` \| error | Downloads, verifies minisign, swaps the bundle. Does not restart. |
@@ -396,9 +400,13 @@ OS decides on the first banner instead.
 - After 허용, banners show while oort is in the background. While oort is the
   front app macOS files the notification in the list without a banner — the
   web rail's `focused` skip means it is never sent then anyway.
-- After 허용 안 함, every banner is dropped, while `notification_permission`
-  still says `granted` and `notification_show` still returns `true`. The app
-  cannot see the OS decision (Known gaps).
+- After 허용 안 함, every banner is dropped. Until #2684 `notification_permission`
+  still said `granted` and `notification_show` still returned `true` here. Since
+  #2684 the shell reads the decision through `UNUserNotificationCenter` (the same
+  per-identifier record `usernoted` held the legacy banners to above), so these
+  answer `denied` and `false`, and the web layer asks through
+  `notification_request_permission` before its first banner instead of spending
+  that banner on the alert (`runtime-unverified` on a built bundle: see Known gaps).
 - The answer is kept per bundle identifier and signing requirement: a rebuild
   with the same identifier and signing identity kept it, a new identifier was
   asked again.
@@ -888,12 +896,13 @@ macOS appearance Dark. Numbers are from `performance.now()` in the page (1 ms re
   banner shown plain past the limit of 8 waiting banners, "click the banner, land
   on the channel" is still the web side's approximation. Not exercised on a real
   banner click in this tree (`runtime-unverified`).
-- **The app cannot see a macOS notification denial (#2676).**
-  `tauri-plugin-notification`'s desktop half answers `Granted` without asking
-  the OS. After 허용 안 함 every banner is dropped silently (measured), while
-  `notification_permission` still says `granted` — so the settings panel
-  (`DesktopNotificationGroup`) shows 켜짐 (from the code; the panel needs
-  sign-in and was not driven). Turning oort off in 시스템 설정 › 알림 should
-  look the same (not measured). The first banner of a fresh install is spent
-  on the OS permission alert. Reading the real state needs a
-  `UNUserNotificationCenter` path in Rust; the plugin has none today.
+- **macOS notification denial (#2676 → #2684).** The shell now reads and requests
+  the OS decision through `UNUserNotificationCenter` inside an app bundle
+  (`notification_auth.rs`), the settings panel shows 막힘 with 「시스템 설정 열기」,
+  and the web layer asks before its first banner. Not yet driven on a built
+  bundle (`runtime-unverified`): that the `UNUserNotificationCenter` status
+  follows 허용 안 함 / 허용 and a switch-off in 시스템 설정 › 알림 for banners the
+  plugin and `mac-notification-sys` still post, that the ask raises the alert
+  before the first mention, and that `?id=` lands on oort's row. A dev binary run
+  outside a `.app` keeps the plugin's `granted` (the notification centre
+  aborts a process that is not an app bundle).

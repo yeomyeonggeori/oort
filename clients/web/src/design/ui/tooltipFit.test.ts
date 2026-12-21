@@ -7,8 +7,10 @@ import {
   TOOLTIP_MAX_VAR,
   TOOLTIP_SHIFT_VAR,
   clipRange,
+  clipRangeY,
   fitTooltipElement,
   tooltipFit,
+  tooltipVerticalSide,
   type TooltipAlign,
 } from "./tooltipFit";
 
@@ -248,5 +250,56 @@ describe("fitTooltipElement: 열린 툴팁을 범위 안에 놓는다", () => {
     fitTooltipElement(tip, "center");
     expect(tip.style.length).toBe(0);
     expect(tip.hasAttribute(TOOLTIP_CAPPED_ATTR)).toBe(false);
+  });
+});
+
+describe("tooltipVerticalSide: 자리가 없으면 뒤집기 (#5966)", () => {
+  const bounds = { top: 68, bottom: 600 };
+  it("고른 방향에 높이 + 틈만큼의 자리가 있으면 그대로다 (위 34.3 → 위, #5980 실측 경계)", () => {
+    expect(tooltipVerticalSide({ top: 68 + 34.3, bottom: 68 + 54.3 }, 30, "top", bounds, 4)).toBe("top");
+    expect(tooltipVerticalSide({ top: 68 + 34, bottom: 68 + 54 }, 30, "top", bounds, 4)).toBe("top");
+  });
+  it("모자라고 반대쪽에 자리가 있으면 뒤집는다 (위 33.5 → 아래, 바닥 10 → 위)", () => {
+    expect(tooltipVerticalSide({ top: 68 + 33.5, bottom: 68 + 53.5 }, 30, "top", bounds, 4)).toBe("bottom");
+    expect(tooltipVerticalSide({ top: 570, bottom: 590 }, 30, "bottom", bounds, 4)).toBe("top");
+  });
+  it("양쪽 다 모자라면 고른 방향 그대로다", () => {
+    expect(tooltipVerticalSide({ top: 80, bottom: 100 }, 30, "bottom", { top: 70, bottom: 110 }, 4)).toBe("bottom");
+    expect(tooltipVerticalSide({ top: 80, bottom: 100 }, 30, "top", { top: 70, bottom: 110 }, 4)).toBe("top");
+  });
+  it("잴 수 없는 값이면 뒤집지 않는다 (높이 0 — jsdom, 범위 0)", () => {
+    expect(tooltipVerticalSide({ top: 0, bottom: 0 }, 0, "top", { top: 0, bottom: 768 }, 4)).toBe("top");
+    expect(tooltipVerticalSide({ top: 0, bottom: 0 }, 30, "top", { top: 0, bottom: 0 }, 4)).toBe("top");
+  });
+  it("판정은 고른 방향에서 시작해 같은 입력이면 같은 답이다(뒤집힌 뒤 다시 재도 왔다 갔다 하지 않는다)", () => {
+    const anchor = { top: 570, bottom: 590 };
+    const first = tooltipVerticalSide(anchor, 30, "bottom", bounds, 4);
+    expect(tooltipVerticalSide(anchor, 30, "bottom", bounds, 4)).toBe(first);
+  });
+});
+
+describe("clipRangeY: 툴팁을 자르는 세로 범위", () => {
+  it("overflow-y가 visible이 아닌 조상과 창의 교집합이다", () => {
+    const pane = document.createElement("div");
+    pane.setAttribute("data-pane", "");
+    const tip = document.createElement("span");
+    pane.append(tip);
+    document.body.append(pane);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const box = this.hasAttribute("data-pane") ? { top: 120, bottom: 520 } : { top: 0, bottom: 0 };
+      return { ...box, left: 0, right: 0, width: 0, height: box.bottom - box.top, x: 0, y: box.top, toJSON: () => ({}) } as DOMRect;
+    });
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation(((el: Element, pseudo?: string | null) =>
+      el.hasAttribute("data-pane") ? ({ overflowY: "auto" } as CSSStyleDeclaration) : real(el, pseudo)) as typeof window.getComputedStyle);
+    expect(clipRangeY(tip)).toEqual({ top: 120, bottom: 520 });
+  });
+
+  it("자르는 조상이 없으면 창 전체다", () => {
+    const tip = document.createElement("span");
+    const host = document.createElement("div");
+    host.append(tip);
+    document.body.append(host);
+    expect(clipRangeY(tip)).toEqual({ top: 0, bottom: window.innerHeight });
   });
 });

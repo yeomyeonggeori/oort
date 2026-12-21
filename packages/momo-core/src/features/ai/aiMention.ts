@@ -1,13 +1,18 @@
+import type { LocaleService } from "../../i18n/context";
+import type { PlainMessageKey } from "../../i18n/keys";
 import type { RosterMember } from "../../lib/api";
 import type { MentionRoutingTarget } from "../routing/mentionTargets";
 import {
   aiAgentLabels,
   classifyAiAgent,
-  COMPOSER_WILL_NOT_ANSWER,
   nonOwnerComposerNotice,
   pausedComposerNotice,
+  willNotAnswer,
   type AiAgentClassification,
 } from "./aiHubModel";
+
+/** 화면 문장을 사전에서 꺼내는 함수. 문장은 `aiHubModel`의 사전 키로 만들고 화면 언어로 푼다(#6831). */
+type FormatMessage = LocaleService["formatMessage"];
 
 // =============================================================================
 // 멘션 자동완성 보조 줄 · 작성 중 한 줄 (AIH-9, #3439, 플랜 §5).
@@ -53,20 +58,24 @@ export interface MentionAnnotation {
   lockedHint: string | null;
 }
 
-/** 잠긴 행의 읽기 힌트: 고르는 것은 되고, 보내는 것은 안 답한다. */
-export const MENTION_LOCKED_HINT = `고를 수는 있어요. ${COMPOSER_WILL_NOT_ANSWER}`;
+/** 잠긴 행의 읽기 힌트(사전 키): 고르는 것은 되고, 보내는 것은 안 답한다. */
+export const MENTION_LOCKED_HINT_KEY = "aiHub.mention.lockedHint" satisfies PlainMessageKey;
 
-/** 에이전트가 아니거나 모르면 null. 사람 후보에는 아무것도 붙이지 않는다. */
-export function mentionAnnotation(member: RosterMember, viewerHumanId: string | null | undefined): MentionAnnotation | null {
+/** 에이전트가 아니거나 모르면 null. 사람 후보에는 아무것도 붙이지 않는다. 문장은 화면 언어의 `formatMessage`로 만든다. */
+export function mentionAnnotation(
+  formatMessage: FormatMessage,
+  member: RosterMember,
+  viewerHumanId: string | null | undefined
+): MentionAnnotation | null {
   if (member.kind !== "agent") return null;
-  const labels = aiAgentLabels(classifyRosterAgent(member, viewerHumanId));
+  const labels = aiAgentLabels(formatMessage, classifyRosterAgent(member, viewerHumanId));
   if (labels.mentionLine === null) return null;
   return {
     line: labels.mentionLine,
     lineStatusFirst: labels.mentionLineStatusFirst,
     badge: labels.mentionBadge,
     locked: labels.lockedForViewer,
-    lockedHint: labels.lockedForViewer ? MENTION_LOCKED_HINT : null,
+    lockedHint: labels.lockedForViewer ? formatMessage(MENTION_LOCKED_HINT_KEY) : null,
   };
 }
 
@@ -76,6 +85,7 @@ export function mentionAnnotation(member: RosterMember, viewerHumanId: string | 
  * 남의 구독이 쉬는 중이기도 하면 못 부른다는 말이 먼저다(더 근본적인 사실).
  */
 export function composerAgentNotice(
+  formatMessage: FormatMessage,
   agents: readonly RosterMember[],
   viewerHumanId: string | null | undefined,
   options: { essentialFirst?: boolean } = {}
@@ -86,20 +96,20 @@ export function composerAgentNotice(
     if (agent.kind !== "agent") continue;
     const c = classifyRosterAgent(agent, viewerHumanId);
     const notice =
-      nonOwnerComposerNotice(c, agent.displayName, first) ?? pausedComposerNotice(c, agent.displayName, first);
+      nonOwnerComposerNotice(formatMessage, c, agent.displayName, first) ??
+      pausedComposerNotice(formatMessage, c, agent.displayName, first);
     if (notice !== null) notices.push(notice);
   }
   if (notices.length === 0) return null;
   if (notices.length === 1) return notices[0];
-  return `${notices[0]} 외 ${notices.length - 1}명도 답하지 않아요.`;
+  return formatMessage("aiHub.mention.noticeAndOthers", { first: notices[0], count: notices.length - 1 });
 }
 
 /** 이 에이전트는 보는 사람이 불러도 답하지 않는다(못 부름 또는 Claude 문의 중). */
 export function agentWillNotAnswer(agent: RosterMember, viewerHumanId: string | null | undefined): boolean {
   if (agent.kind !== "agent") return false;
-  const c = classifyRosterAgent(agent, viewerHumanId);
-  const name = agent.displayName;
-  return (nonOwnerComposerNotice(c, name) ?? pausedComposerNotice(c, name)) !== null;
+  // 문장을 만들지 않고 같은 사실(못 부름 또는 Claude 문의 중)만 본다.
+  return willNotAnswer(classifyRosterAgent(agent, viewerHumanId));
 }
 
 /**

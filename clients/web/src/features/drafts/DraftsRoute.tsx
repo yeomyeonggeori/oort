@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import {
   DropdownMenu,
@@ -40,8 +41,10 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
 // 크로스채널 초안 패널 (#1901). 쓰다 만 글은 이미 draftStore에 있고, 여기는
 // 그것을 한 목록으로 모아 해당 채널 컴포저로 돌려보낸다. 삭제는 로컬 초안이라
@@ -55,7 +58,7 @@ const DRAFT_ROW_HINT_ID = "drafts-row-hint";
 const overflowBowlClass =
   "absolute right-2 top-2 layer-content-float rounded-md border border-line-strong bg-surface-raised p-px shadow-lg";
 const overflowTriggerClass =
-  "tap-target flex size-control items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring data-[state=open]:bg-surface-hover data-[state=open]:text-ink";
+  "tap-target rounded-sm text-ink-muted hover:text-ink data-[state=open]:bg-surface-hover data-[state=open]:text-ink";
 
 function KindIcon({ kind }: { kind: DraftKind }) {
   const className = "size-4 text-ink-muted";
@@ -90,6 +93,8 @@ export function DraftRow({
   onCloseAutoFocus: (event: Event) => void;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
+  const formatMessage = useFormatMessage();
+  const menuLabel = formatMessage("drafts.row.menu");
   const hoverNone = useHoverNone();
   const [hovered, setHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
@@ -149,7 +154,7 @@ export function DraftRow({
               data-numeric
               data-testid="draft-row-time"
             >
-              {relativeLabel(item.atMs, nowMs)}
+              {relativeLabel(formatMessage, item.atMs, nowMs)}
             </span>
           </span>
           <span
@@ -163,16 +168,17 @@ export function DraftRow({
       {showOverflow ? (
         <div className={overflowBowlClass}>
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
-            <Tooltip label="초안 메뉴" side="bottom">
+            <Tooltip label={menuLabel} side="bottom">
               <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="초안 메뉴"
+                <IconButton
+                  label={menuLabel}
+                  tooltip={false}
+                  size="md"
                   data-testid="draft-row-menu"
                   className={overflowTriggerClass}
                 >
                   <MoreHorizontal className="size-4" aria-hidden="true" />
-                </button>
+                </IconButton>
               </DropdownMenuTrigger>
             </Tooltip>
             <DropdownMenuContent
@@ -188,7 +194,7 @@ export function DraftRow({
                 }}
               >
                 <Trash2 className="size-4" aria-hidden="true" />
-                초안 지우기
+                {formatMessage("drafts.row.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -199,6 +205,7 @@ export function DraftRow({
 }
 
 export function DraftsRoute() {
+  const formatMessage = useFormatMessage();
   const panel = useDraftsPanel();
   const offline = useOffline();
   const nowMs = Date.now();
@@ -262,13 +269,14 @@ export function DraftsRoute() {
             data-testid="drafts-heading"
             className="text-body font-semibold focus-visible:focus-ring"
           >
-            초안
+            {formatMessage("drafts.route.title")}
           </h1>
         </div>
-        <span className="text-meta text-ink-muted">이 기기에 쓰다 만 글</span>
+        <TryOnHeadSlot className="ms-auto" />
+        <span className="text-meta text-ink-muted">{formatMessage("drafts.route.subtitle")}</span>
       </header>
       <span id={DRAFT_ROW_HINT_ID} className="sr-only">
-        초안 이어서 쓰기
+        {formatMessage("drafts.route.continueHint")}
       </span>
 
       {offline && (
@@ -296,8 +304,8 @@ export function DraftsRoute() {
               className="focus-visible:focus-ring"
             >
               <EmptyInvite
-                headline="아직 초안이 없습니다."
-                detail="쓰다 만 글은 자동으로 저장됩니다."
+                headline={formatMessage("drafts.route.emptyTitle")}
+                detail={formatMessage("drafts.route.emptyDetail")}
               />
             </div>
           ) : (

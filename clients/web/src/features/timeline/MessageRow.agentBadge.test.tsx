@@ -10,6 +10,8 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { MessageRow } from "./MessageRow";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000002";
@@ -30,6 +32,7 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
+const koLocale = await koreanLocale();
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -119,8 +122,8 @@ function sessionValue(): SessionContextValue {
         id: ME,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -133,7 +136,7 @@ function sessionValue(): SessionContextValue {
 }
 
 function wrap(node: ReactElement, client: QueryClient): ReactElement {
-  return createElement(
+  return createElement(LocaleProvider, { locale: koLocale, children: createElement(
     SessionProvider,
     { value: sessionValue() },
     createElement(
@@ -141,7 +144,7 @@ function wrap(node: ReactElement, client: QueryClient): ReactElement {
       { value: () => undefined },
       createElement(QueryClientProvider, { client }, node)
     )
-  );
+  ) });
 }
 
 function mount(author: string): HTMLElement {
@@ -187,5 +190,42 @@ describe("메시지 이름 옆 「에이전트」 배지 제거 (#4065)", () => 
   it("사람 작성자에는 낭독 낱말이 없다", () => {
     const root = mount(OTHER);
     expect(root.querySelector('[data-testid="row-agent-sr"]')).toBeNull();
+  });
+});
+
+// #6826 (장면 K-10): 기본 신원(코메토)의 대화 줄 — 이름은 서버가 준 핸들을 지금 규칙대로(「@cometto」, 예외 0),
+// 얼굴은 기본 밀도(32)에서 K6 배지, 화면 낭독은 얼굴을 읽지 않고 「에이전트」 낱말은 그대로다.
+describe("기본 신원의 대화 줄 (#6826)", () => {
+  const COMETTO = "00000000-0000-7000-8000-0000000006a1";
+  function mountCometto(): HTMLElement {
+    host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => {
+      mountedRoot?.render(
+        wrap(
+          createElement(MessageRow, {
+            message: msg(COMETTO),
+            startsGroup: true,
+            directory: makeDirectory([
+              roster(OTHER, "human", "김인턴", "intern-kim"),
+              { ...roster(COMETTO, "agent", "코메토", "cometto"), defaultIdentity: true, asleep: true },
+            ]),
+          }),
+          client
+        )
+      );
+    });
+    return host;
+  }
+
+  it("이름 줄은 「@cometto」, 얼굴은 배지, 낭독 낱말은 지금 그대로", () => {
+    const root = mountCometto();
+    expect(root.textContent).toContain("@cometto");
+    const face = root.querySelector('[data-testid="row-avatar"]');
+    expect(face?.getAttribute("aria-hidden")).toBe("true");
+    expect(face?.getAttribute("data-brand-face")).toBe("badge");
+    expect(root.querySelector('[data-testid="row-agent-sr"]')?.textContent).toContain("에이전트");
   });
 });

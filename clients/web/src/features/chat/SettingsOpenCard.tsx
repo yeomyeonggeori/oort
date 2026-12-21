@@ -3,18 +3,20 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, Settings } from "lucide-react";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import {
-  COMMAND_SUGGEST_SETTINGS_OPEN,
+  COMMAND_SUGGEST_SETTINGS_OPEN_KEY,
   commandSuggestHead,
   commandSuggestOneLine,
   commandSuggestViewer,
-  settingsOpenLabel,
-  settingsOpenTarget,
+  settingsOpenLabelKey,
+  settingsOpenTargetKey,
 } from "@momo/core/features/timeline/commandSuggest";
 import { Button } from "@/design/ui/button";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useSurfaceProvidedPredicate } from "@/features/capabilities/useSurfaceProvided";
 import { reachableSettingsSections, resolveSettingsSection } from "@/features/settings/settingsNav";
-import type { CommandSuggestSlotProps } from "@/features/timeline/commandSuggestSlot";
+import type { CommandCardProps, CommandSuggestSlotProps } from "@/features/timeline/commandSuggestSlot";
 import { AiConnectSuggestion } from "./AiConnectCard";
+import { AppearanceSuggestCard } from "./AppearanceSuggestCard";
 import { WorkRequestOpenSuggestion } from "./WorkRequestOpenCard";
 
 // =============================================================================
@@ -42,10 +44,11 @@ import { WorkRequestOpenSuggestion } from "./WorkRequestOpenCard";
 // =============================================================================
 
 export function CommandSuggestion(props: CommandSuggestSlotProps) {
-  if (props.card.commandId === "settings.open") return <SettingsOpenSuggestion {...props} />;
+  if (props.card.kind === "appearance_suggest") return <AppearanceSuggestCard envelope={props.card} viewerMemberId={props.viewerMemberId} />;
+  if (props.card.commandId === "settings.open") return <SettingsOpenSuggestion {...props} card={props.card} />;
   // #4972: 「작업 요청 열기」 — 입력창을 미리 채우는 카드(`WorkRequestOpenCard.tsx`).
-  if (props.card.commandId === "work.request.open") return <WorkRequestOpenSuggestion {...props} />;
-  return <AiConnectSuggestion {...props} />;
+  if (props.card.commandId === "work.request.open") return <WorkRequestOpenSuggestion {...props} card={props.card} />;
+  return <AiConnectSuggestion {...props} card={props.card} />;
 }
 
 /**
@@ -59,13 +62,15 @@ function useSectionReachable(section: string | null): boolean {
   if (section === null) return false;
   const resolved = resolveSettingsSection(section);
   if (resolved.kind === "ai-hub") return true;
+  if (resolved.kind === "memory-settings") return provided("teamMemory");
   if (resolved.kind === "unknown") return false;
   return reachableSettingsSections(provided).some((item) => item.id === resolved.id);
 }
 
-export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandSuggestSlotProps) {
+export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandCardProps) {
   const navigate = useNavigate();
   const headingId = useId();
+  const formatMessage = useFormatMessage();
   const section = card.section;
   const reachable = useSectionReachable(section);
   if (!isSurfaceProvided("settingsOpenCard")) return null;
@@ -84,14 +89,14 @@ export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandSuggestS
           data-testid="settings-suggest-line"
         >
           <Settings className="size-4 shrink-0 text-icon" aria-hidden="true" />
-          <span className="min-w-0 flex-1 break-keep">{commandSuggestOneLine(card)}</span>
+          <span className="min-w-0 flex-1 break-keep">{commandSuggestOneLine(formatMessage, card)}</span>
         </p>
       </div>
     );
   }
   if (!reachable) return null;
   const initial = [...card.agentName.trim()][0]?.toUpperCase() ?? "";
-  const label = settingsOpenLabel(section);
+  const label = formatMessage(settingsOpenLabelKey(section));
   return (
     <section
       aria-labelledby={headingId}
@@ -108,13 +113,13 @@ export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandSuggestS
           {initial}
         </span>
         <h3 id={headingId} className="min-w-0 break-keep text-meta font-semibold text-agent">
-          {commandSuggestHead(card)}
+          {commandSuggestHead(formatMessage, card)}
         </h3>
       </div>
       <div className="flex min-w-0 items-center gap-3 px-3 py-3">
         <Settings className="size-4 shrink-0 text-icon" aria-hidden="true" />
         <span className="min-w-0 flex-1 break-keep text-body text-ink" data-testid="settings-suggest-label">
-          {settingsOpenTarget(section)}
+          {formatMessage(settingsOpenTargetKey(section))}
         </span>
         <Button
           type="button"
@@ -126,7 +131,7 @@ export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandSuggestS
           data-testid="settings-suggest-open"
         >
           <ArrowRight aria-hidden="true" />
-          {COMMAND_SUGGEST_SETTINGS_OPEN}
+          {formatMessage(COMMAND_SUGGEST_SETTINGS_OPEN_KEY)}
         </Button>
       </div>
     </section>

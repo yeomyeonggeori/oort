@@ -57,6 +57,10 @@ export const INLINE_IMAGE = {
    * 8 여유가 없어 그림 밖으로 삐져나온다. 그런 그림은 줄을 세로 가운데에 놓는다(`isCompactImage`).
    */
   compactBelow: 48,
+  /** `--spacing-inline-image-tile`: 2열 격자 타일 한 변. */
+  tile: 176,
+  /** `--spacing-inline-image-tile-sm`: 3열 격자 타일 한 변. */
+  tileSmall: 112,
 } as const;
 
 export interface NaturalSize {

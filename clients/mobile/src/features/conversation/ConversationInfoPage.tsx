@@ -2,7 +2,7 @@ import type {
   ChannelActionItem,
   ChannelActionKey,
 } from '@momo/core/features/channels/actionModel';
-import {channelActionClusterTitle, isChannelActionStatusIcon} from '@momo/core/features/channels/actionModel';
+import {channelActionClusterTitleKey, isChannelActionStatusIcon} from '@momo/core/features/channels/actionModel';
 import {
   channelLeaveConfirmBodyKey,
 } from '@momo/core/features/channels/model';
@@ -34,7 +34,8 @@ import {PROFILE_FACE, useFaceRing} from '../profile/ProfileFace';
 import {avatarInitialMetrics} from './Avatar';
 import {DmLeaveConfirm} from '../sidebar/DmLeaveConfirm';
 import type {DmLeaveStepView} from '../sidebar/useChannelRowActions';
-import {CONVERSATION_INFO_LABEL} from './conversationMenu';
+import {ChannelMediaPreviewRow} from '../attachments/ChannelMediaPreviewRow';
+import {CONVERSATION_INFO_KEYS} from './conversationMenu';
 
 // =============================================================================
 // 대화·채널 정보 페이지 (#4319, owner 10-27 — 머리 가운데 이름·상태 알약이 여는 곳).
@@ -66,7 +67,7 @@ import {CONVERSATION_INFO_LABEL} from './conversationMenu';
 // =============================================================================
 
 /** 보조기술이 이 페이지의 얼굴(`#` 표지)에 주는 이름. 눈으로 보는 표지라 낭독은 이름·부제가 말하고, 비공개만 낱말을 더한다. */
-const PRIVATE_FACE_LABEL = '비공개 채널';
+const PRIVATE_FACE_KEY = 'chat.info.privateChannel' as const;
 
 export interface ConversationInfoPageProps {
   dmAgents?: RosterMember[];
@@ -106,27 +107,38 @@ export interface ConversationInfoPageProps {
   onOpenAgent?: () => void;
   /** 큰 얼굴을 눌렀을 때 사진을 크게 보여 달라는 요청. 뷰어는 이 페이지가 아니라 대화 화면이 연다(층은 JSX 순서). 사진이 없는 얼굴은 눌리지 않는다. */
   onEnlargeAvatar?: (photo: ProfilePhoto) => void;
+  /** 시안 I1-a: 대화 정보의 「멤버 추가」 줄. 비게스트 채널에서만 넘긴다. */
+  onAddMember?: () => void;
+  /** 「사진 · 동영상」 줄(#7678). 보관된 대화 · 꺼진 서버에서는 주지 않아 숨긴다. */
+  media?: {
+    workspaceId: string;
+    channelId: string;
+    onOpen: () => void;
+  };
+  /** 이 페이지 위에 다른 안쪽 장(「사진 · 동영상」)이 쌓여 덮였는가. 덮인 동안은 모달 경계와 낭독 초점을 윗장에 넘긴다. */
+  covered?: boolean;
 }
 
 function noop(): void {}
 
 export function ConversationInfoPage({
   onClose,
+  covered = false,
   ...rest
 }: ConversationInfoPageProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
     // 스레드 패널·고정 목록과 같은 층·같은 제스처. 대화의 엣지 스와이프 래퍼와 부모-자식으로 겹치고 안쪽이 이긴다는 판정은 `EdgeSwipeBack` 이 스스로 한다.
     <EdgeSwipeBack
-      accessibilityViewIsModal
+      accessibilityViewIsModal={!covered}
       style={styles.overlay}
       onBack={onClose}
       // 1:1 나가기 요청이 가는 동안은 가장자리 밀기로 물러나지 않는다(요청은 이미 나갔다). 꺼도 겹침 계산에는 남아 바깥 대화의 밀기가 대신 받지 않는다.
-      enabled={rest.dmLeave?.pending !== true}
+      enabled={!covered && rest.dmLeave?.pending !== true}
       // 스택의 push 처럼 오른쪽에서 밀려 들어오고, ‹ 는 오른쪽으로 물러난다(동작 줄이기면 즉시).
       enter="push"
       testID="conversation-info-pane">
-      <InfoBody onClose={onClose} {...rest} />
+      <InfoBody onClose={onClose} covered={covered} {...rest} />
     </EdgeSwipeBack>
   );
 }
@@ -157,22 +169,27 @@ function InfoBody({
   topic,
   onOpenAgent,
   onEnlargeAvatar,
+  onAddMember,
+  media,
+  covered = false,
 }: ConversationInfoPageProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
+  const copyGroupKey = channelActionClusterTitleKey('copy');
+  const copyGroupTitle = copyGroupKey === undefined ? undefined : formatMessage(copyGroupKey);
   const insets = useSafeAreaInsets();
   // ‹ · VoiceOver escape 는 같은 길로 한 겹만 벗긴다: 들어온 길의 반대로 물러난 뒤 `onClose`(층 밖에서는 곧바로 `onClose`).
   const closeLayer = useLayerClose();
   const leaveGoing = dmLeave?.pending === true;
   // 「대화 나가기」 요청이 가는 동안 ‹ · escape 는 아무 일도 하지 않는다(요청은 이미 나갔다, 끝나면 영수증이 선다).
-  const goBack = leaveGoing ? noop : (closeLayer ?? onClose);
+  const goBack = leaveGoing ? noop : closeLayer ?? onClose;
   const [dmPending, setDmPending] = useState<string | null>(null);
   const [dmError, setDmError] = useState<string | null>(null);
   const removeAgent = async (id: string) => {
     if (!onRemoveDmAgent) return;
     setDmPending(id); setDmError(null);
     try { await onRemoveDmAgent(id); }
-    catch { setDmError('에이전트를 내보내지 못했어요. 연결을 확인하고 다시 시도해 주세요.'); }
+    catch { setDmError(formatMessage('chat.info.removeAgentFailed')); }
     finally { setDmPending(null); }
   };
   // 「대화 나가기」 확인 단계가 서면 맨 위로(가장 큰 글자에서 단계의 제목이 위로 밀려 안 보이지 않게 - `SheetScroll.scrollToTopWhen` 과 같은 이유).
@@ -182,7 +199,8 @@ function InfoBody({
     if (dmLeaveStanding) scrollRef.current?.scrollTo?.({y: 0, animated: false});
   }, [dmLeaveStanding]);
   const isDm = kind === 'dm';
-  const pageTitle = isDm ? CONVERSATION_INFO_LABEL.dm : CONVERSATION_INFO_LABEL.channel;
+  const pageTitle = formatMessage( isDm ? CONVERSATION_INFO_KEYS.dm : CONVERSATION_INFO_KEYS.channel,
+  );
 
   const item = (key: ChannelActionKey) => items.find(candidate => candidate.key === key);
   const mute = item('mute');
@@ -200,7 +218,8 @@ function InfoBody({
         key={found.key}
         title={busy && found.busyLabel ? found.busyLabel : found.label}
         // 알림 상태 표지는 오른쪽 값 자리다. 앞 칸·행 차례·위험색은 #4319 계약을 따른다.
-        trailing={isChannelActionStatusIcon(found.icon) ? <RowStatusIcon name={found.icon} /> : undefined}
+        trailing={isChannelActionStatusIcon(found.icon) ? ( <RowStatusIcon name={found.icon} />
+          ) : undefined}
         tone={found.tone === 'danger' ? 'danger' : 'default'}
         accessory={accessory}
         busy={busy}
@@ -213,17 +232,26 @@ function InfoBody({
 
   const isAgent = peer?.kind === 'agent';
   const owner = peer?.ownerHumanId ? memberFor(directory, peer.ownerHumanId) : null;
-  const kindWord = peer ? (isAgent ? '에이전트' : roleLabel(peer, roleLabels)) : null;
+  const kindWord = peer
+    ? isAgent
+      ? formatMessage('chat.info.agentKind')
+      : roleLabel(peer, roleLabels, formatMessage)
+    : null;
 
   return (
     // VoiceOver 의 두 손가락 문지르기는 한 겹만 벗긴다 — 대화(밑의 층)까지 올라가지 않는다.
-    <View style={styles.root} onAccessibilityEscape={goBack} testID="conversation-info-page">
+    <View
+      style={styles.root}
+      accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+      onAccessibilityEscape={goBack}
+      testID="conversation-info-page">
       <Screen>
         <PageHeader
           title={pageTitle}
           // 이 페이지는 대화 위에 쌓인 안쪽 장이라 X 가 아니라 ‹ 이다(`phone-sheets.md` §3). 이름은 어디로 가는지 말한다.
           back={{
-            label: '대화로 돌아가기',
+            label: formatMessage('chat.info.back'),
             onPress: goBack,
             // 1:1 나가기 요청이 가는 동안은 돌아가지 않는다(요청은 이미 나갔다) — 흐리고 잠김으로 읽힌다(#5903).
             disabled: dmLeave?.pending === true,
@@ -272,7 +300,7 @@ function InfoBody({
               chips={
                 peer ? (
                   <StatusChips
-                    chip={memberChip(peer, status)}
+                    chip={memberChip(formatMessage, peer, status)}
                     custom={memberCustomStatus(peer, nowMs)}
                     ids={{
                       chip: 'conversation-info-status',
@@ -342,32 +370,59 @@ function InfoBody({
               {isAgent ? (
                 <GroupCard testID="conversation-info-agent">
                   <ListRow
-                    title={owner ? `${owner.displayName}님이 관리` : '관리자 정보 없음'}
+                    title={owner ? formatMessage('chat.info.owner', {
+                            name:owner.displayName}) : formatMessage('chat.info.ownerUnknown')}
                     testID="conversation-info-owner"
                   />
                   {onOpenAgent !== undefined ? (
                     <ListRow
-                      title="에이전트 정보"
+                      title={formatMessage('chat.info.agentInfo')}
                       accessory="chevron"
-                      accessibilityHint="에이전트 상세 화면을 엽니다."
+                      accessibilityHint={formatMessage(
+                        'chat.info.agentInfoHint',
+                      )}
                       onPress={onOpenAgent}
                       testID="conversation-info-agent-open"
                     />
                   ) : null}
                 </GroupCard>
               ) : null}
-              {dmAgents.length > 0 && onRemoveDmAgent ? <GroupCard label="에이전트 · 이후 대화를 봐요" testID="conversation-info-dm-agents">
-                {dmAgents.map(agent => <ListRow key={agent.id} title={dmPending === agent.id ? '내보내는 중이에요' : `${agent.displayName} (@${agent.handle}) 내보내기`} tone="danger" busy={dmPending === agent.id} disabled={dmPending !== null} onPress={() => { void removeAgent(agent.id); }} testID="dm-agent-remove" />)}
-                {dmError !== null ? <Sentence style={styles.error} testID="dm-agent-remove-error">{dmError}</Sentence> : null}
-              </GroupCard> : null}
+              {dmAgents.length > 0 && onRemoveDmAgent ? ( <GroupCard label={formatMessage('chat.info.dmAgents')} testID="conversation-info-dm-agents">
+                {dmAgents.map(agent => ( <ListRow key={agent.id} title={dmPending === agent.id ? formatMessage('chat.info.removingAgent')
+                          : formatMessage('chat.info.removeAgent', {
+                              name : agent.displayName,
+                              handle:agent.handle})} tone="danger" busy={dmPending === agent.id} disabled={dmPending !== null} onPress={() => { void removeAgent(agent.id); }} testID="dm-agent-remove" />))}
+                {dmError !== null ? ( <Sentence style={styles.error} testID="dm-agent-remove-error">{dmError}</Sentence>
+                  ) : null}
+              </GroupCard>
+              ) : null}
+              {!isDm && onAddMember !== undefined ? (
+                <GroupCard testID="conversation-info-member-add">
+                  <ListRow
+                    title={formatMessage('hostedAgents.quickAdd.channelInfoAddMember')}
+                    accessory="chevron"
+                    onPress={onAddMember}
+                    testID="conversation-info-add-member"
+                  />
+                </GroupCard>
+              ) : null}
+              {media !== undefined ? (
+                <ChannelMediaPreviewRow
+                  workspaceId={media.workspaceId}
+                  channelId={media.channelId}
+                  onOpen={media.onOpen}
+                />
+              ) : null}
               {mute !== undefined ? <GroupCard>{row(mute)}</GroupCard> : null}
               {copies.length > 0 ? (
-                <GroupCard label={channelActionClusterTitle('copy')} testID="conversation-info-copy">
+                <GroupCard label={copyGroupTitle} testID="conversation-info-copy">
                   {copies.map(found => row(found, 'copy'))}
                 </GroupCard>
               ) : null}
-              {leaving !== undefined ? <GroupCard>{row(leaving)}</GroupCard> : null}
-              {leavingDm !== undefined ? <GroupCard>{row(leavingDm)}</GroupCard> : null}
+              {leaving !== undefined ? ( <GroupCard>{row(leaving)}</GroupCard>
+              ) : null}
+              {leavingDm !== undefined ? ( <GroupCard>{row(leavingDm)}</GroupCard>
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -388,12 +443,13 @@ function ChannelFace({
   testID: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const ring = useFaceRing();
   const isPrivate = kind === 'private';
   return (
     <View
       accessible={isPrivate}
-      accessibilityLabel={isPrivate ? PRIVATE_FACE_LABEL : undefined}
+      accessibilityLabel={isPrivate ? formatMessage(PRIVATE_FACE_KEY) : undefined}
       style={[styles.channelFace, ring]}
       testID={testID}>
       {kind === 'dm' ? null : (

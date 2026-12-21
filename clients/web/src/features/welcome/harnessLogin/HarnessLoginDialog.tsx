@@ -1,47 +1,49 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LocalHarnessId } from "@momo/core/features/hostedAgents/detect";
+import type { LocaleService } from "@momo/core/i18n";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
-  COPIED_LABEL,
-  COPY_ACTION_LABEL,
+  COPIED_KEY,
+  COPY_ACTION_KEY,
   HARNESS_LOGIN_COMMAND,
-  OPEN_TERMINAL_LABEL,
-  loginCommandAria,
+  OPEN_TERMINAL_KEY,
+  loginCommandAriaKey,
 } from "@momo/core/features/onboarding/aiConnect";
 import { expressionForState } from "@momo/core/features/onboarding/guide";
 import {
   HARNESS_LOGIN_CONNECTED_CLOSE_MS,
   HARNESS_LOGIN_METHODS,
-  LOGIN_CANCEL_LABEL,
-  LOGIN_CHECKING_LINE,
-  LOGIN_CLOSE_LABEL,
-  LOGIN_CODE_HINT,
-  LOGIN_CODE_LABEL,
-  LOGIN_CODE_SENT_STATUS,
-  LOGIN_CODE_SUBMIT_LABEL,
-  LOGIN_CODE_TOGGLE_LABEL,
-  LOGIN_CONNECTED_LINE,
-  LOGIN_DETACH_LABEL,
-  LOGIN_DEVICE_LABEL,
-  LOGIN_DONE_LABEL,
-  LOGIN_RETRY_LABEL,
-  LOGIN_TERMINAL_HIDE_LABEL,
-  LOGIN_TERMINAL_SHOW_LABEL,
+  LOGIN_CANCEL_KEY,
+  LOGIN_CHECKING_KEY,
+  LOGIN_CLOSE_KEY,
+  LOGIN_CODE_HINT_KEY,
+  LOGIN_CODE_LABEL_KEY,
+  LOGIN_CODE_SENT_KEY,
+  LOGIN_CODE_SUBMIT_KEY,
+  LOGIN_CODE_TOGGLE_KEY,
+  LOGIN_CONNECTED_KEY,
+  LOGIN_DETACH_KEY,
+  LOGIN_DEVICE_KEY,
+  LOGIN_DONE_KEY,
+  LOGIN_RETRY_KEY,
+  LOGIN_TERMINAL_HIDE_KEY,
+  LOGIN_TERMINAL_SHOW_KEY,
   loginAcceptsCode,
   loginConnectedDetail,
-  loginDialogTitle,
+  loginDialogTitleKey,
   loginFailedDetail,
-  loginFailedLine,
+  loginFailedLineKey,
   loginWaitingDetail,
-  loginWaitingLine,
+  loginWaitingLineKey,
   type HarnessLoginMethod,
   type HarnessLoginPhase,
 } from "@momo/core/features/onboarding/harnessLogin";
 import { keyPlatformOf } from "@momo/core/features/workbench/keymap";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
+import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import { loadBrowserMirror } from "@/features/workbench/local/localSessions";
 import { LocalTerminalPane } from "@/features/workbench/local/LocalTerminalPane";
 import { remoteProfileLoginLine } from "@momo/core/features/settings/remoteWorkProfile";
@@ -274,6 +276,7 @@ function LoginDialogBody({
   onFallbackStarted: (harness: LocalHarnessId) => void;
   fixture: HarnessLoginFixture | null;
 }) {
+  const formatMessage = useFormatMessage();
   const skipLogin = register !== null && startAt === "register";
   const controller = useController(
     harness,
@@ -322,7 +325,7 @@ function LoginDialogBody({
     return () => window.clearTimeout(timer);
   }, [fixture, status.phase, harness, onClose, onConnected, register]);
 
-  const guide = guideFor(harness, currentMethod, status, profile);
+  const guide = guideFor(formatMessage, harness, currentMethod, status, profile);
   const spawnFailed = status.phase === "failed" && status.reason === "spawn";
   // 캡처(픽스처)는 PTY가 없어 접힘 링크만 그린다.
   const canShowTerminal =
@@ -343,7 +346,7 @@ function LoginDialogBody({
   if (stage === "register" && register !== null) {
     return (
       <DialogContent
-        className="harness-login gap-4 p-6"
+        className="harness-login"
         data-testid="harness-login-dialog"
         data-phase="register"
         onEscapeKeyDown={(event) => {
@@ -355,24 +358,26 @@ function LoginDialogBody({
         }}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <DialogTitle className="sr-only">{loginDialogTitle(harness)}</DialogTitle>
-        <RegisterStepBody
-          onGuard={(guarded) => {
-            guardRef.current = guarded;
-          }}
-          harness={harness}
-          context={register}
-          onClose={onClose}
-          fixture={fixture?.register ?? null}
-          showLoggedIn={startAt !== "register"}
-        />
+        <DialogTitle className="sr-only">{formatMessage(loginDialogTitleKey(harness))}</DialogTitle>
+        <DialogBody className="py-6">
+          <RegisterStepBody
+            onGuard={(guarded) => {
+              guardRef.current = guarded;
+            }}
+            harness={harness}
+            context={register}
+            onClose={onClose}
+            fixture={fixture?.register ?? null}
+            showLoggedIn={startAt !== "register"}
+          />
+        </DialogBody>
       </DialogContent>
     );
   }
 
   return (
     <DialogContent
-      className="harness-login gap-4 p-6"
+      className="harness-login"
       aria-describedby={lineId}
       data-testid="harness-login-dialog"
       data-phase={status.phase}
@@ -400,94 +405,109 @@ function LoginDialogBody({
         }
       }}
     >
-      <DialogTitle className="sr-only">{loginDialogTitle(harness)}</DialogTitle>
-      <KomettoGuide
-        expression={guide.expression}
-        line={guide.line}
-        detail={guide.detail}
-        lineId={lineId}
-        lineTestId="harness-login-line"
-      />
-      {/* 어느 계정 폴더에 로그인하는지(프로필이 둘 이상이면 헷갈린다). */}
-      {profile !== null && (
-        <p className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]" data-testid="harness-login-profile">
-          {remote ? remoteProfileLoginLine(harness, profile) : profileLoginLine(harness, profile)}
-        </p>
-      )}
-
-      {/* 보조 링크 한 묶음(design-review L4). */}
-      <div className="flex min-w-0 flex-col gap-2">
-        {showCode && <CodeField onSubmit={(code) => controller?.submitCode(code)} />}
-
-        {spawnFailed && profile === null && (
-          <FallbackRow
-            harness={harness}
-            onStarted={() => {
-              onFallbackStarted(harness);
-              onClose();
-            }}
-          />
+      <DialogTitle className="sr-only">{formatMessage(loginDialogTitleKey(harness))}</DialogTitle>
+      <DialogBody className="pt-6">
+        <ComettoGuide
+          expression={guide.expression}
+          line={guide.line}
+          detail={guide.detail}
+          lineId={lineId}
+          lineTestId="harness-login-line"
+        />
+        {/* 어느 계정 폴더에 로그인하는지(프로필이 둘 이상이면 헷갈린다). */}
+        {profile !== null && (
+          <p className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]" data-testid="harness-login-profile">
+            {remote ? remoteProfileLoginLine(harness, profile) : profileLoginLine(harness, profile)}
+          </p>
         )}
 
-        {canShowTerminal && (
-          <div className="flex min-w-0 flex-col gap-2">
-            <button
-              type="button"
-              className="harness-login-disclosure press focus-visible:focus-ring"
-              aria-expanded={terminalOpen}
-              aria-controls={terminalOpen ? `${lineId}-terminal` : undefined}
-              onClick={() => setTerminalOpen((open) => !open)}
-              data-testid="harness-login-terminal-toggle"
-            >
-              {terminalOpen ? LOGIN_TERMINAL_HIDE_LABEL : LOGIN_TERMINAL_SHOW_LABEL}
-            </button>
-            {terminalOpen && controller !== null && (
-              <div
-                id={`${lineId}-terminal`}
-                className="harness-login-terminal"
-                data-testid="harness-login-terminal"
+        {/* 보조 링크 한 묶음(design-review L4). */}
+        <div className="flex min-w-0 flex-col gap-2">
+          {showCode && <CodeField onSubmit={(code) => controller?.submitCode(code)} />}
+
+          {spawnFailed && profile === null && (
+            <FallbackRow
+              harness={harness}
+              onStarted={() => {
+                onFallbackStarted(harness);
+                onClose();
+              }}
+            />
+          )}
+
+          {canShowTerminal && (
+            <div className="flex min-w-0 flex-col gap-2">
+              <button
+                type="button"
+                className="harness-login-disclosure press focus-visible:focus-ring"
+                aria-expanded={terminalOpen}
+                aria-controls={terminalOpen ? `${lineId}-terminal` : undefined}
+                onClick={() => setTerminalOpen((open) => !open)}
+                data-testid="harness-login-terminal-toggle"
               >
-                <LocalTerminalPane
-                  key={live.paneId}
-                  pane={{ id: live.paneId, index: 1, focused: true, maximized: false }}
-                  platform={keyPlatformOf(navigator.platform || navigator.userAgent)}
-                  sessions={controller.sessions}
-                  label={`${loginDialogTitle(harness)} 터미널`}
-                  restartable={false}
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+                {formatMessage(terminalOpen ? LOGIN_TERMINAL_HIDE_KEY : LOGIN_TERMINAL_SHOW_KEY)}
+              </button>
+              {terminalOpen && controller !== null && (
+                <div
+                  id={`${lineId}-terminal`}
+                  className="harness-login-terminal"
+                  data-testid="harness-login-terminal"
+                >
+                  <LocalTerminalPane
+                    key={live.paneId}
+                    pane={{ id: live.paneId, index: 1, focused: true, maximized: false }}
+                    platform={keyPlatformOf(navigator.platform || navigator.userAgent)}
+                    sessions={controller.sessions}
+                    label={formatMessage("onboarding.harnessLogin.terminalAria", {
+                      title: formatMessage(loginDialogTitleKey(harness)),
+                    })}
+                    restartable={false}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </DialogBody>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-        {deviceAvailable && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="mr-auto"
-            onClick={() => retry("device")}
-            data-testid="harness-login-device"
-          >
-            {LOGIN_DEVICE_LABEL}
-          </Button>
-        )}
+      <DialogFooter
+        leading={
+          deviceAvailable ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => retry("device")}
+              data-testid="harness-login-device"
+            >
+              {formatMessage(LOGIN_DEVICE_KEY)}
+            </Button>
+          ) : status.phase !== "connected" && status.phase !== "failed" && external !== null && onCancel ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onClose}
+              data-testid="harness-login-detach"
+            >
+              {formatMessage(LOGIN_DETACH_KEY)}
+            </Button>
+          ) : undefined
+        }
+      >
         {status.phase === "connected" ? (
           <Button ref={primaryRef} type="button" onClick={onClose} data-testid="harness-login-done">
-            {LOGIN_DONE_LABEL}
+            {formatMessage(LOGIN_DONE_KEY)}
           </Button>
         ) : status.phase === "failed" ? (
           <>
             <Button
               ref={spawnFailed ? primaryRef : undefined}
               type="button"
-              variant="outline"
+              variant="secondary"
               className="ai-connect-secondary"
               onClick={onClose}
               data-testid="harness-login-close"
             >
-              {LOGIN_CLOSE_LABEL}
+              {formatMessage(LOGIN_CLOSE_KEY)}
             </Button>
             {!spawnFailed && (
               <Button
@@ -496,27 +516,15 @@ function LoginDialogBody({
                 onClick={() => retry()}
                 data-testid="harness-login-retry"
               >
-                {LOGIN_RETRY_LABEL}
+                {formatMessage(LOGIN_RETRY_KEY)}
               </Button>
             )}
           </>
         ) : (
-          <>
-            {external !== null && onCancel && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="mr-auto"
-                onClick={onClose}
-                data-testid="harness-login-detach"
-              >
-                {LOGIN_DETACH_LABEL}
-              </Button>
-            )}
           <Button
             ref={primaryRef}
             type="button"
-            variant="outline"
+            variant="secondary"
             className="ai-connect-secondary"
             onClick={(event) => {
               // [다시 시도]를 두 번 누르면 둘째 누름이 같은 자리에 새로 선 [취소]에
@@ -526,11 +534,10 @@ function LoginDialogBody({
             }}
             data-testid="harness-login-cancel"
           >
-            {LOGIN_CANCEL_LABEL}
+            {formatMessage(LOGIN_CANCEL_KEY)}
           </Button>
-          </>
         )}
-      </div>
+      </DialogFooter>
     </DialogContent>
   );
 }
@@ -540,37 +547,44 @@ function noopSubscribe(): () => void {
 }
 
 function guideFor(
+  formatMessage: LocaleService["formatMessage"],
   harness: LocalHarnessId,
   method: HarnessLoginMethod,
   status: HarnessLoginPhase,
   profile: string | null
 ): { expression: ReturnType<typeof expressionForState>; line: string; detail?: string } {
   switch (status.phase) {
-    case "waiting":
+    case "waiting": {
+      const detail = loginWaitingDetail(harness);
       return {
         expression: expressionForState("checking"),
-        line: loginWaitingLine(method),
-        detail: loginWaitingDetail(harness),
+        line: formatMessage(loginWaitingLineKey(method)),
+        detail: formatMessage(detail.key, detail.values),
       };
+    }
     case "checking":
-      return { expression: expressionForState("checking"), line: LOGIN_CHECKING_LINE };
-    case "connected":
+      return { expression: expressionForState("checking"), line: formatMessage(LOGIN_CHECKING_KEY) };
+    case "connected": {
+      const detail = loginConnectedDetail(harness);
       return {
         expression: expressionForState("success"),
-        line: LOGIN_CONNECTED_LINE,
-        detail: loginConnectedDetail(harness),
+        line: formatMessage(LOGIN_CONNECTED_KEY),
+        detail: formatMessage(detail.key, detail.values),
       };
-    default:
+    }
+    default: {
+      const failed = loginFailedDetail(harness, status.reason);
       return {
         expression: expressionForState("trouble"),
-        line: loginFailedLine(status.reason),
+        line: formatMessage(loginFailedLineKey(status.reason)),
         // 프로필 폴더로 로그인하는 복사 명령은 없다: 기본 위치 명령을 주면 다른
         // 계정 폴더에 로그인된다(#2878).
         detail:
           profile !== null && status.reason === "spawn"
             ? PROFILE_LOGIN_SPAWN_DETAIL
-            : loginFailedDetail(harness, status.reason),
+            : formatMessage(failed.key, failed.values as never),
       };
+    }
   }
 }
 
@@ -583,6 +597,7 @@ function CodeField({
 }: {
   onSubmit: (code: string) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -596,7 +611,7 @@ function CodeField({
         onClick={() => setOpen(true)}
         data-testid="harness-login-code-toggle"
       >
-        {LOGIN_CODE_TOGGLE_LABEL}
+        {formatMessage(LOGIN_CODE_TOGGLE_KEY)}
       </button>
     );
   }
@@ -613,7 +628,7 @@ function CodeField({
       data-testid="harness-login-code-form"
     >
       <label htmlFor={inputId} className="text-meta text-ink-muted">
-        {LOGIN_CODE_LABEL}
+        {formatMessage(LOGIN_CODE_LABEL_KEY)}
       </label>
       <div className="flex min-w-0 items-center gap-2">
         <Input
@@ -634,15 +649,15 @@ function CodeField({
         />
         <Button
           type="submit"
-          variant="outline"
+          variant="secondary"
           disabled={code.trim() === ""}
           data-testid="harness-login-code-submit"
         >
-          {LOGIN_CODE_SUBMIT_LABEL}
+          {formatMessage(LOGIN_CODE_SUBMIT_KEY)}
         </Button>
       </div>
       <p id={hintId} className="break-keep text-meta text-ink-muted" role="status">
-        {sent ? LOGIN_CODE_SENT_STATUS : LOGIN_CODE_HINT}
+        {formatMessage(sent ? LOGIN_CODE_SENT_KEY : LOGIN_CODE_HINT_KEY)}
       </p>
     </form>
   );
@@ -659,13 +674,14 @@ function FallbackRow({
   harness: LocalHarnessId;
   onStarted: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const command = HARNESS_LOGIN_COMMAND[harness];
   const { copied, copy } = useClipboardCopy(command);
   return (
     <div
       className="ai-connect-term"
       role="group"
-      aria-label={loginCommandAria(harness)}
+      aria-label={formatMessage(loginCommandAriaKey(harness))}
       data-testid="harness-login-fallback"
     >
       <code className="min-w-0 flex-1 truncate">
@@ -674,7 +690,7 @@ function FallbackRow({
       </code>
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         size="sm"
         className="ai-connect-term-action ai-connect-secondary"
         onClick={() => {
@@ -686,17 +702,20 @@ function FallbackRow({
         }}
         data-testid="harness-login-fallback-open"
       >
-        {OPEN_TERMINAL_LABEL}
+        {formatMessage(OPEN_TERMINAL_KEY)}
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="sm"
         className="ai-connect-term-action"
-        aria-label={`${loginCommandAria(harness)} ${copied ? COPIED_LABEL : COPY_ACTION_LABEL}`}
+        aria-label={formatMessage("onboarding.aiConnectCopy.spaced", {
+          first: formatMessage(loginCommandAriaKey(harness)),
+          second: formatMessage(copied ? COPIED_KEY : COPY_ACTION_KEY),
+        })}
         onClick={() => void copy()}
       >
-        {copied ? COPIED_LABEL : COPY_ACTION_LABEL}
+        {formatMessage(copied ? COPIED_KEY : COPY_ACTION_KEY)}
       </Button>
     </div>
   );

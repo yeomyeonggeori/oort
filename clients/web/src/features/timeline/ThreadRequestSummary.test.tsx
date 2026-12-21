@@ -7,9 +7,12 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { agentRunProgressFromWire, type AgentRunProgress } from "@momo/core/lib/api";
 import { ThreadRequestSummary } from "./ThreadRequestSummary";
 import { resetSettledApprovalsForTest } from "./settledApprovals";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const session = { workspaceId: "workspace", session: { member: { id: "human", kind: "human" } } } as unknown as SessionContextValue;
 let fits = true;
+const koLocale = await koreanLocale();
 /** 서버가 보내는 run 진행 한 건을 **실제 파서**에 통과시킨다(와이어 키 그대로 camelCase). */
 function run(bundle: Record<string, unknown> = {}): AgentRunProgress {
   return agentRunProgressFromWire({
@@ -20,7 +23,7 @@ function run(bundle: Record<string, unknown> = {}): AgentRunProgress {
 }
 function mount(runs = [run()], kind: string | undefined = "human") {
   const open = vi.fn();
-  render(<SessionProvider value={{ ...session, session: { ...session.session, member: { ...session.session.member, kind: kind === "missing" ? undefined : kind } } } as SessionContextValue}><ThreadRequestSummary runs={runs} onOpen={open} /></SessionProvider>);
+  render(<LocaleProvider locale={koLocale}><SessionProvider value={{ ...session, session: { ...session.session, member: { ...session.session.member, kind: kind === "missing" ? undefined : kind } } } as SessionContextValue}><ThreadRequestSummary runs={runs} onOpen={open} /></SessionProvider></LocaleProvider>);
   return open;
 }
 beforeEach(() => {

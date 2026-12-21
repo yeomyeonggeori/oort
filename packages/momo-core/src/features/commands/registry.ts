@@ -38,6 +38,7 @@ import {
   serverSurface,
   type SurfaceId,
 } from "../capabilities/serverSurfaces";
+import type { PlainMessageKey } from "../../i18n/keys";
 import { attachDirection } from "../../lib/koreanParticle";
 import { WORK_CONSOLE_VIEW_PATH, WORK_NAV, WORK_PATH } from "../workbench/workTab";
 import {
@@ -45,6 +46,7 @@ import {
   AI_HUB_PATH,
   AI_HUB_SECTIONS,
   glossaryEntry,
+  type AiHubSectionId,
 } from "../ai/aiHubModel";
 
 /**
@@ -108,7 +110,8 @@ export type CommandIcon =
   | "agent"
   | "ai-connect"
   | "ai-hub"
-  | "sidebar";
+  | "sidebar"
+  | "huddle";
 
 /** 명령이 알아야 하는 나 자신. 지금은 멤버 id 하나면 충분하다. */
 export interface CommandSession {
@@ -148,6 +151,11 @@ export interface CommandContext {
    * 없어 **표 자체에서 빠지므로** 폰에서 깨진 줄이 아니라 줄이 없는 것이다.
    */
   readonly toggleSidebarList?: () => boolean;
+  /**
+   * 열려 있는 채널에서 허들을 시작 · 참가하고, 통화 중이면 나간다(#2766). 선택 능력이다: 통화를 쥔 셸(웹 · 데스크탑)만 넣고,
+   * 없으면 `huddle.toggle`은 `CommandEnv.huddle`도 없어 표에서 빠진다.
+   */
+  readonly toggleHuddle?: () => void;
 }
 
 /**
@@ -160,6 +168,8 @@ export interface CommandContext {
  */
 export interface CommandResult {
   readonly status: string | null;
+  /** 사전 키로 선언한 명령의 상태 문구(#6616). 있으면 `status`보다 앞선다. */
+  readonly statusKey?: PlainMessageKey;
   readonly closesSurface: boolean;
 }
 
@@ -167,6 +177,8 @@ export interface Command {
   readonly id: string;
   /** 줄에 그려지는 이름. **목적지가 쓰는 말** 그대로다(팔레트 어휘 계승 규칙). */
   readonly title: string;
+  /** 사전 키로 선언한 줄 이름(#6616). 있으면 소비자가 `formatMessage(titleKey)`로 그린다. */
+  readonly titleKey?: PlainMessageKey;
   /** 이름 옆의 작은 글씨(에이전트 핸들 등). 없으면 그리지 않는다. */
   readonly meta?: string;
   readonly group: CommandGroup;
@@ -257,6 +269,11 @@ export interface CommandEnv {
    * 지금 상태를 따른다(접혀 있으면 「열기」).
    */
   readonly sidebarList?: { readonly collapsed: boolean };
+  /**
+   * 지금 허들 단축키가 할 일(#2766). **없으면(undefined) `huddle.toggle`이 서지 않는다**: 열린 채널이 없거나 · 서버에 허들이 없거나 ·
+   * 오프라인이거나 · 방이 가득 찼으면(참가 단추도 잠긴다) 누를 일이 없다. 줄의 이름이 이 값을 따른다.
+   */
+  readonly huddle?: { readonly action: "start" | "join" | "leave" };
 }
 
 interface StaticCommand extends Command {
@@ -275,8 +292,18 @@ interface StaticCommand extends Command {
   readonly slashOnPhone?: boolean;
 }
 
+/** 허들 시작 · 참가 · 나가기 명령의 id. 단축키 정본(`huddle-toggle`)의 `paletteCommandId`가 가리킨다. */
+export const HUDDLE_TOGGLE_COMMAND_ID = "huddle.toggle";
+
+function huddleTitle(action: "start" | "join" | "leave"): string {
+  return action === "leave" ? "허들 나가기" : action === "join" ? "허들 참가" : "허들 시작";
+}
+
 /** 탐색 패널 접기 명령의 id. 단축키 정본(`toggle-sidebar`)의 `paletteCommandId`가 가리킨다. */
 export const TOGGLE_SIDEBAR_COMMAND_ID = "view.sidebar";
+
+/** 코메토 카드가 여는 바깥 에이전트 연결 걸음의 명령 id(ADR-0162 증보 14 EN4). 전용 판독기가 이 id를 읽는다. */
+export const EXTERNAL_CONNECT_COMMAND_ID = "agent.external.connect";
 
 function sidebarTitle(collapsed: boolean): string {
   return collapsed ? "탐색 패널 열기" : "탐색 패널 접기";
@@ -284,6 +311,10 @@ function sidebarTitle(collapsed: boolean): string {
 
 /** AI 허브 › 내 AI 계정의 주소(AIH-3). 카드와 폴백과 이동 명령이 같은 자리를 가리킨다. */
 export const AI_CONNECT_HUB_PATH = "/ai/accounts";
+
+/** 첫 실행 「내 컴퓨터의 에이전트」 재진입 명령 id · 주소(#6616, ADR-0228 로2). */
+export const LOCAL_AGENT_COMMAND_ID = "nav.localAgent" as const;
+export const LOCAL_AGENT_REENTRY_PATH = "/ai-connect?from=agents" as const;
 
 /** 허브 화면의 이름. */
 const AI_CONNECT_HUB_LABEL = "AI";
@@ -327,13 +358,26 @@ const always = (): boolean => true;
  * 곳에 적어 둔 것이다(`lib/koreanParticle`). 여기서 손으로 적으면 「작업
  * 콘솔으로」가 나오는 날이 오고, 그날 고칠 자리는 두 곳이 된다.
  */
-function navigateTo(path: string, title: string) {
+function navigateTo(path: string, title: string, statusKey?: PlainMessageKey) {
+  if (statusKey !== undefined) {
+    return (ctx: CommandContext): CommandResult => {
+      ctx.navigate(path);
+      return { status: null, statusKey, closesSurface: true };
+    };
+  }
   const status = `${attachDirection(title)} 이동`;
   return (ctx: CommandContext): CommandResult => {
     ctx.navigate(path);
     return { status, closesSurface: true };
   };
 }
+
+const AI_HUB_SECTION_STATUS_KEYS: Readonly<Record<AiHubSectionId, PlainMessageKey>> = {
+  accounts: "aiHub.command.accountsStatus",
+  teamKeys: "aiHub.command.teamKeysStatus",
+  agents: "aiHub.command.agentsStatus",
+  external: "aiHub.command.externalStatus",
+};
 
 const openAppearanceSettings = navigateTo("/settings?section=appearance", "모양");
 
@@ -429,17 +473,19 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     run: navigateTo(AI_HUB_PATH, "AI"),
   },
   ...AI_HUB_SECTIONS.map((section): StaticCommand => {
-    const title = section.id === "agents" ? "AI 에이전트" : glossaryEntry(section.glossaryId).term;
+    const titleKey: PlainMessageKey =
+      section.id === "agents" ? "aiHub.command.agentsTitle" : glossaryEntry(section.glossaryId).termKey;
     return {
       id: `nav.ai.${section.id}`,
-      title,
+      title: "",
+      titleKey,
       group: "navigate",
       kind: "navigate",
       keywords: ["ai", ...section.keywords],
       icon: "ai-hub",
       testId: `switcher-ai-${section.id}`,
       available: always,
-      run: navigateTo(section.path, title),
+      run: navigateTo(section.path, "", AI_HUB_SECTION_STATUS_KEYS[section.id]),
     };
   }),
   {
@@ -452,6 +498,20 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     testId: "switcher-settings-agents",
     available: always,
     run: navigateTo("/settings?section=agents", "외부 에이전트 연결"),
+  },
+  {
+    // 첫 실행 「내 컴퓨터의 에이전트」로 다시 들어오는 길(#6616, 시안 12 L1 · ADR-0228 로2).
+    // 건너뛴 운영자 · 초대받은 멤버 누구나 ⌘K에서 같은 단계를 다시 열 수 있다.
+    id: "nav.localAgent",
+    title: "내 컴퓨터의 에이전트",
+    titleKey: "onboarding.localAgent.title",
+    group: "settings",
+    kind: "navigate",
+    keywords: ["claude", "codex", "grok", "antigravity", "local", "cli"],
+    icon: "ai-connect",
+    testId: "switcher-local-agent",
+    available: always,
+    run: navigateTo("/ai-connect?from=agents", "", "onboarding.localAgent.commandStatus"),
   },
   {
     // 채팅 연결 카드의 입구(#2939 brief §3.1). 슬래시·⌘K·(2단계) 에이전트
@@ -485,14 +545,14 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
         {
           value: "codex",
           aliases: ["코덱스"],
-          hint: "Codex 구독 줄만 펼쳐 열기",
+          hint: "Codex CLI 구독 줄만 펼쳐 열기",
           icon: "ai-connect",
           args: { line: "codex" },
         },
         {
           value: "팀키",
           aliases: ["team", "팀"],
-          hint: "팀 AI 키 줄만 펼쳐 열기 · 운영자",
+          hint: "팀 API 키 줄만 펼쳐 열기 · 운영자",
           icon: "credentials",
           args: { line: "team" },
         },
@@ -687,6 +747,23 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     run: openAppearanceSettings,
   },
   {
+    // 코메토 카드의 「열기」가 여는 바깥 에이전트 연결 걸음(ADR-0162 증보 14 EN4, #6943 검수 M-1).
+    // 카드에서만 선다(`available` 거짓). `agentSuggestable`은 서버 허용목록 · OpenAPI
+    // `SuggestableCommandId`에 이 id가 들어오는 변경과 같은 승격에서 켠다: 웹 드리프트 시험이
+    // 양쪽 일치를 잰다. 켜도 `commandSuggestCard`는 이 id를 모르므로 카드는 본문으로 남는다.
+    id: "agent.external.connect",
+    // 이름은 사전 키로 그린다. `title`은 사전 키(`hostedAgents.entry.channelTitle`)와 같은 낱말이다(#6957 검수 M-2).
+    title: "바깥 에이전트 연결",
+    titleKey: "hostedAgents.entry.channelTitle",
+    group: "settings",
+    kind: "client",
+    keywords: ["external", "agent", "connect"],
+    icon: "credentials",
+    testId: "switcher-agent-external-connect",
+    available: () => false,
+    run: navigateTo("/settings?section=agents", ""),
+  },
+  {
     // 표면 이름은 판정표에서 든다. 진입점과 도착지가 각자 적으면 갈라진다.
     id: "nav.workConsole",
     title: serverSurface("workConsole").label,
@@ -733,6 +810,26 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
       }
       const collapsed = ctx.toggleSidebarList();
       return { status: sidebarTitle(!collapsed), closesSurface: true };
+    },
+  },
+  {
+    // 허들 시작 · 참가 · 나가기(#2766, ⌘⇧H와 같은 일). 서버 상태를 바꾸므로 `client`가 아니라 `navigate`와 같은 갈래에 둔다: `client` 명령은
+    // 이름을 친 뒤 ↵가 메시지 검색 대신 명령을 가로채므로(`commandsFirst`), 「허들」을 검색하려는 사람의 ↵를 빼앗지 않는다.
+    // `agentSuggestable`이 아니다(에이전트가 사람을 통화에 들이는 카드는 없다).
+    id: HUDDLE_TOGGLE_COMMAND_ID,
+    title: huddleTitle("start"),
+    group: "navigate",
+    kind: "navigate",
+    shortcutId: "huddle-toggle",
+    keywords: ["허들", "통화", "참가", "나가기", "시작", "huddle", "call", "join", "leave", "start"],
+    icon: "huddle",
+    testId: "switcher-huddle-toggle",
+    available: (env) => env.huddle !== undefined,
+    titleFor: (env) => huddleTitle(env.huddle?.action ?? "start"),
+    run: (ctx) => {
+      if (ctx.toggleHuddle === undefined) return { status: null, closesSurface: false };
+      ctx.toggleHuddle();
+      return { status: null, closesSurface: true };
     },
   },
   {

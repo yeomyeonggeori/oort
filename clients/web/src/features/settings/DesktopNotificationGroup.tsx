@@ -3,7 +3,7 @@ import type { MessageArgs, MessageKey, MessageService } from "@momo/core/i18n";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
-import { isDesktop } from "@/lib/tauri";
+import { isDesktop, openNotificationSettings } from "@/lib/tauri";
 import { readBrowserPermission } from "@/features/notifications/browserNotify";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -30,28 +30,6 @@ import { CardBody } from "./workTierPolicy";
 // denied is OS notification permission inside the Tauri shell, never a browser
 // Notification API prompt (`permission.ts`).
 
-export const DESKTOP_NOTIFICATION_ENABLE_LABEL = "알림 켜기";
-export const DESKTOP_NOTIFICATION_REQUESTING_LABEL = "요청 중";
-export const DESKTOP_NOTIFICATION_GRANTED_LABEL = "켜짐";
-export const DESKTOP_NOTIFICATION_GRANTED_DETAIL =
-  "이 기기에서 데스크탑 알림을 보낼 수 있어요.";
-export const DESKTOP_NOTIFICATION_DEFAULT_DETAIL =
-  "이 앱이 앞에 없을 때 알려 주려면 알림을 켜세요.";
-export const DESKTOP_NOTIFICATION_DENIED_MESSAGE =
-  "이 앱의 알림이 macOS에서 막혀 있어요. 시스템 설정 › 알림에서 oort를 허용하세요.";
-export const DESKTOP_NOTIFICATION_UNSUPPORTED_MESSAGE =
-  "이 화면에서는 데스크탑 알림을 쓸 수 없어요. 데스크탑 앱을 쓰면 알림이 와요.";
-
-// 브라우저 탭 문장(#3340). 권한은 이 단추를 누른 뒤에만 묻는다.
-export const BROWSER_NOTIFICATION_GRANTED_DETAIL =
-  "이 브라우저에서 알림을 보낼 수 있어요. 탭이 가려져 있을 때 알려요.";
-export const BROWSER_NOTIFICATION_DEFAULT_DETAIL =
-  "탭이 가려져 있을 때 알려 주려면 알림을 켜세요. 누르면 브라우저가 허용 여부를 물어요.";
-export const BROWSER_NOTIFICATION_DENIED_MESSAGE =
-  "이 브라우저에서 oort의 알림이 막혀 있어요. 주소창 왼쪽의 사이트 설정(자물쇠)에서 알림을 허용한 뒤 이 페이지를 새로 고치세요.";
-export const BROWSER_NOTIFICATION_UNSUPPORTED_MESSAGE =
-  "이 브라우저는 알림을 지원하지 않아요. 데스크탑 앱이나 최신 브라우저를 쓰세요.";
-
 /** 로컬 칸·기한 확인은 데스크탑 앱만 신호를 갖는다. 브라우저 탭에서는 스위치가 아니라 안내다. */
 const DESKTOP_ONLY_KINDS: ReadonlySet<string> = new Set(["pane-waiting", "work-mine-done", "reminder"]);
 
@@ -70,13 +48,7 @@ type PlainMessageKey = {
 export interface DesktopNotificationKindRow {
   /** 이 기기에 저장되는 스위치. 없으면 OS 알림 열도 「곧 열려요」. */
   id: DesktopNotifyKind | null;
-  name?: string;
-  description?: string;
-  /**
-   * 문구를 사전에서 읽는 행(#4890): 있으면 `name`·`description` 은 쓰지 않는다. 새 문구는 사전(ko·en)으로만 들어온다 —
-   * 이 표의 옛 행은 아직 직접 문구라서(ADR-0213 이관 전) 두 길이 한 표에 같이 산다.
-   */
-  copyKeys?: { name: PlainMessageKey; summary: PlainMessageKey };
+  copyKeys: { name: PlainMessageKey; summary: PlainMessageKey };
   /** 생략하면 독 배지는 세지 않는다(`dockCellText` 의 마지막 줄). */
   dock?: DockCell;
   /** 생략하면 「곧 열려요」: 폰의 종류별 스위치는 서버 저장소(알림 설정 v2, #4494)가 생겨야 열린다. */
@@ -87,25 +59,54 @@ function rowText(
   row: DesktopNotificationKindRow,
   formatMessage: MessageService["formatMessage"]
 ): { name: string; description: string } {
-  if (row.copyKeys !== undefined) {
-    return {
-      name: formatMessage(row.copyKeys.name),
-      description: formatMessage(row.copyKeys.summary),
-    };
-  }
-  return { name: row.name ?? "", description: row.description ?? "" };
+  return {
+    name: formatMessage(row.copyKeys.name),
+    description: formatMessage(row.copyKeys.summary),
+  };
 }
 
-const phoneCellText = (row: DesktopNotificationKindRow): string =>
-  row.phone === undefined ? PHONE_CELL_TEXT.phone : PHONE_CELL_TEXT[row.phone];
+function phoneCellText(
+  row: DesktopNotificationKindRow,
+  formatMessage: MessageService["formatMessage"]
+): string {
+  const cell = row.phone ?? "phone";
+  if (cell === "desktop-only") {
+    return formatMessage("settings.desktopNotif.desktopOnly");
+  }
+  return formatMessage("settings.desktopNotif.phoneSoon");
+}
 
 // 종류 × 채널 표(#3339 시안 8번). 기본값은 preference.ts가 갖는다.
 export const DESKTOP_NOTIFICATION_KIND_ROWS: ReadonlyArray<DesktopNotificationKindRow> = [
-  { id: "approval", name: "승인 필요", description: "에이전트가 허용을 기다려요.", dock: "counted", phone: "phone" },
-  { id: "pane-waiting", name: "응답 필요 (이 기기 세션)", description: "로컬 칸이 입력을 기다려요.", dock: "counted", phone: "desktop-only" },
-  { id: "mention", name: "멘션", description: "나를 멘션한 메시지예요.", dock: "counted", phone: "phone" },
+  {
+    id: "approval",
+    copyKeys: {
+      name: "settings.desktopNotif.approvalName",
+      summary: "settings.desktopNotif.approvalDesc",
+    },
+    dock: "counted",
+    phone: "phone",
+  },
+  {
+    id: "pane-waiting",
+    copyKeys: {
+      name: "settings.desktopNotif.paneWaitingName",
+      summary: "settings.desktopNotif.paneWaitingDesc",
+    },
+    dock: "counted",
+    phone: "desktop-only",
+  },
+  {
+    id: "mention",
+    copyKeys: {
+      name: "settings.desktopNotif.mentionName",
+      summary: "settings.desktopNotif.mentionDesc",
+    },
+    dock: "counted",
+    phone: "phone",
+  },
   // 따라가는 스레드의 새 답글(#4890). 폰 푸시는 서버가 이미 보내지만 폰에서 끄는 스위치는 서버 저장소(알림 설정 v2, #4494)가
-  // 생겨야 해서 이 칸은 「곧 열려요」다. 독 배지·메뉴 막대 표시는 센다(#5660, owner 11-11 「켜줘」: 서버 #5667의 읽음 투영 값).
+  // 생겨야 해서 이 칸은 「곧 열려요」다. 독 배지·메뉴 막대 표시는 센다(#5660 — 서버 #5667의 읽음 투영 값).
   {
     id: "thread-reply",
     copyKeys: {
@@ -114,17 +115,43 @@ export const DESKTOP_NOTIFICATION_KIND_ROWS: ReadonlyArray<DesktopNotificationKi
     },
     dock: "counted",
   },
-  { id: "work-mine-done", name: "내 작업 끝남", description: "이 기기에서 돌린 세션이 끝났어요.", dock: "never", phone: "phone" },
-  { id: null, name: "팀 작업 끝남", description: "다른 사람의 세션이 끝났어요.", dock: "never", phone: "soon" },
-  { id: "dm", name: "새 DM", description: "1:1 대화의 새 글이에요.", dock: "dm", phone: "phone" },
-  { id: "reminder", name: "나중에 알림", description: "잡아 둔 메시지 기한이 됐어요. 창이 가려져 있어도 이 기기가 확인해요.", dock: "never", phone: "soon" },
+  {
+    id: "work-mine-done",
+    copyKeys: {
+      name: "settings.desktopNotif.workMineDoneName",
+      summary: "settings.desktopNotif.workMineDoneDesc",
+    },
+    dock: "never",
+    phone: "phone",
+  },
+  {
+    id: null,
+    copyKeys: {
+      name: "settings.desktopNotif.teamWorkDoneName",
+      summary: "settings.desktopNotif.teamWorkDoneDesc",
+    },
+    dock: "never",
+    phone: "soon",
+  },
+  {
+    id: "dm",
+    copyKeys: {
+      name: "settings.desktopNotif.dmName",
+      summary: "settings.desktopNotif.dmDesc",
+    },
+    dock: "dm",
+    phone: "phone",
+  },
+  {
+    id: "reminder",
+    copyKeys: {
+      name: "settings.desktopNotif.reminderName",
+      summary: "settings.desktopNotif.reminderDesc",
+    },
+    dock: "never",
+    phone: "soon",
+  },
 ];
-
-const PHONE_CELL_TEXT: Record<PhoneCell, string> = {
-  phone: "곧 열려요",
-  "desktop-only": "데스크탑 전용",
-  soon: "곧 열려요",
-};
 
 export function DesktopNotificationPermissionPanel({
   permission,
@@ -132,6 +159,7 @@ export function DesktopNotificationPermissionPanel({
   onRequest,
   unsupportedReasonId,
   surface = "desktop",
+  onOpenSettings,
 }: {
   surface?: NotificationSurface;
   permission: DesktopNotificationPermissionView | "loading";
@@ -139,7 +167,13 @@ export function DesktopNotificationPermissionPanel({
   onRequest: () => void;
   /** Shared lock reason for the kind toggles when this surface cannot notify. */
   unsupportedReasonId?: string;
+  /**
+   * 데스크탑 앱에서 OS가 막았을 때(`denied`) 「시스템 설정 열기」(#2684). macOS는 한 번 정한 앱에 다시 묻지 않아서
+   * 「알림 켜기」 단추가 아무것도 못 한다 — 길은 시스템 설정뿐이다. 브라우저 탭에는 없다(주소창의 사이트 설정이 길이다).
+   */
+  onOpenSettings?: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const grantedRef = useRef<HTMLDivElement>(null);
   const prevPermission = useRef(permission);
 
@@ -165,15 +199,20 @@ export function DesktopNotificationPermissionPanel({
   }
 
   if (permission === "denied") {
+    const openSettings = surface === "desktop" ? onOpenSettings : undefined;
     return (
       <div data-testid="desktop-notifications-permission" data-state="denied">
         <InlineBanner
           separator={false}
           message={
             surface === "browser"
-              ? BROWSER_NOTIFICATION_DENIED_MESSAGE
-              : DESKTOP_NOTIFICATION_DENIED_MESSAGE
+              ? formatMessage("settings.desktopNotif.browserDeniedMessage")
+              : formatMessage("settings.desktopNotif.desktopDeniedMessage")
           }
+          actionLabel={
+            openSettings ? formatMessage("settings.notifications.openSystemSettings") : undefined
+          }
+          onAction={openSettings}
           testId="desktop-notifications-denied"
         />
       </div>
@@ -190,8 +229,8 @@ export function DesktopNotificationPermissionPanel({
             data-testid="desktop-notifications-unsupported"
           >
             {surface === "browser"
-              ? BROWSER_NOTIFICATION_UNSUPPORTED_MESSAGE
-              : DESKTOP_NOTIFICATION_UNSUPPORTED_MESSAGE}
+              ? formatMessage("settings.desktopNotif.browserUnsupportedMessage")
+              : formatMessage("settings.desktopNotif.desktopUnsupportedMessage")}
           </p>
         </div>
       </CardBody>
@@ -199,18 +238,18 @@ export function DesktopNotificationPermissionPanel({
   }
 
   const enableLabel = requesting
-    ? DESKTOP_NOTIFICATION_REQUESTING_LABEL
-    : DESKTOP_NOTIFICATION_ENABLE_LABEL;
+    ? formatMessage("settings.desktopNotif.requestingLabel")
+    : formatMessage("settings.desktopNotif.enableLabel");
 
   return (
     <div data-testid="desktop-notifications-permission" data-state={permission}>
       {permission === "granted" ? (
         <SettingsRow
-          label="알림 권한"
+          label={formatMessage("settings.desktopNotif.permissionLabel")}
           description={
             surface === "browser"
-              ? BROWSER_NOTIFICATION_GRANTED_DETAIL
-              : DESKTOP_NOTIFICATION_GRANTED_DETAIL
+              ? formatMessage("settings.desktopNotif.browserGrantedDetail")
+              : formatMessage("settings.desktopNotif.desktopGrantedDetail")
           }
           keep
         >
@@ -225,17 +264,17 @@ export function DesktopNotificationPermissionPanel({
               className={cn(CHIP_CLASS, "bg-ok-soft text-ok")}
               data-testid="desktop-notifications-granted-chip"
             >
-              {DESKTOP_NOTIFICATION_GRANTED_LABEL}
+              {formatMessage("settings.desktopNotif.grantedLabel")}
             </span>
           </div>
         </SettingsRow>
       ) : (
         <SettingsRow
-          label="알림 권한"
+          label={formatMessage("settings.desktopNotif.permissionLabel")}
           description={
             surface === "browser"
-              ? BROWSER_NOTIFICATION_DEFAULT_DETAIL
-              : DESKTOP_NOTIFICATION_DEFAULT_DETAIL
+              ? formatMessage("settings.desktopNotif.browserDefaultDetail")
+              : formatMessage("settings.desktopNotif.desktopDefaultDetail")
           }
         >
           {/* InviteSection.tsx:287: 행 안 고유폭 버튼. flex-col stretch 는
@@ -318,26 +357,34 @@ export function DesktopNotificationGroup() {
 
   const lockedDescribedBy = kindsLocked ? unsupportedReasonId : undefined;
   const dockCellText = (row: DesktopNotificationKindRow): string => {
-    if (!kinds.dockBadge) return "꺼짐";
-    if (row.dock === "counted") return "수에 포함";
-    if (row.dock === "dm") return kinds.dockDms ? "수에 포함" : "세지 않아요";
-    return "세지 않아요";
+    if (!kinds.dockBadge) return formatMessage("settings.desktopNotif.dockOff");
+    if (row.dock === "counted") return formatMessage("settings.desktopNotif.dockCounted");
+    if (row.dock === "dm") {
+      return kinds.dockDms
+        ? formatMessage("settings.desktopNotif.dockCounted")
+        : formatMessage("settings.desktopNotif.dockNotCounted");
+    }
+    return formatMessage("settings.desktopNotif.dockNotCounted");
   };
   // 좁은 카드에서 접힌 열의 내용을 이름 아래 한 줄로 말한다.
-  const extraLine = (row: DesktopNotificationKindRow): string => {
-    const parts = browser ? [] : [`독 배지 ${dockCellText(row)}`];
-    parts.push(`폰 푸시 ${phoneCellText(row)}`);
-    return parts.join(" · ");
-  };
+  const extraLine = (row: DesktopNotificationKindRow): string =>
+    browser
+      ? formatMessage("settings.desktopNotif.extraLineBrowser", {
+          phone: phoneCellText(row, formatMessage),
+        })
+      : formatMessage("settings.desktopNotif.extraLineDesktop", {
+          dock: dockCellText(row),
+          phone: phoneCellText(row, formatMessage),
+        });
 
   return (
     <>
       <SettingsSection
-        title="이 기기 알림"
+        title={formatMessage("settings.desktopNotif.deviceSectionTitle")}
         description={
           browser
-            ? "탭이 앞에 있고 그 대상이 화면에 보이면 알리지 않아요. 같은 종류가 연달아 오면 한 묶음으로 보내요. 이 탭이 열려 있을 때만 와요. 탭 제목의 (숫자)는 알림 설정과 상관없이 항상 켜 있어요. OS 알림을 종류별로 끄는 선택은 이 기기에만 저장돼요."
-            : "창이 앞에 있고 그 대상이 화면에 보이면 알리지 않아요. 같은 종류가 연달아 오면 한 묶음으로 보내요. 나중에 알림은 기한이 되면 앱이 앞에 있어도 알려요. OS 알림을 종류별로 끄는 선택은 이 기기에만 저장돼요."
+            ? formatMessage("settings.desktopNotif.deviceSectionDescBrowser")
+            : formatMessage("settings.desktopNotif.deviceSectionDescDesktop")
         }
         testId="device-notifications-section"
       >
@@ -348,37 +395,48 @@ export function DesktopNotificationGroup() {
             onRequest={() => void onRequest()}
             unsupportedReasonId={unsupportedReasonId}
             surface={surface}
+            onOpenSettings={desktop ? () => void openNotificationSettings() : undefined}
           />
         </div>
       </SettingsSection>
 
       <SettingsSection
-        title="종류별 알림"
+        title={formatMessage("settings.desktopNotif.kindsSectionTitle")}
         description={
           browser
-            ? "앱 안의 배지와 줄 표시는 항상 켜 있어요. 아래는 이 브라우저의 OS 알림만 정해요."
-            : "앱 안의 배지와 줄 표시는 항상 켜 있어요. 아래는 OS 알림과 독 배지만 정해요."
+            ? formatMessage("settings.desktopNotif.kindsSectionDescBrowser")
+            : formatMessage("settings.desktopNotif.kindsSectionDescDesktop")
         }
       >
         <div
           className="min-w-0 overflow-x-auto focus-visible:focus-ring"
           data-testid="desktop-notification-kinds"
           role="region"
-          aria-label="알림 종류별 설정 표"
+          aria-label={formatMessage("settings.desktopNotif.kindsTableRegionLabel")}
           tabIndex={0}
         >
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">
-              {browser ? "알림 종류별 OS 알림, 폰 푸시" : "알림 종류별 OS 알림, 독 배지, 폰 푸시"}
+              {browser
+                ? formatMessage("settings.desktopNotif.kindsTableCaptionBrowser")
+                : formatMessage("settings.desktopNotif.kindsTableCaptionDesktop")}
             </caption>
             <thead>
               <tr className="border-b border-line text-meta text-ink-muted">
-                <th scope="col" className="min-w-pane-sm px-4 py-3 font-normal">종류</th>
-                <th scope="col" className="whitespace-nowrap px-4 py-3 text-center font-normal">OS 알림</th>
+                <th scope="col" className="min-w-pane-sm px-4 py-3 font-normal">
+                  {formatMessage("settings.desktopNotif.colKind")}
+                </th>
+                <th scope="col" className="whitespace-nowrap px-4 py-3 text-center font-normal">
+                  {formatMessage("settings.desktopNotif.colOsNotif")}
+                </th>
                 {!browser && (
-                  <th scope="col" className="kinds-extra-col whitespace-nowrap px-4 py-3 text-center font-normal">독 배지</th>
+                  <th scope="col" className="kinds-extra-col whitespace-nowrap px-4 py-3 text-center font-normal">
+                    {formatMessage("settings.desktopNotif.colDockBadge")}
+                  </th>
                 )}
-                <th scope="col" className="kinds-extra-col whitespace-nowrap px-4 py-3 text-center font-normal">폰 푸시</th>
+                <th scope="col" className="kinds-extra-col whitespace-nowrap px-4 py-3 text-center font-normal">
+                  {formatMessage("settings.desktopNotif.colPhonePush")}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -398,12 +456,18 @@ export function DesktopNotificationGroup() {
                     </th>
                     <td className="whitespace-nowrap px-4 py-3 text-center align-top">
                       {row.id === null ? (
-                        <span className="text-meta text-ink-muted">연결 전</span>
+                        <span className="text-meta text-ink-muted">
+                          {formatMessage("settings.desktopNotif.notConnected")}
+                        </span>
                       ) : browser && DESKTOP_ONLY_KINDS.has(row.id) ? (
-                        <span className="text-meta text-ink-muted">데스크탑 전용</span>
+                        <span className="text-meta text-ink-muted">
+                          {formatMessage("settings.desktopNotif.desktopOnly")}
+                        </span>
                       ) : (
                         <Switch
-                          aria-label={`${text.name} OS 알림`}
+                          aria-label={formatMessage("settings.desktopNotif.osNotifSwitchAria", {
+                            name: text.name,
+                          })}
                           checked={kinds[row.id]}
                           disabled={kindsLocked}
                           describedBy={lockedDescribedBy}
@@ -420,7 +484,7 @@ export function DesktopNotificationGroup() {
                       </td>
                     )}
                     <td className="kinds-extra-col whitespace-nowrap px-4 py-3 text-center align-top text-meta text-ink-muted">
-                      {phoneCellText(row)}
+                      {phoneCellText(row, formatMessage)}
                     </td>
                   </tr>
                 );
@@ -431,10 +495,10 @@ export function DesktopNotificationGroup() {
       </SettingsSection>
 
       {!browser && (
-        <SettingsSection title="독 배지">
+        <SettingsSection title={formatMessage("settings.desktopNotif.colDockBadge")}>
           <SettingsRow
-            label="독 배지"
-            description="나에게 필요한 일(승인, 응답 필요, 안 읽은 멘션)의 수를 독 아이콘에 그려요."
+            label={formatMessage("settings.desktopNotif.colDockBadge")}
+            description={formatMessage("settings.desktopNotif.dockBadgeDesc")}
             labelId={dockLabelId}
             descriptionId={dockDescId}
             keep
@@ -449,8 +513,8 @@ export function DesktopNotificationGroup() {
             />
           </SettingsRow>
           <SettingsRow
-            label="새 DM도 독 배지에 세기"
-            description="DM의 새 글을 독 배지와 메뉴 막대 표시에 더해요."
+            label={formatMessage("settings.desktopNotif.dockDmLabel")}
+            description={formatMessage("settings.desktopNotif.dockDmDesc")}
             labelId={dockDmLabelId}
             descriptionId={dockDmDescId}
             keep
@@ -473,7 +537,7 @@ export function DesktopNotificationGroup() {
           {!kinds.dockBadge && (
             <CardBody>
               <p id={dockOffReasonId} className="break-keep text-meta text-ink-muted">
-                독 배지가 꺼져 있어서 종류별 독 배지 표시도 모두 쉬어요.
+                {formatMessage("settings.desktopNotif.dockOffReason")}
               </p>
             </CardBody>
           )}

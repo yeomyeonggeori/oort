@@ -1,10 +1,11 @@
 import * as coreApi from '@momo/core/lib/api';
-import {NetworkError} from '@momo/core/lib/http';
+import {NetworkError, networkErrorMessage} from '@momo/core/lib/http';
 import {coreSession} from '@momo/core/runtime/host';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {
   downloadAttachmentFile,
   resetAttachmentContentForTest,
@@ -167,8 +168,14 @@ describe.each([avatar, attachment])('$name', subject => {
       expectKept();
       if (subject.throws) {
         // 코어의 기존 연결 오류다: 새 문구가 없고, 그 문구는 401 로 읽히지 않는다.
-        expect(result.error).toBeInstanceOf(NetworkError);
-        expect((result.error as NetworkError).message).toMatch(/서버에 닿지 못했어요/);
+        const networkError = result.error as NetworkError;
+        expect(networkError).toBeInstanceOf(NetworkError);
+        expect(networkError.failure).toBe('unreachable');
+        expect(networkError.message).toBe('Network unreachable');
+        expect(networkError.message).not.toMatch(/401|unauthori[sz]ed/i);
+        expect(networkErrorMessage(formatIsolatedKoreanMessage, networkError)).toBe(
+          '서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요.',
+        );
       }
     });
 

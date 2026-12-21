@@ -60,7 +60,7 @@ export function carriesMark(read: ReadState): boolean {
 }
 
 /** 행 하나를 경계로 얼린다. 두 수 모두 코어 D3 단일점에서 나온다. */
-export function boundaryOf(channelId: string, read: ReadState): VisitBoundary {
+function boundaryOf(channelId: string, read: ReadState): VisitBoundary {
   return {
     channelId,
     lastReadSeq: unreadDividerCursorSeq(read),

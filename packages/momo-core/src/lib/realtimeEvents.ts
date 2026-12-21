@@ -10,6 +10,7 @@ import {
   messageUnfurlFromWire,
   type MessageUnfurl,
 } from "../features/timeline/unfurl";
+import { messageRefStubsFromWire } from "../features/timeline/originRef";
 import { attachmentMediaFromWire } from "./attachmentMedia";
 import { num, str } from "./wire";
 
@@ -106,6 +107,8 @@ export interface MessageNewEvent {
      * `keepHeldProjection`).
      */
     attachments?: unknown;
+    /** ADR-0226 D5 · 수정 프레임 증보: 있으면 현재 자리표 전체, 없으면 기존 자리표 유지. */
+    refs?: unknown;
   };
 }
 
@@ -380,6 +383,7 @@ export function payloadToMessage(p: MessageNewEvent["payload"]): Message {
   if (typeof p.deleted_at_ms === "number") message.deletedAtMs = p.deleted_at_ms;
   const attachments = attachmentsFromWire(p.attachments);
   if (attachments.length > 0) message.attachments = attachments;
+  if (Array.isArray(p.refs)) message.refs = messageRefStubsFromWire(p.refs);
   return message;
 }
 
@@ -1226,6 +1230,11 @@ export interface RealtimeHandle {
        * A signal only, like `onShareChanged`: re-read the board.
        */
       onRunUpdated?: (frame: WorkRunUpdatedFrame) => void;
+      /**
+       * A work item thin frame (`work_item.event` · `work_item.changed`, ADR-0222 D3). A signal only: the
+       * caller turns it into query keys (`workItemFrameInvalidation`) and re-reads. Optional like the two above.
+       */
+      onWorkItem?: (frame: unknown) => void;
       /** A replayed or non-recovered (re)subscribe: heal from REST instead. */
       onResync: () => void;
     }
@@ -1283,6 +1292,20 @@ export interface RealtimeHandle {
     channelId: string,
     handlers: {
       onLifecycle: (frame: HuddleLifecycleFrame) => void;
+      onResync: () => void;
+    }
+  ) => () => void;
+  /**
+   * The same huddle lifecycle frames on the signed-in member's personal channel (ADR-0122 증보 D-H6): one subscription for every channel the
+   * member is a live member of, so the sidebar learns where a huddle runs without a room per channel. A signal only says "read the channel
+   * list again"; `onResync` fires on (re)subscribe because a dropped socket may have missed one.
+   *
+   * Optional: a runtime that has not wired it (the phone, for now) keeps the channel list's own refresh.
+   */
+  subscribeHuddleSignals?: (
+    memberId: string,
+    handlers: {
+      onSignal: (frame: HuddleLifecycleFrame) => void;
       onResync: () => void;
     }
   ) => () => void;

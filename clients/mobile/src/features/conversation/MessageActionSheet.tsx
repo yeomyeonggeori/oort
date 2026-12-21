@@ -2,10 +2,11 @@ import {ReactionPicker} from '../expressions/ReactionPicker';
 import type {Channel, Message} from '@momo/core/lib/api';
 import {attachmentPreviewLine} from '@momo/core/features/attachments/model';
 import type {MessageActionAvailability} from '@momo/core/features/timeline/model';
-import {QUOTE_ACTION_LABEL} from '@momo/core/features/timeline/quote';
+import type {MentionRenotifyMenuItemState} from '@momo/core/features/timeline/mentionRenotify';
+import {QUOTE_ACTION_KEY} from '@momo/core/features/timeline/quote';
 import {editedMark} from '@momo/core/features/timeline/editedLabel';
-import {pinActionLabel} from '@momo/core/features/timeline/pins';
-import {COPY_MESSAGE_ACTION_LABEL} from '@momo/core/features/timeline/copyLabels';
+import {pinActionLabelKey} from '@momo/core/features/timeline/pins';
+import {COPY_MESSAGE_ACTION_KEY} from '@momo/core/features/timeline/copyLabels';
 import {
   QUICK_REACTIONS,
   type ReactionChip,
@@ -13,17 +14,20 @@ import {
 import React, {useCallback, useState} from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {REACTION_GLYPH_MAX_SCALE, Sentence} from '../../design/atoms';
-import {PageSheet, usePageSheetAction, usePageSheetHandoff} from '../../design/PageSheet';
+import {PageSheet, SheetCrossfade, usePageSheetAction, usePageSheetHandoff} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
 import {
+  CONFIRM_ARM_MS,
   ConfirmStep,
   GroupCard,
   ListRow,
+  RowStatusIcon,
   SheetScroll,
 } from '../../design/sheetParts';
 import {
   font,
   line,
+  PRESSED_OPACITY,
   radius,
   SHEET,
   space,
@@ -94,7 +98,18 @@ export function timeLabel(atMs: number): string {
 // 시트를 겹치지 않고, X 는 빠른 행동 목록으로 돌아온다. 고르면 기존 닫는 길 뒤에 반응을 쓴다.
 // =============================================================================
 
-export interface MessageActionSheetProps {
+export interface SignalSheetActions {
+  canPause: boolean;
+  canTakeOver: boolean;
+  canRevertDecision: boolean;
+  earlierSignalMessageId: string | null;
+  onPause?: () => void;
+  onTakeOver?: () => void;
+  onRevertDecision?: () => void;
+  onJumpToEarlierSignal?: (messageId: string) => void;
+}
+
+interface MessageActionSheetProps {
   message: Message;
   chips: ReactionChip[];
   availability: MessageActionAvailability;
@@ -119,7 +134,7 @@ export interface MessageActionSheetProps {
   onToggleReaction: (emoji: string) => void;
   onReply: () => void;
   /**
-   * 인용하기 (ADR-0148). 낱말은 코어의 `QUOTE_ACTION_LABEL` 이다 — 웹과 폰이 같은 말을 해야 한다.
+   * 인용하기 (ADR-0148). 낱말은 코어의 `QUOTE_ACTION_KEY` 이다 — 웹과 폰이 같은 말을 해야 한다.
    * 항목이 서는 조건은 `availability.quote`(코어의 `canQuoteMessage`)와 이 핸들러 **둘 다**다.
    */
   onQuote?: () => void;
@@ -133,22 +148,28 @@ export interface MessageActionSheetProps {
    * 진다. 고정은 **채널의 사실**이라 작성자 관문이 없다.
    */
   onPin?: () => void;
+  /** A2 #7509 (시안 R1-c/d): 내 글의 「다시 알리기」 항목 상태와 핸들러. */
+  renotify?: MentionRenotifyMenuItemState | null;
+  onRenotify?: () => void;
   /** 「고치기」. 시트가 미끄러져 내리고 iOS 가 그 Modal 을 **다 내린 뒤에** `onClose` 다음으로 불린다(#5417) - 편집 시트처럼 다른 Modal 을 곧바로 세워도 된다. */
   onEdit: () => void;
   onDelete: () => void;
+  /** 신호 글 전용 길게 누르기 조작 + 웹/맥 원문 안내 1줄 (ADR-0235 D3 · D5, #7468). */
+  signalSheetActions?: SignalSheetActions;
 }
 
 export function MessageActionSheet(
   sheet: MessageActionSheetProps,
 ): React.JSX.Element {
+  const locale = useLocaleService();
   const [pickerOpen, setPickerOpen] = useState(false);
   return (
     <PageSheet
       height={pickerOpen ? 'large' : 'fit'}
       onClose={sheet.onClose}
       onNavigateBack={pickerOpen ? () => setPickerOpen(false) : undefined}
-      accessibilityLabel={pickerOpen ? '이모지 고르기' : '메시지 액션'}
-      scrimLabel="메시지 액션 닫기"
+      accessibilityLabel={pickerOpen ? locale.formatMessage('emoji.picker.title') : locale.formatMessage('chat.actionSheet.title')}
+      scrimLabel={locale.formatMessage('chat.actionSheet.dismiss')}
       scrimTestID="sheet-backdrop"
       testID="message-action-sheet"
     >
@@ -177,8 +198,11 @@ function SheetBody({
   onQuote,
   onCopy,
   onPin,
+  renotify,
+  onRenotify,
   onEdit,
   onDelete,
+  signalSheetActions,
 }: MessageActionSheetProps & {
   pickerOpen: boolean;
   setPickerOpen: (open: boolean) => void;
@@ -203,7 +227,10 @@ function SheetBody({
   // 글 없이 사진·파일만 보낸 메시지는 「내용 없는 메시지」가 아니라 개수로 말한다 (#4294).
   const preview =
     (message.body ?? '').trim() ||
-    (attachmentPreviewLine(message.attachments) ?? '');
+    (attachmentPreviewLine(
+      (key, values) => locale.formatMessage(key, values as never),
+      message.attachments,
+    ) ?? '');
 
   // 두 항목이 나란히 선다. 같은 「답」이지만 가는 곳이 다르다: 「답글 달기」는 그 메시지의 **스레드**에 단다 —
   // 같은 화면의 입력칸이 답글 머리말과 함께 열리고(#4869, 오른쪽→왼쪽 밀기와 같은 길 — VoiceOver 가 이 항목으로 간다),
@@ -218,7 +245,7 @@ function SheetBody({
       // `closesSheet` 가 아니다: 편집 시트는 **다른 Modal** 이라 이 시트의 Modal 이 iOS 에서 다 내려간 뒤에 세워야 한다(#5417, 위 「고치기는 한 걸음 더」).
       <ListRow
         key="edit"
-        title="고치기"
+        title={locale.formatMessage('chat.actionSheet.edit')}
         onPress={() => afterDismissed(onEdit)}
         testID="sheet-edit"
       />
@@ -226,7 +253,7 @@ function SheetBody({
     availability.reply ? (
       <ListRow
         key="reply"
-        title="답글 달기"
+        title={locale.formatMessage('chat.actionSheet.reply')}
         onPress={onReply}
         closesSheet
         testID="sheet-reply"
@@ -235,17 +262,17 @@ function SheetBody({
     availability.quote && onQuote ? (
       <ListRow
         key="quote"
-        title={QUOTE_ACTION_LABEL}
+        title={locale.formatMessage(QUOTE_ACTION_KEY)}
         onPress={onQuote}
         closesSheet
         testID="sheet-quote"
       />
     ) : null,
     onCopy ? (
-      // 동사형. 낱말은 코어의 `COPY_MESSAGE_ACTION_LABEL` — 웹 메뉴와 이 시트가 같은 말을 쓴다.
+      // 동사형. 낱말은 코어의 `COPY_MESSAGE_ACTION_KEY` — 웹 메뉴와 이 시트가 같은 말을 쓴다.
       <ListRow
         key="copy"
-        title={COPY_MESSAGE_ACTION_LABEL}
+        title={locale.formatMessage(COPY_MESSAGE_ACTION_KEY)}
         onPress={onCopy}
         closesSheet
         testID="sheet-copy"
@@ -254,158 +281,236 @@ function SheetBody({
     availability.pin && onPin ? (
       <ListRow
         key="pin"
-        title={pinActionLabel(pinned === true)}
+        title={locale.formatMessage(pinActionLabelKey(pinned === true))}
         onPress={onPin}
         closesSheet
         testID="sheet-pin"
       />
     ) : null,
+    renotify ? (
+      <ListRow
+        key="renotify"
+        title={renotify.title}
+        detail={renotify.detail}
+        detailTone={renotify.warnDetail ? 'warn' : 'default'}
+        disabled={renotify.disabled}
+        closesSheet={!renotify.disabled}
+        onPress={renotify.disabled ? () => undefined : onRenotify}
+        trailing={<RowStatusIcon name="bell" />}
+        testID="sheet-renotify"
+      />
+    ) : null,
   ].filter(Boolean);
 
   // 「+」: 같은 시트가 큰 단의 반응 고르개로 바뀐다. 표준 그림 문자·팀 이모지·이모티콘·GIF 어느 것을 골라도 반응 하나로 달린다(큰 그림 메시지는 보내지 않는다, #5504).
-  if (pickerOpen)
-    return (
-      <ReactionPicker
-        onClose={() => setPickerOpen(false)}
-        onReact={reaction => afterClose(() => onToggleReaction(reaction))}
-        // 「＋」→ AI와 만들기는 **안쪽 시트**(가져오기·만들기 문)에서 열린다. 그 시트는 제 몸을 내린 뒤 이 길을 부르므로, 바깥의 이 메시지 액션 시트도 여기서 내린 뒤에 대화로 간다 -
-        // Modal 위에 Modal 을 쌓은 채 화면이 바뀌지 않게(`makeLanding.ts` 머리말).
-        onOpenConversation={
-          openMadeConversation
-            ? (channel: Channel) => afterClose(() => openMadeConversation(channel))
-            : undefined
-        }
-      />
-    );
-
+  // `SheetCrossfade` 가 단이 바뀔 때 나가는 쪽을 옅어지게 하고 들어오는 쪽을 서서히(180ms) 보인다(#6151).
   return (
-    <>
-      <SheetHeader
-        title="메시지 액션"
-        closeLabel="메시지 액션 닫기"
-        closeTestID="sheet-close"
-      />
-      <SheetScroll testID="sheet-scroll">
-        <GroupCard>
-          <View style={styles.preview}>
-            {/* 이 메시지의 시각 (#3386). 연속 행은 왼쪽 시각 칸을 접었다 — 5분 묶음 안 개별 발화의
-                시각은 길게 눌러 여는 이 머리에서 본다. */}
-            <View style={styles.previewWho}>
-              <Text style={styles.previewAuthor} numberOfLines={1}>
-                {authorLabel}
-              </Text>
-              <Text style={styles.previewTime} testID="sheet-time">
-                {timeLabel(message.createdAtMs)}
-              </Text>
-            </View>
-            {/* 고친 메시지의 고친 시각 (#5326). 시트 머리가 이 메시지의 시각을 말하는 자리(연속 행이 접은 시각처럼)이고, 행 꼬리의 「수정됨」을
-                누르는 길과 같은 문장이다(`editedMark`, 웹 툴팁과 같은 코어 함수). 시각을 모르는 줄은 말할 것이 없어 줄이 없다. */}
-            {edited?.hasTime ? (
-              <Text style={styles.previewEdited} testID="sheet-edited-at">
-                {edited.full}
-              </Text>
-            ) : null}
-            <Sentence
-              style={styles.previewBody}
-              numberOfLines={2}
-              testID="sheet-preview-body"
-            >
-              {preview === '' ? '내용 없는 메시지' : preview}
-            </Sentence>
-          </View>
-        </GroupCard>
-
-        {confirmingDelete ? (
-          <ConfirmStep
-            testID="delete-confirm"
-            headline="메시지를 지울까요?"
-            // 「…」 바로 뒤에 조사를 붙이지 않는다(「…」가 → 「…」 표시가): `hangul-word` 줄바꿈은 닫는 괄호 뒤의 조사를
-            // 못 붙잡아 SE 폭에서 줄 머리에 「가」가 떨어졌다(design-review #4318 r4 H1). 웹 `MessageActions.tsx` 의
-            // 같은 문장은 브라우저가 어절을 지켜 그대로다.
-            detail="지운 메시지는 되돌릴 수 없습니다. 자리에는 「삭제된 메시지」 표시가 남고, 달려 있던 반응도 함께 지워집니다."
-            confirmLabel="지우기"
-            pendingLabel="지우는 중…"
-            pending={deletePending === true}
-            onCancel={() => setConfirmingDelete(false)}
-            // 닫는 길로 보내지 않는다: 왕복 중 시트가 「지우는 중…」을 말하고, 성공 뒤에야 부모가 닫는다.
-            onConfirm={onDelete}
-            cancelTestID="delete-cancel"
-            confirmTestID="delete-confirm-button"
+    <SheetCrossfade viewKey={pickerOpen ? 'picker' : 'actions'}>
+      {pickerOpen ? (
+        <ReactionPicker
+          onClose={() => setPickerOpen(false)}
+          onReact={reaction => afterClose(() => onToggleReaction(reaction))}
+          // 「＋」→ AI와 만들기는 **안쪽 시트**(가져오기·만들기 문)에서 열린다. 그 시트는 제 몸을 내린 뒤 이 길을 부르므로, 바깥의 이 메시지 액션 시트도 여기서 내린 뒤에 대화로 간다 -
+          // Modal 위에 Modal 을 쌓은 채 화면이 바뀌지 않게(`makeLanding.ts` 머리말).
+          onOpenConversation={
+            openMadeConversation
+              ? (channel: Channel) => afterClose(() => openMadeConversation(channel))
+              : undefined
+          }
+        />
+      ) : (
+        <>
+          <SheetHeader
+            title={locale.formatMessage('chat.actionSheet.title')}
+            closeLabel={locale.formatMessage('chat.actionSheet.dismiss')}
+            closeTestID="sheet-close"
           />
-        ) : (
-          <>
-            {availability.react ? (
-              <GroupCard label="빠른 반응">
-                <View style={styles.reactionRow} testID="quick-reactions">
-                  {QUICK_REACTIONS.map(emoji => {
-                    const already = isMine(emoji);
-                    return (
+          <SheetScroll testID="sheet-scroll">
+            <GroupCard>
+              <View style={styles.preview}>
+                {/* 이 메시지의 시각 (#3386). 연속 행은 왼쪽 시각 칸을 접었다 — 5분 묶음 안 개별 발화의
+                    시각은 길게 눌러 여는 이 머리에서 본다. */}
+                <View style={styles.previewWho}>
+                  <Text style={styles.previewAuthor} numberOfLines={1}>
+                    {authorLabel}
+                  </Text>
+                  <Text style={styles.previewTime} testID="sheet-time">
+                    {timeLabel(message.createdAtMs)}
+                  </Text>
+                </View>
+                {/* 고친 메시지의 고친 시각 (#5326). 시트 머리가 이 메시지의 시각을 말하는 자리(연속 행이 접은 시각처럼)이고, 행 꼬리의 「수정됨」을
+                    누르는 길과 같은 문장이다(`editedMark`, 웹 툴팁과 같은 코어 함수). 시각을 모르는 줄은 말할 것이 없어 줄이 없다. */}
+                {edited?.hasTime ? (
+                  <Text style={styles.previewEdited} testID="sheet-edited-at">
+                    {edited.full}
+                  </Text>
+                ) : null}
+                <Sentence
+                  style={styles.previewBody}
+                  numberOfLines={2}
+                  testID="sheet-preview-body"
+                >
+                  {preview === '' ? locale.formatMessage('chat.actionSheet.empty') : preview}
+                </Sentence>
+              </View>
+            </GroupCard>
+
+            {confirmingDelete ? (
+              <ConfirmStep
+                testID="delete-confirm"
+                confirmArmMs={CONFIRM_ARM_MS}
+                headline={locale.formatMessage('chat.actionSheet.deleteTitle')}
+                // 「…」 바로 뒤에 조사를 붙이지 않는다(「…」가 → 「…」 표시가): `hangul-word` 줄바꿈은 닫는 괄호 뒤의 조사를
+                // 못 붙잡아 SE 폭에서 줄 머리에 「가」가 떨어졌다(design-review #4318 r4 H1). 웹 `MessageActions.tsx` 의
+                // 같은 문장은 브라우저가 어절을 지켜 그대로다.
+                detail={locale.formatMessage('chat.actionSheet.deleteDetail')}
+                confirmLabel={locale.formatMessage('chat.actionSheet.delete')}
+                pendingLabel={locale.formatMessage('chat.actionSheet.deleting')}
+                pending={deletePending === true}
+                onCancel={() => setConfirmingDelete(false)}
+                // 닫는 길로 보내지 않는다: 왕복 중 시트가 「지우는 중…」을 말하고, 성공 뒤에야 부모가 닫는다.
+                onConfirm={onDelete}
+                cancelTestID="delete-cancel"
+                confirmTestID="delete-confirm-button"
+              />
+            ) : (
+              <>
+                {availability.react ? (
+                  <GroupCard label={locale.formatMessage('chat.actionSheet.quickReactions')}>
+                    <View style={styles.reactionRow} testID="quick-reactions">
+                      {QUICK_REACTIONS.map(emoji => {
+                        const already = isMine(emoji);
+                        return (
+                          <Pressable
+                            key={emoji}
+                            accessibilityRole="button"
+                            accessibilityState={{selected: already}}
+                            accessibilityLabel={
+                              already
+                                ? locale.formatMessage(
+                                    'chat.actionSheet.removeReaction',
+                                    {emoji},
+                                  )
+                                : locale.formatMessage(
+                                    'chat.actionSheet.addReaction',
+                                    {emoji},
+                                  )
+                            }
+                            onPress={() => {
+                              if (!already) emojiFrequency.record(emoji);
+                              afterClose(() => onToggleReaction(emoji));
+                            }}
+                            style={({pressed}) => [
+                              styles.reaction,
+                              already && styles.reactionMine,
+                              pressed && styles.pressed,
+                            ]}
+                            testID={`quick-reaction-${emoji}`}
+                          >
+                            <Text
+                              style={styles.reactionGlyph}
+                              maxFontSizeMultiplier={REACTION_GLYPH_MAX_SCALE}
+                            >
+                              {emoji}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
                       <Pressable
-                        key={emoji}
                         accessibilityRole="button"
-                        accessibilityState={{selected: already}}
-                        accessibilityLabel={
-                          already
-                            ? `${emoji} 반응 취소`
-                            : `${emoji} 반응 남기기`
-                        }
-                        onPress={() => {
-                          if (!already) emojiFrequency.record(emoji);
-                          afterClose(() => onToggleReaction(emoji));
-                        }}
-                        style={({pressed}) => [
+                        accessibilityLabel={locale.formatMessage(
+                          'chat.actionSheet.allEmoji',
+                        )}
+                        ref={emojiTrigger}
+                        onPress={() => setPickerOpen(true)}
+                        testID="all-reactions"
+                        style={({ pressed }) => [
                           styles.reaction,
-                          already && styles.reactionMine,
                           pressed && styles.pressed,
                         ]}
-                        testID={`quick-reaction-${emoji}`}
                       >
-                        <Text
-                          style={styles.reactionGlyph}
-                          maxFontSizeMultiplier={REACTION_GLYPH_MAX_SCALE}
-                        >
-                          {emoji}
-                        </Text>
+                        <Image
+                          source={CONV_ICONS.plus}
+                          style={{
+                            width: CONV_ICON_SIZE.plus,
+                            height: CONV_ICON_SIZE.plus,
+                          }}
+                        />
                       </Pressable>
-                    );
-                  })}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="전체 이모지 고르기"
-                    ref={emojiTrigger}
-                    onPress={() => setPickerOpen(true)}
-                    testID="all-reactions"
-                    style={({ pressed }) => [
-                      styles.reaction,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Image
-                      source={CONV_ICONS.plus}
-                      style={{
-                        width: CONV_ICON_SIZE.plus,
-                        height: CONV_ICON_SIZE.plus,
-                      }}
+                    </View>
+                  </GroupCard>
+                ) : null}
+                {rows.length > 0 ? <GroupCard>{rows}</GroupCard> : null}
+                {signalSheetActions ? (
+                  <>
+                    {(signalSheetActions.canPause ||
+                      signalSheetActions.canTakeOver ||
+                      signalSheetActions.canRevertDecision ||
+                      (signalSheetActions.earlierSignalMessageId !== null &&
+                        signalSheetActions.onJumpToEarlierSignal !== undefined)) ? (
+                      <GroupCard>
+                        {signalSheetActions.canPause && signalSheetActions.onPause ? (
+                          <ListRow
+                            title={locale.formatMessage('timeline.signal.actionPause')}
+                            onPress={() => afterClose(() => signalSheetActions.onPause?.())}
+                            testID="sheet-signal-pause"
+                          />
+                        ) : null}
+                        {signalSheetActions.canTakeOver && signalSheetActions.onTakeOver ? (
+                          <ListRow
+                            title={locale.formatMessage('timeline.signal.actionTakeOver')}
+                            onPress={() => afterClose(() => signalSheetActions.onTakeOver?.())}
+                            testID="sheet-signal-take-over"
+                          />
+                        ) : null}
+                        {signalSheetActions.canRevertDecision && signalSheetActions.onRevertDecision ? (
+                          <ListRow
+                            title={locale.formatMessage('timeline.signal.actionRevertDecision')}
+                            onPress={() => afterClose(() => signalSheetActions.onRevertDecision?.())}
+                            testID="sheet-signal-revert"
+                          />
+                        ) : null}
+                        {signalSheetActions.earlierSignalMessageId !== null &&
+                        signalSheetActions.onJumpToEarlierSignal ? (
+                          <ListRow
+                            title={locale.formatMessage('timeline.signal.actionOpenEarlierSignal')}
+                            onPress={() =>
+                              afterClose(() =>
+                                signalSheetActions.onJumpToEarlierSignal?.(
+                                  signalSheetActions.earlierSignalMessageId!,
+                                ),
+                              )
+                            }
+                            testID="sheet-signal-jump-earlier"
+                          />
+                        ) : null}
+                      </GroupCard>
+                    ) : null}
+                    <GroupCard>
+                      <View style={styles.signalNoticeRow} testID="sheet-signal-raw-notice">
+                        <Text style={styles.signalNoticeText}>
+                          {locale.formatMessage('timeline.signal.phoneRawNotice')}
+                        </Text>
+                      </View>
+                    </GroupCard>
+                  </>
+                ) : null}
+                {availability.delete ? (
+                  <GroupCard>
+                    <ListRow
+                      title={locale.formatMessage('chat.actionSheet.delete')}
+                      tone="danger"
+                      onPress={() => setConfirmingDelete(true)}
+                      testID="sheet-delete"
                     />
-                  </Pressable>
-                </View>
-              </GroupCard>
-            ) : null}
-            {rows.length > 0 ? <GroupCard>{rows}</GroupCard> : null}
-            {availability.delete ? (
-              <GroupCard>
-                <ListRow
-                  title="지우기"
-                  tone="danger"
-                  onPress={() => setConfirmingDelete(true)}
-                  testID="sheet-delete"
-                />
-              </GroupCard>
-            ) : null}
-          </>
-        )}
-      </SheetScroll>
-    </>
+                  </GroupCard>
+                ) : null}
+              </>
+            )}
+          </SheetScroll>
+        </>
+      )}
+    </SheetCrossfade>
   );
 }
 
@@ -458,5 +563,15 @@ const buildStyles = (color: Palette) =>
     },
     // 이모지 한 글자의 도형 크기 — 역할 표의 「화면·시트 제목」(22)과 같다.
     reactionGlyph: {fontSize: font.title},
-    pressed: {opacity: 0.6},
+    signalNoticeRow: {
+      paddingHorizontal: space.md,
+      paddingVertical: space.sm,
+    },
+    signalNoticeText: {
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+      flexShrink: 1,
+    },
+    pressed: {opacity: PRESSED_OPACITY},
   });

@@ -1,5 +1,6 @@
 import { absoluteDayLabel } from '@momo/core/features/timeline/divider';
 import { clockLabel } from '@momo/core/features/work/workSessionFormat';
+import type { LocaleService } from '@momo/core/i18n';
 import type { GlassTone } from '../../design/glass';
 import { line, photoStage, space, TOUCH_TARGET } from '../../design/tokens';
 
@@ -115,21 +116,32 @@ export const VIEWER_TEXT_SHADOW = {
 } as const;
 
 /** 「3장 중 2번」 — 위치는 1부터다. */
-export function viewerCaption(position: number, total: number): string {
-  return `${total}장 중 ${position}번`;
+export function viewerCaption(
+  formatMessage: LocaleService['formatMessage'],
+  position: number,
+  total: number,
+): string {
+  return formatMessage('attachments.viewer.caption', {position, total });
 }
 
 /** 보조기술이 읽는 위치. */
-export function viewerCaptionLabel(position: number, total: number): string {
-  return `${total}장 중 ${position}번째 사진`;
+export function viewerCaptionLabel(
+  formatMessage: LocaleService['formatMessage'],
+  position: number,
+  total: number,
+): string {
+  return formatMessage('attachments.viewer.captionLabel', {position, total });
 }
 
 /**
  * 「2026년 10월 29일 14:55」. 날짜는 앱 전체가 쓰는 한 가지 철자다(`absoluteDayLabel` — 「2026. 10. 29.」를 따로 지으면 한 앱에
  * 두 철자가 산다, `divider.ts`). 시각은 행 시각과 같은 24시간 HH:MM 이다.
  */
-export function viewerStamp(sentAtMs: number): string {
-  return `${absoluteDayLabel(sentAtMs)} ${clockLabel(sentAtMs)}`;
+export function viewerStamp(
+  formatMessage: Parameters<typeof absoluteDayLabel>[0],
+  sentAtMs: number
+): string {
+  return `${absoluteDayLabel(formatMessage, sentAtMs)} ${clockLabel(sentAtMs)}`;
 }
 
 /**

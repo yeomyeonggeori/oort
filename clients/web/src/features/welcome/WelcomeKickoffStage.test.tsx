@@ -12,18 +12,24 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
-  WELCOME_BACKSTOP_AFTER,
-  WELCOME_BACKSTOP_BEFORE,
+  WELCOME_BACKSTOP_DETAIL_KEY,
   WELCOME_BACKSTOP_HREF,
-  WELCOME_BACKSTOP_LINK_LABEL,
-  WELCOME_BACKSTOP_TITLE,
-  WELCOME_BAND_JOY_COPY,
+  WELCOME_BACKSTOP_TITLE_KEY,
+  WELCOME_BAND_JOY_COPY_KEY,
   WELCOME_BAND_JOY_HOLD_MS,
-  WELCOME_BAND_SLEEPY_COPY,
+  WELCOME_BAND_SLEEPY_COPY_KEY,
   type WelcomeBandSpeaker,
 } from "./welcomeKickoff";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+
+const WELCOME_BACKSTOP_TITLE = koreanFormatMessage(WELCOME_BACKSTOP_TITLE_KEY);
+const WELCOME_BAND_JOY_COPY = koreanFormatMessage(WELCOME_BAND_JOY_COPY_KEY);
+const WELCOME_BAND_SLEEPY_COPY = koreanFormatMessage(WELCOME_BAND_SLEEPY_COPY_KEY);
+
+const ko = await koreanLocale();
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -53,18 +59,17 @@ function render(props: {
   speaker?: WelcomeBandSpeaker;
   onExitComplete?: () => void;
 }) {
-  mountedRoot?.render(
-    createElement(
-      MemoryRouter,
-      { initialEntries: ["/c/general"] },
-      createElement(WelcomeKickoffStage, {
-        phase: props.phase,
-        reducedMotion: props.reducedMotion,
-        speaker: props.speaker ?? AWAKE,
-        onExitComplete: props.onExitComplete ?? (() => undefined),
-      })
-    )
+  const stage = createElement(
+    MemoryRouter,
+    { initialEntries: ["/c/general"] },
+    createElement(WelcomeKickoffStage, {
+      phase: props.phase,
+      reducedMotion: props.reducedMotion,
+      speaker: props.speaker ?? AWAKE,
+      onExitComplete: props.onExitComplete ?? (() => undefined),
+    })
   );
+  mountedRoot?.render(<LocaleProvider locale={ko}>{stage}</LocaleProvider>);
 }
 
 function mount(props: Parameters<typeof render>[0]): HTMLElement {
@@ -82,7 +87,7 @@ function band(root: HTMLElement): HTMLElement | null {
 }
 
 function face(root: HTMLElement): string | null {
-  return root.querySelector("[data-testid='kometto-face']")?.getAttribute("data-expression") ?? null;
+  return root.querySelector("[data-testid='cometto-face']")?.getAttribute("data-expression") ?? null;
 }
 
 describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
@@ -90,7 +95,7 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
     const root = mount({ phase: "stage", reducedMotion: false });
     expect(band(root)?.getAttribute("data-state")).toBe("working");
     expect(face(root)).toBe("working");
-    expect(root.querySelector("[data-testid='kometto-face']")?.getAttribute("data-size")).toBe(
+    expect(root.querySelector("[data-testid='cometto-face']")?.getAttribute("data-size")).toBe(
       "band"
     );
     expect(root.querySelector("[role='status']")?.textContent).toBe(
@@ -117,7 +122,7 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
     const root = mount({
       phase: "stage",
       reducedMotion: false,
-      speaker: { name: "곽성재의 Claude", sleepy: true },
+      speaker: { name: "한지후의 Claude", sleepy: true },
     });
     expect(face(root)).toBe("sleepy");
     expect(root.textContent).toContain(WELCOME_BAND_SLEEPY_COPY);
@@ -125,7 +130,7 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
       render({
         phase: "backstop",
         reducedMotion: false,
-        speaker: { name: "곽성재의 Claude", sleepy: true },
+        speaker: { name: "한지후의 Claude", sleepy: true },
       })
     );
     expect(band(root)?.getAttribute("data-state")).toBe("sleepy");
@@ -156,18 +161,18 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
     });
     expect(el?.classList.contains(WELCOME_KICKOFF_EXIT_CLASS)).toBe(true);
     expect(calls.length).toBe(0);
-    // A bubbling animationend from inside (the Kometto wag) is not the collapse.
+    // A bubbling animationend from inside (the Cometto wag) is not the collapse.
     act(() => {
       const inner = new Event("animationend", { bubbles: true });
       Object.defineProperty(inner, "animationName", {
         value: WELCOME_KICKOFF_EXIT_ANIMATION_NAME,
       });
-      root.querySelector("[data-testid='kometto-face']")?.dispatchEvent(inner);
+      root.querySelector("[data-testid='cometto-face']")?.dispatchEvent(inner);
     });
     expect(calls.length).toBe(0);
     act(() => {
       const other = new Event("animationend", { bubbles: true });
-      Object.defineProperty(other, "animationName", { value: "kometto-wag" });
+      Object.defineProperty(other, "animationName", { value: "cometto-wag" });
       el?.dispatchEvent(other);
     });
     expect(calls.length).toBe(0);
@@ -202,19 +207,20 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
   });
 
   it("backstop: working face, title + agents-hub link sentence, not a failure", () => {
+    const agentsLabel = "에이전트";
     const root = mount({ phase: "backstop", reducedMotion: false });
     const card = root.querySelector("[data-testid='welcome-kickoff-backstop']");
     expect(face(root)).toBe("working");
     expect(card?.textContent).toContain(WELCOME_BACKSTOP_TITLE);
     expect(card?.textContent).toContain(
-      `${WELCOME_BACKSTOP_BEFORE}${AGENTS_NAV.label}${WELCOME_BACKSTOP_AFTER}`
+      koreanFormatMessage(WELCOME_BACKSTOP_DETAIL_KEY, { link: agentsLabel })
     );
     expect(card?.textContent).not.toMatch(/실패|오류|error|fail/i);
-    expect((card?.textContent ?? "").split(AGENTS_NAV.label).length - 1).toBe(1);
+    expect((card?.textContent ?? "").split(agentsLabel).length - 1).toBe(1);
     const link = card?.querySelector("a");
     expect(link?.getAttribute("href")).toBe(AGENTS_NAV.to);
     expect(link?.getAttribute("href")).toBe(WELCOME_BACKSTOP_HREF);
-    expect(link?.textContent).toBe(WELCOME_BACKSTOP_LINK_LABEL);
+    expect(link?.textContent).toBe(agentsLabel);
     const app = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "../../app/App.tsx"),
       "utf8"

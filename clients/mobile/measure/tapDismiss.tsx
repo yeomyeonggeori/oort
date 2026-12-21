@@ -3,15 +3,15 @@ import type {PendingMessage} from '@momo/core/features/timeline/model';
 import type {ReactionMap} from '@momo/core/features/timeline/reactions';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Keyboard, Linking, Settings, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Keyboard, Linking, Settings, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import type {GestureResponderEvent} from 'react-native';
 import {Screen} from '../src/design/atoms';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
-import {CONV} from '../src/features/conversation/convDesign';
 import {clearDraft, readDraft, saveDraft} from '../src/features/conversation/drafts';
 import {Timeline} from '../src/features/conversation/Timeline';
+import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 import type {MessageRowActions} from '../src/features/conversation/MessageRow';
 
 // =============================================================================
@@ -178,6 +178,7 @@ function makeSink(): Sink {
 }
 
 export function TapDismissSurface({which}: {which: string}): React.JSX.Element {
+  const {fontScale} = useWindowDimensions();
   const flags = new Set(which.split('+'));
   const has = (name: string) => flags.has(name);
   const inputRef = useRef<TextInput | null>(null);
@@ -356,7 +357,7 @@ export function TapDismissSurface({which}: {which: string}): React.JSX.Element {
               actions={actions}
               pending={pending}
               reactions={REACTIONS}
-              tailGap={CONV.conversationTail}
+              tailGap={conversationTailHeight(fontScale)}
               jumpPills
             />
           </View>

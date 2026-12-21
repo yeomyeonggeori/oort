@@ -10,7 +10,7 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { deviceLinkFixtureDeepLink, deviceLinkFixtureToken } from "./deviceLinkFixture";
+import { deviceLinkFixtureDeepLink, deviceLinkFixtureToken } from "./fixtures/deviceLinkFixture";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_SRC = join(HERE, "../..");

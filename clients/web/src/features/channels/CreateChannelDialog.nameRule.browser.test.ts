@@ -50,7 +50,7 @@ afterAll(async () => {
   if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
 }, 120_000); // 부하에서 브라우저를 닫는 데 기본 10초가 모자라 「Hook timed out」로 빨개진 적이 있다(5번 중 2번).
 
-type Frame = { dlgTop: number; dlgH: number; btnY: number; kindY: number; topicY: number; slotH: number; text: string };
+type Frame = { dlgTop: number; dlgH: number; btnY: number; kindY: number; topicY: number; slotH: number; text: string; busy: boolean };
 type Opened = { page: Page; errors: string[]; posted: { name: string }[]; setMode: (mode: "409" | "400") => void; close: () => Promise<void> };
 
 const INPUT = '[data-testid="create-channel-name"]';
@@ -64,10 +64,13 @@ async function open(rig: Rig, vp: { width: number; height: number; rootFontPx: n
   const posted: { name: string }[] = [];
   let mode: "409" | "400" = "409";
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/v1/**", (route) => {
+  await page.route("**/v1/**", async (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       posted.push(request.postDataJSON() as { name: string });
+      // 즉시 응답하면 두 그림 사이에 진행 표시가 사라져 단추 줄이 바뀌는 순간을 놓친다 (#7571).
+      await page.locator('[data-testid="create-channel-submit"][aria-busy="true"]').waitFor();
+      await frames(page, 3);
       return route.fulfill({ status: mode === "409" ? 409 : 400, json: { error: { code: mode === "409" ? "conflict" : "invalid", message: "channel name must use letters" } } });
     }
     return route.fulfill({ json: {} });
@@ -106,6 +109,7 @@ async function startRecording(page: Page) {
         dlgH: dialog.height,
         // 단추 줄(그릇)의 위: 눌린 단추는 모양이 0.28px 줄어 값이 흔들리지만 그릇은 안 그렇다.
         btnY: document.querySelector('[data-testid="create-channel-cancel"]')!.parentElement!.getBoundingClientRect().top,
+        busy: document.querySelector('[data-testid="create-channel-submit"]')!.getAttribute("aria-busy") === "true",
         kindY: y('[data-testid="create-channel-kind"]'),
         topicY: y('[data-testid="create-channel-topic"]'),
         slotH: slot.getBoundingClientRect().height,
@@ -131,6 +135,28 @@ function spread(frameList: Frame[]): Record<string, number> {
     const values = frameList.map((frame) => frame[key] as number);
     return [key, Math.round((Math.max(...values) - Math.min(...values)) * 100) / 100];
   }));
+}
+
+/**
+ * 미리보기 이름이 예약된 줄 수 안에 들어가는가를 글꼴에 기대지 않고 잰다 (#7022). 이름 칸을 그 자리의 폭 그대로 복제해 말줄임 클래스만 걷고
+ * 보이지 않게 붙여 「줄이지 않았다면 몇 줄인가」(`natural`)를 재고, 예약 층(서지 않은 문장들이 겹친 칸)의 높이로 예약된 줄 수(`reserved`)를 잰다.
+ * 맥의 시스템 글꼴과 한글이 1em인 글꼴(리눅스 CI 러너의 대체 글꼴)은 같은 이름의 줄 수가 달라, 「이 이름은 들어간다 / 못 들어간다」를 시험이 미리 정해 두면
+ * 한쪽 글꼴에서만 맞는 전제가 된다. 제품의 약속은 「들어가면 자르지 않고, 못 들어가면 이름만 예약된 줄에서 …로 줄인다」이다.
+ */
+async function nameLines(page: Page): Promise<{ natural: number; reserved: number }> {
+  return page.evaluate(() => {
+    const name = document.querySelector<HTMLElement>('[data-testid="create-channel-name-preview-name"]')!;
+    const slot = document.querySelector<HTMLElement>('[data-testid="create-channel-name-status"]')!;
+    const lineHeight = Number.parseFloat(getComputedStyle(name).lineHeight);
+    const clone = name.cloneNode(true) as HTMLElement;
+    for (const cls of [...clone.classList]) if (cls.startsWith("line-clamp-")) clone.classList.remove(cls);
+    Object.assign(clone.style, { position: "absolute", visibility: "hidden", left: "0", top: "0", width: `${name.getBoundingClientRect().width}px` });
+    name.parentElement!.append(clone);
+    const natural = Math.round(clone.getBoundingClientRect().height / lineHeight);
+    clone.remove();
+    const reserved = Math.round((slot.children[0] as HTMLElement).getBoundingClientRect().height / lineHeight);
+    return { natural, reserved };
+  });
 }
 
 /** 칸 값이 `value`가 되고 아래 줄이 그 값에 맞는 문장을 말할 때까지 기다린다. */
@@ -219,7 +245,7 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
             await fillThenWait(page, "Ops Room");
             await page.locator('[data-testid="create-channel-submit"]').click();
             await page.locator('[data-testid="create-channel-name-error"]').waitFor();
-            await waitSaid(page, ko ? "같은 이름의 채널이 이미 있습니다." : "A channel with this name already exists.");
+            await waitSaid(page, ko ? "같은 이름의 채널이 이미 있어요." : "A channel with this name already exists.");
             setMode("400");
             await fillThenWait(page, "Ops Room 2");
             await page.locator('[data-testid="create-channel-submit"]').click();
@@ -227,7 +253,10 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
             const frameList = await stopRecording(page);
 
             expect(frameList.length, `${at} 프레임이 쌓였다`).toBeGreaterThan(30);
-            expect(spread(frameList), `${at} 모든 프레임의 값 차이(px)`).toEqual({ dlgTop: 0, dlgH: 0, btnY: 0, kindY: 0, topicY: 0, slotH: 0 });
+            const changed = frameList.findIndex((frame, i) => i > 0 && GEOMETRY.some((key) => frame[key] !== frameList[i - 1][key]));
+            const detail = changed < 0 ? "" : ` · ${changed}→${changed + 1}번째 프레임 ${JSON.stringify(frameList.slice(changed - 1, changed + 1))}`;
+            expect(spread(frameList), `${at} 모든 프레임의 값 차이(px)${detail}`).toEqual({ dlgTop: 0, dlgH: 0, btnY: 0, kindY: 0, topicY: 0, slotH: 0 });
+            expect(frameList.filter((frame, i) => frame.busy && !frameList[i - 1]?.busy), `${at} 409와 400 모두 진행 중인 프레임을 기록했다`).toHaveLength(2);
             // 보낼 때 접은 이름이 나간다(칸에는 친 그대로였다).
             expect(posted.map((body) => body.name), `${at} 보낸 이름`).toEqual(["ops-room", "ops-room-2"]);
             const overflow = await page.evaluate(() => ({ page: document.documentElement.scrollWidth - innerWidth, form: (() => { const form = document.getElementById("create-channel-form")!; return form.scrollWidth - form.clientWidth; })() }));
@@ -266,8 +295,8 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
     for (const rig of rigs) {
       const { page, close } = await open(rig, { width: 390, height: 844, rootFontPx: 32 }, "ko-KR");
       try {
-        await fillThenWait(page, "디자인 리뷰 회의록 모음 정리 목록");
-        await waitSaid(page, "#디자인-리뷰-회의록-모음-정리-목록");
+        await fillThenWait(page, "디자인 리뷰 회의록");
+        await waitSaid(page, "#디자인-리뷰-회의록");
         const probe = () => page.evaluate(() => {
           const preview = document.querySelector<HTMLElement>('[data-testid="create-channel-name-preview"]')!;
           const nameBox = document.querySelector<HTMLElement>('[data-testid="create-channel-name-preview-name"]')!;
@@ -276,10 +305,43 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
           return { previewH: preview.getBoundingClientRect().height, slotH: slot.getBoundingClientRect().height, lineHeight, clipped: nameBox.scrollHeight - nameBox.clientHeight, right: preview.getBoundingClientRect().right, slotRight: slot.getBoundingClientRect().right, nameRight: nameBox.getBoundingClientRect().right, text: preview.innerText.replace(/\s+/g, "") };
         });
         const normal = await probe();
-        expect(normal.text, `[${rig.engine}] 이름이 전부 보인다`).toContain("#디자인-리뷰-회의록-모음-정리-목록");
+        // 전제를 잰다(#7022): 이 이름은 줄바꿈해야 하고(두 줄 이상), 예약된 줄 수 안에 들어간다. 예전 이름(「…모음-정리-목록」)은 맥 글꼴에서 3줄 예약에
+        // 꼭 3줄이었고, 한글이 1em인 글꼴에서는 4줄이라 제품이 약속대로 말줄임했다(전제만 틀림). 지금 이름은 두 글꼴 모두 2줄로, 예약 3줄에 한 줄 여유가 있다.
+        const normalLines = await nameLines(page);
+        expect(normalLines.natural, `[${rig.engine}] 이 이름은 줄바꿈한다(${JSON.stringify(normalLines)})`).toBeGreaterThanOrEqual(2);
+        expect(normalLines.natural, `[${rig.engine}] 이 이름은 예약된 줄 안에 들어간다(${JSON.stringify(normalLines)})`).toBeLessThanOrEqual(normalLines.reserved);
+        expect(normal.text, `[${rig.engine}] 이름이 전부 보인다`).toContain("#디자인-리뷰-회의록");
         expect(normal.clipped, `[${rig.engine}] 잘림 0`).toBeLessThanOrEqual(1);
         expect(normal.nameRight, `[${rig.engine}] 이름이 칸 오른쪽을 넘어 가려지지 않는다`).toBeLessThanOrEqual(normal.slotRight + 0.5);
         expect(normal.previewH, `[${rig.engine}] 줄바꿈해서 예약된 자리 안(${normal.slotH}px)`).toBeLessThanOrEqual(normal.slotH);
+        // 예약된 줄을 꼭 채우는 이름(#7031, #7022 검수 M2): 줄이지 않은 줄 수 = 예약 줄 수인 이름은 잘리지 않아야 한다. 이 경계가 있어야
+        // 「예약보다 한 줄 덜 주는」 회귀(말줄임 줄 수를 하나 적게 고름)가 빨개진다. 같은 이름의 줄 수는 글꼴마다 달라(맥 글꼴 · 한글이 1em인
+        // 대체 글꼴) 이름을 미리 박지 않고, 낱말을 하나씩 늘리며 재어 줄 수가 예약과 같은 가장 긴 이름을 고른다.
+        const words = ["디자인", "리뷰", "회의록", "모음", "정리", "목록", "보관", "자료", "묶음"];
+        let full: { name: string; natural: number; reserved: number } | null = null;
+        for (let n = 3; n <= words.length; n += 1) {
+          const name = words.slice(0, n).join(" ");
+          await fillThenWait(page, name);
+          await waitSaid(page, `#${words.slice(0, n).join("-")}`);
+          const lines = await nameLines(page);
+          if (lines.natural > lines.reserved) break;
+          if (lines.natural === lines.reserved) full = { name, ...lines };
+        }
+        console.info(`[#7031] ${rig.engine} 390 · 200%: 예약된 줄을 꼭 채우는 이름 ${JSON.stringify(full)}`);
+        expect(full, `[${rig.engine}] 예약된 줄을 꼭 채우는 이름을 찾았다`).not.toBeNull();
+        expect(full!.reserved, `[${rig.engine}] 예약이 여러 줄이다(${JSON.stringify(full)})`).toBeGreaterThanOrEqual(2);
+        await fillThenWait(page, full!.name);
+        const slug = `#${full!.name.replaceAll(" ", "-")}`;
+        // 앞 걸음의 이름(낱말 하나 더)도 이 이름을 품으므로, 이름 칸의 글이 이 이름과 꼭 같아질 때까지 기다린다.
+        await page.waitForFunction((wanted) => {
+          const text = document.querySelector<HTMLElement>('[data-testid="create-channel-name-preview-name"]')?.textContent?.replace(/\s+/g, "") ?? "";
+          return text === wanted || text === wanted.slice(1);
+        }, slug);
+        await frames(page, 3);
+        const filled = await probe();
+        expect(filled.text, `[${rig.engine}] 예약을 꼭 채운 이름이 전부 보인다(${JSON.stringify(full)})`).toContain(slug);
+        expect(filled.clipped, `[${rig.engine}] 예약을 꼭 채운 이름도 잘림 0(${JSON.stringify(full)})`).toBeLessThanOrEqual(1);
+        expect(filled.previewH, `[${rig.engine}] 예약을 꼭 채운 이름도 자리(${filled.slotH}px) 안`).toBeLessThanOrEqual(filled.slotH);
         await fillThenWait(page, LONG_FOLDED);
         await waitSaid(page, "#디자인-디자인");
         const long = await probe();
@@ -294,7 +356,7 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
     for (const rig of rigs) {
       const { page, close } = await open(rig, { width: 390, height: 844, rootFontPx: 16 }, "ko-KR");
       try {
-        const reservedSentences = ["채널 이름을 입력해 주세요.", "보이지 않는 글자가 들어 있어요.", "서버가 이 이름을 받지 않았어요.", "같은 이름의 채널이 이미 있습니다."];
+        const reservedSentences = ["채널 이름을 입력해 주세요.", "보이지 않는 글자가 들어 있어요.", "서버가 이 이름을 받지 않았어요.", "같은 이름의 채널이 이미 있어요."];
         for (const value of ["", "Design Review", "a.b"]) {
           await fillThenWait(page, value);
           const layer = await page.evaluate((selector) => {
@@ -363,6 +425,7 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
         for (const rig of rigs) {
           const { page, close } = await open(rig, vp, lang);
           const ko = lang === "ko-KR";
+          const cut: boolean[] = [];
           try {
             await startRecording(page);
             for (const [label, value] of LONG_NAMES) {
@@ -401,9 +464,16 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
               // 낭독은 전체 이름: 보이는 것은 줄었어도 글자(접근 가능한 글)는 저장될 이름 전부다.
               expect(probe.nameFull, `${at} 접근 가능한 글은 이름 전부`).toBe(`#${normalizeChannelName(value)}`);
               // 줄어든다면 줄어든 것은 이름이다(뒷말·앞말은 위에서 안 잘렸음을 봤다). 이름이 자리에 다 들어가면 안 줄어도 된다.
-              // 예약이 한 줄인 넓은 창(한국어 1280·720)에서는 80자 이름이 한 줄에 못 들어가니 이름이 …로 줄어야 하고, 그러고도 뒷말이 서 있다(위).
-              if (ko && vp.width >= 720 && vp.rootFontPx === 16) expect(probe.nameCut, `${at} 이름이 한 줄에 맞춰 줄었다`).toBe(true);
+              // 「들어가는가」는 잰다(#7022): 줄이지 않았을 때의 줄 수가 예약된 줄 수보다 많을 때, 그때만 이름이 …로 줄어야 한다(모든 창 · 두 언어).
+              // 예전에는 「한국어 1280·720은 예약이 한 줄이라 80자 이름이 못 들어간다」를 전제로 박아 두었는데, 한글이 1em인 글꼴에서는 예약이
+              // 두 줄이 되어 80자 영문 이름이 두 줄에 다 들어간다 — 그 글꼴에서 제품은 약속대로 자르지 않았고 전제만 틀렸다. 맥 글꼴(예약 한 줄)에서는
+              // 이 단정이 예전 단정(세 이름 모두 줄어듦)과 같은 값을 요구한다.
+              const lines = await nameLines(page);
+              expect(probe.nameCut, `${at} 이름은 예약된 ${lines.reserved}줄보다 길 때만 …로 준다(줄이지 않으면 ${lines.natural}줄)`).toBe(lines.natural > lines.reserved);
+              cut.push(probe.nameCut);
             }
+            // 이 시험이 「…로 줄어드는 길」을 실제로 지나간다: 긴 이름 셋 가운데 적어도 하나는 예약된 줄을 넘어 줄었다(어느 글꼴에서든).
+            expect(cut.some(Boolean), `[${rig.engine} ${vp.name} ${lang}] 긴 이름 셋 가운데 줄어든 이름이 있다`).toBe(true);
             const frameList = await stopRecording(page);
             expect(spread(frameList), `[${rig.engine} ${vp.name} ${lang}] 긴 이름들을 지나는 모든 프레임에서 창이 안 움직인다`).toEqual({ dlgTop: 0, dlgH: 0, btnY: 0, kindY: 0, topicY: 0, slotH: 0 });
           } finally { await close(); }
@@ -484,6 +554,15 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
       await page.keyboard.press("ControlOrMeta+X");
       await expectLine(page, "", "글자, 숫자, 하이픈(-), 밑줄(_)로 80자까지. 빈칸은 -로 바뀌고 영문 대문자는 소문자로 저장돼요.", "전체 잘라 내기");
     });
+    // 악센트 조합(#5912): dead key를 누른 채 멈춘 `´`는 얼리고, 뒤이어 완성된 `é`는 compositionend를 기다리지 않고 곧바로 녹아 만들기가 풀린다.
+    await scene("Ros", "´", async (page, cdp) => {
+      await cdp.send("Input.imeSetComposition", { text: "é", selectionStart: 1, selectionEnd: 1 });
+      await expectLine(page, "Rosé", "#rosé 이름으로 만들어져요", "dead key 뒤 é(조합 중)");
+      expect(await locked(page), "완성된 악센트 글자는 조합 중에도 만들기를 잠그지 않는다").toBe(false);
+      await cdp.send("Input.insertText", { text: "é" });
+      await expectLine(page, "Rosé", "#rosé 이름으로 만들어져요", "é 확정");
+      expect(await locked(page), "확정 뒤에도 풀려 있다").toBe(false);
+    });
     // 조합 중 Enter·⌘↵: 만들지 않는다(줄이 말하던 이름과 만들어질 이름이 다를 수 있다). ⌘↵는 제출이라 줄을 녹인다.
     await scene("Team ", "せっけい", async (page, _cdp, posted) => {
       await page.keyboard.press("Enter");
@@ -526,6 +605,41 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
         await page.evaluate((selector) => document.querySelector<HTMLInputElement>(selector)!.blur(), INPUT);
         await frames(page, 3);
         expect(await text(), `[${rig.engine}] compositionend 없이 blur`).toBe("#designn 이름으로 만들어져요");
+      } finally { await close(); }
+    }
+  }, 240_000);
+
+  it.skipIf(ENGINES.length === 0)("악센트 조합(두 엔진, 이벤트 흉내): 악센트 기호 하나는 얼고, 완성된 글자는 곧바로 녹으며, 병음 `nǐ`·전각 라틴은 얼어 만들기를 잠근다 (#5912)", async () => {
+    for (const rig of rigs) {
+      const { page, close } = await open(rig, { width: 1280, height: 800, rootFontPx: 16 }, "ko-KR");
+      try {
+        const text = () => page.evaluate((selector) => (document.querySelector(selector)!.children[1] as HTMLElement).innerText.replace(/\s+/g, " ").trim(), SLOT);
+        const locked = () => page.locator('[data-testid="create-channel-submit"]').isDisabled();
+        const at = `[${rig.engine}]`;
+        const expectLine = async (value: string, line: string, what: string) => {
+          await page.waitForFunction(([selector, wanted]) => (document.querySelector(selector!) as HTMLInputElement).value === wanted, [INPUT, value] as const);
+          await frames(page, 3);
+          expect(await text(), `${what}: 칸 「${value}」의 줄`).toBe(line);
+        };
+        await fillThenWait(page, "Ros");
+        await composeStep(page, "Ros´", "´", true);
+        await expectLine("Ros´", "#ros 이름으로 만들어져요", `${at} dead key 대기`);
+        expect(await locked(), `${at} 악센트 기호 하나: 잠김`).toBe(true);
+        await composeStep(page, "Rosé", "é", false);
+        await expectLine("Rosé", "#rosé 이름으로 만들어져요", `${at} 완성된 é`);
+        expect(await locked(), `${at} 완성된 é: 풀림`).toBe(false);
+        await composeEnd(page, "é");
+        await expectLine("Rosé", "#rosé 이름으로 만들어져요", `${at} 확정`);
+        expect(await locked(), `${at} 확정 뒤: 풀림`).toBe(false);
+        await fillThenWait(page, "Team ");
+        await composeStep(page, "Team nǐ", "nǐ", true);
+        await expectLine("Team nǐ", "#team 이름으로 만들어져요", `${at} 병음 성조`);
+        expect(await locked(), `${at} 병음 nǐ: 잠김`).toBe(true);
+        await composeEnd(page, "");
+        await fillThenWait(page, "Team ");
+        await composeStep(page, "Team ａｂ", "ａｂ", true);
+        await expectLine("Team ａｂ", "#team 이름으로 만들어져요", `${at} 전각 라틴`);
+        expect(await locked(), `${at} 전각 라틴: 잠김`).toBe(true);
       } finally { await close(); }
     }
   }, 240_000);

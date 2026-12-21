@@ -5,8 +5,10 @@ import type { RosterMember } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
 import { useOffline } from "@/features/common/useOffline";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { Input } from "@/design/ui/input";
 import { Button } from "@/design/ui/button";
+import { applyKeyboardModality } from "@/design/focusModality";
 import { ListGroup, ListRowSkeleton } from "@/design/ui/list-row";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
@@ -16,7 +18,7 @@ import { causeOfFailure } from "@momo/core/features/connection/failure";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { MemberRow } from "./MemberRow";
-import { countLabel, hasOtherMembers } from "@momo/core/features/directory/model";
+import { hasOtherMembers } from "@momo/core/features/directory/model";
 import { canSearchByEmail, groupMemberList } from "./memberListModel";
 import { useOpenMemberProfile } from "./memberProfileContext";
 
@@ -103,7 +105,6 @@ export function DirectoryRoute() {
     pending: rosterQuery.isPending,
     failed: rosterQuery.error !== null,
   };
-  const count = countLabel(groups, roster);
 
   const offline = useOffline();
   // The query as the person typed it, only stripped of the spaces around it.
@@ -124,6 +125,9 @@ export function DirectoryRoute() {
     );
     if (rows.length === 0) return false;
     const index = from ?? rows.indexOf(document.activeElement as HTMLElement);
+    // 글 입력 칸 안의 화살표는 전역 모달리티가 탐색으로 치지 않으므로(focusModality.ts),
+    // 검색 칸에서 줄로 초점을 넘기는 자리에서 keyboard 표지를 올려 초점 고리를 세운다(#5800).
+    applyKeyboardModality(document);
     rows[(Math.max(index, 0) + step + rows.length) % rows.length]?.focus();
     return true;
   }, []);
@@ -140,7 +144,7 @@ export function DirectoryRoute() {
 
   const onSearchKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
-      if (event.key !== "ArrowDown") return;
+      if (event.key !== "ArrowDown" || event.nativeEvent.isComposing) return;
       if (focusRow(0, 0)) event.preventDefault();
     },
     [focusRow]
@@ -170,26 +174,15 @@ export function DirectoryRoute() {
       {/* Full pane, matching 인박스 and 활동: the title sits at the left edge and
           the count at the right. The 640px content cap this route used to carry
           stranded the count mid-pane and left a dead band beside every row on a
-          wide window; 성재 결정(2026-08-10 검수 배치 2)이 전체폭으로 통일했다. The
+          wide window; owner 결정(2026-08-10 검수 배치 2)이 전체폭으로 통일했다. The
           search field and rows below share the same full measure. */}
       <header className="border-b border-line px-4 py-2">
-        <div className="flex w-full items-center justify-between gap-3">
+        <div className="flex w-full items-center gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarDrawerToggle />
             <h1 className="text-body font-semibold">{t("memberList.page.title")}</h1>
           </div>
-          {/* Nothing at all while the roster is unknown: a header that counts to
-              zero over a skeleton or over "명부를 불러오지 못했습니다" is the one
-              screen saying two contradictory things (model.countLabel). */}
-          {count !== null && (
-            <span
-              className="text-meta text-ink-muted"
-              data-numeric
-              data-testid="directory-count"
-            >
-              {count}
-            </span>
-          )}
+          <TryOnHeadSlot className="ms-auto" />
         </div>
       </header>
 
@@ -262,7 +255,7 @@ export function DirectoryRoute() {
               { query: searched }
             )}
             actions={
-              <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+              <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
                 {t("memberList.noMatch.clear")}
               </Button>
             }

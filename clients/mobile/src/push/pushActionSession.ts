@@ -46,13 +46,13 @@ interface PushActionSessionPayload {
   ttlSeconds: number;
 }
 
-export type PushActionSessionOutcome =
+type PushActionSessionOutcome =
   | {kind: 'published'; accessGroup: string}
   /** 이 빌드가 앱 전용 그룹을 말하지 못한다. 그룹 없이 쓰면 공유 그룹으로 가므로 쓰지 않았다. */
   | {kind: 'no-access-group'}
   | {kind: 'failed'; reason: string};
 
-export interface PushActionSessionInput {
+interface PushActionSessionInput {
   /** 처리기가 요청을 보낼 절대 origin. */
   baseUrl: string;
   workspaceId: string;
@@ -130,7 +130,7 @@ export async function clearPushActionSession(): Promise<void> {
   }
 }
 
-export interface PushActionRestoreExpectation {
+interface PushActionRestoreExpectation {
   baseUrl: string;
   workspaceId: string;
   memberId: string;

@@ -3,14 +3,8 @@ import {
   fetchAgentProfile,
   fetchWorkHosts,
   fetchWorkSessions,
-  putAgentPause,
-  type AgentProfile,
 } from '@momo/core/lib/api';
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import {useQuery} from '@tanstack/react-query';
 import {useMemo} from 'react';
 import {agentProfileRead, type AgentProfileRead} from '@momo/core/features/agents/agentOps';
 
@@ -170,55 +164,5 @@ export function useWorkHosts(
     ...(refetchIntervalMs === undefined
       ? {}
       : {refetchInterval: refetchIntervalMs}),
-  });
-}
-
-/**
- * 재우기 / 깨우기, optimistically.
- *
- * The switch moves under the thumb and moves BACK if the server refuses. That
- * pair is the whole contract: an optimistic update with no rollback is a lie
- * with a delay on it, and this is the one control in this batch that changes
- * what an agent does to other people's channels.
- *
- * The rollback restores the exact profile object that was cached before the
- * press (`context.previous`), not a hand-built one: the profile carries
- * `version` and `updatedAtMs`, and reconstructing it would quietly invent a
- * revision the server never issued.
- *
- * `onSettled` re-reads rather than trusting the response, because a repeat write
- * of the same value is a 200 that does NOT bump `version` (measured) — so the
- * response is authoritative about `paused` but the cache should still converge
- * on what the server actually holds.
- */
-export function usePauseAgent(workspaceId: string, agentMemberId: string) {
-  const client = useQueryClient();
-  const key = agentKeys.profile(workspaceId, agentMemberId);
-  return useMutation({
-    mutationFn: (paused: boolean) =>
-      putAgentPause(workspaceId, agentMemberId, paused),
-    onMutate: async (paused: boolean) => {
-      // The optimistic write comes FIRST, before the await. The usual recipe
-      // cancels in-flight reads first, which puts one more microtask between
-      // the thumb and the switch for no benefit this surface can use: cancelling
-      // afterwards still does its job (it stops a refetch from landing on top of
-      // the optimistic value), and a read that had already resolved is corrected
-      // by `onSuccess`/`onSettled` a moment later either way.
-      const previous = client.getQueryData<AgentProfile>(key);
-      if (previous) {
-        client.setQueryData<AgentProfile>(key, {...previous, paused});
-      }
-      await client.cancelQueries({queryKey: key});
-      return {previous};
-    },
-    onError: (_error, _paused, context) => {
-      if (context?.previous) client.setQueryData(key, context.previous);
-    },
-    onSuccess: profile => {
-      client.setQueryData(key, profile);
-    },
-    onSettled: () => {
-      void client.invalidateQueries({queryKey: key});
-    },
   });
 }

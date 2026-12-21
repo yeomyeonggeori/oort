@@ -2,16 +2,16 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { Link } from "react-router-dom";
 import type { LocalHarnessId } from "@momo/core/features/hostedAgents/detect";
 import { AI_CONNECT_ROW_COPY, HARNESS_LABEL, type HarnessPill } from "@momo/core/features/onboarding/aiConnect";
-import { loginFailedLine, loginWaitingLine } from "@momo/core/features/onboarding/harnessLogin";
+import { loginFailedLineKey, loginWaitingLineKey } from "@momo/core/features/onboarding/harnessLogin";
 import {
-  DISCONNECT_FAILED_LINE,
-  HARNESS_LOGIN_VIEW_LABEL,
-  HOST_VIEW_LABEL,
-  PERSONAL_AGENT_COPY,
-  TOOLS_COPY,
+  DISCONNECT_FAILED_KEYS,
+  HARNESS_LOGIN_VIEW_KEYS,
+  HOST_VIEW_KEYS,
+  PERSONAL_AGENT_KEYS,
+  TOOLS_KEYS,
   harnessLoginTone,
   harnessLoginView,
-  hostDetail,
+  hostDetailKey,
   hostTone,
   type DisconnectProgress,
   type HostView,
@@ -19,12 +19,15 @@ import {
 } from "@momo/core/features/ai/harnessCard";
 import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
-import { AiLogo, AiPill, AiSource } from "@/features/settings/aiAccountsParts";
+import { StatusChip } from "@/design/ui/status-chip";
+import { ToolMarkTile } from "./toolCardParts";
+import { AI_PILL_CHIP_TONE, aiPillChipIcon } from "./toolCardTone";
 import { HarnessLoginDialog } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import type { LoginController, LoginControllerState } from "@/features/welcome/harnessLogin/loginController";
 import type { UnlinkController, UnlinkControllerState } from "@/features/welcome/harnessLogin/unlinkController";
 import type { HarnessSessionStore } from "./harnessSessionStore";
 import { PersonalAgentRow, type PersonalAgentRowProps } from "./PersonalAgentRow";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Reading this as: AI hub › 내 도구 for internal team users on Tauri desktop and the
 // web tab, density 6/10, motion 1/10. One card per tool joins the login state (exit
@@ -101,9 +104,26 @@ export interface HarnessCardProps {
   /** 호스트 목록을 다시 읽는다(읽기 실패 줄의 「다시 읽기」). */
   onRetryHost: () => void;
   personal: Omit<PersonalAgentRowProps, "harness" | "title">;
+  /**
+   * 이 카드의 「로그인」(또는 그 다시 시도)이 화면의 주 단추인가(시안 10 H8: 지금 해야 할 한 가지만 주 단추).
+   * 로그인이 필요한 카드가 여럿이면 화면이 앞 카드 하나에만 준다. 기본값은 주 단추(카드 하나만 세우는 곳).
+   */
+  primaryAction?: boolean;
 }
 
-export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVersion, onRecheck, onRetryHost, personal }: HarnessCardProps) {
+export function HarnessCard({
+  harness,
+  desktop,
+  pill,
+  host,
+  sessions,
+  sessionsVersion,
+  onRecheck,
+  onRetryHost,
+  personal,
+  primaryAction = true,
+}: HarnessCardProps) {
+  const formatMessage = useFormatMessage();
   void sessionsVersion; // 보관소가 바뀌면 이 카드가 다시 그려진다.
   const loginCtl = sessions.getSnapshot().login(harness);
   const unlinkCtl = sessions.getSnapshot().unlink(harness);
@@ -175,12 +195,12 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
   };
 
   const needsLogin = view === "reauth" || view === "disconnected" || view === "unknown";
-  const hostTexts = hostDetail(host, desktop);
+  const hostDetail = hostDetailKey(host, desktop);
   const personalOn = personal.agent?.enabled === true;
 
   return (
     <Card
-      className="flex min-w-0 flex-col gap-3 p-card"
+      className="flex min-w-0 flex-1 flex-col gap-admin-card-gap p-card"
       data-testid={`tool-card-${harness}`}
       data-login={desktop ? view : "remote"}
       data-host={host}
@@ -190,16 +210,16 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
-          <AiLogo mark={AI_CONNECT_ROW_COPY[harness].mark} />
+          <ToolMarkTile tool={harness} mark={formatMessage(AI_CONNECT_ROW_COPY[harness].markKey)} />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span id={titleId} className="break-keep text-body font-semibold text-ink">
                 {name}
               </span>
               {personalOn && (
-                <span data-testid={`tool-card-${harness}-personal-badge`}>
-                  <AiSource>개인</AiSource>
-                </span>
+                <StatusChip tone="agent" testId={`tool-card-${harness}-personal-badge`}>
+                  {formatMessage(PERSONAL_AGENT_KEYS.badge)}
+                </StatusChip>
               )}
               {personalOn && personal.agent && (
                 <span className="break-all text-meta text-ink-muted" data-testid={`tool-card-${harness}-alias`}>
@@ -212,31 +232,37 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
         <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
           {desktop && (
             <span data-testid={`tool-card-${harness}-login-pill`} data-view={view}>
-              <AiPill tone={harnessLoginTone(view)}>{HARNESS_LOGIN_VIEW_LABEL[view]}</AiPill>
+              <StatusChip
+                tone={AI_PILL_CHIP_TONE[harnessLoginTone(view)]}
+                data-tone={harnessLoginTone(view)}
+                icon={aiPillChipIcon(harnessLoginTone(view))}
+              >
+                {formatMessage(HARNESS_LOGIN_VIEW_KEYS[view])}
+              </StatusChip>
             </span>
           )}
           <span data-testid={`tool-card-${harness}-host-pill`} data-view={host}>
-            <AiPill tone={hostTone(host)}>{HOST_VIEW_LABEL[host]}</AiPill>
+            <StatusChip tone={AI_PILL_CHIP_TONE[hostTone(host)]} data-tone={hostTone(host)} icon={aiPillChipIcon(hostTone(host))}>
+              {formatMessage(HOST_VIEW_KEYS[host])}
+            </StatusChip>
           </span>
         </div>
       </div>
 
-      {hostTexts !== "" && (
+      {hostDetail !== null && (
         <p className="break-keep text-meta text-ink-muted" data-testid={`tool-card-${harness}-host-detail`}>
-          {hostTexts}
-          {host === "unregistered" && desktop && (
-            <>
-              {" "}
-              <Link
-                to="/settings?section=devices"
-                className="press underline underline-offset-2 focus-visible:focus-ring"
-                data-testid={`tool-card-${harness}-register-host`}
-              >
-                {TOOLS_COPY.registerHost}
-              </Link>
-            </>
-          )}
+          {formatMessage(hostDetail)}
         </p>
+      )}
+      {/* 밑줄 글 링크 대신 조용한 단추(시안 10 H8 · H9). */}
+      {hostDetail !== null && host === "unregistered" && desktop && (
+        <div>
+          <Button asChild variant="ghost" size="sm" className="tap-target">
+            <Link to="/settings?section=devices" data-testid={`tool-card-${harness}-register-host`}>
+              {formatMessage(TOOLS_KEYS.registerHost)}
+            </Link>
+          </Button>
+        </div>
       )}
 
       {host === "unknown" && (
@@ -244,25 +270,29 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="secondary"
             className="tap-target"
             onClick={onRetryHost}
             data-testid={`tool-card-${harness}-host-retry`}
           >
-            {TOOLS_COPY.hostRetry}
+            {formatMessage(TOOLS_KEYS.hostRetry)}
           </Button>
         </div>
       )}
 
       {!desktop && (
         <p className="break-keep text-meta text-ink-muted" data-testid={`tool-card-${harness}-web-note`}>
-          {TOOLS_COPY.webLoginNote}
+          {formatMessage(TOOLS_KEYS.webLoginNote)}
         </p>
       )}
 
       {desktop && view === "logging-in" && (
         <p className="break-keep text-meta text-ink" role="status" data-testid={`tool-card-${harness}-progress`}>
-          {loginState?.status.phase === "checking" ? "로그인을 확인하고 있어요." : loginWaitingLine(loginState?.method ?? "browser")}
+          {formatMessage(
+            loginState?.status.phase === "checking"
+              ? TOOLS_KEYS.loginChecking
+              : loginWaitingLineKey(loginState?.method ?? "browser")
+          )}
         </p>
       )}
       {desktop && loginFailed && (
@@ -273,7 +303,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
           data-focus-slot="login-open"
           data-testid={`tool-card-${harness}-login-failed`}
         >
-          {loginFailedLine(loginFailed.reason)}
+          {formatMessage(loginFailedLineKey(loginFailed.reason))}
         </p>
       )}
       {desktop && disconnect.phase === "failed" && (
@@ -284,7 +314,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
           data-focus-slot="disconnecting"
           data-testid={`tool-card-${harness}-disconnect-failed`}
         >
-          {DISCONNECT_FAILED_LINE[disconnect.reason]}
+          {formatMessage(DISCONNECT_FAILED_KEYS[disconnect.reason])}
         </p>
       )}
       {desktop && view === "disconnecting" && (
@@ -295,14 +325,18 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
           data-focus-slot="disconnecting"
           data-testid={`tool-card-${harness}-disconnecting`}
         >
-          {disconnect.phase === "verifying" ? "로그인이 풀렸는지 확인하고 있어요." : "로그아웃하고 있어요."}
+          {formatMessage(
+            disconnect.phase === "verifying"
+              ? TOOLS_KEYS.disconnectVerifying
+              : TOOLS_KEYS.disconnectSigningOut
+          )}
         </p>
       )}
       {desktop && view === "not-installed" && (
-        <p className="break-keep text-meta text-ink-muted">{TOOLS_COPY.notInstalled}</p>
+        <p className="break-keep text-meta text-ink-muted">{formatMessage(TOOLS_KEYS.notInstalled)}</p>
       )}
       {desktop && view === "unknown" && (
-        <p className="break-keep text-meta text-ink-muted">{TOOLS_COPY.checkFailed}</p>
+        <p className="break-keep text-meta text-ink-muted">{formatMessage(TOOLS_KEYS.checkFailed)}</p>
       )}
 
       {desktop && (
@@ -311,12 +345,13 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
             <Button
               type="button"
               size="sm"
+              variant={primaryAction ? "default" : "secondary"}
               className="tap-target"
               onClick={startLogin}
               data-focus-slot="login"
               data-testid={`tool-card-${harness}-login`}
             >
-              {TOOLS_COPY.login}
+              {formatMessage(TOOLS_KEYS.login)}
             </Button>
           )}
           {loginFailed !== null && (
@@ -324,6 +359,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
               <Button
                 type="button"
                 size="sm"
+                variant={primaryAction ? "default" : "secondary"}
                 className="tap-target"
                 onClick={() => {
                   sessions.dismissLogin(harness);
@@ -331,7 +367,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
                 }}
                 data-testid={`tool-card-${harness}-login-retry`}
               >
-                {TOOLS_COPY.retry}
+                {formatMessage(TOOLS_KEYS.retry)}
               </Button>
               <Button
                 type="button"
@@ -341,7 +377,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
                 onClick={() => sessions.dismissLogin(harness)}
                 data-testid={`tool-card-${harness}-login-dismiss`}
               >
-                {TOOLS_COPY.dismiss}
+                {formatMessage(TOOLS_KEYS.dismiss)}
               </Button>
             </>
           )}
@@ -350,13 +386,13 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 className="tap-target"
                 onClick={() => setDialogOpen(true)}
                 data-focus-slot="login-open"
                 data-testid={`tool-card-${harness}-open`}
               >
-                {TOOLS_COPY.open}
+                {formatMessage(TOOLS_KEYS.open)}
               </Button>
               <Button
                 type="button"
@@ -366,7 +402,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
                 onClick={cancelLogin}
                 data-testid={`tool-card-${harness}-cancel`}
               >
-                {TOOLS_COPY.cancel}
+                {formatMessage(TOOLS_KEYS.cancel)}
               </Button>
             </>
           )}
@@ -374,7 +410,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="secondary"
               className="tap-target"
               onClick={() => {
                 setConfirming(true);
@@ -383,7 +419,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
               data-focus-slot="disconnect"
               data-testid={`tool-card-${harness}-disconnect`}
             >
-              {TOOLS_COPY.disconnect}
+              {formatMessage(TOOLS_KEYS.disconnect)}
             </Button>
           )}
           {disconnect.phase === "failed" && (
@@ -391,12 +427,12 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 className="tap-target"
                 onClick={() => sessions.startDisconnect(harness)}
                 data-testid={`tool-card-${harness}-disconnect-retry`}
               >
-                {TOOLS_COPY.retry}
+                {formatMessage(TOOLS_KEYS.retry)}
               </Button>
               <Button
                 type="button"
@@ -406,7 +442,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
                 onClick={() => sessions.dismissDisconnect(harness)}
                 data-testid={`tool-card-${harness}-disconnect-dismiss`}
               >
-                {TOOLS_COPY.dismiss}
+                {formatMessage(TOOLS_KEYS.dismiss)}
               </Button>
             </>
           )}
@@ -417,16 +453,16 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
         <div
           className="flex min-w-0 flex-col gap-2 rounded-lg bg-surface-muted px-3 py-2"
           role="group"
-          aria-label={TOOLS_COPY.disconnect}
+          aria-label={formatMessage(TOOLS_KEYS.disconnect)}
           data-testid={`tool-card-${harness}-disconnect-confirm`}
         >
-          <p className="break-keep text-meta text-ink">{TOOLS_COPY.disconnectWarn}</p>
+          <p className="break-keep text-meta text-ink">{formatMessage(TOOLS_KEYS.disconnectWarn)}</p>
           {personalOn && (
             <p
               className="break-keep text-meta text-ink-muted"
               data-testid={`tool-card-${harness}-disconnect-keeps-agent`}
             >
-              {PERSONAL_AGENT_COPY.disconnectKeepsAgent}
+              {formatMessage(PERSONAL_AGENT_KEYS.disconnectKeepsAgent)}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -442,7 +478,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
               }}
               data-testid={`tool-card-${harness}-disconnect-go`}
             >
-              {TOOLS_COPY.disconnectConfirm}
+              {formatMessage(TOOLS_KEYS.disconnectConfirm)}
             </Button>
             <Button
               type="button"
@@ -456,7 +492,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
               data-focus-slot="disconnect-keep"
               data-testid={`tool-card-${harness}-disconnect-keep`}
             >
-              {TOOLS_COPY.disconnectKeep}
+              {formatMessage(TOOLS_KEYS.disconnectKeep)}
             </Button>
           </div>
         </div>

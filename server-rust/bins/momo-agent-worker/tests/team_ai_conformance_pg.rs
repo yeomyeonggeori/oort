@@ -102,7 +102,7 @@ async fn seed(su: &PgPool, pool: &PgPool, switch_on: bool) -> Tenant {
         .await
         .expect("workspace");
     for (id, kind, display, role) in [
-        (t.owner_id, "human", "성재", "owner"),
+        (t.owner_id, "human", "멤버 A", "owner"),
         (t.member_id, "human", "민수", "member"),
         (t.other_agent_id, "agent", "그록봇", "member"),
     ] {
@@ -1219,7 +1219,7 @@ async fn the_prompt_names_no_private_channel_and_a_guest_gets_no_member_list() {
         "the reply goes to a public channel: no private names"
     );
     assert!(
-        system.contains("성재") || system.contains("민수"),
+        system.contains("멤버 A") || system.contains("민수"),
         "anti-vacuity: a member requester sees the roster"
     );
 
@@ -1237,7 +1237,7 @@ async fn the_prompt_names_no_private_channel_and_a_guest_gets_no_member_list() {
     drain(&w2).await;
     let system = provider2.calls()[0].messages[0].content.clone();
     assert!(
-        !system.contains("성재") && !system.contains("그록봇"),
+        !system.contains("멤버 A") && !system.contains("그록봇"),
         "a guest is shown no member list: {system}"
     );
 }
@@ -1691,7 +1691,7 @@ async fn a_picture_request_is_read_through_the_apis_private_address_and_the_mode
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_not() {
-    use momo_workspace_actions::kometto_persona::{
+    use momo_workspace_actions::cometto_persona::{
         Persona, CORRECTION_LINE, HIDDEN_LINES, HIDDEN_RULE, PERSONA_LINES,
         SETTINGS_DEFAULT_IDENTITY_KEY,
     };
@@ -1750,7 +1750,7 @@ async fn the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_
     // 3. Both keys name the team AI: the persona, once, before the data block — old prompt + one block.
     set_key(t.agent_id).await;
     let (on, on_tools) = one_turn(&pool, &t, "안녕").await;
-    let block = Persona::Kometto { memory_on: true }.block();
+    let block = Persona::Cometto { memory_on: true }.block();
     assert_eq!(on.matches(&block).count(), 1, "{on}");
     assert_eq!(on.replacen(&block, "", 1), old, "only the block is added");
     assert!(on.find(&block).unwrap() < on.find("[데이터 — ").unwrap());

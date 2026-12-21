@@ -41,6 +41,7 @@ const ROLE_VARS: Readonly<Record<WallpaperFittedRole, string>> = {
 };
 
 export interface DomTokens {
+  pane: readonly [string, string] | null;
   /** 모드마다 산수의 입력. 읽은 변수가 두 모드를 다 가지므로 보통 둘 다 있다. */
   byMode: Readonly<Record<Mode, WallpaperTokens>>;
   /** 이 테마의 사이드바에 띠(`--band`)가 있는가. 띠는 불투명하게 위에 서서 사진을 가린다. */
@@ -70,6 +71,7 @@ export function readDomTokens(read: (name: string) => string): DomTokens | null 
     ) as Record<WallpaperFittedRole, string>,
   });
   return {
+    pane: need("--pane"),
     byMode: { light: at(0), dark: at(1) },
     hasBand: read("--band").trim() !== "",
   };

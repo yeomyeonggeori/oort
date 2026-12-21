@@ -153,7 +153,7 @@ describe("사이드바 (시안 `.a-side`)", () => {
   it("작업 중 카드와 워크스페이스 머리가 목록 위에 선다", () => {
     expect(SIDEBAR).toMatch(/<SidebarNowCard\b/);
     expect(SIDEBAR).toMatch(/className="sidebar-ws"/);
-    expect(SIDEBAR).toMatch(/<KomettoMark\b/);
+    expect(SIDEBAR).toMatch(/<ComettoMark\b/);
     expect(SIDEBAR.indexOf("<SidebarNowCard")).toBeLessThan(
       SIDEBAR.indexOf("baseChannelSection.title")
     );

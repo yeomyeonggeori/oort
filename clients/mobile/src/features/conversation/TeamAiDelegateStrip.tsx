@@ -11,14 +11,16 @@ import {sendMessage} from '@momo/core/lib/api';
 import {
   canDelegate,
   delegateButtonLabel,
+  delegateReasonLine,
   delegateMessageBody,
   delegateSentLine,
   type TeamAiDelegate,
   type TeamAiDelegateCandidate,
 } from '@momo/core/features/timeline/teamAi';
-import {font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {Sentence} from '../../design/atoms';
 import {usePalette, useStyles} from '../../design/theme';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
 // 도우미가 넘기는 줄 아래의 「○○에게 맡기기」 — 폰 (ADR-0201 D5, #3836).
@@ -35,16 +37,16 @@ import {usePalette, useStyles} from '../../design/theme';
 // 원소라 바뀐 한 줄로 초점이 가지 않는다.
 // =============================================================================
 
-export type TeamAiDelegateSendState =
+type TeamAiDelegateSendState =
   | {kind: 'idle'}
   | {kind: 'sending'; memberId: string}
   | {kind: 'sent'; name: string}
   | {kind: 'error'};
 
-const SEND_ERROR_LINE = '보내지 못했어요. 연결을 확인하고 다시 눌러 주세요.';
-const OFFLINE_LINE = '연결이 끊겨 지금은 맡길 수 없어요.';
+const SEND_ERROR_KEY = 'chat.teamDelegate.sendFailed' as const;
+const OFFLINE_KEY = 'chat.teamDelegate.offline' as const;
 
-export interface TeamAiDelegateSend {
+interface TeamAiDelegateSend {
   /** 이 사람에게 버튼(과 로터 행동)을 세우는가. */
   showButtons: boolean;
   state: TeamAiDelegateSendState;
@@ -71,6 +73,7 @@ export function useTeamAiDelegateSend({
   teamAiNames: readonly string[];
   offline: boolean;
 }): TeamAiDelegateSend {
+  const formatMessage = useFormatMessage();
   const [state, setState] = useState<TeamAiDelegateSendState>({kind: 'idle'});
   const showButtons =
     delegate !== null &&
@@ -90,6 +93,7 @@ export function useTeamAiDelegateSend({
       }
       setState({kind: 'sending', memberId: candidate.memberId});
       const body = delegateMessageBody({
+        formatMessage,
         targetHandle: candidate.handle,
         sourceBody,
         teamAiHandles: teamAiNames,
@@ -106,15 +110,15 @@ export function useTeamAiDelegateSend({
         .then(() => {
           setState({kind: 'sent', name: candidate.displayName});
           AccessibilityInfo.announceForAccessibility(
-            delegateSentLine(candidate.displayName),
+            delegateSentLine(formatMessage, candidate.displayName),
           );
         })
         .catch(() => {
           setState({kind: 'error'});
-          AccessibilityInfo.announceForAccessibility(SEND_ERROR_LINE);
+          AccessibilityInfo.announceForAccessibility(formatMessage(SEND_ERROR_KEY));
         });
     },
-    [delegate, workspaceId, channelId, offline, state.kind, sourceBody, teamAiNames],
+    [delegate, workspaceId, channelId, offline, state.kind, sourceBody, teamAiNames, formatMessage],
   );
 
   const pressable =
@@ -140,18 +144,20 @@ export function TeamAiDelegateStrip({
   const styles = useStyles(build);
   const palette = usePalette();
   const {showButtons, state, press} = send;
-  if (delegate.reasonLine === null && !showButtons) return null;
+  const formatMessage = useFormatMessage();
+  const reasonLine = delegateReasonLine(formatMessage, delegate);
+  if (reasonLine === null && !showButtons) return null;
 
   return (
     <View style={styles.wrap} testID="team-ai-delegate">
-      {delegate.reasonLine !== null ? (
+      {reasonLine !== null ? (
         <Sentence style={styles.meta} testID="team-ai-delegate-reason">
-          {delegate.reasonLine}
+          {reasonLine}
         </Sentence>
       ) : null}
       {showButtons && state.kind === 'sent' ? (
         <Sentence style={styles.meta} testID="team-ai-delegate-sent">
-          {delegateSentLine(state.name)}
+          {delegateSentLine(formatMessage, state.name)}
         </Sentence>
       ) : null}
       {showButtons && state.kind !== 'sent' ? (
@@ -176,7 +182,7 @@ export function TeamAiDelegateStrip({
                   <ActivityIndicator size="small" color={palette.textMuted} />
                 ) : null}
                 <Text style={styles.pillLabel}>
-                  {delegateButtonLabel(candidate)}
+                  {delegateButtonLabel(formatMessage, candidate)}
                 </Text>
               </Pressable>
             );
@@ -184,11 +190,11 @@ export function TeamAiDelegateStrip({
         </View>
       ) : null}
       {showButtons && offline && state.kind !== 'sent' ? (
-        <Sentence style={styles.meta}>{OFFLINE_LINE}</Sentence>
+        <Sentence style={styles.meta}>{formatMessage(OFFLINE_KEY)}</Sentence>
       ) : null}
       {showButtons && state.kind === 'error' ? (
         <Sentence style={styles.error} testID="team-ai-delegate-error">
-          {SEND_ERROR_LINE}
+          {formatMessage(SEND_ERROR_KEY)}
         </Sentence>
       ) : null}
     </View>
@@ -200,17 +206,19 @@ export function TeamAiDelegateStrip({
  * 않는다. 보인 것과 같은 글자를 같은 순서로 말한다.
  */
 export function teamAiDelegateSpoken(
+  formatMessage: ReturnType<typeof useFormatMessage>,
   delegate: TeamAiDelegate | null,
   send: TeamAiDelegateSend,
   offline: boolean,
 ): string[] {
   if (delegate === null) return [];
   const parts: string[] = [];
-  if (delegate.reasonLine !== null) parts.push(delegate.reasonLine);
+  const reasonLine = delegateReasonLine(formatMessage, delegate);
+  if (reasonLine !== null) parts.push(reasonLine);
   if (send.showButtons) {
-    if (send.state.kind === 'sent') parts.push(delegateSentLine(send.state.name));
-    else if (offline) parts.push(OFFLINE_LINE);
-    if (send.state.kind === 'error') parts.push(SEND_ERROR_LINE);
+    if (send.state.kind === 'sent') parts.push(delegateSentLine(formatMessage, send.state.name));
+    else if (offline) parts.push(formatMessage(OFFLINE_KEY));
+    if (send.state.kind === 'error') parts.push(formatMessage(SEND_ERROR_KEY));
   }
   return parts;
 }
@@ -233,6 +241,6 @@ function build(color: Palette) {
     },
     pillLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
     dim: {opacity: 0.5},
-    pressed: {opacity: 0.6},
+    pressed: {opacity: PRESSED_OPACITY},
   });
 }

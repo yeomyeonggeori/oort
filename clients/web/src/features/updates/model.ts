@@ -1,6 +1,15 @@
-import type { LocaleService } from "@momo/core/i18n";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import type { LocalWorkVerdict } from "@momo/core/features/workbench/localWork";
 import type { AvailableUpdate } from "@/lib/tauri";
+import {
+  CARD_CHANGE_LINES,
+  CARD_CHANGE_MAX_CHARS,
+  desktopCardItems,
+  findReleaseNote,
+  itemKind,
+  type ReleaseNote,
+  type ReleaseNoteItemKind,
+} from "@momo/core/features/releaseNotes/model";
 
 // =============================================================================
 // Update channel state (ADR-0133 P2, MOMO-606).
@@ -59,7 +68,7 @@ export type UpdateState =
        */
       phase: "check" | "install";
       /** A sentence for the person: what happened and what to do next. */
-      message: string;
+      messageKey: PlainMessageKey;
       /** The underlying error, for a bug report. Never the whole story alone. */
       detail: string | null;
       update: AvailableUpdate | null;
@@ -131,9 +140,10 @@ export function formatBytes(bytes: number): string {
  */
 export function progressLabel(
   downloaded: number,
-  total: number | null
+  total: number | null,
+  formatMessage: LocaleService["formatMessage"]
 ): string {
-  if (total === null || total <= 0) return PROGRESS_UNKNOWN_LABEL;
+  if (total === null || total <= 0) return formatMessage("settings.updates.progressUnknown");
   const done = formatBytes(downloaded);
   const all = formatBytes(total);
   const unit = all.slice(all.indexOf(" "));
@@ -142,8 +152,6 @@ export function progressLabel(
 }
 
 /** What the gauge says while the size is not known (no Content-Length yet). */
-export const PROGRESS_UNKNOWN_LABEL = "받는 중";
-
 /**
  * The publish date, rendered in the reader's locale, or null when the manifest
  * carried none or carried something unparseable. A bad timestamp is dropped
@@ -185,16 +193,21 @@ export function formatCheckedAt(at: number, locale?: string): string | null {
  * One sentence for the sidebar badge. Short on purpose: the badge lives in a
  * 240px column next to a name that can already be truncating.
  */
-export function badgeLabel(state: UpdateState): string | null {
+export function badgeLabel(
+  state: UpdateState,
+  formatMessage: LocaleService["formatMessage"]
+): string | null {
   switch (state.kind) {
     case "available":
-      return `새 버전 ${state.update.version}`;
+      return formatMessage("settings.updates.badgeAvailable", { version: state.update.version });
     case "installing": {
       const percent = progressPercent(state.downloaded, state.total);
-      return percent === null ? "업데이트 받는 중" : `업데이트 받는 중 ${percent}%`;
+      return percent === null
+        ? formatMessage("settings.updates.badgeInstallingUnknown")
+        : formatMessage("settings.updates.badgeInstalling", { percent });
     }
     case "installed":
-      return "곧 다시 시작";
+      return formatMessage("settings.updates.badgeInstalled");
     default:
       return null;
   }
@@ -240,23 +253,123 @@ export function pillWorthShowing(state: UpdateState): boolean {
  * The hover/focus tooltip for the pill. Plain sentences, no em-dash (house copy
  * rule), and one per state so the tooltip is the same fact the card will show.
  */
-export function pillTooltip(state: UpdateState): string | null {
+export function pillTooltip(
+  state: UpdateState,
+  formatMessage: LocaleService["formatMessage"]
+): string | null {
   switch (state.kind) {
     case "available":
-      return `${state.update.version}로 업데이트할 수 있어요. 누르면 받고 다시 시작해요.`;
+      return formatMessage("settings.updates.tooltipAvailable", { version: state.update.version });
     case "installing": {
       const percent = progressPercent(state.downloaded, state.total);
-      return percent === null ? "받는 중이에요." : `받는 중 ${percent}%`;
+      return percent === null
+        ? formatMessage("settings.updates.tooltipInstallingUnknown")
+        : formatMessage("settings.updates.tooltipInstalling", { percent });
     }
     case "installed":
-      return "곧 다시 시작돼요.";
+      return formatMessage("settings.updates.tooltipInstalled");
     case "failed":
       return state.phase === "install"
-        ? "업데이트하지 못했어요. 눌러서 다시 확인해요."
+        ? formatMessage("settings.updates.tooltipFailed")
         : null;
     default:
       return null;
   }
+}
+
+/**
+ * 알약이 그리는 아이콘(#6083, 2026-11-20 시안 장면 3 추천안): 새 판 있음은 내려받기, 받는 중은 도는 표시, 다시 시작 대기는
+ * 다시 시작 화살표. 설치 실패는 다시 받기를 권하므로 새 판 있음과 같다. 그림은 `UpdateButton`이 고른다.
+ */
+export type PillGlyph = "download" | "progress" | "restart";
+
+export function pillGlyph(state: UpdateState): PillGlyph {
+  if (state.kind === "installing") return "progress";
+  if (state.kind === "installed") return "restart";
+  return "download";
+}
+
+/**
+ * 알약의 낱말(#6083): 새 판 있음 「업데이트」 · 받는 중 「42%」 · 다시 시작 대기 「다시 시작」. 받는 중인데 길이를 모르면 퍼센트가
+ * 없으므로 「업데이트」에 도는 표시만 선다(상태는 아이콘이 말하고, 낱말이 알약 폭을 늘리지 않는다).
+ */
+export function pillWord(state: UpdateState, formatMessage: LocaleService["formatMessage"]): string {
+  if (state.kind === "installing") {
+    const percent = progressPercent(state.downloaded, state.total);
+    if (percent !== null) return formatMessage("settings.updates.pillPercent", { percent });
+  }
+  if (state.kind === "installed") return formatMessage("settings.updates.restartLabel");
+  return formatMessage("settings.updates.label");
+}
+
+/**
+ * 알약이 설 수 있는 모든 낱말(가장 긴 퍼센트 「100%」 포함). 펼친 프로필 줄의 알약은 이 낱말들을 보이지 않게 겹쳐 두어 가장 긴 것의
+ * 폭을 차지한다: 상태가 바뀌어도 알약 폭이 같아 옆의 프로필 줄 · 도움말 단추가 움직이지 않는다(언어마다 낱말 길이가 달라 고정 폭을 쓰지 않는다).
+ */
+export function pillWords(formatMessage: LocaleService["formatMessage"]): readonly string[] {
+  return [
+    formatMessage("settings.updates.label"),
+    formatMessage("settings.updates.pillPercent", { percent: 100 }),
+    formatMessage("settings.updates.restartLabel"),
+  ];
+}
+
+/**
+ * 카드 첫 줄(#6083): 받기 전과 받는 동안은 「지금 판 → 새 판」. 지금 판을 모르면(빈 값) `null`이고, 카드는 원래 제목을 쓴다.
+ * 설치를 마친 뒤의 제목(곧 다시 시작 · 기다림)은 다시 시작 예고라서 그대로 둔다.
+ */
+export function cardVersionLine(state: UpdateState, formatMessage: LocaleService["formatMessage"]): string | null {
+  if (state.kind !== "available" && state.kind !== "installing") return null;
+  const from = state.update.currentVersion.trim();
+  if (from === "") return null;
+  return formatMessage("settings.updates.cardTransition", { from, to: state.update.version });
+}
+
+export interface CardChange {
+  id: string | number;
+  kind: ReleaseNoteItemKind;
+  text: string;
+}
+
+function feedLines(value: unknown): string[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > CARD_CHANGE_LINES) return null;
+  const lines: string[] = [];
+  for (const line of value) {
+    if (typeof line !== "string" || [...line].length > CARD_CHANGE_MAX_CHARS) return null;
+    const text = line.replace(/\r\n|[\r\n\u0085\u2028\u2029]/gu, " ")
+      .replace(/[\p{Cc}\p{Bidi_Control}]/gu, "").trim();
+    if (!text) return null;
+    lines.push(text);
+  }
+  return lines;
+}
+
+function feedChanges(value: unknown, locale: string): CardChange[] {
+  if (!value || typeof value !== "object" || !("v" in value) || value.v !== 1) return [];
+  if (new TextEncoder().encode(JSON.stringify(value)).length > 4096) return [];
+  const ko = "ko" in value ? feedLines(value.ko) : undefined;
+  const en = "en" in value ? feedLines(value.en) : undefined;
+  if (ko === null || en === null) return [];
+  const lines = locale === "ko-KR" ? ko ?? en : en;
+  return (lines ?? []).map((text, id) => ({ id, kind: "new", text }));
+}
+
+/** Only a missing feed field falls back to the bundle for the exact offered version. */
+export function cardChanges(
+  notes: readonly ReleaseNote[],
+  state: UpdateState,
+  locale: string,
+  formatMessage: LocaleService["formatMessage"],
+): readonly CardChange[] {
+  if (state.kind !== "available" && state.kind !== "installing") return [];
+  if (state.update.oortNotes !== undefined) return feedChanges(state.update.oortNotes, locale);
+  const note = findReleaseNote(notes, state.update.version);
+  if (!note) return [];
+  return desktopCardItems(note).map(item => ({
+    id: item.id,
+    kind: itemKind(item),
+    text: formatMessage(item.title),
+  }));
 }
 
 export const RAIL_CARD_GAP = 8;

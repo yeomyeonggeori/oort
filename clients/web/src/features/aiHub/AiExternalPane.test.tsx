@@ -3,7 +3,32 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { findLegacyTerms, AI_EXTERNAL_ROWS, AI_EXTERNAL_COPY } from "@momo/core/features/ai/aiHubModel";
+import { findLegacyTerms, AI_EXTERNAL_ROWS, AI_EXTERNAL_KEYS } from "@momo/core/features/ai/aiHubModel";
+import enAiHub from "@momo/core/i18n/catalogs/en-US/aiHub.json";
+import esAiHub from "@momo/core/i18n/catalogs/es-419/aiHub.json";
+import frAiHub from "@momo/core/i18n/catalogs/fr-FR/aiHub.json";
+import jaAiHub from "@momo/core/i18n/catalogs/ja-JP/aiHub.json";
+import koAiHub from "@momo/core/i18n/catalogs/ko-KR/aiHub.json";
+import zhHansAiHub from "@momo/core/i18n/catalogs/zh-Hans/aiHub.json";
+import zhHantAiHub from "@momo/core/i18n/catalogs/zh-Hant/aiHub.json";
+import enOutbound from "@momo/core/i18n/catalogs/en-US/outboundNotifications.json";
+import esOutbound from "@momo/core/i18n/catalogs/es-419/outboundNotifications.json";
+import frOutbound from "@momo/core/i18n/catalogs/fr-FR/outboundNotifications.json";
+import jaOutbound from "@momo/core/i18n/catalogs/ja-JP/outboundNotifications.json";
+import koOutbound from "@momo/core/i18n/catalogs/ko-KR/outboundNotifications.json";
+import zhHansOutbound from "@momo/core/i18n/catalogs/zh-Hans/outboundNotifications.json";
+import zhHantOutbound from "@momo/core/i18n/catalogs/zh-Hant/outboundNotifications.json";
+import enSettings from "@momo/core/i18n/catalogs/en-US/settings.json";
+import esSettings from "@momo/core/i18n/catalogs/es-419/settings.json";
+import frSettings from "@momo/core/i18n/catalogs/fr-FR/settings.json";
+import jaSettings from "@momo/core/i18n/catalogs/ja-JP/settings.json";
+import koSettings from "@momo/core/i18n/catalogs/ko-KR/settings.json";
+import zhHansSettings from "@momo/core/i18n/catalogs/zh-Hans/settings.json";
+import zhHantSettings from "@momo/core/i18n/catalogs/zh-Hant/settings.json";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { ExternalInput } from "./aiHubOverviewModel";
 
 // AIH-8 (#3438): 「외부 연결」 목차와 상세 라우트. 본문 구획은 자리표시자로 바꿔 라우팅만 본다.
@@ -27,8 +52,20 @@ vi.mock("@/features/hostedAgents/PersonalAssistantsList", () => ({
 vi.mock("@/features/settings/AgentCredentialsSection", () => ({ AgentCredentialsSection: body("agents") }));
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-beforeAll(() => {
+// 화면 글은 사전 키다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
+let koLocale: AppLocale;
+let enLocale: AppLocale;
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
 });
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -39,25 +76,28 @@ afterEach(() => {
   host = null;
 });
 
-async function mountAt(path: string): Promise<HTMLElement> {
+async function mountAt(path: string, locale: AppLocale = koLocale): Promise<HTMLElement> {
   const { AiExternalPane } = await import("./AiExternalPane");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() =>
     root?.render(
-      createElement(
-        MemoryRouter,
-        { initialEntries: [`/ai/external${path === "/" ? "" : path}`] },
-        createElement(
-          Routes,
-          null,
-          createElement(Route, {
-            path: "/ai/external/*",
-            element: createElement(AiExternalPane, { offline: false, workspaceId: "w1", memberId: "m1" }),
-          })
-        )
-      )
+      createElement(LocaleProvider, {
+        locale,
+        children: createElement(
+          MemoryRouter,
+          { initialEntries: [`/ai/external${path === "/" ? "" : path}`] },
+          createElement(
+            Routes,
+            null,
+            createElement(Route, {
+              path: "/ai/external/*",
+              element: createElement(AiExternalPane, { offline: false, workspaceId: "w1", memberId: "m1" }),
+            })
+          )
+        ),
+      })
     )
   );
   return host;
@@ -66,20 +106,39 @@ async function mountAt(path: string): Promise<HTMLElement> {
 const OK = (value: number) => ({ state: "ok" as const, value });
 
 describe("외부 연결 목차 (AIH-8)", () => {
-  it("여섯 줄: 용어집 이름, 옛 이름 괄호(영어 약자 없음), 열기 링크", async () => {
+  it("네 갈래 카드 + 줄 셋(시안 10 H7): 용어집 이름, 옛 이름은 설명 끝에 작게, 「열기」가 닿는 주소 일곱은 그대로", async () => {
     reads.input = { apps: OK(2), incoming: OK(1), outgoing: OK(2), externalAgents: OK(1) };
     const el = await mountAt("/");
-    // #3773: 목차 위에 「개인 비서」 목록이 선다(상세 본문이 아니라 목차 머리).
-    expect(el.querySelector('[data-testid="body-assistants"]')).not.toBeNull();
-    const rows = [...el.querySelectorAll('[data-testid^="ai-external-row-"]')];
-    expect(rows.map((r) => r.querySelector("h3")?.firstChild?.textContent)).toEqual([
+    const cards = [...el.querySelectorAll('[data-external-kind="card"]')];
+    expect(cards.map((c) => c.querySelector("h3")?.textContent)).toEqual([
       "앱",
-      "GitHub 알림",
       "채널로 들어오는 주소",
-      "밖으로 보내는 알림",
+      "외부로 보내는 알림",
       "외부 에이전트 연결",
-      "호스티드 봇 초대",
     ]);
+    // 구획 카드는 공용 카드 면이고 두 칸 격자 안에 선다.
+    for (const card of cards) expect(card.hasAttribute("data-ui-card")).toBe(true);
+    const rows = [...el.querySelectorAll('[data-external-kind="row"]')].map((r) => r.getAttribute("data-testid"));
+    expect(rows).toEqual(["ai-external-row-github", "ai-external-row-assistants", "ai-external-code-host"]);
+    // 옛 이름은 설명 끝의 작은 꼬리다.
+    expect(el.querySelector('[data-testid="ai-external-legacy-incoming"]')?.textContent).toBe("웹훅");
+    expect(el.querySelector('[data-testid="ai-external-legacy-outgoing"]')?.textContent).toBe("이벤트 구독");
+    // 수 칩의 수가 가짜 답의 수와 같다.
+    const chip = (id: string) => el.querySelector(`[data-testid="ai-external-chip-${id}"]`)?.textContent ?? null;
+    expect([chip("apps"), chip("incoming"), chip("outgoing"), chip("externalAgents"), chip("hostedBotInvite")]).toEqual([
+      "설치 2",
+      "주소 1",
+      "구독 2",
+      "연결 1",
+      "봇 1",
+    ]);
+    // 개인 비서는 한 줄로 접혀 있고, 열면 지금 목록과 호스티드 봇 초대가 선다(#3773).
+    expect(el.querySelector('[data-testid="body-assistants"]')).toBeNull();
+    const toggle = el.querySelector('[data-testid="ai-external-assistants-toggle"]') as HTMLElement;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(el.querySelector('[data-testid="body-assistants"]')).not.toBeNull();
     const hrefs = AI_EXTERNAL_ROWS.map((row) => el.querySelector(`[data-testid="ai-external-open-${row.id}"]`)?.getAttribute("href"));
     expect(hrefs).toEqual([
       "/ai/external/apps",
@@ -89,10 +148,14 @@ describe("외부 연결 목차 (AIH-8)", () => {
       "/ai/external/agents",
       "/ai/agents?create=1",
     ]);
+    expect(el.querySelector('[data-testid="ai-external-code-host-link"]')?.getAttribute("href")).toBe("/settings?section=code");
     expect(el.textContent).not.toMatch(/MCP|Agent Port/);
     expect(el.textContent).not.toContain("합류");
-    expect(el.querySelector('[data-testid="ai-external-permission"]')?.textContent).toBe(AI_EXTERNAL_COPY.permission);
-    expect(el.querySelector('[data-testid="ai-external-code-host-link"]')?.getAttribute("href")).toBe("/settings?section=code");
+    expect(el.querySelector('[data-testid="ai-external-permission"]')?.getAttribute("data-permission-scope")).toBe("workspaceAdmin");
+    expect(el.querySelector('[data-testid="ai-external-description"]')?.textContent).toBe("oort와 연결한 앱과 외부 서비스를 확인해요.");
+    // 밑줄 글 링크 0: 「열기」 · 「설정에서 열기」는 조용한 단추다.
+    expect([...el.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
+    for (const a of el.querySelectorAll("a")) expect(a.className).toContain("rounded-button");
   });
 
   it("개수 칩: 읽은 값만 센다. 권한이 없으면 숫자 대신 안내, 읽는 중에는 칩이 없다", async () => {
@@ -117,17 +180,16 @@ describe("외부 연결 목차 (AIH-8)", () => {
     reads.bots = { state: "ok", value: 1 };
   });
 
-  it("서버가 앱 목록을 싣지 않으면 「앱」 줄이 접힌다: 다섯 줄만 서고 칩도 없다 (#3860)", async () => {
+  it("서버가 앱 목록을 싣지 않으면 「앱」 카드가 접힌다: 카드 셋만 서고 칩도 없다 (#3860)", async () => {
     reads.input = { apps: { state: "absent" }, incoming: OK(1), outgoing: OK(2), externalAgents: OK(1) };
     const el = await mountAt("/");
-    const rows = [...el.querySelectorAll('[data-testid^="ai-external-row-"]')];
-    expect(rows.map((r) => r.querySelector("h3")?.firstChild?.textContent)).toEqual([
-      "GitHub 알림",
+    const cards = [...el.querySelectorAll('[data-external-kind="card"]')];
+    expect(cards.map((r) => r.querySelector("h3")?.textContent)).toEqual([
       "채널로 들어오는 주소",
-      "밖으로 보내는 알림",
+      "외부로 보내는 알림",
       "외부 에이전트 연결",
-      "호스티드 봇 초대",
     ]);
+    expect(el.querySelectorAll('[data-external-kind="row"]')).toHaveLength(3);
     // 접힌 줄은 칩도 열기 링크도 남기지 않는다. 「읽지 못했어요」는 다시 시도하라는 말이다.
     expect(el.querySelector('[data-testid="ai-external-row-apps"]')).toBeNull();
     expect(el.querySelector('[data-testid="ai-external-chip-apps"]')).toBeNull();
@@ -151,16 +213,21 @@ describe("외부 연결 목차 (AIH-8)", () => {
   });
 
   it("앱 줄의 문구는 읽기만 되는 서버에서도 참이다: 관리한다고 말하지 않는다 (#3860)", () => {
-    const apps = AI_EXTERNAL_ROWS.find((row) => row.id === "apps");
-    expect(apps?.summary).not.toMatch(/관리/);
-    expect(apps?.detail.join(" ")).not.toMatch(/관리/);
+    const apps = AI_EXTERNAL_ROWS.find((row) => row.id === "apps")!;
+    expect(koreanFormatMessage(apps.summaryKey)).not.toMatch(/관리/);
+    expect(apps.detailKeys.map((key) => koreanFormatMessage(key)).join(" ")).not.toMatch(/관리/);
   });
 
   it("새 문구가 옛 말(합류 등)을 되살리지 않는다", () => {
     for (const row of AI_EXTERNAL_ROWS) {
-      for (const text of [row.title, row.summary, ...row.detail]) expect(findLegacyTerms(text), text).toEqual([]);
+      const texts = [
+        koreanFormatMessage(row.titleKey),
+        koreanFormatMessage(row.summaryKey),
+        ...row.detailKeys.map((key) => koreanFormatMessage(key)),
+      ];
+      for (const text of texts) expect(findLegacyTerms(text), text).toEqual([]);
     }
-    expect(findLegacyTerms(AI_EXTERNAL_COPY.permission)).toEqual([]);
+    expect(findLegacyTerms(koreanFormatMessage(AI_EXTERNAL_KEYS.permission))).toEqual([]);
   });
 });
 
@@ -168,7 +235,7 @@ describe("외부 연결 상세 (AIH-8)", () => {
   it.each([
     ["/apps", "apps", "앱"],
     ["/incoming", "incoming", "채널로 들어오는 주소"],
-    ["/outgoing", "outgoing", "밖으로 보내는 알림"],
+    ["/outgoing", "outgoing", "외부로 보내는 알림"],
     ["/agents", "agents", "외부 에이전트 연결"],
     ["/github", "github", "GitHub 알림"],
   ])("%s 는 본문을 그대로 세우고 머리는 용어집 이름이다", async (path, id, title) => {
@@ -198,5 +265,37 @@ describe("외부 연결 상세 (AIH-8)", () => {
     reads.input = { apps: OK(0), incoming: OK(0), outgoing: OK(0), externalAgents: OK(0) };
     const el = await mountAt("/nope");
     expect(el.querySelector('[data-testid="ai-external-row-apps"]')).not.toBeNull();
+  });
+
+  it("H1: 외부로 보내는 알림 머리글이 새 두 범위 규칙을 말하고 7개 언어 모두 옛 단일 채널 금지 문구를 남기지 않는다", async () => {
+    reads.input = { apps: OK(0), incoming: OK(0), outgoing: OK(0), externalAgents: OK(0) };
+    const koEl = await mountAt("/outgoing", koLocale);
+    const koHead = koEl.querySelector('[data-testid="ai-external-detail-outgoing"]')?.textContent ?? "";
+    expect(koHead).toContain("공간 전체");
+    expect(koHead).toContain("채널 선택");
+    expect(koHead).not.toContain("채널 하나만 골라 보낼 수는 없어요");
+
+    act(() => root?.unmount());
+    host?.remove();
+    const enEl = await mountAt("/outgoing", enLocale);
+    const enHead = enEl.querySelector('[data-testid="ai-external-detail-outgoing"]')?.textContent ?? "";
+    expect(enHead).toContain("whole workspace");
+    expect(enHead).toContain("specific channels");
+    expect(enHead).not.toMatch(/can't pick just one channel|single channel/i);
+
+    const localeCatalogs = [
+      ["ko-KR", koAiHub, koSettings, koOutbound],
+      ["en-US", enAiHub, enSettings, enOutbound],
+      ["es-419", esAiHub, esSettings, esOutbound],
+      ["fr-FR", frAiHub, frSettings, frOutbound],
+      ["ja-JP", jaAiHub, jaSettings, jaOutbound],
+      ["zh-Hans", zhHansAiHub, zhHansSettings, zhHansOutbound],
+      ["zh-Hant", zhHantAiHub, zhHantSettings, zhHantOutbound],
+    ] as const;
+    for (const [locale, aiHub, settings, outbound] of localeCatalogs) {
+      const expectedScope = outbound["outboundNotifications.intro.scope"];
+      expect(aiHub["aiHub.externalRow.outgoingDetail2"], `${locale} aiHub`).toBe(expectedScope);
+      expect(settings["settings.eventSub.introLine2"], `${locale} settings`).toBe(expectedScope);
+    }
   });
 });

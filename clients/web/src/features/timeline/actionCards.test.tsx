@@ -2,6 +2,9 @@
 
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import {
   afterEach,
   beforeAll,
@@ -20,14 +23,16 @@ import { resetRunProgress, startRunProgress } from "@/features/agents/agentRunPr
 import { AgentCard } from "./AgentCard";
 import { resetSettledApprovalsForTest } from "./settledApprovals";
 import { isInternalHref, isReachableHref } from "./ActionResultCard";
-import { LINK_ONCE_LEAD } from "./ApprovalActions";
-import { APPROVED_RECEIPT } from "@/features/inbox/approvalsPanel";
+import { LINK_ONCE_LEAD_KEY } from "./ApprovalActions";
+import { APPROVED_RECEIPT_KEY } from "@/features/inbox/approvalsPanel";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { reachableSettingsSections } from "@/features/settings/settingsNav";
 import { actionDestination } from "@momo/core/features/commands/serverActions";
-import {
-  AGENT_INITIATIVE_LABEL,
-  AGENT_INITIATIVE_RATIONALE_LABEL,
-} from "@momo/core/features/timeline/agentInitiative";
+// 문장은 사전에 있다(#6044): 한국어로 열린 화면에서 한국어 그대로 단정한다.
+const AGENT_INITIATIVE_LABEL = "먼저 제안";
+const AGENT_INITIATIVE_RATIONALE_LABEL = "에이전트가 쓴 글";
+const APPROVED_RECEIPT = koreanFormatMessage(APPROVED_RECEIPT_KEY);
+const LINK_ONCE_LEAD = koreanFormatMessage(LINK_ONCE_LEAD_KEY);
 
 // =============================================================================
 // AX-4 (#2510): 행동 승인 카드 · 1회 링크 · 영속 결과 카드.
@@ -135,8 +140,8 @@ const DIRECTORY = makeDirectory([
     kind: "human",
     status: "active",
     role: "owner",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
     channelCount: 1,
     channelIds: [],
     capabilities: [],
@@ -154,8 +159,8 @@ function sessionValue(): SessionContextValue {
         id: ME,
         workspaceId: WORKSPACE_ID,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -173,7 +178,10 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 let mountedRoot: Root | null = null;
 let mountHost: HTMLElement | null = null;
 
-beforeAll(() => {
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -219,7 +227,7 @@ function mountCard(
     createElement(AgentCard, { card, directory })
   );
   act(() => {
-    mountedRoot?.render(tree);
+    mountedRoot?.render(createElement(LocaleProvider, { locale: ko, children: tree }));
   });
   return mountHost;
 }
@@ -688,9 +696,9 @@ describe("영속 결과 카드 (ADR-0186 부록 B)", () => {
     expect(reachable).not.toContain("updates");
     expect(reachable).not.toContain("code");
     expect(reachable).toContain("members");
-    // 링크 행(`aiHub`)은 목차의 행이지만 `?section=` 값이 아니다(#4111).
+    // 링크 행(`memory` · `aiHub`)은 목차의 행이지만 `?section=` 값이 아니다(#4111 · #6679).
     const linkIds = reachableSettingsSections().filter((item) => item.link).map((item) => item.id);
-    expect(linkIds).toEqual(["aiHub"]);
+    expect(linkIds).toEqual(["memory", "aiHub"]);
     for (const id of reachable.filter((item) => !linkIds.includes(item))) {
       expect(isReachableHref(`/settings?section=${id}`)).toBe(true);
     }
@@ -915,7 +923,7 @@ describe("서버가 이미 결정한 옛 카드는 버튼이 없다 (#3818)", ()
       decided_at_ms: 1_753_400_000_000,
     });
     openDetails(host);
-    expect(byTestId(host, "approval-ledger")[0]?.textContent).toContain("곽성재");
+    expect(byTestId(host, "approval-ledger")[0]?.textContent).toContain("한지후");
     expect(byTestId(host, "approval-ledger")[0]?.textContent).toContain("원장 #");
   });
 
@@ -1135,11 +1143,11 @@ describe("만료 스윕이 남긴 줄 (#4705, 검수 L4)", () => {
     mountedRoot = createRoot(mountHost);
     act(() => {
       mountedRoot?.render(
-        createElement(
+        createElement(LocaleProvider, { locale: ko, children: createElement(
           SessionProvider,
           { value: sessionValue() },
           createElement(AgentCard, { card, directory: DIRECTORY })
-        )
+        ) })
       );
     });
     return mountHost;

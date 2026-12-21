@@ -14,16 +14,20 @@
 
 use chrono::{TimeZone, Utc};
 use momo_server::routes::model_key_limits::{
-    dto_from_parts, unknown_alert_dto_from_record, unknown_hold_dto_from_record,
-    workspace_cap_dto_from_record, ConfirmModelKeyUnknownHoldResponse, ModelKeyLimitListResponse,
+    dto_from_parts, unknown_alert_dto_from_record, unknown_attempt_dto_from_record,
+    unknown_hold_dto_from_record, workspace_cap_dto_from_record,
+    CloseModelKeyUnknownAttemptResponse, ConfirmModelKeyUnknownHoldResponse,
+    ModelKeyLimitListResponse, ModelKeyUnknownAttemptListResponse,
     ModelKeyUnknownHoldListResponse, MODEL_KEY_LIMITS_SCHEMA, MODEL_KEY_LIMIT_SCHEMA,
+    MODEL_KEY_UNKNOWN_ATTEMPTS_SCHEMA, MODEL_KEY_UNKNOWN_ATTEMPT_CLOSE_SCHEMA,
     MODEL_KEY_UNKNOWN_HOLDS_SCHEMA, MODEL_KEY_UNKNOWN_HOLD_CONFIRM_SCHEMA,
-    WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA, WORKSPACE_SPEND_SCOPE_NOTE,
+    WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA, WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE,
+    WORKSPACE_SPEND_SCOPE_NOTE,
 };
 use momo_settings::{
     KeyLimitScope, ModelKeyLimitRecord, ModelKeyUnknownAlertAudience, ModelKeyUnknownAlertReason,
-    ModelKeyUnknownAlertRecord, ModelKeyUnknownHoldRecord, OptionalKeyLimit,
-    WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
+    ModelKeyUnknownAlertRecord, ModelKeyUnknownAttemptRecord, ModelKeyUnknownHoldRecord,
+    OptionalKeyLimit, WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -270,6 +274,18 @@ fn openapi_schemas_match_model_key_limit_wire_dtos_and_forbid_secrets_or_actual_
         yaml.contains("\n  /v1/workspaces/{workspaceId}/model-key-monthly-cap:\n"),
         "openapi.yaml must declare /v1/workspaces/{{workspaceId}}/model-key-monthly-cap"
     );
+    let cap_header = "\n  /v1/workspaces/{workspaceId}/model-key-monthly-cap:\n";
+    let cap_start = yaml
+        .find(cap_header)
+        .expect("model-key-monthly-cap path in openapi.yaml")
+        + cap_header.len();
+    let cap_rest = &yaml[cap_start..];
+    let cap_end = cap_rest.find("\n  /").unwrap_or(cap_rest.len());
+    let cap_slice = &cap_rest[..cap_end];
+    assert!(
+        cap_slice.contains(WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE),
+        "PUT /model-key-monthly-cap must document {WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE} (#7994)"
+    );
 }
 
 #[test]
@@ -495,4 +511,93 @@ fn openapi_schemas_match_unknown_hold_wire_dtos_and_lockdown_block_matches_migra
             && mig.contains("-- BACKFILL_END model-key-unknown-hold"),
         "304 migration must backfill pre-existing >=4 unknown attempts atomically under EXCLUSIVE lock"
     );
+}
+
+#[test]
+fn openapi_schemas_match_unknown_attempt_wire_dtos_and_forbid_secrets_or_balance() {
+    let yaml = spec();
+    let ws = Uuid::from_u128(0x1111);
+    let run = Uuid::from_u128(0x2222);
+    let key = Uuid::from_u128(0x3333);
+    let owner = Uuid::from_u128(0x4444);
+    let req = Uuid::from_u128(0x5555);
+    let att_id = Uuid::from_u128(0x6666);
+    let start = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap();
+    let end = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+
+    let attempt_dto = unknown_attempt_dto_from_record(&ModelKeyUnknownAttemptRecord {
+        id: att_id,
+        workspace_id: ws,
+        run_id: run,
+        key_ref_id: key,
+        key_scope: KeyLimitScope::Personal,
+        owner_member_id: Some(owner),
+        requester_member_id: Some(req),
+        model: "gpt-4o".to_string(),
+        period_tz: "UTC".to_string(),
+        period_start: start,
+        period_end: end,
+        max_reserved_micro_usd: 2_000_000,
+        unknown_marked_at: start,
+    });
+    let attempt_json = serde_json::to_value(&attempt_dto).expect("serialize attempt dto");
+    let list_json = serde_json::to_value(ModelKeyUnknownAttemptListResponse {
+        schema: MODEL_KEY_UNKNOWN_ATTEMPTS_SCHEMA,
+        attempts: vec![attempt_dto],
+    })
+    .expect("serialize attempt list");
+    let close_json = serde_json::to_value(CloseModelKeyUnknownAttemptResponse {
+        schema: MODEL_KEY_UNKNOWN_ATTEMPT_CLOSE_SCHEMA,
+        outcome: "closed",
+        changed: true,
+        attempt_id: att_id.to_string(),
+        period_start_ms: start.timestamp_millis(),
+        confirmed_spent_micro_usd: 1_000_000,
+        active_reserved_micro_usd: 0,
+        unknown_reserved_micro_usd: 6_000_000,
+    })
+    .expect("serialize close response");
+
+    assert_eq!(
+        keys(&attempt_json),
+        property_names(&yaml, "ModelKeyUnknownAttempt")
+    );
+    assert_eq!(
+        keys(&list_json),
+        property_names(&yaml, "ModelKeyUnknownAttemptList")
+    );
+    assert_eq!(
+        keys(&close_json),
+        property_names(&yaml, "CloseModelKeyUnknownAttemptResponse")
+    );
+    assert_eq!(
+        property_names(&yaml, "CloseModelKeyUnknownAttemptRequest"),
+        vec![
+            "actualCostMicroUsd".to_string(),
+            "evidence".to_string(),
+            "evidenceRef".to_string(),
+        ]
+    );
+    for schema_name in [
+        "ModelKeyUnknownAttempt",
+        "ModelKeyUnknownAttemptList",
+        "CloseModelKeyUnknownAttemptRequest",
+        "CloseModelKeyUnknownAttemptResponse",
+    ] {
+        let block = schema_block(&yaml, schema_name);
+        assert!(block.contains("additionalProperties: false"));
+        for prop in property_names(&yaml, schema_name) {
+            let lower = prop.to_ascii_lowercase();
+            for forbidden in ["apikey", "bearer", "ciphertext", "fingerprint", "balance"] {
+                assert!(
+                    !lower.contains(forbidden),
+                    "OpenAPI `{schema_name}` property `{prop}` must not expose `{forbidden}`"
+                );
+            }
+        }
+    }
+    assert!(yaml.contains("\n  /v1/workspaces/{workspaceId}/model-key-unknown-attempts:\n"));
+    assert!(yaml.contains(
+        "\n  /v1/workspaces/{workspaceId}/model-key-unknown-attempts/{attemptId}/close:\n"
+    ));
 }

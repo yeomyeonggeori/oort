@@ -1,4 +1,6 @@
 import type {AgentRunProgress, Message, RosterMember} from '@momo/core/lib/api';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit/i18n';
 import {triggerChip} from '@momo/core/features/agents/triggerChip';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
@@ -44,7 +46,7 @@ function member(over: Partial<RosterMember> & {id: string}): RosterMember {
 }
 
 const DIRECTORY = makeDirectory([
-  member({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  member({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   member({id: OTHER, displayName: '김인턴', handle: 'intern-kim'}),
   member({
     id: 'cccccccc-1111-4111-8111-cccccccccccc',
@@ -138,10 +140,11 @@ describe('요청 묶음의 채널 칩과 스레드 자리', () => {
     expect(screen.getByText('소개를 바꿨어요')).toBeTruthy();
   });
   it('승인·거부·만료·실패로 바뀌어도 칩의 상자 크기는 같아요', () => {
-    const view = render(<RequestStatusChip chip={triggerChip([run], () => ({name: '에이전트'}), BASE_MS)!} />);
+    const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+    const view = render(<RequestStatusChip chip={triggerChip([run], () => ({name: '에이전트'}), BASE_MS, {formatMessage: ko})!} />);
     const box = StyleSheet.flatten(screen.getByTestId('request-status-chip').props.style);
     for (const [phase, endReason] of [['cancelled', 'approval_rejected'], ['timed_out', 'approval_expired'], ['failed', undefined]] as const) {
-      const chip = triggerChip([{...run, phase, endReason}], () => ({name: '에이전트'}), BASE_MS)!;
+      const chip = triggerChip([{...run, phase, endReason}], () => ({name: '에이전트'}), BASE_MS, {formatMessage: ko})!;
       view.rerender(<RequestStatusChip chip={chip} />);
       const next = StyleSheet.flatten(screen.getByTestId('request-status-chip').props.style);
       expect([next.width, next.height]).toEqual([box.width, box.height]);
@@ -229,8 +232,8 @@ describe('리스트 구성 — 정방향과 프리펜드 보정', () => {
 
   it('화면보다 짧은 대화는 바닥에 붙는다 — 키보드가 들어 올려도 위로 잘리지 않게', () => {
     // 결함 4의 원인 그 자체. 위로 정렬된 짧은 대화는 `ConversationLayout` 의
-    // 리프트(아이폰 17에서 302pt)에 통째로 헤더 위로 밀려 나가고, 그것이 "위에
-    // 숨겨져 있어서 채팅 닫아야 보이더라" 였다. 내용이 화면보다 길면 `flexGrow` 가
+    // 리프트(아이폰 17에서 302pt)에 통째로 헤더 위로 밀려 나가 키보드를 닫기 전까지
+    // 메시지가 가려지던 원인이었다. 내용이 화면보다 길면 `flexGrow` 가
     // 나눠 줄 여백이 없으므로 이 값은 아무것도 바꾸지 않는다 — 그래서 RN-P3 의
     // 수치를 다시 얻지 않고도 두 화면에 함께 켤 수 있다.
     renderTimeline();
@@ -492,7 +495,7 @@ describe('행이 말하는 것', () => {
     expect(screen.queryByText('에이전트')).toBeNull();
     expect(screen.getByLabelText(/^헤르메스, 에이전트, /)).toBeTruthy();
     // ADR-0131: an agent has a human who is accountable for it.
-    expect(screen.getByText('곽성재님이 관리')).toBeTruthy();
+    expect(screen.getByText('한지후님이 관리')).toBeTruthy();
   });
 
   it('「작업 중」 행도 배지 없이 낭독에만 「에이전트」를 말한다 (#4065)', () => {

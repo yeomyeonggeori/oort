@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { composerKeyIntent, isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import type { Expression } from "@momo/core/features/expressions/types";
+import { IconButton } from "@/design/ui/icon-button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { ExpressionImage } from "./ExpressionImage";
 
@@ -9,7 +10,7 @@ import { ExpressionImage } from "./ExpressionImage";
 // 입력창 위의 이모티콘 미리 보기 (#5453, owner 2026-11-07, 카카오톡 레퍼런스).
 //
 // 이모티콘 창에서 이모티콘이나 GIF 를 고르면 입력창 **위에** 크게 선다. 이 줄에는 **그림과 작은 ✕ 뿐**이다: 설명 글도 힌트 글도 두지 않는다
-// (owner 「보내기를 누르면 글과 같이가요 라든지 미리보기 X로 지우기 같은 텍스트는 같이 노출 안하고」). 이름(aria-label)은 낭독을 위해 남긴다.
+// (전송 방식·삭제 안내 같은 보조 텍스트는 화면에 노출하지 않는다). 이름(aria-label)은 낭독을 위해 남긴다.
 // 보내는 단추도 여기 없다 — 입력창의 보내기와 ↵ 가 글과 함께 보낸다(표현 메시지 → 글 메시지, 코어 `sendBundle.ts`).
 //
 // 그림은 `ExpressionImage` 그대로다(불러오는 중·실패·다시 불러오기·움직임 멈춤은 그 부품이 말한다). 이 줄이 더하는 것은 자리와 ✕ 하나다.
@@ -80,15 +81,15 @@ export function ComposerExpressionPreview({
         ) : (
           <ExpressionImage item={expression} size="large" />
         )}
-        <button
-          type="button"
-          aria-label={cancelLabel}
-          className="tap-target flex size-control-sm shrink-0 items-center justify-center rounded-full text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
+        <IconButton
+          size="sm"
+          label={cancelLabel}
+          className="tap-target text-ink-muted hover:text-ink"
           onClick={onCancel}
           data-testid={cancelTestId}
         >
           <X className="size-4" aria-hidden="true" />
-        </button>
+        </IconButton>
       </div>
     </div>
   );

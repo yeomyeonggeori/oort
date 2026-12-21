@@ -59,6 +59,21 @@ beforeAll(async () => {
   origin = `http://127.0.0.1:${address.port}`;
   const playwright = await import("playwright");
   for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
+  // 개발 서버를 한 번 데운다: 차가운 첫 열기는 의존성 묶기 · 변환에 CI 러너에서 10초 넘게 걸리고, 새 의존성을 찾으면 쪽을 다시 읽는다.
+  // 시험이 재는 것은 첫 프레임의 초점이지 첫 열기의 시간이 아니므로, 그 비용은 여기서 치르고 시험은 데워진 서버에서 연다(#7022).
+  const warm = await rigs[0]!.browser.newContext({ serviceWorkers: "block" });
+  try {
+    await warm.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && !url.pathname.startsWith("/v1") && url.pathname !== "/healthz") return route.continue();
+      return route.fulfill({ status: 401, headers: { "content-type": "application/json" }, body: "{}" });
+    });
+    const page = await warm.newPage();
+    await page.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("connect-entry").waitFor({ state: "visible", timeout: 150_000 });
+  } finally {
+    await warm.close();
+  }
 }, 180_000);
 
 afterAll(async () => {
@@ -106,13 +121,19 @@ async function openApp(rig: Rig, options: { stored: string | null; path?: string
         /* 저장소 없음 */
       }
       // 프레임마다: 로그인 화면의 칸이 이미 있는가, 있다면 초점이 어디 있는가.
+      // 적기는 칸이 처음 보인 뒤 60프레임에서 멈춘다(그 전에는 멈추지 않는다). 예전처럼 처음부터 600프레임(약 10초)에서 멈추면,
+      // 개발 서버가 차가운 첫 열기(의존성 묶기 · 변환)에서 화면이 10초 뒤에 서는 CI 러너에서는 칸이 선 프레임을 하나도 못 적고
+      // 아래 `waitForFunction`이 시간 초과로 빨갛다(#7022 — 초점 결함이 아니라 적기가 먼저 끝난 것).
       const frames: Frame[] = [];
       (window as unknown as { __frames: Frame[] }).__frames = frames;
       const FIELDS = ["connect-entry", "login-email", "login-password"];
+      let afterField = -1;
       const tick = () => {
         const field = FIELDS.find((id) => document.querySelector(`[data-testid="${id}"]`)) ?? null;
         frames.push({ field, active: document.activeElement?.getAttribute("data-testid") ?? null });
-        if (frames.length < 600) requestAnimationFrame(tick);
+        if (field !== null && afterField < 0) afterField = 0;
+        if (afterField >= 0) afterField += 1;
+        if (afterField < 60) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     },
@@ -217,6 +238,65 @@ describe.each(ENGINES.map((engine) => [engine] as const))("로그인 화면 첫 
       const body = calls.find((c) => c.path === "/v1/join")!.body;
       expect(body.includes(FIRST), "앞 서버 비밀번호가 본문에").toBe(false);
       expect(body.includes(SECOND), "새로 친 비밀번호가 본문에").toBe(true);
+    } finally {
+      await context.close();
+    }
+  }, 60_000);
+
+  it.skipIf(ENGINES.length === 0)("좁은 폭(360px)에서 칸 아래 도움말이 한국어 낱말 가운데서 끊기지 않고 긴 무공백 토큰은 넘치지 않게 끊긴다 (#6555)", async () => {
+    const { context, page } = await openApp(rig(), { stored: A_SHAPES[0] });
+    try {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.getByTestId("onboarding-sign-in").waitFor({ state: "visible" });
+      await page.getByTestId("login-workspace-toggle").click();
+      await page.locator("#connect-workspace-hint").waitFor({ state: "visible" });
+
+      const result = await page.evaluate(() => {
+        const hint = document.getElementById("connect-workspace-hint")!;
+        const style = getComputedStyle(hint);
+        const textNode = hint.firstChild!;
+        const text = textNode.textContent ?? "";
+        const brokenWords: string[] = [];
+        for (const word of text.matchAll(/\S+/g)) {
+          if (!/[가-힣]/.test(word[0])) continue;
+          const range = document.createRange();
+          range.setStart(textNode, word.index!);
+          range.setEnd(textNode, word.index! + word[0].length);
+          const lines = new Set(
+            [...range.getClientRects()]
+              .filter((r) => r.width > 0)
+              .map((r) => Math.round(r.top))
+          );
+          if (lines.size > 1) brokenWords.push(word[0]);
+        }
+        const initialOverflow = hint.scrollWidth > hint.clientWidth + 1;
+
+        // 공백 없는 긴 토큰을 넣어도 컨테이너 폭(360px)을 넘지 않고 끊겨야 한다.
+        const original = hint.textContent;
+        hint.textContent = "a".repeat(80);
+        const longRect = hint.getBoundingClientRect();
+        const longOverflow = hint.scrollWidth > hint.clientWidth + 1;
+        const longWrapped = longRect.height > parseFloat(style.lineHeight) * 1.5;
+        hint.textContent = original;
+
+        return {
+          wordBreak: style.wordBreak,
+          overflowWrap: style.overflowWrap,
+          brokenWords,
+          initialOverflow,
+          longOverflow,
+          longWrapped,
+          longWidth: Math.round(longRect.width),
+        };
+      });
+
+      expect(result.wordBreak).toBe("keep-all");
+      expect(result.overflowWrap).toBe("anywhere");
+      expect(result.brokenWords).toEqual([]);
+      expect(result.initialOverflow).toBe(false);
+      expect(result.longOverflow).toBe(false);
+      expect(result.longWrapped).toBe(true);
+      expect(result.longWidth).toBeLessThanOrEqual(360);
     } finally {
       await context.close();
     }

@@ -73,7 +73,7 @@ import {ActionRow, SettingsNote, SettingsSection} from './settingsRows';
 const BACK_TEST_ID = 'settings-back';
 
 /** 웹과 같은 키(코어 `TEAM_AI_QUERY_KEYS.settingsBag`): 한 곳에서 바꾸면 같은 가방을 읽는 곳이 함께 따라간다. */
-export const teamAiHelperBagKey = TEAM_AI_QUERY_KEYS.settingsBag;
+const teamAiHelperBagKey = TEAM_AI_QUERY_KEYS.settingsBag;
 
 /**
  * 행이 설지. 설정 가방을 읽었고(= 관리자) 도우미가 켜져 있고 멤버가 있을 때만이다. 읽는 중·못 읽음은 서지 않는다

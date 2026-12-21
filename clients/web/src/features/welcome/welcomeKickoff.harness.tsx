@@ -2,7 +2,6 @@ import {
   createElement,
   useEffect,
   useState,
-  useSyncExternalStore,
   type ReactElement,
 } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,23 +15,20 @@ import { Timeline } from "@/features/timeline/Timeline";
 import { useTimeline } from "@/features/timeline/useTimeline";
 import type { RealtimeHandle } from "@/lib/realtime";
 import { markFreshSignup } from "./freshSignup";
-import {
-  holdKickoffForFreshSignup,
-  peekKickoffSettled,
-  subscribeFirstRun,
-} from "./firstRunGate";
-import { shouldMountPhoneLinkCard } from "./phoneLinkCard";
-import { PhoneLinkChannelCard } from "./PhoneLinkChannelCard";
+import { holdKickoffForFreshSignup } from "./firstRunGate";
+import { StartCards } from "./StartCards";
 import { markPhoneLinkCardPending } from "./phoneLinkCardStore";
 import { useWelcomeKickoff } from "./useWelcomeKickoff";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
+import { WELCOME_KICKOFF_TEST_DATA } from "./fixtures/welcomeKickoffData";
 
 /**
  * UX-R2b / #2817 Chromium probe. Not a product route. Mounts the shipped
- * Timeline + useTimeline + useWelcomeKickoff chain, and below it the same
- * composition ChatShell has above the composer: the kickoff band, then the
- * 「폰에서도」 card (#2818) behind `shouldMountPhoneLinkCard`. Timestamps come
- * off the product wiring, not a test that adds classes itself.
+ * Timeline + useTimeline + useWelcomeKickoff chain in the same composition
+ * ChatShell has (#6840, ADR-0193 D26): the start-card group above the list
+ * (here only the 「폰에서도」 card — no new-arrival doc), the list, then the
+ * kickoff band above the composer. Timestamps come off the product wiring, not
+ * a test that adds classes itself.
  *
  * It cannot import ChatShell (Session + channel queries + shell chrome); the
  * ChatShell binding is guarded by arrivalWiring.test.ts.
@@ -78,7 +74,7 @@ function humanMember(): RosterMember {
     workspaceId: WS,
     kind: "human",
     status: "active",
-    displayName: "김인턴",
+    displayName: WELCOME_KICKOFF_TEST_DATA.memberName,
     handle: "intern-kim",
     role: "member",
     channelCount: 1,
@@ -118,7 +114,7 @@ function backlogAgentMessage(): Message {
     hlcCount: 0,
     authorMemberId: AGENT,
     type: "text",
-    body: "이미 있는 에이전트 메시지",
+    body: WELCOME_KICKOFF_TEST_DATA.backlog,
     state: "sent",
     createdAtMs: 1,
   };
@@ -174,8 +170,8 @@ function sessionValue(): SessionContextValue {
         id: ME,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: WELCOME_KICKOFF_TEST_DATA.currentMemberName,
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -239,19 +235,15 @@ function WelcomeTimeline(): ReactElement {
     directory,
     realtime,
   });
-  const kickoffSettled = useSyncExternalStore(
-    subscribeFirstRun,
-    peekKickoffSettled,
-    peekKickoffSettled
-  );
-  const phoneCard = shouldMountPhoneLinkCard({
-    channel: { kind: "public", name: "general" },
-    kickoffPhase: welcome.phase,
-    kickoffSettled,
-  });
   return createElement(
     "div",
     { className: "flex h-full flex-col" },
+    createElement(StartCards, {
+      workspaceId: WS,
+      roster: "ready",
+      role: "member",
+      hasPersonalAgent: true,
+    }),
     createElement(
       "div",
       { className: "relative min-h-0 flex-1" },
@@ -275,8 +267,7 @@ function WelcomeTimeline(): ReactElement {
           reducedMotion: welcome.reducedMotion,
           speaker: welcome.speaker,
           onExitComplete: welcome.onExitComplete,
-        }),
-    phoneCard ? createElement(PhoneLinkChannelCard, { workspaceId: WS }) : null
+        })
   );
 }
 
@@ -334,7 +325,7 @@ window.__welcomeKickoff = {
         hlc_count: 0,
         author_member_id: AGENT,
         type: "text",
-        body: "시작할까요? 이 워크스페이스에서 같이 일해요.",
+        body: WELCOME_KICKOFF_TEST_DATA.opener,
         state: "sent",
         created_at_ms: Date.now(),
       },

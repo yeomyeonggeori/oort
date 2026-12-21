@@ -5,6 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/i18n/useFormatMessage", async () => {
+  const { koreanFormatMessage } = await import("@/testing/koLocale");
+  return { useFormatMessage: () => koreanFormatMessage };
+});
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { emptySidebarPrefs } from "@momo/core/features/sidebar/sidebarSections";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
@@ -41,10 +45,27 @@ vi.mock("./ProfileCard", () => ({
     }),
 }));
 
-// 레일은 footer 슬롯만 그린다: 접힘에서 아바타가 레일 footer에 서는지 본다.
+// 레일은 footer 슬롯만 그린다: 접힘에서 아바타가 레일 footer에 서는지 본다. 단추 하나는 쉬는 타일(2번 칸) 메뉴의 「나가기」다(#7188).
 vi.mock("./WorkspaceRail", () => ({
-  WorkspaceRail: ({ footer }: { footer?: unknown }) =>
-    createElement("div", { "data-testid": "workspace-rail" }, footer as never),
+  WorkspaceRail: ({ footer, tileMenu }: { footer?: unknown; tileMenu?: { leave(slot: number, name: string): void } }) =>
+    createElement(
+      "div",
+      { "data-testid": "workspace-rail" },
+      footer as never,
+      createElement("button", { type: "button", "data-testid": "rail-leave-2", onClick: () => tileMenu?.leave(2, "제품본부") })
+    ),
+}));
+
+// #7188: 쉬는 칸의 나가기가 셸에서 그 칸의 쓰기로 이어지는지 — 지금 칸의 나가기(leaveWorkspace)는 0번이어야 한다.
+const leaveCalls = vi.hoisted(() => ({ current: [] as unknown[][], inSlot: [] as number[] }));
+vi.mock("@momo/core/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
+  leaveWorkspace: async (...args: unknown[]) => void leaveCalls.current.push(args),
+}));
+vi.mock("@/lib/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session")>()),
+  leaveWorkspaceInSlot: async (slot: number) => void leaveCalls.inSlot.push(slot),
+  forgetAccount: async () => "nothing",
 }));
 
 vi.mock("@/app/ShortcutHelpDialog", async (importOriginal) => ({
@@ -77,8 +98,8 @@ const self: RosterMember = {
   workspaceId: WS,
   kind: "human",
   status: "active",
-  displayName: "곽성재",
-  handle: "seongjae",
+  displayName: "한지후",
+  handle: "jihu",
   role: "owner",
   channelCount: 2,
   channelIds: [CH_ENGINE, CH_GENERAL],
@@ -174,8 +195,8 @@ function sessionValue(): SessionContextValue {
         id: MEMBER_ID,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -375,6 +396,25 @@ describe("사이드바 하단 프로필 (#3574)", () => {
     // 프로필 줄 자체는 여전히 띠·구분선 없이 한 줄이다.
     expect(foot.className).not.toMatch(/\b(border|bg-|divide)/);
     expect(foot.className).not.toMatch(/safe-area-bottom/);
+  });
+
+  it("쉬는 타일 메뉴의 나가기: 확인하면 그 칸의 쓰기(leaveWorkspaceInSlot(2))만 가고 지금 칸 나가기는 0번 (#7188)", async () => {
+    leaveCalls.current = [];
+    leaveCalls.inSlot = [];
+    const host = await mount();
+    await act(async () => {
+      (host.querySelector('[data-testid="rail-leave-2"]') as HTMLElement).click();
+    });
+    const confirm = await vi.waitFor(() => {
+      const node = document.querySelector('[data-testid="workspace-leave-dialog-confirm"]');
+      expect(node).not.toBeNull();
+      return node as HTMLElement;
+    });
+    await act(async () => {
+      confirm.click();
+    });
+    await vi.waitFor(() => expect(leaveCalls.inSlot).toEqual([2]));
+    expect(leaveCalls.current).toEqual([]);
   });
 
   it("멈춤 줄(#3923): 멈춤이 없으면 줄도 자리도 없다", async () => {

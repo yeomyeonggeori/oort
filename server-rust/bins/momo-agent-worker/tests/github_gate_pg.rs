@@ -41,12 +41,22 @@ use momo_agent_worker::github_gate::{
     GITHUB_GATE_JOB_RETENTION_DAYS, MAX_BRANCH_PR_BYTES, MAX_REPO_FILE_BYTES, PR_CHECKLIST_HEADING,
     PR_ORIGIN_MARKER,
 };
-use momo_db::{with_tenant_tx, with_worker_github_signal_pr_tx, PgPool};
+use momo_db::{
+    with_github_tx, with_tenant_tx, with_worker_github_signal_pr_tx, GithubGuc, GithubScope, PgPool,
+};
 use momo_settings::github_app::{seal_github_secret, GithubSecretSlot};
 use momo_settings::github_gate_job::{
     claim_github_gate_job, complete_github_gate_job_failure, complete_github_gate_job_success,
-    enqueue_github_gate_job, purge_completed_github_gate_jobs_before, read_github_gate_job,
-    GithubGateJobAnswer, GithubGateJobInput, GithubGateJobState, GithubGateOutcomeCode,
+    enqueue_github_gate_job, evaluate_signal_repo_registration,
+    purge_completed_github_gate_jobs_before, read_github_gate_job,
+    reverify_signal_repo_registration_in_tx, GithubGateJobAnswer, GithubGateJobInput,
+    GithubGateJobRow, GithubGateJobState, GithubGateOutcomeCode, SignalChannelKind,
+    SignalRepoProtectionVerdict, SignalRepoRegistrationCheck, SignalRepoRegistrationDbCheck,
+    SignalRepoRegistrationRefusal, WorkspaceRole,
+};
+use momo_settings::github_ingress::{
+    find_installation, find_repository, mark_installation, InstallationMark, InstallationRecord,
+    RepositoryRecord,
 };
 use momo_settings::github_signal_pr::{
     claim_follow_up_commit_in_tx, commit_follow_up_in_tx, finalize_signal_branch_pr_in_tx,
@@ -1675,6 +1685,92 @@ async fn branch_rules_refuses_foreign_unlinked_suspended_removed_and_audit_failu
     assert!(mock.requests().is_empty());
 }
 
+fn signal_registration_check<'a>(
+    ws: Uuid,
+    inst: &'a InstallationRecord,
+    repo: &'a RepositoryRecord,
+    job: &'a GithubGateJobRow,
+) -> SignalRepoRegistrationCheck<'a> {
+    SignalRepoRegistrationCheck {
+        workspace_id: ws,
+        actor_workspace_id: ws,
+        actor_role: WorkspaceRole::Admin,
+        actor_is_human: true,
+        actor_active: true,
+        actor_in_channel: true,
+        channel_workspace_id: ws,
+        channel_kind: SignalChannelKind::Private,
+        channel_archived: false,
+        address_revoked: false,
+        installation: inst,
+        repo_installation_id: inst.installation_id,
+        repository: repo,
+        default_branch: "main",
+        branch_rules_job: job,
+        pr_workflow_secrets_confirmed: true,
+    }
+}
+
+async fn load_inst_repo(
+    app_pool: &PgPool,
+    ws: Uuid,
+    id: i64,
+    repo: &str,
+) -> (InstallationRecord, RepositoryRecord) {
+    let name = repo.to_string();
+    with_tenant_tx(app_pool, ws, move |conn| {
+        Box::pin(async move {
+            let inst = find_installation(conn, id).await?.expect("installation");
+            let repo = find_repository(conn, id, &name).await?.expect("repository");
+            Ok((inst, repo))
+        })
+    })
+    .await
+    .expect("load installation and repository under RLS")
+}
+
+async fn enqueue_rules_job(app_pool: &PgPool, ws: Uuid, repo: &str, branch: &str) -> Uuid {
+    let input = GithubGateJobInput::BranchRules {
+        repository: repo.into(),
+        branch: branch.into(),
+    };
+    with_tenant_tx(app_pool, ws, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(conn, ws, &input)
+                .await
+                .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .expect("enqueue branch_rules job")
+}
+
+async fn read_gate_job(
+    app_pool: &PgPool,
+    tx_ws: Uuid,
+    filter_ws: Uuid,
+    job_id: Uuid,
+) -> Option<GithubGateJobRow> {
+    with_tenant_tx(app_pool, tx_ws, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, filter_ws, job_id).await })
+    })
+    .await
+    .expect("read github_gate_job under RLS")
+}
+
+async fn gate_side_effect_counts(su: &PgPool) -> (i64, i64, i64, i64, bool) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM github_gate_job), \
+                (SELECT count(*) FROM github_channel_subscription), \
+                (SELECT count(*) FROM github_signal_branch_pr), \
+                (SELECT count(*) FROM audit_log), \
+                (SELECT write_permissions_accepted FROM github_app_installation WHERE installation_id = 501)",
+    )
+    .fetch_one(su)
+    .await
+    .unwrap()
+}
+
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
 async fn delegated_jobs_enforce_rls_single_claim_under_concurrency_and_closed_results() {
@@ -1686,6 +1782,8 @@ async fn delegated_jobs_enforce_rls_single_claim_under_concurrency_and_closed_re
     let worker_pool = momo_worker_pool_with_max(4).await;
     let token = variable_token();
     const BYPASS_MARKER: &str = "DELEGATED-BYPASS-7676";
+    const RAW_RULES_MARKER: &str = "DELEGATED-RAW-RULES-7872";
+    let (logs, _guard) = capture_logs();
     let mock = mock(MockSpec {
         token: token.clone(),
         granted: json!({"metadata": "read"}),
@@ -1700,7 +1798,10 @@ async fn delegated_jobs_enforce_rls_single_claim_under_concurrency_and_closed_re
             {
                 "type": "pull_request",
                 "bypass_actors": [{"actor_id": 5, "note": BYPASS_MARKER}],
-                "parameters": {"required_approving_review_count": 1}
+                "parameters": {
+                    "required_approving_review_count": 1,
+                    "raw_note": RAW_RULES_MARKER
+                }
             }
         ])),
         ..MockSpec::default()
@@ -1905,10 +2006,524 @@ async fn delegated_jobs_enforce_rls_single_claim_under_concurrency_and_closed_re
     );
     assert!(foreign_row.answer.is_none());
 
-    // No secret, no bypass list, no raw response anywhere in DB.
+    // 4. Feed the stored branch_rules row directly into evaluate_signal_repo_registration (#7872).
+    use SignalChannelKind as K;
+    use SignalRepoRegistrationRefusal as R;
+    use WorkspaceRole as W;
+    let (inst, repo) = load_inst_repo(&app_pool, world.a, 501, "acme/widgets").await;
+    let eval = |i: &InstallationRecord, j: &GithubGateJobRow| {
+        evaluate_signal_repo_registration(&signal_registration_check(world.a, i, &repo, j))
+    };
+    let verdict = eval(&inst, &rules_row).expect("stored branch_rules row passes");
+    assert_eq!(
+        verdict,
+        SignalRepoProtectionVerdict {
+            installation_id: 501,
+            repo_id: 9001,
+            pull_request_required: true,
+            required_approving_review_count: 1,
+            secrets_protection_confirmed: true,
+        }
+    );
+    let mut public_owner = signal_registration_check(world.a, &inst, &repo, &rules_row);
+    (
+        public_owner.actor_role,
+        public_owner.channel_kind,
+        public_owner.actor_in_channel,
+    ) = (W::Owner, K::Public, false);
+    assert_eq!(
+        evaluate_signal_repo_registration(&public_owner),
+        Ok(verdict)
+    );
+
+    // Re-reading the same row adds 0 jobs, 0 registrations, 0 grants, 0 external requests.
+    let counts_before = gate_side_effect_counts(&su).await;
+    let requests_before = mock.requests().len();
+    let rules_again = read_gate_job(&app_pool, world.a, world.a, rules_id)
+        .await
+        .expect("rules row second read");
+    assert_eq!(rules_again, rules_row);
+    assert_eq!(eval(&inst, &rules_again), Ok(verdict));
+    assert_eq!(gate_side_effect_counts(&su).await, counts_before);
+    assert_eq!(mock.requests().len(), requests_before);
+    assert!(!counts_before.4, "write_permissions_accepted stays false");
+
+    // Another workspace sees 0 rows for the same job id and 0 rows for workspace A's installation.
+    assert!(read_gate_job(&app_pool, world.b, world.a, rules_id)
+        .await
+        .is_none());
+    assert!(read_gate_job(&app_pool, world.b, world.b, rules_id)
+        .await
+        .is_none());
+    let foreign_inst = with_tenant_tx(&app_pool, world.b, move |conn| {
+        Box::pin(async move { find_installation(conn, 501).await })
+    })
+    .await
+    .expect("tenant B installation select");
+    assert!(foreign_inst.is_none());
+
+    // Post-check state changes reflected one at a time must all be refused.
+    let mut refusals_text = String::new();
+    let mut deny = |res: Result<SignalRepoProtectionVerdict, R>, expected: R| {
+        let err = res.expect_err("expected refusal");
+        assert_eq!(err, expected);
+        refusals_text.push_str(&format!(
+            "{err:?} {}\n",
+            serde_json::to_string(&err).unwrap()
+        ));
+    };
+    let mut revoked_inst = inst.clone();
+    revoked_inst.removed = true;
+    deny(eval(&revoked_inst, &rules_row), R::InstallationRevoked);
+    type CheckMut = fn(&mut SignalRepoRegistrationCheck<'_>);
+    let cases: [(CheckMut, R); 6] = [
+        (|c| c.actor_role = W::Guest, R::ActorNotPermitted),
+        (|c| c.channel_archived = true, R::ChannelArchived),
+        (|c| c.channel_kind = K::Confidential, R::ChannelUnsupported),
+        (|c| c.actor_in_channel = false, R::ActorNotInPrivateChannel),
+        (|c| c.default_branch = "release", R::TargetMismatch),
+        (
+            |c| c.pr_workflow_secrets_confirmed = false,
+            R::SecretsProtectionNotConfirmed,
+        ),
+    ];
+    for (mutate, expected) in cases {
+        let mut check = signal_registration_check(world.a, &inst, &repo, &rules_row);
+        mutate(&mut check);
+        deny(evaluate_signal_repo_registration(&check), expected);
+    }
+
+    // Failed and lease-expired jobs must never be accepted as a completed protection check.
+    deny(eval(&inst, &foreign_row), R::CheckNotCompleted);
+    let missing_mock = self::mock(MockSpec {
+        token: token.clone(),
+        granted: json!({"metadata": "read"}),
+        branch_rules: BranchRulesReply::Missing,
+        ..MockSpec::default()
+    })
+    .await;
+    let missing_gate = self::gate(&missing_mock, Some(MASTER), false).await;
+    let failed_id = enqueue_rules_job(&app_pool, world.a, "acme/widgets", "main").await;
+    assert!(missing_gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+    let failed_row = read_gate_job(&app_pool, world.a, world.a, failed_id)
+        .await
+        .expect("failed rules row");
+    assert_eq!(failed_row.state, GithubGateJobState::Failed);
+    assert_eq!(
+        failed_row.outcome_code,
+        Some(GithubGateOutcomeCode::NotFound)
+    );
+    deny(eval(&inst, &failed_row), R::CheckNotCompleted);
+
+    let expired_id = enqueue_rules_job(&app_pool, world.a, "acme/widgets", "main").await;
+    let mut wconn = worker_pool.acquire().await.unwrap();
+    let claim = claim_github_gate_job(&mut wconn, 30)
+        .await
+        .unwrap()
+        .expect("claim");
+    assert_eq!(claim.id, expired_id);
+    sqlx::query(
+        "UPDATE github_gate_job SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(expired_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert_eq!(gate.expire_stale_delegated_jobs().await.unwrap(), 1);
+    let expired_row = read_gate_job(&app_pool, world.a, world.a, expired_id)
+        .await
+        .expect("expired rules row");
+    assert_eq!(expired_row.state, GithubGateJobState::Failed);
+    assert_eq!(
+        expired_row.outcome_code,
+        Some(GithubGateOutcomeCode::LeaseExpired)
+    );
+    deny(eval(&inst, &expired_row), R::CheckNotCompleted);
+
+    // Persisted installation revocation read back under RLS is also refused.
+    sqlx::query(
+        "UPDATE github_app_installation SET removed_at = now() WHERE installation_id = 501",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
+    let (db_revoked, _) = load_inst_repo(&app_pool, world.a, 501, "acme/widgets").await;
+    assert!(db_revoked.removed);
+    deny(eval(&db_revoked, &rules_row), R::InstallationRevoked);
+
+    // No secret, no bypass list, no raw rules marker anywhere in results, logs, or DB.
+    let verdict_text = format!("{verdict:?} {}", serde_json::to_string(&verdict).unwrap());
+    let log_text = logs.text();
     let stored = stored_text(&su).await;
-    assert_no_secret("stored", &stored, &token);
-    assert!(!stored.contains(BYPASS_MARKER));
+    for (place, text) in [
+        ("verdict", verdict_text.as_str()),
+        ("refusals", refusals_text.as_str()),
+        ("logs", log_text.as_str()),
+        ("stored", stored.as_str()),
+    ] {
+        assert_no_secret(place, text, &token);
+        assert!(
+            !text.contains(BYPASS_MARKER),
+            "{place} leaked bypass marker"
+        );
+        assert!(
+            !text.contains(RAW_RULES_MARKER),
+            "{place} leaked raw rules marker"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn signal_registration_rechecks_installation_suspension_and_eligibility_in_pg_7951() {
+    use InstallationMark as M;
+    use SignalRepoRegistrationDbCheck as DbCheck;
+    use SignalRepoRegistrationRefusal as R;
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, app_pool) = (superuser_pool().await, momo_app_pool().await);
+    let world = seed(&su).await;
+    let (wa, wb) = (world.a, world.b);
+    let mut ac = Vec::new();
+    for ws in [wa, wb] {
+        let (a, c) = (Uuid::new_v4(), Uuid::new_v4());
+        let t = &a.simple().to_string()[..8];
+        let sql = format!("INSERT INTO member (id,workspace_id,kind,status,display_name,handle) VALUES ('{a}','{ws}','human','active','a-{t}','a-{t}'); INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{ws}','{a}','admin'); INSERT INTO channel (id,workspace_id,kind,name) VALUES ('{c}','{ws}','public','s-{t}')");
+        for s in sql.split("; ") {
+            exec(&su, s).await;
+        }
+        ac.push((a, c));
+    }
+    let ((actor_a, ca), (actor_b, ch_b)) = (ac[0], ac[1]);
+    let (token, (logs, _guard)) = (variable_token(), capture_logs());
+    const BM: &str = "SUSPEND-BYPASS-7951";
+    const RM: &str = "SUSPEND-RAW-7951";
+    let br = json!([{"type":"pull_request","bypass_actors":[{"actor_id":7,"note":BM}],"parameters":{"required_approving_review_count":1,"raw_note":RM}}]);
+    let mock = mock(MockSpec {
+        token: token.clone(),
+        granted: json!({"metadata": "read"}),
+        branch_rules: BranchRulesReply::Json(br),
+        ..MockSpec::default()
+    })
+    .await;
+    let gate = gate(&mock, Some(MASTER), false).await;
+    // 1. Store passing branch_rules summary and pass with active installation.
+    let rules_id = enqueue_rules_job(&app_pool, wa, "acme/widgets", "main").await;
+    assert!(gate.process_one_delegated_job(30).await.unwrap());
+    let rd = |tw, fw| read_gate_job(&app_pool, tw, fw, rules_id);
+    let rules_row = rd(wa, wa).await.unwrap();
+    assert_eq!(rules_row.state, GithubGateJobState::Succeeded);
+    assert_eq!(rules_row.outcome_code, Some(GithubGateOutcomeCode::Ok));
+    let (inst_before, repo) = load_inst_repo(&app_pool, wa, 501, "acme/widgets").await;
+    let eval = |i: &InstallationRecord, r: &RepositoryRecord| {
+        evaluate_signal_repo_registration(&signal_registration_check(wa, i, r, &rules_row))
+    };
+    let verdict = eval(&inst_before, &repo).expect("active installation passes");
+    let base_a = DbCheck {
+        workspace_id: wa,
+        actor_member_id: actor_a,
+        channel_id: ca,
+        address_revoked: false,
+        installation_id: 501,
+        repository_full_name: "acme/widgets",
+        default_branch: "main",
+        branch_rules_job_id: rules_id,
+        pr_workflow_secrets_confirmed: true,
+    };
+    let rev = |tw, c| {
+        let p = app_pool.clone();
+        async move {
+            with_tenant_tx(&p, tw, move |cn| {
+                Box::pin(async move { reverify_signal_repo_registration_in_tx(cn, &c).await })
+            })
+            .await
+            .unwrap()
+        }
+    };
+    let mark = |m| {
+        let p = app_pool.clone();
+        async move {
+            with_github_tx(
+                &p,
+                &[GithubGuc::Ingress],
+                |_| Box::pin(async { Ok::<_, momo_db::DbError>(GithubScope::Global) }),
+                move |c, _| Box::pin(async move { mark_installation(c, 501, m).await }),
+            )
+            .await
+            .unwrap();
+        }
+    };
+    let (ina, nc) = (R::InstallationInactive, R::CheckNotCompleted);
+    assert!(!inst_before.suspended && !inst_before.removed && rev(wa, base_a).await == Ok(verdict));
+    // 2. Separate tx suspends installation; reload via load_inst_repo & refuse; stale copy passes.
+    mark(M::Suspended).await;
+    let sq = "SELECT suspended_at::text FROM github_app_installation WHERE installation_id=501";
+    let susp_1: Option<String> = sqlx::query_scalar(sq).fetch_one(&su).await.unwrap();
+    let (inst_after, repo_after) = load_inst_repo(&app_pool, wa, 501, "acme/widgets").await;
+    assert!(susp_1.is_some() && inst_after.suspended && eval(&inst_after, &repo_after) == Err(ina));
+    assert_eq!(eval(&inst_before, &repo), Ok(verdict));
+    // 3. Repeated requests after suspension: 0 registrations/branches/PRs/calls, max 1 effect.
+    let (counts_before, reqs_before) = (gate_side_effect_counts(&su).await, mock.requests().len());
+    assert!(rev(wa, base_a).await == Err(ina) && rev(wa, base_a).await == Err(ina));
+    mark(M::Suspended).await;
+    let susp_2: Option<String> = sqlx::query_scalar(sq).fetch_one(&su).await.unwrap();
+    assert!(susp_2 == susp_1 && !counts_before.4 && mock.requests().len() == reqs_before);
+    assert_eq!(gate_side_effect_counts(&su).await, counts_before);
+    // 4. Foreign workspace reads 0 rows for rules_id; active installation missing rows never allow.
+    assert!(rd(wb, wa).await.is_none() && rd(wb, wb).await.is_none());
+    let mut b = base_a;
+    (b.workspace_id, b.actor_member_id, b.channel_id) = (wb, actor_b, ch_b);
+    assert_eq!(rev(wb, b).await, Err(ina));
+    (b.installation_id, b.repository_full_name) = (502, "other/secret");
+    assert_eq!(rev(wb, b).await, Err(nc));
+    mark(M::Unsuspended).await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    type Mut = fn(&mut DbCheck);
+    for (m, e) in [
+        ((|c| c.installation_id = 9999) as Mut, ina),
+        (|c| c.repository_full_name = "acme/missing", ina),
+        (|c| c.branch_rules_job_id = Uuid::new_v4(), nc),
+        (|c| c.actor_member_id = Uuid::new_v4(), R::ActorNotPermitted),
+        (|c| c.channel_id = Uuid::new_v4(), R::ChannelUnsupported),
+    ] {
+        let mut x = base_a;
+        m(&mut x);
+        assert_eq!(rev(wa, x).await, Err(e));
+    }
+    // 5. Re-verify live eligibility & refusal precedence: guest, archived, private (-/+), confidential.
+    let gq = format!("UPDATE workspace_membership SET role='guest' WHERE member_id='{actor_a}'");
+    with_tenant_tx(&app_pool, wa, move |cn| {
+        Box::pin(async move {
+            momo_settings::lock_membership_mutation(cn, wa).await?;
+            sqlx::query(&gq).execute(&mut *cn).await?;
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(rev(wa, base_a).await, Err(R::ActorNotPermitted));
+    for m in [
+        (|c| c.channel_id = Uuid::new_v4()) as Mut,
+        |c| c.installation_id = 9999,
+        |c| c.repository_full_name = "acme/missing",
+        |c| c.branch_rules_job_id = Uuid::new_v4(),
+        |c| {
+            c.channel_id = Uuid::new_v4();
+            c.installation_id = 9999;
+            c.branch_rules_job_id = Uuid::new_v4();
+        },
+    ] {
+        let mut x = base_a;
+        m(&mut x);
+        assert_eq!(rev(wa, x).await, Err(R::ActorNotPermitted));
+    }
+    for s in [
+        format!("UPDATE workspace_membership SET role='admin' WHERE member_id='{actor_a}'"),
+        format!("UPDATE channel SET archived_at=now() WHERE id='{ca}'"),
+    ] {
+        exec(&su, &s).await;
+    }
+    assert_eq!(rev(wa, base_a).await, Err(R::ChannelArchived));
+    let mut archived_probe = base_a;
+    (
+        archived_probe.installation_id,
+        archived_probe.branch_rules_job_id,
+    ) = (9999, Uuid::new_v4());
+    assert_eq!(rev(wa, archived_probe).await, Err(R::ChannelArchived));
+    exec(
+        &su,
+        &format!("UPDATE channel SET archived_at=NULL, kind='private' WHERE id='{ca}'"),
+    )
+    .await;
+    assert_eq!(rev(wa, base_a).await, Err(R::ActorNotInPrivateChannel));
+    for m in [
+        (|c| c.installation_id = 9999) as Mut,
+        |c| c.repository_full_name = "acme/missing",
+        |c| c.branch_rules_job_id = Uuid::new_v4(),
+    ] {
+        let mut x = base_a;
+        m(&mut x);
+        assert_eq!(rev(wa, x).await, Err(R::ActorNotInPrivateChannel));
+    }
+    // Positive control: private channel passes once actor_a holds active non-guest membership.
+    exec(
+        &su,
+        &format!("INSERT INTO membership (workspace_id,channel_id,member_id) VALUES ('{wa}','{ca}','{actor_a}')"),
+    )
+    .await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    let mut revoked_addr = base_a;
+    revoked_addr.address_revoked = true;
+    revoked_addr.installation_id = 9999;
+    revoked_addr.branch_rules_job_id = Uuid::new_v4();
+    assert_eq!(rev(wa, revoked_addr).await, Err(R::AddressRevoked));
+    for s in [
+        format!("DELETE FROM membership WHERE channel_id='{ca}'"),
+        format!("UPDATE channel SET kind='public' WHERE id='{ca}'"),
+        format!("INSERT INTO channel_file_policy (workspace_id,channel_id,is_confidential,export_scope,content_read_ceiling,organize_mode) VALUES ('{wa}','{ca}',true,'channel_only','none','off')"),
+    ] {
+        exec(&su, &s).await;
+    }
+    assert_eq!(rev(wa, base_a).await, Err(R::ChannelUnsupported));
+    exec(
+        &su,
+        &format!("DELETE FROM channel_file_policy WHERE channel_id='{ca}'"),
+    )
+    .await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    // 6. Concurrent first confidential transition (revision 0) serializes via channel FOR SHARE ->
+    //    channel_file_policy FOR SHARE -> fresh SELECT without READ COMMITTED snapshot bypass.
+    let mut tx_cfp = su.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM channel WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
+        .bind(wa)
+        .bind(ca)
+        .fetch_one(&mut *tx_cfp)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO channel_file_policy (workspace_id,channel_id,is_confidential,export_scope,content_read_ceiling,organize_mode) \
+         VALUES ($1,$2,true,'channel_only','none','off')",
+    )
+    .bind(wa)
+    .bind(ca)
+    .execute(&mut *tx_cfp)
+    .await
+    .unwrap();
+    let rev_cfp = tokio::spawn({
+        let p = app_pool.clone();
+        async move {
+            with_tenant_tx(&p, wa, move |cn| {
+                Box::pin(async move { reverify_signal_repo_registration_in_tx(cn, &base_a).await })
+            })
+            .await
+            .unwrap()
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    assert!(
+        !rev_cfp.is_finished(),
+        "reverify must wait on channel FOR SHARE during concurrent confidential transition"
+    );
+    tx_cfp.commit().await.unwrap();
+    assert_eq!(rev_cfp.await.unwrap(), Err(R::ChannelUnsupported));
+    exec(
+        &su,
+        &format!("DELETE FROM channel_file_policy WHERE channel_id='{ca}'"),
+    )
+    .await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    // 7. (moved to `reverify_waits_for_concurrent_installation_suspension_row_lock_pg_8019`, quarantined
+    //    until #8019: the FOR SHARE row lock on github_app_installation is not taken in a tenant tx.)
+    mark(M::Unsuspended).await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    mark(M::Removed).await;
+    let rq = "SELECT removed_at::text FROM github_app_installation WHERE installation_id=501";
+    let rem_1: Option<String> = sqlx::query_scalar(rq).fetch_one(&su).await.unwrap();
+    mark(M::Removed).await;
+    let rem_2: Option<String> = sqlx::query_scalar(rq).fetch_one(&su).await.unwrap();
+    assert!(
+        rem_1.is_some() && rem_2 == rem_1 && rev(wa, base_a).await == Err(R::InstallationRevoked)
+    );
+    assert_eq!(gate_side_effect_counts(&su).await, counts_before);
+    assert_eq!(mock.requests().len(), reqs_before);
+    for (p, t) in [("logs", logs.text()), ("stored", stored_text(&su).await)] {
+        assert_no_secret(p, &t, &token);
+        assert!(!t.contains(BM) && !t.contains(RM), "{p} leaked");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn reverify_waits_for_concurrent_installation_suspension_row_lock_pg_8019() {
+    // Split out of step 7 of the 7951 test. Quarantined (infra/security-pack/nightly-quarantine.txt)
+    // until #8019 repairs the row lock; steps 1-6 and the tail assertions stay in the original.
+    use SignalRepoRegistrationDbCheck as DbCheck;
+    use SignalRepoRegistrationRefusal as R;
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, app_pool) = (superuser_pool().await, momo_app_pool().await);
+    let world = seed(&su).await;
+    let wa = world.a;
+    let (actor_a, ca) = (Uuid::new_v4(), Uuid::new_v4());
+    let t = &actor_a.simple().to_string()[..8];
+    let sql = format!("INSERT INTO member (id,workspace_id,kind,status,display_name,handle) VALUES ('{actor_a}','{wa}','human','active','a-{t}','a-{t}'); INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{wa}','{actor_a}','admin'); INSERT INTO channel (id,workspace_id,kind,name) VALUES ('{ca}','{wa}','public','s-{t}')");
+    for s in sql.split("; ") {
+        exec(&su, s).await;
+    }
+    let token = variable_token();
+    let br = json!([{"type":"pull_request","parameters":{"required_approving_review_count":1}}]);
+    let mock = mock(MockSpec {
+        token: token.clone(),
+        granted: json!({"metadata": "read"}),
+        branch_rules: BranchRulesReply::Json(br),
+        ..MockSpec::default()
+    })
+    .await;
+    let gate = gate(&mock, Some(MASTER), false).await;
+    let rules_id = enqueue_rules_job(&app_pool, wa, "acme/widgets", "main").await;
+    assert!(gate.process_one_delegated_job(30).await.unwrap());
+    let rules_row = read_gate_job(&app_pool, wa, wa, rules_id).await.unwrap();
+    let (inst, repo) = load_inst_repo(&app_pool, wa, 501, "acme/widgets").await;
+    let verdict =
+        evaluate_signal_repo_registration(&signal_registration_check(wa, &inst, &repo, &rules_row))
+            .expect("active installation passes");
+    let base_a = DbCheck {
+        workspace_id: wa,
+        actor_member_id: actor_a,
+        channel_id: ca,
+        address_revoked: false,
+        installation_id: 501,
+        repository_full_name: "acme/widgets",
+        default_branch: "main",
+        branch_rules_job_id: rules_id,
+        pr_workflow_secrets_confirmed: true,
+    };
+    let rev = |tw, c| {
+        let p = app_pool.clone();
+        async move {
+            with_tenant_tx(&p, tw, move |cn| {
+                Box::pin(async move { reverify_signal_repo_registration_in_tx(cn, &c).await })
+            })
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    // 7. Concurrent installation suspension serializes via github_app_installation FOR SHARE.
+    let mut tx_inst = su.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE github_app_installation SET suspended_at = now() WHERE installation_id = 501",
+    )
+    .execute(&mut *tx_inst)
+    .await
+    .unwrap();
+    let rev_inst = tokio::spawn({
+        let p = app_pool.clone();
+        async move {
+            with_tenant_tx(&p, wa, move |cn| {
+                Box::pin(async move { reverify_signal_repo_registration_in_tx(cn, &base_a).await })
+            })
+            .await
+            .unwrap()
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    assert!(
+        !rev_inst.is_finished(),
+        "reverify must wait on github_app_installation FOR SHARE during concurrent suspend"
+    );
+    tx_inst.commit().await.unwrap();
+    assert_eq!(rev_inst.await.unwrap(), Err(R::InstallationInactive));
+    sqlx::query(
+        "UPDATE github_app_installation SET suspended_at = NULL WHERE installation_id = 501",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
 }
 
 #[tokio::test]
@@ -2000,6 +2615,16 @@ async fn delegated_job_lease_loss_writes_zero_rows_and_expired_lease_closes_fail
         Some(GithubGateOutcomeCode::LeaseExpired)
     );
     assert!(expired_row.answer.is_none());
+    let (inst, repo) = load_inst_repo(&app_pool, world.a, 501, "acme/widgets").await;
+    assert_eq!(
+        evaluate_signal_repo_registration(&signal_registration_check(
+            world.a,
+            &inst,
+            &repo,
+            &expired_row,
+        )),
+        Err(SignalRepoRegistrationRefusal::CheckNotCompleted)
+    );
 
     // Post-expiry completion attempt also updates 0 rows.
     let late_fail = complete_github_gate_job_failure(

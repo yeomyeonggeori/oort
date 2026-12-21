@@ -1,5 +1,5 @@
 // =============================================================================
-// 사이드바 줄의 강조 — 「새 글이 있는 줄만 또렷하게」 (폰 #4953 owner 10-31, 웹·데스크탑 #5775).
+// 사이드바 줄의 강조 — 새 글이 있는 줄만 또렷하게 표시한다 (폰 #4953, 웹·데스크탑 #5775).
 //
 // 한 줄이 말할 수 있는 상태는 넷이다. 이 파일이 그 문법 하나를 쥐고, 그리는 쪽(폰 `SidebarScreen` 의 `Row`,
 // 웹 `Sidebar` 의 채널·DM 줄)은 이 결과를 색 토큰으로 옮기기만 한다. 웹은 굵기를 `unreadCount` 로 이미 말하므로
@@ -87,7 +87,8 @@ function positive(n: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-function capped(n: number): string {
+/** 칩·수 배지 숫자를 `CHIP_COUNT_CAP`(99)에서 멈춘다(99 넘으면 `99+`). */
+export function formatChipCount(n: number): string {
   return n > CHIP_COUNT_CAP ? `${CHIP_COUNT_CAP}+` : String(n);
 }
 
@@ -97,7 +98,7 @@ export function rowEmphasis(input: RowEmphasisInput): RowEmphasis {
   const mention = positive(input.mentionCount);
   const news = unread > 0 || mention > 0;
   // 멘션이 있으면 칩은 하나, 잉크 `@M` 이다. 안 읽은 수는 굵은 이름과 낭독 라벨이 함께 진다 — 칩 둘을 나란히 세우지 않는다.
-  const glyphs = mention > 0 ? `@${capped(mention)}` : capped(unread);
+  const glyphs = mention > 0 ? `@${formatChipCount(mention)}` : formatChipCount(unread);
   const tone = input.muted
     ? CHIP_TONE.muted
     : mention > 0

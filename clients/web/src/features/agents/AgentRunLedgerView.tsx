@@ -17,6 +17,7 @@ import { runStateWord } from "@momo/core/features/agents/runWaiting";
 import { channelLabelParts } from "@/features/workspace/useWorkspace";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useRunRow } from "./agentRunProgressStore";
 
 // =============================================================================
@@ -59,6 +60,7 @@ export function RunListView({
   nowMs: number;
   onSelect: (progress: AgentRunProgress) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const sections: RunListSection[] = ["active", "queue", "done"];
   return (
     <nav
@@ -82,7 +84,7 @@ export function RunListView({
                 const facts = serverFactsOf(progress);
                 // 대기열 줄의 「앞에 N건」은 이 줄이 서 있는 순번 옆의 사실이다. 다만 아래
                 // 「앞에 있는 일」이 같은 건수를 자세히 말하는 줄은 그 구역에 맡긴다.
-                const detail = runPhaseDetail(facts, nowMs);
+                const detail = runPhaseDetail(facts, nowMs, formatMessage);
                 const selected = uuidEq(runId, selectedRunId);
                 return (
                   <li key={runId}>
@@ -115,7 +117,7 @@ export function RunListView({
                         >
                           {/* 머리 칩·홈 카드와 같은 낱말 고르기(`runStateWord`): 같은 run을 한 패널에서 두 낱말로
                               말하지 않는다(design-review #4285 r1 H5). */}
-                          {runStateWord(facts, nowMs)}
+                          {runStateWord(facts, nowMs, undefined, formatMessage)}
                         </span>
                       </span>
                       {detail !== undefined && (
@@ -150,9 +152,10 @@ function AheadRow({
   directory: Directory;
   selfMemberId: string;
 }) {
+  const formatMessage = useFormatMessage();
   const row = useRunRow(runId);
   const channel = channels.find((c) => uuidEq(c.id, channelId));
-  const place = channel ? channelLabelParts(channel, directory, selfMemberId) : null;
+  const place = channel ? channelLabelParts(formatMessage, channel, directory, selfMemberId) : null;
   const placeText = place ? (channel?.kind === "dm" ? place.text : `#${place.text}`) : null;
   return (
     <li
@@ -169,7 +172,7 @@ function AheadRow({
 
 /**
  * 아직 아무도 가져가지 않은 run의 앞. **내 채널의 일은 자세히, 아닌 것은 건수만**
- * (ADR-0200 D3, 성재 결재 4). 이름을 말할 수 없는 일의 제목·채널을 짐작해서 적지
+ * (ADR-0200 D3, owner 결재 4). 이름을 말할 수 없는 일의 제목·채널을 짐작해서 적지
  * 않는다.
  */
 export function QueueAheadView({

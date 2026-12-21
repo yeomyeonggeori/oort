@@ -1,4 +1,4 @@
-//! ADR-0162 증보 5 W1~W2 (#3851, 성재 결재 「깨우기 (추천)」 2026-10-15) — the
+//! ADR-0162 증보 5 W1~W2 (#3851, 스레드 후속 답글 자동 깨우기) — the
 //! reads behind "a human's plain reply in a thread an agent opened wakes that
 //! agent".
 //!

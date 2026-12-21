@@ -1,5 +1,16 @@
 import { LEGACY_OAUTH_CREDENTIAL_KIND } from "@momo/core/features/settings/aiLinkPill";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  type LocaleService,
+} from "@momo/core/i18n";
 import { record, str } from "@momo/core/lib/wire";
+
+let fallbackLocale: LocaleService | undefined;
+function fallbackFormatMessage(): LocaleService["formatMessage"] {
+  fallbackLocale ??= createLocaleService(resolveLocaleContext("en-US", { languages: [] }));
+  return fallbackLocale.formatMessage;
+}
 
 // =============================================================================
 // auth.json 붙여넣기 → PUT /v1/provider/link 의 `oauth` 객체 (ADR-0147 결정 3).
@@ -128,28 +139,25 @@ function firstString(
  * to know which vocabulary this box wants — so it wants either, and says so in
  * its hint rather than rejecting a correct paste on a naming convention.
  */
-export function parseAuthJson(pasted: string): OAuthParseResult {
+export function parseAuthJson(
+  pasted: string,
+  formatMessage: LocaleService["formatMessage"] = fallbackFormatMessage()
+): OAuthParseResult {
   const text = pasted.trim();
   if (!text) {
-    return fail("paste", "auth.json 내용을 붙여넣으세요.");
+    return fail("paste", formatMessage("settings.oauthGrant.pasteEmpty"));
   }
 
   let decoded: unknown;
   try {
     decoded = JSON.parse(text);
   } catch {
-    return fail(
-      "paste",
-      "JSON으로 읽지 못했어요. auth.json 파일 내용을 잘라내지 말고 그대로 붙여넣으세요."
-    );
+    return fail("paste", formatMessage("settings.oauthGrant.pasteInvalidJson"));
   }
 
   const root = record(decoded);
   if (!root) {
-    return fail(
-      "paste",
-      "auth.json은 중괄호로 시작하는 객체여야 해요. 파일 전체를 붙여넣었는지 확인하세요."
-    );
+    return fail("paste", formatMessage("settings.oauthGrant.pasteNotObject"));
   }
 
   // The tokens live one level down in the real file, but an operator who opened
@@ -157,28 +165,19 @@ export function parseAuthJson(pasted: string): OAuthParseResult {
   // same intent, so both are read.
   const nested = record(root.tokens);
   if (root.tokens !== undefined && nested === null) {
-    return fail(
-      "paste",
-      "tokens 값이 객체가 아니에요. ~/.codex/auth.json 파일을 편집하지 말고 그대로 붙여넣으세요."
-    );
+    return fail("paste", formatMessage("settings.oauthGrant.pasteTokensNotObject"));
   }
   const tokens = nested ?? root;
   if (
     nested === null &&
     !firstString(root, "refresh_token", "refreshToken")
   ) {
-    return fail(
-      "paste",
-      "tokens 객체가 없어요. ~/.codex/auth.json 파일 전체를 붙여넣었는지 확인하세요."
-    );
+    return fail("paste", formatMessage("settings.oauthGrant.pasteTokensMissing"));
   }
 
   const refreshToken = firstString(tokens, "refresh_token", "refreshToken");
   if (!refreshToken) {
-    return fail(
-      "paste",
-      "tokens.refresh_token이 없어요. Codex CLI 로그인을 마친 계정의 auth.json인지 확인하세요."
-    );
+    return fail("paste", formatMessage("settings.oauthGrant.pasteRefreshTokenMissing"));
   }
 
   const grant: ProviderOAuthGrant = { refreshToken };
@@ -227,26 +226,32 @@ function fail(field: LinkFormField, message: string): OAuthParseResult {
  * drift into two rules (or, as they had, two screen positions for the identical
  * sentence). Returns null when the address is usable.
  */
-export function validateBaseUrl(raw: string): LinkFormError | null {
+export function validateBaseUrl(
+  raw: string,
+  formatMessage: LocaleService["formatMessage"] = fallbackFormatMessage()
+): LinkFormError | null {
   const baseUrl = raw.trim();
   if (!baseUrl) {
-    return { field: "baseUrl", message: "provider 주소를 입력하세요." };
+    return { field: "baseUrl", message: formatMessage("settings.oauthGrant.baseUrlEmpty") };
   }
   if (!/^https?:\/\/.+/.test(baseUrl)) {
     return {
       field: "baseUrl",
-      message: "주소는 http:// 또는 https:// 로 시작해야 해요.",
+      message: formatMessage("settings.oauthGrant.baseUrlInvalidScheme"),
     };
   }
   return null;
 }
 
-export function buildOAuthLinkBody(input: {
-  baseUrl: string;
-  accountLabel: string;
-  grant: ProviderOAuthGrant;
-}): { ok: true; body: ProviderOAuthLinkBody } | { ok: false; error: LinkFormError } {
-  const addressError = validateBaseUrl(input.baseUrl);
+export function buildOAuthLinkBody(
+  input: {
+    baseUrl: string;
+    accountLabel: string;
+    grant: ProviderOAuthGrant;
+  },
+  formatMessage: LocaleService["formatMessage"] = fallbackFormatMessage()
+): { ok: true; body: ProviderOAuthLinkBody } | { ok: false; error: LinkFormError } {
+  const addressError = validateBaseUrl(input.baseUrl, formatMessage);
   if (addressError) return { ok: false, error: addressError };
   const baseUrl = input.baseUrl.trim();
 
@@ -256,8 +261,7 @@ export function buildOAuthLinkBody(input: {
       ok: false,
       error: {
         field: "accountLabel",
-        message:
-          "누구의 구독인지 적으세요. 이 연결이 쓰는 사용량은 그 사람의 한도에서 나가요.",
+        message: formatMessage("settings.oauthGrant.accountLabelEmpty"),
       },
     };
   }
@@ -284,21 +288,44 @@ export function buildOAuthLinkBody(input: {
  * boundary from the outside.
  */
 export function grantPreviewRows(
-  grant: ProviderOAuthGrant
+  grant: ProviderOAuthGrant,
+  formatMessage: LocaleService["formatMessage"] = fallbackFormatMessage()
 ): { key: string; value: string; prose?: boolean }[] {
   return [
-    { key: "갱신 토큰", value: "읽었어요" },
     {
-      key: "액세스 토큰",
-      prose: true,
-      value: grant.accessToken
-        ? "함께 등록돼요"
-        : "없음. 다음 턴에 서버가 발급해요",
+      key: formatMessage("settings.oauthGrant.refreshToken"),
+      value: formatMessage("settings.oauthGrant.refreshTokenRead"),
     },
-    { key: "계정 ID", value: grant.accountId ? "확인됨" : "없음" },
-    ...(grant.clientId ? [{ key: "OAuth 클라이언트", value: "확인됨" }] : []),
+    {
+      key: formatMessage("settings.oauthGrant.accessToken"),
+      prose: true,
+      value: formatMessage(
+        grant.accessToken
+          ? "settings.oauthGrant.accessTokenIncluded"
+          : "settings.oauthGrant.accessTokenMissing"
+      ),
+    },
+    {
+      key: formatMessage("settings.oauthGrant.accountId"),
+      value: formatMessage(
+        grant.accountId ? "settings.oauthGrant.present" : "settings.oauthGrant.absent"
+      ),
+    },
+    ...(grant.clientId
+      ? [
+          {
+            key: formatMessage("settings.oauthGrant.oauthClient"),
+            value: formatMessage("settings.oauthGrant.present"),
+          },
+        ]
+      : []),
     ...(grant.tokenEndpoint
-      ? [{ key: "토큰 엔드포인트", value: grant.tokenEndpoint }]
+      ? [
+          {
+            key: formatMessage("settings.oauthGrant.tokenEndpoint"),
+            value: grant.tokenEndpoint,
+          },
+        ]
       : []),
   ];
 }
@@ -332,10 +359,17 @@ export function credentialKind(link: unknown): string | undefined {
 }
 
 /** 등록 방식을 사람 어휘로. 미지 값은 원문 유지 — 지어내지 않는다. */
-export function credentialKindLabel(kind: string | undefined): string {
-  if (kind === OAUTH_CREDENTIAL_KIND) return "ChatGPT 계정 (OAuth)";
-  if (kind === "bearer") return "키";
-  return kind ?? "서버 환경값";
+export function credentialKindLabel(
+  kind: string | undefined,
+  formatMessage: LocaleService["formatMessage"] = fallbackFormatMessage()
+): string {
+  if (kind === OAUTH_CREDENTIAL_KIND) {
+    return formatMessage("settings.oauthGrant.kindOAuth");
+  }
+  if (kind === "bearer") {
+    return formatMessage("settings.oauthGrant.kindBearer");
+  }
+  return kind ?? formatMessage("settings.oauthGrant.kindEnv");
 }
 
 export function credentialMeta(link: unknown): ProviderCredentialMeta | null {
@@ -365,25 +399,36 @@ export function credentialMeta(link: unknown): ProviderCredentialMeta | null {
  */
 export function accessTokenStatus(
   meta: ProviderCredentialMeta,
-  nowMs: number
+  nowMs: number,
+  formatMessage: LocaleService["formatMessage"] = fallbackFormatMessage()
 ): { text: string; tone: "ok" | "warn" | "muted" } {
   if (meta.accessTokenPresent !== true) {
-    return { text: "없음. 다음 턴에 서버가 발급해요", tone: "muted" };
+    return { text: formatMessage("settings.oauthGrant.accessTokenMissing"), tone: "muted" };
   }
   const expires = meta.accessTokenExpiresAtMs;
   if (expires === undefined) {
-    return { text: "보유 중 (만료 시각 미보고)", tone: "ok" };
+    return {
+      text: formatMessage("settings.oauthGrant.accessTokenPresentUnknownExpiry"),
+      tone: "ok",
+    };
   }
   if (expires <= nowMs) {
     return {
-      text: `${formatMoment(expires)}에 만료됨. 다음 턴에 서버가 갱신해요`,
+      text: formatMessage("settings.oauthGrant.accessTokenExpired", {
+        time: formatMoment(expires),
+      }),
       tone: "warn",
     };
   }
-  return { text: `${formatMoment(expires)}까지 유효`, tone: "ok" };
+  return {
+    text: formatMessage("settings.oauthGrant.accessTokenValidUntil", {
+      time: formatMoment(expires),
+    }),
+    tone: "ok",
+  };
 }
 
 /** 사용자 화면의 시각 표기는 한 곳에서만 만든다. */
-export function formatMoment(ms: number): string {
-  return new Date(ms).toLocaleString("ko-KR");
+export function formatMoment(ms: number, locale = "ko-KR"): string {
+  return new Date(ms).toLocaleString(locale);
 }

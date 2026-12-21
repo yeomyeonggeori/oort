@@ -17,7 +17,7 @@ import type {WorkSessionEvent} from '@momo/core/features/work/workSessionModel';
 // 어긋난다 - 그래서 음수가 나오면 0으로 자른다(거짓 음수를 기록하지 않는다).
 // =============================================================================
 
-export interface WorkStreamTiming {
+interface WorkStreamTiming {
   sessionId: string;
   /** 시작 → 첫 `agent.partial`, ms. 아직 한 조각도 없으면 null. */
   firstTextMs: number | null;
@@ -54,7 +54,7 @@ export function computeStreamTiming(
   };
 }
 
-export const STREAM_TIMING_CAPACITY = 16;
+const STREAM_TIMING_CAPACITY = 16;
 
 let ring: WorkStreamTiming[] = [];
 let logged = new Set<string>();

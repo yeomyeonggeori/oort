@@ -4,11 +4,10 @@ import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import {
   MISSED_CARD_VISIBLE_DIGESTS,
-  BEHIND_HEAD_COPY,
-  digestSourceLabel,
   type MissedCardState,
 } from "@momo/core/features/memory/presentation";
 import { EvidenceLinks } from "./EvidenceLinks";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 놓친 대화 요약 카드 (ADR-0196 D12 V1, #3165). The view half: it draws a
@@ -36,6 +35,7 @@ export function MissedSummaryCard({
 }) {
   const [showOlder, setShowOlder] = useState(false);
   const headingId = useId();
+  const formatMessage = useFormatMessage();
   return (
     <section
       aria-labelledby={headingId}
@@ -45,13 +45,13 @@ export function MissedSummaryCard({
     >
       <div className="flex items-center justify-between gap-2">
         <h2 id={headingId} className="text-body font-semibold text-ink">
-          안 읽은 동안
+          {formatMessage("memory.missed.title")}
         </h2>
         <Button
           variant="ghost"
           size="icon"
           className="tap-target"
-          aria-label="요약 닫기"
+          aria-label={formatMessage("memory.missed.dismiss")}
           data-testid="missed-summary-dismiss"
           onClick={onDismiss}
         >
@@ -66,7 +66,7 @@ export function MissedSummaryCard({
           data-testid="missed-summary-loading"
           className="flex flex-col gap-2"
         >
-          <span className="sr-only">요약을 불러오고 있어요</span>
+          <span className="sr-only">{formatMessage("memory.missed.loading")}</span>
           <span className="h-3 w-full rounded-sm bg-surface-muted" aria-hidden="true" />
           <span className="h-3 w-4/5 rounded-sm bg-surface-muted" aria-hidden="true" />
           <span className="h-3 w-3/5 rounded-sm bg-surface-muted" aria-hidden="true" />
@@ -80,7 +80,9 @@ export function MissedSummaryCard({
           className="break-keep text-body text-ink-muted"
           data-testid={`missed-summary-${state.kind}`}
         >
-          {state.message}
+          {formatMessage(
+            state.kind === "off" ? `memory.missedOff.${state.reason}` : `memory.missed.${state.kind}`
+          )}
         </p>
       )}
 
@@ -90,7 +92,7 @@ export function MissedSummaryCard({
             className="break-keep text-body text-ink"
             data-testid="missed-summary-error"
           >
-            {state.message}
+            {formatMessage("memory.missed.error")}
           </p>
           <Button
             variant="secondary"
@@ -99,7 +101,7 @@ export function MissedSummaryCard({
             data-testid="missed-summary-retry"
             onClick={onRetry}
           >
-            다시 시도
+            {formatMessage("common.action.retry")}
           </Button>
         </div>
       )}
@@ -130,6 +132,7 @@ function ReadyBody({
   onToggleOlder: () => void;
   onJump?: (messageId: string, seq: number) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const olderCount = Math.max(0, state.digests.length - MISSED_CARD_VISIBLE_DIGESTS);
   const digests = showOlder
     ? state.digests
@@ -144,7 +147,9 @@ function ReadyBody({
           data-testid="missed-summary-older"
           onClick={onToggleOlder}
         >
-          {showOlder ? "이전 요약 접기" : `이전 요약 ${olderCount}개 보기`}
+          {showOlder
+            ? formatMessage("memory.missed.hideOlder")
+            : formatMessage("memory.missed.showOlder", { count: olderCount })}
         </button>
       )}
       {digests.map((digest) => (
@@ -156,7 +161,7 @@ function ReadyBody({
           <p className="whitespace-pre-line break-keep text-body text-ink">
             {digest.body}
           </p>
-          <p className="mt-1 text-meta text-ink-muted">{digestSourceLabel(digest)}</p>
+          <p className="mt-1 text-meta text-ink-muted">{formatMessage("memory.missed.source", { count: digest.sourceCount })}</p>
           <EvidenceLinks
             evidence={digest.evidence}
             currentChannelId={channelId}
@@ -170,7 +175,7 @@ function ReadyBody({
           className="break-keep text-meta text-ink-muted"
           data-testid="missed-summary-behind"
         >
-          {BEHIND_HEAD_COPY}
+          {formatMessage("memory.missed.behind")}
         </p>
       )}
     </div>

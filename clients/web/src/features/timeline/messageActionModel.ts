@@ -1,13 +1,15 @@
 import type { MessageActionAvailability } from "@momo/core/features/timeline/model";
-import { pinActionLabel } from "@momo/core/features/timeline/pins";
+import { pinActionLabelKey } from "@momo/core/features/timeline/pins";
 import { QUICK_REACTIONS } from "@momo/core/features/timeline/reactions";
-import { QUOTE_ACTION_LABEL } from "@momo/core/features/timeline/quote";
+import { QUOTE_ACTION_KEY } from "@momo/core/features/timeline/quote";
 import {
-  copyLinkActionLabel,
-  copyMessageActionLabel,
+  copyLinkActionKey,
+  copyMessageActionKey,
 } from "@momo/core/features/timeline/copyLabels";
-import { REMINDER_MENU_LABEL } from "@momo/core/features/reminders/model";
-import { MARK_UNREAD_ACTION_LABEL } from "@momo/core/features/readState/copy";
+import { REMINDER_MENU_KEY } from "@momo/core/features/reminders/model";
+import { MARK_UNREAD_ACTION_KEY } from "@momo/core/features/readState/copy";
+import type { MentionRenotifyMenuItemState } from "@momo/core/features/timeline/mentionRenotify";
+import type { LocaleService, MessageKey, PlainMessageKey } from "@momo/core/i18n";
 
 export type MessageActionItemKey =
   | `react:${string}`
@@ -18,6 +20,7 @@ export type MessageActionItemKey =
   | "copy-link"
   | "pin"
   | "remind"
+  | "renotify"
   | "mark-unread"
   | "edit"
   | "delete";
@@ -79,11 +82,29 @@ export const MESSAGE_ACTION_GROUP_PLACEMENT: Readonly<
   [MESSAGE_ACTION_GROUP.destructive]: [MESSAGE_ACTION_PLACE.menu],
 };
 
-export interface MessageActionItem {
+/**
+ * 항목의 낱말은 둘 중 하나다(#6020, 검수 M1): 아직 사전으로 옮기지 않은 `label`(글) 또는 옮긴 `labelKey`(키). 둘을 한 타입에
+ * 함께 두지 않아서, 좁히지 않고 `item.label`을 읽는 자리는 컴파일이 막는다 — 낱말은 `messageActionLabel`로만 받는다.
+ * 이 모델의 나머지 낱말이 옮겨지면(L-A3) `MessageActionLabelText`를 지우고 키 하나로 모은다.
+ */
+export type MessageActionLabelText = { label: string };
+export type MessageActionLabelKey = { labelKey: PlainMessageKey };
+
+export type MessageActionItem = (MessageActionLabelText | MessageActionLabelKey) & MessageActionItemBase;
+
+interface MessageActionItemBase {
   key: MessageActionItemKey;
   testKey: string;
-  label: string;
   accessibleLabel?: string;
+  /** 낱말이 키인 항목의 스크린리더 이름. 화면에는 `messageActionAccessibleLabel`로 푼다. */
+  accessibleLabelKey?: MessageKey;
+  accessibleLabelValues?: Record<string, string | number>;
+  /** 항목 이름 아래에 붙는 작은 안내/까닭 줄(예: 다시 알리기 R1). */
+  detail?: string;
+  /** 흐림·잠김 상태(까닭은 `detail`이 말한다). */
+  disabled?: boolean;
+  /** 까닭 줄을 경고 톤(`--warn`)으로 강조한다(시안 R1-b/R1-d). */
+  warnDetail?: boolean;
   tone?: "danger";
   group: MessageActionGroup;
   /**
@@ -93,6 +114,24 @@ export interface MessageActionItem {
    * 항목의 값인 이유는 문구 장부(`direct-copy`)가 코드 안의 영어 낱말 문자열을 사용자 문구 후보로 세기 때문이다.
    */
   toolbarCopy?: true;
+}
+
+/** 항목이 화면에 내는 낱말: 사전으로 옮긴 항목은 지금 언어로 푼 키, 나머지는 아직 모델이 든 낱말이다. */
+export function messageActionLabel(
+  item: MessageActionLabelText | MessageActionLabelKey,
+  formatMessage: LocaleService["formatMessage"]
+): string {
+  return "labelKey" in item ? formatMessage(item.labelKey) : item.label;
+}
+
+/** 항목의 스크린리더 이름: 키로 옮긴 항목은 지금 언어로 푼 키, 나머지는 모델이 든 글이다. */
+export function messageActionAccessibleLabel(
+  item: Pick<MessageActionItem, "accessibleLabel" | "accessibleLabelKey" | "accessibleLabelValues">,
+  formatMessage: LocaleService["formatMessage"]
+): string | undefined {
+  return item.accessibleLabelKey
+    ? formatMessage(item.accessibleLabelKey, item.accessibleLabelValues as never)
+    : item.accessibleLabel;
 }
 
 export const MESSAGE_ACTION_SURFACES = ["menu", "context", "sheet"] as const;
@@ -106,6 +145,8 @@ export interface MessageActionCopyState {
   canCopyLink: boolean;
   copiedLink: boolean;
   pinned: boolean;
+  /** A2 #7509 (시안 R1-Q1 가): 「나중에 알림」 바로 아래에 세우는 「다시 알리기」 상태. */
+  renotify?: MentionRenotifyMenuItemState | null;
 }
 
 /**
@@ -114,7 +155,7 @@ export interface MessageActionCopyState {
  * they must not grow a local branch.
  *
  *   * copy        — already shipped as raw-markdown copy. Visible copy is
- *                   `copyMessageActionLabel` so it sits next to the link
+ *                   `copyMessageActionKey` so it sits next to the link
  *                   action; both are verb phrases, same as the phone sheet.
  *   * copy-link   — `#/c/{ch}?msg=&seq=` already lands (ChatShell + searchHitPath).
  *   * mark unread — ADR-0178. 「여기부터 안 읽음」 in this inventory.
@@ -126,7 +167,7 @@ export interface MessageActionCopyState {
  */
 export function messageActionItems(
   available: MessageActionAvailability,
-  { canCopy, copied, canCopyLink, copiedLink, pinned }: MessageActionCopyState
+  { canCopy, copied, canCopyLink, copiedLink, pinned, renotify }: MessageActionCopyState
 ): MessageActionItem[] {
   const items: MessageActionItem[] = [];
   if (available.react) {
@@ -135,14 +176,15 @@ export function messageActionItems(
         key: `react:${emoji}`,
         testKey: `react-${emoji}`,
         label: emoji,
-        accessibleLabel: `${emoji} 반응 남기기`,
+        accessibleLabelKey: "timeline.actions.react",
+        accessibleLabelValues: { emoji },
         group: MESSAGE_ACTION_GROUP.react,
       });
     }
     items.push({
       key: "react-more",
       testKey: "react-more",
-      label: "다른 반응 고르기",
+      labelKey: "timeline.actions.moreReactions",
       group: MESSAGE_ACTION_GROUP.react,
     });
   }
@@ -150,7 +192,7 @@ export function messageActionItems(
     items.push({
       key: "reply",
       testKey: "reply",
-      label: "답글 달기",
+      labelKey: "timeline.actions.reply",
       group: MESSAGE_ACTION_GROUP.reply,
     });
   }
@@ -158,7 +200,7 @@ export function messageActionItems(
     items.push({
       key: "edit",
       testKey: "edit",
-      label: "고치기",
+      labelKey: "timeline.actions.edit",
       group: MESSAGE_ACTION_GROUP.message,
       toolbarCopy: true,
     });
@@ -167,7 +209,7 @@ export function messageActionItems(
     items.push({
       key: "quote",
       testKey: "quote",
-      label: QUOTE_ACTION_LABEL,
+      labelKey: QUOTE_ACTION_KEY,
       group: MESSAGE_ACTION_GROUP.message,
     });
   }
@@ -175,7 +217,7 @@ export function messageActionItems(
     items.push({
       key: "pin",
       testKey: "pin",
-      label: pinActionLabel(pinned),
+      labelKey: pinActionLabelKey(pinned),
       group: MESSAGE_ACTION_GROUP.message,
     });
   }
@@ -183,7 +225,19 @@ export function messageActionItems(
     items.push({
       key: "remind",
       testKey: "remind",
-      label: REMINDER_MENU_LABEL,
+      labelKey: REMINDER_MENU_KEY,
+      group: MESSAGE_ACTION_GROUP.message,
+    });
+  }
+  if (renotify) {
+    items.push({
+      key: "renotify",
+      testKey: "renotify",
+      label: renotify.title,
+      detail: renotify.detail,
+      disabled: renotify.disabled,
+      warnDetail: renotify.warnDetail,
+      accessibleLabel: `${renotify.title}, ${renotify.detail}`,
       group: MESSAGE_ACTION_GROUP.message,
     });
   }
@@ -191,7 +245,7 @@ export function messageActionItems(
     items.push({
       key: "mark-unread",
       testKey: "mark-unread",
-      label: MARK_UNREAD_ACTION_LABEL,
+      labelKey: MARK_UNREAD_ACTION_KEY,
       group: MESSAGE_ACTION_GROUP.message,
     });
   }
@@ -199,8 +253,8 @@ export function messageActionItems(
     items.push({
       key: "copy",
       testKey: "copy",
-      label: copyMessageActionLabel(copied),
-      accessibleLabel: copyMessageActionLabel(copied),
+      labelKey: copyMessageActionKey(copied),
+      accessibleLabelKey: copyMessageActionKey(copied),
       group: MESSAGE_ACTION_GROUP.copy,
     });
   }
@@ -208,8 +262,8 @@ export function messageActionItems(
     items.push({
       key: "copy-link",
       testKey: "copy-link",
-      label: copyLinkActionLabel(copiedLink),
-      accessibleLabel: copyLinkActionLabel(copiedLink),
+      labelKey: copyLinkActionKey(copiedLink),
+      accessibleLabelKey: copyLinkActionKey(copiedLink),
       group: MESSAGE_ACTION_GROUP.copy,
     });
   }
@@ -217,7 +271,7 @@ export function messageActionItems(
     items.push({
       key: "delete",
       testKey: "delete",
-      label: "지우기",
+      labelKey: "timeline.actions.delete",
       tone: "danger",
       group: MESSAGE_ACTION_GROUP.destructive,
     });
