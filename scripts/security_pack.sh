@@ -9,8 +9,10 @@
 #   run       선택 시험을 `--ignored --test-threads=1` 로 실행. 타깃마다 `N passed`(N>0)·failed 0 을 요구한다.
 #             기본은 타깃 SECURITY_PACK_JOBS(4)개씩 **동시에**, 타깃마다 템플릿 복제 DB 에서 돈다(#5495). 판정은 타깃마다 남긴
 #             결과 파일과 선택 목록의 집합 대조라서 한 타깃이라도 빠지면 어느 타깃인지 찍고 빨강이다. JOBS=1 은 예전 방식.
-#             SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2)로 나누면 선택 목록을 줄 순서대로 빠짐·겹침 없이 분할해 돌고(#6389),
+#             SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 4/4)로 나누면 선택 목록을 빠짐·겹침 없이 분할해 돌고(#6389 · #8031),
 #             SECURITY_PACK_RAN_FILE 이 주어지면 실제로 통과가 확인된 `<패키지>/<타깃>` 목록을 정렬해 기록한다.
+#   prebuild  DB 없이: 이 조각(SECURITY_PACK_SHARD)의 시험 실행 파일을 `--no-run` 으로 미리 짓는다(#8031). 패키지마다 `-p` 하나라
+#             `run` 의 대상별 명령과 산출물이 같다. 시험은 돌리지 않고, 판정도 하지 않는다(컴파일이 깨지면 빨강).
 #   negative  이미 setup 된 깨끗한 원본 DB 를 복제해 FORCE 없는 테넌트 테이블 픽스처를 얹고 tenant_catalog_pg 가
 #             **그 테이블을 이름으로 지목하며** 빨강인지 확인한다(다른 이유의 빨강은 실패, #6389).
 #   nightly   선택 밖 PG 시험까지 전부(`--workspace --ignored`) — 야간 잡용. 시험 실행 파일마다 새 DB(템플릿 복제,
@@ -55,6 +57,12 @@ entries() { grep -Ev '^[[:space:]]*(#|$)' "$SELECTION"; }
 
 # 조각 분할(#6389): SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2).
 # 손으로 적은 조각 목록 없이 선택 목록 줄 순서(0-based)로 `((NR - 1) % total) + 1 == idx` 배정한다.
+#
+# 넷 이상으로 나눌 때는 패키지를 본다(#8031). `cargo test -p <패키지>` 는 패키지마다 의존 기능 조합이 달라서 우리 상자들을 다시
+# 컴파일한다(실측: 모두 함께면 37개 단위, 따로면 123개). 줄 순서로만 나누면 조각마다 모든 패키지의 조합을 되풀이해 짓는다. 그래서
+# 기능 조합이 같은 큰 묶음(SHARD_MAIN_PACKAGES)의 대상은 앞쪽 조각들이 줄 순서로 번갈아 맡고, 그 밖의 패키지는 뒤쪽 두 조각이
+# 패키지째(목록에 처음 나온 차례로 번갈아) 맡는다. 새 패키지는 저절로 뒤쪽에 들어간다. 빠짐·겹침은 `PR CI gate` 가 대조한다.
+SHARD_MAIN_PACKAGES="momo-server momo-agent-worker"
 SHARD_INDEX=""
 SHARD_TOTAL=""
 parse_shard() {
@@ -72,8 +80,13 @@ parse_shard() {
 shard_entries() {
   if [ -z "$SHARD_INDEX" ]; then
     entries
-  else
+  elif [ "$SHARD_TOTAL" -lt 4 ]; then
     entries | awk -v idx="$SHARD_INDEX" -v total="$SHARD_TOTAL" '((NR - 1) % total) + 1 == idx'
+  else
+    entries | awk -v idx="$SHARD_INDEX" -v total="$SHARD_TOTAL" -v main="$SHARD_MAIN_PACKAGES" '
+      BEGIN { n = split(main, m, " "); for (i = 1; i <= n; i++) big[m[i]] = 1 }
+      $2 in big { if ((b++ % (total - 2)) + 1 == idx) print; next }
+      { if (!($2 in seen)) seen[$2] = k++; if (total - 1 + seen[$2] % 2 == idx) print }'
   fi
 }
 
@@ -280,6 +293,25 @@ build_expression_children() {
   fi
   cargo build --locked --manifest-path "$MANIFEST" -p momo-expressions --bins >"$log" 2>&1 \
     || { tail -n 40 "$log" >&2; die "빨강: 디코더 자식 빌드 (전체 로그: $log)"; }
+}
+
+# 이 조각의 시험 실행 파일을 미리 짓는다(#8031). DB 도 결과 판정도 없다 — `run` 이 같은 명령에서 `--no-run` 만 뺀 것을 다시 부르고,
+# 이미 지은 것은 그대로 쓴다. 한 `cargo` 호출에 `-p` 를 하나만 주는 까닭은 위 shard_entries 의 기능 조합 때문이다.
+cmd_prebuild() {
+  local pkg targets test args log
+  parse_shard
+  cmd_lint
+  mkdir -p "$OUT"
+  build_expression_children --if-selected
+  while read -r pkg; do
+    targets="$(shard_entries | awk -v p="$pkg" '$2 == p { print $3 }')"
+    args=()
+    while read -r test; do args+=(--test "$test"); done <<<"$targets"
+    log="$OUT/prebuild.$pkg.log"
+    cargo test --locked --manifest-path "$MANIFEST" -p "$pkg" "${args[@]}" --no-run >"$log" 2>&1 \
+      || { tail -n 40 "$log" >&2; die "빨강: $pkg 선빌드 (전체 로그: $log)"; }
+    echo "[security-pack] 선빌드 $pkg 대상 $((${#args[@]} / 2))개 build=$(log_build_secs "$log")"
+  done < <(shard_entries | awk '!seen[$2]++ { print $2 }')
 }
 
 cmd_run() {
@@ -744,10 +776,11 @@ case "${1:-}" in
   lint) cmd_lint ;;
   list) cmd_list ;;
   setup) cmd_setup ;;
+  prebuild) cmd_prebuild ;;
   run) cmd_run ;;
   run-one) shift; cmd_run_one "$@" ;; # 내부 명령 — `run` 의 병렬 실행기가 대상마다 부른다
   negative) cmd_negative ;;
   nightly) cmd_nightly ;;
   report) shift; cmd_report "$@" ;;
-  *) die "usage: scripts/security_pack.sh {lint|list|setup|run|negative|nightly|report}" ;;
+  *) die "usage: scripts/security_pack.sh {lint|list|setup|prebuild|run|negative|nightly|report}" ;;
 esac

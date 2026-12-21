@@ -67,7 +67,7 @@ end
 
 exit 1 unless check_env.call(wf['env'])
 
-%w[security_pack_1 security_pack_2].each do |jname|
+%w[security_pack_1 security_pack_2 security_pack_3 security_pack_4].each do |jname|
   job = jobs[jname]
   exit 1 unless job.is_a?(Hash)
   exit 1 unless check_env.call(job['env'])
@@ -94,18 +94,23 @@ end
 exit 0
 RUBY
 wired() { # <workflow 파일>
-  local f="$1" j1 j2 old gate neg_cnt
-  j1="$(awk '/^  security_pack_1:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
-  j2="$(awk '/^  security_pack_2:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  local f="$1" old gate neg_cnt job i all="" j3=""
   old="$(awk '/^  security_pack:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
   gate="$(awk '/^  gate:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
-  [ -n "$j1" ] && [ -n "$j2" ] && [ -z "$old" ] && [ -n "$gate" ] || return 1
-  grep -Fq '    name: Security pack (1/2)' <<<"$j1" || return 1
-  grep -Fq '    name: Security pack (2/2)' <<<"$j2" || return 1
-  grep -Fq 'SECURITY_PACK_SHARD=1/2 ' <<<"$j1" || return 1
-  grep -Fq 'SECURITY_PACK_SHARD=2/2 ' <<<"$j2" || return 1
-  local job
-  for job in "$j1" "$j2"; do
+  [ -z "$old" ] && [ -n "$gate" ] || return 1
+  for i in 1 2 3 4; do
+    job="$(awk -v k="  security_pack_$i:" '$0==k{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+    [ -n "$job" ] || return 1
+    all="$all$job"$'\n'; [ "$i" != 3 ] || j3="$job"
+    grep -Fq "    name: Security pack ($i/4)" <<<"$job" || return 1
+    [ "$(grep -Fc "SECURITY_PACK_SHARD=$i/4 " <<<"$job")" = 2 ] || return 1
+    grep -Fq "SECURITY_PACK_SHARD=$i/4 scripts/security_pack.sh prebuild &" <<<"$job" || return 1
+    grep -Fxq '          wait "$prebuild_pid"' <<<"$job" || return 1
+    grep -Fq "      - security_pack_$i" <<<"$gate" || return 1
+    grep -Fq "SECURITY_PACK_${i}_RESULT: \${{ needs.security_pack_$i.result }}" <<<"$gate" || return 1
+    grep -Fq "SECURITY_PACK_${i}_RAN: \${{ needs.security_pack_$i.outputs.ran }}" <<<"$gate" || return 1
+    grep -Fq "SECURITY_PACK_${i}_EXPECTED: \${{ needs.security_pack_$i.outputs.expected }}" <<<"$gate" || return 1
+    grep -Fq "\"\$SECURITY_PACK_${i}_RESULT\" security_pack_$i" <<<"$gate" || return 1
     # #7275: 배포 DB 와 같은 digest 고정 이미지만(떠다니는 태그 금지). 핀이 저장소 전체에서 하나인지는
     # scripts/tests/test_postgres_version_floor.py 가 잰다.
     grep -Eq '^        image: pgvector/pgvector:[0-9.]+-pg18-trixie@sha256:[0-9a-f]{64}$' <<<"$job" || return 1
@@ -119,21 +124,11 @@ wired() { # <workflow 파일>
     grep -Fq 'secrets.' <<<"$job" && return 1
     grep -Eq 'continue-on-error|\|\| *true' <<<"$job" && return 1
   done
-  # 음성 대조는 한 조각(security_pack_2)에서만 정확히 한 번 돈다(0회·2회 모두 빨강).
-  neg_cnt="$(grep -Ev '^[[:space:]]*#' <<<"$j1"$'\n'"$j2" | grep -Fc 'scripts/security_pack.sh negative' || true)"
+  # 음성 대조는 한 조각(security_pack_3 — momo-db 가 배정된 조각)에서만 정확히 한 번 돈다(0회·2회 모두 빨강).
+  neg_cnt="$(grep -Ev '^[[:space:]]*#' <<<"$all" | grep -Fc 'scripts/security_pack.sh negative' || true)"
   [ "$neg_cnt" = 1 ] || return 1
-  grep -Ev '^[[:space:]]*#' <<<"$j2" | grep -Fq 'scripts/security_pack.sh negative' || return 1
-  grep -Fq '      - security_pack_1' <<<"$gate" || return 1
-  grep -Fq '      - security_pack_2' <<<"$gate" || return 1
-  grep -Fq 'SECURITY_PACK_1_RESULT: ${{ needs.security_pack_1.result }}' <<<"$gate" || return 1
-  grep -Fq 'SECURITY_PACK_2_RESULT: ${{ needs.security_pack_2.result }}' <<<"$gate" || return 1
-  grep -Fq 'SECURITY_PACK_1_RAN: ${{ needs.security_pack_1.outputs.ran }}' <<<"$gate" || return 1
-  grep -Fq 'SECURITY_PACK_2_RAN: ${{ needs.security_pack_2.outputs.ran }}' <<<"$gate" || return 1
-  grep -Fq 'SECURITY_PACK_1_EXPECTED: ${{ needs.security_pack_1.outputs.expected }}' <<<"$gate" || return 1
-  grep -Fq 'SECURITY_PACK_2_EXPECTED: ${{ needs.security_pack_2.outputs.expected }}' <<<"$gate" || return 1
-  grep -Fq '"$SECURITY_PACK_1_RESULT" security_pack_1' <<<"$gate" || return 1
-  grep -Fq '"$SECURITY_PACK_2_RESULT" security_pack_2' <<<"$gate" || return 1
-  grep -Fq 'verify_security_pack_union \' <<<"$gate" || return 1
+  grep -Ev '^[[:space:]]*#' <<<"$j3" | grep -Fq 'scripts/security_pack.sh negative' || return 1
+  grep -Eq '^            verify_shard_union security_pack .* 4 \\$' <<<"$gate" || return 1
   grep -Eq '^  (pull_request_target|workflow_run):' "$f" && return 1
   ruby -ryaml -e "$PACK_ISOLATED_DB_RB" -- "$f" || return 1
   return 0
@@ -146,15 +141,20 @@ mut() { # <이름> <sed 식>
 }
 mut gate-drops-pack-1 's/^      - security_pack_1$/      - rust/'
 mut gate-drops-pack-2 's/^      - security_pack_2$/      - rust/'
+mut gate-drops-pack-3 's/^      - security_pack_3$/      - rust/'
+mut gate-drops-pack-4 's/^      - security_pack_4$/      - rust/'
+mut job-4-gone 's/^  security_pack_4:$/  security_pack_x:/'
+mut prebuild-not-waited 's/^          wait "$prebuild_pid"$/          true/'
+mut prebuild-wrong-shard 's#SECURITY_PACK_SHARD=4/4 scripts/security_pack.sh prebuild#SECURITY_PACK_SHARD=1/4 scripts/security_pack.sh prebuild#'
 mut no-negative 's#scripts/security_pack.sh negative#true#'
 mut duplicate-negative $'s#echo "expected=\$expected"#echo "expected=\$expected"\\\n      - run: scripts/security_pack.sh negative#'
-mut same-shard 's#SECURITY_PACK_SHARD=2/2 #SECURITY_PACK_SHARD=1/2 #'
+mut same-shard 's#SECURITY_PACK_SHARD=2/4 #SECURITY_PACK_SHARD=1/4 #'
 mut wrong-image 's#image: pgvector/pgvector:#image: postgres:#'
 mut floating-image 's#pgvector/pgvector:[0-9.]*-pg18-trixie@sha256:[0-9a-f]*#pgvector/pgvector:pg18#'
 mut no-setup 's#scripts/security_pack.sh setup#true#'
 mut result-ignored-1 's#"$SECURITY_PACK_1_RESULT" security_pack_1#"$RUST_RESULT" security_pack_1#'
 mut result-ignored-2 's#"$SECURITY_PACK_2_RESULT" security_pack_2#"$RUST_RESULT" security_pack_2#'
-mut no-union-check 's#verify_security_pack_union \\#true \\#'
+mut no-union-check 's#verify_shard_union security_pack #true #'
 mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
@@ -162,7 +162,7 @@ mut pack-save-if-dispatch $'s#^          save-if: false$#          save-if: ${{ 
 mut pack-env-jobs-1 $'s#^      DATABASE_URL: postgres://momo:momo@localhost:5432/momo$#      DATABASE_URL: postgres://momo:momo@localhost:5432/momo\\\n      SECURITY_PACK_JOBS: 1#'
 mut pack-env-target-db-0 $'s#^      DATABASE_URL: postgres://momo:momo@localhost:5432/momo$#      DATABASE_URL: postgres://momo:momo@localhost:5432/momo\\\n      SECURITY_PACK_TARGET_DB: 0#'
 mut pack-step-env-target-db-0 $'s#^        id: run_pack$#        id: run_pack\\\n        env:\\\n          SECURITY_PACK_TARGET_DB: "0"#'
-mut pack-run-export-jobs-1 $'s#^          SECURITY_PACK_SHARD=2/2 #          export SECURITY_PACK_JOBS=1\\\n          SECURITY_PACK_SHARD=2/2 #'
+mut pack-run-export-jobs-1 $'s#^          SECURITY_PACK_SHARD=2/4 #          export SECURITY_PACK_JOBS=1\\\n          SECURITY_PACK_SHARD=2/4 #'
 mut wf-env-target-db-0 $'s#^jobs:$#env:\\\n  SECURITY_PACK_TARGET_DB: 0\\\n\\\njobs:#'
 # 양성 대조: 병렬 수 >= 2 · 대상 DB = 1 을 명시한 사본은 초록이어야 한다.
 awk '/^  security_pack_2:$/{on=1} on&&/^  [a-z0-9_]+:$/&&!/^  security_pack_2:$/{on=0} {print} on&&/^      CARGO_PROFILE_TEST_DEBUG: line-tables-only$/{print "      SECURITY_PACK_JOBS: 2"; print "      SECURITY_PACK_TARGET_DB: 1"}' "$WF" >"$TMP/wf-safe-parallel-env.yml"
@@ -985,6 +985,42 @@ if out_mss="$(check_shard_partition sabotage-short "$sel_short" "$REPO_ROOT" "$m
 fi
 grep -Fq '어느 조각에도 들지 않은 대상이 있어요: momo-server brand_new_short_pg' <<<"$out_mss" \
   || fail "조각 분할 사보타주(축소 목록): 다른 이유로 빨강이에요 — $out_mss"
+# 2-1) 넷 이상으로 나눌 때의 패키지 묶음 규칙(#8031): 어느 N 이어도 합집합 == 전체 · 겹침 0 이고, 큰 묶음 밖의 패키지는 한 조각에만 있다.
+# 조각이 빌 수 있는 N(작은 선택)은 `run` 이 빨강으로 막는다. 실제 목록은 PR CI 가 쓰는 4 에서 빈 조각이 없어야 한다.
+sel_new_pkg="$TMP/real-new-package.txt"
+cp "$REPO_ROOT/infra/security-pack/selection.txt" "$sel_new_pkg"
+printf 'webhook momo-brand-new one_pg\nwebhook momo-brand-new two_pg\nauth momo-server brand_new_target_c_pg\n' >>"$sel_new_pkg"
+check_group_partition() { # <선택 파일> <전체> <패커>
+  local d="$TMP/group-part" i
+  rm -rf "$d"; mkdir -p "$d"
+  for ((i = 1; i <= $2; i++)); do SECURITY_PACK_SELECTION="$1" SECURITY_PACK_SHARD="$i/$2" "$3" list >"$d/$i" || return 1; done
+  SECURITY_PACK_SELECTION="$1" SECURITY_PACK_SHARD='' "$3" list | LC_ALL=C sort >"$d.all"
+  cat "$d"/* | LC_ALL=C sort | cmp -s - "$d.all" || return 1
+  [ -z "$(for ((i = 1; i <= $2; i++)); do awk '$1 != "momo-server" && $1 != "momo-agent-worker" { print $1 }' "$d/$i" | sort -u; done | sort | uniq -d)" ]
+}
+for n in 4 5 6 7; do
+  check_group_partition "$REPO_ROOT/infra/security-pack/selection.txt" "$n" "$PACK" || fail "조각 묶음: 진짜 선택 목록의 $n 분할이 어긋났어요"
+  check_group_partition "$sel_new_pkg" "$n" "$PACK" || fail "조각 묶음: 새 패키지 · 새 대상을 더한 $n 분할이 어긋났어요"
+done
+for i in 1 2 3 4; do
+  [ -n "$(SECURITY_PACK_SHARD="$i/4" "$PACK" list)" ] || fail "조각 묶음: 진짜 선택 목록의 $i/4 가 비었어요"
+done
+grep -Fxq 'momo-db tenant_catalog_pg' <<<"$(SECURITY_PACK_SHARD=3/4 "$PACK" list)" || fail "조각 묶음: 음성 대조를 도는 3/4 에 momo-db/tenant_catalog_pg 가 없어요(다시 빌드하게 돼요)"
+mg="$TMP/mut-group"; mkdir -p "$mg/scripts"
+sed 's/if (total - 1 + seen\[\$2\] % 2 == idx) print/if (total - 1 + seen[$2] % 3 == idx) print/' "$PACK" >"$mg/scripts/security_pack.sh"; chmod +x "$mg/scripts/security_pack.sh"
+cmp -s "$PACK" "$mg/scripts/security_pack.sh" && fail "조각 묶음 사보타주: 변이가 적용되지 않았어요"
+SECURITY_PACK_ROOT="$REPO_ROOT" check_group_partition "$REPO_ROOT/infra/security-pack/selection.txt" 4 "$mg/scripts/security_pack.sh" && fail "조각 묶음 사보타주: 패키지 하나가 빠진 분할을 못 잡아요"
+# 2-2) 선빌드(#8031): 패키지마다 cargo 한 번 · --no-run · 제 조각의 대상만. 컴파일이 깨지면 빨강이고 DB 를 만지지 않는다.
+rpb="$TMP/prebuild"; mk_quar_tree "$rpb"; mk_run_bin "$rpb/bin" "$rpb/st"
+printf '#!/usr/bin/env bash\necho "$*" >>"%s"\n[ -z "${FAKE_BUILD_RED:-}" ] || { echo "error: could not compile"; exit 101; }\n' "$rpb/st/args.log" >"$rpb/bin/cargo"
+prebuild() { env "$@" PATH="$rpb/bin:$PATH" PSQL_BIN="$rpb/bin/psql" SECURITY_PACK_ROOT="$rpb" SECURITY_PACK_TODAY="$NOW" SECURITY_PACK_OUT="$rpb/out" "$PACK" prebuild 2>&1; }
+out_pb="$(prebuild SECURITY_PACK_SHARD=1/2)" || fail "선빌드: 초록이어야 해요 — $out_pb"
+[ "$(wc -l <"$rpb/st/args.log" | tr -d ' ')" = 1 ] || fail "선빌드: 패키지 하나에 cargo 를 한 번만 불러야 해요 — $(cat "$rpb/st/args.log")"
+want_pb="$(SECURITY_PACK_ROOT="$rpb" SECURITY_PACK_SHARD=1/2 "$PACK" list | awk '{ printf " --test %s", $2 }')"
+grep -Fq -- " -p fake$want_pb --no-run" "$rpb/st/args.log" || fail "선빌드: 제 조각의 대상을 --no-run 으로 짓지 않았어요 — $(cat "$rpb/st/args.log")"
+[ ! -s "$rpb/st/psql.log" ] || fail "선빌드: DB 를 만졌어요 — $(cat "$rpb/st/psql.log")"
+if out_pb="$(prebuild SECURITY_PACK_SHARD=1/2 FAKE_BUILD_RED=1)"; then fail "선빌드: 컴파일이 깨졌는데 초록 — $out_pb"; fi
+want_in "선빌드(빨강)" "$out_pb" '빨강: fake 선빌드'
 # 3) 잘못된 SECURITY_PACK_SHARD 거부 + 빈 조각 거부(빈 초록 방지).
 for bad_shard in '0/2' '3/2' '1/0' 'abc' '01/2' ' ' '1/2 '; do
   if out_bs="$(SECURITY_PACK_SHARD="$bad_shard" "$PACK" list 2>&1)"; then

@@ -11,7 +11,7 @@
 #     pre-#6808 table, row for row (regression 0 for --typecheck-only callers).
 #   * When either lane is on, the other one is listed as skip with a reason.
 #   * The cargo target lives outside the throw-away merge tree and survives it.
-#   * The cargo command is the PR CI rust job's line, verbatim; the i18n lane
+#   * The cargo command is the PR CI rust_check job's line, verbatim; the i18n lane
 #     calls the core package's existing i18n:check script.
 #
 # The script under test is the real file, copied into a synthetic repository
@@ -43,14 +43,15 @@ unset MERGE_TREE_CARGO_TARGET MERGE_TREE_BASE MERGE_TREE_HEAD CARGO_TARGET_DIR
 
 # ---- drift guards against the real repository --------------------------------
 PR_CI="$REPO_ROOT/.github/workflows/pr-ci.yml"
-rust_job="$(awk '/^  rust:$/{on=1; print; next} on && /^  [A-Za-z0-9_-]+:$/{exit} on{print}' "$PR_CI")"
-[ -n "$rust_job" ] || fail "rust job not found in $PR_CI"
+# #8031: the full compile check lives in its own job (`rust_check`), beside the tests.
+rust_job="$(awk '/^  rust_check:$/{on=1; print; next} on && /^  [A-Za-z0-9_-]+:$/{exit} on{print}' "$PR_CI")"
+[ -n "$rust_job" ] || fail "rust_check job not found in $PR_CI"
 ci_line="$(grep -E '^        run: cargo check ' <<<"$rust_job" || true)"
-[ "$(grep -c . <<<"$ci_line")" = "1" ] || fail "expected exactly one cargo check run line in the rust job: $ci_line"
+[ "$(grep -c . <<<"$ci_line")" = "1" ] || fail "expected exactly one cargo check run line in the rust_check job: $ci_line"
 ci_cmd="${ci_line#        run: }"
 grep -Fq "\"\$CARGO_TARGET\" $ci_cmd" "$GATE" \
   || fail "verify_merge_tree.sh --rust-check is not the PR CI command verbatim: $ci_cmd"
-pass "--rust-check runs the PR CI rust job's cargo check line verbatim"
+pass "--rust-check runs the PR CI rust_check job's cargo check line verbatim"
 
 core_check="$(node -e 'const p=require(process.argv[1]); process.stdout.write(p.scripts&&p.scripts["i18n:check"]||"")' \
   "$REPO_ROOT/packages/momo-core/package.json")"
