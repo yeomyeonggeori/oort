@@ -1,8 +1,12 @@
 {
-  "memory.topics.denied": "Vous ne pouvez pas consulter les sujets ici.",
+  "memory.topics.channelExcludedHeadline": "Ce canal est exclu de la mémoire.",
+  "memory.topics.channelPausedHeadline": "La mémoire de ce canal est en pause.",
+  "memory.topics.denied": "Vous ne pouvez pas consulter les sujets de ce canal.",
+  "memory.topics.deniedAll": "Vous ne pouvez pas consulter les sujets.",
   "memory.topics.failed": "Impossible de charger les sujets.",
   "memory.topics.heading": "Sujets par canal",
   "memory.topics.itemCount": "{count, plural, one {Au moins # souvenir confirmé} other {Au moins # souvenirs confirmés}}",
-  "memory.topics.noSummaryDetail": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée. Les souvenirs enregistrés restent affichés ci-dessous.",
-  "memory.topics.offHeadline": "La mémoire d’équipe est désactivée."
+  "memory.topics.noSummaryHeadline": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée.",
+  "memory.topics.offHeadline": "La mémoire d’équipe est désactivée.",
+  "memory.topics.pausedHeadline": "La mémoire d’équipe est en pause."
 }

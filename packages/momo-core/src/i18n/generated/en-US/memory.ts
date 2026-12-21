@@ -2118,10 +2118,28 @@ export const catalog: MessageCatalog = {
       "value": "Merged into another memory"
     }
   ],
+  "memory.topics.channelExcludedHeadline": [
+    {
+      "type": 0,
+      "value": "This channel is excluded from memory."
+    }
+  ],
+  "memory.topics.channelPausedHeadline": [
+    {
+      "type": 0,
+      "value": "Memory is paused for this channel."
+    }
+  ],
   "memory.topics.denied": [
     {
       "type": 0,
-      "value": "You can’t view topics here."
+      "value": "You can’t view topics for this channel."
+    }
+  ],
+  "memory.topics.deniedAll": [
+    {
+      "type": 0,
+      "value": "You can’t view topics."
     }
   ],
   "memory.topics.failed": [
@@ -2176,16 +2194,22 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "memory.topics.noSummaryDetail": [
+  "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "Topics aren’t created until a summary AI is set. Saved memories still appear below."
+      "value": "Topics aren’t created until a summary AI is set."
     }
   ],
   "memory.topics.offHeadline": [
     {
       "type": 0,
       "value": "Team memory is off."
+    }
+  ],
+  "memory.topics.pausedHeadline": [
+    {
+      "type": 0,
+      "value": "Team memory is paused."
     }
   ]
 };

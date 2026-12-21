@@ -2,10 +2,28 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "memory.topics.channelExcludedHeadline": [
+    {
+      "type": 0,
+      "value": "Ce canal est exclu de la mémoire."
+    }
+  ],
+  "memory.topics.channelPausedHeadline": [
+    {
+      "type": 0,
+      "value": "La mémoire de ce canal est en pause."
+    }
+  ],
   "memory.topics.denied": [
     {
       "type": 0,
-      "value": "Vous ne pouvez pas consulter les sujets ici."
+      "value": "Vous ne pouvez pas consulter les sujets de ce canal."
+    }
+  ],
+  "memory.topics.deniedAll": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas consulter les sujets."
     }
   ],
   "memory.topics.failed": [
@@ -60,16 +78,22 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "memory.topics.noSummaryDetail": [
+  "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée. Les souvenirs enregistrés restent affichés ci-dessous."
+      "value": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée."
     }
   ],
   "memory.topics.offHeadline": [
     {
       "type": 0,
       "value": "La mémoire d’équipe est désactivée."
+    }
+  ],
+  "memory.topics.pausedHeadline": [
+    {
+      "type": 0,
+      "value": "La mémoire d’équipe est en pause."
     }
   ]
 };

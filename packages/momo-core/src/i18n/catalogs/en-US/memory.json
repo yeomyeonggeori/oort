@@ -251,10 +251,14 @@
   "memory.timeline.stateCurrent": "Currently valid",
   "memory.timeline.stateDecayed": "Dropped from disuse",
   "memory.timeline.stateMerged": "Merged into another memory",
-  "memory.topics.denied": "You can’t view topics here.",
+  "memory.topics.channelExcludedHeadline": "This channel is excluded from memory.",
+  "memory.topics.channelPausedHeadline": "Memory is paused for this channel.",
+  "memory.topics.denied": "You can’t view topics for this channel.",
+  "memory.topics.deniedAll": "You can’t view topics.",
   "memory.topics.failed": "Couldn’t load topics.",
   "memory.topics.heading": "Topics by channel",
   "memory.topics.itemCount": "{count, plural, one {At least # confirmed memory} other {At least # confirmed memories}}",
-  "memory.topics.noSummaryDetail": "Topics aren’t created until a summary AI is set. Saved memories still appear below.",
-  "memory.topics.offHeadline": "Team memory is off."
+  "memory.topics.noSummaryHeadline": "Topics aren’t created until a summary AI is set.",
+  "memory.topics.offHeadline": "Team memory is off.",
+  "memory.topics.pausedHeadline": "Team memory is paused."
 }
