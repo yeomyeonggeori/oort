@@ -7,6 +7,7 @@
 //! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
 //! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the eighteen (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining work-item close row | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
+//! | `the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free` | `tests/fixtures/dev-access-screen-contract.md` (in-crate mirror of the screen contract) preserves the #7450 baseline, matches `DEV_ROUTE_TABLE`/`DEV_SCOPES`/`Route::ALL`/`NOT_YET_A_COMMAND`/`REQUESTED_SCOPES`, keeps relative links valid (`server-rust/` targets checked on disk), and carries zero credential examples | either side drifts from the contract fixture, a link breaks, or a credential envelope appears in the fixture |
 
 use std::collections::BTreeSet;
 
@@ -142,5 +143,153 @@ fn the_envelope_grammar_is_the_servers() {
                 assert_eq!(server_refresh, None, "{sample:?}");
             }
         }
+    }
+}
+
+#[test]
+fn the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free() {
+    // Keep all filesystem reads inside `server-rust/` so the Rust PR CI lane guard
+    // (`pr_ci_rust_external_inputs.py`) does not require widening the workflow filter.
+    let doc = include_str!("fixtures/dev-access-screen-contract.md");
+    let server_rust_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (preserved, current) = doc
+        .split_once("## 업무 읽기 이후 현행 기준 대조 (#7873")
+        .expect("separate #7873 section");
+
+    for anchor in [
+        "adbc536dcde040172d600250f50cf34af2c70ddb",
+        "465a4ad69e31741a03d35e36e8670d778d33308d",
+        "## 장면별 대기 조건",
+        "| S15 멤버 보기 |",
+    ] {
+        assert!(preserved.contains(anchor), "missing preserved #{anchor}");
+    }
+
+    let (_, table_section) = current
+        .split_once("### 경로별 대조표 (L1~L19)")
+        .expect("route comparison table");
+    let table_body = table_section
+        .split_once("\n### ")
+        .map_or(table_section, |(head, _)| head);
+
+    let mut rows = Vec::new();
+    let mut pr7846_pending = BTreeSet::new();
+    let mut engine_pending = BTreeSet::new();
+    for line in table_body.lines() {
+        if !line.starts_with("| L") {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('|').map(str::trim).collect();
+        assert!(cols.len() >= 7, "malformed table row: {line}");
+        let route_cell = cols[2].trim_matches('`');
+        let (method, template) = route_cell.split_once(' ').expect("method and template");
+        let scope = cols[3].trim_matches('`');
+        rows.push((method, template, scope));
+        if cols[4].contains("NOT_YET_A_COMMAND") {
+            pr7846_pending.insert((method, template));
+        }
+        if cols[5].contains("NOT_YET_A_COMMAND") {
+            engine_pending.insert((method, template));
+        }
+    }
+
+    let server_rows: Vec<(&str, &str, &str)> = DEV_ROUTE_TABLE
+        .iter()
+        .map(|route| (route.method, route.template, route.scope))
+        .collect();
+    assert_eq!(rows, server_rows);
+    assert_eq!(
+        pr7846_pending,
+        BTreeSet::from([
+            ("POST", "/v1/workspaces/{ws}/work-items"),
+            ("POST", "/v1/workspaces/{ws}/work-items/{number}/close"),
+        ])
+    );
+    assert_eq!(engine_pending, NOT_YET_A_COMMAND.into_iter().collect());
+    assert_eq!(rows.len() - engine_pending.len(), Route::ALL.len());
+    for scope in DEV_SCOPES {
+        assert!(current.contains(scope), "missing scope {scope}");
+    }
+    assert!(current.contains(&format!(
+        "| {} | {} | {} | {} (",
+        DEV_ROUTE_TABLE.len(),
+        DEV_SCOPES.len(),
+        Route::ALL.len(),
+        NOT_YET_A_COMMAND.len(),
+    )));
+    assert!(current.contains(&format!(
+        "| {} (`DEV_SCOPES` 전부) |",
+        REQUESTED_SCOPES.len()
+    )));
+
+    // Relative Markdown links in the appended section: verify every `server-rust/` target on
+    // disk inside `server-rust/`, and pin the non-`server-rust/` relative targets without reading
+    // files outside `server-rust/`.
+    let mut server_rust_links = BTreeSet::new();
+    let mut external_links = BTreeSet::new();
+    let mut rest = current;
+    while let Some((_, after_open)) = rest.split_once("](") {
+        let (target, tail) = after_open.split_once(')').expect("closing link paren");
+        rest = tail;
+        if target.starts_with("http://")
+            || target.starts_with("https://")
+            || target.starts_with('#')
+        {
+            continue;
+        }
+        let path_part = target.split('#').next().unwrap_or(target);
+        assert!(
+            !path_part.is_empty()
+                && !path_part.starts_with('/')
+                && !path_part.contains('\\')
+                && !path_part.chars().any(char::is_whitespace),
+            "malformed relative doc link: {target}"
+        );
+        if let Some(rel) = path_part.strip_prefix("../../server-rust/") {
+            assert!(
+                server_rust_root.join(rel).is_file(),
+                "broken server-rust doc link: {target}"
+            );
+            server_rust_links.insert(rel);
+        } else {
+            external_links.insert(path_part);
+        }
+    }
+    assert_eq!(
+        server_rust_links,
+        BTreeSet::from([
+            "crates/momo-auth/src/dev_token.rs",
+            "bins/oort-cli/src/api.rs",
+            "bins/oort-cli/src/login.rs",
+            "bins/oort-cli/tests/wire_constants.rs",
+            "crates/momo-mcp/src/human.rs",
+            "bins/momo-server/src/routes/work_item_list.rs",
+            "bins/momo-server/src/routes/work_items.rs",
+        ])
+    );
+    assert_eq!(
+        external_links,
+        BTreeSet::from([
+            "../adr/0216-oort-cli-terminal-access.md",
+            "openapi.yaml",
+            "../../clients/web/src/features/settings/DevAccessCreateForm.tsx",
+            "../../packages/momo-core/src/features/cliLogin/consent.ts",
+            "../../packages/momo-core/src/features/auth/devAccessModel.ts",
+            "../../packages/momo-core/src/features/workItems/model.ts",
+        ])
+    );
+
+    // Zero live-credential examples anywhere in the contract document.
+    for forbidden in [
+        format!("{DEV_TOKEN_PREFIX}."),
+        format!("{DEV_REFRESH_PREFIX}."),
+        "momo_agent_v1.".to_string(),
+        "momo_pair_v1.".to_string(),
+        "Authorization: Bearer ".to_string(),
+    ] {
+        assert!(
+            !doc.contains(&forbidden),
+            "credential pattern found in doc: {forbidden}"
+        );
     }
 }
