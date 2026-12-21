@@ -210,6 +210,11 @@ pub use model_key_policy::{
     MAX_ALTERNATE_KEY_TRANSMISSIONS_PER_JOB, MAX_TEAM_FALLBACK_KEYS, MODEL_KEY_ISSUANCE_ENV,
     UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
 };
+pub use model_key_policy::{
+    evaluate_member_key_issuance, ExistingIssuanceStatus, ExistingMemberIssuance, IssuanceAction,
+    IssuanceMemberState, IssuancePeriod, IssuancePeriodBalance, MemberIssuanceDecision,
+    MemberIssuanceInput,
+};
 pub use model_vault::{
     build_body_aad, build_wrap_aad, check_absent_master_key, check_absent_master_key_with_policy,
     collect_model_vault_legacy_inventory, inventory_model_vault_rows, open_stored_model_secret,
