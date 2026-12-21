@@ -292,6 +292,11 @@ pub use personal_link::{
     RevokeOutcome, StoredOwnerKey, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION,
     PERSONAL_LINK_REVOKED_ACTION,
 };
+pub use personal_link::{
+    evaluate_direct_personal_key_input, read_direct_personal_key_actor_in_tx,
+    DirectPersonalKeyActor, DirectPersonalKeyCandidate, DirectPersonalKeyInput,
+    DirectPersonalKeyMemberStatus, DirectPersonalKeyProvider, DirectPersonalKeyRefusal,
+};
 pub use presets::{ProviderFormat, ProviderPreset, PROVIDER_PRESETS};
 pub use provider::{
     is_unsafe_secret, redacted_endpoint_label, requires_strict_external_provider, same_origin,
