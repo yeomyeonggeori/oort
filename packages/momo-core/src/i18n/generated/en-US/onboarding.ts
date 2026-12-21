@@ -2,6 +2,194 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "onboarding.access.browserOnly": [
+    {
+      "type": 0,
+      "value": "Available in the Mac app"
+    }
+  ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "For Codex CLI, back up ~/.codex/config.toml before running anything. codex mcp add has rewritten this file and dropped unrelated lines."
+    }
+  ],
+  "onboarding.access.commandClaude": [
+    {
+      "type": 0,
+      "value": "claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'"
+    }
+  ],
+  "onboarding.access.commandCodex": [
+    {
+      "type": 0,
+      "value": "codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN"
+    }
+  ],
+  "onboarding.access.copiedCommand": [
+    {
+      "type": 0,
+      "value": "Copied "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " command"
+    }
+  ],
+  "onboarding.access.copiedPrompt": [
+    {
+      "type": 0,
+      "value": "Copied "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " prompt"
+    }
+  ],
+  "onboarding.access.copyCommand": [
+    {
+      "type": 0,
+      "value": "Copy command"
+    }
+  ],
+  "onboarding.access.copyFailed": [
+    {
+      "type": 0,
+      "value": "Could not copy"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "Before you copy: create a connection in Settings, enter the value in your terminal with read -rs OORT_TOKEN && export OORT_TOKEN, and start the tool from that same terminal. In the copied text, replace <server-url> with your team's oort server address."
+    }
+  ],
+  "onboarding.access.copyPrompt": [
+    {
+      "type": 0,
+      "value": "Copy prompt"
+    }
+  ],
+  "onboarding.access.detail": [
+    {
+      "type": 0,
+      "value": "Connect coding tools on this Mac to oort."
+    }
+  ],
+  "onboarding.access.emptyMessage": [
+    {
+      "type": 0,
+      "value": "No coding tools were found on this Mac. Open an install guide below."
+    }
+  ],
+  "onboarding.access.errorMessage": [
+    {
+      "type": 0,
+      "value": "Could not check tools"
+    }
+  ],
+  "onboarding.access.guideOpened": [
+    {
+      "type": 0,
+      "value": "Opened the "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " install guide in your browser."
+    }
+  ],
+  "onboarding.access.guideOpenFailed": [
+    {
+      "type": 0,
+      "value": "Could not open the install guide in your browser."
+    }
+  ],
+  "onboarding.access.installGuide": [
+    {
+      "type": 0,
+      "value": "Install guide"
+    }
+  ],
+  "onboarding.access.notGuidedYet": [
+    {
+      "type": 0,
+      "value": "Not guided yet"
+    }
+  ],
+  "onboarding.access.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this coding tool. My token is already in the "
+    },
+    {
+      "type": 1,
+      "value": "envVar"
+    },
+    {
+      "type": 0,
+      "value": " environment variable. Follow the rules and steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never read, print, or write the value of OORT_TOKEN to any file or command argument; use only the variable name or reference syntax.\n- Do not edit config files (.mcp.json, ~/.codex/config.toml, etc.) directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list or codex mcp list). If it already exists, do not overwrite it; stop and ask me.\n2. If oort does not exist yet, add it with the official command for this tool. For tools not listed below (such as Grok Build or Antigravity), stop and tell me secret-free HTTP setup is not guided yet.\n   - Codex CLI: codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN\n   - Claude Code: claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'\n     (Keep the single quotes so ${OORT_TOKEN} is not expanded by the shell.)\n3. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes."
+    }
+  ],
+  "onboarding.access.rescan": [
+    {
+      "type": 0,
+      "value": "Scan again"
+    }
+  ],
+  "onboarding.access.rescanning": [
+    {
+      "type": 0,
+      "value": "Scanning"
+    }
+  ],
+  "onboarding.access.statusChecking": [
+    {
+      "type": 0,
+      "value": "Checking"
+    }
+  ],
+  "onboarding.access.statusInstalled": [
+    {
+      "type": 0,
+      "value": "Installed"
+    }
+  ],
+  "onboarding.access.statusNotInstalled": [
+    {
+      "type": 0,
+      "value": "Not installed"
+    }
+  ],
+  "onboarding.access.title": [
+    {
+      "type": 0,
+      "value": "Connections and permissions"
+    }
+  ],
+  "onboarding.access.toolsDetail": [
+    {
+      "type": 0,
+      "value": "Copy a setup command or prompt for tools found on this Mac."
+    }
+  ],
+  "onboarding.access.toolsHeading": [
+    {
+      "type": 0,
+      "value": "Connect oort to coding tools"
+    }
+  ],
   "onboarding.aiConnectCopy.commandAria": [
     {
       "type": 0,

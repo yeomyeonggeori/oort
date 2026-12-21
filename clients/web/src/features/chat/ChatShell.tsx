@@ -81,6 +81,7 @@ import {
   type QuoteDraft,
 } from "@momo/core/features/timeline/quote";
 import { Timeline, type TimelineJump } from "@/features/timeline/Timeline";
+import { isActiveOriginRefParticipant } from "@/features/timeline/OriginRefLine";
 import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
@@ -1249,6 +1250,29 @@ export function ChatShell() {
     session.member,
     workspaceId,
   ]);
+  // 출처 줄 실시간 묶음 풀기 자격(ADR-0226 D5, #7841): 신호 판정과 분리해 현재 대화(채널·DM) 참여 여부로 가른다.
+  const viewerCanResolveOriginRefs = useMemo(() => {
+    if (stressCount > 0) return false;
+    const me = memberFor(directory, session.member.id);
+    return isActiveOriginRefParticipant({
+      workspaceId,
+      channel,
+      activeChannels: channelsQuery.groups.channels,
+      activeDms: channelsQuery.groups.dms,
+      viewerMember: me,
+      sessionMember: session.member,
+      directoryPending: directoryQuery.isPending,
+    });
+  }, [
+    channel,
+    channelsQuery.groups.channels,
+    channelsQuery.groups.dms,
+    directory,
+    directoryQuery.isPending,
+    session.member,
+    stressCount,
+    workspaceId,
+  ]);
   const channelMemberListStatus: ChannelMemberListStatus = directoryQuery.isFetching
     ? "loading"
     : directoryQuery.error !== null
@@ -1917,7 +1941,9 @@ export function ChatShell() {
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
               channelTopic={channel?.topic}
+              channels={channelsQuery.data}
               isChannelActiveMember={viewerIsActiveChannelMember}
+              canResolveOriginRefs={viewerCanResolveOriginRefs}
               peer={peer}
               dmGroup={dmGroup}
               reachedStart={timeline.reachedStart}
@@ -2033,6 +2059,7 @@ export function ChatShell() {
           realtime={realtime}
           directory={directory}
           channels={channelsQuery.groups.channels}
+          originChannels={channelsQuery.data}
           reactions={timeline.reactions}
           pins={timeline.pins}
           actions={{
@@ -2045,6 +2072,7 @@ export function ChatShell() {
           onOpenWorkSession={openWorkSession}
           onJumpToMessage={onJumpToMessage}
           isChannelActiveMember={viewerIsActiveChannelMember}
+          canResolveOriginRefs={viewerCanResolveOriginRefs}
           isPlayEntrance={timeline.isPlayEntrance}
           onEntranceConsumed={timeline.consumeEntrance}
           onThreadRead={timeline.applyThreadRead}
