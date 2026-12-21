@@ -9531,3 +9531,71 @@ export const restTeamAgent = (workspaceId: string, agentMemberId: string, option
 /** OpenAPI `wakeTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/wake` (separate from `putAgentPause`). */
 export const wakeTeamAgent = (workspaceId: string, agentMemberId: string, options?: TeamAgentRestWakeOptions): Promise<TeamAgentLifecycleResponse> =>
   postTeamAgentRestWake(workspaceId, agentMemberId, "wake", options);
+
+// ---- Channel archive & unarchive (ADR-0229 D1-8·R19·D3 · ADR-0225, #7884) --
+export const CHANNEL_ARCHIVE_CONFLICT_CODES = [
+  "default_channel_not_archivable", "channel_not_archived", "channel_name_conflict", "general_channel_locked",
+] as const;
+export type ChannelArchiveConflictCode = (typeof CHANNEL_ARCHIVE_CONFLICT_CODES)[number];
+export type ChannelArchiveAction = "archive" | "unarchive";
+export interface ChannelArchiveRequestOptions { signal?: AbortSignal }
+export interface UnarchiveChannelOptions extends ChannelArchiveRequestOptions { name?: string }
+export interface UnarchiveChannelBody { name?: string }
+export interface ChannelArchiveWireExpected { action: ChannelArchiveAction; workspaceId?: string; channelId?: string }
+
+/** Closed 1-key body for `POST .../unarchive`: omits `name` when unnamed, never appends suffixes. */
+export function buildUnarchiveChannelBody(options?: Pick<UnarchiveChannelOptions, "name">): UnarchiveChannelBody {
+  if (options === undefined || options.name === undefined) return {};
+  if (typeof options.name !== "string" || options.name.trim() === "") throw new RangeError("Replacement channel name must be a non-empty string");
+  return { name: options.name };
+}
+
+function optionalWireField<T>(source: Record<string, unknown>, key: string, kind: "string" | "boolean"): T | undefined {
+  const v = source[key];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== kind) throw new WireShapeError();
+  return v as T;
+}
+
+/** Parse `UpdateChannelResponse` (`{ channel }`) for archive/unarchive; whitelist-copies permitted `Channel` keys. */
+export function channelArchiveResultFromWire(value: unknown, expected: ChannelArchiveWireExpected): Channel {
+  const raw = record(responseRecord(value).channel);
+  if (raw === null) throw new WireShapeError();
+  const id = requiredIdField(raw, "id"), workspaceId = requiredIdField(raw, "workspaceId"), kind = str(raw, "kind"), muted = bool(raw, "muted");
+  if ((kind !== "public" && kind !== "private") || muted === undefined || raw.isGroup === true || (raw.dmKey !== undefined && raw.dmKey !== null)) throw new WireShapeError();
+  const expectedWs = expected.workspaceId?.trim().toLowerCase() || undefined, expectedCh = expected.channelId?.trim().toLowerCase() || undefined;
+  if ((expectedWs !== undefined && workspaceId !== expectedWs) || (expectedCh !== undefined && id !== expectedCh)) throw new WireShapeError();
+  const archivedAtMs = optionalSafeIntField(raw, "archivedAtMs"), isDefault = optionalWireField<boolean>(raw, "isDefault", "boolean");
+  if ((expected.action === "archive" && (archivedAtMs === undefined || isDefault === true)) || (expected.action === "unarchive" && archivedAtMs !== undefined)) throw new WireShapeError();
+  const name = optionalWireField<string>(raw, "name", "string"), topic = optionalWireField<string>(raw, "topic", "string"), browseListed = optionalWireField<boolean>(raw, "browseListed", "boolean");
+  const parsedIds = raw.memberIds === undefined || raw.memberIds === null ? undefined : stringArrayField(raw, "memberIds");
+  if (parsedIds === null) throw new WireShapeError();
+  const memberIds = parsedIds?.map((entry) => entry.toLowerCase());
+  return {
+    id, workspaceId, kind, muted, activeHuddle: channelActiveHuddleFromWire(raw.active_huddle),
+    ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }), ...(memberIds === undefined ? {} : { memberIds }),
+    ...(archivedAtMs === undefined ? {} : { archivedAtMs }), ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),
+  };
+}
+
+async function postChannelArchiveAction(
+  workspaceId: string, channelId: string, action: ChannelArchiveAction, options: UnarchiveChannelOptions = {}
+): Promise<Channel> {
+  const ws = workspaceId.trim().toLowerCase(), ch = channelId.trim().toLowerCase();
+  if (!ws || !ch) throw new WireShapeError();
+  const body = action === "unarchive" ? buildUnarchiveChannelBody(options) : undefined;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channels/${encodeURIComponent(ch)}/${action}`, {
+    method: "POST", cache: "no-store", ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed during channel archive request.";
+    throw typeof DOMException === "function" ? new DOMException(msg, "AbortError") : Object.assign(new Error(msg), { name: "AbortError" });
+  }
+  return channelArchiveResultFromWire(raw, { action, workspaceId: ws, channelId: ch });
+}
+
+/** OpenAPI `archiveChannel`: archives a public/private channel without leaving or removing members (#7884). */
+export const archiveChannel = (workspaceId: string, channelId: string, options?: ChannelArchiveRequestOptions): Promise<Channel> => postChannelArchiveAction(workspaceId, channelId, "archive", options);
+/** OpenAPI `unarchiveChannel`: restores an archived channel under its same id; omits `name` unless explicitly given (#7884). */
+export const unarchiveChannel = (workspaceId: string, channelId: string, options?: UnarchiveChannelOptions): Promise<Channel> => postChannelArchiveAction(workspaceId, channelId, "unarchive", options);
