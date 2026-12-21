@@ -26,6 +26,7 @@
 //! | `c1_concurrent_double_close_next_month_charges_the_original_month_once` | (#7252) drop the advisory lock + `FOR UPDATE` or the `already_closed` return from `model_key_ledger_close_unknown`, close in `now()`'s period, or skip the closing audit |
 //! | `c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothing` | (#7252) drop the owner/admin or personal-owner check, the `app.requester_member_id` match, the evidence check, or the `app.workspace_id` match; grant EXECUTE beyond `momo_app`; or write the audit outside the closing transaction |
 //! | `w1_two_requesters_on_two_team_keys_race_for_the_workspace_ceiling_and_one_reserves` | (#7256) drop or narrow the workspace advisory lock in `model_key_ledger_reserve`, or sum only the requested key's balance under the workspace ceiling |
+//! | `w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve` | (#7737 · #7994) weaken owner/admin-only auth, drop `check_workspace_monthly_cap_write_allowed` (letting numeric PUT persist before enforcement is ready), break `null` clear + atomic audit rollback, or ignore pre-existing workspace cap during concurrent reserves |
 //! | `w2_workspace_monthly_cap_crossing_from_real_settle_and_budget_totals` | (#7943) add active/unknown reservations to confirmed spend, skip `SettleOutcome::Settled` or `b_conf < cap` guard, or drop workspace/month match in `evaluate_workspace_monthly_cap_crossing` |
 //! | `f1_replay_carries_existing_attempt_status_and_denies_transmit_right_for_finished_attempts` | (#6592 AC1) drop `attempt_status` on replay or treat `IdempotentReplay` as `KeyLimitVerdict::Fits` / granted transmit right |
 //! | `f2_settle_release_state_guards_and_unknown_close_preserves_sibling_active_reservation` | (#6592 AC2) let worker settle/release proceed on `unknown` without `55000` guard, or subtract unknown close from `active_reserved` |
@@ -5749,13 +5750,16 @@ async fn f5_limit_guard_allows_fk_update_after_key_delete_while_blocking_identit
 }
 
 // ---------------------------------------------------------------------------
-// #7737 (로18-3 앞 · 설정 길) — GET/PUT /v1/workspaces/{ws}/model-key-monthly-cap
+// #7737 · #7994 (로18-3 · 끊기 점검) — GET/PUT /v1/workspaces/{ws}/model-key-monthly-cap
 //   - Owner/Admin allow, Member/Guest/Agent/Foreign-Admin/Install-Op deny (0 writes, 0 audits)
-//   - Integer micro-USD bounds (0..=1e12) + null clear, closed 400 on negative/decimal/overflow
-//   - Atomic same-tx audit (actor/time/before/after), idempotent repeat (1 change / 1 audit),
-//     audit-failure rollback (0 changes persisted)
-//   - Live concurrent reserve (cap 10, spent 8, two concurrent 2 USD -> 1 reserved + 1 stop)
-//     via API-set cap only (no direct UPDATE workspace), cross-ws isolation, and clear -> uncapped
+//   - Invalid values (negative, > 1e12, decimal, string, missing, unknown) -> closed 400 (0 writes)
+//   - #7994 cut-over: setting or changing any numeric cap (0, positive, max) is refused with
+//     `400 workspace_monthly_cap_unavailable` (0 DB writes, 0 audits), while explicit `null`
+//     (clear to unlimited) stays allowed with atomic audit, idempotent repeat, and rollback on
+//     audit failure
+//   - Pre-existing stored cap (seeded via SQL): GET reads it, numeric PUT change is refused,
+//     live concurrent reserve enforces it (cap 10, spent 8, two concurrent 2 USD -> 1 reserved +
+//     1 stop), cross-ws isolation holds, and `PUT null` clears it back to uncapped
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -5931,36 +5935,132 @@ async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve()
     assert_eq!(read_db_cap(fx_a.ws).await, None);
     assert!(read_cap_audits(fx_a.ws).await.is_empty());
 
-    // 4) Admin sets cap = 10 USD -> 200, stored = 10 USD, 1 audit row (actor/time/before/after).
-    let set_resp = http
+    // 4) #7994 cut-over: setting any new numeric cap (0, typical amount, max bound) by owner or
+    //    admin must be refused with `400 workspace_monthly_cap_unavailable` (0 DB writes, 0 audits).
+    for (label, tok, amount) in [
+        ("admin_10_usd", &tok_a_admin, 10 * USD),
+        ("owner_zero", &tok_a_owner, 0_i64),
+        (
+            "owner_max",
+            &tok_a_owner,
+            momo_settings::MAX_KEY_LIMIT_MICRO_USD,
+        ),
+    ] {
+        let resp = http
+            .put(&cap_url)
+            .bearer_auth(tok)
+            .json(&json!({"monthlyCapMicroUsd": amount}))
+            .send()
+            .await
+            .expect("cut-over refused PUT");
+        assert_eq!(resp.status(), 400, "{label} numeric cap must be 400");
+        let body: Value = resp.json().await.expect("parse cut-over 400");
+        assert_eq!(
+            body["error"]["code"], "workspace_monthly_cap_unavailable",
+            "{label} closed unavailable code"
+        );
+    }
+    assert_eq!(read_db_cap(fx_a.ws).await, None);
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
+
+    // 5) Positive control: explicit `null` on an already-uncapped workspace succeeds as a 200 no-op
+    //    (0 DB changes, 0 audit rows).
+    let noop_null_resp = http
         .put(&cap_url)
         .bearer_auth(&tok_a_admin)
-        .json(&json!({"monthlyCapMicroUsd": 10 * USD}))
+        .json(&json!({"monthlyCapMicroUsd": null}))
         .send()
         .await
-        .expect("admin PUT 10 USD");
-    assert_eq!(set_resp.status(), 200);
-    let set_body: Value = set_resp.json().await.expect("parse set body");
-    assert_eq!(set_body["monthlyCapMicroUsd"], 10 * USD);
-    assert_eq!(read_db_cap(fx_a.ws).await, Some(10 * USD));
+        .expect("no-op null PUT");
+    assert_eq!(noop_null_resp.status(), 200);
+    let noop_null_body: Value = noop_null_resp.json().await.expect("parse no-op null body");
+    assert!(noop_null_body["monthlyCapMicroUsd"].is_null());
+    assert_eq!(read_db_cap(fx_a.ws).await, None);
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
 
-    // 5) Same value sent a second time -> 200, STILL 1 change and 1 audit row total.
-    let dup_resp = http
-        .put(&cap_url)
+    // 6) Pre-existing cap (10 USD seeded in DB): GET returns it, changing to any numeric cap (even
+    //    repeating 10 USD or 0) is refused with `400 workspace_monthly_cap_unavailable` (0 writes,
+    //    0 audits), while the stored 10 USD cap stays intact.
+    sqlx::query("UPDATE workspace SET model_key_monthly_cap_micro_usd = $2 WHERE id = $1")
+        .bind(fx_a.ws)
+        .bind(10 * USD)
+        .execute(&su)
+        .await
+        .expect("seed pre-existing workspace cap");
+
+    let get_existing = http
+        .get(&cap_url)
         .bearer_auth(&tok_a_owner)
-        .json(&json!({"monthlyCapMicroUsd": 10 * USD}))
         .send()
         .await
-        .expect("owner repeat PUT 10 USD");
-    assert_eq!(dup_resp.status(), 200);
-    let audits = read_cap_audits(fx_a.ws).await;
-    assert_eq!(audits.len(), 1, "same value twice must produce 1 audit row");
-    assert_eq!(audits[0].0, Some(fx_a.admin.id));
-    assert!(audits[0].1["changed_at_ms"].is_i64());
-    assert!(audits[0].1["before_monthly_cap_micro_usd"].is_null());
-    assert_eq!(audits[0].1["after_monthly_cap_micro_usd"], 10 * USD);
+        .expect("GET pre-existing cap");
+    assert_eq!(get_existing.status(), 200);
+    let get_existing_body: Value = get_existing.json().await.expect("parse GET pre-existing");
+    assert_eq!(get_existing_body["monthlyCapMicroUsd"], 10 * USD);
 
-    // 6) Audit insert failure rolls back the workspace cap update (0 changes persisted).
+    for (label, tok, amount) in [
+        ("change_25_usd", &tok_a_admin, 25 * USD),
+        ("repeat_same_10_usd", &tok_a_owner, 10 * USD),
+        ("change_zero", &tok_a_owner, 0_i64),
+    ] {
+        let resp = http
+            .put(&cap_url)
+            .bearer_auth(tok)
+            .json(&json!({"monthlyCapMicroUsd": amount}))
+            .send()
+            .await
+            .expect("change numeric cap PUT");
+        assert_eq!(resp.status(), 400, "{label} must be 400");
+        let body: Value = resp.json().await.expect("parse change 400");
+        assert_eq!(
+            body["error"]["code"], "workspace_monthly_cap_unavailable",
+            "{label} closed unavailable code"
+        );
+    }
+    assert_eq!(read_db_cap(fx_a.ws).await, Some(10 * USD));
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
+
+    // 7) Live concurrent reservation using the stored 10 USD cap (caller passes None):
+    //    cap 10 USD, settled 8 USD, two concurrent 2 USD reserves -> 1 Reserved + 1 StopWorkspaceCapExceeded.
+    let mut r1 = wsc_req(fx_a.ws, fx_a.run, 701, keys[0], &model_a, 2);
+    r1.workspace_limit_micro_usd = None;
+    let mut r2 = wsc_req(fx_a.ws, run_a2, 702, keys[1], &model_a, 2);
+    r2.workspace_limit_micro_usd = None;
+    let (res1, res2) = tokio::join!(run_reserve(&worker, r1), run_reserve(&worker, r2));
+    let (res1, res2) = (res1.expect("reserve 1"), res2.expect("reserve 2"));
+    let outcomes = [res1.outcome, res2.outcome];
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|o| **o == ReserveOutcome::Reserved)
+            .count(),
+        1,
+        "exactly 1 of 2 concurrent 2-USD requests fits in stored 10-USD cap: {outcomes:?}"
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|o| **o == ReserveOutcome::StopWorkspaceCapExceeded)
+            .count(),
+        1,
+        "second concurrent request must hit StopWorkspaceCapExceeded: {outcomes:?}"
+    );
+    let winner_attempt = res1.attempt_id.or(res2.attempt_id).expect("winner attempt");
+    let winner_run = if res1.attempt_id.is_some() {
+        fx_a.run
+    } else {
+        run_a2
+    };
+    wsc_settle(&worker, fx_a.ws, winner_run, winner_attempt, 2).await;
+    assert_eq!(wsc_sums(&su, fx_a.ws).await.0, 10 * USD);
+
+    // Cross-workspace isolation: workspace B (uncapped) is NOT blocked by workspace A's cap.
+    let mut rb = wsc_req(fx_b.ws, fx_b.run, 703, keys[0], &model_b, 5);
+    rb.workspace_limit_micro_usd = None;
+    let rb_res = run_reserve(&worker, rb).await.expect("ws_b reserve");
+    assert_eq!(rb_res.outcome, ReserveOutcome::Reserved);
+
+    // 8) Audit insert failure rolls back clearing the pre-existing workspace cap (0 changes persisted).
     sqlx::query(
         "CREATE OR REPLACE FUNCTION test_fail_ws_cap_audit() RETURNS trigger \
          LANGUAGE plpgsql AS $$ BEGIN \
@@ -5988,10 +6088,10 @@ async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve()
     let fail_resp = http
         .put(&cap_url)
         .bearer_auth(&tok_a_owner)
-        .json(&json!({"monthlyCapMicroUsd": 25 * USD}))
+        .json(&json!({"monthlyCapMicroUsd": null}))
         .send()
         .await
-        .expect("audit-fail PUT");
+        .expect("audit-fail clear PUT");
     sqlx::query("DROP TRIGGER IF EXISTS test_fail_ws_cap_audit_trg ON audit_log")
         .execute(&su)
         .await
@@ -6004,52 +6104,12 @@ async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve()
     assert_eq!(
         read_db_cap(fx_a.ws).await,
         Some(10 * USD),
-        "failed audit write must roll back workspace monthly cap update"
+        "failed audit write must roll back workspace monthly cap clear"
     );
-    assert_eq!(read_cap_audits(fx_a.ws).await.len(), 1);
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
 
-    // 7) Live concurrent reservation using ONLY the API-set cap (caller passes None):
-    //    cap 10 USD, settled 8 USD, two concurrent 2 USD reserves -> 1 Reserved + 1 StopWorkspaceCapExceeded.
-    let mut r1 = wsc_req(fx_a.ws, fx_a.run, 701, keys[0], &model_a, 2);
-    r1.workspace_limit_micro_usd = None;
-    let mut r2 = wsc_req(fx_a.ws, run_a2, 702, keys[1], &model_a, 2);
-    r2.workspace_limit_micro_usd = None;
-    let (res1, res2) = tokio::join!(run_reserve(&worker, r1), run_reserve(&worker, r2));
-    let (res1, res2) = (res1.expect("reserve 1"), res2.expect("reserve 2"));
-    let outcomes = [res1.outcome, res2.outcome];
-    assert_eq!(
-        outcomes
-            .iter()
-            .filter(|o| **o == ReserveOutcome::Reserved)
-            .count(),
-        1,
-        "exactly 1 of 2 concurrent 2-USD requests fits in 10-USD cap set via API: {outcomes:?}"
-    );
-    assert_eq!(
-        outcomes
-            .iter()
-            .filter(|o| **o == ReserveOutcome::StopWorkspaceCapExceeded)
-            .count(),
-        1,
-        "second concurrent request must hit StopWorkspaceCapExceeded: {outcomes:?}"
-    );
-    let winner_attempt = res1.attempt_id.or(res2.attempt_id).expect("winner attempt");
-    let winner_run = if res1.attempt_id.is_some() {
-        fx_a.run
-    } else {
-        run_a2
-    };
-    wsc_settle(&worker, fx_a.ws, winner_run, winner_attempt, 2).await;
-    assert_eq!(wsc_sums(&su, fx_a.ws).await.0, 10 * USD);
-
-    // Cross-workspace isolation: workspace B (uncapped) is NOT blocked by workspace A's cap.
-    let mut rb = wsc_req(fx_b.ws, fx_b.run, 703, keys[0], &model_b, 5);
-    rb.workspace_limit_micro_usd = None;
-    let rb_res = run_reserve(&worker, rb).await.expect("ws_b reserve");
-    assert_eq!(rb_res.outcome, ReserveOutcome::Reserved);
-
-    // 8) Clearing cap to null via PUT -> 200, 2nd audit row (before 10 USD -> after null),
-    //    and subsequent 2 USD reserve in workspace A succeeds with 0 cap stop.
+    // 9) Clearing pre-existing cap to null via PUT -> 200, 1 audit row (before 10 USD -> after null),
+    //    idempotent repeat stays at 1 audit row, and subsequent 2 USD reserve in workspace A succeeds.
     let clear_resp = http
         .put(&cap_url)
         .bearer_auth(&tok_a_owner)
@@ -6059,14 +6119,27 @@ async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve()
         .expect("clear cap PUT");
     assert_eq!(clear_resp.status(), 200);
     assert_eq!(read_db_cap(fx_a.ws).await, None);
+    let dup_clear_resp = http
+        .put(&cap_url)
+        .bearer_auth(&tok_a_admin)
+        .json(&json!({"monthlyCapMicroUsd": null}))
+        .send()
+        .await
+        .expect("repeat clear cap PUT");
+    assert_eq!(dup_clear_resp.status(), 200);
     let audits_after_clear = read_cap_audits(fx_a.ws).await;
-    assert_eq!(audits_after_clear.len(), 2);
-    assert_eq!(audits_after_clear[1].0, Some(fx_a.owner.id));
     assert_eq!(
-        audits_after_clear[1].1["before_monthly_cap_micro_usd"],
+        audits_after_clear.len(),
+        1,
+        "clearing then repeating null must produce 1 audit row total"
+    );
+    assert_eq!(audits_after_clear[0].0, Some(fx_a.owner.id));
+    assert!(audits_after_clear[0].1["changed_at_ms"].is_i64());
+    assert_eq!(
+        audits_after_clear[0].1["before_monthly_cap_micro_usd"],
         10 * USD
     );
-    assert!(audits_after_clear[1].1["after_monthly_cap_micro_usd"].is_null());
+    assert!(audits_after_clear[0].1["after_monthly_cap_micro_usd"].is_null());
 
     let mut r_after_clear = wsc_req(fx_a.ws, fx_a.run, 704, keys[0], &model_a, 2);
     r_after_clear.workspace_limit_micro_usd = None;

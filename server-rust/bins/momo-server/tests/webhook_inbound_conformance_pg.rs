@@ -1470,12 +1470,31 @@ async fn inbound_reads_stored_signal_settings_blocks_departed_agent_and_ignores_
         )
     );
 
-    // Assign agent + settings (default stage -> open_work) on both native & raw_json.
+    // Assign agent + notify_only settings via PATCH, then seed pre-existing open_work in DB (#7987).
     for id in [creds.installation.to_string(), raw_id.clone()] {
-        let r = http.patch(patch_url(&id)).bearer_auth(&token)
+        let refused = http
+            .patch(patch_url(&id))
+            .bearer_auth(&token)
             .json(&json!({"assignedAgentId": agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"]}))
-            .send().await.unwrap();
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(refused.status(), 400);
+        let r = http
+            .patch(patch_url(&id))
+            .bearer_auth(&token)
+            .json(&json!({"assignedAgentId": agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"], "automationStage": "notify_only"}))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.status(), 200);
+        sqlx::query(
+            "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+        )
+        .bind(&id)
+        .execute(&su)
+        .await
+        .unwrap();
     }
 
     // Receive path reads stored values -> NextChecks -> Blocked(AssigneePerson), 0 runs (AC-7, AC-11).
@@ -1567,8 +1586,13 @@ async fn inbound_reads_stored_signal_settings_blocks_departed_agent_and_ignores_
             .await
             .unwrap()
             .status(),
-        200
+        400
     );
+    sqlx::query("UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1")
+        .bind(creds.installation)
+        .execute(&su)
+        .await
+        .unwrap();
 
     // Agent leaves channel or is suspended -> post succeeds, does NOT reach AssigneePerson, 0 runs (AC-10).
     for (close_sql, reopen_sql, delivery) in [
@@ -2366,7 +2390,7 @@ async fn rotate_three_dialects_overlap_cut_paused_roles_and_settings() {
 
     let tid = &ids[0];
     let body = json!({
-        "assignedAgentId": ag, "automationStage": "open_work", "ingressStatus": "paused",
+        "assignedAgentId": ag, "automationStage": "notify_only", "ingressStatus": "paused",
         "automationPaused": true, "signalType": "feedback", "signalSeverity": "urgent",
         "groupKeyPath": ["ticket", "id"],
     });
@@ -2379,6 +2403,13 @@ async fn rotate_three_dialects_overlap_cut_paused_roles_and_settings() {
         .json()
         .await
         .unwrap();
+    sqlx::query(
+        "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+    )
+    .bind(tid)
+    .execute(&su)
+    .await
+    .unwrap();
     let cfg_sql = "SELECT row_to_json(t)::text FROM (SELECT assigned_agent_id,automation_stage,ingress_status,automation_paused,signal_type,signal_severity,group_key_path FROM webhook_installation WHERE id=$1::uuid) t";
     let q_cfg = || sqlx::query_scalar::<_, String>(cfg_sql).bind(tid);
     let before = q_cfg().fetch_one(&su).await.unwrap();

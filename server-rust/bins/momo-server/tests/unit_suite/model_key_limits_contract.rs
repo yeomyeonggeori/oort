@@ -21,7 +21,8 @@ use momo_server::routes::model_key_limits::{
     ModelKeyUnknownHoldListResponse, MODEL_KEY_LIMITS_SCHEMA, MODEL_KEY_LIMIT_SCHEMA,
     MODEL_KEY_UNKNOWN_ATTEMPTS_SCHEMA, MODEL_KEY_UNKNOWN_ATTEMPT_CLOSE_SCHEMA,
     MODEL_KEY_UNKNOWN_HOLDS_SCHEMA, MODEL_KEY_UNKNOWN_HOLD_CONFIRM_SCHEMA,
-    WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA, WORKSPACE_SPEND_SCOPE_NOTE,
+    WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA, WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE,
+    WORKSPACE_SPEND_SCOPE_NOTE,
 };
 use momo_settings::{
     KeyLimitScope, ModelKeyLimitRecord, ModelKeyUnknownAlertAudience, ModelKeyUnknownAlertReason,
@@ -272,6 +273,18 @@ fn openapi_schemas_match_model_key_limit_wire_dtos_and_forbid_secrets_or_actual_
     assert!(
         yaml.contains("\n  /v1/workspaces/{workspaceId}/model-key-monthly-cap:\n"),
         "openapi.yaml must declare /v1/workspaces/{{workspaceId}}/model-key-monthly-cap"
+    );
+    let cap_header = "\n  /v1/workspaces/{workspaceId}/model-key-monthly-cap:\n";
+    let cap_start = yaml
+        .find(cap_header)
+        .expect("model-key-monthly-cap path in openapi.yaml")
+        + cap_header.len();
+    let cap_rest = &yaml[cap_start..];
+    let cap_end = cap_rest.find("\n  /").unwrap_or(cap_rest.len());
+    let cap_slice = &cap_rest[..cap_end];
+    assert!(
+        cap_slice.contains(WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE),
+        "PUT /model-key-monthly-cap must document {WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE} (#7994)"
     );
 }
 

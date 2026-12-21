@@ -7978,8 +7978,11 @@
         Revoked installations return 409. Assigning an agent requires an active workspace
         agent in the bound channel (and an approved channel for external connections).
         Omitting `automationStage` when changing `assignedAgentId` defaults to `notify_only`
-        without an agent and `open_work` with one; `pull_request` is refused until a
-        repository allowlist exists. Designating `assigneeMemberId` requires an active
+        without an agent and `open_work` with one. While incoming webhook automatic execution
+        is unavailable, any change that selects or raises `automationStage` above `notify_only`
+        or sets `automationPaused` to `false` is refused (`webhook_automation_unavailable`),
+        while receive and `notify_only` settings remain writable. Designating `assigneeMemberId`
+        requires an active
         non-guest human member of the signal channel; nominating someone other than the
         caller records `pendingAssigneeMemberId` without switching `assigneeMemberId` until
         the nominee accepts via `assignee-decision` (before acceptance, the creating admin
@@ -8010,7 +8013,7 @@
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, invalid setting value, signal limit outside server ceilings (`invalid_signal_limits`), ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
+          description: Empty update, unknown field, invalid setting value, signal limit outside server ceilings (`invalid_signal_limits`), ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), raising `automationStage` above `notify_only` or resuming automatic execution while unavailable (`webhook_automation_unavailable`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
           content:
             application/json:
               schema:
