@@ -17,6 +17,8 @@ export interface SessionStamp {
   readonly epoch: number;
   /** `workspaceId:memberId` of the stored session, lowercased; null when none. */
   readonly member: string | null;
+  /** `member.kind` of the stored session (`"human"` or `"agent"`); null when none. */
+  readonly memberKind: "human" | "agent" | null;
   /** The stored server. */
   readonly server: string;
   /**
@@ -40,6 +42,7 @@ export function sessionStamp(): SessionStamp {
   return {
     epoch,
     member: member ? `${member.workspaceId}:${member.id}`.toLowerCase() : null,
+    memberKind: member?.kind === "human" || member?.kind === "agent" ? member.kind : null,
     server: apiBase(),
     account: currentAccount(),
   };
