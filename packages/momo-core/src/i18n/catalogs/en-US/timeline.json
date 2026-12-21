@@ -896,7 +896,7 @@
   "timeline.origin.channelThread": "#{channel} › Thread",
   "timeline.origin.dm": "Conversation with {name}",
   "timeline.origin.deleted": "Deleted message",
-  "timeline.origin.lineReady": "{who} · ↗ {where}",
+  "timeline.origin.lineReady": "{who} · {where}",
   "timeline.origin.linePlain": "{who} · {where}",
   "timeline.originRef.requestedBy": "Requested by {name}",
   "timeline.originRef.requestedSelf": "Your request",

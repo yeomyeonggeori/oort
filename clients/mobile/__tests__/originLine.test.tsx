@@ -53,7 +53,8 @@ describe('OriginLine · MessageRow 출처 한 줄 (#7842)', () => {
   it('묶음 첫 글에만 답글 줄 크기로 한 줄, origin 없음·모방·mention·이어지는 줄 0건, VoiceOver 순서', () => {
     const {rerender} = render(<MessageRow {...ROW()} />);
     const node = screen.getByTestId('origin-line-text');
-    expect(node.props).toMatchObject({children: '김인턴 님 요청 · ↗ #배포', numberOfLines: 1, maxFontSizeMultiplier: HEAD_MAX_SCALE});
+    expect(node.props).toMatchObject({children: '김인턴 님 요청 · #배포', numberOfLines: 1, maxFontSizeMultiplier: HEAD_MAX_SCALE});
+    expect(String(node.props.children)).not.toContain('↗');
     expect(flat(node.props.style)).toMatchObject({fontSize: font.meta, lineHeight: line.meta});
     expect(screen.queryByRole('button', {name: /배포/})).toBeNull();
     const label = String(screen.getByTestId('message-row').props.accessibilityLabel);
@@ -64,11 +65,11 @@ describe('OriginLine · MessageRow 출처 한 줄 (#7842)', () => {
   });
   it('D7 여섯 경우 · hidden 비공개 경계 · 목록 밖 deleted 숨김 · 보관 채널 서버 범위 · sameMessageRowProps 교체', () => {
     const ctx = {directory: DIR, channels: CHS, myMemberId: SELF_ID, formatMessage: formatIsolatedKoreanMessage};
-    expect([originLineCopy(READY, ctx).visual, originLineCopy({...READY, rootId: 'r-1'}, ctx).visual, originLineCopy({...READY, channelId: CH_DM}, ctx).visual, originLineCopy({...READY, onBehalfOfMemberId: SELF_ID}, ctx).visual]).toEqual(['김인턴 님 요청 · ↗ #배포', '김인턴 님 요청 · ↗ #배포 › 스레드', '김인턴 님 요청 · ↗ 김인턴 님과의 대화', '내 요청 · ↗ #배포']);
+    expect([originLineCopy(READY, ctx).visual, originLineCopy({...READY, rootId: 'r-1'}, ctx).visual, originLineCopy({...READY, channelId: CH_DM}, ctx).visual, originLineCopy({...READY, onBehalfOfMemberId: SELF_ID}, ctx).visual]).toEqual(['김인턴 님 요청 · #배포', '김인턴 님 요청 · #배포 › 스레드', '김인턴 님 요청 · 김인턴 님과의 대화', '내 요청 · #배포']);
     const hid = originLineCopy({id: STUB.id, role: 'origin', kind: 'message', state: 'hidden', onBehalfOfMemberId: OTHER_ID, channelId: CH_PRIV, excerpt: '비밀발췌'}, ctx);
     expect(hid).toMatchObject({visual: '김인턴 님 요청 · 볼 수 없는 대화', spoken: '김인턴 님 요청, 볼 수 없는 대화', muted: true});
     for (const leak of ['↗', '비밀방', '비밀발췌']) { expect(hid.visual).not.toContain(leak); expect(hid.spoken).not.toContain(leak); }
-    expect([originLineCopy({...READY, state: 'deleted'}, ctx).visual, originLineCopy({...READY, onBehalfOfMemberId: GONE}, ctx).visual, originLineCopy({...READY, onBehalfOfMemberId: undefined}, ctx).visual, originLineCopy({...READY, channelId: CH_ARCH}, ctx).visual, originLineCopy({...READY, channelId: CH_ARCH}, {...ctx, channels: CHS.filter(c => !c.archivedAtMs)}).visual]).toEqual(['김인턴 님 요청 · 지워진 글', '나간 멤버 요청 · ↗ #배포', '요청으로 보낸 글 · ↗ #배포', '김인턴 님 요청 · ↗ #보관방', '김인턴 님 요청 · 볼 수 없는 대화']);
+    expect([originLineCopy({...READY, state: 'deleted'}, ctx).visual, originLineCopy({...READY, onBehalfOfMemberId: GONE}, ctx).visual, originLineCopy({...READY, onBehalfOfMemberId: undefined}, ctx).visual, originLineCopy({...READY, channelId: CH_ARCH}, ctx).visual, originLineCopy({...READY, channelId: CH_ARCH}, {...ctx, channels: CHS.filter(c => !c.archivedAtMs)}).visual]).toEqual(['김인턴 님 요청 · 지워진 글', '나간 멤버 요청 · #배포', '요청으로 보낸 글 · #배포', '김인턴 님 요청 · #보관방', '김인턴 님 요청 · 볼 수 없는 대화']);
     // 목록 밖 대화의 deleted는 「지워진 글」로 구분하지 않고 「볼 수 없는 대화」로 숨긴다.
     const delOutside = originLineCopy({...READY, state: 'deleted', channelId: CH_PRIV}, {...ctx, channels: CHS.filter(c => c.id !== CH_PRIV)});
     const delNoList = originLineCopy({...READY, state: 'deleted'}, {...ctx, channels: undefined});
@@ -180,7 +181,7 @@ describe('OriginLine · MessageRow 출처 한 줄 (#7842)', () => {
     await act(async () => {});
     expect(channelsValue?.map(c => c.id)).toContain(CH_PUB);
     let snap = originTextsAndLabels(view);
-    expect(snap.visual).toContain('김인턴 님 요청 · ↗ #배포');
+    expect(snap.visual).toContain('김인턴 님 요청 · #배포');
     expect(snap.visual).toContain('김인턴 님 요청 · 지워진 글');
     expect(snap.visual).toContain('김인턴 님 요청 · 볼 수 없는 대화');
     expect(snap.labels.some(l => l.includes('김인턴 님 요청, #배포'))).toBe(true);
@@ -194,7 +195,7 @@ describe('OriginLine · MessageRow 출처 한 줄 (#7842)', () => {
     await act(async () => { view.rerender(wrap('thread')); });
     await act(async () => {});
     snap = originTextsAndLabels(view);
-    expect(snap.visual).toContain('김인턴 님 요청 · ↗ #배포');
+    expect(snap.visual).toContain('김인턴 님 요청 · #배포');
     expect(snap.visual).toContain('김인턴 님 요청 · 지워진 글');
     expect(snap.labels.some(l => l.includes('답글 정상출') && l.includes('김인턴 님 요청, #배포'))).toBe(true);
     expect(snap.labels.some(l => l.includes('답글 삭제출') && l.includes('김인턴 님 요청, 지워진 글'))).toBe(true);
@@ -347,7 +348,7 @@ describe('OriginLine · MessageRow 출처 한 줄 (#7842)', () => {
     );
     await act(async () => {});
     await act(async () => {});
-    expect(originTextsAndLabels(view).visual).toEqual(['김인턴 님 요청 · ↗ #배포']);
+    expect(originTextsAndLabels(view).visual).toEqual(['김인턴 님 요청 · #배포']);
     expect(channelsValue?.map(c => c.id)).toEqual([CH_PUB]);
 
     await act(async () => { timelineHandle.resolveVisibleOrigins([mLive]); });
@@ -368,6 +369,24 @@ describe('OriginLine · MessageRow 출처 한 줄 (#7842)', () => {
     for (const loc of ['en-US', 'es-419', 'fr-FR', 'ja-JP', 'ko-KR', 'zh-Hans', 'zh-Hant']) {
       const cat = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../../packages/momo-core/src/i18n/catalogs/${loc}/timeline.json`), 'utf8')) as Record<string, string>;
       for (const k of keys) expect((cat[k] ?? '').trim().length).toBeGreaterThan(0);
+      expect(cat['timeline.origin.lineReady']).not.toContain('↗');
+    }
+  });
+  it('누를 수 없는 출처 줄에는 ↗ 없이 요청자와 출처만 일반 글자로 남긴다 (#7990)', () => {
+    const cases: Array<[ResolvedMessageRef, string, string]> = [
+      [READY, '김인턴 님 요청', '#배포'],
+      [{...READY, rootId: 'r-1'}, '김인턴 님 요청', '#배포 › 스레드'],
+      [{...READY, channelId: CH_DM}, '김인턴 님 요청', '김인턴 님과의 대화'],
+      [{...READY, onBehalfOfMemberId: SELF_ID}, '내 요청', '#배포'],
+    ];
+    for (const [ref, who, where] of cases) {
+      const view = render(<OriginLine originRef={ref} directory={DIR} channels={CHS} myMemberId={SELF_ID} />);
+      const text = String(view.getByTestId('origin-line-text').props.children);
+      expect(view.queryAllByRole('button')).toHaveLength(0);
+      expect(text).not.toContain('↗');
+      expect(text).toContain(who);
+      expect(text).toContain(where);
+      view.unmount();
     }
   });
 });

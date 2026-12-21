@@ -896,7 +896,7 @@
   "timeline.origin.channelThread": "#{channel} › 스레드",
   "timeline.origin.dm": "{name} 님과의 대화",
   "timeline.origin.deleted": "지워진 글",
-  "timeline.origin.lineReady": "{who} · ↗ {where}",
+  "timeline.origin.lineReady": "{who} · {where}",
   "timeline.origin.linePlain": "{who} · {where}",
   "timeline.originRef.requestedBy": "{name} 님 요청",
   "timeline.originRef.requestedSelf": "내 요청",
