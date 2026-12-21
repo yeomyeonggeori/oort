@@ -250,5 +250,11 @@
   "memory.timeline.stateClosed": "기간이 닫혔어요",
   "memory.timeline.stateCurrent": "지금 유효해요",
   "memory.timeline.stateDecayed": "오래 쓰지 않아 내려갔어요",
-  "memory.timeline.stateMerged": "다른 기억에 합쳐졌어요"
+  "memory.timeline.stateMerged": "다른 기억에 합쳐졌어요",
+  "memory.topics.denied": "이 채널의 주제를 볼 수 없어요.",
+  "memory.topics.failed": "주제를 불러오지 못했어요.",
+  "memory.topics.heading": "채널별 주제",
+  "memory.topics.itemCount": "확인된 기억 {count, number, ::group-off}개 이상",
+  "memory.topics.noSummaryDetail": "요약 AI를 정하기 전에는 주제를 만들지 않아요. 저장된 기억은 아래에서 볼 수 있어요.",
+  "memory.topics.offHeadline": "팀 기억이 꺼져 있어요."
 }
