@@ -1745,4 +1745,126 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
     await render("all");
     expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
   });
+
+  it("High 1 (r5): 첫 멘션 조회가 대기 중일 때 더 나중에 시작한 전체 조회가 빈 목록을 확정하면, 늦게 도착한 옛 멘션 응답이 비공개 재알림·미리보기를 되살리지 않고 새로 확인한다", async () => {
+    const now = Date.now();
+    let allReturnsEmpty = false;
+    let mentionReverifyMode: "hold_empty" | "empty" | "ok" = "hold_empty";
+    let firstPageCalls = 0;
+    let mentionCalls = 0;
+    let releaseFirstMention: (() => void) | null = null;
+    let releaseReverifyMention: (() => void) | null = null;
+
+    const emptyPage = () =>
+      parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 });
+
+    const syncChannels = () => {
+      const list = [
+        { id: CH, name: "agent-lab" },
+        { id: CH_PRIV, name: "private-room" },
+      ];
+      channelsValue.groups = { channels: list, dms: [{ id: DM, name: null }] };
+      channelsValue.data = [...list, { id: DM, name: null }];
+      channelsValue.isPending = false;
+      channelsValue.isError = false;
+    };
+    syncChannels();
+    channelsValue.refetch = vi.fn(async () => {
+      syncChannels();
+      return { isError: false };
+    });
+
+    api.fetchInbox.mockImplementation(
+      (_ws: string, q: { limit?: number; cursor?: string; filter?: string }) => {
+        if (q.limit === 1) {
+          return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 3 }));
+        }
+        if (q.cursor === undefined) firstPageCalls += 1;
+        if (q.filter === "mention") {
+          mentionCalls += 1;
+          if (mentionCalls === 1) {
+            // 첫 멘션 조회: 더 나중에 시작한 전체 조회가 빈 목록을 확정한 뒤 늦게 옛 재알림으로 도착한다.
+            return new Promise((resolve) => {
+              releaseFirstMention = () => resolve(makeRenotifyPage(now));
+            });
+          }
+          if (mentionReverifyMode === "hold_empty") {
+            return new Promise((resolve) => {
+              releaseReverifyMention = () => resolve(emptyPage());
+            });
+          }
+          if (mentionReverifyMode === "empty") {
+            return Promise.resolve(emptyPage());
+          }
+          return Promise.resolve(makeRenotifyPage(now));
+        }
+        if (allReturnsEmpty) {
+          return Promise.resolve(emptyPage());
+        }
+        return Promise.resolve(makeRenotifyPage(now));
+      }
+    );
+
+    const current = (): Mailbox | null => latest;
+
+    // 1. 전체(all)에서 재알림과 비공개 미리보기 확인(요청 1회).
+    await render("all");
+    expect(firstPageCalls).toBe(1);
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    // 2. 멘션 첫 조회 시작(요청 2회, 아직 응답 미도착 · 캐시 없음).
+    await render("mention");
+    expect(firstPageCalls).toBe(2);
+    expect(releaseFirstMention).not.toBeNull();
+    expect(current()?.mentionRenotify).toBeNull();
+
+    // 3. 멘션 응답을 기다리는 동안 전체로 돌아가 새로 고침(요청 3회) → 빈 목록 · 안 읽은 수 0 확정.
+    allReturnsEmpty = true;
+    await render("all");
+    await act(async () => {
+      current()?.refetch();
+    });
+    await render("all");
+    expect(firstPageCalls).toBe(3);
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries).toEqual([]);
+    expect(current()?.serverUnreadCount).toBe(0);
+
+    // 4. 멘션으로 돌아가 먼저 요청했던 옛 멘션 응답(비공개 재알림·미리보기 포함)을 늦게 받는다.
+    await render("mention");
+    await act(async () => {
+      releaseFirstMention?.();
+      releaseFirstMention = null;
+    });
+    await render("mention");
+
+    // 옛 코드는 3회에서 멈추고 옛 비공개 재알림·미리보기를 되살렸다.
+    // 수리 후: 4번째 새 확인 요청을 보내고, 대기 중에도 비공개 재알림·미리보기는 숨긴다(일반 공개 줄·읽음 수는 유지).
+    expect(firstPageCalls).toBe(4);
+    expect(releaseReverifyMention).not.toBeNull();
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(current()?.serverUnreadCount).toBe(3);
+
+    // 5. 4번째 확인 요청이 빈 목록으로 확정되면 계속 비노출.
+    await act(async () => {
+      releaseReverifyMention?.();
+      releaseReverifyMention = null;
+    });
+    await render("mention");
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries).toEqual([]);
+    expect(current()?.serverUnreadCount).toBe(0);
+
+    // 6. 새로 허용된 응답(요청 5회)을 받은 뒤에만 재알림과 미리보기를 복원한다.
+    mentionReverifyMode = "ok";
+    await act(async () => {
+      current()?.refetch();
+    });
+    await render("mention");
+    expect(firstPageCalls).toBe(5);
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    expect(current()?.mentionRenotify?.entry.preview).toContain("비공개 채널 재알림 미리보기");
+  });
 });

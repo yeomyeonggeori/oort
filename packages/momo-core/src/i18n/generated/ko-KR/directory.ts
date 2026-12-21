@@ -959,6 +959,36 @@ export const catalog: MessageCatalog = {
       "value": "멤버 프로필"
     }
   ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "프로필 변경 알림을 불러오지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "관리자 프로필 변경 알림을 불러오는 중이에요."
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "관리자 프로필 변경 알림"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "프로필 변경 알림 다시 시도"
+    }
+  ],
   "directory.role.cancel": [
     {
       "type": 0,

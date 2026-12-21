@@ -230,10 +230,40 @@ const knownAccessibleChannelsByClient = new WeakMap<
   ReturnType<typeof useQueryClient>,
   Map<string, Set<string>>
 >();
+interface RenotifyFilterOrderState {
+  /** 같은 계정·공간에서 재알림을 보여주는 필터(all·unread·mention)의 첫 쪽 요청 공유 순번. */
+  seq: number;
+  /** 이미 확정(정상 응답·거절·재연결 경계)된 가장 최신 재알림 표시 필터 요청 순번. */
+  latestSettledSeq: number;
+  /** `latestSettledSeq`가 정상 응답으로 확정한 재알림 식별 키(`undefined`면 미확정/거절). */
+  latestSettledKey: string | null | undefined;
+}
+
 const lastSeenRenotifyByClient = new WeakMap<
   ReturnType<typeof useQueryClient>,
   Map<string, ServerMentionRenotify>
 >();
+const renotifyOrderByClient = new WeakMap<
+  ReturnType<typeof useQueryClient>,
+  Map<string, RenotifyFilterOrderState>
+>();
+
+function renotifyOrderStateFor(
+  client: ReturnType<typeof useQueryClient>,
+  accountScope: string,
+): RenotifyFilterOrderState {
+  let byScope = renotifyOrderByClient.get(client);
+  if (!byScope) {
+    byScope = new Map();
+    renotifyOrderByClient.set(client, byScope);
+  }
+  let state = byScope.get(accountScope);
+  if (!state) {
+    state = {seq: 0, latestSettledSeq: 0, latestSettledKey: undefined};
+    byScope.set(accountScope, state);
+  }
+  return state;
+}
 
 function lastRenotifyMapFor(
   client: ReturnType<typeof useQueryClient>,
@@ -366,6 +396,12 @@ export function useMailbox(
   const [lostChannelsVersion, setLostChannelsVersion] = useState(0);
   useEffect(() => {
     if (lastAccountScope.current !== currentAccountScope) {
+      const prevOrder = renotifyOrderStateFor(queryClient, lastAccountScope.current);
+      prevOrder.latestSettledSeq = ++prevOrder.seq;
+      prevOrder.latestSettledKey = undefined;
+      const nextOrder = renotifyOrderStateFor(queryClient, currentAccountScope);
+      nextOrder.latestSettledSeq = ++nextOrder.seq;
+      nextOrder.latestSettledKey = undefined;
       lastAccountScope.current = currentAccountScope;
       connectionEpochRef.current += 1;
       const nextEpoch = connectionEpochRef.current;
@@ -388,21 +424,27 @@ export function useMailbox(
   useEffect(() => {
     if (prevOnlineRef.current === online) return;
     prevOnlineRef.current = online;
+    const orderState = renotifyOrderStateFor(queryClient, accountScopeRef.current);
+    orderState.latestSettledSeq = ++orderState.seq;
+    orderState.latestSettledKey = undefined;
     connectionEpochRef.current += 1;
     const nextEpoch = connectionEpochRef.current;
     channelsInFlightGenRef.current = 0;
     setConnectionEpoch(nextEpoch);
-  }, [online]);
+  }, [online, queryClient]);
   useEffect(() => {
     const wasActive = prevActiveRef.current;
     prevActiveRef.current = active;
     if (!wasActive && active) {
+      const orderState = renotifyOrderStateFor(queryClient, accountScopeRef.current);
+      orderState.latestSettledSeq = ++orderState.seq;
+      orderState.latestSettledKey = undefined;
       connectionEpochRef.current += 1;
       const nextEpoch = connectionEpochRef.current;
       channelsInFlightGenRef.current = 0;
       setConnectionEpoch(nextEpoch);
     }
-  }, [active]);
+  }, [active, queryClient]);
   const context = useFeedContext();
   const channelsQuery = useChannels(workspaceId);
   const tasksProvided = isSurfaceProvided('approvals');
@@ -439,7 +481,10 @@ export function useMailbox(
       const startedRenotifyEpoch = renotifyEpochRef.current;
       const startedScope = `${workspaceId.toLowerCase()}|${member.id.toLowerCase()}`;
       const startedFilterKey = `${startedScope}|${serverFilter}`;
+      const isRenotifyFilter = isRenotifyVisibleInFilter(serverFilter);
+      const orderState = renotifyOrderStateFor(queryClient, startedScope);
       let reqGen = 0;
+      let renotifyOrderSeq = 0;
       if (pageParam === undefined) {
         reverifyInboxRequestedRef.current.set(
           startedFilterKey,
@@ -447,6 +492,9 @@ export function useMailbox(
         );
         reqGen = ++firstPageRequestGenSeqRef.current;
         latestFilterGensRef.current.set(startedFilterKey, reqGen);
+        if (isRenotifyFilter) {
+          renotifyOrderSeq = ++orderState.seq;
+        }
       }
       let page: ServerInboxPage;
       try {
@@ -458,6 +506,12 @@ export function useMailbox(
       } catch (error) {
         // 같은 계정·공간에서 받은편지함 조회가 거절·실패하면 다른 필터에 캐시된 재알림 확인도 즉시 무효화한다(High 1 r4).
         if (startedScope === accountScopeRef.current) {
+          const settledMark =
+            isRenotifyFilter && renotifyOrderSeq > 0 ? renotifyOrderSeq : orderState.seq;
+          if (settledMark >= orderState.latestSettledSeq) {
+            orderState.latestSettledSeq = settledMark;
+            orderState.latestSettledKey = undefined;
+          }
           const nextRenotifyEpoch = renotifyEpochRef.current + 1;
           renotifyEpochRef.current = nextRenotifyEpoch;
           if (startedFilterKey === currentFilterKeyRef.current) {
@@ -470,15 +524,27 @@ export function useMailbox(
         }
         throw error;
       }
+      const isStaleRenotifyOrder =
+        pageParam === undefined &&
+        isRenotifyFilter &&
+        renotifyOrderSeq > 0 &&
+        renotifyOrderSeq < orderState.latestSettledSeq;
       if (
         pageParam === undefined &&
-        startedScope === accountScopeRef.current
+        startedScope === accountScopeRef.current &&
+        !isStaleRenotifyOrder
       ) {
         if (page.mentionRenotify !== undefined) {
           lastRenotifyMapFor(queryClient).set(startedScope, page.mentionRenotify);
-        } else if (isRenotifyVisibleInFilter(serverFilter)) {
+        } else if (isRenotifyFilter) {
           lastRenotifyMapFor(queryClient).delete(startedScope);
         }
+      }
+      if (isStaleRenotifyOrder) {
+        // 더 나중에 시작한 같은 계정·공간의 재알림 표시 필터 조회가 이미 확정됐으므로
+        // 먼저 시작한 이 응답은 확인 상태를 바꾸지 못하고 현재 필터의 새 확인을 허용한다(High 1 r5).
+        reverifyInboxRequestedRef.current.delete(startedFilterKey);
+        return page;
       }
       if (
         pageParam === undefined &&
@@ -488,20 +554,26 @@ export function useMailbox(
         reqGen === latestFilterGensRef.current.get(startedFilterKey)
       ) {
         let verifiedRenotifyEpoch = startedRenotifyEpoch;
+        const nextRenotifyKey = renotifyIdentityKey(page.mentionRenotify);
+        const hasSettledConflict =
+          isRenotifyFilter &&
+          orderState.latestSettledKey !== undefined &&
+          orderState.latestSettledKey !== nextRenotifyKey;
         if (
           verifiedRenotifyEpoch === renotifyEpochRef.current &&
-          isRenotifyVisibleInFilter(serverFilter) &&
-          otherFilterHasConflictingRenotify(
-            queryClient,
-            workspaceId,
-            serverFilter,
-            mountId,
-            startedEpoch,
-            verifiedRenotifyEpoch,
-            renotifyIdentityKey(page.mentionRenotify),
-          )
+          isRenotifyFilter &&
+          (hasSettledConflict ||
+            otherFilterHasConflictingRenotify(
+              queryClient,
+              workspaceId,
+              serverFilter,
+              mountId,
+              startedEpoch,
+              verifiedRenotifyEpoch,
+              nextRenotifyKey,
+            ))
         ) {
-          // 더 최신 응답에서 재알림이 사라졌거나 바뀌었으면 다른 필터의 이전 확인도 무효화한다(High 1 r4).
+          // 더 최신 응답에서 재알림이 사라졌거나 바뀌었으면 다른 필터의 이전 확인도 무효화한다(High 1 r4·r5).
           const nextRenotifyEpoch = renotifyEpochRef.current + 1;
           renotifyEpochRef.current = nextRenotifyEpoch;
           verifiedRenotifyEpoch = nextRenotifyEpoch;
@@ -512,6 +584,10 @@ export function useMailbox(
           setRenotifyEpoch(nextRenotifyEpoch);
         }
         if (verifiedRenotifyEpoch === renotifyEpochRef.current) {
+          if (isRenotifyFilter && renotifyOrderSeq >= orderState.latestSettledSeq) {
+            orderState.latestSettledSeq = renotifyOrderSeq;
+            orderState.latestSettledKey = nextRenotifyKey;
+          }
           const verifiedPage: VerifiedServerInboxPage = {
             ...page,
             __firstPageVerification: {
@@ -731,6 +807,7 @@ export function useMailbox(
     channelsVerified &&
     !channelsQuery.isError;
   const effectiveLostChannelIds = useMemo(() => {
+    void lostChannelsVersion;
     const next = new Set<string>();
     for (const chId of storedLostChannelIds) {
       if (canClearLostChannels && activeChannelIds.has(chId)) {
@@ -820,6 +897,7 @@ export function useMailbox(
   }, [rawRenotifyExpiresAtMs, expiryTick]);
 
   const {entries, mentionRenotify, mentionRenotifyExclusion, mentionRenotifyMatched} = useMemo(() => {
+    void expiryTick;
     const evalNowMs = Math.max(nowMs, Date.now());
     const tasks = needsAction.items
       .map(item => taskEntry(formatMessage, item, nowMs))

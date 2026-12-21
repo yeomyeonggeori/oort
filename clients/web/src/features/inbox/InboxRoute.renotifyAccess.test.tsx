@@ -609,4 +609,90 @@ describe("InboxRoute + useMailbox + useChannels: High 2 (r3) 응답 순서 무�
     expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
     expect(el.textContent).toContain("비공개 채널 재알림 미리보기");
   });
+
+  it("High 1 (r5): InboxRoute에서 첫 멘션 조회가 대기 중일 때 전체가 빈 목록을 확정하면, 늦은 멘션 응답이 비공개 재알림·본문 미리보기를 되살리지 않고 새로 허용된 응답만 복원한다", async () => {
+    const now = Date.now();
+    let allEmpty = false;
+    let mentionReverifyMode: "empty" | "ok" = "empty";
+    let firstPageCalls = 0;
+    let mentionCalls = 0;
+    let releaseFirstMention: (() => void) | null = null;
+
+    api.listChannels.mockResolvedValue([CHANNEL_PUB, CHANNEL_PRIV]);
+    api.fetchInbox.mockImplementation(
+      async (_ws: string, q: { limit?: number; cursor?: string; filter?: string }) => {
+        if (q.limit === 1) {
+          return parseInboxPage({ items: [], nextCursor: null, unreadCount: 3 });
+        }
+        if (q.cursor === undefined) firstPageCalls += 1;
+        if (q.filter === "mention") {
+          mentionCalls += 1;
+          if (mentionCalls === 1) {
+            return new Promise((resolve) => {
+              releaseFirstMention = () => resolve(makeInboxResponse(now, { includePrivate: true }));
+            });
+          }
+          if (mentionReverifyMode === "empty") {
+            return parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 });
+          }
+          return makeInboxResponse(now, { includePrivate: true });
+        }
+        if (allEmpty) {
+          return parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 });
+        }
+        return makeInboxResponse(now, { includePrivate: true });
+      }
+    );
+
+    const clickTab = async (el: HTMLElement, tabId: string) => {
+      const btn = el.querySelector<HTMLElement>(`#${tabId}`);
+      expect(btn).not.toBeNull();
+      await act(async () => {
+        btn?.click();
+      });
+      await settle();
+    };
+
+    // 1. 전체에서 재알림 확인(요청 1회).
+    const el = await mountRoute("/inbox?filter=all");
+    expect(firstPageCalls).toBe(1);
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
+    expect(el.textContent).toContain("비공개 채널 재알림 미리보기");
+
+    // 2. 멘션 첫 조회 시작(요청 2회, 대기 중).
+    await clickTab(el, "inbox-tab-mention");
+    expect(firstPageCalls).toBe(2);
+    expect(releaseFirstMention).not.toBeNull();
+
+    // 3. 멘션 응답을 기다리는 동안 전체로 돌아가 새로 고쳐 빈 목록 확정(요청 3회).
+    allEmpty = true;
+    await clickTab(el, "inbox-tab-all");
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inbox", WS, "all"], exact: true });
+    });
+    await settle();
+    expect(firstPageCalls).toBe(3);
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.textContent).not.toContain("비공개 채널 재알림 미리보기");
+
+    // 4. 멘션으로 돌아가 먼저 요청했던 늦은 멘션 응답이 도착해도 추가 확인(4회)을 거쳐 비노출을 유지한다.
+    await clickTab(el, "inbox-tab-mention");
+    await act(async () => {
+      releaseFirstMention?.();
+      releaseFirstMention = null;
+    });
+    await settle();
+    expect(firstPageCalls).toBeGreaterThanOrEqual(4);
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.textContent).not.toContain("비공개 채널 재알림 미리보기");
+
+    // 5. 새로 허용된 응답을 받아야만 미리보기를 복원한다.
+    mentionReverifyMode = "ok";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inbox", WS, "mention"], exact: true });
+    });
+    await settle();
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
+    expect(el.textContent).toContain("비공개 채널 재알림 미리보기");
+  });
 });

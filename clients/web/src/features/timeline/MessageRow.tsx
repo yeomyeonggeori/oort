@@ -179,7 +179,7 @@ import { useMarkUnread } from "./useMarkUnread";
 import { useTimelineLive } from "./timelineLiveContext";
 import { useConversationEntrance } from "./conversationEntrance";
 import { useSendArrive } from "./sendArrive";
-import { commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
+import { appearanceSuggestionEnvelope, commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
 import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
@@ -777,7 +777,7 @@ export function MessageRow({
   const SuggestionCard = useContext(CommandSuggestSlot);
   const threadSurfaceRoot = useContext(ThreadSurfaceRoot);
   const suggestion = useMemo(
-    () => (SuggestionCard ? commandSuggestCard(message, directory) : null),
+    () => (SuggestionCard ? commandSuggestCard(message, directory) ?? appearanceSuggestionEnvelope(message, directory) : null),
     [SuggestionCard, message, directory]
   );
   // 코메토 카드 「바깥 에이전트 연결」(시안 E-4a). 위 판독기가 모르는 명령이라 전용 판독기가 따로 읽는다.
@@ -1694,7 +1694,7 @@ export function MessageRow({
                   data-testid="message-renotify-retry"
                   data-row-action=""
                   onClick={() => void renotifyState.submit()}
-                  className="h-auto px-1 py-0 text-meta font-semibold text-ink underline underline-offset-2"
+                  className="h-auto px-1 text-meta font-semibold text-ink underline underline-offset-2"
                 >
                   {formatMessage("timeline.renotify.retry")}
                 </Button>

@@ -6,11 +6,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
+import { NetworkError } from "@momo/core/lib/http";
 import {
   createWebhookInstallation,
-  listWebhookDeliveries,
+  decideWebhookAssignee,
   listWebhookInstallations,
-  respondWebhookAssignee,
+  listWebhookReceipts,
+  revokeWebhookInstallation,
   rotateWebhookSecret,
   sendTestWebhookSignal,
   updateWebhookInstallation,
@@ -22,6 +24,7 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { WebhookSection } from "./WebhookSection";
+import { webhookDeliveriesQuery, webhookDeliveriesQueryKey } from "./webhookCredentialScope";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,9 +49,9 @@ vi.mock("@momo/core/features/webhooks/api", async (importOriginal) => {
     rotateWebhookSecret: vi.fn(),
     revokeWebhookInstallation: vi.fn(),
     updateWebhookInstallation: vi.fn(),
-    respondWebhookAssignee: vi.fn(),
+    decideWebhookAssignee: vi.fn(),
     sendTestWebhookSignal: vi.fn(),
-    listWebhookDeliveries: vi.fn(),
+    listWebhookReceipts: vi.fn(),
   };
 });
 
@@ -402,24 +405,24 @@ async function renderSection(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const element: ReactElement = (
+  const renderElement = (p: { memberId?: string; offline?: boolean } = props): ReactElement => (
     <LocaleProvider locale={locale}>
       <QueryClientProvider client={queryClient}>
-        <WebhookSection
-          workspaceId={WS}
-          memberId={props.memberId ?? ADMIN_ID}
-          offline={props.offline ?? false}
-        />
+        <WebhookSection workspaceId={WS} memberId={p.memberId ?? ADMIN_ID} offline={p.offline ?? false} />
       </QueryClientProvider>
     </LocaleProvider>
   );
+  const rerender = async (next: { memberId?: string; offline?: boolean } = props) => {
+    await act(async () => { root.render(renderElement(next)); });
+    await flush();
+  };
   await act(async () => {
     root.unmount();
     root = createRoot(container);
-    root.render(element);
+    root.render(renderElement());
   });
   await flush();
-  return { queryClient };
+  return { queryClient, rerender };
 }
 
 function setInputValue(el: HTMLInputElement, value: string) {
@@ -498,28 +501,10 @@ beforeEach(() => {
   vi.mocked(listWebhookInstallations).mockResolvedValue({
     installations: defaultInstallations(),
   });
-  vi.mocked(listWebhookDeliveries).mockResolvedValue({
-    deliveries: [
-      {
-        id: "del-1",
-        receivedAtMs: 1_754_710_000_000,
-        outcome: "accepted",
-        payloadBytes: 420,
-        redactedCount: 1,
-        signalId: "sig-101",
-        isTest: false,
-        body: "LEAKED_SECRET_BODY_DO_NOT_RENDER",
-      },
-      {
-        id: "del-2",
-        receivedAtMs: 1_754_709_000_000,
-        outcome: "rejected",
-        rejectionCode: "payload_too_large",
-        payloadBytes: 300_000,
-        redactedCount: 0,
-        isTest: false,
-        body: "ANOTHER_LEAKED_BODY",
-      },
+  vi.mocked(listWebhookReceipts).mockResolvedValue({
+    receipts: [
+      { receivedAtMs: 1_754_710_000_000, outcome: "accepted", bodyBytes: 420, redactedCount: 1, signalId: "sig-101", body: "LEAKED_BODY_DO_NOT_RENDER" },
+      { receivedAtMs: 1_754_709_000_000, outcome: "body_too_large", bodyBytes: 300_000, redactedCount: 0, body: "ANOTHER_LEAKED_BODY" },
     ],
   });
   // Exercise the real parseWorkspaceOverview wire parser (never bypass parser)
@@ -907,11 +892,17 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
 
   it("handles S6 details: last received, today count, body-free deliveries with rejections, test signal (0 jobs/0 PRs), separate pauses, 24h vs immediate recreate, and keeps revoked rows", async () => {
     vi.mocked(sendTestWebhookSignal).mockResolvedValue({
-      signalId: "sig-test-9",
-      messageId: "msg-test-9",
-      testMarker: true,
-      jobsCreated: 0,
-      prsCreated: 0,
+      installationId: INST_ACTIVE,
+      channelId: CH_QA,
+      messageId: "00000000-0000-7000-8000-000000000809",
+      seq: 9,
+      test: true,
+      requestExample: {
+        method: "POST",
+        path: `/v1/webhooks/${WS}/${INST_ACTIVE}`,
+        headers: { "Content-Type": "application/json", "X-Momo-Signature": "<hmac-sha256-hex>" },
+        body: { text: "Test signal from oort", event_type: "test" },
+      },
     });
     vi.mocked(updateWebhookInstallation).mockResolvedValue({
       installation: { ...defaultInstallations()[0], status: "paused" },
@@ -957,7 +948,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     expect(
       container.querySelector(`[data-testid="webhook-deliveries-${INST_ACTIVE}"]`)?.textContent
     ).toContain("크기 초과(413)");
-    expect(container.textContent).not.toContain("LEAKED_SECRET_BODY_DO_NOT_RENDER");
+    expect(container.textContent).not.toContain("LEAKED_BODY_DO_NOT_RENDER");
     expect(container.textContent).not.toContain("ANOTHER_LEAKED_BODY");
     // Admin must NOT see proxy-accept button for OWNER_HUMAN_ID
     expect(
@@ -1033,8 +1024,13 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     mockRoster = defaultRoster().map((m) =>
       m.id === OWNER_HUMAN_ID ? { ...m, role: "admin" } : m
     );
-    vi.mocked(respondWebhookAssignee).mockResolvedValue({
-      installation: { ...defaultInstallations()[0], assignedHumanStatus: "accepted" },
+    vi.mocked(decideWebhookAssignee).mockResolvedValue({
+      installationId: INST_ACTIVE,
+      channelId: CH_QA,
+      decision: "accept",
+      assigneeMemberId: OWNER_HUMAN_ID,
+      assigneeAcceptedAtMs: 1_754_800_000_000,
+      automationPaused: false,
     });
 
     await renderSection({ memberId: OWNER_HUMAN_ID });
@@ -1055,7 +1051,8 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
       acceptBtn!.click();
     });
     await flush();
-    expect(respondWebhookAssignee).toHaveBeenCalledWith(WS, INST_ACTIVE, "accept");
+    expect(decideWebhookAssignee).toHaveBeenCalledTimes(1);
+    expect(decideWebhookAssignee).toHaveBeenCalledWith(WS, INST_ACTIVE, "accept");
   });
 
   it("renders zero Korean characters across the English (en-US) screen", async () => {
@@ -1582,7 +1579,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     // Zero calls to unmounted routes or auxiliary automation queries
     expect(listHostedConnections).toHaveBeenCalledTimes(0);
     expect(fetchGithubOverview).toHaveBeenCalledTimes(0);
-    expect(listWebhookDeliveries).toHaveBeenCalledTimes(0);
+    expect(listWebhookReceipts).toHaveBeenCalledTimes(0);
 
     // 2) When automation surface is enabled, server dropping automation fields on create
     // MUST preserve the minted one-time credential AND show explicit mismatch alert
@@ -1977,6 +1974,317 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
         mode: "native",
         label: "Auto Confirm Lost",
       });
+    });
+  });
+
+  describe("webhook receipts — #7868 (OpenAPI listWebhookReceipts)", () => {
+    const clickToggle = async (id: string) => {
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="webhook-details-toggle-${id}"]`)!.click(); });
+      await flush();
+    };
+    const items = () => container.querySelectorAll('[data-testid="webhook-delivery-item"]');
+
+    it("renders same-timestamp rows without id, distinguishes accepted/test/5 rejections, replaces on repeat fetch, and strips body/url/headers", async () => {
+      const rej = ["paused", "body_too_large", "rate_limited", "duplicate", "invalid_payload"];
+      vi.mocked(listWebhookReceipts).mockResolvedValue({
+        receipts: [
+          { receivedAtMs: 1_754_710_000_000, outcome: "accepted", bodyBytes: 128, redactedCount: 2, signalId: "sig-acc", body: "CANARY_BODY", url: "https://hidden.example/h", headers: { "x-hdr": "CANARY_HDR" } },
+          { receivedAtMs: 1_754_710_000_000, outcome: "test", bodyBytes: 64, redactedCount: 0 },
+          ...rej.map((outcome, i) => ({ receivedAtMs: 1_754_709_000_000 - i * 1_000, outcome, bodyBytes: 10 + i, redactedCount: 0 })),
+        ],
+      });
+      const { queryClient } = await renderSection();
+      await clickToggle(INST_ACTIVE);
+      expect(items()).toHaveLength(7);
+      expect(items()[0].textContent).toContain("받음");
+      expect(items()[0].textContent).toContain("128B · 가린 수 2");
+      expect(items()[0].textContent).toContain("신호 sig-acc");
+      expect(items()[1].textContent).toContain("시험");
+      for (const idx of [1, 2, 3, 4, 5, 6]) expect(items()[idx].textContent).not.toContain("받음");
+      for (const bad of ["CANARY_BODY", "hidden.example", "CANARY_HDR"]) expect(container.textContent).not.toContain(bad);
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: webhookDeliveriesQueryKey(WS, INST_ACTIVE) }); });
+      await flush();
+      expect(listWebhookReceipts).toHaveBeenCalledTimes(2);
+      expect(items()).toHaveLength(7);
+    });
+
+    it("wipes cached receipts on 404, leaves 0 old records on late 200 after 403/demotion, and keeps guest/archived/private scope", async () => {
+      await renderSection({ memberId: GUEST_ID });
+      expect(listWebhookReceipts).toHaveBeenCalledTimes(0);
+
+      const instPriv = { ...defaultInstallations()[0], id: "00000000-0000-7000-8000-000000000911", channelId: CH_PRIVATE_JOINED, label: "Priv Hook" };
+      const instArch = { ...defaultInstallations()[0], id: "00000000-0000-7000-8000-000000000912", channelId: "00000000-0000-7000-8000-000000000399", label: "Arch Hook" };
+      mockChannels = [...defaultChannels().channels, { id: instArch.channelId, workspaceId: WS, kind: "public", name: "archived-ch", memberIds: [], muted: false, archivedAtMs: 1_754_500_000_000 }];
+      vi.mocked(listWebhookInstallations).mockResolvedValue({ installations: [instPriv, instArch] });
+      vi.mocked(listWebhookReceipts).mockResolvedValueOnce({ receipts: [{ receivedAtMs: 1_754_710_000_000, outcome: "accepted", bodyBytes: 99, redactedCount: 0, signalId: "sig-old-priv" }] });
+      const { queryClient, rerender } = await renderSection();
+      await clickToggle(instPriv.id);
+      expect(container.textContent).toContain("sig-old-priv");
+
+      // Private-outside 404 & archived channel 404 -> 0 old records in DOM and cache
+      vi.mocked(listWebhookReceipts).mockRejectedValueOnce(new ApiError(404, "not found"));
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: webhookDeliveriesQueryKey(WS, instPriv.id) }); });
+      await flush();
+      expect(items()).toHaveLength(0);
+      expect(container.textContent).not.toContain("sig-old-priv");
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instPriv.id))).toBeUndefined();
+      vi.mocked(listWebhookReceipts).mockRejectedValueOnce(new ApiError(404, "not found"));
+      await clickToggle(instArch.id);
+      expect(items()).toHaveLength(0);
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instArch.id))).toBeUndefined();
+
+      // Preceding sibling receipt 403 bumps receiptsEpoch while another receipt request is in-flight -> late 200 leaves 0 old records
+      let resolveOverlap!: (v: unknown) => void;
+      vi.mocked(listWebhookReceipts)
+        .mockImplementationOnce(() => new Promise((r) => { resolveOverlap = r; }))
+        .mockRejectedValueOnce(new ApiError(403, "admin required"));
+      await clickToggle(instPriv.id);
+      await expect(queryClient.fetchQuery(webhookDeliveriesQuery(WS, instArch.id, true))).rejects.toMatchObject({ status: 403 });
+      await act(async () => { resolveOverlap({ receipts: [{ receivedAtMs: 1_754_710_500_000, outcome: "accepted", bodyBytes: 66, redactedCount: 0, signalId: "sig-late-receipt-403" }] }); });
+      await flush();
+      expect(items()).toHaveLength(0);
+      expect(container.textContent).not.toContain("sig-late-receipt-403");
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instPriv.id))).toBeUndefined();
+      await clickToggle(instPriv.id);
+
+      // Revocation 403 finishes first, then slow receipt resolves late with 200 -> 0 old records
+      let resolveSlow!: (v: unknown) => void;
+      vi.mocked(listWebhookReceipts).mockImplementationOnce(() => new Promise((r) => { resolveSlow = r; }));
+      await clickToggle(instPriv.id);
+      vi.mocked(listWebhookInstallations).mockRejectedValueOnce(new ApiError(403, "admin required"));
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: ["settings", "webhooks", WS] }); });
+      await flush();
+      await act(async () => { resolveSlow({ receipts: [{ receivedAtMs: 1_754_711_000_000, outcome: "accepted", bodyBytes: 77, redactedCount: 0, signalId: "sig-late-403" }] }); });
+      await flush();
+      expect(container.textContent).not.toContain("sig-late-403");
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instPriv.id))).toBeUndefined();
+
+      // Roster demotion while request is in-flight -> late 200 leaves 0 old records
+      vi.mocked(listWebhookInstallations).mockResolvedValue({ installations: [instPriv] });
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: ["settings", "webhooks", WS] }); });
+      await flush();
+      let resolveDemoted!: (v: unknown) => void;
+      vi.mocked(listWebhookReceipts).mockImplementationOnce(() => new Promise((r) => { resolveDemoted = r; }));
+      await clickToggle(instPriv.id);
+      mockRoster = defaultRoster().map((m) => (m.id === ADMIN_ID ? { ...m, role: "member" } : m));
+      await rerender({ memberId: ADMIN_ID });
+      await act(async () => { resolveDemoted({ receipts: [{ receivedAtMs: 1_754_712_000_000, outcome: "accepted", bodyBytes: 88, redactedCount: 0, signalId: "sig-late-demote" }] }); });
+      await flush();
+      expect(container.textContent).not.toContain("sig-late-demote");
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instPriv.id))).toBeUndefined();
+    });
+  });
+
+  describe("decideWebhookAssignee contract & security (#7866)", () => {
+    const promoteNominee = (channelIds = [CH_QA]) => {
+      mockRoster = defaultRoster().map((m) => (m.id === OWNER_HUMAN_ID ? { ...m, role: "admin", channelIds } : m));
+    };
+    const clickId = async (testId: string) => {
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!.click(); });
+      await flush();
+    };
+    const openDetail = async (memberId = OWNER_HUMAN_ID, id = INST_ACTIVE) => {
+      await renderSection({ memberId });
+      await clickId(`webhook-details-toggle-${id}`);
+    };
+
+    it("decline sends 1 request, validates narrow OpenAPI response, reloads list only, and keeps ingress open", async () => {
+      promoteNominee();
+      vi.mocked(decideWebhookAssignee).mockResolvedValueOnce({
+        installationId: INST_ACTIVE, channelId: CH_QA, decision: "decline", assigneeMemberId: ADMIN_ID, automationPaused: true,
+      });
+      await openDetail();
+      const before = vi.mocked(listWebhookInstallations).mock.calls.length;
+      await clickId(`webhook-assignee-decline-${INST_ACTIVE}`);
+      expect(decideWebhookAssignee).toHaveBeenCalledTimes(1);
+      expect(decideWebhookAssignee).toHaveBeenCalledWith(WS, INST_ACTIVE, "decline");
+      expect(vi.mocked(listWebhookInstallations).mock.calls.length).toBe(before + 1);
+      expect(updateWebhookInstallation).not.toHaveBeenCalled();
+      expect(revokeWebhookInstallation).not.toHaveBeenCalled();
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("rejects mismatched installationId and 403/404 refusals (proxy, candidate, ineligible, revoked-before-decline) with 0 retries/success", async () => {
+      promoteNominee();
+      const cases: Array<{ btn: "accept" | "decline"; mock: () => void }> = [
+        { btn: "accept", mock: () => void vi.mocked(decideWebhookAssignee).mockResolvedValueOnce({ installationId: INST_PAUSED_AUTO, channelId: CH_QA, decision: "accept", automationPaused: false }) },
+        { btn: "accept", mock: () => void vi.mocked(decideWebhookAssignee).mockRejectedValueOnce(new ApiError(403, "proxy", "assignee_self_decision_required")) },
+        { btn: "accept", mock: () => void vi.mocked(decideWebhookAssignee).mockRejectedValueOnce(new ApiError(403, "ineligible", "assignee_not_eligible")) },
+        { btn: "decline", mock: () => void vi.mocked(decideWebhookAssignee).mockRejectedValueOnce(new ApiError(403, "revoked before decline", "assignee_self_decision_required")) },
+        { btn: "decline", mock: () => void vi.mocked(decideWebhookAssignee).mockRejectedValueOnce(new ApiError(404, "private hidden after removal")) },
+      ];
+      for (const c of cases) {
+        vi.mocked(decideWebhookAssignee).mockClear();
+        c.mock();
+        await openDetail();
+        const before = vi.mocked(listWebhookInstallations).mock.calls.length;
+        await clickId(`webhook-assignee-${c.btn}-${INST_ACTIVE}`);
+        expect(decideWebhookAssignee).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(listWebhookInstallations).mock.calls.length).toBe(before);
+        expect(updateWebhookInstallation).not.toHaveBeenCalled();
+        expect(container.querySelector('[role="alert"]')).not.toBeNull();
+      }
+    });
+
+    it("deduplicates same click in-flight (1 call) and handles repeat after completion (403, 0 retry)", async () => {
+      promoteNominee();
+      let resolveFirst!: (v: unknown) => void;
+      vi.mocked(decideWebhookAssignee)
+        .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+        .mockRejectedValueOnce(new ApiError(403, "already decided", "assignee_self_decision_required"));
+      await openDetail();
+      const btn = container.querySelector<HTMLButtonElement>(`[data-testid="webhook-assignee-accept-${INST_ACTIVE}"]`)!;
+      await act(async () => { btn.click(); btn.click(); });
+      expect(decideWebhookAssignee).toHaveBeenCalledTimes(1);
+      const before = vi.mocked(listWebhookInstallations).mock.calls.length;
+      await act(async () => {
+        resolveFirst({ installationId: INST_ACTIVE, channelId: CH_QA, decision: "accept", assigneeMemberId: OWNER_HUMAN_ID, automationPaused: false });
+      });
+      await flush();
+      expect(vi.mocked(listWebhookInstallations).mock.calls.length).toBe(before + 1);
+      const beforeSecond = vi.mocked(listWebhookInstallations).mock.calls.length;
+      await clickId(`webhook-assignee-accept-${INST_ACTIVE}`);
+      expect(decideWebhookAssignee).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(listWebhookInstallations).mock.calls.length).toBe(beforeSecond);
+      expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    });
+
+    it("keeps server scope for guest, admin proxy, archived, and private channels", async () => {
+      await renderSection({ memberId: GUEST_ID });
+      expect(container.querySelector(`[data-testid="webhook-assignee-accept-${INST_ACTIVE}"]`)).toBeNull();
+      expect(decideWebhookAssignee).not.toHaveBeenCalled();
+      await openDetail(ADMIN_ID);
+      expect(container.querySelector(`[data-testid="webhook-assignee-accept-${INST_ACTIVE}"]`)).toBeNull();
+      expect(container.querySelector(`[data-testid="webhook-assignee-decline-${INST_ACTIVE}"]`)).toBeNull();
+      promoteNominee([CH_QA, CH_PRIVATE_JOINED]);
+      mockChannels = defaultChannels().channels.map((c) => (c.id === CH_QA ? { ...c, archivedAtMs: 1_754_000_000_000 } : c));
+      vi.mocked(listWebhookInstallations).mockResolvedValue({
+        installations: [
+          { ...defaultInstallations()[0], id: INST_ACTIVE, channelId: CH_PRIVATE_JOINED },
+          { ...defaultInstallations()[0], id: INST_PAUSED_AUTO, channelId: CH_QA, assignedHumanId: OWNER_HUMAN_ID, assignedHumanStatus: "pending" },
+        ],
+      });
+      vi.mocked(decideWebhookAssignee)
+        .mockResolvedValueOnce({ installationId: INST_ACTIVE, channelId: CH_PRIVATE_JOINED, decision: "accept", assigneeMemberId: OWNER_HUMAN_ID, automationPaused: false })
+        .mockRejectedValueOnce(new ApiError(403, "archived", "assignee_not_eligible"));
+      await openDetail(OWNER_HUMAN_ID, INST_ACTIVE);
+      await clickId(`webhook-assignee-accept-${INST_ACTIVE}`);
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      await clickId(`webhook-details-toggle-${INST_PAUSED_AUTO}`);
+      await clickId(`webhook-assignee-accept-${INST_PAUSED_AUTO}`);
+      expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    });
+  });
+
+  describe("test signal contract & security (#7867)", () => {
+    const testWire = (installationId: string, channelId: string, seq = 1) => ({
+      installationId, channelId, messageId: `00000000-0000-7000-8000-00000000080${seq}`, seq, test: true,
+      requestExample: {
+        method: "POST", path: `/v1/webhooks/${WS}/${installationId}`,
+        headers: { "Content-Type": "application/json", "X-Probe": "EX_HEADER_NEVER_COPY" },
+        body: { text: "Test signal from oort", probe: "EX_BODY_NEVER_COPY" },
+      },
+    });
+    const mountWithClient = async (client: QueryClient) => {
+      const locale = await koreanLocale();
+      await act(async () => {
+        root.render(
+          <LocaleProvider locale={locale}>
+            <QueryClientProvider client={client}><WebhookSection workspaceId={WS} memberId={ADMIN_ID} offline={false} /></QueryClientProvider>
+          </LocaleProvider>
+        );
+      });
+      await flush();
+    };
+    const clickTest = async (id: string) => {
+      if (!container.querySelector(`[data-testid="webhook-test-${id}"]`)) {
+        await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="webhook-details-toggle-${id}"]`)!.click(); });
+        await flush();
+      }
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="webhook-test-${id}"]`)!.click(); });
+      await flush();
+    };
+
+    it("rejects empty, test=false, legacy jobsCreated, and wrong-target responses, and never copies requestExample", async () => {
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        await mountWithClient(client);
+        const bads = [
+          {}, { testMarker: true, jobsCreated: 0, prsCreated: 0 }, { ...testWire(INST_ACTIVE, CH_QA), test: false },
+          testWire(INST_PAUSED_AUTO, CH_QA), testWire(INST_ACTIVE, CH_PRIVATE_JOINED),
+        ];
+        for (const bad of bads) {
+          vi.mocked(sendTestWebhookSignal).mockResolvedValueOnce(bad);
+          await clickTest(INST_ACTIVE);
+          expect(container.querySelector(`[data-testid="webhook-test-result-${INST_ACTIVE}"]`)).toBeNull();
+          expect(container.querySelector('[role="alert"]')).not.toBeNull();
+        }
+        vi.mocked(sendTestWebhookSignal).mockResolvedValueOnce(testWire(INST_ACTIVE, CH_QA, 7));
+        await clickTest(INST_ACTIVE);
+        const resultEl = container.querySelector(`[data-testid="webhook-test-result-${INST_ACTIVE}"]`);
+        expect(resultEl).not.toBeNull();
+        const stored = (resultEl?.textContent ?? "") + JSON.stringify(client.getMutationCache().getAll().map((m) => m.state.data));
+        expect(stored).not.toContain(`/v1/webhooks/${WS}/${INST_ACTIVE}`);
+        expect(stored + container.textContent).not.toContain("EX_HEADER_NEVER_COPY");
+        expect(stored + container.textContent).not.toContain("EX_BODY_NEVER_COPY");
+        expect(logSpy).not.toHaveBeenCalled();
+      } finally { logSpy.mockRestore(); }
+    });
+
+    it("blocks guest, archived, confidential, outside-private, and revoked-permission (403) while allowing joined private channel", async () => {
+      await renderSection({ memberId: GUEST_ID });
+      expect(container.querySelector(`[data-testid="webhook-test-${INST_ACTIVE}"]`)).toBeNull();
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(0);
+
+      const [PRIV_OK, PRIV_OUT, CONF] = ["911", "912", "913"].map((n) => `00000000-0000-7000-8000-000000000${n}`);
+      mockChannels = mockChannels.map((c) => (c.id === CH_QA ? { ...c, archivedAtMs: 1_754_800_000_000 } : c));
+      vi.mocked(listWebhookInstallations).mockResolvedValue({
+        installations: [
+          defaultInstallations()[0],
+          { ...defaultInstallations()[0], id: PRIV_OK, channelId: CH_PRIVATE_JOINED, label: "Joined Private" },
+          { ...defaultInstallations()[0], id: PRIV_OUT, channelId: CH_PRIVATE_OUTSIDE, label: "Outside Private" },
+          { ...defaultInstallations()[0], id: CONF, channelId: CH_CONFIDENTIAL, label: "Confidential Hook" },
+        ],
+      });
+      await renderSection({ memberId: ADMIN_ID });
+      for (const blockedId of [INST_ACTIVE, PRIV_OUT, CONF]) {
+        await clickTest(blockedId);
+        expect(container.querySelector(`[data-testid="webhook-test-result-${blockedId}"]`)).toBeNull();
+      }
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(0);
+
+      vi.mocked(sendTestWebhookSignal).mockResolvedValueOnce(testWire(PRIV_OK, CH_PRIVATE_JOINED, 2));
+      await clickTest(PRIV_OK);
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(1);
+      expect(container.querySelector(`[data-testid="webhook-test-result-${PRIV_OK}"]`)).not.toBeNull();
+
+      vi.mocked(sendTestWebhookSignal).mockRejectedValueOnce(new ApiError(403, "human workspace admin required"));
+      await clickTest(PRIV_OK);
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(2);
+      expect(container.querySelector(`[data-testid="webhook-test-result-${PRIV_OK}"]`)).toBeNull();
+    });
+
+    it("sends 1 POST on rapid double click and never retries on lost response even when QueryClient retries mutations", async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: 2, retryDelay: 0 } } });
+      await mountWithClient(client);
+      let resolveFirst!: (value: unknown) => void;
+      vi.mocked(sendTestWebhookSignal).mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }));
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="webhook-details-toggle-${INST_ACTIVE}"]`)!.click(); });
+      await flush();
+      const btn = container.querySelector<HTMLButtonElement>(`[data-testid="webhook-test-${INST_ACTIVE}"]`)!;
+      await act(async () => { btn.click(); btn.click(); });
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(1);
+      await act(async () => { resolveFirst(testWire(INST_ACTIVE, CH_QA, 3)); });
+      await flush();
+      expect(container.querySelector(`[data-testid="webhook-test-result-${INST_ACTIVE}"]`)).not.toBeNull();
+
+      vi.mocked(sendTestWebhookSignal).mockClear();
+      vi.mocked(sendTestWebhookSignal).mockRejectedValue(new NetworkError("timeout", 15_000));
+      await act(async () => { btn.click(); });
+      await flush();
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(1);
+      expect(container.querySelector(`[data-testid="webhook-test-result-${INST_ACTIVE}"]`)).toBeNull();
     });
   });
 });

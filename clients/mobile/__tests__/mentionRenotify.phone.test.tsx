@@ -254,7 +254,7 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     gcTime?: number;
     multiPage?: boolean;
     page2Status?: number;
-    holdInbox?: () => Promise<void> | null;
+    holdInbox?: (filter: string) => Promise<{emptyInbox?: boolean} | void> | null;
     holdPage2?: () => Promise<void> | null;
   }
 
@@ -338,12 +338,16 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
             unreadCount: 1,
           });
         }
-        const hold = world.holdInbox?.();
-        if (hold) await hold;
+        const hold = world.holdInbox?.(filterParam);
+        const holdOverride = hold ? await hold : undefined;
         if (world.inboxStatus && world.inboxStatus >= 400) {
           return json(world.inboxStatus, {error: {code: 'forbidden', message: 'forbidden'}});
         }
-        if (world.emptyInbox) {
+        const isEmpty =
+          holdOverride && typeof holdOverride === 'object' && holdOverride.emptyInbox !== undefined
+            ? holdOverride.emptyInbox
+            : world.emptyInbox;
+        if (isEmpty) {
           return json(200, {items: [], nextCursor: null, unreadCount: 0});
         }
         if (filterParam === 'dm') {
@@ -936,6 +940,112 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
       await waitFor(() => {
         expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
       });
+    } finally {
+      cleanup();
+      client.clear();
+    }
+  });
+
+  it('rejects stale out-of-order first mention response after newer empty all response and restores only on newly allowed response (High 1 r5)', async () => {
+    let mentionCount = 0;
+    let releaseFirstMention: ((override?: {emptyInbox?: boolean}) => void) | null = null;
+    let releaseReverifyMention: ((override?: {emptyInbox?: boolean}) => void) | null = null;
+
+    const world: InboxWorld = {
+      renotifyChannelId: PRIVATE_CH,
+      includePrivateChannel: true,
+      inboxStatus: 200,
+      emptyInbox: false,
+      gcTime: 30_000,
+      holdInbox: filter => {
+        if (filter !== 'mention') return null;
+        mentionCount += 1;
+        if (mentionCount === 1) {
+          return new Promise<{emptyInbox?: boolean} | void>(resolve => {
+            releaseFirstMention = resolve;
+          });
+        }
+        if (mentionCount === 2) {
+          return new Promise<{emptyInbox?: boolean} | void>(resolve => {
+            releaseReverifyMention = resolve;
+          });
+        }
+        return null;
+      },
+    };
+
+    const {inboxListQueries, client} = await mountInboxApp(world);
+    try {
+      fireEvent.press(await screen.findByTestId('tab-inbox'));
+
+      // 1. 전체(all)에서 비공개 재알림 확인.
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+      const allCallsAfterInitial = inboxListQueries.filter(f => f === 'all').length;
+      expect(allCallsAfterInitial).toBeGreaterThanOrEqual(1);
+      expect(inboxListQueries.filter(f => f === 'mention').length).toBe(0);
+
+      // 2. 멘션 첫 조회 시작(아직 응답 미도착 · 캐시 없음).
+      fireEvent.press(await screen.findByTestId('inbox-tab-mentions'));
+      await waitFor(() => {
+        expect(releaseFirstMention).not.toBeNull();
+        expect(inboxListQueries.filter(f => f === 'mention').length).toBe(1);
+      });
+
+      // 3. 멘션 응답을 기다리는 동안 전체로 돌아가 새로 고침 → 빈 목록 · 안 읽은 수 0 확정.
+      world.emptyInbox = true;
+      fireEvent.press(await screen.findByTestId('inbox-tab-all'));
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-list').props.refreshControl.props.refreshing).toBe(false);
+      });
+      await act(async () => {
+        await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+      });
+      await waitFor(() => {
+        expect(inboxListQueries.filter(f => f === 'all').length).toBeGreaterThan(allCallsAfterInitial);
+        expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      });
+
+      // 4. 멘션으로 돌아가 먼저 요청했던 옛 멘션 응답(옛 비공개 재알림·미리보기 포함)을 늦게 받는다.
+      const totalCallsBeforeLateMention = inboxListQueries.length;
+      fireEvent.press(await screen.findByTestId('inbox-tab-mentions'));
+      act(() => {
+        releaseFirstMention?.({emptyInbox: false});
+        releaseFirstMention = null;
+      });
+
+      // 늦은 옛 멘션 응답은 확인 상태를 바꾸지 못하고 추가 확인 요청을 보내며, 대기 중에도 비공개 재알림·미리보기를 숨긴다.
+      await waitFor(() => {
+        expect(inboxListQueries.length).toBeGreaterThan(totalCallsBeforeLateMention);
+        expect(inboxListQueries.filter(f => f === 'mention').length).toBeGreaterThanOrEqual(2);
+        expect(releaseReverifyMention).not.toBeNull();
+      });
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+      expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+      // 5. 4번째 확인 요청이 빈 목록으로 확정돼도 비공개 재알림은 비노출 유지.
+      act(() => {
+        releaseReverifyMention?.({emptyInbox: true});
+        releaseReverifyMention = null;
+      });
+      await waitFor(() => {
+        expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      });
+
+      // 6. 새로 허용된 응답을 받아 당겨서 새로고침한 뒤에만 비공개 재알림·미리보기를 복원한다.
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-list').props.refreshControl.props.refreshing).toBe(false);
+      });
+      world.emptyInbox = false;
+      await act(async () => {
+        await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+      expect(screen.getByText('@recipient 테스트 멘션 본문 확인 요청')).toBeTruthy();
     } finally {
       cleanup();
       client.clear();
