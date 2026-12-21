@@ -69,6 +69,7 @@
   "timeline.appearanceCard.proposed": "建議",
   "timeline.appearanceCard.alreadyApplied": "正在使用此設定",
   "timeline.appearanceCard.deviceScope": "僅變更此裝置。每台裝置需個別套用。",
+  "timeline.appearanceCard.readOnlyNote": "僅顯示目前值與建議值。您可以在設定中自行變更。",
   "timeline.appearanceCard.clampMin": "圓角不能小於 0。",
   "timeline.appearanceCard.clampMax": "圓角不能大於 24。",
   "timeline.appearanceCard.sideEffectScheme": "色彩模式也會變更為{mode}。",

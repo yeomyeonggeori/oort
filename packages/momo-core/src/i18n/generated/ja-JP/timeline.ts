@@ -125,6 +125,12 @@ export const catalog: MessageCatalog = {
       "value": "px"
     }
   ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "現在の値と提案の値のみ表示します。設定から直接変更できます。"
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,

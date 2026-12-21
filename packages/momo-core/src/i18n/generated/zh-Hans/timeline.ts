@@ -129,6 +129,12 @@ export const catalog: MessageCatalog = {
       "value": "px"
     }
   ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "仅显示当前值和建议值。您可以在设置中自行更改。"
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
