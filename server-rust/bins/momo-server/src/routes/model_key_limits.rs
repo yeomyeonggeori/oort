@@ -64,6 +64,7 @@ use crate::AppState;
 pub const MODEL_KEY_LIMIT_SCHEMA: &str = "momo.model_key_limit.v0";
 pub const MODEL_KEY_LIMITS_SCHEMA: &str = "momo.model_key_limits.v0";
 pub const WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA: &str = "momo.workspace_model_key_monthly_cap.v0";
+pub const WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE: &str = "workspace_monthly_cap_unavailable";
 pub const MODEL_KEY_UNKNOWN_HOLDS_SCHEMA: &str = "momo.model_key_unknown_holds.v0";
 pub const MODEL_KEY_UNKNOWN_HOLD_CONFIRM_SCHEMA: &str = "momo.model_key_unknown_hold_confirm.v0";
 pub const WORKSPACE_SPEND_SCOPE_NOTE: &str = "workspace_recorded_estimate_only";
@@ -268,6 +269,24 @@ pub fn parse_put_workspace_monthly_cap_request(
             "monthlyCapMicroUsd must be an integer micro-USD amount or null",
         )),
     }
+}
+
+/// Cut-over guard (#7994 · #7737): the default outbound send path (`live_key_failover_enabled = false`)
+/// does not reserve against the model-key ledger and cap-reached admin notifications are not wired
+/// yet. Refuse setting or changing any numeric workspace monthly cap until enforcement is ready,
+/// while keeping explicit `null` (`OptionalKeyLimit::Unlimited`) open so an operator can clear a
+/// pre-existing cap.
+pub fn check_workspace_monthly_cap_write_allowed(
+    requested: OptionalKeyLimit,
+) -> Result<(), ApiError> {
+    if matches!(requested, OptionalKeyLimit::Capped(_)) {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE,
+            "workspace monthly cap enforcement is not ready yet; setting or changing a cap is unavailable",
+        ));
+    }
+    Ok(())
 }
 
 fn dto_from_row(row: &ModelKeyLimitWithSpend) -> ModelKeyLimitDto {
@@ -501,8 +520,11 @@ pub async fn get_workspace_cap(
 
 /// `PUT /v1/workspaces/{ws}/model-key-monthly-cap`
 ///
-/// Sets or clears `workspace.model_key_monthly_cap_micro_usd` and writes one
-/// `workspace_model_key_monthly_cap.updated` audit entry in the same tenant transaction (#7737).
+/// Clears `workspace.model_key_monthly_cap_micro_usd` (with one
+/// `workspace_model_key_monthly_cap.updated` audit entry in the same tenant transaction when the
+/// stored value changes, #7737) and refuses setting or changing any numeric cap with
+/// `400 workspace_monthly_cap_unavailable` until default-path ledger reservation and admin
+/// notification enforcement are ready (#7994).
 /// Strictly limited to an active `Owner` or `Admin` of `{ws}` on a human full app session.
 pub async fn put_workspace_cap(
     State(state): State<AppState>,
@@ -543,6 +565,9 @@ pub async fn put_workspace_cap(
                     Ok(cap) => cap,
                     Err(err) => return Ok(Err(err)),
                 };
+                if let Err(err) = check_workspace_monthly_cap_write_allowed(new_cap) {
+                    return Ok(Err(err));
+                }
                 match set_workspace_monthly_cap_with_audit_in_tx(
                     conn,
                     workspace_id,
@@ -1106,5 +1131,81 @@ mod tests {
         assert!(val
             .get("monthlyCapMicroUsd")
             .is_some_and(serde_json::Value::is_null));
+    }
+
+    #[tokio::test]
+    async fn workspace_monthly_cap_cut_refuses_numeric_caps_and_allows_explicit_null() {
+        use axum::response::IntoResponse;
+
+        // Positive control: explicit `null` (clear to unlimited) stays allowed so a workspace with
+        // a pre-existing cap can still clear it.
+        let cleared = parse_put_workspace_monthly_cap_request(&serde_json::json!({
+            "monthlyCapMicroUsd": null
+        }))
+        .expect("null parses");
+        assert_eq!(cleared, OptionalKeyLimit::Unlimited);
+        assert!(
+            check_workspace_monthly_cap_write_allowed(cleared).is_ok(),
+            "clearing workspace monthly cap with null must remain allowed"
+        );
+
+        // Negative controls: any numeric cap (0, small positive, typical cap, max bound) must be
+        // refused with closed 400 `workspace_monthly_cap_unavailable`.
+        for (label, amount) in [
+            ("zero", 0_i64),
+            ("one_micro_usd", 1_i64),
+            ("ten_usd", 10_000_000_i64),
+            ("max_bound", MAX_KEY_LIMIT_MICRO_USD),
+        ] {
+            let parsed = parse_put_workspace_monthly_cap_request(&serde_json::json!({
+                "monthlyCapMicroUsd": amount
+            }))
+            .expect("valid numeric cap parses before cut-over guard");
+            assert_eq!(parsed, OptionalKeyLimit::Capped(amount), "{label}");
+            let err = check_workspace_monthly_cap_write_allowed(parsed)
+                .expect_err(&format!("{label} numeric cap must be refused"));
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{label}");
+            assert_eq!(
+                err.code,
+                Some(WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE),
+                "{label}"
+            );
+            let response = err.into_response();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{label}");
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .expect("read error response body");
+            let wire: serde_json::Value =
+                serde_json::from_slice(&bytes).expect("parse wire error JSON");
+            assert_eq!(
+                wire["error"]["code"], WORKSPACE_MONTHLY_CAP_UNAVAILABLE_CODE,
+                "{label} wire error.code"
+            );
+            assert!(
+                wire["error"]["message"].is_string(),
+                "{label} wire error.message"
+            );
+        }
+
+        // Handler wiring guard: `put_workspace_cap` must call `check_workspace_monthly_cap_write_allowed`
+        // BEFORE `set_workspace_monthly_cap_with_audit_in_tx` so no numeric cap can be persisted.
+        let prod_src = include_str!("model_key_limits.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .expect("production half");
+        let put_fn_start = prod_src
+            .find("pub async fn put_workspace_cap(")
+            .expect("put_workspace_cap exists");
+        let put_fn_body = &prod_src[put_fn_start..];
+        let guard_pos = put_fn_body
+            .find("check_workspace_monthly_cap_write_allowed(new_cap)")
+            .expect("put_workspace_cap must invoke check_workspace_monthly_cap_write_allowed");
+        let persist_pos = put_fn_body
+            .find("set_workspace_monthly_cap_with_audit_in_tx(")
+            .expect("put_workspace_cap persists after guard");
+        assert!(
+            guard_pos < persist_pos,
+            "cut-over guard must execute before set_workspace_monthly_cap_with_audit_in_tx"
+        );
     }
 }
