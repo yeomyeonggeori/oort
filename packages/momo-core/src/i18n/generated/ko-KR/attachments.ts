@@ -468,6 +468,27 @@ export const catalog: MessageCatalog = {
       "value": "사진과 동영상을 불러오지 못했어요"
     }
   ],
+  "attachments.mediaList.limitBytes": [
+    {
+      "type": 0,
+      "value": "한 번에 300MB까지 고를 수 있어요"
+    }
+  ],
+  "attachments.mediaList.limitCount": [
+    {
+      "type": 0,
+      "value": "한 번에 "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개까지 고를 수 있어요"
+    }
+  ],
   "attachments.mediaList.loading": [
     {
       "type": 0,
@@ -502,6 +523,103 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 시도"
+    }
+  ],
+  "attachments.mediaList.save": [
+    {
+      "type": 0,
+      "value": "저장"
+    }
+  ],
+  "attachments.mediaList.savedDone": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 저장했어요"
+    }
+  ],
+  "attachments.mediaList.savedPartial": [
+    {
+      "type": 2,
+      "value": "succeeded",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 저장 · "
+    },
+    {
+      "type": 2,
+      "value": "failed",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 실패"
+    }
+  ],
+  "attachments.mediaList.saveStopped": [
+    {
+      "type": 0,
+      "value": "저장을 멈췄어요"
+    }
+  ],
+  "attachments.mediaList.savingProgress": [
+    {
+      "type": 0,
+      "value": "저장 중 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.select": [
+    {
+      "type": 0,
+      "value": "선택"
+    }
+  ],
+  "attachments.mediaList.selectedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 선택"
+    }
+  ],
+  "attachments.mediaList.stop": [
+    {
+      "type": 0,
+      "value": "멈추기"
+    }
+  ],
+  "attachments.mediaList.tileOrder": [
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째 선택됨"
     }
   ],
   "attachments.mediaList.tilePhoto": [

@@ -50,6 +50,27 @@ export const catalog: MessageCatalog = {
       "value": "无法加载照片和视频"
     }
   ],
+  "attachments.mediaList.limitBytes": [
+    {
+      "type": 0,
+      "value": "一次最多可选择 300MB"
+    }
+  ],
+  "attachments.mediaList.limitCount": [
+    {
+      "type": 0,
+      "value": "一次最多可选择 "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
   "attachments.mediaList.loading": [
     {
       "type": 0,
@@ -84,6 +105,119 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重试"
+    }
+  ],
+  "attachments.mediaList.save": [
+    {
+      "type": 0,
+      "value": "保存"
+    }
+  ],
+  "attachments.mediaList.savedDone": [
+    {
+      "type": 0,
+      "value": "已保存 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "attachments.mediaList.savedPartial": [
+    {
+      "type": 0,
+      "value": "已保存 "
+    },
+    {
+      "type": 2,
+      "value": "succeeded",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项 · 失败 "
+    },
+    {
+      "type": 2,
+      "value": "failed",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "attachments.mediaList.saveStopped": [
+    {
+      "type": 0,
+      "value": "已停止保存"
+    }
+  ],
+  "attachments.mediaList.savingProgress": [
+    {
+      "type": 0,
+      "value": "正在保存 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.select": [
+    {
+      "type": 0,
+      "value": "选择"
+    }
+  ],
+  "attachments.mediaList.selectedCount": [
+    {
+      "type": 0,
+      "value": "已选 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "attachments.mediaList.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "attachments.mediaList.tileOrder": [
+    {
+      "type": 0,
+      "value": "已选第 "
+    },
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
     }
   ],
   "attachments.mediaList.tilePhoto": [
