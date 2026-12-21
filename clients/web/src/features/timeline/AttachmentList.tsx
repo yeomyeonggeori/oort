@@ -204,13 +204,10 @@ const PICTURE_FRAME_FIT = ["aspect-square", "w-inline-image-h", "max-w-full", "h
 
 /** 이미지 위에 뜨는 행동 줄. 면 위에 얹으므로 사진 위에서도 읽힌다. */
 const OVERLAY_CLASS =
-  "absolute right-2 top-2 flex items-center gap-1 rounded-md bg-surface shadow-sm";
+  "absolute right-2 image-actions-top flex items-center gap-1 rounded-md bg-surface shadow-sm";
 
-/**
- * 낮은 그림(`isCompactImage`: 가로 캡처 띠)의 행동 줄. 위에서 8 띄우면 줄(32)이 그림 아래로
- * 삐져나가 다음 줄 글자를 가리므로, 그림의 세로 가운데에 놓는다.
- */
-const OVERLAY_COMPACT_CLASS = "right-1 top-1/2 -translate-y-1/2";
+/** 낮은 그림(`isCompactImage`: 가로 캡처 띠)의 행동 줄은 오른쪽 끝에 더 붙는다. 세로 가운데는 `image-actions-top`이 맡는다. */
+const OVERLAY_COMPACT_CLASS = "right-1";
 
 function ImageTile({
   workspaceId,
