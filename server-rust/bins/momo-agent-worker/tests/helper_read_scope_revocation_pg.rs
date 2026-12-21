@@ -545,25 +545,25 @@ async fn slice3_helper_audience_rules_and_zero_exception_for_ordinary_and_extern
     assert!(!pub_scope.audience.allows(ch_priv));
 
     // 4) Ordinary agent & external connection -> ZERO helper exception (empty audience, 0 cross-channel reads).
+    //    The workspace's names are refused too, by the code and not by a missing grant (#8022).
     for non_helper in [ordinary, external] {
-        let outcome = with_tenant_tx(&wp, ws, move |conn| {
-            Box::pin(async move {
-                enter_helper_read_role(conn).await?;
-                let scope = load_scope_in_tx(conn, ws, non_helper, member, ch_reply).await?;
-                assert!(!scope.audience.allows(ch_open_pub));
-                assert!(!scope.audience.allows(ch_reply));
-                execute_read_tool_in_tx(
-                    conn,
-                    &scope,
-                    "read_channel",
-                    &json!({"channel": "#open-7788"}),
-                )
-                .await
+        for (tool, args) in [
+            ("read_channel", json!({"channel": "#open-7788"})),
+            ("list_members", json!({})),
+        ] {
+            let outcome = with_tenant_tx(&wp, ws, move |conn| {
+                Box::pin(async move {
+                    enter_helper_read_role(conn).await?;
+                    let scope = load_scope_in_tx(conn, ws, non_helper, member, ch_reply).await?;
+                    assert!(!scope.audience.allows(ch_open_pub));
+                    assert!(!scope.audience.allows(ch_reply));
+                    execute_read_tool_in_tx(conn, &scope, tool, &args).await
+                })
             })
-        })
-        .await
-        .expect("non-helper eval");
-        assert_eq!(outcome, ToolOutcome::NotVisibleHere);
+            .await
+            .unwrap_or_else(|error| panic!("non-helper {tool}: {error}"));
+            assert_eq!(outcome, ToolOutcome::NotVisibleHere, "{tool}");
+        }
     }
 }
 

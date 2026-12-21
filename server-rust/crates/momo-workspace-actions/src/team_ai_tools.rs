@@ -7,7 +7,7 @@
 //! | `search_messages` | `momo_messaging::search_messages` (the `GET …/search/messages` function: membership JOIN) |
 //! | `read_channel` | `momo_messaging::list_channel_page` (the `GET …/channels/{ch}/messages` page) |
 //! | `read_thread` | `validate_replies_root_in_tx` + `list_thread_replies` (`…/replies`) |
-//! | `list_members` | `list_workspace_roster` (guest narrowing included) or the channel's members |
+//! | `list_members` | the workspace's (or the channel's) member names, through the shared reader verdict `members_visible_to_viewer_in_tx` |
 //! | `list_agent_runs` | `list_agent_run_summaries_in_tx` (viewer-joined) or the channel's runs |
 //! | `get_agent_run` | `load_agent_run_with_visibility_in_tx` + `list_run_ledger_in_tx` (stage names only) |
 //! | `list_plugins` | the official plugin rows + this workspace's install state |
@@ -46,9 +46,9 @@ use momo_agent::tools::ToolDefinition;
 use momo_agent::{inert_display_name, RunEventInclude, RunStatus};
 use momo_db::{DbError, PgConnection};
 use momo_messaging::{
-    fold_channel_name, is_channel_member, list_channel_page, list_thread_replies,
-    list_workspace_roster, normalize_query, search_messages, validate_replies_root_in_tx,
-    HistoryCursor, MemberKind, SearchScope, CHANNEL_NAME_MAX_CHARS, SEARCH_LIMIT_MAX,
+    fold_channel_name, is_channel_member, list_channel_page, list_thread_replies, normalize_query,
+    search_messages, validate_replies_root_in_tx, HistoryCursor, SearchScope,
+    CHANNEL_NAME_MAX_CHARS, SEARCH_LIMIT_MAX,
 };
 use serde_json::{json, Map, Value};
 use sqlx::Row;
@@ -1103,6 +1103,11 @@ async fn list_members(
     seen: &mut Vec<Uuid>,
 ) -> Result<ToolOutcome, DbError> {
     let args = try_outcome!(args_object(raw, &["channel"]));
+    // An empty audience (an agent that is not the team AI, or one with an outside connection,
+    // [`load_scope_in_tx`]) hears no names at all (#8022).
+    if matches!(&scope.audience, Audience::Channels(allowed) if allowed.is_empty()) {
+        return Ok(ToolOutcome::NotVisibleHere);
+    }
     let channel = match try_outcome!(opt_str(args, "channel")) {
         Some(channel) => Some(try_outcome!(resolve_channel(conn, scope, channel).await?)),
         // A room with a guest hears about its own members only.
@@ -1111,9 +1116,9 @@ async fn list_members(
         }
         None => None,
     };
-    let members: Vec<(String, String, bool)> = match channel {
+    let rows = match channel {
         Some(channel_id) => {
-            let candidates: Vec<(Uuid, String, String, bool)> = sqlx::query(
+            sqlx::query(
                 "SELECT m.id, m.handle, m.display_name, (m.kind = 'agent') AS is_agent \
                    FROM membership ms \
                    JOIN member m ON m.id = ms.member_id AND m.workspace_id = ms.workspace_id \
@@ -1125,59 +1130,62 @@ async fn list_members(
             .bind(channel_id)
             .fetch_all(&mut *conn)
             .await?
-            .iter()
-            .filter_map(|row| {
-                Some((
-                    row.try_get::<Uuid, _>("id").ok()?,
-                    row.try_get::<String, _>("handle").ok()?,
-                    row.try_get::<String, _>("display_name").ok()?,
-                    row.try_get::<bool, _>("is_agent").ok()?,
-                ))
-            })
-            .collect();
-            // ADR-0229 D1-6 · R12 (#7424): apply the shared reader verdict BEFORE truncating.
-            let ids: Vec<Uuid> = candidates.iter().map(|(id, _, _, _)| *id).collect();
-            let visible = momo_messaging::members_visible_to_viewer_in_tx(
-                conn,
-                scope.workspace_id,
-                scope.requester,
-                &ids,
-            )
-            .await?;
-            candidates
-                .into_iter()
-                .filter(|(id, _, _, _)| visible.contains(id))
-                .take(MEMBERS_MAX as usize)
-                .map(|(_, handle, display, is_agent)| (handle, display, is_agent))
-                .collect()
         }
         None => {
-            let role = momo_auth::active_workspace_role(conn, scope.workspace_id, scope.requester)
+            if momo_auth::active_workspace_role(conn, scope.workspace_id, scope.requester)
                 .await
-                .map_err(DbError::from)?;
-            let Some(role) = role else {
+                .map_err(DbError::from)?
+                .is_none()
+            {
                 return Ok(ToolOutcome::NotFound);
-            };
-            list_workspace_roster(
-                conn,
-                scope.workspace_id,
-                scope.requester,
-                role == momo_auth::WorkspaceRole::Guest,
-                None,
-                MEMBERS_MAX,
+            }
+            // Names only (#8022). The roster query (`list_workspace_roster`) also reads `human`
+            // (e-mail), which [`HELPER_READ_ROLE`] must never hold: calling it here failed the
+            // whole run with 42501. Same people, same order.
+            sqlx::query(
+                "SELECT m.id, m.handle, m.display_name, (m.kind = 'agent') AS is_agent \
+                   FROM member m \
+                   JOIN workspace_membership wm \
+                     ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+                  WHERE m.workspace_id = $1 AND m.status = 'active' AND m.deleted_at IS NULL \
+                    AND (m.kind <> 'agent' OR NOT EXISTS ( \
+                      SELECT 1 FROM team_agent_lifecycle tal \
+                       WHERE tal.workspace_id = m.workspace_id \
+                         AND tal.agent_member_id = m.id \
+                         AND tal.archived_at IS NOT NULL)) \
+                  ORDER BY m.kind::text, m.handle, m.id",
             )
+            .bind(scope.workspace_id)
+            .fetch_all(&mut *conn)
             .await?
-            .into_iter()
-            .map(|member| {
-                (
-                    member.handle,
-                    member.display_name,
-                    member.kind == MemberKind::Agent,
-                )
-            })
-            .collect()
         }
     };
+    let candidates: Vec<(Uuid, String, String, bool)> = rows
+        .iter()
+        .filter_map(|row| {
+            Some((
+                row.try_get::<Uuid, _>("id").ok()?,
+                row.try_get::<String, _>("handle").ok()?,
+                row.try_get::<String, _>("display_name").ok()?,
+                row.try_get::<bool, _>("is_agent").ok()?,
+            ))
+        })
+        .collect();
+    // ADR-0229 D1-6 · R12 (#7424): apply the shared reader verdict BEFORE truncating.
+    let ids: Vec<Uuid> = candidates.iter().map(|(id, _, _, _)| *id).collect();
+    let visible = momo_messaging::members_visible_to_viewer_in_tx(
+        conn,
+        scope.workspace_id,
+        scope.requester,
+        &ids,
+    )
+    .await?;
+    let members: Vec<(String, String, bool)> = candidates
+        .into_iter()
+        .filter(|(id, _, _, _)| visible.contains(id))
+        .take(MEMBERS_MAX as usize)
+        .map(|(_, handle, display, is_agent)| (handle, display, is_agent))
+        .collect();
     seen.extend(channel);
     if members.is_empty() {
         return Ok(ToolOutcome::Data("멤버 없음".into()));
