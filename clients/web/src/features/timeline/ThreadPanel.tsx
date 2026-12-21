@@ -35,6 +35,8 @@ import { overlayOwnsEscape } from "@/design/ui/escapeLayer";
 import { PANEL_MOTION } from "@/design/motion";
 import { cn } from "@/design/lib/cn";
 import { IconButton } from "@/design/ui/icon-button";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
+import { usePaneOverlaysRoute } from "@/features/settings/appearance/tryOnSlot";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { useDocumentForeground } from "@/features/chat/useChannelViewingBeat";
 import { THREAD_REPLIES_LEAD_CLASS } from "./spacing";
@@ -480,6 +482,7 @@ function ThreadPanelFrame({
     });
   }, [requestLanding, root.id, allReplies]);
   const targetMissing = requestLanding?.rootId.toLowerCase() === root.id.toLowerCase() && !query.isLoading && !query.isFetching && !query.error && !allReplies.some((message) => message.id.toLowerCase() === requestLanding.messageId.toLowerCase());
+  const overlaysRoute = usePaneOverlaysRoute();
 
   /**
    * Per-row actions, with this row's chips and pin state folded in.
@@ -549,6 +552,7 @@ function ThreadPanelFrame({
       <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
         <h2 className="text-body font-semibold">{formatMessage("timeline.thread.title")}</h2>
         <div className="flex items-center gap-2">
+          {overlaysRoute ? <TryOnHeadSlot layer="pane-overlay" /> : null}
           {showFollow && (
             <ThreadFollowButton view={follow.view} copy={follow.copy} onToggle={follow.toggle} />
           )}

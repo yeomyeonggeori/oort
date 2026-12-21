@@ -49,6 +49,7 @@ import { clockLabel } from "@momo/core/features/work/workSessionFormat";
 import { PANE_MARK_LABEL, isFailedMark } from "@momo/core/features/workbench/paneStatus";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { JobPrLink } from "./WorkJobParts";
@@ -603,6 +604,8 @@ export function WorkJobsRoute() {
             <span data-numeric>{inProgressLabel(running, list.hasNextPage)}</span>
           </span>
         )}
+        <span className="flex-1" />
+        <TryOnHeadSlot />
         <SegmentedControl<WorkView>
           legend={formatMessage("desktop.workJobs.viewGroup")}
           options={[
@@ -614,7 +617,7 @@ export function WorkJobsRoute() {
             setView(next);
             rememberWorkView(next);
           }}
-          className="work-view-switch ms-auto shrink-0 auto-cols-max gap-1 rounded-lg p-1"
+          className="work-view-switch shrink-0 auto-cols-max gap-1 rounded-lg p-1"
           testId="work-jobs-view"
         />
         <div

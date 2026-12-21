@@ -94,4 +94,46 @@ describe("내 테마 기록", () => {
 
     expect(stripped).toEqual([...expected].sort((a, b) => a - b));
   });
+
+  it("출처는 제어 문자를 뺀 닫힌 모양만 남기고, 첫 색 편집에서 edited: true로 바뀐다", () => {
+    const received = markUserThemeChanges(
+      undefined,
+      {
+        ...theme(1),
+        origin: { kind: "received", from: "박도윤", receivedAtMs: 1_700_000_000_000 },
+      },
+      "theme-file",
+      1_000
+    );
+    expect(received.origin).toEqual({ kind: "received", from: "박도윤", receivedAtMs: 1_700_000_000_000 });
+
+    // 이름만 바꾼 저장은 색 변경이 없으므로 edited가 찍히지 않는다.
+    const renamed = markUserThemeChanges(received, { ...received, name: "바다 안개" }, "self", 2_000);
+    expect(renamed.origin).toEqual({ kind: "received", from: "박도윤", receivedAtMs: 1_700_000_000_000 });
+
+    // 색을 고쳐 저장하면(편집기가 origin을 넘기지 않아도) prev.origin을 이어받아 edited: true가 된다.
+    const edited = markUserThemeChanges(
+      renamed,
+      { id: renamed.id, name: renamed.name, base: renamed.base, signal: renamed.signal, overrides: { dark: { band: "#141B2B", ink: "#F1F1F3" } } },
+      "self",
+      3_000
+    );
+    expect(edited.origin).toEqual({ kind: "received", from: "박도윤", receivedAtMs: 1_700_000_000_000, edited: true });
+
+    // 저장 글 왕복과 제어 문자/모르는 갈래 거름.
+    const back = parseUserThemes(serializeUserThemes([edited]))[0];
+    expect(back.origin).toEqual(edited.origin);
+
+    const sanitized = normalizeUserTheme({
+      ...theme(2),
+      origin: { kind: "file", fileName: "노을\u202e산책.oort-theme.json", extra: "bad" },
+    });
+    expect(sanitized?.origin).toEqual({ kind: "file", fileName: "노을산책.oort-theme.json" });
+
+    const invalidOrigin = normalizeUserTheme({
+      ...theme(3),
+      origin: { kind: "received", from: "박도윤", receivedAtMs: -1 },
+    });
+    expect(invalidOrigin?.origin).toBeUndefined();
+  });
 });

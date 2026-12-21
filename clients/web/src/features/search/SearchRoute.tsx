@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import {
@@ -247,6 +248,7 @@ export function SearchRoute() {
         <h1 className="text-body font-semibold" data-testid="search-title">
           {SEARCH_SURFACE_NAME}
         </h1>
+        <TryOnHeadSlot className="ms-auto" />
       </header>
 
       {/* `role="search"`을 form이 갖는다. 제출은 막는다: 결과는 타자를 멈추면
