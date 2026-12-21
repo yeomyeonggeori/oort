@@ -241,6 +241,39 @@ fn apply_migrations_before(db_url: &str, target_version: i64) -> usize {
     report.applied.len()
 }
 
+/// Apply exactly the migration at `target_version` (everything earlier is already applied) the same
+/// way [`apply_migrations_before`] does. The toast migration's own contract (AC 1 / AC 4: it changes
+/// nothing about columns, constraints, policies or relation files) has to be measured on **that
+/// migration alone**: migrations numbered after it are free to change `message` / `outbox` on their
+/// own account (256 replaced `message_sent_via_ck`), and measuring across them blames the wrong one.
+fn apply_migration_exactly(db_url: &str, target_version: i64) {
+    let dir = default_migrations_dir();
+    let only: Vec<_> = discover_migrations(&dir)
+        .expect("discover migrations")
+        .into_iter()
+        .filter(|m| m.version == target_version)
+        .collect();
+    assert_eq!(
+        only.len(),
+        1,
+        "exactly one migration numbered {target_version}"
+    );
+
+    let temp_dir = std::env::temp_dir().join(format!("momo-toast-one-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&temp_dir).expect("create temp single-migration dir");
+
+    #[cfg(unix)]
+    for m in &only {
+        std::os::unix::fs::symlink(&m.path, temp_dir.join(&m.name))
+            .unwrap_or_else(|err| panic!("symlink {}: {err}", m.name));
+    }
+
+    let report = run_migrations(db_url, &temp_dir, SeedMode::None);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    let report = report.expect("apply the toast lz4 migration alone");
+    assert_eq!(report.applied.len(), 1);
+}
+
 fn run_psql_single_tx_file(db_url: &str, sql_file: &Path) -> std::process::Output {
     Command::new(resolve_psql())
         .arg(db_url)
@@ -658,9 +691,8 @@ async fn adr_boundary_no_rewrite_and_pglz_lz4_mixed_reads() {
     assert_eq!(props_c.as_deref(), Some("pglz"));
     assert_eq!(payload_c.as_deref(), Some("pglz"));
 
-    // Apply the new migration (and any subsequent ones).
-    run_migrations(&db.url, &default_migrations_dir(), SeedMode::None)
-        .expect("apply toast lz4 migration on existing DB");
+    // Apply the toast migration on its own first: AC 1 and AC 4 are claims about *this* migration.
+    apply_migration_exactly(&db.url, mig_version);
 
     // AC 1: columns (excl. attcompression), constraints, and pg_policies stay identical.
     let after_schema = capture_schema_snapshot(&pool).await;
@@ -669,6 +701,10 @@ async fn adr_boundary_no_rewrite_and_pglz_lz4_mixed_reads() {
     // AC 4: no table rewrite (heap + TOAST filenodes identical).
     let after_filenodes = relation_and_toast_filenodes(&pool).await;
     assert_eq!(before_filenodes, after_filenodes);
+
+    // Then the rest of the history, so the later steps still run against the current schema.
+    run_migrations(&db.url, &default_migrations_dir(), SeedMode::None)
+        .expect("apply the migrations after the toast lz4 migration");
 
     // AC 5: pinned PG18 image sets attcompression = 'l' on all 3 columns.
     let after_comp = target_attcompression(&pool).await;

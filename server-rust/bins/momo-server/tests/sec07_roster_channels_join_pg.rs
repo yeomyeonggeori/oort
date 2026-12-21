@@ -2403,12 +2403,25 @@ async fn eight_agent_identity_doors_agree_on_same_sample() {
     use momo_workspace_actions::team_ai_tools::{
         enter_helper_read_role, execute_read_tool_in_tx, load_scope_in_tx, ToolOutcome,
     };
+    // The workspace's designated team AI is the only identity `load_scope_in_tx` gives a channel
+    // scope (#7788: an ordinary agent, like `shared`, gets an empty audience). Seed it last so the
+    // earlier doors' rosters and samples are unchanged.
+    let helper = seed_agent(&su, ws, owner.id, "helper7424").await;
+    sqlx::query(
+        "UPDATE workspace SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), \
+                '{team_ai_agent_member_id}', to_jsonb($2::text)) WHERE id = $1",
+    )
+    .bind(ws)
+    .bind(helper.to_string())
+    .execute(&su)
+    .await
+    .expect("designate the team AI helper");
     // Guest helper scope in lobby_a (guest room → shared only).
     let (guest_list, guest_runs_pos, guest_runs_neg, guest_runs_absent) =
         momo_db::with_tenant_tx(&su, ws, move |conn| {
             Box::pin(async move {
                 enter_helper_read_role(conn).await?;
-                let scope = load_scope_in_tx(conn, ws, shared, guest.id, lobby_a).await?;
+                let scope = load_scope_in_tx(conn, ws, helper, guest.id, lobby_a).await?;
                 let list =
                     execute_read_tool_in_tx(conn, &scope, "list_members", &json!({})).await?;
                 let runs_pos = execute_read_tool_in_tx(
