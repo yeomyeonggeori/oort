@@ -57,6 +57,7 @@ import type {
   PatchWorkspaceMemorySettingsInput,
 } from "@momo/core/features/memory/model";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
+import { fetchProviderLink } from "@momo/core/features/settings/api";
 import type { MemoryQueryView } from "@momo/core/features/memory/presentation";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
@@ -339,6 +340,16 @@ export function useMemoryTopics(workspaceId: string, memberId: string, channelId
   useEffect(() => { if (!enabled) { controller.purgeScope(scopeKey); return; } void reload(); }, [enabled, controller, scopeKey, reload]);
   const cur = state.scopeKey === scopeKey ? state : null, absent = cur?.status === "denied" && serverSaysAbsent(cur.error);
   return { groups: cur?.status === "granted" ? cur.data.groups : [], hasMore: cur?.status === "granted" && cur.data.hasMore, isFetchingMore: cur?.status === "granted" && cur.fetching, isPending: enabled && (cur === null || cur.status === "checking"), isError: cur?.status === "error", denied: cur?.status === "denied" && !absent, absent, reload, loadMore };
+}
+
+/** Server-operator check for summary AI selection (`GET /v1/provider/link`, fail-closed). */
+export function useSummaryAiOperator(enabled: boolean) {
+  return useGuardedCachedQuery({
+    queryKey: ["settings", "provider-link"],
+    queryFn: fetchProviderLink,
+    enabled,
+    retry: false,
+  });
 }
 
 // ---- 기억 브라우저 (#3170) ----------------------------------------------------

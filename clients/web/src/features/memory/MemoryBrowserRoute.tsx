@@ -12,8 +12,11 @@ import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { memberFor, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
+import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import type { MemoryItem } from "@momo/core/features/memory/model";
+import { canChangeWorkspaceMemory } from "@momo/core/features/memory/presentation";
 import { describeMemoryTopicItemCount } from "@momo/core/features/memory/topics";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import {
   MEMORY_KIND_OPTIONS,
   MEMORY_STATUS_OPTIONS,
@@ -28,7 +31,7 @@ import {
   consumeLeftMemorySettings,
   memorySettingsLinkState,
 } from "./memorySettingsNavigation";
-import { useMemoryItemList, useMemoryNotice, useMemorySettings, useMemoryTopics } from "./useMemory";
+import { useMemoryItemList, useMemoryNotice, useMemorySettings, useMemoryTopics, useSummaryAiOperator } from "./useMemory";
 
 // =============================================================================
 // 기억 브라우저 (ADR-0196 D12 V4, #3170): 목록 · 필터 · 검색 · 상세.
@@ -45,6 +48,32 @@ import { useMemoryItemList, useMemoryNotice, useMemorySettings, useMemoryTopics 
 
 const ROW_CLASS =
   "flex w-full min-w-0 flex-col gap-1 border-b border-line px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring";
+
+type TopicsOffKind = "workspaceOff" | "workspacePaused" | "channelExcluded" | "channelPaused";
+
+const TOPICS_OFF_HEADLINE_KEY: Record<TopicsOffKind, PlainMessageKey> = {
+  workspaceOff: "memory.topics.offHeadline",
+  workspacePaused: "memory.topics.pausedHeadline",
+  channelExcluded: "memory.topics.channelExcludedHeadline",
+  channelPaused: "memory.topics.channelPausedHeadline",
+};
+
+/** 개수 문장 안의 숫자에만 고정폭(tabular-nums + font-mono)을 준다 (#7969). */
+function renderTopicCountText(text: string) {
+  const match = /\d[\d,.\u00a0\u202f]*/.exec(text);
+  if (match === null) return text;
+  const start = match.index;
+  const end = start + match[0].length;
+  return (
+    <>
+      {text.slice(0, start)}
+      <span data-numeric className="font-mono" data-testid="memory-topic-count-number">
+        {match[0]}
+      </span>
+      {text.slice(end)}
+    </>
+  );
+}
 
 export function MemoryBrowserRoute() {
   const { workspaceId, session } = useSession();
@@ -128,11 +157,26 @@ export function MemoryBrowserRoute() {
   const readError = list.isError ? itemReadError(list.error, "list") : null;
   const topicsEnabled = !timelineView && kind === undefined && status === "active" && !searching && readError?.kind !== "absent";
   const topics = useMemoryTopics(workspaceId, memberId, channelId, topicsEnabled);
+  const self = memberFor(directory, memberId);
+  const canChangeWorkspace = canChangeWorkspaceMemory(self?.role);
   const chSet = channelId !== "" ? settings.data?.channels.find((r) => r.channelId.toLowerCase() === channelId.toLowerCase()) : undefined;
-  const memoryOff = settings.data?.workspace.enabled === false || settings.data?.workspace.paused === true || chSet?.excluded === true || chSet?.paused === true || memoryNotice.data?.enabled === false;
-  const summaryUnset = !memoryOff && memoryNotice.data?.summary.configured === false;
+  const memoryOffKind: TopicsOffKind | null =
+    settings.data?.workspace.enabled === false || memoryNotice.data?.enabled === false
+      ? "workspaceOff"
+      : settings.data?.workspace.paused === true || memoryNotice.data?.paused === true
+        ? "workspacePaused"
+        : chSet?.excluded === true
+          ? "channelExcluded"
+          : chSet?.paused === true
+            ? "channelPaused"
+            : null;
+  const summaryUnset = memoryOffKind === null && memoryNotice.data?.summary.configured === false;
   const showTopics = topicsEnabled && !topics.absent;
-  const topicsHandledEmpty = showTopics && (topics.isPending || topics.denied || topics.isError || topics.groups.length > 0 || topics.hasMore || memoryOff || summaryUnset);
+  const topicsNoRows = showTopics && !topics.isPending && !topics.denied && !topics.isError && topics.groups.length === 0 && !topics.hasMore;
+  const summaryAiOperator = useSummaryAiOperator(topicsNoRows && summaryUnset);
+  const canPickSummaryAi = summaryAiOperator.isSuccess;
+  const canChangeOffSetting = canChangeWorkspace && (memoryOffKind === "workspaceOff" || memoryOffKind === "workspacePaused");
+  const topicsHandledEmpty = showTopics && !topics.isPending && (topics.denied || topics.isError || topics.groups.length > 0 || topics.hasMore || memoryOffKind !== null);
 
   function itemChannelLabel(item: MemoryItem): string {
     if (item.spaceKind === "personal") return formatMessage("memory.browser.personal");
@@ -312,14 +356,22 @@ export function MemoryBrowserRoute() {
 
             <div className="min-h-0 flex-1 overflow-y-auto" data-testid="memory-browser-list">
               {showTopics && (
-                topics.isPending ? (
-                  <section aria-label={formatMessage("memory.topics.heading")} className="border-b border-line px-4 py-3" data-testid="memory-topics-loading" aria-busy="true">
-                    <h2 className="mb-2 text-meta font-semibold text-ink-muted">{formatMessage("memory.topics.heading")}</h2>
-                    <Skeleton ready={false} rows={3} />
-                  </section>
-                ) : topics.denied ? <InlineBanner tone="neutral" message={formatMessage("memory.topics.denied")} testId="memory-topics-denied" />
-                  : topics.isError ? <InlineBanner tone="error" message={formatMessage("memory.topics.failed")} actionLabel={formatMessage("common.action.retry")} onAction={() => void topics.reload()} testId="memory-topics-error" />
-                  : topics.groups.length > 0 || topics.hasMore ? (
+                topics.isPending ? null
+                  : topics.denied ? (
+                    <InlineBanner
+                      tone="neutral"
+                      message={formatMessage(channelId !== "" ? "memory.topics.denied" : "memory.topics.deniedAll")}
+                      testId="memory-topics-denied"
+                    />
+                  ) : topics.isError ? (
+                    <InlineBanner
+                      tone="error"
+                      message={formatMessage("memory.topics.failed")}
+                      actionLabel={formatMessage("common.action.retry")}
+                      onAction={() => void topics.reload()}
+                      testId="memory-topics-error"
+                    />
+                  ) : topics.groups.length > 0 || topics.hasMore ? (
                   <section aria-label={formatMessage("memory.topics.heading")} className="border-b border-line" data-testid="memory-topics-list">
                     <h2 className="border-b border-line bg-surface-muted px-4 py-2 text-meta font-semibold text-ink-muted">{formatMessage("memory.topics.heading")}</h2>
                     {topics.groups.map((group) => (
@@ -330,7 +382,7 @@ export function MemoryBrowserRoute() {
                             <li key={topic.id} className="flex min-w-0 flex-col gap-1 px-4 py-3" data-testid="memory-topic-row" data-topic-id={topic.id}>
                               <span className="break-keep text-body font-semibold text-ink">{topic.path.length > 1 ? topic.path.join(" / ") : topic.name}</span>
                               {topic.summary?.trim() ? <p className="line-clamp-2 break-keep text-meta text-ink-muted" data-testid="memory-topic-summary">{topic.summary}</p> : null}
-                              <span className="text-meta text-ink-muted"><span data-numeric className="font-mono" data-testid="memory-topic-count">{formatMessage("memory.topics.itemCount", { count: describeMemoryTopicItemCount(topic.itemCount).confirmedCount })}</span>{" · "}{formatDate(topic.latestItemAtMs, { month: "long", day: "numeric" })}</span>
+                              <span className="text-meta text-ink-muted"><span data-testid="memory-topic-count">{renderTopicCountText(formatMessage("memory.topics.itemCount", { count: describeMemoryTopicItemCount(topic.itemCount).confirmedCount }))}</span>{" · "}{formatDate(topic.latestItemAtMs, { month: "long", day: "numeric" })}</span>
                             </li>
                           ))}
                         </ul>
@@ -338,10 +390,33 @@ export function MemoryBrowserRoute() {
                     ))}
                     {topics.hasMore && <div className="border-t border-line px-4 py-3"><Button variant="secondary" size="sm" className="tap-target" aria-busy={topics.isFetchingMore || undefined} onClick={() => void topics.loadMore()} data-testid="memory-topics-more">{formatMessage("memory.browser.more")}</Button></div>}
                   </section>
-                ) : memoryOff ? (
-                  <EmptyInvite className={cn(items.length > 0 && "border-b border-line")} headline={formatMessage("memory.topics.offHeadline")} detail={formatMessage("aiHub.memory.whatControlsInSettings")} actions={<Button asChild variant="secondary" size="sm" className="tap-target"><Link to={MEMORY_SETTINGS_PATH} state={memorySettingsLinkState("memory")} data-testid="memory-topics-off-settings">{formatMessage("memory.browser.settings")}</Link></Button>} testId="memory-topics-off" />
+                ) : memoryOffKind !== null ? (
+                  <EmptyInvite
+                    className={cn((items.length > 0 || list.isPending || readError !== null) && "border-b border-line")}
+                    headline={formatMessage(TOPICS_OFF_HEADLINE_KEY[memoryOffKind])}
+                    actions={canChangeOffSetting ? (
+                      <Button asChild variant="secondary" size="sm" className="tap-target">
+                        <Link to={MEMORY_SETTINGS_PATH} state={memorySettingsLinkState("memory")} data-testid="memory-topics-off-settings">
+                          {formatMessage("memory.browser.settings")}
+                        </Link>
+                      </Button>
+                    ) : undefined}
+                    dataAttrs={{ "data-off-reason": memoryOffKind }}
+                    testId="memory-topics-off"
+                  />
                 ) : summaryUnset ? (
-                  <EmptyInvite className={cn(items.length > 0 && "border-b border-line")} headline={formatMessage("aiHub.memory.bannerSummaryUnset")} detail={formatMessage("memory.topics.noSummaryDetail")} testId="memory-topics-no-summary" />
+                  <EmptyInvite
+                    className="border-b border-line"
+                    headline={formatMessage("memory.topics.noSummaryHeadline")}
+                    actions={canPickSummaryAi ? (
+                      <Button asChild variant="secondary" size="sm" className="tap-target">
+                        <Link to={aiHubSection("teamKeys").path} data-testid="memory-topics-pick-ai">
+                          {formatMessage("aiHub.memory.bannerPickAi")}
+                        </Link>
+                      </Button>
+                    ) : undefined}
+                    testId="memory-topics-no-summary"
+                  />
                 ) : null
               )}
               {timelineView ? (
