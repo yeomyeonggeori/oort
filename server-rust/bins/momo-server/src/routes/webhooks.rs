@@ -74,6 +74,7 @@ use crate::AppState;
 const SIGNATURE_VERSION: &str = "v1";
 const ALGORITHM: &str = "HMAC-SHA256";
 const WEBHOOK_RAW_PAYLOAD_PERSON_ONLY: &str = "webhook payload requires a person's app session";
+const WEBHOOK_AUTOMATION_UNAVAILABLE_CODE: &str = "webhook_automation_unavailable";
 
 fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
     let effective_pr_deny_paths = row.effective_pr_deny_paths().effective_paths();
@@ -501,6 +502,39 @@ fn requires_eligible_assignee(
         && next_automation_stage != AutomationStage::NotifyOnly
 }
 
+/// #7987 (끊기 점검, #7675): ingress keeps `switches_on = false`, so saving an execution
+/// stage (`open_work` / `pull_request`) or resuming `automation_paused` would accept settings
+/// that never start a run. Refuse both while keeping receive and `notify_only` settings writable.
+fn check_webhook_automation_change_allowed(
+    current_stage: AutomationStage,
+    requested_stage: Option<AutomationStage>,
+    target_agent: Option<Option<Uuid>>,
+    next_stage: AutomationStage,
+    requested_automation_paused: Option<bool>,
+) -> Result<(), ApiError> {
+    if requested_automation_paused == Some(false) {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            WEBHOOK_AUTOMATION_UNAVAILABLE_CODE,
+            "incoming webhook automatic execution is unavailable; resuming automation is not permitted",
+        ));
+    }
+    let requests_execution_stage =
+        requested_stage.is_some_and(|stage| stage != AutomationStage::NotifyOnly);
+    let assigns_into_execution_stage =
+        target_agent.is_some() && next_stage != AutomationStage::NotifyOnly;
+    let raises_to_execution_stage =
+        next_stage != AutomationStage::NotifyOnly && next_stage.rank() > current_stage.rank();
+    if requests_execution_stage || assigns_into_execution_stage || raises_to_execution_stage {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            WEBHOOK_AUTOMATION_UNAVAILABLE_CODE,
+            "incoming webhook automatic execution is unavailable; only notify_only stage is permitted",
+        ));
+    }
+    Ok(())
+}
+
 pub async fn update(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -558,13 +592,6 @@ pub async fn update(
                     "automationStage must be notify_only, open_work, or pull_request",
                 )
             })?;
-            if parsed == AutomationStage::PullRequest {
-                return Err(ApiError::coded(
-                    StatusCode::BAD_REQUEST,
-                    "pull_request_stage_requires_repo_allowlist",
-                    "pull_request stage requires a repository allowlist",
-                ));
-            }
             Some(parsed)
         }
     };
@@ -701,6 +728,15 @@ pub async fn update(
                     None if target_agent.is_some() => default_automation_stage(next_agent),
                     None => row.automation_stage,
                 };
+                if let Err(rejection) = check_webhook_automation_change_allowed(
+                    row.automation_stage,
+                    target_stage,
+                    target_agent,
+                    next_stage,
+                    target_auto,
+                ) {
+                    return Ok(Err(rejection));
+                }
                 let assigned_agent_changed = next_agent != row.assigned_agent_id;
                 let needs_default_resolution = target_assignee == Some(None)
                     || (target_assignee.is_none()
@@ -1729,5 +1765,123 @@ mod tests {
             ag,
             AutomationStage::NotifyOnly
         ));
+    }
+
+    #[test]
+    fn webhook_automation_cut_refuses_execution_stages_and_resume_while_keeping_notify_open() {
+        let ag = Uuid::from_u128(0x7987);
+        let assert_refused = |res: Result<(), ApiError>, why: &str| {
+            let err = res.expect_err(why);
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{why}");
+            assert_eq!(err.code, Some(WEBHOOK_AUTOMATION_UNAVAILABLE_CODE), "{why}");
+        };
+
+        // Negative controls: explicit execution stage, implicit agent->open_work, and resume.
+        for current in [
+            AutomationStage::NotifyOnly,
+            AutomationStage::OpenWork,
+            AutomationStage::PullRequest,
+        ] {
+            for target in [AutomationStage::OpenWork, AutomationStage::PullRequest] {
+                assert_refused(
+                    check_webhook_automation_change_allowed(
+                        current,
+                        Some(target),
+                        None,
+                        target,
+                        None,
+                    ),
+                    "explicit execution stage must be refused",
+                );
+                assert_refused(
+                    check_webhook_automation_change_allowed(
+                        current,
+                        Some(target),
+                        None,
+                        target,
+                        Some(true),
+                    ),
+                    "explicit execution stage with pause must still be refused",
+                );
+            }
+            assert_refused(
+                check_webhook_automation_change_allowed(
+                    current,
+                    None,
+                    Some(Some(ag)),
+                    default_automation_stage(Some(ag)),
+                    None,
+                ),
+                "assigning agent without notify_only raises to open_work and must be refused",
+            );
+            assert_refused(
+                check_webhook_automation_change_allowed(current, None, None, current, Some(false)),
+                "resuming automation (automationPaused=false) must be refused",
+            );
+            assert_refused(
+                check_webhook_automation_change_allowed(
+                    current,
+                    Some(AutomationStage::NotifyOnly),
+                    None,
+                    AutomationStage::NotifyOnly,
+                    Some(false),
+                ),
+                "automationPaused=false alongside notify_only must still be refused",
+            );
+        }
+
+        // Positive controls: receive/notify edits, pausing, lowering to notify_only, clearing agent,
+        // and assigning an agent explicitly in notify_only stay allowed even on pre-existing rows.
+        for current in [
+            AutomationStage::NotifyOnly,
+            AutomationStage::OpenWork,
+            AutomationStage::PullRequest,
+        ] {
+            assert!(
+                check_webhook_automation_change_allowed(current, None, None, current, None).is_ok(),
+                "receive/metadata update on {current:?} must stay allowed"
+            );
+            assert!(
+                check_webhook_automation_change_allowed(current, None, None, current, Some(true))
+                    .is_ok(),
+                "pausing automation on {current:?} must stay allowed"
+            );
+            assert!(
+                check_webhook_automation_change_allowed(
+                    current,
+                    Some(AutomationStage::NotifyOnly),
+                    None,
+                    AutomationStage::NotifyOnly,
+                    None,
+                )
+                .is_ok(),
+                "setting/lowering to notify_only from {current:?} must stay allowed"
+            );
+            assert!(
+                check_webhook_automation_change_allowed(
+                    current,
+                    Some(AutomationStage::NotifyOnly),
+                    Some(Some(ag)),
+                    AutomationStage::NotifyOnly,
+                    None,
+                )
+                .is_ok(),
+                "assigning agent in notify_only from {current:?} must stay allowed"
+            );
+            assert!(
+                check_webhook_automation_change_allowed(
+                    current,
+                    None,
+                    Some(None),
+                    default_automation_stage(None),
+                    None,
+                )
+                .is_ok(),
+                "clearing agent from {current:?} must stay allowed"
+            );
+        }
+
+        // Acceptance 2 invariant: ingress switches remain closed so stored rows never start runs.
+        assert!(!crate::routes::webhook_ingress::UNANSWERED_CHECKS.switches_on);
     }
 }
