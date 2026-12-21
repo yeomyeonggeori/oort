@@ -79,7 +79,7 @@ export function AppearanceSuggestCard({ envelope, viewerMemberId }: { envelope: 
         {model.clamp && <p className="break-keep text-meta text-ink-muted" data-testid="appearance-suggest-clamp">{t(model.clamp === "min" ? COPY.clampMin : COPY.clampMax)}</p>}
         {model.sideEffects.map((e, i) => <p key={`${e.kind}-${i}`} className="break-keep text-meta text-ink-muted" data-testid="appearance-suggest-side-effect">{e.kind === "scheme" ? t("timeline.appearanceCard.sideEffectScheme", { mode: t(e.to === "dark" ? "settings.themeCard.modeDark" : "settings.themeCard.modeLight") }) : t(e.kind === "theme" ? COPY.sideEffectTheme : COPY.sideEffectGlass)}</p>)}
       </div>
-      <p className="break-keep border-t border-line px-3 py-2 text-meta text-ink-muted" data-testid="appearance-suggest-device-note">{t(COPY.deviceScope)}</p>
+      <p className="break-keep border-t border-line px-3 py-2 text-meta text-ink-muted" data-testid="appearance-suggest-device-note">{t(COPY.readOnlyNote)}</p>
     </section>
   );
 }

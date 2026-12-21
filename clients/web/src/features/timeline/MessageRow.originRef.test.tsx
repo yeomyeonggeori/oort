@@ -49,7 +49,8 @@ describe("OriginRefLine (#7841)", () => {
   it("첫 글의 글쓴이(관리자) 아래 본문 위에만 한 줄을 두고, origin 없음·본문 모방·mention 전용은 0건이다", () => {
     const resolved: ResolvedMessageRef = { id: STUB_ID, role: "origin", kind: "message", state: "ready", onBehalfOfMemberId: PEER, channelId: CH_PUB, messageId: "m1", seq: 1 };
     const el = row({ refs: [STUB], resolvedRefs: [resolved] }), line = originLine(el)!;
-    expect(line.textContent).toBe("한지후 님 요청·↗#배포");
+    expect(line.textContent).toBe("한지후 님 요청·#배포");
+    expect(line.textContent).not.toContain("↗");
     expect(line.querySelectorAll("button, a")).toHaveLength(0);
     expect(el.textContent).toContain("박서연 님이 관리");
     expect(line.textContent).not.toContain("관리");
@@ -62,8 +63,8 @@ describe("OriginRefLine (#7841)", () => {
   it("D7 여섯 경우와 숨김 비공개 대화 경계, 키보드 초점·툴팁, 일곱 언어를 대조한다", () => {
     const base = (r: Partial<ResolvedMessageRef>): ResolvedMessageRef[] => [{ id: STUB_ID, role: "origin", kind: "message", state: "ready", onBehalfOfMemberId: PEER, channelId: CH_PUB, ...r }];
     const cases: Array<[Partial<ResolvedMessageRef>, string, { guest?: boolean }?]> = [
-      [{ rootId: "r1" }, "한지후 님 요청·↗#배포 › 스레드"], [{ channelId: CH_DM }, "한지후 님 요청·↗한지후 님과의 대화"], [{ onBehalfOfMemberId: ME }, "내 요청·↗#배포"], [{ state: "deleted" }, "한지후 님 요청·지워진 글"],
-      [{ onBehalfOfMemberId: GONE }, "나간 멤버 요청·↗#배포"], [{ onBehalfOfMemberId: undefined }, "요청으로 보낸 글·↗#배포"], [{ onBehalfOfMemberId: PEER }, "요청으로 보낸 글·↗#배포", { guest: true }], [{ channelId: CH_ARCH }, "한지후 님 요청·↗#보관방"],
+      [{ rootId: "r1" }, "한지후 님 요청·#배포 › 스레드"], [{ channelId: CH_DM }, "한지후 님 요청·한지후 님과의 대화"], [{ onBehalfOfMemberId: ME }, "내 요청·#배포"], [{ state: "deleted" }, "한지후 님 요청·지워진 글"],
+      [{ onBehalfOfMemberId: GONE }, "나간 멤버 요청·#배포"], [{ onBehalfOfMemberId: undefined }, "요청으로 보낸 글·#배포"], [{ onBehalfOfMemberId: PEER }, "요청으로 보낸 글·#배포", { guest: true }], [{ channelId: CH_ARCH }, "한지후 님 요청·#보관방"],
     ];
     for (const [r, want, o] of cases) expect(originLine(row({ refs: [STUB], resolvedRefs: base(r) }, o))?.textContent).toBe(want);
     expect(originLine(row({ refs: [STUB], resolvedRefs: base({ channelId: CH_ARCH }) }, { list: [ch(CH_PUB, "배포")] }))?.getAttribute("data-state")).toBe("hidden");
@@ -83,6 +84,24 @@ describe("OriginRefLine (#7841)", () => {
     for (const loc of ["ko-KR", "en-US", "es-419", "fr-FR", "ja-JP", "zh-Hans", "zh-Hant"]) {
       const cat = JSON.parse(readFileSync(resolve(__dirname, "../../../../../packages/momo-core/src/i18n/catalogs", loc, "timeline.json"), "utf8")) as Record<string, string>;
       for (const k of keys) expect(cat[k]?.trim().length, `${loc}:${k}`).toBeGreaterThan(0);
+    }
+  });
+  it("누를 수 없는 출처 줄에는 ↗를 그리지 않고 요청자와 출처를 일반 글자로 남긴다 (#7990)", () => {
+    const base = (r: Partial<ResolvedMessageRef>): ResolvedMessageRef[] => [{ id: STUB_ID, role: "origin", kind: "message", state: "ready", onBehalfOfMemberId: PEER, channelId: CH_PUB, messageId: "m1", seq: 1, ...r }];
+    const variants: Array<[Partial<ResolvedMessageRef>, string, string, { locale?: AppLocale; list?: api.Channel[] }?]> = [
+      [{}, "한지후 님 요청", "#배포"],
+      [{ rootId: "r1" }, "한지후 님 요청", "#배포 › 스레드"],
+      [{ channelId: CH_DM }, "한지후 님 요청", "한지후 님과의 대화"],
+      [{ onBehalfOfMemberId: ME }, "내 요청", "#배포"],
+      [{ onBehalfOfMemberId: undefined }, "Sent on request", "#deploy", { locale: en, list: [ch(CH_PUB, "deploy")] }],
+    ];
+    for (const [over, who, where, opts] of variants) {
+      const line = originLine(row({ refs: [STUB], resolvedRefs: base(over) }, opts))!;
+      expect(line.getAttribute("data-state")).toBe("ready");
+      expect(line.querySelectorAll("button, a")).toHaveLength(0);
+      expect(line.textContent).not.toContain("↗");
+      expect(line.textContent).toContain(who);
+      expect(line.querySelector('[data-testid="origin-ref-target"]')?.textContent).toBe(where);
     }
   });
   it("풀린 글 0회·중복 1회 호출, 지연/실패 자리 고정, 계정 전환·권한 회수 뒤 옛 응답 폐기와 영속 0건", async () => {

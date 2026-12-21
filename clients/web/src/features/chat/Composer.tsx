@@ -6,6 +6,7 @@ import { isKeywordOnlyInput } from "@momo/core/features/expressions/suggest";
 import type { Expression } from "@momo/core/features/expressions/types";
 import { dmAdmissionCandidates, dmAdmissionHint } from "@momo/core/features/agents/dmAdmission";
 import {
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -136,6 +137,8 @@ import {
 } from "@/features/chat/composerFormat";
 import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { canOpenChannelAgentInvite } from "@momo/core/features/hostedAgents/quickAdd";
+import { AddChannelMemberOpenContext } from "@/features/channels/useAddChannelMember";
 
 // =============================================================================
 // Composer (R-1 §3). Send plus the @mention skeleton. ↵ sends, ⇧↵ is a line
@@ -472,6 +475,17 @@ export function Composer({
   // 송신은 레일이 살아 있을 때만 한다. 소켓이 죽어 있으면 발행은 REST로 나가지만
   // 아무도 그것을 구독하고 있지 않으므로, 그 요청은 서버 rate limit만 먹는다.
   const me = session.member.id;
+  const openAddMember = useContext(AddChannelMemberOpenContext);
+  const viewerMember = memberFor(directory, me);
+  const viewerRole =
+    viewerMember?.kind === "human" && viewerMember.status === "active"
+      ? viewerMember.role
+      : undefined;
+  const canMentionInviteAgent =
+    openAddMember !== null &&
+    channel !== null &&
+    channel !== undefined &&
+    canOpenChannelAgentInvite(viewerRole, channel.kind, channel.archivedAtMs !== undefined);
   const typing = useTypingSend(workspaceId, channelId, { enabled: railLive });
   const typists = useTypists({
     channelId,
@@ -1111,6 +1125,36 @@ export function Composer({
           status={autocomplete.status}
           offline={autocomplete.offline}
           onRetry={autocomplete.retryCatalog}
+          mentionFooter={
+            canMentionInviteAgent && channel && openAddMember
+              ? {
+                  label: formatMessage("hostedAgents.quickAdd.mentionAddRow"),
+                  hint: formatMessage("hostedAgents.quickAdd.mentionAddHint"),
+                  testId: "composer-mention-add-agent",
+                  onPress: () => {
+                    const savedCaret = inputRef.current?.selectionStart ?? text.length;
+                    openAddMember({
+                      id: channelId,
+                      name: channel.name ?? channelLabel,
+                      kind: channel.kind === "private" ? "private" : "public",
+                      initialTab: "agents",
+                      opener: inputRef.current,
+                      onAfterClose: () => {
+                        requestAnimationFrame(() => {
+                          const input = inputRef.current;
+                          if (!input) return;
+                          input.focus();
+                          const pos = Math.min(savedCaret, input.value.length);
+                          input.setSelectionRange(pos, pos);
+                          autocomplete.setCaret(pos);
+                          autocomplete.reopen();
+                        });
+                      },
+                    });
+                  },
+                }
+              : undefined
+          }
         />
         <ComposerCard
           testIdPrefix="composer"

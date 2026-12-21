@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "無法查看狀態"
     }
   ],
+  "directory.agentPause.adminPausedReason": [
+    {
+      "type": 0,
+      "value": "管理員已暫停此個人代理。需由管理員解除暫停後才能恢復。"
+    }
+  ],
+  "directory.agentPause.unverifiedReason": [
+    {
+      "type": 0,
+      "value": "此伺服器未回傳是否由管理員暫停，確認前無法恢復。"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,

@@ -103,6 +103,7 @@ export const messageKeys = [
   "timeline.appearanceCard.photoProtected",
   "timeline.appearanceCard.proposed",
   "timeline.appearanceCard.radiusPx",
+  "timeline.appearanceCard.readOnlyNote",
   "timeline.appearanceCard.resetEmpty",
   "timeline.appearanceCard.resetTitle",
   "timeline.appearanceCard.schemeTitle",
@@ -1050,6 +1051,7 @@ export const argumentSpecs = {
   "timeline.appearanceCard.radiusPx": {
     "px": "number"
   },
+  "timeline.appearanceCard.readOnlyNote": {},
   "timeline.appearanceCard.resetEmpty": {},
   "timeline.appearanceCard.resetTitle": {},
   "timeline.appearanceCard.schemeTitle": {},
@@ -2500,6 +2502,7 @@ export interface MessageArgs {
   "timeline.appearanceCard.photoProtected": Record<string, never>;
   "timeline.appearanceCard.proposed": Record<string, never>;
   "timeline.appearanceCard.radiusPx": { px: number };
+  "timeline.appearanceCard.readOnlyNote": Record<string, never>;
   "timeline.appearanceCard.resetEmpty": Record<string, never>;
   "timeline.appearanceCard.resetTitle": Record<string, never>;
   "timeline.appearanceCard.schemeTitle": Record<string, never>;

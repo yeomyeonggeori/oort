@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "Estado no disponible"
     }
   ],
+  "directory.agentPause.adminPausedReason": [
+    {
+      "type": 0,
+      "value": "Un administrador pausó este agente personal. Un administrador debe levantar la pausa para poder reanudarlo."
+    }
+  ],
+  "directory.agentPause.unverifiedReason": [
+    {
+      "type": 0,
+      "value": "Este servidor no indicó si un administrador pausó este agente, así que la reanudación permanece bloqueada hasta confirmarlo."
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,

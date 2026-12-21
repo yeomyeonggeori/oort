@@ -1470,7 +1470,11 @@ export function ChatShell() {
           offline={offline}
           onRetry={() => void directoryQuery.refetch()}
           onAddMember={() =>
-            openAddMember({ id: channel.id, name: channel.name ?? label })
+            openAddMember({
+              id: channel.id,
+              name: channel.name ?? label,
+              kind: channel.kind === "private" ? "private" : "public",
+            })
           }
           grouped
         />
@@ -2013,7 +2017,11 @@ export function ChatShell() {
               )}
               onAddMember={() => {
                 if (channelId && channel)
-                  openAddMember({ id: channelId, name: channel.name ?? label });
+                  openAddMember({
+                    id: channelId,
+                    name: channel.name ?? label,
+                    kind: channel.kind === "private" ? "private" : "public",
+                  });
               }}
               // 에이전트가 한 명도 없는 워크스페이스의 관리자에게만(#3697). 로스터가
               // 정착하기 전에는 모르므로 세우지 않는다.

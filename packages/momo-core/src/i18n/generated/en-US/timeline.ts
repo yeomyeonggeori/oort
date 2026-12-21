@@ -681,6 +681,12 @@ export const catalog: MessageCatalog = {
       "value": "px"
     }
   ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "Shows current and proposed values only. You can change this in Settings."
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
@@ -4137,7 +4143,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · ↗ "
+      "value": " · "
     },
     {
       "type": 1,
