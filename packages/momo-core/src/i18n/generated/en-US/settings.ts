@@ -5075,18 +5075,6 @@ export const catalog: MessageCatalog = {
       "value": "When a doorbell (webhook) signal arrives, check your oort inbox right away even if there is no message content or pending count."
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "Create a webhook routine in your external agent, then enter the https URL and sender key."
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "No doorbell yet."
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -5236,22 +5224,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "Prepare three things before starting"
+      "value": "Prepare two things before starting"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "Your server operator must set MOMO_DOORBELL_ENABLED to true."
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "Create a webhook routine in your external agent."
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "Have the routine's https URL and sender key ready."
@@ -5329,16 +5311,10 @@ export const catalog: MessageCatalog = {
       "value": "The sender key is too long."
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "Doorbell availability cannot be confirmed on this installation, so the registration form is hidden. Your connection and inbox delivery continue to work without a doorbell."
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "You cannot register or test a doorbell until an operator enables MOMO_DOORBELL_ENABLED. Being off is not an error."
+      "value": "You cannot register or test a doorbell until an operator turns it on. Being off is not an error."
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -5499,10 +5475,10 @@ export const catalog: MessageCatalog = {
       "value": "Bell test requested. Checking knock delivery and agent read."
     }
   ],
-  "settings.doorbell.unavailableDetail": [
+  "settings.doorbell.unavailableNote": [
     {
       "type": 0,
-      "value": "Once this server confirms that doorbell is enabled, you can register one here. For now, you can keep using the connection without a doorbell."
+      "value": "Doorbell is not available on this installation right now. Your connection and inbox delivery work the same without it."
     }
   ],
   "settings.doorbell.unregister": [
@@ -5538,7 +5514,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "Removing stops doorbell wakes for this connection immediately. Inbox delivery continues as before."
+      "value": "Removing stops doorbell wakes for this connection immediately. Inbox delivery continues as before. This version cannot register a doorbell again."
     }
   ],
   "settings.doorbell.urlHint": [

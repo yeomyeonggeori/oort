@@ -280,8 +280,9 @@ export function DoorbellSection({
   const precheckItems = [
     formatMessage("settings.doorbell.precheckItem1"),
     formatMessage("settings.doorbell.precheckItem2"),
-    formatMessage("settings.doorbell.precheckItem3"),
   ];
+  // 이 설치에서 쓸 수 없는 미등록 연결: 안내 한 줄만 남기고 한도 · 준비물은 감춘다 (#8023).
+  const unavailableOnly = projection === null && !showRegistrationForm;
   const lastStatusText =
     projection?.lastStatus === undefined
       ? formatMessage("settings.doorbell.statusNone")
@@ -304,15 +305,19 @@ export function DoorbellSection({
         >
           {formatMessage("settings.doorbell.headline")}
         </h4>
-        <p className="break-keep text-meta text-ink-muted">
-          {formatMessage("settings.doorbell.lead")}
-        </p>
-        <p
-          className="break-keep text-meta text-ink-muted"
-          data-testid="hosted-doorbell-limit-notice"
-        >
-          {formatMessage("settings.doorbell.limitNotice")}
-        </p>
+        {!unavailableOnly && (
+          <>
+            <p className="break-keep text-meta text-ink-muted">
+              {formatMessage("settings.doorbell.lead")}
+            </p>
+            <p
+              className="break-keep text-meta text-ink-muted"
+              data-testid="hosted-doorbell-limit-notice"
+            >
+              {formatMessage("settings.doorbell.limitNotice")}
+            </p>
+          </>
+        )}
         <p role="status" aria-live="polite" className="sr-only">
           {live}
         </p>
@@ -347,7 +352,15 @@ export function DoorbellSection({
 
       {!loading && !gateClosed && (
         <>
-          {projection === null && (
+          {unavailableOnly && (
+            <p
+              className="break-keep text-meta text-ink-muted"
+              data-testid="hosted-doorbell-empty"
+            >
+              {formatMessage("settings.doorbell.unavailableNote")}
+            </p>
+          )}
+          {projection === null && showRegistrationForm && (
             <div
               className="flex min-w-0 flex-col gap-1"
               data-testid="hosted-doorbell-precheck"
@@ -362,26 +375,9 @@ export function DoorbellSection({
                   </li>
                 ))}
               </ol>
-              <p
-                className="break-keep text-meta text-ink-muted"
-                data-testid="hosted-doorbell-cannot-confirm"
-              >
-                {formatMessage("settings.doorbell.serverCannotConfirm")}
-              </p>
             </div>
           )}
-          {projection === null ? (
-            <EmptyInvite
-              className="px-0 py-2"
-              headline={formatMessage("settings.doorbell.emptyHeadline")}
-              detail={formatMessage(
-                showRegistrationForm
-                  ? "settings.doorbell.emptyDetail"
-                  : "settings.doorbell.unavailableDetail"
-              )}
-              testId="hosted-doorbell-empty"
-            />
-          ) : (
+          {projection !== null && (
             <div
               className="flex min-w-0 flex-col gap-2"
               data-testid="hosted-doorbell-registered"

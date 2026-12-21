@@ -2798,18 +2798,6 @@ export const catalog: MessageCatalog = {
       "value": "ドアベル（webhook）信号が届いたら、本文や待機件数がなくてもすぐに oort inbox を確認してください。"
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "外部エージェントでwebhookルーチンを作成し、取得したhttps URLとsender keyを入力してください。"
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "ドアベルはまだ設定されていません。"
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -2955,22 +2943,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "始める前に3つ準備してください"
+      "value": "始める前に2つ準備してください"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "サーバー管理者がMOMO_DOORBELL_ENABLEDをtrueにしていること。"
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "外部エージェントにwebhookルーチンを作成してあること。"
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "ルーチンのhttps URLとsender keyが手元にあること。"
@@ -3048,16 +3030,10 @@ export const catalog: MessageCatalog = {
       "value": "sender keyが長すぎます。"
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "このインストールでドアベルが使えるか確認できないため、登録フォームは表示していません。ドアベルがなくても接続と受信箱への配信はそのまま動作します。"
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "管理者がMOMO_DOORBELL_ENABLEDを有効にするまで登録や試験はできません。無効は故障ではありません。"
+      "value": "管理者が有効にするまで、登録や試験はできません。無効は故障ではありません。"
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -3214,10 +3190,10 @@ export const catalog: MessageCatalog = {
       "value": "ベル試験を送信しました。ノック到達とエージェントの読み取りを確認します。"
     }
   ],
-  "settings.doorbell.unavailableDetail": [
+  "settings.doorbell.unavailableNote": [
     {
       "type": 0,
-      "value": "このサーバーでドアベルが有効であると確認できたら、ここから登録できます。今はドアベルなしでそのまま使えます。"
+      "value": "このインストールでは今、ドアベルは使えません。ドアベルがなくても接続と受信箱への配信は変わりません。"
     }
   ],
   "settings.doorbell.unregister": [
@@ -3253,7 +3229,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "解除するとこの接続のドアベル起動が直ちに止まります。受信箱への配信は継続します。"
+      "value": "解除するとこの接続のドアベル起動が直ちに止まります。受信箱への配信は継続します。このバージョンでは再登録できません。"
     }
   ],
   "settings.doorbell.urlHint": [

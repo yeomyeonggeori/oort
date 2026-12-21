@@ -231,8 +231,8 @@ describe("HostedAgentWizard 여섯째 걸음 초인종 건너뛰기 (#7467)", ()
     // 6단계 초인종 화면 진입, 준비물 3가지와 미확인 안내만 보이고 등록 양식은 가린다 (#7989)
     const step6 = document.querySelector('[data-testid="hosted-wizard-doorbell-step"]');
     expect(step6).not.toBeNull();
-    expect(document.querySelectorAll('[data-testid="hosted-doorbell-precheck"] li')).toHaveLength(3);
-    expect(document.querySelector('[data-testid="hosted-doorbell-cannot-confirm"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="hosted-doorbell-precheck"]')).toBeNull();
+    expect(document.querySelector('[data-testid="hosted-doorbell-empty"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="hosted-doorbell-form"]')).toBeNull();
     expect(document.querySelector('[data-testid="hosted-doorbell-url"]')).toBeNull();
     expect(document.querySelector('[data-testid="hosted-doorbell-secret"]')).toBeNull();

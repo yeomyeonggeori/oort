@@ -157,7 +157,7 @@ async function flushMicrotasks() {
 }
 
 describe("DoorbellSection (#7467)", () => {
-  it("초인종 용어, 준비물 3가지, 확인 불가, 실제 한도(150회·10초)·내용 0개 안내를 표시하고 쓰기 0회다", async () => {
+  it("이 설치에서 쓸 수 없으면 한도 · 준비물 없이 사실 한 줄만 보이고 쓰기 0회다 (#8023)", async () => {
     const locale = await makeLocale("ko-KR");
     renderTree(
       <LocaleProvider locale={locale}>
@@ -173,18 +173,59 @@ describe("DoorbellSection (#7467)", () => {
         </QueryClientProvider>
       </LocaleProvider>
     );
+    const section = host!.querySelector('[data-testid="hosted-doorbell-section"]');
+    expect(section?.getAttribute("data-server-state")).toBe("cannot_confirm");
+    expect(section?.textContent).toContain("초인종");
+    expect(section?.textContent).not.toContain("도어벨");
+    const note = host!.querySelector('[data-testid="hosted-doorbell-empty"]');
+    expect(note?.textContent).toBe(
+      "이 설치에서는 지금 초인종을 쓸 수 없어요. 초인종 없이도 연결과 받은함 전달은 그대로예요."
+    );
+    expect(note?.className).toContain("text-meta");
+    // 누를 수 없는 것을 약속하지 않는다: 준비물 · 한도 · 환경 변수 이름 · 「확인되면」 약속이 없다.
+    expect(host!.querySelector('[data-testid="hosted-doorbell-precheck"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-limit-notice"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-cannot-confirm"]')).toBeNull();
+    expect(section?.textContent).not.toContain("MOMO_DOORBELL_ENABLED");
+    expect(section?.textContent).not.toContain("확인되면");
+    expect(host!.querySelector('[data-testid="hosted-doorbell-gate-off"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-form"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-register"]')).toBeNull();
+    // 문장 수: 구획 제목을 빼고 두 문장 이하.
+    const sentences = (section?.textContent ?? "").split(/[.。]/).filter((p) => p.trim() !== "");
+    expect(sentences.length).toBeLessThanOrEqual(3);
+
+    expect(registerHostedDoorbell).not.toHaveBeenCalled();
+    expect(unregisterHostedDoorbell).not.toHaveBeenCalled();
+    expect(ringHostedDoorbell).not.toHaveBeenCalled();
+  });
+
+  it("확인된 설치: 초인종 용어, 준비물 2가지, 실제 한도(150회·10초)·내용 0개 안내를 표시하고 쓰기 0회다", async () => {
+    const locale = await makeLocale("ko-KR");
+    renderTree(
+      <LocaleProvider locale={locale}>
+        <QueryClientProvider client={queryClient}>
+          <DoorbellSection
+            workspaceId={WS}
+            connectionId={CONN}
+            connection={makeConnection()}
+            loading={false}
+            offline={false}
+            writesLocked={false}
+            doorbellAvailable={true}
+          />
+        </QueryClientProvider>
+      </LocaleProvider>
+    );
 
     const section = host!.querySelector('[data-testid="hosted-doorbell-section"]');
     expect(section?.getAttribute("data-server-state")).toBe("cannot_confirm");
     expect(section?.textContent).toContain("초인종");
     expect(section?.textContent).not.toContain("도어벨");
-    expect(host!.querySelectorAll('[data-testid="hosted-doorbell-precheck"] li')).toHaveLength(3);
-    expect(host!.querySelector('[data-testid="hosted-doorbell-cannot-confirm"]')).not.toBeNull();
+    expect(host!.querySelectorAll('[data-testid="hosted-doorbell-precheck"] li')).toHaveLength(2);
+    expect(host!.querySelector('[data-testid="hosted-doorbell-cannot-confirm"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-form"]')).not.toBeNull();
     expect(host!.querySelector('[data-testid="hosted-doorbell-gate-off"]')).toBeNull();
-    expect(host!.querySelector('[data-testid="hosted-doorbell-form"]')).toBeNull();
-    expect(host!.querySelector('[data-testid="hosted-doorbell-url"]')).toBeNull();
-    expect(host!.querySelector('[data-testid="hosted-doorbell-secret"]')).toBeNull();
-    expect(host!.querySelector('[data-testid="hosted-doorbell-register"]')).toBeNull();
 
     const limitNotice = host!.querySelector('[data-testid="hosted-doorbell-limit-notice"]')?.textContent ?? "";
     expect(limitNotice).toContain("150회");
@@ -976,8 +1017,8 @@ describe("DoorbellSection (#7467)", () => {
     );
     const unconfirmedText =
       host!.querySelector('[data-testid="hosted-doorbell-section"]')?.textContent ?? "";
-    expect(host!.querySelector('[data-testid="hosted-doorbell-precheck"]')).not.toBeNull();
-    expect(host!.querySelector('[data-testid="hosted-doorbell-cannot-confirm"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-precheck"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-cannot-confirm"]')).toBeNull();
     expect(host!.querySelector('[data-testid="hosted-doorbell-empty"]')).not.toBeNull();
     expect(host!.querySelector('[data-testid="hosted-doorbell-form"]')).toBeNull();
     expect(host!.querySelector('[data-testid="hosted-doorbell-url"]')).toBeNull();
