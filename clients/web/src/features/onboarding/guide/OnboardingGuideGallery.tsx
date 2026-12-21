@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import {
   GUIDE_STATE_TABLE,
-  KOMETTO_EXPRESSION_NAME_KEYS,
+  COMETTO_EXPRESSION_NAME_KEYS,
   expressionForState,
   onboardingDots,
   type GuideState,
@@ -10,8 +10,8 @@ import {
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
-import { KOMETTO_ASSETS_PLACEHOLDER } from "./komettoExpressions";
-import { KomettoGuide } from "./KomettoGuide";
+import { COMETTO_ASSETS_PLACEHOLDER } from "./comettoExpressions";
+import { ComettoGuide } from "./ComettoGuide";
 import { OnboardingDots } from "./OnboardingDots";
 import { ONBOARDING_ACTION_CLASS, ONBOARDING_FIELD_CLASS } from "./OnboardingFrame";
 
@@ -40,7 +40,7 @@ export function OnboardingGuideGallery() {
     >
       <h2 className="text-title font-medium text-ink">{formatMessage("onboarding.guideGallery.heading")}</h2>
       <p className="text-meta text-ink-muted">
-        {KOMETTO_ASSETS_PLACEHOLDER
+        {COMETTO_ASSETS_PLACEHOLDER
           ? formatMessage("onboarding.guideGallery.temporaryArt")
           : formatMessage("onboarding.guideGallery.finalArt")}
       </p>
@@ -77,9 +77,9 @@ export function OnboardingGuideGallery() {
             {GUIDE_STATE_TABLE.map((row) => (
               <li key={row.state} className="flex flex-col gap-2">
                 <span className="text-meta text-ink-muted">
-                  {formatMessage(KOMETTO_EXPRESSION_NAME_KEYS[row.expression])}: {formatMessage(row.meaningKey)}
+                  {formatMessage(COMETTO_EXPRESSION_NAME_KEYS[row.expression])}: {formatMessage(row.meaningKey)}
                 </span>
-                <KomettoGuide expression={row.expression} line={formatMessage(SAMPLE_LINE_KEYS[row.state])} />
+                <ComettoGuide expression={row.expression} line={formatMessage(SAMPLE_LINE_KEYS[row.state])} />
               </li>
             ))}
           </ul>
@@ -100,12 +100,12 @@ export function OnboardingGuideGallery() {
                 data-testid={`onboarding-guide-live-${row.state}`}
                 onClick={() => setLive(row.state)}
               >
-                {formatMessage(KOMETTO_EXPRESSION_NAME_KEYS[row.expression])}
+                {formatMessage(COMETTO_EXPRESSION_NAME_KEYS[row.expression])}
               </Button>
             ))}
           </div>
           <div className="onboarding-frame-col" data-testid="onboarding-guide-live">
-            <KomettoGuide
+            <ComettoGuide
               expression={expressionForState(live)}
               line={formatMessage(SAMPLE_LINE_KEYS[live])}
               detail={formatMessage("onboarding.guideGallery.pickStateDetail")}
@@ -133,7 +133,7 @@ export function OnboardingGuideGallery() {
 
         <div className="relative flex flex-col gap-4">
           <h3 className="text-body font-medium text-ink-muted">{formatMessage("onboarding.guideGallery.hero")}</h3>
-          <KomettoGuide
+          <ComettoGuide
             size="hero"
             expression="happy"
             line={formatMessage("onboarding.guideGallery.greeting")}

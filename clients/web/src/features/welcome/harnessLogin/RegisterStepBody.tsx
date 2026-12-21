@@ -47,7 +47,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Check } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
+import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import { SubscriptionConnectBlock } from "@/features/welcome/SubscriptionConnectBlock";
 import {
   createRegisterController,
@@ -145,7 +145,7 @@ export function RegisterStepBody({
           void controller?.submit();
         }}
       >
-        <KomettoGuide
+        <ComettoGuide
           expression={expressionForState("awaiting")}
           line={formatMessage(titleMsg.key, titleMsg.values as never)}
           detail={showLoggedIn ? formatMessage(loggedIn.key, loggedIn.values as never) : undefined}
@@ -222,7 +222,7 @@ export function RegisterStepBody({
     const registering = registeringLine(handle === "" ? defaultHandle : handle);
     return (
       <div className="flex min-w-0 flex-col gap-4" data-testid="register-registering" data-step="registering">
-        <KomettoGuide
+        <ComettoGuide
           expression={expressionForState("preparing")}
           line={formatMessage(registering.key, registering.values as never)}
           lineId={lineId}
@@ -255,7 +255,7 @@ export function RegisterStepBody({
     const doneDetailMsg = doneDetail(harness, step.handle);
     return (
       <div className="flex min-w-0 flex-col gap-4" data-testid="register-done" data-step="done">
-        <KomettoGuide
+        <ComettoGuide
           expression={expressionForState("success")}
           line={formatMessage(doneMsg.key, doneMsg.values as never)}
           detail={formatMessage(doneDetailMsg.key, doneDetailMsg.values as never)}
@@ -287,7 +287,7 @@ export function RegisterStepBody({
     const existingMsg = existingLine(step.handle);
     return (
       <div className="flex min-w-0 flex-col gap-4" data-testid="register-existing" data-step="existing">
-        <KomettoGuide
+        <ComettoGuide
           expression={expressionForState("success")}
           line={formatMessage(existingMsg.key, existingMsg.values as never)}
           detail={formatMessage(EXISTING_DETAIL_KEY)}
@@ -329,7 +329,7 @@ export function RegisterStepBody({
         data-step="calm"
         data-refusal={step.refusal}
       >
-        <KomettoGuide
+        <ComettoGuide
           expression={expressionForState("skipped")}
           line={formatMessage(calmLineMsg.key, calmLineMsg.values as never)}
           detail={formatMessage(calmDetailMsg.key, calmDetailMsg.values as never)}
@@ -356,7 +356,7 @@ export function RegisterStepBody({
   const failedMsg = failedLine(state.reason === null ? "" : formatMessage(state.reason));
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="register-failed" data-step="failed">
-      <KomettoGuide
+      <ComettoGuide
         expression={expressionForState("trouble")}
         line={formatMessage(failedMsg.key, failedMsg.values as never)}
         lineId={lineId}
@@ -410,7 +410,7 @@ function ManualStep({
   const bodyId = `${lineId}-manual`;
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="register-manual" data-step="manual" data-why={why}>
-      <KomettoGuide
+      <ComettoGuide
         expression={expressionForState(why === "codex" ? "success" : "trouble")}
         line={formatMessage(lineMsg.key, lineMsg.values as never)}
         detail={formatMessage(detailMsg.key, detailMsg.values as never)}

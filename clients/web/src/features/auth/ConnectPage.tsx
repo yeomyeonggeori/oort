@@ -53,7 +53,7 @@ import { titlebarDragProps } from "@/app/sidebarPane";
 import { UpdateNotice } from "@/features/updates/UpdateNotice";
 import { failureMessageText, type FailureMessage } from "@momo/core/features/auth/failureMessage";
 import { onboardingDots } from "@momo/core/features/onboarding/guide";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
+import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
 import {
   ONBOARDING_ACTION_CLASS,
@@ -699,7 +699,7 @@ export function ConnectPage({
   const signInScreen = (
     <OnboardingColumn testId="onboarding-sign-in">
       <div data-onboarding-screen="sign-in" className="contents">
-        <KomettoGuide as="h1" expression={guide.expression} line={guide.line} detail={guide.detail} />
+        <ComettoGuide as="h1" expression={guide.expression} line={guide.line} detail={guide.detail} />
         <ServerChip
           base={chipBase}
           onChange={reauth ? undefined : () => backToWelcome()}
@@ -879,7 +879,7 @@ export function ConnectPage({
   const joinScreen = (
     <OnboardingColumn testId="onboarding-join">
       <div data-onboarding-screen="join" className="contents">
-        <KomettoGuide as="h1" expression={guide.expression} line={guide.line} detail={guide.detail} />
+        <ComettoGuide as="h1" expression={guide.expression} line={guide.line} detail={guide.detail} />
         <ServerChip base={chipBase} />
         {notices}
         <form onSubmit={onJoinSubmit} className="flex flex-col gap-4" noValidate>

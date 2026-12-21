@@ -1,6 +1,6 @@
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { cn } from "@/design/lib/cn";
-import { KomettoMark } from "./KomettoMark";
+import { ComettoMark } from "./ComettoMark";
 import { OortMark } from "./OortMark";
 
 // =============================================================================
@@ -17,7 +17,7 @@ import { OortMark } from "./OortMark";
 //        30 격자 정사각 무대 안에 앉힌다. 링 중심이 무대 중심이다(CSS 가 그 자리를 안다).
 //   위성 마크의 위성과 같은 원이다. 위치와 크기는 CSS 비율이고,
 //        OortLoader.motion.test 가 그 비율이 GEOMETRY 와 맞는지 잰다.
-//   코메토 KomettoMark 래스터 그대로(32px 미만 금지, 크롭·변형 금지).
+//   코메토 ComettoMark 래스터 그대로(32px 미만 금지, 크롭·변형 금지).
 //
 // 움직임 선택(`data-motion`):
 //   full     평소.
@@ -93,7 +93,7 @@ export function OortLoader({
           </span>
         </span>
         {hero ? (
-          <KomettoMark className="oort-loader-badge" />
+          <ComettoMark className="oort-loader-badge" />
         ) : (
           <OortMark ringOnly className="oort-loader-ring" />
         )}

@@ -9,7 +9,7 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { ServerChip, OnboardingFieldBlock } from "@/features/auth/connectParts";
 import { classifyEntry } from "@/features/auth/entryInput";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
+import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import {
   ONBOARDING_ACTION_CLASS,
   ONBOARDING_FIELD_CLASS,
@@ -90,7 +90,7 @@ export function PasswordHelpScreen({
   return (
     <OnboardingColumn testId="onboarding-password-help">
       <div data-onboarding-screen="password-help" className="contents">
-        <KomettoGuide
+        <ComettoGuide
           as="h1"
           expression={PASSWORD_HELP_EXPRESSION}
           line={formatMessage("recovery.help.guideLine")}

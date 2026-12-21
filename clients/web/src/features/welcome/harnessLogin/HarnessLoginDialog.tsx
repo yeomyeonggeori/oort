@@ -43,7 +43,7 @@ import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { Button } from "@/design/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
+import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import { loadBrowserMirror } from "@/features/workbench/local/localSessions";
 import { LocalTerminalPane } from "@/features/workbench/local/LocalTerminalPane";
 import { remoteProfileLoginLine } from "@momo/core/features/settings/remoteWorkProfile";
@@ -407,7 +407,7 @@ function LoginDialogBody({
     >
       <DialogTitle className="sr-only">{formatMessage(loginDialogTitleKey(harness))}</DialogTitle>
       <DialogBody className="pt-6">
-        <KomettoGuide
+        <ComettoGuide
           expression={guide.expression}
           line={guide.line}
           detail={guide.detail}

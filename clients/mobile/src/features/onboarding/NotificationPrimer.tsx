@@ -59,7 +59,7 @@ import {font, slopTo, space, type Palette} from '../../design/tokens';
 import {usePushPrompt} from '../../push/PushProvider';
 import {useSession} from '../../session/useSession';
 import {usePushKinds} from '../profile/selfStatus';
-import {KomettoGuide, OnboardingCanvas} from './KomettoGuide';
+import {ComettoGuide, OnboardingCanvas} from './ComettoGuide';
 import {PhoneFinish} from './PhoneFinish';
 import {markPhoneFinishSeen, phoneFinishSeen} from './phoneOnboardingMarks';
 import {
@@ -161,7 +161,7 @@ export function NotificationPrimer(
         />
       }
     >
-      <KomettoGuide expression="happy" line={formatMessage(NOTIFY_LINE_KEY)} header />
+      <ComettoGuide expression="happy" line={formatMessage(NOTIFY_LINE_KEY)} header />
       <View style={styles.kinds}>
         <AlwaysKind
           kind="approval"

@@ -2,7 +2,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/design/ui/button";
-import { KomettoFace } from "@/features/onboarding/guide/KomettoFace";
+import { ComettoFace } from "@/features/onboarding/guide/ComettoFace";
 import { ObjetSlot } from "@/design/objet/ObjetSlot";
 import { cn } from "@/design/lib/cn";
 import { DeviceLinkCard } from "@/features/settings/DeviceLinkCard";
@@ -31,18 +31,18 @@ import { PHONE_LINK_CARD_KEYS, PHONE_LINK_SETTINGS_HREF } from "./phoneLinkCard"
 
 type Face = "idle" | "sleepy" | "happy";
 
-// 코메토는 킥오프 띠(#2817)와 같은 `KomettoFace`다: 한 자리에서 같은 그림이
+// 코메토는 킥오프 띠(#2817)와 같은 `ComettoFace`다: 한 자리에서 같은 그림이
 // 표정만 바꾼다(ADR-0193 D11). 바깥 상자가 `data-expression`을 남겨 시험과
 // 캡처가 상태를 잰다. 그림은 장식이고 상태는 옆 문장이 말한다.
-function BandKometto({ face, small = false }: { face: Face; small?: boolean }) {
+function BandCometto({ face, small = false }: { face: Face; small?: boolean }) {
   return (
     <span
       className="flex shrink-0"
-      data-testid="phone-link-card-kometto"
+      data-testid="phone-link-card-cometto"
       data-expression={face}
       aria-hidden="true"
     >
-      <KomettoFace expression={face} size={small ? "band-small" : "band"} />
+      <ComettoFace expression={face} size={small ? "band-small" : "band"} />
     </span>
   );
 }
@@ -58,7 +58,7 @@ export type PhoneLinkCardLook = "band" | "card";
 
 function CardArt({ look, face, small = false }: { look: PhoneLinkCardLook; face: Face; small?: boolean }) {
   if (look === "card") return <ObjetSlot name="phone" size="small" />;
-  return <BandKometto face={face} small={small} />;
+  return <BandCometto face={face} small={small} />;
 }
 
 export function PhoneLinkChannelCard({
@@ -130,7 +130,7 @@ export function PhoneLinkChannelCard({
       <div
         className={cn(
           "flex items-center gap-3 rounded-lg py-1 pl-2 pr-1",
-          look === "card" ? "border border-dashed border-line" : "kometto-band"
+          look === "card" ? "border border-dashed border-line" : "cometto-band"
         )}
         data-testid="phone-link-card-collapsed"
         data-look={look}
@@ -179,7 +179,7 @@ export function PhoneLinkChannelCard({
       ref={sectionRef}
       className={cn(
         "flex flex-col gap-3 rounded-lg py-2 pl-2",
-        look === "card" ? "border border-line bg-surface pr-2" : "kometto-band bg-surface-muted pr-card"
+        look === "card" ? "border border-line bg-surface pr-2" : "cometto-band bg-surface-muted pr-card"
       )}
       aria-label={formatMessage("connect.phoneLinkCard.label")}
       data-testid="phone-link-card"
@@ -192,7 +192,7 @@ export function PhoneLinkChannelCard({
           <p className="text-body font-semibold text-ink">{formatMessage(title)}</p>
           {detail && <p className="text-meta text-ink-muted">{formatMessage(detail)}</p>}
         </div>
-        <div className="kometto-band-actions flex shrink-0 items-center gap-2">
+        <div className="cometto-band-actions flex shrink-0 items-center gap-2">
           {linked ? (
             <Button
               ref={closeRef}
@@ -236,7 +236,7 @@ export function PhoneLinkChannelCard({
         <div
           ref={bodyRef}
           tabIndex={-1}
-          className="kometto-band-body flex min-w-0 flex-col items-start rounded-lg focus-visible:focus-ring"
+          className="cometto-band-body flex min-w-0 flex-col items-start rounded-lg focus-visible:focus-ring"
           data-testid="phone-link-card-body"
         >
           <DeviceLinkCard

@@ -734,7 +734,7 @@ describe("welcome kickoff product path", () => {
     await settle();
     const band = root.querySelector(BAND);
     expect(band?.getAttribute("data-state")).toBe("joy");
-    expect(band?.querySelector("[data-testid='kometto-face']")?.getAttribute("data-expression")).toBe(
+    expect(band?.querySelector("[data-testid='cometto-face']")?.getAttribute("data-expression")).toBe(
       "happy"
     );
     await act(async () => {
@@ -839,7 +839,7 @@ describe("welcome kickoff product path", () => {
     const root = await mountWelcome();
     const band = root.querySelector(BAND);
     expect(band?.textContent).toContain("김인턴이 인사하러 오고 있어요.");
-    expect(band?.querySelector("[data-testid='kometto-face']")?.getAttribute("data-expression")).toBe(
+    expect(band?.querySelector("[data-testid='cometto-face']")?.getAttribute("data-expression")).toBe(
       "working"
     );
     expect(band?.querySelector("[role='status']")).not.toBeNull();
@@ -859,7 +859,7 @@ describe("welcome kickoff product path", () => {
     const band = root.querySelector(BAND);
     expect(band?.getAttribute("data-state")).toBe("sleepy");
     expect(band?.textContent).toContain(WELCOME_BAND_SLEEPY_COPY);
-    expect(band?.querySelector("[data-testid='kometto-face']")?.getAttribute("data-expression")).toBe(
+    expect(band?.querySelector("[data-testid='cometto-face']")?.getAttribute("data-expression")).toBe(
       "sleepy"
     );
     await act(async () => {
@@ -940,7 +940,7 @@ describe("welcome kickoff product path", () => {
         WELCOME_KICKOFF_EXIT_CLASS,
         "welcome-band",
         "welcome-band-clip",
-        "kometto-band",
+        "cometto-band",
       ]);
       const browser = await chromium.launch();
       try {
@@ -948,7 +948,7 @@ describe("welcome kickoff product path", () => {
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await page.setContent(
           `<!doctype html><html><head><style>${css}</style></head><body>
-            <div id="stage" class="welcome-band kometto-band ${WELCOME_KICKOFF_EXIT_CLASS}">
+            <div id="stage" class="welcome-band cometto-band ${WELCOME_KICKOFF_EXIT_CLASS}">
               <div class="welcome-band-clip"><p>첫 대화가 시작됐어요.</p></div>
             </div>
           </body></html>`

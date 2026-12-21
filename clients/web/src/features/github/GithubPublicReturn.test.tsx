@@ -62,7 +62,7 @@ describe("로그인 안 된 브라우저의 GitHub 착지", () => {
   it("아직 한 걸음 남은 단어는 wait 이고 확인 중 얼굴이다", () => {
     mountAt("?githubInstall=requested", { kind: "install", word: "requested" });
     expect(q("github-public-return-body")?.getAttribute("data-return-tone")).toBe("wait");
-    expect(document.body.querySelector('[data-testid="kometto-guide"]')?.getAttribute("data-expression")).toBe("thinking");
+    expect(document.body.querySelector('[data-testid="cometto-guide"]')?.getAttribute("data-expression")).toBe("thinking");
   });
 
   it.each([

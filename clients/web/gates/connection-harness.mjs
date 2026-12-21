@@ -49,7 +49,7 @@ function member(id, kind, displayName, handle, extra = {}) {
 const ROSTER = [
   member(ME, "human", "한지후", "jihu", { role: "owner" }),
   member(PEER, "human", "김인턴", "intern-kim", { role: "member" }),
-  member(AGENT, "agent", "코메토", "kometto", { ownerHumanId: ME, agentModel: "claude-opus-5" }),
+  member(AGENT, "agent", "코메토", "cometto", { ownerHumanId: ME, agentModel: "claude-opus-5" }),
 ];
 
 const NOW = Date.now();
@@ -88,7 +88,7 @@ function consentCard(seq) {
         id: "dm.agent.admit",
         required_role: "dm_participant",
         target_member_id: ME,
-        rows: [{ label: "에이전트", value: "코메토 (@kometto)" }],
+        rows: [{ label: "에이전트", value: "코메토 (@cometto)" }],
       },
     },
   });

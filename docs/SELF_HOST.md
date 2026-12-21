@@ -264,7 +264,7 @@ GUI after claim is [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
 **The team AI seated at claim (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
 owner claims the account — and when the operator creates another workspace —
-the api seats one team AI member (코메토, handle `kometto`) in that workspace's
+the api seats one team AI member (코메토, handle `cometto`) in that workspace's
 default channel. Unset, blank or exactly `true` keeps this on; any other value
 (for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
 start. Existing workspaces never change either way. The password path

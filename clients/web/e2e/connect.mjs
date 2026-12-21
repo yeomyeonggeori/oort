@@ -207,7 +207,7 @@ try {
   record(
     "unreachable-base-ends-and-clears-password",
     (await page.inputValue('[data-testid="login-password"]')) === "" &&
-      (await page.getAttribute('[data-testid="kometto-guide"]', "data-expression")) ===
+      (await page.getAttribute('[data-testid="cometto-guide"]', "data-expression")) ===
         "flustered"
   );
   record(

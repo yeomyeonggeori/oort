@@ -108,9 +108,9 @@ describe("코메토 앱 아이콘·S0 히어로는 owner 레퍼런스에서 나�
   const renderer = read(join(WEB_ROOT, "scripts/render-brand-icons.mjs"));
   const sources = [
     // 앱 아이콘(#2752): 원형 배지 없이 정방형을 꽉 채운 I4 클로즈업
-    ["ICON_SOURCE_SHA256", "docs/brand/kometto/I4-closeup-ink.png"],
+    ["ICON_SOURCE_SHA256", "docs/brand/cometto/I4-closeup-ink.png"],
     // S0 히어로(#2732): K6 배지 원
-    ["BADGE_SOURCE_SHA256", "docs/brand/kometto/K6-flat-dark.png"],
+    ["BADGE_SOURCE_SHA256", "docs/brand/cometto/K6-flat-dark.png"],
   ] as const;
 
   it.each(sources)("원본은 1254 정사각 불투명이고, 렌더 검사가 그 해시를 고정한다 (%s)", (name, file) => {
@@ -121,21 +121,21 @@ describe("코메토 앱 아이콘·S0 히어로는 owner 레퍼런스에서 나�
   });
 
   it("앱 아이콘 원본은 I4다 (K6로 되돌리면 실패)", () => {
-    expect(renderer).toMatch(/export const ICON_SOURCE = resolve\(REPO_ROOT, "docs\/brand\/kometto\/I4-closeup-ink\.png"\)/);
+    expect(renderer).toMatch(/export const ICON_SOURCE = resolve\(REPO_ROOT, "docs\/brand\/cometto\/I4-closeup-ink\.png"\)/);
     // owner가 고른 파일의 해시 그 자체. 검사 쪽 고정값만 바꿔 우회하지 못하게 여기에도 둔다.
-    const sha = createHash("sha256").update(readFileSync(join(REPO_ROOT, "docs/brand/kometto/I4-closeup-ink.png"))).digest("hex");
+    const sha = createHash("sha256").update(readFileSync(join(REPO_ROOT, "docs/brand/cometto/I4-closeup-ink.png"))).digest("hex");
     expect(sha).toBe("d53a929d5f04bc013f20e0c436d08b8555caf82cc1f9a947bc7ea6f2494f9947");
   });
 
   it("S0 히어로는 레퍼런스에서 오려 낸 래스터를 쓴다(다시 그린 SVG가 아니다)", () => {
-    const mark = read(join(WEB_ROOT, "src/design/brand/KomettoMark.tsx"));
-    expect(mark).toMatch(/from "@\/assets\/brand\/kometto-badge\.png"/);
+    const mark = read(join(WEB_ROOT, "src/design/brand/ComettoMark.tsx"));
+    expect(mark).toMatch(/from "@\/assets\/brand\/cometto-badge\.png"/);
     expect(mark).not.toMatch(/<svg\b|<path\b/);
-    expect(pngHeader(join(WEB_ROOT, "src/assets/brand/kometto-badge.png"))).toEqual({ w: 576, h: 576, colorType: 6 });
+    expect(pngHeader(join(WEB_ROOT, "src/assets/brand/cometto-badge.png"))).toEqual({ w: 576, h: 576, colorType: 6 });
   });
 
   it("앱 아이콘을 그리던 SVG 판은 남아 있지 않다", () => {
-    for (const file of ["oort-app-icon.svg", "oort-app-icon-macos.svg", "oort-kometto.svg"])
+    for (const file of ["oort-app-icon.svg", "oort-app-icon-macos.svg", "oort-cometto.svg"])
       expect(existsSync(join(MARK_DIR, file)), file).toBe(false);
   });
 });

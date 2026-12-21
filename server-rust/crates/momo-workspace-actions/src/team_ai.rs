@@ -37,7 +37,7 @@ use momo_agent::card_suggest::suggestion_requester_in_tx;
 use momo_agent::inert_display_name;
 use momo_agent::team_ai_roles::TeamAiRoles;
 
-use crate::kometto_persona::Persona;
+use crate::cometto_persona::Persona;
 use crate::team_ai_hermes::HermesPrompt;
 use crate::team_ai_limits::TeamAiLimits;
 
@@ -200,7 +200,7 @@ pub async fn read_state_in_tx(
 
 /// [`read_state_in_tx`] plus the `workspace.settings` value it was built from (`None` = no row), so
 /// a caller that judges another server-written key of the same row (#6794: the default identity,
-/// `crate::kometto_persona::is_default_identity`) reads the row **once** in its transaction.
+/// `crate::cometto_persona::is_default_identity`) reads the row **once** in its transaction.
 pub async fn read_state_and_settings_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -515,7 +515,7 @@ async fn write_settings_keys_in_tx(
 pub const DEFAULT_IDENTITY_DISPLAY_NAME: &str = "코메토";
 /// The handle of that member (owner decision 2026-12-10). The switch's own path
 /// ([`enable_in_tx`]) keeps [`TEAM_AI_HANDLE`].
-pub const DEFAULT_IDENTITY_HANDLE: &str = "kometto";
+pub const DEFAULT_IDENTITY_HANDLE: &str = "cometto";
 /// `workspace.settings` key naming the member seated as the default identity. **Server-written
 /// only**: it is not in the settings PATCH allow-list, so nobody can nominate another agent as the
 /// default identity. The roster's `defaultIdentity` reads it together with
@@ -714,7 +714,7 @@ pub async fn seat_default_identity_in_tx(
     // A person (or any member) who holds the handle keeps it: the default identity never takes a
     // name away from somebody. Compared case-folded: the join rule only makes lowercase handles,
     // but rows written by other paths (an older seed, the bootstrap SQL) are not held to it, and
-    // `Kometto` beside `kometto` would be two look-alike names (mentions match handles
+    // `Cometto` beside `cometto` would be two look-alike names (mentions match handles
     // case-insensitively).
     let holder: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT id, kind::text FROM member \
@@ -1305,7 +1305,7 @@ pub fn system_prompt_full(
 /// [`Persona::for_turn`] — the default identity (코메토) gets the server's persona block in the
 /// instruction half, right before the data block; every other team AI gets [`Persona::Off`], which adds
 /// nothing and leaves the prompt byte for byte what [`system_prompt_full`] built before #6794. The block
-/// is built from constants only ([`crate::kometto_persona`]): no workspace value reaches it.
+/// is built from constants only ([`crate::cometto_persona`]): no workspace value reaches it.
 #[allow(clippy::too_many_arguments)]
 pub fn system_prompt_as(
     roster: &Roster,
@@ -3687,12 +3687,12 @@ mod default_identity_tests {
         }
     }
 
-    /// The handle rule makes lowercase handles only, so `Kometto` cannot be joined with — the seat
+    /// The handle rule makes lowercase handles only, so `Cometto` cannot be joined with — the seat
     /// still folds case for rows other paths wrote (`seat_default_identity_in_tx`).
     #[test]
     fn the_handle_rule_is_lowercase_only() {
         assert!(momo_settings::is_valid_handle(DEFAULT_IDENTITY_HANDLE));
-        for upper in ["Kometto", "KOMETTO", "kometTo"] {
+        for upper in ["Cometto", "COMETTO", "cometTo"] {
             assert!(!momo_settings::is_valid_handle(upper), "{upper}");
         }
     }
@@ -3701,7 +3701,7 @@ mod default_identity_tests {
     fn the_new_identity_does_not_reuse_the_switch_identity() {
         assert_ne!(DEFAULT_IDENTITY_HANDLE, TEAM_AI_HANDLE);
         assert_ne!(DEFAULT_IDENTITY_DISPLAY_NAME, TEAM_AI_DISPLAY_NAME);
-        assert_eq!(DEFAULT_IDENTITY_HANDLE, "kometto");
+        assert_eq!(DEFAULT_IDENTITY_HANDLE, "cometto");
         assert_eq!(DEFAULT_IDENTITY_DISPLAY_NAME, "코메토");
     }
 }

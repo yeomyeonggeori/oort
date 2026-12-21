@@ -152,7 +152,7 @@ export const NAMED_MEASURES = [
   "admin-head-gap",
   "admin-max",
   "admin-hero-avatar",
-  "kometto-band",
+  "cometto-band",
   "band-action",
   "loader-hero",
   "loader-bleed",

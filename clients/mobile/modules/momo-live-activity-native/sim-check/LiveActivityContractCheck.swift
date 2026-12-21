@@ -109,7 +109,7 @@ let baseAttrs = MomoWorkActivityAttributes(
     workspaceId: "019b2c10-4b2a-7c10-8a11-000000000001",
     channelId: "019b2c10-4b2a-7c10-8a11-000000000002",
     runId: "019b2c10-4b2a-7c10-8a11-000000000003",
-    logoKey: "kometto",
+    logoKey: "cometto",
     canApprove: true,
     linkKey: sampleLinkKey
 )
@@ -126,10 +126,10 @@ let maxStateBytes = try MomoLiveActivityStatus.allCases.map { status -> Int in
 assertTrue(fixedBytes + maxStateBytes <= MomoLiveActivityTiming.payloadBudgetBytes, "4KB budget")
 
 // 3. Logo fallback rules (AC2)
-assertEqual(MomoLiveActivityLogo.resolveAssetName(logoKey: "kometto"), "kometto-badge", "kometto fallback")
-assertEqual(MomoLiveActivityLogo.resolveAssetName(logoKey: "claude"), "kometto-badge", "unverified product fallback")
-assertEqual(MomoLiveActivityLogo.resolveAssetName(logoKey: "spoofed-client-info"), "kometto-badge", "arbitrary string fallback")
-assertEqual(MomoLiveActivityLogo.resolveAssetName(logoKey: "   "), "kometto-badge", "blank logoKey fallback")
+assertEqual(MomoLiveActivityLogo.resolveAssetName(logoKey: "cometto"), "cometto-badge", "cometto fallback")
+assertEqual(MomoLiveActivityLogo.resolveAssetName(logoKey: "claude"), "cometto-badge", "unverified product fallback")
+assertEqual(MomoLiveActivityLogo.resolveAssetName(logoKey: "spoofed-client-info"), "cometto-badge", "arbitrary string fallback")
+assertEqual(MomoLiveActivityLogo.resolveAssetName(logoKey: "   "), "cometto-badge", "blank logoKey fallback")
 assertEqual(
     MomoLiveActivityLogo.resolveAssetName(
         logoKey: "demo",
@@ -145,8 +145,8 @@ assertEqual(
         verifiedAssets: ["demo": "demo-logo"],
         assetExists: { _ in false }
     ),
-    "kometto-badge",
-    "verified product missing bundled file falls back to kometto"
+    "cometto-badge",
+    "verified product missing bundled file falls back to cometto"
 )
 
 // 4. Presentation rules across core 5 states + queued/claimed/delayed/timed_out/cancelled/ended (AC3, AC4, AC5)
@@ -390,7 +390,7 @@ let snapOld = MomoLiveActivityDeviceSnapshot(
     workspaceId: "w1",
     channelId: "c1",
     runId: "r1",
-    logoKey: "kometto",
+    logoKey: "cometto",
     canApprove: false,
     linkKey: sampleLinkKey,
     state: .active,
@@ -402,7 +402,7 @@ let snapNew = MomoLiveActivityDeviceSnapshot(
     workspaceId: "w1",
     channelId: "c1",
     runId: "r2",
-    logoKey: "kometto",
+    logoKey: "cometto",
     canApprove: true,
     linkKey: "sample-link-key-2",
     state: .active,
@@ -414,7 +414,7 @@ let snapDismissed = MomoLiveActivityDeviceSnapshot(
     workspaceId: "w1",
     channelId: "c1",
     runId: "r3",
-    logoKey: "kometto",
+    logoKey: "cometto",
     canApprove: false,
     linkKey: "sample-link-key-3",
     state: .dismissed,

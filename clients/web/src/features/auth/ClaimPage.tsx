@@ -27,7 +27,7 @@ import { InlineBanner } from "@/features/common/States";
 import { useBrowserOffline } from "@/features/common/useOffline";
 import { recordFreshSignupFirstRun } from "@/features/welcome/freshSignupFirstRun";
 import { OwnerOnboarding } from "@/features/onboarding/OwnerOnboarding";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
+import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
 import {
   ONBOARDING_ACTION_CLASS,
@@ -260,7 +260,7 @@ export function ClaimPage({
       }
     >
       <OnboardingColumn testId="claim-column">
-        <KomettoGuide
+        <ComettoGuide
           as="h1"
           expression={expressionForState(guideState)}
           line={guideLine}

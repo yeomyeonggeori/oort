@@ -596,7 +596,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
     __setLiveActivityNativeModuleForTest({
       isSupported: () => true,
       areActivitiesEnabled: () => true,
-      resolveLogoAsset: () => 'kometto-badge',
+      resolveLogoAsset: () => 'cometto-badge',
       decodeContentState: () => null,
       validatePayloadBudget: () => ({
         fixedBytes: 200,

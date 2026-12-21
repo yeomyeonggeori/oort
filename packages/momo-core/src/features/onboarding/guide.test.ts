@@ -5,10 +5,10 @@ import {
   ONBOARDING_DOT_ROLES,
   GUIDE_STATE_TABLE,
   GUIDE_STATES,
-  KOMETTO_EXPRESSIONS,
+  COMETTO_EXPRESSIONS,
   assertGuideLine,
   expressionForState,
-  isKomettoExpression,
+  isComettoExpression,
   onboardingDotScreens,
   onboardingDots,
   type OnboardingDots,
@@ -39,12 +39,12 @@ describe("상태 → 표정 표 (ADR-0193 D11)", () => {
   it("is one-to-one: every expression appears exactly once, every state exactly once", () => {
     const expressions = GUIDE_STATE_TABLE.map((r) => r.expression);
     expect(new Set(expressions).size).toBe(6);
-    expect([...expressions].sort()).toEqual([...KOMETTO_EXPRESSIONS].sort());
+    expect([...expressions].sort()).toEqual([...COMETTO_EXPRESSIONS].sort());
     expect(GUIDE_STATE_TABLE.map((r) => r.state)).toEqual([...GUIDE_STATES]);
   });
 
   it("keeps the #2806 expression ids", () => {
-    expect([...KOMETTO_EXPRESSIONS]).toEqual([
+    expect([...COMETTO_EXPRESSIONS]).toEqual([
       "idle",
       "thinking",
       "happy",
@@ -52,8 +52,8 @@ describe("상태 → 표정 표 (ADR-0193 D11)", () => {
       "working",
       "sleepy",
     ]);
-    expect(isKomettoExpression("happy")).toBe(true);
-    expect(isKomettoExpression("joy")).toBe(false);
+    expect(isComettoExpression("happy")).toBe(true);
+    expect(isComettoExpression("joy")).toBe(false);
   });
 
   it("resolves a state to its expression", () => {

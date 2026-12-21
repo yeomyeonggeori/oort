@@ -362,7 +362,7 @@ describe("환영 장(O1) · 끝 장(O5) (#6816)", () => {
 
   it("큰 그림 자리: O1은 코메토, O5는 이름으로 부른 오브제 자리(그림이 없으면 같은 크기의 빈 자리)", () => {
     mount(vi.fn());
-    expect(byId("onboarding-welcome")?.querySelector('[data-testid="onboarding-flow-art"] [data-testid="kometto-face"]')).not.toBeNull();
+    expect(byId("onboarding-welcome")?.querySelector('[data-testid="onboarding-flow-art"] [data-testid="cometto-face"]')).not.toBeNull();
     click("onboarding-flow-next");
     click("onboarding-flow-next");
     click("onboarding-flow-next");

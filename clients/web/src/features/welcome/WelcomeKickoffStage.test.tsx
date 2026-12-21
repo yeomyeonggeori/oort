@@ -87,7 +87,7 @@ function band(root: HTMLElement): HTMLElement | null {
 }
 
 function face(root: HTMLElement): string | null {
-  return root.querySelector("[data-testid='kometto-face']")?.getAttribute("data-expression") ?? null;
+  return root.querySelector("[data-testid='cometto-face']")?.getAttribute("data-expression") ?? null;
 }
 
 describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
@@ -95,7 +95,7 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
     const root = mount({ phase: "stage", reducedMotion: false });
     expect(band(root)?.getAttribute("data-state")).toBe("working");
     expect(face(root)).toBe("working");
-    expect(root.querySelector("[data-testid='kometto-face']")?.getAttribute("data-size")).toBe(
+    expect(root.querySelector("[data-testid='cometto-face']")?.getAttribute("data-size")).toBe(
       "band"
     );
     expect(root.querySelector("[role='status']")?.textContent).toBe(
@@ -161,18 +161,18 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
     });
     expect(el?.classList.contains(WELCOME_KICKOFF_EXIT_CLASS)).toBe(true);
     expect(calls.length).toBe(0);
-    // A bubbling animationend from inside (the Kometto wag) is not the collapse.
+    // A bubbling animationend from inside (the Cometto wag) is not the collapse.
     act(() => {
       const inner = new Event("animationend", { bubbles: true });
       Object.defineProperty(inner, "animationName", {
         value: WELCOME_KICKOFF_EXIT_ANIMATION_NAME,
       });
-      root.querySelector("[data-testid='kometto-face']")?.dispatchEvent(inner);
+      root.querySelector("[data-testid='cometto-face']")?.dispatchEvent(inner);
     });
     expect(calls.length).toBe(0);
     act(() => {
       const other = new Event("animationend", { bubbles: true });
-      Object.defineProperty(other, "animationName", { value: "kometto-wag" });
+      Object.defineProperty(other, "animationName", { value: "cometto-wag" });
       el?.dispatchEvent(other);
     });
     expect(calls.length).toBe(0);

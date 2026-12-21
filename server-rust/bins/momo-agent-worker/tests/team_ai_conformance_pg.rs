@@ -1691,7 +1691,7 @@ async fn a_picture_request_is_read_through_the_apis_private_address_and_the_mode
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_not() {
-    use momo_workspace_actions::kometto_persona::{
+    use momo_workspace_actions::cometto_persona::{
         Persona, CORRECTION_LINE, HIDDEN_LINES, HIDDEN_RULE, PERSONA_LINES,
         SETTINGS_DEFAULT_IDENTITY_KEY,
     };
@@ -1750,7 +1750,7 @@ async fn the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_
     // 3. Both keys name the team AI: the persona, once, before the data block — old prompt + one block.
     set_key(t.agent_id).await;
     let (on, on_tools) = one_turn(&pool, &t, "안녕").await;
-    let block = Persona::Kometto { memory_on: true }.block();
+    let block = Persona::Cometto { memory_on: true }.block();
     assert_eq!(on.matches(&block).count(), 1, "{on}");
     assert_eq!(on.replacen(&block, "", 1), old, "only the block is added");
     assert!(on.find(&block).unwrap() < on.find("[데이터 — ").unwrap());

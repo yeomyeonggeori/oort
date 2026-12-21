@@ -1,4 +1,4 @@
-//! The worker's half of Kometto's 「정해진 말」 (#6773): the two places a sleeping default identity
+//! The worker's half of Cometto's 「정해진 말」 (#6773): the two places a sleeping default identity
 //! speaks from the closed list instead of a model.
 //!
 //! * the welcome job with no team key (A1 for the first owner, A2 for anyone else, once per
@@ -19,7 +19,7 @@ use momo_agent::{
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{DbError, PgConnection};
 use momo_settings::ProviderSource;
-use momo_workspace_actions::kometto_scripted::{
+use momo_workspace_actions::cometto_scripted::{
     doors_for, lock_and_find_recent_scripted_in_tx, post_scripted_in_tx, reader_role_in_tx,
     trigger_thread_in_tx, RecentScripted, ScriptedLine, ScriptedPost, SCRIPTED_AUDIT_SCHEMA,
     SCRIPTED_POSTED_ACTION, SCRIPTED_SKIPPED_ACTION, SCRIPTED_THROTTLED_ACTION,

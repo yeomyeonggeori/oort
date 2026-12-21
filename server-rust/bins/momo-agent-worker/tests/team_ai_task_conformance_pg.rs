@@ -4030,11 +4030,11 @@ async fn t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn t37_a_task_step_of_the_default_identity_keeps_the_persona() {
-    use momo_workspace_actions::kometto_persona::{Persona, SETTINGS_DEFAULT_IDENTITY_KEY};
+    use momo_workspace_actions::cometto_persona::{Persona, SETTINGS_DEFAULT_IDENTITY_KEY};
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let block = Persona::Kometto { memory_on: true }.block();
+    let block = Persona::Cometto { memory_on: true }.block();
 
     for default_identity in [false, true] {
         reset_instance(&su).await;

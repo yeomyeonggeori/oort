@@ -2522,14 +2522,14 @@ async function walkOnboardingToAccount(page, where, { tapTargets = false, shoot 
     throw new Error(`D0 카피 ${where}: ${JSON.stringify(tagline)}`);
   }
   const d0 = await page.evaluate(`(() => {
-    const face = document.querySelector('[data-testid="kometto-face"]');
+    const face = document.querySelector('[data-testid="cometto-face"]');
     const box = face?.getBoundingClientRect();
     return {
       face: box ? Math.round(box.width) : null,
       dots: Boolean(document.querySelector('[data-testid="onboarding-dots"]')),
       back: Boolean(document.querySelector('[data-testid="onboarding-back"]')),
       focus: document.activeElement?.getAttribute("data-testid") ?? null,
-      line: document.querySelector('[data-testid="kometto-guide-line"]')?.textContent ?? null,
+      line: document.querySelector('[data-testid="cometto-guide-line"]')?.textContent ?? null,
       wide: window.innerWidth >= 900,
     };
   })()`);
@@ -9434,7 +9434,7 @@ async function captureMarkUnreadScenes(browser, scheme) {
   return shots;
 }
 
-// UX-R2b welcome kickoff (#2002) → #2817 first-conversation Kometto band.
+// UX-R2b welcome kickoff (#2002) → #2817 first-conversation Cometto band.
 // Scenes only — startGuardedPreview is untouched. Arrival is driven through
 // the product store path (`oort.capture.message.new` → useTimeline
 // applyBatch), not a stage prop. The band lives above the composer, so there

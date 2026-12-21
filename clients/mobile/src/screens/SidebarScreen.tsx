@@ -140,14 +140,14 @@ import {PHONE_HOME_AGENT_ANSWERS_KEY} from '../features/onboarding/phoneFlow';
 import {apiBase} from '../storage/serverBase';
 
 /**
- * 브랜드 배지(코메토 K6, `docs/brand/kometto/K6-flat-dark.png`)를 44 원으로 오려 낸 판.
+ * 브랜드 배지(코메토 K6, `docs/brand/cometto/K6-flat-dark.png`)를 44 원으로 오려 낸 판.
  *
  * 다시 만드는 법: 원본의 배지 원(중심 626.5·625.5, 반지름 530.5 — `docs/brand/mark/
  * README.md`)을 상자 (96,95)–(1157,1156)로 오리고, 44·88·132 로 줄인 뒤 원 밖을 투명하게.
  * 다시 그리지 않는다. 웹 `render-brand-icons.mjs` 의 검사 밖이라 그 파이프라인에 올리는
  * 것은 후속이다(PR 남은 일).
  */
-const BRAND_BADGE = require('../design/brand/kometto-badge.png');
+const BRAND_BADGE = require('../design/brand/cometto-badge.png');
 
 // =============================================================================
 // 홈 — 시안 A `#a-home` (DS2-3 #2715, ADR-0189 D1).
