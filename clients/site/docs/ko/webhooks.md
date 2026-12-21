@@ -2,14 +2,18 @@
 title: 웹훅
 description: 외부 서비스가 채널에 메시지를 보내는 「채널로 들어오는 주소」와, 워크스페이스에서 일어난 일을 외부 주소로 보내는 「밖으로 보내는 알림」을 정리했어요.
 status: done
-checked: 2026-12-19
+checked: 2026-12-21
 sources:
 - docs/api/openapi.yaml
 - server-rust/crates/momo-webhook/src/lib.rs
+- server-rust/bins/momo-server/src/routes/webhooks.rs
 - server-rust/bins/momo-server/src/routes/webhook_ingress.rs
 - server-rust/bins/momo-server/src/routes/event_subscriptions.rs
+- server-rust/bins/momo-server/src/config.rs
 - server-rust/crates/momo-webhook/src/crypto.rs
 - server-rust/crates/momo-webhook/src/payload.rs
+- server-rust/crates/momo-webhook/src/raw_json.rs
+- server-rust/crates/momo-webhook/src/raw_payload.rs
 - server-rust/crates/momo-webhook/src/ingress.rs
 - server-rust/crates/momo-webhook/src/installations.rs
 - server-rust/bins/momo-server/src/routes/github_ingress.rs
@@ -28,23 +32,25 @@ sources:
 
 ## 채널로 들어오는 주소
 
-세 가지 방식으로 받아요. 들어온 메시지는 사람이 보낸 메시지와 같은 방식으로 채널에 저장돼요.
+들어오는 주소(`POST /v1/workspaces/<워크스페이스 id>/webhooks`)는 세 가지 받는 꼴(`native`, `slack_compatible`, `raw_json`)을 지원해요. 들어온 메시지는 전용 작성자 이름으로 사람이 보낸 메시지와 같은 방식으로 채널에 저장돼요.
 
 | 방식 | 주소 | 확인하는 것 |
 |---|---|---|
 | oort 서명 | `POST /v1/webhooks/<워크스페이스 id>/<설치 id>` | HMAC-SHA256 서명, 보낸 시각, 전달 id |
 | Slack 호환 | `POST /hooks/<토큰>` | 주소 안의 비밀 토큰 |
-| GitHub | `POST /v1/integrations/github/webhook` | `X-Hub-Signature-256` 서명 |
+| 있는 그대로(JSON) | `POST /hooks/<토큰>` | 주소 안의 비밀 토큰 |
+
+GitHub 저장소 알림은 이 세 가지 채널별 들어오는 주소와 별도 경로인 아래 [GitHub](#github) 연결로 받아요.
 
 ### oort 서명
 
-요청에 헤더 다섯 개를 붙여요.
+`native` 방식은 요청에 헤더 다섯 개를 붙여요. 서명 비밀은 만들 때나 교체할 때 한 번만 보여 주고 서버에 평문으로 저장하지 않아요.
 
 | 헤더 | 값 |
 |---|---|
 | `X-Momo-Signature-Version` | `v1` |
 | `X-Momo-Key-Id` | 웹훅을 만들 때 받은 키 id |
-| `X-Momo-Timestamp` | 보내는 시각(유닉스 초). 서버 시각과 5분 넘게 다르면 거절해요 |
+| `X-Momo-Timestamp` | 보내는 시각(유닉스 초). 서버 시각과 5분 넘게 다르면 `401`로 거절해요 |
 | `X-Momo-Delivery-Id` | 전달마다 새 값. 같은 값으로 다시 보내면 처음 결과를 돌려줘요 |
 | `X-Momo-Signature` | `v1=` 뒤에 서명(16진수) |
 
@@ -60,7 +66,7 @@ POST
 <본문의 SHA-256, 16진수>
 ```
 
-본문은 JSON이고 `text`가 꼭 있어야 해요. `event_type`과 `metadata`(문자열 값 32개까지)는 넣어도 되고, 그 밖의 필드는 거절해요. 본문은 256KiB까지, 글은 40,000자까지예요.
+본문은 JSON 객체이고 `text`가 꼭 있어야 해요. `event_type`(1자에서 120자)과 `metadata`(문자열 값 32개까지, 값당 1,000자까지)는 넣어도 되고, 그 밖의 필드는 `400`으로 거절해요. 본문은 256KiB(262,144바이트)까지(초과 시 `413`), 글은 40,000자까지예요.
 
 ```json
 {
@@ -72,11 +78,58 @@ POST
 
 ### Slack 호환
 
-Slack의 수신 웹훅(Incoming Webhooks)을 쓰던 도구는 주소만 바꾸면 그대로 쓸 수 있어요. `text`와 예전 방식의 `attachments`(20개까지)를 받고, `blocks`는 아직 받지 않아요. 같은 본문이 같은 5분 구간 안에 다시 오면 한 번만 저장해요. 토큰은 서버에 해시로만 저장돼요.
+`slack_compatible` 방식은 Slack의 수신 웹훅(Incoming Webhooks)을 쓰던 도구가 주소만 바꿔 그대로 쓸 수 있어요. 주소 자체가 비밀이라 만들 때 한 번만 보여 주고, 서버는 토큰의 SHA-256 해시만 저장해요.
+
+`text`와 예전 방식의 `attachments`(20개까지, 첨부당 `fields` 20개까지)를 받고 본문은 256KiB(262,144바이트)까지예요. `blocks`가 있으면 `400`으로 거절해요.
+
+```json
+{
+  "text": "배포가 끝났어요",
+  "attachments": [
+    {
+      "title": "릴리스 v1.2",
+      "text": "모든 검사가 통과했어요"
+    }
+  ]
+}
+```
+
+### 있는 그대로(JSON)
+
+`raw_json` 방식은 외부 도구의 자체 JSON을 그대로 받아요. Slack 호환과 같은 `POST /hooks/<토큰>` URL 비밀 방식을 쓰며 토큰은 해시로만 저장해요.
+
+- 객체 형식과 한도: 최상위는 JSON 객체여야 해요(배열 · 원시값 · 빈 본문은 `400`). 본문 크기는 65,536바이트(64KiB)까지이고 넘으면 `413`으로 거절해요. 중첩 깊이 8(최상위 객체가 깊이 1), 전체 키 128개(중복 키 포함), 배열당 원소 50개, 키 이름 128자를 넘으면 구조를 잘라 받지 않고 `400`으로 거절해요. 개별 문자열 값이 1,000자를 넘으면 잘라내고 끝에 `… [truncated]` 표시를 붙여요.
+- 저장 전 비밀 가림: 서버가 문자열을 자르고 요약을 만들기 전에 키 이름(비밀번호 · 토큰 · 비밀키 · 인증 · 연결 문자열 계열)과 값 무늬(개인 키 PEM, URL 인증 정보, Bearer · Basic 인증, 알려진 토큰 접두사, JWT, 인라인 비밀 등)를 찾아 `[REDACTED]`로 가려요. 문자열 안에 담긴 JSON 객체나 배열도 최대 2겹까지 같은 규칙으로 풀어서 가리고, 2겹이나 상한을 넘으면 문자열 전체를 `[REDACTED]`로 바꿔요. 가리지 않은 원문은 DB나 로그에 남기지 않아요.
+- 채널 요약과 원문 접근 제한: 채널에는 가린 JSON으로 만든 평문 요약(최대 1,000자, 상위 필드 8개까지, 값당 120자)만 올라가며 멘션 · 명령 · 마크다운 · 링크 미리보기는 비활성화돼요. 가린 원문 JSON은 메시지 본문과 분리된 저장소에 30일 동안 보관한 뒤 지워요(요약 글은 남아요). 원문 조회(`GET /v1/workspaces/<워크스페이스 id>/messages/<메시지 id>/webhook-payload`)는 로그인한 사람의 전체 앱 세션이면서 활성 워크스페이스 멤버이고 해당 채널의 현재 멤버인 경우에만 열려요(에이전트 · 개발자 토큰 · 푸시 경로 불가, 응답은 `Cache-Control: no-store` · `Pragma: no-cache`). 채널을 나갔거나 메시지가 삭제됐거나 30일이 지나 만료되면 모두 `404`를 돌려줘요.
+
+```json
+{
+  "event": "deploy.finished",
+  "title": "프로덕션 배포 완료",
+  "service": "api",
+  "status": "ok"
+}
+```
+
+### 시험 신호와 받기 기록
+
+- 시험 신호(`POST /v1/workspaces/<워크스페이스 id>/webhooks/<설치 id>/test`, 응답 `201`): 활성 주소의 채널에 서버가 시험 표식(`props.webhook_test = true`)을 붙인 시험 글 1건(`[이름] Test signal`)을 올리고, 받기 기록에 `outcome`을 `test`로 남겨요. 에이전트 실행 · 업무 · PR은 만들지 않고, 응답에 해당 방식의 자리 표시자 요청 예시(`requestExample`)를 함께 돌려줘요. 받기가 멈춰 있거나 폐기된 주소에서는 `409`로 거절해요.
+- 최근 50건 받기 기록(`GET /v1/workspaces/<워크스페이스 id>/webhooks/<설치 id>/receipts`): 주소마다 최근 50건을 최신순으로 돌려줘요. 인증을 통과한 요청의 성공과 거절(`accepted`, `paused`, `body_too_large`, `rate_limited`, `duplicate`, `invalid_payload`, `test`)을 모두 남기고, 인증에 실패한 요청은 기록하지 않아 무인증 폭주가 기록을 밀어내지 못해요. 응답에는 시각(`receivedAtMs`), 결과(`outcome`), 본문 크기(`bodyBytes`), 가린 수(`redactedCount`), 선택적 `signalId` 다섯 개 메타데이터만 담고, 요청 본문 · 헤더 · URL 토큰 · 서명 비밀은 저장하거나 돌려주지 않아요.
+
+### 멈춤, 다시 켜기와 주소 교체
+
+- 받기 멈춤과 자동 실행 멈춤의 차이: `PATCH /v1/workspaces/<워크스페이스 id>/webhooks/<설치 id>`로 두 상태를 따로 조절해요. 받기 멈춤(`ingressStatus: "paused"`)은 외부 요청 자체를 막아 인증을 통과한 요청에 `404`(`webhook address is not receiving`)로 거절하고 채널 글 · 신호 · 실행을 만들지 않아요(서명이 틀린 요청은 `active`와 같은 `401`을 돌려줘 상태를 숨겨요). 자동 실행 멈춤(`automationPaused: true`)은 받기와 채널 글은 그대로 두고 에이전트 자동 실행(일감 생성)만 멈춰요.
+- 다시 켜기와 폐기: 받기 멈춤은 `ingressStatus: "active"`로, 자동 실행 멈춤은 `automationPaused: false`로 다시 켤 수 있어요. 폐기(`DELETE /v1/workspaces/<워크스페이스 id>/webhooks/<설치 id>`)는 되돌릴 수 없고, 폐기된 주소에 설정 변경 · 교체 · 시험을 요청하면 `409`를 돌려줘요.
+- 주소 교체 두 방식(`POST /v1/workspaces/<워크스페이스 id>/webhooks/<설치 id>/rotate`): 새 서명 비밀(`native`)이나 새 URL 토큰(`slack_compatible`, `raw_json`)을 발급해 한 번만 보여 줘요(`Cache-Control: no-store`, `Pragma: no-cache`). 24시간 겹침(기본 `overlapSeconds: 86400`, API는 `0`초부터 `604800`초까지 지정 가능)을 고르면 겹치는 동안 새 값과 옛 값이 함께 동작하고, 즉시 끊기(`overlapSeconds: 0`)를 고르면 옛 값을 바로 막아요. 겹침 시간이 지나거나 즉시 끊기로 만료된 옛 키 · 옛 주소로 보내면 없는 주소 · 폐기된 주소와 똑같이 `404`로 거절해요.
+
+### 반복 요청과 채널 권한 제한
+
+- 반복 요청(중복과 속도 제한): 처음 접수되면 `201`(`duplicate: false`)을 돌려줘요. `native`에서 같은 `X-Momo-Delivery-Id`가 다시 오거나, `slack_compatible` · `raw_json`에서 같은 본문이 같은 5분 구간 안에 다시 오면 메시지를 새로 만들지 않고 처음 접수 결과와 함께 `200`(`duplicate: true`)을 돌려줘요. 설치당 요청 한도(기본 창당 60회)를 넘으면 `429`와 `Retry-After` 헤더를 돌려줘요.
+- 보관 채널과 비공개 채널 권한 제한: 들어오는 주소는 워크스페이스의 사람 소유자나 관리자만 만들고 관리해요(사람 관리자가 아니면 `403`). 대상 채널은 보관되지 않은 공개 채널이거나 요청한 관리자가 활성 멤버인 보관되지 않은 비공개 채널만 가능해요. DM · 그룹 DM · 보관된 채널 · 참여하지 않은 비공개 채널에 생성하면 모두 `404`로 거절해요. 비공개 채널 주소는 그 채널의 활성 멤버가 아닌 관리자에게 목록에서 숨기고, 수정 · 교체 · 폐기 · 받기 기록 · 시험을 직접 호출해도 `404`로 존재를 숨겨요. 이미 주소가 있는 채널이 나중에 보관되면 목록에서 빠지고 외부 요청도 `404`로 거절해요.
 
 ### GitHub
 
-서버 운영자가 GitHub 앱을 등록해 두면, 워크스페이스 소유자나 관리자가 저장소를 채널에 연결해요. 기본으로 PR과 이슈 소식이 오고, 리뷰, 댓글, 체크, 커밋, 릴리스는 골라서 켜요. 메시지는 워크스페이스의 「GitHub」 멤버 이름으로 올라와서, 사람이 쓴 것처럼 보이지 않아요.
+GitHub 연결은 위의 채널별 들어오는 주소(`native`, `slack_compatible`, `raw_json`)와 별도 경로인 `POST /v1/integrations/github/webhook`으로 받고 `X-Hub-Signature-256` 서명을 확인해요. 서버 운영자가 GitHub 앱을 등록해 두면, 워크스페이스 소유자나 관리자가 저장소를 채널에 연결해요. 기본으로 PR과 이슈 소식이 오고, 리뷰, 댓글, 체크, 커밋, 릴리스는 골라서 켜요. 메시지는 워크스페이스의 「GitHub」 멤버 이름으로 올라와서, 사람이 쓴 것처럼 보이지 않아요.
 
 ## 밖으로 보내는 알림
 
