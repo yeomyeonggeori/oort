@@ -9202,6 +9202,91 @@ export function restoreTeamAgent(workspaceId: string, agentMemberId: string, opt
   return postTeamAgentArchiveAction(workspaceId, agentMemberId, "restore", options);
 }
 
+// ---- Channel access request decisions (ADR-0229 R23·R24·R28·R29·R31·D3, #7891) ---
+export const CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE = "access_request_already_decided" as const;
+export const CHANNEL_ACCESS_DECISION_ARCHIVED_CODE = "channel_archived" as const;
+export const CHANNEL_ACCESS_DECISION_LAYER_DISABLED_CODE = "channel_access_layer_disabled" as const;
+export type ChannelAccessDecisionExecutionPlace = "local_machine" | "same_server" | "shared_runner" | "dedicated_runner" | "external_connection";
+export type ChannelAccessDecisionRequestedTier = "since_approved" | "history";
+export type ChannelAccessDecisionReadTier = "mention_thread" | "since_approved" | "history";
+export type ChannelAccessDecisionRequesterKind = "human" | "agent";
+export type ChannelAccessDecisionStatus = "approved" | "declined";
+export type ChannelAccessDecisionMode = "in_channel" | "out_of_channel_fallback";
+export type ChannelAccessDecisionGrantSource = "legacy_team_migration" | "direct_channel_add" | "access_request";
+export type ChannelAccessDecisionFailureKind = "already_decided" | "archived" | "conflict" | "forbidden" | "not_found" | "error";
+export interface DecideChannelAccessRequestBody { approve: boolean }
+export interface DecideChannelAccessRequestOptions { signal?: AbortSignal }
+export interface ChannelAccessDecisionExpectation { workspaceId?: string; requestId?: string; approve?: boolean }
+export interface ChannelAccessDecisionRequest {
+  id: string; workspaceId: string; agentMemberId: string; agentDisplayName: string; agentHandle: string;
+  ownerMemberId: string | null; ownerDisplayName: string | null; executionPlace: ChannelAccessDecisionExecutionPlace;
+  channelId?: string; channelName?: string; requestedTier: ChannelAccessDecisionRequestedTier; ownerIsChannelMember: boolean;
+  requesterKind: ChannelAccessDecisionRequesterKind; requestedByMemberId: string; cardMessageId?: string;
+  status: ChannelAccessDecisionStatus; decidedByMemberId: string; decidedAtMs: number;
+  approvedGrantId: string | null; decidedAsFallback: boolean; decisionMode: ChannelAccessDecisionMode; createdAtMs: number;
+}
+export interface ChannelAccessDecisionGrantSummary {
+  id: string; channelId?: string; agentMemberId: string; tier: ChannelAccessDecisionReadTier;
+  grantSource: ChannelAccessDecisionGrantSource; approvedByMemberId: string | null; approvedAtMs: number;
+}
+export interface DecideChannelAccessRequestResponse { changed: boolean; request: ChannelAccessDecisionRequest; grant?: ChannelAccessDecisionGrantSummary }
+const DECISION_PLACES = new Set(["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"]);
+const DECISION_REQ_TIERS = new Set(["since_approved", "history"]), DECISION_READ_TIERS = new Set(["mention_thread", "since_approved", "history"]), DECISION_GRANT_SOURCES = new Set(["legacy_team_migration", "direct_channel_add", "access_request"]);
+const reqNullableId = (s: Record<string, unknown>, k: string): string | null => { if (!(k in s)) throw new WireShapeError(); const v = s[k]; if (v === null) return null; if (typeof v !== "string" || !v.trim()) throw new WireShapeError(); return v.trim().toLowerCase(); };
+const reqNullableStr = (s: Record<string, unknown>, k: string): string | null => { if (!(k in s)) throw new WireShapeError(); const v = s[k]; if (v === null) return null; if (typeof v !== "string") throw new WireShapeError(); return v; };
+
+/** Closed 1-key body for `decideChannelAccessRequest` preserving boolean `approve` verbatim. */
+export function buildDecideChannelAccessRequestBody(approve: boolean): DecideChannelAccessRequestBody { if (typeof approve !== "boolean") throw new RangeError("Invalid approve flag"); return { approve }; }
+/** True iff the server refused an opposite decision with `409 access_request_already_decided`. */
+export function isChannelAccessAlreadyDecidedError(error: unknown): boolean { return error instanceof ApiError && error.status === 409 && error.code === CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE; }
+/** Classify decision refusals without ever turning archived, revoked, or guest failures into success. */
+export function classifyChannelAccessDecisionFailure(error: unknown): ChannelAccessDecisionFailureKind {
+  if (!(error instanceof ApiError)) return "error";
+  if (error.status === 401 || error.status === 403) return "forbidden";
+  if (error.status === 404) return "not_found";
+  return error.status === 409 ? (error.code === CHANNEL_ACCESS_DECISION_ALREADY_DECIDED_CODE ? "already_decided" : error.code === CHANNEL_ACCESS_DECISION_ARCHIVED_CODE ? "archived" : "conflict") : "error";
+}
+/** Parse OpenAPI `DecideChannelAccessRequestResponse` enforcing request id, status, grant, and fallback redaction. */
+export function decideChannelAccessRequestFromWire(value: unknown, expected?: ChannelAccessDecisionExpectation): DecideChannelAccessRequestResponse {
+  const s = responseRecord(value), changed = requireBoolField(s, "changed"), r = record(s.request);
+  if (r === null) throw new WireShapeError();
+  const id = requiredIdField(r, "id"), workspaceId = requiredIdField(r, "workspaceId"), agentMemberId = requiredIdField(r, "agentMemberId"), requestedByMemberId = requiredIdField(r, "requestedByMemberId");
+  if ((expected?.requestId !== undefined && !uuidEq(id, expected.requestId)) || (expected?.workspaceId !== undefined && !uuidEq(workspaceId, expected.workspaceId))) throw new WireShapeError();
+  const agentDisplayName = str(r, "agentDisplayName"), agentHandle = str(r, "agentHandle"), executionPlace = str(r, "executionPlace"), requestedTier = str(r, "requestedTier"), requesterKind = str(r, "requesterKind"), status = str(r, "status"), decisionMode = str(r, "decisionMode"), createdAtMs = num(r, "createdAtMs"), decidedAtMs = num(r, "decidedAtMs");
+  if (agentDisplayName === undefined || agentHandle === undefined || !executionPlace || !DECISION_PLACES.has(executionPlace) || !requestedTier || !DECISION_REQ_TIERS.has(requestedTier) || (requesterKind !== "human" && requesterKind !== "agent") || (status !== "approved" && status !== "declined") || (decisionMode !== "in_channel" && decisionMode !== "out_of_channel_fallback") || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs) || decidedAtMs === undefined || !Number.isSafeInteger(decidedAtMs)) throw new WireShapeError();
+  if ((expected?.approve === true && status !== "approved") || (expected?.approve === false && status !== "declined")) throw new WireShapeError();
+  const decidedByMemberId = requiredIdField(r, "decidedByMemberId"), approvedGrantId = reqNullableId(r, "approvedGrantId");
+  if ((status === "approved" && approvedGrantId === null) || (status === "declined" && approvedGrantId !== null)) throw new WireShapeError();
+  const ownerMemberId = reqNullableId(r, "ownerMemberId"), ownerDisplayName = reqNullableStr(r, "ownerDisplayName"), ownerIsChannelMember = requireBoolField(r, "ownerIsChannelMember"), decidedAsFallback = requireBoolField(r, "decidedAsFallback");
+  let channelId: string | undefined, channelName: string | undefined, cardMessageId: string | undefined;
+  if (decisionMode === "out_of_channel_fallback") { if (r.channelId !== undefined || r.channelName !== undefined || r.cardMessageId !== undefined) throw new WireShapeError(); }
+  else { channelId = requiredIdField(r, "channelId"); channelName = str(r, "channelName"); if (channelName === undefined) throw new WireShapeError(); if (r.cardMessageId !== undefined) cardMessageId = requiredIdField(r, "cardMessageId"); }
+  let grant: ChannelAccessDecisionGrantSummary | undefined;
+  if (s.grant !== undefined) {
+    if (status !== "approved") throw new WireShapeError();
+    const g = record(s.grant); if (g === null) throw new WireShapeError();
+    const grantId = requiredIdField(g, "id"), grantAgentId = requiredIdField(g, "agentMemberId"), tier = str(g, "tier"), grantSource = str(g, "grantSource"), approvedAtMs = num(g, "approvedAtMs");
+    if (!uuidEq(grantAgentId, agentMemberId) || (changed && (approvedGrantId === null || !uuidEq(grantId, approvedGrantId))) || !tier || !DECISION_READ_TIERS.has(tier) || (changed && tier !== requestedTier) || !grantSource || !DECISION_GRANT_SOURCES.has(grantSource) || approvedAtMs === undefined || !Number.isSafeInteger(approvedAtMs)) throw new WireShapeError();
+    let grantChannelId: string | undefined;
+    if (decisionMode === "out_of_channel_fallback") { if (g.channelId !== undefined) throw new WireShapeError(); }
+    else { grantChannelId = requiredIdField(g, "channelId"); if (!uuidEq(grantChannelId, channelId)) throw new WireShapeError(); }
+    grant = { id: grantId, ...(grantChannelId === undefined ? {} : { channelId: grantChannelId }), agentMemberId: grantAgentId, tier: tier as ChannelAccessDecisionReadTier, grantSource: grantSource as ChannelAccessDecisionGrantSource, approvedByMemberId: reqNullableId(g, "approvedByMemberId"), approvedAtMs };
+  } else if (status === "approved" && changed) throw new WireShapeError();
+  return {
+    changed, ...(grant === undefined ? {} : { grant }),
+    request: { id, workspaceId, agentMemberId, agentDisplayName, agentHandle, ownerMemberId, ownerDisplayName, executionPlace: executionPlace as ChannelAccessDecisionExecutionPlace, ...(channelId === undefined ? {} : { channelId }), ...(channelName === undefined ? {} : { channelName }), requestedTier: requestedTier as ChannelAccessDecisionRequestedTier, ownerIsChannelMember, requesterKind, requestedByMemberId, ...(cardMessageId === undefined ? {} : { cardMessageId }), status, decidedByMemberId, decidedAtMs, approvedGrantId, decidedAsFallback, decisionMode, createdAtMs },
+  };
+}
+/** OpenAPI `decideChannelAccessRequest`: POST `/v1/workspaces/{ws}/channel-access-requests/{requestId}/decision` with closed `{ approve }` body. */
+export async function decideChannelAccessRequest(workspaceId: string, requestId: string, approve: boolean, options: DecideChannelAccessRequestOptions = {}): Promise<DecideChannelAccessRequestResponse> {
+  const ws = workspaceId.trim().toLowerCase(), reqId = requestId.trim().toLowerCase();
+  if (!ws || !reqId) throw new WireShapeError();
+  const body = buildDecideChannelAccessRequestBody(approve), startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channel-access-requests/${encodeURIComponent(reqId)}/decision`, { method: "POST", cache: "no-store", body: JSON.stringify(body), ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return decideChannelAccessRequestFromWire(raw, { workspaceId: ws, requestId: reqId, approve });
+}
+
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------
 //
 // GET 하나로 답할 수 없는 질문이다. `routing`은 `POST .../messages`의 본문 키이고
@@ -9752,10 +9837,11 @@ export type RequestableChannelReadTier = (typeof REQUESTABLE_CHANNEL_READ_TIERS)
 export const CHANNEL_ACCESS_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
 export type ChannelAccessExecutionPlace = (typeof CHANNEL_ACCESS_EXECUTION_PLACES)[number];
 export type ChannelAccessRequesterKind = "human" | "agent";
-export type ChannelAccessRequestStatus = "pending" | "approved" | "declined";
-export type ChannelAccessDecisionMode = "in_channel" | "out_of_channel_fallback";
+export const CHANNEL_ACCESS_REQUEST_STATUSES = ["pending", "approved", "declined"] as const;
+export type ChannelAccessRequestStatus = (typeof CHANNEL_ACCESS_REQUEST_STATUSES)[number];
+// Shares `ChannelAccessDecisionMode` declared above (#7891).
 const CHANNEL_ACCESS_EXECUTION_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_EXECUTION_PLACES);
-const CHANNEL_ACCESS_REQUEST_STATUS_SET: ReadonlySet<string> = new Set(["pending", "approved", "declined"]);
+const CHANNEL_ACCESS_REQUEST_STATUS_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_STATUSES);
 export interface CreateChannelAccessRequestBody { requestedTier: RequestableChannelReadTier }
 export interface CreateChannelAccessRequestOptions { signal?: AbortSignal }
 export interface ChannelAccessRequest {
@@ -9838,4 +9924,183 @@ export async function createChannelAgentAccessRequest(
     const err = new Error(msg); err.name = "AbortError"; throw err;
   }
   return createChannelAgentAccessRequestResponseFromWire(raw, { workspaceId: ws, channelId: ch, agentMemberId: agent, requestedTier });
+}
+
+// ---- Channel access request read & out-of-channel redaction (ADR-0229 R23·R24·R28·R29·R31·D3, #7890) ---
+// Shares `CHANNEL_ACCESS_REQUEST_STATUSES` and `ChannelAccessRequestStatus` declared above (#7889).
+export const CHANNEL_ACCESS_REQUEST_READ_TIERS = ["since_approved", "history"] as const;
+export type ChannelAccessRequestReadTier = (typeof CHANNEL_ACCESS_REQUEST_READ_TIERS)[number];
+export const CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessRequestExecutionPlace = (typeof CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES)[number];
+export const CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS = ["human", "agent"] as const;
+export type ChannelAccessRequestRequesterKind = (typeof CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS)[number];
+export const CHANNEL_ACCESS_REQUEST_DECISION_MODES = ["in_channel", "out_of_channel_fallback"] as const;
+export type ChannelAccessRequestDecisionMode = (typeof CHANNEL_ACCESS_REQUEST_DECISION_MODES)[number];
+const ACCESS_REQUEST_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_READ_TIERS);
+const ACCESS_REQUEST_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_EXECUTION_PLACES);
+const ACCESS_REQUEST_STATUS_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_STATUSES);
+const ACCESS_REQUEST_REQUESTER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_REQUESTER_KINDS);
+const ACCESS_REQUEST_MODE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_REQUEST_DECISION_MODES);
+const OUT_OF_CHANNEL_REDACTED_KEYS = ["channelId", "channelName", "cardMessageId", "body", "messageBody"] as const;
+
+export interface ChannelAccessRequestCommonFields {
+  id: string; workspaceId: string; agentMemberId: string; agentDisplayName: string; agentHandle: string;
+  ownerMemberId: string | null; ownerDisplayName: string | null; executionPlace: ChannelAccessRequestExecutionPlace;
+  requestedTier: ChannelAccessRequestReadTier; ownerIsChannelMember: boolean;
+  requesterKind: ChannelAccessRequestRequesterKind; requestedByMemberId: string;
+  status: ChannelAccessRequestStatus; decidedByMemberId: string | null; decidedAtMs: number | null;
+  approvedGrantId: string | null; decidedAsFallback: boolean; createdAtMs: number;
+}
+export interface InChannelAccessRequestView extends ChannelAccessRequestCommonFields { decisionMode: "in_channel"; channelId: string; channelName: string; cardMessageId?: string }
+export interface OutOfChannelFallbackAccessRequestView extends ChannelAccessRequestCommonFields { decisionMode: "out_of_channel_fallback" }
+export type ChannelAccessRequestView = InChannelAccessRequestView | OutOfChannelFallbackAccessRequestView;
+export interface GetChannelAccessRequestOptions { signal?: AbortSignal }
+export interface ChannelAccessRequestReadScope { workspaceId?: string; requestId?: string }
+
+function requiredNullableStrField(source: Record<string, unknown>, key: string, normalizeId = false): string | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "string" || value.trim() === "") throw new WireShapeError();
+  return normalizeId ? value.trim().toLowerCase() : value;
+}
+
+/** Parse OpenAPI `ChannelAccessRequestResponse`, splitting `in_channel` vs redacted `out_of_channel_fallback`. */
+export function channelAccessRequestViewFromWire(value: unknown, expected?: ChannelAccessRequestReadScope): ChannelAccessRequestView {
+  const s = record(responseRecord(value).request);
+  if (s === null) throw new WireShapeError();
+  const id = requiredIdField(s, "id"), workspaceId = requiredIdField(s, "workspaceId");
+  if ((expected?.workspaceId && !uuidEq(workspaceId, expected.workspaceId)) || (expected?.requestId && !uuidEq(id, expected.requestId))) throw new WireShapeError();
+  const agentDisplayName = str(s, "agentDisplayName"), agentHandle = str(s, "agentHandle"), executionPlace = str(s, "executionPlace");
+  const requestedTier = str(s, "requestedTier"), requesterKind = str(s, "requesterKind"), status = str(s, "status");
+  const decisionMode = str(s, "decisionMode"), createdAtMs = num(s, "createdAtMs");
+  if (
+    !agentDisplayName?.trim() || !agentHandle?.trim() || !executionPlace || !ACCESS_REQUEST_PLACE_SET.has(executionPlace) ||
+    !requestedTier || !ACCESS_REQUEST_TIER_SET.has(requestedTier) || !requesterKind || !ACCESS_REQUEST_REQUESTER_SET.has(requesterKind) ||
+    !status || !ACCESS_REQUEST_STATUS_SET.has(status) || !decisionMode || !ACCESS_REQUEST_MODE_SET.has(decisionMode) ||
+    createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)
+  ) throw new WireShapeError();
+  const ownerMemberId = requiredNullableStrField(s, "ownerMemberId", true), ownerDisplayName = requiredNullableStrField(s, "ownerDisplayName");
+  const ownerIsChannelMember = requireBoolField(s, "ownerIsChannelMember");
+  if (ownerMemberId === null && (ownerDisplayName !== null || ownerIsChannelMember)) throw new WireShapeError();
+  const decidedByMemberId = requiredNullableStrField(s, "decidedByMemberId", true), decidedAtMs = requiredNullableSafeIntField(s, "decidedAtMs");
+  const approvedGrantId = requiredNullableStrField(s, "approvedGrantId", true), decidedAsFallback = requireBoolField(s, "decidedAsFallback");
+  if (status === "pending" && (decidedByMemberId !== null || decidedAtMs !== null || approvedGrantId !== null || decidedAsFallback)) throw new WireShapeError();
+  if (status === "approved" && (decidedByMemberId === null || decidedAtMs === null || approvedGrantId === null)) throw new WireShapeError();
+  if (status === "declined" && (decidedByMemberId === null || decidedAtMs === null || approvedGrantId !== null)) throw new WireShapeError();
+  const common: ChannelAccessRequestCommonFields = {
+    id, workspaceId, agentMemberId: requiredIdField(s, "agentMemberId"), agentDisplayName, agentHandle,
+    ownerMemberId, ownerDisplayName, executionPlace: executionPlace as ChannelAccessRequestExecutionPlace,
+    requestedTier: requestedTier as ChannelAccessRequestReadTier, ownerIsChannelMember,
+    requesterKind: requesterKind as ChannelAccessRequestRequesterKind, requestedByMemberId: requiredIdField(s, "requestedByMemberId"),
+    status: status as ChannelAccessRequestStatus, decidedByMemberId, decidedAtMs, approvedGrantId, decidedAsFallback, createdAtMs,
+  };
+  if (decisionMode === "out_of_channel_fallback") {
+    if (OUT_OF_CHANNEL_REDACTED_KEYS.some((key) => s[key] !== undefined)) throw new WireShapeError();
+    return { ...common, decisionMode: "out_of_channel_fallback" };
+  }
+  const channelId = requiredIdField(s, "channelId"), channelName = str(s, "channelName");
+  if (!channelName?.trim()) throw new WireShapeError();
+  const cardMessageId = s.cardMessageId === undefined ? undefined : requiredIdField(s, "cardMessageId");
+  return { ...common, decisionMode: "in_channel", channelId, channelName, ...(cardMessageId === undefined ? {} : { cardMessageId }) };
+}
+
+/** OpenAPI `getChannelAccessRequest`: GET `/v1/workspaces/{ws}/channel-access-requests/{requestId}` (`no-store`, human session). */
+export async function getChannelAccessRequest(workspaceId: string, requestId: string, options: GetChannelAccessRequestOptions = {}): Promise<ChannelAccessRequestView> {
+  const ws = workspaceId.trim().toLowerCase(), reqId = requestId.trim().toLowerCase();
+  if (!ws || !reqId) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  if (startedAs.member !== null && startedAs.memberKind !== "human") throw new RangeError("Human session required for channel access request");
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/channel-access-requests/${encodeURIComponent(reqId)}`, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return channelAccessRequestViewFromWire(raw, { workspaceId: ws, requestId: reqId });
+}
+
+// ---- Channel access notifications (ADR-0229 R23·R24·R28·R29·R31·D3, #7892) ---
+export const CHANNEL_ACCESS_NOTIFICATION_KINDS = ["fallback_decision_needed", "execution_place_moved_outside", "reconfirm_90d"] as const;
+export type ChannelAccessNotificationKind = (typeof CHANNEL_ACCESS_NOTIFICATION_KINDS)[number];
+const CHANNEL_ACCESS_NOTIFICATION_KIND_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_KINDS);
+export const CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS = ["since_approved", "history"] as const;
+export type ChannelAccessNotificationRequestedTier = (typeof CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS)[number];
+const CHANNEL_ACCESS_NOTIFICATION_TIER_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_REQUESTED_TIERS);
+export const CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES = ["local_machine", "same_server", "shared_runner", "dedicated_runner", "external_connection"] as const;
+export type ChannelAccessNotificationExecutionPlace = (typeof CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES)[number];
+const CHANNEL_ACCESS_NOTIFICATION_PLACE_SET: ReadonlySet<string> = new Set(CHANNEL_ACCESS_NOTIFICATION_EXECUTION_PLACES);
+export const CHANNEL_ACCESS_NOTIFICATION_MIN_LIMIT = 1, CHANNEL_ACCESS_NOTIFICATION_DEFAULT_LIMIT = 50, CHANNEL_ACCESS_NOTIFICATION_MAX_LIMIT = 200;
+export interface ChannelAccessNotification {
+  id: string; kind: ChannelAccessNotificationKind; agentMemberId: string;
+  requestId?: string; grantId?: string; requestedTier?: ChannelAccessNotificationRequestedTier;
+  executionPlace?: ChannelAccessNotificationExecutionPlace; summaryLine: string; createdAtMs: number; readAtMs?: number;
+}
+export interface ListChannelAccessNotificationsOptions { limit?: number; signal?: AbortSignal }
+export interface ChannelAccessNotificationScope { workspaceId?: string }
+
+function optionalIdField(source: Record<string, unknown>, key: string): string | undefined {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !value.trim()) throw new WireShapeError();
+  return value.trim().toLowerCase();
+}
+function optionalEnumField<T extends string>(source: Record<string, unknown>, key: string, allowed: ReadonlySet<string>): T | undefined {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !allowed.has(value)) throw new WireShapeError();
+  return value as T;
+}
+
+/** Parse one OpenAPI `ChannelAccessNotification` row; strips any non-contract channel/body fields. */
+export function channelAccessNotificationFromWire(value: unknown, expected?: ChannelAccessNotificationScope): ChannelAccessNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  if (source.workspaceId !== undefined) {
+    const rawWs = typeof source.workspaceId === "string" ? source.workspaceId.trim().toLowerCase() : "";
+    const expectedWs = expected?.workspaceId?.trim().toLowerCase();
+    if (!rawWs || (expectedWs && rawWs !== expectedWs)) throw new WireShapeError();
+  }
+  const kind = str(source, "kind"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!kind || !CHANNEL_ACCESS_NOTIFICATION_KIND_SET.has(kind) || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) throw new WireShapeError();
+  const requestId = optionalIdField(source, "requestId"), grantId = optionalIdField(source, "grantId"), readAtMs = optionalSafeIntField(source, "readAtMs");
+  const requestedTier = optionalEnumField<ChannelAccessNotificationRequestedTier>(source, "requestedTier", CHANNEL_ACCESS_NOTIFICATION_TIER_SET);
+  const executionPlace = optionalEnumField<ChannelAccessNotificationExecutionPlace>(source, "executionPlace", CHANNEL_ACCESS_NOTIFICATION_PLACE_SET);
+  return {
+    id: requiredIdField(source, "id"), kind: kind as ChannelAccessNotificationKind, agentMemberId: requiredIdField(source, "agentMemberId"),
+    ...(requestId === undefined ? {} : { requestId }), ...(grantId === undefined ? {} : { grantId }),
+    ...(requestedTier === undefined ? {} : { requestedTier }), ...(executionPlace === undefined ? {} : { executionPlace }),
+    summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+  };
+}
+
+/** Parse `ChannelAccessNotificationListResponse`: dedupe by normalized `id` and whitelist OpenAPI fields. */
+export function channelAccessNotificationsFromWire(value: unknown, expected?: ChannelAccessNotificationScope): ChannelAccessNotification[] {
+  const rawList = arrayField(responseRecord(value), "notifications");
+  if (rawList === null) throw new WireShapeError();
+  const seenIds = new Set<string>(), notifications: ChannelAccessNotification[] = [];
+  for (const entry of rawList) {
+    const item = channelAccessNotificationFromWire(entry, expected);
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    notifications.push(item);
+  }
+  return notifications;
+}
+
+/** OpenAPI `listChannelAccessNotifications`: omits `limit` by default (server 50), 0 recipient args. */
+export async function listChannelAccessNotifications(workspaceId: string, options: ListChannelAccessNotificationsOptions = {}): Promise<ChannelAccessNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid channel access notification limit");
+    query.set("limit", String(Math.min(CHANNEL_ACCESS_NOTIFICATION_MAX_LIMIT, Math.max(CHANNEL_ACCESS_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)))));
+  }
+  const suffix = query.toString();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/channel-access-notifications${suffix ? `?${suffix}` : ""}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while reading channel access notifications.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return channelAccessNotificationsFromWire(raw, { workspaceId: ws });
 }
