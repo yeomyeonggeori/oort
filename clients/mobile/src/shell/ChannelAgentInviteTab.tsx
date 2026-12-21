@@ -577,7 +577,8 @@ export function ChannelAgentInviteTab({
 
   const hasTeamCards = ctrl.isAdmin && ctrl.filteredTeamCandidates.length > 0;
   const hasPersonalCards = ctrl.personalRows.length > 0;
-  const isEmpty = !ctrl.loading && !hasTeamCards && !hasPersonalCards;
+  const isEmpty =
+    !ctrl.loading && !hasTeamCards && !hasPersonalCards && !(ctrl.isAdmin && ctrl.teamFailed);
 
   return (
     <View style={styles.container} testID="channel-agent-invite-tab">
@@ -605,7 +606,19 @@ export function ChannelAgentInviteTab({
 
       {ctrl.isAdmin && ctrl.teamFailed ? (
         <View style={styles.noticeRow} testID="quick-add-team-failed">
-          <Sentence style={styles.warnLine}>{t('hostedAgents.quickAdd.unconfirmed')}</Sentence>
+          <Sentence style={styles.warnLine} accessibilityRole="alert">
+            {t('hostedAgents.quickAdd.teamLoadFailed')}
+          </Sentence>
+          <View style={styles.actionsRow}>
+            <OutlineButton
+              size="small"
+              label={t('hostedAgents.quickAdd.retry')}
+              disabled={offline}
+              busy={ctrl.teamFetching}
+              onPress={() => void ctrl.retryTeamList()}
+              testID="quick-add-team-retry"
+            />
+          </View>
         </View>
       ) : null}
 

@@ -280,5 +280,7 @@
   "hostedAgents.quickAdd.accountTeamBrand": "{brand} · チームアカウント · @{handle}",
   "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
   "hostedAgents.quickAdd.detailsShow": "承認の詳細を見る",
-  "hostedAgents.quickAdd.detailsHide": "承認の詳細を閉じる"
+  "hostedAgents.quickAdd.detailsHide": "承認の詳細を閉じる",
+  "hostedAgents.quickAdd.teamLoadFailed": "チームエージェント一覧を読み込めませんでした。もう一度お試しください。",
+  "hostedAgents.quickAdd.retry": "もう一度試す"
 }

@@ -280,5 +280,7 @@
   "hostedAgents.quickAdd.accountTeamBrand": "{brand} · 团队账号 · @{handle}",
   "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
   "hostedAgents.quickAdd.detailsShow": "查看审批详情",
-  "hostedAgents.quickAdd.detailsHide": "收起审批详情"
+  "hostedAgents.quickAdd.detailsHide": "收起审批详情",
+  "hostedAgents.quickAdd.teamLoadFailed": "无法加载团队智能体列表，请重试。",
+  "hostedAgents.quickAdd.retry": "重试"
 }

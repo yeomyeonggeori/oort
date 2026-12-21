@@ -280,5 +280,7 @@
   "hostedAgents.quickAdd.accountTeamBrand": "{brand} · 團隊帳號 · @{handle}",
   "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
   "hostedAgents.quickAdd.detailsShow": "顯示核准詳情",
-  "hostedAgents.quickAdd.detailsHide": "收起核准詳情"
+  "hostedAgents.quickAdd.detailsHide": "收起核准詳情",
+  "hostedAgents.quickAdd.teamLoadFailed": "無法載入團隊代理清單，請重試。",
+  "hostedAgents.quickAdd.retry": "重試"
 }

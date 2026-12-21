@@ -2499,6 +2499,12 @@ export const catalog: MessageCatalog = {
       "value": " car des invités sont présents."
     }
   ],
+  "hostedAgents.quickAdd.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -2545,6 +2551,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ajout direct par un admin"
+    }
+  ],
+  "hostedAgents.quickAdd.teamLoadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des agents d’équipe. Réessayez."
     }
   ],
   "hostedAgents.quickAdd.unconfirmed": [

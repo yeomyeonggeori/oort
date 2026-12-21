@@ -264,6 +264,7 @@ export const messageKeys = [
   "hostedAgents.quickAdd.restrictedConfidential",
   "hostedAgents.quickAdd.restrictedDm",
   "hostedAgents.quickAdd.restrictedGuests",
+  "hostedAgents.quickAdd.retry",
   "hostedAgents.quickAdd.serverUnsupportedDesktop",
   "hostedAgents.quickAdd.serverUnsupportedPhone",
   "hostedAgents.quickAdd.tabAgents",
@@ -272,6 +273,7 @@ export const messageKeys = [
   "hostedAgents.quickAdd.teamAdminOnly",
   "hostedAgents.quickAdd.teamGroup",
   "hostedAgents.quickAdd.teamGroupNote",
+  "hostedAgents.quickAdd.teamLoadFailed",
   "hostedAgents.quickAdd.unconfirmed",
   "hostedAgents.quickAdd.unknownScopeReason",
   "hostedAgents.quickAdd.unknownScopeTitle",
@@ -699,6 +701,7 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.restrictedGuests": {
     "channel": "string"
   },
+  "hostedAgents.quickAdd.retry": {},
   "hostedAgents.quickAdd.serverUnsupportedDesktop": {},
   "hostedAgents.quickAdd.serverUnsupportedPhone": {},
   "hostedAgents.quickAdd.tabAgents": {},
@@ -707,6 +710,7 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.teamAdminOnly": {},
   "hostedAgents.quickAdd.teamGroup": {},
   "hostedAgents.quickAdd.teamGroupNote": {},
+  "hostedAgents.quickAdd.teamLoadFailed": {},
   "hostedAgents.quickAdd.unconfirmed": {},
   "hostedAgents.quickAdd.unknownScopeReason": {},
   "hostedAgents.quickAdd.unknownScopeTitle": {},
@@ -992,6 +996,7 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.restrictedConfidential": { channel: string };
   "hostedAgents.quickAdd.restrictedDm": Record<string, never>;
   "hostedAgents.quickAdd.restrictedGuests": { channel: string };
+  "hostedAgents.quickAdd.retry": Record<string, never>;
   "hostedAgents.quickAdd.serverUnsupportedDesktop": Record<string, never>;
   "hostedAgents.quickAdd.serverUnsupportedPhone": Record<string, never>;
   "hostedAgents.quickAdd.tabAgents": Record<string, never>;
@@ -1000,6 +1005,7 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.teamAdminOnly": Record<string, never>;
   "hostedAgents.quickAdd.teamGroup": Record<string, never>;
   "hostedAgents.quickAdd.teamGroupNote": Record<string, never>;
+  "hostedAgents.quickAdd.teamLoadFailed": Record<string, never>;
   "hostedAgents.quickAdd.unconfirmed": Record<string, never>;
   "hostedAgents.quickAdd.unknownScopeReason": Record<string, never>;
   "hostedAgents.quickAdd.unknownScopeTitle": Record<string, never>;

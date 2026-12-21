@@ -2366,6 +2366,12 @@ export const catalog: MessageCatalog = {
       "value": "にはゲストがいるため、チームエージェントを直接追加できません。"
     }
   ],
+  "hostedAgents.quickAdd.retry": [
+    {
+      "type": 0,
+      "value": "もう一度試す"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -2412,6 +2418,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "管理者がすぐ追加"
+    }
+  ],
+  "hostedAgents.quickAdd.teamLoadFailed": [
+    {
+      "type": 0,
+      "value": "チームエージェント一覧を読み込めませんでした。もう一度お試しください。"
     }
   ],
   "hostedAgents.quickAdd.unconfirmed": [

@@ -280,5 +280,7 @@
   "hostedAgents.quickAdd.accountTeamBrand": "{brand} · 팀 계정 · @{handle}",
   "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
   "hostedAgents.quickAdd.detailsShow": "승인 상세 보기",
-  "hostedAgents.quickAdd.detailsHide": "승인 상세 접기"
+  "hostedAgents.quickAdd.detailsHide": "승인 상세 접기",
+  "hostedAgents.quickAdd.teamLoadFailed": "팀 에이전트 목록을 불러오지 못했어요. 다시 시도해 주세요.",
+  "hostedAgents.quickAdd.retry": "다시 시도"
 }

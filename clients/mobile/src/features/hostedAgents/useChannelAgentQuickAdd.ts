@@ -202,6 +202,12 @@ export function useMobileChannelAgentQuickAdd({
 
   const teamData = teamQuery.data?.kind === 'ok' ? teamQuery.data.data : null;
   const teamFailed = teamQuery.isError && !teamQuery.denied;
+  const teamFetching = isAdmin && teamQuery.isFetching;
+  const teamRefetch = teamQuery.refetch;
+  const retryTeamList = useCallback(async () => {
+    if (!isAdmin || offline || teamFetching) return;
+    await teamRefetch();
+  }, [isAdmin, offline, teamFetching, teamRefetch]);
   // 승인 요청에서 미지원·기능 꺼짐이 돌아오면 새 목록 응답으로 지원을 다시 확인할 때까지 승인을 잠근다.
   const serverUnsupported =
     unsupportedAtListSeq !== null && latestOkListSeq <= unsupportedAtListSeq;
@@ -641,7 +647,9 @@ export function useMobileChannelAgentQuickAdd({
     loading,
     teamData,
     teamFailed,
+    teamFetching,
     teamUnsupported,
+    retryTeamList,
     channelEligible,
     liveTeamConnectionIds,
     filteredTeamCandidates,

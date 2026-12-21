@@ -827,7 +827,8 @@ export function ChannelAgentInviteTab({
 
   const hasTeamCards = ctrl.isAdmin && ctrl.filteredTeamCandidates.length > 0;
   const hasPersonalCards = ctrl.personalRows.length > 0;
-  const isEmpty = !ctrl.loading && !hasTeamCards && !hasPersonalCards;
+  const isEmpty =
+    !ctrl.loading && !hasTeamCards && !hasPersonalCards && !(ctrl.isAdmin && ctrl.teamFailed);
 
   return (
     <div className="flex flex-col gap-4" data-testid="channel-agent-invite-tab">
@@ -876,16 +877,31 @@ export function ChannelAgentInviteTab({
       )}
 
       {ctrl.isAdmin && ctrl.teamFailed && (
-        <p
-          className="flex items-start gap-2 rounded-lg bg-sheet px-3 py-2 text-label text-warn"
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sheet px-3 py-2 text-label text-warn"
           role="alert"
           data-testid="quick-add-team-failed"
         >
-          <AlertCircle className="mt-1 size-4 shrink-0" aria-hidden="true" />
-          <span className="break-keep">
-            {formatMessage("hostedAgents.quickAdd.unconfirmed")}
+          <span className="flex min-w-0 flex-1 items-start gap-2">
+            <AlertCircle className="mt-1 size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-keep">
+              {formatMessage("hostedAgents.quickAdd.teamLoadFailed")}
+            </span>
           </span>
-        </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="ml-auto shrink-0 bg-surface shadow-sm hover:bg-surface-hover"
+            disabled={offline}
+            busy={ctrl.teamFetching}
+            onClick={() => void ctrl.retryTeamList()}
+            data-testid="quick-add-team-retry"
+          >
+            {!ctrl.teamFetching && <RefreshCw className="size-4" aria-hidden="true" />}
+            {formatMessage("hostedAgents.quickAdd.retry")}
+          </Button>
+        </div>
       )}
 
       {!ctrl.isAdmin && (

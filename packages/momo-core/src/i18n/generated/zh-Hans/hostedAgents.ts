@@ -2426,6 +2426,12 @@ export const catalog: MessageCatalog = {
       "value": " 包含访客，无法直接添加团队智能体。"
     }
   ],
+  "hostedAgents.quickAdd.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -2472,6 +2478,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "管理员可直接添加"
+    }
+  ],
+  "hostedAgents.quickAdd.teamLoadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载团队智能体列表，请重试。"
     }
   ],
   "hostedAgents.quickAdd.unconfirmed": [

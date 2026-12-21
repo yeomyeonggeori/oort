@@ -280,5 +280,7 @@
   "hostedAgents.quickAdd.accountTeamBrand": "{brand} · Compte d’équipe · @{handle}",
   "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
   "hostedAgents.quickAdd.detailsShow": "Afficher les détails d’approbation",
-  "hostedAgents.quickAdd.detailsHide": "Masquer les détails d’approbation"
+  "hostedAgents.quickAdd.detailsHide": "Masquer les détails d’approbation",
+  "hostedAgents.quickAdd.teamLoadFailed": "Impossible de charger la liste des agents d’équipe. Réessayez.",
+  "hostedAgents.quickAdd.retry": "Réessayer"
 }

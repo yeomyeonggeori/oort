@@ -1284,4 +1284,46 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     expect(restoredReqBtn).not.toBeNull();
     expect(document.activeElement).toBe(restoredReqBtn);
   });
+
+  it("웹 판정 회귀(High #1): 팀 후보 목록 읽기 실패 시 목록 실패 문구와 다시 시도 단추가 서고, 다시 시도하면 후보가 복구된다", async () => {
+    directoryState.members = [
+      makeMember(ME, { displayName: "Admin A", handle: "admin-a", role: "owner", channelIds: [CH_A] }),
+      makeMember(OTHER_USER, { displayName: "Member B", handle: "member-b", role: "member", channelIds: [CH_A] }),
+    ];
+    listAddableMock
+      .mockResolvedValueOnce({ kind: "failed", status: 503 })
+      .mockResolvedValueOnce(makeListOk(CH_A, [makeCandidate()]));
+
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    const failedBanner = document.querySelector<HTMLElement>('[data-testid="quick-add-team-failed"]');
+    expect(failedBanner).not.toBeNull();
+    expect(failedBanner?.getAttribute("role")).toBe("alert");
+    expect(failedBanner?.textContent).toContain("팀 에이전트 목록을 불러오지 못했어요. 다시 시도해 주세요.");
+    expect(failedBanner?.textContent).not.toContain("추가됐는지 확인하지 못했어요");
+    expect(document.querySelector('[data-testid="quick-add-empty"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-team-section"]')).toBeNull();
+
+    const retryBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-team-retry"]')!;
+    expect(retryBtn).not.toBeNull();
+    expect(retryBtn.disabled).toBe(false);
+    expect(retryBtn.textContent).toContain("다시 시도");
+
+    await act(async () => {
+      retryBtn.click();
+    });
+    await flush();
+
+    expect(listAddableMock).toHaveBeenCalledTimes(2);
+    expect(listAddableMock).toHaveBeenNthCalledWith(1, WS, CH_A);
+    expect(listAddableMock).toHaveBeenNthCalledWith(2, WS, CH_A);
+    expect(approveQuickAddMock).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="quick-add-team-failed"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-team-section"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-team-card"]')?.textContent).toContain("Team Agent 1");
+  });
 });

@@ -1013,4 +1013,38 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
       dimSpy.mockRestore();
     }
   });
+
+  it('판정 회귀(High #1): 팀 후보 목록 읽기 실패 시 목록 실패 문구와 다시 시도 단추가 서고, 다시 시도하면 후보가 복구된다', async () => {
+    listAddable
+      .mockResolvedValueOnce({kind: 'failed', status: 503})
+      .mockResolvedValueOnce(makeListOk([makeCandidate()]));
+
+    renderTab({
+      role: 'owner',
+      members: [
+        makeMember(ME, {displayName: '관리자', handle: 'admin', role: 'owner', channelIds: [CH]}),
+        makeMember(OTHER, {displayName: '팀원', handle: 'member', role: 'member', channelIds: [CH]}),
+      ],
+    });
+
+    await waitFor(() => expect(screen.getByTestId('quick-add-team-failed')).toBeTruthy());
+    expect(
+      screen.getByText('팀 에이전트 목록을 불러오지 못했어요. 다시 시도해 주세요.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('추가됐는지 확인하지 못했어요')).toBeNull();
+    expect(screen.queryByTestId('quick-add-empty')).toBeNull();
+
+    const retryBtn = screen.getByTestId('quick-add-team-retry');
+    expect(retryBtn.props.accessibilityLabel).toBe('다시 시도');
+    expect(retryBtn.props.accessibilityState?.disabled).toBe(false);
+
+    fireEvent.press(retryBtn);
+
+    await waitFor(() => expect(screen.getByTestId('quick-add-team-btn-team-agent-1')).toBeTruthy());
+    expect(listAddable).toHaveBeenCalledTimes(2);
+    expect(listAddable).toHaveBeenNthCalledWith(1, WS, CH);
+    expect(listAddable).toHaveBeenNthCalledWith(2, WS, CH);
+    expect(approveQuickAdd).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('quick-add-team-failed')).toBeNull();
+  });
 });

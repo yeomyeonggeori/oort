@@ -2513,6 +2513,12 @@ export const catalog: MessageCatalog = {
       "value": "은 게스트가 있는 채널이라 팀 에이전트를 바로 추가하지 않아요."
     }
   ],
+  "hostedAgents.quickAdd.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -2559,6 +2565,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "관리자가 바로 추가"
+    }
+  ],
+  "hostedAgents.quickAdd.teamLoadFailed": [
+    {
+      "type": 0,
+      "value": "팀 에이전트 목록을 불러오지 못했어요. 다시 시도해 주세요."
     }
   ],
   "hostedAgents.quickAdd.unconfirmed": [

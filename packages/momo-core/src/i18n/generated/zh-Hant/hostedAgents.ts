@@ -2426,6 +2426,12 @@ export const catalog: MessageCatalog = {
       "value": " 含有訪客，無法直接新增團隊代理。"
     }
   ],
+  "hostedAgents.quickAdd.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -2472,6 +2478,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "管理員直接新增"
+    }
+  ],
+  "hostedAgents.quickAdd.teamLoadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入團隊代理清單，請重試。"
     }
   ],
   "hostedAgents.quickAdd.unconfirmed": [
