@@ -782,6 +782,7 @@ export const messageKeys = [
   "settings.doorbell.testRecheck",
   "settings.doorbell.testRechecking",
   "settings.doorbell.testRequestedLive",
+  "settings.doorbell.unavailableDetail",
   "settings.doorbell.unregister",
   "settings.doorbell.unregisterConfirm",
   "settings.doorbell.unregisteredLive",
@@ -2707,6 +2708,7 @@ export const argumentSpecs = {
   "settings.doorbell.testRecheck": {},
   "settings.doorbell.testRechecking": {},
   "settings.doorbell.testRequestedLive": {},
+  "settings.doorbell.unavailableDetail": {},
   "settings.doorbell.unregister": {},
   "settings.doorbell.unregisterConfirm": {},
   "settings.doorbell.unregisteredLive": {},
@@ -4694,6 +4696,7 @@ export interface MessageArgs {
   "settings.doorbell.testRecheck": Record<string, never>;
   "settings.doorbell.testRechecking": Record<string, never>;
   "settings.doorbell.testRequestedLive": Record<string, never>;
+  "settings.doorbell.unavailableDetail": Record<string, never>;
   "settings.doorbell.unregister": Record<string, never>;
   "settings.doorbell.unregisterConfirm": Record<string, never>;
   "settings.doorbell.unregisteredLive": Record<string, never>;
