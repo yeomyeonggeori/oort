@@ -151,11 +151,14 @@ pub use signal_dispatch::{
     RemainingChecks, SignalAddress, SignalCheck, SignalDispatch, COHOSTED_HERMES_BASE_URL,
 };
 pub use signal_limits::{
-    signal_pr_limit, signal_run_limit, signal_run_limit_with, validated_max_prs_per_day,
-    validated_max_runs_per_day, validated_max_runs_per_hour, AddressSignalLimits,
-    SignalLimitDecision, SignalLimitHit, SignalPrCounts, SignalPrLimitDecision, SignalPrLimitHit,
-    SignalRunCounts, SIGNAL_OPEN_PRS_PER_REPO, SIGNAL_PRS_PER_ADDRESS_DAILY,
-    SIGNAL_RUNS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_HOURLY, SIGNAL_RUNS_PER_AGENT_DAILY,
+    evaluate_signal_failure_pause, signal_pr_limit, signal_run_limit, signal_run_limit_with,
+    validated_max_prs_per_day, validated_max_runs_per_day, validated_max_runs_per_hour,
+    AddressSignalLimits, SignalAddressFailureState, SignalAddressOutcome, SignalAutoPauseReason,
+    SignalFailureAction, SignalFailureDecision, SignalLimitDecision, SignalLimitHit,
+    SignalOutcomeKind, SignalPrCounts, SignalPrLimitDecision, SignalPrLimitHit, SignalRunCounts,
+    SIGNAL_CONSECUTIVE_PR_REFUSALS_TO_PAUSE, SIGNAL_CONSECUTIVE_RUN_FAILURES_TO_PAUSE,
+    SIGNAL_OPEN_PRS_PER_REPO, SIGNAL_PRS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_DAILY,
+    SIGNAL_RUNS_PER_ADDRESS_HOURLY, SIGNAL_RUNS_PER_AGENT_DAILY,
 };
 pub use signal_run_counts::{
     count_signal_runs, count_signal_runs_as_of, signal_job_step, SignalJobStep,
