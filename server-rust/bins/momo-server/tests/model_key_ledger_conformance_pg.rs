@@ -26,6 +26,7 @@
 //! | `c1_concurrent_double_close_next_month_charges_the_original_month_once` | (#7252) drop the advisory lock + `FOR UPDATE` or the `already_closed` return from `model_key_ledger_close_unknown`, close in `now()`'s period, or skip the closing audit |
 //! | `c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothing` | (#7252) drop the owner/admin or personal-owner check, the `app.requester_member_id` match, the evidence check, or the `app.workspace_id` match; grant EXECUTE beyond `momo_app`; or write the audit outside the closing transaction |
 //! | `w1_two_requesters_on_two_team_keys_race_for_the_workspace_ceiling_and_one_reserves` | (#7256) drop or narrow the workspace advisory lock in `model_key_ledger_reserve`, or sum only the requested key's balance under the workspace ceiling |
+//! | `w2_workspace_monthly_cap_crossing_from_real_settle_and_budget_totals` | (#7943) add active/unknown reservations to confirmed spend, skip `SettleOutcome::Settled` or `b_conf < cap` guard, or drop workspace/month match in `evaluate_workspace_monthly_cap_crossing` |
 //! | `f1_replay_carries_existing_attempt_status_and_denies_transmit_right_for_finished_attempts` | (#6592 AC1) drop `attempt_status` on replay or treat `IdempotentReplay` as `KeyLimitVerdict::Fits` / granted transmit right |
 //! | `f2_settle_release_state_guards_and_unknown_close_preserves_sibling_active_reservation` | (#6592 AC2) let worker settle/release proceed on `unknown` without `55000` guard, or subtract unknown close from `active_reserved` |
 //! | `f3_mixed_capped_and_uncapped_concurrent_reserves_respect_db_workspace_and_task_ceilings` | (#6592 AC3) gate workspace/task advisory locks on caller arguments or ignore DB-stored workspace/task ceilings when caller passes `NULL` |
@@ -57,6 +58,10 @@ use momo_settings::{
     RecordShortfallAlertRequest, ReleaseOutcome, ReserveAttemptRequest, ReserveOutcome,
     ReserveTransmitRight, SelectedEntitlement, SettleAttemptRequest, SettleOutcome,
     ShortfallAlertOutcome, TeamCostAttribution, TeamLimitMode, MICRO_USD_PER_USD,
+};
+use momo_settings::{
+    evaluate_workspace_monthly_cap_crossing, read_model_key_budget_totals_in_worker_tx,
+    WorkspaceBudgetTotalsSnapshot,
 };
 use momo_test_support::{
     ensure_schema_and_roles, momo_app_pool, momo_worker_pool, momo_worker_pool_with_max,
@@ -4638,6 +4643,108 @@ async fn w1_two_requesters_on_two_team_keys_race_for_the_workspace_ceiling_and_o
         "the other workspace leaves this one untouched"
     );
 
+    cleanup_team_chain_keys(&su, &keys).await;
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18-3-1 #7943)"]
+async fn w2_workspace_monthly_cap_crossing_from_real_settle_and_budget_totals() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, w) = (superuser_pool().await, momo_worker_pool().await);
+    let keys = [
+        seed_team_chain_key(&su, 9741, true).await,
+        seed_team_chain_key(&su, 9742, true).await,
+    ];
+    let (fx_a, run_a2, ma) = wsc_workspace(&su, &w, "wsc-x-a", keys).await;
+    let (fx_b, run_b2, mb) = wsc_workspace(&su, &w, "wsc-x-b", keys).await;
+    let (fx_c, _, mc) = wsc_workspace(&su, &w, "wsc-x-c", keys).await;
+    let snap = |ws, run, period_start, period_end| {
+        let pool = w.clone();
+        async move {
+            let totals = with_worker_key_ledger_tx(&pool, ws, move |c| {
+                Box::pin(async move { read_model_key_budget_totals_in_worker_tx(c, ws, run).await })
+            })
+            .await
+            .expect("totals");
+            WorkspaceBudgetTotalsSnapshot {
+                workspace_id: ws,
+                period_start,
+                period_end,
+                totals,
+            }
+        }
+    };
+    let res = |ws, run, k, m: &str, u| run_reserve(&w, wsc_req(ws, run, 2, k, m, u));
+    let settle = |ws, run, attempt_id, idem: &str, usd: i64| {
+        let (pool, key) = (w.clone(), idem.to_string());
+        let usage = ActualUsageInput {
+            prompt_tokens: u32::try_from(usd * USD).unwrap(),
+            ..Default::default()
+        };
+        let req = SettleAttemptRequest {
+            workspace_id: ws,
+            run_id: run,
+            attempt_id,
+            settlement_idempotency_key: key,
+            usage,
+        };
+        async move { run_settle(&pool, req).await.expect("settle") }
+    };
+    let cap10 = OptionalKeyLimit::Capped(10 * USD);
+    let unlim = OptionalKeyLimit::Unlimited;
+    let eval = evaluate_workspace_monthly_cap_crossing;
+
+    // A: 8 + active 2 -> 0; 8->10 crosses once (repeatable, 0 writes); unlimited/replay/10->11 -> 0.
+    let ra1 = res(fx_a.ws, fx_a.run, keys[0], &ma, 1).await.unwrap();
+    let ra2 = res(fx_a.ws, run_a2, keys[1], &ma, 1).await.unwrap();
+    let (wa, p0, p1) = (fx_a.ws, ra1.period_start, ra1.period_end);
+    let a0 = snap(wa, fx_a.run, p0, p1).await;
+    assert_eq!(a0.totals.ws_confirmed_spent_micro_usd, 8 * USD);
+    assert_eq!(a0.totals.ws_active_reserved_micro_usd, 2 * USD);
+    assert_eq!(eval(cap10, &a0, &a0, None), None);
+    let sa1 = settle(wa, fx_a.run, ra1.attempt_id.unwrap(), "w2-a1", 2).await;
+    let a10 = snap(wa, fx_a.run, p0, p1).await;
+    let sums10 = wsc_sums(&su, wa).await;
+    let hit = eval(cap10, &a0, &a10, Some((wa, &sa1))).expect("8->10");
+    assert_eq!(eval(cap10, &a0, &a10, Some((wa, &sa1))), Some(hit));
+    assert_eq!(wsc_sums(&su, wa).await, sums10);
+    assert_eq!(eval(unlim, &a0, &a10, Some((wa, &sa1))), None);
+    let sa1_rep = settle(wa, fx_a.run, ra1.attempt_id.unwrap(), "w2-a1", 2).await;
+    assert_eq!(sa1_rep.outcome, SettleOutcome::AlreadySettled);
+    assert_eq!(eval(cap10, &a0, &a10, Some((wa, &sa1_rep))), None);
+    let sa2 = settle(wa, run_a2, ra2.attempt_id.unwrap(), "w2-a2", 1).await;
+    let a11 = snap(wa, run_a2, p0, p1).await;
+    assert_eq!(eval(cap10, &a10, &a11, Some((wa, &sa2))), None);
+
+    // B: 8->9 with unknown 1 (confirmed+unknown = 10) -> 0; cross-ws & cross-month -> 0.
+    let rb1 = res(fx_b.ws, fx_b.run, keys[0], &mb, 1).await.unwrap();
+    let rb2 = res(fx_b.ws, run_b2, keys[1], &mb, 1).await.unwrap();
+    let (wb, r1, att1) = (fx_b.ws, fx_b.run, rb1.attempt_id.unwrap());
+    let mk = with_worker_key_ledger_tx(&w, wb, move |c| {
+        Box::pin(
+            async move { mark_unknown_model_key_attempt_in_worker_tx(c, wb, r1, att1, None).await },
+        )
+    })
+    .await
+    .expect("mark unknown");
+    assert_eq!(mk.outcome, MarkUnknownOutcome::MarkedUnknown);
+    let b0 = snap(wb, run_b2, rb2.period_start, rb2.period_end).await;
+    let sb2 = settle(wb, run_b2, rb2.attempt_id.unwrap(), "w2-b2", 1).await;
+    let b9 = snap(wb, run_b2, rb2.period_start, rb2.period_end).await;
+    let mut next_m = a10;
+    (next_m.period_start, next_m.period_end) = (p1, p1 + chrono::Duration::days(31));
+    assert_eq!(eval(cap10, &b0, &b9, Some((wb, &sb2))), None);
+    assert_eq!(eval(cap10, &b0, &a10, Some((wa, &sa1))), None);
+    assert_eq!(eval(cap10, &a0, &next_m, Some((wa, &sa1))), None);
+
+    // C: 8->11 overage crosses once.
+    let rc1 = res(fx_c.ws, fx_c.run, keys[0], &mc, 2).await.unwrap();
+    let c0 = snap(fx_c.ws, fx_c.run, rc1.period_start, rc1.period_end).await;
+    let sc1 = settle(fx_c.ws, fx_c.run, rc1.attempt_id.unwrap(), "w2-c1", 3).await;
+    let c11 = snap(fx_c.ws, fx_c.run, rc1.period_start, rc1.period_end).await;
+    let hit11 = eval(cap10, &c0, &c11, Some((fx_c.ws, &sc1))).expect("8->11");
+    assert_eq!(hit11.after_confirmed_spent_micro_usd, 11 * USD);
     cleanup_team_chain_keys(&su, &keys).await;
 }
 
