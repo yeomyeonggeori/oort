@@ -164,5 +164,13 @@
   "timeline.origin.dm": "{name}さんとの会話",
   "timeline.origin.deleted": "削除されたメッセージ",
   "timeline.origin.lineReady": "{who}・↗ {where}",
-  "timeline.origin.linePlain": "{who}・{where}"
+  "timeline.origin.linePlain": "{who}・{where}",
+  "timeline.originRef.requestedBy": "{name}さんの依頼",
+  "timeline.originRef.requestedSelf": "自分の依頼",
+  "timeline.originRef.requestedGone": "元メンバーの依頼",
+  "timeline.originRef.requestedAnonymous": "依頼により送信",
+  "timeline.originRef.channelThread": "#{channel} › スレッド",
+  "timeline.originRef.dm": "{name}さんとのDM",
+  "timeline.originRef.deleted": "削除されたメッセージ",
+  "timeline.originRef.hiddenHint": "この会話のメンバーのみ表示できます"
 }

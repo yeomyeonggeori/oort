@@ -164,5 +164,13 @@
   "timeline.origin.dm": "Conversación con {name}",
   "timeline.origin.deleted": "Mensaje eliminado",
   "timeline.origin.lineReady": "{who} · ↗ {where}",
-  "timeline.origin.linePlain": "{who} · {where}"
+  "timeline.origin.linePlain": "{who} · {where}",
+  "timeline.originRef.requestedBy": "Solicitud de {name}",
+  "timeline.originRef.requestedSelf": "Tu solicitud",
+  "timeline.originRef.requestedGone": "Solicitud de un exmiembro",
+  "timeline.originRef.requestedAnonymous": "Enviado por solicitud",
+  "timeline.originRef.channelThread": "#{channel} › Hilo",
+  "timeline.originRef.dm": "Mensaje directo con {name}",
+  "timeline.originRef.deleted": "Mensaje eliminado",
+  "timeline.originRef.hiddenHint": "Solo los miembros de esta conversación pueden verla"
 }

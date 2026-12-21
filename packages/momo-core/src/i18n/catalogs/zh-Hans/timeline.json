@@ -164,5 +164,13 @@
   "timeline.origin.dm": "与 {name} 的对话",
   "timeline.origin.deleted": "已删除的消息",
   "timeline.origin.lineReady": "{who} · ↗ {where}",
-  "timeline.origin.linePlain": "{who} · {where}"
+  "timeline.origin.linePlain": "{who} · {where}",
+  "timeline.originRef.requestedBy": "{name} 的请求",
+  "timeline.originRef.requestedSelf": "我的请求",
+  "timeline.originRef.requestedGone": "前成员的请求",
+  "timeline.originRef.requestedAnonymous": "应请求发送",
+  "timeline.originRef.channelThread": "#{channel} › 话题",
+  "timeline.originRef.dm": "与 {name} 的私信",
+  "timeline.originRef.deleted": "已删除的消息",
+  "timeline.originRef.hiddenHint": "仅此对话的成员可查看"
 }

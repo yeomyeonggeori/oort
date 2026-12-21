@@ -42,7 +42,7 @@
   line-height: var(--text-meta--line-height);
 }
 /* 스레드 답글 줄 · 꼬리 한 줄: 말풍선 아래 4(`mt-1`), 글 시작 선(받은 글 28 + 8 + 12 = 48 · 내 글은 오른쪽 끝에서 12). */
-.bubble-row[data-bubble-side="other"] [data-row-body] > .bubble-tail {
+.bubble-row[data-bubble-side="other"] [data-row-body] > :is(.bubble-tail, .bubble-origin) {
   margin-inline-start: 48px;
 }
 .bubble-row[data-bubble-side="mine"] .bubble-tail {

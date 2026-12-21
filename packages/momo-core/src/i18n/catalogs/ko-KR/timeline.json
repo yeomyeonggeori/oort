@@ -896,5 +896,13 @@
   "timeline.origin.dm": "{name} 님과의 대화",
   "timeline.origin.deleted": "지워진 글",
   "timeline.origin.lineReady": "{who} · ↗ {where}",
-  "timeline.origin.linePlain": "{who} · {where}"
+  "timeline.origin.linePlain": "{who} · {where}",
+  "timeline.originRef.requestedBy": "{name} 님 요청",
+  "timeline.originRef.requestedSelf": "내 요청",
+  "timeline.originRef.requestedGone": "나간 멤버 요청",
+  "timeline.originRef.requestedAnonymous": "요청으로 보낸 글",
+  "timeline.originRef.channelThread": "#{channel} › 스레드",
+  "timeline.originRef.dm": "{name} 님과의 대화",
+  "timeline.originRef.deleted": "지워진 글",
+  "timeline.originRef.hiddenHint": "이 대화의 멤버만 볼 수 있어요"
 }
