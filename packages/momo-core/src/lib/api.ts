@@ -9111,7 +9111,8 @@ export async function decideAgentPromotionProposal(workspaceId: string, agentId:
 }
 
 // ---- Team agent archive & restore (ADR-0229 D1-8·R18·D3 · ADR-0228 D1, #7886) ---
-export type TeamAgentLifecycleStatus = "active" | "resting" | "archived";
+export const TEAM_AGENT_LIFECYCLE_STATUSES = ["active", "resting", "archived"] as const;
+export type TeamAgentLifecycleStatus = (typeof TEAM_AGENT_LIFECYCLE_STATUSES)[number];
 export type TeamAgentArchiveAction = "archive" | "restore";
 export type TeamAgentArchiveFailureKind = "forbidden" | "unavailable" | "conflict" | "error";
 export interface TeamAgentLifecycleResponse {
@@ -9471,16 +9472,11 @@ export async function listArchivedChannels(workspaceId: string, options: ListArc
 }
 
 // ---- Team agent rest & wake (ADR-0229 D1-8 · R17 · D3, ADR-0228 D1, #7885) -
-export const TEAM_AGENT_LIFECYCLE_STATUSES = ["active", "resting", "archived"] as const;
-export type TeamAgentLifecycleStatus = (typeof TEAM_AGENT_LIFECYCLE_STATUSES)[number];
+// Shares `TEAM_AGENT_LIFECYCLE_STATUSES`, `TeamAgentLifecycleStatus`, and `TeamAgentLifecycleResponse` declared above (#7886).
 const TEAM_AGENT_LIFECYCLE_STATUS_SET: ReadonlySet<string> = new Set(TEAM_AGENT_LIFECYCLE_STATUSES);
 export const TEAM_AGENT_HIGHER_STOP_ACTIVE_CODE = "team_agent_higher_stop_active" as const;
 export const TEAM_AGENT_ARCHIVED_CODE = "team_agent_archived" as const;
 export const TEAM_AGENT_REQUIRED_CODE = "team_agent_required" as const;
-export interface TeamAgentLifecycleResponse {
-  agentMemberId: string; lifecycleStatus: TeamAgentLifecycleStatus; paused: boolean;
-  pausedByAdmin: boolean; archivedAtMs: number | null; restoredAtMs: number | null; changed: boolean;
-}
 export interface TeamAgentRestWakeOptions { signal?: AbortSignal }
 export interface TeamAgentLifecycleExpectation { agentMemberId?: string; action?: "rest" | "wake" }
 
