@@ -24,6 +24,7 @@ import {
   doorbellFailureMessage,
   doorbellLastStatusTone,
   doorbellProjection,
+  doorbellRegistrationFormVisible,
   doorbellSecretIssue,
   doorbellServerState,
   doorbellUrlIssue,
@@ -69,6 +70,7 @@ export function DoorbellSection({
   loading,
   offline,
   writesLocked,
+  doorbellAvailable = false,
   onRecheck,
   onBusyChange,
   rechecking = false,
@@ -82,6 +84,11 @@ export function DoorbellSection({
   offline: boolean;
   /** 이 화면 밖의 쓰기(해제 시작 등). 초인종 자신의 진행은 여기 들지 않는다. */
   writesLocked: boolean;
+  /**
+   * 서버가 초인종 사용 가능(`MOMO_DOORBELL_ENABLED=true`)을 확인해 준 경우에만 `true` (#7989).
+   * 확인되지 않으면 미등록 커넥션의 등록 양식을 가리고 안내만 남긴다.
+   */
+  doorbellAvailable?: boolean;
   onRecheck?: () => void;
   /** 초인종 등록·해제 진행 여부를 부모(마법사 등)에 알려 닫기/건너뛰기를 잠근다. */
   onBusyChange?: (busy: boolean) => void;
@@ -109,6 +116,10 @@ export function DoorbellSection({
 
   const projection = connection === null ? null : doorbellProjection(connection);
   const serverState = doorbellServerState(projection, gateClosed);
+  const showRegistrationForm = doorbellRegistrationFormVisible(
+    serverState,
+    doorbellAvailable
+  );
   const nowMs = useTickingNow(projection?.lastFiredAtMs !== undefined);
   const active = connection?.status === "active";
   const handleRecheck = useCallback(() => {
@@ -249,6 +260,7 @@ export function DoorbellSection({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (!showRegistrationForm) return;
     if (registerLocked || registering) return;
     setAttempted(true);
     setLive("");
@@ -362,7 +374,11 @@ export function DoorbellSection({
             <EmptyInvite
               className="px-0 py-2"
               headline={formatMessage("settings.doorbell.emptyHeadline")}
-              detail={formatMessage("settings.doorbell.emptyDetail")}
+              detail={formatMessage(
+                showRegistrationForm
+                  ? "settings.doorbell.emptyDetail"
+                  : "settings.doorbell.unavailableDetail"
+              )}
               testId="hosted-doorbell-empty"
             />
           ) : (
@@ -430,121 +446,123 @@ export function DoorbellSection({
             />
           )}
 
-          <form
-            className="flex min-w-0 flex-col gap-3"
-            onSubmit={submit}
-            data-testid="hosted-doorbell-form"
-          >
-            <Field
-              label={
-                projection === null
-                  ? formatMessage("settings.doorbell.urlLabel")
-                  : formatMessage("settings.doorbell.urlReplaceLabel")
-              }
-              htmlFor={urlFieldId}
-              hint={formatMessage("settings.doorbell.urlHint")}
-              error={urlError}
+          {showRegistrationForm && (
+            <form
+              className="flex min-w-0 flex-col gap-3"
+              onSubmit={submit}
+              data-testid="hosted-doorbell-form"
             >
-              <Input
-                id={urlFieldId}
-                name="doorbell-url"
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="https://example.com/webhook"
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                className="font-mono"
-                data-testid="hosted-doorbell-url"
-              />
-            </Field>
-            <Field
-              label={
-                projection === null
-                  ? formatMessage("settings.doorbell.secretLabel")
-                  : formatMessage("settings.doorbell.secretReplaceLabel")
-              }
-              htmlFor={secretFieldId}
-              hint={formatMessage("settings.doorbell.secretHint")}
-              error={secretError}
-            >
-              <SecretInput
-                id={secretFieldId}
-                name="doorbell-secret"
-                revealable={false}
-                autoComplete="off"
-                spellCheck={false}
-                value={secret}
-                onChange={(event) => setSecret(event.target.value)}
-                data-testid="hosted-doorbell-secret"
-              />
-            </Field>
-
-            {offline && (
-              <p
-                id={OFFLINE_NOTE_ID}
-                className="break-keep text-meta text-ink-muted"
-                data-testid="hosted-doorbell-offline"
+              <Field
+                label={
+                  projection === null
+                    ? formatMessage("settings.doorbell.urlLabel")
+                    : formatMessage("settings.doorbell.urlReplaceLabel")
+                }
+                htmlFor={urlFieldId}
+                hint={formatMessage("settings.doorbell.urlHint")}
+                error={urlError}
               >
-                <BlockedReason frame="changeDoorbell" />
-              </p>
-            )}
-            {!offline && (writesLocked || ownBusy) && (
-              <p
-                id={BUSY_NOTE_ID}
-                className="break-keep text-meta text-ink-muted"
-                data-testid="hosted-doorbell-busy"
-              >
-                {formatMessage("settings.doorbell.busyNote")}
-              </p>
-            )}
-            {!offline && !writesLocked && !active && (
-              <p
-                id={NOT_ACTIVE_NOTE_ID}
-                className="break-keep text-meta text-ink-muted"
-                data-testid="hosted-doorbell-not-active"
-              >
-                {formatMessage("settings.doorbell.notActiveNote")}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {projection !== null && (
-                <ConfirmButton
-                  label={formatMessage("settings.doorbell.unregister")}
-                  question={formatMessage("settings.doorbell.unregisterQuestion")}
-                  confirmLabel={formatMessage("settings.doorbell.unregisterConfirm")}
-                  describedBy={unregisterLocked ? lockReasonId : undefined}
-                  disabled={unregisterLocked}
-                  busy={unregistering}
-                  busyLabel={formatMessage("settings.doorbell.unregistering")}
-                  onConfirm={() => {
-                    if (unregisterLocked || unregistering) return;
-                    setFailure(null);
-                    setLive("");
-                    unregister.mutate();
-                  }}
-                  testId="hosted-doorbell-unregister"
+                <Input
+                  id={urlFieldId}
+                  name="doorbell-url"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="https://example.com/webhook"
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
+                  className="font-mono"
+                  data-testid="hosted-doorbell-url"
                 />
-              )}
-              <Button
-                type="submit"
-                size="sm"
-                aria-disabled={registerLocked || undefined}
-                aria-busy={registering || undefined}
-                aria-describedby={registerLocked ? lockReasonId : undefined}
-                className={cn(registerLocked && "opacity-50")}
-                data-testid="hosted-doorbell-register"
+              </Field>
+              <Field
+                label={
+                  projection === null
+                    ? formatMessage("settings.doorbell.secretLabel")
+                    : formatMessage("settings.doorbell.secretReplaceLabel")
+                }
+                htmlFor={secretFieldId}
+                hint={formatMessage("settings.doorbell.secretHint")}
+                error={secretError}
               >
-                {registering
-                  ? projection === null
-                    ? formatMessage("settings.doorbell.registering")
-                    : formatMessage("settings.doorbell.replacing")
-                  : registerLabel}
-              </Button>
-            </div>
-          </form>
+                <SecretInput
+                  id={secretFieldId}
+                  name="doorbell-secret"
+                  revealable={false}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={secret}
+                  onChange={(event) => setSecret(event.target.value)}
+                  data-testid="hosted-doorbell-secret"
+                />
+              </Field>
+
+              {offline && (
+                <p
+                  id={OFFLINE_NOTE_ID}
+                  className="break-keep text-meta text-ink-muted"
+                  data-testid="hosted-doorbell-offline"
+                >
+                  <BlockedReason frame="changeDoorbell" />
+                </p>
+              )}
+              {!offline && (writesLocked || ownBusy) && (
+                <p
+                  id={BUSY_NOTE_ID}
+                  className="break-keep text-meta text-ink-muted"
+                  data-testid="hosted-doorbell-busy"
+                >
+                  {formatMessage("settings.doorbell.busyNote")}
+                </p>
+              )}
+              {!offline && !writesLocked && !active && (
+                <p
+                  id={NOT_ACTIVE_NOTE_ID}
+                  className="break-keep text-meta text-ink-muted"
+                  data-testid="hosted-doorbell-not-active"
+                >
+                  {formatMessage("settings.doorbell.notActiveNote")}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {projection !== null && (
+                  <ConfirmButton
+                    label={formatMessage("settings.doorbell.unregister")}
+                    question={formatMessage("settings.doorbell.unregisterQuestion")}
+                    confirmLabel={formatMessage("settings.doorbell.unregisterConfirm")}
+                    describedBy={unregisterLocked ? lockReasonId : undefined}
+                    disabled={unregisterLocked}
+                    busy={unregistering}
+                    busyLabel={formatMessage("settings.doorbell.unregistering")}
+                    onConfirm={() => {
+                      if (unregisterLocked || unregistering) return;
+                      setFailure(null);
+                      setLive("");
+                      unregister.mutate();
+                    }}
+                    testId="hosted-doorbell-unregister"
+                  />
+                )}
+                <Button
+                  type="submit"
+                  size="sm"
+                  aria-disabled={registerLocked || undefined}
+                  aria-busy={registering || undefined}
+                  aria-describedby={registerLocked ? lockReasonId : undefined}
+                  className={cn(registerLocked && "opacity-50")}
+                  data-testid="hosted-doorbell-register"
+                >
+                  {registering
+                    ? projection === null
+                      ? formatMessage("settings.doorbell.registering")
+                      : formatMessage("settings.doorbell.replacing")
+                    : registerLabel}
+                </Button>
+              </div>
+            </form>
+          )}
         </>
       )}
     </section>

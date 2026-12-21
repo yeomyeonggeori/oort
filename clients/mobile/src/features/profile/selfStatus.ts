@@ -15,7 +15,7 @@ import {
 } from '@momo/core/features/settings/notificationRules';
 import {pauseUntilElapsed} from '@momo/core/features/presence/pauseUntil';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import {useNow} from '../../lib/useNow';
 import {getRosterServerSnapshot, workspaceKeys} from '../workspace/queries';
@@ -247,6 +247,7 @@ export function usePauseNotifications(workspaceId: string) {
     queryFn: () => fetchNotificationRules(workspaceId),
     retry: false,
   });
+  const inFlightRef = useRef(false);
   const mutation = useMutation({
     mutationFn: (change: PauseChange) =>
       patchNotificationRules(
@@ -271,6 +272,9 @@ export function usePauseNotifications(workspaceId: string) {
     onSuccess: saved => {
       client.setQueryData(key, saved);
     },
+    onSettled: () => {
+      inFlightRef.current = false;
+    },
   });
   const rules = query.data;
   return {
@@ -288,18 +292,25 @@ export function usePauseNotifications(workspaceId: string) {
      * 아무것도 보내지 않고 `false` 다(호출자가 성공으로 읽지 않게).
      */
     pauseUntil: async (untilMs: number): Promise<boolean> => {
-      if (rules === undefined || mutation.isPending) return false;
-      await mutation.mutateAsync({paused: true, untilMs});
-      return true;
+      if (rules === undefined || inFlightRef.current || mutation.isPending) return false;
+      inFlightRef.current = true;
+      try {
+        await mutation.mutateAsync({paused: true, untilMs});
+        return true;
+      } finally {
+        inFlightRef.current = false;
+      }
     },
     /**
      * 일시 중지를 끈다. `options.onError` 는 이 쓰기가 실패해 낙관값이 되돌려진 **뒤에** 불린다 — 호출자가
      * 「누른 줄에 이유를 붙이는」 일을 낙관 칠하기가 줄 모양을 바꾼 것과 독립으로 할 수 있게(인박스 멈춤 줄).
      */
-    resume: (options?: {onError?: () => void}) => {
+    resume: (options?: {onError?: () => void; onSettled?: () => void}): boolean => {
       // 한 번은 읽어야 스위치가 선다(모르는 상태를 「꺼짐」으로 그리지 않게).
-      if (rules === undefined || mutation.isPending) return;
+      if (rules === undefined || inFlightRef.current || mutation.isPending) return false;
+      inFlightRef.current = true;
       mutation.mutate({paused: false}, options);
+      return true;
     },
   };
 }

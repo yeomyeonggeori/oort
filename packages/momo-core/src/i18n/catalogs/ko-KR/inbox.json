@@ -219,5 +219,10 @@
   "inbox.signal.resumedReceipt": "자동 실행을 다시 켰어요.",
   "inbox.signal.actionFailed": "요청을 처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
   "inbox.signal.sectionLabel": "처리할 신호",
-  "inbox.signal.unclaimedOverdueHint": "15분 넘게 집히지 않았어요."
+  "inbox.signal.unclaimedOverdueHint": "15분 넘게 집히지 않았어요.",
+  "inbox.renotify.sectionTitle": "다시 알림",
+  "inbox.renotify.sourceMention": "멘션 · {channel}",
+  "inbox.renotify.metaLine": "{name} 님이 한 번 더 알렸어요 · {time}",
+  "inbox.renotify.previewFallback": "나를 멘션한 글로 이동해요",
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
 }

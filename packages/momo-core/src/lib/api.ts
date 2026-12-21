@@ -83,9 +83,11 @@ import {
   parseInboxItemRead,
   parseInboxPage,
   parseInboxReadAll,
+  parseMentionRenotifyResponse,
   type InboxItemReadResult,
   type InboxQuery,
   type InboxReadAllResult,
+  type MentionRenotifyReceipt,
   type ServerInboxPage,
 } from "../features/inbox/serverInbox";
 import {
@@ -9397,6 +9399,27 @@ export function isInboxAbsent(error: unknown): boolean {
   return error instanceof ApiError && isInboxAbsentStatus(error.status);
 }
 
+
+/**
+ * ADR-0199 증보 3 (A1 #7508 · A2 #7509): request a privacy-preserving mention
+ * re-notification for an eligible source message. Sends only `clientRequestId`.
+ */
+export async function requestMentionRenotify(
+  workspaceId: string,
+  messageId: string,
+  clientRequestId: string
+): Promise<MentionRenotifyReceipt> {
+  const res = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}/mention-renotify`,
+    {
+      method: "POST",
+      body: JSON.stringify({ clientRequestId }),
+    }
+  );
+  const parsed = parseMentionRenotifyResponse(res);
+  if (parsed === null) throw new WireShapeError();
+  return parsed;
+}
 
 /** ADR-0217: any human DM participant may remove a consented agent. */
 export async function removeDmAgent(workspaceId: string, channelId: string, agentId: string): Promise<void> {
