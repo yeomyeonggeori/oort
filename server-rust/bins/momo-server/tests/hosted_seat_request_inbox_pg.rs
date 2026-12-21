@@ -2173,3 +2173,445 @@ async fn high1_r3_concurrent_channel_archive_blocks_approval_with_zero_effects()
     let (st_ok2, body_ok2) = w.decide_seat(w.ws, &admin.token, &req2_id, true).await;
     assert_eq!(st_ok2, 200, "{body_ok2}");
 }
+
+/// r3 High 1 Case B standalone (ADR-0229 D1-8 · R24): concurrent non-key
+/// `UPDATE channel SET archived_at = now()` (`FOR NO KEY UPDATE`, matching
+/// auto-archive without `L0` advisory lock) MUST block `decide_seat_request` on
+/// `channel` `FOR SHARE`, refuse with `409 channel_archived` and zero effects,
+/// and succeed once restored. Isolated from Case A so Case B can be verified
+/// independently against pre-fix code.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB"]
+async fn high1_r3_case_b_concurrent_non_key_channel_archive_blocks_approval() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+
+    let requester = w.human("Owner", "member").await;
+    let admin = w.human("Approver Admin", "admin").await;
+
+    let ch_auto = w.channel("archive-race-auto-solo", "public", true).await;
+    w.seat(ch_auto, requester.id, "member").await;
+    w.seat(ch_auto, admin.id, "member").await;
+
+    let personal = w
+        .personal_connection(requester.id, "Auto Archive Personal", PERSONAL_READ_SCOPES)
+        .await;
+    let (st_req, req) = w
+        .request_seat(w.ws, &requester.token, personal.connection_id, ch_auto)
+        .await;
+    assert_eq!(st_req, 201, "{req}");
+    let req_id = req["seatRequestId"].as_str().unwrap().to_string();
+
+    let mut tx_auto = w.su.begin().await.unwrap();
+    let auto_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_auto)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE channel SET archived_at = now(), updated_at = now() \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(w.ws)
+    .bind(ch_auto)
+    .execute(&mut *tx_auto)
+    .await
+    .unwrap();
+
+    let base_b = w.base.clone();
+    let http_b = w.http.clone();
+    let token_b = admin.token.clone();
+    let ws_b = w.ws;
+    let req_id_b = req_id.clone();
+    let mut decide_b = tokio::spawn(async move {
+        let resp = http_b
+            .post(format!(
+                "{base_b}/v1/workspaces/{ws_b}/hosted-seat-requests/{req_id_b}/decision"
+            ))
+            .bearer_auth(&token_b)
+            .json(&json!({"approve": true}))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.unwrap();
+        (status, body)
+    });
+
+    tokio::select! {
+        _ = w.wait_for_lock_waiter(auto_pid) => {}
+        finished = &mut decide_b => {
+            let (st, body) = finished.unwrap();
+            panic!("decision returned {st} ({body}) without waiting on FOR NO KEY UPDATE channel archive");
+        }
+    }
+    tx_auto.commit().await.unwrap();
+
+    let (st_b, body_b) = decide_b.await.unwrap();
+    assert_eq!(
+        st_b, 409,
+        "committed non-key channel archive update must refuse approval with 409: {body_b}"
+    );
+    assert_eq!(
+        body_b["error"]["code"].as_str(),
+        Some(momo_messaging::CHANNEL_ARCHIVED_CODE),
+        "refusal code must be channel_archived: {body_b}"
+    );
+    w.assert_seat_not_granted(
+        w.ws,
+        personal.connection_id,
+        personal.agent_id,
+        ch_auto,
+        &req_id,
+    )
+    .await;
+    let read_grant_rows_b: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(w.ws)
+    .bind(ch_auto)
+    .bind(personal.agent_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(read_grant_rows_b, 0);
+
+    sqlx::query("UPDATE channel SET archived_at = NULL WHERE workspace_id = $1 AND id = $2")
+        .bind(w.ws)
+        .bind(ch_auto)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    let (st_ok, body_ok) = w.decide_seat(w.ws, &admin.token, &req_id, true).await;
+    assert_eq!(st_ok, 200, "{body_ok}");
+}
+
+/// r4 High 1 (ADR-0224 D13 · ADR-0229): in a private channel where an agent is
+/// already an active member, if an admin removes the agent from the channel
+/// concurrently (`lock_membership_mutation` + `remove_channel_member_in_tx`) and
+/// commits first, a concurrent personal seat approval MUST block until the
+/// removal commits, re-evaluate active membership, refuse with `409`, keep
+/// `membership.left_at IS NOT NULL` (never resurrecting the kicked membership),
+/// write zero approval effects (`approved_channel_ids`, `agent_channel_read_grant`,
+/// `audit_log`, request stays `pending`), and succeed once the agent is re-added.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB"]
+async fn high1_r4_concurrent_agent_removal_in_private_channel_blocks_approval() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+
+    let requester = w.human("Owner", "member").await;
+    let admin = w.human("Approver Admin", "admin").await;
+
+    let ch_priv = w.channel("priv-kick-race", "private", false).await;
+    w.seat(ch_priv, requester.id, "member").await;
+    w.seat(ch_priv, admin.id, "member").await;
+
+    let personal = w
+        .personal_connection(requester.id, "Priv Kick Personal", PERSONAL_READ_SCOPES)
+        .await;
+    // Admin seats the agent's channel membership first (without connection approval or read grant).
+    w.seat(ch_priv, personal.agent_id, "member").await;
+
+    let (st, req) = w
+        .request_seat(w.ws, &requester.token, personal.connection_id, ch_priv)
+        .await;
+    assert_eq!(st, 201, "{req}");
+    let req_id = req["seatRequestId"].as_str().unwrap().to_string();
+
+    // Pending seat request is visible in approver's inbox while agent is an active member.
+    let (st_in_before, in_before) = w.inbox(w.ws, &admin.token, "?filter=all").await;
+    assert_eq!(st_in_before, 200, "{in_before}");
+    assert_eq!(
+        in_before["hostedSeatRequestsPending"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "{in_before}"
+    );
+
+    // Concurrent real admin removal path (`lock_membership_mutation` + `remove_channel_member_in_tx`).
+    let mut tx_kick = w.app.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(w.ws.to_string())
+        .execute(&mut *tx_kick)
+        .await
+        .unwrap();
+    let kick_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_kick)
+        .await
+        .unwrap();
+    momo_settings::lock_membership_mutation(&mut tx_kick, w.ws)
+        .await
+        .expect("take L0 membership mutation lock");
+    let removed =
+        momo_messaging::remove_channel_member_in_tx(&mut tx_kick, w.ws, ch_priv, personal.agent_id)
+            .await
+            .expect("remove_channel_member_in_tx succeeds");
+    assert!(
+        removed.is_some(),
+        "agent must have an active membership to remove"
+    );
+
+    let base_a = w.base.clone();
+    let http_a = w.http.clone();
+    let token_a = admin.token.clone();
+    let ws_a = w.ws;
+    let req_id_a = req_id.clone();
+    let mut decide_a = tokio::spawn(async move {
+        let resp = http_a
+            .post(format!(
+                "{base_a}/v1/workspaces/{ws_a}/hosted-seat-requests/{req_id_a}/decision"
+            ))
+            .bearer_auth(&token_a)
+            .json(&json!({"approve": true}))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.unwrap();
+        (status, body)
+    });
+
+    tokio::select! {
+        _ = w.wait_for_lock_waiter(kick_pid) => {}
+        finished = &mut decide_a => {
+            let (st, body) = finished.unwrap();
+            panic!("decision returned {st} ({body}) without waiting on concurrent agent removal");
+        }
+    }
+    tx_kick.commit().await.unwrap();
+
+    let (st_a, body_a) = decide_a.await.unwrap();
+    assert_eq!(
+        st_a, 409,
+        "committed agent removal in private channel must refuse seat approval with 409: {body_a}"
+    );
+    w.assert_seat_not_granted(
+        w.ws,
+        personal.connection_id,
+        personal.agent_id,
+        ch_priv,
+        &req_id,
+    )
+    .await;
+    let departed_membership: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 \
+            AND left_at IS NOT NULL",
+    )
+    .bind(w.ws)
+    .bind(ch_priv)
+    .bind(personal.agent_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        departed_membership, 1,
+        "removed agent membership must remain departed (left_at IS NOT NULL), never resurrected"
+    );
+    let read_grant_rows_a: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(w.ws)
+    .bind(ch_priv)
+    .bind(personal.agent_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        read_grant_rows_a, 0,
+        "refused approval after agent removal must write zero agent_channel_read_grant rows"
+    );
+
+    // While removed, pending request is excluded from inbox.
+    let (st_in_removed, in_removed) = w.inbox(w.ws, &admin.token, "?filter=all").await;
+    assert_eq!(st_in_removed, 200, "{in_removed}");
+    assert_eq!(
+        in_removed["hostedSeatRequestsPending"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0,
+        "{in_removed}"
+    );
+    assert_eq!(in_removed["todoCount"], 0);
+
+    // Positive control: admin re-adds agent to private channel -> same request succeeds.
+    w.seat(ch_priv, personal.agent_id, "member").await;
+    let (st_in_readded, in_readded) = w.inbox(w.ws, &admin.token, "?filter=all").await;
+    assert_eq!(st_in_readded, 200, "{in_readded}");
+    assert_eq!(
+        in_readded["hostedSeatRequestsPending"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "{in_readded}"
+    );
+    let (st_ok, body_ok) = w.decide_seat(w.ws, &admin.token, &req_id, true).await;
+    assert_eq!(
+        st_ok, 200,
+        "approval after re-adding agent to private channel must succeed: {body_ok}"
+    );
+    assert_eq!(body_ok["status"], "approved");
+    let approved_after: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT approved_channel_ids FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(w.ws)
+    .bind(personal.connection_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert!(approved_after.contains(&ch_priv));
+    let persisted_tier_after: Option<String> = sqlx::query_scalar(
+        "SELECT tier::text FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+            AND revoked_at IS NULL",
+    )
+    .bind(w.ws)
+    .bind(ch_priv)
+    .bind(personal.agent_id)
+    .fetch_optional(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        persisted_tier_after.as_deref(),
+        Some("mention_thread"),
+        "approval after re-adding agent must persist initial tier ① floor"
+    );
+}
+
+/// r4 High 1 (defense-in-depth inside `grant_hosted_channels_in_tx`): in an
+/// unlisted public channel (`browse_listed = false`), even if a concurrent
+/// removal holds ONLY the row lock on `membership` (direct
+/// `remove_channel_member_in_tx` without workspace advisory `L0`),
+/// `grant_hosted_channels_in_tx` MUST lock the target agent's `membership` row,
+/// re-evaluate `left_at IS NULL` after waiting, refuse with `409` before any
+/// write (never resurrecting `left_at = NULL`), and succeed once re-added.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB"]
+async fn high1_r4_concurrent_direct_agent_removal_in_unlisted_channel_blocks_approval() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+
+    let requester = w.human("Owner", "member").await;
+    let admin = w.human("Approver Admin", "admin").await;
+
+    let ch_unlisted = w.channel("unlisted-kick-race", "public", false).await;
+    w.seat(ch_unlisted, requester.id, "member").await;
+    w.seat(ch_unlisted, admin.id, "member").await;
+
+    let personal = w
+        .personal_connection(requester.id, "Unlisted Kick Personal", PERSONAL_READ_SCOPES)
+        .await;
+    w.seat(ch_unlisted, personal.agent_id, "member").await;
+
+    let (st, req) = w
+        .request_seat(w.ws, &requester.token, personal.connection_id, ch_unlisted)
+        .await;
+    assert_eq!(st, 201, "{req}");
+    let req_id = req["seatRequestId"].as_str().unwrap().to_string();
+
+    // Direct removal holding ONLY the row lock on `membership` (no `L0` advisory lock).
+    let mut tx_kick = w.app.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(w.ws.to_string())
+        .execute(&mut *tx_kick)
+        .await
+        .unwrap();
+    let kick_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_kick)
+        .await
+        .unwrap();
+    let removed = momo_messaging::remove_channel_member_in_tx(
+        &mut tx_kick,
+        w.ws,
+        ch_unlisted,
+        personal.agent_id,
+    )
+    .await
+    .expect("direct remove_channel_member_in_tx succeeds");
+    assert!(removed.is_some());
+
+    let base_b = w.base.clone();
+    let http_b = w.http.clone();
+    let token_b = admin.token.clone();
+    let ws_b = w.ws;
+    let req_id_b = req_id.clone();
+    let mut decide_b = tokio::spawn(async move {
+        let resp = http_b
+            .post(format!(
+                "{base_b}/v1/workspaces/{ws_b}/hosted-seat-requests/{req_id_b}/decision"
+            ))
+            .bearer_auth(&token_b)
+            .json(&json!({"approve": true}))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.unwrap();
+        (status, body)
+    });
+
+    tokio::select! {
+        _ = w.wait_for_lock_waiter(kick_pid) => {}
+        finished = &mut decide_b => {
+            let (st, body) = finished.unwrap();
+            panic!("decision returned {st} ({body}) without waiting on locked target membership row");
+        }
+    }
+    tx_kick.commit().await.unwrap();
+
+    let (st_b, body_b) = decide_b.await.unwrap();
+    assert_eq!(
+        st_b, 409,
+        "committed direct agent removal in unlisted channel must refuse seat approval with 409: {body_b}"
+    );
+    w.assert_seat_not_granted(
+        w.ws,
+        personal.connection_id,
+        personal.agent_id,
+        ch_unlisted,
+        &req_id,
+    )
+    .await;
+    let departed_membership: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 \
+            AND left_at IS NOT NULL",
+    )
+    .bind(w.ws)
+    .bind(ch_unlisted)
+    .bind(personal.agent_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        departed_membership, 1,
+        "removed agent membership in unlisted channel must remain departed (left_at IS NOT NULL)"
+    );
+    let read_grant_rows_b: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(w.ws)
+    .bind(ch_unlisted)
+    .bind(personal.agent_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(read_grant_rows_b, 0);
+
+    // Positive control: admin re-adds agent to unlisted channel -> same request succeeds.
+    w.seat(ch_unlisted, personal.agent_id, "member").await;
+    let (st_ok, body_ok) = w.decide_seat(w.ws, &admin.token, &req_id, true).await;
+    assert_eq!(
+        st_ok, 200,
+        "approval after re-adding agent to unlisted channel must succeed: {body_ok}"
+    );
+    assert_eq!(body_ok["status"], "approved");
+}

@@ -2112,17 +2112,23 @@ pub async fn decide_seat_request(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 use momo_agent::teammate_call::SeatDecider;
-                // Lock order (deadlock-free with leave_channel_in_tx,
+                // Lock order (deadlock-free with remove_member, leave_channel_in_tx,
                 // lock_channel_archive_target_in_tx, hosted_team_quick_add,
                 // terminate_workspace_membership_in_tx, change_workspace_role_in_tx, and
                 // retire_personal_external_connections_for_departed_owner_in_tx):
+                //   L0: workspace membership state lock (`lock_membership_state_shared`,
+                //       serializes against exclusive `lock_membership_mutation` while
+                //       staying concurrent with peer seat decisions)
                 //   L1: decider's channel `membership` (`FOR SHARE`)
                 //   L2: decider's `workspace_membership` (`FOR UPDATE`) + `member` (`FOR NO KEY UPDATE`)
                 //   L3: target `channel` (`FOR SHARE`, on approve — serializes with archive/auto-archive)
                 //   L4: `hosted_agent_connection` (`FOR UPDATE`, on approve)
                 //   L5: `hosted_seat_request` (`FOR UPDATE`)
-                // Holding L1 + L2 across the full transaction guarantees a concurrent leave,
-                // suspension, removal, or demotion cannot commit underneath a pending approval.
+                //   L6: target agent's `membership` (`FOR NO KEY UPDATE OF m` inside
+                //       `grant_hosted_channels_in_tx` for private/unlisted channels)
+                // Holding L0 + L1 + L2 across the full transaction guarantees a concurrent leave,
+                // channel removal, suspension, workspace removal, or demotion cannot commit
+                // underneath a pending approval.
                 // Holding L3 across the approval transaction guarantees a concurrent channel
                 // archive cannot commit underneath a pending approval (ADR-0229 D1-8 · R24).
                 let Some((target_channel_id, target_connection_id)) =
@@ -2135,6 +2141,7 @@ pub async fn decide_seat_request(
                 else {
                     return Ok(Err(ApiError::not_found("seat request not found")));
                 };
+                momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
                 let actor_in_channel_locked =
                     momo_agent::teammate_call::lock_actor_channel_membership_in_tx(
                         conn,

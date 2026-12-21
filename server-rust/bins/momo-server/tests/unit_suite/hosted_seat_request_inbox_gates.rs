@@ -362,3 +362,70 @@ fn seat_decision_locks_channel_archive_state_before_approval_writes() {
         "channel FOR SHARE OF c must execute before append_approved_channels_in_tx"
     );
 }
+
+#[test]
+fn seat_decision_serializes_with_membership_mutations_and_locks_target_agent_membership() {
+    let connections_src =
+        fs::read_to_string(manifest_dir().join("src/routes/hosted_agent_connections.rs"))
+            .expect("read routes/hosted_agent_connections.rs");
+    let prod = connections_src
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap_or(&connections_src);
+    let decide_fn = prod
+        .split("pub async fn decide_seat_request(")
+        .nth(1)
+        .expect("decide_seat_request must exist");
+
+    let pos_l0 = decide_fn
+        .find("momo_settings::lock_membership_state_shared(")
+        .expect("decide_seat_request must take L0 lock_membership_state_shared");
+    let pos_l1 = decide_fn
+        .find("lock_actor_channel_membership_in_tx(")
+        .expect("decide_seat_request must lock actor channel membership");
+    let pos_grant = decide_fn
+        .find("momo_auth::grant_hosted_channels_in_tx(")
+        .expect("decide_seat_request must call grant_hosted_channels_in_tx");
+    assert!(
+        pos_l0 < pos_l1 && pos_l1 < pos_grant,
+        "L0 lock_membership_state_shared must precede row locks and grant_hosted_channels_in_tx"
+    );
+
+    let hosted_conn_src = fs::read_to_string(
+        manifest_dir().join("../../crates/momo-auth/src/hosted_connection.rs"),
+    )
+    .expect("read crates/momo-auth/src/hosted_connection.rs");
+    let hosted_conn_prod = hosted_conn_src
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap_or(&hosted_conn_src);
+    let grant_fn = hosted_conn_prod
+        .split("pub async fn grant_hosted_channels_in_tx(")
+        .nth(1)
+        .expect("grant_hosted_channels_in_tx must exist");
+
+    let pos_chan_lock = grant_fn
+        .find("grant_hosted_channels_qualifying_sql()")
+        .expect("grant_hosted_channels_in_tx must call grant_hosted_channels_qualifying_sql");
+    let pos_conn_lock = grant_fn
+        .find("SELECT id FROM hosted_agent_connection")
+        .expect("grant_hosted_channels_in_tx must lock hosted_agent_connection");
+    let pos_ms_lock = grant_fn
+        .find("grant_hosted_channels_target_membership_sql()")
+        .expect("grant_hosted_channels_in_tx must lock target membership rows");
+    let pos_append = grant_fn
+        .find("append_approved_channels_in_tx(")
+        .expect("grant_hosted_channels_in_tx must call append_approved_channels_in_tx");
+    let pos_upsert = grant_fn
+        .find("INSERT INTO membership")
+        .expect("grant_hosted_channels_in_tx must upsert open_to_people memberships");
+
+    assert!(
+        pos_chan_lock < pos_conn_lock && pos_conn_lock < pos_ms_lock && pos_ms_lock < pos_append,
+        "canonical lock order must be channel -> hosted_agent_connection -> target membership -> writes"
+    );
+    assert!(
+        grant_fn[pos_upsert..].contains(".bind(&open_to_people_ids)"),
+        "membership upsert must only run on open_to_people_ids, never resurrecting private/unlisted memberships"
+    );
+}
