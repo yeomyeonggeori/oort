@@ -1,8 +1,12 @@
 {
+  "memory.topics.channelExcludedHeadline": "Este canal está excluido de la memoria.",
+  "memory.topics.channelPausedHeadline": "La memoria de este canal está en pausa.",
   "memory.topics.denied": "No puedes ver los temas de este canal.",
+  "memory.topics.deniedAll": "No puedes ver los temas.",
   "memory.topics.failed": "No se pudieron cargar los temas.",
   "memory.topics.heading": "Temas por canal",
   "memory.topics.itemCount": "{count, plural, one {Al menos # recuerdo confirmado} other {Al menos # recuerdos confirmados}}",
-  "memory.topics.noSummaryDetail": "No se crean temas hasta configurar una IA de resumen. Los recuerdos guardados siguen apareciendo abajo.",
-  "memory.topics.offHeadline": "La memoria del equipo está desactivada."
+  "memory.topics.noSummaryHeadline": "No se crean temas hasta configurar una IA de resumen.",
+  "memory.topics.offHeadline": "La memoria del equipo está desactivada.",
+  "memory.topics.pausedHeadline": "La memoria del equipo está en pausa."
 }

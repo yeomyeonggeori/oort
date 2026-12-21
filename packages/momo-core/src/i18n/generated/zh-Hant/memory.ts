@@ -2,10 +2,28 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "memory.topics.channelExcludedHeadline": [
+    {
+      "type": 0,
+      "value": "此頻道已排除在記憶之外。"
+    }
+  ],
+  "memory.topics.channelPausedHeadline": [
+    {
+      "type": 0,
+      "value": "此頻道的記憶已暫停。"
+    }
+  ],
   "memory.topics.denied": [
     {
       "type": 0,
       "value": "無法查看此頻道的主題。"
+    }
+  ],
+  "memory.topics.deniedAll": [
+    {
+      "type": 0,
+      "value": "無法查看主題。"
     }
   ],
   "memory.topics.failed": [
@@ -46,16 +64,22 @@ export const catalog: MessageCatalog = {
       "value": " 條已確認記憶"
     }
   ],
-  "memory.topics.noSummaryDetail": [
+  "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "在設定摘要 AI 之前不會建立主題。已儲存的記憶仍會顯示在下方。"
+      "value": "在設定摘要 AI 之前不會建立主題。"
     }
   ],
   "memory.topics.offHeadline": [
     {
       "type": 0,
       "value": "團隊記憶已關閉。"
+    }
+  ],
+  "memory.topics.pausedHeadline": [
+    {
+      "type": 0,
+      "value": "團隊記憶已暫停。"
     }
   ]
 };

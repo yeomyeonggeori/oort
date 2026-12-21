@@ -252,12 +252,16 @@ export const messageKeys = [
   "memory.timeline.stateCurrent",
   "memory.timeline.stateDecayed",
   "memory.timeline.stateMerged",
+  "memory.topics.channelExcludedHeadline",
+  "memory.topics.channelPausedHeadline",
   "memory.topics.denied",
+  "memory.topics.deniedAll",
   "memory.topics.failed",
   "memory.topics.heading",
   "memory.topics.itemCount",
-  "memory.topics.noSummaryDetail",
-  "memory.topics.offHeadline"
+  "memory.topics.noSummaryHeadline",
+  "memory.topics.offHeadline",
+  "memory.topics.pausedHeadline"
 ] as const;
 
 export const argumentSpecs = {
@@ -572,14 +576,18 @@ export const argumentSpecs = {
   "memory.timeline.stateCurrent": {},
   "memory.timeline.stateDecayed": {},
   "memory.timeline.stateMerged": {},
+  "memory.topics.channelExcludedHeadline": {},
+  "memory.topics.channelPausedHeadline": {},
   "memory.topics.denied": {},
+  "memory.topics.deniedAll": {},
   "memory.topics.failed": {},
   "memory.topics.heading": {},
   "memory.topics.itemCount": {
     "count": "number"
   },
-  "memory.topics.noSummaryDetail": {},
-  "memory.topics.offHeadline": {}
+  "memory.topics.noSummaryHeadline": {},
+  "memory.topics.offHeadline": {},
+  "memory.topics.pausedHeadline": {}
 } as const;
 
 export interface MessageArgs {
@@ -835,10 +843,14 @@ export interface MessageArgs {
   "memory.timeline.stateCurrent": Record<string, never>;
   "memory.timeline.stateDecayed": Record<string, never>;
   "memory.timeline.stateMerged": Record<string, never>;
+  "memory.topics.channelExcludedHeadline": Record<string, never>;
+  "memory.topics.channelPausedHeadline": Record<string, never>;
   "memory.topics.denied": Record<string, never>;
+  "memory.topics.deniedAll": Record<string, never>;
   "memory.topics.failed": Record<string, never>;
   "memory.topics.heading": Record<string, never>;
   "memory.topics.itemCount": { count: number };
-  "memory.topics.noSummaryDetail": Record<string, never>;
+  "memory.topics.noSummaryHeadline": Record<string, never>;
   "memory.topics.offHeadline": Record<string, never>;
+  "memory.topics.pausedHeadline": Record<string, never>;
 }

@@ -2,10 +2,28 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "memory.topics.channelExcludedHeadline": [
+    {
+      "type": 0,
+      "value": "このチャンネルは記憶の対象外です。"
+    }
+  ],
+  "memory.topics.channelPausedHeadline": [
+    {
+      "type": 0,
+      "value": "このチャンネルの記憶は一時停止しています。"
+    }
+  ],
   "memory.topics.denied": [
     {
       "type": 0,
       "value": "このチャンネルのトピックは表示できません。"
+    }
+  ],
+  "memory.topics.deniedAll": [
+    {
+      "type": 0,
+      "value": "トピックを表示できません。"
     }
   ],
   "memory.topics.failed": [
@@ -46,16 +64,22 @@ export const catalog: MessageCatalog = {
       "value": "件以上"
     }
   ],
-  "memory.topics.noSummaryDetail": [
+  "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "要約AIを設定するまでトピックは作成されません。保存済みの記憶は下に表示されます。"
+      "value": "要約AIを設定するまでトピックは作成されません。"
     }
   ],
   "memory.topics.offHeadline": [
     {
       "type": 0,
       "value": "チーム記憶はオフになっています。"
+    }
+  ],
+  "memory.topics.pausedHeadline": [
+    {
+      "type": 0,
+      "value": "チーム記憶は一時停止しています。"
     }
   ]
 };
