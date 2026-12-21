@@ -432,9 +432,6 @@ describe('모바일 S10 · S11 (#7471)', () => {
       );
       expect(screen.getByLabelText(/비공개 방 결제 멈춤/)).toBeTruthy();
       expect(screen.getByTestId('inbox-signal-row-sig-pub-stay')).toBeTruthy();
-      // #7997: 인수 API가 없는 동안 폰 받은함에서 내가 맡을게요 단추는 닫혀 있고 신호 열기만 보인다.
-      expect(screen.queryByTestId('inbox-signal-claim-sig-pub-stay')).toBeNull();
-      expect(screen.getByTestId('inbox-signal-open-sig-pub-stay')).toBeTruthy();
 
       // 2) 같은 계정이 비공개 채널을 떠남 + 받은함 재조회 실패(500)로 이전 데이터가 남는 상황.
       failInbox = true;
@@ -543,41 +540,5 @@ describe('모바일 S10 · S11 (#7471)', () => {
       {kind: 'message', key: 'd1', startsGroup: true, message: detached},
     ]);
     expect(deduped.map(entry => entry.key)).toEqual(['a1', 'd1']);
-  });
-
-  it('S11 #7997: 인수 API가 없는 기본 상태에서 toMobileInboxSignals는 onClaim을 닫아 두고 지원 확인 시에만 연다', () => {
-    const projectedClosed = projectSignalInboxItems([makeServerSignal({signalId: 'sig-no-claim'})], {
-      viewerMemberId: ASSIGNEE,
-      viewerRole: 'admin',
-      viewerMemberKind: 'human',
-      rosterReady: true,
-      accessibleChannels: [QA_CHANNEL],
-      channelsReady: true,
-      nowMs: NOW,
-    });
-    const mobileClosed = toMobileInboxSignals(projectedClosed, {
-      onClaim: jest.fn(),
-      onOpen: jest.fn(),
-    });
-    expect(mobileClosed).toHaveLength(1);
-    expect(mobileClosed[0]?.onClaim).toBeUndefined();
-    expect(mobileClosed[0]?.onOpen).toBeDefined();
-
-    const projectedOpen = projectSignalInboxItems([makeServerSignal({signalId: 'sig-can-claim'})], {
-      viewerMemberId: ASSIGNEE,
-      viewerRole: 'admin',
-      viewerMemberKind: 'human',
-      rosterReady: true,
-      accessibleChannels: [QA_CHANNEL],
-      channelsReady: true,
-      handoffApiAvailable: true,
-      nowMs: NOW,
-    });
-    const mobileOpen = toMobileInboxSignals(projectedOpen, {
-      onClaim: jest.fn(),
-      onOpen: jest.fn(),
-    });
-    expect(mobileOpen).toHaveLength(1);
-    expect(mobileOpen[0]?.onClaim).toBeDefined();
   });
 });

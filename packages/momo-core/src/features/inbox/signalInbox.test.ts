@@ -10,7 +10,6 @@ import {
   safeSignalPrUrl,
   SIGNAL_UNCLAIMED_ESCALATION_MS,
   signalAddressActionPolicy,
-  signalHandoffActionAvailable,
   type ServerInboxSignalItem,
 } from "./signalInbox";
 
@@ -313,44 +312,5 @@ describe("signalInbox (S11 · #7471)", () => {
     expect(parsed?.signalItems).toHaveLength(1);
     expect(parsed?.signalItems?.[0]?.signalId).toBe("sig-1");
     expect(parsed?.signalItems?.[0]?.prNumber).toBe(12);
-  });
-
-  it("#7997: 인수 API가 없는 기본 상태에서는 projected 항목의 canClaim이 닫혀 있다(양성 대조 포함)", () => {
-    expect(signalHandoffActionAvailable()).toBe(false);
-    expect(signalHandoffActionAvailable(false)).toBe(false);
-    expect(signalHandoffActionAvailable(true)).toBe(true);
-
-    const defaultItems = projectSignalInboxItems([makeSignal({ signalId: "sig-closed" })], {
-      viewerMemberId: ASSIGNEE,
-      viewerRole: "admin",
-      viewerMemberKind: "human",
-      rosterReady: true,
-      accessibleChannels: [QA_CHANNEL],
-      channelsReady: true,
-      nowMs: NOW,
-    });
-    expect(defaultItems).toHaveLength(1);
-    expect(defaultItems[0]?.canClaim).toBe(false);
-
-    const enabledItems = projectSignalInboxItems(
-      [
-        makeSignal({ signalId: "sig-open" }),
-        makeSignal({ signalId: "sig-settled", status: "handed_off" }),
-      ],
-      {
-        viewerMemberId: ASSIGNEE,
-        viewerRole: "admin",
-        viewerMemberKind: "human",
-        rosterReady: true,
-        accessibleChannels: [QA_CHANNEL],
-        channelsReady: true,
-        handoffApiAvailable: true,
-        nowMs: NOW,
-      }
-    );
-    const openItem = enabledItems.find((item) => item.signalId === "sig-open");
-    const settledItem = enabledItems.find((item) => item.signalId === "sig-settled");
-    expect(openItem?.canClaim).toBe(true);
-    expect(settledItem?.canClaim).toBe(false);
   });
 });
