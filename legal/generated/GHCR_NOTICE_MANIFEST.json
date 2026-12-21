@@ -7,14 +7,14 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "79b849d9fda164db41f17110b36b3c07c6d80bf94ad0c9258ddeec54d7ebdec5",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "e99c0524c389563f92503028405a03c30d93a152c4e2ff55e7e423fe4401dae8",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
     "THIRD_PARTY_NOTICES.md": "f5194648fec2ccb1b35ce07f73ea3f1e5534627bec03f676ec8147f1754d6707"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "839f770d71b5fac5c996e6c14c49a6d93def54eaec0f86ef1693e4e7f1b122f1",
+    "clients_web_package_lock_sha256": "a01f2ac3fbba31e0a38cf603549531e5f568466a11cdac6a6fc8e15fc3f9c07c",
     "server_rust_cargo_lock_sha256": "eb7bc4988b860ed9487cc203ea03dc5971aae3df8fe3a3f4e19db83162205b7e",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "79b849d9fda164db41f17110b36b3c07c6d80bf94ad0c9258ddeec54d7ebdec5",
-    "sha256_manifest_sha256": "1c66d556684f96b09fb524942c515ea39de6620d6fc4bcf297a88c75921780b5"
+    "bundle_sha256": "e99c0524c389563f92503028405a03c30d93a152c4e2ff55e7e423fe4401dae8",
+    "sha256_manifest_sha256": "cfc8a96c723922b73f6d24346a647a27576b720bed854cb2fb2ae90332be3b55"
   },
   "packages": [
     {
@@ -13138,7 +13138,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BSD-2-Clause",
-      "version": "6.0.1"
+      "version": "9.0.0"
     },
     {
       "copyright": "Copyright (C) 2018-2022 Guy Bedford",
@@ -14754,7 +14754,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "7.3.0"
+      "version": "8.1.1"
     },
     {
       "copyright": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",

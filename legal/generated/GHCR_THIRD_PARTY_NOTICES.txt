@@ -9,7 +9,7 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: eb7bc4988b860ed9487cc203ea03dc5971aae3df8fe3a3f4e19db83162205b7e
-# web.package-lock.sha256: 839f770d71b5fac5c996e6c14c49a6d93def54eaec0f86ef1693e4e7f1b122f1
+# web.package-lock.sha256: a01f2ac3fbba31e0a38cf603549531e5f568466a11cdac6a6fc8e15fc3f9c07c
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
 # npm.packages: 452
@@ -713,7 +713,7 @@ npm	electron-to-chromium	1.5.396	ISC	Copyright 2018 Kilian Valkhof	package-tree	
 npm	emojibase	17.0.0	MIT	Copyright (c) 2017-2019 Miles Johnson	package-tree	5c4e1582dcae9429a5d00ec0a64185c3a711f9757b2308fdf275d90b120f6149
 npm	emojibase-data	17.0.0	MIT	Copyright (c) 2017-2019 Miles Johnson	package-tree	5c4e1582dcae9429a5d00ec0a64185c3a711f9757b2308fdf275d90b120f6149
 npm	enhanced-resolve	5.24.3	MIT	Copyright JS Foundation and other contributors	package-tree	9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e
-npm	entities	6.0.1	BSD-2-Clause	Copyright (c) Felix Böhm	package-tree	cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164
+npm	entities	9.0.0	BSD-2-Clause	Copyright (c) Felix Böhm	package-tree	cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164
 npm	es-module-lexer	1.7.0	MIT	Copyright (C) 2018-2022 Guy Bedford	package-tree	8a4b6c44eebfb026d23719a348145a661a555568dbfdc11618ff2d0dd9306b00
 npm	esbuild	0.25.12	MIT	Copyright (c) 2020 Evan Wallace	package-tree	b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681
 npm	escalade	3.2.0	MIT	Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)	package-tree	9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97
@@ -814,7 +814,7 @@ npm	optionator	0.9.4	MIT	Copyright (c) George Zahariev	package-tree	b9eb082c39fe
 npm	p-limit	3.1.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)	package-tree	5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3
 npm	p-locate	5.0.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)	package-tree	5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3
 npm	parent-module	1.0.1	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
-npm	parse5	7.3.0	MIT	Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)	package-tree	8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d
+npm	parse5	8.1.1	MIT	Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)	package-tree	8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d
 npm	path-exists	4.0.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
 npm	path-key	3.1.1	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
 npm	pathe	1.1.2	MIT	Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors.	package-tree	cb00dc7c358014d300dba2462e57d3f477299c169c7ab14d8fe5e347eca44f48
