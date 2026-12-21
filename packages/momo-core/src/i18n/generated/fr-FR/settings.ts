@@ -3489,7 +3489,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Les abonnements s’appliquent à tout l’espace de travail. Vous ne pouvez pas les limiter à un seul canal."
+      "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [

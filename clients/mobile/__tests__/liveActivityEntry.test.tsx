@@ -36,13 +36,16 @@ import {ThemeProvider} from '../src/design/theme';
 import {ConversationActivityRail} from '../src/features/agents/ActivityRail';
 import {RunLedgerSheet} from '../src/features/agents/RunLedgerSheet';
 import {
+  createLifecycleLiveActivityAdapter,
   createLiveActivityController,
   createMockLiveActivityAdapter,
+  LiveActivityController,
   type LiveActivityEntryController,
   type MockLiveActivityAdapter,
 } from '../src/liveActivity/controller';
 import {LiveActivityProvider} from '../src/liveActivity/LiveActivityProvider';
 import {
+  deriveRunLiveActivityView,
   isEligibleForLiveActivity,
   LIVE_ACTIVITY_MAX_DURATION_MS,
   resolveIsMyRequest,
@@ -205,6 +208,16 @@ afterEach(async () => {
 function setupController(options?: {
   adapter?: MockLiveActivityAdapter;
   disclosureSeen?: boolean;
+  serverSupported?: boolean;
+  initialActive?: {
+    activityId: string;
+    workspaceId: string;
+    channelId: string;
+    runId: string;
+    agentName?: string;
+    startedAtMs: number;
+    expiresAtMs: number;
+  } | null;
   now?: () => number;
 }) {
   const nowFn = options?.now ?? (() => NOW);
@@ -213,6 +226,7 @@ function setupController(options?: {
     createMockLiveActivityAdapter({
       supported: true,
       activitiesEnabled: true,
+      serverSupported: options?.serverSupported ?? true,
       now: nowFn,
     });
   const controller = createLiveActivityController({
@@ -221,6 +235,9 @@ function setupController(options?: {
     now: nowFn,
     ...(options?.disclosureSeen !== undefined
       ? {initialDisclosureSeen: options.disclosureSeen}
+      : {}),
+    ...(options?.initialActive !== undefined
+      ? {initialActive: options.initialActive}
       : {}),
   });
   controllersToDispose.push(controller);
@@ -717,6 +734,7 @@ describe('AC 4 — 실시간 현황 꺼짐(설정 열기) · 일반 알림 꺼�
     const adapter = createMockLiveActivityAdapter({
       supported: true,
       activitiesEnabled: false,
+      serverSupported: true,
       now: () => NOW,
     });
     const {controller} = setupController({adapter, disclosureSeen: true});
@@ -839,6 +857,7 @@ describe('AC 5 — 7개 언어 사전 · 연속 탭 2회 중복 방지 · 실패
     const adapter = createMockLiveActivityAdapter({
       supported: true,
       activitiesEnabled: true,
+      serverSupported: true,
       now: () => NOW,
       onStart: () =>
         new Promise<void>(resolve => {
@@ -887,6 +906,7 @@ describe('AC 5 — 7개 언어 사전 · 연속 탭 2회 중복 방지 · 실패
     const adapter = createMockLiveActivityAdapter({
       supported: true,
       activitiesEnabled: true,
+      serverSupported: true,
       now: () => NOW,
       onStart: () => {
         if (shouldFail) throw new Error('simulated failure');
@@ -1002,5 +1022,385 @@ describe('AC 5 — 7개 언어 사전 · 연속 탭 2회 중복 방지 · 실패
     fireEvent.press(cancelBtn);
     expect(rafSpy).toHaveBeenCalled();
     expect(focusSpy).toBeDefined();
+  });
+});
+
+describe('#7988 — 서버 지원 확인 전 새 시작 · 교체 숨김 · 이미 시작한 활동 종료 유지', () => {
+  it('서버 지원이 확인되지 않으면(기본 false / 서버 503) 작업 기록 · 에이전트 줄에서 새 시작 · 설정 열기를 숨기고 네이티브를 시작하지 않는다', async () => {
+    const startNative = jest.fn();
+    const getServer = jest.fn(async () => ({
+      kind: 'rejected' as const,
+      status: 503,
+      code: 'live_activity_disabled' as const,
+      retryable: false,
+    }));
+    const lifecycle = new LiveActivityController(
+      {workspaceId: WS, memberId: ME},
+      {
+        now: () => NOW,
+        isOnline: () => true,
+        getApnsEnv: () => 'production',
+        getRegisteredDeviceId: () => '00000000-0000-7000-8000-000000000901',
+        isSupported: () => true,
+        areActivitiesEnabled: () => true,
+        startNative,
+        attachObservers: jest.fn(async () => []),
+        getNativeActive: jest.fn(async () => []),
+        endAllNative: jest.fn(async () => 0),
+        subscribePushToken: () => ({remove: () => {}}),
+        subscribeState: () => ({remove: () => {}}),
+        getServer,
+      },
+    );
+    const adapter = createLifecycleLiveActivityAdapter(lifecycle, {
+      memberId: ME,
+      now: () => NOW,
+    });
+    const controller = createLiveActivityController({
+      adapter,
+      memberId: ME,
+      now: () => NOW,
+      initialDisclosureSeen: true,
+    });
+    controllersToDispose.push(controller);
+
+    const runA = makeRun({id: RUN_A, agentMemberId: AGENT_A});
+    const turns = [makeTurn({memberId: AGENT_A, runId: RUN_A})];
+    const rail = activityRail(turns, nameFor, NOW, {formatMessage: ko});
+    const requesterMap = new Map<string, string>([[RUN_A.toLowerCase(), ME]]);
+
+    renderWithHost(
+      <View>
+        <RunLedgerSheet
+          progress={runA}
+          directory={DIRECTORY}
+          requesterId={ME}
+          onClose={() => {}}
+        />
+        <ConversationActivityRail
+          rail={rail}
+          turns={turns}
+          runs={[runA]}
+          requesterIdByRunId={requesterMap}
+          live
+          reserved
+          directory={DIRECTORY}
+        />
+      </View>,
+      {controller},
+    );
+
+    fireEvent.press(screen.getByTestId('composer-working'));
+
+    // 1. 서버 확인 전(초기 상태): 두 입구 모두 새 시작 숨김
+    expect(controller.getSnapshot().serverSupported).toBe(false);
+    expect(screen.queryByTestId('run-ledger-live-activity')).toBeNull();
+    expect(
+      screen.queryByTestId(
+        `composer-working-live-activity-${RUN_A.toLowerCase()}`,
+      ),
+    ).toBeNull();
+
+    // 2. 서버가 503 live_activity_disabled 응답 -> 계속 숨김, 직접 시작도 차단(네이티브 시작 0회)
+    await act(async () => {
+      await controller.sync();
+    });
+    expect(getServer).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().serverSupported).toBe(false);
+    expect(screen.queryByTestId('run-ledger-live-activity')).toBeNull();
+    expect(
+      screen.queryByTestId(
+        `composer-working-live-activity-${RUN_A.toLowerCase()}`,
+      ),
+    ).toBeNull();
+
+    const blockedStart = await controller.start({
+      workspaceId: WS,
+      channelId: CH,
+      runId: RUN_A,
+      phase: 'running',
+    });
+    expect(blockedStart).toEqual({ok: false, reason: 'disabled'});
+    expect(startNative).not.toHaveBeenCalled();
+
+    // 3. 서버가 200 OK로 지원을 확인하면 두 입구 모두 정상 노출(양성 대조)
+    getServer.mockResolvedValueOnce({kind: 'ok', liveActivity: null} as never);
+    await act(async () => {
+      await controller.sync();
+    });
+    expect(controller.getSnapshot().serverSupported).toBe(true);
+    expect(screen.getByTestId('run-ledger-live-activity-switch')).toBeTruthy();
+    expect(
+      screen.getByTestId(
+        `composer-working-live-activity-toggle-${RUN_A.toLowerCase()}`,
+      ),
+    ).toBeTruthy();
+
+    // 4. 이후 서버가 다시 503으로 내려가면 두 입구 모두 즉시 숨김
+    getServer.mockResolvedValueOnce({
+      kind: 'rejected',
+      status: 503,
+      code: 'live_activity_disabled',
+      retryable: false,
+    });
+    await act(async () => {
+      await controller.sync();
+    });
+    expect(controller.getSnapshot().serverSupported).toBe(false);
+    expect(screen.queryByTestId('run-ledger-live-activity')).toBeNull();
+    expect(
+      screen.queryByTestId(
+        `composer-working-live-activity-${RUN_A.toLowerCase()}`,
+      ),
+    ).toBeNull();
+
+    lifecycle.dispose();
+  });
+
+  it('서버 지원이 확인되지 않아도 이미 시작한 활동의 종료는 두 입구에 남고, 다른 작업의 교체와 종료 뒤 새 시작은 숨긴다', async () => {
+    const adapter = createMockLiveActivityAdapter({
+      supported: true,
+      activitiesEnabled: true,
+      serverSupported: false,
+      now: () => NOW,
+    });
+    const {controller} = setupController({
+      adapter,
+      disclosureSeen: true,
+      initialActive: {
+        activityId: 'existing-act-1',
+        workspaceId: WS,
+        channelId: CH,
+        runId: RUN_A,
+        agentName: '그록봇',
+        startedAtMs: NOW - 60_000,
+        expiresAtMs: NOW + LIVE_ACTIVITY_MAX_DURATION_MS,
+      },
+    });
+
+    const runA = makeRun({id: RUN_A, agentMemberId: AGENT_A});
+    const runB = makeRun({id: RUN_B, agentMemberId: AGENT_B});
+    const turns = [
+      makeTurn({memberId: AGENT_A, runId: RUN_A}),
+      makeTurn({memberId: AGENT_B, runId: RUN_B}),
+    ];
+    const rail = activityRail(turns, nameFor, NOW, {formatMessage: ko});
+    const requesterMap = new Map<string, string>([
+      [RUN_A.toLowerCase(), ME],
+      [RUN_B.toLowerCase(), ME],
+    ]);
+
+    const {rerender} = renderWithHost(
+      <View>
+        <RunLedgerSheet
+          progress={runA}
+          directory={DIRECTORY}
+          requesterId={ME}
+          onClose={() => {}}
+        />
+        <ConversationActivityRail
+          rail={rail}
+          turns={turns}
+          runs={[runA, runB]}
+          requesterIdByRunId={requesterMap}
+          live
+          reserved
+          directory={DIRECTORY}
+        />
+      </View>,
+      {controller, notificationPermission: 'denied'},
+    );
+
+    fireEvent.press(screen.getByTestId('composer-working'));
+
+    const ledgerSwitchId = 'run-ledger-live-activity-switch';
+    const railToggleAId = `composer-working-live-activity-toggle-${RUN_A.toLowerCase()}`;
+    const railWrapBId = `composer-working-live-activity-${RUN_B.toLowerCase()}`;
+
+    // 이미 시작한 RUN_A의 종료 스위치는 작업 기록 · 에이전트 줄 모두 남음
+    expect(
+      screen.getByTestId(ledgerSwitchId).props.accessibilityState,
+    ).toMatchObject({checked: true});
+    expect(
+      screen.getByTestId(railToggleAId).props.accessibilityState,
+    ).toMatchObject({checked: true});
+    // 서버 미확인 상태에서는 "따라보기는 그대로 쓸 수 있어요" 일반 알림 안내도 숨김
+    expect(screen.queryByTestId('run-ledger-live-activity-alert-off')).toBeNull();
+    // 다른 작업 RUN_B의 교체 입구는 에이전트 줄에서 숨김
+    expect(screen.queryByTestId(railWrapBId)).toBeNull();
+
+    // 다른 작업 RUN_B의 작업 기록 시트에서도 교체 입구는 숨김
+    rerender(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient!}>
+          <RealtimeContext.Provider
+            value={{status: 'connected', subscriptionsWanted: true, rail: null}}>
+            <LiveActivityProvider
+              controller={controller}
+              workspaceId={WS}
+              memberId={ME}
+              myActiveRunIds={new Set()}
+              notificationPermission="granted"
+              now={() => NOW}>
+              <RunLedgerSheet
+                progress={runB}
+                directory={DIRECTORY}
+                requesterId={ME}
+                onClose={() => {}}
+              />
+            </LiveActivityProvider>
+          </RealtimeContext.Provider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    expect(screen.queryByTestId('run-ledger-live-activity')).toBeNull();
+
+    // RUN_A 작업 기록으로 돌아와 종료 실행 -> 정상 종료 후 새 시작 숨김
+    rerender(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient!}>
+          <RealtimeContext.Provider
+            value={{status: 'connected', subscriptionsWanted: true, rail: null}}>
+            <LiveActivityProvider
+              controller={controller}
+              workspaceId={WS}
+              memberId={ME}
+              myActiveRunIds={new Set()}
+              notificationPermission="granted"
+              now={() => NOW}>
+              <RunLedgerSheet
+                progress={runA}
+                directory={DIRECTORY}
+                requesterId={ME}
+                onClose={() => {}}
+              />
+            </LiveActivityProvider>
+          </RealtimeContext.Provider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+
+    const replaceAttempt = await controller.start({
+      workspaceId: WS,
+      channelId: CH,
+      runId: RUN_B,
+      phase: 'running',
+    });
+    expect(replaceAttempt).toEqual({ok: false, reason: 'disabled'});
+    expect(adapter.getStartCallCount()).toBe(0);
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(ledgerSwitchId));
+    });
+    expect(adapter.getStopCallCount()).toBe(1);
+    expect(controller.getSnapshot().active).toBeNull();
+    expect(mockCancelRun).not.toHaveBeenCalled();
+    // 종료 뒤에는 새 시작 입구도 숨김
+    expect(screen.queryByTestId('run-ledger-live-activity')).toBeNull();
+  });
+
+  it('deriveRunLiveActivityView 순수 판정: 서버 미확인 시 설정 열기 · 만료 재시작 · 교체는 숨기고 활성 종료만 남긴다', () => {
+    const activeA = {
+      activityId: 'act-a',
+      workspaceId: WS,
+      channelId: CH,
+      runId: RUN_A,
+      agentName: '그록봇',
+      startedAtMs: NOW - 10_000,
+      expiresAtMs: NOW + LIVE_ACTIVITY_MAX_DURATION_MS,
+    };
+    const base = {
+      eligible: true,
+      expiredRunIds: new Set<string>(),
+      busyRunId: null,
+      busyAction: null as 'starting' | 'stopping' | null,
+      error: null,
+      nowMs: NOW,
+    };
+
+    // 서버 미확인 + 새 시작 / 설정 열기 / 만료 재시작 / 교체 -> 모두 숨김
+    expect(
+      deriveRunLiveActivityView({
+        ...base,
+        runId: RUN_A,
+        active: null,
+        system: {
+          supported: true,
+          activitiesEnabled: true,
+          serverSupported: false,
+          notificationPermission: 'granted',
+        },
+      }),
+    ).toMatchObject({visible: false, mode: 'hidden'});
+    expect(
+      deriveRunLiveActivityView({
+        ...base,
+        runId: RUN_A,
+        active: null,
+        system: {
+          supported: true,
+          activitiesEnabled: false,
+          serverSupported: false,
+          notificationPermission: 'granted',
+        },
+      }),
+    ).toMatchObject({visible: false, mode: 'hidden'});
+    expect(
+      deriveRunLiveActivityView({
+        ...base,
+        runId: RUN_A,
+        active: null,
+        expiredRunIds: new Set([RUN_A.toLowerCase()]),
+        system: {
+          supported: true,
+          activitiesEnabled: true,
+          serverSupported: false,
+          notificationPermission: 'granted',
+        },
+      }),
+    ).toMatchObject({visible: false, mode: 'hidden'});
+    expect(
+      deriveRunLiveActivityView({
+        ...base,
+        runId: RUN_B,
+        active: activeA,
+        system: {
+          supported: true,
+          activitiesEnabled: true,
+          serverSupported: false,
+          notificationPermission: 'granted',
+        },
+      }),
+    ).toMatchObject({visible: false, mode: 'hidden'});
+
+    // 서버 미확인 + 이미 시작한 RUN_A -> 종료('on') 유지
+    expect(
+      deriveRunLiveActivityView({
+        ...base,
+        runId: RUN_A,
+        active: activeA,
+        system: {
+          supported: true,
+          activitiesEnabled: true,
+          serverSupported: false,
+          notificationPermission: 'granted',
+        },
+      }),
+    ).toMatchObject({visible: true, mode: 'on', checked: true});
+
+    // 양성 대조: 서버 확인됨 + 다른 작업 활성 -> 교체('other_active') 노출
+    expect(
+      deriveRunLiveActivityView({
+        ...base,
+        runId: RUN_B,
+        active: activeA,
+        system: {
+          supported: true,
+          activitiesEnabled: true,
+          serverSupported: true,
+          notificationPermission: 'granted',
+        },
+      }),
+    ).toMatchObject({visible: true, mode: 'other_active', checked: false});
   });
 });

@@ -3477,7 +3477,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "訂閱適用於整個工作區，無法只選擇單一頻道傳送。"
+      "value": "可依整個工作區（僅公開頻道）或指定頻道（多個公開頻道或1個已加入的私密頻道）設定範圍。不會傳送私訊、群組私訊或機密頻道。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [

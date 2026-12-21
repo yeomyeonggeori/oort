@@ -1171,7 +1171,7 @@
   "settings.eventSub.eventsLabel": "Events to send",
   "settings.eventSub.eventsRequiredError": "Select at least one event to send.",
   "settings.eventSub.introLine1": "Send workspace activity to an external HTTPS URL. Use this to connect Slack alerts, internal dashboards, or automation scripts.",
-  "settings.eventSub.introLine2": "Subscriptions apply to the entire workspace. You cannot limit them to a single channel.",
+  "settings.eventSub.introLine2": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent.",
   "settings.eventSub.operatorOnlyContact": "Ask an owner or admin if you need outbound events.",
   "settings.eventSub.operatorOnlyWho": "Only owners and admins can create or delete outbound notifications.",
   "settings.eventSub.pauseDelivery": "Pause delivery",

@@ -94,6 +94,7 @@ const EMPTY_SET: ReadonlySet<string> = new Set();
 const UNSUPPORTED_SNAPSHOT: LiveActivitySnapshot = {
   supported: false,
   activitiesEnabled: false,
+  serverSupported: false,
   active: null,
   expiredRunIds: EMPTY_SET,
   busyRunId: null,
@@ -112,6 +113,7 @@ const FALLBACK_CONTEXT: LiveActivityContextValue = {
   system: {
     supported: false,
     activitiesEnabled: false,
+    serverSupported: false,
     notificationPermission: 'checking',
   },
   workspaceId: undefined,
@@ -287,7 +289,9 @@ function LiveActivityProviderInner({
 
   const myRunsQuery = useMyActiveRunIdsQuery(
     workspaceId,
-    injectedMyActiveRunIds === undefined && snapshot.supported,
+    injectedMyActiveRunIds === undefined &&
+      snapshot.supported &&
+      (snapshot.serverSupported || snapshot.active !== null),
   );
   const myActiveRunIds = injectedMyActiveRunIds ?? myRunsQuery.runIds;
   const refetchMyRuns = myRunsQuery.refetch;
@@ -321,9 +325,15 @@ function LiveActivityProviderInner({
     () => ({
       supported: snapshot.supported,
       activitiesEnabled: snapshot.activitiesEnabled,
+      serverSupported: snapshot.serverSupported,
       notificationPermission,
     }),
-    [snapshot.supported, snapshot.activitiesEnabled, notificationPermission],
+    [
+      snapshot.supported,
+      snapshot.activitiesEnabled,
+      snapshot.serverSupported,
+      notificationPermission,
+    ],
   );
 
   const value = useMemo<LiveActivityContextValue>(

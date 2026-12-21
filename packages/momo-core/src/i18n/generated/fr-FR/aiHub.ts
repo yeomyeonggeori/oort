@@ -344,6 +344,12 @@ export const catalog: MessageCatalog = {
       "value": "Ajoutez un agent exécuté à l’externe comme membre. Les informations de connexion n’apparaissent qu’une seule fois, juste après émission."
     }
   ],
+  "aiHub.externalRow.outgoingDetail2": [
+    {
+      "type": 0,
+      "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
+    }
+  ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,

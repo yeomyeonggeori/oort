@@ -5742,7 +5742,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Subscriptions apply to the entire workspace. You cannot limit them to a single channel."
+      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [

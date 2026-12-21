@@ -188,6 +188,7 @@
   "aiHub.glossary.costMeaning": "回答の費用を誰が負担するかを示します。個人サブスクリプション、個人APIキー、チーム、または外部サービス運営者として表示されます。",
   "aiHub.glossary.externalConnectionMeaning": "oort と他のサービスが情報をやり取りする方法です。アプリ、チャンネル受信用URL、外部へ送る通知、外部エージェント接続があります。",
   "aiHub.externalRow.outgoingTitle": "外部へ送る通知",
+  "aiHub.externalRow.outgoingDetail2": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。",
   "aiHub.externalRow.outgoingSettingsLine": "イベント購読は「AI › 外部接続 › 外部へ送る通知」に移動しました。",
   "aiHub.externalRow.externalAgentsSummary": "外部で実行するエージェントをメンバーとして追加します。接続情報は発行直後に一度だけ表示されます。",
   "aiHub.externalRow.externalAgentsDetail1": "外部で実行するエージェントをこのワークスペースのメンバーとして追加します。",

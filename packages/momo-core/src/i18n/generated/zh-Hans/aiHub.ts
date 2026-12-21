@@ -344,6 +344,12 @@ export const catalog: MessageCatalog = {
       "value": "将外部运行的代理添加为成员。连接信息仅在签发后显示一次。"
     }
   ],
+  "aiHub.externalRow.outgoingDetail2": [
+    {
+      "type": 0,
+      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
+    }
+  ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
