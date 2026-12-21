@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAgentOwnerNotificationsReader } from "../features/agents/ownerNotifications";
+import { canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, selectTeamProfileChangedNotification } from "../features/agents/ownerNotifications";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/host";
 import {
   AGENT_OWNER_NOTIFICATION_ACTIONS, AGENT_OWNER_NOTIFICATION_DEFAULT_LIMIT, ApiError,
@@ -156,5 +156,42 @@ describe("listAgentOwnerNotifications (#7829)", () => {
     releaseWsA(jsonRes({ notifications: [row()] }));
     expect(await pendingWsA).toMatchObject({ applied: false, discardReason: "scope_mismatch" });
     expect(wsReader.notifications()).toEqual([]);
+  });
+
+  it("enforces team owner eligibility, selects single deduped profile_changed, and isolates viewer/archived/guest scopes (#7902)", async () => {
+    const team = { ownerHumanId: OWNER, classification: "team" as const, classificationStatus: "classified" as const };
+    expect([
+      canReadTeamProfileChangedNotice({ id: OWNER.toUpperCase(), kind: "human", role: "member" }, team),
+      canReadTeamProfileChangedNotice({ id: ADMIN, kind: "human", role: "admin" }, team),
+      canReadTeamProfileChangedNotice({ id: ADMIN, kind: "human", role: "owner" }, team),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "guest" }, team),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: undefined }, team),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "agent", role: "member" }, team),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, ownerHumanId: undefined }),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, classification: "personal" }),
+      canReadTeamProfileChangedNotice({ id: OWNER, kind: "human", role: "member" }, { ...team, classificationStatus: "pending" }),
+    ]).toEqual([true, false, false, false, false, false, false, false, false]);
+    const parsed = agentOwnerNotificationsFromWire({ notifications: [
+      row({ id: "00000000-0000-7000-8000-000000000499", action: "archived", summaryLine: "보관 알림", createdAtMs: 1734700009000 }),
+      row({ id: "00000000-0000-7000-8000-000000000498", agentMemberId: AGENT_2, summaryLine: "타 에이전트", createdAtMs: 1734700008000 }),
+      row({ id: "00000000-0000-7000-8000-000000000497", actorMemberId: OWNER, summaryLine: "자기 변경", createdAtMs: 1734700007000 }),
+      row({ id: NOTE_1, createdAtMs: 1734700001000 }), row({ id: NOTE_1.toUpperCase(), summaryLine: "중복-무시", createdAtMs: 1734700005000 }),
+    ] }, { workspaceId: WS_A });
+    expect(selectTeamProfileChangedNotification(parsed, AGENT_1, OWNER)).toMatchObject({ id: NOTE_1, action: "profile_changed", summaryLine: row().summaryLine });
+    setupHost(OWNER, WS_A);
+    let releaseFirst!: (res: Response) => void;
+    let calls = 0;
+    const urls: URL[] = [];
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      urls.push(new URL(String(input)));
+      return ++calls === 1 ? new Promise<Response>((r) => { releaseFirst = r; }) : Promise.resolve(jsonRes({ notifications: [row()] }));
+    }));
+    const reader = createAgentOwnerNotificationsReader();
+    const pendingOwner = reader.read(WS_A, { agentMemberId: AGENT_1, viewerMemberId: OWNER });
+    await reader.read(WS_A, { agentMemberId: AGENT_1, viewerMemberId: ADMIN });
+    releaseFirst(jsonRes({ notifications: [row()] }));
+    expect(await pendingOwner).toMatchObject({ applied: false, discardReason: "scope_mismatch" });
+    expect(urls.every((u) => ![...u.searchParams.keys()].some((k) => /viewer|recipient|owner/i.test(k)))).toBe(true);
+    expect(reader.profileChangedNotice(AGENT_1, OWNER)).toMatchObject({ id: NOTE_1, summaryLine: row().summaryLine });
   });
 });

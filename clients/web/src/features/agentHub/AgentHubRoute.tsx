@@ -2,7 +2,9 @@ import { AgentUsageLine, HiddenAgentUsage } from "@/features/settings/AgentUsage
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   useInfiniteQuery,
@@ -16,7 +18,7 @@ import { AI_AGENTS_PANE_KEYS, AI_HUB_NAV_KEYS } from "@momo/core/features/ai/aiH
 import { Activity, Bot, Clock, Layers, Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
-import { AgentIdentityCard } from "./AgentIdentityCard";
+import { AgentIdentityCard, type TeamProfileChangeNoticeView } from "./AgentIdentityCard";
 import { canEditAgentIdentity } from "./identityCardModel";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { cn } from "@/design/lib/cn";
@@ -94,7 +96,9 @@ import {
   runStatusLabel,
   signalsForAgent,
   type AgentHubSection,
+  type AgentViewer,
 } from "@momo/core/features/agents/hubModel";
+import { agentOwnerNotificationsScopeKey, canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, selectTeamProfileChangedNotification, type AgentOwnerNotificationsReader } from "@momo/core/features/agents/ownerNotifications";
 import { AgentChannelsSection } from "./AgentChannelsSection";
 import { AgentProviderPinSection } from "./AgentProviderPinSection";
 import { EnabledToolsSection } from "./EnabledToolsSection";
@@ -643,6 +647,26 @@ export function AgentHubRoute() {
   );
 }
 
+function useTeamProfileChangedNotice(workspaceId: string, viewer: AgentViewer, agent: RosterMember): TeamProfileChangeNoticeView {
+  const eligible = canReadTeamProfileChangedNotice(viewer, agent);
+  const scopeKey = agentOwnerNotificationsScopeKey(workspaceId, agent.id, viewer.id);
+  const readerRef = useRef<AgentOwnerNotificationsReader | null>(null);
+  if (readerRef.current === null) readerRef.current = createAgentOwnerNotificationsReader({ scopeKey });
+  const reader = readerRef.current;
+  const state = useSyncExternalStore(reader.subscribe, reader.getState, reader.getState);
+  useEffect(() => {
+    if (!eligible) { reader.purgeScope(`blocked:${scopeKey}`); return; }
+    void reader.read(workspaceId, { agentMemberId: agent.id, viewerMemberId: viewer.id });
+    return () => { reader.purgeScope(); };
+  }, [eligible, reader, scopeKey, workspaceId, agent.id, viewer.id]);
+  if (!eligible) return { status: "hidden" };
+  if (state.scopeKey !== scopeKey || state.status === "checking") return { status: "loading" };
+  if (state.status === "denied") return { status: "hidden" };
+  if (state.status === "error") return { status: "error", retry: () => { void reader.read(workspaceId, { agentMemberId: agent.id, viewerMemberId: viewer.id }); } };
+  const notice = selectTeamProfileChangedNotification(state.data, agent.id, viewer.id);
+  return notice ? { status: "ready", summaryLine: notice.summaryLine } : { status: "empty" };
+}
+
 function AgentProfileSection({
   agent,
   directory,
@@ -660,6 +684,7 @@ function AgentProfileSection({
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const viewer = { id: session.member.id, kind: session.member.kind, role: memberFor(directory, session.member.id)?.role };
+  const profileChangeNotice = useTeamProfileChangedNotice(workspaceId, viewer, agent);
   const canReadPrivate = canReadAgentPrivateSettings(viewer, agent);
   const privateTargetId = canReadPrivate ? agent.id : null;
   const handle = useAgentProfile(privateTargetId);
@@ -769,6 +794,7 @@ function AgentProfileSection({
         agent
       )}
       offline={offline}
+      profileChangeNotice={profileChangeNotice}
     />
   );
 

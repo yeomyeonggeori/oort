@@ -1,16 +1,47 @@
-import { listAgentOwnerNotifications, type AgentOwnerNotification, type ListAgentOwnerNotificationsOptions } from "../../lib/api";
+import { listAgentOwnerNotifications, uuidEq, type AgentOwnerNotification, type ListAgentOwnerNotificationsOptions, type RosterMember } from "../../lib/api";
 import { createGuardedQuery, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
+import { isPersonalAgent, type AgentViewer, type PersonalAgentFacts } from "./hubModel";
 
-/** Scope key isolating owner-notification reads by workspace and optional agent filter. */
-export function agentOwnerNotificationsScopeKey(workspaceId: string, agentMemberId?: string): string {
-  return `agent-owner-notifications:${workspaceId.trim().toLowerCase()}:${agentMemberId?.trim().toLowerCase() ?? ""}`;
+export type TeamProfileNoticeAgentFacts = PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">;
+
+/** Active non-guest human co-managing owner of a team agent only (fail-closed, #7902). */
+export function canReadTeamProfileChangedNotice(viewer: AgentViewer | null | undefined, agent: TeamProfileNoticeAgentFacts | null | undefined): boolean {
+  if (!viewer || !agent || viewer.kind !== "human") return false;
+  if (viewer.role !== "owner" && viewer.role !== "admin" && viewer.role !== "member") return false;
+  if (agent.classificationStatus === "pending" || isPersonalAgent(agent)) return false;
+  return uuidEq(agent.ownerHumanId ?? agent.owner?.id, viewer.id);
 }
+
+/** Pick one latest `profile_changed` notice for `agentMemberId`, deduped by id, verbatim `summaryLine`. */
+export function selectTeamProfileChangedNotification(notifications: readonly AgentOwnerNotification[], agentMemberId: string, viewerMemberId?: string): AgentOwnerNotification | null {
+  const seen = new Set<string>();
+  let latest: AgentOwnerNotification | null = null;
+  for (const item of notifications) {
+    const id = item.id.trim().toLowerCase();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    if (item.action !== "profile_changed" || !uuidEq(item.agentMemberId, agentMemberId)) continue;
+    if (viewerMemberId !== undefined && uuidEq(item.actorMemberId, viewerMemberId)) continue;
+    if (latest === null || item.createdAtMs > latest.createdAtMs) latest = item;
+  }
+  return latest;
+}
+
+/** Scope key isolating owner-notification reads by workspace, optional agent filter, and optional viewer. */
+export function agentOwnerNotificationsScopeKey(workspaceId: string, agentMemberId?: string, viewerMemberId?: string): string {
+  const base = `agent-owner-notifications:${workspaceId.trim().toLowerCase()}:${agentMemberId?.trim().toLowerCase() ?? ""}`;
+  const viewer = viewerMemberId?.trim().toLowerCase();
+  return viewer ? `${base}:${viewer}` : base;
+}
+
+export interface AgentOwnerNotificationsReadOptions extends Omit<ListAgentOwnerNotificationsOptions, "signal"> { viewerMemberId?: string; }
 
 export interface AgentOwnerNotificationsReader {
   getState(): GuardedQueryState<AgentOwnerNotification[]>;
   notifications(): AgentOwnerNotification[];
+  profileChangedNotice(agentMemberId: string, viewerMemberId?: string): AgentOwnerNotification | null;
   subscribe(listener: (state: GuardedQueryState<AgentOwnerNotification[]>) => void): () => void;
-  read(workspaceId: string, options?: Omit<ListAgentOwnerNotificationsOptions, "signal">): Promise<GuardedQuerySettleResult<AgentOwnerNotification[]>>;
+  read(workspaceId: string, options?: AgentOwnerNotificationsReadOptions): Promise<GuardedQuerySettleResult<AgentOwnerNotification[]>>;
   purgeScope(nextScopeKey?: string): void;
   syncSession(): GuardedQueryState<AgentOwnerNotification[]>;
 }
@@ -24,11 +55,15 @@ export function createAgentOwnerNotificationsReader(options: GuardedQueryOptions
       const state = query.getState();
       return state.status === "granted" ? state.data : [];
     },
+    profileChangedNotice: (agentMemberId, viewerMemberId) => {
+      const state = query.getState();
+      return state.status === "granted" ? selectTeamProfileChangedNotification(state.data, agentMemberId, viewerMemberId) : null;
+    },
     subscribe: (listener) => query.subscribe(listener),
-    read: (workspaceId, readOptions = {}) =>
+    read: (workspaceId, { viewerMemberId, ...apiOptions } = {}) =>
       query.run(
-        ({ signal }) => listAgentOwnerNotifications(workspaceId, { ...readOptions, signal }),
-        { scopeKey: agentOwnerNotificationsScopeKey(workspaceId, readOptions.agentMemberId) }
+        ({ signal }) => listAgentOwnerNotifications(workspaceId, { ...apiOptions, signal }),
+        { scopeKey: agentOwnerNotificationsScopeKey(workspaceId, apiOptions.agentMemberId, viewerMemberId) }
       ),
     purgeScope: (nextScopeKey) => { query.purgeScope(nextScopeKey); },
     syncSession: () => query.syncSession(),

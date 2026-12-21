@@ -275,6 +275,36 @@ export const catalog: MessageCatalog = {
       "value": "Tâche en attente"
     }
   ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger l'avis de modification de profil. Réessayez."
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "Chargement de l'avis de modification de profil."
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "Avis de modification de profil par un administrateur"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "Réessayer de charger l'avis de modification de profil"
+    }
+  ],
   "directory.roleName.admin": [
     {
       "type": 0,
