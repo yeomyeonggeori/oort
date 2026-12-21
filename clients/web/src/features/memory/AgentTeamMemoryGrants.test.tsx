@@ -19,6 +19,7 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { MemorySettingsRoute } from "./MemorySettingsRoute";
 import { MemorySettingsSection } from "./MemorySettingsSection";
+import { AgentTeamMemoryGrantDialog } from "./AgentTeamMemoryGrantDialog";
 import {
   ME,
   WS,
@@ -1027,5 +1028,486 @@ describe("AC7 · 네 상태(불러오는 중·빈·오류·연결 없음)와 영
     const dialogText = byTestId(document.body, "memory-agent-grant-confirm-dialog")?.textContent ?? "";
     expect(dialogText).not.toMatch(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
     expect(dialogText).toContain("Allow Personal Note to read team memory?");
+  });
+});
+
+describe("D3 · 팀 기억 허용 창 재디자인(#7488): 대상·보내는 범위·뜻 아이콘·선 0곳", () => {
+  const OUTSIDE_SENTENCES = {
+    personal_external:
+      "에이전트 소유자가 직접 부를 때만 팀 기억을 외부로 보내요. 다른 팀원이 부르면 보내지 않아요.",
+    personal_local:
+      "나중에 전송이 가능해져도 에이전트 소유자가 직접 부를 때만 보내요.",
+    team_external:
+      "팀용 에이전트에는 개인 소유자가 없어요. 채널에서 누가 불러도 그 사람이 볼 수 있는 팀 기억만 외부로 보내요.",
+    unconfirmed_external:
+      "아직 개인용인지 팀용인지 확인되지 않았어요. 확인될 때까지 팀 기억을 외부로 보내지 않아요.",
+  } as const;
+
+  const OPERATOR_OFF_SENTENCE =
+    "서버 운영자가 외부 전송을 꺼 둔 상태예요. 지금 허용해도 운영자가 켜고 다른 조건도 맞아야 팀 기억을 보내요.";
+
+  function countOccurrences(haystack: string, needle: string): number {
+    if (needle.length === 0) return 0;
+    return haystack.split(needle).length - 1;
+  }
+
+  async function openGrantDialogFor(
+    grant: AgentTeamMemoryGrant,
+    options: {
+      operatorSwitches?: MemorySettings["operatorSwitches"];
+      locale?: AppLocale;
+    } = {}
+  ) {
+    getMemorySettings.mockResolvedValue(
+      settings(
+        "operatorSwitches" in options
+          ? options.operatorSwitches !== undefined
+            ? { operatorSwitches: options.operatorSwitches }
+            : {}
+          : { operatorSwitches: { readToolsEnabled: false, offServerDeliveryEnabled: false } }
+      )
+    );
+    listAgentTeamMemoryGrants.mockResolvedValue([grant]);
+    const view = await renderSection({ role: "admin", locale: options.locale });
+    await waitUntil(() => byTestId(view.host, "memory-agent-grants-list") !== null, "grants list");
+    const sw = getSwitch(view.host, grant.handle);
+    sw.focus();
+    click(sw);
+    await waitUntil(
+      () => byTestId(document.body, "memory-agent-grant-confirm-dialog") !== null,
+      "confirm dialog open"
+    );
+    const dialog = byTestId(document.body, "memory-agent-grant-confirm-dialog")!;
+    return { ...view, dialog, opener: sw };
+  }
+
+  it("머리 정체 타일·기존 부제·닫기 X 0개, 「켜면」 묶음 4개 사실 타일, 발 첫 줄 offFooter 1번, 고정 선·회색 안내 상자 0곳을 지킨다", async () => {
+    const { dialog } = await openGrantDialogFor(
+      makeGrant({
+        agentId: AGENT_EXT_ID,
+        handle: "ext-unconfirmed",
+        displayName: "외부 분석 봇",
+        classification: undefined,
+        classificationStatus: "pending",
+        owner: undefined,
+        callableBy: "teammates",
+        executionPlace: "external_connection",
+        authLocation: "external_provider",
+        modelLicenseOwner: "external_runtime",
+      })
+    );
+
+    // 머리: 에이전트 정체 타일 1개, 닫기 X 0개, 기존 부제 유지(시안 짧은 예문 0건), 고정 선·회색 머리띠 0곳
+    const header = dialog.querySelector("[data-dialog-header]") as HTMLElement;
+    expect(header).not.toBeNull();
+    expect(header.querySelector('[data-dialog-header-tile="agent"]')).not.toBeNull();
+    expect(header.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header.className).not.toMatch(/\bborder-b\b/);
+    expect(header.className).not.toContain("bg-surface-muted");
+    const descText = byTestId(dialog, "memory-agent-grant-confirm-desc")?.textContent ?? "";
+    expect(descText).toBe(
+      "이 에이전트는 oort 서버 밖에서 실행돼요. 허용 후 전송 조건이 맞으면 아래에 표시된 곳으로 기억 항목과 요약, 근거가 된 메시지를 보내요."
+    );
+    expect(descText).not.toContain("서버 밖에서 돌아요");
+
+    // 몸: 동적 스크롤 가장자리 선 + 위아래 감지점 2개
+    const body = dialog.querySelector("[data-dialog-body]") as HTMLElement;
+    expect(body).not.toBeNull();
+    expect(body.className).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]").length).toBe(2);
+
+    // 「켜면」 묶음: bg-sheet + rounded-lg + divide-y, 그 안 4개 사실 타일(<dl>)
+    const group = byTestId(dialog, "memory-agent-grant-confirm-group") as HTMLElement;
+    expect(group).not.toBeNull();
+    expect(group.querySelector("h3")?.textContent).toBe("켜면");
+    const well = group.querySelector("[data-dialog-well]") as HTMLElement;
+    expect(well.className).toContain("bg-sheet");
+    expect(well.className).toContain("rounded-lg");
+    expect(well.className).toContain("divide-y");
+
+    const facts = byTestId(group, "memory-agent-grant-confirm-details") as HTMLElement;
+    expect(facts.tagName).toBe("DL");
+    const factItems = [...facts.querySelectorAll("[data-dialog-fact]")];
+    expect(factItems.length).toBe(4);
+    expect(factItems[0].textContent).toContain("에이전트 소유자");
+    expect(factItems[0].textContent).toContain("지정 안 됨");
+    expect(factItems[1].textContent).toContain("팀 기억을 보내는 곳");
+    expect(factItems[1].textContent).toContain("에이전트를 실행하는 외부 서비스");
+    expect(factItems[2].textContent).toContain("누구의 권한으로 AI를 쓰나요?");
+    expect(factItems[2].textContent).toContain("에이전트를 실행하는 외부 서비스");
+    expect(factItems[3].textContent).toContain("부를 수 있는 사람");
+    expect(factItems[3].textContent).toContain("팀원 누구나");
+
+    // 분류 확인 전 칩: 미확인일 때만 1개
+    const pendingChip = byTestId(facts, "memory-agent-grant-confirm-classification-pending");
+    expect(pendingChip).not.toBeNull();
+    expect(pendingChip?.textContent).toBe("개인용인지 팀용인지 미확인");
+    expect(pendingChip?.getAttribute("data-status-chip")).toBe("warn");
+
+    // 회색 안내 상자 0곳: 모든 DialogNote에 bg-surface-muted 없음
+    const notes = [...dialog.querySelectorAll("[data-dialog-note]")] as HTMLElement[];
+    expect(notes.length).toBeGreaterThan(0);
+    for (const note of notes) {
+      expect(note.className).not.toContain("bg-surface-muted");
+    }
+
+    // 발: 위 고정 선 0곳, 첫 줄 offFooter 정확히 1번, 취소 보조 채움 단추
+    const footer = dialog.querySelector("[data-dialog-footer]") as HTMLElement;
+    expect(footer).not.toBeNull();
+    expect(footer.className).not.toMatch(/\bborder-t\b/);
+    const footnote = footer.querySelector("[data-dialog-footnote]") as HTMLElement;
+    expect(footnote).not.toBeNull();
+    expect(footer.firstElementChild).toBe(footnote);
+    expect(footnote.querySelector("svg")).not.toBeNull();
+    expect(
+      countOccurrences(
+        dialog.textContent ?? "",
+        "끄면 팀 기억을 전혀 받지 않아요. 1:1 대화에서도 부른 사람의 개인 기억을 받지 않아요."
+      )
+    ).toBe(1);
+    expect(byTestId(footnote, "memory-agent-grant-confirm-off-footer")).not.toBeNull();
+  });
+
+  it.each([
+    {
+      kind: "personal_external" as const,
+      expectedNoteKind: "scope",
+      expectedTone: "default",
+      expectSendChips: true,
+      expectPendingChip: false,
+      expectOperatorOffWhenDisabled: true,
+      overrides: {
+        executionPlace: "external_connection" as const,
+        classification: "personal" as const,
+        classificationStatus: "classified" as const,
+        owner: { id: OWNER_B, displayName: "최민재" },
+        callableBy: "owner_only" as const,
+      },
+    },
+    {
+      kind: "personal_local" as const,
+      expectedNoteKind: "wait",
+      expectedTone: "warn",
+      expectSendChips: false,
+      expectPendingChip: false,
+      expectOperatorOffWhenDisabled: false,
+      overrides: {
+        executionPlace: "local_machine" as const,
+        classification: "personal" as const,
+        classificationStatus: "classified" as const,
+        owner: { id: OWNER_B, displayName: "최민재" },
+        callableBy: "owner_only" as const,
+      },
+    },
+    {
+      kind: "team_external" as const,
+      expectedNoteKind: "scope",
+      expectedTone: "default",
+      expectSendChips: true,
+      expectPendingChip: false,
+      expectOperatorOffWhenDisabled: true,
+      overrides: {
+        executionPlace: "external_connection" as const,
+        classification: "team" as const,
+        classificationStatus: "classified" as const,
+        owner: undefined,
+        callableBy: "teammates" as const,
+      },
+    },
+    {
+      kind: "unconfirmed_external" as const,
+      expectedNoteKind: "unknown",
+      expectedTone: "warn",
+      expectSendChips: true,
+      expectPendingChip: true,
+      expectOperatorOffWhenDisabled: true,
+      overrides: {
+        executionPlace: "external_connection" as const,
+        classification: undefined,
+        classificationStatus: "pending" as const,
+        owner: undefined,
+        callableBy: "teammates" as const,
+      },
+    },
+  ])(
+    "서버 밖 네 갈래($kind): 기존 문장 1개 · 다른 세 문장 0개 · 전송 칩·분류 칩·운영자 대기·뜻 아이콘이 정확하다",
+    async ({
+      kind,
+      expectedNoteKind,
+      expectedTone,
+      expectSendChips,
+      expectPendingChip,
+      expectOperatorOffWhenDisabled,
+      overrides,
+    }) => {
+      const { dialog } = await openGrantDialogFor(
+        makeGrant({
+          agentId: AGENT_EXT_ID,
+          handle: `outside-${kind}`,
+          displayName: "외부 테스트 봇",
+          authLocation: "external_provider",
+          modelLicenseOwner: "external_runtime",
+          ...overrides,
+        }),
+        { operatorSwitches: { readToolsEnabled: true, offServerDeliveryEnabled: false } }
+      );
+
+      const fullText = dialog.textContent ?? "";
+      for (const [candidateKind, sentence] of Object.entries(OUTSIDE_SENTENCES)) {
+        const expectedCount = candidateKind === kind ? 1 : 0;
+        expect(countOccurrences(fullText, sentence)).toBe(expectedCount);
+      }
+
+      const kindNote = byTestId(dialog, "memory-agent-grant-confirm-outside-kind-note")!;
+      expect(kindNote).not.toBeNull();
+      expect(kindNote.getAttribute("data-note-kind")).toBe(expectedNoteKind);
+      expect(kindNote.getAttribute("data-dialog-note-tone")).toBe(expectedTone);
+      expect(kindNote.querySelector("[data-dialog-note-icon] svg")).not.toBeNull();
+
+      // 전송 칩 표시 여부
+      const sendsNote = byTestId(dialog, "memory-agent-grant-confirm-sends");
+      if (expectSendChips) {
+        expect(sendsNote).not.toBeNull();
+        expect(sendsNote?.getAttribute("data-note-kind")).toBe("send");
+        expect(sendsNote?.getAttribute("data-dialog-note-tone")).toBe("default");
+        expect(sendsNote?.textContent).toContain("이것을 보내요");
+        expect(byTestId(dialog, "memory-agent-grant-send-chip-items")?.textContent).toBe("기억 항목");
+        expect(byTestId(dialog, "memory-agent-grant-send-chip-summary")?.textContent).toBe("요약");
+        expect(byTestId(dialog, "memory-agent-grant-send-chip-evidence")?.textContent).toBe("근거 메시지");
+      } else {
+        expect(sendsNote).toBeNull();
+        expect(fullText).not.toContain("이것을 보내요");
+      }
+
+      // 분류 확인 전 칩 표시 여부
+      const pendingChip = byTestId(dialog, "memory-agent-grant-confirm-classification-pending");
+      if (expectPendingChip) {
+        expect(pendingChip).not.toBeNull();
+      } else {
+        expect(pendingChip).toBeNull();
+      }
+
+      // 운영자 외부 전송 꺼짐(offServerDeliveryEnabled === false) 안내: 개인 로컬 제외 1번
+      const opOffNote = byTestId(dialog, "memory-agent-grant-confirm-outside-operator-off");
+      if (expectOperatorOffWhenDisabled) {
+        expect(opOffNote).not.toBeNull();
+        expect(opOffNote?.getAttribute("data-note-kind")).toBe("wait");
+        expect(opOffNote?.getAttribute("data-dialog-note-tone")).toBe("warn");
+        expect(countOccurrences(fullText, OPERATOR_OFF_SENTENCE)).toBe(1);
+      } else {
+        expect(opOffNote).toBeNull();
+        expect(countOccurrences(fullText, OPERATOR_OFF_SENTENCE)).toBe(0);
+      }
+    }
+  );
+
+  it("서버 밖 외부 연결이라도 운영자 외부 전송 스위치가 켜져 있거나 값이 없으면 outsideOperatorOff가 0번 보인다", async () => {
+    for (const switches of [
+      { readToolsEnabled: true, offServerDeliveryEnabled: true },
+      undefined,
+    ]) {
+      unmount();
+      const { dialog } = await openGrantDialogFor(
+        makeGrant({
+          agentId: AGENT_EXT_ID,
+          handle: "ext-op-on",
+          displayName: "외부 분석 봇",
+          classification: "personal",
+          classificationStatus: "classified",
+          owner: { id: OWNER_B, displayName: "최민재" },
+          callableBy: "owner_only",
+          executionPlace: "external_connection",
+          authLocation: "external_provider",
+          modelLicenseOwner: "external_runtime",
+        }),
+        { operatorSwitches: switches }
+      );
+      expect(byTestId(dialog, "memory-agent-grant-confirm-outside-operator-off")).toBeNull();
+      expect(countOccurrences(dialog.textContent ?? "", OPERATOR_OFF_SENTENCE)).toBe(0);
+    }
+  });
+
+  it("서버 안 개인 에이전트는 전송 칩과 외부 안내가 0개이고, 호출 범위에 따라 기존 개인 안내 문장과 알림 조건을 유지한다", async () => {
+    // 1. owner_only + owner 있음 -> personalOwnerOnlyBy + personalHiddenChannel + personalAdminAlert
+    const viewOwner = await openGrantDialogFor(
+      makeGrant({
+        agentId: AGENT_PERSONAL_ID,
+        handle: "personal-owner",
+        displayName: "개인 요약 봇",
+        classification: "personal",
+        classificationStatus: "classified",
+        owner: { id: OWNER_A, displayName: "박서연" },
+        callableBy: "owner_only",
+        executionPlace: "same_server",
+        modelLicenseOwner: "owner",
+      })
+    );
+    expect(byTestId(viewOwner.dialog, "memory-agent-grant-confirm-sends")).toBeNull();
+    expect(byTestId(viewOwner.dialog, "memory-agent-grant-confirm-outside-notice")).toBeNull();
+    expect(byTestId(viewOwner.dialog, "memory-agent-grant-confirm-classification-pending")).toBeNull();
+    const ownerNotice = byTestId(viewOwner.dialog, "memory-agent-grant-confirm-personal-notice")!;
+    expect(ownerNotice.getAttribute("data-note-kind")).toBe("scope");
+    expect(ownerNotice.getAttribute("data-dialog-note-tone")).toBe("default");
+    expect(ownerNotice.textContent).toContain("지금은 박서연 님만 부를 수 있어요.");
+    expect(ownerNotice.textContent).toContain("에이전트 소유자가 볼 수 없는 채널의 기억도 답에 쓰일 수 있어요.");
+    expect(ownerNotice.textContent).toContain("허용한 관리자에게 알려요.");
+
+    // 2. owner_only + owner 없음 -> personalOwnerOnly + personalHiddenChannel + personalAdminAlert
+    unmount();
+    const viewNoOwner = await openGrantDialogFor(
+      makeGrant({
+        agentId: AGENT_PERSONAL_ID,
+        handle: "personal-no-owner",
+        displayName: "개인 요약 봇",
+        classification: "personal",
+        classificationStatus: "classified",
+        owner: undefined,
+        callableBy: "owner_only",
+        executionPlace: "shared_runner",
+        modelLicenseOwner: "owner",
+      })
+    );
+    const noOwnerNotice = byTestId(viewNoOwner.dialog, "memory-agent-grant-confirm-personal-notice")!;
+    expect(noOwnerNotice.textContent).toContain("지금은 에이전트 소유자만 부를 수 있어요.");
+    expect(noOwnerNotice.textContent).toContain("허용한 관리자에게 알려요.");
+
+    // 3. teammates -> personalTeammates + personalHiddenChannel (personalAdminAlert 0번)
+    unmount();
+    const viewTeammates = await openGrantDialogFor(
+      makeGrant({
+        agentId: AGENT_PERSONAL_ID,
+        handle: "personal-team-call",
+        displayName: "개인 요약 봇",
+        classification: "personal",
+        classificationStatus: "classified",
+        owner: { id: OWNER_A, displayName: "박서연" },
+        callableBy: "teammates",
+        executionPlace: "dedicated_runner",
+        modelLicenseOwner: "owner",
+      })
+    );
+    const teammatesNotice = byTestId(
+      viewTeammates.dialog,
+      "memory-agent-grant-confirm-personal-notice"
+    )!;
+    expect(teammatesNotice.textContent).toContain("지금은 팀원도 부를 수 있어요.");
+    expect(teammatesNotice.textContent).toContain("에이전트 소유자가 볼 수 없는 채널의 기억도 답에 쓰일 수 있어요.");
+    expect(teammatesNotice.textContent).not.toContain("허용한 관리자에게 알려요.");
+  });
+
+  it("서버 안 팀 에이전트는 「켜면」 묶음의 사실 타일 4개만 보이고 전송 칩·개인 안내·외부 안내·운영자 대기가 모두 0개다", async () => {
+    const { dialog } = await openGrantDialogFor(makeGrant());
+    expect(byTestId(dialog, "memory-agent-grant-confirm-group")?.querySelector("h3")?.textContent).toBe("켜면");
+    expect(byTestId(dialog, "memory-agent-grant-confirm-details")?.querySelectorAll("[data-dialog-fact]").length).toBe(4);
+    expect(byTestId(dialog, "memory-agent-grant-confirm-sends")).toBeNull();
+    expect(byTestId(dialog, "memory-agent-grant-confirm-personal-notice")).toBeNull();
+    expect(byTestId(dialog, "memory-agent-grant-confirm-outside-notice")).toBeNull();
+    expect(byTestId(dialog, "memory-agent-grant-confirm-classification-pending")).toBeNull();
+    expect(countOccurrences(dialog.textContent ?? "", OPERATOR_OFF_SENTENCE)).toBe(0);
+  });
+
+  it("쓰기 실패 때 창은 열린 채 창 안 role=alert 1번·바깥 0건이고, 오프라인·진행 중 중복 방지·초점 복귀를 유지한다", async () => {
+    const onCancel = vi.fn();
+    const onConfirm = vi.fn();
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+
+    const grant = makeGrant({
+      executionPlace: "external_connection",
+      classification: "team",
+      classificationStatus: "classified",
+    });
+
+    // 1. 오프라인 상태 + 쓰기 오류 동시 확인
+    const view = mount(
+      <LocaleProvider locale={ko}>
+        <AgentTeamMemoryGrantDialog
+          grant={grant}
+          open
+          busy={false}
+          offline
+          operatorSwitches={{ readToolsEnabled: true, offServerDeliveryEnabled: false }}
+          opener={opener}
+          error="문서 정리 도우미의 팀 기억을 허용하지 못했어요. 권한이 없거나 대상을 찾을 수 없어요."
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+        />
+      </LocaleProvider>
+    );
+    await waitUntil(
+      () => byTestId(document.body, "memory-agent-grant-confirm-submit")?.getAttribute("data-armed") === "true",
+      "armed in offline state"
+    );
+
+    const dialog = byTestId(document.body, "memory-agent-grant-confirm-dialog")!;
+    const alerts = dialog.querySelectorAll('[role="alert"]');
+    expect(alerts.length).toBe(1);
+    expect(alerts[0].textContent).toContain("문서 정리 도우미의 팀 기억을 허용하지 못했어요.");
+    expect(view.host.querySelectorAll('[role="alert"]').length).toBe(0);
+
+    const offlineReason = byTestId(dialog, "memory-agent-grant-confirm-offline-reason");
+    expect(offlineReason).not.toBeNull();
+    expect(offlineReason?.getAttribute("role")).toBe("status");
+    const submit = byTestId<HTMLButtonElement>(dialog, "memory-agent-grant-confirm-submit")!;
+    expect(submit.getAttribute("aria-disabled")).toBe("true");
+    expect(submit.getAttribute("aria-describedby")).toBe("memory-agent-grant-confirm-offline-reason");
+    click(submit);
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    // 2. 진행 중(busy) 중복 방지: 확정·취소 모두 무시
+    unmount();
+    mount(
+      <LocaleProvider locale={ko}>
+        <AgentTeamMemoryGrantDialog
+          grant={grant}
+          open
+          busy
+          offline={false}
+          opener={opener}
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+        />
+      </LocaleProvider>
+    );
+    await waitUntil(
+      () => byTestId(document.body, "memory-agent-grant-confirm-submit")?.getAttribute("data-armed") === "true",
+      "armed while busy"
+    );
+    click(byTestId(document.body, "memory-agent-grant-confirm-submit"));
+    click(byTestId(document.body, "memory-agent-grant-confirm-cancel"));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    opener.remove();
+  });
+
+  it("영어 화면에서 서버 밖 미확인 + 운영자 중지 창에도 한글이 0글자이고 공용 영어 키가 보인다", async () => {
+    const { dialog } = await openGrantDialogFor(
+      makeGrant({
+        agentId: AGENT_EXT_ID,
+        handle: "ext-en",
+        displayName: "External Analyst",
+        classification: undefined,
+        classificationStatus: "pending",
+        owner: undefined,
+        callableBy: "teammates",
+        executionPlace: "external_connection",
+        authLocation: "external_provider",
+        modelLicenseOwner: "external_runtime",
+      }),
+      {
+        operatorSwitches: { readToolsEnabled: false, offServerDeliveryEnabled: false },
+        locale: en,
+      }
+    );
+
+    const text = dialog.textContent ?? "";
+    expect(text).not.toMatch(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
+    expect(text).toContain("When enabled");
+    expect(text).toContain("Sends these");
+    expect(text).toContain("Memory items");
+    expect(text).toContain("Summary");
+    expect(text).toContain("Evidence messages");
   });
 });

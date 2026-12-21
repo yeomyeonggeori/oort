@@ -85,11 +85,32 @@ export const messageKeys = [
   "timeline.agentRail.openRecord",
   "timeline.agentRail.sheetClose",
   "timeline.agentRail.sheetTitle",
+  "timeline.appearanceCard.accentTitle",
+  "timeline.appearanceCard.alreadyApplied",
+  "timeline.appearanceCard.bubbleTitle",
+  "timeline.appearanceCard.buttonColorTitle",
+  "timeline.appearanceCard.buttonShapeTitle",
+  "timeline.appearanceCard.chatImage",
+  "timeline.appearanceCard.clampMax",
+  "timeline.appearanceCard.clampMin",
+  "timeline.appearanceCard.current",
+  "timeline.appearanceCard.deviceScope",
+  "timeline.appearanceCard.displayTitle",
   "timeline.appearanceCard.guideEmpty",
   "timeline.appearanceCard.guideFooter",
   "timeline.appearanceCard.guideTitle",
+  "timeline.appearanceCard.loading",
+  "timeline.appearanceCard.photoProtected",
+  "timeline.appearanceCard.proposed",
+  "timeline.appearanceCard.radiusPx",
   "timeline.appearanceCard.resetEmpty",
   "timeline.appearanceCard.resetTitle",
+  "timeline.appearanceCard.schemeTitle",
+  "timeline.appearanceCard.sideEffectGlass",
+  "timeline.appearanceCard.sideEffectScheme",
+  "timeline.appearanceCard.sideEffectTheme",
+  "timeline.appearanceCard.themeTitle",
+  "timeline.appearanceCard.wallpaperTitle",
   "timeline.appNotice.egressKnown",
   "timeline.appNotice.egressOutside",
   "timeline.appNotice.grantRevoked",
@@ -492,6 +513,15 @@ export const messageKeys = [
   "timeline.notice.unknownActor",
   "timeline.notice.unknownAgent",
   "timeline.notice.unknownRepo",
+  "timeline.origin.channelThread",
+  "timeline.origin.deleted",
+  "timeline.origin.dm",
+  "timeline.origin.linePlain",
+  "timeline.origin.lineReady",
+  "timeline.origin.requester",
+  "timeline.origin.requesterAnonymous",
+  "timeline.origin.requesterGone",
+  "timeline.origin.requesterSelf",
   "timeline.pending.me",
   "timeline.pinList.retry",
   "timeline.pins.actionPin",
@@ -972,11 +1002,36 @@ export const argumentSpecs = {
   },
   "timeline.agentRail.sheetClose": {},
   "timeline.agentRail.sheetTitle": {},
+  "timeline.appearanceCard.accentTitle": {},
+  "timeline.appearanceCard.alreadyApplied": {},
+  "timeline.appearanceCard.bubbleTitle": {},
+  "timeline.appearanceCard.buttonColorTitle": {},
+  "timeline.appearanceCard.buttonShapeTitle": {},
+  "timeline.appearanceCard.chatImage": {},
+  "timeline.appearanceCard.clampMax": {},
+  "timeline.appearanceCard.clampMin": {},
+  "timeline.appearanceCard.current": {},
+  "timeline.appearanceCard.deviceScope": {},
+  "timeline.appearanceCard.displayTitle": {},
   "timeline.appearanceCard.guideEmpty": {},
   "timeline.appearanceCard.guideFooter": {},
   "timeline.appearanceCard.guideTitle": {},
+  "timeline.appearanceCard.loading": {},
+  "timeline.appearanceCard.photoProtected": {},
+  "timeline.appearanceCard.proposed": {},
+  "timeline.appearanceCard.radiusPx": {
+    "px": "number"
+  },
   "timeline.appearanceCard.resetEmpty": {},
   "timeline.appearanceCard.resetTitle": {},
+  "timeline.appearanceCard.schemeTitle": {},
+  "timeline.appearanceCard.sideEffectGlass": {},
+  "timeline.appearanceCard.sideEffectScheme": {
+    "mode": "string"
+  },
+  "timeline.appearanceCard.sideEffectTheme": {},
+  "timeline.appearanceCard.themeTitle": {},
+  "timeline.appearanceCard.wallpaperTitle": {},
   "timeline.appNotice.egressKnown": {
     "host": "string"
   },
@@ -1594,6 +1649,27 @@ export const argumentSpecs = {
   "timeline.notice.unknownActor": {},
   "timeline.notice.unknownAgent": {},
   "timeline.notice.unknownRepo": {},
+  "timeline.origin.channelThread": {
+    "channel": "string"
+  },
+  "timeline.origin.deleted": {},
+  "timeline.origin.dm": {
+    "name": "string"
+  },
+  "timeline.origin.linePlain": {
+    "where": "string",
+    "who": "string"
+  },
+  "timeline.origin.lineReady": {
+    "where": "string",
+    "who": "string"
+  },
+  "timeline.origin.requester": {
+    "name": "string"
+  },
+  "timeline.origin.requesterAnonymous": {},
+  "timeline.origin.requesterGone": {},
+  "timeline.origin.requesterSelf": {},
   "timeline.pending.me": {},
   "timeline.pinList.retry": {},
   "timeline.pins.actionPin": {},
@@ -2330,11 +2406,32 @@ export interface MessageArgs {
   "timeline.agentRail.openRecord": { name: string };
   "timeline.agentRail.sheetClose": Record<string, never>;
   "timeline.agentRail.sheetTitle": Record<string, never>;
+  "timeline.appearanceCard.accentTitle": Record<string, never>;
+  "timeline.appearanceCard.alreadyApplied": Record<string, never>;
+  "timeline.appearanceCard.bubbleTitle": Record<string, never>;
+  "timeline.appearanceCard.buttonColorTitle": Record<string, never>;
+  "timeline.appearanceCard.buttonShapeTitle": Record<string, never>;
+  "timeline.appearanceCard.chatImage": Record<string, never>;
+  "timeline.appearanceCard.clampMax": Record<string, never>;
+  "timeline.appearanceCard.clampMin": Record<string, never>;
+  "timeline.appearanceCard.current": Record<string, never>;
+  "timeline.appearanceCard.deviceScope": Record<string, never>;
+  "timeline.appearanceCard.displayTitle": Record<string, never>;
   "timeline.appearanceCard.guideEmpty": Record<string, never>;
   "timeline.appearanceCard.guideFooter": Record<string, never>;
   "timeline.appearanceCard.guideTitle": Record<string, never>;
+  "timeline.appearanceCard.loading": Record<string, never>;
+  "timeline.appearanceCard.photoProtected": Record<string, never>;
+  "timeline.appearanceCard.proposed": Record<string, never>;
+  "timeline.appearanceCard.radiusPx": { px: number };
   "timeline.appearanceCard.resetEmpty": Record<string, never>;
   "timeline.appearanceCard.resetTitle": Record<string, never>;
+  "timeline.appearanceCard.schemeTitle": Record<string, never>;
+  "timeline.appearanceCard.sideEffectGlass": Record<string, never>;
+  "timeline.appearanceCard.sideEffectScheme": { mode: string };
+  "timeline.appearanceCard.sideEffectTheme": Record<string, never>;
+  "timeline.appearanceCard.themeTitle": Record<string, never>;
+  "timeline.appearanceCard.wallpaperTitle": Record<string, never>;
   "timeline.appNotice.egressKnown": { host: string };
   "timeline.appNotice.egressOutside": Record<string, never>;
   "timeline.appNotice.grantRevoked": Record<string, never>;
@@ -2737,6 +2834,15 @@ export interface MessageArgs {
   "timeline.notice.unknownActor": Record<string, never>;
   "timeline.notice.unknownAgent": Record<string, never>;
   "timeline.notice.unknownRepo": Record<string, never>;
+  "timeline.origin.channelThread": { channel: string };
+  "timeline.origin.deleted": Record<string, never>;
+  "timeline.origin.dm": { name: string };
+  "timeline.origin.linePlain": { where: string; who: string };
+  "timeline.origin.lineReady": { where: string; who: string };
+  "timeline.origin.requester": { name: string };
+  "timeline.origin.requesterAnonymous": Record<string, never>;
+  "timeline.origin.requesterGone": Record<string, never>;
+  "timeline.origin.requesterSelf": Record<string, never>;
   "timeline.pending.me": Record<string, never>;
   "timeline.pinList.retry": Record<string, never>;
   "timeline.pins.actionPin": Record<string, never>;

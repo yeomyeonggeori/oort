@@ -192,5 +192,16 @@
   "attachments.viewer.fractionCaption": "{position, number} / {total, number}",
   "attachments.viewer.fractionCaptionCapped": "{position, number} / {total, number}+",
   "attachments.viewer.fractionCaptionLabel": "{total, number}개 중 {position, number}번째",
-  "attachments.viewer.fractionCaptionCappedLabel": "{total, number}개 이상 중 {position, number}번째"
+  "attachments.viewer.fractionCaptionCappedLabel": "{total, number}개 이상 중 {position, number}번째",
+  "attachments.mediaList.select": "선택",
+  "attachments.mediaList.selectedCount": "{count, number}개 선택",
+  "attachments.mediaList.save": "저장",
+  "attachments.mediaList.stop": "멈추기",
+  "attachments.mediaList.savingProgress": "저장 중 {done, number}/{total, number}",
+  "attachments.mediaList.savedDone": "{count, number}개 저장했어요",
+  "attachments.mediaList.savedPartial": "{succeeded, number}개 저장 · {failed, number}개 실패",
+  "attachments.mediaList.saveStopped": "저장을 멈췄어요",
+  "attachments.mediaList.limitCount": "한 번에 {max, number}개까지 고를 수 있어요",
+  "attachments.mediaList.limitBytes": "한 번에 300MB까지 고를 수 있어요",
+  "attachments.mediaList.tileOrder": "{order, number}번째 선택됨"
 }

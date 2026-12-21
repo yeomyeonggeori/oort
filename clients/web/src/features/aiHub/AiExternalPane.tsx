@@ -304,7 +304,9 @@ function ServerStatusEntryRow({ restoreFocus }: { restoreFocus: boolean }) {
 }
 
 function Index() {
-  const { input, hostedBots, operatorAllowed } = useExternalReads();
+  const { input, hostedBots, operatorAllowed } = useExternalReads({
+    checkInstallationOperator: true,
+  });
   const formatMessage = useFormatMessage();
   const from = (useLocation().state as { from?: string } | null)?.from;
   // 서버가 앱 목록을 싣지 않으면(#3860) 「앱」 카드는 접힌다: 열면 접힌 화면만 만나는 진입점은 세우지 않는다.

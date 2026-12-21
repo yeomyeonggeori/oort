@@ -107,7 +107,7 @@ export function useAppsRead(): AppsRead {
  * 외부 연결 네 줄의 개수 읽기. 개요 카드와 외부 연결 구획이 같은 값을 보도록 한 곳에서 센다.
  * `hosted`는 에이전트 카드도 쓰므로 함께 돌려준다.
  */
-export function useExternalReads() {
+export function useExternalReads(options?: { checkInstallationOperator?: boolean }) {
   const { workspaceId } = useSession();
   const hosted = useGuardedCachedQuery(hostedListQuery(workspaceId));
   const webhooks = useGuardedCachedQuery(webhookListQuery(workspaceId));
@@ -117,7 +117,8 @@ export function useExternalReads() {
     retry: false,
   });
   const apps = useAppsRead();
-  const operatorGate = useInstallationOperatorGate();
+  // AI 개요(/ai)는 서버 상태 입구를 그리지 않으므로 불필요한 설치 운영자 조회를 보내지 않는다.
+  const operatorGate = useInstallationOperatorGate(options?.checkInstallationOperator === true);
   const input: ExternalInput = {
     apps,
     incoming: toRead(webhooks, (rows) => rows.filter((row) => row.status === "active").length),

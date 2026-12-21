@@ -32,8 +32,10 @@ vi.mock("@momo/core/features/settings/installationStatus", async (importOriginal
 
 vi.mock("@/features/aiHub/useAiHubOverview", () => ({
   useAppsRead: () => ({ state: "ok", value: 0 }),
-  useExternalReads: () => {
-    const operatorGate = useInstallationOperatorGate();
+  useExternalReads: (options?: { checkInstallationOperator?: boolean }) => {
+    const operatorGate = useInstallationOperatorGate(
+      options?.checkInstallationOperator === true
+    );
     return {
       input: {
         apps: { state: "ok", value: 1 },

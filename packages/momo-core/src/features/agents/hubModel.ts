@@ -1,11 +1,6 @@
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { MessageService } from "../../i18n/types";
-import type {
-  AgentProfile,
-  AgentRunStatus,
-  AgentRunSummary,
-  RosterMember,
-} from "../../lib/api";
+import { uuidEq, type AgentProfile, type AgentRunStatus, type AgentRunSummary, type MembershipRole, type RosterMember } from "../../lib/api";
 import { isStaleSignal, type AgentWorkingSignal } from "./workingSignal";
 
 // =============================================================================
@@ -155,4 +150,32 @@ export function lifecycleLabel(
   return profile?.paused
     ? formatMessage("directory.agentLifecycle.paused")
     : formatMessage("directory.agentLifecycle.active");
+}
+
+// 개인 에이전트 역할별 노출 · 읽기 경계 (ADR-0229 D1 · R03 · R04, #7815)
+export interface AgentViewer { id: string; kind: "human" | "agent"; role?: MembershipRole }
+export type PersonalAgentFacts = Pick<RosterMember, "classification" | "classificationStatus" | "brain" | "callableBy" | "executionPlace"> & { personalAgent?: unknown };
+
+export function isPersonalAgent(agent: PersonalAgentFacts): boolean {
+  if (agent.classificationStatus === "pending") return false;
+  if (agent.classification === "personal") return true;
+  if (agent.classification === "team") return false;
+  return agent.brain === "subscription" || agent.brain === "personal_key" ||
+    agent.callableBy === "owner_only" || agent.callableBy === "owner" ||
+    agent.executionPlace === "local_machine" || agent.personalAgent != null;
+}
+
+/** 활성 비게스트 사람 주인만 참(미확정 · 게스트 · 비주인 관리자는 fail-closed). */
+export function isPersonalAgentOwner(viewer: AgentViewer | null | undefined, agent: Pick<RosterMember, "ownerHumanId" | "owner">): boolean {
+  if (!viewer || viewer.kind !== "human") return false;
+  if (viewer.role !== "owner" && viewer.role !== "admin" && viewer.role !== "member") return false;
+  return uuidEq(agent.ownerHumanId ?? agent.owner?.id, viewer.id);
+}
+
+export function canReadAgentPrivateSettings(viewer: AgentViewer | null | undefined, agent: PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">): boolean {
+  return !isPersonalAgent(agent) || isPersonalAgentOwner(viewer, agent);
+}
+
+export function canManageAgentConnection(viewer: AgentViewer | null | undefined, agent: PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">, mayManageTeam: boolean): boolean {
+  return isPersonalAgent(agent) ? isPersonalAgentOwner(viewer, agent) : mayManageTeam;
 }
