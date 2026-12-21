@@ -413,18 +413,19 @@ pub fn deliver_app_result_if_allowed<T>(
     }
 }
 
-/// Gate an app call closure behind pre-call and post-read verification (#7840 · #7871):
-/// pre-call refusal runs `invoke` 0 times; post-read refusal drops the result and returns
-/// only the closed refusal code.
+/// Gate an app call closure behind pre-call verification and a post-read state
+/// lookup that runs strictly after `invoke` completes (#7840 · #7871 · #7950):
+/// pre-call refusal runs `invoke` and `load_after` 0 times; post-read refusal
+/// drops the result and returns only the closed refusal code.
 pub fn call_app_tool_if_allowed<T>(
     c: &CarriedAppGrant,
     before: Option<&LiveAppCallState>,
-    after: Option<&LiveAppCallState>,
     invoke: impl FnOnce() -> T,
+    load_after: impl FnOnce() -> Option<LiveAppCallState>,
 ) -> Result<T, AppCallRefusal> {
     verify_app_call_before_execution(c, before)?;
-    let result = invoke();
-    deliver_app_result_if_allowed(c, after, result)
+    let (result, after) = (invoke(), load_after());
+    deliver_app_result_if_allowed(c, after.as_ref(), result)
 }
 
 #[cfg(test)]
@@ -644,8 +645,17 @@ mod tests {
         (carried, live)
     }
     fn deny_call(c: &CarriedAppGrant, l: Option<&LiveAppCallState>, want: AppCallRefusal) {
-        let mut n = 0usize;
-        assert!(call_app_tool_if_allowed(c, l, l, || n += 1) == Err(want) && n == 0);
+        let (mut n, mut a) = (0usize, 0usize);
+        let out = call_app_tool_if_allowed(
+            c,
+            l,
+            || n += 1,
+            || {
+                a += 1;
+                l.cloned()
+            },
+        );
+        assert!(out == Err(want) && n == 0 && a == 0);
     }
     fn d(f: impl FnOnce(&mut LiveAppCallState), want: AppCallRefusal) {
         let (c, mut l) = base_pair();
@@ -658,8 +668,17 @@ mod tests {
         use AgentClassification::Team;
         use AppCallRefusal::{CallerOrAgentIneligible as Inel, ReadOnlyRequired as Ro};
         let (c, l) = base_pair();
-        let mut n = 0usize;
-        assert!(call_app_tool_if_allowed(&c, Some(&l), Some(&l), || n += 1).is_ok() && n == 1);
+        let (mut n, mut a) = (0usize, 0usize);
+        let ok = call_app_tool_if_allowed(
+            &c,
+            Some(&l),
+            || n += 1,
+            || {
+                a += 1;
+                Some(l.clone())
+            },
+        );
+        assert!(ok.is_ok() && n == 1 && a == 1);
         d(|l| l.requester_id = id(12), Inel);
         d(|l| l.requester_is_guest = true, Inel);
         d(|l| l.channel_archived = true, Inel);
@@ -718,12 +737,24 @@ mod tests {
         (lr.app_entry.consent_grant_active, lr.current_grant_number) = (false, None);
         deny_call(&old, Some(&lr), MemberNotConsented);
         re.current_grant_number = Some(2);
-        let mut n = 0usize;
-        let run = |g, n: &mut usize| call_app_tool_if_allowed(g, Some(&re), Some(&re), || *n += 1);
-        assert!([run(&old, &mut n), run(&old, &mut n)] == [Err(GrantNumberMismatch); 2]);
+        let (mut n, mut a) = (0usize, 0usize);
+        let run = |g, n: &mut usize, a: &mut usize| {
+            call_app_tool_if_allowed(
+                g,
+                Some(&re),
+                || *n += 1,
+                || {
+                    *a += 1;
+                    Some(re.clone())
+                },
+            )
+        };
+        assert!(
+            [run(&old, &mut n, &mut a), run(&old, &mut n, &mut a)] == [Err(GrantNumberMismatch); 2]
+        );
         let mut fresh = old.clone();
         fresh.grant_number = 2;
-        assert!(n == 0 && run(&fresh, &mut n).is_ok() && n == 1);
+        assert!(n == 0 && a == 0 && run(&fresh, &mut n, &mut a).is_ok() && n == 1 && a == 1);
         let mut job = json!({});
         attach_tool_grants(&mut job, &[grant("gmail", "gmail:read", &["s"])]);
         assert!(!granted_apps_from_payload(&job).is_empty());
@@ -766,12 +797,24 @@ mod tests {
         after: Option<&LiveAppCallState>,
         want: AppCallRefusal,
     ) {
-        let mut calls = 0usize;
-        let out = call_app_tool_if_allowed(c, Some(before), after, || {
-            calls += 1;
-            mock_read_result()
-        });
-        assert_eq!(calls, 1, "{label}: pre-check passed so mock read runs once");
+        let (mut calls, mut loads) = (0usize, 0usize);
+        let out = call_app_tool_if_allowed(
+            c,
+            Some(before),
+            || {
+                calls += 1;
+                mock_read_result()
+            },
+            || {
+                loads += 1;
+                after.cloned()
+            },
+        );
+        assert_eq!(
+            (calls, loads),
+            (1, 1),
+            "{label}: read & post-lookup run once"
+        );
         assert_eq!(out, Err(want), "{label}: expected refusal {want:?}");
         let delivered_len = out.as_ref().map_or(0, |r| r.body.len());
         assert_eq!(delivered_len, 0, "{label}: delivered body must be 0 chars");
@@ -781,24 +824,39 @@ mod tests {
     #[test]
     fn post_read_same_conditions_deliver_one_and_reader_growth_drops_body() {
         let (c, before) = base_pair();
-        let mut calls = 0usize;
-        let ok = call_app_tool_if_allowed(&c, Some(&before), Some(&before), || {
-            calls += 1;
-            mock_read_result()
-        });
-        assert_eq!(calls, 1);
-        let delivered = ok.expect("unchanged owner 1:1 read delivers mock result");
-        assert_eq!(delivered, mock_read_result());
+        let (mut calls, mut loads) = (0usize, 0usize);
+        let ok = call_app_tool_if_allowed(
+            &c,
+            Some(&before),
+            || {
+                calls += 1;
+                mock_read_result()
+            },
+            || {
+                loads += 1;
+                Some(before.clone())
+            },
+        );
+        assert_eq!((calls, loads), (1, 1));
+        assert_eq!(ok.expect("unchanged 1:1 read delivers"), mock_read_result());
 
-        // Pre-call refusal runs invoke 0 times even when the post-read snapshot is valid.
+        // Pre-call refusal runs invoke and load_after 0 times even when post-read state is valid.
         let mut bad_before = before.clone();
         bad_before.readers = vec![id(11), id(12)];
-        let mut pre_calls = 0usize;
-        let pre_err = call_app_tool_if_allowed(&c, Some(&bad_before), Some(&before), || {
-            pre_calls += 1;
-            mock_read_result()
-        });
-        assert_eq!(pre_calls, 0);
+        let (mut pre_calls, mut pre_loads) = (0usize, 0usize);
+        let pre_err = call_app_tool_if_allowed(
+            &c,
+            Some(&bad_before),
+            || {
+                pre_calls += 1;
+                mock_read_result()
+            },
+            || {
+                pre_loads += 1;
+                Some(before.clone())
+            },
+        );
+        assert_eq!((pre_calls, pre_loads), (0, 0));
         assert_eq!(pre_err, Err(AppCallRefusal::ReaderMismatch));
         assert_redacted_refusal(&c, pre_err.unwrap_err());
 
@@ -939,5 +997,170 @@ mod tests {
             deliver_app_result_if_allowed(&fresh, Some(&regranted), mock_read_result()),
             Ok(mock_read_result())
         );
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum MockCallStep {
+        PreAllow,
+        Read,
+        LoadAfter,
+        Deliver,
+    }
+
+    #[derive(Debug)]
+    struct TrackedReadResult {
+        inner: MockAppReadResult,
+        drops: std::rc::Rc<std::cell::Cell<usize>>,
+    }
+    impl Drop for TrackedReadResult {
+        fn drop(&mut self) {
+            self.drops.set(self.drops.get() + 1);
+        }
+    }
+
+    fn run_traced_call(
+        c: &CarriedAppGrant,
+        store: &std::cell::RefCell<Option<LiveAppCallState>>,
+        on_read: impl FnOnce(&mut Option<LiveAppCallState>),
+    ) -> (
+        Result<MockAppReadResult, AppCallRefusal>,
+        Vec<MockCallStep>,
+        usize,
+    ) {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        let (trace, drops) = (RefCell::new(Vec::new()), Rc::new(Cell::new(0usize)));
+        let before = store.borrow().clone();
+        if verify_app_call_before_execution(c, before.as_ref()).is_ok() {
+            trace.borrow_mut().push(MockCallStep::PreAllow);
+        }
+        let res = call_app_tool_if_allowed(
+            c,
+            before.as_ref(),
+            || {
+                trace.borrow_mut().push(MockCallStep::Read);
+                on_read(&mut store.borrow_mut());
+                TrackedReadResult {
+                    inner: mock_read_result(),
+                    drops: Rc::clone(&drops),
+                }
+            },
+            || {
+                trace.borrow_mut().push(MockCallStep::LoadAfter);
+                store.borrow().clone()
+            },
+        );
+        let drops_at_return = drops.get();
+        let out = res.map(|t| {
+            trace.borrow_mut().push(MockCallStep::Deliver);
+            t.inner.clone()
+        });
+        (out, trace.into_inner(), drops_at_return)
+    }
+
+    /// #7950 (아14-2b) — positive order (`PreAllow -> Read -> LoadAfter -> Deliver`)
+    /// and pre-existing disqualifications (0 reads, 0 post-lookups, 0 deliveries).
+    #[test]
+    fn post_read_call_order_and_pre_refusal_counts() {
+        use std::cell::RefCell;
+        use AppCallRefusal::{AgentNotAllowed as NoAg, CallerOrAgentIneligible as Inel};
+        use MockCallStep::*;
+
+        let (c, base) = base_pair();
+        let full = [PreAllow, Read, LoadAfter, Deliver];
+
+        // Positive order: PreAllow -> Read -> LoadAfter -> Deliver (1 result, 0 mutations).
+        let store = RefCell::new(Some(base.clone()));
+        let (ok, trace, drops) = run_traced_call(&c, &store, |_| {});
+        assert_eq!((trace, drops, ok), (full.into(), 0, Ok(mock_read_result())));
+        assert_eq!(*store.borrow(), Some(base.clone()));
+
+        // Pre-existing disqualifications: 0 reads, 0 post-lookups, 0 deliveries across 2 tries.
+        let pre = |f: fn(&mut LiveAppCallState), want: AppCallRefusal| {
+            let mut l = base.clone();
+            f(&mut l);
+            let s = RefCell::new(Some(l));
+            for _ in 0..2 {
+                let (out, tr, dr) = run_traced_call(&c, &s, |_| {});
+                assert_eq!((out.clone(), tr, dr), (Err(want), vec![], 0));
+                assert_redacted_refusal(&c, out.unwrap_err());
+            }
+        };
+        pre(
+            |s| (s.app_entry.grant_workspace_id, s.current_grant_number) = (None, None),
+            NoAg,
+        );
+        pre(|s| s.requester_is_guest = true, Inel);
+        pre(|s| s.agent_archived = true, Inel);
+        pre(|s| s.channel_archived = true, Inel);
+        pre(|s| s.requester_can_read_channel = false, Inel);
+    }
+
+    /// #7950 (아14-2b) — mid-read races (reader growth, lookup failure, revoke+regrant,
+    /// cost bearer change, qualification loss): pulling `load_after` ahead of `invoke`
+    /// fails on the refused delivery outcome itself.
+    #[test]
+    fn mid_read_races_drop_result_and_reject_old_grant_after_regrant() {
+        use std::cell::RefCell;
+        use AppCallRefusal::{
+            AgentNotAllowed as NoAg, CallerOrAgentIneligible as Inel, CostBearerChanged as Cost,
+            GrantNumberMismatch as Gn, LiveStateUnavailable as Unavail, ReaderMismatch as Rd,
+        };
+        use {MockCallStep::*, ModelCostBearer::TeamCredit as Tc};
+
+        let (c, base) = base_pair();
+        let (full, dropped) = (
+            [PreAllow, Read, LoadAfter, Deliver],
+            [PreAllow, Read, LoadAfter],
+        );
+
+        let race_opt = |f: fn(&mut Option<LiveAppCallState>), want: AppCallRefusal| {
+            let s = RefCell::new(Some(base.clone()));
+            let (out, tr, dr) = run_traced_call(&c, &s, f);
+            assert_eq!(out, Err(want));
+            assert_eq!((tr, dr), (dropped.into(), 1));
+            assert_eq!(
+                out.as_ref()
+                    .map_or((0, 0), |r| (r.body.len(), r.tool_result_marker.len())),
+                (0, 0)
+            );
+            assert_redacted_refusal(&c, out.unwrap_err());
+        };
+        let race = |f: fn(&mut LiveAppCallState), want: AppCallRefusal| {
+            let s = RefCell::new(Some(base.clone()));
+            let (out, tr, dr) = run_traced_call(&c, &s, |o| f(o.as_mut().unwrap()));
+            assert_eq!(out, Err(want));
+            assert_eq!((tr, dr), (dropped.into(), 1));
+            assert_redacted_refusal(&c, out.unwrap_err());
+        };
+        race_opt(|l| *l = None, Unavail);
+        race(|l| l.readers.push(id(12)), Rd);
+        race(|l| l.is_direct_message = false, Rd);
+        race(|l| l.model.cost_bearer = Tc, Cost);
+        race(
+            |l| (l.app_entry.grant_workspace_id, l.current_grant_number) = (None, None),
+            NoAg,
+        );
+        race(|l| l.requester_is_guest = true, Inel);
+        race(|l| l.agent_archived = true, Inel);
+        race(|l| l.channel_archived = true, Inel);
+        race(|l| l.requester_can_read_channel = false, Inel);
+
+        // Revoke+regrant during read: old grant #1 drops & cannot retry; fresh #2 delivers.
+        let regrant = RefCell::new(Some(base.clone()));
+        let (r1, t1, d1) = run_traced_call(&c, &regrant, |l| {
+            let s = l.as_mut().unwrap();
+            (s.app_entry.grant_workspace_id, s.current_grant_number) = (None, None);
+            (s.app_entry.grant_workspace_id, s.current_grant_number) = (Some(id(1)), Some(2));
+        });
+        assert_eq!(r1, Err(Gn));
+        assert_eq!((t1, d1), (dropped.into(), 1));
+        assert_redacted_refusal(&c, r1.unwrap_err());
+        let (r2, t2, d2) = run_traced_call(&c, &regrant, |_| {});
+        assert_eq!((r2, t2, d2), (Err(Gn), vec![], 0));
+        let mut fresh = c.clone();
+        fresh.grant_number = 2;
+        let (ok2, t3, d3) = run_traced_call(&fresh, &regrant, |_| {});
+        assert_eq!((ok2, t3, d3), (Ok(mock_read_result()), full.into(), 0));
     }
 }

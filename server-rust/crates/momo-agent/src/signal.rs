@@ -11,6 +11,7 @@
 //!    exact signal/thread scope).
 
 use momo_db::DbError;
+use momo_wire::report_text::{checked_text, is_unsafe_char};
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
@@ -465,6 +466,151 @@ pub async fn load_signal_envelope_for_run_in_tx(
     )))
 }
 
+/// Title / description limits (ADR-0222 데이터 계약 · 증보 H7 · `work_item_*_ck`).
+pub const SIGNAL_WORK_TITLE_MAX_CHARS: usize = 200;
+pub const SIGNAL_WORK_DESCRIPTION_MAX_CHARS: usize = 4000;
+
+/// Address automation stage for pure signal work-open evaluation (ADR-0235 D2 · D8 · R85).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalWorkAutomationStage {
+    NotifyOnly,
+    OpenWork,
+    PullRequest,
+}
+
+impl SignalWorkAutomationStage {
+    pub const fn allows_work_open(self) -> bool {
+        matches!(self, Self::OpenWork | Self::PullRequest)
+    }
+}
+
+/// Server-verified standing of a candidate responsible human on a signal address (ADR-0235 D2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignalResponsiblePerson {
+    pub member_id: Uuid,
+    pub eligible_in_signal_channel: bool,
+}
+
+/// Server-verified context for [`evaluate_signal_work_open`] (no `Default`: every fact explicit).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignalWorkOpenContext {
+    pub signal_lease_live: bool,
+    pub channel_id: Uuid,
+    pub channel_archived: bool,
+    pub address_active: bool,
+    pub automation_paused: bool,
+    pub automation_stage: SignalWorkAutomationStage,
+    pub accepted_assignee: Option<SignalResponsiblePerson>,
+    pub pending_assignee_member_id: Option<Uuid>,
+    pub interim_assignee: Option<SignalResponsiblePerson>,
+}
+
+/// Validated caller-supplied fields (`title` and optional `description` only).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignalWorkOpenArgs {
+    pub title: String,
+    pub description: Option<String>,
+}
+
+/// Pure server-resolved work-item draft (no writes, no number consumption, no permission grant).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignalWorkOpenDraft {
+    pub title: String,
+    pub description: Option<String>,
+    pub home_channel_id: Uuid,
+    pub assignee_member_id: Uuid,
+    pub on_behalf_of_member_id: Uuid,
+}
+
+/// Closed refusal codes for [`parse_signal_work_open_args`] and [`evaluate_signal_work_open`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalWorkOpenRefusal {
+    LeaseExpired,
+    AddressInactiveOrPaused,
+    ChannelArchived,
+    AutomationStageInsufficient,
+    AssigneeUnavailable,
+    AssigneeIneligible,
+    ArgumentsNotObject,
+    ForbiddenOrUnknownArgument,
+    InvalidTitle,
+    InvalidDescription,
+}
+
+/// Strictly accept only `title` (required) and `description` (optional); refuse every other key.
+pub fn parse_signal_work_open_args(
+    raw: &Value,
+) -> Result<SignalWorkOpenArgs, SignalWorkOpenRefusal> {
+    let Some(obj) = raw.as_object() else {
+        return Err(SignalWorkOpenRefusal::ArgumentsNotObject);
+    };
+    if obj
+        .keys()
+        .any(|key| !matches!(key.as_str(), "title" | "description"))
+    {
+        return Err(SignalWorkOpenRefusal::ForbiddenOrUnknownArgument);
+    }
+    let Some(raw_title) = obj.get("title").and_then(Value::as_str) else {
+        return Err(SignalWorkOpenRefusal::InvalidTitle);
+    };
+    let title = checked_text(raw_title, SIGNAL_WORK_TITLE_MAX_CHARS)
+        .map_err(|_| SignalWorkOpenRefusal::InvalidTitle)?;
+    let description = match obj.get("description") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw_desc)) => {
+            let trimmed = raw_desc.trim();
+            if !(1..=SIGNAL_WORK_DESCRIPTION_MAX_CHARS).contains(&trimmed.chars().count())
+                || trimmed.chars().any(|c| c != '\n' && is_unsafe_char(c))
+            {
+                return Err(SignalWorkOpenRefusal::InvalidDescription);
+            }
+            Some(trimmed.to_string())
+        }
+        Some(_) => return Err(SignalWorkOpenRefusal::InvalidDescription),
+    };
+    Ok(SignalWorkOpenArgs { title, description })
+}
+
+/// Pure evaluation of signal work-open args and server-fixed fields (ADR-0222 E4 증보 · ADR-0235
+/// D5/D8 · ADR-0229 R85). Keeps closed tool lists unchanged, writes nothing, consumes no number.
+pub fn evaluate_signal_work_open(
+    ctx: &SignalWorkOpenContext,
+    raw_args: &Value,
+) -> Result<SignalWorkOpenDraft, SignalWorkOpenRefusal> {
+    if !ctx.signal_lease_live {
+        return Err(SignalWorkOpenRefusal::LeaseExpired);
+    }
+    if !ctx.address_active || ctx.automation_paused {
+        return Err(SignalWorkOpenRefusal::AddressInactiveOrPaused);
+    }
+    if ctx.channel_id.is_nil() || ctx.channel_archived {
+        return Err(SignalWorkOpenRefusal::ChannelArchived);
+    }
+    if !ctx.automation_stage.allows_work_open() {
+        return Err(SignalWorkOpenRefusal::AutomationStageInsufficient);
+    }
+    let candidate = match ctx.accepted_assignee {
+        Some(accepted) => accepted,
+        None => ctx
+            .interim_assignee
+            .ok_or(SignalWorkOpenRefusal::AssigneeUnavailable)?,
+    };
+    if candidate.member_id.is_nil()
+        || !candidate.eligible_in_signal_channel
+        || ctx.pending_assignee_member_id == Some(candidate.member_id)
+    {
+        return Err(SignalWorkOpenRefusal::AssigneeIneligible);
+    }
+    let args = parse_signal_work_open_args(raw_args)?;
+    Ok(SignalWorkOpenDraft {
+        title: args.title,
+        description: args.description,
+        home_channel_id: ctx.channel_id,
+        assignee_member_id: candidate.member_id,
+        on_behalf_of_member_id: candidate.member_id,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -654,5 +800,145 @@ mod tests {
             ch,
             thread
         ));
+    }
+
+    fn person(id: u128, eligible_in_signal_channel: bool) -> SignalResponsiblePerson {
+        SignalResponsiblePerson {
+            member_id: Uuid::from_u128(id),
+            eligible_in_signal_channel,
+        }
+    }
+
+    fn valid_work_open_context() -> SignalWorkOpenContext {
+        SignalWorkOpenContext {
+            signal_lease_live: true,
+            channel_id: Uuid::from_u128(100),
+            channel_archived: false,
+            address_active: true,
+            automation_paused: false,
+            automation_stage: SignalWorkAutomationStage::OpenWork,
+            accepted_assignee: Some(person(200, true)),
+            pending_assignee_member_id: Some(Uuid::from_u128(300)),
+            interim_assignee: Some(person(250, true)),
+        }
+    }
+
+    #[test]
+    fn signal_work_open_accepts_title_and_description_and_refuses_five_server_fields() {
+        use SignalWorkOpenRefusal::*;
+        let ctx = valid_work_open_context();
+        let eval = |a: &Value| evaluate_signal_work_open(&ctx, a);
+        let ok = json!({"title": "  결제 오류 확인  ", "description": "첫 줄\n둘째 줄"});
+        let first = eval(&ok).expect("valid title+description");
+        assert_eq!(first, eval(&ok).unwrap());
+        assert_eq!(first.title, "결제 오류 확인");
+        assert_eq!(first.description.as_deref(), Some("첫 줄\n둘째 줄"));
+        assert_eq!(first.home_channel_id, Uuid::from_u128(100));
+        assert_eq!(first.assignee_member_id, Uuid::from_u128(200));
+        assert_eq!(first.on_behalf_of_member_id, Uuid::from_u128(200));
+        assert_eq!(eval(&json!({"title": "제목만"})).unwrap().description, None);
+        let null_desc = json!({"title": "제목만", "description": null});
+        assert_eq!(eval(&null_desc).unwrap().description, None);
+
+        let other = Uuid::from_u128(999).to_string();
+        for field in [
+            "assigneeMemberId",
+            "assignee_member_id",
+            "homeChannelId",
+            "home_channel_id",
+            "requestedByMemberId",
+            "requested_by_member_id",
+            "onBehalfOfMemberId",
+            "on_behalf_of_member_id",
+            "createdVia",
+            "created_via",
+        ] {
+            let mut payload = ok.clone();
+            payload
+                .as_object_mut()
+                .unwrap()
+                .insert(field.into(), json!(other));
+            assert_eq!(eval(&payload), Err(ForbiddenOrUnknownArgument), "{field}");
+        }
+
+        let long_t = "가".repeat(201);
+        for (bad, want) in [
+            (json!(["arr"]), ArgumentsNotObject),
+            (json!({"title": "   "}), InvalidTitle),
+            (json!({"title": "a\nb"}), InvalidTitle),
+            (json!({"title": long_t}), InvalidTitle),
+        ] {
+            assert_eq!(eval(&bad), Err(want));
+        }
+        for bad_d in ["a\tb", "  ", &"a".repeat(4001)] {
+            let p = json!({"title": "ok", "description": bad_d});
+            assert_eq!(eval(&p), Err(InvalidDescription));
+        }
+    }
+
+    #[test]
+    fn signal_work_open_enforces_assignee_standing_gates_and_keeps_closed_tool_lists() {
+        use SignalWorkAutomationStage as S;
+        use SignalWorkOpenRefusal::*;
+        let args = json!({"title": "신호 업무 초안", "description": "서버 값 고정 대조"});
+        let base = valid_work_open_context();
+        let (pending_id, interim_id) = (Uuid::from_u128(300), Uuid::from_u128(250));
+        let eval = |c: &SignalWorkOpenContext| evaluate_signal_work_open(c, &args);
+        let p = |id, ok| Some(person(id, ok));
+
+        // Before nominee acceptance, uses eligible interim admin and never the pending nominee id.
+        let ic = SignalWorkOpenContext {
+            accepted_assignee: None,
+            automation_stage: S::PullRequest,
+            ..base
+        };
+        let draft = eval(&ic).expect("eligible interim");
+        assert_eq!(draft.assignee_member_id, interim_id);
+        assert_eq!(draft.on_behalf_of_member_id, interim_id);
+        assert_ne!(draft.assignee_member_id, pending_id);
+        assert_eq!(draft.home_channel_id, base.channel_id);
+
+        let chk = |mut c: SignalWorkOpenContext, f: &dyn Fn(&mut SignalWorkOpenContext), want| {
+            f(&mut c);
+            assert_eq!(eval(&c), Err(want));
+            assert_eq!(eval(&c), Err(want));
+        };
+        let (in_el, paused_r, st_r) = (
+            AssigneeIneligible,
+            AddressInactiveOrPaused,
+            AutomationStageInsufficient,
+        );
+        chk(ic, &|c| c.interim_assignee = None, AssigneeUnavailable);
+        chk(ic, &|c| c.interim_assignee = p(250, false), in_el);
+        chk(ic, &|c| c.interim_assignee = p(300, true), in_el);
+        chk(base, &|c| c.accepted_assignee = p(200, false), in_el);
+        chk(base, &|c| c.signal_lease_live = false, LeaseExpired);
+        chk(base, &|c| c.automation_stage = S::NotifyOnly, st_r);
+        chk(base, &|c| c.channel_archived = true, ChannelArchived);
+        chk(base, &|c| c.channel_id = Uuid::nil(), ChannelArchived);
+        chk(base, &|c| c.address_active = false, paused_r);
+        chk(base, &|c| c.automation_paused = true, paused_r);
+
+        // Closed tool lists stay unchanged; pure verdict opens no tool or workspace permission.
+        assert_eq!(SIGNAL_PORT_LEASE_TOOLS.len(), 4);
+        assert_eq!(SIGNAL_PORT_COMPLETION_TOOLS.len(), 1);
+        assert_eq!(SIGNAL_PORT_THREAD_TOOLS.len(), 2);
+        assert!(SIGNAL_PORT_ONLY_TOOLS.is_empty());
+        assert!(SIGNAL_WORKER_ALLOWED_TOOLS.is_empty());
+        for tool in ["oort_work_open", "oort_signal_work_open"] {
+            let v = evaluate_signal_port_call(true, tool);
+            assert_eq!(v, SignalPortToolVerdict::RefuseOutsideClosedList);
+            assert!(!signal_worker_tool_allowed(tool));
+        }
+        assert_eq!(
+            evaluate_workspace_action_gate(ActionGateInput {
+                action_id: ACTION_CHANNEL_CREATE,
+                policy: ActionPolicyMode::Allow,
+                on_behalf_of_is_approver: true,
+                is_signal_run: true,
+                taint: RunInputTaint::for_run(true, false),
+            }),
+            ActionGateDecision::RequireApprovalCard
+        );
     }
 }
