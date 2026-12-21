@@ -261,8 +261,51 @@ async fn enqueue_mention(pool: &PgPool, t: &Tenant, model: &str, source: Option<
 }
 
 async fn enqueue_welcome(pool: &PgPool, t: &Tenant, model: &str, source: Option<&str>) {
-    let (workspace_id, channel_id, human, agent) =
-        (t.workspace_id, t.channel_id, t.human_id, t.agent_id);
+    enqueue_welcome_for(pool, t, t.human_id, model, source).await;
+}
+
+/// A second person in the workspace and the channel. The welcome opener run's key is once per
+/// person (`welcome:<workspace>:<member>:opener:v1`), and since #7790 a finished run is refused
+/// before any model call, so a second welcome for the SAME person is — by design — a no-op.
+async fn add_human(su: &PgPool, t: &Tenant) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'human'::member_kind, 'active', '멤버 B', $3)",
+    )
+    .bind(id)
+    .bind(t.workspace_id)
+    .bind(id.to_string())
+    .execute(su)
+    .await
+    .expect("member b");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, 'member')",
+    )
+    .bind(t.workspace_id)
+    .bind(id)
+    .execute(su)
+    .await
+    .expect("workspace_membership b");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(t.workspace_id)
+        .bind(t.channel_id)
+        .bind(id)
+        .execute(su)
+        .await
+        .expect("membership b");
+    id
+}
+
+/// `human` is the person being welcomed (the job's `author_member_id`).
+async fn enqueue_welcome_for(
+    pool: &PgPool,
+    t: &Tenant,
+    human: Uuid,
+    model: &str,
+    source: Option<&str>,
+) {
+    let (workspace_id, channel_id, agent) = (t.workspace_id, t.channel_id, t.agent_id);
     let model = model.to_string();
     let source = source.map(str::to_string);
     with_tenant_tx(pool, workspace_id, move |conn| {
@@ -509,7 +552,16 @@ async fn the_model_source_decides_not_the_models_name() {
     let w = worker(&provider).await;
     enqueue_welcome(&su, &t, INSTANCE_DEFAULT, Some("agent")).await;
     drain(&w).await;
-    enqueue_welcome(&su, &t, "stored-placeholder", Some("instance_default")).await;
+    // The opener run is once per person, so the second welcome is for another person.
+    let second_person = add_human(&su, &t).await;
+    enqueue_welcome_for(
+        &su,
+        &t,
+        second_person,
+        "stored-placeholder",
+        Some("instance_default"),
+    )
+    .await;
     drain(&w).await;
     let models: Vec<String> = provider.calls().into_iter().map(|c| c.model).collect();
     assert_eq!(

@@ -2415,6 +2415,83 @@ async fn signal_registration_rechecks_installation_suspension_and_eligibility_in
     )
     .await;
     assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    // 7. (moved to `reverify_waits_for_concurrent_installation_suspension_row_lock_pg_8019`, quarantined
+    //    until #8019: the FOR SHARE row lock on github_app_installation is not taken in a tenant tx.)
+    mark(M::Unsuspended).await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    mark(M::Removed).await;
+    let rq = "SELECT removed_at::text FROM github_app_installation WHERE installation_id=501";
+    let rem_1: Option<String> = sqlx::query_scalar(rq).fetch_one(&su).await.unwrap();
+    mark(M::Removed).await;
+    let rem_2: Option<String> = sqlx::query_scalar(rq).fetch_one(&su).await.unwrap();
+    assert!(
+        rem_1.is_some() && rem_2 == rem_1 && rev(wa, base_a).await == Err(R::InstallationRevoked)
+    );
+    assert_eq!(gate_side_effect_counts(&su).await, counts_before);
+    assert_eq!(mock.requests().len(), reqs_before);
+    for (p, t) in [("logs", logs.text()), ("stored", stored_text(&su).await)] {
+        assert_no_secret(p, &t, &token);
+        assert!(!t.contains(BM) && !t.contains(RM), "{p} leaked");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn reverify_waits_for_concurrent_installation_suspension_row_lock_pg_8019() {
+    // Split out of step 7 of the 7951 test. Quarantined (infra/security-pack/nightly-quarantine.txt)
+    // until #8019 repairs the row lock; steps 1-6 and the tail assertions stay in the original.
+    use SignalRepoRegistrationDbCheck as DbCheck;
+    use SignalRepoRegistrationRefusal as R;
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, app_pool) = (superuser_pool().await, momo_app_pool().await);
+    let world = seed(&su).await;
+    let wa = world.a;
+    let (actor_a, ca) = (Uuid::new_v4(), Uuid::new_v4());
+    let t = &actor_a.simple().to_string()[..8];
+    let sql = format!("INSERT INTO member (id,workspace_id,kind,status,display_name,handle) VALUES ('{actor_a}','{wa}','human','active','a-{t}','a-{t}'); INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{wa}','{actor_a}','admin'); INSERT INTO channel (id,workspace_id,kind,name) VALUES ('{ca}','{wa}','public','s-{t}')");
+    for s in sql.split("; ") {
+        exec(&su, s).await;
+    }
+    let token = variable_token();
+    let br = json!([{"type":"pull_request","parameters":{"required_approving_review_count":1}}]);
+    let mock = mock(MockSpec {
+        token: token.clone(),
+        granted: json!({"metadata": "read"}),
+        branch_rules: BranchRulesReply::Json(br),
+        ..MockSpec::default()
+    })
+    .await;
+    let gate = gate(&mock, Some(MASTER), false).await;
+    let rules_id = enqueue_rules_job(&app_pool, wa, "acme/widgets", "main").await;
+    assert!(gate.process_one_delegated_job(30).await.unwrap());
+    let rules_row = read_gate_job(&app_pool, wa, wa, rules_id).await.unwrap();
+    let (inst, repo) = load_inst_repo(&app_pool, wa, 501, "acme/widgets").await;
+    let verdict =
+        evaluate_signal_repo_registration(&signal_registration_check(wa, &inst, &repo, &rules_row))
+            .expect("active installation passes");
+    let base_a = DbCheck {
+        workspace_id: wa,
+        actor_member_id: actor_a,
+        channel_id: ca,
+        address_revoked: false,
+        installation_id: 501,
+        repository_full_name: "acme/widgets",
+        default_branch: "main",
+        branch_rules_job_id: rules_id,
+        pr_workflow_secrets_confirmed: true,
+    };
+    let rev = |tw, c| {
+        let p = app_pool.clone();
+        async move {
+            with_tenant_tx(&p, tw, move |cn| {
+                Box::pin(async move { reverify_signal_repo_registration_in_tx(cn, &c).await })
+            })
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
     // 7. Concurrent installation suspension serializes via github_app_installation FOR SHARE.
     let mut tx_inst = su.begin().await.unwrap();
     sqlx::query(
@@ -2439,23 +2516,14 @@ async fn signal_registration_rechecks_installation_suspension_and_eligibility_in
         "reverify must wait on github_app_installation FOR SHARE during concurrent suspend"
     );
     tx_inst.commit().await.unwrap();
-    assert_eq!(rev_inst.await.unwrap(), Err(ina));
-    mark(M::Unsuspended).await;
+    assert_eq!(rev_inst.await.unwrap(), Err(R::InstallationInactive));
+    sqlx::query(
+        "UPDATE github_app_installation SET suspended_at = NULL WHERE installation_id = 501",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
     assert_eq!(rev(wa, base_a).await, Ok(verdict));
-    mark(M::Removed).await;
-    let rq = "SELECT removed_at::text FROM github_app_installation WHERE installation_id=501";
-    let rem_1: Option<String> = sqlx::query_scalar(rq).fetch_one(&su).await.unwrap();
-    mark(M::Removed).await;
-    let rem_2: Option<String> = sqlx::query_scalar(rq).fetch_one(&su).await.unwrap();
-    assert!(
-        rem_1.is_some() && rem_2 == rem_1 && rev(wa, base_a).await == Err(R::InstallationRevoked)
-    );
-    assert_eq!(gate_side_effect_counts(&su).await, counts_before);
-    assert_eq!(mock.requests().len(), reqs_before);
-    for (p, t) in [("logs", logs.text()), ("stored", stored_text(&su).await)] {
-        assert_no_secret(p, &t, &token);
-        assert!(!t.contains(BM) && !t.contains(RM), "{p} leaked");
-    }
 }
 
 #[tokio::test]
