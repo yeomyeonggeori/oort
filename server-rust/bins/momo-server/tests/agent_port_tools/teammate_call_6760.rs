@@ -667,7 +667,7 @@ async fn px_t2_a_seat_request_is_a_request_and_only_another_admin_in_the_channel
     let su = superuser_pool().await;
     let app = momo_app_pool().await;
     let px = seed_px_6760(&su).await;
-    let base = start_server(app, true).await;
+    let base = start_server_with_access_layer(app, true, true).await;
     let client = reqwest::Client::new();
 
     let channel_c = Uuid::new_v4();
@@ -1003,7 +1003,7 @@ async fn px2_a_personal_connection_is_seated_only_through_a_seat_request_never_t
     let su = superuser_pool().await;
     let app = momo_app_pool().await;
     let px = seed_px_6760(&su).await;
-    let base = start_server(app, true).await;
+    let base = start_server_with_access_layer(app, true, true).await;
     let client = reqwest::Client::new();
     let (channel_c, name_c) = seed_public_channel_6760(&su, px.workspace, "grant-c").await;
     let (channel_d, name_d) = seed_public_channel_6760(&su, px.workspace, "grant-d").await;

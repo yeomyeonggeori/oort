@@ -75,6 +75,32 @@ async fn start_server(pool: PgPool, hosted_delivery_enabled: bool) -> String {
     start_server_with_gateway(pool, hosted_delivery_enabled, false).await
 }
 
+async fn start_server_with_access_layer(
+    pool: PgPool,
+    hosted_delivery_enabled: bool,
+    channel_access_layer_enabled: bool,
+) -> String {
+    let state = AppState::new(
+        pool,
+        TEST_JWT_SECRET.to_string(),
+        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+    )
+    .with_agent_port(AgentPortConfig {
+        external_origin: None,
+        window_seconds: 60,
+        per_token_limit: 0,
+        per_agent_limit: 0,
+        per_ip_limit: 0,
+        hosted_delivery_enabled,
+        hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
+        subscription_agents_enabled: true,
+        claude_subscription_agents_enabled: true,
+        oauth: Default::default(),
+    })
+    .with_channel_access_layer_enabled(channel_access_layer_enabled);
+    serve_state_with_connect_info(state).await
+}
+
 async fn start_server_with_gateway(
     pool: PgPool,
     hosted_delivery_enabled: bool,
