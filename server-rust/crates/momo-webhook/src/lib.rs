@@ -140,22 +140,27 @@ pub use raw_payload::{
     RAW_PAYLOAD_RETENTION_DAYS,
 };
 pub use signal_dispatch::{
-    author_is_agent_in_tx, decide_signal_job_for_delivery_in_tx,
+    author_is_agent_in_tx, decide_signal_assignee_inbox, decide_signal_job_for_delivery_in_tx,
     decide_signal_job_for_signal_in_tx, decide_signal_job_in_tx, execution_site_check_passed,
     execution_site_confirmed_for_target_in_tx, execution_site_requirements_for_agent,
     insert_signal_state_in_tx, is_self_outbound_reentry, is_signal_group_idle_in_tx,
-    load_agent_execution_site_requirements_in_tx, notify_signal_assignee_inbox_in_tx,
-    outbound_delivery_exists_in_tx, post_only_reason, record_signal_paused_with_inbox_in_tx,
-    stored_execution_site_confirmation, upsert_signal_state_paused_in_tx,
-    ExecutionSiteConfirmation, ExecutionSiteRequirements, OutboundReentryHeaders, PostOnlyReason,
-    RemainingChecks, SignalAddress, SignalCheck, SignalDispatch, COHOSTED_HERMES_BASE_URL,
+    load_agent_execution_site_requirements_in_tx, notify_signal_assignee_inbox_as_of_in_tx,
+    notify_signal_assignee_inbox_in_tx, outbound_delivery_exists_in_tx, post_only_reason,
+    record_signal_paused_with_inbox_in_tx, stored_execution_site_confirmation,
+    upsert_signal_state_paused_in_tx, ExecutionSiteConfirmation, ExecutionSiteRequirements,
+    OutboundReentryHeaders, PostOnlyReason, RemainingChecks, SignalAddress,
+    SignalAssigneeNotifyInput, SignalAssigneeNotifyReason, SignalCheck, SignalDispatch,
+    COHOSTED_HERMES_BASE_URL, SIGNAL_UNCLAIMED_NOTIFY_AFTER_SECS,
 };
 pub use signal_limits::{
-    signal_pr_limit, signal_run_limit, signal_run_limit_with, validated_max_prs_per_day,
-    validated_max_runs_per_day, validated_max_runs_per_hour, AddressSignalLimits,
-    SignalLimitDecision, SignalLimitHit, SignalPrCounts, SignalPrLimitDecision, SignalPrLimitHit,
-    SignalRunCounts, SIGNAL_OPEN_PRS_PER_REPO, SIGNAL_PRS_PER_ADDRESS_DAILY,
-    SIGNAL_RUNS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_HOURLY, SIGNAL_RUNS_PER_AGENT_DAILY,
+    evaluate_signal_failure_pause, signal_pr_limit, signal_run_limit, signal_run_limit_with,
+    validated_max_prs_per_day, validated_max_runs_per_day, validated_max_runs_per_hour,
+    AddressSignalLimits, SignalAddressFailureState, SignalAddressOutcome, SignalAutoPauseReason,
+    SignalFailureAction, SignalFailureDecision, SignalLimitDecision, SignalLimitHit,
+    SignalOutcomeKind, SignalPrCounts, SignalPrLimitDecision, SignalPrLimitHit, SignalRunCounts,
+    SIGNAL_CONSECUTIVE_PR_REFUSALS_TO_PAUSE, SIGNAL_CONSECUTIVE_RUN_FAILURES_TO_PAUSE,
+    SIGNAL_OPEN_PRS_PER_REPO, SIGNAL_PRS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_DAILY,
+    SIGNAL_RUNS_PER_ADDRESS_HOURLY, SIGNAL_RUNS_PER_AGENT_DAILY,
 };
 pub use signal_run_counts::{
     count_signal_runs, count_signal_runs_as_of, signal_job_step, SignalJobStep,

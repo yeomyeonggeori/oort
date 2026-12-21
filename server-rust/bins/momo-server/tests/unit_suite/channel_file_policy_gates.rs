@@ -251,3 +251,34 @@ fn channel_file_policy_lockdown_and_openapi_stay_in_lockstep() {
         assert!(spec.contains(needle), "openapi.yaml missing `{needle}`");
     }
 }
+
+#[test]
+fn confidential_metadata_execution_place_matches_agent_classification_lockstep() {
+    use momo_agent::AgentExecutionPlace as A;
+    use momo_messaging::*;
+    let conf = ChannelFilePolicy {
+        is_confidential: true,
+        export_scope: FileExportScope::ChannelOnly,
+        content_read_ceiling: FileContentReadCeiling::None,
+        organize_mode: FileOrganizeMode::OnAsk,
+        organizer_agent_member_id: Some(MEMBER),
+        ..ChannelFilePolicy::default_for_channel(CHANNEL)
+    };
+    assert!(A::DedicatedRunner.is_inside_server());
+    let mut seen = std::collections::HashSet::new();
+    for place in A::ALL {
+        let mapped = FileMetadataExecutionPlace::parse(place.as_str()).expect("1-to-1 place");
+        assert!(seen.insert(mapped));
+        let got = judge_confidential_file_metadata(&ConfidentialFileMetadataInput {
+            policy: &conf,
+            call_channel_id: CHANNEL,
+            base_read_allowed: true,
+            actor_agent_member_id: MEMBER,
+            is_team_helper: false,
+            execution_place: Some(mapped),
+            call_purpose: FileMetadataCallPurpose::OrganizeOnAsk,
+        });
+        let ok = matches!(place, A::SameServer | A::SharedRunner);
+        assert_eq!(got.allows_confidential_name_and_kind(), ok);
+    }
+}

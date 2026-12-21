@@ -1074,4 +1074,63 @@ async fn dm_archived_switch_off_non_person_creds_and_quick_add_confidential_brid
     );
     assert_eq!(body_qa2["channel"]["isConfidential"], true);
     assert_eq!(body_qa2["channel"]["eligibleForQuickAdd"], false);
+
+    // #7946: confidential metadata execution-place judgment against live DB policy & agent site.
+    use momo_agent::{
+        load_agent_execution_place_in_tx as load_place, AgentExecutionPlace as A,
+        COHOSTED_HERMES_BASE_URL,
+    };
+    use momo_messaging::{
+        get_channel_file_policy_in_tx as get_pol, judge_confidential_file_metadata as judge,
+        ConfidentialFileMetadataInput as In, ConfidentialFileMetadataVerdict as V,
+        ConfidentialMetadataDenyReason as R, FileMetadataCallPurpose as C,
+        FileMetadataExecutionPlace as P,
+    };
+    sqlx::query("UPDATE channel_file_policy SET organizer_agent_member_id=$3 WHERE workspace_id=$1 AND channel_id=$2")
+        .bind(ws).bind(ch).bind(agent_id).execute(&su).await.unwrap();
+    let (helper_id, _) = seed_agent_with_bearer(&su, ws, owner.id).await;
+    let eval = |tc, actor, helper, base_ok| {
+        let app = app.clone();
+        async move {
+            with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(async move {
+                    let pol = get_pol(conn, ws, tc, owner.id).await?.unwrap();
+                    let pl = load_place(conn, ws, actor).await?;
+                    let v = judge(&In {
+                        policy: &pol,
+                        call_channel_id: tc,
+                        base_read_allowed: base_ok,
+                        actor_agent_member_id: actor,
+                        is_team_helper: helper,
+                        execution_place: pl.and_then(|p| P::parse(p.as_str())),
+                        call_purpose: C::OrganizeOnAsk,
+                    });
+                    Ok((pl, v))
+                })
+            })
+            .await
+            .unwrap()
+        }
+    };
+    let ok = V::AllowConfidentialNameAndKind;
+    let out = V::Deny(R::OutsideServerExecutionPlace);
+    let sh = Some(A::SharedRunner);
+    assert_eq!(eval(ch, agent_id, false, true).await, (sh, ok));
+    assert_eq!(eval(ch, helper_id, true, true).await, (sh, ok));
+    let gv = eval(archived_ch, agent_id, false, true).await;
+    assert_eq!(gv, (sh, V::GeneralChannelUseExistingPolicy));
+    let rv = eval(ch, agent_id, false, false).await;
+    assert_eq!(rv, (sh, V::Deny(R::BaseReadRevokedOrDenied)));
+    let same = format!("UPDATE agent SET base_url='{COHOSTED_HERMES_BASE_URL}' WHERE workspace_id=$1 AND member_id=$2");
+    for (sql, exp_place, exp) in [
+        (same.as_str(), Some(A::SameServer), ok),
+        ("UPDATE agent SET base_url='https://gateway.invalid/v1',config='{\"execution_mode\":\"dedicated_runner\"}'::jsonb WHERE workspace_id=$1 AND member_id=$2", Some(A::DedicatedRunner), out),
+        ("UPDATE agent SET config='{\"execution_mode\":\"member_host\"}'::jsonb WHERE workspace_id=$1 AND member_id=$2", Some(A::LocalMachine), out),
+        ("UPDATE agent SET config='{\"execution_mode\":\"hosted_dial_in\"}'::jsonb WHERE workspace_id=$1 AND member_id=$2", Some(A::ExternalConnection), out),
+        ("UPDATE agent SET invocation_scope='owner_only',subscription_harness='codex',personal_agent=true,config='{}'::jsonb WHERE workspace_id=$1 AND member_id=$2", Some(A::LocalMachine), out),
+        ("UPDATE member SET deleted_at=now() WHERE workspace_id=$1 AND id=$2", None, V::Deny(R::UnknownExecutionPlace)),
+    ] {
+        sqlx::query(sql).bind(ws).bind(agent_id).execute(&su).await.unwrap();
+        assert_eq!(eval(ch, agent_id, false, true).await, (exp_place, exp));
+    }
 }
