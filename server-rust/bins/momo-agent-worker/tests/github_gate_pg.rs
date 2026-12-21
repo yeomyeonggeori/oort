@@ -2272,13 +2272,15 @@ async fn signal_registration_rechecks_installation_suspension_and_eligibility_in
     let susp_2: Option<String> = sqlx::query_scalar(sq).fetch_one(&su).await.unwrap();
     assert!(susp_2 == susp_1 && !counts_before.4 && mock.requests().len() == reqs_before);
     assert_eq!(gate_side_effect_counts(&su).await, counts_before);
-    // 4. Foreign workspace reads 0 rows for rules_id; invisible rows never assume allow.
+    // 4. Foreign workspace reads 0 rows for rules_id; active installation missing rows never allow.
     assert!(rd(wb, wa).await.is_none() && rd(wb, wb).await.is_none());
     let mut b = base_a;
     (b.workspace_id, b.actor_member_id, b.channel_id) = (wb, actor_b, ch_b);
     assert_eq!(rev(wb, b).await, Err(ina));
     (b.installation_id, b.repository_full_name) = (502, "other/secret");
     assert_eq!(rev(wb, b).await, Err(nc));
+    mark(M::Unsuspended).await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
     type Mut = fn(&mut DbCheck);
     for (m, e) in [
         ((|c| c.installation_id = 9999) as Mut, ina),
@@ -2291,9 +2293,7 @@ async fn signal_registration_rechecks_installation_suspension_and_eligibility_in
         m(&mut x);
         assert_eq!(rev(wa, x).await, Err(e));
     }
-    // 5. Re-verify live eligibility right before evaluation: guest, archived, private, confidential, revoked.
-    mark(M::Unsuspended).await;
-    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    // 5. Re-verify live eligibility & refusal precedence: guest, archived, private (-/+), confidential.
     let gq = format!("UPDATE workspace_membership SET role='guest' WHERE member_id='{actor_a}'");
     with_tenant_tx(&app_pool, wa, move |cn| {
         Box::pin(async move {
@@ -2305,19 +2305,143 @@ async fn signal_registration_rechecks_installation_suspension_and_eligibility_in
     .await
     .unwrap();
     assert_eq!(rev(wa, base_a).await, Err(R::ActorNotPermitted));
-    for (sql, e) in [
-        (format!("UPDATE workspace_membership SET role='admin' WHERE member_id='{actor_a}'; UPDATE channel SET archived_at=now() WHERE id='{ca}'"), R::ChannelArchived),
-        (format!("UPDATE channel SET archived_at=NULL, kind='private' WHERE id='{ca}'"), R::ActorNotInPrivateChannel),
-        (format!("UPDATE channel SET kind='public' WHERE id='{ca}'; INSERT INTO channel_file_policy (workspace_id,channel_id,is_confidential,export_scope,content_read_ceiling,organize_mode) VALUES ('{wa}','{ca}',true,'channel_only','none','off')"), R::ChannelUnsupported),
+    for m in [
+        (|c| c.channel_id = Uuid::new_v4()) as Mut,
+        |c| c.installation_id = 9999,
+        |c| c.repository_full_name = "acme/missing",
+        |c| c.branch_rules_job_id = Uuid::new_v4(),
+        |c| {
+            c.channel_id = Uuid::new_v4();
+            c.installation_id = 9999;
+            c.branch_rules_job_id = Uuid::new_v4();
+        },
     ] {
-        for s in sql.split("; ") { exec(&su, s).await; }
-        assert_eq!(rev(wa, base_a).await, Err(e));
+        let mut x = base_a;
+        m(&mut x);
+        assert_eq!(rev(wa, x).await, Err(R::ActorNotPermitted));
     }
+    for s in [
+        format!("UPDATE workspace_membership SET role='admin' WHERE member_id='{actor_a}'"),
+        format!("UPDATE channel SET archived_at=now() WHERE id='{ca}'"),
+    ] {
+        exec(&su, &s).await;
+    }
+    assert_eq!(rev(wa, base_a).await, Err(R::ChannelArchived));
+    let mut archived_probe = base_a;
+    (
+        archived_probe.installation_id,
+        archived_probe.branch_rules_job_id,
+    ) = (9999, Uuid::new_v4());
+    assert_eq!(rev(wa, archived_probe).await, Err(R::ChannelArchived));
+    exec(
+        &su,
+        &format!("UPDATE channel SET archived_at=NULL, kind='private' WHERE id='{ca}'"),
+    )
+    .await;
+    assert_eq!(rev(wa, base_a).await, Err(R::ActorNotInPrivateChannel));
+    for m in [
+        (|c| c.installation_id = 9999) as Mut,
+        |c| c.repository_full_name = "acme/missing",
+        |c| c.branch_rules_job_id = Uuid::new_v4(),
+    ] {
+        let mut x = base_a;
+        m(&mut x);
+        assert_eq!(rev(wa, x).await, Err(R::ActorNotInPrivateChannel));
+    }
+    // Positive control: private channel passes once actor_a holds active non-guest membership.
+    exec(
+        &su,
+        &format!("INSERT INTO membership (workspace_id,channel_id,member_id) VALUES ('{wa}','{ca}','{actor_a}')"),
+    )
+    .await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    let mut revoked_addr = base_a;
+    revoked_addr.address_revoked = true;
+    revoked_addr.installation_id = 9999;
+    revoked_addr.branch_rules_job_id = Uuid::new_v4();
+    assert_eq!(rev(wa, revoked_addr).await, Err(R::AddressRevoked));
+    for s in [
+        format!("DELETE FROM membership WHERE channel_id='{ca}'"),
+        format!("UPDATE channel SET kind='public' WHERE id='{ca}'"),
+        format!("INSERT INTO channel_file_policy (workspace_id,channel_id,is_confidential,export_scope,content_read_ceiling,organize_mode) VALUES ('{wa}','{ca}',true,'channel_only','none','off')"),
+    ] {
+        exec(&su, &s).await;
+    }
+    assert_eq!(rev(wa, base_a).await, Err(R::ChannelUnsupported));
     exec(
         &su,
         &format!("DELETE FROM channel_file_policy WHERE channel_id='{ca}'"),
     )
     .await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    // 6. Concurrent first confidential transition (revision 0) serializes via channel FOR SHARE ->
+    //    channel_file_policy FOR SHARE -> fresh SELECT without READ COMMITTED snapshot bypass.
+    let mut tx_cfp = su.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM channel WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
+        .bind(wa)
+        .bind(ca)
+        .fetch_one(&mut *tx_cfp)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO channel_file_policy (workspace_id,channel_id,is_confidential,export_scope,content_read_ceiling,organize_mode) \
+         VALUES ($1,$2,true,'channel_only','none','off')",
+    )
+    .bind(wa)
+    .bind(ca)
+    .execute(&mut *tx_cfp)
+    .await
+    .unwrap();
+    let rev_cfp = tokio::spawn({
+        let p = app_pool.clone();
+        async move {
+            with_tenant_tx(&p, wa, move |cn| {
+                Box::pin(async move { reverify_signal_repo_registration_in_tx(cn, &base_a).await })
+            })
+            .await
+            .unwrap()
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    assert!(
+        !rev_cfp.is_finished(),
+        "reverify must wait on channel FOR SHARE during concurrent confidential transition"
+    );
+    tx_cfp.commit().await.unwrap();
+    assert_eq!(rev_cfp.await.unwrap(), Err(R::ChannelUnsupported));
+    exec(
+        &su,
+        &format!("DELETE FROM channel_file_policy WHERE channel_id='{ca}'"),
+    )
+    .await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
+    // 7. Concurrent installation suspension serializes via github_app_installation FOR SHARE.
+    let mut tx_inst = su.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE github_app_installation SET suspended_at = now() WHERE installation_id = 501",
+    )
+    .execute(&mut *tx_inst)
+    .await
+    .unwrap();
+    let rev_inst = tokio::spawn({
+        let p = app_pool.clone();
+        async move {
+            with_tenant_tx(&p, wa, move |cn| {
+                Box::pin(async move { reverify_signal_repo_registration_in_tx(cn, &base_a).await })
+            })
+            .await
+            .unwrap()
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    assert!(
+        !rev_inst.is_finished(),
+        "reverify must wait on github_app_installation FOR SHARE during concurrent suspend"
+    );
+    tx_inst.commit().await.unwrap();
+    assert_eq!(rev_inst.await.unwrap(), Err(ina));
+    mark(M::Unsuspended).await;
+    assert_eq!(rev(wa, base_a).await, Ok(verdict));
     mark(M::Removed).await;
     let rq = "SELECT removed_at::text FROM github_app_installation WHERE installation_id=501";
     let rem_1: Option<String> = sqlx::query_scalar(rq).fetch_one(&su).await.unwrap();
