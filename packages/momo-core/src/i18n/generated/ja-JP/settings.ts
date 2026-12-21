@@ -3051,7 +3051,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.serverCannotConfirm": [
     {
       "type": 0,
-      "value": "このサーバーでドアベルが有効かは事前には確認できません。保存またはベル試験を実行すると分かります。"
+      "value": "このインストールでドアベルが使えるか確認できないため、登録フォームは表示していません。ドアベルがなくても接続と受信箱への配信はそのまま動作します。"
     }
   ],
   "settings.doorbell.serverOffDetail": [
@@ -3212,6 +3212,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ベル試験を送信しました。ノック到達とエージェントの読み取りを確認します。"
+    }
+  ],
+  "settings.doorbell.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "このサーバーでドアベルが有効であると確認できたら、ここから登録できます。今はドアベルなしでそのまま使えます。"
     }
   ],
   "settings.doorbell.unregister": [

@@ -5104,7 +5104,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.serverCannotConfirm": [
     {
       "type": 0,
-      "value": "서버가 초인종을 켜 뒀는지는 미리 확인할 수 없어요. 저장하거나 벨 시험을 눌러 보면 알 수 있어요."
+      "value": "이 설치에서 초인종을 쓸 수 있는지는 미리 확인할 수 없어요. 확인되지 않은 설치에서는 등록 양식을 열지 않고, 초인종 없이도 연결과 받은함 전달은 그대로 동작해요."
     }
   ],
   "settings.doorbell.serverOffDetail": [
@@ -5265,6 +5265,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "벨 시험 요청을 보냈어요. 두드림 도착과 에이전트 읽기를 확인해요."
+    }
+  ],
+  "settings.doorbell.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "서버가 초인종을 켜 둔 것이 확인되면 여기서 등록할 수 있어요. 지금은 초인종 없이 그대로 써도 돼요."
     }
   ],
   "settings.doorbell.unregister": [

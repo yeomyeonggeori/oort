@@ -3079,7 +3079,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.serverCannotConfirm": [
     {
       "type": 0,
-      "value": "Impossible de vérifier à l'avance si la sonnette est activée sur ce serveur. Vous le saurez lors de l'enregistrement ou du test."
+      "value": "La disponibilité de la sonnette ne peut pas être confirmée sur cette installation ; le formulaire d'enregistrement est donc masqué. Votre connexion et la réception dans la boîte de réception fonctionnent normalement sans sonnette."
     }
   ],
   "settings.doorbell.serverOffDetail": [
@@ -3244,6 +3244,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Test de sonnette envoyé. Vérification du signal et de la lecture par l'agent."
+    }
+  ],
+  "settings.doorbell.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "Dès que ce serveur confirmera que la sonnette est activée, vous pourrez l'enregistrer ici. Pour l'instant, vous pouvez utiliser la connexion sans sonnette."
     }
   ],
   "settings.doorbell.unregister": [

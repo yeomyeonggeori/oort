@@ -3071,7 +3071,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.serverCannotConfirm": [
     {
       "type": 0,
-      "value": "无法提前确认此服务器是否已启用门铃。保存或测试门铃时即可得知。"
+      "value": "无法确认此安装是否已启用门铃，因此已隐藏注册表单。即使不使用门铃，连接和收件箱投递仍会正常工作。"
     }
   ],
   "settings.doorbell.serverOffDetail": [
@@ -3232,6 +3232,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "已发送门铃测试请求，正在确认敲门到达与代理读取。"
+    }
+  ],
+  "settings.doorbell.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "确认此服务器已启用门铃后，即可在此注册。现在可以不配置门铃直接使用连接。"
     }
   ],
   "settings.doorbell.unregister": [
