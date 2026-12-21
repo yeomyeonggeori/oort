@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageCopy } from "@momo/core/testkit";
 import {
   approvalItem,
   mentionItem,
@@ -23,12 +25,19 @@ import {
   approvalRowControl,
   approvalsPanelState,
   decidableCount,
-  decisionNote,
+  decisionNote as buildDecisionNote,
   receiptSaidInPane,
   settledStatusLine,
-  APPROVED_RECEIPT,
-  REJECTED_RECEIPT,
 } from "./approvalsPanel";
+// 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
+const koCopy = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
+
+// 문장은 사전에 있다(#6044). 시험은 한국어 생성물로 풀어 예전과 같은 한국어를 단정한다.
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const decisionNote = (outcome: DecisionOutcome) => buildDecisionNote(outcome, ko);
+const APPROVED_RECEIPT = ko("inbox.approval.receiptApproved");
+const REJECTED_RECEIPT = ko("inbox.approval.receiptRejected");
 
 // =============================================================================
 // 웹 승인함의 계약 (goal W-AP1).
@@ -52,9 +61,9 @@ const AGENT: ActorNames = {
   name: "김인턴",
   handle: "kim-intern",
   isAgent: true,
-  ownerName: "곽성재",
+  ownerName: "한지후",
 };
-const HUMAN: ActorNames = { name: "곽성재", isAgent: false };
+const HUMAN: ActorNames = { name: "한지후", isAgent: false };
 
 function approval(status: ApprovalStatus, id = `approval-${status}`): Approval {
   return {
@@ -72,7 +81,7 @@ function approval(status: ApprovalStatus, id = `approval-${status}`): Approval {
 }
 
 function pendingRow(id = "approval-pending") {
-  return approvalItem(approval("pending", id), AGENT, "배포", NOW_MS);
+  return approvalItem(koCopy, approval("pending", id), AGENT, "배포", NOW_MS);
 }
 
 // ---- ① 다섯 갈래 -----------------------------------------------------------
@@ -149,7 +158,7 @@ describe("approvalRowControl", () => {
   it.each<ApprovalStatus>(["approved", "rejected", "expired", "cancelled"])(
     "이미 %s된 승인에는 결정 컨트롤이 붙지 않는다 (되돌릴 수 없는 액션)",
     (status) => {
-      const item = approvalItem(approval(status), AGENT, "배포", NOW_MS);
+      const item = approvalItem(koCopy, approval(status), AGENT, "배포", NOW_MS);
       expect(item.approvalId).toBeUndefined();
       expect(approvalRowControl(item, { offline: false })).toEqual({
         kind: "none",
@@ -166,7 +175,7 @@ describe("approvalRowControl", () => {
       hlcCount: 0,
       authorMemberId: "00000000-0000-7000-8000-000000000102",
       type: "text",
-      body: "@곽성재 배포 확인 부탁드립니다",
+      body: "@한지후 배포 확인 부탁드립니다",
       createdAtMs: NOW_MS - 30_000,
     };
     // 승인 대기 중인 **작업 실행** 행이다. 결정 컨트롤이 승인 행이 아니라
@@ -184,8 +193,8 @@ describe("approvalRowControl", () => {
     };
 
     for (const item of [
-      mentionItem(message, HUMAN, "배포", NOW_MS),
-      runItem(run, AGENT, "배포", NOW_MS),
+      mentionItem(koCopy, message, HUMAN, "배포", NOW_MS),
+      runItem(koCopy, run, AGENT, "배포", NOW_MS),
     ]) {
       expect(approvalRowControl(item, { offline: false })).toEqual({
         kind: "none",
@@ -200,7 +209,7 @@ describe("approvalRowControl", () => {
   });
 
   it("끊김은 자격을 만들지 못한다: 결정할 수 없는 행은 여전히 none", () => {
-    const settled = approvalItem(approval("approved"), AGENT, "배포", NOW_MS);
+    const settled = approvalItem(koCopy, approval("approved"), AGENT, "배포", NOW_MS);
     expect(approvalRowControl(settled, { offline: true })).toEqual({
       kind: "none",
     });
@@ -230,15 +239,15 @@ describe("approvalRowControl: 이 클라이언트가 이미 결정한 승인", (
   });
 
   it("결과 줄은 영수증 한 벌 그대로다: 승인·거부는 정본 영수증, 만료·취소는 이미 결정된 요청에 말하는 문장, 대기는 줄이 없다", () => {
-    expect(settledStatusLine("approved")).toBe(APPROVED_RECEIPT);
-    expect(settledStatusLine("rejected")).toBe(REJECTED_RECEIPT);
+    expect(settledStatusLine("approved", ko)).toBe(APPROVED_RECEIPT);
+    expect(settledStatusLine("rejected", ko)).toBe(REJECTED_RECEIPT);
     for (const status of ["expired", "cancelled"] as const) {
-      expect(settledStatusLine(status)).toBe(
+      expect(settledStatusLine(status, ko)).toBe(
         decisionNote({ kind: "superseded", status }).text
       );
     }
     // 끝난 상태가 아니면 말할 결과가 없다: 호출자가 이 값으로 「결정했다」를 판정한다.
-    expect(settledStatusLine("pending")).toBeNull();
+    expect(settledStatusLine("pending", ko)).toBeNull();
   });
 });
 
@@ -395,8 +404,8 @@ describe("decidableCount", () => {
     const items = [
       pendingRow("a"),
       pendingRow("b"),
-      approvalItem(approval("approved"), AGENT, "배포", NOW_MS),
-      approvalItem(approval("expired"), AGENT, "배포", NOW_MS),
+      approvalItem(koCopy, approval("approved"), AGENT, "배포", NOW_MS),
+      approvalItem(koCopy, approval("expired"), AGENT, "배포", NOW_MS),
     ];
     // 행은 넷, 해야 할 일은 둘.
     expect(items).toHaveLength(4);
@@ -407,7 +416,7 @@ describe("decidableCount", () => {
     // 같은 입력에 대해 배지의 수와 컨트롤이 붙는 행의 수가 어긋날 수 없다.
     const items = [
       pendingRow("a"),
-      approvalItem(approval("cancelled"), AGENT, "배포", NOW_MS),
+      approvalItem(koCopy, approval("cancelled"), AGENT, "배포", NOW_MS),
       pendingRow("c"),
     ];
     const withControls = items.filter(

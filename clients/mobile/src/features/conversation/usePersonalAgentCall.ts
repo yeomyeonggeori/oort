@@ -1,10 +1,10 @@
+import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import {callPersonalAgent} from '@momo/core/features/auth/personalAgentCall';
 import {SignerRefusal} from '@momo/core/features/auth/signedControl';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import {
   fetchWorkHosts,
   fetchWorkSessions,
-  sendMessage,
   uuidEq,
   type Channel,
   type Message,
@@ -12,10 +12,12 @@ import {
 } from '@momo/core/lib/api';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useWorkSessions} from '../agents/queries';
 import {lazyPhoneSigner} from '../work/ask/phoneSpawnPort';
 import {findSpawnedSession} from '../work/ask/model';
 import {spawnPort} from '../work/ask/spawnPort';
+import {sendLineSend} from './sendLine';
 import {
   personalAgentCallTarget,
   runPersonalAgentCall,
@@ -39,9 +41,9 @@ import type {TimelineSendFlags} from './useTimeline';
 // 간다. 못 찾으면 작업 목록으로 간다(엉뚱한 세션을 열어 주지 않는다).
 // =============================================================================
 
-export const CALL_WAIT_POLL_MS = 2_000;
-export const CALL_WAIT_TIMEOUT_MS = 20_000;
-export const CALL_RECEIVED_LINE = '내 맥이 받았어요. 작업 화면으로 가요.';
+const CALL_WAIT_POLL_MS = 2_000;
+const CALL_WAIT_TIMEOUT_MS = 20_000;
+const CALL_RECEIVED_KEY = 'chat.personalAgent.received' as const;
 
 export interface CallNotice {
   text: string;
@@ -96,6 +98,10 @@ export function usePersonalAgentCall(input: {
   );
   const latest = useRef(input);
   latest.current = input;
+  // 안내는 만들 때의 언어로 풀어 둔다(이 상태는 다른 묶음의 문장과 한 줄에 선다).
+  const formatMessage = useFormatMessage();
+  const formatRef = useRef(formatMessage);
+  formatRef.current = formatMessage;
   const openedRef = useRef(false);
 
   // 안내는 부른 방의 것이다. 다른 방으로 옮기면 걷는다(디자인 검수 M1: 이전 방의 실패 문장이
@@ -162,33 +168,37 @@ export function usePersonalAgentCall(input: {
         },
         current.deps ?? DEFAULT_DEPS,
       ).catch(
-        () => ({kind: 'unsent', clientMsgId: crypto.randomUUID()}) as const,
+        () => ({kind: 'unsent', clientMsgId: crypto.randomUUID()} as const),
       );
       const live = latest.current;
       if (run.kind === 'plain' || run.kind === 'unsent') {
         // 그 사이 사람이 다른 방으로 옮겨 갔을 수 있다(화면은 방마다 새로 마운트되지 않는다).
-        // 타임라인의 `send`는 지금 방으로 가므로 쓰지 않고, 쓰던 방으로 직접 보낸다(보안 검수 H1).
+        // 타임라인의 `send`는 지금 방으로 가므로 쓰지 않고, 쓰던 방으로 직접 보낸다(보안 검수 H1). 직접 보내도 세션의 보내기 줄을 지난다(#6805):
+        // 잠깐 끊긴 사이라면 같은 키로 스스로 다시 보내고, 같은 5분 선이다.
         if (live.channel !== null && uuidEq(live.channel.id, channelId)) {
           if (suppress) live.sendPlain(body, run.clientMsgId, {suppressUnfurl: true});
           else live.sendPlain(body, run.clientMsgId);
         } else {
-          void sendMessage(
-            workspaceId,
+          sendLineSend(workspaceId, {
+            clientMsgId: run.clientMsgId,
             channelId,
-            run.clientMsgId,
+            authorMemberId: current.selfId,
             body,
-            suppress ? {suppressUnfurl: true} : undefined,
-          ).catch(() => undefined);
+            createdAtMs: Date.now(),
+            sinceSeq: null,
+            status: 'sending',
+            ...(suppress ? {suppressUnfurl: true} : {}),
+          });
         }
         if (run.kind === 'plain') {
-          setNotice({text: run.sentence, tone: 'info'});
+          setNotice({text: failureMessageText(formatRef.current, run.message), tone: 'info'});
         }
         return;
       }
       live.ingest(run.message);
       if (run.call.state === 'called') {
         openedRef.current = false;
-        setNotice({text: CALL_RECEIVED_LINE, tone: 'info'});
+        setNotice({text: formatRef.current(CALL_RECEIVED_KEY), tone: 'info'});
         if (run.wait !== null) setWait(run.wait);
         else live.onOpenWorkList?.();
         return;
@@ -197,7 +207,10 @@ export function usePersonalAgentCall(input: {
         run.call.state === 'not_delivered' &&
         run.call.error instanceof SignerRefusal &&
         run.call.error.cancelled;
-      setNotice({text: run.call.text, tone: cancelled ? 'info' : 'error'});
+      setNotice({
+        text: failureMessageText(formatRef.current, run.call.message),
+        tone: cancelled ? 'info' : 'error',
+      });
     })();
     return true;
   }, []);

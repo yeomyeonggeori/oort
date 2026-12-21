@@ -245,8 +245,8 @@ mod tests {
             "displayName is required"
         );
         assert_eq!(
-            normalized_join_display_name("  곽성재  ").expect("trim"),
-            "곽성재"
+            normalized_join_display_name("  멤버 A  ").expect("trim"),
+            "멤버 A"
         );
     }
 }

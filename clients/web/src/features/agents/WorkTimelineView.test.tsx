@@ -270,28 +270,16 @@ describe("줄의 모션 (#4657, A1 모션 규칙)", () => {
     expect(q(moving, "work-timeline-dot")?.hasAttribute("data-still")).toBe(false);
   });
 
-  it("모션의 값은 새 숫자가 아니라 기존 사다리다: 새 줄은 불투명도만 표준 길이, 상태는 즉시 길이, 동작 줄이기는 0 (숫자는 브라우저 시험이 잰다)", () => {
-    // 이 계약의 숫자(A1 모션 규칙 1·2). 숫자 손기입은 `motion.css`에만 두는 것이 규칙이라(`raw_motion`) 시험도 상수와
-    // 조립한 정규식으로 읽는다.
-    const STANDARD = 240;
-    const INSTANT = 120;
+  it("모션의 값은 새 숫자가 아니라 기존 사다리다: 새 줄은 불투명도만 표준 길이, 상태는 색 전환만 (사다리·reduced-motion 숫자는 motion.test.ts가 잰다)", () => {
     const motion = readFileSync(resolve(process.cwd(), "src/design/motion.css"), "utf8");
-    const tokens = readFileSync(resolve(process.cwd(), "src/design/tokens.css"), "utf8");
     const view = readFileSync(resolve(process.cwd(), "src/features/agents/WorkTimelineView.tsx"), "utf8");
     // 새 줄: `motion-enter` = 불투명도 키프레임 + `--motion-standard`. 이동(transform)이 없다.
     expect(motion).toMatch(/@utility motion-enter \{\s*animation: motion-fade-in var\(--motion-standard\)/);
     const fade = motion.slice(motion.indexOf("@keyframes motion-fade-in"), motion.indexOf("@keyframes motion-fade-out"));
     expect(fade).toMatch(/opacity/);
     expect(fade).not.toMatch(/transform|translate|margin|top|height/);
-    expect(motion).toMatch(new RegExp(`--motion-standard:\\s*${STANDARD}ms`));
-    expect(motion).toMatch(new RegExp(`--motion-instant:\\s*${INSTANT}ms`));
-    // 상태 변화: 색 전환만이고 기본 전환 길이가 `--motion-instant`다.
-    expect(tokens).toMatch(/--default-transition-duration:\s*var\(--motion-instant\)/);
+    // 상태 변화: 색 전환만.
     expect(view).toContain("transition-colors");
     expect(view).toContain("data-arrived:motion-enter");
-    // 동작 줄이기: 사다리가 0ms가 된다.
-    const reduced = motion.slice(motion.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(new RegExp(`--motion-instant:\\s*${0}ms`));
-    expect(reduced).toMatch(new RegExp(`--motion-standard:\\s*${0}ms`));
   });
 });

@@ -1,7 +1,8 @@
+import type {LocaleService} from '@momo/core/i18n';
 import type {AgentRunProgress, Message} from '@momo/core/lib/api';
 import {
   agentCardModel,
-  type AgentApprovalCard,
+  type AgentApprovalCardModel,
 } from '@momo/core/features/timeline/agentCardModel';
 import {
   requestBundleModel,
@@ -21,7 +22,7 @@ export function hasAgentRequest(message: Message, directory: Directory): boolean
 }
 
 /** 가산 필드를 보내지 않는 서버는 지금 카드의 모양을 유지해요. */
-export function hasRequestBundle(card: AgentApprovalCard): boolean {
+export function hasRequestBundle(card: AgentApprovalCardModel): boolean {
   const bundle = card.bundle;
   return (
     !card.isResumeOffer &&
@@ -36,7 +37,8 @@ export function hasRequestBundle(card: AgentApprovalCard): boolean {
 
 /** 낱말·상태·값은 코어가 정하고, 폰은 현재 원장의 문과 명부만 보태요. */
 export function phoneRequestBundle(
-  card: AgentApprovalCard,
+  formatMessage: LocaleService['formatMessage'],
+  card: AgentApprovalCardModel,
   directory: Directory,
   viewerMemberId: string | undefined,
   gate: ApprovalGate | null,
@@ -59,6 +61,7 @@ export function phoneRequestBundle(
     },
     {
       nowMs,
+      formatMessage,
       run,
       viewerMemberId,
       viewerKind: viewer?.kind,
@@ -82,7 +85,7 @@ export function requestLoopIndex(
 ) {
   const byApproval = new Map<
     string,
-    {message: Message; card: AgentApprovalCard}
+    {message: Message; card: AgentApprovalCardModel}
   >();
   for (const message of messages) {
     if (message.type !== 'approval_request' || message.state === 'deleted')

@@ -33,7 +33,7 @@ const GONE: ChannelBrowseFailure = {kind: 'notFound', key: 'channels.browse.join
 const LOAD_NETWORK: ChannelBrowseFailure = {
   kind: 'network',
   key: 'channels.browse.loadNetwork',
-  values: {reason: '서버에 닿지 못했어요.'},
+  reasonRef: {key: 'connection.http.unreachable'},
 };
 
 const NOOP = () => {};

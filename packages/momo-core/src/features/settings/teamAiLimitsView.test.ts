@@ -364,7 +364,7 @@ describe("문장 (ko, 한국 시간)", () => {
     });
     const copy = limitRowCopy(rowOf(approx, "monthlyUsd"), approx, SEOUL, NOW);
     expect(copy.detail).toBe("약 US$12.50 이상 / US$20.00");
-    expect(copy.notes).toEqual(["단가를 모르는 모델로 한 요청 2건은 금액에 넣지 않았어요."]);
+    expect(copy.notes).toEqual(["모델 가격을 알 수 없는 요청 2건은 합계에서 뺐어요."]);
     const noLimit = status({ usage: { ...status().usage, monthEstimatedRuns: 1 } });
     expect(limitRowCopy(rowOf(noLimit, "monthlyUsd"), noLimit, SEOUL, NOW).detail).toBe("이번 달 약 US$12.50 이상");
   });
@@ -376,7 +376,7 @@ describe("문장 (ko, 한국 시간)", () => {
       usage: { ...status().usage, monthCostMicroUsd: 0, monthRuns: 4, monthUnpricedRuns: 4 },
     });
     const a = limitRowCopy(rowOf(unpriced, "monthlyUsd"), unpriced, SEOUL, NOW);
-    expect(a.notes).toEqual(["지금 쓰는 모델의 단가를 몰라 금액 한도를 켤 수 없어요. 토큰 한도를 써 보세요."]);
+    expect(a.notes).toEqual(["현재 모델의 가격을 알 수 없어 금액 한도를 켤 수 없어요. 토큰 한도를 써 보세요."]);
     // 아는 금액이 없으면 쓴 양을 지어내지 않는다.
     expect(a.detail).toBeNull();
     const none = status({
@@ -393,7 +393,7 @@ describe("문장 (ko, 한국 시간)", () => {
       monthlyUsdUnavailableReason: "model_unpriced",
     });
     expect(limitRowCopy(rowOf(inactive, "monthlyUsd"), inactive, SEOUL, NOW).notes).toEqual([
-      "지금 쓰는 모델의 단가를 몰라 이 금액 한도는 걸리지 않아요. 토큰 한도를 함께 써 보세요.",
+      "현재 모델의 가격을 알 수 없어 금액 한도가 적용되지 않아요. 토큰 한도도 설정해 보세요.",
     ]);
   });
 
@@ -429,7 +429,7 @@ describe("문장 (en)", () => {
     const usd = limitRowCopy(rowOf(s, "monthlyUsd"), s, US, NOW);
     expect(usd.detail).toBe("About $12.50 or more of $20.00");
     expect(usd.notes).toEqual([
-      "1 request on a model with no known price is not counted in the amount.",
+      "Requests excluded from the total due to unknown model pricing: 1.",
     ]);
   });
 

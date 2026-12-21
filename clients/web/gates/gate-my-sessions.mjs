@@ -86,8 +86,8 @@ const auth = {
     id: memberId,
     workspaceId,
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: "ws://my-sessions-gate.invalid/connection/websocket",
 };
@@ -108,8 +108,8 @@ const roster = [
     kind: "human",
     status: "active",
     role: "member",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
     channelCount: 1,
     channelIds: [channelId],
     capabilities: [],
@@ -216,7 +216,7 @@ function host(id, displayName, online) {
 const hosts = [
   host(
     offlineHostId,
-    "성재의 매우 긴 MacBook Pro 개발 호스트 이름",
+    "지후의 매우 긴 MacBook Pro 개발 호스트 이름",
     proveRedOffline
   ),
   host(onlineHostId, "개발실 Mac mini", true),
@@ -226,7 +226,7 @@ const hosts = [
   // 이 이름을 전폭 채움으로 만들면서 **가장 긴 이름에 가장 큰 강조**를 줬다
   // (2R H2). 폭이 이름을 따라가지 않는다는 주장은 이름 길이가 제각각인
   // 목록에서만 증명되므로, 자격 호스트 중 하나는 반드시 길어야 한다.
-  host(longNameHostId, "성재의 매우 긴 MacBook Pro 개발 호스트 이름 02", true),
+  host(longNameHostId, "지후의 매우 긴 MacBook Pro 개발 호스트 이름 02", true),
 ];
 
 function rootMessage(id, authorMemberId, body, seq) {
@@ -677,8 +677,8 @@ async function assertNarrowPanePicker(page, row) {
 // =============================================================================
 // hover 에서도 칩이 그릇을 잃지 않는가 (#1515 회전 2).
 //
-// 이 레포의 게이트들은 마우스를 **일부러** 치워 둔다(`gate-workstream.mjs:875` —
-// 커서가 남아 있으면 hover 잔상이 150ms 전이와 겹쳐 측정을 흔든다). 옳은 조치였지만
+// 이 레포의 게이트들은 마우스를 **일부러** 치워 둔다(커서가 남아 있으면
+// hover 잔상이 150ms 전이와 겹쳐 측정을 흔든다). 옳은 조치였지만
 // 값을 치렀다: 「그릇이 상호작용 상태에서 사라진다」는, 이 티켓이 다루는 바로 그
 // 결함을 **사진 찍은 레인이 하나도 없었다.** 회전 2 의 1.000 두 건은 리뷰어가 손으로
 // hover 프레임을 계측해 찾았고 그때 모든 게이트는 초록이었다.

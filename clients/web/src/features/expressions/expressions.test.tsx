@@ -1,8 +1,11 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
 import { act, useRef, useState } from "react";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { FIXTURE_AI_APPROVAL, FIXTURE_LIST, FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
+import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
 import { expressionChoice } from "@momo/core/features/expressions/cards";
 import { MANUAL_UPLOAD_CODES, type ExpressionDraft } from "@momo/core/features/expressions/types";
 import { expressionMessageModel } from "@momo/core/features/expressions/message";
@@ -29,10 +32,12 @@ function makeStore(code?: typeof MANUAL_UPLOAD_CODES[number]) {
 }
 const metadata = { name: "happy_dance", displayName: "신나는 춤", tags: ["축하"], subjectMemberId: null };
 const file = () => new File(["pixels"], "dance.gif", { type: "image/gif" });
-const wrapper = (store: ExpressionStore, content: React.ReactNode) => <ExpressionsContext.Provider value={store}>{content}</ExpressionsContext.Provider>;
+const wrapper = (store: ExpressionStore, content: React.ReactNode) => <LocaleProvider locale={ko}><ExpressionsContext.Provider value={store}>{content}</ExpressionsContext.Provider></LocaleProvider>;
 async function prepare(store: ExpressionStore, fromUrl = false) {
   return store.draft({ method: "POST", path: `${store.base}/expressions/${fromUrl ? "import" : "uploads"}`, body: fromUrl ? { ...metadata, url: "https://giphy.com/gifs/dance?tracking=removed" } : metadata, file: fromUrl ? undefined : file() });
 }
+let ko: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); resetSettledApprovalsForTest(); vi.clearAllMocks();
@@ -108,11 +113,7 @@ describe("team expressions web/desktop port", () => {
     fireEvent.click(button); await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
     expect(approve.mock.calls[0][0]).toMatchObject({ draftId: failed.draftId, revision: "2" });
   });
-  // #4912 (S3 묶음 검증 R4). 동작 줄이기에서는 큰 그림 대신 정지 썸네일을 그리므로 「보임」이 바뀌어도 그림 주소가
-  // 같다: <img>가 다시 만들어지지 않아 load가 다시 오지 않는다. 옛 코드는 load 시점에 보이는 경우에만 준비
-  // 신호를 냈고, 그림이 IntersectionObserver의 첫 보고보다 먼저 로드되면 등록·승인 단추가 영영 잠겼다.
-  // 움직임을 허용하면 보임이 주소를 큰 그림으로 바꿔 항상 보인 뒤에 로드되므로 그 경주가 없다.
-  // 제어되는 관찰자: 보고는 시험이 낸다.
+  // 그림 load와 화면에 들어왔다는 보고는 어느 쪽이 먼저 올 수도 있다.
   function controlledVisibility() {
     const callbacks: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
     vi.stubGlobal("IntersectionObserver", class {
@@ -137,6 +138,28 @@ describe("team expressions web/desktop port", () => {
     await waitFor(() => expect(button.disabled).toBe(false));
     expect(view.queryByText(/그림을 불러오는 중이에요/)).toBeNull();
     fireEvent.click(button); await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
+  });
+  it("registers a small static preview whose thumbnail and large rendition have identical bytes after a single load", async () => {
+    const sight = controlledVisibility();
+    const store = makeStore();
+    const draft = await prepare(store);
+    const picture = { ...draft.media!.thumb, width: 96, height: 72, bytes: 74, sha256: "ab41e27b79eddd7e43b62648aee63aae9d8848ec6fd731e0574fa05229f3abd3" };
+    draft.media = { small: picture, large: picture, thumb: picture };
+    vi.spyOn(store.transport, "image").mockResolvedValue("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABIAQAAAAAhHM3OAAAAEUlEQVR4nGNgGAWjYBQMdgAAA6gAAWVLVTIAAAAASUVORK5CYII=");
+    const approve = vi.fn();
+    const view = render(wrapper(store, <ExpressionDraftCard draft={draft} onReplace={() => {}} onApprove={approve} />));
+    await waitFor(() => expect(view.container.querySelector("img")).not.toBeNull());
+    const img = view.container.querySelector("img")!;
+    fireEvent.load(img);
+    fireEvent.click(view.getByRole("checkbox"));
+    const button = view.getByRole("button", { name: "팀 보관함에 등록" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    sight.report(true);
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect([img.width, img.height]).toEqual([96, 72]);
+    expect(view.queryByText(/그림을 불러오는 중이에요/)).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
   });
   it("keeps registration locked for a preview that loaded but was never on screen", async () => {
     reduceMotion(true); controlledVisibility();
@@ -169,12 +192,13 @@ describe("team expressions web/desktop port", () => {
     reduceMotion(false); const sight = controlledVisibility(); const ready = vi.fn();
     const store = makeStore(); const draft = await prepare(store);
     const view = render(wrapper(store, <ExpressionImage item={draft} size="large" onReady={ready} />));
-    // 보이기 전에는 정지 썸네일이다. 이 그림이 로드돼도 신호는 없다.
-    await waitFor(() => expect(view.container.querySelector("img")?.src).toContain("data:image/png"));
+    // 보이기 전에는 큰 그림의 첫 장면이다. 이 그림이 로드돼도 신호는 없다.
+    await waitFor(() => expect(view.container.querySelector("img")?.src).toContain("data:image/gif"));
+    const poster = view.container.querySelector("img")!.src;
     fireEvent.load(view.container.querySelector("img")!); await settle();
     expect(ready).not.toHaveBeenCalled();
     sight.report(true);
-    await waitFor(() => expect(view.container.querySelector("img")?.src).toContain("data:image/gif"));
+    await waitFor(() => expect(view.container.querySelector("img")!.src).not.toBe(poster));
     fireEvent.load(view.container.querySelector("img")!);
     await waitFor(() => expect(ready).toHaveBeenCalledTimes(1));
     await settle(); expect(ready).toHaveBeenCalledTimes(1);
@@ -194,30 +218,46 @@ describe("team expressions web/desktop port", () => {
     await act(async () => {});
     expect(view.queryByRole("button", { name: `${item.displayName} 다시 재생` })).toBeNull();
   });
-  it("uses static thumbnails for grid, reduced motion and offscreen items", async () => {
-    const store = makeStore(); await store.refresh(); const image = vi.spyOn(store.transport, "image");
-    vi.mocked(window.matchMedia).mockImplementation(() => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+  it.each(["reduced motion", "offscreen"])("uses only the first frame of large for a big GIF under %s", async (mode) => {
+    const store = makeStore();
+    const requests = vi.spyOn(store.transport, "image");
+    reduceMotion(mode === "reduced motion");
+    if (mode === "offscreen") controlledVisibility();
     const view = render(wrapper(store, <ExpressionImage item={FIXTURE_EXPRESSIONS[0]} size="large" />));
-    await waitFor(() => expect(view.container.querySelector("img")?.src).toContain("data:image/png"));
-    expect(image.mock.calls.every(([path]) => path.includes("size=thumb"))).toBe(true);
-    cleanup(); store.clearImages(); image.mockClear();
-    vi.mocked(window.matchMedia).mockImplementation(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
-    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
-    render(wrapper(store, <ExpressionImage item={FIXTURE_EXPRESSIONS[0]} size="large" />));
-    await waitFor(() => expect(image).toHaveBeenCalled());
-    expect(image.mock.calls.every(([path]) => path.includes("size=thumb"))).toBe(true);
+    await waitFor(() => expect(view.container.querySelector("img")).not.toBeNull());
+    // 두 장면짜리 서버 견본에서 첫 장면의 데이터 끝(두 번째 그림 제어 블록 앞)과 GIF 종결자.
+    const source = atob(FIXTURE_MEDIA.gif.bodyBase64);
+    const secondFrame = source.indexOf("\x21\xf9", source.indexOf("\x21\xf9") + 1);
+    expect(secondFrame).toBeGreaterThan(0);
+    expect(view.container.querySelector("img")!.src).toBe(`data:image/gif;base64,${btoa(source.slice(0, secondFrame) + "\x3b")}`);
+    expect(requests.mock.calls.map(([path]) => new URL(path, "https://fixture.invalid").searchParams.get("size"))).toEqual(["large"]);
+  });
+  it.each([
+    ["inline", false, ["thumb", "small"]],
+    ["reaction", false, ["thumb", "small"]],
+    ["medium", true, ["thumb"]],
+  ] as const)("keeps the image requests for a %s slot across visibility changes", async (size, still, expected) => {
+    const sight = controlledVisibility();
+    const store = makeStore();
+    const requests = vi.spyOn(store.transport, "image");
+    const view = render(wrapper(store, <ExpressionImage item={FIXTURE_EXPRESSIONS[0]} size={size} still={still} />));
+    await waitFor(() => expect(view.container.querySelector("img")).not.toBeNull());
+    sight.report(true); await settle();
+    sight.report(false); await settle();
+    sight.report(true); await settle();
+    expect(requests.mock.calls.map(([path]) => new URL(path, "https://fixture.invalid").searchParams.get("size"))).toEqual(expected);
   });
   it("shares emoticon/GIF views and confirmation gates destructive mutations", async () => {
     const store = makeStore(); await store.refresh(); const mutation = vi.spyOn(store, "mutate"); const pick = vi.fn();
     const view = render(wrapper(store, <TeamExpressionsPanel purpose="reaction" onPick={pick} />));
     // ADR-0218 §10 J2 + 2026-11-07(#5453) 증보: 두 보기는 큰 그림만 모은다. 파티 앵무새는 움직이는 작은 이모티콘(`emoji` 종류)이라 어느 보기도 아니고 이모지 탭의 것이며,
     // 움직이는 큰 이모티콘 둘은 GIF 보기에 있다(자세한 분포는 ExpressionKind.test.tsx). 움직이지 않는 큰 그림은 이 보관함에 없어 이모티콘 보기는 비어 있고, 패널은
-    // 등록이 있는 첫 보기(GIF)에서 열린다. 보기 이름은 사전의 것이고 이 시험은 제공자 없는 고정 영어 사전으로 돈다: 「Emoticon」 · 「GIF」. 기대값은 사전에서 읽지 않고 글자로 적는다.
+    // 등록이 있는 첫 보기(GIF)에서 열린다. 보기 이름은 사전의 것이고 이 시험은 한국어 사전으로 돈다: 「이모티콘」 · 「GIF」. 기대값은 사전에서 읽지 않고 글자로 적는다.
     const labels = () => view.queryAllByRole("button", { name: /반응으로 고르기$/ }).map((button) => button.getAttribute("aria-label")).sort();
     expect(labels()).toEqual(["기절 반응으로 고르기", "엄지척 반응으로 고르기"]);
-    fireEvent.click(view.getByLabelText("Emoticon")); expect(labels()).toEqual([]);
+    fireEvent.click(view.getByLabelText("이모티콘")); expect(labels()).toEqual([]);
     fireEvent.click(view.getByLabelText("GIF"));
-    fireEvent.change(view.getByLabelText("Search GIFs"), { target: { value: "ㄱㅈ" } });
+    fireEvent.change(view.getByLabelText("GIF 검색"), { target: { value: "ㄱㅈ" } });
     fireEvent.click(view.getByRole("button", { name: "기절 반응으로 고르기" })); expect(pick).toHaveBeenCalledWith(":ki_jeol:");
     // 항목 메뉴는 칸의 오른쪽 클릭으로 열린다(예전 「관리」 단추 자리, owner 2026-11-07 #5453).
     fireEvent.contextMenu(view.getByRole("button", { name: "기절 반응으로 고르기" }));
@@ -252,13 +292,13 @@ describe("team expressions web/desktop port", () => {
     expect(view.queryByTestId("team-expressions")).toBeTruthy();
     store.transport.json = vi.fn().mockRejectedValue(new Error("unreachable"));
     await act(() => store.refresh()); expect(within(view.getByTestId("team-expressions-error")).getByRole("button")).toBeTruthy();
-    await act(async () => { store.setOffline(true); }); expect(view.getByText(/You're offline\. We'll reload the pictures/)).toBeTruthy();
+    await act(async () => { store.setOffline(true); }); expect(view.getByText(/오프라인이에요\. 연결되면 그림을 다시 불러와요\./)).toBeTruthy();
     const fresh = makeStore(); await fresh.refresh();
     for (const item of fresh.getSnapshot().cache.items) await fresh.mutate({ method: "DELETE", path: `${fresh.base}/expressions/${item.id}` });
     await act(async () => { view.rerender(wrapper(fresh, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />)); });
     expect(view.getByRole("button", { name: "첫 그림 올리기" })).toBeTruthy();
   });
-  // #5330 owner 11-05 「자꾸 불러오는중이 뜨는데」 — 웹 쪽 원인: 새로 읽기마다(창 초점·30초) 그림 캐시를 전부 걷어서 보이는 그림이 모두 다시 내려받아졌다.
+  // #5330 (목록 갱신 시 불필요한 로딩 상태 재노출 방지) — 웹 쪽 원인: 새로 읽기마다(창 초점·30초) 그림 캐시를 전부 걷어서 보이는 그림이 모두 다시 내려받아졌다.
   it("a routine refresh of an unchanged list neither re-downloads the pictures nor changes the image epoch (#5330)", async () => {
     const store = makeStore(); await store.refresh();
     store.transport.image = vi.fn(async () => "data:image/png;base64,AA==");

@@ -47,9 +47,10 @@ use momo_webhook::{
 use momo_webhook::{
     author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_signal_in_tx,
     execution_site_confirmed_for_target_in_tx, human_eligible_for_webhook_channel, ingress_gate,
-    insert_signal_state_in_tx, is_self_outbound_reentry, outbound_delivery_exists_in_tx,
-    record_signal_paused_with_inbox_in_tx, AddressGateState, IngressGate, OutboundReentryHeaders,
-    RemainingChecks, SignalAddress, SignalDispatch, SignalGroupInput,
+    insert_signal_state_in_tx, is_self_outbound_reentry, is_signal_group_idle_in_tx,
+    outbound_delivery_exists_in_tx, record_signal_paused_with_inbox_in_tx, AddressGateState,
+    IngressGate, OutboundReentryHeaders, RemainingChecks, SignalAddress, SignalDispatch,
+    SignalGroupInput,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -516,13 +517,14 @@ pub const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
     group_idle: false,
 };
 
-/// Populate `assignee_person_valid` (ADR-0235 D2 · D4 · D9, #7832) and `execution_site_confirmed`
-/// (#7761) from live tenant DB state while leaving `switches_on` and `group_idle` closed via
-/// `UNANSWERED_CHECKS`.
+/// Populate `assignee_person_valid` (ADR-0235 D2 · D4 · D9, #7832), `execution_site_confirmed`
+/// (#7761), and `group_idle` (#7833) from live tenant DB state while leaving `switches_on` closed
+/// via `UNANSWERED_CHECKS`. Missing or blank `group_key` fails closed (`group_idle = false`).
 pub async fn remaining_checks_for_ingress_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     target: &IngressTarget,
+    group_key: Option<&str>,
 ) -> Result<RemainingChecks, momo_db::DbError> {
     let assignee_person_valid = match target.assignee_member_id {
         Some(assignee_id) => {
@@ -533,9 +535,16 @@ pub async fn remaining_checks_for_ingress_in_tx(
     };
     let execution_site_confirmed =
         execution_site_confirmed_for_target_in_tx(conn, workspace_id, target).await?;
+    let group_idle = match group_key.filter(|k| !k.trim().is_empty()) {
+        Some(key) => {
+            is_signal_group_idle_in_tx(conn, workspace_id, target.installation_id, key).await?
+        }
+        None => false,
+    };
     Ok(RemainingChecks {
         assignee_person_valid,
         execution_site_confirmed,
+        group_idle,
         ..UNANSWERED_CHECKS
     })
 }
@@ -790,7 +799,7 @@ async fn commit_ingress(
         .group_key_path
         .as_ref()
         .map(|path| path.iter().map(String::as_str).collect());
-    let group_key = compute_signal_group_key(&SignalGroupInput {
+    let computed_group_key = compute_signal_group_key(&SignalGroupInput {
         workspace_id,
         address_id: target.installation_id,
         path: path_refs.as_deref(),
@@ -799,8 +808,11 @@ async fn commit_ingress(
         received_at: chrono::Utc::now(),
         previous_same_body: None,
     })
-    .map(|computed| computed.key)
-    .unwrap_or_else(|_| format!("siggrp:{body_sha256}"));
+    .ok()
+    .map(|computed| computed.key);
+    let group_key = computed_group_key
+        .clone()
+        .unwrap_or_else(|| format!("siggrp:{body_sha256}"));
 
     let raw_meta = raw_payload.map(|raw| RawPayloadPropsMeta {
         redacted_count: raw.redacted_count,
@@ -934,9 +946,15 @@ async fn commit_ingress(
         insert_signal_state_in_tx(conn, workspace_id, signal_id, sent.message.id).await?;
     }
 
-    // #7761 · #7832: evaluate live assignee eligibility and execution-site confirmation while
-    // keeping `switches_on` and `group_idle` closed via `UNANSWERED_CHECKS`.
-    let remaining = remaining_checks_for_ingress_in_tx(conn, workspace_id, target).await?;
+    // #7761 · #7832 · #7833: evaluate live assignee eligibility, execution-site confirmation, and
+    // group_idle for the computed group key while keeping `switches_on` closed via `UNANSWERED_CHECKS`.
+    let remaining = remaining_checks_for_ingress_in_tx(
+        conn,
+        workspace_id,
+        target,
+        computed_group_key.as_deref(),
+    )
+    .await?;
     let _ground = signal_run_in_tx(
         conn,
         SignalAddress {
@@ -951,7 +969,7 @@ async fn commit_ingress(
             author_member_id: target.author_member_id,
             body: &body_for_signal,
             hlc_ts: sent.message.hlc_ts,
-            group_key: &group_key,
+            group_key: computed_group_key.as_deref().unwrap_or(""),
             self_reentry,
         },
         &gate_state,

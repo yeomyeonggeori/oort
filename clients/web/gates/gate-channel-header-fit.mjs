@@ -115,8 +115,6 @@ const MAX_TWO_LINE_HEADER_PX = 105;
  * 이름 글과 토픽이 한 꼬리에 서면 토픽의 여백 4px이 이름 글 몫에서 빠진다. 보이는 이름 글은 이보다 좁은 조각이 아니다.
  */
 const NAMES_MIN_PX = 8 * 16 - 4;
-/** 참가 중의 Live 칩·이름 글이 서는 머리 안쪽 폭의 문턱(`channel-head-live-joined`: 26rem). 이 밑이면 둘이 함께 양보한다. */
-const JOINED_CHIP_MIN_INNER = 26 * 16;
 /** 줄바꿈한 툴팁의 줄 수 상한. 긴 영문 이름(85자)이 폰 320에서 세 줄이다: 판에 맞추려고 폭을 너무 좁혀 길쭉해지면 넘는다. */
 const TOOLTIP_MAX_LINES = 4;
 /** 글자 크기·밀도의 루트 속성 값. 계산된 값은 `design/appearance/{typography-scale,density}.css`가 정한다. */
@@ -141,12 +139,12 @@ const NAMES = {
 const LONG_TOPIC =
   "release-2026-08 운영 토픽: 온콜 교대, 배포 판단, 고객 영향, 롤백 조건을 이 채널에서 함께 기록합니다. " +
   "긴 문장도 헤더의 다른 컨트롤을 밀어내지 않으며, 전체 내용은 키보드로 열어 읽을 수 있어야 합니다.";
-const LONG_PEER = "곽성재님의 아주아주 긴 이름을 가진 에이전트 어시스턴트 (운영팀 온콜 담당)";
+const LONG_PEER = "한지후님의 아주아주 긴 이름을 가진 에이전트 어시스턴트 (운영팀 온콜 담당)";
 const SHORT_PEER = "이도현";
 /** 허들 참가자 5명: 요약은 앞의 둘과 「외 3명」(`huddleParticipantSummary`)이라 긴 이름 둘이면 한 줄이 300px 가까이 된다. */
 const HUDDLE_PARTICIPANTS = [
   "Nadia Rahman — 제품 디자인 운영",
-  "곽성재 — 웹 클라이언트 담당",
+  "한지후 — 웹 클라이언트 담당",
   "이도현",
   "팀원 1",
   "팀원 2",
@@ -213,8 +211,8 @@ function roster(scene) {
       id: ownerId,
       kind: "human",
       role: "owner",
-      displayName: "곽성재",
-      handle: "seongjae",
+      displayName: "한지후",
+      handle: "jihu",
       channelIds: [channelId, dmChannelId],
     }),
   ];
@@ -329,7 +327,7 @@ async function installRoutes(context, scene, withPlan) {
       return json(route, {
         accessToken: "gate-only-not-a-credential",
         refreshToken: "gate-only-not-a-credential",
-        member: { id: ownerId, workspaceId, kind: "human", displayName: "곽성재", handle: "seongjae" },
+        member: { id: ownerId, workspaceId, kind: "human", displayName: "한지후", handle: "jihu" },
         realtimeWebSocketUrl: "ws://header-fit-gate.invalid/connection/websocket",
       });
     }
@@ -527,14 +525,15 @@ async function openScene(browser, scene, withPlan) {
     );
   }
   if (scene.huddle) {
-    // 서 있는 허들이면 칩 + 참가 단추가 선다. `joined`는 참가를 눌러 마이크 묶음·나가기까지 세운다
+    // 서 있는 허들이면 칩 + 참가 단추가 선다. `joined`는 참가를 눌러 「참가 중」 칩만 세운다(마이크 · 나가기는 떠 있는 줄이고 머리에 없다, #2766)
     // (접속은 `huddle-gate` 빌드가 가짜로 대신한다: `loadHuddleRuntime`).
     await page.getByTestId("huddle-join").waitFor({ timeout: 15_000 });
     await page.getByTestId("huddle-live").waitFor({ timeout: 15_000 });
     if (scene.huddle === "joined") {
       await page.getByTestId("huddle-join").click();
-      await page.getByTestId("huddle-microphone").waitFor({ timeout: 15_000 });
-      await page.getByTestId("huddle-leave").waitFor({ timeout: 15_000 });
+      await page
+        .locator('[data-testid="huddle-live"][data-huddle-chip="joined"]')
+        .waitFor({ timeout: 15_000 });
     }
   }
   if (withPlan) {
@@ -666,19 +665,18 @@ const fmt = (box) =>
   `[${box.left.toFixed(1)}→${box.right.toFixed(1)}, ${box.top.toFixed(1)}→${box.bottom.toFixed(1)}]`;
 
 /** 허들 장면에서 서는 허들 단추의 id. */
-function huddleControlIds(scene, width) {
-  if (scene.huddle === "joined") {
-    return ["huddle-microphone", ...(width >= 600 ? ["huddle-mic-devices"] : []), "huddle-leave"];
-  }
+function huddleControlIds(scene) {
+  // 참가 중에는 머리에 허들 단추가 없다: 「참가 중 N」 칩 하나이고 마이크 · 나가기는 떠 있는 줄에 한 벌이다(#2766).
+  if (scene.huddle === "joined") return [];
   return [scene.huddle === "active" ? "huddle-join" : "huddle-start"];
 }
 
-/** 단추 집합의 기대. DM은 서는 단추가 종류마다 달라 개수 하한만 본다. */
+/** 단추 집합의 기대 (#6680: 돋보기 · 멤버 수 · 허들이 한 그릇, ⋮는 그릇 밖; 터미널·고정은 ⋮ 안). */
 function expectedControls(scene, withPlan, width) {
   const drawer = width < 600 ? ["open-sidebar-drawer"] : [];
-  if (scene.kind === "dm") return { min: drawer.length + 2 + (withPlan ? 2 : 0) };
-  const base = ["open-pin-list", "channel-member-count", ...huddleControlIds(scene, width), "channel-title-menu"];
-  const dock = withPlan ? ["work-plan-dock", "open-terminal-dock"] : [];
+  if (scene.kind === "dm") return { min: drawer.length + 2 + (withPlan ? 1 : 0) };
+  const base = ["channel-search", "channel-member-count", ...huddleControlIds(scene), "channel-title-menu"];
+  const dock = withPlan ? ["work-plan-dock"] : [];
   return { ids: [...drawer, ...dock, ...base] };
 }
 
@@ -748,16 +746,8 @@ function judge(m, ctx) {
     add("scene", "계획 독이 선 장면인데 독이 없다");
   }
   if (scene.ambiguous && !m.handle) add("scene", "핸들 장면인데 구분용 핸들이 서지 않았다");
-  // 참가 가능한 허들의 칩은 늘 선다. 참가 중의 칩은 폰 폭(600 미만, `wide-only`)과 머리 안쪽 폭이 26rem 밑일 때(`channel-head-live-joined`)
-  // 마이크·나가기를 위해 먼저 양보한다(#1886 B-1, #5184). 양쪽 방향을 다 잰다: 서야 할 때 안 서도, 빠져야 할 때 서도 어긴 것이다.
-  const innerWidth = m.headerInnerRight - m.headerInnerLeft;
-  if (scene.huddle) {
-    const chipWanted = scene.huddle === "active" || (width >= 600 && innerWidth >= JOINED_CHIP_MIN_INNER);
-    if (chipWanted && !m.chip) add("scene", "허들 장면인데 Live 칩이 서지 않았다");
-    if (!chipWanted && m.chip) {
-      add("scene", `참가 중인데 머리 안쪽 폭 ${innerWidth.toFixed(0)}px(문턱 ${JOINED_CHIP_MIN_INNER})에서 Live 칩이 양보하지 않았다`);
-    }
-  }
+  // 허들 칩은 어느 폭에서도 늘 선다(#2766): 머리에 다른 허들 컨트롤이 없어 칩이 「지금 통화 중」을 말하는 유일한 표지다(옛 양보 규칙은 없어졌다).
+  if (scene.huddle && !m.chip) add("scene", "허들 장면인데 허들 칩이 서지 않았다");
   if (scene.huddle && !m.names) add("scene", "허들 장면인데 참가자 이름 글(huddle-participants)이 DOM에 없다");
 
   const handleState = handleVisibility(m);
@@ -906,7 +896,9 @@ function judge(m, ctx) {
   const menu = groupControls.find((control) => control.id === "channel-title-menu");
   if (menu && controlRows >= 2) {
     const sameRow = groupControls.filter((control) => Math.abs(control.rect.top - menu.rect.top) <= 6);
-    if (sameRow.length === 1) {
+    // 참가 중에는 머리에 허들 단추가 없고 「참가 중」 칩이 ⋮ 바로 앞 이웃이다(#2766): 칩과 한 줄이면 외톨이가 아니다.
+    const chipMate = m.chip !== null && Math.abs(m.chip.rect.top - menu.rect.top) <= 6;
+    if (sameRow.length === 1 && !chipMate) {
       add("orphan-menu", `⋮(channel-title-menu)가 컨트롤 ${controlRows}줄 중 혼자 한 줄을 차지한다 ${fmt(menu.rect)}`);
     }
   }

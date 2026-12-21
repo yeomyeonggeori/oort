@@ -1,27 +1,28 @@
 import { cn } from "@/design/lib/cn";
 import { CHIP_CLASS } from "@/features/common/chip";
 import {
-  APPROVAL_STATUS_LABEL,
-  TURN_STATUS_LABEL,
+  APPROVAL_STATUS_KEYS,
+  TURN_STATUS_KEYS,
   type AgentTurnStatus,
   type ApprovalStatus,
 } from "@momo/core/features/timeline/agentCardModel";
 import {
-  loginHandoffStatusLabel,
+  loginHandoffStatusKey,
   type LoginHandoffCard,
   type LoginHandoffOutcome,
   type LoginHandoffPhase,
 } from "@momo/core/features/timeline/loginHandoffCard";
 import {
-  COMPLETION_OUTCOME_LABEL,
+  COMPLETION_OUTCOME_LABEL_KEY,
   COMPLETION_OUTCOME_TONE,
   type CompletionOutcome,
 } from "@momo/core/features/timeline/completionReportCard";
 import {
-  ACTION_RESULT_STATUS_LABEL,
+  actionResultStatusLabel,
   type ActionResultStatus,
 } from "@momo/core/features/timeline/actionResultCard";
 import { COMPLETION_TONE_CLASS } from "./completionTone";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // The one status chip vocabulary for agent surfaces (R-1 §4).
@@ -60,26 +61,28 @@ const APPROVAL_CHIP_CLASS: Readonly<Record<ApprovalStatus, string>> = {
 
 /** Agent turn lifecycle chip: queued / thinking / streaming / done / error … */
 export function TurnChip({ status }: { status: AgentTurnStatus }) {
+  const formatMessage = useFormatMessage();
   return (
     <span
       data-testid="agent-status-chip"
       data-status={status}
       className={cn(CHIP_CLASS, TURN_CHIP_CLASS[status])}
     >
-      {TURN_STATUS_LABEL[status]}
+      {formatMessage(TURN_STATUS_KEYS[status])}
     </span>
   );
 }
 
 /** Approval lifecycle chip, verbatim from the `approval_status` PG enum. */
 export function ApprovalChip({ status }: { status: ApprovalStatus }) {
+  const formatMessage = useFormatMessage();
   return (
     <span
       data-testid="agent-status-chip"
       data-status={status}
       className={cn(CHIP_CLASS, APPROVAL_CHIP_CLASS[status])}
     >
-      {APPROVAL_STATUS_LABEL[status]}
+      {formatMessage(APPROVAL_STATUS_KEYS[status])}
     </span>
   );
 }
@@ -111,6 +114,7 @@ const LOGIN_HANDOFF_CHIP_CLASS: Readonly<
 };
 
 export function LoginHandoffChip({ card }: { card: LoginHandoffCard }) {
+  const formatMessage = useFormatMessage();
   const key = card.outcome ?? card.phase;
   return (
     <span
@@ -118,7 +122,7 @@ export function LoginHandoffChip({ card }: { card: LoginHandoffCard }) {
       data-status={key}
       className={cn(CHIP_CLASS, LOGIN_HANDOFF_CHIP_CLASS[key])}
     >
-      {loginHandoffStatusLabel(card)}
+      {formatMessage(loginHandoffStatusKey(card))}
     </span>
   );
 }
@@ -139,6 +143,7 @@ export function LoginHandoffChip({ card }: { card: LoginHandoffCard }) {
  * 의 tokens 락에 걸린다.
  */
 export function CompletionReportChip({ outcome }: { outcome: CompletionOutcome }) {
+  const formatMessage = useFormatMessage();
   return (
     <span
       data-testid="agent-status-chip"
@@ -149,7 +154,7 @@ export function CompletionReportChip({ outcome }: { outcome: CompletionOutcome }
         COMPLETION_TONE_CLASS[COMPLETION_OUTCOME_TONE[outcome]]
       )}
     >
-      {COMPLETION_OUTCOME_LABEL[outcome]}
+      {formatMessage(COMPLETION_OUTCOME_LABEL_KEY[outcome])}
     </span>
   );
 }
@@ -180,13 +185,14 @@ const ACTION_RESULT_CHIP_CLASS: Readonly<
 };
 
 export function ActionResultChip({ status }: { status: ActionResultStatus }) {
+  const formatMessage = useFormatMessage();
   return (
     <span
       data-testid="agent-status-chip"
       data-status={status}
       className={cn(CHIP_CLASS, ACTION_RESULT_CHIP_CLASS[status])}
     >
-      {ACTION_RESULT_STATUS_LABEL[status]}
+      {actionResultStatusLabel(formatMessage, status)}
     </span>
   );
 }

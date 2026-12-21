@@ -1,7 +1,7 @@
 import type {Member, Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
 import {AccessibilityInfo} from 'react-native';
 
@@ -66,8 +66,8 @@ function member(id: string): RosterMember {
     workspaceId: WS,
     kind: id === AGENT ? 'agent' : 'human',
     status: 'active',
-    displayName: id === AGENT ? '김인턴' : '곽성재',
-    handle: id === AGENT ? 'intern-kim' : 'seongjae',
+    displayName: id === AGENT ? '김인턴' : '한지후',
+    handle: id === AGENT ? 'intern-kim' : 'jihu',
     channelCount: 0,
     channelIds: [],
     capabilities: [],
@@ -77,7 +77,7 @@ function member(id: string): RosterMember {
 }
 
 const DIRECTORY = makeDirectory([member(SELF), member(AGENT)]);
-const ME = {id: SELF, workspaceId: WS, displayName: '곽성재'} as Member;
+const ME = {id: SELF, workspaceId: WS, displayName: '한지후'} as Member;
 const GATE: ApprovalGate = {approvalId: 'ap-1', reversible: false, expiresAtMs: null};
 const GATES = new Map([['ap-1', GATE]]);
 
@@ -170,6 +170,11 @@ describe('#2595 — 로터에서 승인·거부에 닿는다', () => {
     // 버튼과 같은 낱말이다 — 눈과 귀가 같은 것을 같은 이름으로 부른다.
     expect(screen.getByTestId('card-approval-ap-1-approve').props.accessibilityLabel).toBe('승인');
     expect(screen.getByTestId('card-approval-ap-1-reject').props.accessibilityLabel).toBe('거부');
+    expect(
+      within(screen.getByTestId('card-approval-ap-1-actions'))
+        .getAllByRole('button')
+        .map(button => button.props.testID),
+    ).toEqual(['card-approval-ap-1-approve', 'card-approval-ap-1-reject']);
   });
 
   it('「승인」 동작은 버튼과 같은 결정을 한 번 보낸다', async () => {

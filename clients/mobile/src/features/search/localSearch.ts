@@ -29,13 +29,16 @@ export const SEARCH_KINDS: readonly SearchKind[] = ['all', 'messages', 'channels
 /** 「전체」 화면에서 묶음마다 먼저 보이는 건수. 넘으면 그 묶음의 「더 보기」가 그 종류 칩으로 보낸다. */
 export const PREVIEW_COUNT = {channels: 3, people: 3, messages: 3} as const;
 
+/** 최근 기록이 없는 첫 화면 제안 상한 (#7513 P2-2): 이미 받은 목록에서 내 채널 4 · 사람 6. */
+export const SUGGEST_LIMIT = {channels: 4, people: 6} as const;
+
 /** 단어의 경계로 읽는 글자. 이름 가운데의 `-`·공백·`_` 뒤에서 시작하는 일치가 「단어 시작」이다. */
 const WORD_BREAKS = new Set([' ', '-', '_', '.', '/', '·', ':']);
 
 export type NameRank = 0 | 1 | 2 | 3 | 4 | 5;
 /** `[시작, 끝)` 코드포인트 위치. 오름차순이고 서로 겹치지 않는다. */
 export type MatchRanges = ReadonlyArray<readonly [number, number]>;
-export interface NameMatch {
+interface NameMatch {
   rank: NameRank;
   ranges: MatchRanges;
 }
@@ -124,7 +127,7 @@ export function queryRanges(text: string, query: string): MatchRanges {
   return ranges;
 }
 
-export interface HighlightPart {
+interface HighlightPart {
   text: string;
   match: boolean;
 }
@@ -212,4 +215,39 @@ export function matchPeople(
 /** 「전체」 화면의 첫 몇 건과, 더 있는지. */
 export function previewOf<T>(items: readonly T[], limit: number): {shown: T[]; more: boolean} {
   return {shown: items.slice(0, limit), more: items.length > limit};
+}
+
+/**
+ * 기록이 없는 첫 화면 제안 채널(#7513 P2-2): 이미 받은 내 채널에서 홈 목록 순서를 유지해 최대 `limit`개.
+ * 추가 네트워크 요청은 없다.
+ */
+export function suggestChannels(
+  channels: readonly Channel[],
+  limit: number = SUGGEST_LIMIT.channels,
+): Channel[] {
+  const out: Channel[] = [];
+  for (const channel of channels) {
+    if (channel.kind === 'dm' || channel.name === undefined || channel.name === '') continue;
+    out.push(channel);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/**
+ * 기록이 없는 첫 화면 제안 사람(#7513 P2-2): 이미 받은 명부에서 나·비활성을 빼고 최대 `limit`명.
+ * 추가 네트워크 요청은 없다.
+ */
+export function suggestPeople(
+  members: readonly RosterMember[],
+  selfMemberId: string,
+  limit: number = SUGGEST_LIMIT.people,
+): RosterMember[] {
+  const out: RosterMember[] = [];
+  for (const member of members) {
+    if (member.status !== 'active' || uuidEq(member.id, selfMemberId)) continue;
+    out.push(member);
+    if (out.length >= limit) break;
+  }
+  return out;
 }

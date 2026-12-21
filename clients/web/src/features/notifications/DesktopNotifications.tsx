@@ -1,4 +1,4 @@
-import { missingMemberLabel } from "@momo/core/features/workspace/directory";
+import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entryDismiss";
 import { isBelowHistoryFloor } from "@momo/core/features/channels/dmLeave";
 import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "react";
@@ -123,6 +123,9 @@ export function DesktopNotifications() {
   const formatMessage = useFormatMessage();
   const formatRef = useRef(formatMessage);
   formatRef.current = formatMessage;
+  useEffect(() => {
+    osNotifier(formatMessage);
+  }, [formatMessage]);
   const aliveRef = useRef(true);
   useEffect(() => {
     aliveRef.current = true;
@@ -223,7 +226,11 @@ export function DesktopNotifications() {
       isThreadVisible: (rootId) => isThreadViewed(rootId),
       actorFor: (memberId) => {
         const member = memberFor(current.directory, memberId);
-        if (!member) return missingMemberLabel(current.directory);
+        if (!member) {
+          return messagesRef.current.formatMessage(
+            missingMemberLabelKey(current.directory)
+          );
+        }
         return actorToken({
           name: member.displayName,
           handle: member.kind === "agent" ? member.handle : undefined,
@@ -232,6 +239,7 @@ export function DesktopNotifications() {
       },
       inviteLinkSentence: () =>
         messagesRef.current.formatMessage("notifications.inviteLink.fallback"),
+      formatMessage: (key, values) => messagesRef.current.formatMessage(key, values as never),
       // 작업 권한 요청(#5595): 승인 카드를 열 수 있는 데스크탑 셸만 원장을 준다. 원장은 서버가 말한 값(캐시)뿐이다.
       ...(isDesktop()
         ? {
@@ -316,7 +324,7 @@ export function DesktopNotifications() {
       dm: "dm",
       "thread-reply": "thread-reply",
     };
-    osNotifier().offer({
+    osNotifier(formatRef.current).offer({
       // 작업 권한 요청(#5595)은 로컬 칸의 「응답 필요」 배너와 한 묶음이다: 같은 순간(맥에서 실행 허락을 기다림)을 같은
       // 제목으로 말하고, 묶이면 「응답 필요 N건」에 세션 이름·칸 이름이 나란히 선다(design-review M-1).
       kind: bannerGroup ?? kindMap[decision.notification.kind],

@@ -6,6 +6,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type RosterMember } from "@momo/core/lib/api";
 import { ProfileAvatarField } from "./ProfileAvatarField";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+
+// 화면 문장을 한국어로 단정한다: 공급자가 없으면 번들된 영어로 물러난다.
+const ko = await koreanLocale();
 
 const upload = vi.hoisted(() => vi.fn());
 const removeMyAvatar = vi.hoisted(() => vi.fn());
@@ -45,7 +50,7 @@ function me(avatarUrl?: string): RosterMember {
     workspaceId: "w",
     kind: "human",
     status: "active",
-    displayName: "곽성재",
+    displayName: "한지후",
     handle: "k",
     ...(avatarUrl ? { avatarUrl } : {}),
     channelCount: 0,
@@ -63,11 +68,14 @@ async function mount(member: RosterMember, offline = false): Promise<HTMLElement
   root = createRoot(host);
   await act(async () => {
     root?.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(ProfileAvatarField, { workspaceId: "w", me: member, offline })
-      )
+      createElement(LocaleProvider, {
+        locale: ko,
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(ProfileAvatarField, { workspaceId: "w", me: member, offline })
+        ),
+      })
     );
   });
   return host;

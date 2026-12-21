@@ -19,9 +19,10 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import {
   DropdownMenu,
@@ -58,6 +59,7 @@ import {
 } from "@momo/core/features/workbench/dockStore";
 import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import { desktopStart, detectLocalHarnesses, type PtyProgram } from "@/lib/tauri";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { readAiDefaults, useAiDefaults } from "@/features/settings/aiDefaultsStore";
 import {
   checkingAccountLine,
@@ -121,7 +123,7 @@ import {
   toggleDockFullscreen,
   useDockState,
 } from "./dockState";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 
 // Reading this as: 로컬 터미널 도크(⌃`) for internal team users on Tauri desktop,
 // density 7/10, motion 0/10.
@@ -237,6 +239,7 @@ export function LocalTerminalDock({
   const pickedRef = useRef(false);
   const [jumpOpen, setJumpOpen] = useState(false);
   const [harnesses, setHarnesses] = useState<LocalHarnessProbe[]>([]);
+  const formatMessage = useFormatMessage();
   const aiPrefs = useAiDefaults();
   const launchSourceRef = useRef(launchSource);
   launchSourceRef.current = launchSource;
@@ -501,7 +504,7 @@ export function LocalTerminalDock({
       try {
         const saved = (launchSourceRef.current?.deps.prefs ?? readAiDefaults)().localTerminal;
         if (saved?.kind === "profile" && saved.harness === id && saved.label !== null) {
-          setNotice(checkingAccountLine(saved));
+          setNotice(checkingAccountLine(formatMessage, saved));
         }
         const launch = await resolveLocalTerminalLaunch(
           id,
@@ -821,31 +824,24 @@ export function LocalTerminalDock({
   const closeConfirm = (
     <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
       {confirm ? (
-        <DialogContent className="gap-4 p-4" data-testid="local-terminal-close-confirm">
-          <div className="flex flex-col gap-1">
-            <DialogTitle>실행 중인 칸을 닫을까요?</DialogTitle>
-            <DialogDescription>
-              {`${confirmIndex}번 칸(${localPaneTitle(confirmView)})의 프로세스가 끝나고, 이 칸의 화면도 지워집니다.`}
-            </DialogDescription>
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirm(null)}>
-              취소
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              data-testid="local-terminal-close-confirm-ok"
-              onClick={() => {
-                const run = confirm.close;
-                setConfirm(null);
-                run();
-              }}
-            >
-              칸 닫기
-            </Button>
-          </div>
+        <DialogContent data-testid="local-terminal-close-confirm">
+          <DialogHeader
+            title="실행 중인 칸을 닫을까요?"
+            description={`${confirmIndex}번 칸(${localPaneTitle(confirmView)})의 프로세스가 끝나고, 이 칸의 화면도 지워집니다.`}
+          />
+          <DialogBody />
+          <DialogFooter
+            cancelLabel="취소"
+            onCancel={() => setConfirm(null)}
+            primaryLabel="칸 닫기"
+            primaryTone="destructive"
+            primaryTestId="local-terminal-close-confirm-ok"
+            onPrimary={() => {
+              const run = confirm.close;
+              setConfirm(null);
+              run();
+            }}
+          />
         </DialogContent>
       ) : null}
     </Dialog>
@@ -1264,7 +1260,7 @@ function useSyncSessions(sessions: LocalSessions) {
   return useSyncExternalStore(sessions.subscribe, sessions.getSnapshot, sessions.getSnapshot);
 }
 
-type DockIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
+type DockIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label" | "title"> & {
   label: string;
   keycap: string;
   aria: string;
@@ -1279,20 +1275,20 @@ const DockIconButton = forwardRef<HTMLButtonElement, DockIconButtonProps>(functi
   ref
 ) {
   return (
-    <Tooltip label={`${label} (${keycap})`} side="top">
-      <button
-        ref={ref}
-        type="button"
-        aria-label={label}
-        aria-keyshortcuts={aria}
-        aria-pressed={pressed}
-        data-testid={testId}
-        className="inline-flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring [&_svg]:size-4"
-        {...rest}
-      >
-        {children}
-      </button>
-    </Tooltip>
+    <IconButton
+      ref={ref}
+      size="sm"
+      label={label}
+      tooltip={`${label} (${keycap})`}
+      tooltipSide="top"
+      aria-keyshortcuts={aria}
+      aria-pressed={pressed}
+      data-testid={testId}
+      className="rounded-md text-ink-muted hover:text-ink"
+      {...rest}
+    >
+      {children}
+    </IconButton>
   );
 });
 

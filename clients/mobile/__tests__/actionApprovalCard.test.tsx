@@ -26,21 +26,11 @@ import {LINK_ONCE_LEAD} from '@momo/core/features/approvals/secretOnce';
 import {
   roleRequiredCopy,
 } from '@momo/core/features/approvals/actionRole';
-import {EXPIRED_LINE_NOTE} from '@momo/core/features/approvals/expiry';
 import {MESSAGE_PREVIEW_LINK_LABEL} from '@momo/core/features/approvals/messagePreview';
-import {
-  AGENT_INITIATIVE_LABEL,
-  AGENT_INITIATIVE_RATIONALE_LABEL,
-  approvalHeadTitle,
-  rationaleTag,
-} from '@momo/core/features/timeline/agentInitiative';
-import {
-  APPROVAL_STATUS_LABEL,
-  TURN_STATUS_LABEL,
-} from '@momo/core/features/timeline/agentCardModel';
-import {
-  ACTION_RESULT_SECRET_ONCE_NOTE,
-} from '@momo/core/features/timeline/actionResultCard';
+import {approvalHeadTitle, rationaleTag} from '@momo/core/features/timeline/agentInitiative';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+import {ACTION_RESULT_SECRET_ONCE_KEY} from '@momo/core/features/timeline/actionResultCard';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import type {RowPresentation} from '@momo/core/features/timeline/rowModel';
 import {color, TOUCH_TARGET} from '../src/design/tokens';
@@ -53,6 +43,8 @@ import {COPY_RECEIPT_MS} from '../src/features/conversation/copy';
 import {MESSAGE_PREVIEW_ACTION_NAME} from '../src/features/conversation/ApprovalMessagePreview';
 import {jumpMissedNotice} from '../src/features/conversation/jumpNotice';
 import {MessageRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import PushProvider from '../src/push/PushProvider';
 import {RealtimeProvider} from '../src/realtime/RealtimeProvider';
 import ConversationScreen from '../src/screens/ConversationScreen';
@@ -60,6 +52,12 @@ import {SessionProvider} from '../src/session/useSession';
 import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+
+// 문장은 사전에 있다(#6044): 한국어 생성물로 키를 풀어 한국어 그대로 단정한다.
+const FORMAT = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+const ACTION_RESULT_SECRET_ONCE_NOTE = FORMAT(ACTION_RESULT_SECRET_ONCE_KEY);
+const AGENT_INITIATIVE_LABEL = '먼저 제안';
+const AGENT_INITIATIVE_RATIONALE_LABEL = '에이전트가 쓴 글';
 
 // =============================================================================
 // AX-7 (#2513) + U4-g (#1084): 폰 타임라인의 행동 승인 카드 · 1회 링크 · 결과 카드
@@ -226,8 +224,8 @@ function rosterMember(id: string, over: Partial<RosterMember> = {}): RosterMembe
     workspaceId: WS,
     kind: id === HERMES ? 'agent' : 'human',
     status: 'active',
-    displayName: id === HERMES ? 'hermes' : '곽성재',
-    handle: id === HERMES ? 'hermes' : 'seongjae',
+    displayName: id === HERMES ? 'hermes' : '한지후',
+    handle: id === HERMES ? 'hermes' : 'jihu',
     channelCount: 1,
     channelIds: [GENERAL],
     capabilities: [],
@@ -243,8 +241,8 @@ const ME: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const GATE: ApprovalGate = {
@@ -778,7 +776,7 @@ describe('#4705 — 먼저 제안 카드 (ADR-0186 증보 v5 U-c)', () => {
   it('제목 끝에 꼬리표가 붙고 사유 이름표가 「에이전트가 쓴 글」이다 — 새 행은 서지 않는다', () => {
     renderPin();
     const head = screen.getByTestId('approval-card-title').props.children as string;
-    expect(head).toBe(approvalHeadTitle({title: PIN_TITLE, agentInitiated: true}));
+    expect(head).toBe(approvalHeadTitle(FORMAT, {title: PIN_TITLE, agentInitiated: true}));
     // 위 문장이 코어와 같다는 것만으로는 꼬리표가 있다는 증거가 못 된다 — 눈에 닿는 글자를 잰다.
     expect(head.startsWith(PIN_TITLE)).toBe(true);
     expect(head).toContain(AGENT_INITIATIVE_LABEL);
@@ -812,7 +810,7 @@ describe('#4705 — 먼저 제안 카드 (ADR-0186 증보 v5 U-c)', () => {
   });
 
   it('origin 이 없거나 모르는 값이면 지금까지의 카드 그대로다 — 꼬리표도 이름표도 없다', () => {
-    const plainLabel = rationaleTag({}).label;
+    const plainLabel = FORMAT(rationaleTag({}).labelKey);
     expect(plainLabel).not.toBe(AGENT_INITIATIVE_RATIONALE_LABEL);
     const withoutOrigin = pinProps();
     delete withoutOrigin.origin;
@@ -959,16 +957,16 @@ describe('#4705 — 만료 스윕이 남긴 줄은 실패가 아니다 (검수 L
     renderRow({message: expiryMessage(), gates: new Map(), directory: PIN_DIRECTORY});
     const steps = screen.getByTestId('agent-card-steps');
     // 문장은 결과 한 줄뿐이다(「동사 → 결과」로 잇지 않는다).
-    expect(within(steps).getByText(EXPIRED_LINE_NOTE)).toBeTruthy();
+    expect(within(steps).getByText('승인을 기다리다 만료됐어요')).toBeTruthy();
     expect(within(steps).queryByText(/→/)).toBeNull();
-    const meta = within(steps).getByText(APPROVAL_STATUS_LABEL.expired);
+    const meta = within(steps).getByText('만료');
     expect(flat(meta.props.style).color).not.toBe(color.danger);
     // 표지는 실패의 ✕ 가 아니라 빈 원이다.
     expect(within(steps).getByTestId('step-mark-idle')).toBeTruthy();
     expect(screen.queryByTestId('step-mark-fail')).toBeNull();
     // 영어 본문도 「실패」 낱말도 화면에 없다.
     expect(screen.queryByText(EXPIRY_BODY)).toBeNull();
-    expect(screen.queryByText(TURN_STATUS_LABEL.error)).toBeNull();
+    expect(screen.queryByText('실패')).toBeNull();
     // 조용한 한 줄이다: 「표시하지 않은 항목 N개」 줄도 서지 않는다(코어가 이 줄의 숨김 수를 0으로 준다).
     expect(screen.queryByTestId('agent-card-withheld')).toBeNull();
   });
@@ -986,7 +984,7 @@ describe('#4705 — 만료 스윕이 남긴 줄은 실패가 아니다 (검수 L
       directory: PIN_DIRECTORY,
     });
     expect(screen.getByTestId('step-mark-fail')).toBeTruthy();
-    expect(screen.getByText(TURN_STATUS_LABEL.error)).toBeTruthy();
+    expect(screen.getByText('실패')).toBeTruthy();
     expect(screen.queryByTestId('step-mark-idle')).toBeNull();
     // 위 스윕 줄의 「숨김 줄 없음」 단정이 헛초록이 아님을 같은 자로 보인다: 읽지 않는 키(`call_id`·`output`)가
     // 있는 보통의 도구 카드에는 그 줄이 선다.
@@ -1142,7 +1140,7 @@ describe('#2513 — 영속 결과 카드 (부록 B)', () => {
     expect(within(rows[0]).getByText('역할')).toBeTruthy();
     expect(within(rows[0]).getByText('member')).toBeTruthy();
     expect(
-      within(screen.getByTestId('action-result-decided-by')).getByText('곽성재'),
+      within(screen.getByTestId('action-result-decided-by')).getByText('한지후'),
     ).toBeTruthy();
     expect(screen.getByTestId('action-result-note').props.children).toBe(
       '실행을 마쳤어요.',
@@ -1502,6 +1500,17 @@ function mountShell() {
 const SETTLE = {timeout: 10_000};
 jest.setTimeout(30_000);
 
+/**
+ * 「이 testID 가 화면에 없다」 — `waitFor` 가 되풀이해 부르는 자리용이다. 단정은
+ * `expect(screen.queryByTestId(id)).toBeNull()` 과 같고(있으면 빨강, 없으면 초록),
+ * 다른 것은 실패했을 때의 **글**뿐이다: 요소를 통째로 넘기면 jest 가 렌더 트리 전체를
+ * 글로 찍느라(pretty-format) 한 번 실패할 때마다 4초씩 먹어, 「아직 안 사라졌다」를
+ * 기다리는 동안 이 시험이 30초 상한을 향해 갔다.
+ */
+function expectAbsent(testID: string): void {
+  expect(screen.queryAllByTestId(testID).map(node => node.props.testID)).toEqual([]);
+}
+
 async function openGeneral(): Promise<void> {
   await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy(), SETTLE);
   fireEvent.press(screen.getByTestId(`sidebar-row-channel:${GENERAL}`));
@@ -1567,7 +1576,7 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
     expect(announce).toHaveBeenCalledWith(`승인을 기록했어요. ${LINK_ONCE_LEAD}`);
     // 원장을 다시 읽어 컨트롤은 사라졌지만 영수증과 링크는 남는다.
     await waitFor(
-      () => expect(screen.queryByTestId(`${PREFIX}-approve`)).toBeNull(),
+      () => expectAbsent(`${PREFIX}-approve`),
       SETTLE,
     );
     expect(screen.getByTestId('card-approval-link-once-value').props.children).toBe(
@@ -1589,7 +1598,7 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
     //    카드를 답하고, 어느 쪽에도 값이 없다. 화면에도 없어야 한다.
     fireEvent.press(screen.getByTestId('header-back'));
     await waitFor(
-      () => expect(screen.queryByTestId('conversation-title')).toBeNull(),
+      () => expectAbsent('conversation-title'),
       SETTLE,
     );
     expect(renderedText()).not.toContain(SECRET);
@@ -1657,7 +1666,7 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
     // 같은 화면 인스턴스가 다른 방을 그린다(언마운트 없음).
     view.rerender(tree(OTHER));
     await waitFor(
-      () => expect(screen.queryByTestId('agent-card')).toBeNull(),
+      () => expectAbsent('agent-card'),
       SETTLE,
     );
     // 그리고 돌아온다.
@@ -1838,7 +1847,12 @@ describe('#4705 — 「전문 보기」는 화면의 앵커 점프를 탄다', (
     await waitFor(
       () =>
         expect(screen.getByTestId('conversation-title')).toHaveTextContent(
-          channelLabel(OTHER_CHANNEL_WIRE as unknown as Channel, PIN_DIRECTORY, SELF_ID),
+          channelLabel(
+            createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage,
+            OTHER_CHANNEL_WIRE as unknown as Channel,
+            PIN_DIRECTORY,
+            SELF_ID,
+          ),
         ),
       SETTLE,
     );
@@ -1857,14 +1871,71 @@ describe('두 클라가 같은 문장을 든다', () => {
       ),
       'utf8',
     );
-    const found = /export const LINK_ONCE_LEAD\s*=\s*"([^"]+)"/.exec(web);
+    // 웹은 이 문장을 사전 키로 읽는다. 키가 그 자리에 있고, 그 키의 한국어 값이 코어 상수와 같아야 한다.
+    const found = /export const LINK_ONCE_LEAD_KEY\s*=\s*"([^"]+)"/.exec(web);
     if (found === null) {
-      // 웹이 코어를 import 하게 되면 이 대조는 할 일을 잃는다 — 그때 지울 것.
       throw new Error(
-        '웹의 LINK_ONCE_LEAD 글자를 찾지 못했다. 웹이 코어 상수를 쓰게 됐다면 이 ' +
-          '대조를 지우고, 아니라면 정규식을 고칠 것 — 못 찾은 채 초록이면 없는 것과 같다',
+        '웹의 LINK_ONCE_LEAD_KEY 를 찾지 못했다. 웹이 읽는 길이 바뀌었다면 이 대조를 ' +
+          '그 길에 맞게 고칠 것 — 못 찾은 채 초록이면 없는 것과 같다',
       );
     }
-    expect(found[1]).toBe(LINK_ONCE_LEAD);
+    const ko = JSON.parse(
+      fs.readFileSync(
+        path.resolve(__dirname, '../../../packages/momo-core/src/i18n/catalogs/ko-KR/timeline.json'),
+        'utf8',
+      ),
+    ) as Record<string, string>;
+    expect(ko[found[1]]).toBe(LINK_ONCE_LEAD);
+  });
+});
+
+describe('영어 화면 (#6473): 폰 승인 카드 역할 이름이 영어 사전에서 나오고 한글이 없다', () => {
+  it('결정 권한 줄이 영어로 나오고 한글이 없다', async () => {
+    const enMsg = approvalMessage({
+      approval_id: APPROVAL_ID,
+      status: 'pending',
+      title: 'Create invite link',
+      action_type: 'workspace_action',
+      action: {
+        id: 'invite.create',
+        rows: [{label: 'Role', value: 'Member'}],
+        required_role: 'admin',
+      },
+    });
+    const enDir = makeDirectory([
+      rosterMember(HERMES, {displayName: 'Atlas', handle: 'atlas'}),
+      rosterMember(SELF_ID, {displayName: 'Alex Park', handle: 'alex'}),
+    ]);
+    render(
+      <MobileLocaleProvider
+        createController={() =>
+          createMobileLocaleController({
+            port: {
+              readPreference: () => 'en-US',
+              writePreference: () => {},
+              readDevice: () => ({languages: ['en-US']}),
+            },
+            initializeIntl: () => {},
+          })
+        }>
+        <MessageRow
+          message={enMsg}
+          startsGroup
+          directory={enDir}
+          chips={[]}
+          nowMs={BASE_MS}
+          actions={{
+            myMemberId: SELF_ID,
+            onToggleReaction: async () => {},
+            onEdit: async () => {},
+            onDelete: async () => {},
+          }}
+        />
+      </MobileLocaleProvider>,
+    );
+    const roleRow = await screen.findByTestId('approval-action-role');
+    expect(roleRow).toHaveTextContent('Only Admin can approve this.', {exact: false});
+    const roleText = within(roleRow).getByText('Only Admin can approve this.');
+    expect(String(roleText.props.children)).not.toMatch(/[가-힣]/);
   });
 });

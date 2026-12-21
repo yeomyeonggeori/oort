@@ -31,7 +31,7 @@ import {
 // =============================================================================
 // #4179 — 대화 입력 알약: 두 원이 알약 끝 반원과 **동심**이다.
 //
-// 성재의 Buzz 캡처를 픽셀로 쟀더니(PR 본문 「실측」 표) Buzz 의 한 줄 알약은 두 원이 같은
+// owner의 Buzz 캡처를 픽셀로 쟀더니(PR 본문 「실측」 표) Buzz 의 한 줄 알약은 두 원이 같은
 // 지름(36pt)이고, 원과 알약 가장자리 사이가 사방 같으며(≈9pt), 알약 반경이 그 합(18 + 9 =
 // 27)이다. 옛 oort 는 원이 34·38 으로 달랐고 좌우 4 · 위아래 7~9 로 여백이 갈라져, 원이 끝
 // 곡선에 붙어 보였다.
@@ -367,9 +367,8 @@ describe('#4790 도크 8pt', () => {
         expect(composerFloat(width, fontScale)).toBe(8);
         expect(composerTextColumn(width, fontScale)).toBe(width - 16 - COMPOSER_CHROME_X);
         expect(flat(screen.getByTestId('composer-pill').props.style).marginHorizontal).toBe(8);
-        for (const id of ['composer-offline', 'composer-dm-hint']) {
-          expect(flat(screen.getByTestId(id).props.style).paddingHorizontal).toBe(8);
-        }
+        expect(screen.queryByTestId('composer-offline')).toBeNull();
+        expect(flat(screen.getByTestId('composer-dm-hint').props.style).paddingHorizontal).toBe(8);
         view.unmount();
       }
     }

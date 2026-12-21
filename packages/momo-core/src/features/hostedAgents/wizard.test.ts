@@ -247,7 +247,7 @@ describe("만료 표시", () => {
 
 describe("RED PROOF ④ 진행 표시와 live region", () => {
   it("다섯 단계에 번호가 1부터 5까지 붙는다", () => {
-    expect(HOSTED_WIZARD_STEPS.map((step) => step.number)).toEqual([1, 2, 3, 4, 5]);
+    expect(HOSTED_WIZARD_STEPS.map((step) => step.number)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it("일반 pairing purpose 는 프리셋과 무관하게 그대로다", () => {
@@ -470,7 +470,12 @@ describe("3단계 오지 않는 원인", () => {
 describe("압축 진행 표시 (#3773)", () => {
   it("서버 단계 여섯 자리를 셋으로 묶고 승인은 홀로 선다", async () => {
     const { HOSTED_COMPACT_STEPS, compactStepNumber } = await import("./wizard");
-    expect(HOSTED_COMPACT_STEPS.map((item) => item.number)).toEqual([1, 2, 3]);
+    expect(HOSTED_COMPACT_STEPS.map((item) => item.number)).toEqual([1, 2, 3, 4]);
+    expect(compactStepNumber("doorbell")).toBe(4);
+    expect(hostedWizardStep(connection({ status: "active" }), false, true)).toBe("doorbell");
+    expect(hostedLiveMessage("doorbell", connection({ status: "active" }))).toBe(
+      "settings.doorbell.wizardStepPurpose"
+    );
     expect(compactStepNumber("identity")).toBe(1);
     expect(compactStepNumber("pairing")).toBe(1);
     expect(compactStepNumber("detecting")).toBe(1);

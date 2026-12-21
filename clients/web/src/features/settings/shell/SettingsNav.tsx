@@ -12,6 +12,7 @@ import {
   Newspaper,
   Palette,
   Server,
+  ShieldCheck,
   Sparkles,
   Terminal,
   UserRound,
@@ -24,6 +25,7 @@ import { cn } from "@/design/lib/cn";
 import { useMessages } from "@/i18n/useMessages";
 import {
   SETTINGS_GROUPS,
+  settingsGroupLabel,
   settingsSectionLabel,
   type SettingsSectionId,
   type SettingsSectionMeta,
@@ -42,6 +44,7 @@ const ICONS: Record<SettingsSectionId, LucideIcon> = {
   notifications: Bell,
   shortcuts: Keyboard,
   devices: MonitorSmartphone,
+  security: ShieldCheck,
   workspace: Building2,
   members: UsersRound,
   memory: Brain,
@@ -74,7 +77,7 @@ export function SettingsNav({
   const messages = useMessages();
   return (
     <nav
-      aria-label="설정 섹션"
+      aria-label={messages.formatMessage("settings.shellD.navAriaLabel")}
       onKeyDown={onKeyDown}
       className="settings-nav p-2"
       data-testid="settings-nav"
@@ -89,16 +92,17 @@ export function SettingsNav({
           <span data-row-icon>
             <ArrowLeft aria-hidden />
           </span>
-          앱으로 돌아가기
+          {messages.formatMessage("settings.shellD.backToApp")}
         </button>
       </div>
       {SETTINGS_GROUPS.map((group) => {
         const items = sections.filter((item) => item.group === group);
         if (items.length === 0) return null;
+        const groupLabel = settingsGroupLabel(group, messages);
         return (
-          <div key={group} role="group" aria-label={group} className="settings-nav-group">
+          <div key={group} role="group" aria-label={groupLabel} className="settings-nav-group">
             <p aria-hidden="true" className="settings-nav-label">
-              {group}
+              {groupLabel}
             </p>
             <ul className="settings-nav-list">
               {items.map((item) => {

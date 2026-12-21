@@ -28,7 +28,6 @@ import {
   newChannelDraftKey,
   useHoldDraftOnEntry,
 } from '../src/lib/entryDrafts';
-import {NOTIFICATION_TAP_COPY} from '../src/push/tapArrival';
 import {SessionProvider, useAuthGate, useSession} from '../src/session/useSession';
 import AppShell from '../src/shell/AppShell';
 import {NewChannelSheet} from '../src/shell/NewChannelSheet';
@@ -75,8 +74,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const LOGIN_BODY = {
@@ -104,7 +103,7 @@ function rosterMember(over: Record<string, unknown>) {
 
 // 「새 채널」 행은 소유자·관리자에게만 선다(ADR-0128).
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae', role: 'owner'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu', role: 'owner'}),
   rosterMember({id: MINSU, displayName: '김민수', handle: 'minsu'}),
 ];
 
@@ -372,7 +371,7 @@ describe('알림 입구 → 화면: 표면 종류마다 다 걷히고 목적지�
     await waitFor(() => expect(screen.getByTestId('notification-tap-notice')).toBeTruthy(), SETTLE);
     expect(
       within(screen.getByTestId('notification-tap-notice')).getByText(
-        NOTIFICATION_TAP_COPY.channelGone,
+        '이 알림의 대화가 없어졌거나 볼 권한이 없습니다.',
       ),
     ).toBeTruthy();
     expect(screen.queryByTestId('ai-sheet')).toBeNull();

@@ -47,13 +47,10 @@ tokio::task_local! {
 /// The second statement binds the two request-local actors in one round trip: the agent
 /// (ADR-0217) and the human requester (ADR-0177 증보 D17). Each is `''` outside its scope, which
 /// every policy reading it treats as "no actor" through `NULLIF`.
-async fn bind_workspace_guc(
-    tx: &mut Transaction<'_, Postgres>,
-    workspace_id: Uuid,
-) -> Result<(), DbError> {
+async fn bind_workspace_guc(conn: &mut PgConnection, workspace_id: Uuid) -> Result<(), DbError> {
     sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
         .bind(workspace_id.to_string())
-        .execute(&mut **tx)
+        .execute(&mut *conn)
         .await?;
     let agent = REQUEST_AGENT_MEMBER
         .try_with(|id| id.to_string())
@@ -67,7 +64,7 @@ async fn bind_workspace_guc(
     )
     .bind(agent)
     .bind(requester)
-    .execute(&mut **tx)
+    .execute(&mut *conn)
     .await?;
     Ok(())
 }
@@ -484,4 +481,68 @@ where
             Err(err)
         }
     }
+}
+
+/// Worker-scoped workspace-team-key vault transaction (#7794 / ADR-0228 D3·D4 발1).
+///
+/// The agent worker connects as the BYPASSRLS `momo_worker` role (needed only
+/// for cross-tenant polling), which holds **zero** table or column privileges
+/// on `workspace_provider_link`. This guard drops the transaction to
+/// `momo_workspace_key_worker` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS,
+/// `INHERIT FALSE, SET TRUE`) and binds `app.workspace_id` via `SET LOCAL`, so
+/// every workspace team key read/insert and its supporting membership, audit,
+/// and rate-card queries run under FORCE RLS.
+pub async fn with_worker_workspace_key_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, DbError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, DbError>> + Send,
+{
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL ROLE momo_workspace_key_worker")
+        .execute(&mut *tx)
+        .await?;
+    bind_workspace_guc(&mut tx, workspace_id).await?;
+    match body(&mut tx).await {
+        Ok(value) => {
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
+
+/// Drop an already-open `momo_worker` transaction to `momo_workspace_key_worker`
+/// (`SET LOCAL ROLE` + `SET LOCAL app.workspace_id`) for `workspace_provider_link`
+/// reads, inserts, or revocations under FORCE RLS, then restore `RESET ROLE` and
+/// clear `app.workspace_id` so the surrounding transaction can continue updating
+/// installation-scoped tables such as `model_vault_change_epoch` in the same tx
+/// (#7852 · #7793/#7794 follow-up).
+///
+/// Caller MUST pass a connection inside an active PostgreSQL transaction.
+pub async fn run_as_worker_workspace_key_in_tx<T, F>(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, DbError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, DbError>> + Send,
+{
+    sqlx::query("SET LOCAL ROLE momo_workspace_key_worker")
+        .execute(&mut *conn)
+        .await?;
+    bind_workspace_guc(conn, workspace_id).await?;
+    let value = body(conn).await?;
+    sqlx::query("RESET ROLE").execute(&mut *conn).await?;
+    sqlx::query("SELECT set_config('app.workspace_id', '', true)")
+        .execute(&mut *conn)
+        .await?;
+    Ok(value)
 }

@@ -50,7 +50,7 @@ export function LoadFailureBox({
       <p className="text-body text-ink-muted" data-testid="load-failure-reason">
         {formatMessage(loadReasonKeyOf(cause, true))}
       </p>
-      <Button type="button" variant="outline" size="sm" className={retryClassName} onClick={onRetry}>
+      <Button type="button" variant="secondary" size="sm" className={retryClassName} onClick={onRetry}>
         {formatMessage(CONNECTION_KEYS.retry)}
       </Button>
     </div>

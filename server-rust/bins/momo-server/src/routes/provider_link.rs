@@ -62,16 +62,15 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::Principal;
-use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::with_provider_link_admin_tx;
 use momo_provider_probe::{ModelVaultSealClient, ProviderProbe, SealClientError};
 use momo_settings::{
-    delete_all_chain_entries, delete_link, known_envelope_format, masked_tail, read_chain_masks,
-    read_chain_metadata, read_link_mask, read_link_metadata, redacted_endpoint_label,
-    requires_strict_external_provider, resolve_link, validated_base_url, CascadeSource,
-    ChainEntryInput, DecryptedProviderLink, LinkCredential, ModelCredentialPurpose,
-    ModelEnvelopeColumns, ModelVaultProbeRequest, ModelVaultSealRequest, ModelVaultSealResponse,
-    ProbeDoorEntry, ProviderConfig, ProviderFormat, ProviderMode, ProviderSource, SealAuditContext,
+    known_envelope_format, masked_tail, read_chain_masks, read_chain_metadata, read_link_mask,
+    read_link_metadata, redacted_endpoint_label, requires_strict_external_provider, resolve_link,
+    validated_base_url, CascadeSource, ChainEntryInput, DecryptedProviderLink, LinkCredential,
+    ModelCredentialPurpose, ModelEnvelopeColumns, ModelVaultProbeRequest, ModelVaultRevokeRequest,
+    ModelVaultRevokeResponse, ModelVaultSealRequest, ModelVaultSealResponse, ProbeDoorEntry,
+    ProviderConfig, ProviderFormat, ProviderMode, ProviderSource, RevokeTarget, SealAuditContext,
     SealPayload, SealPlaintext, SealedCredentialRef, SealedTeamChainEntryProjection,
     SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredChainEntry,
     StoredKeyMask, StoredProviderLink, TeamFallbackSealEntry, ATTRIBUTION_NOTICE_KO,
@@ -191,6 +190,20 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
                     "새 모델 금고 봉투 쓰기가 꺼져 있어 등록과 갱신이 보류되었어요.",
                 );
             }
+            if code == "model_vault_fingerprint_reconcile_required" {
+                return ApiError::coded(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "model_vault_fingerprint_reconcile_required",
+                    "신구 마스터 지문을 함께 대조할 수 없어 개인 키 발급이 닫혀 있어요.",
+                );
+            }
+            if code == "model_vault_restore_sync_required" {
+                return ApiError::coded(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "model_vault_restore_sync_required",
+                    "복원 뒤 변경 번호와 회수 장부를 맞출 때까지 모델 진단과 호출이 닫혀 있어요.",
+                );
+            }
             if code == KEY_REQUIRED_FOR_NEW_ORIGIN {
                 if let (Some(position), Some(from), Some(to)) = (position, from, to) {
                     return ChainKeyRefusal::OriginChanged { position, from, to }.into_api_error();
@@ -222,6 +235,9 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
             }
             if status == 400 {
                 return ApiError::bad_request(message);
+            }
+            if status == 404 && code == "personal_key_not_found" {
+                return ApiError::not_found("personal key not found");
             }
             if status == 409 {
                 let static_code = match code.as_str() {
@@ -774,33 +790,32 @@ pub async fn delete(
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<ProviderLinkResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    // Revocation uses operator authority and the row identity only.
-
-    let workspace_id = principal.workspace_id;
-    let member_id = principal.member_id;
-    let via_token = audit_via_token_id(&principal);
-
-    with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            let existed = delete_link(conn).await?;
-            if existed {
-                write_audit(
-                    conn,
-                    &AuditEntry::new(workspace_id, "provider_link.deleted")
-                        .by(member_id)
-                        .via_token(via_token)
-                        .with_schema(
-                            "momo.provider_link.audit.v1",
-                            serde_json::json!({"bearer_configured": false}),
-                        ),
-                )
-                .await?;
-            }
-            Ok(())
-        })
-    })
-    .await
-    .map_err(|error| ApiError::internal("provider_link.delete", error))?;
+    // Revocation delegates through the worker's internal vault door so DB
+    // `model_vault_change_epoch` and the DB-external revocation ledger advance
+    // atomically with the deletion (ADR-0228 D4 / #7793).
+    let sealer = require_model_vault_sealer(&state)?;
+    let installation_id = require_seal_installation_id(&state)?;
+    let revoke_request = ModelVaultRevokeRequest {
+        installation_id: installation_id.to_string(),
+        audit: SealAuditContext {
+            audit_workspace_id: principal.workspace_id,
+            actor_member_id: principal.member_id,
+            via_token_id: audit_via_token_id(&principal),
+        },
+        target: RevokeTarget::TeamPrimary,
+    };
+    let revoked = sealer
+        .revoke(&revoke_request)
+        .await
+        .map_err(|error| map_seal_client_error("provider_link.delete", error))?;
+    let ModelVaultRevokeResponse::TeamPrimary { .. } = revoked else {
+        tracing::error!("internal model vault revoke returned mismatched variant for team_primary");
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당 응답 형식이 맞지 않아 팀 키 삭제를 확인할 수 없어요.",
+        ));
+    };
 
     // After deletion the effective config is the env fallback.
     Ok(Json(link_response(&state, None, None, false)))
@@ -1312,27 +1327,36 @@ pub async fn delete_chain(
 ) -> Result<Json<ProviderChainResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
 
-    let workspace_id = principal.workspace_id;
-    let member_id = principal.member_id;
-    let via_token = audit_via_token_id(&principal);
+    let sealer = require_model_vault_sealer(&state)?;
+    let installation_id = require_seal_installation_id(&state)?;
+    let revoke_request = ModelVaultRevokeRequest {
+        installation_id: installation_id.to_string(),
+        audit: SealAuditContext {
+            audit_workspace_id: principal.workspace_id,
+            actor_member_id: principal.member_id,
+            via_token_id: audit_via_token_id(&principal),
+        },
+        target: RevokeTarget::TeamFallbackChain,
+    };
+    let revoked = sealer
+        .revoke(&revoke_request)
+        .await
+        .map_err(|error| map_seal_client_error("provider_chain.delete", error))?;
+    let ModelVaultRevokeResponse::TeamFallbackChain { .. } = revoked else {
+        tracing::error!(
+            "internal model vault revoke returned mismatched variant for team_fallback_chain"
+        );
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당 응답 형식이 맞지 않아 예비 키 삭제를 확인할 수 없어요.",
+        ));
+    };
 
+    let workspace_id = principal.workspace_id;
     let (stored_link, link_mask) =
         with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let removed = delete_all_chain_entries(conn).await?;
-                if removed > 0 {
-                    write_audit(
-                        conn,
-                        &AuditEntry::new(workspace_id, "provider_link_chain.cleared")
-                            .by(member_id)
-                            .via_token(via_token)
-                            .with_schema(
-                                "momo.provider_link_chain.audit.v1",
-                                serde_json::json!({"positions": [], "endpoint_labels": []}),
-                            ),
-                    )
-                    .await?;
-                }
                 let link = read_link_metadata(conn).await?;
                 let mask = read_link_mask(conn).await?;
                 Ok((link, mask))

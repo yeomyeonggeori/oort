@@ -283,7 +283,8 @@ async fn webhook_execution_site_confirmations_enforce_roles_matrix_spoofing_and_
                         .expect("raw target");
                     let exec_ok =
                         execution_site_confirmed_for_target_in_tx(conn, ws, &target).await?;
-                    let live_checks = remaining_checks_for_ingress_in_tx(conn, ws, &target).await?;
+                    let live_checks =
+                        remaining_checks_for_ingress_in_tx(conn, ws, &target, None).await?;
                     let isolated_checks = RemainingChecks {
                         assignee_person_valid: true,
                         execution_site_confirmed: exec_ok,

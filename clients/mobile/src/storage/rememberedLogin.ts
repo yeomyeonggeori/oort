@@ -12,7 +12,7 @@ import {NON_SECRET_KEYS, nonSecretStore} from './kv';
 // 처음 값은 **켬**이다(폰·데스크탑 켬, 웹 끔 — owner 10-27). 사람이 끄면 그 선택이 남는다.
 // =============================================================================
 
-export function mobileRememberedLoginPort(): RememberedLoginPort {
+function mobileRememberedLoginPort(): RememberedLoginPort {
   return {
     read() {
       try {

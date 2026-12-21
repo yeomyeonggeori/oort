@@ -24,6 +24,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 출처 한 줄(#5696, Buzz 받은함 참고): 이름 아래 둘째 줄에 「스레드 · #채널」 / 「DM · 이름」 / 「#채널」 /
 // 「처리할 일 · 승인 요청」이 같은 자리·같은 모양으로 선다. 판정과 문장은 코어 `source.ts` 한 곳이고(폰과 같다),
 // 줄은 언제나 세 줄이라 출처가 무엇이든 줄 높이가 같다. 긴 출처는 말줄임으로 접힌다(이름 줄과 따로 서서 겹치지 않는다).
+// 대신 보낸 에이전트 글이면 같은 줄 끝에 「· ○○ 님 요청」이 붙는다(#7210, 코어 `inboxRequester`). 자리 · 글자 · 높이는
+// 그대로이고 낱말만 붙는다 — 낭독 이름도 같은 문장을 읽는다.
 //
 // 안 읽음은 색 하나로만 말하지 않는다: 점 + 굵은 보낸 이 + 스크린리더용 문장.
 // ↑/↓ 이동은 목록이 갖고 Enter/클릭은 선택이다 (listbox 패턴, 포커스는 옵션에).
@@ -96,12 +98,12 @@ export function MailboxList({
       ref={listRef}
       onKeyDown={onKeyDown}
       data-testid={testId}
-      aria-label="인박스 목록"
+      aria-label={formatMessage("inbox.mailbox.listLabel")}
       className="flex flex-col"
     >
       {entries.map((entry) => {
         const selected = entry.key === selectedKey;
-        const sourceLine = mailboxSourceLine(entry.source, formatMessage);
+        const sourceLine = mailboxSourceLine(entry.source, formatMessage, entry.requester);
         return (
           <li key={entry.key} className="border-b border-line">
             <button
@@ -112,7 +114,7 @@ export function MailboxList({
               data-kind={entry.kind}
               data-unread={entry.unread ? "true" : "false"}
               aria-current={selected ? "true" : undefined}
-              aria-label={entryAriaLabel(entry, sourceLine)}
+              aria-label={entryAriaLabel(formatMessage, entry, sourceLine)}
               title={entry.reason}
               onClick={() => onSelect(entry)}
               className={cn(
@@ -132,7 +134,7 @@ export function MailboxList({
                       // 점 없음 + 굵기 + 스크린리더 문장).
                       entry.unread ? "font-semibold text-ink" : "text-ink-muted",
                       // 에이전트 색은 안 읽은 줄에만: 읽은 줄은 사람과 같이 한 단계 물러선다
-                      // (에이전트임은 아바타 모양과 @ 접두가 계속 말한다).
+                      // (에이전트임은 아바타 모양이 계속 말한다).
                       entry.actorIsAgent && entry.unread && "text-agent"
                     )}
                   >

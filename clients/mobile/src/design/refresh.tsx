@@ -44,7 +44,7 @@ import {font, radius, SAFE_GUTTER, space, type Palette} from './tokens';
 // =============================================================================
 // 당겨서 새로고침 (goal RN-B4b / #1026, 오르트 로더 #3962, 실패 안내의 지속 #3992)
 //
-// 성재 파이널 체크: 에이전트 탭을 당겼는데 아무 일도 일어나지 않았다.
+// owner 파이널 체크: 에이전트 탭을 당겼는데 아무 일도 일어나지 않았다.
 //
 // 목록을 당기는 것은 배운 동작이 아니라 **기대**다. 화면에 보이는 것이 낡았을지도
 // 모른다고 의심하는 순간 사람의 손은 이미 아래로 내려가 있고, 그때 아무 일도
@@ -172,7 +172,7 @@ const OFFLINE_COPY = '연결이 없어요. 연결되면 다시 당겨 보세요.
 /** 목록에 펼치는 스크롤 props. 위성이 당긴 거리를 따라가도록 오프셋을 읽는 길이다. */
 export type PullScrollProps = Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'>;
 
-export interface PullRefreshOptions {
+interface PullRefreshOptions {
   /**
    * 이 화면이 지금 보이는가. 기본 true.
    *
@@ -187,7 +187,7 @@ export interface PullRefreshOptions {
   resetKey?: unknown;
 }
 
-export interface PullRefresh {
+interface PullRefresh {
   /** 목록의 `refreshControl` prop 에 그대로 넣는다. */
   refreshControl: React.ReactElement<RefreshControlProps>;
   /** 같은 목록에 펼친다: `{...scrollProps}`. 목록에 이미 `onScroll` 이 있으면 `withPullScroll` 로 합친다. */

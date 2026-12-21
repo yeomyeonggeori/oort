@@ -1,0 +1,15 @@
+{
+  "chat.typing.one": "{name} está escribiendo",
+  "chat.typing.two": "{name} y {second} están escribiendo",
+  "chat.typing.many": "{name} y {count, plural, one {# persona más} other {# personas más}} están escribiendo",
+  "chat.personalCall.destination": "Tu Mac · {host} · {tool}",
+  "chat.personalCall.openDeviceSettings": "Abrir Configuración › Dispositivos",
+  "chat.row.reactionMore": "{count, plural, one {+#} other {+#}}",
+  "chat.row.reactionMoreLabel": "{count, plural, one {Mostrar # reacción más} other {Mostrar # reacciones más}}",
+  "chat.row.reactionCollapse": "Contraer",
+  "chat.row.reactionCollapseLabel": "Contraer reacciones",
+  "chat.timeline.agentFallback": "Agente",
+  "chat.menu.media": "Fotos y videos",
+  "chat.menu.openMediaHint": "Abre la lista de fotos y videos de esta conversación.",
+  "chat.info.mediaHint": "Ver todas las fotos y videos de esta conversación."
+}

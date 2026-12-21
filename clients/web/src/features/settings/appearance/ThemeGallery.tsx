@@ -2,13 +2,14 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SchemeChoice } from "@momo/core/design/appearance";
 import { galleryTiles, pickNotice, schemeForThemePick, type GalleryTile } from "@momo/core/design/themeGallery";
 import { updateAppearance, useAppearance } from "@/design/theme";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
-import { ROW_DESCRIPTION, ROW_LABEL } from "./ThemeStyleRow";
+import { ROW_DESCRIPTION_KEY, ROW_LABEL_KEY } from "./ThemeStyleRow";
 import { ThemeTile } from "./ThemeTile";
 
 // 테마 스타일 행과 갤러리 (AP-1b #4188, 청사진 §5.3-c · Buzz `SettingsPanels.tsx:561-726`을 우리 규칙으로).
 //
-// **격자는 늘 펴져 있다**(#5783 QA 8, owner 2026-11-14 「늘 펴 둠(버즈식)」). 예전의 접힌 행(고른 테마 이름 + 썸네일 + chevron)은
+// **격자는 늘 펴져 있다**(#5783, Buzz 방식의 상시 펼침 레이아웃). 예전의 접힌 행(고른 테마 이름 + 썸네일 + chevron)은
 // 걷었다: 고르는 자리가 곧 보이는 자리라 한 번 더 누를 까닭이 없다. 행은 라벨·설명 아래로 격자를 세로로 세운다(`stack`).
 // 다크는 43장이라 격자는 높이 상한 안에서 안쪽으로 스크롤하고 위아래 페이드가 더 있음을 알린다(theme-gallery.css).
 // 고른 타일은 처음 설 때와 목록이 바뀔 때(색 모드) 보이는 자리로 **격자 안쪽만** 스크롤한다: `scrollIntoView`는 바깥 설정
@@ -24,11 +25,11 @@ import { ThemeTile } from "./ThemeTile";
 // `null`이면 층이 루트를 물려받는다) 나머지는 그대로 선다.
 
 /** 이 탭에서 안 보이는 테마가 어디서 보이는지(숨은 테마를 말하지 않으면 없는 줄 안다). */
-const TAB_HINT: Readonly<Record<SchemeChoice, string>> = {
-  system: "라이트와 다크를 모두 가진 테마만 보여요. 한쪽만 있는 테마는 라이트나 다크에서 골라요.",
-  light: "라이트가 있는 테마만 보여요. 다크 전용 테마는 다크에서 골라요.",
-  dark: "다크가 있는 테마만 보여요. 라이트 전용 테마는 라이트에서 골라요.",
-};
+const TAB_HINT_KEYS = {
+  system: "settings.themeCard.galleryHintSystem",
+  light: "settings.themeCard.galleryHintLight",
+  dark: "settings.themeCard.galleryHintDark",
+} as const satisfies Record<SchemeChoice, string>;
 
 /**
  * 고른 타일이 격자 안쪽 스크롤 상자에서 보이게 그 상자의 `scrollTop`만 옮긴다(이미 보이면 그대로). 바깥 페이지는 움직이지 않는다.
@@ -46,6 +47,7 @@ function revealTileInside(box: HTMLElement, tile: HTMLElement): void {
 }
 
 export default function ThemeGallery() {
+  const formatMessage = useFormatMessage();
   const { theme, scheme, signal } = useAppearance();
   const [notice, setNotice] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -70,20 +72,20 @@ export default function ThemeGallery() {
 
   return (
     <SettingsRow
-      label={ROW_LABEL}
-      description={<span className="block text-balance">{ROW_DESCRIPTION}</span>}
+      label={formatMessage(ROW_LABEL_KEY)}
+      description={<span className="block text-balance">{formatMessage(ROW_DESCRIPTION_KEY)}</span>}
       testId="theme-style-row"
       stack
     >
       <div className="theme-gallery-region" data-testid="theme-style-options" data-scheme={scheme}>
         <p className="theme-gallery-hint break-keep text-meta text-ink-muted" data-testid="theme-style-hint">
-          {TAB_HINT[scheme]}
+          {formatMessage(TAB_HINT_KEYS[scheme])}
         </p>
         <div role="status" className="theme-gallery-notice break-keep text-meta text-ink" data-testid="theme-style-notice">
           {notice}
         </div>
         <fieldset className="m-0 min-w-0 border-0 p-0" data-testid="theme-style-group">
-          <legend className="sr-only">테마 스타일</legend>
+          <legend className="sr-only">{formatMessage(ROW_LABEL_KEY)}</legend>
           <div ref={scroller} className="theme-gallery-scroll" data-testid="theme-style-scroll">
             <div className="theme-gallery-grid" data-count={tiles.length}>
               {tiles.map((tile) => (

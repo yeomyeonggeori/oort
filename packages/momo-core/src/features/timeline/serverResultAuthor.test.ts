@@ -9,9 +9,17 @@ import teamAiReplyFixture from "./__fixtures__/team-ai-reply-props.json";
 import { agentCardModel } from "./agentCardModel";
 import { rowPresentation } from "./rowModel";
 import { turnRecordRunId } from "./cascadeModel";
-import { parseTeamAiReplyMeta, teamAiReplyMetaFor } from "./teamAiReply";
+import { parseTeamAiReplyMeta as parseAs, teamAiReplyMetaFor as metaForAs } from "./teamAiReply";
 import { teamAiDelegationsFor, teamAiDelegationsOf } from "./teamAiDelegation";
 import { isAgentAuthored, type AuthorKind } from "./serverResultAuthor";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const parseTeamAiReplyMeta = (...args: Parameters<typeof parseAs> extends [unknown, ...infer Rest] ? Rest : never) =>
+  parseAs(ko, ...args);
+const teamAiReplyMetaFor = (...args: Parameters<typeof metaForAs> extends [unknown, ...infer Rest] ? Rest : never) =>
+  metaForAs(ko, ...args);
 
 const RUN = "0199aa11-2222-7000-8000-0000000000b2";
 const HERMES = "0195f0a8-1c2d-7e3f-8a4b-5c6d7e8f9a0b";
@@ -75,7 +83,7 @@ describe("#5577 — 턴 카드(「에이전트 실행 결과」)", () => {
     expect(gateway?.kind === "turn" && gateway.status).toBe("error");
     expect(gateway?.kind === "turn" && gateway.cost?.model).toBe("claude-opus-4");
     const failure = agentCardModel(msg(WORKER_FAILURE), "agent");
-    expect(failure?.kind === "turn" && failure.failure?.label).toBe("연결된 계정 인증이 만료되었습니다.");
+    expect(failure?.kind === "turn" && failure.failure && ko(failure.failure.labelKey)).toBe("연결된 계정 인증이 만료되었습니다.");
   });
 
   it("사람이 같은 값을 쓰면, 또는 작성자를 모르면 카드가 없다", () => {

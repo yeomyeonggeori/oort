@@ -1,9 +1,10 @@
-import { bumpSessionGeneration } from "./generation";
+import { ACCOUNT_SLOTS, FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
+import { expressionDiskName, type ExpressionDiskBackend } from "@momo/core/features/expressions/diskCache";
+import { bumpSessionGeneration, readSessionGeneration } from "./generation";
 import { defaultExpressionDiskBackend } from "./idb";
-import type { ExpressionDiskBackend } from "@momo/core/features/expressions/diskCache";
 
 // =============================================================================
-// 세션이 끝나는 자리에서 이모티콘 그림의 기기 캐시를 모두 지운다 (ADR-0218 §14 M2.5, #5455 B-1).
+// 세션이 끝나는 자리에서 이모티콘 그림의 기기 캐시를 지운다 (ADR-0218 §14 M2.5, #5455 B-1, ADR-0227 D5).
 //
 // `lib/session.ts`의 `clearSession`이 한 줄로 부른다(배경 사진의 `forgetWallpaperOnSignOut`과 같은 자리·같은 모양). `clearSession`은 로그아웃,
 // 죽은 토큰으로 복원 실패, 다른 탭의 로그아웃, 만료가 모두 지나가는 자리라 「세션 경계」가 한 곳이다. 네트워크가 답하지 않아 복원하지 못한 경우는
@@ -25,9 +26,38 @@ export async function destroyAllExpressionDisks(backend: ExpressionDiskBackend):
 
 export function forgetExpressionDiskOnSignOut(backend?: ExpressionDiskBackend): Promise<void> {
   try {
-    bumpSessionGeneration();
+    bumpSessionGeneration(FIRST_SLOT);
+    for (const slot of ACCOUNT_SLOTS) {
+      if (slot !== FIRST_SLOT && readSessionGeneration(slot) !== null) bumpSessionGeneration(slot);
+    }
     return destroyAllExpressionDisks(backend ?? defaultExpressionDiskBackend());
   } catch {
     return Promise.resolve();
+  }
+}
+
+/** 한 계정 칸의 세대만 동기로 올리고 그 칸의 보관 칸만 지운다(다른 계정의 캐시는 남긴다). */
+export async function forgetExpressionDiskForSlot(
+  slot: number,
+  workspaceId: string | null,
+  memberId: string | null,
+  backend?: ExpressionDiskBackend,
+): Promise<void> {
+  try {
+    bumpSessionGeneration(slot);
+    const resolved = backend ?? defaultExpressionDiskBackend();
+    const targets = new Set<string>();
+    if (workspaceId && memberId) {
+      const base = expressionDiskName(workspaceId, memberId);
+      if (base !== null) targets.add(slotScopedName(base, slot));
+    }
+    for (const name of await resolved.list()) {
+      if (slot === FIRST_SLOT ? !/\.slot[2-9]$/.test(name) : name.endsWith(`.slot${slot}`)) {
+        targets.add(name);
+      }
+    }
+    for (const name of targets) await resolved.destroy(name).catch(() => undefined);
+  } catch {
+    // 못 지운 칸은 다음 시작 청소가 다시 지운다.
   }
 }

@@ -37,7 +37,7 @@ import {member} from './testkit';
 // =============================================================================
 // #3921 — 알림 도착 강조(`rowLanded`)가 승인 뒤에도 남던 결함
 //
-// 성재 실측(2026-10-16, iOS 3045, 운영): 승인 푸시를 눌러 승인 카드로 도착 → 카드에서
+// owner 실측(2026-10-16, iOS 3045, 운영): 승인 푸시를 눌러 승인 카드로 도착 → 카드에서
 // 「승인」 → 카드는 「승인됨 · 승인을 기록했어요」인데 행의 주황 도착 강조는 그대로 남아
 // 「아직 처리할 것」처럼 보였다. #1076 이 시한을 버리고 손가락(`onScrollBeginDrag`)만
 // 남긴 탓에, 스크롤하지 않으면 영원히 남았다.
@@ -67,7 +67,7 @@ const BASE_MS = 1_700_000_000_000;
 const CH = 'ch';
 
 const DIRECTORY = makeDirectory([
-  member({id: SELF, displayName: '곽성재', handle: 'seongjae'}),
+  member({id: SELF, displayName: '한지후', handle: 'jihu'}),
   member({id: AGENT, kind: 'agent', displayName: '김인턴', handle: 'intern-kim'}),
 ]);
 
@@ -125,7 +125,7 @@ interface MountProps {
 }
 
 /** 승인 카드의 컨트롤(`ApprovalDecision`)이 세션과 질의 클라이언트를 요구한다. */
-const ME = {id: SELF, workspaceId: 'ws', displayName: '곽성재'} as Member;
+const ME = {id: SELF, workspaceId: 'ws', displayName: '한지후'} as Member;
 const CLIENT = new QueryClient({
   defaultOptions: {queries: {retry: false, gcTime: 0}},
 });

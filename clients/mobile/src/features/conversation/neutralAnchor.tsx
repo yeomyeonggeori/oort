@@ -46,9 +46,9 @@ const HEADER_CELL_KEY = '$header';
 
 export const NEUTRAL_ANCHOR_TEST_ID = 'timeline-anchor';
 
-export type AnchorPhase = 'rest' | 'neutral';
+type AnchorPhase = 'rest' | 'neutral';
 
-export interface NeutralAnchorStore {
+interface NeutralAnchorStore {
   get(): AnchorPhase;
   set(next: AnchorPhase): void;
   subscribe(listener: () => void): () => void;
@@ -98,7 +98,7 @@ function NeutralAnchor({store}: {store: NeutralAnchorStore}): React.JSX.Element 
   );
 }
 
-export interface AnchoredScrollViewProps extends ScrollViewProps {
+interface AnchoredScrollViewProps extends ScrollViewProps {
   anchorStore: NeutralAnchorStore;
 }
 

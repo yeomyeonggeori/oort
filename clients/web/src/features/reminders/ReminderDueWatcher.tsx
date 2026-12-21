@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSession } from "@/app/session";
 import { dueArrivalPlan } from "@momo/core/features/reminders/model";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   fireReminderBacklogNotification,
   fireReminderNotification,
@@ -18,6 +19,9 @@ export function ReminderDueWatcher() {
   const query = useReminders(workspaceId);
   const announcedRef = useRef(new Set<string>());
   const lastStampRef = useRef<number>(0);
+  const formatMessage = useFormatMessage();
+  const formatRef = useRef(formatMessage);
+  formatRef.current = formatMessage;
 
   useEffect(() => {
     const onVisible = () => {
@@ -44,14 +48,15 @@ export function ReminderDueWatcher() {
       void fireReminderBacklogNotification(
         plan.backlogCount,
         announcedRef.current,
-        plan.backlogIds
+        plan.backlogIds,
+        formatRef.current
       );
       return;
     }
     for (const id of plan.notifyIds) {
       const reminder = page.reminders.find((row) => row.id === id);
       if (!reminder) continue;
-      void fireReminderNotification(reminder, announcedRef.current);
+      void fireReminderNotification(reminder, announcedRef.current, formatRef.current);
     }
   }, [query.data, query.dataUpdatedAt, workspaceId]);
 

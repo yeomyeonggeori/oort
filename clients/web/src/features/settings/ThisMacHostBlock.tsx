@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   useMutation,
   useQuery,
@@ -6,10 +6,15 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
+import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { desktopWorkHost } from "@/lib/tauri";
-import { getAccessToken } from "@/lib/session";
+import { accountClaimOf, currentAccountClaim, getAccountLedger } from "@/lib/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { rowOf } from "@momo/core/lib/accountSet";
+import { fetchWorkSessions } from "@momo/core/lib/api";
+import { assertOwnOrigin, bindCredential } from "@momo/core/lib/requestBinding";
 import {
   resolveServerBaseUrl,
   revokeWorkHost,
@@ -17,16 +22,22 @@ import {
 } from "@momo/core/features/settings/api";
 import { relativeSince } from "@momo/core/features/settings/model";
 import {
+  countActiveRemoteSessionsOnHost,
   thisMacErrorMessage,
   thisMacState,
+  unallowedFoundAdapters,
+  workHostOwnership,
   type LocalWorkHostStatus,
+  type LocalWorkHostToolsSynced,
   type ThisMacState,
+  type WorkHostAccount,
 } from "@momo/core/features/settings/thisMacHost";
 import { ConfirmButton, Field, StatusChip } from "./SettingsFields";
 import { SettingsRow } from "./shell/SettingsRow";
 import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { THIS_MAC_QUERY_KEY } from "./deviceKeysShared";
 
 // =============================================================================
 // 이 맥 (ADR-0188 D2 · R1, #2778): the desktop's own door to becoming a work
@@ -46,14 +57,20 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 /** The shell answers from local files and one socket call; cheap to poll. */
 const LOCAL_POLL_MS = 15_000;
 
-const THIS_MAC_QUERY_KEY = ["settings", "this-mac-host"] as const;
+function useErrorText() {
+  const format = useFormatMessage();
+  return (error: unknown) => thisMacErrorMessage(String(error), format);
+}
 
-const TITLE = "이 맥의 작업 호스트";
-const DESCRIPTION =
-  "이 맥을 작업 호스트로 등록하면 폰이나 다른 기기에서 시킨 작업이 이 맥에서 돌아가요. 결정과 승인은 등록한 본인만 할 수 있어요.";
-
-function errorText(error: unknown): string {
-  return thisMacErrorMessage(typeof error === "string" ? error : String(error));
+/**
+ * The account on screen as a work-host command names it, bound to the
+ * registration the block was drawn for (code r3 High 5, #6176): the shell
+ * refuses the command if that registration was replaced since.
+ */
+function claimFor(hostId: string | undefined): WorkHostAccount | null {
+  const claim = currentAccountClaim();
+  if (!claim) return null;
+  return hostId ? { ...claim, hostId } : claim;
 }
 
 export function ThisMacHostBlock({
@@ -65,6 +82,9 @@ export function ThisMacHostBlock({
   hosts: UseQueryResult<WorkHost[], unknown>;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
+  const title = formatMessage("settings.macHost.title");
+  const description = formatMessage("settings.macHost.description");
   const client = useQueryClient();
   const local = useQuery({
     queryKey: THIS_MAC_QUERY_KEY,
@@ -88,7 +108,7 @@ export function ThisMacHostBlock({
 
   if (local.isPending) {
     return (
-      <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+      <SettingsSection title={title} description={description} testId="this-mac-card">
         <CardBody>
           <Skeleton ready={false} rows={2} />
         </CardBody>
@@ -97,17 +117,48 @@ export function ThisMacHostBlock({
   }
   if (local.isError) {
     return (
-      <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+      <SettingsSection title={title} description={description} testId="this-mac-card">
         <CardBody>
           <InlineBanner
-            message="이 맥의 작업 호스트 상태를 읽지 못했어요. 다시 확인하세요."
-            actionLabel="상태 다시 확인"
+            message={formatMessage("settings.macHost.loadError")}
+            actionLabel={formatMessage("settings.macHost.loadErrorAction")}
             onAction={() => void local.refetch()}
             separator={false}
             className="px-0"
             testId="this-mac-error"
           />
         </CardBody>
+      </SettingsSection>
+    );
+  }
+
+  // Registered by another account on this device (ADR-0227 마3-23, #6176): the
+  // shell takes no command from this one, so the block says whose it is and
+  // offers none. Registered by an account no longer on this device: any
+  // account may clear the registration, and only that. With one sign-in that
+  // registered this Mac, neither draws.
+  const accounts = (getAccountLedger()?.rows ?? [])
+    .map((line) => accountClaimOf(line.slot))
+    .filter((account): account is WorkHostAccount => account !== null);
+  const ownership = workHostOwnership(local.data, currentAccountClaim(), accounts);
+  // The shell could not read this Mac's registration or its owner record
+  // (code r3 High 6): no account is its owner, nothing registers over it, and
+  // clearing it is the way on.
+  if (ownership.kind === "unreadable") {
+    return (
+      <SettingsSection title={title} description={description} testId="this-mac-card">
+        <div className="flex min-w-0 flex-col divide-y divide-line" data-testid="this-mac" data-this-mac-state="unreadable">
+          <UnreadableForget settle={settle} hostId={local.data.registered?.hostId} />
+        </div>
+      </SettingsSection>
+    );
+  }
+  if (ownership.kind === "other") {
+    return (
+      <SettingsSection title={title} description={description} testId="this-mac-card">
+        <div className="flex min-w-0 flex-col divide-y divide-line" data-testid="this-mac" data-this-mac-state="other_account">
+          <OtherAccount slot={ownership.slot} />
+        </div>
       </SettingsSection>
     );
   }
@@ -125,7 +176,7 @@ export function ThisMacHostBlock({
     : undefined;
 
   return (
-    <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+    <SettingsSection title={title} description={description} testId="this-mac-card">
       {/* 카드의 자식 사이에 선이 서므로(`settings-card`), 한 겹 감싼 이 상자가 같은 선을
           행 사이에 이어 준다. 상태는 이 상자의 속성이 말한다. */}
       <div
@@ -139,6 +190,7 @@ export function ThisMacHostBlock({
           row={row}
           workspaceId={workspaceId}
           offline={offline}
+          orphan={ownership.kind === "orphan"}
           recheck={() => void local.refetch()}
           settle={settle}
         />
@@ -147,10 +199,33 @@ export function ThisMacHostBlock({
   );
 }
 
-function RecheckButton({ recheck }: { recheck: () => void }) {
+/** Whose work host this Mac is, when it is another account's (ADR-0227 마3-23). */
+function OtherAccount({ slot }: { slot: number | null }) {
+  const formatMessage = useFormatMessage();
+  const row = slot === null ? null : rowOf(getAccountLedger(), slot);
+  const account =
+    row?.workspaceName ?? row?.displayName ?? formatMessage("settings.thisMac.otherAccountFallback");
   return (
-    <Button variant="outline" size="sm" onClick={recheck} data-testid="this-mac-recheck">
-      다시 확인
+    <div data-testid="this-mac-other-account">
+      <SettingsRow
+        keep
+        label={
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span>{formatMessage("settings.thisMac.otherAccountHeadline")}</span>
+            <StatusChip tone="muted">{formatMessage("settings.thisMac.otherAccountChip", { account })}</StatusChip>
+          </span>
+        }
+        description={formatMessage("settings.thisMac.otherAccountDetail")}
+      />
+    </div>
+  );
+}
+
+function RecheckButton({ recheck }: { recheck: () => void }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <Button variant="secondary" size="sm" onClick={recheck} data-testid="this-mac-recheck">
+      {formatMessage("settings.macHost.recheck")}
     </Button>
   );
 }
@@ -161,6 +236,7 @@ function ThisMacBody({
   row,
   workspaceId,
   offline,
+  orphan,
   recheck,
   settle,
 }: {
@@ -169,20 +245,25 @@ function ThisMacBody({
   row: WorkHost | undefined;
   workspaceId: string;
   offline: boolean;
+  /** The registering account is not on this device: clearing is all it offers (ADR-0227 마3-23). */
+  orphan: boolean;
   recheck: () => void;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
+  const formatMessage = useFormatMessage();
   switch (state.kind) {
     case "no_sidecar":
       return (
         <EmptyInvite
           className="px-4"
-          headline="이 빌드에는 작업 호스트 프로그램이 없어요."
-          detail="배포된 oort 앱에는 들어 있어요. 개발 빌드라면 작업 호스트 프로그램을 함께 빌드한 뒤 앱을 다시 여세요."
+          headline={formatMessage("settings.macHost.noSidecarHeadline")}
+          detail={formatMessage("settings.macHost.noSidecarDetail")}
           actions={<RecheckButton recheck={recheck} />}
           testId="this-mac-no-sidecar"
         />
       );
+    case "unreadable":
+      return <UnreadableForget settle={settle} hostId={local.registered?.hostId} />;
     case "not_registered":
       return state.ready ? (
         <RegisterForm
@@ -198,7 +279,7 @@ function ThisMacBody({
           <NotRegisteredRow />
           <div className="flex min-w-0 flex-col items-start gap-2 p-4" data-testid="this-mac-no-adapter">
             <p className="break-keep text-meta text-ink-muted">
-              등록하려면 ACP 어댑터(claude-agent-acp나 codex-acp)가 이 맥에 있어야 해요. 설치한 뒤 다시 확인하세요.
+              {formatMessage("settings.macHost.noAdapterDetail")}
             </p>
             <RecheckButton recheck={recheck} />
           </div>
@@ -207,25 +288,32 @@ function ThisMacBody({
     case "elsewhere":
       return (
         <ForgetOnly
-          headline="이 맥은 다른 워크스페이스나 서버의 호스트로 등록돼 있어요."
-          chip="다른 곳에 등록됨"
-          detail="여기서 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요. 다른 워크스페이스의 호스트 목록에는 남으니 그쪽에서 해지하세요."
+          headline={formatMessage("settings.macHost.elsewhereHeadline")}
+          chip={formatMessage("settings.macHost.elsewhereChip")}
+          detail={formatMessage("settings.macHost.elsewhereDetail")}
           settle={settle}
+          orphan={orphan}
+          hostId={local.registered?.hostId}
           testId="this-mac-elsewhere"
         />
       );
     case "revoked":
       return (
         <ForgetOnly
-          headline="이 맥의 호스트 등록이 해지됐어요."
-          chip="해지됨"
-          detail="해지된 호스트로는 작업이 오지 않아요. 다시 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요."
+          headline={formatMessage("settings.macHost.revokedHeadline")}
+          chip={formatMessage("settings.macHost.revokedChip")}
+          detail={formatMessage("settings.macHost.revokedDetail")}
           settle={settle}
+          orphan={orphan}
+          hostId={local.registered?.hostId}
           testId="this-mac-revoked"
         />
       );
     case "offline":
     case "online":
+      // Registered here by an account no longer on this device (ADR-0227 마3-23):
+      // the shell runs nothing for this account but clearing the registration.
+      if (orphan) return <OrphanForget settle={settle} hostId={local.registered?.hostId} />;
       return (
         <Registered
           state={state}
@@ -240,32 +328,206 @@ function ThisMacBody({
 }
 
 function NotRegisteredRow() {
+  const formatMessage = useFormatMessage();
   return (
     <SettingsRow
       keep
       label={
         <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span>이 맥은 아직 작업 호스트가 아니에요.</span>
-          <StatusChip tone="muted">등록 안 됨</StatusChip>
+          <span>{formatMessage("settings.macHost.notRegisteredHeadline")}</span>
+          <StatusChip tone="muted">{formatMessage("settings.macHost.notRegisteredChip")}</StatusChip>
         </span>
       }
     />
   );
 }
 
-function adapterSummary(local: LocalWorkHostStatus): string {
+function adapterSummary(local: LocalWorkHostStatus, noneLabel: string): string {
   const found = local.adapters.filter((adapter) => adapter.found).map((adapter) => adapter.key);
-  return found.length > 0 ? found.join(", ") : "없음";
+  return found.length > 0 ? found.join(", ") : noneLabel;
 }
 
-/** 도구와 작업 폴더: 등록 전·후 두 장면이 같은 두 행을 쓴다. 경로는 길어서 아래로 내려 쓴다. */
-function LocalFacts({ local }: { local: LocalWorkHostStatus }) {
+function allowedToolsSummary(
+  local: LocalWorkHostStatus,
+  noneLabel: string,
+  unknownLabel: string
+): string {
+  if (!Array.isArray(local.allowedTools)) return unknownLabel;
+  return local.allowedTools.length > 0 ? local.allowedTools.join(", ") : noneLabel;
+}
+
+/** 도구와 작업 폴더: 등록 전은 찾은 도구를 보이고, 등록 후는 허용 도구와 필요할 때만 「다시 맞추기」를 보인다(#7704). */
+function LocalFacts({
+  local,
+  registered = false,
+  workspaceId,
+  hostId,
+  onSynced,
+}: {
+  local: LocalWorkHostStatus;
+  registered?: boolean;
+  workspaceId?: string;
+  hostId?: string;
+  onSynced?: (synced: LocalWorkHostToolsSynced) => Promise<void>;
+}) {
+  const formatMessage = useFormatMessage();
+  const errorText = useErrorText();
+  const [checkingSessions, setCheckingSessions] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<
+    { kind: "running"; count: number } | { kind: "unknown" } | null
+  >(null);
+  const [syncedNotice, setSyncedNotice] = useState(false);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const syncTools = useMutation({
+    mutationFn: () => desktopWorkHost.syncTools(claimFor(hostId)),
+    onSuccess: async (result) => {
+      setPendingConfirm(null);
+      setSyncedNotice(true);
+      await onSynced?.(result);
+    },
+    onError: () => {
+      setPendingConfirm(null);
+    },
+  });
+
+  const missingTools = registered ? unallowedFoundAdapters(local) : [];
+  const showResync = registered && missingTools.length > 0;
+  const busy = checkingSessions || syncTools.isPending;
+
+  const cancelConfirm = () => {
+    setPendingConfirm(null);
+    queueMicrotask(() => triggerRef.current?.focus());
+  };
+
+  useEscapeLayer(pendingConfirm !== null, cancelConfirm);
+
+  useEffect(() => {
+    if (pendingConfirm !== null) {
+      confirmRef.current?.focus();
+    }
+  }, [pendingConfirm]);
+
+  const startResync = async () => {
+    if (busy) return;
+    if (pendingConfirm !== null) {
+      confirmRef.current?.focus();
+      return;
+    }
+    setSyncedNotice(false);
+    syncTools.reset();
+    if (local.running && workspaceId && hostId) {
+      setCheckingSessions(true);
+      try {
+        const sessions = await fetchWorkSessions(workspaceId, true);
+        const activeCount = countActiveRemoteSessionsOnHost(sessions, hostId);
+        if (activeCount > 0) {
+          setPendingConfirm({ kind: "running", count: activeCount });
+          return;
+        }
+      } catch {
+        setPendingConfirm({ kind: "unknown" });
+        return;
+      } finally {
+        setCheckingSessions(false);
+      }
+    }
+    syncTools.mutate();
+  };
+
+  const toolsText = registered
+    ? allowedToolsSummary(
+        local,
+        formatMessage("settings.macHost.adaptersNone"),
+        formatMessage("settings.macHost.adaptersUnknown")
+      )
+    : adapterSummary(local, formatMessage("settings.macHost.adaptersNone"));
+
+  const confirmMessage =
+    pendingConfirm?.kind === "running"
+      ? formatMessage("settings.macHost.resyncRunningConfirm", { count: pendingConfirm.count })
+      : pendingConfirm?.kind === "unknown"
+        ? formatMessage("settings.macHost.resyncUnknownRunningConfirm")
+        : null;
+
   return (
     <>
-      <SettingsRow label="쓸 수 있는 도구" keep>
-        <span className="text-body text-ink">{adapterSummary(local)}</span>
-      </SettingsRow>
-      <SettingsRow label="작업 폴더" stack>
+      <div className="flex min-w-0 flex-col" data-testid="this-mac-tools-row">
+        <SettingsRow label={formatMessage("settings.macHost.adaptersLabel")} keep={!showResync}>
+          <span className="text-body text-ink" data-testid="this-mac-allowed-tools">
+            {toolsText}
+          </span>
+          {showResync && (
+            <Button
+              ref={triggerRef}
+              variant="secondary"
+              size="sm"
+              aria-busy={busy || undefined}
+              aria-expanded={pendingConfirm !== null ? true : undefined}
+              onClick={() => void startResync()}
+              data-testid="this-mac-sync-tools"
+            >
+              {busy
+                ? formatMessage("settings.macHost.resyncingTools")
+                : formatMessage("settings.macHost.resyncToolsAction")}
+            </Button>
+          )}
+        </SettingsRow>
+        {confirmMessage && (
+          <div
+            ref={confirmRef}
+            tabIndex={-1}
+            role="group"
+            aria-label={confirmMessage}
+            className="flex min-w-0 flex-col items-start gap-2 px-4 pb-3 focus-visible:focus-ring"
+            data-testid="this-mac-sync-tools-confirm-box"
+          >
+            <p className="break-keep text-meta text-ink-muted">{confirmMessage}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                aria-busy={syncTools.isPending || undefined}
+                onClick={() => {
+                  if (!syncTools.isPending) syncTools.mutate();
+                }}
+                data-testid="this-mac-sync-tools-confirm"
+              >
+                {syncTools.isPending
+                  ? formatMessage("settings.macHost.resyncingTools")
+                  : formatMessage("settings.macHost.resyncToolsAction")}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={cancelConfirm}
+                data-testid="this-mac-sync-tools-cancel"
+              >
+                {formatMessage("settings.macHost.resyncCancelAction")}
+              </Button>
+            </div>
+          </div>
+        )}
+        {syncTools.isError && (
+          <p
+            className="break-keep px-4 pb-3 text-meta text-danger"
+            role="alert"
+            data-testid="this-mac-tools-error"
+          >
+            {errorText(syncTools.error)}
+          </p>
+        )}
+        {syncedNotice && !syncTools.isError && !pendingConfirm && (
+          <p
+            className="break-keep px-4 pb-3 text-meta text-ink-muted"
+            role="status"
+            data-testid="this-mac-tools-synced"
+          >
+            {formatMessage("settings.macHost.resyncedTools")}
+          </p>
+        )}
+      </div>
+      <SettingsRow label={formatMessage("settings.macHost.workFolderLabel")} stack>
         <span className="break-all text-body text-ink">{local.workFolder}</span>
       </SettingsRow>
     </>
@@ -283,6 +545,7 @@ function RegisterForm({
   offline: boolean;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
+  const formatMessage = useFormatMessage();
   const nameId = useId();
   const reasonId = useId();
   const [name, setName] = useState(local.displayNameSuggestion);
@@ -292,19 +555,29 @@ function RegisterForm({
   const trimmed = name.trim();
   const nameError =
     trimmed.length === 0
-      ? "호스트 이름을 적어 주세요."
+      ? formatMessage("settings.macHost.nameRequired")
       : [...trimmed].length > 80
-        ? "호스트 이름은 80자 이하로 적어 주세요."
+        ? formatMessage("settings.macHost.nameTooLong")
         : null;
 
+  const errorText = useErrorText();
   const register = useMutation({
-    mutationFn: () =>
-      desktopWorkHost.register({
-        serverUrl: resolveServerBaseUrl(),
-        workspaceId,
-        displayName: trimmed,
-        accessToken: getAccessToken() ?? "",
-      }),
+    mutationFn: () => {
+      // The token goes to the shell with the server it is sent to: that server
+      // must be the token's own (ADR-0227 I-1, #6176).
+      const bound = bindCredential();
+      const serverUrl = resolveServerBaseUrl();
+      if (bound.token) assertOwnOrigin(`${serverUrl}/`, bound.pin);
+      return desktopWorkHost.register(
+        {
+          serverUrl,
+          workspaceId,
+          displayName: trimmed,
+          accessToken: bound.token ?? "",
+        },
+        currentAccountClaim()
+      );
+    },
     onSuccess: settle,
   });
   const canRegister = !offline && nameError === null;
@@ -319,9 +592,9 @@ function RegisterForm({
       <LocalFacts local={local} />
       <div className="flex min-w-0 flex-col gap-3 p-4">
         <Field
-          label="호스트 이름"
+          label={formatMessage("settings.macHost.nameLabel")}
           htmlFor={nameId}
-          hint="폰과 다른 기기의 호스트 목록에 이 이름으로 보여요."
+          hint={formatMessage("settings.macHost.nameHint")}
           error={nameError}
         >
           <Input
@@ -350,7 +623,9 @@ function RegisterForm({
             }}
             data-testid="this-mac-register-submit"
           >
-            {register.isPending ? "등록 중" : "이 맥을 호스트로 등록"}
+            {register.isPending
+              ? formatMessage("settings.macHost.registering")
+              : formatMessage("settings.macHost.registerAction")}
           </Button>
           {offline && (
             <span id={reasonId} className="text-meta text-ink-muted">
@@ -359,7 +634,7 @@ function RegisterForm({
           )}
         </div>
         <p className="break-keep text-meta text-ink-muted">
-          등록하면 내 계정으로 로그인한 모든 기기에 알림이 가요. 원격 작업은 작업 폴더 안에서만 돌아가요.
+          {formatMessage("settings.macHost.registerNote")}
         </p>
       </div>
     </>
@@ -381,22 +656,39 @@ function Registered({
   offline: boolean;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
-  const start = useMutation({ mutationFn: desktopWorkHost.start, onSuccess: settle });
-  const stop = useMutation({ mutationFn: desktopWorkHost.stop, onSuccess: settle });
+  // As the account on screen, for the registration drawn here (ADR-0227 마3-23):
+  // the shell checks it is the registering one and that registration still.
+  const formatMessage = useFormatMessage();
+  const client = useQueryClient();
+  const hostId = local.registered?.hostId;
+  const errorText = useErrorText();
+  const handleSyncedTools = async (synced: LocalWorkHostToolsSynced) => {
+    client.setQueryData<LocalWorkHostStatus>(THIS_MAC_QUERY_KEY, (prev) =>
+      prev
+        ? { ...prev, allowedTools: synced.allowedTools, running: synced.running }
+        : prev
+    );
+    await Promise.all([
+      client.invalidateQueries({ queryKey: THIS_MAC_QUERY_KEY }),
+      client.invalidateQueries({ queryKey: ["settings", "work-hosts", workspaceId] }),
+      client.invalidateQueries({ queryKey: ["work-hosts", workspaceId] }),
+    ]);
+  };
+  const start = useMutation({ mutationFn: () => desktopWorkHost.start(claimFor(hostId)), onSuccess: settle });
+  const stop = useMutation({ mutationFn: () => desktopWorkHost.stop(claimFor(hostId)), onSuccess: settle });
   const restart = useMutation({
     mutationFn: async () => {
-      await desktopWorkHost.stop();
-      return desktopWorkHost.start();
+      await desktopWorkHost.stop(claimFor(hostId));
+      return desktopWorkHost.start(claimFor(hostId));
     },
     onSuccess: settle,
   });
   const unregister = useMutation({
     mutationFn: async () => {
-      const hostId = local.registered?.hostId;
       // Server first: a host the server still accepts must not lose its only
       // local record, or nobody could stop it from this Mac again.
       if (hostId) await revokeWorkHost(workspaceId, hostId);
-      return desktopWorkHost.forget();
+      return desktopWorkHost.forget(claimFor(hostId));
     },
     onSuccess: settle,
   });
@@ -406,20 +698,22 @@ function Registered({
 
   const chip =
     state.kind === "online" ? (
-      <StatusChip tone="ok">온라인</StatusChip>
+      <StatusChip tone="ok">{formatMessage("settings.macHost.statusOnline")}</StatusChip>
     ) : state.reason === "stopped" ? (
-      <StatusChip tone="warn">등록됨, 꺼져 있음</StatusChip>
+      <StatusChip tone="warn">{formatMessage("settings.macHost.statusStopped")}</StatusChip>
     ) : (
-      <StatusChip tone="warn">등록됨, 오프라인</StatusChip>
+      <StatusChip tone="warn">{formatMessage("settings.macHost.statusOffline")}</StatusChip>
     );
   const sentence =
     state.kind === "online"
-      ? "작업을 받고 있어요. 앱을 닫으면 작업 호스트도 꺼져요."
+      ? formatMessage("settings.macHost.sentenceOnline")
       : state.reason === "stopped"
-        ? "등록돼 있지만 작업 호스트가 꺼져 있어 작업을 받지 않아요."
-        : `작업 호스트가 켜져 있지만 서버에 닿지 못하고 있어요.${
-            state.lastSeenAtMs ? ` 마지막 연결 ${relativeSince(state.lastSeenAtMs)}.` : ""
-          }`;
+        ? formatMessage("settings.macHost.sentenceStopped")
+        : state.lastSeenAtMs
+          ? formatMessage("settings.macHost.sentenceUnreachableWithLastSeen", {
+              lastSeen: relativeSince(state.lastSeenAtMs),
+            })
+          : formatMessage("settings.macHost.sentenceUnreachable");
 
   return (
     <>
@@ -443,7 +737,9 @@ function Registered({
               }}
               data-testid="this-mac-start"
             >
-              {start.isPending ? "켜는 중" : "작업 호스트 켜기"}
+              {start.isPending
+                ? formatMessage("settings.macHost.starting")
+                : formatMessage("settings.macHost.startAction")}
             </Button>
           )}
           {state.kind === "offline" && state.reason === "not_reaching_server" && (
@@ -455,12 +751,14 @@ function Registered({
               }}
               data-testid="this-mac-restart"
             >
-              {restart.isPending ? "다시 켜는 중" : "작업 호스트 다시 켜기"}
+              {restart.isPending
+                ? formatMessage("settings.macHost.restarting")
+                : formatMessage("settings.macHost.restartAction")}
             </Button>
           )}
           {state.kind === "online" && (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               aria-busy={stop.isPending || undefined}
               onClick={() => {
@@ -468,12 +766,20 @@ function Registered({
               }}
               data-testid="this-mac-stop"
             >
-              {stop.isPending ? "끄는 중" : "작업 호스트 끄기"}
+              {stop.isPending
+                ? formatMessage("settings.macHost.stopping")
+                : formatMessage("settings.macHost.stopAction")}
             </Button>
           )}
         </SettingsRow>
       </div>
-      <LocalFacts local={local} />
+      <LocalFacts
+        local={local}
+        registered
+        workspaceId={workspaceId}
+        hostId={hostId}
+        onSynced={handleSyncedTools}
+      />
       {/* Its own row: the two-step question and its 취소 stay together at the
           default window width (#2778 DR M-3). */}
       <div className="flex min-w-0 flex-col items-start gap-2 p-4">
@@ -483,12 +789,12 @@ function Registered({
           </p>
         )}
         <ConfirmButton
-          label="등록 해제"
+          label={formatMessage("settings.macHost.unregisterAction")}
           subject={name}
-          question="서버에서 해지하고 이 맥의 호스트 키를 지울까요? 돌고 있는 원격 작업은 끝나요."
-          confirmLabel="등록 해제"
+          question={formatMessage("settings.macHost.unregisterQuestion")}
+          confirmLabel={formatMessage("settings.macHost.unregisterAction")}
           busy={unregister.isPending}
-          busyLabel="해제 중"
+          busyLabel={formatMessage("settings.macHost.unregistering")}
           disabled={offline}
           describedBy={offline ? offlineReasonId : undefined}
           onConfirm={() => unregister.mutate()}
@@ -504,20 +810,63 @@ function Registered({
   );
 }
 
+/** This Mac registered by an account no longer on this device: clearing the registration is all there is. */
+function OrphanForget({ settle, hostId }: { settle: (status: LocalWorkHostStatus) => Promise<void>; hostId: string | undefined }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <ForgetOnly
+      headline={formatMessage("settings.thisMac.otherAccountHeadline")}
+      chip={formatMessage("settings.thisMac.otherAccountChip", { account: formatMessage("settings.thisMac.otherAccountFallback") })}
+      detail={formatMessage("settings.thisMac.orphanDetail")}
+      settle={settle}
+      orphan
+      hostId={hostId}
+      testId="this-mac-orphan"
+    />
+  );
+}
+
+/** This Mac's registration (or its owner record) could not be read: clearing it is all there is (#6176). */
+function UnreadableForget({ settle, hostId }: { settle: (status: LocalWorkHostStatus) => Promise<void>; hostId: string | undefined }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <ForgetOnly
+      headline={formatMessage("settings.thisMac.unreadableHeadline")}
+      chip={formatMessage("settings.thisMac.unreadableChip")}
+      detail={formatMessage("settings.thisMac.unreadableDetail")}
+      settle={settle}
+      orphan
+      hostId={hostId}
+      testId="this-mac-unreadable"
+    />
+  );
+}
+
 function ForgetOnly({
   headline,
   chip,
   detail,
   settle,
+  orphan = false,
+  hostId,
   testId,
 }: {
   headline: string;
   chip: string;
   detail: string;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
+  /** Cleared from an account that did not register it (ADR-0227 마3-23). */
+  orphan?: boolean;
+  /** The registration this block was drawn for; the shell clears that one only. */
+  hostId: string | undefined;
   testId: string;
 }) {
-  const forget = useMutation({ mutationFn: desktopWorkHost.forget, onSuccess: settle });
+  const formatMessage = useFormatMessage();
+  const errorText = useErrorText();
+  const forget = useMutation({
+    mutationFn: () => orphan ? desktopWorkHost.forget(currentAccountClaim(), true, hostId) : desktopWorkHost.forget(claimFor(hostId), false),
+    onSuccess: settle,
+  });
   return (
     <>
       <div data-testid={testId}>
@@ -540,11 +889,11 @@ function ForgetOnly({
         )}
         <div>
           <ConfirmButton
-            label="등록 정보 지우기"
-            question="이 맥의 호스트 키와 등록 정보를 지울까요? 되돌릴 수 없어요."
-            confirmLabel="지우기"
+            label={formatMessage("settings.macHost.forgetAction")}
+            question={formatMessage("settings.macHost.forgetQuestion")}
+            confirmLabel={formatMessage("settings.macHost.forgetConfirm")}
             busy={forget.isPending}
-            busyLabel="지우는 중"
+            busyLabel={formatMessage("settings.macHost.forgetting")}
             onConfirm={() => forget.mutate()}
             testId={`${testId}-forget`}
           />

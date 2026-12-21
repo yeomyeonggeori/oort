@@ -5,7 +5,7 @@ import {
   pauseBanner,
   type PauseBannerKind,
 } from "@momo/core/features/presence/pauseBanner";
-import { PRESENCE_WRITE_FAILED } from "@momo/core/features/presence/model";
+import { PRESENCE_WRITE_FAILED_KEY } from "@momo/core/features/presence/model";
 import {
   fetchNotificationRules,
   NOTIFICATION_PAUSE_SAVE_FAILED,
@@ -19,13 +19,14 @@ import { useRecheckWhenElapsed } from "@/features/settings/useRecheckWhenElapsed
 import { useSelfPresenceWrite } from "./useSelfPresenceWrite";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
 // 멈춤이 보인다 — 사이드바 프로필 줄 위의 한 줄 (ADR-0204 D3, #3923, 위치 #4107).
 //
-// 성재 계정은 방해 금지를 고른 뒤 15일 동안 기한 없는 알림 일시 중지 상태였는데, 그 사실은
+// owner 계정은 방해 금지를 고른 뒤 15일 동안 기한 없는 알림 일시 중지 상태였는데, 그 사실은
 // 폰 프로필 시트와 설정 › 알림 안에만 있어서 어디에도 보이지 않았다. 알림이 오지 않는 이유를 찾을
 // 때 눈이 가는 자리인 사이드바의 프로필 줄 **위**에 한 줄을 둔다(아래에 두면 줄이 뜨고 지는 만큼 프로필 줄이
-// 위아래로 밀린다 — 성재 0.1.32 실기, #4107. 프로필 줄은 맨 아래에 붙어 있고 이 줄이 그 위에 쌓인다):
+// 위아래로 밀린다 — owner 0.1.32 실기, #4107. 프로필 줄은 맨 아래에 붙어 있고 이 줄이 그 위에 쌓인다):
 //
 //   * 알림 일시 중지 중 — 「알림 일시 중지 중 · 오후 9:30까지」 + 「다시 켜기」
 //   * 일시 중지는 꺼졌는데 상태가 아직 방해 금지 — 「상태는 아직 방해 금지예요」 + 「풀기」
@@ -104,6 +105,7 @@ export function PauseBanner({
   /** 명부의 내 행. 아직 못 읽었으면 없다. */
   selfMember: RosterMember | null | undefined;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const offline = useOffline();
   const rulesKey = notificationRulesQueryKey(workspaceId);
@@ -130,6 +132,7 @@ export function PauseBanner({
 
   const data = rules.data;
   const banner = pauseBanner(
+    formatMessage,
     {
       rulesReady: data !== undefined,
       paused: data?.dnd ?? false,
@@ -182,7 +185,7 @@ export function PauseBanner({
   const failureText = failed
     ? banner.kind === "paused"
       ? NOTIFICATION_PAUSE_SAVE_FAILED
-      : PRESENCE_WRITE_FAILED
+      : formatMessage(PRESENCE_WRITE_FAILED_KEY)
     : null;
 
   const press = () => {
@@ -228,7 +231,7 @@ export function PauseBanner({
           {offline ? null : (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               className="shrink-0"
               aria-busy={pending || undefined}

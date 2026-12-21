@@ -53,7 +53,7 @@ function member(over: Partial<RosterMember> & {id: string}): RosterMember {
 }
 
 const DIRECTORY = makeDirectory([
-  member({id: SELF, displayName: '곽성재', handle: 'seongjae'}),
+  member({id: SELF, displayName: '한지후', handle: 'jihu'}),
   member({id: OTHER, displayName: '김인턴', handle: 'intern-kim'}),
 ]);
 
@@ -276,6 +276,7 @@ describe('저장 — 다음 실행이 고른 것으로 시작한다', () => {
       theme: 'dawnsky',
       signal: null,
       density: 'comfortable',
+      marks: {scheme: {source: 'self', changedAtMs: expect.any(Number)}},
     });
     // 옛 키는 읽기 전용이다 — 새로 쓰지 않는다.
     expect(store.map.has(NON_SECRET_KEYS.themeChoice)).toBe(false);

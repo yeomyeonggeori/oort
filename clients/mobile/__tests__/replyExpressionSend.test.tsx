@@ -1,10 +1,10 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import 'react-native-url-polyfill/auto';
 import React, {useCallback} from 'react';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import {Keyboard, View} from 'react-native';
 import type {CatalogEmoji} from '@momo/core/features/emoji/catalog';
 import {sendMessage, sendThreadReply, type Message, type RosterMember} from '@momo/core/lib/api';
-import {NetworkError} from '@momo/core/lib/http';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {createExpressionFixtureServer, type ExpressionFixtureRequest} from '@momo/core/features/expressions/fixtureServer';
 import {FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID} from '@momo/core/features/expressions/fixtures';
@@ -38,6 +38,10 @@ jest.mock('../src/features/conversation/failedSends', () => ({
   forgetFailedSend: jest.fn(),
   readFailedSends: jest.fn(() => []),
   rememberFailedSend: jest.fn(),
+  readStoredSend: jest.fn(() => null),
+  readStoredSends: jest.fn(() => []),
+  writeStoredSend: jest.fn(() => false),
+  removeStoredSend: jest.fn(),
 }));
 jest.mock('../src/features/emoji/catalog', () => ({loadPhoneEmojiCatalog: jest.fn()}));
 jest.mock('../src/features/expressions/ExpressionImage', () => {
@@ -66,7 +70,7 @@ const BASE_MS = 1_700_000_000_000;
 function member(id: string, name: string): RosterMember {
   return {id, workspaceId: WS, kind: 'human', status: 'active', displayName: name, handle: name, channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0} as RosterMember;
 }
-const DIRECTORY = makeDirectory([member(SELF, '곽성재'), member(OTHER, '김인턴')]);
+const DIRECTORY = makeDirectory([member(SELF, '한지후'), member(OTHER, '김인턴')]);
 /** 남이 쓴 본류의 글 - 밀어서 답장을 걸 대상이면서 스레드의 루트다. */
 const PEER: Message = {id: ROOT_ID, channelId: CH, seq: 10, hlcTs: 10, hlcCount: 0, authorMemberId: OTHER, type: 'text', body: '배포는 금요일에 합니다.', state: 'sent', createdAtMs: BASE_MS};
 
@@ -286,7 +290,8 @@ describe('스레드 입력창 - 고르기 → 미리 보기 → 보내기 한 �
 
   it('첫째가 실패하면 둘째는 나가지 않는다 - 입력창은 비고(대화 입력창과 같은 규칙) 실패한 행 둘이 스레드에 남아, 둘째 행에서 다시 보내도 그림부터 같은 id 로 나간다', async () => {
     const store = await loadedStore();
-    reply.mockRejectedValueOnce(new NetworkError('unreachable', 15_000));
+    // 거절(4xx)로 실패한 글은 다시 보내기 자리에 연필이 선다(#6838) — 이 시험은 다시 보내기를 재므로 다시 보낼 수 있는 실패(알 수 없는 오류)로 만든다.
+    reply.mockRejectedValueOnce(new Error('unknown'));
     mountWith(store, <Thread />);
     await screen.findByTestId('composer-input');
     pickKk();
@@ -312,3 +317,6 @@ describe('스레드 입력창 - 고르기 → 미리 보기 → 보내기 한 �
     expect(live.repliesPending(ROOT_ID)).toEqual([]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

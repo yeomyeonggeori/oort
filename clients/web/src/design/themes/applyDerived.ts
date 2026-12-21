@@ -1,5 +1,6 @@
 import { DERIVED_PALETTE, paletteOf } from "@momo/core/design/themeResolve";
-import { getAppearance, subscribeTheme } from "@/design/theme";
+import { getAppearance, subscribeSystemScheme, subscribeTheme } from "@/design/theme";
+import { subscribeUserThemes } from "@/design/userThemes";
 import type { DerivedApplierOptions } from "./derivedApplier";
 
 // 파생 테마를 루트에 꽂는 구독 (ADR-0189 증보 3 D2, AP-1b #4188). **메인 번들의 얇은 문**이다.
@@ -18,17 +19,24 @@ export function startDerivedTheme(
 ): { sync(): void; stop(): void } {
   let applier: Applier | null = null;
   let loading = false;
+  let stopSystem: (() => void) | null = null;
+  let stopped = false;
   const load =
     options.load ??
     (() => import("./derivedApplier").then((mod) => mod.createDerivedApplier(options)));
   function sync(): void {
     if (applier) return applier.sync();
     // 로드 중에는 다시 싣지 않는다(적용기가 둘이면 꽂은 변수의 기록이 둘로 갈린다).
-    if (loading || paletteOf(getAppearance().theme) !== DERIVED_PALETTE) return;
+    // 첫 파티라도 사이드바 띠를 깔았으면(#6186) 적용기가 띠 변수를 꽂는다.
+    const state = getAppearance();
+    if (loading || (paletteOf(state.theme) !== DERIVED_PALETTE && !state.overrides)) return;
     loading = true;
     load().then(
       (loaded) => {
         applier = loaded;
+        // 시스템 모드는 적용기가 선 뒤에만 듣는다(한 모드에만 깐 띠 · 시스템을 따르는 내 테마). 기본 테마만 쓰는 사람에게는 구독을
+        // 열지 않는다(구독마다 미디어 리스너, 데스크탑은 네이티브 구독까지 연다).
+        if (!stopped) stopSystem = subscribeSystemScheme(sync);
         loaded.sync(); // 기다리는 사이에 선택이 바뀌었을 수 있으니 그때의 저장소를 다시 읽는다.
       },
       () => {
@@ -37,5 +45,15 @@ export function startDerivedTheme(
     );
   }
   sync();
-  return { sync, stop: subscribeTheme(sync) };
+  // 지금 쓰는 내 테마를 고쳐 저장해도 참조는 그대로라 외양 저장소는 모른다: 목록 저장소도 듣는다(#6186).
+  const stops = [subscribeTheme(sync), subscribeUserThemes(sync)];
+  return {
+    sync,
+    stop: () => {
+      stopped = true;
+      stops.forEach((stop) => stop());
+      stopSystem?.();
+      stopSystem = null;
+    },
+  };
 }

@@ -242,7 +242,11 @@ function ConsentBody({
   const workspaceId = session.member.workspaceId;
   const offline = useBrowserOffline();
   const { groups } = useChannels(workspaceId);
-  const { directory, isPending: rosterPending } = useDirectory(workspaceId);
+  const rosterQuery = useDirectory(workspaceId);
+  const { directory, isPending: rosterPending } = rosterQuery;
+  // 명부 읽기가 실패했고 받아 둔 명부가 없다(#5966): 줄은 잠긴 채 「확인하지 못함」을 말하고 다시 읽는 단추가 선다.
+  const rosterUnread = rosterQuery.isError && rosterQuery.data === undefined;
+  const onRetryRoster = () => void rosterQuery.refetch();
   const client = useQueryClient();
   const formatMessage = useFormatMessage();
   const workspace = useQuery(hostedWorkspaceQuery(workspaceId));
@@ -261,7 +265,7 @@ function ConsentBody({
 
   /** 결정 실패의 갈림은 코어가 정한다: 401 은 로그인, 409/404/403 은 종료, 나머지 배너. */
   function handleDecisionError(action: "approve" | "deny", error: unknown) {
-    const outcome = classifyOauthDecisionError(action, error);
+    const outcome = classifyOauthDecisionError(formatMessage, action, error);
     if (outcome.kind === "session-expired") {
       onSessionExpired();
       return;
@@ -340,9 +344,10 @@ function ConsentBody({
         [...groups.channels, ...groups.dms],
         (channel) =>
           channel.kind === "dm" ? (channel.name ?? "1:1 대화") : `#${channel.name ?? "채널"}`,
-        agentChannelIds
+        agentChannelIds,
+        rosterUnread
       ),
-    [groups.channels, groups.dms, agentChannelIds]
+    [groups.channels, groups.dms, agentChannelIds, rosterUnread]
   );
 
   function finishDecision(redirectTo: string) {
@@ -393,7 +398,7 @@ function ConsentBody({
   // ---- 상태 갈림 ----
   // 어느 화면인가는 코어의 순수 selector 가 정한다(coordinator H1: 이 판단이
   // 검증되도록). 컴포넌트는 그 결과를 그리기만 한다.
-  const screen = oauthConsentScreen({
+  const screen = oauthConsentScreen(formatMessage, {
     decisionTerminal,
     returning,
     previewPending: preview.isPending,
@@ -462,7 +467,7 @@ function ConsentBody({
   // selector 가 "form" 을 낼 때만 여기 닿고, 그때 data 는 non-null·만료 전·candidate
   // 있음이 보장된다. 아래는 타입 좁힘용 가드(도달 불가).
   if (data === null) return <ConsentLoading />;
-  const expiry = oauthRequestExpiry(data.expiresAtMs, nowMs);
+  const expiry = oauthRequestExpiry(data.expiresAtMs, nowMs, formatMessage);
 
   const selectedCandidate = data.candidates.find((candidate) =>
     uuidEq(candidate.connectionId, connectionId ?? "")
@@ -598,6 +603,16 @@ function ConsentBody({
           <Skeleton ready={false} rows={3} className="p-0" />
         </div>
       ) : channelItems.length > 0 && (
+        <>
+        {rosterUnread && (
+        <InlineBanner
+          tone="neutral"
+          message={formatMessage("timeline.approval.rosterUnread")}
+          actionLabel={formatMessage("common.action.retry")}
+          onAction={onRetryRoster}
+          testId="oauth-channels-roster-unread"
+        />
+        )}
         <ChoiceList
           name="oauth-channels"
           legend={OAUTH_CONSENT_CHANNELS_LEGEND}
@@ -609,6 +624,7 @@ function ConsentBody({
           disabled={busy}
           testId="oauth-channels"
         />
+        </>
       )}
 
       <div className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-hover p-3">
@@ -629,22 +645,6 @@ function ConsentBody({
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           type="button"
-          variant="outline"
-          size="sm"
-          aria-disabled={!canDecide || undefined}
-          aria-busy={deny.isPending || undefined}
-          className={cn(!canDecide && "opacity-50")}
-          onClick={() => {
-            if (!canDecide || decided.current) return;
-            deny.mutate();
-          }}
-          data-testid="oauth-consent-deny"
-        >
-          {deny.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {deny.isPending ? OAUTH_CONSENT_DENY_BUSY : OAUTH_CONSENT_DENY_LABEL}
-        </Button>
-        <Button
-          type="button"
           size="sm"
           aria-disabled={!canDecide || undefined}
           aria-busy={approve.isPending || undefined}
@@ -657,6 +657,22 @@ function ConsentBody({
         >
           {approve.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
           {approve.isPending ? OAUTH_CONSENT_APPROVE_BUSY : OAUTH_CONSENT_APPROVE_LABEL}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-disabled={!canDecide || undefined}
+          aria-busy={deny.isPending || undefined}
+          className={cn(!canDecide && "opacity-50")}
+          onClick={() => {
+            if (!canDecide || decided.current) return;
+            deny.mutate();
+          }}
+          data-testid="oauth-consent-deny"
+        >
+          {deny.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
+          {deny.isPending ? OAUTH_CONSENT_DENY_BUSY : OAUTH_CONSENT_DENY_LABEL}
         </Button>
       </div>
     </div>

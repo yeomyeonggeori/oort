@@ -1,12 +1,11 @@
 import {ApiError, openDirectMessage, uuidEq} from '@momo/core/lib/api';
-import {NetworkError} from '@momo/core/lib/http';
+import {NetworkError, networkErrorMessage} from '@momo/core/lib/http';
 import {blend} from '@momo/core/design/scrim';
-import {attachParticle} from '@momo/core/lib/koreanParticle';
-import {serverSurface} from '@momo/core/features/capabilities/serverSurfaces';
+import {takesFinalForm} from '@momo/core/lib/koreanParticle';
 import {shellSpeaksFor} from '@momo/core/features/connection/shellStrip';
 import {channelLabel, channelLabelParts, idKey, memberFor} from '@momo/core/features/workspace/directory';
 import {readProjectionPhase, rosterLoaded} from '@momo/core/features/sidebar/goneDm';
-import {DM_CLOSED_LIST_LABEL, dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
+import {DM_CLOSED_LIST_KEY, dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
 import {canBrowseChannelsNow} from '@momo/core/features/channels/browse';
 import {
   dmLeaveMode,
@@ -19,7 +18,7 @@ import {
   dmPeerStatusDot,
   type StatusDot as StatusDotModel,
 } from '@momo/core/features/presence/statusDot';
-import {TURN_STALE_SENTENCE} from '@momo/core/features/agents/turnCopy';
+import {turnStaleSentence} from '@momo/core/features/agents/turnCopy';
 import {coreSession} from '@momo/core/runtime/host';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -52,6 +51,7 @@ import {
 import {GlassSurface} from '../design/glass';
 import {HOME_ICONS, HOME_ICON_SIZE, type HomeIconName} from '../design/icons';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../design/refresh';
+import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {type Directory} from '@momo/core/features/workspace/directory';
 import {
   ds2Radius,
@@ -134,6 +134,9 @@ import {useReduceMotion} from '../lib/useReduceMotion';
 import {useTabBarClearance} from '../shell/ShellChrome';
 import {useRealtime} from '../realtime/RealtimeProvider';
 import {useSession} from '../session/useSession';
+import {myToolsGateOpen} from '../features/ai/aiSheetModel';
+import {isMyAgentRow, MacAgentHomeCard, myAgentSpot} from '../features/home/myAgentSpot';
+import {PHONE_HOME_AGENT_ANSWERS_KEY} from '../features/onboarding/phoneFlow';
 import {apiBase} from '../storage/serverBase';
 
 /**
@@ -190,7 +193,7 @@ const BRAND_BADGE = require('../design/brand/kometto-badge.png');
 // =============================================================================
 
 /** 이 화면이 여는 목적지의 이름. 눈과 귀가 같은 말을 듣는다 (이슈 #1146 N4). */
-const SEARCH_SURFACE_NAME = serverSurface('messageSearch').label;
+const SEARCH_SURFACE_KEY = 'search.entry.phoneTitle';
 
 /**
  * 이름으로 못 찾았을 때 같은 문으로 넘겨주는 줄.
@@ -199,9 +202,13 @@ const SEARCH_SURFACE_NAME = serverSurface('messageSearch').label;
  * 세우지 않는다 (B12 R2 High-2). 한 문자열인 것은 눈과 귀가 갈리지 않게 하기
  * 위해서다.
  */
-function fallthroughLabel(query: string): string {
-  const quoted = `'${query.trim()}'`;
-  return `${attachParticle(quoted, 'subject')} 오간 ${SEARCH_SURFACE_NAME}`;
+function fallthroughLabel(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  query: string,
+): string {
+  const trimmed = query.trim();
+  const key = takesFinalForm(trimmed) ? 'search.entry.mentionedClosed' : 'search.entry.mentionedOpen';
+  return formatMessage(key, {query: trimmed, search: formatMessage(SEARCH_SURFACE_KEY)});
 }
 
 /**
@@ -217,20 +224,21 @@ export function SearchEntryAction({
 }: {
   onPress: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <Pressable
       accessibilityRole="button"
       // 라벨과 글자가 같은 문자열이다: 하나를 듣고 하나를 보는 사람에게
       // 이름이 둘이면 컨트롤도 둘이다 (고정 목록 버튼과 같은 규칙).
-      accessibilityLabel={SEARCH_SURFACE_NAME}
+      accessibilityLabel={formatMessage(SEARCH_SURFACE_KEY)}
       onPress={onPress}
       style={({pressed}) => [styles.headerAction, pressed && styles.pressed]}
       testID="open-message-search">
       <Text
         style={styles.headerActionLabel}
         maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-        {SEARCH_SURFACE_NAME}
+        {formatMessage(SEARCH_SURFACE_KEY)}
       </Text>
     </Pressable>
   );
@@ -250,8 +258,9 @@ export function SearchFallthrough({
   query: string;
   onPress: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
-  const label = fallthroughLabel(query);
+  const label = fallthroughLabel(formatMessage, query);
   return (
     <Pressable
       accessibilityRole="button"
@@ -285,12 +294,13 @@ export function ProfileAvatarButton({
   name: string;
   onPress: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`내 프로필, ${name}`}
-      accessibilityHint="상태·알림·테마·로그아웃이 있는 설정 페이지를 엽니다."
+      accessibilityLabel={formatMessage('sidebar.profile.phoneAccessible', {name})}
+      accessibilityHint={formatMessage('sidebar.profile.openHint')}
       onPress={() => {
         // 페이지가 열리는 그 프레임에 — 시각이 단독으로도 선다(시스템 햅틱을 끈 사람 포함).
         haptics.light();
@@ -394,7 +404,8 @@ export default function SidebarScreen({
   const directoryQuery = useDirectory(workspaceId);
   const readStates = useReadStates(workspaceId);
   const identity = useWorkspaceIdentity(workspaceId);
-  const heading = workspaceHeading(identity);
+  const formatMessage = useFormatMessage();
+  const heading = workspaceHeading(formatMessage, identity);
   const {collapsed, toggle} = useCollapsedSections(workspaceId);
   const readPhase = readProjectionPhase(readStates);
   // 행 이름과 보임 판정이 같은 답을 읽는다(`rows.ts` `rosterReady`).
@@ -414,8 +425,6 @@ export default function SidebarScreen({
   // 「대화 나가기」를 **내미는가**(D21): 투영 키 + 이 워크스페이스에서 경로가 접히지 않았나. 접기는 모듈 상태라 렌더마다 다시 읽는다 - 실패
   // 답(404·405·501)이 확인 단계에 서는 렌더에서 메뉴 항목이 같이 빠진다.
   const leaveMode = dmLeaveMode({workspaceId, rows: readStates.data});
-  const formatMessage = useFormatMessage();
-
   // Synchronous. See the note above.
   const [query, setQuery] = useState('');
   // 이름 찾기 칸은 시안에 없다 — 섹션 메뉴의 「이름으로 찾기」가 연다. 글자가 남아
@@ -430,6 +439,21 @@ export default function SidebarScreen({
       ),
     [directoryQuery.directory],
   );
+  // P4 「내 에이전트 자리」(ADR-0193 증보 2026-12-10 D27, #6785): 내 개인 에이전트가 있으면 그 줄 아래 「맥이 켜져 있을 때 답해요」,
+  // 없으면 목록 끝에 「에이전트 연결은 맥 앱에서」 카드. 같은 명부 쿼리로 판정한다(요청 0 추가).
+  // 게이트는 렌더마다 읽는다(AI 시트와 같다): 첫 렌더 뒤에 꽂힌 포트도 다음 렌더에 보인다.
+  const agentGateOpen = myToolsGateOpen();
+  const agentSpot = useMemo(
+    () =>
+      myAgentSpot({
+        gateOpen: agentGateOpen,
+        members: directoryQuery.data,
+        failed: directoryQuery.isError,
+        selfId: member.id,
+      }),
+    [agentGateOpen, directoryQuery.data, directoryQuery.isError, member.id],
+  );
+  const agentAnswersNote = formatMessage(PHONE_HOME_AGENT_ANSWERS_KEY);
 
   // 서버가 「사람이 읽을 마지막 seq」를 싣는 동안은 메시지를 다시 읽지 않는다(웹 `useDmVisibility` 와 같다): 후보가 비도록 국면을
   // 오는 중으로 준다. 옛 서버에서만, 안 읽음이 있는 나간 멤버 DM 의 안 읽음이 사람이 읽을 것인지 한 번 읽어 가른다.
@@ -486,6 +510,7 @@ export default function SidebarScreen({
   const sections = useMemo(
     () =>
       buildSidebarSections({
+        formatMessage,
         groups: channelsQuery.groups,
         agents,
         directory: directoryQuery.directory,
@@ -510,6 +535,7 @@ export default function SidebarScreen({
       rosterReady,
       verdicts,
       browseOffered,
+      formatMessage,
     ],
   );
 
@@ -538,7 +564,7 @@ export default function SidebarScreen({
       ? leadTurn.memberId
       : null;
   const waitingLiveness = useAgentLiveness(waitingAgentId);
-  const card = buildWorkingCard({
+  const card = buildWorkingCard(formatMessage, {
     signals,
     nowMs: cardNowMs,
     directory: directoryQuery.directory,
@@ -594,7 +620,7 @@ export default function SidebarScreen({
       // would be so the header does not read differently from the list.
       onOpenConversation(
         opened.channel.id,
-        channelLabel(opened.channel, directoryQuery.directory, member.id),
+        channelLabel(formatMessage, opened.channel, directoryQuery.directory, member.id),
       );
     },
   });
@@ -689,21 +715,22 @@ export default function SidebarScreen({
       closedEntries.map(entry => ({
         entry,
         name: channelLabelParts(
+          formatMessage,
           entry.channel,
           directoryQuery.directory,
           member.id,
           {rosterReady},
         ).text,
       })),
-    [closedEntries, directoryQuery.directory, member.id, rosterReady],
+    [formatMessage, closedEntries, directoryQuery.directory, member.id, rosterReady],
   );
   const onClosedReopened = useCallback(
     (entry: {channel: {id: string}}) => {
       setClosedListOpen(false);
       const item = closedItems.find(candidate => candidate.entry.channel.id === entry.channel.id);
-      onOpenConversation(entry.channel.id, item?.name ?? '다이렉트 메시지');
+      onOpenConversation(entry.channel.id, item?.name ?? formatMessage('sidebar.section.dms'));
     },
-    [closedItems, onOpenConversation],
+    [closedItems, formatMessage, onOpenConversation],
   );
   const dmReopen = useDmReopen(workspaceId, readStates.byChannel, onClosedReopened);
   // 시트가 열린 채 목록이 비면(다른 기기에서 다시 열었다) 빈 상태를 말한다 - 시트가 스스로 닫히지 않는다.
@@ -715,12 +742,12 @@ export default function SidebarScreen({
   // 섹션 머리의 ⋯ (시안 `.a-sec-h .ctl`). 장식이 아니라 문이다: 헤더에서 내려온
   // 두 검색(이름·메시지)과, DM 섹션에서는 에이전트 목록·닫은 대화로 간다.
   const openSectionMenu = useCallback(
-    (section: Pick<SidebarSection, 'key' | 'label'>) => {
+    (section: Pick<SidebarSection, 'key' | 'labelKey'>) => {
       const items: {label: string; run: () => void}[] = [
-        {label: FILTER_ACTION, run: () => setFilterOpen(true)},
+        {label: formatMessage(FILTER_ACTION_KEY), run: () => setFilterOpen(true)},
       ];
       if (section.key === 'channels') {
-        items.push({label: SEARCH_SURFACE_NAME, run: () => onOpenSearch()});
+        items.push({label: formatMessage(SEARCH_SURFACE_KEY), run: () => onOpenSearch()});
         // 「채널 둘러보기」(#5846): 정식 멤버에게만. DM 섹션이 에이전트 목록 · 숨긴 대화로 가는 것과 같은 문이다.
         if (browseOffered && onOpenChannelBrowse) {
           items.push({
@@ -730,17 +757,17 @@ export default function SidebarScreen({
         }
       } else {
         if (onOpenAgentList) {
-          items.push({label: AGENT_LIST_ACTION, run: onOpenAgentList});
+          items.push({label: formatMessage(AGENT_LIST_ACTION_KEY), run: onOpenAgentList});
         }
         // 닫은 대화가 없으면 문이 서지 않는다(웹 `DmClosedMenu` 와 같다): 항목이 없는 문은 문이 아니다.
         if (closedEntries.length > 0) {
-          items.push({label: DM_CLOSED_LIST_LABEL, run: () => setClosedListOpen(true)});
+          items.push({label: formatMessage(DM_CLOSED_LIST_KEY), run: () => setClosedListOpen(true)});
         }
       }
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          title: `${section.label} 섹션`,
-          options: [...items.map(item => item.label), '취소'],
+          title: formatMessage('sidebar.section.phoneAccessible', {title: formatMessage(section.labelKey)}),
+          options: [...items.map(item => item.label), formatMessage('common.action.cancel')],
           cancelButtonIndex: items.length,
         },
         index => items[index]?.run(),
@@ -877,7 +904,7 @@ export default function SidebarScreen({
         style={styles.filter}
         value={query}
         onChangeText={setQuery}
-        placeholder="채널·사람 이름"
+        placeholder={formatMessage('sidebar.nameFilter.placeholder')}
         placeholderTextColor={palette.textMuted}
         keyboardAppearance={keyboardAppearance}
         autoCapitalize="none"
@@ -888,7 +915,7 @@ export default function SidebarScreen({
         onBlur={() => {
           if (query === '') setFilterOpen(false);
         }}
-        accessibilityLabel="채널과 사람 이름으로 찾기"
+        accessibilityLabel={formatMessage('sidebar.nameFilter.openLabel')}
         testID="sidebar-search"
       />
     </View>
@@ -942,13 +969,13 @@ export default function SidebarScreen({
         <NoticeBlock
           headline={
             goneUnfoldedByReadFailure
-              ? '안 읽음 표시를 불러오지 못했어요.'
-              : '안 읽음 표시를 불러오지 못했습니다.'
+              ? formatMessage('sidebar.readState.phoneLoadFailed')
+              : formatMessage('sidebar.readState.phoneLoadFailedFormal')
           }
           detail={
             goneUnfoldedByReadFailure
-              ? '안 읽은 개수를 알 수 없어서 나간 멤버와의 대화도 접지 못했어요.'
-              : '목록은 그대로이고, 안 읽은 개수만 지금 알 수 없습니다.'
+              ? formatMessage('sidebar.readState.phoneDmVisibility')
+              : formatMessage('sidebar.readState.phoneCountsUnknown')
           }
           testID="read-state-error"
         />
@@ -957,7 +984,7 @@ export default function SidebarScreen({
       {openDm.isError ? (
         <View style={styles.bannerWrap}>
           <FailureBanner
-            message={openDmFailureCopy(openDm.error)}
+            message={openDmFailureCopy(formatMessage, openDm.error)}
             // 「다시 시도」가 실제로 다시 시도한다. 이전 판은 `reset()`이라
             // 배너만 사라졌고, 라벨이 하지 않는 일을 약속했다 (goal RN-A1
             // R1 High-3 — 그 리뷰가 이 자리를 선례로 지목했다). `variables`는
@@ -978,9 +1005,11 @@ export default function SidebarScreen({
     </>
   );
 
+  const onTopHeaderLayout = useReportHeaderHeight(HOME.topPadTop + HOME.logo);
+
   return (
     <Screen onCanvas={clearance > 0}>
-      <View style={styles.top}>
+      <View style={styles.top} onLayout={onTopHeaderLayout}>
         <WorkspaceLogoSlot logo={heading.logo} />
         <Text
           accessibilityRole="header"
@@ -999,6 +1028,7 @@ export default function SidebarScreen({
           onPress={() => onOpenSettings?.()}
         />
       </View>
+      <TopBandSpacer />
 
       {/* 고지는 목록 상태와 무관하게 선다 — 알림 탭이 막힌 이유는 목록이 실패했을 때
           가장 필요하다(#2584 M-1, 목록 자리의 오류 상자 제목 `connection.load.channelListTitle` 이 두 곳에서 말한다). */}
@@ -1009,7 +1039,7 @@ export default function SidebarScreen({
       {dismissGuard.guard}
 
       {loading ? (
-        <LoadingState label="채널 목록을 불러오는 중입니다." testID="channels-loading" />
+        <LoadingState label={formatMessage('sidebar.list.phoneLoading')} testID="channels-loading" />
       ) : showListFailure ? (
         <LoadFailureBox
           titleKey={CONNECTION_KEYS.loadChannelListTitle}
@@ -1019,12 +1049,12 @@ export default function SidebarScreen({
         />
       ) : nothingToShow && !searching ? (
         <EmptyState
-          headline="아직 참여한 채널이 없습니다."
+          headline={formatMessage('sidebar.list.phoneEmpty')}
           // 채널 범위의 행위는 「추가」다 (#1573 예약 · #1584). 「초대」는
           // 워크스페이스에 새 사람을 부르는 낱말이고, 이 문장이 가리키는
           // 데스크톱의 문은 「멤버 추가」 다이얼로그다. 채널 만들기는 폰의 + 메뉴에도
           // 생겼다(DS2-2b #2750) — 소유자·관리자에게만 서므로 그 조건을 함께 말한다.
-          detail="아래 +에서 새 DM을 시작하고, 소유자·관리자는 새 채널도 만들 수 있습니다. 멤버 추가는 데스크탑에서 할 수 있습니다."
+          detail={formatMessage('sidebar.list.phoneEmptyDetail')}
           refreshControl={refreshControl}
           scrollProps={scrollProps}
           testID="channels-empty"
@@ -1036,7 +1066,7 @@ export default function SidebarScreen({
           keyExtractor={row => row.key}
           ListHeaderComponent={
             <>
-              {/* 성재 결재 2026-10-16: 홈 맨 위의 새 버전 배너. 검색 중에는 목록이
+              {/* owner 결재 2026-10-16: 홈 맨 위의 새 버전 배너. 검색 중에는 목록이
                   검색 결과이므로 서지 않는다. 닫기·나중에는 없다. */}
               {updateOffer && !searching ? (
                 <AppUpdateBanner
@@ -1046,8 +1076,8 @@ export default function SidebarScreen({
                   flush
                 />
               ) : null}
-              {/* 「작업 중」은 **지금 도는 턴이 있을 때만** 선다 (성재 2026-10-16: 「저 작업이
-                  모호해요, 상시 떠 있는 건가요?」). 머리 줄(에이전트 작업 · 모두 보기)과 카드가 한
+              {/* 「작업 중」은 **지금 도는 턴이 있을 때만** 선다 (상시 노출하지 않아 작업 상태가
+                  모호해지지 않게 한다). 머리 줄(에이전트 작업 · 모두 보기)과 카드가 한
                   묶음이고, 턴이 없으면 둘 다 없다 — 비어 있는 「작업」 머리 아래에 다른 문(에이전트
                   부르기)이 서 있던 것이 모호함의 원인이었다. 에이전트 목록·작업 목록으로 가는 문은
                   + 메뉴(「AI」·「작업」)와 DM 섹션 메뉴에 그대로 있다. */}
@@ -1087,7 +1117,10 @@ export default function SidebarScreen({
             </>
           }
           ListFooterComponent={
-            notJoinedFound.length > 0 && searching ? (
+            !searching ? (
+              // 목록 끝이라 나중에 서도 위의 줄을 밀지 않는다(P4 「읽는 중 — 자리 비움」).
+              <MacAgentHomeCard spot={agentSpot} workspaceId={workspaceId} memberId={member.id} />
+            ) : notJoinedFound.length > 0 ? (
               <View>
                 <GroupCard
                   label={formatMessage('channels.browse.paletteGroup')}
@@ -1117,8 +1150,8 @@ export default function SidebarScreen({
             notJoinedFound.length > 0 ? null : (
             <View>
               <EmptyState
-                headline={`'${query.trim()}' 검색 결과가 없습니다.`}
-                detail="이름의 일부만 입력해도 찾을 수 있습니다. 이름이 아니라 오간 말을 찾는 중이라면:"
+                headline={formatMessage('sidebar.nameFilter.emptyHeadline', {query: query.trim()})}
+                detail={formatMessage('sidebar.nameFilter.emptyDetail')}
                 testID="channels-no-match"
               />
               {/* 같은 문이므로 같은 이름을 쓴다 (이슈 #1146 N4). */}
@@ -1168,6 +1201,7 @@ export default function SidebarScreen({
               // Two different answers about the same row is how a highlighted
               // row keeps its badge.
               selected={uuidEq(item.targetId, openChannelId ?? undefined)}
+              note={isMyAgentRow(agentSpot, item) ? agentAnswersNote : undefined}
               busy={openDm.isPending && openDm.variables === item.targetId}
               onPress={() => onRowPress(item)}
               actionTarget={actionTargetFor(item)}
@@ -1235,8 +1269,8 @@ export default function SidebarScreen({
 }
 
 /** 섹션 메뉴의 두 낱말. 시험이 같은 상수를 누른다. */
-export const FILTER_ACTION = '이름으로 찾기';
-export const AGENT_LIST_ACTION = '에이전트 목록';
+const FILTER_ACTION_KEY = 'sidebar.nameFilter.action';
+export const AGENT_LIST_ACTION_KEY = 'sidebar.section.phoneAgentList';
 
 // ---- 머리 ---------------------------------------------------------------------
 
@@ -1286,11 +1320,12 @@ function SectionHead({
   onToggle,
   onMenu,
 }: {
-  section: Pick<SidebarSection, 'key' | 'label'>;
+  section: Pick<SidebarSection, 'key' | 'labelKey'>;
   collapsed: boolean;
   onToggle: () => void;
   onMenu: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   // 머리의 아이콘은 줄의 아이콘(`#`·자물쇠, #4953)과 달라야 「채널 묶음」으로 읽힌다 (#4979). 한 줄이라 바꾸기 쉽다.
@@ -1302,12 +1337,12 @@ function SectionHead({
         style={[styles.icon22, {tintColor: palette.text}]}
       />
       <Text accessibilityRole="header" style={styles.secTitle} numberOfLines={1}>
-        {section.label}
+        {formatMessage(section.labelKey)}
       </Text>
       <View style={styles.secCtl}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${section.label} 섹션 메뉴`}
+          accessibilityLabel={formatMessage('sidebar.section.menuLabel', {title: formatMessage(section.labelKey)})}
           onPress={onMenu}
           // 두 글리프 사이가 14 라 대칭 여유(12+12)는 가운데 10pt 를 둘이 함께 갖는다
           // (리뷰 M3). 바깥쪽으로 더 주고 안쪽은 틈의 절반(7)에서 멈춘다 — 두 상자 모두
@@ -1322,9 +1357,9 @@ function SectionHead({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${section.label} 섹션`}
+          accessibilityLabel={formatMessage('sidebar.section.phoneAccessible', {title: formatMessage(section.labelKey)})}
           accessibilityState={{expanded: !collapsed}}
-          accessibilityHint={collapsed ? '펼칩니다.' : '접습니다. 안 읽은 대화는 남습니다.'}
+          accessibilityHint={collapsed ? formatMessage('sidebar.section.phoneExpandHint') : formatMessage('sidebar.section.phoneCollapseHint')}
           onPress={() => {
             haptics.selection();
             onToggle();
@@ -1406,6 +1441,7 @@ function AgentSquare({
  * 쿼리가 서지 않는다.
  */
 function useRowStatusDot(row: SidebarRow, directory: Directory): StatusDotModel | null {
+  const formatMessage = useFormatMessage();
   const {member} = useSession();
   const peer =
     row.kind === 'channel' || row.avatarMemberId === null
@@ -1414,6 +1450,7 @@ function useRowStatusDot(row: SidebarRow, directory: Directory): StatusDotModel 
   const agentId = peer?.kind === 'agent' ? peer.id : null;
   const read = useAgentLiveness(agentId);
   return dmPeerStatusDot({
+    formatMessage,
     member: peer,
     liveness: agentId === null ? undefined : read.liveness,
     mayAct: mayActOnLiveness(memberFor(directory, member.id)?.role),
@@ -1425,6 +1462,7 @@ function Row({
   row,
   directory,
   selected,
+  note,
   busy,
   onPress,
   actionTarget,
@@ -1434,6 +1472,8 @@ function Row({
   row: SidebarRow;
   directory: Directory;
   selected: boolean;
+  /** 이름 아래 한 줄. 지금은 내 개인 에이전트 줄의 「맥이 켜져 있을 때 답해요」(P4, #6785)뿐이다. */
+  note?: string;
   busy: boolean;
   onPress: () => void;
   /** 이 줄이 길게 누르면 여는 시트의 대상. 채널이 아닌 줄(DM 이 아직 없는 에이전트)은 `null` — 무장하지 않는다. */
@@ -1463,6 +1503,25 @@ function Row({
   });
   // 이름·아이콘의 회색과 굵기, 오른쪽 칩은 `rows.ts` 가 줄마다 계산해 둔 한 값이다(`rowEmphasis.ts`).
   const {emphasis} = row;
+  const rowNameParts = (
+    <>
+      <Text
+        style={[
+          styles.rowTitle,
+          emphasis.bold && styles.rowTitleUnread,
+          emphasis.dim && styles.rowTitleMuted,
+        ]}
+        numberOfLines={1}
+        ellipsizeMode="tail">
+        {row.title}
+      </Text>
+      {row.handle ? (
+        <Text style={styles.rowHandle} numberOfLines={1}>
+          {row.handle}
+        </Text>
+      ) : null}
+    </>
+  );
   let lead: React.ReactNode;
   if (row.kind === 'channel') {
     lead = (
@@ -1473,7 +1532,7 @@ function Row({
       />
     );
   } else if (row.avatarMemberId !== null) {
-    // 에이전트도 같은 `Avatar` 다 (성재 2026-10-16: 에이전트 목록에는 사진이 보이는데 DM 줄은
+    // 에이전트도 같은 `Avatar` 다 (owner 2026-10-16: 에이전트 목록에는 사진이 보이는데 DM 줄은
     // 로봇이었다). 예전에는 `isAgent` 가 먼저 걸려 `avatarMemberId` 가 있어도 로봇 사각을
     // 그렸다. 사진이 없으면 `Avatar` 가 에이전트 모양(둥근 사각)에 이니셜을 세운다.
     lead = <Avatar directory={directory} memberId={row.avatarMemberId} size={HOME.rowFace} />;
@@ -1510,11 +1569,9 @@ function Row({
     <Pressable
       accessibilityRole="button"
       // 글자 라벨(「꺼짐」)은 줄에서 뺐다: 상태는 점이 눈에, 이 낭독 라벨이 귀에 말한다.
-      accessibilityLabel={
-        status === null
-          ? row.accessibilityLabel
-          : `${row.accessibilityLabel}, ${status.label}`
-      }
+      accessibilityLabel={[row.accessibilityLabel, note, status?.label]
+        .filter((part): part is string => Boolean(part))
+        .join(', ')}
       accessibilityState={{selected, busy}}
       accessibilityActions={accessibilityActions.length > 0 ? accessibilityActions : undefined}
       onAccessibilityAction={event => {
@@ -1534,23 +1591,17 @@ function Row({
       {({pressed}) => (
         <>
           {face(pressed)}
-          <View style={styles.rowName}>
-            <Text
-              style={[
-                styles.rowTitle,
-                emphasis.bold && styles.rowTitleUnread,
-                emphasis.dim && styles.rowTitleMuted,
-              ]}
-              numberOfLines={1}
-              ellipsizeMode="tail">
-              {row.title}
-            </Text>
-            {row.handle ? (
-              <Text style={styles.rowHandle} numberOfLines={1}>
-                {row.handle}
+          {note ? (
+            // 내 개인 에이전트 줄(P4): 이름 줄 아래 한 줄. 줄이 없는 줄의 구조는 아래 그대로다.
+            <View style={styles.rowNameStack}>
+              <View style={styles.rowNameLine}>{rowNameParts}</View>
+              <Text style={styles.rowNote} numberOfLines={2} testID="home-row-note">
+                {note}
               </Text>
-            ) : null}
-          </View>
+            </View>
+          ) : (
+            <View style={styles.rowName}>{rowNameParts}</View>
+          )}
           {busy ? (
             <ActivityIndicator color={palette.textMuted} testID="home-row-busy" />
           ) : emphasis.chip !== null ? (
@@ -1671,6 +1722,7 @@ export function WorkingCard({
    */
   stop?: React.ReactNode;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const reduceMotion = useReduceMotion();
@@ -1721,7 +1773,7 @@ export function WorkingCard({
         </Text>
         <View style={styles.tag}>
           <Text style={styles.tagText} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-            에이전트
+            {formatMessage('directory.profile.kindAgent')}
           </Text>
         </View>
         {stackLive ? null : liveNode}
@@ -1739,10 +1791,10 @@ export function WorkingCard({
         testID="home-working-line">
         {card.place ? <Text style={styles.cardPlace}>{card.place}</Text> : null}
         {card.place && card.headline ? ' · ' : null}
-        {card.headline ?? (card.place ? null : '대화')}
+        {card.headline ?? (card.place ? null : formatMessage('search.row.fallbackTitle'))}
         {/* 앞에는 언제나 무엇인가 선다(장소·한 줄, 둘 다 없으면 「대화」). */}
         {card.detail ? ` · ${card.detail}` : null}
-        {card.others > 0 ? ` · 그 밖에 ${card.others}건` : null}
+        {card.others > 0 ? formatMessage('sidebar.now.phoneOtherWork', {count: String(card.others)}) : null}
       </Sentence>
       {/* 아무도 가져가지 않은 채 N분을 넘은 요청의 이유 한 문장(#4285). 서버 판정에 근거가 있을
           때만 선다 — 근거 없이 「연결이 꺼져 있을 수 있어요」를 말하지 않는다. */}
@@ -1753,7 +1805,7 @@ export function WorkingCard({
       ) : null}
       {card.live ? null : (
         <Sentence style={styles.cardStale} testID="home-working-stale">
-          {TURN_STALE_SENTENCE}
+          {turnStaleSentence(formatMessage)}
         </Sentence>
       )}
       <View style={styles.prog} testID={`home-working-steps-${card.step}`}>
@@ -1775,7 +1827,7 @@ export function WorkingCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={card.accessibilityLabel}
-        accessibilityHint="그 대화를 엽니다."
+        accessibilityHint={formatMessage('sidebar.now.phoneOpenConversationHint')}
         onPress={onPress}
         style={({pressed}) => [styles.cardPress, pressed && styles.rowPressed]}
         testID="home-working-card">
@@ -1793,7 +1845,7 @@ export function WorkingCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={card.accessibilityLabel}
-          accessibilityHint="그 대화를 엽니다."
+          accessibilityHint={formatMessage('sidebar.now.phoneOpenConversationHint')}
           onPress={onPress}
           style={({pressed}) => [styles.cardBody, pressed && styles.rowPressed]}
           testID="home-working-card">
@@ -1813,6 +1865,7 @@ export function WorkingCard({
  * 카드 안이 아니라 그 위의 머리 줄에 선다(누르는 면 안에 누르는 면을 겹치지 않는다).
  */
 function WorkSeeAllRow({onPress}: {onPress: () => void}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.workHead}>
@@ -1823,17 +1876,17 @@ function WorkSeeAllRow({onPress}: {onPress: () => void}): React.JSX.Element {
         // 머리 줄의 결함, design-review #4285 r1 M1 증거).
         maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
         testID="home-work-head">
-        에이전트 작업
+        {formatMessage('sidebar.now.phoneWorkTitle')}
       </Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="에이전트 작업 모두 보기"
+        accessibilityLabel={formatMessage('sidebar.now.phoneSeeAllAccessible')}
         onPress={onPress}
         hitSlop={space.sm}
         style={({pressed}) => [styles.workSeeAll, pressed && styles.rowPressed]}
         testID="home-work-see-all">
         <Text style={styles.workSeeAllLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          모두 보기 ›
+          {formatMessage('sidebar.now.phoneSeeAll')}
         </Text>
       </Pressable>
     </View>
@@ -1850,25 +1903,31 @@ function WorkSeeAllRow({onPress}: {onPress: () => void}): React.JSX.Element {
  * here is the transport sentence: `NetworkError.message` is the core's own copy,
  * deadline included, and is passed through rather than paraphrased.
  */
-export function openDmFailureCopy(error: unknown): string {
-  if (error instanceof NetworkError) return error.message;
+export function openDmFailureCopy(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  error: unknown,
+): string {
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (error instanceof ApiError) {
     if (error.status === 403) {
-      return '이 사람과는 대화를 열 수 없습니다. 워크스페이스 관리자에게 문의하세요.';
+      return formatMessage('directory.openDm.phoneForbidden');
     }
     if (error.status === 429) {
-      return '요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요.';
+      return formatMessage('directory.openDm.rateLimited');
     }
     if (error.status >= 500) {
-      return '서버에서 오류가 났습니다. 잠시 뒤에 다시 시도하세요.';
+      return formatMessage('directory.openDm.phoneServerError');
     }
   }
-  return '대화를 열지 못했습니다. 잠시 뒤에 다시 시도하세요.';
+  return formatMessage('directory.openDm.phoneFailed');
 }
 
 /** The second line under a failed list. Transport copy only; never a raw body. */
-export function queryFailureDetail(error: unknown): string | undefined {
-  return error instanceof NetworkError ? error.message : undefined;
+export function queryFailureDetail(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  error: unknown,
+): string | undefined {
+  return error instanceof NetworkError ? networkErrorMessage(formatMessage, error) : undefined;
 }
 
 
@@ -2076,6 +2135,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   rowSelected: {backgroundColor: color.glass, boxShadow: color.elevationRest},
   rowPressed: {backgroundColor: color.surfacePressed},
   rowName: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs},
+  // 이름 줄은 그대로 두고 한 줄을 더한다(P4 내 에이전트 줄). 줄이 없는 줄의 구조는 바뀌지 않는다.
+  rowNameStack: {flex: 1, paddingVertical: space.xs},
+  rowNameLine: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
+  rowNote: {fontSize: font.meta, color: color.textMuted},
   rowTitle: {
     flexShrink: 1,
     fontSize: font.heading,

@@ -313,6 +313,7 @@ fn serve(
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        409 => "Conflict",
         429 => "Too Many Requests",
         _ => "Status",
     };
@@ -499,6 +500,7 @@ pub fn self_info(kind: &str) -> Value {
             "dev:read-state:write",
             "dev:members:read",
             "dev:work:read",
+            "dev:work:write",
         ],
         "channelRestricted": false,
         "createdAtMs": 1_793_179_800_000_i64,
@@ -838,6 +840,28 @@ pub fn dev_api(expected: String) -> impl Fn(&Request) -> Response + Send + Sync 
             ("GET", p) if p == format!("{base}/work-items/1") => {
                 let item = work_item_detail_fixture(WORK_ITEM_1, 1, "업무 하나");
                 Response::json(200, &json!({"workItem": item}))
+            }
+            ("POST", p) if p == format!("{base}/work-items") => {
+                let b = request.json();
+                let mut k: Vec<&str> = b
+                    .as_object()
+                    .map(|o| o.keys().map(String::as_str).collect())
+                    .unwrap_or_default();
+                k.sort_unstable();
+                let t = b["title"].as_str().unwrap_or("");
+                if k != ["clientRequestId", "homeChannelId", "title"]
+                    || !(1..=200).contains(&t.chars().count())
+                {
+                    return Response::json(400, &json!({"error": {"message": "bad body"}}));
+                }
+                if b["homeChannelId"].as_str() != Some(CHANNEL) {
+                    return Response::json(404, &json!({"error": {"message": "not found"}}));
+                }
+                if b["clientRequestId"].as_str() == Some("conflict-key") && t != "가" {
+                    return Response::json(409, &json!({"error": {"message": "conflict"}}));
+                }
+                let item = work_item_detail_fixture(WORK_ITEM_2, 2, t);
+                Response::json(201, &json!({"workItem": item}))
             }
             _ => Response::json(404, &json!({"error": {"message": "not found"}})),
         }

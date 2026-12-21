@@ -26,7 +26,7 @@ export interface RevealSpan {
   bottom: number;
 }
 
-export interface RevealInput {
+interface RevealInput {
   /** 목록의 창 높이 — 키보드가 줄인 뒤의 값. 0 이면 아직 재지 않았다. */
   viewport: number;
   /** 지금 오프셋. */

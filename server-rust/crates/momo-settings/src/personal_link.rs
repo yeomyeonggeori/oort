@@ -1,5 +1,5 @@
 //! Personal API keys — an owner-scoped BYOK (migration 117, ADR-0147 증보
-//! 2026-10-03, 성재 결재 2026-10-03).
+//! 2026-10-03, owner 결재 2026-10-03).
 //!
 //! The organisation (a workspace admin) issues one provider API key to one
 //! person. Only that person's own `owner_only` agent (`agent.uses_owner_key`)
@@ -515,7 +515,58 @@ pub async fn read_owner_key_for_agent(
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<StoredOwnerKey>, DbError> {
-    let row: Option<StoredOwnerKeyRow> = sqlx::query_as(
+    read_owner_key_for_agent_impl(conn, workspace_id, agent_member_id, false).await
+}
+
+/// [`read_owner_key_for_agent`] taking `FOR SHARE OF l` on `personal_provider_link` so a
+/// concurrent `UPDATE personal_provider_link SET revoked_at = now()` commits before this
+/// pre-send verification reads `revoked_at` (#7790).
+pub async fn read_owner_key_for_agent_for_share(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<StoredOwnerKey>, DbError> {
+    read_owner_key_for_agent_impl(conn, workspace_id, agent_member_id, true).await
+}
+
+/// Whether this `uses_owner_key` agent's owner has a revoked `personal_provider_link` row
+/// (distinguishing an explicitly revoked key from a key that was never issued; #7790).
+pub async fn has_revoked_owner_key_for_agent(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 \
+             FROM agent a \
+             JOIN personal_provider_link l \
+               ON l.workspace_id = a.workspace_id \
+              AND l.owner_member_id = a.owner_human_id \
+              AND l.revoked_at IS NOT NULL \
+            WHERE a.workspace_id = $1 AND a.member_id = $2 \
+              AND a.invocation_scope = 'owner_only' AND a.uses_owner_key \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+async fn read_owner_key_for_agent_impl(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    lock_for_share: bool,
+) -> Result<Option<StoredOwnerKey>, DbError> {
+    let lock_clause = if lock_for_share {
+        " FOR SHARE OF l"
+    } else {
+        ""
+    };
+    let sql = format!(
         "SELECT l.id, l.workspace_id, l.owner_member_id, l.format, l.base_url, \
                 COALESCE(l.bearer_ciphertext, ''::bytea), \
                 l.envelope_format, l.envelope_body_generation, l.envelope_wrap_generation, \
@@ -567,12 +618,13 @@ pub async fn read_owner_key_for_agent(
                          END \
                 ) \
               ) \
-            )",
-    )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .fetch_optional(&mut *conn)
-    .await?;
+            ){lock_clause}"
+    );
+    let row: Option<StoredOwnerKeyRow> = sqlx::query_as(&sql)
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .fetch_optional(&mut *conn)
+        .await?;
     Ok(row.map(
         |(
             link_id,

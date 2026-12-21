@@ -72,6 +72,7 @@ import { isStreamRunEnded } from "@momo/core/features/timeline/streamStop";
 import { groupRepliesByRoot, liveThreadRollup } from "@momo/core/features/timeline/threadSummary";
 import { mainFlowMessages } from "@momo/core/features/timeline/threadHome";
 import { messageAboveIds } from "@momo/core/features/timeline/quote";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEndedRuns } from "@/features/agents/endedRuns";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
@@ -84,18 +85,38 @@ import {
   RecoveryDivider,
   UnreadDivider,
   type MessageRowActions,
+  type MessageRowRemindRequest,
 } from "./MessageRow";
+import type { HostSignalHandlers, SignalRowHandlers } from "./SignalMessageParts";
+import { lookupMessageSignalState, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
+import { useSession } from "@/app/session";
+import { RemindDialog } from "@/features/reminders/RemindDialog";
+import { useReminderMutations } from "@/features/reminders/useReminders";
+import { reminderFailureKey } from "@momo/core/features/reminders/model";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { PendingRow } from "./PendingRow";
+import { bubbleViews, type MessageLayout } from "./bubbleRows";
+import { memberFor } from "@/features/workspace/useWorkspace";
+import { stackedFailedIds } from "./sendMark";
 import { isFailedRow, type SendFailureKind } from "@momo/core/features/connection/sendFailure";
+import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import type { ConnectionCause } from "@momo/core/features/connection/model";
 import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBox";
 import { SystemLine } from "./SystemLine";
-import { isSystemLineMessage, startGroupAfterSystemLine } from "./systemLineRows";
+import { HuddleRecordRow } from "@/features/huddles/HuddleRecordRow";
+import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
+import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
+import { SeatRequestCard } from "@/features/hostedAgents/SeatRequestCard";
+import {
+  dedupeChannelNoticeTimelineItems,
+  isSystemLineMessage,
+  startGroupAfterSystemLine,
+} from "./systemLineRows";
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
 import { JUMP_LATEST_SHOW_DELAY_MS } from "@/design/motion";
+import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { chipsFor, type ReactionMap } from "@momo/core/features/timeline/reactions";
 import { isPinned, type PinMap } from "@momo/core/features/timeline/pins";
 import {
@@ -126,6 +147,7 @@ import {
   jumpLatestLabel,
   jumpUnreadAriaLabel,
   jumpUnreadLabel,
+  useUnreadPillPresence,
 } from "./UnreadPill";
 
 // =============================================================================
@@ -277,6 +299,7 @@ export function Timeline({
   directory,
   status,
   channelKind,
+  messageLayout = "bubble",
   viewingThreadId,
   peer,
   dmGroup,
@@ -304,6 +327,11 @@ export function Timeline({
   onDiscardPending,
   failureKinds,
   onResendAllPending,
+  sendEntries,
+  onPencilPending,
+  pencilBlocked = false,
+  onDiscardAllPending,
+  discardablePendingCount,
   loadCause = null,
   onAddMember,
   canConnectAgent = false,
@@ -319,6 +347,9 @@ export function Timeline({
   canAddMember = false,
   channelName,
   channelTopic,
+  isChannelActiveMember,
+  signalHandlers,
+  signalStates,
   onVisibleSeqRange,
 }: {
   messages: Message[];
@@ -331,6 +362,8 @@ export function Timeline({
   status: "loading" | "ready" | "error";
   /** Decides what "empty" means here: a channel gains members, a DM cannot. */
   channelKind?: Channel["kind"];
+  /** 글의 배치(ADR-0189 증보 8 D-2 · D-3b): 말풍선이 기본이고, 개인 설정의 줄 보기(`appearance.bubble.layout = "row"`)면 줄 꼴이다. */
+  messageLayout?: MessageLayout;
   /**
    * 지금 이 화면이 **보고 있는** 스레드의 루트 id — 스레드 패널이 열려 있고 창이 앞일 때만 준다(아니면 `null`/생략). 그 루트의 요약
    * 줄은 남의 새 답글에도 안 읽은 수를 0으로 읽는다: 사람이 그 답글들을 지금 읽고 있고, 읽음 신호(`PUT …/read`)가 왕복하는 동안
@@ -342,6 +375,12 @@ export function Timeline({
   channelName?: string;
   /** Channel topic, quoted as the intro body when present. */
   channelTopic?: string;
+  /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
+  isChannelActiveMember?: boolean;
+  /** Optional host-verified signal control/raw callbacks (closed when absent, ADR-0235 D5). */
+  signalHandlers?: HostSignalHandlers;
+  /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
+  signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
   /**
    * Older history is exhausted. The intro is a leading row only at the start
    * of the channel, never mid-window while a previous page is still loading.
@@ -408,6 +447,16 @@ export function Timeline({
   failureKinds?: ReadonlyMap<string, SendFailureKind>;
   /** 실패한 행이 둘 이상일 때 마지막 실패 행 아래 「모두 다시 보내기」가 부른다(#5221). 없으면 단추를 그리지 않는다. */
   onResendAllPending?: () => Promise<void> | void;
+  /** 행마다 보내기 줄의 기록(#6852). 글 옆의 시계 · 점 · 실패 아이콘 · 연필이 읽는다. */
+  sendEntries?: ReadonlyMap<string, SendEntry>;
+  /** 거절된 글의 연필(#6852 W-7): 글 · 인용 · 첨부를 입력창으로 돌리고 줄을 지운다. 없으면 거절된 글도 다시 보내기 아이콘이다. */
+  onPencilPending?: (clientMsgId: string) => void;
+  /** 입력창에 쓰던 글이 있어 연필이 흐리게 막힌다(W-7 ②). */
+  pencilBlocked?: boolean;
+  /** 알약의 「모두 지우기」(#6852 W-9 ②) — 확인은 행이 한 번 받는다. 없으면 단추를 그리지 않는다. */
+  onDiscardAllPending?: () => void;
+  /** 「모두 지우기」가 지금 지울 글의 수(#6920). 다른 창이 보내는 중인 글은 빠진다. 확인 창이 이 수를 말한다. */
+  discardablePendingCount?: number;
   /** `status` 가 `error` 일 때 그 실패가 말하는 원인(#5221). 연결 쪽 원인이 아니면 `null`. */
   loadCause?: ConnectionCause | null;
   /**
@@ -519,9 +568,11 @@ export function Timeline({
   // 값(수)으로 의존한다: 부모가 렌더마다 새 객체를 줘도 소개 행이 다시 만들어지지 않는다.
   const groupCount = dmGroup?.count;
   const groupAgents = dmGroup?.agentCount;
+  const formatMessage = useFormatMessage();
   const intro = useMemo(
     () =>
       buildChannelIntro({
+        formatMessage,
         kind: channelKind,
         name: channelName ?? "",
         topic: channelTopic,
@@ -535,6 +586,7 @@ export function Timeline({
         empty,
       }),
     [
+      formatMessage,
       channelKind,
       channelName,
       channelTopic,
@@ -547,10 +599,15 @@ export function Timeline({
     ]
   );
 
-  // 「모두 다시 보내기」는 실패한 행이 둘 이상일 때 **마지막** 실패 행 아래에 한 번만 선다(#5221).
+  // 「모두 다시 보내기」는 실패한 행이 둘 이상일 때 **마지막** 실패 행 아래에 한 번만 선다(#5221). 알약은 실패한 줄 모두(N)를 말하고,
+  // 다시 보내는 수(M)는 거절이 아닌 줄만이다(#6852 W-9 ③ — 거절된 글은 다시 보내도 같은 답이라 `resendAll`이 세우지 않는다).
   const failedPendingIds = useMemo(
     () => (pending ?? []).filter(isFailedRow).map((p) => p.clientMsgId),
     [pending]
+  );
+  const resendablePendingCount = useMemo(
+    () => failedPendingIds.filter((id) => sendEntries?.get(id)?.stage !== "rejected").length,
+    [failedPendingIds, sendEntries]
   );
   const items = useMemo(() => {
     const folded = foldDeletedRuns(
@@ -571,7 +628,9 @@ export function Timeline({
     );
     // 중단 시스템 줄(`SystemLine`) 바로 다음 행은 작성자가 같아도 새 묶음이다(#5079) — 이유는 `startGroupAfterSystemLine`.
     // 접기 뒤에 건다: 시스템 줄은 살아 있는 메시지라 묘비 접기가 줄을 건너 이어 접는 일이 없어서, 줄 바로 다음 행은 접기 앞뒤로 같은 행이다.
-    const grouped = startGroupAfterSystemLine(folded);
+    // 비공개 알림 · 신호 설정 변경 서버 안내는 다시 읽어도 1줄만 남긴다(#7471).
+    const deduped = dedupeChannelNoticeTimelineItems(folded);
+    const grouped = startGroupAfterSystemLine(deduped);
     return showIntro ? [CHANNEL_INTRO_ITEM, ...grouped] : grouped;
   }, [
     mainMessages,
@@ -591,6 +650,21 @@ export function Timeline({
   // 잘못 센다. 가상 목록의 인덱스에서 이웃을 읽지 않는 까닭은 `firstItemIndex` 가 앞에 쌓인 행에 따라 움직이기 때문이다. 에이전트의 답이 이 표의
   // 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 폰과 같은 함수).
   const aboveIds = useMemo(() => messageAboveIds(items), [items]);
+
+  // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
+  const bubbles = useMemo(() => {
+    if (messageLayout === "row" || channelKind === undefined || !myMemberIdForFold) return null;
+    return bubbleViews(items, {
+      viewerMemberId: myMemberIdForFold,
+      conversation: channelKind !== "dm" ? "channel" : dmGroup ? "groupDm" : "dm",
+      serverOffsetMs,
+      authorKindOf: (message) => memberFor(directory, message.authorMemberId)?.kind,
+      hasReactions: (message) => chipsFor(reactions ?? {}, message.id, myMemberIdForFold).length > 0,
+      hasThreadRow: (message) => rollupFor(message) !== null,
+    });
+  }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor]);
+  // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다. 꺼지면 DOM이 그대로다.
+  const inLane = (row: ReactNode) => (bubbles ? <div className="bubble-lane">{row}</div> : row);
 
   // ADR-0155 — 끝난 것을 **본** run 들. 여기서 한 번 구독하고 행에는 boolean 하나만
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 화면의 모든 줄이 다시 그려지고,
@@ -787,6 +861,18 @@ export function Timeline({
   // 하단 필이 센다. 사유는 `navigation.ts` (a)/(b).
   const unreadJumpCount = countUnreadJump(unreadCount);
   const unreadDividerIndex = unreadDividerIndexOf(items);
+  // 좁은 창에서 실패한 이어지는 줄이 잇달아 있으면 둘째 줄부터 위 여백 +10(#6852 예외 ②): 판정은 `sendMark.ts`의 `stackedFailedIds` 하나다.
+  const stackedPendingIds = useMemo(
+    () =>
+      stackedFailedIds(
+        items.map((item) =>
+          item.kind === "pending"
+            ? { id: item.pending.clientMsgId, failed: isFailedRow(item.pending), startsGroup: item.startsGroup }
+            : { id: null, failed: false, startsGroup: false }
+        )
+      ),
+    [items]
+  );
   const firstItemIndexRef = useRef(firstItemIndex);
   firstItemIndexRef.current = firstItemIndex;
   const unreadIndexRef = useRef(unreadDividerIndex);
@@ -934,8 +1020,26 @@ export function Timeline({
     return () => window.clearTimeout(timer);
   }, [atBottom]);
 
+  const reducedMotion = usePrefersReducedMotion();
+  const topPill = useUnreadPillPresence(showJumpUnread, unreadJumpCount, reducedMotion, epoch);
+  const bottomPill = useUnreadPillPresence(!atBottom && showJumpLatest, newCount, reducedMotion, epoch);
+
   const onScrollerRef = useCallback((node: HTMLElement | Window | null) => {
+    if (node instanceof HTMLElement && !node.hasAttribute("tabindex")) {
+      node.tabIndex = -1;
+    }
     setScrollerEl(node instanceof HTMLElement ? node : null);
+  }, []);
+
+  const [remindState, setRemindState] = useState<{
+    open: boolean;
+    request: MessageRowRemindRequest;
+  } | null>(null);
+  const handleOpenRemind = useCallback((request: MessageRowRemindRequest) => {
+    setRemindState({ open: true, request });
+  }, []);
+  const handleRemindOpenChange = useCallback((open: boolean) => {
+    setRemindState((prev) => (prev === null ? null : { ...prev, open }));
   }, []);
 
   // 맨 위 닿음(#5662). 가상 목록의 `startReached` 는 첫 줄 번호가 바뀔 때만 다시 나간다(같은 번호는 한 번만 — react-virtuoso 4.18).
@@ -952,11 +1056,21 @@ export function Timeline({
   const topCheckRef = useRef<number | null>(null);
   const checkTopSoon = useCallback(() => {
     if (topCheckRef.current !== null) window.clearTimeout(topCheckRef.current);
-    topCheckRef.current = window.setTimeout(() => {
-      topCheckRef.current = null;
-      const scroller = scrollerElRef.current;
-      if (atTopRef.current && scroller !== null && scroller.scrollTop <= 0) onStartReachedRef.current?.();
-    }, TOP_REACH_SETTLE_MS);
+    const arm = () => {
+      topCheckRef.current = window.setTimeout(() => {
+        topCheckRef.current = null;
+        const scroller = scrollerElRef.current;
+        if (!atTopRef.current || scroller === null) return;
+        // 진입 자리 잡기(`data-placed`, `entryReveal.ts`) 전의 맨 위는 바닥으로 가는 길의 맨 위다 — 느린 기계에서 200ms 가 먼저 지나면 거기서
+        // 옛 쪽을 읽어 버렸다(#7347). 자리 잡을 때까지 다시 본다(`entryReveal` 의 안전판이 반드시 `data-placed` 를 세운다).
+        if (!scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+          arm();
+          return;
+        }
+        if (scroller.scrollTop <= 0) onStartReachedRef.current?.();
+      }, TOP_REACH_SETTLE_MS);
+    };
+    arm();
   }, []);
   useEffect(
     () => () => {
@@ -977,6 +1091,17 @@ export function Timeline({
     },
     [checkTopSoon]
   );
+  // 가상 목록의 `startReached`(200ms 조절)도 같은 문을 지난다(#7347): 진입 자리 잡기 전에 나가면 바닥으로 가는 길의 맨 위에서 옛 쪽을 읽으므로,
+  // 상자가 있고 아직 `data-placed` 가 없으면 바로 부르지 않고 닿음 확인에 넘긴다(자리 잡은 뒤에도 맨 위면 거기서 읽는다).
+  const onVirtuosoStartReached = useCallback(() => {
+    const scroller = scrollerElRef.current;
+    if (scroller !== null && !scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+      atTopRef.current = true;
+      checkTopSoon();
+      return;
+    }
+    onStartReachedRef.current?.();
+  }, [checkTopSoon]);
 
   // 불러오기가 실패했다(#5221). 받아 둔 글이 **없으면** 제목 + 이유 한 줄 + 다시 시도 상자, **있으면** 상자로 덮지 않고
   // 목록은 그대로 두고 위에 한 줄만 건다(읽을 것이 있는데 화면을 비우면 정보를 버리는 일이다). 이유는 실패가 말하는
@@ -1035,14 +1160,14 @@ export function Timeline({
         // `scrollHold` 한 길로만 움직이고, 앵커링이 있는 엔진(Chromium · macOS 27 WebKit)과 없는
         // 엔진(문서상 macOS 14~26 WebKit)이 같은 길을 탄다.
         // `data-placed` 가 없으면 보이지 않는다(#5678): 새로 선 목록은 가장 새 줄이 바닥에 붙은 뒤에 처음 그린다 — `entryReveal.ts`.
-        className="overscroll-contain h-full timeline-scroller [&:not([data-placed])]:invisible"
+        className="overscroll-contain h-full timeline-scroller focus:outline-none focus-visible:focus-ring [&:not([data-placed])]:invisible"
         data={items}
         itemSize={measureItem}
         components={TIMELINE_COMPONENTS}
         data-testid="timeline-virtuoso"
         alignToBottom
         followOutput={followOutput}
-        startReached={onStartReached}
+        startReached={onStartReached ? onVirtuosoStartReached : undefined}
         atTopStateChange={onAtTopChange}
         scrollerRef={onScrollerRef}
         rangeChanged={({ startIndex, endIndex }) => {
@@ -1099,17 +1224,17 @@ export function Timeline({
           // 번 바뀌는 낱말에 치를 값이 아니다. 자정을 넘겨 열어 둔 채널은 다음
           // 렌더(새 메시지·스크롤·포커스)에 스스로 맞는다.
           if (item.kind === "day") {
-            return <DayDivider atMs={item.atMs} nowMs={Date.now()} />;
+            return inLane(<DayDivider atMs={item.atMs} nowMs={Date.now()} />);
           }
           if (item.kind === "unread") {
             return (
-              <div ref={setDividerEl} data-unread-anchor="">
+              <div ref={setDividerEl} data-unread-anchor="" className={bubbles ? "bubble-lane" : undefined}>
                 <UnreadDivider count={item.count} />
               </div>
             );
           }
           if (item.kind === "recovery") {
-            return <RecoveryDivider seq={item.seq} source={item.source} />;
+            return inLane(<RecoveryDivider seq={item.seq} source={item.source} />);
           }
           if (item.kind === "pending") {
             return (
@@ -1122,28 +1247,49 @@ export function Timeline({
                 onResend={onResendPending}
                 onDiscard={onDiscardPending}
                 failureKind={failureKinds?.get(item.pending.clientMsgId) ?? null}
-                resendAllCount={
+                sendEntry={sendEntries?.get(item.pending.clientMsgId)}
+                onPencil={onPencilPending}
+                pencilBlocked={pencilBlocked}
+                stacked={stackedPendingIds.has(item.pending.clientMsgId)}
+                failedCount={
                   failedPendingIds.length >= 2 &&
                   failedPendingIds[failedPendingIds.length - 1] === item.pending.clientMsgId
                     ? failedPendingIds.length
                     : undefined
                 }
+                resendableCount={resendablePendingCount}
+                discardableCount={discardablePendingCount}
                 onResendAll={onResendAllPending}
+                onDiscardAll={onDiscardAllPending}
+                bubble={bubbles?.get(item.key)}
               />
             );
           }
           // 서버가 방에 알리는 중단 줄(#5079)은 누가 한 말이 아니다 — 말풍선이 아니라 가운데의 시스템 줄이고, 반응·답글·행 동작이
           // 하나도 붙지 않는다. 판정은 코어 `isRunCancelledNotice` 하나(폰과 같다).
+          // 허들 기록 글(#2766): 통화 중에는 카드, 끝나면 같은 글이 한 줄이다. 「편집됨」이 붙는 일반 행으로 가지 않는다.
+          // 이 화면이 모르는 payload는 위와 같은 시스템 줄로 떨어진다.
+          const huddleRecord = huddleRecordOf(item.message);
+          if (huddleRecord !== null) {
+            return inLane(<HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />);
+          }
+          // 「채널에 추가 요청」 카드 글(#7204): 판정이 맞으면 카드, 아니면 아래 길 그대로.
+          const seatCard = hostedSeatRequestCard(item.message);
+          if (seatCard !== null) {
+            return inLane(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
+          }
           if (isSystemLineMessage(item.message)) {
-            return <SystemLine message={item.message} clearsToolbarBand />;
+            return inLane(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
           }
           return (
             <MessageRow
               message={item.message}
               startsGroup={item.startsGroup}
+              bubble={bubbles?.get(item.key)}
               directory={directory}
               unfurls={unfurlsFor(unfurls ?? {}, item.message.id)}
               playEntrance={isPlayEntrance?.(item.message.id) ?? false}
+              sendArriveKey={echoPins?.get(item.message.id.toLowerCase())?.clientMsgId}
               onEntranceConsumed={
                 onEntranceConsumed
                   ? () => onEntranceConsumed(item.message.id)
@@ -1174,24 +1320,43 @@ export function Timeline({
               runEnded={isStreamRunEnded(item.message, endedRuns)}
               runStatus={runStatusFor(item.message)}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
+              onOpenRemind={handleOpenRemind}
+              signalHandlers={(() => {
+                const signalState = lookupMessageSignalState(item.message, signalStates);
+                if (
+                  isChannelActiveMember === undefined &&
+                  signalHandlers === undefined &&
+                  signalState === undefined
+                ) {
+                  return undefined;
+                }
+                const merged: SignalRowHandlers = {
+                  ...(signalHandlers ?? {}),
+                  ...(isChannelActiveMember !== undefined ? { isChannelActiveMember } : {}),
+                  ...(signalState !== undefined ? { signalState } : {}),
+                };
+                return merged;
+              })()}
             />
           );
         }}
       />
       </TimelineTailContext.Provider>
-      {showJumpUnread && (
+      {topPill.mounted && (
         <UnreadPillDock side="top">
           <UnreadPill
             direction="up"
             testId="jump-unread"
-            count={unreadJumpCount}
-            label={jumpUnreadLabel(unreadJumpCount)}
-            accessibleLabel={jumpUnreadAriaLabel(unreadJumpCount)}
+            count={topPill.count}
+            label={jumpUnreadLabel(formatMessage, topPill.count)}
+            accessibleLabel={jumpUnreadAriaLabel(formatMessage, topPill.count)}
+            leaving={topPill.leaving}
+            onExited={topPill.onExited}
             onClick={jumpToUnread}
           />
         </UnreadPillDock>
       )}
-      {!atBottom && showJumpLatest && (
+      {bottomPill.mounted && (
         // 컨트롤은 떠 있고 그 아래 타임라인은 계속 눌린다: 감싼 상자는 클릭을
         // 통과시키고 버튼만 받는다. 그러지 않으면 이 줄이 덮은 폭만큼 마지막
         // 메시지가 눌리지 않는 띠가 된다.
@@ -1199,14 +1364,80 @@ export function Timeline({
           <UnreadPill
             direction="down"
             testId="jump-latest"
-            count={newCount}
-            label={jumpLatestLabel(newCount)}
-            accessibleLabel={jumpLatestAriaLabel(newCount)}
+            count={bottomPill.count}
+            label={jumpLatestLabel(formatMessage, bottomPill.count)}
+            accessibleLabel={jumpLatestAriaLabel(formatMessage, bottomPill.count)}
+            leaving={bottomPill.leaving}
+            onExited={bottomPill.onExited}
             onClick={jumpToLatest}
           />
         </UnreadPillDock>
       )}
       </TimelineLiveRegionProvider>
+      {remindState !== null && (
+        <TimelineRemindDialogHost
+          open={remindState.open}
+          request={remindState.request}
+          onOpenChange={handleRemindOpenChange}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * 가상 목록 바깥에서 알림 다시 받기 상자를 소유한다(#6587).
+ * 상자가 열린 사이 새 글이 들어와 연 줄이 가상 목록에서 그려지지 않게 되어도
+ * 상자가 함께 내려가지 않고, 닫힐 때 그 줄(다시 그려졌으면) 또는 대화 목록으로 초점이 돌아간다.
+ */
+function TimelineRemindDialogHost({
+  open,
+  request,
+  onOpenChange,
+}: {
+  open: boolean;
+  request: MessageRowRemindRequest;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const reminderMutations = useReminderMutations(workspaceId);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setError(null);
+  }, [request.message.id, open]);
+
+  return (
+    <RemindDialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (!next) setError(null);
+      }}
+      mode="create"
+      opener={request.opener}
+      preview={request.preview}
+      pending={reminderMutations.create.isPending}
+      error={error}
+      onCommit={(dueAtMs, note) => {
+        setError(null);
+        reminderMutations.create.mutate(
+          {
+            channelId: request.message.channelId,
+            messageId: request.message.id,
+            dueAtMs,
+            note,
+            messagePreview: request.preview,
+          },
+          {
+            onSuccess: () => onOpenChange(false),
+            onError: (err: unknown) => {
+              setError(formatMessage(reminderFailureKey(err, "create")));
+            },
+          }
+        );
+      }}
+    />
   );
 }

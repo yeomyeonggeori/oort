@@ -30,12 +30,16 @@ import {
   PendingRow,
 } from '../src/features/conversation/MessageRow';
 import {
-  deletedFoldLabel,
-  DELETED_TOMBSTONE_COPY,
+  deletedFoldRef,
+  DELETED_TOMBSTONE_KEY,
   foldDeletedRuns,
   foldedStandInIndex,
 } from '@momo/core/features/timeline/deletedFold';
 import {Timeline} from '../src/features/conversation/Timeline';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+
+const FORMAT = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 
 // =============================================================================
 // U4-5M — 폰 위생 (감사 U4-i: M-1 · M-12 · M-13 · M-14) + 착지 틴트 (#1076)
@@ -71,7 +75,7 @@ function member(over: Partial<RosterMember> & {id: string}): RosterMember {
 }
 
 const DIRECTORY = makeDirectory([
-  member({id: SELF, displayName: '곽성재', handle: 'seongjae'}),
+  member({id: SELF, displayName: '한지후', handle: 'jihu'}),
   member({id: OTHER, displayName: '김인턴', handle: 'intern-kim'}),
 ]);
 
@@ -290,13 +294,16 @@ describe('M-12 — 낙관적 메아리도 같은 여백을 진다', () => {
     expect(ROW_FACE.outer + Number(gutter)).toBe(SAFE_GUTTER);
   });
 
-  it('시각 칸은 예약하지 않는다 — 이 행에는 시각이 없다', () => {
+  it('시각 칸은 예약하지 않는다 — 묶음 가운데 메아리에는 시각이 없고, 마지막 줄의 시각은 말풍선 옆 칸에만 선다', () => {
     // `WorkingRow` 가 이미 고른 규율. 없는 것을 위해 자리를 비우면 그것은
-    // 예약이 아니라 그냥 여백이다.
-    render(
-      <PendingRow pending={pending()} startsGroup directory={DIRECTORY} />,
+    // 예약이 아니라 그냥 여백이다. 메아리는 내 글이라 시각이 묶음의 마지막 줄 말풍선 왼쪽 칸에만 선다(#6187).
+    const view = render(
+      <PendingRow pending={pending()} startsGroup endsGroup={false} directory={DIRECTORY} />,
     );
-    expect(screen.queryByTestId('row-time')).toBeNull();
+    expect(screen.queryByTestId('row-time', {includeHiddenElements: true})).toBeNull();
+    view.unmount();
+    render(<PendingRow pending={pending()} startsGroup directory={DIRECTORY} />);
+    expect(within(screen.getByTestId('row-side-meta')).getByTestId('row-time')).toBeTruthy();
   });
 });
 
@@ -498,12 +505,13 @@ describe('M-1 — 연달아 지워진 메시지가 한 줄로 접힌다', () => 
           nowMs={BASE_MS}
         />,
       );
+      const ref = deletedFoldRef(count);
       expect(view.getByTestId('tombstone').props.children).toContain(
-        deletedFoldLabel(count),
+        FORMAT(ref.key, ref.values as never),
       );
       view.unmount();
     }
-    expect(deletedFoldLabel(undefined)).toBe(DELETED_TOMBSTONE_COPY);
+    expect(FORMAT(DELETED_TOMBSTONE_KEY)).toBe('삭제된 메시지');
   });
 
   it('대리 착지 계약이 그대로다 — 진짜 없는 것은 여전히 없다 (#1105 인계)', () => {
@@ -948,34 +956,6 @@ describe('#1076 — 인용 점프가 도착했다고 말한다', () => {
         expect(landed).not.toHaveBeenCalled();
       });
     });
-  });
-
-  it('사라짐: 손가락은 언제나 거두고, 시계는 이동이 끝나기 전에 켜지 않는다 (#3921)', () => {
-    // 웹은 1,600ms 타이머를 쓴다. 폰의 점프는 애니메이션이고 실패 시 한 번 더
-    // 돌므로, 시한을 점프 시각부터 재면 이동과 경주한다 — #1076 이 시한을 버린 이유다.
-    // #3921 은 시한을 되살리되 **시작하는 순간**을 이동의 끝으로 옮겼다. 행동은
-    // `landedHighlight.test.tsx` 가 가짜 시계로 잰다. 여기서는 소스에 남아야 하는
-    // 두 결정이 되돌려지는 순간 말을 한다.
-    const timeline = fs.readFileSync(
-      path.resolve(SRC_DIR, 'features/conversation/Timeline.tsx'),
-      'utf8',
-    );
-    const code = timeline
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '');
-    // ① 손가락은 시한이 있어도 거둔다.
-    expect(code).toMatch(/onScrollBeginDrag[\s\S]{0,400}setLanded\(null\)/);
-    // ② 점프가 틴트를 세울 때는 시계(`holdMs`)가 `null` 이다 — 시한은 이동의 끝에서만 선다.
-    expect(code).toMatch(/\{id: landingId, holdMs: null\}/);
-    // ③ 시계를 켜는 자리는 둘뿐이다: 이동이 끝난 순간(`onLanded`)과, 이동이 판정 없이 거둬진
-    // 착지를 위한 백스톱(`JUMP_TRAVEL_MAX_MS` 뒤에도 `holdMs` 가 비어 있을 때). 둘 다 이동이
-    // 끝났거나 끝났어야 하는 시점이다. 사용처는 import 하나와 이 둘 — 넷째가 생기면 점프
-    // 시각에 시계를 켜는 길이 열린 것이다.
-    expect(code).toMatch(/holdMs: LANDED_HOLD_MS \+ delayMs/);
-    expect(code).toMatch(
-      /current\.holdMs === null\s*\?\s*\{id: current\.id, holdMs: LANDED_HOLD_MS\}/,
-    );
-    expect(code.match(/LANDED_HOLD_MS/g)).toHaveLength(3);
   });
 });
 

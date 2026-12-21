@@ -90,12 +90,24 @@ fn live_failover_wiring_calls_policy_and_ledger_in_production_and_blocks_union_g
         "release_model_key_attempt_in_worker_tx(",
         "mark_unknown_model_key_attempt_in_worker_tx(",
         "read_model_key_unknown_state_in_worker_tx(",
+        "record_unknown_shortfall_alert_in_worker_tx(",
+        "record_shortfall_alert_with_retry(",
+        "cand.confirmation_hold = unknown_state.confirmation_hold;",
     ] {
         assert!(
             failover_src.matches(required_call).count() >= 1,
             "live_key_failover.rs production code must call `{required_call}`"
         );
     }
+    // High 2 (#7792): shortfall alert must be wired at ALL 3 decision-based stop sites:
+    // (1) initial candidate selection, (2) reserve-denial re-selection, (3) post-failure re-selection.
+    assert!(
+        failover_src
+            .matches("self.record_shortfall_alert_from_decisions(")
+            .count()
+            >= 3,
+        "live_key_failover.rs production code must record shortfall alerts at all 3 decision sites"
+    );
     assert!(
         worker_lib_src.contains("execute_live_call_with_failover("),
         "lib.rs production code must route switch-on turns into execute_live_call_with_failover"
@@ -1831,5 +1843,758 @@ async fn ac_unknown_mark_and_cooldown_899s_blocked_900s_open_scoped_by_requester
 
     let logs = captured_logs.lock().expect("logs lock").clone();
     assert_no_test_key_leak(&logs, "unknown mark tracing logs");
+    reset_instance(&su).await;
+}
+
+/// #7792 (로18-2-후속): 4-unknown confirmation hold persists across restart + 24h even after all
+/// pending unknowns are closed to 0; another requester on the same team key still succeeds;
+/// shortfall alert is recorded once separately; confirming releases only new runs (never replays
+/// stopped runs); archived channel or private transition without membership produces 0 sends and
+/// 0 messages written.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (#7792 AC1 · AC2 · AC3 · AC4)"]
+async fn ac_unknown_hold_persists_across_restart_and_24h_until_confirmed_and_blocks_archived_or_private_channel(
+) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+
+    let ws = seed_workspace(&su, "hold-main", PRICED_MODEL).await;
+    let member_b = add_human_member(&su, &ws, "hold-req-b").await;
+    let (primary_id, fb_ids) = seed_primary_and_chain(
+        &su,
+        &ws,
+        vec![(1, "https://api.openai.com/v1", KEY_FB1, true)],
+    )
+    .await;
+    let meta = vec![
+        (primary_id, LiveKeyFailoverMeta::consented("org-alpha")),
+        (fb_ids[0], LiveKeyFailoverMeta::consented("org-beta")),
+    ];
+
+    // 1. Accumulate 3 -> 4 unknown attempts for ws.owner_id on primary_id (spacing >15m so each
+    //    turn sends and times out through the real worker path).
+    let mut unknown_runs = Vec::new();
+    for idx in 1..=4 {
+        if idx > 1 {
+            // Backdate existing unknown attempts by 16m so cooldown opens for the next send.
+            sqlx::query(
+                "ALTER TABLE model_key_attempt DISABLE TRIGGER model_key_attempt_unknown_hold_trg",
+            )
+            .execute(&su)
+            .await
+            .expect("disable trigger for test time shift");
+            sqlx::query(
+                "UPDATE model_key_attempt \
+                    SET unknown_marked_at = now() - interval '16 minutes' \
+                  WHERE workspace_id = $1 AND key_ref_id = $2 AND status = 'unknown'",
+            )
+            .bind(ws.workspace_id)
+            .bind(primary_id)
+            .execute(&su)
+            .await
+            .expect("shift unknown_marked_at");
+            sqlx::query(
+                "ALTER TABLE model_key_attempt ENABLE TRIGGER model_key_attempt_unknown_hold_trg",
+            )
+            .execute(&su)
+            .await
+            .expect("re-enable trigger");
+        }
+        let provider = Arc::new(ScriptedKeyProvider::new(vec![
+            (
+                "primary",
+                KEY_PRIMARY,
+                KeyBehavior::Fail(ProviderError::TimedOut(format!("lost-{idx}"))),
+            ),
+            ("fb1", KEY_FB1, KeyBehavior::Succeed("no-fb".into())),
+        ]));
+        let worker = AgentWorker::new(
+            momo_worker_pool().await,
+            provider.clone() as Arc<dyn ChatProvider>,
+            failover_worker_config(true, meta.clone()),
+        );
+        let run_id = enqueue_turn(&su, &ws, PRICED_MODEL, &format!("to-{idx}"), None, None).await;
+        let _ = worker.drain_once().await.expect("drain timeout");
+        assert_eq!(provider.call_slots(), vec!["primary"]);
+        unknown_runs.push(run_id);
+
+        let (hold_cnt, alert_cnt): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM model_key_unknown_hold WHERE workspace_id = $1 AND key_ref_id = $2), \
+                    (SELECT COUNT(*) FROM model_key_unknown_alert WHERE workspace_id = $1 AND key_ref_id = $2 AND reason = 'unknown_threshold_hold')",
+        )
+        .bind(ws.workspace_id)
+        .bind(primary_id)
+        .fetch_one(&su)
+        .await
+        .expect("count holds and alerts");
+        if idx < 4 {
+            assert_eq!(
+                (hold_cnt, alert_cnt),
+                (0, 0),
+                "attempt {idx} must not latch"
+            );
+        } else {
+            assert_eq!(
+                (hold_cnt, alert_cnt),
+                (1, 1),
+                "4th attempt must latch 1 hold + 1 alert"
+            );
+        }
+    }
+
+    // 2. Close all 4 unknown attempts (pending 4 -> 0) and shift timestamps > 24h ago.
+    let attempt_rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT run_id, id FROM model_key_attempt \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND status = 'unknown'",
+    )
+    .bind(ws.workspace_id)
+    .bind(primary_id)
+    .fetch_all(&su)
+    .await
+    .expect("read unknown attempts");
+    assert_eq!(attempt_rows.len(), 4);
+    for (run_id, att_id) in attempt_rows {
+        with_tenant_tx(&su, ws.workspace_id, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "SELECT set_config('app.member_id', $1, true), \
+                            set_config('app.requester_member_id', $1, true)",
+                )
+                .bind(ws.owner_id.to_string())
+                .execute(&mut *conn)
+                .await?;
+                sqlx::query(
+                    "SELECT outcome FROM model_key_ledger_close_unknown($1, $2, $3, 'not_billed', 'ref-close', NULL)",
+                )
+                .bind(ws.workspace_id)
+                .bind(run_id)
+                .bind(att_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .await
+        .expect("close unknown attempt");
+    }
+    sqlx::query("ALTER TABLE model_key_attempt DISABLE TRIGGER model_key_attempt_unknown_hold_trg")
+        .execute(&su)
+        .await
+        .expect("disable trigger for 25h shift");
+    sqlx::query(
+        "UPDATE model_key_attempt SET unknown_marked_at = now() - interval '25 hours' \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND unknown_marked_at IS NOT NULL",
+    )
+    .bind(ws.workspace_id)
+    .bind(primary_id)
+    .execute(&su)
+    .await
+    .expect("shift 25h");
+    sqlx::query("ALTER TABLE model_key_attempt ENABLE TRIGGER model_key_attempt_unknown_hold_trg")
+        .execute(&su)
+        .await
+        .expect("re-enable trigger");
+
+    // 3. Construct a brand-new AgentWorker (simulating restart) after 25h with pending == 0:
+    //    ws.owner_id is STILL blocked (0 sends, 0 fallback); member_b on SAME team key gets 1 send!
+    let provider_restart = Arc::new(ScriptedKeyProvider::new(vec![
+        (
+            "primary",
+            KEY_PRIMARY,
+            KeyBehavior::Succeed("must-not-send".into()),
+        ),
+        (
+            "fb1",
+            KEY_FB1,
+            KeyBehavior::Succeed("must-not-fallback".into()),
+        ),
+    ]));
+    let worker_restarted = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_restart.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let stopped_run = enqueue_turn(&su, &ws, PRICED_MODEL, "after-restart-25h", None, None).await;
+    let _ = worker_restarted
+        .drain_once()
+        .await
+        .expect("drain after restart");
+    assert!(
+        provider_restart.call_slots().is_empty(),
+        "pending=0 + restart + 25h must stay blocked until confirmed"
+    );
+
+    let provider_b = Arc::new(ScriptedKeyProvider::new(vec![(
+        "primary",
+        KEY_PRIMARY,
+        KeyBehavior::Succeed("member-b-allowed".into()),
+    )]));
+    let worker_b = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_b.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = enqueue_turn_by(&su, &ws, member_b, "b-while-a-held").await;
+    let stats_b = worker_b.drain_once().await.expect("drain member_b");
+    assert_eq!(stats_b.answered, 1);
+    assert_eq!(provider_b.call_slots(), vec!["primary"]);
+
+    // 4. Confirm the hold as ws.owner_id: stopped_run is NOT replayed (0 sends), while a NEW run
+    //    for ws.owner_id succeeds (1 send).
+    let hold_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND confirmed_at IS NULL",
+    )
+    .bind(ws.workspace_id)
+    .bind(primary_id)
+    .fetch_one(&su)
+    .await
+    .expect("active hold id");
+    with_tenant_tx(&su, ws.workspace_id, move |conn| {
+        Box::pin(async move {
+            let updated = sqlx::query(
+                "UPDATE model_key_unknown_hold \
+                    SET confirmed_at = now(), confirmed_by = $2, updated_at = now() \
+                  WHERE workspace_id = $1 AND id = $3 AND confirmed_at IS NULL",
+            )
+            .bind(ws.workspace_id)
+            .bind(ws.owner_id)
+            .bind(hold_id)
+            .execute(&mut *conn)
+            .await?;
+            assert_eq!(updated.rows_affected(), 1);
+            Ok(())
+        })
+    })
+    .await
+    .expect("confirm hold");
+
+    // Draining without queueing a new run sends 0 calls (stopped_run stays failed, not replayed).
+    let provider_no_replay = Arc::new(ScriptedKeyProvider::new(vec![(
+        "primary",
+        KEY_PRIMARY,
+        KeyBehavior::Succeed("never-replay".into()),
+    )]));
+    let worker_no_replay = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_no_replay.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = worker_no_replay
+        .drain_once()
+        .await
+        .expect("drain no replay");
+    assert!(provider_no_replay.call_slots().is_empty());
+    let stopped_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(stopped_run)
+            .fetch_one(&su)
+            .await
+            .expect("stopped run status");
+    assert_eq!(stopped_status, "failed");
+
+    // New run after confirm succeeds (1 send).
+    let provider_resumed = Arc::new(ScriptedKeyProvider::new(vec![(
+        "primary",
+        KEY_PRIMARY,
+        KeyBehavior::Succeed("resumed-ok".into()),
+    )]));
+    let worker_resumed = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_resumed.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = enqueue_turn(&su, &ws, PRICED_MODEL, "after-confirm", None, None).await;
+    let stats_resumed = worker_resumed.drain_once().await.expect("drain resumed");
+    assert_eq!(stats_resumed.answered, 1);
+    assert_eq!(provider_resumed.call_slots(), vec!["primary"]);
+
+    // 5. AC1 shortfall alert via live worker: cap=1_000_000 ($1.00, >= request max ~11k micro-USD),
+    //    unknown_reserved=1_000_000, cooldown elapsed -> request fits remaining_confirmed without
+    //    unknown, so shortfall is strictly due to unknown reservation (`BlockedByUnknownReservation`).
+    //    Two stops produce 0 sends (no fallback to fb1) and exactly 1 'unknown_reservation_shortfall'
+    //    alert (separate from the 1 'unknown_threshold_hold' alert).
+    let ws_sf = seed_workspace(&su, "hold-sf", PRICED_MODEL).await;
+    seed_unknown_attempt_ago(&su, &ws_sf, primary_id, ws_sf.owner_id, 960).await;
+    sqlx::query(
+        "UPDATE model_key_period_balance \
+            SET unknown_reserved_micro_usd = 1000000 \
+          WHERE workspace_id = $1 AND key_ref_id = $2",
+    )
+    .bind(ws_sf.workspace_id)
+    .bind(primary_id)
+    .execute(&su)
+    .await
+    .expect("set unknown_reserved=1_000_000");
+    sqlx::query(
+        "INSERT INTO model_key_limit (workspace_id, key_ref_id, key_scope, optional_limit_micro_usd, period_tz) \
+         VALUES ($1, $2, 'team', 1000000, 'UTC')",
+    )
+    .bind(ws_sf.workspace_id)
+    .bind(primary_id)
+    .execute(&su)
+    .await
+    .expect("seed cap=1_000_000");
+    for n in 1..=2 {
+        let p_sf = Arc::new(ScriptedKeyProvider::new(vec![
+            (
+                "primary",
+                KEY_PRIMARY,
+                KeyBehavior::Succeed("blocked".into()),
+            ),
+            ("fb1", KEY_FB1, KeyBehavior::Succeed("no-fb".into())),
+        ]));
+        let w_sf = AgentWorker::new(
+            momo_worker_pool().await,
+            p_sf.clone() as Arc<dyn ChatProvider>,
+            failover_worker_config(true, meta.clone()),
+        );
+        let _ = enqueue_turn(&su, &ws_sf, PRICED_MODEL, &format!("sf-{n}"), None, None).await;
+        let _ = w_sf.drain_once().await.expect("drain sf");
+        assert!(p_sf.call_slots().is_empty());
+    }
+    let sf_alerts: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM model_key_unknown_alert \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND reason = 'unknown_reservation_shortfall'",
+    )
+    .bind(ws_sf.workspace_id)
+    .bind(primary_id)
+    .fetch_one(&su)
+    .await
+    .expect("count shortfall alerts");
+    assert_eq!(
+        sf_alerts, 1,
+        "repeated shortfall stops must record exactly 1 alert"
+    );
+
+    // 6. AC4: archived channel and private channel without membership -> 0 sends, 0 messages written.
+    let agent_msgs_before_archive: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM message WHERE workspace_id = $1 AND channel_id = $2 AND author_member_id = $3",
+    )
+    .bind(ws.workspace_id)
+    .bind(ws.channel_id)
+    .bind(ws.agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("count agent msgs before archive");
+    let _ = enqueue_turn(&su, &ws, PRICED_MODEL, "queued-before-archive", None, None).await;
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(ws.channel_id)
+        .execute(&su)
+        .await
+        .expect("archive channel");
+    let p_arch = Arc::new(ScriptedKeyProvider::new(vec![(
+        "primary",
+        KEY_PRIMARY,
+        KeyBehavior::Succeed("must-not-write-archived".into()),
+    )]));
+    let w_arch = AgentWorker::new(
+        momo_worker_pool().await,
+        p_arch.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = w_arch.drain_once().await.expect("drain archived");
+    assert!(
+        p_arch.call_slots().is_empty(),
+        "archived channel must produce 0 sends"
+    );
+    let msgs_after_archive: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM message WHERE workspace_id = $1 AND channel_id = $2 AND author_member_id = $3",
+    )
+    .bind(ws.workspace_id)
+    .bind(ws.channel_id)
+    .bind(ws.agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("count agent msgs after archive");
+    let agent_msgs_before_priv = msgs_after_archive;
+    assert_eq!(
+        msgs_after_archive, agent_msgs_before_archive,
+        "archived channel must write 0 agent replies"
+    );
+
+    // Unarchive, convert channel to private, and remove agent membership -> 0 writes.
+    sqlx::query("UPDATE channel SET archived_at = NULL, kind = 'private' WHERE id = $1")
+        .bind(ws.channel_id)
+        .execute(&su)
+        .await
+        .expect("convert channel private");
+    let _ = enqueue_turn(
+        &su,
+        &ws,
+        PRICED_MODEL,
+        "queued-before-private-kick",
+        None,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "DELETE FROM membership WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
+    )
+    .bind(ws.workspace_id)
+    .bind(ws.channel_id)
+    .bind(ws.agent_id)
+    .execute(&su)
+    .await
+    .expect("remove agent from private channel");
+    let p_priv = Arc::new(ScriptedKeyProvider::new(vec![(
+        "primary",
+        KEY_PRIMARY,
+        KeyBehavior::Succeed("must-not-deliver-private".into()),
+    )]));
+    let w_priv = AgentWorker::new(
+        momo_worker_pool().await,
+        p_priv.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta),
+    );
+    let _ = w_priv.drain_once().await.expect("drain private");
+    let agent_msgs_after_priv: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM message WHERE workspace_id = $1 AND channel_id = $2 AND author_member_id = $3",
+    )
+    .bind(ws.workspace_id)
+    .bind(ws.channel_id)
+    .bind(ws.agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("count agent msgs after private");
+    assert_eq!(
+        agent_msgs_after_priv, agent_msgs_before_priv,
+        "private channel without membership must write 0 agent replies"
+    );
+
+    reset_instance(&su).await;
+}
+
+/// #7792 High 1 & High 2 end-to-end PG regression:
+/// 1. Pre-existing 4 unknown attempts (pre-migration 304 state) are migrated ONCE by the
+///    304 backfill block into 1 hold + 1 alert; after pending drops 4 -> 0 and cooldown ends,
+///    pre-confirm sends = 0 and post-confirm new request sends = 1.
+/// 2. Post-provider-failure re-selection (`PreExecutionInsufficientBalance` on primary ->
+///    `BlockedByUnknownReservation` on fb1) records 1 deduped shortfall alert for fb1 (0 fb1 sends).
+/// 3. A transient 1st-attempt DB failure while inserting into `model_key_unknown_alert` recovers
+///    via the worker's retry loop and still leaves exactly 1 shortfall alert row.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 · ADR-0228 #7792 High 1 · High 2)"]
+async fn ac_backfill_preexisting_four_unknowns_and_shortfall_reselect_and_retry_recovery() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+
+    let ws = seed_workspace(&su, "backfill-7792", PRICED_MODEL).await;
+    let (primary_id, fb_ids) = seed_primary_and_chain(
+        &su,
+        &ws,
+        vec![(1, "https://api.openai.com/v1", KEY_FB1, true)],
+    )
+    .await;
+    let fb1_id = fb_ids[0];
+    let meta = vec![
+        (primary_id, LiveKeyFailoverMeta::consented("org-alpha")),
+        (fb1_id, LiveKeyFailoverMeta::consented("org-beta")),
+    ];
+
+    // 1. Seed 4 unknown attempts and strip hold/alert rows to reproduce pre-304 DB state.
+    for _ in 0..4 {
+        seed_unknown_attempt_ago(&su, &ws, primary_id, ws.owner_id, 1_500).await;
+    }
+    sqlx::query(
+        "UPDATE model_key_period_balance SET unknown_reserved_micro_usd = 400 \
+          WHERE workspace_id = $1 AND key_ref_id = $2",
+    )
+    .bind(ws.workspace_id)
+    .bind(primary_id)
+    .execute(&su)
+    .await
+    .expect("align unknown_reserved for 4 seeded attempts");
+    sqlx::query("DELETE FROM model_key_unknown_alert WHERE workspace_id = $1")
+        .bind(ws.workspace_id)
+        .execute(&su)
+        .await
+        .expect("clear alerts");
+    sqlx::query("DELETE FROM model_key_unknown_hold WHERE workspace_id = $1")
+        .bind(ws.workspace_id)
+        .execute(&su)
+        .await
+        .expect("clear holds");
+
+    // Extract and run the exact 304 migration backfill DO block TWICE (idempotency check).
+    let mig_sql = include_str!("../../../../server/Migrations/304_model_key_unknown_hold.sql");
+    const START: &str = "-- BACKFILL_START model-key-unknown-hold";
+    const END: &str = "-- BACKFILL_END model-key-unknown-hold";
+    let start_idx = mig_sql.find(START).expect("backfill start marker");
+    let end_idx = mig_sql[start_idx..].find(END).expect("backfill end marker");
+    let backfill_sql = &mig_sql[start_idx..start_idx + end_idx + END.len()];
+
+    for run_no in 1..=2 {
+        sqlx::raw_sql(backfill_sql)
+            .execute(&su)
+            .await
+            .unwrap_or_else(|e| panic!("backfill run {run_no} failed: {e}"));
+        let (holds, alerts): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM model_key_unknown_hold WHERE workspace_id = $1 AND key_ref_id = $2 AND confirmed_at IS NULL), \
+                    (SELECT COUNT(*) FROM model_key_unknown_alert WHERE workspace_id = $1 AND key_ref_id = $2 AND reason = 'unknown_threshold_hold')",
+        )
+        .bind(ws.workspace_id)
+        .bind(primary_id)
+        .fetch_one(&su)
+        .await
+        .expect("count backfilled hold/alert");
+        assert_eq!(
+            (holds, alerts),
+            (1, 1),
+            "backfill pass {run_no} must leave exactly 1 hold + 1 alert"
+        );
+    }
+
+    // Close all 4 unknown attempts (pending 4 -> 0) and ensure cooldown elapsed (>25h).
+    let attempt_rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT run_id, id FROM model_key_attempt \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND status = 'unknown'",
+    )
+    .bind(ws.workspace_id)
+    .bind(primary_id)
+    .fetch_all(&su)
+    .await
+    .expect("read unknown attempts");
+    assert_eq!(attempt_rows.len(), 4);
+    for (run_id, att_id) in attempt_rows {
+        with_tenant_tx(&su, ws.workspace_id, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "SELECT set_config('app.member_id', $1, true), \
+                            set_config('app.requester_member_id', $1, true)",
+                )
+                .bind(ws.owner_id.to_string())
+                .execute(&mut *conn)
+                .await?;
+                sqlx::query(
+                    "SELECT outcome FROM model_key_ledger_close_unknown($1, $2, $3, 'not_billed', 'bf-close', NULL)",
+                )
+                .bind(ws.workspace_id)
+                .bind(run_id)
+                .bind(att_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .await
+        .expect("close backfilled unknown");
+    }
+    sqlx::query("ALTER TABLE model_key_attempt DISABLE TRIGGER model_key_attempt_unknown_hold_trg")
+        .execute(&su)
+        .await
+        .expect("disable trigger for 25h shift");
+    sqlx::query(
+        "UPDATE model_key_attempt SET unknown_marked_at = now() - interval '25 hours' \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND unknown_marked_at IS NOT NULL",
+    )
+    .bind(ws.workspace_id)
+    .bind(primary_id)
+    .execute(&su)
+    .await
+    .expect("shift 25h");
+    sqlx::query("ALTER TABLE model_key_attempt ENABLE TRIGGER model_key_attempt_unknown_hold_trg")
+        .execute(&su)
+        .await
+        .expect("re-enable trigger");
+
+    // Pre-confirm: pending=0 + cooldown ended -> 0 sends!
+    let p_pre = Arc::new(ScriptedKeyProvider::new(vec![
+        ("primary", KEY_PRIMARY, KeyBehavior::Succeed("no".into())),
+        ("fb1", KEY_FB1, KeyBehavior::Succeed("no-fb".into())),
+    ]));
+    let w_pre = AgentWorker::new(
+        momo_worker_pool().await,
+        p_pre.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = enqueue_turn(&su, &ws, PRICED_MODEL, "bf-pre-confirm", None, None).await;
+    let _ = w_pre.drain_once().await.expect("drain pre-confirm");
+    assert!(
+        p_pre.call_slots().is_empty(),
+        "backfilled hold must block sends even after pending=0 and cooldown ended"
+    );
+
+    // Confirm hold -> new request gets 1 send!
+    let hold_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM model_key_unknown_hold \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND confirmed_at IS NULL",
+    )
+    .bind(ws.workspace_id)
+    .bind(primary_id)
+    .fetch_one(&su)
+    .await
+    .expect("backfilled hold id");
+    with_tenant_tx(&su, ws.workspace_id, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE model_key_unknown_hold \
+                    SET confirmed_at = now(), confirmed_by = $2, updated_at = now() \
+                  WHERE workspace_id = $1 AND id = $3 AND confirmed_at IS NULL",
+            )
+            .bind(ws.workspace_id)
+            .bind(ws.owner_id)
+            .bind(hold_id)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("confirm backfilled hold");
+    let p_post = Arc::new(ScriptedKeyProvider::new(vec![(
+        "primary",
+        KEY_PRIMARY,
+        KeyBehavior::Succeed("ok-after-confirm".into()),
+    )]));
+    let w_post = AgentWorker::new(
+        momo_worker_pool().await,
+        p_post.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = enqueue_turn(&su, &ws, PRICED_MODEL, "bf-post-confirm", None, None).await;
+    let stats = w_post.drain_once().await.expect("drain post-confirm");
+    assert_eq!(stats.answered, 1);
+    assert_eq!(p_post.call_slots(), vec!["primary"]);
+
+    // 2. High 2: post-provider-failure re-selection shortfall on fb1 records 1 deduped alert.
+    let ws_re = seed_workspace(&su, "sf-reselect", PRICED_MODEL).await;
+    seed_unknown_attempt_ago(&su, &ws_re, fb1_id, ws_re.owner_id, 960).await;
+    sqlx::query(
+        "UPDATE model_key_period_balance SET unknown_reserved_micro_usd = 1000000 \
+          WHERE workspace_id = $1 AND key_ref_id = $2",
+    )
+    .bind(ws_re.workspace_id)
+    .bind(fb1_id)
+    .execute(&su)
+    .await
+    .expect("set fb1 unknown_reserved");
+    sqlx::query(
+        "INSERT INTO model_key_limit (workspace_id, key_ref_id, key_scope, optional_limit_micro_usd, period_tz) \
+         VALUES ($1, $2, 'team', 1000000, 'UTC')",
+    )
+    .bind(ws_re.workspace_id)
+    .bind(fb1_id)
+    .execute(&su)
+    .await
+    .expect("set fb1 cap");
+
+    for turn in 1..=2 {
+        let p_re = Arc::new(ScriptedKeyProvider::new(vec![
+            (
+                "primary",
+                KEY_PRIMARY,
+                KeyBehavior::Fail(insufficient_quota_error_with_echoed_key(KEY_PRIMARY)),
+            ),
+            ("fb1", KEY_FB1, KeyBehavior::Succeed("must-not-send".into())),
+        ]));
+        let w_re = AgentWorker::new(
+            momo_worker_pool().await,
+            p_re.clone() as Arc<dyn ChatProvider>,
+            failover_worker_config(true, meta.clone()),
+        );
+        let _ = enqueue_turn(&su, &ws_re, PRICED_MODEL, &format!("re-{turn}"), None, None).await;
+        let _ = w_re.drain_once().await.expect("drain reselect shortfall");
+        assert_eq!(
+            p_re.call_slots(),
+            vec!["primary"],
+            "fb1 blocked by unknown reservation must get 0 sends"
+        );
+    }
+    let fb1_sf_alerts: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM model_key_unknown_alert \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND reason = 'unknown_reservation_shortfall'",
+    )
+    .bind(ws_re.workspace_id)
+    .bind(fb1_id)
+    .fetch_one(&su)
+    .await
+    .expect("count fb1 shortfall alerts");
+    assert_eq!(
+        fb1_sf_alerts, 1,
+        "post-provider-failure reselection shortfall must record exactly 1 deduped alert for fb1"
+    );
+
+    // 3. High 2: transient 1st-attempt DB failure while recording shortfall alert recovers on retry
+    //    within the same turn and leaves 1 alert row.
+    let ws_flaky = seed_workspace(&su, "sf-flaky", PRICED_MODEL).await;
+    seed_unknown_attempt_ago(&su, &ws_flaky, primary_id, ws_flaky.owner_id, 960).await;
+    sqlx::query(
+        "UPDATE model_key_period_balance SET unknown_reserved_micro_usd = 1000000 \
+          WHERE workspace_id = $1 AND key_ref_id = $2",
+    )
+    .bind(ws_flaky.workspace_id)
+    .bind(primary_id)
+    .execute(&su)
+    .await
+    .expect("set flaky unknown_reserved");
+    sqlx::query(
+        "INSERT INTO model_key_limit (workspace_id, key_ref_id, key_scope, optional_limit_micro_usd, period_tz) \
+         VALUES ($1, $2, 'team', 1000000, 'UTC')",
+    )
+    .bind(ws_flaky.workspace_id)
+    .bind(primary_id)
+    .execute(&su)
+    .await
+    .expect("set flaky cap");
+
+    sqlx::raw_sql(
+        "DROP SEQUENCE IF EXISTS public._test_7792_fail_once_seq; \
+         CREATE SEQUENCE public._test_7792_fail_once_seq START 1; \
+         CREATE OR REPLACE FUNCTION public._test_7792_fail_first_alert_insert() \
+         RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ \
+         BEGIN \
+           IF nextval('public._test_7792_fail_once_seq') = 1 THEN \
+             RAISE EXCEPTION 'injected transient alert insert failure' USING ERRCODE = '40001'; \
+           END IF; \
+           RETURN NEW; \
+         END $$; \
+         DROP TRIGGER IF EXISTS _test_7792_fail_first_alert_trg ON public.model_key_unknown_alert; \
+         CREATE TRIGGER _test_7792_fail_first_alert_trg \
+           BEFORE INSERT ON public.model_key_unknown_alert \
+           FOR EACH ROW EXECUTE FUNCTION public._test_7792_fail_first_alert_insert();",
+    )
+    .execute(&su)
+    .await
+    .expect("install one-shot failure trigger");
+
+    let p_flaky = Arc::new(ScriptedKeyProvider::new(vec![
+        ("primary", KEY_PRIMARY, KeyBehavior::Succeed("no".into())),
+        ("fb1", KEY_FB1, KeyBehavior::Succeed("no-fb".into())),
+    ]));
+    let w_flaky = AgentWorker::new(
+        momo_worker_pool().await,
+        p_flaky.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta),
+    );
+    let _ = enqueue_turn(&su, &ws_flaky, PRICED_MODEL, "sf-flaky-1", None, None).await;
+    let drain_res = w_flaky.drain_once().await;
+
+    let _ = sqlx::raw_sql(
+        "DROP TRIGGER IF EXISTS _test_7792_fail_first_alert_trg ON public.model_key_unknown_alert; \
+         DROP FUNCTION IF EXISTS public._test_7792_fail_first_alert_insert(); \
+         DROP SEQUENCE IF EXISTS public._test_7792_fail_once_seq;",
+    )
+    .execute(&su)
+    .await;
+
+    drain_res.expect("drain flaky shortfall");
+    assert!(p_flaky.call_slots().is_empty());
+    let flaky_alerts: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM model_key_unknown_alert \
+          WHERE workspace_id = $1 AND key_ref_id = $2 AND reason = 'unknown_reservation_shortfall'",
+    )
+    .bind(ws_flaky.workspace_id)
+    .bind(primary_id)
+    .fetch_one(&su)
+    .await
+    .expect("count flaky shortfall alerts");
+    assert_eq!(
+        flaky_alerts, 1,
+        "transient first alert write failure must recover on retry and leave 1 alert row"
+    );
+
     reset_instance(&su).await;
 }

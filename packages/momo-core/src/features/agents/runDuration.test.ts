@@ -1,3 +1,5 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { describe, expect, it } from "vitest";
 import type { AgentRunProgress } from "../../lib/api";
 import {
@@ -10,6 +12,8 @@ import {
   spanText,
 } from "./runDuration";
 import { runPhaseDetail, serverFactsOf } from "./runPhase";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 const T = 1_800_000_000_000;
 const SEC = 1000;
@@ -130,8 +134,8 @@ describe("runDurations: 대기 → 작업 → 총, 모르는 시각은 메우지
     // 보낸 직후 첫 화면이 바로 이 자리다.
     const queued = facts({});
     expect(runDurationBreakdown(queued, T + 400)).toBe("대기 중");
-    expect(runPhaseDetail(queued, T + 400)).toBe("방금 들어왔어요");
-    expect(runPhaseDetail(queued, T + SEC)).toBe("1초째 기다려요");
+    expect(runPhaseDetail(queued, T + 400, ko)).toBe("방금 들어왔어요");
+    expect(runPhaseDetail(queued, T + SEC, ko)).toBe("1초째 기다려요");
     const running = facts({
       phase: "running",
       status: "running",
@@ -145,7 +149,7 @@ describe("runDurations: 대기 → 작업 → 총, 모르는 시각은 메우지
     for (const at of [T - 3 * SEC, T + 400, T + 10 * SEC + 300]) {
       for (const text of [
         runDurationBreakdown(queued, at),
-        runPhaseDetail(queued, at) ?? "",
+        runPhaseDetail(queued, at, ko) ?? "",
         runWorkingText(running, at),
         runDurationBreakdown(running, at),
       ]) {
@@ -168,21 +172,21 @@ describe("분 단위만 말하기 (초 시계가 없는 표면, #4658)", () => {
 
   it("1분이 안 된 구간은 초 숫자 없이 「방금」·「중」으로 말한다 — 시계 없이 그린 「40초째」는 거짓으로 남는다", () => {
     // 기본(웹)은 그대로 초를 말한다.
-    expect(runPhaseDetail(queued, T + 40 * SEC)).toBe("40초째 기다려요");
-    expect(runPhaseDetail(queued, T + 40 * SEC, { minutesOnly: true })).toBe("방금 들어왔어요");
+    expect(runPhaseDetail(queued, T + 40 * SEC, ko)).toBe("40초째 기다려요");
+    expect(runPhaseDetail(queued, T + 40 * SEC, ko, { minutesOnly: true })).toBe("방금 들어왔어요");
     expect(runDurationBreakdown(queued, T + 40 * SEC, true)).toBe("대기 중");
     expect(runWorkingText(running, T + 3 * MIN + 40 * SEC)).toBe("3분째 · 마지막 보고 40초 전");
     expect(runWorkingText(running, T + 3 * MIN + 40 * SEC, true)).toBe("3분째 · 마지막 보고 방금");
     // 시트가 부르는 길(`runPhaseDetail`)도 같은 말이다.
-    expect(runPhaseDetail(running, T + 3 * MIN + 40 * SEC)).toBe("3분째 · 마지막 보고 40초 전");
-    expect(runPhaseDetail(running, T + 3 * MIN + 40 * SEC, { minutesOnly: true })).toBe("3분째 · 마지막 보고 방금");
+    expect(runPhaseDetail(running, T + 3 * MIN + 40 * SEC, ko)).toBe("3분째 · 마지막 보고 40초 전");
+    expect(runPhaseDetail(running, T + 3 * MIN + 40 * SEC, ko, { minutesOnly: true })).toBe("3분째 · 마지막 보고 방금");
     expect(runDurationBreakdown(running, T + 40 * SEC)).toBe("대기 12초 → 작업 20초째");
     expect(runDurationBreakdown(running, T + 40 * SEC, true)).toBe("대기 12초 → 작업 중");
   });
 
   it("1분부터는 기본과 같은 말이다(분 숫자는 같다). 끝난 run의 길이는 이 옵션과 무관하다", () => {
     const at = T + 7 * MIN + 30 * SEC;
-    expect(runPhaseDetail(queued, at, { minutesOnly: true })).toBe(runPhaseDetail(queued, at));
+    expect(runPhaseDetail(queued, at, ko, { minutesOnly: true })).toBe(runPhaseDetail(queued, at, ko));
     expect(runWorkingText(running, at, true)).toBe(runWorkingText(running, at));
     expect(runDurationBreakdown(running, at, true)).toBe(runDurationBreakdown(running, at));
     const done = facts({
@@ -193,7 +197,7 @@ describe("분 단위만 말하기 (초 시계가 없는 표면, #4658)", () => {
       finishedAtMs: T + 192 * SEC,
     });
     expect(runDurationBreakdown(done, T + 99 * MIN, true)).toBe("대기 12초 → 작업 2분 58초 → 총 3분 12초");
-    expect(runPhaseDetail(done, T + 99 * MIN, { minutesOnly: true })).toBe("3분 12초 걸림");
+    expect(runPhaseDetail(done, T + 99 * MIN, ko, { minutesOnly: true })).toBe("3분 12초 걸림");
   });
 });
 
@@ -207,24 +211,24 @@ describe("runPhaseDetail이 같은 말을 쓴다 (표면 공용)", () => {
       startedAtMs: T,
       lastEventAtMs: T + 11 * MIN,
     });
-    expect(runPhaseDetail(f, T + 12 * MIN)).toBe("12분째 · 마지막 보고 1분 전");
+    expect(runPhaseDetail(f, T + 12 * MIN, ko)).toBe("12분째 · 마지막 보고 1분 전");
   });
 
   it("끝: 「3분 12초 걸림」에 아는 사유만 붙는다", () => {
     const done = facts({ phase: "succeeded", status: "succeeded", finishedAtMs: T + 3 * MIN + 12 * SEC });
-    expect(runPhaseDetail(done, T + 99 * MIN)).toBe("3분 12초 걸림");
+    expect(runPhaseDetail(done, T + 99 * MIN, ko)).toBe("3분 12초 걸림");
     const cancelled = facts({
       phase: "cancelled",
       status: "cancelled",
       endReason: "cancelled_by_member",
       finishedAtMs: T + 2 * MIN,
     });
-    expect(runPhaseDetail(cancelled, T + 99 * MIN)).toBe("2분 걸림 · 멤버가 취소했어요");
+    expect(runPhaseDetail(cancelled, T + 99 * MIN, ko)).toBe("2분 걸림 · 멤버가 취소했어요");
     const unknownCode = facts({ phase: "failed", status: "failed", endReason: "brand_new" });
-    expect(runPhaseDetail(unknownCode, T)).toBe("걸린 시간 모름");
+    expect(runPhaseDetail(unknownCode, T, ko)).toBe("걸린 시간 모름");
   });
 
   it("대기: 1분 전에도 초로 말한다", () => {
-    expect(runPhaseDetail(facts({ queuePosition: 1 }), T + 8 * SEC)).toBe("8초째 기다려요");
+    expect(runPhaseDetail(facts({ queuePosition: 1 }), T + 8 * SEC, ko)).toBe("8초째 기다려요");
   });
 });

@@ -1,16 +1,18 @@
 import { useSyncExternalStore } from "react";
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
 import {
   readProjectionPhase,
   type ReadProjectionPhase,
 } from "@momo/core/features/sidebar/goneDm";
+import { getCurrentSlot, subscribeAccountSwitch } from "@/lib/session";
 
 // =============================================================================
 // **레거시 갈래 (ADR-0177 증보 D12, #4228).** 서버가 DM 닫기를 기억하면(읽음 투영이 `latestReadableSeq`·`closedAtSeq` 를 싣는다)
 // 이 원장은 **읽지 않는다**: 한 번 서버로 옮기고 비운다(`dmClosureModel.ts` `migrateDmLedger`). 서버가 아직 안 싣는 옛 서버에서만
 // 이 원장이 닫기의 정본이고, 아래 머리말은 그 갈래의 규칙이다. 보임 판정은 어느 갈래든 코어 `dmVisibility` 한 함수다.
 //
-// DM 을 이 기기의 사이드바에서 닫는다 (#3963, 성재 2026-10-16: 「DM은 호버하면 X 표시가 떠서
-// 삭제할 수 있어야 해」).
+// DM 을 이 기기의 사이드바에서 닫는다 (#3963 — DM 행 호버 시 X 단추로
+// 목록에서 숨길 수 있게 한다).
 //
 // ## 무엇이 아닌가
 //
@@ -54,7 +56,7 @@ import {
 //
 // ## 안 읽음이 있는 DM 은 닫기를 내밀지 않는다 (소유자 결정 2026-10-17)
 //
-// 성재(AskUserQuestion): 「안 읽음 있으면 X 숨김 (Recommended)」. 안 읽은 메시지(**멘션 포함**)가 있는 DM 행에는
+// 안 읽은 메시지(**멘션 포함**)가 있는 DM 행에는 닫기 컨트롤을 노출하지 않는다. 해당 DM 행에는
 // 호버 X 도 우클릭 메뉴의 「목록에서 숨기기」도 없고(둘이 **같은 한 함수**, `dmCloseOffered`, 를 읽는다), 읽고 나면
 // 다시 보인다. 닫기는 읽음 커서를 건드리지 않는다(서버 쓰기 0건) - 읽지 않은 것을 가리지 않으므로 「행은 없는데 숫자만
 // 사이드바 밖 집계(독 배지·탭 제목·인박스·레일의 멘션 합)에 남는」 모양이 생길 길이 거의 없다(design-review R2 M1 이 짚은 것을
@@ -236,26 +238,91 @@ export function indexFallbackChannelId(input: {
 
 // ---- 외부 저장소 (useSyncExternalStore) ------------------------------------------
 
-function readLedger(storage: LedgerStorage | null = browserStorage()): ClosedDmLedger {
+export function closedDmsStorageKey(slot: number = getCurrentSlot()): string {
+  return slotScopedName(SIDEBAR_CLOSED_DMS_STORAGE_KEY, slot);
+}
+
+function readLedger(
+  storage: LedgerStorage | null = browserStorage(),
+  slot: number = getCurrentSlot()
+): ClosedDmLedger {
   try {
-    return parseClosedDmLedger(storage?.getItem(SIDEBAR_CLOSED_DMS_STORAGE_KEY) ?? null);
+    return parseClosedDmLedger(storage?.getItem(closedDmsStorageKey(slot)) ?? null);
   } catch {
     return EMPTY_LEDGER;
   }
 }
 
-let ledger: ClosedDmLedger = readLedger();
+const ledgers = new Map<number, ClosedDmLedger>();
 const listeners = new Set<() => void>();
 
-function commit(next: ClosedDmLedger, storage: LedgerStorage | null): void {
-  if (next === ledger) return;
-  ledger = next;
+function ledgerFor(slot: number = getCurrentSlot()): ClosedDmLedger {
+  let current = ledgers.get(slot);
+  if (current === undefined) {
+    current = readLedger(browserStorage(), slot);
+    ledgers.set(slot, current);
+  }
+  return current;
+}
+
+function emit(): void {
+  for (const listener of listeners) listener();
+}
+
+subscribeAccountSwitch(() => {
+  emit();
+});
+
+function commit(
+  next: ClosedDmLedger,
+  storage: LedgerStorage | null,
+  slot: number = getCurrentSlot(),
+  stored = next
+): void {
+  const current = ledgerFor(slot);
+  if (next === current) return;
+  ledgers.set(slot, next);
   try {
-    storage?.setItem(SIDEBAR_CLOSED_DMS_STORAGE_KEY, JSON.stringify(next));
+    const key = closedDmsStorageKey(slot);
+    if (storage !== null) {
+      if (Object.keys(stored).length === 0 && "removeItem" in storage && typeof (storage as Storage).removeItem === "function") {
+        (storage as Storage).removeItem(key);
+      } else {
+        storage.setItem(key, JSON.stringify(stored));
+      }
+    }
   } catch {
     // 저장소 거부는 이 탭에서만 유지된다는 뜻이다. 닫기는 이 탭에서 여전히 동작한다.
   }
-  for (const listener of listeners) listener();
+  emit();
+}
+
+/** Forget this account slot's closed DMs in both the live sidebar and its persisted ledger (ADR-0227 D5 · I-5). */
+export function forgetClosedDms(
+  workspaceId: string | null,
+  slot: number = getCurrentSlot()
+): void {
+  const storage = browserStorage();
+  if (slot !== FIRST_SLOT) {
+    ledgers.delete(slot);
+    try {
+      (storage as Storage | null)?.removeItem(closedDmsStorageKey(slot));
+    } catch {
+      /* ignore */
+    }
+    emit();
+    return;
+  }
+  if (!workspaceId) return;
+  const workspace = workspaceId.toLowerCase();
+  const current = ledgerFor(slot);
+  const disk = readLedger(storage, slot);
+  if (!own(disk, workspace) && !own(current, workspace)) return;
+  const remaining = { ...current };
+  const stored = { ...disk };
+  delete remaining[workspace];
+  delete stored[workspace];
+  commit(remaining, own(disk, workspace) ? storage : null, slot, stored);
 }
 
 function subscribe(listener: () => void): () => void {
@@ -266,8 +333,11 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** 지금 이 워크스페이스에서 닫은 DM 들(훅 밖에서 읽는 같은 값). 바뀌기 전까지 같은 참조다. */
-export function closedDmsFor(workspaceId: string): ClosedDms {
-  return own(ledger, workspaceId.toLowerCase()) ?? EMPTY_DMS;
+export function closedDmsFor(
+  workspaceId: string,
+  slot: number = getCurrentSlot()
+): ClosedDms {
+  return own(ledgerFor(slot), workspaceId.toLowerCase()) ?? EMPTY_DMS;
 }
 
 /** 이 워크스페이스에서 닫은 DM 들. 바뀌기 전까지 같은 참조다. */
@@ -284,22 +354,27 @@ export function closeDmOnDevice(
   workspaceId: string,
   channelId: string,
   latestSeq: number,
-  storage: LedgerStorage | null = browserStorage()
+  storage: LedgerStorage | null = browserStorage(),
+  slot: number = getCurrentSlot()
 ): void {
-  commit(withClosedDm(ledger, workspaceId, channelId, latestSeq), storage);
+  commit(withClosedDm(ledgerFor(slot), workspaceId, channelId, latestSeq), storage, slot);
 }
 
 /** 닫아 둔 DM 을 다시 연다. 닫은 적 없으면 아무 일도 없다. */
 export function reopenDmOnDevice(
   workspaceId: string,
   channelId: string,
-  storage: LedgerStorage | null = browserStorage()
+  storage: LedgerStorage | null = browserStorage(),
+  slot: number = getCurrentSlot()
 ): void {
-  commit(withoutClosedDm(ledger, workspaceId, channelId), storage);
+  commit(withoutClosedDm(ledgerFor(slot), workspaceId, channelId), storage, slot);
 }
 
 /** 시험 전용: 영속 저장소에서 다시 읽는 것을 모사한다(새로고침). */
-export function reloadClosedDmsForTest(storage: LedgerStorage | null): void {
-  ledger = readLedger(storage);
-  for (const listener of listeners) listener();
+export function reloadClosedDmsForTest(
+  storage: LedgerStorage | null,
+  slot: number = getCurrentSlot()
+): void {
+  ledgers.set(slot, readLedger(storage, slot));
+  emit();
 }

@@ -1200,6 +1200,7 @@ mod tests {
             classification: Some(AgentClassification::Team),
             classification_status: AgentClassificationStatus::Classified,
             personal_external: None,
+            is_shared_runner_profile: false,
         }
     }
 

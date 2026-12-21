@@ -18,6 +18,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { useStripFade, useStripWheel } from "@/design/hooks/useStripFade";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -29,7 +30,7 @@ import {
   draftStatusWord,
   formatBytes,
   isRetryableIssue,
-  sendBlockCopy,
+  sendBlockKey,
   splitFileName,
   type AttachmentDraft,
   type UploadReasonFor,
@@ -42,11 +43,9 @@ import {
   focusAfterRemove,
   moveTarget,
   rovingStop,
-  stripFade,
   trayCounts,
   trayKeyAction,
   type CardKind,
-  type StripFade,
 } from "./trayModel";
 import { Tooltip } from "@/design/ui/tooltip";
 
@@ -73,8 +72,8 @@ import { Tooltip } from "@/design/ui/tooltip";
 //
 //   대기 · 확인 중 · 완료   조용하다. 문장은 sr-only (낭독은 live region 이 한다).
 //   업로드 중              카드 아래 가장자리에 진행 막대. 아직 못 잰 동안은 흐르는 줄
-//                          (indeterminate), 첫 측정부터 값 있는 막대 + 퍼센트.
-//   파일 카드의 두 번째 줄  끝나면 크기, 진행 중에는 「크기 · 낱말 퍼센트」.
+//                          (indeterminate), 첫 측정부터 값 있는 막대. 낭독에는 진행률 문장을 남긴다.
+//   파일 카드의 두 번째 줄  업로드 중 · 완료에는 크기만 보이고(QA 12-09 Q5 ②), 대기 · 확인 중에는 「크기 · 낱말」.
 //
 // 지켜진 앞 판의 규율: 「확인 중」에서 막대를 100% 로 세우지 않고 첫 측정 전에 0 짜리
 // 막대를 그리지 않는다(B-3), 이름은 가운데에서 생략한다(N-A), 20개를 채워도 창을
@@ -155,6 +154,7 @@ function CardProgress({
   draft: AttachmentDraft;
   measured: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     // `li` 기준이다(면은 위치가 없다). 가장자리에서 12px 들인 이유: 둥근 모서리(반경 10) 밖으로 막대 끝이
     // 삐져나오지 않게 한다. `progress` 의 폭(100%)은 전역 규칙이라 래퍼가 폭을 준다.
@@ -165,7 +165,9 @@ function CardProgress({
         className="block h-marker w-full"
         // `value` 를 **아예 달지 않는다**: 그것이 indeterminate 다.
         {...(measured ? { value: draft.progress, max: 1 } : {})}
-        aria-label={`${attachmentDisplayName(draft)} ${ATTACH_COPY.uploading}`}
+        aria-label={formatMessage("attachments.status.uploadingNamed", {
+          name: attachmentDisplayName(formatMessage, draft),
+        })}
       />
     </span>
   );
@@ -221,10 +223,11 @@ function DraftCard({
   onRemove: (localId: string) => void;
   onRetry: (localId: string) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const reasonFor = useUploadReasonFor();
-  const line = draftStatusLine(draft, reasonFor);
+  const line = draftStatusLine(formatMessage, draft, reasonFor);
   const thumbnail = useDraftThumbnail(draft);
-  const label = attachmentDisplayName(draft);
+  const label = attachmentDisplayName(formatMessage, draft);
   const shape = cardShape(draft, thumbnail.status);
   const Icon = KIND_ICON[cardKind(draft.mime)];
   const uploading = draft.status === "uploading";
@@ -307,10 +310,13 @@ function DraftCard({
                 className="min-w-0 truncate text-meta text-ink-muted"
                 data-testid="attachment-chip-status"
               >
-                {settled ? (
+                {settled || uploading ? (
                   <>
-                    <span aria-hidden="true">{size}</span>
-                    <span className="sr-only">{line.text}</span>
+                    <span aria-hidden="true">{size === "" ? NBSP : size}</span>
+                    <span className="sr-only">
+                      {line.text}
+                      {percent}
+                    </span>
                   </>
                 ) : (
                   <>
@@ -337,9 +343,9 @@ function DraftCard({
               <span
                 className="line-clamp-2 min-w-0 flex-1 break-keep text-meta text-danger"
                 data-testid="attachment-chip-status"
-                title={draftStatusWord(draft, reasonFor)}
+                title={draftStatusWord(formatMessage, draft, reasonFor)}
               >
-                {draftStatusWord(draft, reasonFor)}
+                {draftStatusWord(formatMessage, draft, reasonFor)}
               </span>
               {retryable && (
                 // 글자 단추는 이 카드에 들지 않는다. 아이콘 단추이고 이름은 낭독이 읽는다.
@@ -349,7 +355,7 @@ function DraftCard({
                   variant="ghost"
                   size="icon"
                   onClick={() => onRetry(draft.localId)}
-                  aria-label={ATTACH_COPY.retry}
+                  aria-label={formatMessage(ATTACH_COPY.retry)}
                   data-testid="attachment-chip-retry"
                   className="size-control-sm shrink-0 bg-surface shadow-sm"
                 >
@@ -385,6 +391,7 @@ export function AttachButton({
   disabled?: boolean;
   className?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -404,7 +411,7 @@ export function AttachButton({
           onPick(picked);
         }}
       />
-      <Tooltip label={ATTACH_COPY.attach} side="top">
+      <Tooltip label={formatMessage(ATTACH_COPY.attach)} side="top">
         <Button
           type="button"
           variant="ghost"
@@ -412,7 +419,7 @@ export function AttachButton({
           className={cn("tap-target", className)}
           disabled={disabled ?? false}
           onClick={() => inputRef.current?.click()}
-          aria-label={ATTACH_COPY.attach}
+          aria-label={formatMessage(ATTACH_COPY.attach)}
           data-testid="composer-attach"
         >
           <Plus />
@@ -437,12 +444,13 @@ export function AttachButton({
 function useAttachmentAnnouncement(drafts: AttachmentDraft[]): string {
   const previous = useRef<AttachmentDraft[]>([]);
   const [sentence, setSentence] = useState("");
+  const formatMessage = useFormatMessage();
   const reasonFor = useUploadReasonFor();
   useEffect(() => {
-    const next = draftAnnouncement(previous.current, drafts, reasonFor);
+    const next = draftAnnouncement(formatMessage, previous.current, drafts, reasonFor);
     previous.current = drafts;
     if (next !== null) setSentence(next);
-  }, [drafts, reasonFor]);
+  }, [drafts, formatMessage, reasonFor]);
   return sentence;
 }
 
@@ -472,6 +480,7 @@ export function AttachmentTray({
   drafts,
   rejected,
   folders,
+  notice,
   onRemove,
   onRetry,
   onClear,
@@ -483,6 +492,8 @@ export function AttachmentTray({
   rejected: number;
   /** 폴더라서 받지 못한 개수 (design-review M-4). */
   folders: number;
+  /** 붙여넣은 파일을 받지 못한 까닭. 기존 알림 줄과 확인 동작을 다시 쓴다. */
+  notice?: string | null;
   onRemove: (localId: string) => void;
   onRetry: (localId: string) => void;
   onClear: () => void;
@@ -494,30 +505,19 @@ export function AttachmentTray({
   const formatMessage = useFormatMessage();
   const announcement = useAttachmentAnnouncement(drafts);
   const counts = trayCounts(drafts, rejected, folders);
+  const showsNotice = counts.showsNotice || notice != null;
   // 비활성 버튼은 자기가 왜 비활성인지 말하지 못한다. 그 문장이 사는 자리는
   // 버튼 옆이 아니라 줄 발치이고, 그 규율은 오프라인 줄이 이미 세워 뒀다.
-  const blockedCopy = sendBlockCopy(drafts);
+  const blockedKey = sendBlockKey(drafts);
+  const blockedCopy = blockedKey === null ? null : formatMessage(blockedKey);
   const ids = useMemo(() => drafts.map((draft) => draft.localId), [drafts]);
   const hasCards = drafts.length > 0;
 
   const listRef = useRef<HTMLUListElement>(null);
   const nodes = useRef(new Map<string, HTMLLIElement>());
   const [remembered, setRemembered] = useState<string | null>(null);
-  const [fade, setFade] = useState<StripFade>("none");
+  const { fadeAttr, syncFade } = useStripFade(listRef, drafts);
   const stop = rovingStop(ids, remembered);
-
-  const syncFade = useCallback(() => {
-    const list = listRef.current;
-    setFade(
-      list === null
-        ? "none"
-        : stripFade({
-            scrollLeft: list.scrollLeft,
-            clientWidth: list.clientWidth,
-            scrollWidth: list.scrollWidth,
-          })
-    );
-  }, []);
 
   // 카드가 **끝에 붙었을 때** 끝으로 민다: 방금 붙인 카드가 보여야 한다(Codex 캡처도 끝에 서 있다).
   const previousIds = useRef<string[]>([]);
@@ -531,36 +531,8 @@ export function AttachmentTray({
     syncFade();
   }, [ids, syncFade]);
 
-  // 창 폭·카드 폭이 바뀌면(디코드 실패로 정사각이 넓은 카드가 되는 경우 포함) 흐림을 다시 잰다.
-  useEffect(() => {
-    const list = listRef.current;
-    if (list === null || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(syncFade);
-    observer.observe(list);
-    for (const child of Array.from(list.children)) observer.observe(child);
-    return () => observer.disconnect();
-  }, [drafts, syncFade]);
-
-  // 마우스 휠(세로)로도 줄이 가로로 밀린다. 가로 휠이 없는 마우스는 스크롤바를 숨긴 이 줄을
-  // 달리 밀 방법이 없다. 더 밀 데가 없으면 가로채지 않는다(휠은 원래 자리로 간다).
-  useEffect(() => {
-    const list = listRef.current;
-    if (list === null) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-      const max = list.scrollWidth - list.clientWidth;
-      const next = Math.max(
-        0,
-        Math.min(max, list.scrollLeft + event.deltaY * (event.deltaMode === 1 ? 16 : 1))
-      );
-      if (max <= 0 || next === list.scrollLeft) return;
-      list.scrollLeft = next;
-      event.preventDefault();
-    };
-    // React 의 onWheel 은 수동(passive)이라 막지 못한다.
-    list.addEventListener("wheel", onWheel, { passive: false });
-    return () => list.removeEventListener("wheel", onWheel);
-  }, [hasCards]);
+  // 마우스 휠(세로)로도 줄이 가로로 밀린다. 넘치지 않거나 더 밀 데가 없으면 가로채지 않는다.
+  useStripWheel(listRef, hasCards);
 
   const registerNode = useCallback((localId: string, node: HTMLLIElement | null) => {
     if (node === null) nodes.current.delete(localId);
@@ -608,7 +580,7 @@ export function AttachmentTray({
     }
   };
 
-  if (!hasCards && !counts.showsNotice) return null;
+  if (!hasCards && !showsNotice) return null;
 
   return (
     <div
@@ -628,9 +600,9 @@ export function AttachmentTray({
       {hasCards && (
         <ul
           ref={listRef}
-          aria-label={`${ATTACH_COPY.tray} ${drafts.length}`}
+          aria-label={formatMessage("attachments.tray.countLabel", { count: drafts.length })}
           data-testid="attachment-list-scroll"
-          data-fade={fade}
+          data-fade={fadeAttr}
           onScroll={syncFade}
           className="tray-strip flex gap-2 px-3 pt-2"
         >
@@ -640,7 +612,7 @@ export function AttachmentTray({
               draft={draft}
               stop={draft.localId === stop}
               removeLabel={formatMessage("attachments.tray.removeNamed", {
-                name: attachmentDisplayName(draft),
+                name: attachmentDisplayName(formatMessage, draft),
               })}
               registerNode={registerNode}
               onFocusCard={setRemembered}
@@ -653,7 +625,7 @@ export function AttachmentTray({
       )}
       {/* 받지 못한 것은 **말하고 나서** 사라진다. mac 은 여기서 말없이 떨궜고,
           말없이 사라진 파일은 사용자가 보낸 줄 아는 파일이다. */}
-      {counts.showsNotice && (
+      {showsNotice && (
         <p
           role="status"
           className="flex flex-wrap items-center gap-x-2 px-3 text-meta text-warn"
@@ -667,7 +639,8 @@ export function AttachmentTray({
               })}
             </span>
           )}
-          {counts.folders > 0 && <span>{ATTACH_COPY.folderRejected}</span>}
+          {counts.folders > 0 && <span>{formatMessage(ATTACH_COPY.folderRejected)}</span>}
+          {notice != null && <span>{notice}</span>}
           <button
             type="button"
             onClick={onAcknowledgeNotices}
@@ -705,7 +678,7 @@ export function AttachmentTray({
               data-testid="attachment-clear"
               className="touch-target shrink-0 rounded-sm text-meta text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:focus-ring"
             >
-              {ATTACH_COPY.clearAll}
+              {formatMessage(ATTACH_COPY.clearAll)}
             </button>
           )}
         </div>

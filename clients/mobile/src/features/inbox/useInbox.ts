@@ -1,4 +1,4 @@
-import {missingMemberLabel} from '@momo/core/features/workspace/directory';
+import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {
   fetchAgentRuns,
   fetchApprovals,
@@ -47,6 +47,7 @@ import {
 } from '../workspace/queries';
 import {fetchMentionsAfter} from './mentions';
 
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 // =============================================================================
 // The inbox feeds.
 //
@@ -150,6 +151,7 @@ export function useFeedContext(): FeedContext {
   const {directory} = directoryQuery;
   const selfId = member.id;
 
+  const formatMessage = useFormatMessage();
   const channels = useMemo(
     () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
     [channelsQuery.groups],
@@ -160,26 +162,32 @@ export function useFeedContext(): FeedContext {
       const channel = channels.find(candidate => uuidEq(candidate.id, channelId));
       // An id we cannot resolve is shown as an id, never as a made-up name.
       if (!channel) return channelId.slice(0, 8);
-      return channelLabel(channel, directory, selfId);
+      return channelLabel(formatMessage, channel, directory, selfId);
     },
-    [channels, directory, selfId],
+    [formatMessage, channels, directory, selfId],
   );
 
   const placeFor = useCallback(
     (channelId: string, wire?: MailboxWireChannel): MailboxPlace =>
       mailboxPlace({
+        formatMessage,
         channel: channels.find(candidate => uuidEq(candidate.id, channelId)),
         ...(wire === undefined ? {} : {wire}),
         directory,
         selfMemberId: selfId,
       }),
-    [channels, directory, selfId],
+    [formatMessage, channels, directory, selfId],
   );
 
   const actorFor = useCallback(
     (memberId: string): ActorNames => {
       const found = memberFor(directory, memberId);
-      if (!found) return {name: missingMemberLabel(directory), isAgent: false};
+      if (!found) {
+        return {
+          name: formatMessage(missingMemberLabelKey(directory)),
+          isAgent: false,
+        };
+      }
       const owner =
         found.kind === 'agent' ? memberFor(directory, found.ownerHumanId) : null;
       return {
@@ -189,7 +197,7 @@ export function useFeedContext(): FeedContext {
         ownerName: owner?.displayName,
       };
     },
-    [directory],
+    [formatMessage, directory],
   );
 
   const isLoading = channelsQuery.isLoading || directoryQuery.isLoading;
@@ -251,6 +259,7 @@ export interface NeedsActionFeed extends Feed {
 }
 
 export function useNeedsAction(enabled: boolean): NeedsActionFeed {
+  const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
   const context = useFeedContext();
   const progress = useSyncExternalStore(
@@ -271,6 +280,7 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
     return orderFeed(
       (query.data ?? []).map(approval =>
         approvalItem(
+          formatMessage,
           approval,
           context.actorFor(approval.requestedBy),
           context.labelFor(approval.channelId),
@@ -283,7 +293,7 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
         ),
       ),
     );
-  }, [query.data, context, nowMs, progress]);
+  }, [query.data, context, nowMs, progress, formatMessage]);
 
   return {
     items,
@@ -293,6 +303,76 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
     absent: serverSaysAbsent(query.error),
     updatedAtMs: query.dataUpdatedAt,
     refetch: () => query.refetch(),
+  };
+}
+
+/**
+ * 이미 결정된 승인 원장(approved · rejected · expired) — 「처리할 일」 칩의
+ * 「끝난 일」 묶음(P1-A4 · #7512)에 쓴다. `useAgentFeed`와 같은 쿼리 키를 공유한다.
+ */
+export function useSettledApprovals(enabled: boolean): Feed {
+  const formatMessage = useFormatMessage();
+  const {workspaceId} = useSession();
+  const context = useFeedContext();
+  const client = useQueryClient();
+  const progress = useSyncExternalStore(
+    subscribeRunProgress,
+    runProgressSnapshot,
+    runProgressSnapshot,
+  );
+
+  const queries = useQueries({
+    queries: SETTLED_STATUSES.map(status => ({
+      queryKey: ['approvals', workspaceId, status],
+      queryFn: () => fetchApprovals(workspaceId, status),
+      enabled,
+      staleTime: FEED_STALE_MS,
+      retry: retryUnlessAbsent,
+    })),
+    combine: results => ({
+      approvals: results.flatMap(result => result.data ?? []),
+      isLoading: results.some(result => result.isLoading),
+      allFailed: results.length > 0 && results.every(result => result.isError),
+      absent: results.length > 0 && results.every(result => serverSaysAbsent(result.error)),
+      updatedAtMs: results.reduce((max, result) => Math.max(max, result.dataUpdatedAt), 0),
+    }),
+  });
+
+  const nowMs = useNow();
+  const items = useMemo(() => {
+    return orderFeed(
+      queries.approvals.map(approval =>
+        approvalItem(
+          formatMessage,
+          approval,
+          context.actorFor(approval.requestedBy),
+          context.labelFor(approval.channelId),
+          nowMs,
+          {
+            run: progress
+              .get(approval.channelId.toLowerCase())
+              ?.find(run => uuidEq(run.id, approval.runId)),
+          },
+        ),
+      ),
+    );
+  }, [queries.approvals, context, nowMs, progress, formatMessage]);
+
+  const refetch = useCallback(
+    () =>
+      invalidateAndReport(client, [['approvals', workspaceId]], {
+        ignoreError: serverSaysAbsent,
+      }),
+    [client, workspaceId],
+  );
+
+  return {
+    items,
+    isLoading: queries.isLoading || context.isLoading,
+    error: queries.allFailed,
+    absent: queries.absent,
+    updatedAtMs: queries.updatedAtMs,
+    refetch,
   };
 }
 
@@ -349,6 +429,7 @@ export function useMentionMessages(enabled: boolean) {
 }
 
 export function useMentions(enabled: boolean): Feed {
+  const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
   const context = useFeedContext();
   const client = useQueryClient();
@@ -359,6 +440,7 @@ export function useMentions(enabled: boolean): Feed {
     return orderFeed(
       results.messages.map(message =>
         mentionItem(
+          formatMessage,
           message,
           context.actorFor(message.authorMemberId),
           context.labelFor(message.channelId),
@@ -366,7 +448,7 @@ export function useMentions(enabled: boolean): Feed {
         ),
       ),
     );
-  }, [results.messages, context, nowMs]);
+  }, [results.messages, context, nowMs, formatMessage]);
 
   // Depends on the query CLIENT, not on the `readStates` object — that object is
   // `{...query, byChannel}`, a fresh identity every render, which would make this
@@ -398,6 +480,7 @@ export function useMentions(enabled: boolean): Feed {
 // ---- 에이전트 --------------------------------------------------------------
 
 export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
+  const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
   const context = useFeedContext();
   const progress = useSyncExternalStore(
@@ -473,6 +556,7 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
       if (!mine(approval.requestedBy)) continue;
       rows.push(
         approvalItem(
+          formatMessage,
           approval,
           context.actorFor(approval.requestedBy),
           context.labelFor(approval.channelId),
@@ -489,6 +573,7 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
       if (!mine(run.agentMemberId)) continue;
       rows.push(
         runItem(
+          formatMessage,
           run,
           context.actorFor(run.agentMemberId),
           context.labelFor(run.channelId),
@@ -497,7 +582,7 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
       );
     }
     return orderFeed(rows);
-  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, nowMs, progress]);
+  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, nowMs, progress, formatMessage]);
 
   // Invalidation rather than a list of `refetch()` calls: this feed fans out
   // over four approval status pages and up to twelve channels, and the fan-out

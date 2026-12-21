@@ -23,6 +23,7 @@ import {font, line, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from
 import {useStyles} from '../../design/theme';
 import {EdgeSwipeBack} from '../../nav/EdgeSwipeBack';
 import {useRealtime} from '../../realtime/RealtimeProvider';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
 import {AgentTurnStaleNotice} from '../agents/turnSurfaces';
 import {useTickingNow} from '../agents/workingSignal';
@@ -313,6 +314,7 @@ export function AdeControlPanel({
    */
   onOpenAnchor: (channelId: string, title: string, messageId: string) => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const {workspaceId, member} = useSession();
   const {status: railStatus} = useRealtime();
@@ -332,9 +334,9 @@ export function AdeControlPanel({
       const channel = all.find(candidate => uuidEq(candidate.id, channelId));
       return channel === undefined
         ? UNRESOLVED_CHANNEL
-        : channelLabel(channel, directory, member.id);
+        : channelLabel(formatMessage, channel, directory, member.id);
     };
-  }, [groups, directory, member.id]);
+  }, [formatMessage, groups, directory, member.id]);
 
   const openItem = useCallback(
     (item: AdeItem) => {

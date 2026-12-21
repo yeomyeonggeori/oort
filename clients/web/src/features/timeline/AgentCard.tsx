@@ -58,8 +58,10 @@ import { decisionNote } from "@/features/inbox/approvalsPanel";
 import {
   formatCount,
   formatMicroUsd,
+  formatPayloadRow,
+  formatToolVerb,
   resolveApprovalStatus,
-  type AgentApprovalCard,
+  type AgentApprovalCardModel,
   type AgentCardModel,
   type AgentToolCard,
   type AgentTurnCard,
@@ -67,25 +69,27 @@ import {
   type PayloadDetail,
 } from "@momo/core/features/timeline/agentCardModel";
 import {
-  LOGIN_HANDOFF_DECISION,
-  LOGIN_HANDOFF_DEPLOYMENT_COPY,
+  LOGIN_HANDOFF_DECISION_KEY,
+  LOGIN_HANDOFF_DEPLOYMENT_KEY,
   loginHandoffNote,
-  loginHandoffOutcomeDetail,
+  loginHandoffOutcomeDetailKey,
   loginHandoffSeeksControl,
-  loginHandoffStoppedCopy,
-  loginHandoffWaitingCopy,
+  loginHandoffStoppedKey,
+  loginHandoffTitle,
+  loginHandoffWaitingKey,
   type LoginHandoffCard,
   type LoginHandoffNote,
 } from "@momo/core/features/timeline/loginHandoffCard";
 import {
-  COMPLETION_CHECK_OUTCOME_LABEL,
+  COMPLETION_CHECK_OUTCOME_LABEL_KEY,
   COMPLETION_CHECK_TONE,
-  COMPLETION_GATE_SURFACE_LABEL,
+  COMPLETION_GATE_SURFACE_LABEL_KEY,
   completionCellChecks,
   completionCheckCounts,
   completionGateColumns,
+  completionReportTitle,
   formatElapsed,
-  WORKED_ELAPSED_LABEL,
+  WORKED_ELAPSED_LABEL_KEY,
   type CompletionCheck,
   type CompletionCheckOutcome,
   type CompletionReportCard,
@@ -114,12 +118,13 @@ import {
 import type { SecretOnce } from "@momo/core/features/approvals/secretOnce";
 import { APPROVAL_NOTE_TONE_CLASS } from "./approvalNoteTone";
 import {
-  TEAM_AI_PROPOSAL_AUTHORITY,
-  TEAM_AI_PROPOSAL_LABEL,
+  TEAM_AI_PROPOSAL_AUTHORITY_KEY,
+  TEAM_AI_PROPOSAL_LABEL_KEY,
   teamAiProposalLine,
 } from "@momo/core/features/timeline/teamAi";
 import {
   approvalHeadTitle,
+  resolveApprovalCard,
   rationaleTag,
 } from "@momo/core/features/timeline/agentInitiative";
 import { MessagePreviewLink } from "./MessagePreviewLink";
@@ -225,32 +230,33 @@ function NumericRow({
  * or not (ADR-0112 basic mode, design-taste-web §9).
  */
 function PayloadDisclosure({ detail }: { detail: PayloadDetail }) {
+  const formatMessage = useFormatMessage();
   if (detail.rows.length === 0 && detail.withheld === 0) return null;
   return (
     <details className="border-t border-line" data-testid="agent-payload">
       <summary className="cursor-pointer px-3 py-2 text-meta text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
-        원본 데이터 보기
+        {formatMessage("timeline.card.rawData")}
       </summary>
       <dl className="pb-2">
-        {detail.rows.map((row) => (
-          <LabeledRow key={row.label} label={row.label}>
+        {detail.rows.map((detailRow) => {
+          const row = formatPayloadRow(formatMessage, detailRow);
+          return <LabeledRow key={detailRow.labelKey} label={row.label}>
             {/* 값에는 예산이 붙는다 (U4-e · 진단 H-8 「에이전트 카드 값 무제한」).
                 행의 **개수**가 아닌 이유는 코어의 `payloadDetail`이 이름 붙은
                 필드만 만들어 개수가 이미 유한하기 때문이다 — 무한한 축은 값의
                 길이이고, 여러 줄짜리 결정 사유 하나가 카드를 본문보다 크게
                 만든다 (fold.ts `CARD_FOLD`). */}
             <FoldedValue text={row.value} testId="agent-payload-fold" />
-          </LabeledRow>
-        ))}
+          </LabeledRow>;
+        })}
       </dl>
       <p className="px-3 pb-2 text-meta text-ink-muted">
         {detail.withheld > 0 && (
           <span data-numeric data-testid="agent-payload-withheld">
-            숨김 {formatCount(detail.withheld)}개.{" "}
+            {formatMessage("timeline.card.withheld", { count: formatCount(detail.withheld) })}{" "}
           </span>
         )}
-        도구 인자, 실행 경로, 자격증명은 서버가 공개하지 않으므로 표시하지
-        않습니다.
+        {formatMessage("timeline.card.withheldExplanation")}
       </p>
     </details>
   );
@@ -276,15 +282,13 @@ function ledgerHandle(approvalId: string): string {
  * 재개 제안이 설명할 것. 승인이 아니라 **다음에 무엇이 일어나는가**의 안내이므로
  * 가장 조용한 격을 쓴다(`guidance`).
  */
-const RESUME_OFFER_COPY =
-  "git 계보만 새 호스트로 이어집니다. 이전 호스트의 터미널 상태와 커밋하지 않은 변경은 옮겨지지 않습니다. 작업 세션 패널의 내 세션에서 온라인 호스트를 선택하세요.";
+const RESUME_OFFER_COPY_KEY = "timeline.card.resumeOffer" as const;
 
 /**
  * 카드의 한 줄을 **격에 맞는 옷으로** 그린다 (design-review M-3).
  *
- * 리뷰: *"세 문장이 전부 같은 옷을 입는다. (…) 카드에서 가장 값어치 있는 문장인
- * 영수증이 가장 조용한 차림으로 나온다."* 웹도 같았다 — 영수증·재개 안내·원장
- * 없음 고지가 전부 `text-meta text-ink-muted` 한 벌이었다.
+ * 영수증·재개 안내·원장 없음 고지가 모두 `text-meta text-ink-muted` 한 벌이면
+ * 가장 중요한 영수증이 가장 조용한 차림으로 묻히므로, 성격에 따라 톤을 분리한다.
  *
  * 격은 코어가 정하고(`APPROVAL_NOTE_TONE_ORDER`) 이 함수가 옷을 입힌다. **어느
  * 옷인지는 이 파일이 아니라 `approvalNoteTone.ts`가 답한다** (#1429): 그 표가
@@ -363,6 +367,7 @@ function ReproposeButton({
   reason?: ReproposeReason;
   className: string;
 }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const [result, setResult] = useState<"idle" | "seeded" | "busy">("idle");
   const { agent, channelId } = target;
@@ -370,7 +375,7 @@ function ReproposeButton({
     <div className={className}>
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         size="sm"
         className="tap-target self-start"
         data-testid="approval-repropose"
@@ -394,7 +399,9 @@ function ReproposeButton({
           className="text-meta text-ink-muted"
           data-testid="approval-repropose-note"
         >
-          입력창에 넣어 뒀어요. 보내면 {attachParticle(agent.displayName, "subject")} 다시 제안해요.
+          {formatMessage("timeline.card.reproposeSeeded", {
+            agent: attachParticle(agent.displayName, "subject"),
+          })}
         </p>
       )}
       {result === "busy" && (
@@ -403,7 +410,7 @@ function ReproposeButton({
           className="text-meta text-ink-muted"
           data-testid="approval-repropose-note"
         >
-          입력창에 쓰던 글이 있어서 넣지 못했어요. 비우고 다시 눌러 주세요.
+          {formatMessage("timeline.approval.reproposeBusy")}
         </p>
       )}
     </div>
@@ -418,7 +425,7 @@ function ExpiredApprovalFooter({
   directory,
   repropose,
 }: {
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   directory: Directory;
   /** 코어 한 표(`cardReproposeReason`)가 이 만료 카드에 「다시 요청」을 건네는가(만료 카드의 이유는 만료뿐이라 null 이 아니면 건넨다). */
   repropose: boolean;
@@ -444,7 +451,7 @@ function ClosedCardNextAction({
   directory,
   reason,
 }: {
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   directory: Directory;
   reason: ReproposeReason;
 }) {
@@ -463,7 +470,7 @@ function ApprovalBody({
   onOpenStage,
   viewerMemberId,
 }: {
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   directory: Directory;
   onOpenStage?: () => void;
   viewerMemberId?: string;
@@ -495,6 +502,7 @@ function ApprovalBody({
   // 낡은 `pending` 스냅샷이 방금 한 결정을 덮는 일을 여기서 막는다.
   const remembered = useSettledApproval(card.approvalId);
   const receipt = local ?? remembered;
+  const receiptNote = local === null && remembered?.noteKey ? formatMessage(remembered.noteKey) : receipt?.note;
   // 카드 자신. y/n 단축키가 결정 버튼에 초점을 놓는 범위이고, 기한이 지날 때 초점을
   // 받는 자리다.
   const cardRef = useRef<HTMLElement | null>(null);
@@ -522,12 +530,12 @@ function ApprovalBody({
   const context = approvalBundleContext(card, session.member, directory, run);
   const isAdmin = context.isWorkspaceAdmin;
   const bundle = card.isResumeOffer ? undefined : requestBundleModel(
-    approvalBundleCard(card, receipt), { ...context, nowMs }
+    approvalBundleCard(card, receipt), { ...context, formatMessage, nowMs }
   );
   // open을 명시하지 않은 서버 카드는 인라인 [승인][거부]를 그대로 유지해요.
   const openStage = card.bundle?.decisionMode === "open" ? (event?: React.MouseEvent<HTMLButtonElement>) => {
     if (onOpenStage) { onOpenStage(); return; }
-    openApprovalDecisionStage({ card, member: session.member, directory, workspaceId,
+    openApprovalDecisionStage({ formatMessage, card, member: session.member, directory, workspaceId,
       opener: event?.currentTarget ?? null, source: () => cardRef.current });
   } : undefined;
   const terminalStatus: Partial<Record<NonNullable<typeof bundle>["state"], ApprovalStatus>> = {
@@ -558,7 +566,7 @@ function ApprovalBody({
   // 같은 함수를 읽는다 (#5171): 만료는 영수증 줄이 없을 때만, 실패는 늘, 거부는 거부한 본인을 빼고. 거부는 방금 스스로 닫은 사람에게
   // 되돌릴 것이 없다(다음 행동은 요청한 쪽의 몫이다).
   const iDecided = decidedById !== undefined && uuidEq(decidedById, session.member.id);
-  const reproposeReason = bundle ? cardReproposeReason(bundle.state, iDecided, receipt?.note) : null;
+  const reproposeReason = bundle ? cardReproposeReason(bundle.state, iDecided, receiptNote) : null;
   const nextAction =
     reproposeReason !== null ? (
       <ClosedCardNextAction card={card} directory={directory} reason={reproposeReason} />
@@ -569,13 +577,13 @@ function ApprovalBody({
   // **웹에는 오프라인 갈래가 아예 없었다** — 끊긴 채로 버튼이 서 있고 누르면 실패
   // 행 하나가 남았다.
   const note = approvalCardNote({
-    receiptNote: receipt?.note ?? null,
+    receiptNote: receiptNote ?? null,
     // 참여자 동의 카드(ADR-0217)의 결정자가 아닌 사람. 판정과 문장은 코어 한 곳이 지고, 묶음 카드의
     // 대기 줄(`bundle.waitingFor`)도 같은 문장을 읽는다.
     waitingForParticipant: waitsForParticipant(card.action, viewerMemberId),
     participantName: memberFor(directory, card.action?.targetMemberId)?.displayName,
     isResumeOffer: card.isResumeOffer,
-    resumeOfferText: RESUME_OFFER_COPY,
+    resumeOfferText: formatMessage(RESUME_OFFER_COPY_KEY),
     settled,
     hasTarget: card.approvalId !== null,
     // 이 표면은 대기 승인 목록을 구독하지 않는다(폰의 타임라인 카드는 한다).
@@ -587,14 +595,14 @@ function ApprovalBody({
     unsupportedText: `${serverSurface("approvals").absentReason} ${
       serverSurface("approvals").fallback
     }`,
-  });
+ }, formatMessage);
 
   return (
     <CardFrame
       sectionRef={cardRef}
       icon={<ShieldQuestion className="size-4" aria-hidden="true" />}
       // 먼저 제안 카드는 제목 끝의 짧은 꼬리표 하나로만 말한다(#4705). 제안자는 카드 작성자라 줄이 이미 말한다.
-      title={approvalHeadTitle(card)}
+      title={approvalHeadTitle(formatMessage, card)}
       bundle={bundle}
       onOpenStage={openStage}
       chip={<ApprovalChip status={status} />}
@@ -679,10 +687,10 @@ function ApprovalBody({
             execution={card.execution}
             forbiddenCopy={
               card.action?.requiredRole
-                ? roleRequiredCopy(card.action.requiredRole)
+                ? roleRequiredCopy(card.action.requiredRole, formatMessage)
                 : null
             }
-            onSettled={(outcome) => {
+            onSettled={(outcome, accountKey) => {
               // 눌린 버튼은 이 렌더에서 영수증 줄로 바뀌며 사라진다. 초점이 body 로
               // 떨어지지 않게 카드가 받는다(1회 링크가 서면 그 그룹이 다시 가져간다).
               cardRef.current?.focus();
@@ -710,11 +718,11 @@ function ApprovalBody({
               ) {
                 next.secretOnce = outcome.result.secretOnce;
               }
-              next.note = decisionNote(outcome).text;
+              next.note = decisionNote(outcome, formatMessage).text;
               setLocal(next);
               // 1회 값은 저장소에 넘기지 않는다(ADR-0186 D4).
               const { secretOnce: _once, ...receiptOnly } = next;
-              rememberSettledApproval(card.approvalId, receiptOnly);
+              rememberSettledApproval(card.approvalId, receiptOnly, accountKey);
             }}
           />
           </>
@@ -724,17 +732,18 @@ function ApprovalBody({
       {/* 도우미가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누가 제안했는지를 결정
           **전에** 말한다. 이름은 디렉터리가 먼저고, 없으면 서버가 박은 이름이다. */}
       {card.proposedVia && (
-        <LabeledRow label={TEAM_AI_PROPOSAL_LABEL} testId="approval-team-ai">
+        <LabeledRow label={formatMessage(TEAM_AI_PROPOSAL_LABEL_KEY)} testId="approval-team-ai">
           {teamAiProposalLine(
+            formatMessage,
             memberFor(directory, card.proposedVia.requesterId ?? undefined)
               ?.displayName ?? card.proposedVia.requesterName
           )}
           <span className="mt-1 block text-meta text-ink-muted">
-            {TEAM_AI_PROPOSAL_AUTHORITY}
+            {formatMessage(TEAM_AI_PROPOSAL_AUTHORITY_KEY)}
           </span>
         </LabeledRow>
       )}
-      {card.summary && <LabeledRow label="요청">{card.summary}</LabeledRow>}
+      {card.summary && <LabeledRow label={formatMessage("timeline.card.request")}>{card.summary}</LabeledRow>}
       {/* 워크스페이스 행동의 행 (ADR-0186 부록 A).
           서버가 이름 붙여 보낸 것만, 보낸 순서대로. 이 카드가 두 얼굴을 갖되
           컴포넌트는 하나라는 것이 §6 의 결론이고, 그 하나됨이 여기 이 몇 줄이다 —
@@ -772,23 +781,23 @@ function ApprovalBody({
         </LabeledRow>
       )}
       {card.action !== null && card.action.omittedRows > 0 && (
-        <LabeledRow label="그 밖에" testId="approval-action-omitted">
+        <LabeledRow label={formatMessage("timeline.card.other")} testId="approval-action-omitted">
           <span data-numeric>
-            {formatCount(card.action.omittedRows)}개를 표시하지 못했어요.
+            {formatMessage("timeline.card.omitted", { count: formatCount(card.action.omittedRows) })}
           </span>
         </LabeledRow>
       )}
       {card.action?.rationale && (
         // 도우미 카드의 사유는 모델이 쓴 글이다. 서버가 검증한 위 행과 다른 층이라는
         // 것을 이름과 한 줄로 말한다(ADR-0201 D6-1 ③: 모델 출력을 믿지 않는다).
-        <LabeledRow label={rationaleTag(card).label} testId="approval-action-rationale">
+        <LabeledRow label={formatMessage(rationaleTag(card).labelKey)} testId="approval-action-rationale">
           {card.action.rationale}
-          {rationaleTag(card).note !== null && (
+          {rationaleTag(card).noteKey !== null && (
             <span
               className="mt-1 block text-meta text-ink-muted"
               data-testid="approval-team-ai-rationale-note"
             >
-              {rationaleTag(card).note}
+              {formatMessage(rationaleTag(card).noteKey!)}
             </span>
           )}
         </LabeledRow>
@@ -798,33 +807,33 @@ function ApprovalBody({
           // 누가 결정할 수 있는지를 **결정하기 전에** 말한다. 이 줄이 없으면
           // 권한 없는 사람은 누르고 나서야 403 을 만나고, 그 실패는 화면이 미리
           // 알 수 있었던 것이다.
-          <LabeledRow label="결정 권한" testId="approval-action-role">
-            {approvalRoleCopy(card.action.requiredRole)}
+          <LabeledRow label={formatMessage("timeline.card.decisionRole")} testId="approval-action-role">
+            {approvalRoleCopy(card.action.requiredRole, formatMessage)}
           </LabeledRow>
         )}
       {card.isReversible !== undefined && (
-        <LabeledRow label="영향" testId="approval-impact">
+        <LabeledRow label={formatMessage("timeline.card.impact")} testId="approval-impact">
           {card.isReversible
-            ? "되돌릴 수 있어요."
-            : "되돌릴 수 없어요."}
+            ? formatMessage("timeline.card.reversible")
+            : formatMessage("timeline.card.irreversible")}
         </LabeledRow>
       )}
       {card.estimatedMicroUsd !== undefined && (
         <NumericRow
-          label="예상 비용"
-          value={formatMicroUsd(card.estimatedMicroUsd)}
-          note="추정"
+          label={formatMessage("timeline.card.estimatedCost")}
+          value={formatMicroUsd(card.estimatedMicroUsd, formatMessage)}
+          note={formatMessage("timeline.card.estimated")}
           testId="approval-estimate"
         />
       )}
       {settled && (decidedBy || decidedAtMs !== undefined) && (
-        <LabeledRow label="승인" testId="approval-ledger">
+        <LabeledRow label={formatMessage("timeline.card.approval")} testId="approval-ledger">
           <span data-numeric>
             {[
               decidedBy?.displayName,
               decidedAtMs !== undefined ? timeLabel(decidedAtMs) : null,
               isAdmin && card.approvalId
-                ? `원장 #${ledgerHandle(card.approvalId)}`
+                ? formatMessage("timeline.card.ledger", { id: ledgerHandle(card.approvalId) })
                 : null,
             ]
               .filter((part): part is string => Boolean(part))
@@ -846,7 +855,7 @@ function ApprovalBody({
  * ## 어포던스 부재 원칙
  *
  * 이 빌드에는 채팅에서 화면을 여는 버튼이 없다. 그래서 그 자리에 **비활성
- * 버튼을 세우지 않고** 문장 하나만 둔다(`LOGIN_HANDOFF_DEPLOYMENT_COPY`).
+ * 버튼을 세우지 않고** 문장 하나만 둔다(`LOGIN_HANDOFF_DEPLOYMENT_KEY`).
  * 영원히 눌리지 않는 버튼은 사람에게 「내가 뭘 잘못했나」를 묻게 하고, 그것은
  * 화면이 거짓을 말하는 가장 조용한 형태다. 대신 실제로 있는 문 하나 — 작업 세션
  * 상세 — 는 진짜 버튼으로 서고, 그 세션 화면은 세션 상세가 그린다.
@@ -860,6 +869,7 @@ function LoginHandoffBody({
   directory: Directory;
   onOpenWorkSession?: OpenWorkSession;
 }) {
+  const formatMessage = useFormatMessage();
   const [local, setLocal] = useState<{
     status: ApprovalStatus;
     decidedAtMs?: number;
@@ -868,6 +878,7 @@ function LoginHandoffBody({
   } | null>(null);
   const remembered = useSettledApproval(card.approvalId);
   const receipt = local ?? remembered;
+  const receiptNote = local === null && remembered?.noteKey ? formatMessage(remembered.noteKey) : receipt?.note;
   const cardRef = useRef<HTMLElement | null>(null);
   const approvalsProvided = isSurfaceProvided("approvals");
   const offline = useOffline();
@@ -889,8 +900,9 @@ function LoginHandoffBody({
   const showOpenSession =
     card.sessionId !== null && onOpenWorkSession !== undefined;
 
+  const outcomeDetailKey = loginHandoffOutcomeDetailKey(card);
   const note = loginHandoffNote({
-    receiptNote: receipt?.note ?? null,
+    receiptNote: receiptNote ?? null,
     hasTarget: card.approvalId !== null,
     settled,
     underControl,
@@ -901,13 +913,13 @@ function LoginHandoffBody({
     unsupportedText: `${serverSurface("approvals").absentReason} ${
       serverSurface("approvals").fallback
     }`,
-  });
+  }, formatMessage);
 
   return (
     <CardFrame
       sectionRef={cardRef}
       icon={<KeyRound className="size-4" aria-hidden="true" />}
-      title={card.title}
+      title={loginHandoffTitle(formatMessage, card)}
       chip={<LoginHandoffChip card={card} />}
       status={card.outcome ?? card.phase}
       kind="login_handoff"
@@ -927,7 +939,7 @@ function LoginHandoffBody({
                 className="text-meta text-ink-muted"
                 data-testid="handoff-deployment"
               >
-                {LOGIN_HANDOFF_DEPLOYMENT_COPY}
+                {formatMessage(LOGIN_HANDOFF_DEPLOYMENT_KEY)}
               </p>
             )}
             {showOpenSession && (
@@ -945,7 +957,7 @@ function LoginHandoffBody({
               // 낱말은 언제나 참인 것(이 버튼은 세션을 연다)에 머물고, 조작
               // 어포던스는 소유자를 아는 쪽이 세운다.
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 className="mt-2"
                 data-testid="handoff-open-session"
@@ -958,7 +970,7 @@ function LoginHandoffBody({
                   })
                 }
               >
-                작업 세션 열기
+                {formatMessage("timeline.card.openWorkSession")}
               </Button>
             )}
           </div>
@@ -972,12 +984,12 @@ function LoginHandoffBody({
             approvalId={card.approvalId}
             className="border-t border-line"
             testIdPrefix="handoff"
-            lead={LOGIN_HANDOFF_DECISION.lead}
+            lead={formatMessage(LOGIN_HANDOFF_DECISION_KEY.lead)}
             verbs={{
-              approve: LOGIN_HANDOFF_DECISION.resume,
-              reject: LOGIN_HANDOFF_DECISION.stop,
+              approve: formatMessage(LOGIN_HANDOFF_DECISION_KEY.resume),
+              reject: formatMessage(LOGIN_HANDOFF_DECISION_KEY.stop),
             }}
-            onSettled={(outcome) => {
+            onSettled={(outcome, accountKey) => {
               cardRef.current?.focus();
               const next: {
                 status: ApprovalStatus;
@@ -991,34 +1003,34 @@ function LoginHandoffBody({
               if (outcome.decidedByMemberId !== undefined) {
                 next.decidedByMemberId = outcome.decidedByMemberId;
               }
-              next.note = decisionNote(outcome).text;
+              next.note = decisionNote(outcome, formatMessage).text;
               setLocal(next);
-              rememberSettledApproval(card.approvalId, next);
+              rememberSettledApproval(card.approvalId, next, accountKey);
             }}
           />
         ) : null
       }
     >
-      {card.reason && <LabeledRow label="사유">{card.reason}</LabeledRow>}
+      {card.reason && <LabeledRow label={formatMessage("timeline.card.reason")}>{card.reason}</LabeledRow>}
       {!settled && (
-        <LabeledRow label="상태" testId="handoff-waiting">
+        <LabeledRow label={formatMessage("timeline.card.status")} testId="handoff-waiting">
           {/* 창이 이미 닫혔는데 아직 대기인 갈래에서 한 문장이 더 붙는다
               (freeze M1). 국면은 승인 원장의 것이라 뒤집지 않고, 화면이
               「지금도 조작 중」이라고 읽히는 것만 막는다. 문장도 조건도
               코어가 답한다. */}
-          {loginHandoffWaitingCopy(card)}
+          {formatMessage(loginHandoffWaitingKey(card))}
         </LabeledRow>
       )}
       {/* 경계 사실. 증보 3 D3이 에이전트에게 허락한 것과 같은 것만 그린다 —
           정지 시각, 재개 시각, 그리고 어떻게 끝났는지. 프레임도 키도 여기 없고,
           담을 칸조차 없다는 것이 이 세 행의 뜻이다. */}
       {card.control !== null && (
-        <LabeledRow label="정지" testId="handoff-control-started">
+        <LabeledRow label={formatMessage("timeline.card.stopped")} testId="handoff-control-started">
           <span data-numeric>{timeLabel(card.control.startedAtMs)}</span>
         </LabeledRow>
       )}
       {card.control?.endedAtMs != null && (
-        <LabeledRow label="재개" testId="handoff-control-ended">
+        <LabeledRow label={formatMessage("timeline.card.resumed")} testId="handoff-control-ended">
           <span data-numeric>{timeLabel(card.control.endedAtMs)}</span>
         </LabeledRow>
       )}
@@ -1026,32 +1038,34 @@ function LoginHandoffBody({
           컨트롤 자리에 서는 `in-control` 줄이 같은 사실을 이미 말하고,
           거기에 **다음에 무엇을 하면 되는지**까지 붙는다. 한 카드가 같은
           사실을 두 번 말하면 읽는 사람은 두 가지가 일어났다고 읽는다. */}
-      {card.outcome !== null && (
-        <LabeledRow label="결과" testId="handoff-outcome">
+      {outcomeDetailKey !== null && (
+        <LabeledRow label={formatMessage("timeline.card.result")} testId="handoff-outcome">
           {/* 표를 그대로 인덱싱하지 않는다 (freeze M2): 창 없이 `returned` 인
               카드는 「화면을 돌려주었습니다」라고 말할 수 없다 — 이 배포에서는
               아무도 잡은 적이 없고, 실행기가 모델에게 하는 말도 그렇다. */}
-          {loginHandoffOutcomeDetail(card)}
+          {formatMessage(outcomeDetailKey)}
         </LabeledRow>
       )}
       {card.phase === "stopped" && (
-        <LabeledRow label="결과" testId="handoff-stopped">
+        <LabeledRow label={formatMessage("timeline.card.result")} testId="handoff-stopped">
           {/* 「실패」가 아니다. 사람이 멈춘 것은 사고가 아니므로 danger를 입지
               않는다 (ADR-0132의 규칙, 침묵과 같은 계열).
 
               문장도 조건도 코어가 답한다 (design-review H2·M1). 앞 판은 두
               문장을 인라인으로 붙여 두었고, 그래서 창이 있었던 stopped 카드에서
               바로 윗줄의 「정지」 행과 모순됐다. */}
-          {loginHandoffStoppedCopy(card)}
+          {formatMessage(loginHandoffStoppedKey(card))}
         </LabeledRow>
       )}
       {settled && (decidedBy || decidedAtMs !== undefined) && (
-        <LabeledRow label="결정" testId="handoff-ledger">
+        <LabeledRow label={formatMessage("timeline.card.decision")} testId="handoff-ledger">
           <span data-numeric>
             {[
               decidedBy?.displayName,
               decidedAtMs !== undefined ? timeLabel(decidedAtMs) : null,
-              card.approvalId ? `원장 #${ledgerHandle(card.approvalId)}` : null,
+              card.approvalId
+                ? formatMessage("timeline.card.ledger", { id: ledgerHandle(card.approvalId) })
+                : null,
             ]
               .filter((part): part is string => Boolean(part))
               .join(" · ")}
@@ -1073,8 +1087,9 @@ function LoginHandoffBody({
  * 붙어 실패 칸이 초록에 접혀 사라지지 않는다.
  */
 function GateCellValue({ check }: { check: CompletionCheck }) {
+  const formatMessage = useFormatMessage();
   const toneClass = COMPLETION_TONE_CLASS[COMPLETION_CHECK_TONE[check.outcome]];
-  const label = COMPLETION_CHECK_OUTCOME_LABEL[check.outcome];
+  const label = formatMessage(COMPLETION_CHECK_OUTCOME_LABEL_KEY[check.outcome]);
   return (
     <span className="block" data-outcome={check.outcome}>
       <span className={cn("text-meta", toneClass)}>{check.detail ?? label}</span>
@@ -1097,6 +1112,7 @@ function GateCellValue({ check }: { check: CompletionCheck }) {
  * 절대 가로로 밀리지 않는다(design-taste-web 반응형 규칙).
  */
 function CompletionGateTable({ card }: { card: CompletionReportCard }) {
+  const formatMessage = useFormatMessage();
   const columns = completionGateColumns(card.gates);
   const counts = completionCheckCounts(card.gates);
   const tally: Array<{ outcome: CompletionCheckOutcome; count: number }> = (
@@ -1107,9 +1123,9 @@ function CompletionGateTable({ card }: { card: CompletionReportCard }) {
   // 상한에 걸려 그리지 않은 것들(M3). 조용히 자르지 않고 개수를 말한다.
   const omittedParts: string[] = [];
   if (card.omitted.gates > 0)
-    omittedParts.push(`표면 ${formatCount(card.omitted.gates)}개 더`);
+    omittedParts.push(formatMessage("timeline.card.moreSurfaces", { count: formatCount(card.omitted.gates) }));
   if (card.omitted.checks > 0)
-    omittedParts.push(`게이트 ${formatCount(card.omitted.checks)}개 더`);
+    omittedParts.push(formatMessage("timeline.card.moreGates", { count: formatCount(card.omitted.checks) }));
 
   return (
     <div className="border-t border-line" data-testid="completion-gates">
@@ -1121,7 +1137,7 @@ function CompletionGateTable({ card }: { card: CompletionReportCard }) {
                 scope="col"
                 className="px-3 py-1 text-left text-meta font-medium text-ink-muted"
               >
-                {COMPLETION_GATE_SURFACE_LABEL}
+                {formatMessage(COMPLETION_GATE_SURFACE_LABEL_KEY)}
               </th>
               {columns.map((col) => (
                 <th
@@ -1186,7 +1202,7 @@ function CompletionGateTable({ card }: { card: CompletionReportCard }) {
           {tally.map((entry, index) => (
             <span key={entry.outcome}>
               {index > 0 && " · "}
-              {COMPLETION_CHECK_OUTCOME_LABEL[entry.outcome]}{" "}
+              {formatMessage(COMPLETION_CHECK_OUTCOME_LABEL_KEY[entry.outcome])}{" "}
               <span data-numeric>{formatCount(entry.count)}</span>
             </span>
           ))}
@@ -1216,11 +1232,12 @@ function CompletionGateTable({ card }: { card: CompletionReportCard }) {
  * 파일은 옷만 입힌다.
  */
 function CompletionReportBody({ card }: { card: CompletionReportCard }) {
-  const elapsed = card.elapsedMs !== undefined ? formatElapsed(card.elapsedMs) : "";
+  const formatMessage = useFormatMessage();
+  const elapsed = card.elapsedMs !== undefined ? formatElapsed(formatMessage, card.elapsedMs) : "";
   return (
     <CardFrame
       icon={<ClipboardCheck className="size-4" aria-hidden="true" />}
-      title={card.title}
+      title={completionReportTitle(formatMessage, card)}
       chip={<CompletionReportChip outcome={card.outcome} />}
       status={card.outcome}
       kind="completion_report"
@@ -1230,7 +1247,7 @@ function CompletionReportBody({ card }: { card: CompletionReportCard }) {
       note={card.gates.length > 0 ? <CompletionGateTable card={card} /> : null}
     >
       {card.summary && (
-        <LabeledRow label="요약" testId="completion-summary">
+        <LabeledRow label={formatMessage("timeline.card.summary")} testId="completion-summary">
           {card.summary}
         </LabeledRow>
       )}
@@ -1238,12 +1255,12 @@ function CompletionReportBody({ card }: { card: CompletionReportCard }) {
         // 성과의 단위(벤치마크 차용 C). 숫자와 한글 단위가 섞이므로 자릿폭 고정을
         // 걸지 않는다 — 걸면 음절 사이가 벌어진다(코어 `formatElapsed` 독스트링).
         // 낱말은 코어의 것이다: 작업 세션 정보의 같은 줄이 같은 상수를 쓴다(#1468).
-        <LabeledRow label={WORKED_ELAPSED_LABEL} testId="completion-elapsed">
+        <LabeledRow label={formatMessage(WORKED_ELAPSED_LABEL_KEY)} testId="completion-elapsed">
           {elapsed}
         </LabeledRow>
       )}
       {card.actions.length > 0 && (
-        <LabeledRow label="한 일" testId="completion-actions">
+        <LabeledRow label={formatMessage("timeline.card.actionsDone")} testId="completion-actions">
           <ul className="list-disc space-y-1 pl-4 marker:text-ink-muted">
             {card.actions.map((action, index) => (
               <li key={index}>
@@ -1260,7 +1277,7 @@ function CompletionReportBody({ card }: { card: CompletionReportCard }) {
             {card.omitted.actions > 0 && (
               // 상한에 걸려 그리지 않은 불릿(M3). 조용히 자르지 않는다.
               <li className="text-ink-muted" data-testid="completion-actions-omitted">
-                그 밖에 {formatCount(card.omitted.actions)}개 더
+                {formatMessage("timeline.card.moreActions", { count: formatCount(card.omitted.actions) })}
               </li>
             )}
           </ul>
@@ -1271,15 +1288,18 @@ function CompletionReportBody({ card }: { card: CompletionReportCard }) {
 }
 
 function ToolBody({ card }: { card: AgentToolCard }) {
+  const formatMessage = useFormatMessage();
   const live = card.status === "thinking" || card.status === "streaming";
   // 「결과」 행은 말할 것이 있을 때만 선다: 결과 문장이 있거나(서버 폴백 본문은 코어가 이미 걷었다), 아직 도는
   // 중이거나. 끝난 호출에 결과 문장이 없으면 상태 낱말은 칩이 말하고, 「결과가 없습니다.」 같은 빈 문장은
   // 쓰지 않는다(#5009).
-  const outcome = card.frame.outcome || (live ? "실행 중입니다." : null);
+  const outcome = (typeof card.frame.outcome === "object" && card.frame.outcome !== null
+    ? formatMessage(card.frame.outcome.key)
+    : card.frame.outcome) || (live ? formatMessage("timeline.card.running") : null);
   return (
     <CardFrame
       icon={<Terminal className="size-4" aria-hidden="true" />}
-      title={card.title}
+      title={formatToolVerb(formatMessage, card.title)}
       // 서버 만료 스윕이 남긴 줄은 실패가 아니라 소식이 없는 것이다(#4705, L4): 중립의 「만료됨」.
       chip={
         card.approvalExpired ? (
@@ -1293,10 +1313,10 @@ function ToolBody({ card }: { card: AgentToolCard }) {
       detail={card.detail}
     >
       {card.frame.object && (
-        <LabeledRow label="대상">{card.frame.object}</LabeledRow>
+        <LabeledRow label={formatMessage("timeline.card.target")}>{card.frame.object}</LabeledRow>
       )}
       {outcome !== null && (
-        <LabeledRow label="결과" testId="agent-frame">
+        <LabeledRow label={formatMessage("timeline.card.result")} testId="agent-frame">
           {outcome}
           {live && <StreamCaret />}
         </LabeledRow>
@@ -1306,7 +1326,7 @@ function ToolBody({ card }: { card: AgentToolCard }) {
         // gets the server note without the 오류 label and without the danger
         // colour (ADR-0132).
         <LabeledRow
-          label={card.status === "stalled" ? "마지막 신호" : "오류"}
+          label={formatMessage(card.status === "stalled" ? "timeline.card.lastSignal" : "timeline.card.error")}
           testId="tool-error"
         >
           {card.status === "stalled" ? (
@@ -1321,12 +1341,13 @@ function ToolBody({ card }: { card: AgentToolCard }) {
 }
 
 function TurnBody({ card }: { card: AgentTurnCard }) {
+  const formatMessage = useFormatMessage();
   const live = card.status === "thinking" || card.status === "streaming";
   const cost = card.cost;
   return (
     <CardFrame
       icon={<Zap className="size-4" aria-hidden="true" />}
-      title={card.title}
+      title={formatMessage(card.titleKey)}
       chip={<TurnChip status={card.status} />}
       status={card.status}
       kind="turn"
@@ -1343,14 +1364,14 @@ function TurnBody({ card }: { card: AgentTurnCard }) {
           // control and one stray line.
           <details className="border-t border-line" data-testid="turn-failure-detail">
             <summary className="cursor-pointer px-3 py-2 text-meta text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
-              자세히
+              {formatMessage("timeline.card.details")}
             </summary>
             {/* 실패 상세도 같은 예산을 쓴다 (진단 H-8: 「실패 상세도 별도
                 무제한」). 프로바이더가 스택 트레이스를 통째로 보내는 경우가
                 이 자리이고, 그때 이 접힘 하나가 카드 전체보다 길어진다. */}
             <div className="break-keep px-3 pb-2 text-meta text-ink-muted">
               <FoldedValue
-                text={card.failure.detail}
+                text={formatMessage(card.failure.detailKey)}
                 testId="turn-failure-fold"
               />
             </div>
@@ -1359,21 +1380,21 @@ function TurnBody({ card }: { card: AgentTurnCard }) {
       }
     >
       {live && (
-        <LabeledRow label="진행">
-          응답을 받는 중입니다.
+        <LabeledRow label={formatMessage("timeline.card.progress")}>
+          {formatMessage("timeline.card.receiving")}
           <StreamCaret />
         </LabeledRow>
       )}
       {card.status === "stalled" && (
-        <LabeledRow label="상태" testId="turn-stalled">
-          아직 응답이 없습니다. 실패로 확정되지 않았습니다.
+        <LabeledRow label={formatMessage("timeline.card.status")} testId="turn-stalled">
+          {formatMessage("timeline.card.stalled")}
         </LabeledRow>
       )}
       {card.failure && card.status !== "stalled" && (
         // Our sentence, from the server's machine code. It replaces what used
         // to be the provider's own English error text under an 오류 label.
-        <LabeledRow label="상태" testId="turn-failure">
-          <span className="text-danger">{card.failure.label}</span>
+        <LabeledRow label={formatMessage("timeline.card.status")} testId="turn-failure">
+          <span className="text-danger">{formatMessage(card.failure.labelKey)}</span>
         </LabeledRow>
       )}
       {card.errorNote &&
@@ -1381,20 +1402,20 @@ function TurnBody({ card }: { card: AgentTurnCard }) {
         // and without the danger color: painting silence red is the false
         // story the stalled state exists to prevent (ADR-0132).
         (card.status === "stalled" ? (
-          <LabeledRow label="마지막 신호" testId="turn-signal">
+          <LabeledRow label={formatMessage("timeline.card.lastSignal")} testId="turn-signal">
             {card.errorNote}
           </LabeledRow>
         ) : (
-          <LabeledRow label="오류" testId="turn-error">
+          <LabeledRow label={formatMessage("timeline.card.error")} testId="turn-error">
             <span className="text-danger">{card.errorNote}</span>
           </LabeledRow>
         ))}
-      {cost?.model && <LabeledRow label="모델">{cost.model}</LabeledRow>}
+      {cost?.model && <LabeledRow label={formatMessage("timeline.card.model")}>{cost.model}</LabeledRow>}
       {cost &&
         (cost.promptTokens !== undefined ||
           cost.completionTokens !== undefined) && (
           <NumericRow
-            label="토큰"
+            label={formatMessage("timeline.card.tokens")}
             testId="turn-tokens"
             value={`${formatCount(cost.promptTokens ?? 0)} in / ${formatCount(
               cost.completionTokens ?? 0
@@ -1403,10 +1424,10 @@ function TurnBody({ card }: { card: AgentTurnCard }) {
         )}
       {cost?.costMicroUsd !== undefined && (
         <NumericRow
-          label="비용"
+          label={formatMessage("timeline.card.cost")}
           testId="turn-cost"
-          value={formatMicroUsd(cost.costMicroUsd)}
-          {...(cost.estimated ? { note: "추정" } : {})}
+          value={formatMicroUsd(cost.costMicroUsd, formatMessage)}
+          {...(cost.estimated ? { note: formatMessage("timeline.card.estimated") } : {})}
         />
       )}
     </CardFrame>
@@ -1529,11 +1550,12 @@ export function AgentCard({
   onOpenWorkSession?: OpenWorkSession;
   onOpenStage?: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   if (card.kind === "approval") {
-    if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={card} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} />;
+    if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} directory={directory} />;
     // ADR-0218 §12: 세트 제안의 두 카드(계획 L2.5, 세트 L5)도 같은 행동 승인 카드의 길이다. 새 경로는 없다.
-    if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={card} plan={expressionSetPlanFromProps(expressionProps)} />;
-    if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={card} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} />;
+    if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} />;
+    if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} />;
     return <ApprovalBody card={card} directory={directory} onOpenStage={onOpenStage} viewerMemberId={viewerMemberId} />;
   }
   if (card.kind === "login_handoff") {

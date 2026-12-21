@@ -1,7 +1,16 @@
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
-import {THREAD_COMPOSER_PLACEHOLDER} from '@momo/core/features/chat/composerCopy';
-import {typingSegments} from '@momo/core/features/chat/typing';
+import {THREAD_COMPOSER_PLACEHOLDER_KEY} from '@momo/core/features/chat/composerCopy';
+import {catalog as enCatalog} from '@momo/core/i18n/generated/en-US';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n';
+
+// 계측 하네스는 기본 한국어, `en` 플래그에서는 영어 문장으로 잰다(문장은 사전에 있다, #6058 · #6149 · #6506).
+const MEASURE_KO_FORMAT = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+const MEASURE_EN_FORMAT = createMessageService({messageLocale: 'en-US', catalog: enCatalog}).formatMessage;
+const THREAD_COMPOSER_PLACEHOLDER = MEASURE_KO_FORMAT(THREAD_COMPOSER_PLACEHOLDER_KEY);
+const THREAD_COMPOSER_PLACEHOLDER_EN = MEASURE_EN_FORMAT(THREAD_COMPOSER_PLACEHOLDER_KEY);
+import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, Settings, TextInput, useWindowDimensions, View} from 'react-native';
@@ -19,9 +28,22 @@ import {ConversationHeader} from '../src/features/conversation/ConversationHeade
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
 import {CONV} from '../src/features/conversation/convDesign';
 import {clearDraft, saveDraft} from '../src/features/conversation/drafts';
+import {JumpPill, JumpPillDock} from '../src/features/conversation/JumpPill';
+import {
+  jumpLatestAccessibilityLabel,
+  jumpLatestSegments,
+} from '../src/features/conversation/jumpPills';
 import {LongPressHint} from '../src/features/conversation/LongPressHint';
 import {Timeline} from '../src/features/conversation/Timeline';
-import {TypingBar} from '../src/features/conversation/TypingBar';
+import {
+  conversationTailHeight,
+  TypingBar,
+  typingBandHeight,
+  typingSlotHeight,
+} from '../src/features/conversation/TypingBar';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
+import {usePinnedServerBase} from './stubServerBase';
 
 // =============================================================================
 // 「마지막 행 아래 → 알약 위」 간격의 캡처·계측 표면 (#4264).
@@ -31,9 +53,16 @@ import {TypingBar} from '../src/features/conversation/TypingBar';
 //   (라이트: LIGHT-GAP-<STATE>; `-momoGapSink` 는 선택이다 — 없으면 숫자를 보내지 않고 그림만 선다)
 //
 //   STATE   empty     빈 알약(쉬는 상태). 이 이슈가 재는 값의 정의다.
-//           typed     한 줄 글 — 성재가 실기에서 본 장면(키보드 열림, 입력 중)
+//           typed     한 줄 글 — owner가 실기에서 본 장면(키보드 열림, 입력 중)
 //           multi     여러 줄 글 — 알약이 자라도 마지막 행이 안 가려지는가
-//           typing    남이 작성 중(「작성 중」 줄이 선 상태)
+//           typing    남이 작성 중(「작성 중」 줄이 선 상태 — 맨 아래 바탕 없음)
+//           typing-two  이름 둘(긴 이름 + 짧은 이름) 작성 중
+//           typing-many 세 명 이상(「외 2명」) 작성 중
+//           scrolled  올려 읽는 중 작은 유리 알약(왼쪽 12 · 모서리 10 · 좌우 안쪽 8 · 최대 폭 칸 폭−24)
+//           human     사람만 있는 대화 — 에이전트 레일 칸 없음(배율 1에서 마지막 행 → 알약 20pt, #6506)
+//           photo     마지막 행이 사진인 대화(사진 바이트는 `measure/photo-stub.mjs` 가 답한다 — `-momoPhotoStub 127.0.0.1:<포트>`, 기본 18993, #6506 · #6560)
+//           jump      「최신으로」 알약(`JumpPillDock`)을 목록 칸에 함께 세움(「작성 중」 줄과 간격·겹침 0 측정, #6506)
+//           en        영어(`en-US`) 대화와 「작성 중」 줄(한글 0글자 확인, #6506)
 //           offline   도크 형제 줄: 오프라인 한 줄 (#4203)
 //           hint      도크 형제 줄: DM 힌트 (#4203)
 //           tray      도크 형제 줄: 첨부 트레이(권한 거부 줄) (#4203)
@@ -85,6 +114,29 @@ const DIRECTORY = makeDirectory([
   member({id: AGENT, kind: 'agent', displayName: '김인턴', handle: 'intern'}),
 ]);
 
+const EN_DIRECTORY = makeDirectory([
+  member({id: SELF, displayName: 'Jordan', handle: 'jordan'}),
+  member({id: PEER, displayName: 'Alex', handle: 'alex'}),
+  member({id: AGENT, kind: 'agent', displayName: 'Intern', handle: 'intern'}),
+]);
+
+const createEnglishLocale = () =>
+  createMobileLocaleController({
+    port: {
+      readPreference: () => 'en-US',
+      writePreference: () => {},
+      readDevice: () => ({languages: ['en-US'], timeZone: 'Asia/Seoul'}),
+    },
+    initializeIntl: () => {},
+  });
+
+const PHOTO_STUB_DEFAULT = 'http://127.0.0.1:18993';
+
+function photoStubBase(): string {
+  const value = Settings.get('momoPhotoStub');
+  return typeof value === 'string' && value !== '' ? `http://${value}` : PHOTO_STUB_DEFAULT;
+}
+
 const NOW = Date.now();
 // 대화 화면과 같다: 머리 띠가 안전 영역 윗부분을 직접 덮는다(`ConversationScreen` 의 `screen.paddingTop: 0`).
 const NO_TOP = {paddingTop: 0} as const;
@@ -105,7 +157,7 @@ function message(seq: number, author: string, body: string, ageSec: number): Mes
   } as Message;
 }
 
-// 성재 실기 캡처(2026-10-23)의 끝 장면: 같은 저자의 연속 행으로 끝난다(마지막 행은 이어지는 행).
+// owner 실기 캡처(2026-10-23)의 끝 장면: 같은 저자의 연속 행으로 끝난다(마지막 행은 이어지는 행).
 const MESSAGES = [
   message(1, PEER, '확인했어요', 300),
   message(2, PEER, '네', 280),
@@ -117,6 +169,27 @@ const MESSAGES = [
   message(8, SELF, '민수님이 요청하시던 포트폴리오 수정본을', 40),
   message(9, SELF, '꼼꼼하게 검토하고 있습니다', 20),
 ];
+
+const EN_MESSAGES = [
+  message(1, PEER, 'Checked it.', 300),
+  message(2, PEER, 'Looks good.', 240),
+  message(3, SELF, 'Shared the draft.', 180),
+  message(4, PEER, 'Thanks!', 120),
+  message(5, SELF, 'Reviewing the final notes now.', 20),
+];
+
+function withTrailingPhoto(base: readonly Message[], fileName: string): Message[] {
+  const nextSeq = (base[base.length - 1]?.seq ?? 0) + 1;
+  return [
+    ...base,
+    {
+      ...message(nextSeq, PEER, '', 10),
+      attachments: [
+        {id: 'photo-a', name: fileName, mime: 'image/png', sizeBytes: 48_000},
+      ],
+    } as Message,
+  ];
+}
 
 const DRAFTS: Readonly<Record<string, string>> = {
   typed: '오늘 배포 끝나면 알려줘',
@@ -168,12 +241,22 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
   const flags = new Set(state.split('+'));
   const has = (name: string) => flags.has(name);
   const isTray = has('tray');
+  const humanOnly = has('human');
+  const photo = has('photo');
+  const withJump = has('jump');
+  const english = has('en');
+  const scrolled = has('scrolled');
+  const thread = has('thread');
+  const hasTyping = has('typing') || has('typing-two') || has('typing-many');
   const inputRef = useRef<TextInput | null>(null);
   const tailRef = useRef<View | null>(null);
   const dockRef = useRef<View | null>(null);
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const {scheme} = useTheme();
+
+  // 사진 마지막 행 장면: 마운트 직후 내려받기가 스텁을 가리키도록 첫 렌더 전에 건다(저장소 오염 없음, #5313).
+  usePinnedServerBase(photo ? photoStubBase() : null);
 
   // 첫 렌더 전에 한 번: 초안은 MMKV 라 실행을 넘어 남는다. 빈 장면도 지워서 심는다.
   useState(() => {
@@ -218,6 +301,7 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
         keyboardTop: kbTop,
         windowW: window.width,
         windowH: window.height,
+        fontScale: window.fontScale,
         insetBottom: insets.bottom,
         tail,
         dock,
@@ -228,6 +312,12 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
         // 조각: 목록 꼬리 높이 · 도크 윗면 → 알약 위(도크 위 줄들 + 컴포저 위 여백 + 형제 줄).
         tailHeight: tail === null ? null : tail.h,
         dockTopToPill: dock === null || pillTop === null ? null : pillTop - dock.y,
+        // 맨 아래 글줄(또는 올려 읽는 중 유리 알약) 높이(#6506).
+        typingHeight: !hasTyping
+          ? 0
+          : scrolled
+            ? typingBandHeight(window.fontScale)
+            : typingSlotHeight(window.fontScale),
       };
       console.log(`GAP4264 ${JSON.stringify(record)}`);
       try {
@@ -243,19 +333,55 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
       clearTimeout(second);
       sub.remove();
     };
-  }, [which, keyboard, scheme, window.width, window.height, insets.bottom]);
+  }, [which, keyboard, scheme, window.width, window.height, window.fontScale, insets.bottom, hasTyping, scrolled]);
 
-  const typing = has('typing') ? typingSegments(['이도현']) : typingSegments([]);
+  const format = english ? MEASURE_EN_FORMAT : MEASURE_KO_FORMAT;
+  const directory = english ? EN_DIRECTORY : DIRECTORY;
+  const baseMessages = english ? EN_MESSAGES : MESSAGES;
+  const messages = photo
+    ? withTrailingPhoto(baseMessages, english ? 'sample.png' : '시안.png')
+    : baseMessages;
+  const typingNames = has('typing-many')
+    ? english
+      ? ['Alex', 'Jordan', 'Morgan']
+      : ['이도현', '김민수', '박도윤']
+    : has('typing-two')
+      ? english
+        ? ['Alexander Platform Engineering Lead and Infrastructure Operations', 'Alex']
+        : ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '이도현']
+      : has('typing')
+        ? english
+          ? ['Alex']
+          : ['이도현']
+        : [];
+  const typing = typingNames.length > 0 ? typingLineParts(format, typingNames, PHONE_TYPING_KEYS) : null;
   // 스레드 패널은 도크에 「작성 중」·「작업 중」 줄을 안 세운다(`ThreadPanel`) — 같은 레이아웃에 목록과 컴포저뿐.
-  const thread = has('thread');
+  const tailGap = thread ? undefined : conversationTailHeight(window.fontScale);
+  const overlay = thread ? undefined : (
+    <>
+      {withJump ? (
+        <JumpPillDock side="bottom" testID="jump-latest-dock">
+          <JumpPill
+            direction="down"
+            newCount={2}
+            testID="jump-latest"
+            segments={jumpLatestSegments(2, format)}
+            accessibilityLabel={jumpLatestAccessibilityLabel(2, format)}
+            onPress={() => {}}
+          />
+        </JumpPillDock>
+      ) : null}
+      <TypingBar parts={typing} scrolledUp={scrolled} />
+    </>
+  );
 
-  return (
+  const screen = (
     <Screen style={NO_TOP}>
       <ConversationHeader
-        title="이도현"
+        title={english ? 'Alex' : '이도현'}
         kind="dm"
         peerId={PEER}
-        directory={DIRECTORY}
+        directory={directory}
         onBack={() => {}}
         onOpenMenu={() => {}}
         // 가운데 알약은 단추다(#4319) — 정보 페이지로 가는 문이 있는 실제 대화 화면과 같은 모양으로 찍는다(머리 높이 불변이 이 하네스의 전제다).
@@ -265,41 +391,37 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
       <ConversationLayout
         list={
           <Timeline
-            messages={MESSAGES}
-            directory={DIRECTORY}
+            messages={messages}
+            directory={directory}
             status="ready"
             channelKind="dm"
             myMemberId={SELF}
             nowMs={NOW}
             tailRef={tailRef}
-            // 대화 화면과 같다(`ConversationScreen`): 목록 꼬리는 도크 맨 위 「작성 중」 예약 줄이 대신한다.
+            // 대화 화면과 같다(`ConversationScreen`, #6149 · #6506): 배율 1에서 꼬리 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
+            // 「작성 중」은 목록 칸 아래 끝 왼쪽 12에 겹쳐 뜬다(올려 읽는 중 작은 유리 알약, 맨 아래 바탕 없음).
             // 스레드 패널은 기본 꼬리 그대로다.
-            tailGap={thread ? undefined : CONV.conversationTail}
+            tailGap={tailGap}
+            bottomOverlay={overlay}
           />
         }
         composer={
           <View ref={dockRef} collapsable={false}>
-            {thread ? null : (
-              <>
-                <TurnsActivityRail
-                  turns={has('activity') ? [TURN] : []}
-                  directory={DIRECTORY}
-                  nowMs={NOW}
-                  live
-                />
-                <TypingBar
-                  segments={typing}
-                  label={has('typing') ? '이도현님이 작성 중' : null}
-                />
-              </>
+            {thread || humanOnly ? null : (
+              <TurnsActivityRail
+                turns={has('activity') ? [TURN] : []}
+                directory={directory}
+                nowMs={NOW}
+                live
+              />
             )}
             {/* 대화 화면과 같은 자리: 작성 중 줄 뒤, 컴포저 앞(`ConversationScreen`). 6초 뒤에 스스로 물러나는 타이머는
                 아무것도 안 하는 핸들러로 받아서 캡처 동안 서 있게 한다. */}
             {has('coach') && !thread ? <LongPressHint visible onDismiss={() => {}} /> : null}
             <Composer
               recipient={thread ? 'place' : 'person'}
-              channelLabel={thread ? '스레드' : '이도현'}
-              directory={DIRECTORY}
+              channelLabel={thread ? (english ? 'Thread' : '스레드') : english ? 'Alex' : '이도현'}
+              directory={directory}
               draftKey={DRAFT_KEY}
               attachmentTarget={thread ? {...TARGET, rootId: 'root'} : TARGET}
               inputRef={inputRef}
@@ -307,7 +429,10 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
               dmHint={has('hint') ? '답장이 올 때까지 시간이 걸릴 수 있어요.' : undefined}
               // 스레드 답글 입력: `ThreadPanel` 이 같은 컴포넌트에 주는 문구.
               {...(thread
-                ? {placeholder: THREAD_COMPOSER_PLACEHOLDER, sendLabel: '답글 보내기'}
+                ? {
+                    placeholder: english ? THREAD_COMPOSER_PLACEHOLDER_EN : THREAD_COMPOSER_PLACEHOLDER,
+                    sendLabel: english ? 'Send reply' : '답글 보내기',
+                  }
                 : {})}
               onSend={() => {}}
             />
@@ -315,5 +440,11 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
         }
       />
     </Screen>
+  );
+
+  return english ? (
+    <MobileLocaleProvider createController={createEnglishLocale}>{screen}</MobileLocaleProvider>
+  ) : (
+    screen
   );
 }

@@ -526,10 +526,17 @@ pub async fn replace_chain(
 
 /// Drop every fallback hop; returns how many were removed.
 pub async fn delete_all_chain_entries(conn: &mut PgConnection) -> Result<u64, DbError> {
-    let removed = sqlx::query("DELETE FROM provider_link_chain")
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
+    let removed = delete_all_chain_entries_returning_ids(conn).await?;
+    Ok(removed.len() as u64)
+}
+
+/// Drop every fallback hop and return the removed row IDs.
+pub async fn delete_all_chain_entries_returning_ids(
+    conn: &mut PgConnection,
+) -> Result<Vec<Uuid>, DbError> {
+    let removed: Vec<Uuid> = sqlx::query_scalar("DELETE FROM provider_link_chain RETURNING id")
+        .fetch_all(&mut *conn)
+        .await?;
     Ok(removed)
 }
 

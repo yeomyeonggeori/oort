@@ -8,7 +8,7 @@ import {Composer} from '../src/features/conversation/Composer';
 // =============================================================================
 // 한글이 깨지지 않음을, 측정으로.
 //
-// Spike #837 gate 1 typed `안녕하세요` by hand on 성재's iPhone 17 (iOS 26.5.1)
+// Spike #837 gate 1 typed `안녕하세요` by hand on owner's iPhone 17 (iOS 26.5.1)
 // with both Korean layouts, through five composer shapes. Four produced the
 // word. The fifth — identical except that it applied the value one tick late
 // (`setTimeout(() => setValue(next), 0)`) — produced

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { loadCatalog, displayGlyph } from "@/features/emoji/catalog";
 import { filterEmojis } from "@/features/emoji/search";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   channelCandidates,
   COMPOSER_CANDIDATE_LIMIT,
@@ -191,7 +192,7 @@ describe("멘션 문법은 한 글자도 바뀌지 않는다", () => {
       value: "배포 전에 @hermes  확인",
       caret: "배포 전에 @hermes ".length,
     });
-    const [row] = memberCandidates(members, "her");
+    const [row] = memberCandidates(koreanFormatMessage, members, "her");
     expect(row).toMatchObject({
       kind: "mention",
       id: "m1",
@@ -493,16 +494,16 @@ describe("도우미 별칭 후보", () => {
 
   it("별칭이 없는 서버에서는 #1930 이전과 한 글자도 다르지 않다", () => {
     const plain = { ...helper, aliases: undefined };
-    const rows = memberCandidates([...others, plain], "oo");
+    const rows = memberCandidates(koreanFormatMessage, [...others, plain], "oo");
     expect(rows.map((row) => [row.lead, row.hint, row.insert])).toEqual([
       ["@kim-oo", "김우영", "@kim-oo "],
       ["@oort-helper", "oort 도우미", "@oort-helper "],
     ]);
-    expect(memberCandidates([...others, plain], "오르")).toEqual([]);
+    expect(memberCandidates(koreanFormatMessage, [...others, plain], "오르")).toEqual([]);
   });
 
   it("@오르 를 치면 도우미가 뜨고, 넣는 글자는 멘션 문법이 읽는 @oort 다", () => {
-    const rows = memberCandidates([...others, helper], "오르");
+    const rows = memberCandidates(koreanFormatMessage, [...others, helper], "오르");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       id: "m-helper",
@@ -515,7 +516,7 @@ describe("도우미 별칭 후보", () => {
   });
 
   it("별칭이 맞춘 멤버가 앞에 온다", () => {
-    const rows = memberCandidates([...others, helper], "oo");
+    const rows = memberCandidates(koreanFormatMessage, [...others, helper], "oo");
     expect(rows.map((row) => row.lead)).toEqual(["@oort", "@kim-oo"]);
   });
 

@@ -6,6 +6,7 @@ import {
   directionParticle,
   hasFinalConsonant,
   particleFor,
+  takesFinalForm,
 } from "./koreanParticle";
 
 describe("koreanParticle", () => {
@@ -94,6 +95,23 @@ describe("particleFor: Latin names are read aloud (#4025)", () => {
 
   it("leaves hasFinalConsonant Hangul-only", () => {
     expect(hasFinalConsonant("grok")).toBe(false);
+  });
+
+  it("takesFinalForm covers all three branches (final consonant, vowel, Latin/digits)", () => {
+    // 1. 한글 받침 있음
+    expect(takesFinalForm("김인턴")).toBe(true);
+    expect(takesFinalForm("로그인")).toBe(true);
+    // 2. 한글 받침 없음
+    expect(takesFinalForm("구민수")).toBe(false);
+    expect(takesFinalForm("배포")).toBe(false);
+    // 3. 영문(발음상 닫힘·열림)과 숫자
+    expect(takesFinalForm("grok")).toBe(true);
+    expect(takesFinalForm("Slack")).toBe(true);
+    expect(takesFinalForm("SQL")).toBe(true);
+    expect(takesFinalForm("deploy")).toBe(false);
+    expect(takesFinalForm("API")).toBe(false);
+    expect(takesFinalForm("v2")).toBe(false);
+    expect(takesFinalForm("031")).toBe(false);
   });
 });
 

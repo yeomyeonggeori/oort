@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Copy, Minus, Plus, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, FolderSearch, Minus, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { cn } from "@/design/lib/cn";
 import { applyKeyboardModality } from "@/design/focusModality";
@@ -13,8 +13,19 @@ import {
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { AttachmentDownloadButton } from "@/features/attachments/AttachmentDownloadButton";
+import {
+  useAttachmentDownload,
+  useAttachmentDownloadAnnouncement,
+} from "@/features/attachments/attachmentDownloadStore";
 import { useAttachmentPreview } from "@/features/attachments/content";
 import { canCopyImage, copyImageToClipboard } from "@/features/attachments/copyImage";
+import {
+  cardActionNoticeText,
+  cardDownloadProgressText,
+  cardSavedLocationText,
+  DOWNLOAD_COPY,
+  downloadFailureCopy,
+} from "@/features/downloads/downloadsCopy";
 import {
   imageLightboxViewState,
   lightboxInfoLines,
@@ -28,6 +39,7 @@ import {
 } from "@/features/attachments/useImageLightboxZoom";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { IS_TAURI } from "@/lib/env";
 import {
   attachmentDisplayName,
@@ -86,6 +98,7 @@ function LightboxImage({
   /** 사진 둘레의 빈 무대를 눌렀을 때(바깥 클릭: 닫기). */
   onStageClick: (event: MouseEvent<HTMLElement>) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const preview = useAttachmentPreview(
     workspaceId,
     channelId,
@@ -109,7 +122,9 @@ function LightboxImage({
         data-testid="image-lightbox-loading"
         className="flex h-preview-frame w-pane max-w-full items-center justify-center rounded-md bg-surface-hover"
       >
-        <span className="text-body text-ink-muted">이미지 불러오는 중</span>
+        <span className="text-body text-ink-muted">
+          {formatMessage("attachments.lightbox.loading")}
+        </span>
       </div>
     );
   }
@@ -123,7 +138,7 @@ function LightboxImage({
         <InlineBanner
           tone="neutral"
           separator={false}
-          message="연결 끊김, 이미지를 불러오려면 다시 연결하세요."
+          message={formatMessage("attachments.lightbox.offlineLoad")}
         />
       </div>
     );
@@ -137,8 +152,8 @@ function LightboxImage({
       >
         <InlineBanner
           separator={false}
-          message="미리보기를 불러오지 못했습니다. 다시 시도하거나 위에서 파일을 내려받으세요."
-          actionLabel="다시 시도"
+          message={formatMessage("attachments.lightbox.previewFailed")}
+          actionLabel={formatMessage("common.action.retry")}
           onAction={preview.retry}
         />
       </div>
@@ -159,7 +174,7 @@ function LightboxImage({
           tone="neutral"
           separator={false}
           className="w-fit max-w-full rounded-md"
-          message="연결 끊김, 저장된 이미지를 계속 표시합니다."
+          message={formatMessage("attachments.lightbox.offlineCached")}
           testId="image-lightbox-offline-cached"
         />
       ) : null}
@@ -173,7 +188,7 @@ function LightboxImage({
           onLoad={onReady}
           onError={onUnavailable}
           src={preview.dataUrl}
-          alt={attachmentDisplayName(attachment)}
+          alt={attachmentDisplayName(formatMessage, attachment)}
           draggable={false}
           data-zoomed={photo.zoomed ? "" : undefined}
           data-dragging={photo.dragging ? "" : undefined}
@@ -207,6 +222,7 @@ function LightboxThumb({
   selected: boolean;
   onSelect: (attachmentId: string) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const preview = useAttachmentPreview(
     workspaceId,
     channelId,
@@ -223,7 +239,9 @@ function LightboxThumb({
       ref={ref}
       type="button"
       onClick={() => onSelect(attachment.id)}
-      aria-label={`${lightboxPositionLabel(index, count)} 이미지 보기`}
+      aria-label={formatMessage("attachments.lightbox.thumbnail", {
+        position: lightboxPositionLabel(formatMessage, index, count),
+      })}
       aria-current={selected ? "true" : undefined}
       data-testid="image-lightbox-thumb"
       data-selected={selected ? "" : undefined}
@@ -338,13 +356,9 @@ export function ImageLightbox({
   onSelect: (attachmentId: string) => void;
   onOpenChange: (open: boolean) => void;
 }) {
+  const locale = useLocaleService();
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const [downloadBusyIds, setDownloadBusyIds] = useState<Set<string>>(
-    () => new Set()
-  );
-  const [downloadFailureIds, setDownloadFailureIds] = useState<Set<string>>(
-    () => new Set()
-  );
+  const [downloadActionNotice, setDownloadActionNotice] = useState<string | null>(null);
   const [copyFailureIds, setCopyFailureIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -352,15 +366,61 @@ export function ImageLightbox({
   const selectedIndex = images.findIndex((image) => image.id === selectedId);
   const selected = selectedIndex >= 0 ? images[selectedIndex] : null;
   const multi = selected !== null && images.length > 1;
-  const downloadFailed = selected
-    ? downloadFailureIds.has(selected.id)
-    : false;
   const copyFailed = selected ? copyFailureIds.has(selected.id) : false;
   const fileName = selected
-    ? attachmentDisplayName(selected)
-    : "이미지 미리보기";
+    ? attachmentDisplayName(formatMessage, selected)
+    : formatMessage("attachments.lightbox.fallbackTitle");
+  const download = useAttachmentDownload(workspaceId, channelId, selected);
+  const { announcement: downloadAnnouncement, announce: announceDownload } =
+    useAttachmentDownloadAnnouncement({
+      attachmentId: selected?.id ?? null,
+      phase: download.status.phase,
+      label: fileName,
+      formatMessage,
+      enabled: open && selected !== null,
+      // 실패 배너(`InlineBanner`)가 이미 `role="alert"`를 가지므로 실패 중복 낭독을 막는다.
+      announceFailed: false,
+    });
+  const selectedIdRef = useRef<string | null>(selected?.id ?? null);
+  const openRef = useRef(open);
+  const downloadBannerRef = useRef<HTMLDivElement | null>(null);
+  const wasFocusedInDownloadBannerRef = useRef(false);
+  selectedIdRef.current = selected?.id ?? null;
+  openRef.current = open;
+  const nonRetryableFailed = download.status.phase === "failed" && !download.status.retryable;
+  const savedLocationText =
+    selected !== null && download.status.phase === "done" && download.status.desktop
+      ? cardSavedLocationText(formatMessage, selected, download.status.fileName)
+      : "";
+  useEffect(() => {
+    setDownloadActionNotice(null);
+  }, [selected?.id, download.status.phase]);
+  // 내려받기 배너 안 단추(열기 · Finder에서 보기 · 다시 받기)가 상태 전환으로 언마운트됐을 때 초점이 <body>로 빠지지 않게 닫기로 되돌린다.
+  useLayoutEffect(() => {
+    if (!wasFocusedInDownloadBannerRef.current || !open) return;
+    if (downloadBannerRef.current?.contains(document.activeElement)) return;
+    wasFocusedInDownloadBannerRef.current = false;
+    closeRef.current?.focus({ preventScroll: true });
+  }, [open, selected?.id, download.status.phase]);
+  const runDesktopAction = async (action: "open" | "reveal") => {
+    const targetId = selected?.id ?? null;
+    setDownloadActionNotice(null);
+    const result = action === "open" ? await download.open() : await download.reveal();
+    // 비동기 셸 응답이 돌아오기 전에 다른 장으로 넘겼거나 라이트박스를 닫았으면 무시한다.
+    if (!openRef.current || selectedIdRef.current !== targetId) return;
+    if (result === "missing") {
+      announceDownload(formatMessage("downloads.announcement.missing", { name: fileName }));
+      closeRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const notice = cardActionNoticeText(formatMessage, action, result);
+    if (notice !== null) {
+      setDownloadActionNotice(notice);
+      announceDownload(notice);
+    }
+  };
   const info = selected
-    ? lightboxInfoLines({ senderName, sentAtMs, fileName })
+    ? lightboxInfoLines({ senderName, sentAtMs, fileName, locale })
     : null;
   // 열린 사진이 바뀌거나(넘기기) 닫혔다 다시 열리면 맞춤에서 시작한다.
   const [interactive, setInteractive] = useState(false);
@@ -421,13 +481,14 @@ export function ImageLightbox({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         ref={panelRef}
+        variant="lightbox"
         opener={opener}
         motion=""
         overlayMotion={stageState.phase === "opening" || stageState.phase === "closed" ? "opacity-0" : ""}
         overlayRef={hero.scrim}
         data-stage-phase={stageState.phase}
         data-testid="image-lightbox"
-        className="lightbox-panel left-0 top-0 h-full max-w-none translate-x-0 gap-0 overflow-hidden rounded-none border-0 bg-transparent"
+        className="gap-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           // 키보드로 열었으면 링이 서게 입력 방식 표지를 올린다(H1): 표지가 `pointer`인 채면 `:focus-visible`이어도 링이 걷힌다.
@@ -469,8 +530,10 @@ export function ImageLightbox({
         <DialogTitle className="sr-only">{fileName}</DialogTitle>
         <DialogDescription className="sr-only">
           {selected
-            ? `${lightboxPositionLabel(selectedIndex, images.length)} 이미지입니다. 왼쪽과 오른쪽 화살표로 이미지를 이동하고, 더하기와 빼기 키로 확대합니다.`
-            : "표시할 이미지가 없습니다."}
+            ? formatMessage("attachments.lightbox.description", {
+                position: lightboxPositionLabel(formatMessage, selectedIndex, images.length),
+              })
+            : formatMessage("attachments.lightbox.emptyTitle")}
         </DialogDescription>
 
         <div
@@ -480,14 +543,165 @@ export function ImageLightbox({
           data-thumbs={multi ? "" : undefined}
           onClick={closeOnStageClick}
         >
-          {/* 내려받기 실패는 사진 위 무대 흐름에 선다(전에는 머리 띠 아래 전폭 배너였다). 위 줄(칩·버튼)에 끼우면 좁은 폭이나
-              긴 이름에서 폭이 0으로 눌린다. 면은 유리가 아니라 불투명한 `surface-raised`다: 위험 글자(--danger)의 대비는 그 면과
-              짝으로만 재어져 있고, 반투명 유리 위에서는 바닥에 따라 4.5:1 아래로 내려갔다. */}
-          {downloadFailed ? (
-            <div className="pointer-events-auto mb-3 w-full max-w-pane-md shrink-0 overflow-hidden rounded-lg bg-surface-raised shadow-lg">
+          {/* 내려받기 진행 · 완료 · 실패는 사진 위 무대 흐름의 불투명 면(`surface-raised`)에 선다.
+              위 줄(칩·버튼)에 끼우면 좁은 폭이나 긴 이름에서 폭이 0으로 눌리고, 반투명 유리 위에서는
+              글자 대비가 바닥에 따라 4.5:1 아래로 내려간다. */}
+          {selected !== null && download.status.phase === "downloading" ? (
+            <div
+              data-testid="image-lightbox-download-status"
+              className={cn(
+                "pointer-events-auto mb-3 flex w-full max-w-pane-md shrink-0 flex-col gap-1 rounded-lg bg-surface-raised px-3 py-2 shadow-lg",
+                !interactive && "invisible"
+              )}
+            >
+              <span
+                data-numeric={download.status.percent !== null ? "" : undefined}
+                data-testid="attachment-download-progress-label"
+                className="text-meta text-ink"
+              >
+                {cardDownloadProgressText(formatMessage, download.status)}
+              </span>
+              <progress
+                data-upload-progress
+                data-testid="attachment-download-progress"
+                className="block h-marker w-full"
+                {...(download.status.ratio === null ? {} : { value: download.status.ratio, max: 1 })}
+                aria-label={formatMessage("downloads.row.receiving", { title: fileName })}
+              />
+            </div>
+          ) : null}
+          {selected !== null && download.status.phase === "done" && download.status.desktop ? (
+            <div
+              ref={downloadBannerRef}
+              data-testid="image-lightbox-download-done"
+              onFocusCapture={() => {
+                wasFocusedInDownloadBannerRef.current = true;
+              }}
+              onBlurCapture={(event) => {
+                if (
+                  event.relatedTarget !== null &&
+                  event.currentTarget.contains(event.relatedTarget as Node)
+                ) {
+                  return;
+                }
+                if (event.target instanceof Node && !event.target.isConnected) return;
+                wasFocusedInDownloadBannerRef.current = false;
+              }}
+              className={cn(
+                "pointer-events-auto mb-3 flex w-full max-w-pane-md shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-raised px-3 py-2 shadow-lg",
+                !interactive && "invisible"
+              )}
+            >
+              <span
+                data-testid="attachment-download-location"
+                className="flex min-w-0 items-center gap-1 text-meta text-ink-muted"
+              >
+                <Check aria-hidden="true" className="size-3 shrink-0 text-ok" />
+                <span className="min-w-0 truncate" title={savedLocationText}>
+                  {savedLocationText}
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-wrap items-center gap-2">
+                {download.status.openable && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-testid="attachment-download-open"
+                    aria-label={formatMessage("downloads.row.actionLabel", {
+                      title: fileName,
+                      action: formatMessage(DOWNLOAD_COPY.open),
+                    })}
+                    onClick={() => void runDesktopAction("open")}
+                  >
+                    <ExternalLink aria-hidden="true" />
+                    {formatMessage(DOWNLOAD_COPY.open)}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant={download.status.openable ? "ghost" : "secondary"}
+                  size="sm"
+                  data-testid="attachment-download-reveal"
+                  aria-label={formatMessage("downloads.row.actionLabel", {
+                    title: fileName,
+                    action: formatMessage(DOWNLOAD_COPY.reveal),
+                  })}
+                  onClick={() => void runDesktopAction("reveal")}
+                >
+                  <FolderSearch aria-hidden="true" />
+                  {formatMessage(DOWNLOAD_COPY.reveal)}
+                </Button>
+              </span>
+              {downloadActionNotice !== null ? (
+                <p
+                  data-testid="attachment-download-action-notice"
+                  className="w-full text-meta break-keep text-danger"
+                >
+                  {downloadActionNotice}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {selected !== null && download.status.phase === "done" && !download.status.desktop ? (
+            <div
+              data-testid="image-lightbox-download-done"
+              className={cn(
+                "pointer-events-auto mb-3 flex w-fit max-w-pane-md shrink-0 items-center gap-1 rounded-lg bg-surface-raised px-3 py-2 text-meta text-ok shadow-lg",
+                !interactive && "invisible"
+              )}
+            >
+              <Check aria-hidden="true" className="size-3 shrink-0" />
+              <span data-testid="attachment-download-done">
+                {formatMessage(DOWNLOAD_COPY.downloaded)}
+              </span>
+            </div>
+          ) : null}
+          {selected !== null && download.status.phase === "failed" ? (
+            <div
+              ref={downloadBannerRef}
+              onFocusCapture={() => {
+                wasFocusedInDownloadBannerRef.current = true;
+              }}
+              onBlurCapture={(event) => {
+                if (
+                  event.relatedTarget !== null &&
+                  event.currentTarget.contains(event.relatedTarget as Node)
+                ) {
+                  return;
+                }
+                if (event.target instanceof Node && !event.target.isConnected) return;
+                wasFocusedInDownloadBannerRef.current = false;
+              }}
+              className={cn(
+                "pointer-events-auto mb-3 w-full max-w-pane-md shrink-0 overflow-hidden rounded-lg bg-surface-raised shadow-lg",
+                !interactive && "invisible"
+              )}
+            >
               <InlineBanner
                 separator={false}
-                message="파일을 내려받지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."
+                message={downloadFailureCopy(formatMessage, download.status.failure)}
+                actionLabel={
+                  download.status.retryable
+                    ? formatMessage(DOWNLOAD_COPY.retryDownload)
+                    : undefined
+                }
+                actionAriaLabel={
+                  download.status.retryable
+                    ? formatMessage("downloads.row.actionLabel", {
+                        title: fileName,
+                        action: formatMessage(DOWNLOAD_COPY.retryDownload),
+                      })
+                    : undefined
+                }
+                onAction={
+                  download.status.retryable
+                    ? () => {
+                        setDownloadActionNotice(null);
+                        void download.retry().catch(() => undefined);
+                      }
+                    : undefined
+                }
                 testId="image-lightbox-download-error"
               />
             </div>
@@ -515,17 +729,17 @@ export function ImageLightbox({
             />
           ) : (
             <EmptyInvite
-              headline="표시할 이미지가 없습니다."
-              detail="라이트박스를 닫고 다른 이미지를 선택하세요."
+              headline={formatMessage("attachments.lightbox.emptyTitle")}
+              detail={formatMessage("attachments.lightbox.emptyDetail")}
               actions={
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   className="tap-target"
                   onClick={requestClose}
                 >
-                  닫기
+                  {formatMessage("common.action.close")}
                 </Button>
               }
               className="w-pane max-w-full rounded-md bg-surface-raised"
@@ -572,29 +786,15 @@ export function ImageLightbox({
           )}
 
           <div className="flex shrink-0 items-center gap-2">
-            {selected ? (
+            {selected && !nonRetryableFailed ? (
               <AttachmentDownloadButton
                 workspaceId={workspaceId}
                 channelId={channelId}
                 attachment={selected}
-                busy={downloadBusyIds.has(selected.id)}
                 tapTarget
+                showDoneIcon
                 className="glass pointer-events-auto size-icon-button rounded-full text-ink"
-                onBusyChange={(busy) =>
-                  setDownloadBusyIds((current) =>
-                    updateAttachmentIdSet(current, selected.id, busy)
-                  )
-                }
-                onStarted={() =>
-                  setDownloadFailureIds((current) =>
-                    updateAttachmentIdSet(current, selected.id, false)
-                  )
-                }
-                onFailed={() =>
-                  setDownloadFailureIds((current) =>
-                    updateAttachmentIdSet(current, selected.id, true)
-                  )
-                }
+                onStarted={() => setDownloadActionNotice(null)}
               />
             ) : null}
             {selected && canCopyImage() ? (
@@ -615,7 +815,7 @@ export function ImageLightbox({
                 }
               />
             ) : null}
-            <Tooltip label="닫기" side="bottom">
+            <Tooltip label={formatMessage("common.action.close")} side="bottom">
               <Button
                 ref={closeRef}
                 type="button"
@@ -623,7 +823,7 @@ export function ImageLightbox({
                 size="icon"
                 className={GLASS_ROUND_BUTTON}
                 onClick={requestClose}
-                aria-label="닫기"
+                aria-label={formatMessage("common.action.close")}
                 data-testid="image-lightbox-close"
               >
                 <X aria-hidden="true" />
@@ -635,14 +835,14 @@ export function ImageLightbox({
         {multi ? (
           <>
             <div className={cn("lightbox-side", !interactive && "invisible")} data-side="start">
-              <Tooltip label="이전 이미지" side="bottom">
+              <Tooltip label={formatMessage("attachments.lightbox.previous")} side="bottom">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   className={GLASS_ROUND_BUTTON}
                   onClick={() => move("ArrowLeft")}
-                  aria-label="이전 이미지"
+                  aria-label={formatMessage("attachments.lightbox.previous")}
                   data-testid="image-lightbox-previous"
                 >
                   <ChevronLeft aria-hidden="true" />
@@ -650,14 +850,14 @@ export function ImageLightbox({
               </Tooltip>
             </div>
             <div className={cn("lightbox-side", !interactive && "invisible")} data-side="end">
-              <Tooltip label="다음 이미지" side="bottom">
+              <Tooltip label={formatMessage("attachments.lightbox.next")} side="bottom">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   className={GLASS_ROUND_BUTTON}
                   onClick={() => move("ArrowRight")}
-                  aria-label="다음 이미지"
+                  aria-label={formatMessage("attachments.lightbox.next")}
                   data-testid="image-lightbox-next"
                 >
                   <ChevronRight aria-hidden="true" />
@@ -674,7 +874,7 @@ export function ImageLightbox({
           {multi ? (
             <div
               role="group"
-              aria-label="이미지 목록"
+              aria-label={formatMessage("attachments.lightbox.list")}
               data-testid="image-lightbox-thumbs"
               className="pointer-events-auto flex max-w-full items-center gap-2 overflow-x-auto p-1"
             >
@@ -747,12 +947,21 @@ export function ImageLightbox({
                   data-testid="image-lightbox-position"
                   className="px-3 text-meta text-ink"
                 >
-                  {lightboxPositionLabel(selectedIndex, images.length)}
+                  {lightboxPositionLabel(formatMessage, selectedIndex, images.length)}
                 </p>
               ) : null}
             </div>
           ) : null}
         </div>
+        <span
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+          data-testid="attachment-download-announcement"
+        >
+          {downloadAnnouncement}
+        </span>
       </DialogContent>
     </Dialog>
   );

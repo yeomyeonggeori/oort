@@ -46,9 +46,6 @@ export const PHASE = {
 /** 위성이 홈에 앉는 각도. 링의 홈이 오른쪽 위(-45°)다. */
 export const HOME_ANGLE = -45;
 
-/** 한 주기에 정수 두 번(0~2). 위상 `a` 에서 시작하는 반복은 `[a, a + 1]` 을 돈다. */
-export const TIMELINE_SPAN = 2;
-
 /**
  * 마크의 두 광학 보정판. 단위는 정사각 무대(링 중심이 무대 중심)의 격자 칸이다.
  * 웹 `OortMark` 의 small(24 격자 + 둘레, 무대 30)과 display(64 격자 + 둘레, 무대 68)이고,
@@ -59,7 +56,7 @@ export const OPTICAL = {
   display: {units: 68, satelliteRadius: 6, home: 22.63, out: 28},
 } as const;
 
-export type LoaderOptical = keyof typeof OPTICAL;
+type LoaderOptical = keyof typeof OPTICAL;
 
 /** 꽂힐 때 홈 안쪽으로 더 들어가는 거리(격자 칸). 두 판이 같다. */
 export const DIP_UNITS = 0.9;
@@ -213,7 +210,7 @@ function breatheCycle(): Knot[] {
   );
 }
 
-export interface LoaderTables {
+interface LoaderTables {
   /** 위성 중심 거리 / 무대 한 변. */
   radial: Knot[];
   /** 위성 각도(도). */
@@ -240,7 +237,7 @@ export function tablesFor(optical: LoaderOptical): LoaderTables {
 //
 // 당겨서 새로고침(#3962)의 표시는 시간표(위)를 시간이 아니라 **손가락의 거리**로 읽는다. 처음 판은 시간표의
 // 처음 14%(홈에서 궤도로 나오는 구간)를 되감았는데, 40pt 로더에서 그 구간의 위성은 약 3pt 만 움직여서
-// 당김이 눈에 거의 안 읽혔다(#3989 검수 L1, 성재 2026-10-17 「3개 다 권장으로 ㄱㄱ」).
+// 당김이 눈에 거의 안 읽혔다(#3989 검수 L1 권장안 반영).
 //
 // 그래서 당김의 입력 `p`(0~1, 표준 컨트롤이 새로고침을 세우는 거리가 1)는 **궤도 각도**로 매핑한다:
 //
@@ -267,7 +264,7 @@ export const SCRUB_FILL_MIN = 0.2;
 /** 한 번 당기는 동안 위성이 도는 각도(도). 한 바퀴. */
 export const SCRUB_TURN = 360;
 
-export interface ScrubTables {
+interface ScrubTables {
   /** 위성 중심 거리 / 무대 한 변. 입력은 당김 진행도 0~1. */
   radial: Knot[];
   /** 위성 각도(도). 입력은 당김 진행도 0~1. */

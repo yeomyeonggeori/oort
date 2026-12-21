@@ -439,7 +439,7 @@ mod tests {
     /// never confused with something the user said.
     #[test]
     fn the_now_block_rides_as_its_own_system_turn_after_the_prompt() {
-        let window = vec![message(1, Some(5), Some("성재"), "오늘 며칠이야?")];
+        let window = vec![message(1, Some(5), Some("멤버 A"), "오늘 며칠이야?")];
         let out = assemble(
             &window,
             Uuid::from_u128(AGENT),
@@ -457,7 +457,7 @@ mod tests {
             vec![
                 ChatMessage::system("you are hermes"),
                 ChatMessage::system("현재 시각: 2026-08-01"),
-                ChatMessage::user("[성재] 오늘 며칠이야?"),
+                ChatMessage::user("[멤버 A] 오늘 며칠이야?"),
             ]
         );
     }
@@ -501,7 +501,7 @@ mod tests {
     fn the_report_protocol_is_a_system_turn_the_budget_cannot_trim() {
         let window = vec![
             message(1, Some(5), None, &"가".repeat(200)),
-            message(2, Some(5), Some("성재"), "@hermes 환경 만들어줘"),
+            message(2, Some(5), Some("멤버 A"), "@hermes 환경 만들어줘"),
         ];
         let out = assemble(
             &window,
@@ -541,7 +541,7 @@ mod tests {
     /// addition, not a rewrite of every agent's system prompt.
     #[test]
     fn no_protocol_means_the_context_is_exactly_what_it_was() {
-        let window = vec![message(1, Some(5), Some("성재"), "안녕")];
+        let window = vec![message(1, Some(5), Some("멤버 A"), "안녕")];
         let out = assemble(
             &window,
             Uuid::from_u128(AGENT),
@@ -555,7 +555,7 @@ mod tests {
             out.messages,
             vec![
                 ChatMessage::system("you are hermes"),
-                ChatMessage::user("[성재] 안녕"),
+                ChatMessage::user("[멤버 A] 안녕"),
             ]
         );
     }
@@ -567,7 +567,7 @@ mod tests {
         let window = vec![message(
             1,
             Some(5),
-            Some("성재"),
+            Some("멤버 A"),
             "@hermes 이 사진으로 이모티콘 만들어줘",
         )];
         let line = "첨부 사진 주소 — 그림 도구의 원본(image_url)으로만 쓰고, 5분 뒤 만료: https://oort.example.com/v1/self-media/w/t";
@@ -603,7 +603,7 @@ mod tests {
                 ("system", "memory rule"),
                 ("system", line),
                 ("system", "memory data"),
-                ("user", "[성재] @hermes 이 사진으로 이모티콘 만들어줘"),
+                ("user", "[멤버 A] @hermes 이 사진으로 이모티콘 만들어줘"),
             ]
         );
         let mut stripped = with.messages.clone();
@@ -629,7 +629,7 @@ mod tests {
         let window = vec![message(
             1,
             Some(5),
-            Some("성재"),
+            Some("멤버 A"),
             "@hermes 이 사진으로 이모티콘 만들어줘",
         )];
         let assembled = |hosted_expression: Option<&str>| {
@@ -661,7 +661,7 @@ mod tests {
                 "첨부 사진 주소 — 줄",
                 "표현 만들기 안내",
                 "memory data",
-                "[성재] @hermes 이 사진으로 이모티콘 만들어줘",
+                "[멤버 A] @hermes 이 사진으로 이모티콘 만들어줘",
             ]
         );
         let mut stripped = with.messages.clone();
@@ -693,7 +693,7 @@ mod tests {
         let window = vec![message(
             1,
             Some(5),
-            Some("성재"),
+            Some("멤버 A"),
             "@hermes 이 사진으로 이모티콘 만들어줘",
         )];
         let assembled = assemble(
@@ -771,7 +771,7 @@ mod tests {
     #[test]
     fn the_config_opt_out_assembles_the_byte_identical_pre_protocol_context() {
         let window = vec![
-            message(1, Some(5), Some("성재"), "@hermes 환경 만들어줘"),
+            message(1, Some(5), Some("멤버 A"), "@hermes 환경 만들어줘"),
             message(2, Some(AGENT), Some("hermes"), "네, 시작할게요"),
         ];
         let assembled = |protocol: Option<&str>| {
@@ -821,9 +821,9 @@ mod tests {
     #[test]
     fn the_agents_own_turns_are_assistant_and_everyone_else_is_a_tagged_user() {
         let window = vec![
-            message(1, Some(5), Some("성재"), "안녕"),
+            message(1, Some(5), Some("멤버 A"), "안녕"),
             message(2, Some(AGENT), Some("hermes"), "반가워요"),
-            message(3, Some(5), Some("성재"), "@hermes 오늘 뭐해?"),
+            message(3, Some(5), Some("멤버 A"), "@hermes 오늘 뭐해?"),
         ];
         let out = assemble(
             &window,
@@ -838,12 +838,12 @@ mod tests {
             out.messages,
             vec![
                 ChatMessage::system("you are hermes"),
-                ChatMessage::user("[성재] 안녕"),
+                ChatMessage::user("[멤버 A] 안녕"),
                 ChatMessage {
                     role: "assistant".into(),
                     content: "반가워요".into()
                 },
-                ChatMessage::user("[성재] @hermes 오늘 뭐해?"),
+                ChatMessage::user("[멤버 A] @hermes 오늘 뭐해?"),
             ]
         );
         assert_eq!(out.dropped_count, 0);
@@ -936,8 +936,8 @@ mod tests {
     fn blank_history_lines_follow_swifts_composed_content_filter() {
         let window = vec![
             message(1, None, None, "   "),
-            message(2, Some(5), Some("성재"), "   "),
-            message(3, Some(5), Some("성재"), "실제 질문"),
+            message(2, Some(5), Some("멤버 A"), "   "),
+            message(3, Some(5), Some("멤버 A"), "실제 질문"),
         ];
         let out = assemble(
             &window,
@@ -951,8 +951,8 @@ mod tests {
         assert_eq!(
             out.messages,
             vec![
-                ChatMessage::user("[성재]    "),
-                ChatMessage::user("[성재] 실제 질문"),
+                ChatMessage::user("[멤버 A]    "),
+                ChatMessage::user("[멤버 A] 실제 질문"),
             ],
             "the unattributed blank line is gone; the attributed one is Swift's"
         );
@@ -965,7 +965,12 @@ mod tests {
     fn the_card_suggest_directive_is_a_system_turn_the_budget_cannot_trim() {
         let window = vec![
             message(1, Some(5), None, &"가".repeat(200)),
-            message(2, Some(5), Some("성재"), "@hermes 내 클로드 구독 연결해 줘"),
+            message(
+                2,
+                Some(5),
+                Some("멤버 A"),
+                "@hermes 내 클로드 구독 연결해 줘",
+            ),
         ];
         let directive = momo_agent::card_suggest::CARD_SUGGEST_DIRECTIVE;
         let out = assemble(
@@ -1006,7 +1011,7 @@ mod tests {
     fn the_memory_block_is_the_last_system_turn_and_outside_the_trim() {
         let window = vec![
             message(1, Some(5), None, &"가".repeat(200)),
-            message(2, Some(5), Some("성재"), "@hermes 지난주에 뭐 정했지?"),
+            message(2, Some(5), Some("멤버 A"), "@hermes 지난주에 뭐 정했지?"),
         ];
         let out = assemble(
             &window,

@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
+import { inputOwnsComposingEscape } from "./input";
 
 // =============================================================================
 // Esc 는 **가장 위 층**의 것이다 (design-review ADE 2단계 H1 ①).
@@ -53,7 +55,7 @@ import { useEffect, useRef } from "react";
 // 소유해야 성립한다: 삼키지 않으면 밑에 있는 설정 라우트가 자기 뜻(뒤로 가기)으로
 // 처리해 버리고, 그 한 번에 다시 볼 수 없는 값이 사라진다(실측 — 리뷰 R2).
 // 그래서 `useEscapeGuard` 는 층을 잡되 아무것도 하지 않는다.
-export interface EscapeLayer {
+interface EscapeLayer {
   /** 이 층을 닫는다. 스택 맨 위일 때만 불린다. 삼키는 층은 아무것도 안 한다. */
   handle: () => void;
 }
@@ -102,13 +104,15 @@ export function resetEscapeLayers(): void {
  * Radix overlay that is currently open. Bound to `data-state=open` so a
  * persistently mounted `[role="menu"]` without that state cannot claim Escape
  * app-wide (UX-R1a M-2). Presence-exit (`data-state=closed`) is not open.
+ * A confirm window (`ConfirmDialog`, `role="alertdialog"`) is a dialog too: Escape
+ * inside it closes only that window, not the route underneath (#6186).
  *
  * "Is another dialog open" (ShortcutHelpDialog) is the dialog half of this
  * selector, not "who owns this Escape event" — that question is
  * `overlayOwnsEscape(root, event)`.
  */
 export const OPEN_OVERLAY_SELECTOR =
-  '[role="dialog"][data-state="open"], [role="menu"][data-state="open"]';
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]';
 
 export const OPEN_DIALOG_SELECTOR = '[role="dialog"][data-state="open"]';
 
@@ -177,6 +181,10 @@ export function escapeIsClaimed(event?: object): boolean {
 
 function onKeyDown(event: KeyboardEvent): void {
   if (event.key !== "Escape") return;
+  // 입력기 조합 중(또는 공용 Input의 직후 짧은 창) Esc는 조합 취소용이다.
+  // window 캡처 리스너 등록 순서(층이 Input보다 먼저 열림)에 기대지 않도록
+  // 여기서도 먼저 물어보고 물러난다(#6474).
+  if (isComposingEvent(event) || inputOwnsComposingEscape(event)) return;
   if (dialogIsOpen(event)) return;
   if (!runTopEscapeLayer(false)) return;
   event.stopImmediatePropagation();

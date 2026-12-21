@@ -1,3 +1,5 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
@@ -61,7 +63,7 @@ async function open(store: ExpressionStore, onPickExpression?: (item: Expression
   await act(async () => {});
   return view;
 }
-const cellNames = (section: HTMLElement) => [...section.querySelectorAll<HTMLButtonElement>("button")].map((button) => (button.getAttribute("aria-label") ?? "").replace(" 메시지에 넣기", ""));
+const cellNames = (section: HTMLElement) => [...section.querySelectorAll<HTMLButtonElement>("button")].map((button) => (button.getAttribute("aria-label") ?? "").replace(/^Insert | in message$/g, ""));
 const shape = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll<HTMLElement>("[data-section]")].map((section) => [section.getAttribute("data-section"), cellNames(section)]);
 const topNames = (view: ReturnType<typeof render>) => cellNames(view.container.querySelector<HTMLElement>("[data-section='recent']")!);
 
@@ -112,7 +114,9 @@ describe("이모티콘 탭 맨 위 「자주·최근」 (#5503)", () => {
   it("GIF 를 누르면 정지 그림처럼 그 등록 자체를 고른다", async () => {
     seedUsage(SEED);
     const picked = vi.fn();
-    const view = await open(storeOf(async () => "data:image/png;base64,AA=="), picked);
+    const store = storeOf(async () => "data:image/png;base64,AA==");
+    await store.refresh();
+    const view = render(<LocaleProvider locale={await koreanLocale()}>{panel(store, picked)}</LocaleProvider>);
     fireEvent.click(view.getByRole("button", { name: "wiggle 메시지에 넣기" }));
     expect(picked).toHaveBeenCalledTimes(1);
     expect(picked.mock.calls[0]![0]).toMatchObject({ id: wiggle.id, name: "wiggle" });

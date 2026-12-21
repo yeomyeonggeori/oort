@@ -185,13 +185,14 @@ export default function WorkSessionDetailScreen({
       session === null
         ? null
         : workSessionPresentation(
+            formatMessage,
             session,
             hostsQuery.data,
             channels,
             directoryQuery.directory,
             member.id,
           ),
-    [session, hostsQuery.data, channels, directoryQuery.directory, member.id],
+    [formatMessage, session, hostsQuery.data, channels, directoryQuery.directory, member.id],
   );
   // N2 (#3594): 읽은 것(진실) 위에 열려 있는 동안 도착한 꼬리를 얹는다.
   const live = useWorkSessionLive(workspaceId, session, active);
@@ -328,7 +329,7 @@ export default function WorkSessionDetailScreen({
             detail={
               !online
                 ? '네트워크에 연결한 뒤 다시 시도하세요.'
-                : queryFailureDetail(sessionsQuery.error) ??
+                : queryFailureDetail(formatMessage, sessionsQuery.error) ??
                   '잠시 뒤에 다시 시도하세요.'
             }
             onRetry={() => void sessionsQuery.refetch()}
@@ -677,7 +678,7 @@ export default function WorkSessionDetailScreen({
                 <ErrorState
                   headline="진행 내역을 불러오지 못했습니다."
                   detail={
-                    queryFailureDetail(eventsQuery.error) ??
+                    queryFailureDetail(formatMessage, eventsQuery.error) ??
                     '작업 정보는 유지됩니다. 다시 시도하세요.'
                   }
                   onRetry={() => void eventsQuery.refetch()}

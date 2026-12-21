@@ -11,11 +11,14 @@
 //! after [`GITHUB_GATE_JOB_RETENTION_DAYS`] (7 days).
 
 use chrono::{DateTime, Utc};
+pub use momo_auth::WorkspaceRole;
 use momo_db::DbError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
+
+use crate::github_ingress::{InstallationRecord, RepositoryRecord};
 
 /// Default lease duration for a claimed delegation row.
 pub const DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS: i32 = 30;
@@ -99,6 +102,24 @@ pub struct BranchRulesSummary {
     pub pull_request_required: bool,
     pub required_approving_review_count: u32,
     pub no_rules: bool,
+}
+
+impl BranchRulesSummary {
+    /// Minimum default-branch protection before signal allowlist registration (ADR-0205 A6).
+    pub fn check_default_branch_protection(&self) -> Result<(), SignalRepoRegistrationRefusal> {
+        use SignalRepoRegistrationRefusal as R;
+        let (n, p, c) = (
+            self.no_rules,
+            self.pull_request_required,
+            self.required_approving_review_count,
+        );
+        match (n, p, c) {
+            (true, _, _) => Err(R::NoBranchRules),
+            (_, false, _) => Err(R::PullRequestNotRequired),
+            (_, _, 0) => Err(R::ApprovingReviewRequired),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Closed answer written into `github_gate_job.answer` on success.
@@ -517,6 +538,130 @@ pub async fn purge_completed_github_gate_jobs(
     purge_completed_github_gate_jobs_before(conn, cutoff, limit).await
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalChannelKind {
+    Public,
+    Private,
+    Direct,
+    GroupDm,
+    Confidential,
+}
+#[derive(Debug, Clone, Copy)]
+pub struct SignalRepoRegistrationCheck<'a> {
+    pub workspace_id: Uuid,
+    pub actor_workspace_id: Uuid,
+    pub actor_role: WorkspaceRole,
+    pub actor_is_human: bool,
+    pub actor_active: bool,
+    pub actor_in_channel: bool,
+    pub channel_workspace_id: Uuid,
+    pub channel_kind: SignalChannelKind,
+    pub channel_archived: bool,
+    pub address_revoked: bool,
+    pub installation: &'a InstallationRecord,
+    pub repo_installation_id: i64,
+    pub repository: &'a RepositoryRecord,
+    pub default_branch: &'a str,
+    pub branch_rules_job: &'a GithubGateJobRow,
+    pub pr_workflow_secrets_confirmed: bool,
+}
+/// Closed pre-registration verdict (summary facts only; never raw payloads or secrets).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct SignalRepoProtectionVerdict {
+    pub installation_id: i64,
+    pub repo_id: i64,
+    pub pull_request_required: bool,
+    pub required_approving_review_count: u32,
+    pub secrets_protection_confirmed: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignalRepoRegistrationRefusal {
+    WorkspaceMismatch,
+    ActorNotPermitted,
+    ActorNotInPrivateChannel,
+    ChannelArchived,
+    ChannelUnsupported,
+    AddressRevoked,
+    InstallationRevoked,
+    InstallationInactive,
+    InvalidTarget,
+    CheckNotCompleted,
+    TargetMismatch,
+    NoBranchRules,
+    PullRequestNotRequired,
+    ApprovingReviewRequired,
+    SecretsProtectionNotConfirmed,
+}
+
+/// Pure pre-registration check against a completed `branch_rules` job (ADR-0205 A6, ADR-0235 D2·S1,
+/// ADR-0229 R80·R85). Zero registration, external calls, or permission grants.
+pub fn evaluate_signal_repo_registration(
+    i: &SignalRepoRegistrationCheck<'_>,
+) -> Result<SignalRepoProtectionVerdict, SignalRepoRegistrationRefusal> {
+    use SignalChannelKind as K;
+    use SignalRepoRegistrationRefusal as R;
+    let ws = i.workspace_id;
+    let (inst, repo, job) = (i.installation, i.repository, i.branch_rules_job);
+    if i.actor_workspace_id != ws || i.channel_workspace_id != ws {
+        return Err(R::WorkspaceMismatch);
+    } else if !i.actor_active || !i.actor_is_human || !i.actor_role.is_admin() {
+        return Err(R::ActorNotPermitted);
+    } else if i.channel_kind == K::Private && !i.actor_in_channel {
+        return Err(R::ActorNotInPrivateChannel);
+    } else if !matches!(i.channel_kind, K::Public | K::Private) {
+        return Err(R::ChannelUnsupported);
+    } else if i.channel_archived {
+        return Err(R::ChannelArchived);
+    } else if i.address_revoked {
+        return Err(R::AddressRevoked);
+    } else if inst.workspace_id.is_some_and(|w| w != ws) {
+        return Err(R::WorkspaceMismatch);
+    } else if inst.removed {
+        return Err(R::InstallationRevoked);
+    } else if inst.workspace_id.is_none()
+        || inst.suspended
+        || i.repo_installation_id != inst.installation_id
+    {
+        return Err(R::InstallationInactive);
+    } else if inst.installation_id <= 0
+        || repo.repo_id <= 0
+        || !repository_name_is_plain(&repo.full_name)
+        || !ref_is_plain(i.default_branch)
+    {
+        return Err(R::InvalidTarget);
+    } else if job.workspace_id != ws {
+        return Err(R::WorkspaceMismatch);
+    } else if job.state != GithubGateJobState::Succeeded
+        || job.outcome_code != Some(GithubGateOutcomeCode::Ok)
+        || job.completed_at.is_none()
+    {
+        return Err(R::CheckNotCompleted);
+    }
+    match &job.input {
+        GithubGateJobInput::BranchRules { repository, branch }
+            if repository_name_is_plain(repository)
+                && repository.eq_ignore_ascii_case(&repo.full_name)
+                && ref_is_plain(branch)
+                && branch == i.default_branch => {}
+        _ => return Err(R::TargetMismatch),
+    }
+    let Some(GithubGateJobAnswer::BranchRules(summary)) = &job.answer else {
+        return Err(R::CheckNotCompleted);
+    };
+    summary.check_default_branch_protection()?;
+    if !i.pr_workflow_secrets_confirmed {
+        return Err(R::SecretsProtectionNotConfirmed);
+    }
+    Ok(SignalRepoProtectionVerdict {
+        installation_id: inst.installation_id,
+        repo_id: repo.repo_id,
+        pull_request_required: summary.pull_request_required,
+        required_approving_review_count: summary.required_approving_review_count,
+        secrets_protection_confirmed: true,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -659,5 +804,137 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn eval_case(
+        er: impl FnOnce(&mut InstallationRecord, &mut GithubGateJobRow),
+        ei: impl FnOnce(&mut SignalRepoRegistrationCheck<'_>),
+    ) -> Result<SignalRepoProtectionVerdict, SignalRepoRegistrationRefusal> {
+        let ws = Uuid::from_u128(1);
+        let ts = DateTime::from_timestamp(1_760_000_000, 0).expect("t");
+        let mut inst = InstallationRecord {
+            installation_id: 42,
+            account_login: "acme".into(),
+            account_type: "Organization".into(),
+            repository_selection: "selected".into(),
+            workspace_id: Some(ws),
+            suspended: false,
+            removed: false,
+            write_permissions_accepted: false,
+        };
+        let repo = RepositoryRecord {
+            repo_id: 901,
+            full_name: "acme/widgets".into(),
+            private: true,
+        };
+        let mut job = GithubGateJobRow {
+            id: Uuid::from_u128(9),
+            workspace_id: ws,
+            input: GithubGateJobInput::BranchRules {
+                repository: "acme/widgets".into(),
+                branch: "main".into(),
+            },
+            state: GithubGateJobState::Succeeded,
+            outcome_code: Some(GithubGateOutcomeCode::Ok),
+            answer: Some(GithubGateJobAnswer::BranchRules(BranchRulesSummary {
+                pull_request_required: true,
+                required_approving_review_count: 1,
+                no_rules: false,
+            })),
+            created_at: ts,
+            updated_at: ts,
+            completed_at: Some(ts),
+        };
+        er(&mut inst, &mut job);
+        let mut input = SignalRepoRegistrationCheck {
+            workspace_id: ws,
+            actor_workspace_id: ws,
+            actor_role: WorkspaceRole::Admin,
+            actor_is_human: true,
+            actor_active: true,
+            actor_in_channel: true,
+            channel_workspace_id: ws,
+            channel_kind: SignalChannelKind::Private,
+            channel_archived: false,
+            address_revoked: false,
+            installation: &inst,
+            repo_installation_id: 42,
+            repository: &repo,
+            default_branch: "main",
+            branch_rules_job: &job,
+            pr_workflow_secrets_confirmed: true,
+        };
+        ei(&mut input);
+        evaluate_signal_repo_registration(&input)
+    }
+
+    type Refusal = SignalRepoRegistrationRefusal;
+    fn ei(f: impl FnOnce(&mut SignalRepoRegistrationCheck<'_>), e: Refusal) {
+        assert_eq!(eval_case(|_, _| {}, f), Err(e));
+    }
+    fn er(f: impl FnOnce(&mut InstallationRecord, &mut GithubGateJobRow), e: Refusal) {
+        assert_eq!(eval_case(f, |_| {}), Err(e));
+    }
+
+    #[test]
+    fn pre_registration_enforces_protection_permissions_revocation_and_target_match() {
+        use GithubGateJobState as S;
+        use SignalChannelKind as K;
+        use SignalRepoRegistrationRefusal as R;
+        use WorkspaceRole as W;
+        let (o, first) = (Uuid::from_u128(2), eval_case(|_, _| {}, |_| {}));
+        assert_eq!(first, eval_case(|_, _| {}, |_| {}));
+        let ok = first.expect("protected branch passes");
+        assert!(ok.installation_id == 42 && ok.repo_id == 901 && ok.pull_request_required);
+        assert!(ok.required_approving_review_count == 1 && ok.secrets_protection_confirmed);
+        let pub_fn = |i: &mut SignalRepoRegistrationCheck<'_>| {
+            (i.actor_role, i.actor_in_channel, i.channel_kind) = (W::Owner, false, K::Public);
+        };
+        assert!(eval_case(|_, _| {}, pub_fn).is_ok());
+        let no_sec = R::SecretsProtectionNotConfirmed;
+        ei(|i| i.pr_workflow_secrets_confirmed = false, no_sec);
+        for st in [S::Queued, S::Running, S::Failed] {
+            er(|_, j| j.state = st, R::CheckNotCompleted);
+        }
+        er(|_, j| j.completed_at = None, R::CheckNotCompleted);
+        for (p, r, n, e) in [
+            (false, 0, true, R::NoBranchRules),
+            (false, 2, false, R::PullRequestNotRequired),
+            (true, 0, false, R::ApprovingReviewRequired),
+        ] {
+            let a = Some(GithubGateJobAnswer::BranchRules(BranchRulesSummary {
+                pull_request_required: p,
+                required_approving_review_count: r,
+                no_rules: n,
+            }));
+            er(|_, j| j.answer = a, e);
+        }
+        ei(|i| i.actor_in_channel = false, R::ActorNotInPrivateChannel);
+        ei(|i| i.actor_role = W::Guest, R::ActorNotPermitted);
+        ei(|i| i.actor_role = W::Member, R::ActorNotPermitted);
+        ei(|i| i.actor_is_human = false, R::ActorNotPermitted);
+        ei(|i| i.actor_active = false, R::ActorNotPermitted);
+        ei(|i| i.channel_archived = true, R::ChannelArchived);
+        for k in [K::Direct, K::GroupDm, K::Confidential] {
+            ei(|i| i.channel_kind = k, R::ChannelUnsupported);
+        }
+        ei(|i| i.address_revoked = true, R::AddressRevoked);
+        ei(|i| i.repo_installation_id = 999, R::InstallationInactive);
+        er(|x, _| x.removed = true, R::InstallationRevoked);
+        er(|x, _| x.suspended = true, R::InstallationInactive);
+        ei(|i| i.actor_workspace_id = o, R::WorkspaceMismatch);
+        ei(|i| i.channel_workspace_id = o, R::WorkspaceMismatch);
+        er(|x, _| x.workspace_id = Some(o), R::WorkspaceMismatch);
+        er(|_, j| j.workspace_id = o, R::WorkspaceMismatch);
+        let (br, tm) = (
+            |r: &str, b: &str| GithubGateJobInput::BranchRules {
+                repository: r.into(),
+                branch: b.into(),
+            },
+            R::TargetMismatch,
+        );
+        er(|_, j| j.input = br("acme/other", "main"), tm);
+        er(|_, j| j.input = br("acme/widgets", "dev"), tm);
+        er(|_, j| j.input = br("acme/widgets", "Main"), tm);
     }
 }

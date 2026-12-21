@@ -2,7 +2,7 @@ import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {SearchPhase} from '@momo/core/features/search/searchModel';
 import type {Message, MessageSearchHit, RosterMember} from '@momo/core/lib/api';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Keyboard, StyleSheet, View} from 'react-native';
+import {Keyboard, StyleSheet, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Screen} from '../src/design/atoms';
@@ -20,10 +20,11 @@ import {
   newerIndex,
   olderIndex,
   searchPosition,
+  type SearchDateFilter,
 } from '../src/features/conversation/conversationSearchModel';
-import {ConversationSearchPanel} from '../src/features/conversation/ConversationSearchPanel';
 import {ConversationSearchRow} from '../src/features/conversation/ConversationSearchRow';
 import {Timeline} from '../src/features/conversation/Timeline';
+import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 import type {ConversationSearch} from '../src/features/conversation/useConversationSearch';
 import type {RecentSearch} from '../src/features/search/searchRecents';
 
@@ -117,10 +118,10 @@ const OTHER_CHANNEL = 'measure-other-channel';
 /** 진짜 훅과 같은 얼굴(`ConversationSearch`)을 주는 로컬 상태 기계 — 서버 없이 `deploy` 만 찾는다. */
 function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSearch {
   const [active, setActive] = useState(false);
-  const [view, setView] = useState<'list' | 'conversation'>('list');
   const [query, setQueryState] = useState('');
+  const [authorMemberId, setAuthorMemberId] = useState<string | null>(null);
+  const [dateFilter, setDateFilter] = useState<SearchDateFilter | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
-  // 홈 검색과 한 목록(#5384): 다른 대화 안에서 찾은 줄(`OTHER_CHANNEL`)은 범위 칩이 붙는다.
   const [recent, setRecent] = useState<RecentSearch[]>([
     {query: 'deploy 일정'},
     {query: '롤백 계획', channelId: OTHER_CHANNEL},
@@ -137,12 +138,11 @@ function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSea
           : 'empty';
   const hits = phase === 'results' ? HITS : [];
 
-  const choose = useCallback(
+  const jumpAt = useCallback(
     (index: number) => {
       const hit = HITS[index];
       if (hit === undefined) return;
       setSelected(index);
-      setView('conversation');
       onJump(hit);
     },
     [onJump],
@@ -152,23 +152,28 @@ function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSea
     active,
     open: () => {
       setQueryState('');
+      setAuthorMemberId(null);
+      setDateFilter(null);
       setSelected(null);
-      setView('list');
       setActive(true);
     },
     close: () => {
+      Keyboard.dismiss();
       setActive(false);
       setQueryState('');
+      setAuthorMemberId(null);
+      setDateFilter(null);
       setSelected(null);
-      setView('list');
     },
-    view,
-    listOpen: active && view === 'list',
     query,
     setQuery: next => {
       setQueryState(next);
-      setSelected(null);
-      setView('list');
+      const nextTrimmed = next.trim();
+      if (Array.from(nextTrimmed).length >= 2 && 'deploy'.includes(nextTrimmed.toLowerCase())) {
+        jumpAt(0);
+      } else {
+        setSelected(null);
+      }
     },
     submit: noop,
     phase,
@@ -177,28 +182,36 @@ function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSea
     hasMore: false,
     loadingMore: false,
     loadMore: noop,
+    canContinueSearch: false,
+    continueSearch: noop,
     retry: noop,
     recent,
-    pickRecent: saved => {
-      setQueryState(saved.query);
-      setView('list');
-    },
+    pickRecent: saved => setQueryState(saved.query),
     clearRecent: () => setRecent([]),
-    selected: view === 'conversation' ? selected : null,
-    position: view === 'conversation' ? searchPosition(selected, HITS.length, false) : null,
-    choose,
+    authorMemberId,
+    setAuthorMemberId,
+    dateFilter,
+    setDateFilter,
+    clearFilters: () => {
+      setAuthorMemberId(null);
+      setDateFilter(null);
+    },
+    hasFilter: authorMemberId !== null || dateFilter !== null,
+    totalCount: hits.length,
+    selected,
+    position: searchPosition(selected, hits.length, false),
+    confirmJump: noop,
+    failJump: noop,
     older: () => {
-      const next = selected === null ? null : olderIndex(selected, HITS.length);
-      if (next !== null) choose(next);
+      const next = selected === null ? null : olderIndex(selected, hits.length);
+      if (next !== null) jumpAt(next);
     },
     newer: () => {
       const next = selected === null ? null : newerIndex(selected);
-      if (next !== null) choose(next);
+      if (next !== null) jumpAt(next);
     },
-    canOlder: selected !== null && olderIndex(selected, HITS.length) !== null,
+    canOlder: selected !== null && olderIndex(selected, hits.length) !== null,
     canNewer: selected !== null && newerIndex(selected) !== null,
-    backToList: () => setView('list'),
-    editing: () => setView('list'),
   };
 }
 
@@ -209,13 +222,12 @@ function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSea
 export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
+  const {fontScale} = useWindowDimensions();
   const [headerHeight, setHeaderHeight] = useState<number>(CONV.headHeight);
   const [jump, setJump] = useState<{messageId: string; seq: number; token: number} | null>(null);
   const headerInset = insets.top + headerHeight;
 
   const onJump = useCallback((hit: MessageSearchHit) => {
-    // 진짜 화면과 같다: 결과를 눌렀으면 자판은 걷고, 점프는 토큰을 올려 건다.
-    Keyboard.dismiss();
     setJump(current => ({messageId: hit.messageId, seq: hit.seq, token: (current?.token ?? 0) + 1}));
   }, []);
   const search = useLiveSearch(onJump);
@@ -225,12 +237,10 @@ export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JS
     if (auto === undefined || auto === '') return undefined;
     const timers: ReturnType<typeof setTimeout>[] = [setTimeout(() => searchRef.current.open(), 900)];
     if (auto !== 'idle') timers.push(setTimeout(() => searchRef.current.setQuery('deploy'), 1500));
-    // 결과 목록의 2번(seq 52, 내 글) · 1번(seq 58, 남의 글).
-    if (auto === 'landed') timers.push(setTimeout(() => searchRef.current.choose(1), 2400));
-    if (auto === 'landed-other') timers.push(setTimeout(() => searchRef.current.choose(0), 2400));
+    if (auto === 'landed') timers.push(setTimeout(() => searchRef.current.older(), 2400));
     return () => timers.forEach(clearTimeout);
   }, [auto]);
-  // 고른 결과의 말풍선 안에서 찾은 글자를 칠한다(#5384) — 진짜 화면(`ConversationScreen`)과 같은 값이다.
+  // 고른 결과의 말풍선 안에서 찾은 글자를 칠한다(#5384 · #6028).
   const selectedId = search.selected === null ? null : (HITS[search.selected]?.messageId ?? null);
   const settled = search.settledQuery;
   const searchHighlight = useMemo(
@@ -239,16 +249,19 @@ export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JS
   );
   const bar = useMemo(
     () =>
-      search.active && search.position !== null ? (
+      search.active ? (
         <ConversationSearchBar
+          phase={search.phase}
           position={search.position}
-          query={search.settledQuery}
           canOlder={search.canOlder}
           canNewer={search.canNewer}
           loadingMore={false}
-          onList={search.backToList}
+          authorLabel={null}
+          dateLabel={null}
+          onClearFilters={search.clearFilters}
           onOlder={search.older}
           onNewer={search.newer}
+          onRetry={search.retry}
         />
       ) : null,
     [search],
@@ -276,7 +289,6 @@ export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JS
                   query={search.query}
                   onChangeQuery={search.setQuery}
                   onSubmit={search.submit}
-                  onFocus={search.editing}
                   onClose={search.close}
                   isDm={false}
                 />
@@ -285,10 +297,9 @@ export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JS
             railStatus="connected"
           />
         </View>
-        <View
-          style={styles.layoutFill}
-          accessibilityElementsHidden={search.listOpen}>
+        <View style={styles.layoutFill}>
         <ConversationLayout
+          resetPanel={search.active}
           list={
             <Timeline
               messages={MESSAGES}
@@ -298,7 +309,7 @@ export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JS
               myMemberId={SELF_ID}
               nowMs={NOW}
               channelId="ch"
-              tailGap={CONV.conversationTail}
+              tailGap={conversationTailHeight(fontScale)}
               contentTopInset={headerInset}
               topPillInset={headerInset}
               jumpTarget={jump ?? undefined}
@@ -322,18 +333,6 @@ export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JS
           }
         />
         </View>
-        {search.listOpen ? (
-          <ConversationSearchPanel
-            search={search}
-            directory={DIRECTORY}
-            selfMemberId={SELF_ID}
-            isDm={false}
-            topInset={headerInset}
-            nowMs={NOW}
-            onSearchAll={noop}
-            recentScope={saved => (saved.channelId === OTHER_CHANNEL ? {title: '디자인', isPrivate: false} : null)}
-          />
-        ) : null}
       </View>
     </Screen>
   );

@@ -1,1 +1,4 @@
-{}
+{
+  "blocked.changeDoorbell.offline": "Vous êtes hors ligne : impossible de modifier ou tester la sonnette pour l'instant.",
+  "blocked.changeDoorbell.serverUnreachable": "Impossible de joindre le serveur : vous ne pouvez pas modifier ni tester la sonnette pour l'instant."
+}

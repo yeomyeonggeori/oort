@@ -1,9 +1,10 @@
+import type { MessageService } from "../../i18n/types";
 import { runBundleSnapshot, requestBundleState, REQUEST_BUNDLE_CHIP_KIND, type RequestBundleSnapshot } from "../timeline/requestBundle";
 import type { AgentRunProgress } from "../../lib/api";
-import { RAIL_WORD } from "./activityRail";
+import { RAIL_WORD, railWord } from "./activityRail";
 import { UNCLAIMED_END_REASONS } from "./runException";
-import { approvalEndState, isOpenRunPhase, REQUEST_WORD, runPhaseLabel, serverFactsOf } from "./runPhase";
-import { isUncollected, UNCOLLECTED_WORD, type RoutineHint } from "./runWaiting";
+import { approvalEndState, isOpenRunPhase, REQUEST_WORD, requestWord, runPhaseLabel, serverFactsOf } from "./runPhase";
+import { isUncollected, UNCOLLECTED_WORD, uncollectedWord, type RoutineHint } from "./runWaiting";
 import { agentLabel, turnHubSentence, type AgentNameLookup } from "./turnCopy";
 
 // =============================================================================
@@ -58,24 +59,11 @@ export type TriggerChipTone = "muted" | "working" | "warn" | "danger";
 
 /** 예외 줄·홈 카드·작업 패널과 **같은 낱말**이다(`runWaiting.UNCOLLECTED_WORD`). 교차 시험이 함께 붙든다. */
 export const CHIP_WORD_UNCOLLECTED = UNCOLLECTED_WORD;
-export const CHIP_WORD_FAILED = runPhaseLabel({
-  phase: "failed",
-  leaseState: "none",
-  queuedAtMs: 0,
-});
+export const CHIP_WORD_FAILED = REQUEST_WORD.failed;
 /** 가져간 뒤 서버가 시간 초과로 끝냈다. 예외 줄의 머리말과 **같은 함수의 같은 낱말**이다. */
-export const CHIP_WORD_TIMED_OUT = runPhaseLabel({
-  phase: "timed_out",
-  leaseState: "none",
-  queuedAtMs: 0,
-});
+export const CHIP_WORD_TIMED_OUT = "시간 초과";
 /** 가져간 에이전트의 소식이 오래 끊겨 서버가 끝냈다(`lease_abandoned`). */
-export const CHIP_WORD_SIGNAL_LOST = runPhaseLabel({
-  phase: "timed_out",
-  leaseState: "none",
-  queuedAtMs: 0,
-  endReason: "lease_abandoned",
-});
+export const CHIP_WORD_SIGNAL_LOST = "신호 소실";
 
 /** 급한 순서(클수록 앞). 성공은 칩이 없으므로 순서에 없다. */
 const PRIORITY: Readonly<Record<TriggerChipKind, number>> = {
@@ -106,6 +94,24 @@ const MARK: Readonly<Record<TriggerChipKind, TriggerChipMark>> = {
  * 칩이 입을 수 있는 (낱말, 표지) 조합 전부. 표면이 칩의 폭을 **가장 넓은 낱말에 맞춰 고정**할 때
  * 쓴다(낱말이 바뀌어도 칩의 크기가 변하지 않게). 승인 대기는 일시 정지 낱말도 입는다.
  */
+export function triggerChipFaces(
+  formatMessage: MessageService["formatMessage"]
+): readonly { word: string; mark: TriggerChipMark }[] {
+  return [
+    { word: railWord("received", formatMessage), mark: MARK.received },
+    { word: railWord("claimed", formatMessage), mark: MARK.claimed },
+    { word: railWord("working", formatMessage), mark: MARK.working },
+    { word: railWord("approval", formatMessage), mark: MARK.approval },
+    { word: railWord("paused", formatMessage), mark: MARK.approval },
+    { word: requestWord("expired", formatMessage), mark: MARK.expired },
+    { word: requestWord("declined", formatMessage), mark: MARK.declined },
+    { word: uncollectedWord(formatMessage), mark: MARK.uncollected },
+    { word: formatMessage("timeline.runPhase.timedOut"), mark: MARK.timed_out },
+    { word: formatMessage("timeline.runPhase.signalLost"), mark: MARK.timed_out },
+    { word: requestWord("failed", formatMessage), mark: MARK.failed },
+  ];
+}
+
 export const TRIGGER_CHIP_FACES: readonly { word: string; mark: TriggerChipMark }[] = [
   { word: RAIL_WORD.received, mark: MARK.received },
   { word: RAIL_WORD.claimed, mark: MARK.claimed },
@@ -158,6 +164,7 @@ export interface TriggerChipContext {
   graceMs?: number;
   routineFor?: (memberId: string) => RoutineHint | undefined;
   bundleTargetFor?: (run: AgentRunProgress) => AnswerRef | undefined;
+  formatMessage: MessageService["formatMessage"];
 }
 
 function bundleOf(run: AgentRunProgress, context: TriggerChipContext): RequestBundleSnapshot | undefined {
@@ -214,27 +221,30 @@ function kindOf(
 }
 
 function wordOf(kind: TriggerChipKind, run: AgentRunProgress, context: TriggerChipContext): string {
+  const { formatMessage } = context;
   switch (kind) {
     case "received":
-      return RAIL_WORD.received;
+      return railWord("received", formatMessage);
     case "claimed":
-      return RAIL_WORD.claimed;
+      return railWord("claimed", formatMessage);
     case "working":
-      return RAIL_WORD.working;
+      return railWord("working", formatMessage);
     // 승인 대기와 일시 정지는 서버의 phase가 낱말을 정한다(`runPhaseLabel`).
     case "approval":
-      return bundleOf(run, context) !== undefined ? REQUEST_WORD.approval : runPhaseLabel(serverFactsOf(run));
+      return bundleOf(run, context) !== undefined
+        ? requestWord("approval", formatMessage)
+        : runPhaseLabel(serverFactsOf(run), formatMessage);
     case "declined":
-      return REQUEST_WORD.declined;
+      return requestWord("declined", formatMessage);
     case "expired":
-      return REQUEST_WORD.expired;
+      return requestWord("expired", formatMessage);
     case "uncollected":
-      return CHIP_WORD_UNCOLLECTED;
+      return uncollectedWord(formatMessage);
     case "timed_out":
       // 줄의 머리말(`runException`)과 같은 함수: 소식이 끊겨 끝난 것만 「신호 소실」이다.
-      return runPhaseLabel(serverFactsOf(run));
+      return runPhaseLabel(serverFactsOf(run), formatMessage);
     case "failed":
-      return CHIP_WORD_FAILED;
+      return requestWord("failed", formatMessage);
   }
 }
 
@@ -242,7 +252,8 @@ function wordOf(kind: TriggerChipKind, run: AgentRunProgress, context: TriggerCh
 function labelOf(
   kind: TriggerChipKind,
   group: readonly AgentRunProgress[],
-  nameFor: AgentNameLookup
+  nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"]
 ): string {
   const names: string[] = [];
   for (const run of group) {
@@ -250,27 +261,32 @@ function labelOf(
     if (!names.includes(label)) names.push(label);
   }
   const who =
-    names.length > 1 ? `${names[0]} 외 ${names.length - 1}명` : (names[0] ?? "");
+    names.length > 1
+      ? formatMessage("timeline.triggerChip.whoOthers", { name: names[0]!, count: names.length - 1 })
+      : (names[0] ?? "");
   const facts = serverFactsOf(group[0]!);
   switch (kind) {
     case "received":
-      return turnHubSentence(who, "queued", { ...facts, phase: "queued" });
+      return turnHubSentence(who, "queued", { ...facts, phase: "queued" }, formatMessage);
     case "claimed":
-      return turnHubSentence(who, "queued", { ...facts, phase: "claimed" });
+      return turnHubSentence(who, "queued", { ...facts, phase: "claimed" }, formatMessage);
     case "working":
-      return turnHubSentence(who, "working", facts);
+      return turnHubSentence(who, "working", facts, formatMessage);
     case "approval":
-      return turnHubSentence(who, "awaiting_approval", facts);
+      return turnHubSentence(who, "awaiting_approval", facts, formatMessage);
     case "declined":
-      return `${who} 에이전트의 요청이 거부됐어요.`;
+      return formatMessage("timeline.triggerChip.labelDeclined", { who });
     case "expired":
-      return `${who} 에이전트의 요청이 만료됐어요.`;
+      return formatMessage("timeline.triggerChip.labelExpired", { who });
     case "uncollected":
-      return `${who} 에이전트가 요청을 가져가지 않았어요.`;
+      return formatMessage("timeline.triggerChip.labelUncollected", { who });
     case "timed_out":
-      return `${who} 에이전트의 실행이 ${runPhaseLabel(facts)}로 끝났어요.`;
+      return formatMessage("timeline.triggerChip.labelTimedOut", {
+        who,
+        status: runPhaseLabel(facts, formatMessage),
+      });
     case "failed":
-      return `${who} 에이전트의 실행이 실패했어요.`;
+      return formatMessage("timeline.triggerChip.labelFailed", { who });
   }
 }
 
@@ -283,7 +299,7 @@ export function triggerChip(
   runs: readonly AgentRunProgress[],
   nameFor: AgentNameLookup,
   nowMs: number,
-  context: TriggerChipContext = {}
+  context: TriggerChipContext
 ): TriggerChip | null {
   const classified: { run: AgentRunProgress; kind: TriggerChipKind }[] = [];
   for (const run of runs) {
@@ -302,7 +318,7 @@ export function triggerChip(
     word: wordOf(top, group[0]!, context),
     mark: MARK[top],
     tone: TONE[top],
-    label: labelOf(top, group, nameFor),
+    label: labelOf(top, group, nameFor, context.formatMessage),
     ...(bundleTarget !== undefined ? { bundleTarget } : {}),
     runIds: group.map((run) => run.id),
   };

@@ -27,7 +27,7 @@ import type {ProviderLink} from '@momo/core/features/settings/api';
 import {AiConnectCard, TEAM_QUERY_KEY} from '../src/features/aiConnect/AiConnectCard';
 import {quoteDraftFor, type QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
 import {QuoteDraftBar} from '../src/features/conversation/Quote';
-import {typingSegments} from '@momo/core/features/chat/typing';
+import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
 import {
   Composer,
   composerColumnBudget,
@@ -42,12 +42,12 @@ import {
   withLatinWordBreaks,
 } from '../src/features/conversation/Composer';
 import {conversationFloor as conversationFloorColor} from '../src/features/conversation/bubble';
-import {CONV, composerTextColumn} from '../src/features/conversation/convDesign';
+import {composerTextColumn} from '../src/features/conversation/convDesign';
 import {saveDraft} from '../src/features/conversation/drafts';
 import {CLAUDE_SUBSCRIPTION_AGENT_PAUSED} from '@momo/core/features/ai/aiHubModel';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
 import {PinListPanel} from '../src/features/conversation/PinListPanel';
-import {TypingBar} from '../src/features/conversation/TypingBar';
+import {conversationTailHeight, TypingBar} from '../src/features/conversation/TypingBar';
 import {MessageBody} from '../src/features/conversation/MessageBody';
 import {MessageEditorSheet} from '../src/features/conversation/MessageEditorSheet';
 import {
@@ -119,12 +119,17 @@ import {
   type PermissionPreview,
 } from '@momo/core/features/workbench/permissionPreview';
 import {ThemeControl} from '../src/design/ThemeControl';
+import {BubbleControl} from '../src/design/BubbleControl';
+import {isBubbleCornerRadius} from '@momo/core/design/bubble';
+import {DEFAULT_THEME_ID, isThemeId, themeTokens} from '@momo/core/design/themes';
 import {parseExecutionPlan} from '@momo/core/lib/executionPlan';
 import {
   NotificationPrimer,
   type PrimerKinds,
 } from '../src/features/onboarding/NotificationPrimer';
 import {noteConnectRoute} from '../src/features/onboarding/phoneFlow';
+import {PhoneFinish} from '../src/features/onboarding/PhoneFinish';
+import {MacAgentHomeCard} from '../src/features/home/myAgentSpot';
 import {measureMode} from './root';
 import {Shell} from '../src/shell/AppShell';
 import {SheetDragSurface} from './sheetDrag';
@@ -158,6 +163,8 @@ import {pushDeviceId} from '../src/push/registration';
 import {AppUpdateSheet} from '../src/features/appUpdate/AppUpdateBanner';
 import {RELEASE_NOTES} from '@momo/core/features/releaseNotes/notes';
 import {ReleaseNotesSheet} from '../src/features/releaseNotes/ReleaseNotesSheet';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
 import {createMobileLocaleController} from '../src/i18n/controller';
 import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {seedIosFeedCacheForCapture} from '../src/features/appUpdate/feed';
@@ -174,6 +181,9 @@ import type {DeviceKey} from '@momo/core/features/auth/deviceKeys';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {NoticeBlock} from '../src/design/atoms';
 import {SearchSurface} from './searchSurfaces';
+import {FeedRowSurface} from './feedRowSurfaces';
+import {InboxP1Surface} from './inboxP1Surfaces';
+import {BottomChromeSurface} from './bottomChromeSurfaces';
 import SidebarScreen, {
   SearchEntryAction,
   SearchFallthrough,
@@ -194,14 +204,15 @@ import {
   type Palette,
 } from '../src/design/tokens';
 import {
-  composerPlaceholder,
-  composerPlaceholderClauses,
+  composerPlaceholder as composerPlaceholderWith,
+  composerPlaceholderClauses as composerPlaceholderClausesWith,
 } from '@momo/core/features/chat/composerCopy';
 import {FixedScheme, useStyles, type ColorScheme} from '../src/design/theme';
 import {PullProbe} from './pullProbe';
 import {PullHold} from './pullHold';
 import {PullRefreshSurface} from './pullRefresh';
 import {DmConversationSurface} from './dmConversation';
+import {SideLayoutSurface} from './sideLayout';
 import {JumpSeekSurface} from './jumpSeek';
 import {BubbleSurface} from './bubbleConv';
 import {BubbleClipSurface} from './bubbleClip';
@@ -221,7 +232,9 @@ import {ChannelBrowseSurface} from './channelBrowse';
 import {ChannelPreviewSurface} from './channelPreview';
 import {AppsTailSurface} from './appsTail';
 import {OortLoaderSurface} from './oortLoader';
+import {ButtonsSurface} from './buttons';
 import {ConnectionStripSurface} from './connectionStrip';
+import {HuddleSurface} from './huddle';
 import {PhotoCardSurface} from './photoCard';
 import {AttachMenuSurface} from './attachMenu';
 import {AvatarApprovalSurface} from './avatarApproval';
@@ -253,6 +266,13 @@ import type {
   WorkHost,
   WorkSession,
 } from '@momo/core/lib/api';
+// 계측 하네스는 한국어 문장으로 잰다(문장은 사전에 있다, #6058).
+const composerPlaceholder = (label: string, recipient: 'place' | 'person') =>
+  composerPlaceholderWith(MEASURE_FORMAT_MESSAGE, label, recipient);
+const composerPlaceholderClauses = (label: string, recipient: 'place' | 'person') =>
+  composerPlaceholderClausesWith(MEASURE_FORMAT_MESSAGE, label, recipient);
+// 측정 하네스는 한국어 화면을 잰다(#6044): 인용 낱말도 한국어 사전으로 푼다.
+const MEASURE_FORMAT_MESSAGE = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 
 // =============================================================================
 // goal RN-C5 의 표면들을 사진 찍을 수 있게 세워 두는 하네스. **앱 코드가 아니다.**
@@ -273,9 +293,8 @@ import type {
 // ## U4-2 가 더한 것 (design-review N-8)
 //
 // 그 리뷰의 **시각 위상이 통째로 SKIPPED** 였고, 직접적 원인이 이것이었다:
-// M1~M4 가 더한 네 표면 중 **하나도** 이 하네스에 서지 않았다. 그래서 대비·기하
-// 지적이 전부 「코드에서 도출한 값」으로만 남았고, 리뷰어가 스스로 적었다 —
-// *"픽셀을 봤다고 주장하는 지적은 이 보고서에 없다."*
+// M1~M4 가 더한 네 표면이 이 하네스에 빠져 있어 대비·기하 검수가 코드 계산에만
+// 의존하고 실측 픽셀 캡처를 남기지 못했다.
 //
 // 아래 여섯 케이스가 그 공백을 닫는다. 다음 리뷰는 계산이 아니라 사진을 본다:
 //
@@ -2168,6 +2187,7 @@ function approvalCardMessage(over: Record<string, unknown> = {}): Message {
 
 export function Surface({name}: {name: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
   // 이슈 #1112 — 고정 여부만 다른 두 시트. 낱말이 상태를 따라 뒤집히는 것을 한
   // 프레임 안에서 비교하려고 인자를 받는다.
   const pinSheet = (pinned: boolean) => (
@@ -2235,6 +2255,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name.startsWith('device-key-')) {
     return <DeviceKeySurface which={name.slice('device-key-'.length)} />;
   }
+  // #6075: 폰 단추 네 종류 전시(`measure/buttons.tsx`, 실제 공용 부품 · 고정 낱말).
+  if (name === 'buttons') return <ButtonsSurface />;
   // #4318: 공용 시트·페이지 부품 전시 + 이전한 시트(`measure/sheetKit.tsx`, 고정 데이터·가상 인물).
   if (name === 'sheetkit' || name.startsWith('sheetkit-')) {
     return <SheetKitSurface which={name.slice('sheetkit'.length).replace(/^-/, '')} />;
@@ -2302,7 +2324,22 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name.startsWith('sentence-wrap')) {
     return <SentenceWrapSurface which={name.slice('sentence-wrap'.length).replace(/^-/, '')} />;
   }
+  // #6591: 시안 8 C6 말풍선 설정 묶음 단독 표면(AX5 큰 글자 · 밝게/어둡게 캡처용).
+  if (name === 'bubble-c6-settings') {
+    return (
+      <Screen>
+        <ScrollView contentContainerStyle={{padding: SAFE_GUTTER}}>
+          <BubbleControl />
+        </ScrollView>
+      </Screen>
+    );
+  }
+  if (name.startsWith('bubble-c6-')) return <BubbleSurface which="mix" />;
   if (name.startsWith('bubble-')) return <BubbleSurface which={name.slice('bubble-'.length)} />;
+  // #6187: 폰 대화의 좌우 배치(내 글은 오른쪽) — 실제 `Timeline` · 고정 데이터 · 가상 인물.
+  if (name === 'side' || name.startsWith('side-')) {
+    return <SideLayoutSurface which={name.slice('side'.length).replace(/^-/, '')} />;
+  }
   // #4016: DM 대화 화면(실제 머리·레이아웃·타임라인·컴포저).
   if (name.startsWith('dm-conversation')) {
     return <DmConversationSurface which={name.slice('dm-conversation'.length).replace(/^-/, '')} />;
@@ -2352,12 +2389,20 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name.startsWith('conn-strip')) {
     return <ConnectionStripSurface which={name.slice('conn-strip'.length).replace(/^-/, '')} />;
   }
+  // #2768: 폰 허들 — 통화 띠 · 통화 화면 · 소리 시트 · 기록 카드 · 홈 미리보기. 실제 부품이 가짜 통화 런타임 위에서 선다.
+  if (name.startsWith('huddle-')) {
+    return <HuddleSurface which={name.slice('huddle-'.length)} />;
+  }
   if (name.startsWith('signed-work-')) {
     return <SignedWorkSurface which={name.slice('signed-work-'.length)} />;
   }
   // N3 (#3595): 작업 상세의 「대화」 모드. 배송되는 말풍선·입력창을 고정 데이터로 세운다.
   if (name.startsWith('work-chat')) {
     return <WorkChatSurface which={name.slice('work-chat'.length).replace(/^-/, '')} />;
+  }
+  // #6785: 폰 끝 장(P3)과 첫 화면 카드(P4).
+  if (name.startsWith('phone-finish')) {
+    return <PhoneFinishSurface which={name.slice('phone-finish'.length).replace(/^-/, '')} />;
   }
   // #3925: 첫 실행 알림 단계(M3). 배송되는 화면에 상태별 값을 건넨다.
   if (name.startsWith('notify-primer')) {
@@ -2414,7 +2459,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'responding':
       return <RespondingSurface />;
     case 'quote-ready': {
-      const draft = quoteDraftFor({
+      const draft = quoteDraftFor(MEASURE_FORMAT_MESSAGE, {
         ...MESSAGE,
         id: 'orig-1',
         seq: 4,
@@ -2454,7 +2499,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     // #5381 Q4: 말풍선 안 윗칸 머리의 네 장면을 한 화면에 — 남 말풍선(긴 원문은 1줄 말줄임) · 내 말풍선(신호색 위) · 지워진 원본 · 입력창 초안.
     case 'quote-q4': {
       const original = (body: string) =>
-        quoteDraftFor({...MESSAGE, id: 'orig-1', seq: 4, authorMemberId: OTHER, body})?.block;
+        quoteDraftFor(MEASURE_FORMAT_MESSAGE, {...MESSAGE, id: 'orig-1', seq: 4, authorMemberId: OTHER, body})?.block;
       const long = original(
         '배포 되돌리기 절차 정리해 줄래요? 릴리스 태그 확인, 이전 이미지 롤백, 헬스체크까지 순서대로 알려 주면 좋겠어요.\n둘째 줄은 보이지 않아요',
       );
@@ -2495,7 +2540,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
               H-3 이 주장하는 것은 「줄이 뜨고 질 때 컴포저가 안 움직인다」이고,
               그 주장은 두 장의 높이가 같을 때만 참이다. 한 장으로는 증명이
               안 되므로 두 장이 한 쌍이다. */}
-          <TypingBar segments={[]} />
+          <TypingBar parts={null} />
         </Frame>
       );
     case 'jump-missed':
@@ -2581,16 +2626,41 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       );
     case 'typing-one':
       return (
-        <Frame label="작성 중 · 1인 — 컴포저 위 한 줄">
-          <TypingBar segments={typingSegments(['김민수'])} />
+        <Frame label="작성 중 · 1인 — 맨 아래 바탕 없음 / 올려 읽는 중 작은 유리 알약 (왼쪽 12 · 모서리 10)">
+          <View style={styles.typingStage}>
+            <TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['김민수'], PHONE_TYPING_KEYS)} />
+          </View>
+          <View style={styles.typingStage}>
+            <TypingBar
+              parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['김민수'], PHONE_TYPING_KEYS)}
+              scrolledUp
+            />
+          </View>
         </Frame>
       );
     case 'typing-many':
       return (
-        <Frame label="작성 중 · 집계 — 임계를 넘으면 수를 말한다">
-          <TypingBar
-            segments={typingSegments(['김민수', '이하늘', '박도윤'])}
-          />
+        <Frame label="작성 중 · 이름 둘 / 외 2명 — 최대 폭 칸 폭−24 유리 알약">
+          <View style={styles.typingStage}>
+            <TypingBar
+              parts={typingLineParts(
+                MEASURE_FORMAT_MESSAGE,
+                ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '오민재'],
+                PHONE_TYPING_KEYS,
+              )}
+              scrolledUp
+            />
+          </View>
+          <View style={styles.typingStage}>
+            <TypingBar
+              parts={typingLineParts(
+                MEASURE_FORMAT_MESSAGE,
+                ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '오민재', '정하린'],
+                PHONE_TYPING_KEYS,
+              )}
+              scrolledUp
+            />
+          </View>
         </Frame>
       );
     case 'markdown':
@@ -3113,7 +3183,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           approval_status: 'pending',
         },
       } as unknown as Message;
-      const leadQuote = quoteDraftFor({
+      const leadQuote = quoteDraftFor(MEASURE_FORMAT_MESSAGE, {
         ...MESSAGE,
         id: 'orig-lead',
         seq: 7,
@@ -3473,7 +3543,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     // 한 쌍이다. 같은 세 줄(앞 줄 · 승인 카드 · 뒷 줄)에서 가운데 줄만 다르다.
     //   arrival  도착 직후 — 「승인 대기」 칩과 승인·거부 컨트롤, 그리고 앰버 틴트(`landed`).
     //   decided  결정 뒤   — 「승인됨」 칩과 영수증, 틴트 없음.
-    // 성재가 본 모순은 「승인됨」 옆에서 앰버가 남은 것이었다. 두 번째 사진에서 그 모순이
+    // owner가 본 모순은 「승인됨」 옆에서 앰버가 남은 것이었다. 두 번째 사진에서 그 모순이
     // 사라졌는지가 논점이라 두 장을 같은 배치로 찍는다. 물러나는 **시간**(이동이 끝난 뒤
     // 1.5초, 불투명도 240ms)은 사진에 나오지 않는다 — `__tests__/landedHighlight.test.tsx`
     // 가 가짜 시계로 잰다. 여기 `landed` 는 목록이 건네는 값을 그대로 건넨 것이다.
@@ -4519,8 +4589,9 @@ export function Surface({name}: {name: string}): React.JSX.Element {
                 channelKind="public"
                 myMemberId={SELF}
                 nowMs={NOW + 900_000}
-                // 대화 화면과 같은 꼬리(#4264) — 이 표면의 도크는 작업 중 줄 + 작성 중 줄이라 꼬리 기본 8 이면 제품보다 8 느슨하게 찍힌다.
-                tailGap={CONV.conversationTail}
+                // 대화 화면과 같은 꼬리(#6149 · #6506 · #6560) — 배율 1 이하 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
+                tailGap={conversationTailHeight(fontScale)}
+                bottomOverlay={<TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['박서연'], PHONE_TYPING_KEYS)} />}
               />
             }
             composer={
@@ -4531,7 +4602,6 @@ export function Surface({name}: {name: string}): React.JSX.Element {
                   nowMs={Date.now()}
                   live
                 />
-                <TypingBar segments={typingSegments(['박서연'])} />
                 <Composer recipient="place"
                   channelLabel="배포"
                   directory={ADE_DIRECTORY}
@@ -4839,15 +4909,21 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <SearchFallthrough query="배포" onPress={() => {}} />
         </Frame>
       );
-    // #5365: 검색 탭은 한 화면(`SearchView`)이고 장면마다 데이터만 다르다 — 서버가 못 주는 상태(빈 결과·오류)도 이 화면 그대로 찍는다.
+    // #5365 · #7513: 검색 탭은 한 화면(`SearchView`)이고 장면마다 데이터만 다르다 — 서버가 못 주는 상태(빈 결과·오류·제안·한 대화 0건)도 이 화면 그대로 찍는다.
     case 'search-idle':
     case 'search-home':
       return <SearchSurface which="home" />;
+    case 'search-suggest':
+      return <SearchSurface which="suggest" />;
     case 'search-all':
     case 'search-results':
       return <SearchSurface which="all" />;
     case 'search-messages':
       return <SearchSurface which="messages" />;
+    case 'search-scoped-empty':
+      return <SearchSurface which="scoped-empty" />;
+    case 'search-scoped-long':
+      return <SearchSurface which="scoped-long" />;
     case 'search-picker':
       return <SearchSurface which="picker" />;
     case 'search-searching':
@@ -4856,6 +4932,32 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <SearchSurface which="empty" />;
     case 'search-error':
       return <SearchSurface which="error" />;
+    case 'search-s4':
+      return <SearchSurface which="s4" />;
+    // #7511 IFS-1: 인박스 · 검색 공용 줄 표본 (R1~R17 · S1~S3 · 칩 · 바탕 카드 · 눌림)
+    case 'feedrows':
+    case 'feedrows-all':
+      return <FeedRowSurface which="all" />;
+    case 'feedrows-compact':
+      return <FeedRowSurface which="compact" />;
+    case 'feedrows-search':
+      return <FeedRowSurface which="search" />;
+    // #7512 IFS-2: 폰 인박스 P1-A1 ~ A4 · 승인 확인 장면
+    case 'inbox-p1-full':
+      return <InboxP1Surface which="full" />;
+    case 'inbox-p1-notices':
+      return <InboxP1Surface which="notices" />;
+    case 'inbox-p1-empty':
+      return <InboxP1Surface which="empty" />;
+    case 'inbox-p1-todo':
+      return <InboxP1Surface which="todo" />;
+    case 'inbox-p1-confirm':
+      return <InboxP1Surface which="confirm" />;
+    // #7514 IFS-4: 하단 크롬 한 묶음 가운데 · 스크롤 끝(P3-S1) · 업무 켬+권한 없음 + 메뉴(P3-M2)
+    case 'bottom-chrome-scroll-end':
+      return <BottomChromeSurface which="scroll-end" />;
+    case 'bottom-chrome-menu-work-member':
+      return <BottomChromeSurface which="menu-work-member" />;
     // ---- #1210 D2: 되돌릴 수 없는 확정 버튼 ----------------------------------
     //
     // 이 제품에서 **파괴 채움이 실제로 그려지는 유일한 화면**이고, 그동안 한 번도
@@ -4990,7 +5092,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <Shell initialNav={{...INITIAL_NAV, tab: 'inbox'}} />;
     // #3923: 인박스 맨 위의 멈춤 줄. 진짜 셸의 진짜 인박스이고 서버는 씨앗이다(`seedPause`).
     // `pause` 는 방해 금지에 묶여 일시 중지가 켜진 흔한 모양(기한 있음), `pause-open` 은 기한 없는
-    // 옛 행(성재 계정의 15일), `pause-dnd` 는 일시 중지는 꺼졌는데 상태만 방해 금지인 모양이다.
+    // 옛 행(owner 계정의 15일), `pause-dnd` 는 일시 중지는 꺼졌는데 상태만 방해 금지인 모양이다.
     // `pause-date` 는 기한이 사흘 뒤 아침이라 「10월 20일(화) 오전 9:00까지」처럼 날짜가 붙는 가장 긴 모양
     // (design-review M3), `pause-failure` 는 쓰기가 늦게 실패하는 서버(`seedPause`)다.
     case 'shell-inbox-pause':
@@ -5982,13 +6084,35 @@ export default function SurfacesHarness({
   name: string;
   scheme: ColorScheme;
 }): React.JSX.Element {
+  // #6591: `bubble-c6-<theme>-<22|18|8>` — 밝게/어둡게 × 테마 둘 × 모서리 셋 캡처용.
+  const c6Match = /^bubble-c6-([a-z]+)-(\d+)$/.exec(name);
+  const c6Theme = c6Match && isThemeId(c6Match[1]) ? c6Match[1] : undefined;
+  const c6Radius = c6Match ? Number(c6Match[2]) : NaN;
+  const c6ModeTokens = c6Match ? themeTokens(c6Theme ?? DEFAULT_THEME_ID, scheme) : undefined;
+  const c6Bubble =
+    c6Match && c6ModeTokens && isBubbleCornerRadius(c6Radius)
+      ? {
+          mine: {bg: c6ModeTokens.color.agent},
+          other: {bg: c6ModeTokens.color['agent-soft']},
+          radius: c6Radius,
+        }
+      : undefined;
   // 스킴을 **못 박아** 그린다 (U2). `ThemeProvider` 를 쓰면 이 기기에 저장된
   // 사람의 선택이 사진에 새어 들어오고, 시스템 추종에 맡기면 시뮬레이터 설정이
   // 새어 들어온다. 사진은 인자가 말한 것만 찍는다.
   return (
     <FixedScheme
       scheme={scheme}
-      bubble={name.startsWith('bubble-row') || name.startsWith('bubble-arrive-row') || name.startsWith('bubble-clip-row') ? {layout: 'row'} : undefined}>
+      theme={c6Theme}
+      bubble={
+        c6Bubble ??
+        (name.startsWith('bubble-row') ||
+        name.startsWith('bubble-arrive-row') ||
+        name.startsWith('bubble-clip-row') ||
+        name.startsWith('side-row-')
+          ? {layout: 'row'}
+          : undefined)
+      }>
       <SafeAreaProvider>
         <QueryClientProvider client={harnessClient}>
           <SessionProvider member={HARNESS_MEMBER}>
@@ -7789,11 +7913,11 @@ function seedWorkJobs(surface: string): void {
   harnessClient.setQueryData(['channels', ADE_WS], ADE_CHANNELS);
   const empty = surface === 'work-jobs-empty';
   harnessClient.setQueryData(['team-board', ADE_WS, 'jobs', 'mine'], {
-    pages: [{sessions: empty ? [] : WORK_JOBS_ROWS, nextCursor: null, mode: 'jobs'}],
+    pages: [{sessions: empty ? [] : WORK_JOBS_ROWS, nextCursor: null}],
     pageParams: [null],
   });
   harnessClient.setQueryData(['team-board', ADE_WS, 'jobs', 'team'], {
-    pages: [{sessions: empty ? [] : WORK_JOBS_TEAM_ROWS, nextCursor: null, mode: 'jobs'}],
+    pages: [{sessions: empty ? [] : WORK_JOBS_TEAM_ROWS, nextCursor: null}],
     pageParams: [null],
   });
 }
@@ -7867,7 +7991,7 @@ function seedMacSessions(): void {
     WORK_JOBS_ROWS[2],
   ];
   harnessClient.setQueryData(['team-board', ADE_WS, 'jobs', 'mine'], {
-    pages: [{sessions: rows, nextCursor: null, mode: 'jobs'}],
+    pages: [{sessions: rows, nextCursor: null}],
     pageParams: [null],
   });
   harnessClient.setQueryData(['work-sessions', ADE_WS], [
@@ -8178,6 +8302,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     pressed: {backgroundColor: rowPressedBackground(color)},
     /** 두 컴포저 사이. 붙여 두면 위아래 테두리가 한 줄로 읽힌다. */
     gap: {height: 24},
+    /** #6149 — 절대 배치 「작성 중」 줄 · 작은 유리 알약을 한 화면에 나란히 찍기 위한 무대. */
+    typingStage: {height: 44, marginTop: space.md},
     // ---- #1422 폰 계측 (#4179: 알약 이전 바 복제 — `probeBar`·`probeSlot`·`probeSend` — 는
     // 걷었다. 폭은 배송되는 입력창을 `measure()` 로 읽는다) -------------------------------
     probe: {paddingBottom: 8},
@@ -8209,7 +8335,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
 //   NOTIFY-PRIMER-FAILED        쓰기 실패 문장(스위치는 되돌아와 있다)
 //   NOTIFY-PRIMER-LOAD-FAILED   읽기 실패 문장
 //   NOTIFY-PRIMER-ABSENT        이 경로를 모르는 서버: 작업 끝남 줄이 없다
-//   NOTIFY-PRIMER-DENIED        iOS 창을 거부한 뒤 안내
+//   (거부 뒤 안내 장은 없어졌다 — 그 말은 P3의 알림 한 줄이 한다. 아래 PHONE-FINISH-OFF, #6785)
 function NotifyPrimerSurface({which}: {which: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   // 앱에서는 연결 화면이 적어 두는 한 칸이다: QR 경로의 세 번째 점.
@@ -8226,16 +8352,39 @@ function NotifyPrimerSurface({which}: {which: string}): React.JSX.Element {
   };
   return (
     <View style={styles.fill}>
-      {which === 'denied' ? (
-        <NotificationPrimer mode="declined" onDone={() => {}} />
-      ) : (
-        <NotificationPrimer
-          mode="ask"
-          busy={false}
-          onContinue={() => {}}
-          kinds={kinds}
+      <NotificationPrimer
+        mode="ask"
+        busy={false}
+        onContinue={() => {}}
+        kinds={kinds}
+      />
+    </View>
+  );
+}
+
+// ---- #6785 폰 끝 장 P3 · 첫 화면 P4 카드 (ADR-0193 증보 2026-12-10 D27) -------------------
+//
+// 배송되는 `PhoneFinish` · `MacAgentHomeCard`에 상태를 건넨다. 게이트가 아니라 화면이다(알림 권한 값은 하네스가 심을 수 없다).
+//
+//   PHONE-FINISH            P3, 알림 허용됨. `LIGHT-` 접두사로 라이트
+//   PHONE-FINISH-OFF        P3, 알림을 켜지 않음(거부 · 나중에 · 이미 꺼 둠): 「알림은 프로필 › 알림에서 켜요」
+//   PHONE-FINISH-HOME-CARD  P4 첫 화면 목록 끝의 「에이전트 연결은 맥 앱에서」 카드(내 개인 에이전트 0개)
+function PhoneFinishSurface({which}: {which: string}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  if (which === 'home-card') {
+    return (
+      <View style={[styles.fill, styles.settingsBody]}>
+        <MacAgentHomeCard
+          spot={{kind: 'none'}}
+          workspaceId="measure-workspace"
+          memberId="measure-member"
         />
-      )}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.fill}>
+      <PhoneFinish notificationsAllowed={which !== 'off'} onStart={() => {}} />
     </View>
   );
 }

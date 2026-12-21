@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { keyPlatformOf } from "@momo/core/features/workbench/keymap";
-import { shouldToggleSidebar } from "@/app/keyboardShortcuts";
+import { isModalOverlayOpen, shouldToggleSidebar } from "@/app/keyboardShortcuts";
 
 /**
  * ⌘B / Ctrl+B: 목록 열 접고 펴기 (#3280). 판정은 `shouldToggleSidebar` 한 곳에 있다
@@ -27,10 +27,7 @@ export function useSidebarShortcut({
     const platform = keyPlatformOf(navigator.platform || navigator.userAgent);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      const overlayOpen =
-        document.querySelector(
-          '[role="dialog"], [role="alertdialog"], [aria-modal="true"]'
-        ) !== null;
+      const overlayOpen = isModalOverlayOpen();
       if (!shouldToggleSidebar(event, platform, { overlayOpen })) return;
       event.preventDefault();
       onToggleRef.current(!collapsedRef.current);

@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Monitor, Smartphone } from "lucide-react";
 import { ApiError } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
+import type { MessageService } from "@momo/core/i18n/types";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import {
   isCannotRevokeCurrent,
   isPhonePlatform,
@@ -10,6 +12,8 @@ import {
   revokeLinkedDevice,
   type LinkedDevice,
 } from "@momo/core/features/auth/linkedDevices";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { cn } from "@/design/lib/cn";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { ConfirmButton } from "./SettingsFields";
@@ -27,36 +31,35 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 // Reading this as: settings for internal team users on web+Tauri,
 // density 6/10, motion 2/10.
 
-const LINKED_AT = new Intl.DateTimeFormat("ko-KR", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-const CURRENT_REASON =
-  "지금 쓰는 기기는 여기서 끊을 수 없어요. 이 기기에서 나가려면 로그아웃하세요.";
-const SERVER_CURRENT_REASON =
-  "서버가 이 기기를 지금 쓰는 기기로 봐요. 이 기기에서 나가려면 로그아웃하세요.";
+const CURRENT_REASON_KEY = "settings.linkedDevices.currentReason" satisfies PlainMessageKey;
+const SERVER_CURRENT_REASON_KEY = "settings.linkedDevices.serverCurrentReason" satisfies PlainMessageKey;
 const OFFLINE_REASON: BlockedFrame = "unlinkDevice";
-const GONE_NOTICE = "그 기기는 이미 목록에 없어요.";
-const REVOKE_QUESTION =
-  "이 기기 연결을 끊으면 그 기기에서 QR을 다시 찍어야 해요.";
+const GONE_NOTICE_KEY = "settings.linkedDevices.gone" satisfies PlainMessageKey;
+const REVOKE_QUESTION_KEY = "settings.linkedDevices.revokeQuestion" satisfies PlainMessageKey;
 
 // 403은 읽기 실패가 아니라 이 계정에 닫힌 상태라 그 안내를 그대로 말하고, 그 밖의 실패는 원인을 말하는 한 줄이다(#5242).
-const LIST_FORBIDDEN_COPY = "사람 계정만 연결된 기기를 볼 수 있어요.";
+const LIST_FORBIDDEN_KEY = "settings.linkedDevices.forbidden" satisfies PlainMessageKey;
 
 function isListForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
 
-function revokeFailureCopy(error: unknown): string {
-  if (error instanceof NetworkError) return error.message;
-  if (isCannotRevokeCurrent(error)) return SERVER_CURRENT_REASON;
-  if (error instanceof ApiError && error.status === 404) return GONE_NOTICE;
-  return "기기를 해제하지 못했어요. 다시 시도해 주세요.";
+function revokeFailureCopy(formatMessage: MessageService["formatMessage"], error: unknown): string {
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
+  if (isCannotRevokeCurrent(error)) return formatMessage(SERVER_CURRENT_REASON_KEY);
+  if (error instanceof ApiError && error.status === 404) return formatMessage(GONE_NOTICE_KEY);
+  return formatMessage("settings.linkedDevices.revokeFailed");
 }
 
-function linkedAtCopy(linkedAt: number): string {
-  return `연결 ${LINKED_AT.format(new Date(linkedAt))}`;
+function linkedAtCopy(locale: LocaleService, linkedAt: number): string {
+  const date = locale.formatDate(linkedAt, {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return locale.formatMessage("settings.linkedDevices.linkedAt", { date });
 }
 
 function disconnectTriggerSelector(id: string): string {
@@ -79,6 +82,7 @@ export function LinkedDevicesList({
   beforeUnlink?: BeforeUnlink;
 }) {
   const client = useQueryClient();
+  const formatMessage = useFormatMessage();
   const list = useQuery(linkedDevicesQuery());
   const currentReasonId = useId();
   const offlineReasonId = useId();
@@ -130,7 +134,7 @@ export function LinkedDevicesList({
       landing.current = neighbour?.id ?? "";
       unlinking.current = current[gone] ?? null;
       const label = current[gone]?.label;
-      setRemoved(label ? `${label} 연결을 해제했어요.` : "");
+      setRemoved(label ? formatMessage("settings.linkedDevices.removed", { name: label }) : "");
       client.setQueryData<LinkedDevice[]>(
         LINKED_DEVICES_QUERY_KEY,
         (next) => (next ?? []).filter((row) => row.id !== id)
@@ -141,13 +145,13 @@ export function LinkedDevicesList({
       landing.current = null;
       setRemoved("");
       if (error instanceof ApiError && error.status === 404) {
-        setGoneNotice(GONE_NOTICE);
+        setGoneNotice(formatMessage(GONE_NOTICE_KEY));
         return;
       }
       if (ctx?.previous) {
         client.setQueryData(LINKED_DEVICES_QUERY_KEY, ctx.previous);
       }
-      setRowError(revokeFailureCopy(error));
+      setRowError(revokeFailureCopy(formatMessage, error));
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: LINKED_DEVICES_QUERY_KEY });
@@ -166,14 +170,14 @@ export function LinkedDevicesList({
 
   return (
     <SettingsSection
-      title="연결된 기기"
-      description="QR로 연결한 기기예요. 마지막으로 쓴 시각은 아직 기록하지 않았어요."
+      title={formatMessage("settings.linkedDevices.title")}
+      description={formatMessage("settings.linkedDevices.description")}
       testId="linked-devices-card"
     >
       {list.isPending && (
         <CardBody>
           <div role="status" data-testid="linked-devices-loading">
-            <span className="sr-only">연결된 기기를 불러오고 있어요.</span>
+            <span className="sr-only">{formatMessage("settings.linkedDevices.loading")}</span>
             <Skeleton ready={false} rows={2} className="p-0" />
           </div>
         </CardBody>
@@ -183,8 +187,8 @@ export function LinkedDevicesList({
         <CardBody>
           {isListForbidden(list.error) ? (
             <InlineBanner
-              message={LIST_FORBIDDEN_COPY}
-              actionLabel="다시 시도"
+              message={formatMessage(LIST_FORBIDDEN_KEY)}
+              actionLabel={formatMessage("common.action.retry")}
               onAction={() => void list.refetch()}
               className="px-0"
               separator={false}
@@ -209,7 +213,7 @@ export function LinkedDevicesList({
             className="break-keep text-body text-ink-muted"
             data-testid="linked-devices-empty"
           >
-            연결된 기기가 없어요.
+            {formatMessage("settings.linkedDevices.empty")}
           </p>
         </CardBody>
       )}
@@ -244,7 +248,7 @@ export function LinkedDevicesList({
               className="break-keep text-meta text-ink-muted"
               data-testid="linked-devices-current-reason"
             >
-              {CURRENT_REASON}
+              {formatMessage(CURRENT_REASON_KEY)}
             </p>
           )}
           {list.isSuccess && rows.length > 0 && offline && (
@@ -314,6 +318,8 @@ function LinkedDeviceRow({
   offlineReasonId: string;
   onRevoke: () => void;
 }) {
+  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
   const [asking, setAsking] = useState(false);
   const Icon = isPhonePlatform(device.platform) ? Smartphone : Monitor;
   const locked = device.current || offline || (busy && !revoking);
@@ -322,7 +328,7 @@ function LinkedDeviceRow({
     : offline
       ? offlineReasonId
       : undefined;
-  const platformLabel = linkedDevicePlatformLabel(device.platform);
+  const platformLabel = linkedDevicePlatformLabel(formatMessage, device.platform);
 
   return (
     <li
@@ -345,22 +351,22 @@ function LinkedDeviceRow({
           <p className="break-keep text-meta text-ink-muted">
             {device.current ? (
               <>
-                <span data-testid="linked-device-current">현재 기기</span>
+                <span data-testid="linked-device-current">{formatMessage("settings.linkedDevices.current")}</span>
                 {", "}
               </>
             ) : null}
-            {platformLabel}, {linkedAtCopy(device.linkedAt)}
+            {platformLabel}, {linkedAtCopy(locale, device.linkedAt)}
           </p>
         </div>
       </div>
       <div className={asking ? "min-w-0" : "shrink-0"}>
         <ConfirmButton
-          label="연결 해제"
+          label={formatMessage("settings.linkedDevices.disconnect")}
           subject={device.label}
-          question={REVOKE_QUESTION}
-          confirmLabel="해제"
+          question={formatMessage(REVOKE_QUESTION_KEY)}
+          confirmLabel={formatMessage("settings.linkedDevices.disconnectConfirm")}
           busy={revoking}
-          busyLabel="해제 중"
+          busyLabel={formatMessage("settings.linkedDevices.disconnecting")}
           disabled={locked}
           describedBy={describedBy}
           onAskingChange={setAsking}

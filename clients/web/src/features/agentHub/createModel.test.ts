@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageService } from "@momo/core/i18n/service";
 import { ApiError } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import {
   agentBaseUrlIssue,
   agentDisplayNameIssue,
@@ -78,8 +80,11 @@ describe("만들 수 있는 사람", () => {
 });
 
 describe("거절을 어느 상자에 붙이나", () => {
+  const ko = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
+
   it("409는 핸들 상자로 간다", () => {
     const failure = createAgentFailure(
+      ko,
       new ApiError(409, "agent handle already exists")
     );
     expect(failure.field).toBe("handle");
@@ -88,24 +93,24 @@ describe("거절을 어느 상자에 붙이나", () => {
 
   it("400은 서버가 이름을 부른 그 필드로 간다", () => {
     expect(
-      createAgentFailure(new ApiError(400, "baseUrl must use http:// or https://"))
+      createAgentFailure(ko, new ApiError(400, "baseUrl must use http:// or https://"))
         .field
     ).toBe("baseUrl");
     expect(
-      createAgentFailure(new ApiError(400, "model must contain 1...200 characters"))
+      createAgentFailure(ko, new ApiError(400, "model must contain 1...200 characters"))
         .field
     ).toBe("model");
     expect(
-      createAgentFailure(new ApiError(400, "handle is required")).field
+      createAgentFailure(ko, new ApiError(400, "handle is required")).field
     ).toBe("handle");
     // 알아보지 못하는 400은 폼 전체에 붙는다. 아무 상자에나 붙이지 않는다.
     expect(
-      createAgentFailure(new ApiError(400, "config must be a JSON object")).field
+      createAgentFailure(ko, new ApiError(400, "config must be a JSON object")).field
     ).toBeNull();
   });
 
   it("404는 다시 시도하라고 말하지 않는다", () => {
-    const failure = createAgentFailure(new ApiError(404, "not found"));
+    const failure = createAgentFailure(ko, new ApiError(404, "not found"));
     expect(failure.field).toBeNull();
     expect(failure.message).toContain("아직");
     expect(failure.message).not.toContain("다시 시도");
@@ -113,16 +118,16 @@ describe("거절을 어느 상자에 붙이나", () => {
 
   it("서버 영어 원문을 사람에게 그대로 옮기지 않는다", () => {
     for (const status of [400, 403, 409, 429, 500]) {
-      const failure = createAgentFailure(new ApiError(status, "internal error"));
+      const failure = createAgentFailure(ko, new ApiError(status, "internal error"));
       expect(failure.message).not.toContain("internal error");
     }
   });
 
   it("전송이 답을 못 받은 경우에는 전송 계층의 문장을 그대로 쓴다", () => {
     const cause = new NetworkError("timeout", 15_000);
-    const failure = createAgentFailure(cause);
+    const failure = createAgentFailure(ko, cause);
     // 데드라인 초 수가 든 그 문장 그대로. 여기서 두 번째 어휘를 만들지 않는다.
-    expect(failure.message).toContain(cause.message);
+    expect(failure.message).toContain(networkErrorMessage(ko, cause));
     expect(failure.message).toContain("15초");
   });
 });

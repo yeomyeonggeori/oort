@@ -6,12 +6,14 @@ import { createMessageService, loadMessageCatalog } from "@momo/core/i18n";
 import {
   DEFAULT_SETTINGS_SECTION,
   LEGACY_SECTION_ALIAS,
-  SCOPE_LABELS,
+  SCOPE_LABEL_KEYS,
   SETTINGS_GROUPS,
   SETTINGS_SECTIONS,
   isReachableSettingsSection,
   reachableSettingsSections,
   resolveSettingsSection,
+  settingsGroupLabel,
+  settingsScopeLabel,
   settingsSectionLabel,
 } from "./settingsNav";
 
@@ -24,23 +26,29 @@ const idsIn = (group: (typeof SETTINGS_SECTIONS)[number]["group"]) =>
 describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)", () => {
   it("개인 / 워크스페이스 / 앱·연결 세 그룹에 14행이다", () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe("profile");
-    expect(SETTINGS_GROUPS).toEqual(["개인", "워크스페이스", "앱·연결"]);
-    expect(SETTINGS_SECTIONS).toHaveLength(14);
-    expect(idsIn("개인")).toEqual(["profile", "appearance", "notifications", "shortcuts", "devices"]);
-    expect(idsIn("워크스페이스")).toEqual(["workspace", "members", "memory", "usage", "code"]);
-    expect(idsIn("앱·연결")).toEqual(["updates", "releaseNotes", "devTools", "aiHub"]);
+    expect(SETTINGS_GROUPS).toEqual(["personal", "workspace", "app"]);
+    expect(SETTINGS_SECTIONS).toHaveLength(15);
+    expect(idsIn("personal")).toEqual(["profile", "appearance", "notifications", "shortcuts", "devices", "security"]);
+    expect(idsIn("workspace")).toEqual(["workspace", "members", "memory", "usage", "code"]);
+    expect(idsIn("app")).toEqual(["updates", "releaseNotes", "devTools", "aiHub"]);
     // 업데이트 소식은 사전 키로 읽는다(`labelKey`): 한국어·영어 문구 서비스가 자기 말로 답한다(#4937).
     const korean = createMessageService({ messageLocale: "ko-KR", catalog: koreanCatalog });
     const english = createMessageService({ messageLocale: "en-US" });
+    expect(SETTINGS_GROUPS.map((group) => settingsGroupLabel(group, korean))).toEqual([
+      "개인",
+      "워크스페이스",
+      "앱·연결",
+    ]);
     expect(SETTINGS_SECTIONS.map((item) => settingsSectionLabel(item, korean))).toEqual([
       "프로필",
       "모양",
       "알림",
       "단축키",
       "기기",
+      "보안",
       "워크스페이스",
       "멤버와 초대",
-      "기억",
+      "기억 열기",
       "사용량",
       "실행 호스트",
       "업데이트",
@@ -48,33 +56,35 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
       "명령줄·AI 도구",
       "AI",
     ]);
+    expect(settingsSectionLabel(SETTINGS_SECTIONS.find((item) => item.id === "shortcuts")!, english)).toBe("Shortcuts");
     expect(settingsSectionLabel(SETTINGS_SECTIONS.find((item) => item.id === "releaseNotes")!, english)).toBe("What's new");
+    expect(settingsSectionLabel(SETTINGS_SECTIONS.find((item) => item.id === "memory")!, english)).toBe("Open Memory");
   });
 
   it("명령줄·AI 도구 행은 설정 안의 페이지이고 어느 빌드에서나 도착한다 (#4663)", () => {
     const row = SETTINGS_SECTIONS.find((item) => item.id === "devTools");
-    expect(row).toMatchObject({ label: "명령줄·AI 도구", group: "앱·연결", scope: "account" });
+    expect(row).toMatchObject({ labelKey: "settings.navD.sectionDevTools", group: "app", scope: "account" });
     // 링크 행(AI 허브로 나가는 문)이 아니고, 데스크톱 전용도 서버 표면 의존도 아니다.
     expect(row?.link).toBeUndefined();
     expect(row?.desktopOnly).toBeUndefined();
     expect(row?.surface).toBeUndefined();
     // 그룹의 끝은 계속 바깥으로 나가는 문이다.
-    expect(idsIn("앱·연결").at(-1)).toBe("aiHub");
+    expect(idsIn("app").at(-1)).toBe("aiHub");
     expect(resolveSettingsSection("devTools")).toEqual({ kind: "section", id: "devTools", alias: null });
     expect(isReachableSettingsSection("devTools")).toBe(true);
     expect(reachableSettingsSections().map((item) => item.id)).toContain("devTools");
   });
 
-  it("모든 행은 범위 칩을 갖고, 링크 행(AI 허브)만 칩이 없다", () => {
+  it("모든 행은 범위 칩을 갖고, 링크 행(기억 열기 · AI 허브)만 칩이 없다", () => {
     for (const item of SETTINGS_SECTIONS) {
       if (item.link) {
         expect(item.scope, item.id).toBeUndefined();
       } else {
         expect(item.scope, item.id).toBeDefined();
-        expect(SCOPE_LABELS[item.scope!], item.id).toBeTruthy();
+        expect(SCOPE_LABEL_KEYS[item.scope!], item.id).toBeTruthy();
       }
     }
-    expect(SETTINGS_SECTIONS.filter((item) => item.link).map((item) => item.id)).toEqual(["aiHub"]);
+    expect(SETTINGS_SECTIONS.filter((item) => item.link).map((item) => item.id)).toEqual(["memory", "aiHub"]);
   });
 
   it("눈에서 뺀 범위는 프로필과 업데이트 소식뿐이고, 그 값(범위)은 그대로 있다(#4109 · #4937)", () => {
@@ -87,8 +97,9 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
   });
 
   it("범위 문장에 em-dash가 없다", () => {
-    for (const label of Object.values(SCOPE_LABELS)) {
-      expect(label).not.toMatch(/[—–]/);
+    const korean = createMessageService({ messageLocale: "ko-KR", catalog: koreanCatalog });
+    for (const scope of Object.keys(SCOPE_LABEL_KEYS) as Array<keyof typeof SCOPE_LABEL_KEYS>) {
+      expect(settingsScopeLabel(scope, korean)).not.toMatch(/[—–]/);
     }
   });
 
@@ -97,6 +108,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
       account: "profile",
       "link-previews": "appearance",
       terminal: "shortcuts",
+      vault: "security",
     });
     expect(resolveSettingsSection("account")).toEqual({ kind: "section", id: "profile", alias: "account" });
     expect(resolveSettingsSection("link-previews")).toEqual({ kind: "section", id: "appearance", alias: "link-previews" });
@@ -111,6 +123,9 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
     expect(resolveSettingsSection("events")).toEqual({ kind: "ai-hub", path: "/ai/external/outgoing" });
     // 옛 「AI 연결」(`ai`)은 허브 AI 계정 구획으로 간다(#4141).
     expect(resolveSettingsSection("ai")).toEqual({ kind: "ai-hub", path: "/ai/accounts" });
+    // 옛 「설정 › 기억」(`memory`)은 기억 화면 하위 화면(`/memory/settings`)으로 간다(#6679).
+    expect(resolveSettingsSection("memory")).toEqual({ kind: "memory-settings", path: "/memory/settings" });
+    expect(resolveSettingsSection("memory-settings")).toEqual({ kind: "memory-settings", path: "/memory/settings" });
     // 허브로 가는 링크 행은 가는 곳이지 `?section=` 값이 아니다.
     expect(resolveSettingsSection("aiHub")).toEqual({ kind: "unknown" });
   });
@@ -122,7 +137,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
   });
 
   it("도착 가능 판정은 별칭과 옮겨 간 이름을 참으로, 모르는 이름을 거짓으로 답한다", () => {
-    for (const id of ["profile", "account", "link-previews", "terminal", "agents", "ai"]) {
+    for (const id of ["profile", "account", "link-previews", "terminal", "agents", "ai", "memory"]) {
       expect(isReachableSettingsSection(id), id).toBe(true);
     }
     expect(isReachableSettingsSection("invites")).toBe(false);

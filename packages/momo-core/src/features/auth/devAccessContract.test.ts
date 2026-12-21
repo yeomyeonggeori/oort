@@ -71,7 +71,8 @@ describe("developer access across server generations (ADR-0216 D15–16)", () =>
 
     const preview = (requestedScopes: string[]) => parseCliConsentPreview({
       clientName: "CLI", serverHost: "example.test", workspaceName: "test",
-      memberDisplayName: "test", role: "member", requestedScopes, canSend: true,
+      memberDisplayName: "test", role: "member", requestedScopes,
+      approvableScopes: requestedScopes, cappedScopes: [], roleDeniedScopes: [], canSend: true,
       expiresAtMs: 100000, accessMinutes: 15, idleDays: 30, maxDays: 90,
     });
     expect(samples.unconfigured.allowedScopes).toEqual(expect.arrayContaining(work));

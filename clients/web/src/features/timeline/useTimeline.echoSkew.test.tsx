@@ -11,6 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { type Message } from "@momo/core/lib/api";
 import { buildTimelineItems, type BuildItemsOptions } from "@momo/core/features/timeline/model";
 import { resetServerClockForTests } from "@momo/core/features/timeline/serverClock";
+import { createDeferred } from "@momo/core/testkit";
 import { useTimeline, type TimelineSendOptions } from "./useTimeline";
 import type { RealtimeHandle } from "@/lib/realtime";
 
@@ -70,15 +71,6 @@ function Probe(): ReactElement {
     out.layouts.push(layout);
   });
   return createElement("div");
-}
-
-/** 손으로 푸는 보내기 응답 하나. */
-function deferred(): { promise: Promise<Message>; resolve: (m: Message) => void } {
-  let resolve!: (m: Message) => void;
-  const promise = new Promise<Message>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
 }
 
 let seq = 0;
@@ -151,7 +143,7 @@ afterEach(() => {
 
 /** 글 하나를 보내고, 응답은 돌려준 손잡이로 푼다(그 사이의 에코 렌더가 적힌다). */
 async function sendHeld(body: string): Promise<{ answer: (serverAtMs: number) => Promise<void> }> {
-  const reply = deferred();
+  const reply = createDeferred<Message>();
   api.sendMessage.mockReturnValueOnce(reply.promise);
   let done: Promise<void> = Promise.resolve();
   await act(async () => {

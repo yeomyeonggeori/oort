@@ -63,7 +63,7 @@ export function sheetDismissDistance(sheetHeight: number): number {
  * 손을 뗐을 때 시트를 닫는가. 거리와 속도 **어느 한쪽**이면 닫고, 둘 다 모자라면 제자리로 돌아온다. 경계값 자체는
  * 닫지 않는다 — 「넘어야」 닫는다.
  *
- * **단, 위로 튕기며 놓았으면 거리와 무관하게 열어 둔다**(planner 결정, #4612 코멘트 「속도 방향이 이겨요」): 문턱을 넘게
+ * **단, 위로 튕기며 놓았으면 거리와 무관하게 열어 둔다**(#4612, 튕기는 속도 방향이 이동 거리보다 우선한다): 문턱을 넘게
  * 내려 놓고도 놓는 순간 위로 {@link SHEET_DISMISS_VELOCITY} 보다 빠르게 쳐올린 손가락은 「아니, 닫지 않는다」고 말한 것이다.
  * 그 말을 거리를 근거로 뒤집지 않는다 — 같은 저장소의 가로 뒤로가기(`nav/edgeSwipe.ts` `settles`)가 같은 규칙이다
  * (「되돌리는 방향으로 튕겼으면 거리와 무관하게 취소」). Buzz(Flutter `_handleDragEnd`)는 방향을 보지 않고 진행률만 봐서 이
@@ -87,6 +87,40 @@ export function shouldDismissSheet(offset: number, velocity: number, sheetHeight
  * 놓고 닫는 슬라이드({@link releaseSlideMs})의 **상한**이다 — 천천히 놓은 끌기는 전과 같은 길이로 나간다.
  */
 export const SHEET_SLIDE_MS = 260;
+
+/**
+ * 시트의 **높이 단**이 바뀔 때(`fit` ↔ `large` 등) 위 끝이 움직이는 시간(ms, #6151).
+ * 시트가 서고 나가는 길이({@link SHEET_SLIDE_MS})와 같은 260ms 이고, 틀 값이 아니라 `translateY` 변환만 움직인다.
+ * 닫기 이동(`travel`)과는 따로 둔 값이라 뒤 어둠(스크림)의 불투명도가 흔들리지 않는다.
+ */
+export const SHEET_STEP_MS = SHEET_SLIDE_MS;
+
+/**
+ * 시트의 높이 단이 바뀔 때 본문이 교차하는 시간(ms, #6151) — 나가는 쪽이 옅어지고(1→0) 들어오는 쪽이 서서히(0→1).
+ * 모션 사다리의 `fast`(180ms) 칸이다. 「동작 줄이기」에서는 위 끝 이동·교차 모두 0ms 다.
+ */
+export const SHEET_CROSSFADE_MS = 180;
+
+/**
+ * 높이 단이 바뀐 직후 시트 위 끝이 직전 자리에 머물도록 시작할 `translateY` 오프셋(pt, #6151).
+ *
+ *   · 커질 때(`nextHeight > previousHeight`): 양수 → 시트를 그만큼 아래에 두고 0 으로 끌어올린다(위 끝이 자란다).
+ *   · 줄어들 때(`nextHeight < previousHeight`): 음수 → 시트를 그만큼 위에 두고 0 으로 내려앉힌다(위 끝이 준다).
+ *   · 어느 쪽이든 높이를 모르거나(≤0 · NaN) 같으면 0(움직이지 않는다).
+ */
+export function sheetStepDelta(previousHeight: number, nextHeight: number): number {
+  if (!(previousHeight > 0) || !(nextHeight > 0)) return 0;
+  return nextHeight - previousHeight;
+}
+
+/**
+ * 높이 단이 **줄어드는** 동안(`delta < 0`) 시트가 위로 올라가 생기는 바닥 아래 틈을 메우는 치마 높이(pt, #6151).
+ * 커질 때(`delta >= 0`)는 시트 바닥이 화면 아래로 내려가므로 치마가 필요 없다(0).
+ */
+export function sheetStepSkirtHeight(delta: number): number {
+  if (!(delta < 0)) return 0;
+  return Math.ceil(-delta);
+}
 
 /**
  * 놓고 닫는 슬라이드의 **하한**(ms). 모션 사다리 `instant`(120ms — `docs/design-system/README.md` 모션 표, 폰 사다리는 웹과 값이
@@ -377,7 +411,7 @@ export function dividerIndent(inset: CardInset): number {
 }
 
 /** 목록의 한 줄이 묶음 카드에서 어디에 서는가 — 바깥 모서리와 구분선이 이것으로 갈린다. */
-export type CardPosition = 'only' | 'first' | 'middle' | 'last';
+type CardPosition = 'only' | 'first' | 'middle' | 'last';
 
 export function cardPosition(index: number, count: number): CardPosition {
   if (count <= 1) return 'only';

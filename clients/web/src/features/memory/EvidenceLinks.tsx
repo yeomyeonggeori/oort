@@ -1,13 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/design/lib/cn";
-import {
-  EVIDENCE_VISIBLE_LINKS,
-  evidenceAccessibleLabel,
-  evidenceLabel,
-} from "@momo/core/features/memory/presentation";
+import { EVIDENCE_VISIBLE_LINKS } from "@momo/core/features/memory/presentation";
 import type { MemoryEvidenceLink } from "@momo/core/features/memory/model";
 import { searchHitPath } from "@/features/inbox/anchor";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // Source links under a digest (ADR-0196 D9 「출처: 모든 항목·요약에 근거 메시지
@@ -36,6 +33,7 @@ export function EvidenceLinks({
   testId: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const formatMessage = useFormatMessage();
   if (evidence.length === 0) return null;
   const hidden = Math.max(0, evidence.length - EVIDENCE_VISIBLE_LINKS);
   const shown = expanded ? evidence : evidence.slice(0, EVIDENCE_VISIBLE_LINKS);
@@ -43,7 +41,7 @@ export function EvidenceLinks({
     <ul
       className="mt-2 flex flex-wrap items-center gap-2"
       data-testid={testId}
-      aria-label="근거 메시지"
+      aria-label={formatMessage("memory.evidence.label")}
     >
       {shown.map((link, index) => {
         const sameChannel =
@@ -55,20 +53,20 @@ export function EvidenceLinks({
               <button
                 type="button"
                 className={cn(EVIDENCE_LINK_CLASS)}
-                aria-label={evidenceAccessibleLabel(index)}
+                aria-label={formatMessage("memory.evidence.linkLabel", { n: index + 1 })}
                 data-testid={`${testId}-link`}
                 onClick={() => onJump(link.messageId, link.seq)}
               >
-                {evidenceLabel(index)}
+                {formatMessage("memory.evidence.link", { n: index + 1 })}
               </button>
             ) : (
               <Link
                 to={searchHitPath(link.channelId, link.messageId, link.seq)}
                 className={cn(EVIDENCE_LINK_CLASS)}
-                aria-label={evidenceAccessibleLabel(index)}
+                aria-label={formatMessage("memory.evidence.linkLabel", { n: index + 1 })}
                 data-testid={`${testId}-link`}
               >
-                {evidenceLabel(index)}
+                {formatMessage("memory.evidence.link", { n: index + 1 })}
               </Link>
             )}
           </li>
@@ -83,7 +81,9 @@ export function EvidenceLinks({
             data-testid={`${testId}-more`}
             onClick={() => setExpanded((value) => !value)}
           >
-            {expanded ? "접기" : `근거 ${hidden}개 더 보기`}
+            {expanded
+              ? formatMessage("memory.evidence.fewer")
+              : formatMessage("memory.evidence.more", { count: hidden })}
           </button>
         </li>
       )}

@@ -1,5 +1,5 @@
 //! Personal cloud box — the server's side of the lifecycle (migration 118,
-//! ADR-0197 M1, 성재 결재 2026-10-03).
+//! ADR-0197 M1, owner 결재 2026-10-03).
 //!
 //! ## What the server holds (D10 「서버에 남는 것」)
 //!

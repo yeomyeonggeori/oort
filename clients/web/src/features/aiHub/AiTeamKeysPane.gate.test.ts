@@ -16,6 +16,10 @@ describe("서버의 기본 AI 해석(코드 확인)", () => {
     expect(summary).toContain("REASON_NO_SUMMARY_ROW");
   });
 
+  it("채널 요약이 쉬는 동안 팀 기억도 새 요약을 쌓지 않는다(커서가 움직이지 않음): 「요약 쉬는 중」 까닭 띠의 둘째 문장", () => {
+    expect(summary).toContain("memory summary is not configured: no model is called and no cursor moves");
+  });
+
   it("팀 에이전트·첫 인사: 줄이 없으면 턴은 그대로 간다(맨 위 키)", () => {
     expect(worker).toContain("/// The agent has its own model, or no row is stored: the turn is unchanged.");
     expect(worker).toMatch(/is_welcome\(\) \{\s*DefaultAiRole::Summary/);

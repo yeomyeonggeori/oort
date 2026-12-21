@@ -1,11 +1,12 @@
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import type { DmGroupFacts } from "@momo/core/features/workspace/directory";
+import type { LocaleService } from "@momo/core/i18n";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
 import {
   emptyChannelCopy,
-  EMPTY_ADD_MEMBER_ACTION_LABEL,
-  EMPTY_CONNECT_AGENT_ACTION_LABEL,
-  EMPTY_WRITE_ACTION_LABEL,
+  EMPTY_ADD_MEMBER_ACTION_KEY,
+  EMPTY_CONNECT_AGENT_ACTION_KEY,
+  EMPTY_WRITE_ACTION_KEY,
 } from "@momo/core/features/timeline/model";
 
 // =============================================================================
@@ -24,11 +25,6 @@ import {
 export const CHANNEL_INTRO_ITEM_KEY = "channel-intro";
 
 /** Non-empty channel intro: the start of history, not an invitation to write. */
-export const CHANNEL_INTRO_STARTED = "이 채널의 시작입니다.";
-
-/** Non-empty DM intro: the start of this pair's history. */
-export const DM_INTRO_STARTED = "이 대화의 시작입니다.";
-
 export type ChannelIntroIcon = "hash" | "lock" | "dm";
 
 export interface ChannelIntroActionView {
@@ -72,11 +68,12 @@ export function shouldShowChannelIntro(input: {
   return input.reachedStart || input.messageCount === 0;
 }
 
-function untitledChannelName(name: string): string {
-  return name.trim() === "" ? "이름 없는 채널" : name.trim();
+function untitledChannelName(formatMessage: LocaleService["formatMessage"], name: string): string {
+  return name.trim() === "" ? formatMessage("timeline.channelIntro.untitled") : name.trim();
 }
 
 export function buildChannelIntro(input: {
+  formatMessage: LocaleService["formatMessage"];
   kind: Channel["kind"] | undefined;
   /** Header label: channel name, or DM `displayName` plus `@handle` when needed. */
   name: string;
@@ -96,20 +93,21 @@ export function buildChannelIntro(input: {
   /** Message count is 0. Actions and "첫…" copy only then. */
   empty: boolean;
 }): ChannelIntroView {
-  const copy = emptyChannelCopy(input.kind, input.peer, input.dmGroup);
+  const { formatMessage } = input;
+  const copy = emptyChannelCopy(formatMessage, input.kind, input.peer, input.dmGroup);
   const write: ChannelIntroActionView = {
     kind: "write",
-    label: EMPTY_WRITE_ACTION_LABEL,
+    label: formatMessage(EMPTY_WRITE_ACTION_KEY),
   };
   if (copy.surface === "dm") {
     const named = input.name.trim();
     const title =
       named !== ""
         ? named
-        : input.peer?.displayName?.trim() || "다이렉트 메시지";
+        : input.peer?.displayName?.trim() || formatMessage("timeline.channelIntro.dmTitle");
     const body = input.empty
       ? `${copy.headline}\n\n${copy.detail}`
-      : `${DM_INTRO_STARTED}\n\n${copy.detail}`;
+      : formatMessage("timeline.channelIntro.dmStartedWithDetail", { detail: copy.detail });
     return {
       surface: "dm",
       icon: "dm",
@@ -120,20 +118,20 @@ export function buildChannelIntro(input: {
     };
   }
   const topic = normalizeChannelTopic(input.topic ?? "");
-  const title = untitledChannelName(input.name);
+  const title = untitledChannelName(formatMessage, input.name);
   const actions: ChannelIntroActionView[] = [];
   if (input.empty) {
     actions.push(write);
     if (input.canAddMember) {
       actions.push({
         kind: "add-member",
-        label: EMPTY_ADD_MEMBER_ACTION_LABEL,
+        label: formatMessage(EMPTY_ADD_MEMBER_ACTION_KEY),
       });
     }
     if (input.canConnectAgent) {
       actions.push({
         kind: "connect-agent",
-        label: EMPTY_CONNECT_AGENT_ACTION_LABEL,
+        label: formatMessage(EMPTY_CONNECT_AGENT_ACTION_KEY),
       });
     }
   }
@@ -144,7 +142,7 @@ export function buildChannelIntro(input: {
     body: topic === ""
       ? input.empty
         ? copy.detail
-        : CHANNEL_INTRO_STARTED
+        : formatMessage("timeline.channelIntro.channelStarted")
       : topic,
     isAgent: false,
     actions,

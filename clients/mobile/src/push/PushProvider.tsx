@@ -19,7 +19,15 @@ import {useSession} from '../session/useSession';
 import {getAccessToken, subscribeSession} from '../storage/secureSession';
 import {absoluteApiBase} from '../storage/serverBase';
 import {registerPushCategories} from './categories';
-import {apnsEnvironment, keychainAccessGroup, nativeApprovalHandlerAttached} from './native';
+import {useFormatMessage} from '../i18n/useFormatMessage';
+import {
+  apnsEnvironment,
+  keychainAccessGroup,
+  nativeApprovalHandlerAttached,
+  nativeQueuedReplyStore,
+} from './native';
+import {PUSH_ACTION} from './contract';
+import {drainQueuedReplies, signedInDrainContext} from './queuedReplies';
 import {
   askPushPermission,
   fetchApnsToken,
@@ -70,7 +78,7 @@ const LOG = '[push]';
  * 가장 최근의 본문 탭 (#2569). `token` 은 탭마다 새로 서므로, 받는 쪽은 그것
  * 하나로 「이미 처리했는가」를 판정한다.
  */
-export interface PushArrival {
+interface PushArrival {
   token: number;
   arrival: TapArrival;
 }
@@ -83,7 +91,7 @@ const PushArrivalContext = createContext<PushArrival | null>(null);
  * `gate`가 `ask`일 때만 M3이 선다. `ask()`는 사람이 누른 버튼(M3 [계속],
  * 설정 › 알림)만 부른다. 프로바이더 밖(측정 하네스)에서는 늘 `settled`다.
  */
-export interface PushPrompt {
+interface PushPrompt {
   gate: PushGate | 'checking';
   ask: () => Promise<void>;
 }
@@ -111,6 +119,25 @@ export default function PushProvider({
 }): React.JSX.Element {
   const {workspaceId, member} = useSession();
   const memberId = member.id;
+  const formatMessage = useFormatMessage();
+  const categoryFormatRef = useRef(formatMessage);
+  const categoriesOwed = useRef(false);
+  const refreshCategories = useCallback(async () => {
+    categoriesOwed.current = false;
+    try {
+      await registerPushCategories(categoryFormatRef.current);
+      categoriesOwed.current = false;
+    } catch (cause) {
+      categoriesOwed.current = true;
+      console.error(`${LOG} category registration failed`, cause);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (categoryFormatRef.current === formatMessage) return;
+    categoryFormatRef.current = formatMessage;
+    void refreshCategories();
+  }, [formatMessage, refreshCategories]);
   // 사람이 이 폰의 푸시를 껐는가 (프로필 시트의 「푸시 알림」 스위치, #3924). 아래 등록은
   // 이것이 참인 동안 일어나지 않고, 거짓으로 돌아오면 그 변화로 다시 돈다.
   const optedOut = usePushOptedOut(memberId);
@@ -141,11 +168,8 @@ export default function PushProvider({
       // registered at delivery time, so a notification that lands before this
       // resolves shows with no action buttons and cannot be fixed after the
       // fact.
-      try {
-        await registerPushCategories();
-      } catch (cause) {
-        console.warn(`${LOG} category registration failed`, cause);
-      }
+      // A failed registration is retried on the next foreground (#6036).
+      await refreshCategories();
       if (cancelled) return;
       const standing = await readPushGate();
       if (cancelled) return;
@@ -161,6 +185,7 @@ export default function PushProvider({
     // be registered without signing out and in again.
     const subscription = AppState.addEventListener('change', next => {
       if (next !== 'active') return;
+      if (categoriesOwed.current) void refreshCategories();
       readPushGate()
         .then(standing => {
           if (cancelled) return;
@@ -177,7 +202,7 @@ export default function PushProvider({
       cancelled = true;
       subscription.remove();
     };
-  }, [workspaceId]);
+  }, [refreshCategories, workspaceId]);
 
   const ask = useCallback(async () => {
     try {
@@ -412,6 +437,32 @@ export default function PushProvider({
     return () => subscription.remove();
   }, [workspaceId, memberId]);
 
+  // ---- 3b. 잠금 화면 답장의 보관 목록 (#6036) ------------------------------
+  //
+  // iOS 에서 잠금 화면의 [답장]은 네이티브 처리기가 받아 앱 전용 키체인에 남긴다(`queuedReplies.ts` 머리말).
+  // 보내기는 사람의 세션을 가진 여기서 한다: 로그인한 트리가 서자마자, 앱이 앞으로 돌아올 때마다, 그리고 뒤에서
+  // 살아 있는 JS 가 답장 응답을 들었을 때(아래 리스너). 비우기는 한 번에 하나만 돈다.
+  const formatMessageRef = useRef(formatMessage);
+  formatMessageRef.current = formatMessage;
+  const drainReplies = useCallback(() => {
+    const format = formatMessageRef.current;
+    void drainQueuedReplies(
+      signedInDrainContext(workspaceId, memberId, {
+        drafted: format('mobile.pushReply.drafted'),
+        notSentTitle: format('mobile.pushReply.notSentTitle'),
+        notSentBody: format('mobile.pushReply.notSentBody'),
+      }),
+    );
+  }, [workspaceId, memberId]);
+
+  useEffect(() => {
+    drainReplies();
+    const subscription = AppState.addEventListener('change', next => {
+      if (next === 'active') drainReplies();
+    });
+    return () => subscription.remove();
+  }, [drainReplies]);
+
   // ---- 4. Notification actions, and where a body tap goes -----------------
   //
   // ## 본문 탭은 세 길로 온다 (#2569)
@@ -462,15 +513,23 @@ export default function PushProvider({
   useEffect(() => {
     const subscription = addNotificationResponseReceivedListener(response => {
       deliverTap(response);
+      // 처리기가 이 답장을 목록에 남겼을 수 있다(같은 응답을 먼저 받는다). 보내기는 목록에서 한 번만 — 남기지
+      // 못한 응답은 `handlePushResponse` 가 직접 보낸다(`nativeReplyOutcome`).
+      if (
+        response.actionIdentifier === PUSH_ACTION.quickReply &&
+        nativeQueuedReplyStore() !== null
+      ) {
+        drainReplies();
+      }
       void handlePushResponse(response, {signedInWorkspaceId: workspaceId})
         .then(result => {
           // 원장이 이미 다른 답을 들고 있었으면 그 사실까지 남긴다 (2R H5).
           // 사용자 고지는 아직 없다 — 이 콜백에는 화면이 없다(이탈 보고 참조).
-          const detail =
+          const resultTrace =
             result.kind === 'decided' && result.record === 'settled'
               ? `settled(recordedApproved=${String(result.recordedApproved)})`
               : result.kind;
-          console.log(`${LOG} action ${response.actionIdentifier} -> ${detail}`);
+          console.log(`${LOG} action ${response.actionIdentifier} -> ${resultTrace}`);
         })
         .catch(cause => console.error(`${LOG} action failed`, cause));
     });
@@ -486,7 +545,7 @@ export default function PushProvider({
     if (launchedBy) deliverTap(launchedBy);
 
     return () => subscription.remove();
-  }, [workspaceId, deliverTap]);
+  }, [workspaceId, deliverTap, drainReplies]);
 
   // 다른 곳에서 결정된 승인의 알림을 걷는다(#3926). 앱 안 결정과 알림 버튼은 결정을
   // 보낸 자리에서 직접 걷고, 이 훅은 남이 한 결정을 대기 승인 목록에서 알아챈다.

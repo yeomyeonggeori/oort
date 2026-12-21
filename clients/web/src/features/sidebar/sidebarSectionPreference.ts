@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { slotScopedName } from "@momo/core/lib/accountSet";
+import { getCurrentSlot, subscribeAccountSwitch } from "@/lib/session";
 import type { SidebarSectionId } from "./sidebarSectionModel";
 
 // =============================================================================
@@ -82,23 +84,41 @@ function persistable(collapsed: CollapsedSections): Record<string, boolean> {
   return out;
 }
 
+export function sidebarSectionPreferenceKey(slot: number = getCurrentSlot()): string {
+  return slotScopedName(SIDEBAR_SECTIONS_COLLAPSED_STORAGE_KEY, slot);
+}
+
 function read(
-  storage: PreferenceStorage | null = browserStorage()
+  storage: PreferenceStorage | null = browserStorage(),
+  slot: number = getCurrentSlot()
 ): CollapsedSections {
   try {
     return parseCollapsed(
-      storage?.getItem(SIDEBAR_SECTIONS_COLLAPSED_STORAGE_KEY) ?? null
+      storage?.getItem(sidebarSectionPreferenceKey(slot)) ?? null
     );
   } catch {
     return { ...OPEN };
   }
 }
 
-let collapsed: CollapsedSections = read();
+const collapsedBySlot = new Map<number, CollapsedSections>();
 const listeners = new Set<() => void>();
 
-export function sidebarSectionsCollapsed(): CollapsedSections {
-  return collapsed;
+function emit(): void {
+  for (const listener of listeners) listener();
+}
+
+subscribeAccountSwitch(() => {
+  emit();
+});
+
+export function sidebarSectionsCollapsed(slot: number = getCurrentSlot()): CollapsedSections {
+  let current = collapsedBySlot.get(slot);
+  if (current === undefined) {
+    current = read(browserStorage(), slot);
+    collapsedBySlot.set(slot, current);
+  }
+  return current;
 }
 
 export function subscribeSidebarSections(listener: () => void): () => void {
@@ -111,33 +131,49 @@ export function subscribeSidebarSections(listener: () => void): () => void {
 export function setSidebarSectionCollapsed(
   id: SidebarSectionId,
   next: boolean,
-  storage: PreferenceStorage | null = browserStorage()
+  storage: PreferenceStorage | null = browserStorage(),
+  slot: number = getCurrentSlot()
 ): void {
-  if ((collapsed[id] ?? false) === next) return;
-  collapsed = { ...collapsed, [id]: next };
+  const current = sidebarSectionsCollapsed(slot);
+  if ((current[id] ?? false) === next) return;
+  const updated = { ...current, [id]: next };
+  collapsedBySlot.set(slot, updated);
   try {
     storage?.setItem(
-      SIDEBAR_SECTIONS_COLLAPSED_STORAGE_KEY,
-      JSON.stringify(persistable(collapsed))
+      sidebarSectionPreferenceKey(slot),
+      JSON.stringify(persistable(updated))
     );
   } catch {
     // Storage denial only narrows persistence to this tab.
   }
-  for (const listener of listeners) listener();
+  emit();
+}
+
+export function forgetSidebarSectionPreference(slot: number): void {
+  collapsedBySlot.delete(slot);
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(sidebarSectionPreferenceKey(slot));
+    }
+  } catch {
+    // Storage unavailable: nothing persisted to erase.
+  }
+  emit();
 }
 
 export function useSidebarSectionsCollapsed(): CollapsedSections {
   return useSyncExternalStore(
     subscribeSidebarSections,
-    sidebarSectionsCollapsed,
-    sidebarSectionsCollapsed
+    () => sidebarSectionsCollapsed(),
+    () => sidebarSectionsCollapsed()
   );
 }
 
 /** Test seam that models a reload from persistent storage. */
 export function reloadSidebarSectionPreferenceForTest(
-  storage: PreferenceStorage | null
+  storage: PreferenceStorage | null,
+  slot: number = getCurrentSlot()
 ): void {
-  collapsed = read(storage);
-  for (const listener of listeners) listener();
+  collapsedBySlot.set(slot, read(storage, slot));
+  emit();
 }

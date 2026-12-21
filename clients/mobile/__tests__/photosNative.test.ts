@@ -226,26 +226,31 @@ describe('자산 → 파일', () => {
       mime: 'image/jpeg',
       sizeBytes: 2048,
       sizeKnown: true,
+      uploadSource: 'library',
     });
     expect(onDownloading).not.toHaveBeenCalled();
     // 복사본이 사는 디렉터리가 만들어졌다.
     expect(fileSystem.__files.has(copies[0].to)).toBe(true);
   });
 
-  it('HEIC 는 이미지 변환기로 JPEG 품질 0.9 로 다시 쓰고, 쓴 뒤 두 객체를 놓는다', async () => {
+  it('HEIC 는 이미지 변환기로 긴 변 2560 · JPEG 품질 0.8 로 다시 쓰고, 쓴 뒤 두 객체를 놓는다', async () => {
     mediaLibrary.__state.info.set('h1', {localUri: 'file:///library/IMG_H1.HEIC'});
     const release = jest.fn();
     const saveAsync = jest.fn(async () => ({
       uri: 'file:///cache/ImageManipulator/out.jpg',
-      width: 4032,
-      height: 3024,
+      width: 2560,
+      height: 1920,
     }));
-    const renderAsync = jest.fn(async () => ({width: 4032, height: 3024, saveAsync, release}));
+    const renderAsync = jest.fn(async () => ({width: 2560, height: 1920, saveAsync, release}));
     const contextRelease = jest.fn();
-    manipulator.ImageManipulator.manipulate.mockImplementationOnce(() => ({
+    const resize = jest.fn();
+    const context = {
+      resize,
       renderAsync,
       release: contextRelease,
-    }));
+    };
+    resize.mockReturnValue(context);
+    manipulator.ImageManipulator.manipulate.mockImplementationOnce(() => context);
     fileSystem.__state.sizes.set(norm('file:///cache/ImageManipulator/out.jpg'), 777);
     fileSystem.__files.add(norm('file:///cache/ImageManipulator/out.jpg'));
 
@@ -255,8 +260,9 @@ describe('자산 → 파일', () => {
     expect(manipulator.ImageManipulator.manipulate).toHaveBeenCalledWith(
       'file:///library/IMG_H1.HEIC',
     );
+    expect(resize).toHaveBeenCalledWith({width: 2560, height: 1920});
     expect(saveAsync).toHaveBeenCalledWith({compress: HEIC_JPEG_QUALITY, format: 'jpeg'});
-    expect(HEIC_JPEG_QUALITY).toBe(0.9);
+    expect(HEIC_JPEG_QUALITY).toBe(0.8);
     expect(release).toHaveBeenCalledTimes(1);
     expect(contextRelease).toHaveBeenCalledTimes(1);
     expect(copies).toHaveLength(0);
@@ -266,6 +272,7 @@ describe('자산 → 파일', () => {
       mime: 'image/jpeg',
       sizeBytes: 777,
       sizeKnown: true,
+      uploadSource: 'library',
     });
   });
 
@@ -273,7 +280,8 @@ describe('자산 → 파일', () => {
     mediaLibrary.__state.info.set('h2', {localUri: 'file:///library/IMG_H2.HEIC'});
     const release = jest.fn();
     const contextRelease = jest.fn();
-    manipulator.ImageManipulator.manipulate.mockImplementationOnce(() => ({
+    const context = {
+      resize: jest.fn(),
       renderAsync: async () => ({
         saveAsync: async () => {
           throw new Error('encode failed');
@@ -281,7 +289,9 @@ describe('자산 → 파일', () => {
         release,
       }),
       release: contextRelease,
-    }));
+    };
+    context.resize.mockReturnValue(context);
+    manipulator.ImageManipulator.manipulate.mockImplementationOnce(() => context);
     await expect(
       nativePhotoPorts.resolvePhoto(asset('h2', 'IMG_H2.HEIC'), {onDownloading: jest.fn()}),
     ).rejects.toThrow('encode failed');

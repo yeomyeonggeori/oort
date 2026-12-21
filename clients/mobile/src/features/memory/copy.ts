@@ -20,7 +20,7 @@ export const MISSED_NOT_SUMMARIZED =
   '아직 요약을 만들지 못했어요. 만들어지면 여기에 보여 줄게요.';
 export const MISSED_EMPTY = '요약할 만큼 쌓인 대화가 아직 없어요.';
 export const MISSED_PARTIAL = '가장 최근 대화는 아직 요약하지 못했어요.';
-export const EVIDENCE_LABEL = '근거';
+const EVIDENCE_LABEL = '근거';
 
 export type MissedOffCause =
   | 'workspace'

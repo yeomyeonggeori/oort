@@ -222,7 +222,9 @@ export function TeamAiStage({
   const renameFailure =
     result === null || result.renameError === null
       ? null
-      : `${formatMessage(TEAM_AI_RENAME_ERROR_COPY[teamAiRenameErrorKind(result.renameError)])} ${formatMessage("teamAi.stage.renameFailedNote")}`;
+      : formatMessage("onboarding.teamAi.renameFailed", {
+          reason: formatMessage(TEAM_AI_RENAME_ERROR_COPY[teamAiRenameErrorKind(result.renameError)]),
+        });
 
   const setupError = teamAiSetupErrorCopy(enable.error);
   const noticeKind = teamAiNoticeKind(roles);

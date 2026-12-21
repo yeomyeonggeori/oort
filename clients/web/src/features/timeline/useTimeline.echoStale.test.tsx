@@ -174,14 +174,28 @@ async function arrive(message: Message): Promise<void> {
   });
 }
 
-/** 지금 보내다 실패한 글 하나(연결 끊김). */
+/**
+ * 지금 보내다 실패한 글 하나. #6804: 연결 끊김은 이제 5분까지 실패 줄 없이 스스로 다시 보내므로(보내는 중), 곧바로 실패 줄이 서는 실패(알 수 없는
+ * 오류)로 「밤새 실패로 남은 글」을 만든다. 끊김이 그대로 이어 보내지는 경우는 `sendRetrying`이다.
+ */
 async function sendFailing(body: string): Promise<string> {
-  api.sendMessage.mockRejectedValueOnce(new NetworkError("unreachable", 15_000));
+  api.sendMessage.mockRejectedValueOnce(new Error("boom"));
   await act(async () => {
     await out.t!.send(body);
   });
   const row = out.t!.pending.find((p) => p.body === body);
   expect(row?.status).toBe("failed");
+  return row!.clientMsgId;
+}
+
+/** 지금 보내다 연결이 끊긴 글 하나: 실패 줄 없이 보내는 중 모양 그대로 다시 보낼 차례를 기다린다(#6804). */
+async function sendRetrying(body: string): Promise<string> {
+  api.sendMessage.mockRejectedValueOnce(new NetworkError("unreachable", 15_000));
+  await act(async () => {
+    await out.t!.send(body);
+  });
+  const row = out.t!.pending.find((p) => p.body === body);
+  expect(row?.status).toBe("sending");
   return row!.clientMsgId;
 }
 
@@ -230,13 +244,14 @@ describe("#5624 H1 — 밤에 못 보낸 글을 다음 날 다시 보내도 날 
       await out.t!.send("앞 글");
     });
     vi.setSystemTime(on(9, 10, 47, 30));
-    const failed = await sendFailing("이어 보낸 글");
+    const failed = await sendRetrying("이어 보낸 글");
     // 3분 뒤 연결이 돌아온다: 훅이 같은 멱등 키로 저절로 다시 보내고, 서버는 그때(10:50:31)를 찍는다.
     vi.setSystemTime(on(9, 10, 50, 30));
     api.sendMessage.mockResolvedValueOnce(said(ME, "이어 보낸 글", on(9, 10, 50, 31)));
     await act(async () => {
       window.dispatchEvent(new Event("online"));
-      await Promise.resolve();
+      // 보내기 줄은 신호를 받은 다음 차례(타이머 0)에 보낸다.
+      await new Promise((resolve) => setTimeout(resolve, 5));
     });
     await act(async () => {
       await Promise.resolve();

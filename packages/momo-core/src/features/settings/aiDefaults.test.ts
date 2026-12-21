@@ -85,14 +85,14 @@ describe("개인 행 선택지와 모델 줄", () => {
   it("운영자가 아니면(403)·로딩·오류면 팀 키가 있다고도 없다고도 하지 않는다", () => {
     const hidden = input({ teamKey: { status: "hidden" } });
     expect(optionsFor("appCommand", hidden)).toEqual([]);
-    expect(resolveRow("summary", {}, hidden)).toEqual({ state: "ok", using: "팀 AI 키 · 운영자만 바꿔요", note: null });
-    expect(resolveRow("appCommand", {}, input({ teamKey: { status: "loading" } })).using).toBe("팀 AI 키를 확인하고 있어요");
-    expect(resolveRow("teamAgent", {}, input({ teamKey: { status: "error" } })).using).toBe("팀 키만 · 팀 AI 키를 불러오지 못했어요");
+    expect(resolveRow("summary", {}, hidden)).toEqual({ state: "ok", using: "팀 API 키 · 운영자만 바꿔요", note: null });
+    expect(resolveRow("appCommand", {}, input({ teamKey: { status: "loading" } })).using).toBe("팀 API 키를 확인하고 있어요");
+    expect(resolveRow("teamAgent", {}, input({ teamKey: { status: "error" } })).using).toBe("팀 키만 · 팀 API 키를 불러오지 못했어요");
   });
 
   it("팀 키 이름은 서버 주소의 호스트만(선택 칸 폭), 출처 글자는 반복하지 않는다", () => {
     const [team] = optionsFor("appCommand", input());
-    expect(team?.name).toBe("팀 AI 키 · api.openai.com");
+    expect(team?.name).toBe("팀 API 키 · api.openai.com");
     expect(team?.source).toBeNull();
     expect(teamKeyHost("https://openrouter.ai/api/v1")).toBe("openrouter.ai");
     expect(teamKeyHost("사내 게이트웨이")).toBe("사내 게이트웨이");

@@ -36,11 +36,12 @@ import {
   installAppClock,
   SHELL_WAIT_TEST_TIMEOUT_MS,
 } from './fixtures/fakeClock';
+import {pinReduceMotion} from './fixtures/reduceMotion';
 
 // =============================================================================
 // 「버벅임」을 숫자로 잠근다 (goal RN-P2a / #997)
 //
-// 성재, iPhone 17 릴리스 빌드: *"화면이동간에 버벅임, 스크롤 버벅임"*.
+// iOS 릴리스 빌드에서 화면 이동과 스크롤 중 발생하던 불필요한 재렌더 버벅임을 차단한다.
 //
 // ## 왜 프로파일러가 아니라 렌더 수인가
 //
@@ -96,8 +97,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const LOGIN_BODY = {
@@ -124,7 +125,7 @@ function rosterMember(over: Record<string, unknown>) {
 }
 
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({
     id: KIM_AGENT,
     kind: 'agent',
@@ -456,7 +457,7 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
     expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.approval));
   });
 
-  it('메시지가 하나 도착하면 그 한 행만 그려진다 — 나머지는 0', async () => {
+  it.each([99, 188])('메시지 %i가 도착하면 새 행과 모서리가 바뀐 행만 그려진다', async seq => {
     await openConversation();
     const before = mountedRows();
     resetMessageRowRenderCount();
@@ -467,9 +468,9 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
         data: {
           type: 'message.new',
           v: 1,
-          ts: BASE_MS + 99_000,
-          seq: 99,
-          payload: framePayload(99),
+          ts: BASE_MS + seq * 1000,
+          seq,
+          payload: framePayload(seq),
         },
       });
     });
@@ -482,7 +483,9 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
     // 도착한 행 하나. `buildTimelineItems` 는 항목 객체를 **전부** 새로 만들므로
     // 모든 셀이 `renderItem` 을 다시 부르지만, 값이 같은 행은 memo 에서 멈춘다.
     // 이 숫자가 `before + 1` 이 되는 순간이 그 memo 가 죽은 순간이다.
-    expect(messageRowRenderCount()).toBe(1);
+    // 8초에서 99초로 이어질 때만 직전 행의 아래 모서리도 바뀐다. 188초면 정확히 3분이다.
+    if (seq === 99) expect(messageRowRenderCount()).toBe(2);
+    else expect(messageRowRenderCount()).toBe(1);
   });
 
   it('리스트가 들고 있는 renderItem 은 화면이 다시 그려져도 같은 함수다', async () => {
@@ -553,6 +556,10 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
     // 방향의 안전성은 코얼레싱 자체의 논거가 이미 증명한다: 서버가 클램프하고
     // 뒤로 가지 않으므로 **일찍 보내는 것은 언제나 안전**하다. 위험한 것은 안
     // 보내는 쪽뿐이다.
+    //
+    // 「떠난다」는 누른 즉시 화면이 걷히는 것이다 — 대화 층의 물러나는 움직임(#6150, 180ms)이 끼면 아래 50ms 안에 언마운트가 오지 않는다.
+    // 그 움직임은 `conversationLayerMotion.test.tsx` 가 잰다.
+    const releaseMotion = await pinReduceMotion(true);
     await openConversation();
     const fetchMock = globalThis.fetch as unknown as jest.Mock;
     const cursorPuts = () =>
@@ -586,6 +593,7 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
 
     // 타이머가 울릴 시간은 없었다. 그래도 보고돼야 한다.
     expect(cursorPuts()).toBe(before + 1);
+    releaseMotion();
   });
 
   // ===========================================================================

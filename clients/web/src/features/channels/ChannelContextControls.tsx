@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Check, MoreHorizontal, UserMinus, Users } from "lucide-react";
-import type { RosterMember } from "@momo/core/lib/api";
+import { Check, Hash, MoreHorizontal, UserMinus, Users } from "lucide-react";
+import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
 import {
   channelHeadCount,
   memberPanelGroupOf,
-  memberPanelHeadingKey,
+  memberPanelHeadingLabelKey,
   memberPanelSections,
   memberPanelSnapshot,
   type MemberPanelGroup,
 } from "@momo/core/features/channels/memberPanel";
 import { canRemoveFromChannel } from "@momo/core/features/channels/memberRemove";
+import type { RailPhase } from "@momo/core/features/agents/activityRail";
 import type { ChannelAgentNow } from "@momo/core/features/agents/channelAgentNow";
 import type { ElapsedParts } from "@momo/core/features/agents/runPhase";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import {
   statusDotTooltip,
   withOwnConnection,
 } from "@momo/core/features/presence/statusDot";
+import { releaseInert, useInertRefWhile } from "@/app/inert";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
@@ -31,9 +34,10 @@ import { useChannelMemberNow, type ChannelMemberNow } from "./useChannelMemberNo
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogTitle,
+  DialogHeader,
   restoreDialogOpenerFocus,
   useRestoreFocusOnClose,
 } from "@/design/ui/dialog";
@@ -46,8 +50,9 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { useInlineConfirm } from "@/design/ui/inlineConfirm";
+import { ListGroup, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
 import { Avatar } from "@/features/timeline/MessageRow";
-import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
+import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { cn } from "@/design/lib/cn";
 import { BlockedReason } from "@/features/common/BlockedReason";
@@ -88,6 +93,7 @@ export function ChannelTopicDialog({
   onOpenChange: (open: boolean) => void;
   opener: RefObject<HTMLElement | null>;
 }) {
+  const formatMessage = useFormatMessage();
   const normalized = normalizeChannelTopic(topic);
   useRestoreFocusOnClose(open && normalized !== "", opener);
   if (normalized === "") return null;
@@ -96,51 +102,48 @@ export function ChannelTopicDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         opener={opener.current}
-        className="gap-4 p-4"
         data-testid="channel-topic-dialog"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           restoreDialogOpenerFocus(opener.current);
         }}
       >
-        <div className="flex min-w-0 flex-col gap-1">
-          <DialogTitle>채널 토픽</DialogTitle>
+        <DialogHeader
+          icon={<Hash aria-hidden="true" />}
+          title={formatMessage("channels.topic.title")}
+          showClose
+        />
+        <DialogBody className="mb-6">
           <DialogDescription
-            className="whitespace-pre-wrap break-words text-ink"
+            className="whitespace-pre-wrap text-body text-ink"
             data-testid="channel-topic-full"
           >
             {normalized}
           </DialogDescription>
-        </div>
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            data-testid="channel-topic-close"
-          >
-            닫기
-          </Button>
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );
 }
 
 // =============================================================================
-// 멤버 줄의 「지금」 (#5686, ADR-0220 P4 ① 한 줄 상태 층).
+// 멤버 줄의 「지금」 (#5686, ADR-0220 P4 ① 한 줄 상태 층 · #6486/#6527 §2.14 ①).
 //
-//   [얼굴●] grok  @grok
-//           작업 중 · 설계 문서 읽는 중 [에이전트 보고] · 4분째 · +1
-//   [얼굴●] 김도현  @dohyun
-//           📅 회의 중
+//   [얼굴●] grok
+//           @grok · 작업 중 · 설계 문서 읽는 중 [에이전트 보고] · 4분째 · +1
+//   [얼굴●] 김도현  나
+//           @dohyun · 📅 회의 중
 //
-// 사람: 아바타 모서리 점(접속·자리 비움·방해 금지·접속 없음, 「사람」 화면과 같은 `AvatarWithPresence`)과 본인이
-// 쓴 상태 글(`useCustomStatusView`: 기한이 지나면 안 보임). 자리 비움·방해 금지만 낱말로도 선다. 보고 있는 채널·
-// 입력 중 같은 자동 활동은 싣지 않는다(owner 2026-11-12).
-// 에이전트: 생존 점(DM 줄과 같은 `useDmStatusDot`)과, 이 채널에 안 끝난 run이 있으면 코어 `channelAgentNow`의 한
-// 줄. 없으면 생존 낱말.
+// 사람·에이전트 모두 같은 두 층 문법이다: 첫 층은 이름(사람 내 줄은 「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · …).
+// 상태가 없는 줄에서도 둘째 층에 @핸들이 서서 글이 위로 쏠리지 않고, 좁은 폭에서 한쪽 핸들만 사라지지 않는다(#6486 · #6527).
+// 사람: 아바타 모서리 점(접속·자리 비움·방해 금지·접속 없음, 「사람」 화면과 같은 `AvatarWithPresence`)과 본인이 쓴 상태 글
+// (`useCustomStatusView`: 기한이 지나면 안 보임). 자리 비움·방해 금지만 낱말로도 선다. 보고 있는 채널·입력 중 같은 자동
+// 활동은 싣지 않는다(owner 2026-11-12).
+// 에이전트: 생존 점(DM 줄과 같은 `useDmStatusDot`)과, 이 채널에 안 끝난 run이 있으면 @핸들 뒤에 코어 `channelAgentNow`의
+// 한 줄. 없으면 @핸들 뒤에 생존 낱말. 좁아질 때는 ① @핸들(바닥 유지·말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 →
+// ④ @핸들(과 그 뒤 가운뎃점) 통째로 접힘 → ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘 차례로 양보하고, 작업·생존 낱말과
+// 경과 시간은 어느 폭·글자 크기에서도 온전하다(접힌 핸들과 조각은 화면 낭독에 남는다).
+// 예외(#6614): 같은 패널에 이름이 같은 에이전트가 둘 이상이면 그 줄에서는 ④ 핸들 통째 접힘을 건너뛰고 핸들을 말줄임으로 남긴다.
 //
 // **줄 높이는 상태와 무관하게 같다.** 두 줄 모두 높이가 자기 글자 역할의 줄 높이 하나로 고정이고(`h-lh`), 둘째 줄은
 // 비어 있어도 선다. 글은 한 줄을 넘지 않는다(`truncate`). 그래서 run이 끝나고, 단계가 바뀌고, 상태 글이 생기거나 지워져도 아래 줄이 밀리지
@@ -150,17 +153,23 @@ export function ChannelTopicDialog({
 // 줄은 이번에도 눌리지 않는다(프로필 연결은 이 칸 밖이다).
 // =============================================================================
 
-const ROW_CLASS = "flex items-center gap-3 border-b border-line px-4 py-2 last:border-b-0";
 /**
  * 둘째 줄. **높이가 줄 높이 하나로 고정**이다(`h-lh` = 이 줄 글자 역할의 줄 높이): 비어 있어도, 글꼴이 다른 글자(이모지·
  * 한글 대체 글꼴)가 와도, 작은 표지가 섞여도 같은 높이다. 넘친 글은 잘린다(`truncate`·`overflow-hidden`).
  * 높이를 글에 맡기면 WebKit은 대체 글꼴의 위아래 여백만큼 줄을 키운다(실측 17.1 → 17.95px, 브라우저 시험).
  */
 const NOW_LINE_CLASS = "flex h-lh min-w-0 items-center gap-1 overflow-hidden text-meta text-ink-muted";
-/** 첫 줄(이름·핸들). 같은 이유로 본문 줄 높이 하나로 고정이다. */
-const IDENTITY_LINE_CLASS = "flex h-lh min-w-0 items-baseline gap-2 overflow-hidden text-body";
 
 type Format = ReturnType<typeof useFormatMessage>;
+
+const PHASE_WORD_KEYS: Readonly<Record<RailPhase, PlainMessageKey>> = {
+  received: "timeline.memberPanel.phaseReceived",
+  woken: "timeline.memberPanel.phaseWoken",
+  claimed: "timeline.memberPanel.phaseClaimed",
+  working: "timeline.memberPanel.phaseWorking",
+  approval: "timeline.memberPanel.phaseApproval",
+  paused: "timeline.memberPanel.phasePaused",
+};
 
 function elapsedText(parts: ElapsedParts, formatMessage: Format): string {
   switch (parts.unit) {
@@ -175,7 +184,7 @@ function elapsedText(parts: ElapsedParts, formatMessage: Format): string {
 
 /** 에이전트 줄의 보조기술 문장 조각(보이는 조각과 같은 사실, 같은 차례). */
 function agentNowSpoken(line: ChannelAgentNow, formatMessage: Format): string[] {
-  const parts = [line.word];
+  const parts = [formatMessage(PHASE_WORD_KEYS[line.phase])];
   if (line.stage !== undefined) {
     parts.push(formatMessage("timeline.memberPanel.stageSpoken", { stage: line.stage }));
   } else if (line.request !== undefined) {
@@ -189,15 +198,31 @@ function agentNowSpoken(line: ChannelAgentNow, formatMessage: Format): string[] 
 }
 
 function AgentNowLine({
+  handle,
   line,
   stale,
+  keepHandle,
   formatMessage,
 }: {
+  handle: string;
   line: ChannelAgentNow;
   /** 마지막으로 받은 때의 사실이다(끊김·다시 읽기 실패): 낱말을 확인된 것처럼 칠하지 않는다(레일의 끊긴 줄과 같은 이유). */
   stale: boolean;
+  /** 같은 패널에 이름이 같은 에이전트가 둘 이상이면 좁은 폭에서도 핸들을 접지 않고 말줄임으로 남긴다(#6614). */
+  keepHandle: boolean;
   formatMessage: Format;
 }) {
+  const hasDetail = line.stage !== undefined || line.request !== undefined;
+  const collapseHandle = hasDetail && !keepHandle;
+  const stageCollapseClass = keepHandle ? "agent-now-stage-collapse-with-handle" : "agent-now-stage-collapse";
+  const requestCollapseClass = keepHandle ? "agent-now-request-collapse-with-handle" : "agent-now-request-collapse";
+  const keepHandleExpandClass = keepHandle
+    ? line.stage !== undefined
+      ? "agent-now-handle-keep-stage"
+      : line.request !== undefined
+        ? "agent-now-handle-keep-request"
+        : undefined
+    : undefined;
   return (
     <span
       className={NOW_LINE_CLASS}
@@ -206,18 +231,36 @@ function AgentNowLine({
       data-phase={line.phase}
       data-stale={stale ? "" : undefined}
     >
-      <span className={cn("shrink-0", stale ? undefined : line.needsHuman ? "text-warn" : "text-ink")}>
-        {line.word}
+      {/* 첫 층에 이름이 있으므로 작업 줄의 @핸들은 남는 자리만 받는다(상한 1/5, 바닥 3em 유지 뒤 단계 글보다 먼저 통째로 접힘).
+          같은 이름 에이전트가 둘 이상이면 핸들을 접지 않고 말줄임으로 남긴다(#6614). */}
+      <span
+        className={cn(
+          "truncate",
+          hasDetail
+            ? handle.length > 3
+              ? keepHandle
+                ? cn("shrink-4", keepHandleExpandClass)
+                : "agent-now-handle max-w-1/5 shrink-4 agent-now-handle-collapse"
+              : cn("shrink-0 whitespace-nowrap", collapseHandle && "agent-now-handle-collapse")
+            : "min-w-0"
+        )}
+        data-testid="channel-member-handle"
+      >
+        @{handle}
+      </span>
+      <span className={cn("shrink-0", collapseHandle && "agent-now-handle-collapse")} aria-hidden="true">·</span>
+      <span className={cn("shrink-0 whitespace-nowrap", stale ? undefined : line.needsHuman ? "text-warn" : "text-ink")}>
+        {formatMessage(PHASE_WORD_KEYS[line.phase])}
       </span>
       {line.stage !== undefined ? (
         <>
-          <span className="shrink-0">·</span>
-          <span className="min-w-0 truncate" data-testid="channel-member-stage">
+          <span className={cn("shrink-0", stageCollapseClass)} aria-hidden="true">·</span>
+          <span className={cn("min-w-0 shrink truncate", stageCollapseClass)} data-testid="channel-member-stage">
             {line.stage}
           </span>
-          {/* 단계는 에이전트가 스스로 알린 글이다(ADR-0200 증보 7 ①): 표지가 곁에 서고 좁은 칸에서도 줄지 않는다. */}
+          {/* 단계는 에이전트가 스스로 알린 글이다(ADR-0200 증보 7 ①): 보일 때는 온전하고, 접힐 때는 단계 글과 함께 접힌다. */}
           <span
-            className="shrink-0 rounded-sm border border-line px-1 text-timestamp"
+            className={cn("shrink-0 whitespace-nowrap rounded-sm border border-line px-1 text-timestamp", stageCollapseClass)}
             data-testid="channel-member-agent-report"
           >
             {formatMessage("timeline.workRecord.sourceAgent")}
@@ -225,43 +268,29 @@ function AgentNowLine({
         </>
       ) : line.request !== undefined ? (
         <>
-          <span className="shrink-0">·</span>
-          <span className="min-w-0 truncate" data-testid="channel-member-request">
+          <span className={cn("shrink-0", requestCollapseClass)} aria-hidden="true">·</span>
+          <span className={cn("min-w-0 shrink truncate", requestCollapseClass)} data-testid="channel-member-request">
             {formatMessage("timeline.memberPanel.request", { text: line.request })}
           </span>
         </>
       ) : null}
       {line.elapsed !== undefined && (
         <>
-          <span className="shrink-0">·</span>
-          <span className="shrink-0" data-numeric data-testid="channel-member-elapsed">
+          <span className="shrink-0" aria-hidden="true">·</span>
+          <span className="shrink-0 whitespace-nowrap" data-numeric data-testid="channel-member-elapsed">
             {elapsedText(line.elapsed, formatMessage)}
           </span>
         </>
       )}
       {line.extra > 0 && (
-        <span className="shrink-0" data-numeric data-testid="channel-member-more">
+        <span
+          className={cn("shrink-0 whitespace-nowrap", hasDetail && "agent-now-more")}
+          data-numeric
+          data-testid="channel-member-more"
+        >
           {formatMessage("timeline.memberPanel.moreRuns", { count: line.extra })}
         </span>
       )}
-    </span>
-  );
-}
-
-function RowIdentity({ member }: { member: RosterMember }) {
-  return (
-    <span className={IDENTITY_LINE_CLASS}>
-      <span
-        className={cn(
-          "min-w-0 truncate font-semibold",
-          member.kind === "agent" ? "text-agent" : "text-ink"
-        )}
-      >
-        {member.displayName}
-      </span>
-      {/* 이름이 먼저다: 핸들은 남는 자리만 받고(`flex-1` = 기준 폭 0), 글 칸이 20rem보다 좁으면(폰 폭) 통째로 접는다 —
-          「@…」 같은 조각을 세우지 않는다. 핸들은 낭독 문장에 그대로 있다. */}
-      <span className="min-w-0 flex-1 truncate text-meta text-ink-muted @max-xs:hidden">@{member.handle}</span>
     </span>
   );
 }
@@ -349,11 +378,13 @@ function MemberRowMenu({
 function HumanMemberRow({
   member,
   group,
+  isSelf,
   onRemove,
   formatMessage,
 }: {
   member: RosterMember;
   group: MemberPanelGroup;
+  isSelf: boolean;
   /** 있으면 줄 끝 ⋯ 이 선다(보는 사람이 이 사람을 내보낼 수 있을 때만). */
   onRemove?: RemoveRequest;
   formatMessage: Format;
@@ -362,35 +393,65 @@ function HumanMemberRow({
   const { visible: custom, accessible } = useCustomStatusView(member);
   // 자리 비움·방해 금지는 사람이 스스로 정한 상태라 낱말로도 선다. 접속 중·접속 없음은 묶음 머리가 이미 말한다.
   const declared = dot !== null && (dot.tone === "warn" || dot.tone === "danger") ? dot : null;
-  const spoken = [member.displayName, `@${member.handle}`, dot?.label, accessible].filter(
-    (part): part is string => part !== undefined && part !== null && part !== ""
-  );
+  const spoken = [
+    member.displayName,
+    isSelf ? formatMessage("memberList.row.self") : null,
+    `@${member.handle}`,
+    dot?.label,
+    accessible,
+  ].filter((part): part is string => part !== undefined && part !== null && part !== "");
   return (
-    <li
-      className={ROW_CLASS}
+    <StaticListRow
       data-testid="channel-member-item"
       data-member-id={member.id}
       data-member-kind={member.kind}
       data-member-group={group}
-    >
-      <AvatarWithPresence member={member}>
-        <Avatar member={member} />
-      </AvatarWithPresence>
-      <span className="@container flex min-w-0 flex-1 flex-col" aria-hidden="true">
-        <RowIdentity member={member} />
-        <span className={NOW_LINE_CLASS} data-testid="channel-member-now" data-now={custom ? "status" : declared ? "presence" : "none"}>
-          {custom ? (
-            <CustomStatusMark status={custom} className="min-w-0" />
-          ) : declared ? (
-            <span className={cn("min-w-0 truncate", declared.tone === "danger" ? "text-danger" : "text-warn")}>
-              {declared.label}
+      stackAriaHidden
+      leading={
+        <AvatarWithPresence member={member}>
+          <Avatar member={member} />
+        </AvatarWithPresence>
+      }
+      title={
+        <>
+          <span className="min-w-0 truncate font-semibold text-ink">{member.displayName}</span>
+          {isSelf ? (
+            <span className="shrink-0 text-meta text-ink-muted" data-testid="channel-member-self">
+              {formatMessage("memberList.row.self")}
             </span>
           ) : null}
+        </>
+      }
+      subtitle={
+        <span
+          className={NOW_LINE_CLASS}
+          data-testid="channel-member-now"
+          data-now={custom ? "status" : declared ? "presence" : "none"}
+        >
+          <span
+            className={cn("min-w-0 truncate", (custom || declared) && "max-w-1/2 shrink-0")}
+            data-testid="channel-member-handle"
+          >
+            @{member.handle}
+          </span>
+          {custom ? (
+            <>
+              <span className="shrink-0" aria-hidden="true">·</span>
+              <CustomStatusMark status={custom} className="min-w-0" />
+            </>
+          ) : declared ? (
+            <>
+              <span className="shrink-0" aria-hidden="true">·</span>
+              <span className={cn("min-w-0 truncate", declared.tone === "danger" ? "text-danger" : "text-warn")}>
+                {declared.label}
+              </span>
+            </>
+          ) : null}
         </span>
-      </span>
-      <span className="sr-only">{spoken.join(", ")}</span>
-      {onRemove ? <MemberRowMenu member={member} onRemove={onRemove} formatMessage={formatMessage} /> : null}
-    </li>
+      }
+      trailing={onRemove ? <MemberRowMenu member={member} onRemove={onRemove} formatMessage={formatMessage} /> : null}
+      srSummary={spoken.join(", ")}
+    />
   );
 }
 
@@ -399,6 +460,7 @@ function AgentMemberRow({
   group,
   line,
   stale,
+  duplicateName,
   mayAct,
   nowMs,
   formatMessage,
@@ -407,6 +469,7 @@ function AgentMemberRow({
   group: MemberPanelGroup;
   line: ChannelAgentNow | undefined;
   stale: boolean;
+  duplicateName: boolean;
   mayAct: boolean;
   nowMs: number;
   formatMessage: Format;
@@ -420,36 +483,52 @@ function AgentMemberRow({
     ...(line !== undefined ? agentNowSpoken(line, formatMessage) : dot !== null ? [dot.label] : []),
   ];
   return (
-    <li
-      className={ROW_CLASS}
+    <StaticListRow
       data-testid="channel-member-item"
       data-member-id={member.id}
       data-member-kind={member.kind}
       data-member-group={group}
-    >
-      <AvatarStatus
-        face={32}
-        tone={dot?.tone ?? null}
-        kind="agent"
-        dotTestId="agent-liveness-dot"
-        data-testid="avatar-with-liveness"
-        data-status-tone={dot?.tone}
-        title={dot ? statusDotTooltip(dot) : undefined}
-      >
-        <Avatar member={member} />
-      </AvatarStatus>
-      <span className="@container flex min-w-0 flex-1 flex-col" aria-hidden="true">
-        <RowIdentity member={member} />
-        {line !== undefined ? (
-          <AgentNowLine line={line} stale={stale} formatMessage={formatMessage} />
+      stackClassName="@container text-meta"
+      stackAriaHidden
+      leading={
+        <AvatarStatus
+          face={32}
+          tone={dot?.tone ?? null}
+          kind="agent"
+          dotTestId="agent-liveness-dot"
+          data-testid="avatar-with-liveness"
+          data-status-tone={dot?.tone}
+          title={dot ? statusDotTooltip(dot) : undefined}
+        >
+          <Avatar member={member} />
+        </AvatarStatus>
+      }
+      title={<span className="min-w-0 truncate font-semibold text-agent">{member.displayName}</span>}
+      subtitle={
+        line !== undefined ? (
+          <AgentNowLine
+            handle={member.handle}
+            line={line}
+            stale={stale}
+            keepHandle={duplicateName}
+            formatMessage={formatMessage}
+          />
         ) : (
           <span className={NOW_LINE_CLASS} data-testid="channel-member-now" data-now={dot ? "liveness" : "none"}>
-            {dot ? <span className="min-w-0 truncate">{dot.label}</span> : null}
+            <span className="min-w-0 truncate" data-testid="channel-member-handle">
+              @{member.handle}
+            </span>
+            {dot ? (
+              <>
+                <span className="shrink-0" aria-hidden="true">·</span>
+                <span className="shrink-0 whitespace-nowrap">{dot.label}</span>
+              </>
+            ) : null}
           </span>
-        )}
-      </span>
-      <span className="sr-only">{spoken.join(", ")}</span>
-    </li>
+        )
+      }
+      srSummary={spoken.join(", ")}
+    />
   );
 }
 
@@ -502,45 +581,50 @@ function ChannelMemberList({
 
   const sections = memberPanelSections(members, groupOf, frozen.current);
   const hasWorking = sections.some((section) => section.group === "working");
+  const duplicateAgentNames = new Set<string>();
+  const seenAgentNames = new Set<string>();
+  for (const member of members) {
+    if (member.kind !== "agent") continue;
+    const key = member.displayName.trim();
+    if (seenAgentNames.has(key)) duplicateAgentNames.add(key);
+    else seenAgentNames.add(key);
+  }
   return (
     <>
       {sections.map((section) => (
-        <section
+        <ListGroup
           key={section.group}
-          className="flex flex-col"
-          data-testid="channel-member-section"
+          surface="sheet"
+          label={formatMessage(memberPanelHeadingLabelKey(section.group, hasWorking))}
+          count={section.members.length}
+          testId="channel-member-section"
           data-group={section.group}
         >
-          <h2 className="border-b border-line px-4 py-1 text-meta font-medium text-ink-muted">
-            {formatMessage(memberPanelHeadingKey(section.group, hasWorking), {
-              count: section.members.length,
-            })}
-          </h2>
-          <ul className="flex flex-col">
-            {section.members.map((member) =>
-              member.kind === "agent" ? (
-                <AgentMemberRow
-                  key={member.id}
-                  member={member}
-                  group={section.group}
-                  line={now.lines.get(member.id.toLowerCase())}
-                  stale={now.stale}
-                  mayAct={mayAct}
-                  nowMs={now.nowMs}
-                  formatMessage={formatMessage}
-                />
-              ) : (
-                <HumanMemberRow
-                  key={member.id}
-                  member={member}
-                  group={section.group}
-                  onRemove={canRemoveFromChannel(viewerRole, session.member.id, member) ? onRemove : undefined}
-                  formatMessage={formatMessage}
-                />
-              )
-            )}
-          </ul>
-        </section>
+          {section.members.map((member) =>
+            member.kind === "agent" ? (
+              <AgentMemberRow
+                key={member.id}
+                member={member}
+                group={section.group}
+                line={now.lines.get(member.id.toLowerCase())}
+                stale={now.stale}
+                duplicateName={duplicateAgentNames.has(member.displayName.trim())}
+                mayAct={mayAct}
+                nowMs={now.nowMs}
+                formatMessage={formatMessage}
+              />
+            ) : (
+              <HumanMemberRow
+                key={member.id}
+                member={member}
+                group={section.group}
+                isSelf={uuidEq(member.id, session.member.id)}
+                onRemove={canRemoveFromChannel(viewerRole, session.member.id, member) ? onRemove : undefined}
+                formatMessage={formatMessage}
+              />
+            )
+          )}
+        </ListGroup>
       ))}
     </>
   );
@@ -581,35 +665,52 @@ function ChannelMemberPanelBody({
   const now = useChannelMemberNow(channelId, hasAgent, { offline });
   return (
     <>
-      <div
-        ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto focus-visible:focus-ring"
-        data-testid="channel-member-list"
-        // 목록은 길어질 수 있고 줄은 눌리지 않는다: 키보드로 굴릴 수 있게 목록 자체가 초점을 받는다. 다만 열 때의 첫
-        // 초점은 이 PR 전처럼 목록 밖의 첫 행동이다(`firstActionFocus`, 검수 M3).
-        {...(showList
-          ? { tabIndex: 0, role: "region", "aria-label": formatMessage("timeline.memberPanel.listLabel") }
-          : {})}
-      >
-        {showLoading ? (
-          <Skeleton ready={false} rows={4} className="p-4" />
-        ) : showEmpty ? (
-          <EmptyInvite
-            headline="이 채널에 멤버가 없습니다."
-            detail="워크스페이스 멤버를 이 채널에 추가할 수 있습니다."
-            actions={
-              <Button size="sm" onClick={onAddMember}>
-                멤버 추가
-              </Button>
-            }
-            testId="channel-member-empty"
-          />
-        ) : showList ? (
-          <ChannelMemberList members={members} now={now} formatMessage={formatMessage} onRemove={onRemove} />
-        ) : null}
-      </div>
+      <DialogBody scrollClassName="px-4">
+        <div
+          ref={listRef}
+          className="flex min-w-0 flex-col gap-4 focus-visible:focus-ring"
+          data-testid="channel-member-list"
+          // 목록은 길어질 수 있고 줄은 눌리지 않는다: 키보드로 굴릴 수 있게 목록 자체가 초점을 받는다. 다만 열 때의 첫
+          // 초점은 이 PR 전처럼 목록 밖의 첫 행동이다(`firstActionFocus`, 검수 M3).
+          {...(showList
+            ? { tabIndex: 0, role: "region", "aria-label": formatMessage("timeline.memberPanel.listLabel") }
+            : {})}
+        >
+          {showLoading ? (
+            <div aria-busy="true" data-testid="channel-member-skeleton">
+              <div aria-hidden="true">
+                <ListGroup
+                  label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
+                  surface="sheet"
+                >
+                  {Array.from({ length: 4 }, (_, i) => (
+                    <ListRowSkeleton key={i} testId="skeleton-row" />
+                  ))}
+                </ListGroup>
+              </div>
+            </div>
+          ) : showEmpty ? (
+            <EmptyInvite
+              className="px-0"
+              headline={formatMessage("channels.memberPanel.emptyHeadline")}
+              detail={formatMessage("channels.memberPanel.emptyDetail")}
+              actions={
+                <Button size="sm" onClick={onAddMember}>
+                  {formatMessage("channels.memberAdd.title")}
+                </Button>
+              }
+              testId="channel-member-empty"
+            />
+          ) : showList ? (
+            <ChannelMemberList members={members} now={now} formatMessage={formatMessage} onRemove={onRemove} />
+          ) : null}
+        </div>
+      </DialogBody>
 
-      <div className="flex items-center justify-end gap-2 border-t border-line p-4">
+      <footer
+        data-dialog-footer=""
+        className="flex shrink-0 items-center justify-end gap-2 p-4"
+      >
         {/* 내보낸 뒤의 한 줄 영수증(#5778, 토스트 금지). 낭독 영역이 미리 등록되도록 늘 서 있고, 비어 있을 때는 눈에 안 보이고
             자리도 차지하지 않는다(`sr-only`). 서 있는 1.6초 동안은 「지금」 읽기 실패 줄의 자리를 빌린다 — 발치는 한 줄이다. */}
         <p
@@ -662,24 +763,25 @@ function ChannelMemberPanelBody({
         {!showEmpty && (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onAddMember}
+            aria-label={formatMessage("channels.memberAdd.title")}
             data-testid="channel-member-add"
           >
-            멤버 추가
+            {formatMessage("channels.memberPanel.addAction")}
           </Button>
         )}
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={onClose}
           data-testid="channel-member-close"
         >
-          닫기
+          {formatMessage("common.action.close")}
         </Button>
-      </div>
+      </footer>
     </>
   );
 }
@@ -705,10 +807,14 @@ function firstActionFocus(event: Event) {
   first.focus();
 }
 
-function memberListLabel(status: ChannelMemberListStatus, count: number): string {
-  if (status === "loading") return "채널 멤버 목록 불러오는 중";
-  if (status === "failed") return "채널 멤버 목록을 불러오지 못했습니다";
-  return `채널 멤버 ${count}명`;
+function memberListLabel(
+  formatMessage: Format,
+  status: ChannelMemberListStatus,
+  count: number
+): string {
+  if (status === "loading") return formatMessage("channels.memberPanel.loadingLabel");
+  if (status === "failed") return formatMessage("channels.memberPanel.failedLabel");
+  return formatMessage("channels.memberPanel.countLabel", { count });
 }
 
 /** 확인 단계가 지금 서 있는가·도는가·내리는 길. 패널(`DialogContent`)의 Esc·바깥 누름이 읽는다. */
@@ -753,12 +859,18 @@ function ChannelMemberPanelFrame({
   const receipt = useInlineConfirm();
   const [removedName, setRemovedName] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const stageUp = removing !== null;
+  // 단계가 서 있는 동안 뒤 목록은 흐리게 남되 초점·클릭·낭독에서 빠진다(#5913 M1).
+  // 반드시 아래 초점 복귀 effect 보다 먼저 선언해, 단계가 내려갈 때 `inert` 가 먼저 걷힌다.
+  useInertRefWhile(bodyRef, stageUp);
   // 단계가 내려간 뒤 초점이 갈 곳: 취소면 단계를 연 ⋯, 성공이면(그 줄은 사라졌다) 목록 칸.
   const focusAfterStage = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (removing !== null || focusAfterStage.current === null) return;
     const target = focusAfterStage.current;
     focusAfterStage.current = null;
+    releaseInert(bodyRef.current);
     (target.isConnected ? target : listRef.current)?.focus({ preventScroll: true });
   }, [removing]);
 
@@ -784,13 +896,20 @@ function ChannelMemberPanelFrame({
       setRemoving(null);
     });
   };
-  const stageUp = removing !== null;
   stageControl.current = { up: stageUp, pending: removal.pending, cancel: cancelRemove };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1" data-testid="channel-member-frame">
+    <div
+      className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1"
+      data-dialog-body-shell=""
+      data-testid="channel-member-frame"
+    >
       <div
-        className={cn("col-start-1 row-start-1 flex min-h-0 flex-col", stageUp && "invisible")}
+        ref={bodyRef}
+        className={cn(
+          "col-start-1 row-start-1 flex min-h-0 flex-col",
+          stageUp && "pointer-events-none select-none opacity-30"
+        )}
         aria-hidden={stageUp || undefined}
       >
         <ChannelMemberPanelBody
@@ -811,7 +930,7 @@ function ChannelMemberPanelFrame({
       {removing !== null ? (
         <ConfirmStage
           testId="channel-member-remove-stage"
-          className="col-start-1 row-start-1"
+          className="relative col-start-1 row-start-1 max-h-full self-start bg-surface-raised shadow-sm"
           tone="destructive"
           subject={
             <div className="flex min-w-0 items-center gap-2" data-testid="channel-member-remove-subject">
@@ -849,6 +968,7 @@ export function ChannelMemberPanel({
   offline,
   onRetry,
   onAddMember,
+  grouped = true,
 }: {
   channelId: string;
   channelName: string;
@@ -857,14 +977,16 @@ export function ChannelMemberPanel({
   offline: boolean;
   onRetry: () => void;
   onAddMember: () => void;
+  grouped?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const addAfterClose = useRef(false);
   const [open, setOpen] = useState(false);
   useRestoreFocusOnClose(open, triggerRef);
   // 머리 수는 활성 멤버만(#5781): 정지된 사람은 패널 맨 아래 「정지됨」 묶음에 따로 선다.
   const headCount = channelHeadCount(members);
-  const label = memberListLabel(status, headCount);
+  const label = memberListLabel(formatMessage, status, headCount);
   // 안의 확인 단계(#5778)가 매 그림마다 적어 두는 지금. 닫혀 있으면 단계도 없다.
   const stageControl = useRef<RemoveStageControl>({ up: false, pending: false, cancel: () => undefined });
 
@@ -898,19 +1020,32 @@ export function ChannelMemberPanel({
           aria-label={label}
           data-testid="channel-member-count"
           data-roster-status={status}
-          className={channelHeaderControlClass({ wide: true })}
+          className={cn(
+            channelHeaderControlClass({ wide: true, grouped }),
+            "channel-head-count-button"
+          )}
         >
           <Users className="size-4" aria-hidden="true" />
-          {status === "ready" && (
-            <span data-numeric aria-label={`멤버 ${headCount}명`}>
+          {status === "ready" ? (
+            <span
+              data-numeric
+              aria-label={formatMessage("channels.memberPanel.numericCountLabel", {
+                count: headCount,
+              })}
+            >
               {headCount}
             </span>
-          )}
+          ) : status === "loading" ? (
+            // 명단 응답이 오기 전에도 한 자리 수 폭을 예약해 응답 시 머리 단추가 밀리지 않게 한다(#5913).
+            <span aria-hidden="true" className="invisible" data-numeric>
+              0
+            </span>
+          ) : null}
         </button>
       </Tooltip>
       <DialogContent
         opener={triggerRef.current}
-        className="gap-0 overflow-hidden"
+        className="dialog-panel-full gap-0 overflow-hidden"
         data-testid="channel-member-panel"
         data-roster-status={status}
         aria-busy={status === "loading" || undefined}
@@ -929,26 +1064,36 @@ export function ChannelMemberPanel({
           if (stageControl.current.pending) event.preventDefault();
         }}
       >
-        <div className="flex flex-col gap-1 border-b border-line p-4">
-          <DialogTitle>채널 멤버</DialogTitle>
-          <DialogDescription>
-            {status === "ready"
-              ? `${channelName} 채널의 멤버 ${headCount}명입니다.`
-              : `${channelName} 채널의 멤버 목록을 확인합니다.`}
-          </DialogDescription>
-        </div>
+        <DialogHeader
+          icon={<Users aria-hidden="true" />}
+          title={formatMessage("channels.memberPanel.title")}
+          description={
+            status === "ready"
+              ? formatMessage("channels.memberPanel.descriptionCount", {
+                  name: channelName,
+                  count: headCount,
+                })
+              : formatMessage("channels.memberPanel.description", {
+                  name: channelName,
+                })
+          }
+        />
 
         {offline && (
           <InlineBanner
             tone="neutral"
+            separator={false}
+            className="mt-4"
             message={<BlockedReason frame="memberListStale" />}
             testId="channel-member-offline"
           />
         )}
         {showFailure && (
           <InlineBanner
-            message="멤버 목록을 불러오지 못했습니다. 다시 시도하세요."
-            actionLabel="다시 시도"
+            separator={false}
+            className="mt-4"
+            message={formatMessage("channels.memberPanel.loadFailed")}
+            actionLabel={formatMessage("common.action.retry")}
             onAction={onRetry}
             testId="channel-member-failed"
           />

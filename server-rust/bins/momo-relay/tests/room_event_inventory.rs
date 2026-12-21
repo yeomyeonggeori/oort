@@ -30,7 +30,12 @@ type Site = (
 
 #[rustfmt::skip]
 const SITES: &[Site] = &[
-    ("bins/momo-agent-worker/src/a2a.rs", "route_a2a_mentions_in_tx", 1, &[("agentwork", "agent.job")]),
+    (
+        "bins/momo-agent-worker/src/a2a.rs",
+        "route_a2a_mentions_with_shared_runner_in_tx",
+        1,
+        &[("agentwork", "agent.job")],
+    ),
     ("bins/momo-agent-worker/src/lib.rs", "emit_rail_frame", 1, &[("agent", "agent.status"), ("agent", "agent.partial")]),
     ("bins/momo-agent-worker/src/partial.rs", "flush", 2, &[("agent", "agent.status"), ("agent", "agent.partial")]),
     ("bins/momo-agent-worker/src/tool_exec.rs", "end_session_in_tx", 1, &[("ch", "work.session.ended")]),

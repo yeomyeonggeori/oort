@@ -8,4 +8,4 @@ call	-	bins/momo-server/src/routes/agent_mentions.rs::prove_group_dm_agents_in_t
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_dm_admission_trigger_in_tx	internal:job after an approval
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_forwarded_teammate_job_in_tx	internal:job after an owner's forward
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_signal_turn_in_tx	owner:delivery_gate
-call	-	bins/momo-agent-worker/src/a2a.rs::route_a2a_mentions_in_tx	internal:agent-authored mention in the worker
+call	-	bins/momo-agent-worker/src/a2a.rs::route_a2a_mentions_with_shared_runner_in_tx	internal:agent-authored mention in the worker

@@ -34,7 +34,7 @@ import { useHoverNone } from "./useHoverNone";
 // 데이터는 emojibase compact(en)+iamcal shortcode를 빌드타임에 추출한
 // same-origin 번들이다.
 //
-// 32종 고정 어휘와 중앙 Dialog는 2026-08-24 성재 지시로 supersede됐다.
+// 32종 고정 어휘와 중앙 Dialog는 2026-08-24 owner 지시로 supersede됐다.
 // PICKER_EMOJI는 빈 Frequently used의 큐레이션 시드(그리고 UX-HT 슬롯 시드)로
 // 남는다. 포인터는 트리거 기준 anchored popover, 터치(`hover: none`)는 바텀시트.
 //
@@ -62,18 +62,18 @@ const TAB_NAME = {
 // 그림 문자만 고르므로(보관함이 없다) 「상태 이모지」 그대로다.
 const COPY = {
   reaction: {
-    title: "반응 고르기",
-    description: "이 메시지에 남길 이모티콘을 고르세요.",
+    titleKey: "emoji.dialog.reactionTitle",
+    descriptionKey: "emoji.dialog.reactionDescription",
     itemPrefix: "picker-react",
   },
   insert: {
-    title: "이모티콘 넣기",
-    description: "메시지에 넣을 이모티콘을 고르세요.",
+    titleKey: "emoji.dialog.insertTitle",
+    descriptionKey: "emoji.dialog.insertDescription",
     itemPrefix: "picker-insert",
   },
   status: {
-    title: "상태 이모지",
-    description: "상태에 붙일 이모지를 고르세요.",
+    titleKey: "emoji.dialog.statusTitle",
+    descriptionKey: "emoji.dialog.statusDescription",
     itemPrefix: "picker-status",
   },
 } as const;
@@ -136,8 +136,12 @@ export function EmojiPickerDialog({
     if (!open) setSkinOpen(false);
   }, [open]);
 
+  // 표준 이모지 표가 실제로 설 때만 358KB 카탈로그를 싣는다(#7648): 첫 탭이 이모티콘(팀 보관함)일 때
+  // 미리 싣고 setEntries를 치면 이모티콘 탭과 격자 전체가 한 번 더 그려진다. 이미 실은 카탈로그는 탭 왕복에 재사용한다.
+  const needsCatalog = open && !team;
+
   useEffect(() => {
-    if (!open) return;
+    if (!needsCatalog || entries !== null) return;
     let live = true;
     setError(false);
     loadCatalog().then(
@@ -154,7 +158,7 @@ export function EmojiPickerDialog({
     return () => {
       live = false;
     };
-  }, [open, loadNonce]);
+  }, [needsCatalog, entries, loadNonce]);
 
   const handlePick = (emoji: string, base: string) => {
     recordEmojiUse(base);
@@ -209,10 +213,11 @@ export function EmojiPickerDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           ref={sheetRef}
+          variant="sheet"
           tabIndex={-1}
           opener={opener}
           data-testid={testId}
-          className="safe-area-bottom bottom-0 left-0 top-auto max-h-pane-lg max-w-none translate-x-0 gap-2 rounded-lg p-3"
+          className="max-h-pane-lg origin-center gap-2 p-3"
           onEscapeKeyDown={onEscapeKeyDown}
           onOpenAutoFocus={(event) => {
             // 검색창을 포커스하면 소프트 키보드가 fixed 시트를 덮는다. 그렇다고
@@ -222,9 +227,9 @@ export function EmojiPickerDialog({
             sheetRef.current?.focus();
           }}
         >
-          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogTitle>{formatMessage(copy.titleKey)}</DialogTitle>
           <DialogDescription className="sr-only">
-            {copy.description}
+            {formatMessage(copy.descriptionKey)}
           </DialogDescription>
           {panel}
         </DialogContent>
@@ -240,7 +245,7 @@ export function EmojiPickerDialog({
         data-testid={testId}
         side={side}
         align="start"
-        aria-label={copy.title}
+        aria-label={formatMessage(copy.titleKey)}
         onEscapeKeyDown={onEscapeKeyDown}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -251,7 +256,7 @@ export function EmojiPickerDialog({
         // 검색 칸이 화면 밖이던 것을 막는다. 줄어드는 몫은 격자 스크롤 칸이 지고, 탭 줄·검색 칸·세트 띠는 `shrink-0`이라 늘 보인다.
         className="flex max-h-pane-md-fit flex-col"
       >
-        <p className="sr-only">{copy.description}</p>
+        <p className="sr-only">{formatMessage(copy.descriptionKey)}</p>
         {panel}
       </PopoverContent>
     </Popover>

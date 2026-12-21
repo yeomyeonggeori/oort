@@ -1,1 +1,13 @@
-{}
+{
+  "connect.phoneWelcome.line": "Empezar con oort",
+  "connect.phoneWelcome.scan": "Iniciar sesión con QR",
+  "connect.phoneWelcome.enterByAddressOrInvite": "Entrar con dirección o enlace de invitación",
+  "connect.phoneWelcome.scannerClose": "Cerrar escáner",
+  "connect.phoneWelcome.entryTitle": "Entrar con una dirección",
+  "connect.phoneWelcome.entryDetail": "Ingresa la dirección del espacio de trabajo o un enlace de invitación.",
+  "connect.phoneWelcome.entryPlaceholder": "team.example.com o enlace de invitación",
+  "connect.phoneWelcome.entryClaimUnsupported": "Abre los enlaces de claim en la web o la app de Mac. Ingresa aquí una dirección o enlace de invitación.",
+  "connect.phoneWelcome.backToEntryHint": "Vuelve a la pantalla de dirección y enlace de invitación.",
+  "connect.phoneWelcome.cameraDeniedDetail": "Puedes entrar de inmediato con una dirección o enlace de invitación.",
+  "connect.phoneWelcome.cameraHint": "Enciende la cámara."
+}

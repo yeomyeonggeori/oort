@@ -45,6 +45,15 @@ vi.mock("./imageDimensions", () => ({
   measureImageFile: (...args: unknown[]) => measureImageFile(...args),
 }));
 
+vi.mock("./imageSanitize", () => ({
+  sanitizeImageFile: async (file: File) => ({
+    ok: true as const,
+    file,
+    changed: false,
+    action: "pass-through" as const,
+  }),
+}));
+
 const { INLINE_PREVIEW_MAX_BYTES } = await import("@momo/core/features/attachments/model");
 const { addFiles, readSurface, resetAttachmentDraftsForTest, surfaceKey } = await import("./draftStore");
 

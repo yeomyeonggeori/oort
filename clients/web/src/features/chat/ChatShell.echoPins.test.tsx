@@ -22,6 +22,7 @@ import type { Channel, Message, RosterMember } from "@momo/core/lib/api";
 import type { EchoPins, PendingMessage } from "@momo/core/features/timeline/model";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { updateAppearance } from "@/design/theme";
 import { ChatShell } from "./ChatShell";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -82,8 +83,8 @@ const self: RosterMember = {
   workspaceId: WS,
   kind: "human",
   status: "active",
-  displayName: "곽성재",
-  handle: "seongjae",
+  displayName: "한지후",
+  handle: "jihu",
   role: "member",
   channelCount: 1,
   channelIds: [CHANNEL],
@@ -209,7 +210,7 @@ function sessionValue(): SessionContextValue {
     session: {
       accessToken: "access",
       refreshToken: "refresh",
-      member: { id: ME, workspaceId: WS, kind: "human", displayName: "곽성재", handle: "seongjae" },
+      member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
     workspaceId: WS,
@@ -320,5 +321,61 @@ describe("#5662 M3 — ChatShell은 옛 쪽 실패와 「다시 시도」를 목
     };
     mountShell();
     expect(document.querySelector("[data-testid='timeline-older-error']")).toBeNull();
+  });
+});
+
+// #6930: 「모두 지우기」가 지울 수(다른 창이 보내는 중인 글을 뺀 수)는 훅 → `ChatShell` → `Timeline` → 대기 줄로 간다. 셸의 넘기는 줄
+// (`discardablePendingCount={timeline.discardableCount}`)이 빠지면 대기 줄은 실패한 수로 떨어진다(타입 오류도 다른 시험의 실패도 없다).
+describe("#6930 — ChatShell은 훅의 「지울 수」를 대기 줄까지 넘긴다", () => {
+  const failedRow = (clientMsgId: string, createdAtMs: number): PendingMessage => ({
+    clientMsgId,
+    channelId: CHANNEL,
+    authorMemberId: ME,
+    body: `보내지 못한 글 ${clientMsgId}`,
+    createdAtMs,
+    sinceSeq: 2,
+    status: "failed",
+  });
+  function hookFails(discardableCount: number): void {
+    timelineOver.value = {
+      state: { messages: [FIRST, BOUNDARY], oldestSeq: 1, newestSeq: 2 },
+      pending: [failedRow("failed-a", at(49, 0)), failedRow("failed-b", at(49, 10))],
+      discardableCount,
+    };
+  }
+  const discardAll = () => document.querySelector<HTMLButtonElement>("[data-testid='pending-discard-all']");
+
+  it("훅이 지울 글이 0이라 말하면(둘 다 다른 창이 보내는 중) 「모두 지우기」가 꺼진다", () => {
+    hookFails(0);
+    mountShell();
+    expect(discardAll()).not.toBeNull();
+    expect(discardAll()?.disabled).toBe(true);
+  });
+
+  it("대조: 훅이 지울 글이 2라 말하면 「모두 지우기」가 켜진다", () => {
+    hookFails(2);
+    mountShell();
+    expect(discardAll()).not.toBeNull();
+    expect(discardAll()?.disabled).toBe(false);
+  });
+});
+
+// #6986 (#6966 검수 L-1): 개인 설정의 배치 값(외양 `bubble.layout`)은 셸이 읽어 `Timeline`에 넘긴다(`messageLayout={messageLayoutOf(bubbleChoice)}`).
+// 말풍선이 기본이라 그 줄이 빠져도 기본 화면은 그대로다 — 줄 보기를 고른 사람의 화면에서만 드러나므로 줄 보기로 잰다.
+describe("#6986 — ChatShell은 개인 설정의 배치 값(줄 보기)을 목록까지 넘긴다", () => {
+  afterEach(() => act(() => updateAppearance({ bubble: undefined })));
+
+  it("외양 기록이 줄 보기면 행이 줄 꼴이다(말풍선 행 0)", () => {
+    updateAppearance({ bubble: { layout: "row" } });
+    timelineOver.value = { state: { messages: [FIRST, BOUNDARY], oldestSeq: 1, newestSeq: 2 } };
+    mountShell();
+    expect(document.querySelectorAll("[data-testid='timeline-message']").length).toBe(2);
+    expect(document.querySelectorAll(".bubble-row")).toHaveLength(0);
+  });
+
+  it("대조: 배치 값이 없으면 같은 글이 말풍선 행이다", () => {
+    timelineOver.value = { state: { messages: [FIRST, BOUNDARY], oldestSeq: 1, newestSeq: 2 } };
+    mountShell();
+    expect(document.querySelectorAll(".bubble-row")).toHaveLength(2);
   });
 });

@@ -1,0 +1,26 @@
+"live_activity.status.queued" = "En espera";
+"live_activity.status.running" = "Trabajando";
+"live_activity.status.paused" = "En pausa";
+"live_activity.status.awaiting_approval" = "Requiere aprobación";
+"live_activity.status.delayed" = "Comprobar actualización";
+"live_activity.status.succeeded" = "Completado";
+"live_activity.status.failed" = "Error";
+"live_activity.status.timed_out" = "Tiempo agotado";
+"live_activity.status.cancelled" = "Cancelado";
+"live_activity.status.ended" = "Finalizado";
+
+"live_activity.note.queued" = "Esperando para iniciar esta tarea.";
+"live_activity.note.running" = "La tarea seleccionada está en curso.";
+"live_activity.note.paused" = "Esta tarea está en pausa.";
+"live_activity.note.awaiting_approval" = "Revisa y decide en la app.";
+"live_activity.note.delayed" = "No se pudo confirmar el estado más reciente.";
+"live_activity.note.succeeded" = "Esta tarea ha terminado.";
+"live_activity.note.failed" = "Abre la app para ver el resultado.";
+"live_activity.note.timed_out" = "La tarea se detuvo al superar el límite de tiempo.";
+"live_activity.note.cancelled" = "Esta tarea fue cancelada.";
+
+"live_activity.action.open" = "Abrir";
+"live_activity.action.check_in_app" = "Ver en la app";
+
+"live_activity.a11y.approval_mark" = "Requiere aprobación";
+"live_activity.a11y.paused_mark" = "En pausa";

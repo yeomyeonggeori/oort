@@ -18,6 +18,11 @@ export function writeFeature(root, locale, feature, source) {
   writeFileSync(join(root, locale, feature), typeof source === 'string' ? source : JSON.stringify(source));
 }
 
+/** Deletes one feature file from a fixture catalog locale directory. */
+export function removeFeature(root, locale, feature) {
+  rmSync(join(root, locale, feature), {force: true});
+}
+
 /** Deletes one language directory from a fixture catalog root. */
 export function removeLocale(root, locale) {
   rmSync(join(root, locale), {recursive: true, force: true});
@@ -39,6 +44,25 @@ export function fixture(run) {
 }
 
 export function tamperGenerated(outputRoot) {
-  const file = join(outputRoot, 'en-US.ts');
+  const file = join(outputRoot, 'en-US', 'sample.ts');
   writeFileSync(file, readFileSync(file, 'utf8').replace('Sample', 'Tampered'));
+}
+
+export function writeGeneratedFile(outputRoot, relPath, content) {
+  const file = join(outputRoot, relPath);
+  mkdirSync(dirname(file), {recursive: true});
+  writeFileSync(file, content);
+}
+
+export function generatedFileExists(outputRoot, relPath) {
+  return existsSync(join(outputRoot, relPath));
+}
+
+export function readGeneratedFile(outputRoot, relPath) {
+  return readFileSync(join(outputRoot, relPath), 'utf8');
+}
+
+export function listGeneratedDir(outputRoot, relDir = '') {
+  const dir = relDir ? join(outputRoot, relDir) : outputRoot;
+  return existsSync(dir) ? readdirSync(dir).sort() : [];
 }

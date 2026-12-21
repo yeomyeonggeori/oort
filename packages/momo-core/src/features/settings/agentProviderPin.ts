@@ -14,7 +14,8 @@
 //   4. 모양이 틀린 200 은 「핀 없음」으로 읽지 않는다(null → 오류 칸): 저장된 고정을 없다고 단정하게 된다.
 // =============================================================================
 
-import { ApiError } from "../../lib/api";
+import { ApiError, type RosterMember } from "../../lib/api";
+import { isPersonalAgent } from "../agents/hubModel";
 import { bool, num, record, str } from "../../lib/wire";
 import { settingsRequest } from "./api";
 import type { ProviderChain } from "./api";
@@ -122,7 +123,7 @@ export const PIN_COPY = {
   lead: "고르지 않으면 기본 AI를 따라요. 고르면 이 에이전트는 그 연결로만 대답하고, 연결이 사라져도 다른 연결로 몰래 넘어가지 않아요. 이 절은 위 프로필 저장과 따로 저장돼요.",
   followDefault: "기본 AI 따르기",
   sameServer: "같은 서버의 Hermes",
-  sameServerHint: "이 서버 운영자가 환경값으로 정한 연결이에요. 팀 AI 키와 따로 써요. 도구 잠금은 운영자가 선언한 값이에요.",
+  sameServerHint: "이 서버 운영자가 환경값으로 정한 연결이에요. 팀 API 키와 따로 써요. 도구 잠금은 운영자가 선언한 값이에요.",
   loading: "이 에이전트의 AI를 확인하는 중이에요.",
   readError: "이 에이전트의 AI를 불러오지 못했어요.",
   retry: "다시 시도",
@@ -131,8 +132,8 @@ export const PIN_COPY = {
   saving: "저장 중",
   saved: "저장했어요.",
   unchanged: "바꿀 내용이 없어요.",
-  ownModelFirst: "이 에이전트가 자기 모델을 정한 뒤에 팀 AI 키 연결을 고를 수 있어요.",
-  noTeamLinks: "고를 수 있는 팀 AI 키가 없어요. 설정 › AI에서 팀 AI 키를 먼저 넣어 주세요.",
+  ownModelFirst: "이 에이전트가 자기 모델을 정한 뒤에 팀 API 키 연결을 고를 수 있어요.",
+  noTeamLinks: "고를 수 있는 팀 API 키가 없어요. 설정 › AI에서 팀 API 키를 먼저 넣어 주세요.",
 } as const;
 
 /** 고정이 풀리지 않을 때(`linkResolved:false`)의 문장. 몰래 넘어가지 않음을 말한다. */
@@ -222,9 +223,12 @@ export function sameChoice(a: PinChoice, b: PinChoice): boolean {
 }
 
 /** 이 에이전트가 고정 대상이 될 수 있는가(개인·구독 에이전트는 아니다). */
-export function pinnableAgent(facts: { callableBy?: string; brain?: string }): boolean {
+export function pinnableAgent(
+  facts: Pick<RosterMember, "classification" | "classificationStatus" | "callableBy" | "brain" | "executionPlace">
+): boolean {
   if (facts.callableBy === "owner_only" || facts.callableBy === "owner") return false;
-  return facts.brain !== "subscription" && facts.brain !== "personal_key";
+  if (facts.brain === "subscription" || facts.brain === "personal_key") return false;
+  return !isPersonalAgent(facts);
 }
 
 /** 에이전트가 자기 모델을 정했는가(`instance_default` 는 팀 기본 모델을 따른다). */

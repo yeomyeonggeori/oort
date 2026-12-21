@@ -345,6 +345,7 @@ describe("memory settings", () => {
     vi.stubGlobal("fetch", fetchMock);
     const settings = await getMemorySettings(WS);
     expect(settings.channels[0]).toEqual({ channelId: CH, excluded: false, paused: true });
+    expect(settings.operatorSwitches).toBeUndefined();
     expect(await patchWorkspaceMemorySettings(WS, { enabled: false })).toEqual({
       enabled: false,
       paused: false,
@@ -363,6 +364,37 @@ describe("memory settings", () => {
     await expect(patchWorkspaceMemorySettings(WS, { enabled: false })).rejects.toMatchObject({
       status: 403,
     });
+  });
+
+  it("parses optional operatorSwitches when present and rejects malformed shapes (#7377 · #7410)", async () => {
+    installHost();
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            workspace: { enabled: true, paused: false, resetEpoch: 0 },
+            channels: [],
+            me: { paused: false },
+            operatorSwitches: { readToolsEnabled: false, offServerDeliveryEnabled: true },
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            workspace: { enabled: true, paused: false, resetEpoch: 0 },
+            channels: [],
+            me: { paused: false },
+            operatorSwitches: { readToolsEnabled: "false", offServerDeliveryEnabled: false },
+          })
+        )
+    );
+    const parsed = await getMemorySettings(WS);
+    expect(parsed.operatorSwitches).toEqual({
+      readToolsEnabled: false,
+      offServerDeliveryEnabled: true,
+    });
+    await expect(getMemorySettings(WS)).rejects.toBeInstanceOf(WireShapeError);
   });
 });
 

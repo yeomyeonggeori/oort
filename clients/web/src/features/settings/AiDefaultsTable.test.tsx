@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AI_DEFAULTS_LOCAL_SLOT } from "@momo/core/features/settings/aiDefaults";
 import type { AiDefaultsTeamKey } from "@momo/core/features/settings/aiDefaults";
 import { HarnessUnlinkDialog } from "@/features/welcome/harnessLogin/HarnessUnlinkDialog";
@@ -9,6 +9,9 @@ import { AiDefaultsTable, type TeamDefaultsState } from "./AiDefaultsTable";
 import { probeModelLists } from "@momo/core/features/settings/defaultAi";
 import { publishMyAccounts, writeAiDefaults } from "./aiDefaultsStore";
 import { chooseListbox, listboxChoices, listboxOptions, listboxShown, listboxValue, openListbox } from "@/design/ui/listboxTestKit";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // 기본 AI 표 (#2881). 코어 판정(`aiDefaults.test.ts`)이 화면에 그대로 닿는지:
@@ -18,6 +21,7 @@ import { chooseListbox, listboxChoices, listboxOptions, listboxShown, listboxVal
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
+let defaultKo: AppLocale;
 
 const TEAM: AiDefaultsTeamKey = { status: "present", name: "https://api.openai.com/v1", failed: false, modelCount: 12 };
 
@@ -25,8 +29,16 @@ function render<P extends object>(node: (props: P) => ReturnType<typeof AiDefaul
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => root?.render(createElement(node, props)));
+  act(() =>
+    root?.render(
+      createElement(LocaleProvider, { locale: defaultKo, children: createElement(node, props) })
+    )
+  );
 }
+
+beforeAll(async () => {
+  defaultKo = await koreanLocale();
+});
 
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
@@ -59,6 +71,15 @@ describe("기본 AI 표 화면", () => {
       const row = q(`ai-default-${id}`);
       expect(row?.dataset.audience).toBe("team");
       expect(row?.querySelector('[role="combobox"]')).toBeNull();
+      const ro = row?.querySelector<HTMLElement>('[data-readonly="true"]');
+      expect(ro).not.toBeNull();
+      expect(ro?.getAttribute("role")).toBe("textbox");
+      expect(ro?.getAttribute("aria-readonly")).toBe("true");
+      expect(ro?.tabIndex).toBe(0);
+      const labelledBy = ro?.getAttribute("aria-labelledby") ?? "";
+      expect(labelledBy).toBe(`ai-default-${id}-title`);
+      expect(document.getElementById(labelledBy)?.textContent?.trim().length).toBeGreaterThan(0);
+      expect((ro?.className ?? "").split(/\s+/).filter((t) => /^border($|-)/.test(t))).toEqual([]);
       expect(row?.textContent).not.toMatch(/Claude|ChatGPT|구독/);
       expect(row?.textContent).toContain("운영자");
     }
@@ -74,7 +95,7 @@ describe("기본 AI 표 화면", () => {
     // 앱 명령은 팀 키 하나 + 준비 중인 내 구독(고를 수 없음).
     const app = q("ai-default-appCommand-select") as HTMLElement;
     expect(listboxChoices(app).map((o) => [o.label, o.disabled])).toEqual([
-      ["팀 AI 키 · api.openai.com", false],
+      ["팀 API 키 · api.openai.com", false],
       ["내 구독 · 준비 중", true],
     ]);
     // 앱 명령의 모델 줄은 한 번만 선다(저장 값이 팀 키여도).
@@ -119,17 +140,17 @@ describe("기본 AI 표 화면", () => {
   it("운영자 판정은 서버 답을 따른다: 403이면 운영자만 바꿀 수 있다는 줄", () => {
     render(AiDefaultsTable, { teamKey: { status: "hidden" }, operator: false, browserTab: false });
     expect(q("ai-defaults-team-foot")?.dataset.operator).toBe("no");
-    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 이 서버의 운영자만 바꿀 수 있어요.");
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("서버 운영자만 팀 설정을 바꿀 수 있어요.");
     // 팀 키가 있다고 단정하지 않는다: 앱 명령은 고르는 칸이 아니라 이유 칸.
     expect(q("ai-default-appCommand-select")).toBeNull();
-    expect(q("ai-default-appCommand")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
+    expect(q("ai-default-appCommand")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
   });
 
   it("팀 키가 없으면 앱 명령·팀 에이전트는 막히고 이유를 말한다", () => {
     render(AiDefaultsTable, { teamKey: { status: "absent" }, operator: true, browserTab: false });
     expect(q("ai-default-appCommand-select")).toBeNull();
-    expect(q("ai-default-appCommand-fallback")?.textContent).toContain("운영자가 팀 AI 키를 넣으면 쓸 수 있어요");
+    expect(q("ai-default-appCommand-fallback")?.textContent).toContain("운영자가 팀 API 키를 넣으면 쓸 수 있어요");
     expect(q("ai-default-teamAgent-fallback")?.textContent).toContain("내 구독으로 넘어가지 않아요");
   });
 
@@ -294,7 +315,7 @@ describe("기본 AI 표 팀 줄 저장 (#3042)", () => {
 describe("팀 줄 상태 (design-review #3042)", () => {
   it("읽는 중에는 불러오지 못했다고 말하지 않는다", () => {
     render(AiDefaultsTable, { teamKey: TEAM, operator: true, browserTab: false, team: teamState({ status: "loading", value: null }) });
-    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 운영자만 바꿔요.");
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("서버 운영자만 팀 설정을 바꿀 수 있어요.");
     act(() => root?.unmount());
     host?.remove();
     render(AiDefaultsTable, { teamKey: TEAM, operator: true, browserTab: false, team: teamState({ status: "error", value: null }) });
@@ -305,13 +326,13 @@ describe("팀 줄 상태 (design-review #3042)", () => {
     render(AiDefaultsTable, { teamKey: TEAM, operator: true, browserTab: false, team: teamState({ offline: true }) });
     const select = q("ai-default-teamAgent-select") as HTMLSelectElement;
     expect(select.disabled).toBe(true);
-    expect(q("ai-default-teamAgent-note")?.textContent).toBe("You're offline, so you can't change this right now.");
+    expect(q("ai-default-teamAgent-note")?.textContent).toBe("오프라인이라 지금은 바꿀 수 없어요.");
     expect(select.getAttribute("aria-describedby")).toContain("ai-default-teamAgent-note");
     act(() => root?.unmount());
     host?.remove();
     // 확인 전에도: 잠긴 확인 버튼을 누르라고 하지 않는다.
     render(AiDefaultsTable, { teamKey: TEAM, operator: true, browserTab: false, team: teamState({ offline: true, links: [] }) });
-    expect(q("ai-default-teamAgent-note")?.textContent).toBe("You're offline, so you can't change this right now.");
+    expect(q("ai-default-teamAgent-note")?.textContent).toBe("오프라인이라 지금은 바꿀 수 없어요.");
     expect(q("ai-default-teamAgent-model")).toBeNull();
   });
 
@@ -406,5 +427,127 @@ describe("연결 해제 창: 기본 AI 칸을 이름으로 (#2878이 기다리�
     });
     expect(q("my-account-unlink-dialog")).not.toBeNull();
     expect(q("my-account-unlink-impact")).toBeNull();
+  });
+});
+
+// =============================================================================
+// 「모델과 키」의 「무엇에 어느 AI를 쓰나」 표 (시안 10 H4, #6741). 허브 판만 잰다(설정 판은 위 시험 그대로).
+// =============================================================================
+
+const hubGroups = () => Array.from(document.querySelectorAll<HTMLElement>('section[data-testid^="ai-defaults-group-"]'));
+const hubRows = () => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="ai-defaults-table"] li[data-audience]'));
+const rowIdOf = (el: HTMLElement) => el.dataset.testid?.replace(/^ai-default-/, "");
+
+describe("허브 표: 묶음 둘 · 읽기 전용 값 · 비어 있는 요약 줄 (시안 10 H4)", () => {
+  let ko: AppLocale;
+  beforeAll(async () => {
+    ko = await koreanLocale();
+  });
+  // 새 글은 사전 키라서 한국어 장부를 올려 읽는다.
+  const HubKo = (props: Parameters<typeof AiDefaultsTable>[0]) =>
+    createElement(LocaleProvider, { locale: ko, children: createElement(AiDefaultsTable, props) });
+  it("묶음 머리는 「팀 모두」 → 「나만」 둘이고 줄은 여섯 그대로다(더하거나 빼지 않음)", () => {
+    render(HubKo, { teamKey: TEAM, operator: true, browserTab: false, variant: "hub", team: teamState() });
+    const groups = hubGroups();
+    expect(groups.map((g) => g.dataset.testid)).toEqual(["ai-defaults-group-team", "ai-defaults-group-me"]);
+    expect(groups.map((g) => g.querySelector("h3")?.textContent)).toEqual(["팀 모두", "나만"]);
+    // 묶음 머리 글자 12 / 600 흐림.
+    for (const g of groups) expect(g.querySelector("h3")?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["text-meta", "font-semibold", "text-ink-muted"])
+    );
+    // 「팀 모두」 머리에는 서버 운영자 권한 표시, 「나만」 머리에는 이 기기 저장.
+    expect(q("ai-defaults-group-team-permission")?.dataset.permissionScope).toBe("operator");
+    expect(q("ai-defaults-group-me-note")?.textContent).toBe("이 기기에만 저장돼요");
+    expect(hubRows()).toHaveLength(6);
+    expect(groups[0]!.querySelectorAll("li[data-audience]").length).toBe(3);
+    expect(Array.from(groups[0]!.querySelectorAll<HTMLElement>("li[data-audience]")).every((li) => li.dataset.audience === "team")).toBe(true);
+    expect(Array.from(groups[1]!.querySelectorAll<HTMLElement>("li[data-audience]")).every((li) => li.dataset.audience === "me")).toBe(true);
+    expect(hubRows().map(rowIdOf).sort()).toEqual(
+      ["appCommand", "guardrail", "localTerminal", "remoteWork", "summary", "teamAgent"].sort()
+    );
+  });
+
+  it("「고르지 않으면」 도움말은 고르개 바로 아래에 서고, 고르개 · 읽기 전용 값은 높이 36 그릇이다", () => {
+    render(HubKo, { teamKey: TEAM, operator: true, browserTab: false, variant: "hub", team: teamState() });
+    for (const li of hubRows()) {
+      const slot = li.querySelector<HTMLElement>('[data-slot="choice"]')!;
+      const [first, second] = Array.from(slot.children) as HTMLElement[];
+      expect(second?.dataset.testid, rowIdOf(li)).toBe(`ai-default-${rowIdOf(li)}-unset`);
+      const control = first!.matches('[data-readonly-value]') ? first! : first!.querySelector<HTMLElement>('[role="combobox"]') ?? first!;
+      expect(control.className.split(/\s+/), rowIdOf(li)).toContain("h-field");
+    }
+    // 점선 상자 0 · 누구 칸 0(묶음 머리가 말한다).
+    expect(document.querySelector('[class*="border-dashed"]')).toBeNull();
+    expect(document.querySelector('[data-testid="ai-defaults-table"] [data-slot="who"]')).toBeNull();
+  });
+
+  it("읽기 전용 값: 면 --surface-muted · 테두리 0, 자물쇠는 이 사람에게 영구히 막힌 줄에만", () => {
+    render(HubKo, { teamKey: TEAM, operator: true, browserTab: false, variant: "hub", team: teamState({ links: [] }) });
+    // 운영자, 연결 확인 전: 팀 에이전트 줄은 읽기 전용 값이지만 잠긴 줄이 아니다(자물쇠 0).
+    const teamAgentValue = q("ai-default-teamAgent")?.querySelector<HTMLElement>("[data-readonly-value]");
+    expect(teamAgentValue).not.toBeNull();
+    const classes = teamAgentValue!.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["bg-surface-muted", "h-field"]));
+    expect(classes.filter((c) => /^border($|-)/.test(c))).toEqual([]);
+    expect(q("ai-default-teamAgent-locked")).toBeNull();
+    // 가드레일은 서버가 `off`만 받는다: 운영자에게도 영구히 막힌 줄이라 자물쇠가 있다.
+    expect(q("ai-default-guardrail-locked")).not.toBeNull();
+  });
+
+  it("운영자가 아닌 멤버(403): 「팀 모두」 줄은 고르개 0 · 읽기 전용 값과 자물쇠만, 「나만」 줄의 고르개는 그대로", () => {
+    render(HubKo, { teamKey: { status: "hidden" }, operator: false, browserTab: false, variant: "hub" });
+    const [team, me] = hubGroups();
+    expect(team!.querySelectorAll('[role="combobox"]')).toHaveLength(0);
+    for (const li of Array.from(team!.querySelectorAll<HTMLElement>("li[data-audience]"))) {
+      expect(li.querySelector("[data-readonly-value]"), rowIdOf(li)).not.toBeNull();
+      expect(q(`ai-default-${rowIdOf(li)}-locked`), rowIdOf(li)).not.toBeNull();
+    }
+    expect(me!.querySelector('[data-testid="ai-default-localTerminal-select"]')?.getAttribute("role")).toBe("combobox");
+    expect(me!.querySelector('[data-testid="ai-default-remoteWork-select"]')?.getAttribute("role")).toBe("combobox");
+    // 팀 키를 읽을 수 없는 사람에게 앱 명령은 잠긴 내 줄이다.
+    expect(q("ai-default-appCommand-who")?.textContent).toBe("지금은 팀 API 키만 써요");
+    // 표 아래 문장은 옛 표 이름(「기본 AI」)으로 부르지 않는다.
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 설정은 볼 수만 있어요. 서버 운영자만 바꿀 수 있어요.");
+  });
+
+  it("「나만」 줄의 값은 설정 판과 같은 저장 칸(이 기기)에 같은 모양으로 저장된다", () => {
+    render(HubKo, { teamKey: TEAM, operator: true, browserTab: false, variant: "hub", team: teamState() });
+    chooseListbox(q("ai-default-localTerminal-select") as HTMLElement, "profile:claude:개인");
+    expect(JSON.parse(window.localStorage.getItem(AI_DEFAULTS_LOCAL_SLOT) ?? "null")).toEqual({
+      localTerminal: { kind: "profile", harness: "claude", label: "개인" },
+    });
+    expect(q("ai-default-localTerminal-model")?.textContent).toBe("모델은 CLI 기본값");
+  });
+
+  it("요약이 쉬는 답: 요약 줄에 경고 칩 1 + 까닭 띠 1, 채워진 답: 둘 다 0", () => {
+    render(HubKo, {
+      teamKey: TEAM,
+      operator: true,
+      browserTab: false,
+      variant: "hub",
+      team: teamState(),
+      summaryResting: true,
+    });
+    const chips = document.querySelectorAll('[data-testid="ai-defaults-table"] [data-status-chip]');
+    expect(chips).toHaveLength(1);
+    expect(chips[0]?.getAttribute("data-status-chip")).toBe("warn");
+    expect(chips[0]?.closest('[data-testid="ai-default-summary"]')).not.toBeNull();
+    expect(chips[0]?.textContent).toBe("새 요약 중지");
+    const bands = document.querySelectorAll('[data-testid$="-resting-band"]');
+    expect(bands).toHaveLength(1);
+    expect(bands[0]?.closest('[data-testid="ai-default-summary"]')).not.toBeNull();
+    expect(bands[0]?.textContent).toContain("여기서 AI를 고를 때까지 채널 요약과 팀 기억 요약을 새로 만들지 않아요.");
+    act(() => root?.unmount());
+    host?.remove();
+    render(HubKo, {
+      teamKey: TEAM,
+      operator: true,
+      browserTab: false,
+      variant: "hub",
+      team: teamState(),
+      summaryResting: false,
+    });
+    expect(document.querySelectorAll('[data-testid="ai-defaults-table"] [data-status-chip]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-testid$="-resting-band"]')).toHaveLength(0);
   });
 });

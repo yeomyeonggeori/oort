@@ -181,6 +181,7 @@ GET	/v1/workspaces/{ws}/messages/{id}/unfurls	routes::unfurl::list	auth::require
 GET	/v1/workspaces/{ws}/messages/{id}/webhook-payload	routes::webhooks::get_raw_payload	auth::require_principal	-
 GET	/v1/workspaces/{ws}/model-key-limits	routes::model_key_limits::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/model-key-monthly-cap	routes::model_key_limits::get_workspace_cap	auth::require_principal	-
+GET	/v1/workspaces/{ws}/model-key-unknown-holds	routes::model_key_limits::list_unknown_holds	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-diagnostics	routes::notification_diagnostics::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-prefs	routes::notification_prefs::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::get	auth::require_principal	-
@@ -200,6 +201,8 @@ GET	/v1/workspaces/{ws}/scheduled-messages	routes::scheduled_messages::list	auth
 GET	/v1/workspaces/{ws}/search/messages	routes::search::messages	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSearch)
 GET	/v1/workspaces/{ws}/settings	routes::workspace_settings::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/shared-runner/profile-creators	routes::shared_runner_profiles::list_creators	auth::require_principal	-
+GET	/v1/workspaces/{ws}/shared-runner/profiles/{agent}	routes::shared_runner_profiles::get_profile	auth::require_principal	-
+GET	/v1/workspaces/{ws}/team-keys	routes::workspace_team_keys::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/team-subscription-turns/notifications	routes::team_subscription_turns::list_notifications	auth::require_principal	-
 GET	/v1/workspaces/{ws}/team-subscription-turns/policy	routes::team_subscription_turns::get_policy	auth::require_principal	-
 GET	/v1/workspaces/{ws}/unfurl-previews/{id}/icon	routes::unfurl::preview_icon	auth::require_principal	-
@@ -255,6 +258,8 @@ PATCH	/v1/workspaces/{ws}/notification-rules/push-kinds	routes::notification_rul
 PATCH	/v1/workspaces/{ws}/reminders/{id}	routes::reminders::update	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/scheduled-messages/{id}	routes::scheduled_messages::update	auth::require_principal	member_write(rate_limit::MemberWrite::ScheduledWrite)
 PATCH	/v1/workspaces/{ws}/settings	routes::workspace_settings::patch	auth::require_principal	-
+PATCH	/v1/workspaces/{ws}/shared-runner/profiles/{agent}	routes::shared_runner_profiles::update_profile	auth::require_principal	-
+PATCH	/v1/workspaces/{ws}/team-keys/{key_id}	routes::workspace_team_keys::update	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/webhooks/{installation}	routes::webhooks::update	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/work-items/{number}	routes::work_items::update	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 PATCH	/v1/workspaces/{ws}/work-sessions/{session}	routes::work_sessions::end	auth::require_principal	-
@@ -393,6 +398,7 @@ POST	/v1/workspaces/{ws}/message-refs/resolve	routes::messages::resolve_refs	aut
 POST	/v1/workspaces/{ws}/message-refs/sent-places	routes::messages::sent_places	auth::require_principal	member_write(rate_limit::MemberWrite::MessageRefResolve)
 POST	/v1/workspaces/{ws}/messages/{id}/mention-renotify	routes::mention_renotify::request	auth::require_principal	-
 POST	/v1/workspaces/{ws}/messages/{id}/push-reply	routes::push_reply::reply	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
+POST	/v1/workspaces/{ws}/model-key-unknown-holds/{hold_id}/confirm	routes::model_key_limits::confirm_unknown_hold	auth::require_principal	-
 POST	/v1/workspaces/{ws}/notification-diagnostics/test	routes::notification_diagnostics::test	auth::require_principal	-
 POST	/v1/workspaces/{ws}/oauth/authorization-requests/approve	routes::agent_port_oauth::approve	auth::require_principal	-
 POST	/v1/workspaces/{ws}/oauth/authorization-requests/deny	routes::agent_port_oauth::deny	auth::require_principal	-
@@ -405,7 +411,10 @@ POST	/v1/workspaces/{ws}/plugins/{plugin}/grants	routes::plugins::grant	auth::re
 POST	/v1/workspaces/{ws}/plugins/{plugin}/install	routes::plugins::install	auth::require_principal	-
 POST	/v1/workspaces/{ws}/reminders	routes::reminders::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/scheduled-messages/{id}/send-now	routes::scheduled_messages::send_now	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
+POST	/v1/workspaces/{ws}/shared-runner/profiles	routes::shared_runner_profiles::create_profile	auth::require_principal	-
 POST	/v1/workspaces/{ws}/subscription-agents/register	routes::subscription_agents::register	auth::require_principal	-
+POST	/v1/workspaces/{ws}/team-keys	routes::workspace_team_keys::create	auth::require_principal	-
+POST	/v1/workspaces/{ws}/team-keys/{key_id}/revoke	routes::workspace_team_keys::revoke	auth::require_principal	-
 POST	/v1/workspaces/{ws}/team-subscription-turns/logins/reconnect	routes::team_subscription_turns::reconnect_login	auth::require_principal	-
 POST	/v1/workspaces/{ws}/teammate-forwards/{forward}/decision	routes::hosted_agent_connections::decide_teammate_forward	auth::require_principal	-
 POST	/v1/workspaces/{ws}/threads/read-all	routes::thread_follow::read_all	auth::require_principal	member_write(rate_limit::MemberWrite::ThreadReadAll)

@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 
 // =============================================================================
 // 「아이콘만 있는 단추에는 브라우저 기본 툴팁(`title=`)을 쓰지 않는다」 (#5779, design-system §2.9).
@@ -33,7 +34,7 @@ interface Allowed {
 const ALLOWED: readonly Allowed[] = [
   {
     file: "features/agents/ActivityRail.tsx",
-    title: "{live ? rail.text : `${rail.text} ${TURN_STALE_SENTENCE}`}",
+    title: "{live ? rail.text : `${rail.text} ${staleSentence}`}",
     reason: "보이는 한 줄이 말줄임되는 에이전트 상태 글의 전문 풀이(단추의 이름은 따로 aria-label). 아이콘 단추가 아니다.",
   },
   {
@@ -43,12 +44,12 @@ const ALLOWED: readonly Allowed[] = [
   },
   {
     file: "features/auth/ClaimPage.tsx",
-    title: '{offline ? "오프라인 상태에서는 연결할 수 없습니다." : undefined}',
+    title: '{offline ? formatMessage("auth.connection.offlineDisabled") : undefined}',
     reason: "글자가 보이는 제출 단추(비밀번호 설정)가 막힌 까닭을 푸는 설명. 아이콘 단추가 아니다.",
   },
   {
     file: "features/auth/ConnectPage.tsx",
-    title: '{online ? undefined : "오프라인 상태에서는 연결할 수 없습니다."}',
+    title: '{online ? undefined : formatMessage("auth.connection.offlineDisabled")}',
     reason: "글자가 보이는 제출 단추(들어가기 · 참여)가 막힌 까닭을 푸는 설명. 로그인 전 화면이라 두 줄(754 · 896)이 같은 식이다. 아이콘 단추가 아니다.",
   },
   {
@@ -63,7 +64,7 @@ const ALLOWED: readonly Allowed[] = [
   },
   {
     file: "features/timeline/QuoteBlock.tsx",
-    title: "{QUOTE_JUMP_HINT}",
+    title: "{formatMessage(QUOTE_JUMP_KEY)}",
     reason: "인용 카드 전체가 단추이고 글이 보인다. title은 「원문으로 이동」 안내다. aria-label이 없는 글 단추라 아이콘 단추가 아니다.",
   },
   {
@@ -105,7 +106,7 @@ function iconTitleHits(): { file: string; title: string }[] {
         const element = node.parent.parent;
         const tag = element.tagName.getText();
         const names = node.parent.properties.map((p) => (ts.isJsxAttribute(p) ? p.name.getText() : ""));
-        const isButton = tag === "button" || tag === "Button";
+        const isButton = tag === "button" || tag === "Button" || tag === "IconButton";
         const isNamedPlain = /^[a-z]/.test(tag) && names.includes("aria-label");
         if (isButton || isNamedPlain) {
           hits.push({ file: relative(SRC_DIR, full), title: node.initializer.getText().replace(/\s+/g, " ") });
@@ -128,6 +129,7 @@ describe("아이콘 단추에는 기본 툴팁(title=)을 쓰지 않는다 (#577
   });
 
   it("허용 표의 모든 줄이 소스에 아직 있다(낡은 허용을 남기지 않는다)", () => {
+    expect(koreanFormatMessage("auth.connection.offlineDisabled")).toBe("오프라인 상태에서는 연결할 수 없습니다.");
     const live = new Set(hits.map(key));
     expect(ALLOWED.map(key).filter((k) => !live.has(k))).toEqual([]);
   });

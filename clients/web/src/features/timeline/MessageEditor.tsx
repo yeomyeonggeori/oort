@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { MESSAGE_EDITOR_KEYS_HINT } from "@momo/core/features/chat/composerCopy";
-import { isComposingEvent, keyKeepsCompositionGuard, messageEditorKeyIntent } from "@momo/core/features/chat/composerKeys";
+import { MESSAGE_EDITOR_KEYS_HINT_KEY } from "@momo/core/features/chat/composerCopy";
+import {
+  isComposingEvent,
+  isWithinJustComposedWindow,
+  keyKeepsCompositionGuard,
+  messageEditorKeyIntent,
+} from "@momo/core/features/chat/composerKeys";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAutoGrow } from "./useAutoGrow";
 
 // =============================================================================
@@ -35,11 +41,11 @@ export function MessageEditor({
   onSave: (body: string) => void;
   onCancel: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [draft, setDraft] = useState(initialBody);
   const ref = useRef<HTMLTextAreaElement | null>(null);
-  // 조합이 막 끝났고 아직 키가 떼어지지 않았다 — 다음 keydown 이 그 조합을 끝낸 바로 그 키일 수 있다(WebKit 순서). 컴포저와
-  // 같은 세 줄이다: 조합 시작이 닫고, 조합 끝이 열고, 키를 떼면 닫는다.
-  const justComposedRef = useRef(false);
+  // 조합이 막 끝났고 짧은 창(`JUST_COMPOSED_WINDOW_MS`) 안이며 아직 키가 떼어지지 않았다 — 다음 keydown 이 그 조합을 끝낸 바로 그 키일 수 있다(WebKit 순서, #6474).
+  const compositionEndedAtRef = useRef<number | null>(null);
 
   // 고치려는 글이 이미 세 줄이면 세 줄이 보여야 한다. R1은 `rows={2}` 고정이라
   // 수정이 두 줄짜리 창구를 스크롤하는 일이 됐다 (R2 M4). 여덟 줄에서 멈추는
@@ -76,24 +82,29 @@ export function MessageEditor({
         ref={ref}
         value={draft}
         disabled={pending}
-        aria-label="메시지 고치기"
+        aria-label={formatMessage("timeline.editor.label")}
         data-testid="message-editor-input"
         onChange={(event) => setDraft(event.target.value)}
         onCompositionStart={() => {
-          justComposedRef.current = false;
+          compositionEndedAtRef.current = null;
         }}
         onCompositionEnd={() => {
-          justComposedRef.current = true;
+          compositionEndedAtRef.current = Date.now();
         }}
         onKeyUp={() => {
-          justComposedRef.current = false;
+          compositionEndedAtRef.current = null;
         }}
         onBlur={() => {
-          justComposedRef.current = false;
+          compositionEndedAtRef.current = null;
         }}
         onKeyDown={(event) => {
           // 조합을 끝낼 수 없는 키는 조합이 끝났다는 증거다: 조합이 키 입력 없이 끝났다면(보내기를 누르는 중에 클릭) 깃발이 남아 다음 Enter 를 삼킨다.
-          if (!keyKeepsCompositionGuard(event.key)) justComposedRef.current = false;
+          if (!keyKeepsCompositionGuard(event.key)) compositionEndedAtRef.current = null;
+          const justComposed = isWithinJustComposedWindow(
+            compositionEndedAtRef.current,
+            Date.now()
+          );
+          if (!justComposed) compositionEndedAtRef.current = null;
           const intent = messageEditorKeyIntent(
             {
               key: event.key,
@@ -103,7 +114,7 @@ export function MessageEditor({
               altKey: event.altKey,
               composing: isComposingEvent(event.nativeEvent),
             },
-            { justComposed: justComposedRef.current }
+            { justComposed }
           );
           if (intent === "cancel") {
             event.preventDefault();
@@ -135,7 +146,7 @@ export function MessageEditor({
           data-testid="message-editor-save"
           onClick={submit}
         >
-          {pending ? "저장 중…" : "저장"}
+          {formatMessage(pending ? "timeline.editor.saving" : "timeline.editor.save")}
         </Button>
         <Button
           size="sm"
@@ -145,7 +156,7 @@ export function MessageEditor({
           data-testid="message-editor-cancel"
           onClick={onCancel}
         >
-          취소
+          {formatMessage("timeline.editor.cancel")}
         </Button>
         {/* 키 힌트의 표기는 이 앱에 한 벌뿐이다 (#1384, 코어
             `composerCopy.ts` 의 「키보드 힌트의 표기법」). 이 줄이 고친 둘:
@@ -153,7 +164,7 @@ export function MessageEditor({
             크기가 `text-timestamp`(11px)라 같은 종류의 안내인 컴포저 힌트·
             사이드바 ⌘K(둘 다 12px)보다 한 단 작았다. 11px은 묘비의 크기다. */}
         <span className="wide-only text-meta text-ink-muted">
-          {MESSAGE_EDITOR_KEYS_HINT}
+          {formatMessage(MESSAGE_EDITOR_KEYS_HINT_KEY)}
         </span>
       </div>
     </div>

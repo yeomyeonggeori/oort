@@ -1,5 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import {act, cleanup, render, screen} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 import React from 'react';
 
 import '../src/boot/polyfills';
@@ -33,13 +33,13 @@ const advance = (ms: number) =>
   });
 
 describe('CONN-STRIP 표면', () => {
-  it('offline: 첫 순간엔 띠가 없고, 기기가 꺼지면 홈 띠와 대화 화면 띠가 같은 원인을 말한다', async () => {
+  it('offline: 첫 순간엔 띠가 없고, 기기가 꺼지면 홈 띠는 「오프라인이에요」, 대화 머리 띠는 「연결 중…」을 말한다 (#6027)', async () => {
     render(<SurfacesHarness name="conn-strip-offline" scheme="light" />);
     expect(screen.getByTestId('conn-strip-scene')).toBeTruthy();
     expect(strip()).toBeNull();
     await advance(300);
     expect(strip()).toHaveTextContent('오프라인이에요', {exact: false});
-    expect(banner()).toHaveTextContent('오프라인이에요', {exact: false});
+    expect(banner()).toHaveTextContent('연결 중…', {exact: false});
     expect(strip()!.props.accessibilityRole).toBe('text');
   });
 
@@ -87,6 +87,7 @@ describe('SEND-FAILED-ALL 표면', () => {
     render(<SurfacesHarness name="send-failed-all" scheme="light" />);
     expect(screen.getAllByTestId('resend-all')).toHaveLength(1);
     expect(screen.getByTestId('resend-all').props.accessibilityLabel).toBe('3개 모두 다시 보내기');
+    for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
     const reasons = screen.getAllByTestId('pending-failed-reason').map(node => node.props.children);
     expect(reasons).toEqual([
       '오프라인이라 보내지 못했어요',
