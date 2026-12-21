@@ -347,7 +347,7 @@
   "aiHub.externalRow.outgoingDetailLegacy": "Event subscriptions",
   "aiHub.externalRow.outgoingSummary": "Sends what happens in the workspace to external HTTPS addresses. Use it for Slack alerts and dashboards.",
   "aiHub.externalRow.outgoingDetail1": "Sends what happens in the workspace to external HTTPS addresses. Use it to hook up Slack alerts, internal dashboards, and automation scripts.",
-  "aiHub.externalRow.outgoingDetail2": "Subscriptions cover the whole workspace. You can't pick just one channel.",
+  "aiHub.externalRow.outgoingDetail2": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent.",
   "aiHub.externalRow.outgoingCount": "{count, plural, one {# subscription} other {# subscriptions}}",
   "aiHub.externalRow.outgoingSettingsLine": "Event subscriptions moved to AI › External connections › Outgoing notifications.",
   "aiHub.externalRow.externalAgentsTitle": "External agent links",

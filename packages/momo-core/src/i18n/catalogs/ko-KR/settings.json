@@ -1171,7 +1171,7 @@
   "settings.eventSub.eventsLabel": "보낼 이벤트",
   "settings.eventSub.eventsRequiredError": "보낼 이벤트를 하나 이상 고르세요.",
   "settings.eventSub.introLine1": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요.",
-  "settings.eventSub.introLine2": "구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요.",
+  "settings.eventSub.introLine2": "공간 전체(공개 채널만) 또는 채널 선택(공개 여럿 · 비공개 1개)으로 범위를 나눠요. DM · 그룹 DM · 기밀 채널은 나갈 수 없어요.",
   "settings.eventSub.operatorOnlyContact": "외부로 보낼 이벤트가 필요하면 소유자·관리자에게 요청하세요.",
   "settings.eventSub.operatorOnlyWho": "밖으로 보내는 알림은 소유자·관리자만 만들고 지울 수 있어요.",
   "settings.eventSub.pauseDelivery": "전송 멈추기",
