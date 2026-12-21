@@ -2401,13 +2401,14 @@ gate_expect_red "security_pack union overlapping target" "${all_lanes_green[@]}"
 # #8031: the same comparison over the packed web test file lists.
 gate_expect_red "web test file dropped by both shards" "${all_lanes_green[@]}" NODE_WEB_TEST_1_RAN="$(pack_list "${web_files[0]}")"
 gate_expect_red "web shard 2 ran shard 1 again" "${all_lanes_green[@]}" NODE_WEB_TEST_2_RAN="$(pack_list "${web_files[0]}" "${web_files[2]}")"
-# A red comparison names what is missing, also when the difference is longer than one pipe buffer.
-many_web="$(for i in $(seq 1 3000); do printf 'src/features/long-directory-name/file-%s.test.ts\n' "$i"; done)"
+# A red comparison names what is missing, also when the difference is longer than one pipe buffer
+# (64 KiB). Linux refuses one argument over 128 KiB, so the list stays between the two.
+many_web="$(for i in $(seq 1 1500); do printf 'src/features/long-directory-name/file-%s.test.ts\n' "$i"; done)"
 if union_out="$(env -i PATH="$PATH" bash -e -o pipefail -c "$(sed -n '/^verify_shard_union() {/,/^}/p' "$GATE_STEP")"'
   verify_shard_union web "^src/" 2 "$1" "$1" "src/features/long-directory-name/file-1.test.ts" "src/features/long-directory-name/file-2.test.ts"' _ "$many_web" 2>&1)"; then
-  fail "the shard comparison accepted 2998 missing files"
+  fail "the shard comparison accepted 1498 missing files"
 fi
-grep -Fq 'web union check failed: missing 2998 entries' <<<"$union_out" || fail "the shard comparison is red without naming the missing files: ${union_out:0:200}"
+grep -Fq 'web union check failed: missing 1498 entries' <<<"$union_out" || fail "the shard comparison is red without naming the missing files: ${union_out:0:200}"
 gate_expect_red "web test file ran twice" "${all_lanes_green[@]}" NODE_WEB_TEST_2_RAN="$(pack_list "${web_files[@]}")"
 gate_expect_red "web file outside the undivided list" "${all_lanes_green[@]}" NODE_WEB_TEST_2_RAN="$(pack_list "${web_files[1]}" src/ghost.test.ts)"
 gate_expect_red "web undivided lists disagree" "${all_lanes_green[@]}" NODE_WEB_TEST_2_EXPECTED="$(pack_list "${web_files[0]}" "${web_files[1]}")"
