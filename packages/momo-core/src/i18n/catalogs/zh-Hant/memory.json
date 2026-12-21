@@ -1,1 +1,8 @@
-{}
+{
+  "memory.topics.denied": "無法查看此頻道的主題。",
+  "memory.topics.failed": "無法載入主題。",
+  "memory.topics.heading": "依頻道查看主題",
+  "memory.topics.itemCount": "至少 {count, number, ::group-off} 條已確認記憶",
+  "memory.topics.noSummaryDetail": "在設定摘要 AI 之前不會建立主題。已儲存的記憶仍會顯示在下方。",
+  "memory.topics.offHeadline": "團隊記憶已關閉。"
+}

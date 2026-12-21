@@ -5,6 +5,7 @@ import { apiBase, coreSession } from '@momo/core/runtime/host';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 import { attachmentSizeMemory } from '../../storage/measureMemory';
+import type { BatchSaveItem, SaveFile } from './saveAttachment';
 
 // =============================================================================
 // 첨부 바이트의 폰 어댑터 (ADR-0151 D2 / #1681).
@@ -164,7 +165,7 @@ export function contentUrl(
   )}/content`;
 }
 
-function destinationFor(attachment: MessageAttachment): File {
+function destinationFor(attachment: Pick<MessageAttachment, 'id' | 'name'>): File {
   const directory = new Directory(Paths.cache, CACHE_DIRECTORY_NAME);
   if (!directory.exists) {
     directory.create({ intermediates: true, idempotent: true });
@@ -341,6 +342,31 @@ export async function downloadAttachmentFile(
   inflight.set(key, request);
   return request;
 }
+
+/** 저장 전 캐시를 우회해 서버 인가를 다시 확인하며 첨부를 받는다(#7831). 거절·실패 시 기존 캐시 항목도 지운다. */
+export async function downloadAttachmentFileFresh(
+  workspaceId: string, channelId: string, attachment: Pick<MessageAttachment, 'id' | 'name'>,
+  onProgress?: (progress: number | null) => void,
+): Promise<File> {
+  const key = cacheKey(workspaceId, channelId, attachment.id);
+  const generation = contentGeneration;
+  try {
+    const file = await fetchToFile(contentUrl(workspaceId, channelId, attachment.id), destinationFor(attachment), onProgress);
+    if (generation === contentGeneration) {
+      cached.set(key, file);
+      while (cached.size > PREVIEW_CACHE_LIMIT) { const oldest = cached.keys().next(); if (oldest.done) break; cached.delete(oldest.value); }
+    }
+    return file;
+  } catch (error) { cached.delete(key); throw error; }
+}
+
+/** 일괄 저장용 신선 내려받기 어댑터: 매 항목 캐시를 우회해 서버 인가를 거친다(#7831). */
+export const createFreshSaveDownloader = (workspaceId: string, channelId: string) =>
+  async (attachment: BatchSaveItem, signal?: AbortSignal): Promise<SaveFile> => {
+    if (signal?.aborted) throw new Error('batch-aborted');
+    const file = await downloadAttachmentFileFresh(workspaceId, channelId, attachment);
+    return { uri: file.uri, name: attachment.name, mime: attachment.mime };
+  };
 
 /** 이미지 미리보기의 고정된 세 상태. 비활성일 때는 요청하지 않는다. */
 export function useAttachmentPreview(
