@@ -1,1 +1,8 @@
-{}
+{
+  "memory.topics.denied": "このチャンネルのトピックは表示できません。",
+  "memory.topics.failed": "トピックを読み込めませんでした。",
+  "memory.topics.heading": "チャンネル別のトピック",
+  "memory.topics.itemCount": "確認済みの記憶 {count, number, ::group-off}件以上",
+  "memory.topics.noSummaryDetail": "要約AIを設定するまでトピックは作成されません。保存済みの記憶は下に表示されます。",
+  "memory.topics.offHeadline": "チーム記憶はオフになっています。"
+}

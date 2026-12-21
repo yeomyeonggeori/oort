@@ -237,7 +237,7 @@ export function listChannelMemoryTopics(
 ): Promise<ChannelMemoryTopicPage> {
   return memoryRequest(
     `${channelMemoryPath(workspaceId, channelId)}/topics${topicQuerySuffix(options)}`,
-    options.signal ? { signal: options.signal } : {}
+    { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) }
   ).then(parseChannelMemoryTopicPage);
 }
 
@@ -247,7 +247,7 @@ export function listWorkspaceMemoryTopics(
 ): Promise<WorkspaceMemoryTopicPage> {
   return memoryRequest(
     `${workspacePath(workspaceId)}/memory/topics${topicQuerySuffix(options)}`,
-    options.signal ? { signal: options.signal } : {}
+    { cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) }
   ).then(parseWorkspaceMemoryTopicPage);
 }
 
