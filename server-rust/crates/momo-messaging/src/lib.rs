@@ -177,8 +177,8 @@ pub use agent_port_picture::{
     AGENT_UPLOAD_LIVE_TOKENS, AGENT_UPLOAD_TTL_SECS, AGENT_UPLOAD_UNLINKED_PICTURES,
 };
 pub use archive_guard::{
-    channel_archived_in_tx, channel_archived_key_share_in_tx, CHANNEL_ARCHIVED_CODE,
-    CHANNEL_ARCHIVED_MESSAGE,
+    channel_archived_in_tx, channel_archived_key_share_in_tx, channel_archived_share_in_tx,
+    CHANNEL_ARCHIVED_CODE, CHANNEL_ARCHIVED_MESSAGE,
 };
 pub use attachment::{
     channel_media_count_sql, channel_media_list_sql, clamp_channel_media_limit,
