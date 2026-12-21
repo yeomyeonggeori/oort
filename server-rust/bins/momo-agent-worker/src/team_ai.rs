@@ -250,8 +250,10 @@ impl TurnTrace {
         outcome: &ToolOutcome,
         channels: &[Uuid],
         floors: Vec<(Uuid, crate::read_floor::ReadFloorSnapshot)>,
+        roster: Option<team_ai_tools::RosterRead>,
     ) {
         self.reads.record(outcome, channels);
+        self.reads.record_roster(roster);
         for (ch, snap) in floors {
             if !self.read_floors.iter().any(|(seen, _)| *seen == ch) {
                 self.read_floors.push((ch, snap));
@@ -300,6 +302,36 @@ fn wire_searches(wire: ProviderWire) -> bool {
 
 /// [`team_ai_hermes_request::judge_call`] under the name this module's loop reads it by.
 use team_ai_hermes_request::judge_call as team_ai_request_judge;
+
+/// How a run ends when what it read may no longer be said in the reply room (#7788).
+const READ_SCOPE_REVOKED: &str = "read_scope_revoked";
+
+/// #8022: may words that rest on the workspace's member names still go to the reply room? `true` for a
+/// turn that never read them; without a requester to judge by, no.
+async fn roster_read_still_allowed_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    helper: Uuid,
+    requester: Option<Uuid>,
+    reply_channel: Uuid,
+    read: Option<team_ai_tools::RosterRead>,
+) -> Result<bool, DbError> {
+    let Some(read) = read else {
+        return Ok(true);
+    };
+    let Some(requester) = requester else {
+        return Ok(false);
+    };
+    team_ai_tools::verify_roster_read_still_allowed_in_tx(
+        conn,
+        workspace_id,
+        helper,
+        requester,
+        reply_channel,
+        read,
+    )
+    .await
+}
 
 /// `team_ai.turn`'s `outcome` for a card the helper refused to raise (B13-I5, B4-3): a reason
 /// code and nothing else, so refusals can be counted.
@@ -1074,7 +1106,7 @@ impl AgentWorker {
                         // The `files` bundle's tool (#4970). A request that was not offered it does not
                         // get it by naming it (B13-I5); the lookup re-reads the switch as well.
                         if !roles.tool_allowed(team_ai_tools::TOOL_READ_ATTACHMENT) {
-                            Ok((team_ai_files::FILES_OFF, Vec::new(), Vec::new()))
+                            Ok((team_ai_files::FILES_OFF, Vec::new(), Vec::new(), None))
                         } else {
                             match self
                                 .team_ai_read_attachment(
@@ -1095,7 +1127,7 @@ impl AgentWorker {
                                     if let Some(image) = read.image {
                                         attached.push(image);
                                     }
-                                    Ok((read.outcome, Vec::new(), Vec::new()))
+                                    Ok((read.outcome, Vec::new(), Vec::new(), None))
                                 }
                                 Err(error) => Err(error),
                             }
@@ -1112,8 +1144,8 @@ impl AgentWorker {
                         .await
                     };
                 let outcome = match read {
-                    Ok((outcome, channels, floors)) => {
-                        trace.record_read_tool_result(&outcome, &channels, floors);
+                    Ok((outcome, channels, floors, roster)) => {
+                        trace.record_read_tool_result(&outcome, &channels, floors, roster);
                         outcome
                     }
                     Err(error) => {
@@ -1344,6 +1376,8 @@ impl AgentWorker {
         // must never name the channels that were read). The turn row is written here, in the same
         // transaction as the card, so the channels read are on the record for this ending too.
         let turn_detail = trace.audit_detail(usage, OUTCOME_PROPOSED);
+        let roster_read = trace.reads.roster();
+        let requester_id = trace.requester_member_id;
         let proposed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             let via = via.clone();
             let action_id = action_id.clone();
@@ -1363,19 +1397,36 @@ impl AgentWorker {
                     expires_at,
                     via,
                 };
-                let outcome = team_ai::propose_with_avatar_in_tx(
+                // #8022: the card stands in the room with the model's own words on it. `None` = the
+                // member names it read may no longer be said there, so no card is raised.
+                let outcome = if roster_read_still_allowed_in_tx(
                     conn,
-                    &context,
-                    &action_id,
-                    &args,
-                    rationale.as_deref(),
-                    prepared_avatar.as_ref(),
+                    workspace_id,
+                    agent,
+                    requester_id,
+                    channel_id,
+                    roster_read,
                 )
-                .await?;
+                .await?
+                {
+                    Some(
+                        team_ai::propose_with_avatar_in_tx(
+                            conn,
+                            &context,
+                            &action_id,
+                            &args,
+                            rationale.as_deref(),
+                            prepared_avatar.as_ref(),
+                        )
+                        .await?,
+                    )
+                } else {
+                    None
+                };
                 // #5084 — a raised card is a run parked on a person (the proposal parks the run
                 // before the card and either returns `ProposalOk` or errors, so `Ok` is exactly
                 // "parked"): the rail is told in this same transaction, after the card.
-                if let Ok(ok) = &outcome {
+                if let Some(Ok(ok)) = &outcome {
                     audit::write_audit(
                         conn,
                         &AuditEntry::new(workspace_id, "team_ai.turn")
@@ -1409,7 +1460,21 @@ impl AgentWorker {
         })
         .await;
         match proposed {
-            Ok(Ok(ok)) => {
+            Ok(None) => Some(
+                self.team_ai_finish(
+                    job,
+                    payload,
+                    run_id,
+                    None,
+                    json!({}),
+                    None,
+                    &model,
+                    Ending::Closed(READ_SCOPE_REVOKED),
+                    Some(trace.clone()),
+                )
+                .await,
+            ),
+            Ok(Some(Ok(ok))) => {
                 tracing::info!(
                     run_id = %run_id,
                     approval_id = %ok.approval_id,
@@ -1423,7 +1488,7 @@ impl AgentWorker {
             }
             // The tokens are already on the ledger (the proposal transaction wrote
             // the row), so the hand-off below charges nothing twice.
-            Ok(Err(refusal)) => Some(match refusal {
+            Ok(Some(Err(refusal))) => Some(match refusal {
                 ProposalRefusal::NotAllowed => {
                     self.team_ai_fallback_traced(job, payload, run_id, &requester, &gathered.candidates, FallbackReason::OutOfScope, None, &trace).await
                 }
@@ -1491,6 +1556,7 @@ impl AgentWorker {
             ToolOutcome,
             Vec<Uuid>,
             Vec<(Uuid, crate::read_floor::ReadFloorSnapshot)>,
+            Option<team_ai_tools::RosterRead>,
         ),
         DbError,
     > {
@@ -1522,7 +1588,7 @@ impl AgentWorker {
                                 reply_channel,
                             )
                             .await?;
-                            let (outcome, channels) =
+                            let (outcome, channels, roster) =
                                 team_ai_tools::execute_read_tool_traced_in_tx(
                                     conn, &scope, &tool, &args,
                                 )
@@ -1561,12 +1627,13 @@ impl AgentWorker {
                                             ToolOutcome::NotVisibleHere,
                                             Vec::new(),
                                             Vec::new(),
+                                            None,
                                         ));
                                     }
                                     floors.push((ch, snap));
                                 }
                             }
-                            Ok((outcome, channels, floors))
+                            Ok((outcome, channels, floors, roster))
                         })
                     },
                 ),
@@ -1994,6 +2061,7 @@ impl AgentWorker {
                 read_channels.push(ch);
             }
         }
+        let roster_read = trace.as_ref().and_then(|t| t.reads.roster());
         let trace_requester_id: Option<Uuid> = trace.as_ref().and_then(|t| t.requester_member_id);
         let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             let label = label.clone();
@@ -2117,6 +2185,19 @@ impl AgentWorker {
                 // passes both audience/membership/liveness checks and stored channel read approval.
                 let mut publish_revoked =
                     momo_messaging::channel_archived_in_tx(conn, channel_id).await?;
+                // #8022: the workspace's member names belong to no channel above, so a turn that read
+                // them asks the room itself again (a guest came in, the 1:1 DM is one no more).
+                if !publish_revoked && body.is_some() {
+                    publish_revoked = !roster_read_still_allowed_in_tx(
+                        conn,
+                        workspace_id,
+                        agent,
+                        trace_requester_id,
+                        channel_id,
+                        roster_read,
+                    )
+                    .await?;
+                }
                 if !publish_revoked && body.is_some() && !read_channels.is_empty() {
                     let requester_ok = match trace_requester_id {
                         Some(req) => {
@@ -2168,14 +2249,9 @@ impl AgentWorker {
                 }
                 let (body, succeeded, error_code, task_end_reason) = if publish_revoked {
                     if let Some(detail) = audit_detail.as_mut() {
-                        detail["outcome"] = json!("read_scope_revoked");
+                        detail["outcome"] = json!(READ_SCOPE_REVOKED);
                     }
-                    (
-                        None,
-                        false,
-                        Some("read_scope_revoked"),
-                        "read_scope_revoked",
-                    )
+                    (None, false, Some(READ_SCOPE_REVOKED), READ_SCOPE_REVOKED)
                 } else {
                     (body, succeeded, error_code, task_end_reason)
                 };
