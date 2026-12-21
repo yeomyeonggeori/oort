@@ -1,4 +1,5 @@
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { EmptyInvite } from "@/features/common/States";
 import { serverSurface, type SurfaceId } from "@momo/core/features/capabilities/serverSurfaces";
 
@@ -42,6 +43,7 @@ export function SurfaceUnavailableRoute({ surface }: { surface: SurfaceId }) {
               두 번째 h1이 서지 않는다. */}
           <h1 className="text-body font-semibold">{label}</h1>
         </div>
+        <TryOnHeadSlot />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <EmptyInvite

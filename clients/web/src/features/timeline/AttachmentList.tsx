@@ -1185,6 +1185,7 @@ export function AttachmentList({
                   channelId={channelId}
                   attachment={attachment}
                   authorName={themeCard.authorName}
+                  sentAtMs={sentAtMs}
                   mine={themeCard.mine}
                   exportBlocked={themeCard.exportBlocked}
                   fallback={fileRow}

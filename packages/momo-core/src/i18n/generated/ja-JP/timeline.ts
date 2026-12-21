@@ -585,6 +585,70 @@ export const catalog: MessageCatalog = {
       "value": "自分の依頼"
     }
   ],
+  "timeline.originRef.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › スレッド"
+    }
+  ],
+  "timeline.originRef.deleted": [
+    {
+      "type": 0,
+      "value": "削除されたメッセージ"
+    }
+  ],
+  "timeline.originRef.dm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんとのDM"
+    }
+  ],
+  "timeline.originRef.hiddenHint": [
+    {
+      "type": 0,
+      "value": "この会話のメンバーのみ表示できます"
+    }
+  ],
+  "timeline.originRef.requestedAnonymous": [
+    {
+      "type": 0,
+      "value": "依頼により送信"
+    }
+  ],
+  "timeline.originRef.requestedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの依頼"
+    }
+  ],
+  "timeline.originRef.requestedGone": [
+    {
+      "type": 0,
+      "value": "元メンバーの依頼"
+    }
+  ],
+  "timeline.originRef.requestedSelf": [
+    {
+      "type": 0,
+      "value": "自分の依頼"
+    }
+  ],
   "timeline.renotify.accepted": [
     {
       "type": 0,

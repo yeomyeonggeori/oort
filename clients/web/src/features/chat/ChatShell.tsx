@@ -1,4 +1,4 @@
-import { useAppearance } from "@/design/theme";
+import { useEffectiveAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import {
   readHeaderHuddleHint,
@@ -51,6 +51,7 @@ import { useDmVisibility } from "@/features/sidebar/useDmVisibility";
 import { rosterLoaded } from "@momo/core/features/sidebar/goneDm";
 import { applyFirstAgentFocus } from "@/features/welcome/firstAgentStore";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import {
   channelLabel,
   channelLabelParts,
@@ -83,6 +84,7 @@ import {
   type QuoteDraft,
 } from "@momo/core/features/timeline/quote";
 import { Timeline, type TimelineJump } from "@/features/timeline/Timeline";
+import { isActiveOriginRefParticipant } from "@/features/timeline/OriginRefLine";
 import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
@@ -1139,7 +1141,7 @@ export function ChatShell() {
   // `drawerWidth`가 두 절 **밖**에 있는 것이 그 사실의 모양이다: 무엇이 덮느냐는
   // 절마다 다르지만 덮는 폭은 하나다. 절 안에 두 번 적으면 다음 사람이 한쪽만
   // 옮길 수 있고, 그것이 이 티켓이 고친 결함이다.
-  const { threadLayout, bubble: bubbleChoice } = useAppearance();
+  const { threadLayout, bubble: bubbleChoice } = useEffectiveAppearance();
   const focusOverlay = threadLayout === "focus";
   const covered =
     !workPanelOpen &&
@@ -1301,6 +1303,29 @@ export function ChatShell() {
     directory,
     directoryQuery.isPending,
     session.member,
+    workspaceId,
+  ]);
+  // 출처 줄 실시간 묶음 풀기 자격(ADR-0226 D5, #7841): 신호 판정과 분리해 현재 대화(채널·DM) 참여 여부로 가른다.
+  const viewerCanResolveOriginRefs = useMemo(() => {
+    if (stressCount > 0) return false;
+    const me = memberFor(directory, session.member.id);
+    return isActiveOriginRefParticipant({
+      workspaceId,
+      channel,
+      activeChannels: channelsQuery.groups.channels,
+      activeDms: channelsQuery.groups.dms,
+      viewerMember: me,
+      sessionMember: session.member,
+      directoryPending: directoryQuery.isPending,
+    });
+  }, [
+    channel,
+    channelsQuery.groups.channels,
+    channelsQuery.groups.dms,
+    directory,
+    directoryQuery.isPending,
+    session.member,
+    stressCount,
     workspaceId,
   ]);
   const channelMemberListStatus: ChannelMemberListStatus = directoryQuery.isFetching
@@ -1711,6 +1736,7 @@ export function ChatShell() {
             모자라면(폰 320, 판이 좁은 600대에서 단추가 다 선 대화) 묶음 안에서 줄이 바뀐다(`flex-wrap`).
             어느 쪽이든 단추는 뷰포트 안에 남는다. */}
         <div className="channel-head-tools flex items-center justify-end gap-2">
+          <TryOnHeadSlot />
           {/* 재연결 횟수는 머리에 두지 않는다(#6025): 쓰는 사람이 뜻을 알 수 없는 글이었다. 같은 사실(연결이 바뀐 횟수)은
               설정 › 업데이트 › 연결 기록에 있다. */}
           <div
@@ -1974,7 +2000,9 @@ export function ChatShell() {
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
               channelTopic={channel?.topic}
+              channels={channelsQuery.data}
               isChannelActiveMember={viewerIsActiveChannelMember}
+              canResolveOriginRefs={viewerCanResolveOriginRefs}
               peer={peer}
               dmGroup={dmGroup}
               reachedStart={timeline.reachedStart}
@@ -2090,6 +2118,7 @@ export function ChatShell() {
           realtime={realtime}
           directory={directory}
           channels={channelsQuery.groups.channels}
+          originChannels={channelsQuery.data}
           reactions={timeline.reactions}
           pins={timeline.pins}
           actions={{
@@ -2102,6 +2131,7 @@ export function ChatShell() {
           onOpenWorkSession={openWorkSession}
           onJumpToMessage={onJumpToMessage}
           isChannelActiveMember={viewerIsActiveChannelMember}
+          canResolveOriginRefs={viewerCanResolveOriginRefs}
           isPlayEntrance={timeline.isPlayEntrance}
           onEntranceConsumed={timeline.consumeEntrance}
           onThreadRead={timeline.applyThreadRead}

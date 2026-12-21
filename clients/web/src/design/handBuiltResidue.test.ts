@@ -56,7 +56,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/reminders": { textarea: 1, dialogPad: 3 },
   "features/routing": { button: 1, input: 1 },
   "features/scheduled": { textarea: 1, dialogPad: 4 },
-  "features/settings": { button: 8, input: 13, textarea: 1, dialogPad: 5 },
+  // features/settings: #6245 입어 보기 띠(ThemeTryOnBar)의 전폭 얇은 띠 단추 하나(8→9). 높이 6px의 장식 띠가 곧 단추라
+  // 공용 Button(press 스케일·40px 규격)을 쓸 수 없고, 전폭 행 규칙(B4-3)상 스케일 없는 채움 눌림이 필요하다.
+  "features/settings": { button: 9, input: 13, textarea: 1, dialogPad: 5 },
   // features/sidebar: #6657 시안 5 K1 레일 타일(20)에서 #6673 아이콘 단추 9곳을 IconButton으로 옮겨 11.
   "features/sidebar": { button: 11, input: 1, dialogPad: 5 },
   "features/timeline": { button: 20, input: 1, textarea: 2, dialogPad: 3 },

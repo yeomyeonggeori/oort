@@ -4,6 +4,7 @@ import { BellRing, ChevronRight } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import {
   EmptyInvite,
   InlineBanner,
@@ -628,6 +629,7 @@ export function InboxRoute() {
             </span>
           )}
         </div>
+        <TryOnHeadSlot className="ms-auto" />
         <FilterTabs
           spec={mailboxTabsSpec(tabs)}
           value={filter}
