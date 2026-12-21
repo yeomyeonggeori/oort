@@ -58,7 +58,7 @@ export const DOORBELL_EMPTY_DETAIL =
  */
 export const DOORBELL_PRECHECK_HEADLINE = "시작하기 전에 세 가지를 준비해요";
 export const DOORBELL_PRECHECK_NOTE =
-  "서버가 초인종을 켜 뒀는지는 미리 확인할 수 없어요. 저장하거나 벨 시험을 눌러 보면 알 수 있어요.";
+  "이 설치에서 초인종을 쓸 수 있는지는 미리 확인할 수 없어요. 확인되지 않은 설치에서는 등록 양식을 열지 않고, 초인종 없이도 연결과 받은함 전달은 그대로 동작해요.";
 export const DOORBELL_PRECHECK_ITEMS: readonly string[] = [
   "서버 운영자가 MOMO_DOORBELL_ENABLED를 true로 켜 둬야 해요.",
   "바깥 에이전트에 webhook 루틴을 만들어 둬야 해요.",
@@ -260,6 +260,23 @@ export function doorbellServerState(
   if (gateClosed) return "server_off";
   if (projection !== null) return "registered";
   return "cannot_confirm";
+}
+
+/**
+ * 초인종 등록·교체 양식을 보여 줘도 되는가 (#7989).
+ *
+ * 서버가 `MOMO_DOORBELL_ENABLED=true`로 켜져 있음을 확인한 설치에서만 양식을
+ * 연다. 현재 서버 계약에는 사전 기능 확인 응답이 없으므로, 커넥션 투영에 등록된
+ * 초인종(`registered`)이 내려왔거나 호출부가 명시적으로 사용 가능을 확인한
+ * 경우(`availabilityConfirmed === true`)에만 양식을 보여 준다. 서버 꺼짐
+ * (`server_off`, 빈 404 수신)에서는 언제나 가린다.
+ */
+export function doorbellRegistrationFormVisible(
+  serverState: DoorbellServerState,
+  availabilityConfirmed = false
+): boolean {
+  if (serverState === "server_off") return false;
+  return serverState === "registered" || availabilityConfirmed;
 }
 
 /**

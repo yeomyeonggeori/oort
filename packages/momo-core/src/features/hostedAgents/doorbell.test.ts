@@ -16,6 +16,7 @@ import {
   doorbellLastStatusLabel,
   doorbellLastStatusTone,
   doorbellProjection,
+  doorbellRegistrationFormVisible,
   doorbellSecretIssue,
   doorbellServerState,
   doorbellUrlIssue,
@@ -306,6 +307,16 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
         false
       )
     ).toBe("registered");
+  });
+
+  it("쓸 수 있음이 확인되지 않거나 서버가 꺼져 있으면 등록 양식을 가린다 (#7989)", () => {
+    expect(doorbellRegistrationFormVisible("cannot_confirm")).toBe(false);
+    expect(doorbellRegistrationFormVisible("cannot_confirm", false)).toBe(false);
+    expect(doorbellRegistrationFormVisible("server_off", false)).toBe(false);
+    expect(doorbellRegistrationFormVisible("server_off", true)).toBe(false);
+    expect(doorbellRegistrationFormVisible("cannot_confirm", true)).toBe(true);
+    expect(doorbellRegistrationFormVisible("registered", false)).toBe(true);
+    expect(doorbellRegistrationFormVisible("registered", true)).toBe(true);
   });
 
   it("두드림 도착(ok_200)만 있고 lastWorkSignalAtMs가 없으면 읽음 성공은 0건이다", () => {
