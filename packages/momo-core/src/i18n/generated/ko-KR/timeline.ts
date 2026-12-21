@@ -550,6 +550,12 @@ export const catalog: MessageCatalog = {
       "value": "강조색 바꾸기"
     }
   ],
+  "timeline.appearanceCard.alreadyApplied": [
+    {
+      "type": 0,
+      "value": "이미 쓰고 있어요"
+    }
+  ],
   "timeline.appearanceCard.bubbleTitle": [
     {
       "type": 0,
@@ -566,6 +572,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "단추 모양 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.chatImage": [
+    {
+      "type": 0,
+      "value": "대화의 그림"
+    }
+  ],
+  "timeline.appearanceCard.clampMax": [
+    {
+      "type": 0,
+      "value": "모서리는 24보다 클 수 없어요."
+    }
+  ],
+  "timeline.appearanceCard.clampMin": [
+    {
+      "type": 0,
+      "value": "모서리는 0보다 작을 수 없어요."
+    }
+  ],
+  "timeline.appearanceCard.current": [
+    {
+      "type": 0,
+      "value": "지금"
+    }
+  ],
+  "timeline.appearanceCard.deviceScope": [
+    {
+      "type": 0,
+      "value": "이 기기에만 바뀌어요. 기기마다 따로 적용해요."
     }
   ],
   "timeline.appearanceCard.displayTitle": [
@@ -592,6 +628,35 @@ export const catalog: MessageCatalog = {
       "value": "꾸밀 수 있는 것 보기"
     }
   ],
+  "timeline.appearanceCard.loading": [
+    {
+      "type": 0,
+      "value": "이 기기의 테마 색 확인 중"
+    }
+  ],
+  "timeline.appearanceCard.photoProtected": [
+    {
+      "type": 0,
+      "value": "지금 내 사진을 배경으로 쓰고 있어요. 바꾸려면 설정에서 바꿔 주세요."
+    }
+  ],
+  "timeline.appearanceCard.proposed": [
+    {
+      "type": 0,
+      "value": "제안"
+    }
+  ],
+  "timeline.appearanceCard.radiusPx": [
+    {
+      "type": 2,
+      "value": "px",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "px"
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
@@ -608,6 +673,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "색 모드 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectGlass": [
+    {
+      "type": 0,
+      "value": "유리 배경은 꺼져요."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectScheme": [
+    {
+      "type": 0,
+      "value": "색 모드도 "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "로 바뀌어요."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectTheme": [
+    {
+      "type": 0,
+      "value": "테마가 새벽하늘로 바뀌어요."
     }
   ],
   "timeline.appearanceCard.themeTitle": [
