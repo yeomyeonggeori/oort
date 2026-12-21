@@ -168,6 +168,7 @@ interface RowResult {
 
 /** 시안 `.row`: 로고 · 이름(출처 알약) · 상태 알약 · 행동 하나, 그 밑에 결과 줄. */
 function CardRow({
+  tool,
   mark,
   name,
   source,
@@ -183,6 +184,7 @@ function CardRow({
   pillKey,
   wrapSub = false,
 }: {
+  tool?: string;
   mark: string;
   name: string;
   source: string;
@@ -212,7 +214,7 @@ function CardRow({
       data-testid={testId}
     >
       <span data-slot="logo">
-        <AiLogo mark={mark} small />
+        <AiLogo tool={tool} mark={mark} small />
       </span>
       <span data-slot="name" className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink">
@@ -836,6 +838,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
           return (
             <CardRow
               key={id}
+              tool={id}
               mark={formatMessage(AI_CONNECT_ROW_COPY[id].markKey)}
               name={label}
               source={formatMessage("chat.aiCard.subscription")}
@@ -851,6 +854,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
         })}
         {only === null && (
           <CardRow
+            tool="grok"
             mark="G"
             name={LOCAL_TOOL_NAME.grok}
             source={formatMessage("chat.aiCard.subscription")}
