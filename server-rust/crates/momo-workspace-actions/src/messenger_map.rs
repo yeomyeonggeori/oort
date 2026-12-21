@@ -1,8 +1,11 @@
 //! Same-revision internal Messenger Map search (ADR-0230, #7941; not in read_tool_definitions).
 
 use serde::Deserialize;
-use serde_json::Value;
-use std::{collections::BTreeSet, fmt, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    sync::OnceLock,
+};
 
 pub const SOURCE_TYPE: &str = "product_guide";
 pub const SOURCE_MARK: &str = "[제품 사용 안내 · 메신저 지도]";
@@ -21,29 +24,58 @@ pub enum MapError {
     UnsafePath,
     InvalidQuery,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MapStatus {
+    Live,
+    Reserved,
+    Unavailable,
+}
+
+impl MapStatus {
+    pub const fn is_available(self) -> bool {
+        matches!(self, Self::Live)
+    }
+
+    const fn tag(self) -> Option<&'static str> {
+        match self {
+            Self::Live => None,
+            Self::Reserved => Some("[예약]"),
+            Self::Unavailable => Some("[미지원]"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TocEntry {
     pub category: String,
     pub entry_point: String,
 }
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct SearchHit {
     pub path: String,
     pub title: String,
     pub summary: String,
+    pub status: MapStatus,
+    pub available: bool,
 }
+
 impl fmt::Debug for SearchHit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = self.path.len() + self.title.len() + self.summary.len();
         write!(f, "SearchHit(<{n}B>)")
     }
 }
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct SearchResponse {
     pub revision: String,
     pub hits: Vec<SearchHit>,
     pub rendered: String,
 }
+
 impl fmt::Debug for SearchResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (r, h, c) = (
@@ -54,11 +86,13 @@ impl fmt::Debug for SearchResponse {
         write!(f, "SearchResponse(rev={r}, hits={h}, chars={c})")
     }
 }
+
 pub struct MessengerMap {
     revision: String,
     toc: Vec<TocEntry>,
     items: Vec<(SearchHit, Vec<String>)>,
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawMap {
@@ -66,23 +100,50 @@ struct RawMap {
     source_type: String,
     revision: String,
     categories: Vec<String>,
-    toc: RawSec<Value>,
-    index: RawSec<RawItem>,
-    entries: Vec<Value>,
+    toc: RawToc,
+    index: RawIndex,
+    entries: Vec<RawEntry>,
 }
+
 #[derive(Deserialize)]
-struct RawSec<T> {
+struct RawToc {
     revision: String,
-    #[serde(alias = "categories", alias = "items")]
-    list: Vec<T>,
+    categories: Vec<RawTocItem>,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawTocItem {
+    category: String,
+    entry_point: String,
+    count: usize,
+}
+
+#[derive(Deserialize)]
+struct RawIndex {
+    revision: String,
+    items: Vec<RawItem>,
+}
+
 #[derive(Deserialize)]
 struct RawItem {
     path: String,
     category: String,
     title: String,
     summary: String,
+    status: MapStatus,
+    available: bool,
     keywords: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct RawEntry {
+    path: String,
+    category: String,
+    title: String,
+    summary: String,
+    status: MapStatus,
+    available: bool,
 }
 
 pub fn is_safe_map_path(path: &str) -> bool {
@@ -93,9 +154,22 @@ pub fn is_safe_map_path(path: &str) -> bool {
 }
 
 fn clean(raw: &str) -> String {
-    let ok = |c: &char| !c.is_control() || c.is_whitespace();
-    let s: String = raw.chars().filter(ok).collect();
-    s.replace(['\n', '\r', '\t'], " ").replace("```", "'''")
+    let cleaned: String = raw
+        .chars()
+        .map(|c| match c {
+            '\n' | '\r' | '\t' | '\u{2028}' | '\u{2029}' => ' ',
+            _ => c,
+        })
+        .filter(|c| !c.is_control())
+        .collect();
+    cleaned.replace("```", "'''")
+}
+
+fn format_hit_line(h: &SearchHit) -> String {
+    match h.status.tag() {
+        Some(tag) => format!("- {} | {} {} | {}", h.path, tag, h.title, h.summary),
+        None => format!("- {} | {} | {}", h.path, h.title, h.summary),
+    }
 }
 
 pub fn parse_map(raw: &str) -> Result<MessengerMap, MapError> {
@@ -106,50 +180,85 @@ pub fn parse_map(raw: &str) -> Result<MessengerMap, MapError> {
     if d.revision.is_empty() || d.toc.revision != d.revision || d.index.revision != d.revision {
         return Err(MapError::RevisionMismatch);
     }
-    let (mut idx_p, mut cats, mut items) = (BTreeSet::new(), BTreeSet::new(), Vec::new());
-    for it in d.index.list {
+    let mut idx_by_path = BTreeMap::new();
+    let mut cat_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut items = Vec::with_capacity(d.index.items.len());
+    for it in d.index.items {
         let c = it.category.as_str();
         let ok = CATS.contains(&c) && is_safe_map_path(&it.path);
         if !ok || it.path.split('/').next() != Some(c) {
             return Err(MapError::UnsafePath);
         }
-        if !idx_p.insert(it.path.clone()) {
+        if it.available != it.status.is_available() {
             return Err(MapError::InvalidMap);
         }
-        cats.insert(it.category);
+        let meta = (
+            it.category.clone(),
+            it.title.clone(),
+            it.summary.clone(),
+            it.status,
+            it.available,
+        );
+        if idx_by_path.insert(it.path.clone(), meta).is_some() {
+            return Err(MapError::InvalidMap);
+        }
+        *cat_counts.entry(it.category).or_insert(0) += 1;
         let hit = SearchHit {
             path: it.path,
             title: clean(&it.title),
             summary: clean(&it.summary),
+            status: it.status,
+            available: it.available,
         };
         let kw = it.keywords.into_iter().map(|k| k.to_lowercase()).collect();
         items.push((hit, kw));
     }
-    let mut ent_p = BTreeSet::new();
-    for e in &d.entries {
-        ent_p.insert(e["path"].as_str().ok_or(MapError::InvalidMap)?);
-    }
-    let same = ent_p.len() == d.entries.len() && ent_p.len() == idx_p.len();
-    if !same || idx_p.iter().any(|p| !ent_p.contains(&**p)) {
+    if d.entries.len() != idx_by_path.len() {
         return Err(MapError::InvalidMap);
     }
-    let (mut toc, mut toc_c) = (Vec::new(), BTreeSet::new());
-    for r in &d.toc.list {
-        let cat = r["category"].as_str().ok_or(MapError::InvalidMap)?;
-        let cnt = r["count"].as_u64().ok_or(MapError::InvalidMap)?;
-        if !CATS.contains(&cat) || r["entryPoint"].as_str() != Some(cat) {
+    let mut seen_ent = BTreeSet::new();
+    for e in d.entries {
+        if e.available != e.status.is_available() {
             return Err(MapError::InvalidMap);
         }
-        if cnt > 0 && cats.contains(cat) && toc_c.insert(cat.to_owned()) {
-            let (category, entry_point) = (cat.into(), cat.into());
+        let Some(meta) = idx_by_path.get(&e.path) else {
+            return Err(MapError::InvalidMap);
+        };
+        if !seen_ent.insert(e.path)
+            || meta.0 != e.category
+            || meta.1 != e.title
+            || meta.2 != e.summary
+            || meta.3 != e.status
+            || meta.4 != e.available
+        {
+            return Err(MapError::InvalidMap);
+        }
+    }
+    let (mut toc, mut toc_seen, mut toc_non_empty) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
+    for r in d.toc.categories {
+        let cat = r.category.as_str();
+        if !CATS.contains(&cat) || r.entry_point != cat || !toc_seen.insert(r.category.clone()) {
+            return Err(MapError::InvalidMap);
+        }
+        let actual = cat_counts.get(cat).copied().unwrap_or(0);
+        if r.count != actual {
+            return Err(MapError::InvalidMap);
+        }
+        if r.count > 0 {
+            toc_non_empty.insert(r.category.clone());
             toc.push(TocEntry {
-                category,
-                entry_point,
+                category: r.category,
+                entry_point: r.entry_point,
             });
         }
     }
+    let cats: BTreeSet<String> = cat_counts.into_keys().collect();
     let decl: BTreeSet<&String> = d.categories.iter().collect();
-    if toc_c != cats || decl.len() != toc.len() || toc.iter().any(|t| !decl.contains(&t.category)) {
+    if decl.len() != d.categories.len()
+        || toc_non_empty != cats
+        || decl.len() != toc.len()
+        || toc.iter().any(|t| !decl.contains(&t.category))
+    {
         return Err(MapError::InvalidMap);
     }
     items.sort_by(|a, b| a.0.path.cmp(&b.0.path));
@@ -206,7 +315,7 @@ impl MessengerMap {
         let (budget, mut used) = (rem.min(SEARCH_CHARS_MAX), SOURCE_MARK.chars().count());
         let (mut hits, mut lines) = (Vec::new(), Vec::new());
         for (_, h) in found.into_iter().take(SEARCH_RESULTS_MAX) {
-            let line = format!("- {} | {} | {}", h.path, h.title, h.summary);
+            let line = format_hit_line(h);
             let need = 1 + line.chars().count();
             if used.saturating_add(need) > budget {
                 break;
@@ -229,16 +338,53 @@ impl MessengerMap {
 mod tests {
     use super::*;
     use crate::team_ai_tools;
-    use serde_json::json;
+    use serde_json::{json, Value};
 
-    fn synth(n: usize, slen: usize) -> MessengerMap {
+    fn synth_doc(n: usize, slen: usize) -> Value {
         let s = "설명".repeat(slen / 2);
         let p = |i| format!("commands/client/i.{i:02}");
-        let items: Vec<_> = (0..n).map(|i| json!({"path": p(i), "category": "commands", "title": format!("항목 {i:02}"), "summary": s, "keywords": ["공통"]})).collect();
-        let entries: Vec<_> = (0..n).map(|i| json!({"path": p(i)})).collect();
-        let cats = json!([{"category": "commands", "entryPoint": "commands", "count": n}, {"category": "tools", "entryPoint": "tools", "count": 0}]);
-        let doc = json!({"schemaVersion": 1, "sourceType": SOURCE_TYPE, "revision": "r1", "categories": ["commands"], "toc": {"revision": "r1", "categories": cats}, "index": {"revision": "r1", "items": items}, "entries": entries});
-        parse_map(&doc.to_string()).unwrap()
+        let items: Vec<_> = (0..n)
+            .map(|i| {
+                json!({
+                    "path": p(i),
+                    "category": "commands",
+                    "title": format!("항목 {i:02}"),
+                    "summary": s,
+                    "status": "live",
+                    "available": true,
+                    "keywords": ["공통"],
+                })
+            })
+            .collect();
+        let entries: Vec<_> = (0..n)
+            .map(|i| {
+                json!({
+                    "path": p(i),
+                    "category": "commands",
+                    "title": format!("항목 {i:02}"),
+                    "summary": s,
+                    "status": "live",
+                    "available": true,
+                })
+            })
+            .collect();
+        let cats = json!([
+            {"category": "commands", "entryPoint": "commands", "count": n},
+            {"category": "tools", "entryPoint": "tools", "count": 0},
+        ]);
+        json!({
+            "schemaVersion": 1,
+            "sourceType": SOURCE_TYPE,
+            "revision": "r1",
+            "categories": ["commands"],
+            "toc": {"revision": "r1", "categories": cats},
+            "index": {"revision": "r1", "items": items},
+            "entries": entries,
+        })
+    }
+
+    fn synth(n: usize, slen: usize) -> MessengerMap {
+        parse_map(&synth_doc(n, slen).to_string()).unwrap()
     }
 
     #[test]
@@ -247,11 +393,32 @@ mod tests {
         let toc: Vec<_> = m.toc().iter().map(|t| t.category.as_str()).collect();
         assert_eq!(toc, ["commands", "settings", "screens"]);
         assert!(m.toc().iter().all(|t| t.entry_point == t.category));
+
         let r = m.search("agent.invite").unwrap();
         assert_eq!(r.revision, m.revision());
         assert_eq!(r.hits[0].path, "commands/action/agent.invite");
         assert_eq!(r.hits[0].title, "외부 에이전트 데려오기");
+        assert_eq!(r.hits[0].status, MapStatus::Live);
+        assert!(r.hits[0].available);
         assert!(!r.hits[0].summary.is_empty() && r.rendered.starts_with(SOURCE_MARK));
+        assert!(!r.rendered.contains("[미지원]") && !r.rendered.contains("[예약]"));
+
+        let unavail = m.search("member.role.set").unwrap();
+        assert_eq!(unavail.hits[0].path, "commands/action/member.role.set");
+        assert_eq!(unavail.hits[0].status, MapStatus::Unavailable);
+        assert!(!unavail.hits[0].available);
+        assert!(unavail
+            .rendered
+            .contains("- commands/action/member.role.set | [미지원] 멤버 역할 변경 | "));
+
+        let reserved = m.search("settings/customize/bubble").unwrap();
+        assert_eq!(reserved.hits[0].path, "settings/customize/bubble");
+        assert_eq!(reserved.hits[0].status, MapStatus::Reserved);
+        assert!(!reserved.hits[0].available);
+        assert!(reserved
+            .rendered
+            .contains("- settings/customize/bubble | [예약] bubble | "));
+
         let drifted = GENERATED_MAP_JSON.replacen(m.revision(), "old", 1);
         assert_eq!(parse_map(&drifted).err(), Some(MapError::RevisionMismatch));
         assert!(!is_safe_map_path("commands/../x") && !is_safe_map_path("/etc/passwd"));
@@ -261,17 +428,109 @@ mod tests {
         let ok = ["a", "색", &"a".repeat(200), &"가".repeat(200)];
         assert!(ok.iter().all(|q| m.search(q).is_ok()));
         assert_eq!(m.search("agent").unwrap().hits.len(), SEARCH_RESULTS_MAX);
-        assert_eq!(synth(11, 20).search("공통").unwrap().hits.len(), 10);
+
+        let s11 = synth(11, 20);
+        let s11_toc: Vec<_> = s11.toc().iter().map(|t| t.category.as_str()).collect();
+        assert_eq!(s11_toc, ["commands"]);
+        assert_eq!(s11.search("공통").unwrap().hits.len(), 10);
+
         let c = synth(10, 400).search_with_budget("공통", 5_000).unwrap();
         assert!(!c.hits.is_empty() && c.hits.len() < 10 && c.rendered.chars().count() <= 3_000);
         let ls: Vec<_> = c.rendered.lines().skip(1).collect();
-        let row = |h: &SearchHit| format!("- {} | {} | {}", h.path, h.title, h.summary);
         assert_eq!(ls.len(), c.hits.len());
-        assert!(ls.into_iter().zip(&c.hits).all(|(l, h)| l == row(h)));
+        assert!(ls
+            .into_iter()
+            .zip(&c.hits)
+            .all(|(l, h)| l == format_hit_line(h)));
+
+        let exact_chars =
+            SOURCE_MARK.chars().count() + 1 + format_hit_line(&r.hits[0]).chars().count();
+        let exact = m.search_with_budget("agent.invite", exact_chars).unwrap();
+        assert_eq!(exact.hits.len(), 1);
+        assert_eq!(exact.rendered.chars().count(), exact_chars);
+        let one_short = m
+            .search_with_budget("agent.invite", exact_chars - 1)
+            .unwrap();
+        assert!(one_short.hits.is_empty() && one_short.rendered.is_empty());
+
         let is_z = |r: SearchResponse| r.hits.is_empty() && r.rendered.is_empty();
         let tight = |&b| is_z(m.search_with_budget("agent.invite", b).unwrap());
         assert!([0, 20, 40].iter().all(tight));
         assert!(is_z(m.search("zzzz-no-match-999").unwrap()));
+    }
+
+    #[test]
+    fn parse_map_rejects_tampered_status_structure_and_sanitizes_control_chars() {
+        for (status, available) in [("reserved", true), ("unavailable", true), ("live", false)] {
+            let mut doc = synth_doc(1, 10);
+            doc["index"]["items"][0]["status"] = json!(status);
+            doc["index"]["items"][0]["available"] = json!(available);
+            doc["entries"][0]["status"] = json!(status);
+            doc["entries"][0]["available"] = json!(available);
+            assert_eq!(
+                parse_map(&doc.to_string()).err(),
+                Some(MapError::InvalidMap)
+            );
+        }
+
+        let mut unsafe_doc = synth_doc(1, 10);
+        unsafe_doc["index"]["items"][0]["path"] = json!("commands/../escape");
+        unsafe_doc["entries"][0]["path"] = json!("commands/../escape");
+        assert_eq!(
+            parse_map(&unsafe_doc.to_string()).err(),
+            Some(MapError::UnsafePath)
+        );
+
+        let mut entry_mismatch = synth_doc(1, 10);
+        entry_mismatch["entries"][0]["summary"] = json!("변조된 요약");
+        assert_eq!(
+            parse_map(&entry_mismatch.to_string()).err(),
+            Some(MapError::InvalidMap)
+        );
+
+        let mut missing_entry = synth_doc(1, 10);
+        missing_entry["entries"] = json!([]);
+        assert_eq!(
+            parse_map(&missing_entry.to_string()).err(),
+            Some(MapError::InvalidMap)
+        );
+
+        let mut dup_cat = synth_doc(1, 10);
+        dup_cat["categories"] = json!(["commands", "commands"]);
+        assert_eq!(
+            parse_map(&dup_cat.to_string()).err(),
+            Some(MapError::InvalidMap)
+        );
+
+        let mut wrong_toc_count = synth_doc(1, 10);
+        wrong_toc_count["toc"]["categories"][0]["count"] = json!(2);
+        assert_eq!(
+            parse_map(&wrong_toc_count.to_string()).err(),
+            Some(MapError::InvalidMap)
+        );
+
+        let mut dup_toc_cat = synth_doc(1, 10);
+        dup_toc_cat["toc"]["categories"] = json!([
+            {"category": "commands", "entryPoint": "commands", "count": 1},
+            {"category": "commands", "entryPoint": "commands", "count": 1},
+        ]);
+        assert_eq!(
+            parse_map(&dup_toc_cat.to_string()).err(),
+            Some(MapError::InvalidMap)
+        );
+
+        let mut swapped_sec = synth_doc(1, 10);
+        let cats = swapped_sec["toc"]["categories"].clone();
+        swapped_sec["toc"] = json!({"revision": "r1", "items": cats});
+        assert_eq!(
+            parse_map(&swapped_sec.to_string()).err(),
+            Some(MapError::InvalidMap)
+        );
+
+        assert_eq!(
+            clean("a\x0bb\x0cc\u{0085}d\u{2028}e\u{2029}f\ng```h"),
+            "abcd e f g'''h"
+        );
     }
 
     #[test]
