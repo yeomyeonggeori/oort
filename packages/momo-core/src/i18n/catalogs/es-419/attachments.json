@@ -23,5 +23,16 @@
   "attachments.viewer.fractionCaption": "{position, number} / {total, number}",
   "attachments.viewer.fractionCaptionCapped": "{position, number} / {total, number}+",
   "attachments.viewer.fractionCaptionLabel": "Elemento {position, number} de {total, number}",
-  "attachments.viewer.fractionCaptionCappedLabel": "Elemento {position, number} de {total, number}+"
+  "attachments.viewer.fractionCaptionCappedLabel": "Elemento {position, number} de {total, number}+",
+  "attachments.mediaList.select": "Seleccionar",
+  "attachments.mediaList.selectedCount": "{count, number} seleccionados",
+  "attachments.mediaList.save": "Guardar",
+  "attachments.mediaList.stop": "Detener",
+  "attachments.mediaList.savingProgress": "Guardando {done, number}/{total, number}",
+  "attachments.mediaList.savedDone": "Se guardaron {count, number}",
+  "attachments.mediaList.savedPartial": "{succeeded, number} guardados · {failed, number} con error",
+  "attachments.mediaList.saveStopped": "Guardado detenido",
+  "attachments.mediaList.limitCount": "Puedes seleccionar hasta {max, number} elementos a la vez",
+  "attachments.mediaList.limitBytes": "Puedes seleccionar hasta 300MB a la vez",
+  "attachments.mediaList.tileOrder": "Seleccionado n.º {order, number}"
 }

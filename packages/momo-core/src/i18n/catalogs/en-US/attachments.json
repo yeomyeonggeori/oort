@@ -192,5 +192,16 @@
   "attachments.viewer.fractionCaption": "{position, number} / {total, number}",
   "attachments.viewer.fractionCaptionCapped": "{position, number} / {total, number}+",
   "attachments.viewer.fractionCaptionLabel": "Item {position, number} of {total, number}",
-  "attachments.viewer.fractionCaptionCappedLabel": "Item {position, number} of {total, number}+"
+  "attachments.viewer.fractionCaptionCappedLabel": "Item {position, number} of {total, number}+",
+  "attachments.mediaList.select": "Select",
+  "attachments.mediaList.selectedCount": "{count, number} selected",
+  "attachments.mediaList.save": "Save",
+  "attachments.mediaList.stop": "Stop",
+  "attachments.mediaList.savingProgress": "Saving {done, number}/{total, number}",
+  "attachments.mediaList.savedDone": "Saved {count, number}",
+  "attachments.mediaList.savedPartial": "Saved {succeeded, number} · {failed, number} failed",
+  "attachments.mediaList.saveStopped": "Saving stopped",
+  "attachments.mediaList.limitCount": "You can select up to {max, number} items at a time",
+  "attachments.mediaList.limitBytes": "You can select up to 300MB at a time",
+  "attachments.mediaList.tileOrder": "Selected #{order, number}"
 }

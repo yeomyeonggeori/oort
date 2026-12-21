@@ -392,7 +392,7 @@ const buildStyles = (color: Palette) => {
       gap: space.sm,
     },
     // 양쪽 칸이 같은 폭(44)이라 제목이 정확히 가운데다 — Buzz 의 `left:64 right:64` 와 같은 결과.
-    side: {width: TOUCH_TARGET, justifyContent: 'center'},
+    side: {minWidth: TOUCH_TARGET, justifyContent: 'center'},
     sideEnd: {alignItems: 'flex-end'},
     title: {
       flex: 1,

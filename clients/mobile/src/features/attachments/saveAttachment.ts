@@ -176,6 +176,7 @@ export interface BatchSaveResult<T extends BatchSaveItem = MessageAttachment> {
   readonly status: BatchSaveStatus; readonly succeededCount: number; readonly failedCount: number;
   readonly succeededItems: readonly T[]; readonly failedItems: readonly T[];
   readonly remainingItems: readonly T[]; readonly attemptedIds: readonly string[];
+  readonly revoked?: boolean;
 }
 export interface BatchSaveOptions<T extends BatchSaveItem = MessageAttachment> {
   items: readonly T[]; ports: SavePorts; download: (item: T, signal: AbortSignal) => Promise<SaveFile>;
@@ -186,6 +187,11 @@ export interface BatchSaveJob<T extends BatchSaveItem = MessageAttachment> {
 }
 
 const normBatchKey = (id: string): string => id.trim().toLowerCase();
+const isAccessRevokedError = (error: unknown): boolean => {
+  if (error instanceof Error && error.name === 'NetworkError') return false;
+  const code = typeof error === 'object' && error !== null && 'status' in error ? (error as {status?: unknown}).status : undefined;
+  return code === 401 || code === 403 || /(?:status(?: code)?\s*[:=]?\s*(?:401|403)|http\s*(?:401|403)|\bforbidden\b|\bunauthori[sz]ed\b)/i.test(error instanceof Error ? error.message : String(error));
+};
 
 /** 고른 목록을 `runSave` 로 한 장씩 순서대로 저장한다(동시성 <= 1, 중복 멱등, 중단/권한 거절·회수 시 즉시 중지). */
 export function createBatchSave<T extends BatchSaveItem = MessageAttachment>({
@@ -203,7 +209,7 @@ export function createBatchSave<T extends BatchSaveItem = MessageAttachment>({
   const isStopped = (): boolean => stopped || controller.signal.aborted || signal?.aborted === true;
   const stop = (): void => { if (!stopped) { stopped = true; signal?.removeEventListener('abort', onAbort); controller.abort(); } };
 
-  let requestedAddPermission = false; let grantedInStep = false; let deniedInStep = false;
+  let requestedAddPermission = false; let grantedInStep = false; let deniedInStep = false; let revoked = false;
   const batchPorts: SavePorts = {
     getAddPermission: () => ports.getAddPermission(),
     requestAddPermission: async () => {
@@ -226,7 +232,7 @@ export function createBatchSave<T extends BatchSaveItem = MessageAttachment>({
   const buildResult = (status: BatchSaveStatus, remaining: readonly T[], attemptedIds: readonly string[]): BatchSaveResult<T> => {
     const succeededItems = uniqueItems.filter(it => succeededKeys.has(normBatchKey(it.id)));
     const failedItems = uniqueItems.filter(it => failedKeys.has(normBatchKey(it.id)));
-    return {status, succeededCount: succeededItems.length, failedCount: failedItems.length, succeededItems, failedItems, remainingItems: remaining, attemptedIds};
+    return {status, succeededCount: succeededItems.length, failedCount: failedItems.length, succeededItems, failedItems, remainingItems: remaining, attemptedIds, ...(revoked ? {revoked: true} : {})};
   };
   const emit = (item: T, outcome: SaveOutcome): void =>
     onProgress?.({item, outcome, succeededCount: succeededKeys.size, failedCount: failedKeys.size, totalCount: uniqueItems.length});
@@ -246,9 +252,8 @@ export function createBatchSave<T extends BatchSaveItem = MessageAttachment>({
         ports: batchPorts,
         download: async () => {
           if (isStopped()) throw new Error('batch-stopped');
-          const file = await download(item, controller.signal);
-          if (isStopped()) throw new Error('batch-stopped');
-          return file;
+          try { const file = await download(item, controller.signal); if (isStopped()) throw new Error('batch-stopped'); return file; }
+          catch (error) { if (isAccessRevokedError(error)) { revoked = true; stop(); } throw error; }
         },
       });
       if (outcome.kind === 'denied' || deniedInStep) { status = 'denied'; remaining = queue.slice(i); emit(item, {kind: 'denied'}); break; }
@@ -257,6 +262,7 @@ export function createBatchSave<T extends BatchSaveItem = MessageAttachment>({
         if (isStopped()) { status = 'stopped'; remaining = queue.slice(i + 1); break; }
         continue;
       }
+      if (revoked) { failedKeys.add(key); emit(item, outcome); status = 'stopped'; remaining = queue.slice(i + 1); break; }
       if (isStopped()) { status = 'stopped'; remaining = queue.slice(i); break; }
       if (outcome.kind === 'cancelled') { status = 'cancelled'; remaining = queue.slice(i); emit(item, outcome); break; }
       failedKeys.add(key); emit(item, outcome);

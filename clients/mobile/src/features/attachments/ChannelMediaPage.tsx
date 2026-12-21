@@ -13,6 +13,7 @@ import {
 } from '@momo/core/features/workspace/directory';
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  AccessibilityInfo,
   FlatList,
   Image,
   Pressable,
@@ -25,11 +26,14 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
+  AVATAR_INITIAL_MAX_SCALE,
   BAR_CONTROL_MAX_SCALE,
   EmptyState,
   ErrorState,
   NoticeBlock,
   OutlineButton,
+  PrimaryButton,
+  QuietButton,
   Screen,
   Sentence,
 } from '../../design/atoms';
@@ -52,15 +56,14 @@ import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {useOnline} from '../inbox/useOnline';
 import {AttachmentViewer, type AttachmentViewerItemMeta} from './AttachmentViewer';
 import {
-  buildChannelMediaRows,
-  CHANNEL_MEDIA_GRID_COLUMNS,
-  channelMediaCellSize,
-  channelMediaInitialVisibleRows,
-  classifyChannelMediaTile,
-  mediaFormatLabel,
-  type ChannelMediaListRow,
+  buildChannelMediaRows, CHANNEL_MEDIA_GRID_COLUMNS, channelMediaCellSize,
+  channelMediaInitialVisibleRows, classifyChannelMediaTile, mediaFormatLabel, type ChannelMediaListRow,
+  CHANNEL_MEDIA_SELECTION_MAX_COUNT, channelMediaSelectionOrderOf, enterChannelMediaSelection,
+  exitChannelMediaSelection, reconcileChannelMediaSelection, toggleChannelMediaItem, type ChannelMediaSelectionState,
 } from './channelMediaModel';
-import {useAttachmentPreview} from './content';
+import {createFreshSaveDownloader, useAttachmentPreview} from './content';
+import {createBatchSave, type BatchSaveJob, type BatchSaveResult, type SavePorts} from './saveAttachment';
+import {nativeSavePorts} from './saveNative';
 import {useChannelMediaFeed} from './useChannelMedia';
 import {useAttachmentPoster} from './videoContent';
 import {VIEWER_GLASS_TONE, VIEWER_STAGE} from './viewerDesign';
@@ -84,9 +87,12 @@ export interface ChannelMediaPageProps {
   directory: Directory;
   nowMs: number;
   onClose: () => void;
+  archived?: boolean;
   /** 시험 · 하네스용 오프라인 주입. 생략하면 기기 연결 상태(`useOnline`)를 읽는다. */
   online?: boolean;
+  savePorts?: SavePorts;
 }
+type BatchUiState = {phase: 'idle' | 'denied' | 'stopped' | 'revoked'} | {phase: 'saving'; done: number; total: number} | {phase: 'done'; count: number} | {phase: 'partial'; succeeded: number; failed: number};
 
 const VIEWABILITY_CONFIG = {itemVisiblePercentThreshold: 1} as const;
 
@@ -124,6 +130,8 @@ const MediaGridTile = memo(function MediaGridTileInner({
   item,
   size,
   visible,
+  selectionOrder,
+  selectionLocked,
   onPress,
 }: {
   workspaceId: string;
@@ -131,6 +139,8 @@ const MediaGridTile = memo(function MediaGridTileInner({
   item: ChannelMediaItem;
   size: number;
   visible: boolean;
+  selectionOrder?: number | null;
+  selectionLocked?: boolean;
   onPress: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -170,10 +180,15 @@ const MediaGridTile = memo(function MediaGridTileInner({
         ? preview.uri
         : null;
 
+  const selecting = selectionOrder !== undefined;
+  const selected = typeof selectionOrder === 'number';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={selecting ? {selected, disabled: selectionLocked === true} : undefined}
+      accessibilityValue={selected ? {text: formatMessage('attachments.mediaList.tileOrder', {order: selectionOrder})} : undefined}
+      disabled={selecting && selectionLocked === true}
       onPress={onPress}
       style={({pressed}) => [
         styles.tile,
@@ -241,6 +256,14 @@ const MediaGridTile = memo(function MediaGridTileInner({
           </Text>
         </View>
       ) : null}
+      {selecting && selected ? (
+        <>
+          <View pointerEvents="none" style={styles.selectedRing} testID={`channel-media-ring-${item.attachment.id}`} />
+          <View pointerEvents="none" style={styles.orderBadge}>
+            <Text maxFontSizeMultiplier={AVATAR_INITIAL_MAX_SCALE} style={styles.orderBadgeText} testID={`channel-media-order-${item.attachment.id}`}>{selectionOrder}</Text>
+          </View>
+        </>
+      ) : selecting ? <View pointerEvents="none" style={styles.unselectedBadge} /> : null}
     </Pressable>
   );
 });
@@ -307,7 +330,9 @@ function ChannelMediaBody({
   directory,
   nowMs,
   onClose,
+  archived = false,
   online: onlineProp,
+  savePorts = nativeSavePorts,
 }: ChannelMediaPageProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -377,6 +402,62 @@ function ChannelMediaBody({
     setViewerIndex(null);
   }, [workspaceId, channelId]);
 
+  const [accessRevoked, setAccessRevoked] = useState(false);
+  const readable = !archived && !feed.surfaceDisabled && feed.status !== 'error' && !accessRevoked;
+  const scope = useMemo(() => ({workspaceId, channelId, readable, archived}), [workspaceId, channelId, readable, archived]);
+  const [selection, setSelection] = useState<ChannelMediaSelectionState>(() => ({workspaceId, channelId, active: false, items: [], totalBytes: 0}));
+  const [limitNotice, setLimitNotice] = useState<'count-limit' | 'bytes-limit' | null>(null);
+  const [batch, setBatch] = useState<BatchUiState>({phase: 'idle'});
+  const jobRef = useRef<BatchSaveJob | null>(null); const savingRef = useRef(false); const genRef = useRef(0);
+  const stopBatch = useCallback(() => { genRef.current += 1; jobRef.current?.stop(); jobRef.current = null; savingRef.current = false; }, []);
+  useEffect(() => () => stopBatch(), [stopBatch]);
+  useEffect(() => { stopBatch(); setAccessRevoked(false); setLimitNotice(null); setBatch({phase: 'idle'}); setSelection({workspaceId, channelId, active: false, items: [], totalBytes: 0}); }, [workspaceId, channelId, stopBatch]);
+  useEffect(() => {
+    if (!readable) { stopBatch(); setLimitNotice(null); setBatch(p => (p.phase === 'revoked' ? p : {phase: 'idle'})); }
+    setSelection(p => reconcileChannelMediaSelection(p, scope, rows));
+  }, [readable, scope, rows, stopBatch]);
+  const handleBack = useCallback(() => { stopBatch(); goBack(); }, [stopBatch, goBack]);
+  const toggleSelectMode = useCallback((enter: boolean) => {
+    if (enter && (!readable || feed.items.length === 0)) return;
+    stopBatch(); setLimitNotice(null); setBatch({phase: 'idle'}); setSelection(p => (enter ? enterChannelMediaSelection(scope) : exitChannelMediaSelection(p)));
+  }, [readable, feed.items.length, scope, stopBatch]);
+  const settleBatch = useCallback((gen: number, r: BatchSaveResult) => {
+    if (genRef.current !== gen) return;
+    savingRef.current = false;
+    const done = (next: BatchUiState, msg: string, clearJob = false, exitSel = false) => {
+      if (clearJob) jobRef.current = null;
+      if (exitSel) setSelection(p => exitChannelMediaSelection(p));
+      setBatch(next); AccessibilityInfo.announceForAccessibility(msg);
+    };
+    if (r.revoked === true) { setAccessRevoked(true); done({phase: 'revoked'}, formatMessage('mobile.fileCard.failUnavailable'), true, true); }
+    else if (r.status === 'denied') done({phase: 'denied'}, formatMessage('mobile.fileCard.photosDenied'));
+    else if (r.status === 'stopped') done({phase: 'stopped'}, formatMessage('attachments.mediaList.saveStopped'), true);
+    else if (r.failedCount > 0) done({phase: 'partial', succeeded: r.succeededCount, failed: r.failedCount}, formatMessage('attachments.mediaList.savedPartial', {succeeded: r.succeededCount, failed: r.failedCount}));
+    else done({phase: 'done', count: r.succeededCount}, formatMessage('attachments.mediaList.savedDone', {count: r.succeededCount}), true, true);
+  }, [formatMessage]);
+  const runBatch = useCallback((retry: boolean) => {
+    if (savingRef.current || !readable) return;
+    const prev = jobRef.current;
+    if (retry ? prev === null : selection.items.length === 0) return;
+    savingRef.current = true; setLimitNotice(null);
+    const gen = retry ? genRef.current : (genRef.current += 1);
+    setBatch({phase: 'saving', done: retry && batch.phase === 'partial' ? batch.succeeded : 0, total: retry && batch.phase === 'partial' ? batch.succeeded + batch.failed : selection.items.length});
+    const job = retry ? prev! : (jobRef.current = createBatchSave({
+      items: selection.items.map(e => e.attachment), ports: savePorts, download: createFreshSaveDownloader(workspaceId, channelId),
+      onProgress: p => { if (genRef.current === gen) setBatch({phase: 'saving', done: p.succeededCount + p.failedCount, total: p.totalCount}); },
+    }));
+    void (retry ? job.retryFailed() : job.save()).then(r => settleBatch(gen, r));
+  }, [readable, selection.items, savePorts, workspaceId, channelId, batch, settleBatch]);
+  const handleTilePress = useCallback((entry: ChannelMediaItem, flatIndex: number) => {
+    if (!selection.active) { if (batch.phase !== 'idle') setBatch({phase: 'idle'}); setViewerIndex(flatIndex); return; }
+    if (savingRef.current) return;
+    const res = toggleChannelMediaItem(selection, scope, rows, entry.attachment.id); setSelection(res.state);
+    if (res.rejected === 'count-limit' || res.rejected === 'bytes-limit') {
+      setLimitNotice(res.rejected);
+      AccessibilityInfo.announceForAccessibility(res.rejected === 'count-limit' ? formatMessage('attachments.mediaList.limitCount', {max: CHANNEL_MEDIA_SELECTION_MAX_COUNT}) : formatMessage('attachments.mediaList.limitBytes'));
+    } else { setLimitNotice(null); if (batch.phase !== 'idle') { jobRef.current = null; setBatch({phase: 'idle'}); } }
+  }, [selection, scope, rows, batch.phase, formatMessage]);
+
   const viewerImages = useMemo(
     () => feed.items.map(entry => entry.attachment),
     [feed.items],
@@ -399,6 +480,8 @@ function ChannelMediaBody({
     feed.totalCapped,
   );
 
+  const listExtraData = useMemo(() => ({viewableRowKeys, selection, saving: batch.phase === 'saving'}), [viewableRowKeys, selection, batch.phase]);
+
   const renderRow = useCallback(
     ({item: row}: ListRenderItemInfo<ChannelMediaListRow>) => {
       if (row.kind === 'day') {
@@ -418,7 +501,9 @@ function ChannelMediaBody({
               item={entry}
               size={cellSize}
               visible={visible}
-              onPress={() => setViewerIndex(row.startIndex + colIndex)}
+              selectionOrder={selection.active ? channelMediaSelectionOrderOf(selection, entry.attachment.id) : undefined}
+              selectionLocked={batch.phase === 'saving'}
+              onPress={() => handleTilePress(entry, row.startIndex + colIndex)}
             />
           ))}
         </View>
@@ -431,6 +516,7 @@ function ChannelMediaBody({
       workspaceId,
       channelId,
       cellSize,
+      selection, batch.phase, handleTilePress,
     ],
   );
 
@@ -443,10 +529,22 @@ function ChannelMediaBody({
   const showEmpty =
     feed.status === 'ready' && isOnline && feed.items.length === 0;
 
+  const showSelectToggle = readable && feed.items.length > 0;
+  const showSelectionBar = selection.active || batch.phase !== 'idle';
+  const limitMessage = limitNotice === 'count-limit' ? formatMessage('attachments.mediaList.limitCount', {max: CHANNEL_MEDIA_SELECTION_MAX_COUNT}) : limitNotice === 'bytes-limit' ? formatMessage('attachments.mediaList.limitBytes') : null;
+  const barTitle = batch.phase === 'saving' ? formatMessage('attachments.mediaList.savingProgress', {done: batch.done, total: batch.total})
+    : batch.phase === 'partial' ? formatMessage('attachments.mediaList.savedPartial', {succeeded: batch.succeeded, failed: batch.failed})
+    : batch.phase === 'denied' ? formatMessage('mobile.fileCard.photosDenied')
+    : batch.phase === 'done' ? formatMessage('attachments.mediaList.savedDone', {count: batch.count})
+    : batch.phase === 'revoked' ? formatMessage('mobile.fileCard.failUnavailable')
+    : batch.phase === 'stopped' ? formatMessage('attachments.mediaList.saveStopped')
+    : formatMessage('attachments.mediaList.selectedCount', {count: selection.items.length});
+  const barTitleTestID = batch.phase === 'saving' ? 'channel-media-save-progress' : batch.phase === 'idle' ? 'channel-media-selected-count' : 'channel-media-save-status';
+
   return (
     <View
       style={styles.root}
-      onAccessibilityEscape={goBack}
+      onAccessibilityEscape={handleBack}
       testID="channel-media-page">
       <Screen>
         <PageHeader
@@ -454,9 +552,12 @@ function ChannelMediaBody({
           subtitle={headerCount ?? undefined}
           back={{
             label: formatMessage('attachments.mediaList.back'),
-            onPress: goBack,
+            onPress: handleBack,
             testID: 'channel-media-back',
           }}
+          trailing={showSelectToggle ? (
+            <QuietButton size="small" flush="end" label={formatMessage(selection.active ? 'mobile.convSearch.cancel' : 'attachments.mediaList.select')} onPress={() => toggleSelectMode(!selection.active)} testID={selection.active ? 'channel-media-cancel' : 'channel-media-select'} />
+          ) : undefined}
           titleTestID="channel-media-title"
           subtitleTestID="channel-media-count"
           testID="channel-media-header"
@@ -494,7 +595,8 @@ function ChannelMediaBody({
         ) : (
           <FlatList
             data={rows}
-            extraData={viewableRowKeys}
+            extraData={listExtraData}
+            initialNumToRender={12}
             renderItem={renderRow}
             keyExtractor={keyExtractor}
             viewabilityConfig={VIEWABILITY_CONFIG}
@@ -544,6 +646,18 @@ function ChannelMediaBody({
             testID="channel-media-grid"
           />
         )}
+        {showSelectionBar ? (
+          <View style={[styles.selectionBar, {paddingBottom: Math.max(insets.bottom, space.sm)}]} testID="channel-media-selection-bar">
+            <View style={styles.selectionCopy} accessibilityLiveRegion="polite">
+              <Sentence style={styles.selectionTitle} testID={barTitleTestID}>{barTitle}</Sentence>
+              {batch.phase === 'idle' && limitMessage !== null ? <Sentence style={styles.selectionNotice} testID="channel-media-limit-notice">{limitMessage}</Sentence> : null}
+            </View>
+            {batch.phase === 'saving' ? <OutlineButton size="small" label={formatMessage('attachments.mediaList.stop')} onPress={() => jobRef.current?.stop()} testID="channel-media-stop" />
+              : batch.phase === 'partial' ? <PrimaryButton size="small" label={formatMessage('attachments.mediaList.retry')} onPress={() => runBatch(true)} testID="channel-media-save-retry" />
+              : batch.phase === 'denied' ? <PrimaryButton size="small" label={formatMessage('mobile.fileCard.openSettings')} onPress={() => savePorts.openSettings()} testID="channel-media-open-settings" />
+              : batch.phase === 'idle' ? <PrimaryButton size="small" label={formatMessage('attachments.mediaList.save')} disabled={selection.items.length === 0 || !isOnline} onPress={() => runBatch(false)} testID="channel-media-save" /> : null}
+          </View>
+        ) : null}
       </Screen>
 
       {viewerIndex !== null && viewerImages.length > 0 ? (
@@ -700,4 +814,12 @@ const buildStyles = (color: Palette) =>
       color: color.textMuted,
       textAlign: 'center',
     },
+    selectedRing: {...StyleSheet.absoluteFill, borderWidth: 3, borderColor: color.accent},
+    orderBadge: {position: 'absolute', top: space.xs, right: space.xs, width: space.xl, height: space.xl, borderRadius: radius.pill, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center'},
+    orderBadgeText: {fontSize: font.meta, lineHeight: line.meta, fontWeight: '700', color: color.onAccent, fontVariant: ['tabular-nums']},
+    unselectedBadge: {position: 'absolute', top: space.xs, right: space.xs, width: space.xl, height: space.xl, borderRadius: radius.pill, borderWidth: 2, borderColor: VIEWER_STAGE.ink, backgroundColor: VIEWER_GLASS_TONE.fallback},
+    selectionBar: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: SAFE_GUTTER, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border, backgroundColor: color.surface},
+    selectionCopy: {flex: 1, minWidth: 0, gap: space.xs / 2},
+    selectionTitle: {fontSize: font.body, lineHeight: line.body, fontWeight: '600', color: color.text, fontVariant: ['tabular-nums']},
+    selectionNotice: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
   });
