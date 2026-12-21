@@ -1480,9 +1480,59 @@ pub fn seat_decider(
     SeatDecider::Allowed
 }
 
+/// 대기 중인 앉히기 요청의 불변 대상 `(channel_id, connection_id)`를 잠금 전에 읽는다.
+/// 결정 라우트가 결정자의 채널 소속(`L1: membership FOR SHARE`) → 공간 역할·활성 멤버
+/// (`L2: workspace_membership FOR UPDATE` · `member FOR NO KEY UPDATE`) → 연결(`L3`) →
+/// 요청 행(`L4`) 순서를 `leave_channel_in_tx` · `terminate_workspace_membership_in_tx` ·
+/// `retire_personal_external_connections_for_departed_owner_in_tx`와 일치시켜 교착 없이
+/// 거래 끝까지 결정자 자격을 고정한다.
+pub async fn peek_pending_seat_request_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    request_id: Uuid,
+) -> Result<Option<(Uuid, Uuid)>, DbError> {
+    sqlx::query_as(
+        "SELECT channel_id, connection_id \
+           FROM hosted_seat_request \
+          WHERE workspace_id = $1 AND id = $2 AND status = 'pending'",
+    )
+    .bind(workspace_id)
+    .bind(request_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// 결정자의 활성 채널 소속 행을 `FOR SHARE`로 잠가 같은 거래가 끝날 때까지 채널 탈퇴 · 제거와
+/// 직렬화한다. 동시 탈퇴가 먼저 확정되면 PostgreSQL READ COMMITTED가 `left_at IS NULL`을
+/// 다시 평가해 `false`를 돌려준다.
+pub async fn lock_actor_channel_membership_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let row_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id \
+           FROM membership \
+          WHERE workspace_id = $1 \
+            AND channel_id = $2 \
+            AND member_id = $3 \
+            AND left_at IS NULL \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(actor_member_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    Ok(row_id.is_some())
+}
+
 /// 대기 중인 앉히기 요청을 잠그고, 결정하는 사람의 사실(그 채널의 활성 멤버인가 · 연결의 주인)과 함께
-/// 돌려준다. 공간 관리자인지는 부르는 라우트가 `active_workspace_role`로 본다. `None` = 없거나
-/// 이미 결정됨(같은 답).
+/// 돌려준다. 공간 관리자인지는 부르는 라우트가 `active_workspace_role_for_update`로 잠그고 본다.
+/// `None` = 없거나 이미 결정됨(같은 답).
 pub async fn lock_pending_seat_request_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,

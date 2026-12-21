@@ -800,6 +800,7 @@ pub async fn put_profile(
     };
     let actor_member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let runner_models = state.shared_runner_allowed_models.clone();
 
     let profile = settle_db(
         "agents.put_profile",
@@ -814,6 +815,16 @@ pub async fn put_profile(
                 .await?
                 {
                     return Ok(Err(rejection));
+                }
+                let is_shared_runner =
+                    momo_agent::is_shared_runner_profile_in_tx(conn, workspace_id, agent_member_id)
+                        .await?;
+                if is_shared_runner && !spec.enabled_tools.is_empty() {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::BAD_REQUEST,
+                        crate::routes::shared_runner_profiles::CODE_TOOLS_FORBIDDEN,
+                        "shared runner personal profiles do not allow tools or arbitrary code",
+                    )));
                 }
                 let previous_profile =
                     load_agent_profile_in_tx(conn, workspace_id, agent_member_id).await?;
@@ -837,7 +848,29 @@ pub async fn put_profile(
                     else {
                         return Ok(Err(ApiError::not_found("agent profile target not found")));
                     };
-                    if !allowed_agent_models(&base, &settings)
+                    if is_shared_runner {
+                        if !momo_agent::shared_runner_model_is_allowed(
+                            model_pref,
+                            &runner_models,
+                            &settings,
+                        ) {
+                            return Ok(Err(ApiError::coded(
+                                StatusCode::BAD_REQUEST,
+                                crate::routes::shared_runner_profiles::CODE_MODEL_NOT_ALLOWED,
+                                "model is not offered by the shared runner",
+                            )));
+                        }
+                        momo_db::sqlx::query(
+                            "UPDATE agent SET model = $3, updated_at = now() \
+                              WHERE workspace_id = $1 AND member_id = $2",
+                        )
+                        .bind(workspace_id)
+                        .bind(agent_member_id)
+                        .bind(model_pref)
+                        .execute(&mut *conn)
+                        .await
+                        .map_err(momo_db::DbError::from)?;
+                    } else if !allowed_agent_models(&base, &settings)
                         .iter()
                         .any(|entry| entry == model_pref)
                     {
@@ -1489,6 +1522,7 @@ pub async fn allowed_models(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let agent_member_id = path_uuid(&agent, "invalid agent id")?;
     let actor_member_id = principal.member_id;
+    let runner_models = state.shared_runner_allowed_models.clone();
 
     let models = settle_db(
         "agents.allowed_models",
@@ -1532,6 +1566,14 @@ pub async fn allowed_models(
                 else {
                     return Ok(Err(ApiError::not_found("agent profile target not found")));
                 };
+                if momo_agent::is_shared_runner_profile_in_tx(conn, workspace_id, agent_member_id)
+                    .await?
+                {
+                    return Ok(Ok(momo_agent::shared_runner_allowed_models(
+                        &runner_models,
+                        &settings,
+                    )));
+                }
                 Ok(Ok(allowed_agent_models(&base, &settings)))
             })
         })

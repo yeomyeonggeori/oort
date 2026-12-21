@@ -1354,6 +1354,21 @@ pub fn team_agent_archive_enabled_from_env() -> bool {
     parse_team_agent_archive_enabled(env(TEAM_AGENT_ARCHIVE_ENABLED_ENV).as_deref())
 }
 
+/// Environment variable controlling personal-to-team agent promotion
+/// (#7756 · ADR-0229 D3 「처음 값은 꺼짐」 · R13~R15).
+pub const AGENT_PROMOTION_ENABLED_ENV: &str = "MOMO_AGENT_PROMOTION_ENABLED";
+
+/// Parse `MOMO_AGENT_PROMOTION_ENABLED` (#7756, ADR-0229 D3).
+/// Ships off (`false`); only exact `"true"` (after trimming ASCII whitespace) opens promotion.
+pub fn parse_agent_promotion_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0229 D3 · R13~R15 (#7756) — read the agent promotion switch at start-up.
+pub fn agent_promotion_enabled_from_env() -> bool {
+    parse_agent_promotion_enabled(env(AGENT_PROMOTION_ENABLED_ENV).as_deref())
+}
+
 /// Environment variable controlling shared-runner personal profile creation
 /// (#7702 · ADR-0228 「상한과 끄는 값」). Default OFF; exact `"true"` opens creation.
 pub const SHARED_RUNNER_PROFILES_ENABLED_ENV: &str = "MOMO_SHARED_RUNNER_PROFILES_ENABLED";
@@ -1366,6 +1381,21 @@ pub fn parse_shared_runner_profiles_enabled(raw: Option<&str>) -> bool {
 /// Read `MOMO_SHARED_RUNNER_PROFILES_ENABLED` at start-up.
 pub fn shared_runner_profiles_enabled_from_env() -> bool {
     parse_shared_runner_profiles_enabled(env(SHARED_RUNNER_PROFILES_ENABLED_ENV).as_deref())
+}
+
+/// Optional comma-separated model allow-list offered by the shared runner
+/// (#7791 · ADR-0228 D2 · 로8). Empty/unset defaults to the measured provider
+/// catalog (`momo_agent::effort::provider_catalog_models`).
+pub const SHARED_RUNNER_ALLOWED_MODELS_ENV: &str = momo_agent::SHARED_RUNNER_ALLOWED_MODELS_ENV;
+
+/// Parse `MOMO_SHARED_RUNNER_ALLOWED_MODELS` into trimmed, unique model IDs.
+pub fn parse_shared_runner_allowed_models(raw: Option<&str>) -> Vec<String> {
+    momo_agent::parse_shared_runner_allowed_models(raw)
+}
+
+/// Read `MOMO_SHARED_RUNNER_ALLOWED_MODELS` at start-up.
+pub fn shared_runner_allowed_models_from_env() -> Vec<String> {
+    parse_shared_runner_allowed_models(env(SHARED_RUNNER_ALLOWED_MODELS_ENV).as_deref())
 }
 
 /// Environment variable controlling the three-tier channel access layer

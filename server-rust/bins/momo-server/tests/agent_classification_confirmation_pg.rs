@@ -1381,7 +1381,8 @@ async fn settlement_preserves_ids_and_invocation_scope_and_opens_mention_run_and
         CODE_CLASSIFICATION_PENDING
     );
 
-    let pre_key = with_tenant_tx(&app, ws, move |conn| {
+    let worker = momo_test_support::momo_worker_pool().await;
+    let pre_key = with_tenant_tx(&worker, ws, move |conn| {
         Box::pin(async move { momo_settings::read_owner_key_for_agent(conn, ws, key_agent).await })
     })
     .await
@@ -1535,7 +1536,7 @@ async fn settlement_preserves_ids_and_invocation_scope_and_opens_mention_run_and
         .unwrap();
     assert_eq!(post_dm.status().as_u16(), 200, "approval guard must open");
 
-    let post_key = with_tenant_tx(&app, ws, move |conn| {
+    let post_key = with_tenant_tx(&worker, ws, move |conn| {
         Box::pin(async move { momo_settings::read_owner_key_for_agent(conn, ws, key_agent).await })
     })
     .await

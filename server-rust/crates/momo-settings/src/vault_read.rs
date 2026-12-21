@@ -220,6 +220,7 @@ impl SelfLegacyAssignedKeys {
 fn recorded_format(format: i16) -> EnvelopeFormatKind {
     match format {
         crate::MODEL_ENVELOPE_FORMAT_LEGACY => EnvelopeFormatKind::LegacyV1,
+        crate::MODEL_ENVELOPE_FORMAT_V2 => EnvelopeFormatKind::EnvelopeV2,
         _ => EnvelopeFormatKind::Unknown,
     }
 }
@@ -499,6 +500,7 @@ mod tests {
             assert!(!src.contains(forbidden));
         }
         assert_eq!(recorded_format(1), EnvelopeFormatKind::LegacyV1);
+        assert_eq!(recorded_format(2), EnvelopeFormatKind::EnvelopeV2);
         assert_eq!(recorded_format(99), EnvelopeFormatKind::Unknown);
     }
 

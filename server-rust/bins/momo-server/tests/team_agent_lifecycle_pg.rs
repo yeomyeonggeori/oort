@@ -36,6 +36,7 @@ use momo_agent::{
 use momo_auth::{
     consume_hosted_oauth_code_in_tx, lock_hosted_oauth_code_in_tx,
     rotate_hosted_oauth_refresh_in_tx, HostedOauthRefresh, Principal, PrincipalKind,
+    HOSTED_AGENT_PORT_AUDIENCE,
 };
 use momo_db::sqlx::{self, Row};
 use momo_db::tenant::with_tenant_tx;
@@ -1658,11 +1659,12 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
         "INSERT INTO hosted_oauth_authorization_request \
            (id, workspace_id, hosted_connection_id, agent_member_id, request_nonce, client_id, \
             redirect_uri, resource, requested_scopes, approved_scopes, code_challenge, \
-            code_challenge_method, status, decided_by) \
+            code_challenge_method, status, decided_by, code_hash, code_expires_at) \
          VALUES ($1, $2, $3, $4, $5, $6, 'https://client.example/cb', \
                  'https://api.example/v1/mcp/agent-port', \
                  ARRAY['agent:port:connect','agent:inbox:read'], \
-                 ARRAY['agent:port:connect','agent:inbox:read'], $7, 'S256', 'consumed', $8)",
+                 ARRAY['agent:port:connect','agent:inbox:read'], $7, 'S256', 'approved', $8, \
+                 digest($9::text, 'sha256'), now() + interval '5 minutes')",
     )
     .bind(oauth_req_id)
     .bind(ws)
@@ -1672,6 +1674,7 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
     .bind(oauth_client_id)
     .bind("a".repeat(43))
     .bind(admin)
+    .bind(Uuid::new_v4().to_string())
     .execute(&su)
     .await
     .unwrap();
@@ -1682,14 +1685,37 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
             oauth_client_id, oauth_request_id, created_by) \
          VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), \
                  ARRAY['agent:port:connect','agent:inbox:read'], 'oauth-access-ac3', \
-                 'hosted_oauth_access', $4, 'momo:agent-port:hosted', now() + interval '1 hour', \
-                 $5, $6, $7) \
+                 'hosted_oauth_access', $4, $5, now() + interval '1 hour', \
+                 $6, $7, $8) \
          RETURNING id",
     )
     .bind(ws)
     .bind(oauth_agent)
     .bind(&raw_access)
     .bind(oauth_conn_id)
+    .bind(HOSTED_AGENT_PORT_AUDIENCE)
+    .bind(oauth_client_id)
+    .bind(oauth_req_id)
+    .bind(admin)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let oauth_refresh_tok_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO token \
+           (workspace_id, kind, actor_member_id, token_hash, scopes, label, \
+            credential_class, hosted_connection_id, audience, expires_at, \
+            oauth_client_id, oauth_request_id, created_by) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), \
+                 ARRAY['agent:port:connect','agent:inbox:read'], 'oauth-refresh-ac3', \
+                 'hosted_oauth_refresh', $4, $5, now() + interval '30 days', \
+                 $6, $7, $8) \
+         RETURNING id",
+    )
+    .bind(ws)
+    .bind(oauth_agent)
+    .bind(&raw_refresh)
+    .bind(oauth_conn_id)
+    .bind(HOSTED_AGENT_PORT_AUDIENCE)
     .bind(oauth_client_id)
     .bind(oauth_req_id)
     .bind(admin)
@@ -1697,22 +1723,15 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO token \
-           (workspace_id, kind, actor_member_id, token_hash, scopes, label, \
-            credential_class, hosted_connection_id, audience, expires_at, \
-            oauth_client_id, oauth_request_id, created_by) \
-         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), \
-                 ARRAY['agent:port:connect','agent:inbox:read'], 'oauth-refresh-ac3', \
-                 'hosted_oauth_refresh', $4, 'momo:agent-port:hosted', now() + interval '30 days', \
-                 $5, $6, $7)",
+        "UPDATE hosted_oauth_authorization_request \
+            SET status = 'consumed', code_consumed_at = now(), \
+                access_token_id = $3, refresh_token_id = $4 \
+          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(ws)
-    .bind(oauth_agent)
-    .bind(&raw_refresh)
-    .bind(oauth_conn_id)
-    .bind(oauth_client_id)
     .bind(oauth_req_id)
-    .bind(admin)
+    .bind(oauth_access_tok_id)
+    .bind(oauth_refresh_tok_id)
     .execute(&su)
     .await
     .unwrap();

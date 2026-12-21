@@ -100,8 +100,10 @@ mod cometto;
 pub mod github_gate;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
-/// #7443 (아17) — live-reply team-key failover, candidate policy, and ledger reservation/settlement.
+/// #7443 (아17) · #7790 (로5) — live-reply key failover, preview/pre-send entitlement parity,
+/// candidate policy, and ledger reservation/settlement.
 mod live_key_failover;
+pub use live_key_failover::{LiveEntitlementPreviewRequest, PreSendGuardVerdict};
 pub mod oauth;
 pub mod partial;
 pub mod payload;
@@ -129,7 +131,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use a2a::{route_a2a_mentions_in_tx, A2aSend};
+use a2a::{route_a2a_mentions_with_shared_runner_in_tx, A2aSend};
 use momo_agent::approval::{
     approval_payload, approval_request_body, approval_request_props, attach_request_message_in_tx,
     create_pending_approval_in_tx, default_expires_at, login_handoff_session_id,
@@ -557,6 +559,19 @@ struct ResolvedLink {
 /// The env fallback produces one of these too (a [`LinkCredential::Bearer`] with
 /// no `link_updated_at_ms`), so the turn loop has exactly one shape to handle and
 /// the OAuth path is not a second code path bolted alongside it.
+/// Outcome of resolving a workspace-scoped team key for one usage purpose (#7794 발1).
+pub enum WorkspaceTeamTransport {
+    /// Workspace has zero rows in `workspace_provider_link`; fall back to installation key.
+    NoWorkspaceKeys,
+    /// Active, enabled, purpose-allowed workspace team key opened strictly as v2.
+    Selected(ResolvedTransport),
+    /// Workspace has workspace team keys, so installation fallback is forbidden (issuance off,
+    /// purpose disabled, revoked, model disallowed, or missing direct-URL pricing).
+    Blocked(&'static str),
+    /// Transient database read failure.
+    ReadFailed(&'static str),
+}
+
 pub struct ResolvedTransport {
     pub endpoint: ProviderEndpoint,
     credential: LinkCredential,
@@ -603,6 +618,11 @@ impl ResolvedTransport {
         self.endpoint.wire
     }
 
+    /// Database key reference UUID for the resolved credential, if backed by a stored key row.
+    pub fn key_ref_id(&self) -> Option<Uuid> {
+        self.key_ref_id
+    }
+
     /// Is the access token missing or (nearly) dead? Always `false` for a legacy
     /// bearer, which has no lifetime to reason about.
     pub fn needs_refresh(&self, now_ms: i64) -> bool {
@@ -647,6 +667,87 @@ pub struct AgentWorker {
 
 /// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
 pub type ScriptedClock = Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>;
+
+struct PreparedTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    owner_key_turn: bool,
+    pinned: bool,
+    shared_runner_allowed_models: Option<Vec<String>>,
+    is_shared_runner_profile: bool,
+    pinned_route: Option<PinModelRoute>,
+    cohosted_pin: bool,
+    owner_key_holder: Option<Uuid>,
+    turn_purpose: momo_settings::KeyUsagePurpose,
+    transport: ResolvedTransport,
+    quoted_message_id: Option<Uuid>,
+    answer_root_id: Option<Uuid>,
+    started_address: momo_agent::AgentRunAddress,
+    input_taint: momo_agent::signal::RunInputTaint,
+}
+
+#[derive(Clone, Copy)]
+struct TurnStatsBase {
+    window_message_count: usize,
+    dropped_turn_count: usize,
+    context_chars: usize,
+    digest_count: usize,
+    digest_chars: usize,
+    item_count: usize,
+    item_chars: usize,
+}
+
+impl TurnStatsBase {
+    fn build(&self, memory_tool_call_count: usize) -> momo_agent::memory::RunContextStats {
+        momo_agent::memory::RunContextStats::from_counts(
+            self.window_message_count,
+            self.dropped_turn_count,
+            self.context_chars,
+            self.digest_count,
+            self.digest_chars,
+            self.item_count,
+            self.item_chars,
+            memory_tool_call_count,
+        )
+    }
+}
+
+struct AssembledTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    owner_key_turn: bool,
+    pinned: bool,
+    is_shared_runner_profile: bool,
+    cohosted_pin: bool,
+    owner_key_holder: Option<Uuid>,
+    turn_purpose: momo_settings::KeyUsagePurpose,
+    transport: ResolvedTransport,
+    quoted_message_id: Option<Uuid>,
+    answer_root_id: Option<Uuid>,
+    started_address: momo_agent::AgentRunAddress,
+    door_turn: Option<hosted_door::DoorTurn>,
+    private_tools_offered: bool,
+    self_media_line: Option<String>,
+    stats_base: TurnStatsBase,
+    request: provider::ChatRequest,
+    refreshed_this_turn: bool,
+}
+
+struct CompletedTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    transport: ResolvedTransport,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    door_turn: Option<hosted_door::DoorTurn>,
+    self_media_line: Option<String>,
+    usage: Option<provider::ChatUsage>,
+    completion: provider::ChatCompletion,
+}
 
 impl AgentWorker {
     /// Build a worker with its own pool. The connection string must be the
@@ -875,12 +976,14 @@ impl AgentWorker {
     /// worker's pool, master key, vault config, auth key, and primary-link cache
     /// invalidation callback (ADR-0228 D4 금1 ②-1, #6665).
     pub fn vault_seal_door_state(&self) -> vault_seal_door::VaultSealDoorState {
-        vault_seal_door::VaultSealDoorState::new(
+        let mut door = vault_seal_door::VaultSealDoorState::new(
             self.pool.clone(),
             self.config.provider_link_master_key.clone(),
             self.config.model_vault.clone(),
             self.config.model_vault_seal.internal_auth_key.clone(),
         )
+        .with_legacy_read_enabled(self.config.model_vault_legacy_read_enabled)
+        .with_model_key_issuance(self.config.model_key_issuance_enabled)
         .with_on_primary_updated(self.link_cache.invalidator())
         .with_photo(vault_seal_door::PhotoDoorDeps {
             client: Arc::new(momo_image_model::GuardedImageModel::new(
@@ -896,7 +999,11 @@ impl AgentWorker {
                 vault_seal_door::DEFAULT_PROBE_HOP_TIMEOUT,
             )),
             self.config.provider.clone(),
-        ))
+        ));
+        if let Some(path) = self.config.model_vault_epoch_ledger_path.clone() {
+            door = door.with_epoch_ledger_path(path);
+        }
+        door
     }
 
     /// Override the `provider_link` cache poll TTL and decision max lifetime
@@ -954,7 +1061,7 @@ impl AgentWorker {
             ..DrainStats::default()
         };
         for job in claimed {
-            match self.process(job).await {
+            match Box::pin(self.process(job)).await {
                 Settlement::Answered { delegated, blocked } => {
                     stats.answered += 1;
                     stats.delegated += delegated;
@@ -995,10 +1102,52 @@ impl AgentWorker {
     }
 
     // -----------------------------------------------------------------------
-    // one job
+    // one job (split into sequential phases so debug async frames never
+    // stack-overflow the default 2 MiB tokio/libtest thread stack)
     // -----------------------------------------------------------------------
 
     async fn process(&self, job: ClaimedAgentJob) -> Settlement {
+        let mut prepared = None;
+        let early = Box::pin(self.prepare_job_turn(job, &mut prepared)).await;
+        let Some(mut prepared) = prepared else {
+            return early;
+        };
+        // ADR-0201 — the workspace's team AI takes its own short, bounded turn
+        // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
+        // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
+        if !prepared.owner_key_turn
+            && !prepared.payload.is_resume()
+            && !prepared.input_taint.is_tainted()
+        {
+            if let Some(settlement) = Box::pin(self.run_team_ai_turn(
+                &prepared.job,
+                &prepared.payload,
+                prepared.run_id,
+                &mut prepared.transport,
+            ))
+            .await
+            {
+                return settlement;
+            }
+        }
+        let mut assembled = None;
+        let early = Box::pin(self.assemble_prepared_turn(*prepared, &mut assembled)).await;
+        let Some(assembled) = assembled else {
+            return early;
+        };
+        let mut completed = None;
+        let early = Box::pin(self.run_assembled_turn_loop(*assembled, &mut completed)).await;
+        let Some(completed) = completed else {
+            return early;
+        };
+        Box::pin(self.finalize_completed_turn(*completed)).await
+    }
+
+    async fn prepare_job_turn(
+        &self,
+        job: ClaimedAgentJob,
+        next: &mut Option<Box<PreparedTurn>>,
+    ) -> Settlement {
         let mut payload: AgentJobPayload = match serde_json::from_str(&job.payload) {
             Ok(payload) => payload,
             Err(error) => {
@@ -1036,6 +1185,31 @@ impl AgentWorker {
             }
         }
 
+        // #7794 AC4 (ADR-0229) — a job queued in a channel that is now private and no longer
+        // has active agent membership is closed here before any model call or write:
+        // run `cancelled`, outbox `done`. Fail closed on read error.
+        match self
+            .private_channel_membership_missing(&job, &payload)
+            .await
+        {
+            Ok(false) => {}
+            Ok(true) => {
+                return self
+                    .settle_private_channel_access_revoked(&job, &payload)
+                    .await;
+            }
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("private-channel membership check: {error}"),
+                        &endpoint,
+                    )
+                    .await;
+            }
+        }
+
         // ADR-0229 D1-8 · R18 (#7658) — a job queued for a team agent that has
         // since been archived is closed here before any delivery, model call, or
         // app/tool use: the run `cancelled`, the job `done`. Fail closed on read error.
@@ -1054,7 +1228,7 @@ impl AgentWorker {
         // snapshot is held to the agent's stored read tier as it stands now, before anything reads
         // it (memory serving, the context window). The captured floor snapshot is re-checked right
         // before publishing the reply. A failed read is retried, never run on the wide snapshot.
-        let mut read_floor_snapshot = match read_floor::hold_recent_messages_to_read_floor(
+        let read_floor_snapshot = match read_floor::hold_recent_messages_to_read_floor(
             &self.pool,
             job.workspace_id,
             &mut payload,
@@ -1204,6 +1378,46 @@ impl AgentWorker {
             }
         };
 
+        // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles permit zero
+        // arbitrary code, zero tool execution, zero personal app volume access, and
+        // execute ONLY models in `shared_runner_allowed_models(runner_models, workspace.settings)`.
+        let shared_runner_workspace_settings = match with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(momo_agent::load_shared_runner_workspace_policy_in_tx(
+                conn, ws, agent,
+            ))
+        })
+        .await
+        {
+            Ok(settings) => settings,
+            Err(error) => {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("shared-runner profile check: {error}"),
+                        &personal::neutral_endpoint(),
+                    )
+                    .await;
+            }
+        };
+        let shared_runner_allowed_models =
+            shared_runner_workspace_settings.as_ref().map(|ws_set| {
+                momo_agent::shared_runner_allowed_models(
+                    &self.config.shared_runner_allowed_models,
+                    ws_set,
+                )
+            });
+        let is_shared_runner_profile = shared_runner_allowed_models.is_some();
+        if !shared_runner_turn_model_allowed(
+            shared_runner_allowed_models.as_deref(),
+            payload.model_or(&self.config.default_model),
+        ) {
+            self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                .await;
+            self.settle_done(job.id, Some("shared_runner_model_not_allowed"))
+                .await;
+            return Settlement::Skipped;
+        }
+
         // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency slot
         // acquisition right before executing a team subscription turn.
         use momo_agent::team_subscription::{
@@ -1266,6 +1480,12 @@ impl AgentWorker {
         // #6773: the team transport is closed because `provider_link` could not be read (not because
         // a stored key is sealed shut) — see `resolve_transport_checked`.
         let mut link_read_failed = false;
+        let mut owner_key_holder: Option<Uuid> = None;
+        let turn_purpose = if payload.is_welcome() {
+            momo_settings::KeyUsagePurpose::AutomatedWork
+        } else {
+            momo_settings::KeyUsagePurpose::TeamAgentReply
+        };
         let mut transport = if let PinOutcome::Applied(pinned_transport, route, kind) = pin {
             cohosted_pin = matches!(kind, PinKind::OperatorEnv);
             if let Some(route) = route {
@@ -1283,16 +1503,30 @@ impl AgentWorker {
                 .await
             {
                 personal::OwnerKeyTransport::Ready(transport, holder) => {
-                    // Bind the live key to the same owner checked at claim.
-                    // A resumed tool still requires the holder's own approval.
+                    // ADR-0228 D3 · ADR-0147 증보 2026-12-02 (#7790): legacy admin-assigned
+                    // personal keys (`personal_provider_link`) are strictly owner-only — even
+                    // when teammate calling is enabled on the personal agent.
                     let permitted = match call {
-                        Call::Allowed { owner, .. } => owner == holder,
+                        Call::Allowed { owner, caller } => owner == holder && caller == holder,
                         Call::Other => {
                             payload.approved_by.or(payload.author_member_id) == Some(holder)
                         }
                         Call::Closed => false,
                     };
                     if !permitted || payload.approved_by.is_some_and(|id| id != holder) {
+                        if matches!(call, Call::Allowed { owner, caller } if owner == holder && caller != holder)
+                        {
+                            self.mark_run_failed(
+                                job.workspace_id,
+                                run_id,
+                                "legacy_personal_key_owner_only",
+                                false,
+                            )
+                            .await;
+                            self.settle_done(job.id, Some("legacy_personal_key_owner_only"))
+                                .await;
+                            return Settlement::Skipped;
+                        }
                         return self
                             .settle_personal_key_unavailable(
                                 &job,
@@ -1302,7 +1536,13 @@ impl AgentWorker {
                             )
                             .await;
                     }
+                    owner_key_holder = Some(holder);
                     *transport
+                }
+                personal::OwnerKeyTransport::Revoked(reason) => {
+                    return self
+                        .settle_personal_key_revoked_silent(&job, &payload, run_id, reason)
+                        .await;
                 }
                 personal::OwnerKeyTransport::Unavailable(reason) => {
                     return self
@@ -1320,9 +1560,44 @@ impl AgentWorker {
                 }
             }
         } else {
-            let checked = self.resolve_transport_checked().await;
-            link_read_failed = checked.read_failed;
-            checked.transport
+            let turn_model = payload.model_or(&self.config.default_model).to_string();
+            match self
+                .resolve_workspace_team_transport_for_purpose(
+                    job.workspace_id,
+                    turn_purpose,
+                    Some(&turn_model),
+                )
+                .await
+            {
+                WorkspaceTeamTransport::Selected(ws_transport) => ws_transport,
+                WorkspaceTeamTransport::Blocked(reason) => {
+                    tracing::warn!(
+                        outbox_id = job.id,
+                        workspace_id = %job.workspace_id,
+                        reason,
+                        "workspace team key blocked turn; 0 transmissions and 0 installation fallback"
+                    );
+                    let line =
+                        cometto::sleeping_line_for_source(momo_settings::WORKSPACE_TEAM_KEY_SOURCE);
+                    return self
+                        .settle_provider_required(&job, &payload, run_id, line)
+                        .await;
+                }
+                WorkspaceTeamTransport::ReadFailed(reason) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("workspace team key read failed: {reason}"),
+                            &personal::neutral_endpoint(),
+                        )
+                        .await;
+                }
+                WorkspaceTeamTransport::NoWorkspaceKeys => {
+                    let checked = Box::pin(self.resolve_transport_checked()).await;
+                    link_read_failed = checked.read_failed;
+                    checked.transport
+                }
+            }
         };
 
         // #2897 (ADR-0135 D1: no silent fallback) — no team key, no model call,
@@ -1371,12 +1646,14 @@ impl AgentWorker {
         // model of its own. Resolved once, here, before anything runs: a row
         // that no longer points at the link it was chosen on refuses the turn
         // (the #2871 line) instead of answering on some other provider.
-        let default_ai = if owner_key_turn || pinned {
-            // The team's row (and the chain hop it may point at) is the team's
-            // key: it must not reroute a personal agent (billing confusion), and
-            // it must not reroute a pinned one either (#3873): the row names a
-            // team link and a model id for THAT link, and a pinned agent's link
-            // and model are its own. Its model stays `agent.model`.
+        let default_ai = if owner_key_turn
+            || pinned
+            || transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE
+        {
+            // The team's row (and the chain hop it may point at) is the installation team
+            // key: it must not reroute a personal agent (billing confusion), a pinned agent
+            // (#3873), or a workspace-scoped team key (#7794 — never fall back to installation
+            // `provider_link_chain` or fail against the installation endpoint label).
             DefaultAiOutcome::NotApplicable
         } else {
             self.resolve_default_ai(&payload, run_id, &transport).await
@@ -1410,11 +1687,28 @@ impl AgentWorker {
             }
         }
 
-        // queued → running. `false` is not an error: a run being retried after a
-        // transient failure is still `failed` at this point, and its terminal
-        // write below is what moves it. (Swift's claim UPDATE also admits
-        // `failed`; the difference is only which status the row shows mid-turn.)
+        // #7791 (ADR-0228 D2 · 로8): re-check the final effective model after pin / default-AI
+        // resolution and before marking the run running or calling any provider.
+        if !shared_runner_turn_model_allowed(
+            shared_runner_allowed_models.as_deref(),
+            payload.model_or(&self.config.default_model),
+        ) {
+            self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                .await;
+            self.settle_done(job.id, Some("shared_runner_model_not_allowed"))
+                .await;
+            return Settlement::Skipped;
+        }
+
+        // queued → running (or failed → running when re-claimed for a retry attempt
+        // after `settle_retryable` parked the run as `failed` across backoff so it
+        // would not hold a concurrency slot while waiting). Pre-send entitlement
+        // re-verification (#7790) strictly requires `status IN ('queued', 'running')`
+        // and `finished_at IS NULL`, so a retry (`job.attempts > 1`) re-enters
+        // `running` via `resume_run_between_attempts_in_tx` (which never touches
+        // `cancelled`, `timed_out`, or `succeeded`).
         let job_workspace_id = job.workspace_id;
+        let job_attempts = job.attempts;
         // #5084 — the key of the `thinking` frame this start publishes. The first start of a run is
         // `thinking`; a **resumed** start (the job an approval releases) is the frame that takes the
         // rail off 「승인 대기」, and under the same key as the first one Centrifugo's 5-minute cache
@@ -1526,7 +1820,13 @@ impl AgentWorker {
                 } else {
                     (None, None)
                 };
-                let started = mark_run_started_in_tx(conn, run_id).await?;
+                let resumed_between_attempts = if job_attempts > 1 {
+                    momo_agent::run::resume_run_between_attempts_in_tx(conn, run_id).await?
+                } else {
+                    false
+                };
+                let started =
+                    mark_run_started_in_tx(conn, run_id).await? && !resumed_between_attempts;
                 // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
                 momo_messaging::status_reaction::on_run_taken_in_tx(conn, job_workspace_id, run_id)
                     .await?;
@@ -1720,17 +2020,55 @@ impl AgentWorker {
 
         let input_taint = payload.input_taint();
 
-        // ADR-0201 — the workspace's team AI takes its own short, bounded turn
-        // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
-        // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
-        if !owner_key_turn && !payload.is_resume() && !input_taint.is_tainted() {
-            if let Some(settlement) = self
-                .run_team_ai_turn(&job, &payload, run_id, &mut transport)
-                .await
-            {
-                return settlement;
-            }
-        }
+        *next = Some(Box::new(PreparedTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            shared_runner_allowed_models,
+            is_shared_runner_profile,
+            pinned_route,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            input_taint,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn assemble_prepared_turn(
+        &self,
+        turn: PreparedTurn,
+        next: &mut Option<Box<AssembledTurn>>,
+    ) -> Settlement {
+        let PreparedTurn {
+            job,
+            mut payload,
+            run_id,
+            mut read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            shared_runner_allowed_models,
+            is_shared_runner_profile,
+            pinned_route,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            mut transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            input_taint,
+        } = turn;
+        let ws = job.workspace_id;
+        let locked_channel_id = started_address.channel_id;
+        let locked_agent_member_id = started_address.agent_member_id;
 
         // goal B8 L7: the model is told what day it is, every turn, from this
         // process's clock plus the workspace offset. Computed here rather than
@@ -1811,12 +2149,19 @@ impl AgentWorker {
         // decides whether the model is told the connection-request rule
         // (GC-8, #2949) — so the rule and the tool are offered together or not
         // at all. ADR-0235 D8 (#7755): signal runs drop all tools outside the closed list.
-        let mut momo_tools = payload.enabled_tools_for_turn();
+        let mut momo_tools = if is_shared_runner_profile {
+            Vec::new()
+        } else {
+            payload.enabled_tools_for_turn()
+        };
         // #7388 + #7394 — co-hosted Hermes keeps its existing answer path untouched;
         // built-in memory read tools are assembled through the single shared
         // `mem_run_read_tools_gate` verdict. ADR-0235 D7 5 (#7755): tainted signal runs
         // load zero team-memory tools.
-        let private_tool_defs = if input_taint.allows_team_memory() && !payload.is_signal() {
+        let private_tool_defs = if !is_shared_runner_profile
+            && input_taint.allows_team_memory()
+            && !payload.is_signal()
+        {
             self.resolve_private_tools_for_run(
                 job.workspace_id,
                 run_id,
@@ -1967,27 +2312,33 @@ impl AgentWorker {
         } else {
             assembled.context_chars
         };
-        let build_run_stats = |memory_tool_call_count: usize| {
-            momo_agent::memory::RunContextStats::from_counts(
-                window_message_count,
-                dropped_turn_count,
-                context_chars,
-                served_memory.digest_count,
-                served_memory.digest_chars,
-                served_memory.item_count,
-                served_memory.item_chars,
-                memory_tool_call_count,
-            )
+        let stats_base = TurnStatsBase {
+            window_message_count,
+            dropped_turn_count,
+            context_chars,
+            digest_count: served_memory.digest_count,
+            digest_chars: served_memory.digest_chars,
+            item_count: served_memory.item_count,
+            item_chars: served_memory.item_chars,
         };
 
-        let mut request = build_turn_chat_request(
+        let request = match build_turn_chat_request(
             &payload,
             pinned_route.map(|route| route.provider),
             &self.config.default_model,
             self.config.max_output_tokens,
             messages,
             momo_tools,
-        );
+            shared_runner_allowed_models.as_deref(),
+        ) {
+            Ok(request) => request,
+            Err(code) => {
+                self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                    .await;
+                self.settle_done(job.id, Some(code)).await;
+                return Settlement::Skipped;
+            }
+        };
 
         // ADR-0147 결정 2: a subscription OAuth link presents an access token
         // that dies on a timer. Minting it *before* the call — rather than
@@ -2002,6 +2353,61 @@ impl AgentWorker {
             }
             refreshed_this_turn = true;
         }
+
+        *next = Some(Box::new(AssembledTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            is_shared_runner_profile,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            door_turn,
+            private_tools_offered,
+            self_media_line,
+            stats_base,
+            request,
+            refreshed_this_turn,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn run_assembled_turn_loop(
+        &self,
+        turn: AssembledTurn,
+        next: &mut Option<Box<CompletedTurn>>,
+    ) -> Settlement {
+        let AssembledTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            is_shared_runner_profile,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            mut transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            door_turn,
+            private_tools_offered,
+            self_media_line,
+            stats_base,
+            mut request,
+            mut refreshed_this_turn,
+        } = turn;
+        let build_run_stats =
+            |memory_tool_call_count: usize| stats_base.build(memory_tool_call_count);
 
         // #7388 — built-in agent private-tool loop (ADR-0196 증보 2026-12-02 ·
         // ADR-0229 D3). Only private-lane tool calls loop within this run;
@@ -2019,7 +2425,16 @@ impl AgentWorker {
         let mut cap_notice_sent = false;
         let mut iteration: usize = 0;
         let mut live_key_job_state = live_key_failover::LiveKeyJobState::default();
-        let live_key_pin_ctx = if !pinned {
+        let live_key_pin_ctx = if owner_key_turn {
+            owner_key_holder
+                .zip(transport.key_ref_id)
+                .map(|(owner_member_id, key_ref_id)| {
+                    live_key_failover::LiveKeyPinContext::LegacyPersonalAssigned {
+                        owner_member_id,
+                        key_ref_id,
+                    }
+                })
+        } else if !pinned {
             Some(live_key_failover::LiveKeyPinContext::NotPinned)
         } else if !cohosted_pin {
             transport.key_ref_id.map(|key_ref_id| {
@@ -2125,6 +2540,72 @@ impl AgentWorker {
                 }
             }
 
+            // ADR-0228 D3 · 로5 (#7790) — re-verify channel archive/readability, run deadline,
+            // teammate-call revocation, and live personal/pinned key binding right before send
+            // (0 outbound sends and 0 channel writes if revoked).
+            let expected_owner_key_id = if owner_key_turn {
+                transport.key_ref_id
+            } else {
+                None
+            };
+            let expected_pinned_team_key_id = if pinned && !cohosted_pin {
+                transport.key_ref_id
+            } else {
+                None
+            };
+            match Box::pin(self.reverify_pre_send_guard(
+                job.workspace_id,
+                started_address.channel_id,
+                started_address.agent_member_id,
+                run_id,
+                payload.approved_by.or(payload.author_member_id),
+                payload.is_welcome(),
+                expected_owner_key_id,
+                expected_pinned_team_key_id,
+            ))
+            .await
+            {
+                Ok(live_key_failover::PreSendGuardVerdict::Allowed) => {}
+                Ok(live_key_failover::PreSendGuardVerdict::SilentStop(reason)) => {
+                    self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                        .await;
+                    self.settle_done(job.id, Some(reason)).await;
+                    return Settlement::Skipped;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("pre-send entitlement check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
+
+            // #7794 AC4 — re-verify active membership if the channel became private before
+            // calling the model provider (0 transmissions after membership revocation).
+            match self
+                .private_channel_membership_missing(&job, &payload)
+                .await
+            {
+                Ok(false) => {}
+                Ok(true) => {
+                    return self
+                        .settle_private_channel_access_revoked(&job, &payload)
+                        .await;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("private-channel pre-model check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
+
             let no_stream = door_turn.is_some() || used_private_tool || private_tools_offered;
             let prompt_chars: usize = request
                 .messages
@@ -2132,42 +2613,114 @@ impl AgentWorker {
                 .map(|message| message.content.chars().count())
                 .sum();
 
-            // #7443 (아17): when `OORT_LIVE_KEY_FAILOVER_ENABLED=true`, route DB-backed team
-            // and pinned-team-link calls through candidate evaluation, ledger reservation,
-            // settlement/release, and confirmed pre-execution failover (max 1 alternate send).
-            // While the switch is off (default), take the legacy path below unchanged with
-            // 0 ledger reservations.
+            // #7443 (아17) · #7790 (로5): when `OORT_LIVE_KEY_FAILOVER_ENABLED=true`, route
+            // DB-backed team, pinned-team-link, and personal-assigned-key calls through shared
+            // entitlement evaluation, ledger reservation, settlement/release, and confirmed
+            // pre-execution failover (max 1 alternate send; 0 fallback for pinned/personal).
             let use_live_key_failover = self.config.live_key_failover_enabled
-                && !owner_key_turn
                 && !transport.is_oauth()
                 && transport.key_ref_id.is_some()
                 && live_key_pin_ctx.is_some();
 
+            // #7794 (ADR-0228 D3·D4) — re-verify workspace team key purpose, revocation,
+            // allowed models, and direct-URL pricing immediately before outbound model calls:
+            // * When live key failover is off (default):
+            //   - iteration == 0: re-resolve against the final `request.model`.
+            //   - iteration > 0: re-verify the already-selected workspace key (`transport.key_ref_id`).
+            // * When live key failover is on AND this is a continuation call (`iteration > 0` or
+            //   `used_private_tool`) on a workspace team key: still re-verify the exact prior
+            //   workspace key so mid-job revocation or purpose disabling stops with 0 additional
+            //   transmissions instead of silently switching to another key.
+            let check_ws_team_pre_send = !owner_key_turn
+                && !pinned
+                && (!use_live_key_failover
+                    || ((iteration > 0 || used_private_tool)
+                        && transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE));
+            if check_ws_team_pre_send {
+                let pre_send = if iteration == 0 && !used_private_tool {
+                    Box::pin(self.resolve_workspace_team_transport_for_purpose(
+                        job.workspace_id,
+                        turn_purpose,
+                        Some(&request.model),
+                    ))
+                    .await
+                } else if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+                    Box::pin(self.reverify_workspace_team_key_before_send(
+                        job.workspace_id,
+                        transport.key_ref_id,
+                        turn_purpose,
+                        &request.model,
+                    ))
+                    .await
+                } else {
+                    WorkspaceTeamTransport::NoWorkspaceKeys
+                };
+                match pre_send {
+                    WorkspaceTeamTransport::Selected(fresh_transport) => {
+                        transport = fresh_transport;
+                    }
+                    WorkspaceTeamTransport::Blocked(reason) => {
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            workspace_id = %job.workspace_id,
+                            iteration,
+                            reason,
+                            "workspace team key pre-send re-check blocked call; 0 further transmissions"
+                        );
+                        let line = cometto::sleeping_line_for_source(
+                            momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                        );
+                        return self
+                            .settle_provider_required(&job, &payload, run_id, line)
+                            .await;
+                    }
+                    WorkspaceTeamTransport::ReadFailed(reason) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("workspace team key pre-send check failed: {reason}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                    WorkspaceTeamTransport::NoWorkspaceKeys => {
+                        if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+                            let line = cometto::sleeping_line_for_source(
+                                momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                            );
+                            return self
+                                .settle_provider_required(&job, &payload, run_id, line)
+                                .await;
+                        }
+                    }
+                }
+            }
+
             let completion = if use_live_key_failover {
                 let pin_ctx = live_key_pin_ctx.expect("checked above");
                 let call_seq = i32::try_from(iteration + 1).unwrap_or(i32::MAX);
-                match self
-                    .execute_live_call_with_failover(
-                        &job,
-                        &payload,
-                        run_id,
-                        call_seq,
-                        &transport,
-                        &request,
-                        prompt_chars,
-                        no_stream,
-                        started_address,
-                        quoted_message_id,
-                        answer_root_id,
-                        turn_started,
-                        turn_deadline,
-                        iteration,
-                        pin_ctx,
-                        used_private_tool,
-                        &mut live_key_job_state,
-                        read_floor_snapshot,
-                    )
-                    .await
+                match Box::pin(self.execute_live_call_with_failover(
+                    &job,
+                    &payload,
+                    run_id,
+                    call_seq,
+                    &transport,
+                    &request,
+                    prompt_chars,
+                    no_stream,
+                    started_address,
+                    quoted_message_id,
+                    answer_root_id,
+                    turn_started,
+                    turn_deadline,
+                    iteration,
+                    pin_ctx,
+                    used_private_tool,
+                    &mut live_key_job_state,
+                    read_floor_snapshot,
+                ))
+                .await
                 {
                     live_key_failover::LiveCallExecution::Succeeded {
                         completion,
@@ -2209,6 +2762,12 @@ impl AgentWorker {
                             .settle_terminal_failure(&job, &payload, run_id, &reason, &endpoint)
                             .await;
                     }
+                    live_key_failover::LiveCallExecution::EntitlementRevoked { reason } => {
+                        self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                            .await;
+                        self.settle_done(job.id, Some(reason)).await;
+                        return Settlement::Skipped;
+                    }
                     live_key_failover::LiveCallExecution::ProviderFailed {
                         error,
                         reason,
@@ -2237,6 +2796,67 @@ impl AgentWorker {
                     }
                 }
             } else {
+                // #7790 (로5): enforce the exact same model entitlement rule set (`allowed_models`,
+                // `usage_flags`, `PerMember` reservation requirement, workspace/task caps, and
+                // locked `FOR SHARE` revocation re-verification) even when live key failover is
+                // off, with 0 ledger reservations.
+                if !transport.is_oauth() {
+                    let max_output_tokens = request
+                        .max_tokens
+                        .unwrap_or(self.config.max_output_tokens)
+                        .max(1) as u32;
+                    match Box::pin(self.check_non_failover_pre_send_entitlement(
+                        job.workspace_id,
+                        started_address.channel_id,
+                        started_address.agent_member_id,
+                        run_id,
+                        payload.approved_by.or(payload.author_member_id),
+                        payload.is_welcome(),
+                        &request.model,
+                        max_output_tokens,
+                        prompt_chars,
+                        &transport,
+                        live_key_pin_ctx,
+                    ))
+                    .await
+                    {
+                        Ok(live_key_failover::NonFailoverEntitlementVerdict::Allowed) => {}
+                        Ok(
+                            live_key_failover::NonFailoverEntitlementVerdict::EntitlementRevoked(
+                                reason,
+                            ),
+                        ) => {
+                            self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                                .await;
+                            self.settle_done(job.id, Some(reason)).await;
+                            return Settlement::Skipped;
+                        }
+                        Ok(
+                            live_key_failover::NonFailoverEntitlementVerdict::StoppedBeforeSend(
+                                reason,
+                            ),
+                        ) => {
+                            return self
+                                .settle_terminal_failure(
+                                    &job,
+                                    &payload,
+                                    run_id,
+                                    &reason,
+                                    &transport.endpoint,
+                                )
+                                .await;
+                        }
+                        Err(error) => {
+                            return self
+                                .settle_retryable(
+                                    &job,
+                                    &format!("pre-send entitlement check: {error}"),
+                                    &transport.endpoint,
+                                )
+                                .await;
+                        }
+                    }
+                }
                 let mut sink = None;
                 let mut pump = None;
                 let mut attempt = if no_stream {
@@ -2457,6 +3077,35 @@ impl AgentWorker {
             let Some(call) = completion.tool_calls.first().cloned() else {
                 break completion;
             };
+
+            // ADR-0228 D2 · 로8 (#7791): layer-2 defence on shared-runner personal profiles —
+            // refuse every tool/code/personal-app call before execution or approval-card creation.
+            if let Some(refusal_body) =
+                shared_runner_turn_tool_refusal_body(is_shared_runner_profile, &call.name)
+            {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = %call.name,
+                    "shared-runner personal profile refused tool call"
+                );
+                self.record_run_stats_best_effort(
+                    job.workspace_id,
+                    run_id,
+                    &build_run_stats(memory_tool_calls),
+                )
+                .await;
+                return self
+                    .finish_tool_turn(
+                        &job,
+                        &payload,
+                        run_id,
+                        refusal_body,
+                        loop_usage.total_usage(),
+                        read_floor_snapshot,
+                    )
+                    .await;
+            }
 
             // ADR-0235 D8 · ADR-0162 증보 10 (#7755): layer-2 defence on signal runs — even if
             // the model emits a call to any tool outside the closed list, refuse before either the
@@ -2867,17 +3516,17 @@ impl AgentWorker {
                 &build_run_stats(memory_tool_calls),
             )
             .await;
-            return self
-                .handle_tool_call(
-                    &job,
-                    &payload,
-                    run_id,
-                    call,
-                    loop_usage.total_usage(),
-                    &transport,
-                    read_floor_snapshot,
-                )
-                .await;
+            return Box::pin(self.handle_tool_call(
+                &job,
+                &payload,
+                run_id,
+                call,
+                loop_usage.total_usage(),
+                &transport,
+                read_floor_snapshot,
+                is_shared_runner_profile,
+            ))
+            .await;
         };
 
         self.record_run_stats_best_effort(
@@ -2887,7 +3536,32 @@ impl AgentWorker {
         )
         .await;
 
-        let usage = loop_usage.total_usage();
+        *next = Some(Box::new(CompletedTurn {
+            job,
+            payload,
+            run_id,
+            transport,
+            read_floor_snapshot,
+            door_turn,
+            self_media_line,
+            usage: loop_usage.total_usage(),
+            completion,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn finalize_completed_turn(&self, turn: CompletedTurn) -> Settlement {
+        let CompletedTurn {
+            job,
+            payload,
+            run_id,
+            transport,
+            read_floor_snapshot,
+            door_turn,
+            self_media_line,
+            usage,
+            completion,
+        } = turn;
         let props = success_props(&payload, run_id);
 
         // #4820 C2b 2부 — a door turn's answer is taken apart here: a valid request block becomes a card
@@ -2900,17 +3574,16 @@ impl AgentWorker {
         // cannot be ordered before it; the message write (`insert_message_in_tx`, `message.body`) has no
         // limit of its own — so the cut is before the only write that could carry the picture.
         let answer_text = if door_turn.is_some() {
-            match self
-                .hosted_door_land(
-                    &job,
-                    &payload,
-                    run_id,
-                    &completion.text,
-                    usage,
-                    self_media_line.is_some(),
-                    &transport.endpoint,
-                )
-                .await
+            match Box::pin(self.hosted_door_land(
+                &job,
+                &payload,
+                run_id,
+                &completion.text,
+                usage,
+                self_media_line.is_some(),
+                &transport.endpoint,
+            ))
+            .await
             {
                 hosted_door::Landed::Settled(settlement) => return settlement,
                 hosted_door::Landed::Answer(text) if text.trim().is_empty() => {
@@ -3033,20 +3706,19 @@ impl AgentWorker {
         // not at all: a `succeeded` run whose answer rolled back would be a lie
         // the user can see, and a ledger row without a run would be an unbilled
         // charge.
-        let outcome = self
-            .commit_turn(
-                &job,
-                &payload,
-                run_id,
-                body,
-                props,
-                usage,
-                TurnOutcome::Succeeded,
-                None,
-                report,
-                read_floor_snapshot,
-            )
-            .await;
+        let outcome = Box::pin(self.commit_turn(
+            &job,
+            &payload,
+            run_id,
+            body,
+            props,
+            usage,
+            TurnOutcome::Succeeded,
+            None,
+            report,
+            read_floor_snapshot,
+        ))
+        .await;
         match outcome {
             Ok(TurnCommit::Committed { delegated, blocked }) => {
                 tracing::info!(
@@ -3155,7 +3827,22 @@ impl AgentWorker {
         usage: Option<ChatUsage>,
         transport: &ResolvedTransport,
         read_floor_snapshot: read_floor::ReadFloorSnapshot,
+        is_shared_runner_profile: bool,
     ) -> Settlement {
+        if let Some(refusal_body) =
+            shared_runner_turn_tool_refusal_body(is_shared_runner_profile, &call.name)
+        {
+            return self
+                .finish_tool_turn(
+                    job,
+                    payload,
+                    run_id,
+                    refusal_body,
+                    usage,
+                    read_floor_snapshot,
+                )
+                .await;
+        }
         if let Some(refusal_body) = signal_turn_tool_refusal_body(payload, &call.name) {
             return self
                 .finish_tool_turn(
@@ -3957,6 +4644,7 @@ impl AgentWorker {
         let a2a_limits = self.config.a2a;
         let gateway_enabled = self.config.gateway_enabled;
         let context_max_messages = self.config.context_max_messages;
+        let shared_runner_allowed_models = self.config.shared_runner_allowed_models.clone();
         let access_layer_enabled = self.config.channel_access_layer_enabled;
         let payload_is_signal = payload.is_signal();
 
@@ -4019,6 +4707,22 @@ impl AgentWorker {
                 if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
                     close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_CHANNEL_ARCHIVED));
+                }
+                // #7794 AC4 — re-check live membership right before posting when the channel
+                // became private mid-turn: cancel run and write 0 messages.
+                if private_channel_membership_missing_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    close_run_for_private_channel_access_revoked_in_tx(conn, workspace_id, run_id)
+                        .await?;
+                    return Ok(TurnCommit::Suppressed(
+                        SUPPRESSED_PRIVATE_CHANNEL_ACCESS_REVOKED,
+                    ));
                 }
                 // ADR-0229 D1-8 · R18 (#7658) — re-read right before posting the answer:
                 // the team agent may have been archived while the model was answering.
@@ -4395,7 +5099,7 @@ impl AgentWorker {
                     == momo_agent::OwnerOnlyBrain::OwnerKey;
                 let (delegated, blocked) =
                     if delegates && first_delivery && !owner_key_agent && !is_signal_commit {
-                        let routed = route_a2a_mentions_in_tx(
+                        let routed = route_a2a_mentions_with_shared_runner_in_tx(
                             conn,
                             A2aSend {
                                 workspace_id,
@@ -4411,6 +5115,7 @@ impl AgentWorker {
                                 context_max_messages,
                                 limits: a2a_limits,
                             },
+                            &shared_runner_allowed_models,
                         )
                         .await?;
                         (routed.delegated.len(), routed.blocked.len())
@@ -5370,6 +6075,67 @@ impl AgentWorker {
         Settlement::Skipped
     }
 
+    /// #7794 AC4: is the job's channel a private channel where the agent no longer holds
+    /// active channel membership? Read live in the job's own workspace.
+    async fn private_channel_membership_missing(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Result<bool, momo_db::DbError> {
+        let (workspace_id, channel_id, agent_member_id) = (
+            job.workspace_id,
+            payload.channel_id,
+            payload.agent_member_id,
+        );
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                private_channel_membership_missing_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                )
+                .await
+            })
+        })
+        .await
+    }
+
+    /// #7794 AC4: close a job whose channel became private without active agent membership:
+    /// the run `cancelled` (`private_channel_access_revoked`), status eye off, outbox `done`.
+    /// Zero model calls, nothing posted, nothing retried.
+    async fn settle_private_channel_access_revoked(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    close_run_for_private_channel_access_revoked_in_tx(conn, workspace_id, run_id)
+                        .await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(
+                    job,
+                    &format!("private-channel access close: {error}"),
+                    &endpoint,
+                )
+                .await;
+        }
+        self.settle_done(job.id, Some(PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED))
+            .await;
+        Settlement::Skipped
+    }
+
     /// ADR-0229 D1-8 · R18 (#7658): is the job's agent an archived team agent?
     async fn agent_archived(
         &self,
@@ -5531,6 +6297,49 @@ impl AgentWorker {
             json!({"code": OWNER_ONLY_NOT_WORKER, "reason": "subscription agent"}),
         )
         .await
+    }
+
+    /// #7790 (로5) — a revoked personal key closes silently with 0 outbound sends and 0 channel
+    /// messages written (still audited as `agent.personal_key.unavailable` and run `failed`).
+    async fn settle_personal_key_revoked_silent(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: &'static str,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let agent_member_id = payload.agent_member_id;
+        let audit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                write_audit(
+                    conn,
+                    &AuditEntry::new(workspace_id, PERSONAL_KEY_UNAVAILABLE_AUDIT)
+                        .run(run_id)
+                        .about(agent_member_id)
+                        .with_schema(
+                            PERSONAL_KEY_UNAVAILABLE_AUDIT_SCHEMA,
+                            json!({"reason": reason, "run_id": run_id}),
+                        ),
+                )
+                .await?;
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = audit {
+            return self
+                .settle_retryable(
+                    job,
+                    &format!("personal key audit failed: {error}"),
+                    &personal::neutral_endpoint(),
+                )
+                .await;
+        }
+        self.mark_run_failed(workspace_id, run_id, reason, false)
+            .await;
+        self.settle_done(job.id, Some(reason)).await;
+        Settlement::Skipped
     }
 
     /// #3396 — a turn for an owner-key agent whose owner's key is not there
@@ -5924,15 +6733,21 @@ impl AgentWorker {
         if now != row.link_endpoint_label || !entry.enabled {
             return unresolved(Some(now));
         }
+        if self.check_vault_epoch_gate().await.is_err() {
+            return unresolved(Some(now));
+        }
         let hop = self
             .config
             .provider_link_master_key
             .as_deref()
             .and_then(|key| {
                 if entry.is_confirmed_unmigrated() {
+                    if !self.config.model_vault_legacy_read_enabled {
+                        return None;
+                    }
                     decrypt_chain_entry(entry, key)
                 } else {
-                    let reader = self.config.model_vault.reader(key).ok()?;
+                    let reader = self.model_vault_reader(key).ok()?;
                     decrypt_chain_entry_for_vault(entry, &reader).ok()
                 }
             })
@@ -6086,6 +6901,9 @@ impl AgentWorker {
                 reason,
             })
         };
+        if self.check_vault_epoch_gate().await.is_err() {
+            return unresolved("vault_restore_sync_required", None);
+        }
         match pin.kind {
             PinKind::OperatorEnv => {
                 let env = self.env_transport();
@@ -6137,15 +6955,21 @@ impl AgentWorker {
                 if !entry.enabled {
                     return unresolved("team_link_disabled", Some(now));
                 }
+                if self.check_vault_epoch_gate().await.is_err() {
+                    return unresolved("team_link_unusable", Some(now));
+                }
                 let hop = self
                     .config
                     .provider_link_master_key
                     .as_deref()
                     .and_then(|key| {
                         if entry.is_confirmed_unmigrated() {
+                            if !self.config.model_vault_legacy_read_enabled {
+                                return None;
+                            }
                             decrypt_chain_entry(entry, key)
                         } else {
-                            let reader = self.config.model_vault.reader(key).ok()?;
+                            let reader = self.model_vault_reader(key).ok()?;
                             decrypt_chain_entry_for_vault(entry, &reader).ok()
                         }
                     })
@@ -6303,6 +7127,249 @@ impl AgentWorker {
         self.resolve_transport_checked().await.transport
     }
 
+    pub(crate) fn model_vault_reader(
+        &self,
+        master_key: &str,
+    ) -> Result<momo_settings::ModelVaultReader, VaultError> {
+        self.config
+            .model_vault
+            .reader(master_key)
+            .map(|r| r.with_legacy_read_enabled(self.config.model_vault_legacy_read_enabled))
+    }
+
+    pub(crate) async fn check_vault_epoch_gate(
+        &self,
+    ) -> Result<(), momo_settings::VaultEpochBlocked> {
+        let Some(path) = self.config.model_vault_epoch_ledger_path.as_deref() else {
+            return Ok(());
+        };
+        momo_settings::verify_vault_epoch_gate_in_pg(
+            &self.pool,
+            self.config.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Resolve a workspace-scoped team key for `purpose` (ADR-0228 D3/D4 발1 · #7794).
+    ///
+    /// * Zero workspace team keys registered → [`WorkspaceTeamTransport::NoWorkspaceKeys`]
+    ///   (caller keeps the existing installation-key path unchanged).
+    /// * Any workspace team key registered + `model_key_issuance_enabled == false` →
+    ///   [`WorkspaceTeamTransport::Blocked`] (0 transmissions, 0 installation fallback).
+    /// * Any workspace team key registered + `model_key_issuance_enabled == true` →
+    ///   selects the first active, enabled workspace key whose `usage_flags.allows(purpose)`
+    ///   and `allowed_models` permit `model` (primary 0 → fallbacks 1..=8), opened as v2 with
+    ///   `endpoint.source = WORKSPACE_TEAM_KEY_SOURCE`.
+    pub async fn resolve_workspace_team_transport_for_purpose(
+        &self,
+        workspace_id: Uuid,
+        purpose: momo_settings::KeyUsagePurpose,
+        model: Option<&str>,
+    ) -> WorkspaceTeamTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return WorkspaceTeamTransport::Blocked("vault_restore_sync_required");
+        }
+        let effective_model = model
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .unwrap_or(self.config.default_model.as_str())
+            .to_string();
+        let check_model = effective_model.clone();
+        let read_result =
+            momo_db::with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
+                let check_model = check_model.clone();
+                Box::pin(async move {
+                    let rows = momo_settings::read_workspace_team_keys_for_worker_in_tx(
+                        conn,
+                        workspace_id,
+                    )
+                    .await?;
+                    let has_direct_url = rows.iter().any(|row| row.meta.is_direct_url);
+                    let model_priced = if has_direct_url {
+                        momo_settings::read_model_rate_card_in_tx(conn, workspace_id, &check_model)
+                            .await?
+                            .is_some()
+                    } else {
+                        true
+                    };
+                    Ok((rows, model_priced))
+                })
+            })
+            .await;
+        let (rows, model_priced) = match read_result {
+            Ok(pair) => pair,
+            Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
+        };
+        if rows.is_empty() {
+            return WorkspaceTeamTransport::NoWorkspaceKeys;
+        }
+        if !self.config.model_key_issuance_enabled {
+            return WorkspaceTeamTransport::Blocked("model_key_issuance_disabled");
+        }
+        let mut sorted: Vec<&momo_settings::StoredWorkspaceTeamKey> = rows.iter().collect();
+        sorted.sort_by_key(|row| {
+            let is_fallback =
+                u8::from(row.meta.slot_kind != momo_settings::WorkspaceTeamSlotKind::Primary);
+            (is_fallback, row.meta.position)
+        });
+        for row in sorted {
+            match workspace_team_key_row_eligibility(
+                &row.meta,
+                purpose,
+                &effective_model,
+                model_priced,
+            ) {
+                WorkspaceTeamRowEligibility::Eligible => {
+                    if let Some(transport) = self.open_workspace_team_key_for_execution(row) {
+                        return WorkspaceTeamTransport::Selected(transport);
+                    }
+                }
+                WorkspaceTeamRowEligibility::Skip => continue,
+                WorkspaceTeamRowEligibility::Block(reason) => {
+                    return WorkspaceTeamTransport::Blocked(reason);
+                }
+            }
+        }
+        WorkspaceTeamTransport::Blocked("no_eligible_workspace_team_key")
+    }
+
+    /// Re-verify a specific workspace team key (`key_ref_id`) immediately before a subsequent
+    /// outbound model call in the same run (ADR-0228 D3·D4, #7794).
+    ///
+    /// Runs under `SET LOCAL ROLE momo_workspace_key_worker` + `SET LOCAL app.workspace_id`.
+    /// If the key was revoked, disabled, had `purpose` turned off, does not allow `model`, or is
+    /// a direct URL without a rate card for `model`, returns [`WorkspaceTeamTransport::Blocked`]
+    /// so the run stops with 0 additional transmissions rather than silently switching keys.
+    pub async fn reverify_workspace_team_key_before_send(
+        &self,
+        workspace_id: Uuid,
+        key_ref_id: Option<Uuid>,
+        purpose: momo_settings::KeyUsagePurpose,
+        model: &str,
+    ) -> WorkspaceTeamTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return WorkspaceTeamTransport::Blocked("vault_restore_sync_required");
+        }
+        let Some(target_id) = key_ref_id else {
+            return WorkspaceTeamTransport::Blocked("workspace_team_key_missing");
+        };
+        if !self.config.model_key_issuance_enabled {
+            return WorkspaceTeamTransport::Blocked("model_key_issuance_disabled");
+        }
+        let effective_model = {
+            let trimmed = model.trim();
+            if trimmed.is_empty() {
+                self.config.default_model.clone()
+            } else {
+                trimmed.to_string()
+            }
+        };
+        let check_model = effective_model.clone();
+        let read_result =
+            momo_db::with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
+                let check_model = check_model.clone();
+                Box::pin(async move {
+                    let rows = momo_settings::read_workspace_team_keys_for_worker_in_tx(
+                        conn,
+                        workspace_id,
+                    )
+                    .await?;
+                    let target = rows.into_iter().find(|row| row.meta.id == target_id);
+                    let model_priced = match &target {
+                        Some(row) if row.meta.is_direct_url => {
+                            momo_settings::read_model_rate_card_in_tx(
+                                conn,
+                                workspace_id,
+                                &check_model,
+                            )
+                            .await?
+                            .is_some()
+                        }
+                        _ => true,
+                    };
+                    Ok((target, model_priced))
+                })
+            })
+            .await;
+        let (target, model_priced) = match read_result {
+            Ok(pair) => pair,
+            Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
+        };
+        let Some(row) = target else {
+            return WorkspaceTeamTransport::Blocked("workspace_team_key_missing");
+        };
+        match workspace_team_key_row_eligibility(&row.meta, purpose, &effective_model, model_priced)
+        {
+            WorkspaceTeamRowEligibility::Eligible => {
+                if let Some(transport) = self.open_workspace_team_key_for_execution(&row) {
+                    WorkspaceTeamTransport::Selected(transport)
+                } else {
+                    WorkspaceTeamTransport::Blocked("workspace_team_key_unopenable")
+                }
+            }
+            WorkspaceTeamRowEligibility::Skip => {
+                WorkspaceTeamTransport::Blocked("workspace_team_key_ineligible")
+            }
+            WorkspaceTeamRowEligibility::Block(reason) => WorkspaceTeamTransport::Blocked(reason),
+        }
+    }
+
+    /// Resolve a workspace team key for voice transcription (ADR-0232 D3 · ADR-0228 D4 · #7942).
+    /// Blocks on zero rows instead of returning `NoWorkspaceKeys` (0 install-key fallback).
+    pub async fn resolve_voice_transcription_transport(
+        &self,
+        workspace_id: Uuid,
+        model: Option<&str>,
+    ) -> WorkspaceTeamTransport {
+        let p = momo_settings::KeyUsagePurpose::VoiceTranscription;
+        let res = self.resolve_workspace_team_transport_for_purpose(workspace_id, p, model);
+        match res.await {
+            WorkspaceTeamTransport::NoWorkspaceKeys => {
+                WorkspaceTeamTransport::Blocked("workspace_team_key_missing")
+            }
+            other => other,
+        }
+    }
+
+    /// Re-verify caller eligibility, channel state, and pinned key before pending voice send (#7942).
+    ///
+    /// Drops to NOBYPASSRLS `momo_helper_read` with `app.workspace_id` bound (FORCE RLS) for
+    /// requester and channel checks, then re-verifies the pinned key under
+    /// `momo_workspace_key_worker` with `app.workspace_id` bound.
+    pub async fn reverify_pending_voice_transcription_before_send(
+        &self,
+        workspace_id: Uuid,
+        key_ref_id: Option<Uuid>,
+        requester_member_id: Uuid,
+        channel_id: Option<Uuid>,
+        model: &str,
+    ) -> WorkspaceTeamTransport {
+        let check = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_workspace_actions::team_ai_tools::enter_helper_read_role(conn).await?;
+                verify_voice_requester_and_channel_in_rls_tx(
+                    conn,
+                    workspace_id,
+                    requester_member_id,
+                    channel_id,
+                )
+                .await
+            })
+        })
+        .await;
+        let p = momo_settings::KeyUsagePurpose::VoiceTranscription;
+        match check {
+            Ok(Ok(())) => {
+                self.reverify_workspace_team_key_before_send(workspace_id, key_ref_id, p, model)
+                    .await
+            }
+            Ok(Err(reason)) => WorkspaceTeamTransport::Blocked(reason),
+            Err(_) => WorkspaceTeamTransport::ReadFailed("query failed"),
+        }
+    }
+
     /// [`resolve_transport`](AgentWorker::resolve_transport), and whether its answer is a guess:
     /// `read_failed` is true when `provider_link` could not be read and no live decision was
     /// cached, so the closed transport stands for "unknown", not for a stored key that is sealed
@@ -6310,6 +7377,9 @@ impl AgentWorker {
     /// would *say* something about the key (#6773, the default identity's A3 · A4) needs the
     /// difference.
     async fn resolve_transport_checked(&self) -> CheckedTransport {
+        if self.check_vault_epoch_gate().await.is_err() {
+            return Self::vault_closed_transport().into();
+        }
         let env_transport = || self.env_transport();
 
         {
@@ -6392,23 +7462,33 @@ impl AgentWorker {
         // v1 rows fall back to env, while any non-legacy / v2 / unknown-format
         // row closes with `VAULT_CLOSED_SOURCE` and 0 env fallback.
         let open_result = match self.config.provider_link_master_key.as_deref() {
-            None => match check_absent_master_key(&stored.envelope, &stored.bearer_ciphertext) {
-                Ok(()) => Ok(None),
-                Err(error) => Err(ModelOpenError::VaultClosed(error)),
-            },
-            Some(master_key) if stored.is_confirmed_unmigrated() => {
-                decrypt_link(&stored, master_key)
-                    .map(Some)
-                    .map_err(|error| match error {
-                        CryptoError::BadVersion => {
-                            ModelOpenError::VaultClosed(VaultError::UnknownFormat(i16::from(
-                                stored.bearer_ciphertext.first().copied().unwrap_or(0),
-                            )))
-                        }
-                        other => ModelOpenError::LegacyUnreadable(other),
-                    })
+            None => {
+                if !self.config.model_vault_legacy_read_enabled {
+                    Err(ModelOpenError::VaultClosed(VaultError::LegacyReadClosed))
+                } else {
+                    match check_absent_master_key(&stored.envelope, &stored.bearer_ciphertext) {
+                        Ok(()) => Ok(None),
+                        Err(error) => Err(ModelOpenError::VaultClosed(error)),
+                    }
+                }
             }
-            Some(master_key) => match self.config.model_vault.reader(master_key) {
+            Some(master_key) if stored.is_confirmed_unmigrated() => {
+                if !self.config.model_vault_legacy_read_enabled {
+                    Err(ModelOpenError::VaultClosed(VaultError::LegacyReadClosed))
+                } else {
+                    decrypt_link(&stored, master_key)
+                        .map(Some)
+                        .map_err(|error| match error {
+                            CryptoError::BadVersion => {
+                                ModelOpenError::VaultClosed(VaultError::UnknownFormat(i16::from(
+                                    stored.bearer_ciphertext.first().copied().unwrap_or(0),
+                                )))
+                            }
+                            other => ModelOpenError::LegacyUnreadable(other),
+                        })
+                }
+            }
+            Some(master_key) => match self.model_vault_reader(master_key) {
                 Ok(reader) => decrypt_link_for_vault(&stored, &reader).map(Some),
                 Err(error) => Err(ModelOpenError::VaultClosed(error)),
             },
@@ -7219,6 +8299,55 @@ const SUPPRESSED_CHANNEL_ARCHIVED: &str = "channel archived";
 /// job whose channel is archived.
 const CHANNEL_ARCHIVED_CLOSED: &str = "channel_archived";
 
+/// #7794 AC4 — suppression reason when a channel turned private and revoked agent membership.
+const SUPPRESSED_PRIVATE_CHANNEL_ACCESS_REVOKED: &str = "private channel access revoked";
+
+/// #7794 AC4 — `agent_run.error.code` and outbox settle reason when closed for private-channel
+/// membership revocation.
+const PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED: &str = "private_channel_access_revoked";
+
+async fn private_channel_membership_missing_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let is_private: bool = momo_db::sqlx::query_scalar(
+        "SELECT EXISTS( \
+            SELECT 1 FROM channel \
+             WHERE workspace_id = $1 AND id = $2 AND kind = 'private'::channel_kind \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !is_private {
+        return Ok(false);
+    }
+    let is_member = momo_messaging::is_channel_member(conn, channel_id, agent_member_id).await?;
+    Ok(!is_member)
+}
+
+async fn close_run_for_private_channel_access_revoked_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({
+            "code": PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED,
+            "reason": "the agent is no longer a member of the private channel",
+        }),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
+
 /// ADR-0229 R22 (#6666): close a run whose channel is archived — `cancelled` with
 /// code [`CHANNEL_ARCHIVED_CLOSED`], and its status eye off, in the caller's
 /// transaction. A run already terminal is left as it is.
@@ -7504,6 +8633,15 @@ fn transport_is_configured(
         let bearer = transport.endpoint.bearer.trim();
         return !bearer.is_empty() && !is_unsafe_secret(bearer);
     }
+    if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+        // ADR-0228 D4 (#7794): workspace team keys are plain API keys (never subscription OAuth)
+        // and must not depend on installation `env_provider.key_configured()`.
+        if transport.is_oauth() {
+            return false;
+        }
+        let bearer = transport.endpoint.bearer.trim();
+        return !bearer.is_empty() && !is_unsafe_secret(bearer);
+    }
     env_provider.key_configured()
 }
 
@@ -7771,10 +8909,27 @@ async fn close_ineligible_resume_run_in_tx(
     Ok(())
 }
 
+/// Check whether `model` is permitted for this turn when the agent is a
+/// shared-runner personal profile (`Some(allowed_models)`). Ordinary agents
+/// pass `None` and stay on their existing path.
+fn shared_runner_turn_model_allowed(allowed_models: Option<&[String]>, model: &str) -> bool {
+    match allowed_models {
+        None => true,
+        Some(allowed) => {
+            let trimmed = model.trim();
+            !trimmed.is_empty() && allowed.iter().any(|entry| entry == trimmed)
+        }
+    }
+}
+
 /// Build the provider [`ChatRequest`] for one worker turn.
 ///
 /// ADR-0235 D8 (#7755): signal runs drop all operator `tools` schemas outside the closed list and
 /// never carry non-allowed `momo_tools`.
+///
+/// ADR-0228 D2 · 로8 (#7791): when `shared_runner_allowed_models` is `Some(allowed)`, strips all
+/// tools and refuses any model outside `allowed` (`Err("shared_runner_model_not_allowed")`) so a
+/// queued job can never be dispatched outside the runner × workspace allow-list.
 fn build_turn_chat_request(
     payload: &AgentJobPayload,
     provider: Option<String>,
@@ -7782,15 +8937,28 @@ fn build_turn_chat_request(
     default_max_output_tokens: i32,
     messages: Vec<ChatMessage>,
     momo_tools: Vec<momo_agent::tools::ToolDefinition>,
-) -> ChatRequest {
-    let momo_tools = if payload.is_signal() {
+    shared_runner_allowed_models: Option<&[String]>,
+) -> Result<ChatRequest, &'static str> {
+    let is_shared_runner_profile = shared_runner_allowed_models.is_some();
+    let effective_model = payload.model_or(default_model);
+    if !shared_runner_turn_model_allowed(shared_runner_allowed_models, effective_model) {
+        return Err("shared_runner_model_not_allowed");
+    }
+    let momo_tools = if is_shared_runner_profile {
+        Vec::new()
+    } else if payload.is_signal() {
         momo_agent::signal::filter_worker_tool_definitions(momo_tools)
     } else {
         momo_tools
     };
-    ChatRequest {
+    let tools = if is_shared_runner_profile {
+        Vec::new()
+    } else {
+        payload.tool_schema_for_turn()
+    };
+    Ok(ChatRequest {
         provider,
-        model: payload.model_or(default_model).to_string(),
+        model: effective_model.to_string(),
         messages,
         max_tokens: Some(
             payload
@@ -7798,8 +8966,21 @@ fn build_turn_chat_request(
                 .unwrap_or(default_max_output_tokens)
                 .max(1),
         ),
-        tools: payload.tool_schema_for_turn(),
+        tools,
         momo_tools,
+    })
+}
+
+/// Layer-2 call-time check for shared-runner personal profiles (ADR-0228 D2 · 로8, #7791):
+/// refuses arbitrary code, tool execution, and personal app volume access (all 0).
+fn shared_runner_turn_tool_refusal_body(
+    is_shared_runner_profile: bool,
+    tool_name: &str,
+) -> Option<&'static str> {
+    if is_shared_runner_profile && !momo_agent::shared_runner_tool_allowed(tool_name) {
+        Some("공동 실행기 개인 프로필에서는 임의 코드나 도구를 실행할 수 없어요.")
+    } else {
+        None
     }
 }
 
@@ -7827,9 +9008,295 @@ fn decode_window_messages(window: Vec<Value>) -> Vec<RecentMessage> {
         .collect()
 }
 
+/// Pure per-row eligibility decision for workspace team keys (#7794, ADR-0228 D3·D4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WorkspaceTeamRowEligibility {
+    Eligible,
+    Skip,
+    Block(&'static str),
+}
+
+fn workspace_team_key_row_eligibility(
+    meta: &momo_settings::WorkspaceTeamKeyMeta,
+    purpose: momo_settings::KeyUsagePurpose,
+    effective_model: &str,
+    model_priced: bool,
+) -> WorkspaceTeamRowEligibility {
+    if meta.is_revoked() || !meta.enabled {
+        return WorkspaceTeamRowEligibility::Skip;
+    }
+    if !meta.usage_flags.allows(purpose) {
+        return WorkspaceTeamRowEligibility::Skip;
+    }
+    if !meta.allowed_models.is_empty() {
+        let allowance = momo_settings::ModelAllowance::AllowList(meta.allowed_models.clone());
+        if !allowance.allows(effective_model) {
+            return WorkspaceTeamRowEligibility::Skip;
+        }
+    }
+    if meta.is_direct_url && !model_priced {
+        return WorkspaceTeamRowEligibility::Block("direct_url_pricing_missing");
+    }
+    WorkspaceTeamRowEligibility::Eligible
+}
+
+/// Re-verify requester and optional channel eligibility inside a tenant transaction dropped to
+/// `momo_helper_read` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS, SELECT-only under FORCE RLS) (#7942).
+///
+/// Refuses to read any tenant row unless `current_user` is `momo_helper_read`, neither superuser
+/// nor BYPASSRLS, and `app.workspace_id` matches `workspace_id`. Serializes with membership
+/// lifecycle mutations, channel archiving, and channel member removals via
+/// [`momo_settings::lock_membership_state_shared`] (L0 shared advisory lock) without requiring
+/// `UPDATE` privilege for row-level `FOR SHARE`.
+pub async fn verify_voice_requester_and_channel_in_rls_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    requester_member_id: Uuid,
+    channel_id: Option<Uuid>,
+) -> Result<Result<(), &'static str>, DbError> {
+    let (role, bound_ws, bypass): (String, String, bool) = momo_db::sqlx::query_as(
+        "SELECT current_user::text, \
+                COALESCE(current_setting('app.workspace_id', true), ''), \
+                COALESCE((SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user), true)",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if role != momo_workspace_actions::team_ai_tools::HELPER_READ_ROLE
+        || bypass
+        || bound_ws != workspace_id.to_string()
+    {
+        return Err(DbError::from(momo_db::sqlx::Error::Protocol(
+            "voice eligibility check requires NOBYPASSRLS momo_helper_read with matching app.workspace_id"
+                .into(),
+        )));
+    }
+    momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
+    let req_sql = "SELECT EXISTS (SELECT 1 FROM workspace_membership wm \
+        JOIN member m ON m.workspace_id = wm.workspace_id AND m.id = wm.member_id \
+        WHERE wm.workspace_id = $1 AND wm.member_id = $2 AND m.kind = 'human' \
+          AND m.status = 'active' AND m.deleted_at IS NULL \
+          AND wm.role <> 'guest'::membership_role)";
+    let ok: bool = momo_db::sqlx::query_scalar(req_sql)
+        .bind(workspace_id)
+        .bind(requester_member_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if !ok {
+        return Ok(Err("voice_requester_ineligible"));
+    }
+    if let Some(ch_id) = channel_id {
+        let ch_sql = "SELECT (c.archived_at IS NOT NULL), EXISTS ( \
+            SELECT 1 FROM membership ms WHERE ms.workspace_id = $1 \
+              AND ms.channel_id = c.id AND ms.member_id = $3 AND ms.left_at IS NULL \
+              AND ms.role <> 'guest'::membership_role \
+            ) FROM channel c WHERE c.workspace_id = $1 AND c.id = $2";
+        let row: Option<(bool, bool)> = momo_db::sqlx::query_as(ch_sql)
+            .bind(workspace_id)
+            .bind(ch_id)
+            .bind(requester_member_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        match row {
+            None => return Ok(Err("voice_channel_missing")),
+            Some((true, _)) => return Ok(Err("voice_channel_archived")),
+            Some((_, false)) => return Ok(Err("voice_channel_membership_required")),
+            Some((false, true)) => {}
+        }
+    }
+    Ok(Ok(()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_team_key_eligibility_checks_purpose_revocation_allowed_models_and_direct_url_pricing(
+    ) {
+        let now = chrono::Utc::now();
+        let base_meta = momo_settings::WorkspaceTeamKeyMeta {
+            id: Uuid::new_v4(),
+            workspace_id: Uuid::new_v4(),
+            slot_kind: momo_settings::WorkspaceTeamSlotKind::Primary,
+            position: 0,
+            provider: "openai".to_string(),
+            provider_format: "openai".to_string(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            is_direct_url: false,
+            billing_org: "org-test".to_string(),
+            allowed_models: vec!["gpt-4o-mini".to_string()],
+            pricing_version: None,
+            key_source: momo_settings::WORKSPACE_TEAM_KEY_ORIGIN.to_string(),
+            usage_flags: momo_settings::KeyUsageFlags::default(),
+            enabled: true,
+            envelope_format: 2,
+            body_generation: 1,
+            wrap_generation: 1,
+            master_key_ref: "master-v1".to_string(),
+            bearer_kind: "bearer".to_string(),
+            bearer_last4: Some("7794".to_string()),
+            bearer_unsafe: false,
+            revision: 1,
+            created_by: None,
+            updated_by: None,
+            revoked_by: None,
+            created_at: now,
+            updated_at: now,
+            revoked_at: None,
+        };
+
+        // Allowed model succeeds; model outside allowlist is rejected.
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &base_meta,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                false,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &base_meta,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-5-not-listed",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Skip
+        );
+
+        // Disabling one purpose skips only that purpose; other purposes stay eligible.
+        let mut no_reply = base_meta.clone();
+        no_reply.usage_flags.team_agent_reply = false;
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Skip
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::AutomatedWork,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::VoiceTranscription,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+
+        // Disabling voice skips ONLY voice; reply & automated work stay eligible (#7942).
+        let mut nv = base_meta.clone();
+        nv.usage_flags.voice_transcription = false;
+        let e = |p| workspace_team_key_row_eligibility(&nv, p, "gpt-4o-mini", true);
+        use momo_settings::KeyUsagePurpose as P;
+        use WorkspaceTeamRowEligibility as E;
+        assert_eq!(e(P::VoiceTranscription), E::Skip);
+        assert_eq!(e(P::TeamAgentReply), E::Eligible);
+        assert_eq!(e(P::AutomatedWork), E::Eligible);
+
+        // Revoked key is skipped for every purpose.
+        let mut revoked = base_meta.clone();
+        revoked.enabled = false;
+        revoked.revoked_at = Some(now);
+        for purpose in [
+            momo_settings::KeyUsagePurpose::TeamAgentReply,
+            momo_settings::KeyUsagePurpose::AutomatedWork,
+            momo_settings::KeyUsagePurpose::VoiceTranscription,
+        ] {
+            assert_eq!(
+                workspace_team_key_row_eligibility(&revoked, purpose, "gpt-4o-mini", true),
+                WorkspaceTeamRowEligibility::Skip
+            );
+        }
+
+        // Direct URL requires pricing for the final model; unpriced blocks, priced succeeds.
+        let mut direct = base_meta.clone();
+        direct.is_direct_url = true;
+        direct.base_url = "https://direct.public-example.com/v1".to_string();
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &direct,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                false,
+            ),
+            WorkspaceTeamRowEligibility::Block("direct_url_pricing_missing")
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &direct,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+    }
+
+    #[test]
+    fn workspace_team_key_voice_only_disabled_skips_only_voice_7942() {
+        let now = chrono::Utc::now();
+        let meta = momo_settings::WorkspaceTeamKeyMeta {
+            id: Uuid::new_v4(),
+            workspace_id: Uuid::new_v4(),
+            slot_kind: momo_settings::WorkspaceTeamSlotKind::Primary,
+            position: 0,
+            provider: "openai".to_string(),
+            provider_format: "openai".to_string(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            is_direct_url: false,
+            billing_org: "org-test".to_string(),
+            allowed_models: vec!["gpt-4o-mini".to_string()],
+            pricing_version: None,
+            key_source: momo_settings::WORKSPACE_TEAM_KEY_ORIGIN.to_string(),
+            usage_flags: momo_settings::KeyUsageFlags {
+                team_agent_reply: true,
+                automated_work: true,
+                voice_transcription: false,
+            },
+            enabled: true,
+            envelope_format: 2,
+            body_generation: 1,
+            wrap_generation: 1,
+            master_key_ref: "master-v1".to_string(),
+            bearer_kind: "bearer".to_string(),
+            bearer_last4: Some("7942".to_string()),
+            bearer_unsafe: false,
+            revision: 1,
+            created_by: None,
+            updated_by: None,
+            revoked_by: None,
+            created_at: now,
+            updated_at: now,
+            revoked_at: None,
+        };
+        use momo_settings::KeyUsagePurpose as P;
+        use WorkspaceTeamRowEligibility as E;
+        assert_eq!(
+            workspace_team_key_row_eligibility(&meta, P::VoiceTranscription, "gpt-4o-mini", true),
+            E::Skip
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(&meta, P::TeamAgentReply, "gpt-4o-mini", true),
+            E::Eligible
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(&meta, P::AutomatedWork, "gpt-4o-mini", true),
+            E::Eligible
+        );
+    }
 
     /// goal B8 H2. A user who gets nothing cannot tell an outage from an agent
     /// that ignored them, so the notice still has to exist; what it must NOT do
@@ -8715,7 +10182,9 @@ mod tests {
             256,
             vec![ChatMessage::user(payload.prompt.clone())],
             injected_private,
-        );
+            None,
+        )
+        .expect("signal turn request builds");
 
         let provider = provider::MockChatProvider::echo().with_tool_calls([vec![
             provider::ProviderToolCall {
@@ -8753,6 +10222,276 @@ mod tests {
         assert!(
             payload.grants_for_turn().is_none(),
             "personal app grants must be 0 on signal run"
+        );
+    }
+
+    #[tokio::test]
+    async fn operator_env_pin_is_blocked_when_vault_epoch_gate_requires_restore_sync() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://127.0.0.1:1/momo_unused")
+            .expect("lazy pool");
+        let pin = StoredAgentPin {
+            agent_member_id: Uuid::new_v4(),
+            kind: PinKind::OperatorEnv,
+            link_position: None,
+            link_endpoint_label: None,
+            pinned_by_member_id: None,
+            updated_at_ms: 1,
+            model_route: None,
+        };
+
+        let mut cfg_open = WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg_open.provider.base_url = "https://operator-env.example.com/v1".to_string();
+        cfg_open.provider.bearer = "sk-operator-env-7793".to_string();
+        let worker_open = AgentWorker::new(
+            pool.clone(),
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg_open,
+        );
+        assert!(
+            matches!(
+                worker_open.resolve_stored_pin(&pin).await,
+                PinOutcome::Applied(_, _, PinKind::OperatorEnv)
+            ),
+            "positive control: OperatorEnv pin resolves when epoch gate is not configured"
+        );
+
+        let missing_ledger = std::env::temp_dir().join(format!(
+            "momo-missing-epoch-oppin-{}.json",
+            Uuid::new_v4().simple()
+        ));
+        let mut cfg_gated = WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg_gated.provider.base_url = "https://operator-env.example.com/v1".to_string();
+        cfg_gated.provider.bearer = "sk-operator-env-7793".to_string();
+        cfg_gated.model_vault_epoch_ledger_path = Some(missing_ledger);
+        let worker_gated = AgentWorker::new(
+            pool,
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg_gated,
+        );
+        match worker_gated.resolve_stored_pin(&pin).await {
+            PinOutcome::Unresolved(detail) => {
+                assert_eq!(detail.kind, Some(PinKind::OperatorEnv));
+                assert_eq!(detail.reason, "vault_restore_sync_required");
+            }
+            other => panic!(
+                "OperatorEnv pin must be blocked by vault epoch gate before restore sync, got {:?}",
+                std::mem::discriminant(&other)
+            ),
+        }
+    }
+
+    #[tokio::test]
+    async fn shared_runner_profile_strips_all_tools_and_refuses_code_or_personal_app_calls() {
+        let raw = json!({
+            "channel_id": Uuid::new_v4(),
+            "agent_member_id": Uuid::new_v4(),
+            "prompt": "run code and read personal app",
+            "model": "gpt-5.6-luna",
+            "enabled_tools": [
+                momo_agent::tools::WORK_SESSION_SPAWN,
+                momo_agent::tools::CARD_SUGGEST
+            ],
+            "tools": [
+                {"type": "function", "function": {"name": "exec_code"}},
+                {"type": "function", "function": {"name": "personal_app_fetch"}}
+            ]
+        });
+        let payload: AgentJobPayload = serde_json::from_value(raw).expect("decode payload");
+        let injected_tools = momo_agent::tools::enabled_tool_definitions(&[
+            momo_agent::tools::WORK_SESSION_SPAWN.to_string(),
+            momo_agent::tools::CARD_SUGGEST.to_string(),
+        ]);
+        let allowed = vec!["gpt-5.6-luna".to_string()];
+        let request = build_turn_chat_request(
+            &payload,
+            None,
+            "gpt-5.6-luna",
+            256,
+            vec![ChatMessage::user(payload.prompt.clone())],
+            injected_tools,
+            Some(&allowed),
+        )
+        .expect("allowed shared-runner model builds request");
+        assert_eq!(request.model, "gpt-5.6-luna");
+        assert!(
+            request.tools.is_empty(),
+            "shared-runner profile must strip operator/code tools"
+        );
+        assert!(
+            request.momo_tools.is_empty(),
+            "shared-runner profile must strip built-in momo tools"
+        );
+        // Queued job carrying a model outside the shared runner's effective allow-list
+        // (including catalog siblings or empty/fallback default_model) must be refused
+        // with 0 provider requests built.
+        for (job_model, default_model) in [
+            ("gpt-5.6-sol", "gpt-5.6-luna"),
+            ("gpt-5.4", "gpt-5.6-luna"),
+            ("", "hermes-agent"),
+        ] {
+            let mut bad_payload = payload.clone();
+            bad_payload.model = job_model.to_string();
+            let err = build_turn_chat_request(
+                &bad_payload,
+                None,
+                default_model,
+                256,
+                vec![ChatMessage::user(bad_payload.prompt.clone())],
+                Vec::new(),
+                Some(&allowed),
+            )
+            .expect_err("disallowed shared-runner model must not build ChatRequest");
+            assert_eq!(err, "shared_runner_model_not_allowed");
+        }
+        // Empty intersection (e.g. narrowed/malformed workspace allow-list) refuses even the stored model.
+        let err_empty = build_turn_chat_request(
+            &payload,
+            None,
+            "gpt-5.6-luna",
+            256,
+            vec![ChatMessage::user(payload.prompt.clone())],
+            Vec::new(),
+            Some(&[]),
+        )
+        .expect_err("empty shared-runner allow-list must fail closed");
+        assert_eq!(err_empty, "shared_runner_model_not_allowed");
+        for forbidden in [
+            "exec_code",
+            "personal_app_fetch",
+            momo_agent::tools::WORK_SESSION_SPAWN,
+            momo_agent::tools::CARD_SUGGEST,
+        ] {
+            assert!(
+                shared_runner_turn_tool_refusal_body(true, forbidden).is_some(),
+                "layer 2 must refuse {forbidden} on shared-runner profile"
+            );
+            assert!(
+                shared_runner_turn_tool_refusal_body(false, forbidden).is_none(),
+                "non-shared-runner profile is not blocked by shared-runner layer 2"
+            );
+        }
+    }
+
+    /// #7794 regression: `transport_is_configured` must recognize `WORKSPACE_TEAM_KEY_SOURCE`
+    /// even when no installation env provider key is configured, while still rejecting unsafe,
+    /// empty, or OAuth credentials.
+    #[test]
+    fn transport_is_configured_accepts_workspace_team_key_without_env_key_and_rejects_oauth_or_unsafe(
+    ) {
+        let unconfigured_env = momo_settings::ProviderConfig::default();
+        assert!(!unconfigured_env.key_configured());
+
+        let ws_ok = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://api.openai.com/v1".to_string(),
+                bearer: "oort-ws-team-real-val-7794".to_string(),
+                source: momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                wire: ProviderWire::ChatCompletions,
+                account_id: None,
+            },
+            credential: LinkCredential::Bearer("oort-ws-team-real-val-7794".to_string()),
+            link_updated_at_ms: Some(1),
+            link_vault_meta: None,
+            key_ref_id: Some(Uuid::from_u128(7794)),
+        };
+        assert!(
+            transport_is_configured(&ws_ok, &unconfigured_env),
+            "valid workspace team key must be treated as configured without an env key"
+        );
+
+        let ws_unsafe = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                bearer: "dev-insecure-hermes-bearer".to_string(),
+                ..ws_ok.endpoint.clone()
+            },
+            credential: LinkCredential::Bearer("dev-insecure-hermes-bearer".to_string()),
+            ..ws_ok
+        };
+        assert!(
+            !transport_is_configured(&ws_unsafe, &unconfigured_env),
+            "placeholder workspace team key must be rejected"
+        );
+
+        let ws_oauth = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://api.openai.com/v1".to_string(),
+                bearer: "oauth-access-token".to_string(),
+                source: momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                wire: ProviderWire::Responses,
+                account_id: None,
+            },
+            credential: LinkCredential::OpenAiOAuth(Box::new(OpenAiOAuthCredential {
+                access_token: Some("oauth-access-token".to_string()),
+                refresh_token: "oauth-refresh-token".to_string(),
+                expires_at_ms: Some(i64::MAX),
+                account_id: None,
+                account_label: None,
+                client_id: None,
+                token_endpoint: None,
+                attribution: "personal".to_string(),
+                usage_scope: "internal_only".to_string(),
+            })),
+            link_updated_at_ms: Some(1),
+            link_vault_meta: None,
+            key_ref_id: Some(Uuid::from_u128(7795)),
+        };
+        assert!(
+            !transport_is_configured(&ws_oauth, &unconfigured_env),
+            "workspace team key path must never accept subscription OAuth credentials"
+        );
+    }
+
+    #[tokio::test]
+    async fn drain_once_and_process_future_sizes_stay_bounded() {
+        let pool = PgPool::connect_lazy("postgres://unused/momo").expect("lazy pool");
+        let worker = AgentWorker::new(
+            pool,
+            Arc::new(crate::provider::MockChatProvider::echo()),
+            WorkerConfig::for_target("postgres://unused/momo"),
+        );
+        let now = chrono::Utc::now();
+        let dummy_job = ClaimedAgentJob {
+            id: 1,
+            workspace_id: Uuid::nil(),
+            attempts: 1,
+            method: "publish".to_string(),
+            payload: "{}".to_string(),
+            partition_key: None,
+            lease_id: Uuid::nil(),
+            lease_expires_at: now,
+            created_at: now,
+        };
+        let preview_req = LiveEntitlementPreviewRequest {
+            workspace_id: Uuid::nil(),
+            channel_id: Uuid::nil(),
+            agent_member_id: Uuid::nil(),
+            run_id: Uuid::nil(),
+            caller_member_id: None,
+            model: "gpt-4o-mini".to_string(),
+            max_output_tokens: 128,
+            prompt_chars: 16,
+            is_welcome: false,
+            expires_at_ms: None,
+        };
+        let drain_size = std::mem::size_of_val(&worker.drain_once());
+        let process_size = std::mem::size_of_val(&worker.process(dummy_job));
+        let preview_size =
+            std::mem::size_of_val(&worker.preview_live_model_entitlement(&preview_req));
+        eprintln!(
+            "future sizes: drain_once={drain_size}B, process={process_size}B, preview={preview_size}B"
+        );
+        assert!(
+            drain_size < 16 * 1024,
+            "drain_once future too large for debug tokio stacks: {drain_size} bytes"
+        );
+        assert!(
+            process_size < 128 * 1024,
+            "process future too large for debug tokio stacks: {process_size} bytes"
+        );
+        assert!(
+            preview_size < 64 * 1024,
+            "preview_live_model_entitlement future too large: {preview_size} bytes"
         );
     }
 }

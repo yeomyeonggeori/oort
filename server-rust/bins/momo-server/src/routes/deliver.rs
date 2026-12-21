@@ -104,6 +104,8 @@ pub(crate) struct DeliverGates {
     pub connector_trial: momo_agent::ConnectorTrialAttest,
     pub context_max_messages: i64,
     pub inplace_grant_enabled: bool,
+    /// #7791: operator-configured model allow-list offered by the shared runner.
+    pub shared_runner_allowed_models: Vec<String>,
 }
 
 impl DeliverGates {
@@ -123,6 +125,7 @@ impl DeliverGates {
             connector_trial: state.cohosted.config.attest(),
             context_max_messages: state.mentions.context_max_messages,
             inplace_grant_enabled: state.mentions.hosted_inplace_grant_enabled,
+            shared_runner_allowed_models: state.shared_runner_allowed_models.clone(),
         }
     }
 }
@@ -378,6 +381,7 @@ pub(crate) async fn deliver_message_via_in_tx(
                 connector_trial: &gates.connector_trial,
                 context_max_messages: gates.context_max_messages,
                 inplace_grant_enabled: gates.inplace_grant_enabled,
+                shared_runner_allowed_models: &gates.shared_runner_allowed_models,
                 routing: requested_routing.as_ref(),
             },
         )

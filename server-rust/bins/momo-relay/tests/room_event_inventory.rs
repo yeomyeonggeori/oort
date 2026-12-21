@@ -30,7 +30,12 @@ type Site = (
 
 #[rustfmt::skip]
 const SITES: &[Site] = &[
-    ("bins/momo-agent-worker/src/a2a.rs", "route_a2a_mentions_in_tx", 1, &[("agentwork", "agent.job")]),
+    (
+        "bins/momo-agent-worker/src/a2a.rs",
+        "route_a2a_mentions_with_shared_runner_in_tx",
+        1,
+        &[("agentwork", "agent.job")],
+    ),
     ("bins/momo-agent-worker/src/lib.rs", "emit_rail_frame", 1, &[("agent", "agent.status"), ("agent", "agent.partial")]),
     ("bins/momo-agent-worker/src/partial.rs", "flush", 2, &[("agent", "agent.status"), ("agent", "agent.partial")]),
     ("bins/momo-agent-worker/src/tool_exec.rs", "end_session_in_tx", 1, &[("ch", "work.session.ended")]),
@@ -42,6 +47,7 @@ const SITES: &[Site] = &[
     ("bins/momo-notifier/src/team_memory_rollout_sweep.rs", "emit_rollout_notification_frame_in_tx", 1, &[("user", "memory.agent_grant.admin_notified")]),
     ("bins/momo-server/src/routes/agent_mentions.rs", "enqueue_turn_in_tx", 1, &[("agentwork", "agent.job")]),
     ("bins/momo-server/src/routes/agent_owner_notifications.rs", "emit_owner_notification_frame_in_tx", 1, &[("user", "agent.owner_notified")]),
+    ("bins/momo-server/src/routes/agent_promotion.rs", "emit_ownership_transition_notifications_in_tx", 1, &[("user", "agent.ownership_transition.notified")]),
     ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", 1, &[("ch", "approval.decided")]),
     ("bins/momo-server/src/routes/agent_runs.rs", "create", 1, &[("agentwork", "agent.job")]),
     ("bins/momo-server/src/routes/agent_team_memory_grants.rs", "emit_team_memory_admin_notification_frame_in_tx", 1, &[("user", "memory.agent_grant.admin_notified")]),
@@ -55,6 +61,7 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/shared.rs", "emit_rail_frame", 1, &[("agent", "agent.status"), ("agent", "agent.partial")]),
     ("bins/momo-server/src/routes/team_subscription_turns.rs", "emit_team_subscription_admin_notices_in_tx", 1, &[("user", "team_subscription.login_owner_unavailable")]),
     ("bins/momo-server/src/routes/terminal_attach.rs", "issue_in_tx", 1, &[("ch", "work.session.observer")]),
+    ("bins/momo-server/src/routes/webhooks.rs", "emit_webhook_pause_notifications_in_tx", 1, &[("user", "webhook.automation_paused")]),
     ("bins/momo-server/src/routes/work_controls.rs", "emit_control_event", 1, &[("ch", "work.control.dispatched"), ("ch", "work.control.acked")]),
     ("bins/momo-server/src/routes/work_hosts.rs", "emit_work_host_notice", 1, &[("user", "work_host.registered"), ("user", "work_host.revoked")]),
     ("bins/momo-server/src/routes/work_item_events.rs", "emit_work_item_event_frame_in_tx", 1, &[("ch", "work_item.event")]),
@@ -68,6 +75,7 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/work_sessions.rs", "publish_session_event_in_tx", 1, &[("ch", "agent.partial"), ("ch", "agent.status"), ("ch", "approval.requested"), ("ch", "approval.decided"), ("ch", "approval.auto_allowed")]),
     ("bins/momo-server/src/routes/work_sessions.rs", "resume_in_tx", 1, &[("ch", "work.session.ended"), ("ch", "work.session.started"), ("ch", "work.control.dispatched")]),
     ("bins/momo-server/src/routes/work_sessions.rs", "transition_lifecycle_in_tx", 1, &[("ch", "work.session.idle"), ("ch", "work.session.resumed-to-running")]),
+    ("bins/momo-server/src/status_reaction_sweep.rs", "sweep_workspace_channel_read_reconfirm_in_tx", 1, &[("user", "channel.access_request.admin_notified")]),
     ("crates/momo-expressions/src/store.rs", "changed_each", 2, &[("expressions", "expression.changed.detail"), ("expressions", "expression.changed")]),
     // ADR-0122 증보 D-H6 (#2763): the room frame, and the same frame on each reader's personal channel.
     ("crates/momo-messaging/src/huddle.rs", "emit_huddle_event", 2, &[("ch", "huddle_started"), ("ch", "huddle_participants_changed"), ("ch", "huddle_ended"), ("user", "huddle_started"), ("user", "huddle_participants_changed"), ("user", "huddle_ended")]),
