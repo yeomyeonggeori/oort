@@ -400,7 +400,8 @@ export {RECOVERY_MARKER_TTL_MS};
 
 function stripMessageResolvedRefs(message: Message): Message {
   if (message.resolvedRefs === undefined) return message;
-  const {resolvedRefs: _omitted, ...rest} = message;
+  const rest: Message = {...message};
+  delete rest.resolvedRefs;
   return rest;
 }
 
