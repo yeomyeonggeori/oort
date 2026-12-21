@@ -27,7 +27,9 @@ use momo_agent_worker::provider::{
 use momo_agent_worker::vault_seal_door::{
     build_vault_seal_router, PhotoDoorDeps, VaultSealDoorState,
 };
-use momo_agent_worker::{AgentWorker, WorkerConfig, WorkspaceTeamTransport};
+use momo_agent_worker::{
+    verify_voice_requester_and_channel_in_rls_tx, AgentWorker, WorkerConfig, WorkspaceTeamTransport,
+};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, with_worker_workspace_key_tx, PgPool};
 use momo_image_model::{GuardedImageModel, ImageModelConfig, ImageProvider};
@@ -41,10 +43,15 @@ use momo_settings::{
     PhotoDoorOp, ProviderConfig, ProviderMode, WorkspaceTeamSlotKind, MODEL_ENVELOPE_VERSION_V2,
     WORKSPACE_TEAM_KEY_SOURCE,
 };
+use momo_settings::{
+    lock_membership_mutation, revoke_workspace_team_key_in_worker_tx,
+    WorkspaceTeamKeyMutationDenied, WorkspaceTeamKeyRevokeOutcome,
+};
 use momo_test_support::{
     ensure_schema_and_roles_pg_env as ensure_schema_and_roles, momo_worker_pool, superuser_pool,
     test_lock,
 };
+use momo_workspace_actions::team_ai_tools::{enter_helper_read_role, HELPER_READ_ROLE};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -60,6 +67,9 @@ fn worker_wires_issuance_switch_three_purposes_and_strict_workspace_egress() {
     assert!(worker_lib.contains("resolve_workspace_team_transport_for_purpose("));
     assert!(worker_lib.contains("reverify_workspace_team_key_before_send("));
     assert!(worker_lib.contains("resolve_voice_transcription_transport("));
+    assert!(worker_lib.contains("reverify_pending_voice_transcription_before_send("));
+    assert!(worker_lib.contains("enter_helper_read_role("));
+    assert!(worker_lib.contains("verify_voice_requester_and_channel_in_rls_tx("));
     assert!(worker_lib.contains("with_worker_workspace_key_tx("));
     assert!(worker_lib.contains("self.config.model_key_issuance_enabled"));
     assert!(worker_provider.contains("WORKSPACE_TEAM_KEY_SOURCE"));
@@ -2135,4 +2145,344 @@ async fn h2_private_tool_loop_blocks_key_switch_when_failover_enabled_and_key_re
         fb_attempts_after_revoke, 0,
         "must not switch to or reserve fallback key after mid-job revocation"
     );
+}
+
+fn voice_res(v: WorkspaceTeamTransport) -> Result<Uuid, &'static str> {
+    match v {
+        WorkspaceTeamTransport::Selected(t) => {
+            assert_eq!(t.endpoint.source, WORKSPACE_TEAM_KEY_SOURCE);
+            Ok(t.key_ref_id().expect("key_ref_id"))
+        }
+        WorkspaceTeamTransport::Blocked(r) => Err(r),
+        _ => panic!("unexpected voice verdict"),
+    }
+}
+
+async fn exec_ids(su: &PgPool, sql: &str, ids: &[Uuid]) {
+    let mut q = sqlx::query(sql);
+    for &id in ids {
+        q = q.bind(id);
+    }
+    q.execute(su).await.expect(sql);
+}
+
+async fn seed_vch(su: &PgPool, ws: Uuid, who: Uuid) -> Uuid {
+    let ch = Uuid::new_v4();
+    let s1 = "INSERT INTO channel(id, workspace_id, kind, name) VALUES($1,$2,'public','v-'||substr($1::text,1,8))";
+    let s2 = "INSERT INTO membership(workspace_id, channel_id, member_id) VALUES($1,$2,$3)";
+    exec_ids(su, s1, &[ch, ws]).await;
+    exec_ids(su, s2, &[ws, ch, who]).await;
+    ch
+}
+
+async fn send_voice(
+    w: &AgentWorker,
+    p: (Uuid, Uuid, Uuid, Uuid),
+    audio: &[u8],
+    sink: &mut (usize, usize),
+) -> Result<(), &'static str> {
+    let v = w.reverify_pending_voice_transcription_before_send(
+        p.0,
+        Some(p.1),
+        p.2,
+        Some(p.3),
+        PRICED_MODEL,
+    );
+    assert_eq!(voice_res(v.await)?, p.1);
+    (sink.0, sink.1) = (sink.0 + 1, sink.1 + audio.len());
+    Ok(())
+}
+
+async fn worker_revoke(pool: &PgPool, ws: Uuid, k: Uuid, who: Uuid) -> &'static str {
+    let res = with_worker_workspace_key_tx(pool, ws, move |c| {
+        Box::pin(async move { revoke_workspace_team_key_in_worker_tx(c, ws, k, who, None).await })
+    })
+    .await
+    .expect("r");
+    use WorkspaceTeamKeyRevokeOutcome as R;
+    match res {
+        Ok(R::Revoked(_)) => "revoked",
+        Ok(R::AlreadyRevoked(_)) => "already_revoked",
+        Err(WorkspaceTeamKeyMutationDenied::Forbidden) => "forbidden",
+        _ => panic!("unexpected revoke outcome"),
+    }
+}
+
+async fn wait_for_advisory_waiter<T>(
+    su: &PgPool,
+    holder_pid: i32,
+    task: &tokio::task::JoinHandle<T>,
+) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if task.is_finished() {
+            return false;
+        }
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM pg_locks holder \
+               JOIN pg_locks waiter \
+                 ON waiter.locktype = 'advisory' \
+                AND waiter.database IS NOT DISTINCT FROM holder.database \
+                AND waiter.classid IS NOT DISTINCT FROM holder.classid \
+                AND waiter.objid IS NOT DISTINCT FROM holder.objid \
+                AND waiter.objsubid IS NOT DISTINCT FROM holder.objsubid \
+                AND NOT waiter.granted \
+                AND waiter.pid <> holder.pid \
+               WHERE holder.pid = $1 \
+                 AND holder.locktype = 'advisory' \
+                 AND holder.granted \
+             )",
+        )
+        .bind(holder_pid)
+        .fetch_one(su)
+        .await
+        .expect("read pg_locks advisory waiter");
+        if waiting {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn voice_transcription_pending_rechecks_revocation_purpose_and_eligibility_7942() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, wp) = (superuser_pool().await, momo_worker_pool().await);
+    reset_instance(&su).await;
+    let url = "https://api.openai.com/v1";
+
+    let (ws_a, adm_a) = seed_ws_and_admin(&su, "ws-va").await;
+    let (ws_b, adm_b) = seed_ws_and_admin(&su, "ws-vb").await;
+    let (ws_e, _) = seed_ws_and_admin(&su, "ws-ve").await;
+    let mem_a = Uuid::new_v4();
+    let qm = "INSERT INTO member(id, workspace_id, kind, display_name, handle) VALUES($1,$2,'human','VM','vm-'||substr($1::text,1,8))";
+    let qwm = "INSERT INTO workspace_membership(workspace_id, member_id, role) VALUES($1,$2,'member'::membership_role)";
+    exec_ids(&su, qm, &[mem_a, ws_a]).await;
+    exec_ids(&su, qwm, &[ws_a, mem_a]).await;
+    let ch_a = seed_vch(&su, ws_a, mem_a).await;
+    let ch_b = seed_vch(&su, ws_b, adm_b).await;
+
+    let mut vc = ModelVaultConfig::default();
+    (vc.new_envelope_write_enabled, vc.installation_id) = (true, Some(INST_ID.to_string()));
+    let ct = momo_settings::seal_bearer("oort-inst-7942", MASTER_VAL).expect("seal");
+    let mut c = wp.acquire().await.expect("conn");
+    let u = upsert_link_with_id(&mut c, Uuid::new_v4(), url, &ct, "external-hermes", adm_a);
+    u.await.expect("i");
+    drop(c);
+
+    let key_a = seed_workspace_team_key(&wp, ws_a, adm_a, &vc, "oort-ws-a-7942").await;
+    let key_b = seed_workspace_team_key(&wp, ws_b, adm_b, &vc, "oort-ws-b-7942").await;
+    let mut cfg = WorkerConfig::for_target("postgres://unused");
+    (cfg.provider.base_url, cfg.provider.bearer) = (url.into(), "oort-env-7942".into());
+    cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+    (cfg.model_vault, cfg.model_key_issuance_enabled) = (vc.clone(), true);
+    let mp = Arc::new(MockChatProvider::echo());
+    let w = Arc::new(AgentWorker::new(wp.clone(), mp, cfg));
+    let rv = |ws| {
+        let w = w.clone();
+        async move {
+            let v = w.resolve_voice_transcription_transport(ws, Some(PRICED_MODEL));
+            voice_res(v.await)
+        }
+    };
+
+    // Baseline (AC1/AC2): both workspaces ready; 0-key workspace blocks with 0 install bypass.
+    let (pre_a, pre_b) = (rv(ws_a).await.expect("a"), rv(ws_b).await.expect("b"));
+    assert_eq!((pre_a, pre_b), (key_a, key_b));
+    assert_eq!(rv(ws_e).await, Err("workspace_team_key_missing"));
+
+    // AC2: voice-only off keeps reply & automated work, blocks voice with 0 fallback/other/install bypass.
+    let q_off = "UPDATE workspace_provider_link SET use_voice_transcription=false WHERE id=$1";
+    exec_ids(&su, q_off, &[key_a]).await;
+    assert_eq!(rv(ws_a).await, Err("no_eligible_workspace_team_key"));
+    use KeyUsagePurpose as P;
+    for p in [P::TeamAgentReply, P::AutomatedWork] {
+        let v = w.resolve_workspace_team_transport_for_purpose(ws_a, p, Some(PRICED_MODEL));
+        assert_eq!(voice_res(v.await), Ok(key_a));
+    }
+    let fb = WorkspaceTeamSlotKind::Fallback;
+    let key_fb = seed_workspace_team_key_custom(
+        &wp,
+        ws_a,
+        adm_a,
+        &vc,
+        fb,
+        1,
+        "openai",
+        url,
+        false,
+        vec![],
+        "oort-ws-afb-7942",
+    )
+    .await;
+    let mut s_a = (0, 0);
+    let r_off = send_voice(&w, (ws_a, pre_a, mem_a, ch_a), b"va", &mut s_a).await;
+    assert_eq!((r_off, s_a), (Err("workspace_team_key_ineligible"), (0, 0)));
+    let q_on = "UPDATE workspace_provider_link SET use_voice_transcription=true WHERE id=$1";
+    let q_ret = "UPDATE workspace_provider_link SET revoked_at=now(), enabled=false WHERE id=$1";
+    exec_ids(&su, q_on, &[key_a]).await;
+    exec_ids(&su, q_ret, &[key_fb]).await;
+
+    // Real momo_worker connection: eligibility check must drop BYPASSRLS to NOBYPASSRLS
+    // `momo_helper_read` with matching `app.workspace_id` so PostgreSQL enforces FORCE RLS.
+    let (raw_role, raw_bypass, raw_err): (String, bool, bool) =
+        with_tenant_tx(&wp, ws_a, move |conn| {
+            Box::pin(async move {
+                let (u, b): (String, bool) = sqlx::query_as(
+                    "SELECT current_user::text, \
+                            (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user)",
+                )
+                .fetch_one(&mut *conn)
+                .await?;
+                let err =
+                    verify_voice_requester_and_channel_in_rls_tx(conn, ws_a, mem_a, Some(ch_a))
+                        .await
+                        .is_err();
+                Ok((u, b, err))
+            })
+        })
+        .await
+        .expect("raw worker check");
+    assert_eq!(
+        (raw_role.as_str(), raw_bypass, raw_err),
+        ("momo_worker", true, true)
+    );
+
+    let (rls_role, rls_super, rls_bypass, rls_ws, rls_ok): (String, bool, bool, String, bool) =
+        with_tenant_tx(&wp, ws_a, move |conn| {
+            Box::pin(async move {
+                enter_helper_read_role(conn).await?;
+                let (u, sup, byp, guc): (String, bool, bool, String) = sqlx::query_as(
+                    "SELECT current_user::text, \
+                            (SELECT rolsuper FROM pg_roles WHERE rolname = current_user), \
+                            (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user), \
+                            COALESCE(current_setting('app.workspace_id', true), '')",
+                )
+                .fetch_one(&mut *conn)
+                .await?;
+                let ok =
+                    verify_voice_requester_and_channel_in_rls_tx(conn, ws_a, mem_a, Some(ch_a))
+                        .await?
+                        .is_ok();
+                Ok((u, sup, byp, guc, ok))
+            })
+        })
+        .await
+        .expect("rls worker check");
+    assert_eq!(
+        (rls_role.as_str(), rls_super, rls_bypass, rls_ws, rls_ok),
+        (HELPER_READ_ROLE, false, false, ws_a.to_string(), true)
+    );
+
+    let (mismatch_err, cross_mem, cross_ch): (bool, i64, i64) =
+        with_tenant_tx(&wp, ws_b, move |conn| {
+            Box::pin(async move {
+                enter_helper_read_role(conn).await?;
+                let err =
+                    verify_voice_requester_and_channel_in_rls_tx(conn, ws_a, mem_a, Some(ch_a))
+                        .await
+                        .is_err();
+                let m_cnt: i64 = sqlx::query_scalar("SELECT count(*) FROM member WHERE id = $1")
+                    .bind(mem_a)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let c_cnt: i64 = sqlx::query_scalar("SELECT count(*) FROM channel WHERE id = $1")
+                    .bind(ch_a)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                Ok((err, m_cnt, c_cnt))
+            })
+        })
+        .await
+        .expect("cross-workspace rls check");
+    assert_eq!((mismatch_err, cross_mem, cross_ch), (true, 0, 0));
+
+    let x_req = w
+        .reverify_pending_voice_transcription_before_send(
+            ws_b,
+            Some(key_b),
+            mem_a,
+            Some(ch_a),
+            PRICED_MODEL,
+        )
+        .await;
+    assert_eq!(voice_res(x_req), Err("voice_requester_ineligible"));
+    let x_ch = w
+        .reverify_pending_voice_transcription_before_send(
+            ws_b,
+            Some(key_b),
+            adm_b,
+            Some(ch_a),
+            PRICED_MODEL,
+        )
+        .await;
+    assert_eq!(voice_res(x_ch), Err("voice_channel_missing"));
+
+    // AC4: concurrent guest race, channel archive, and private-channel removal block send.
+    let mut gtx = su.begin().await.expect("guest tx");
+    lock_membership_mutation(&mut gtx, ws_a).await.expect("L0");
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *gtx)
+        .await
+        .expect("holder pid");
+    let q_g = "UPDATE workspace_membership SET role='guest'::membership_role WHERE workspace_id=$1 AND member_id=$2";
+    sqlx::query(q_g)
+        .bind(ws_a)
+        .bind(mem_a)
+        .execute(&mut *gtx)
+        .await
+        .expect("g");
+    let wr = w.clone();
+    let race = tokio::spawn(async move {
+        let p = (ws_a, Some(key_a), mem_a, Some(ch_a), PRICED_MODEL);
+        voice_res(
+            wr.reverify_pending_voice_transcription_before_send(p.0, p.1, p.2, p.3, p.4)
+                .await,
+        )
+    });
+    assert!(
+        wait_for_advisory_waiter(&su, holder_pid, &race).await,
+        "worker reverify must wait on exclusive L0 membership lock in pg_locks before guest commit"
+    );
+    gtx.commit().await.expect("commit guest");
+    assert_eq!(race.await.expect("join"), Err("voice_requester_ineligible"));
+    let q_rm = "UPDATE workspace_membership SET role='member'::membership_role WHERE workspace_id=$1 AND member_id=$2";
+    exec_ids(&su, q_rm, &[ws_a, mem_a]).await;
+    let ok1 = send_voice(&w, (ws_a, key_a, mem_a, ch_a), b"ok", &mut s_a).await;
+    assert_eq!(ok1, Ok(()));
+    let q_ar = "UPDATE channel SET archived_at=now() WHERE id=$1";
+    exec_ids(&su, q_ar, &[ch_a]).await;
+    let r_ar = send_voice(&w, (ws_a, key_a, mem_a, ch_a), b"no", &mut s_a).await;
+    assert_eq!(r_ar, Err("voice_channel_archived"));
+    let q_pr = "UPDATE channel SET archived_at=NULL, kind='private'::channel_kind WHERE id=$1";
+    let q_dm = "DELETE FROM membership WHERE channel_id=$1 AND member_id=$2";
+    exec_ids(&su, q_pr, &[ch_a]).await;
+    exec_ids(&su, q_dm, &[ch_a, mem_a]).await;
+    let r_pr = send_voice(&w, (ws_a, key_a, mem_a, ch_a), b"no", &mut s_a).await;
+    assert_eq!(r_pr, Err("voice_channel_membership_required"));
+
+    // AC1/AC3/AC4: non-admin revoke refused; duplicate revoke once; ws_a 0B vs ws_b 1 call.
+    let ch_l = seed_vch(&su, ws_a, mem_a).await;
+    assert_eq!(worker_revoke(&wp, ws_a, key_a, mem_a).await, "forbidden");
+    assert_eq!(worker_revoke(&wp, ws_a, key_a, adm_a).await, "revoked");
+    let r_dup = worker_revoke(&wp, ws_a, key_a, adm_a).await;
+    assert_eq!(r_dup, "already_revoked");
+    let qa = "SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND action='workspace_team_key.revoked' AND target_id=$2";
+    let q = sqlx::query_scalar::<_, i64>(qa).bind(ws_a).bind(key_a);
+    assert_eq!(q.fetch_one(&su).await.expect("aud"), 1);
+
+    // Same worker holding pre-revocation `pre_a`/`pre_b`: reusing `pre_a` fails; ws_a = 0B, ws_b = 1 call.
+    assert_eq!(rv(ws_a).await, Err("no_eligible_workspace_team_key"));
+    let (mut post_a, mut post_b) = ((0, 0), (0, 0));
+    let ra = send_voice(&w, (ws_a, pre_a, mem_a, ch_l), b"audio-a", &mut post_a).await;
+    assert_eq!((ra, post_a), (Err("workspace_team_key_ineligible"), (0, 0)));
+    assert_eq!(rv(ws_b).await, Ok(key_b));
+    let rb = send_voice(&w, (ws_b, pre_b, adm_b, ch_b), b"audio-b", &mut post_b).await;
+    assert_eq!((rb, post_b), (Ok(()), (1, b"audio-b".len())));
 }
