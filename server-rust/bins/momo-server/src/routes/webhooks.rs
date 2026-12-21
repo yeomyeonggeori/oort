@@ -1882,6 +1882,8 @@ mod tests {
         }
 
         // Acceptance 2 invariant: ingress switches remain closed so stored rows never start runs.
-        assert!(!crate::routes::webhook_ingress::UNANSWERED_CHECKS.switches_on);
+        const {
+            assert!(!crate::routes::webhook_ingress::UNANSWERED_CHECKS.switches_on);
+        }
     }
 }
