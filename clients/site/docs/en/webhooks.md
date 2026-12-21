@@ -24,6 +24,8 @@ sources:
 - server-rust/bins/momo-webhook-sender/src/lib.rs
 - server-rust/bins/momo-webhook-sender/src/config.rs
 - server-rust/crates/momo-outbox/src/relay.rs
+- server-rust/crates/momo-outbox/src/webhook.rs
+- server/Migrations/289_event_subscription_private_channel.sql
 - clients/web/src/features/settings/WebhookSection.tsx
 - clients/web/src/features/settings/EventSubscriptionSection.tsx
 ---
@@ -133,20 +135,102 @@ GitHub notifications arrive on `POST /v1/integrations/github/webhook` verified w
 
 ## Event subscriptions
 
-Send what happens in the workspace to an HTTPS address of yours. A subscription covers the whole workspace; you cannot pick a single channel.
+Send what happens in the workspace to an HTTPS address of yours. Each workspace can hold up to 20 subscriptions, scoped either to the whole workspace (`workspace`) or to chosen channels (`channels`). If the channel-scope switch is off, `channels` requests are refused with HTTP 409.
 
 | Event | Sent when |
 |---|---|
 | `mention` | Someone is mentioned |
 | `approval_request` | An approval request is raised |
 | `work.status_changed` | A run changes state |
-| `message.created` | A message is posted in a public channel (v1 oort subscriptions; id-only by default, body included only when `includeBody` is enabled) |
-| `approval.resolved` | An approval request in a public channel resolves (v1 oort subscriptions; closed result `approved`/`rejected`/`expired`/`cancelled` only, no request body) |
-| `subscription.disabled` | Another subscription in the workspace is automatically disabled (v1 oort workspace subscriptions; disabled subscription id and reason only, never sent to itself, no URL or secret) |
+| `message.created` | A message is posted in an in-scope channel (v1 `oort` subscriptions only; id-only by default) |
+| `approval.resolved` | An approval request in an in-scope channel resolves (v1 `oort` subscriptions only; outcome only) |
+| `subscription.disabled` | Another subscription in the workspace is automatically disabled (v1 `oort` workspace subscriptions only) |
 
-Only live public channels qualify. Delivery is at least once, with no ordering guarantee.
-Existing subscriptions keep `momo.event.v0` and the names above. New oort subscriptions use `oort.event.v1` and, respectively, `mention.created`, `approval.requested` and `work.session.status_changed`.
-The fields are `schema`, `id`, `type`, `workspace_id`, `occurred_at`, `channel`, `actor`, `origin`, `seq` and `data`. The `actor.kind` is `human`, `agent` or `service`. Without an external source, `origin` is `null`. Only channel posts have a non-null `seq`.
+Delivery is at least once, with no ordering guarantee. Existing subscriptions keep `momo.event.v0` and the legacy names (`mention`, `approval_request`, `work.status_changed`). New `oort` subscriptions use `oort.event.v1` and, respectively, `mention.created`, `approval.requested`, and `work.session.status_changed`. The fields are `schema`, `id`, `type`, `workspace_id`, `occurred_at`, `channel`, `actor`, `origin`, `seq`, and `data`. The `actor.kind` is `human`, `agent`, or `service`. Without an external source, `origin` is `null`; only channel posts have a non-null `seq`.
+
+### Subscription scope and permissions
+
+Subscriptions fall into three scopes: whole workspace, public channels, or a single private channel.
+
+| Scope | Eligible events and limits | Access and channel notice |
+|---|---|---|
+| Whole workspace (`workspace`) | All live public channels plus subscription auto-disable events (`channelIds` empty) | Human workspace owner or admin only; no channel notice |
+| Public channels (`channels`) | 1 to 20 chosen live public channels (deduplicated) | Any human workspace owner or admin (membership not required); no channel notice |
+| Single private channel (`channels`) | Exactly 1 chosen live private channel (mixing with any other public or private channel returns 400) | Active human workspace owner or admin in that channel only; server posts 1 notice line on attach, detach, or host change |
+
+- Admins inside and outside a private channel, and non-admins: Only human workspace owners and admins can manage subscriptions. Ordinary members, guests, channel admins, and agents are refused with HTTP 403 on every management route. An active workspace admin inside a private channel can create and manage a single private-channel subscription, while workspace admins outside that channel do not see it in the list and receive HTTP 404 on direct read, update, delete, delivery log, test, redeliver, rotate, and private-channel selection so channel existence stays hidden.
+- Exclusions, archiving, and later changes: DMs, group DMs, archived channels, and mixing a private channel with any other channel are refused with HTTP 400 (`event_subscription_ineligible_channel`). Deleted messages, system messages, private-channel subscription notices (`event_subscription_channel_notice`, which show only the destination host), and connector-marked messages (`appsUsed` or `apps_used`) never leave any subscription. If a subscribed channel is later archived or a public channel turns private, private approval is cleared and new enqueues, queued deliveries, and manual redeliveries all stop. A private channel that turns public and later turns private again is not re-approved automatically.
+- Departure of responsible admins and re-check rules: When the admin who created a workspace or public-channel subscription loses workspace admin standing (demotion, suspension, leave, or removal), the subscription stays enabled and all active workspace admins receive an inbox notice (`orphaned`, with the subscription id). For a private-channel subscription, if another active workspace admin remains in the channel, only in-channel workspace admins receive that notice; if active human workspace admins in the private channel drop to zero, the subscription is automatically paused immediately (`disabledReason: "no_channel_admin"`) and all workspace admins receive an inbox notice (`auto_paused_no_channel_admin`) that hides the channel name, channel id, and subscription id. To re-enable a paused private-channel subscription (`PUT .../event-subscriptions/<subscription>` with `enabled: true`), a human workspace owner or admin must first be an active member of that private channel (outside admins get 404), and every send and manual redelivery re-checks channel kind, archive state, scope, private approval, deletion, and connector markers right before HTTP egress.
+
+### New events and envelope examples
+
+The three new event kinds are available only on v1 `oort` subscriptions (`slack`, `discord`, and v0 subscriptions return 400; if the operator switch is off, selection returns 409).
+
+- `message.created`: Sent for regular posts in an active public channel or single approved active private channel within scope. System messages, private-channel subscription notices, deleted messages, and connector-marked messages are excluded. By default it carries only `message_id`, `channel_id`, and `seq`; `data.body` is added at send time only when `includeBody: true` is enabled on the subscription (no message body is stored in the outbox).
+- `approval.resolved`: Sent when an approval request in an active public channel or single approved active private channel within scope closes (excluding connector-marked request posts). It carries only the closed outcome (`approved`, `rejected`, `expired`, or `cancelled`) with `approval_id` and `channel_id`, and omits the request body and free-text reason. It is enqueued at most once per approval, with `seq: null`.
+- `subscription.disabled`: Sent only to other enabled v1 `oort` whole-workspace (`workspace`) subscriptions in the same workspace when a subscription is automatically disabled due to a gone destination or consecutive failures (`destination_gone`, `consecutive_failures`, `server_5xx_threshold`). Channel-scoped subscriptions and manual disables (`disabled_by_admin`) are excluded, and a disabled subscription is never sent a `subscription.disabled` event for itself. It carries only the disabled `subscription_id` and `reason` with `channel`, `origin`, and `seq` set to `null`, and never includes URLs or signing secrets.
+
+Example `oort.event.v1` envelope for `message.created` (default id-only):
+
+```json
+{
+  "schema": "oort.event.v1",
+  "id": "00000000-0000-4000-8000-000000000101",
+  "type": "message.created",
+  "workspace_id": "00000000-0000-4000-8000-000000000001",
+  "occurred_at": "2026-12-21T00:00:00Z",
+  "channel": {"id": "00000000-0000-4000-8000-000000000010", "kind": "public"},
+  "actor": {"member_id": "00000000-0000-4000-8000-000000000020", "kind": "human"},
+  "origin": null,
+  "seq": 42,
+  "data": {
+    "message_id": "00000000-0000-4000-8000-000000000030",
+    "channel_id": "00000000-0000-4000-8000-000000000010",
+    "seq": 42
+  }
+}
+```
+
+Example `oort.event.v1` envelope for `approval.resolved`:
+
+```json
+{
+  "schema": "oort.event.v1",
+  "id": "00000000-0000-4000-8000-000000000102",
+  "type": "approval.resolved",
+  "workspace_id": "00000000-0000-4000-8000-000000000001",
+  "occurred_at": "2026-12-21T00:01:00Z",
+  "channel": {"id": "00000000-0000-4000-8000-000000000010", "kind": "public"},
+  "actor": {"member_id": "00000000-0000-4000-8000-000000000020", "kind": "human"},
+  "origin": null,
+  "seq": null,
+  "data": {
+    "approval_id": "00000000-0000-4000-8000-000000000040",
+    "channel_id": "00000000-0000-4000-8000-000000000010",
+    "result": "approved"
+  }
+}
+```
+
+Example `oort.event.v1` envelope for `subscription.disabled` delivered to another whole-workspace subscription (`data.subscription_id` names the other subscription that was automatically disabled):
+
+```json
+{
+  "schema": "oort.event.v1",
+  "id": "00000000-0000-4000-8000-000000000103",
+  "type": "subscription.disabled",
+  "workspace_id": "00000000-0000-4000-8000-000000000001",
+  "occurred_at": "2026-12-21T00:02:00Z",
+  "channel": null,
+  "actor": {"member_id": null, "kind": "service"},
+  "origin": null,
+  "seq": null,
+  "data": {
+    "subscription_id": "00000000-0000-4000-8000-000000000099",
+    "reason": "destination_gone"
+  }
+}
+```
 
 ### Delivery formats
 
@@ -206,7 +290,7 @@ A workspace owner or admin can read the newest 50 delivery log lines per subscri
 ### Test delivery and redelivery
 
 - Test delivery (`POST /v1/workspaces/<workspace>/event-subscriptions/<subscription>/test`): Sends a `ping` event (`kind: "ping"`, empty `data`, no conversation data) to that single subscription and waits up to 12 seconds for the result (200 if finished, 202 if still queued). Disabled subscriptions can be tested, and tests never count toward automatic disabling. Limited to 5 tests per minute per subscription (HTTP 429 when exceeded). Only `oort` subscriptions can be tested; `slack` and `discord` are refused with HTTP 400 so test traffic is not posted into a human-read channel.
-- Redelivery (`POST /v1/workspaces/<workspace>/event-subscriptions/<subscription>/deliveries/<delivery>/redeliver`): Re-queues a failed delivery within the 7-day retention window with a new `X-Momo-Delivery` id, the same event id, and `X-Momo-Redelivery: true` (for `oort` deliveries). Test (`ping`) deliveries and disabled subscriptions cannot be redelivered, and send-time destination and eligibility checks run again. Limited per subscription to 5 redeliveries queued or retrying at once and 10 per minute (HTTP 429 with `Retry-After: 60`).
+- Redelivery (`POST /v1/workspaces/<workspace>/event-subscriptions/<subscription>/deliveries/<delivery>/redeliver`): Re-queues a failed delivery within the 7-day retention window. Automatic retries keep the same `X-Momo-Delivery` and increment `X-Momo-Attempt`, whereas a manual redelivery keeps the same event (`X-Momo-Event-Id` and v1 `id`) with a new delivery id (`X-Momo-Delivery`, `X-Momo-Attempt` starting at 1, `redeliveryOf` set to the original delivery id in the log) and `X-Momo-Redelivery: true` (for `oort` deliveries). Test (`ping`) deliveries and disabled subscriptions cannot be redelivered, and send-time destination, permission, and channel eligibility checks run again. Limited per subscription to 5 redeliveries queued or retrying at once and 10 per minute (HTTP 429 with `Retry-After: 60`).
 
 ### Retries and automatic disabling
 
