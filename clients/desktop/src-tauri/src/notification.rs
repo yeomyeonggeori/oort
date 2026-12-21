@@ -19,9 +19,11 @@
 // The permission is the OS's own answer where the shell can read it (#2684). The plugin's desktop
 // half answers `Granted` without asking anyone, so on macOS it said "granted" after 허용 안 함 and
 // the first banner of a new install was spent on the OS permission alert (#2676, measured). On
-// macOS, inside an app bundle, the three permission paths below read and request through
-// `UNUserNotificationCenter` instead (`notification_auth.rs`); everywhere else (another OS, a
-// binary that is not inside a `.app`, a read that did not answer in time) they keep the plugin's
+// macOS, inside an app bundle, the permission paths below read and request through
+// `UNUserNotificationCenter` instead (`notification_auth.rs`). If that read times out (or its
+// blocking task fails), they stay `Default` (undecided) rather than falling back to the plugin's
+// `Granted`, and `permission_granted` re-reads once after a timeout before confirming `Granted`
+// (#7992). Everywhere else (another OS, or a binary outside a `.app`) they keep the plugin's
 // answer, which is what they did before.
 
 use serde::Serialize;
@@ -65,18 +67,92 @@ pub fn permission_from_status(raw: isize) -> NotificationPermission {
     }
 }
 
-/// The OS's own answer, or `None` where this shell cannot read one (see the module header). The
-/// read waits on a completion handler, so it runs on a blocking thread, never on the main thread a
-/// synchronous command would hold.
-async fn os_permission() -> Option<NotificationPermission> {
+/// Outcome of consulting the OS notification centre (#2684, #7992).
+///
+/// Kept separate from [`OsPermission::Unavailable`] so a timed-out or failed OS read inside a
+/// macOS `.app` bundle never falls through to `tauri-plugin-notification` (whose desktop half
+/// always answers `Granted`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+enum OsPermission {
+    /// Another OS, or a macOS binary outside a `.app` bundle where `UNUserNotificationCenter`
+    /// cannot be asked at all. Only here may the caller keep the plugin's answer.
+    Unavailable,
+    /// Inside a macOS `.app` bundle, and the OS answered within the wait limit.
+    Answered(NotificationPermission),
+    /// Inside a macOS `.app` bundle, and the OS read timed out (or its blocking task failed).
+    /// Resolves to `Default` (undecided), never to the plugin's `Granted`.
+    TimedOut,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn os_lookup_from_join<E>(joined: Result<Option<NotificationPermission>, E>) -> OsPermission {
+    match joined {
+        Ok(Some(permission)) => OsPermission::Answered(permission),
+        Ok(None) | Err(_) => OsPermission::TimedOut,
+    }
+}
+
+/// Resolves an OS lookup into the web-facing permission state (#2684, #7992).
+///
+/// Only [`OsPermission::Unavailable`] delegates to `plugin`. Inside a macOS `.app` bundle,
+/// [`OsPermission::TimedOut`] stays [`NotificationPermission::Default`] (undecided) instead of
+/// falling back to the plugin's always-`Granted` answer.
+fn resolve_permission<F>(os: OsPermission, plugin: F) -> Result<NotificationPermission, String>
+where
+    F: FnOnce() -> Result<NotificationPermission, String>,
+{
+    match os {
+        OsPermission::Answered(permission) => Ok(permission),
+        OsPermission::TimedOut => Ok(NotificationPermission::Default),
+        OsPermission::Unavailable => plugin(),
+    }
+}
+
+/// Confirms whether notifications are granted right now (#2684, #7992).
+///
+/// Inside a macOS `.app` bundle, a timed-out OS read is never treated as `Granted` and never
+/// falls back to the plugin; before deciding on a banner, it re-reads from the OS once and only
+/// returns `Ok(true)` when the OS explicitly answers `Granted`.
+async fn confirm_permission_granted<Read, Fut, Plugin>(
+    mut read_os: Read,
+    plugin: Plugin,
+) -> Result<bool, String>
+where
+    Read: FnMut() -> Fut,
+    Fut: std::future::Future<Output = OsPermission>,
+    Plugin: FnOnce() -> Result<NotificationPermission, String>,
+{
+    let lookup = match read_os().await {
+        OsPermission::TimedOut => read_os().await,
+        other => other,
+    };
+    resolve_permission(lookup, plugin)
+        .map(|permission| permission == NotificationPermission::Granted)
+}
+
+/// The OS's own answer inside a macOS `.app` bundle, [`OsPermission::TimedOut`] when that read
+/// did not finish in time, or [`OsPermission::Unavailable`] where this shell cannot ask the OS.
+/// The read waits on a completion handler, so it runs on a blocking thread, never on the main
+/// thread a synchronous command would hold.
+async fn os_permission() -> OsPermission {
     #[cfg(target_os = "macos")]
     if crate::notification_auth::readable() {
-        return tauri::async_runtime::spawn_blocking(crate::notification_auth::read)
-            .await
-            .ok()
-            .flatten();
+        return os_lookup_from_join(
+            tauri::async_runtime::spawn_blocking(crate::notification_auth::read).await,
+        );
     }
-    None
+    OsPermission::Unavailable
+}
+
+async fn os_request_permission() -> OsPermission {
+    #[cfg(target_os = "macos")]
+    if crate::notification_auth::readable() {
+        return os_lookup_from_join(
+            tauri::async_runtime::spawn_blocking(crate::notification_auth::request_and_read).await,
+        );
+    }
+    OsPermission::Unavailable
 }
 
 fn plugin_permission<R: Runtime>(app: &AppHandle<R>) -> Result<NotificationPermission, String> {
@@ -86,14 +162,12 @@ fn plugin_permission<R: Runtime>(app: &AppHandle<R>) -> Result<NotificationPermi
         .map_err(|error| error.to_string())
 }
 
-/// What every permission path here answers: the OS's word first, the plugin's otherwise.
+/// What `notification_permission` answers: the OS's word inside a macOS `.app` bundle (with a
+/// timed-out read resolved to `Default`), and the plugin's answer elsewhere.
 async fn current_permission<R: Runtime>(
     app: &AppHandle<R>,
 ) -> Result<NotificationPermission, String> {
-    match os_permission().await {
-        Some(permission) => Ok(permission),
-        None => plugin_permission(app),
-    }
+    resolve_permission(os_permission().await, || plugin_permission(app))
 }
 
 /// Current permission, without prompting.
@@ -111,28 +185,20 @@ pub async fn notification_permission<R: Runtime>(
 ///
 /// On macOS inside an app bundle this is the OS permission alert itself (#2684), so the web side
 /// can ask before the first banner instead of the first banner being spent on the alert. The wait
-/// is bounded (`notification_auth::REQUEST_WAIT`): an alert nobody answers leaves `default`.
+/// is bounded (`notification_auth::REQUEST_WAIT`): an alert nobody answers, or a post-request read
+/// that times out, leaves `default` rather than falling back to the plugin (#7992).
 /// Asking an app whose answer is already decided shows nothing and returns that answer.
 /// Elsewhere the plugin's answer, as before (desktop: `granted`, no prompt).
 #[tauri::command]
 pub async fn notification_request_permission<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<NotificationPermission, String> {
-    #[cfg(target_os = "macos")]
-    if crate::notification_auth::readable() {
-        let answered =
-            tauri::async_runtime::spawn_blocking(crate::notification_auth::request_and_read)
-                .await
-                .ok()
-                .flatten();
-        if let Some(permission) = answered {
-            return Ok(permission);
-        }
-    }
-    app.notification()
-        .request_permission()
-        .map(NotificationPermission::from)
-        .map_err(|error| error.to_string())
+    resolve_permission(os_request_permission().await, || {
+        app.notification()
+            .request_permission()
+            .map(NotificationPermission::from)
+            .map_err(|error| error.to_string())
+    })
 }
 
 /// Shows one native notification.
@@ -141,9 +207,11 @@ pub async fn notification_request_permission<R: Runtime>(
 /// a normal state, not a failure, and the caller should not have to distinguish
 /// "the user said no" from "the notification centre broke" in a catch block.
 ///
-/// "Granted" is the OS's answer on macOS inside an app bundle (#2684): after 허용 안 함, or with
-/// oort switched off in 시스템 설정 › 알림, this is `Ok(false)` instead of a banner macOS drops.
-/// Where the OS answer cannot be read the plugin's `Granted` stands, as before (#2676).
+/// "Granted" is the OS's answer on macOS inside an app bundle (#2684): after 허용 안 함, with
+/// oort switched off in 시스템 설정 › 알림, or if the OS read times out even after a re-read
+/// (#7992), this is `Ok(false)` instead of a banner macOS drops.
+/// Where the shell cannot ask the OS at all (another OS or outside a `.app`), the plugin's
+/// `Granted` stands, as before (#2676).
 #[tauri::command]
 pub async fn notification_show<R: Runtime>(
     app: AppHandle<R>,
@@ -158,9 +226,7 @@ pub async fn notification_show<R: Runtime>(
 }
 
 async fn permission_granted<R: Runtime>(app: &AppHandle<R>) -> Result<bool, String> {
-    current_permission(app)
-        .await
-        .map(|permission| permission == NotificationPermission::Granted)
+    confirm_permission_granted(os_permission, || plugin_permission(app)).await
 }
 
 /// One banner through the plugin: fire-and-forget, no way to learn of a click. The fallback for
@@ -357,7 +423,12 @@ mod click_tests {
 
 #[cfg(test)]
 mod permission_tests {
-    use super::{permission_from_status, NotificationPermission};
+    use super::{
+        confirm_permission_granted, os_lookup_from_join, permission_from_status,
+        resolve_permission, NotificationPermission, OsPermission,
+    };
+    use std::cell::Cell;
+    use std::collections::VecDeque;
 
     /// The three words the web side reads, from each `UNAuthorizationStatus` value. A status read
     /// as `granted` that is really `denied` is the #2676 bug again; one read as `denied` that is
@@ -387,6 +458,151 @@ mod permission_tests {
                 "status {raw}"
             );
         }
+    }
+
+    /// Negative control (#7992): a timed-out OS read or failed blocking task maps to `TimedOut`,
+    /// never `Unavailable`, so it never falls back to the plugin's always-`Granted` answer.
+    #[test]
+    fn timed_out_or_failed_join_stays_undecided_not_plugin_granted() {
+        for joined in [Ok(None), Err("join failed")] {
+            let lookup = os_lookup_from_join(joined);
+            assert_eq!(lookup, OsPermission::TimedOut);
+
+            let plugin_called = Cell::new(false);
+            let resolved = resolve_permission(lookup, || {
+                plugin_called.set(true);
+                Ok(NotificationPermission::Granted)
+            });
+            assert_eq!(resolved, Ok(NotificationPermission::Default));
+            assert!(
+                !plugin_called.get(),
+                "timed-out OS lookup must never fall back to plugin"
+            );
+        }
+    }
+
+    /// Negative + positive controls on `resolve_permission`: answered OS states are returned
+    /// verbatim without calling the plugin; only `Unavailable` keeps the plugin's answer.
+    #[test]
+    fn only_unavailable_os_delegates_to_plugin() {
+        for answer in [
+            NotificationPermission::Denied,
+            NotificationPermission::Default,
+            NotificationPermission::Granted,
+        ] {
+            let plugin_called = Cell::new(false);
+            let resolved = resolve_permission(os_lookup_from_join::<()>(Ok(Some(answer))), || {
+                plugin_called.set(true);
+                Ok(NotificationPermission::Granted)
+            });
+            assert_eq!(resolved, Ok(answer));
+            assert!(!plugin_called.get());
+        }
+
+        let plugin_called = Cell::new(false);
+        let resolved = resolve_permission(OsPermission::Unavailable, || {
+            plugin_called.set(true);
+            Ok(NotificationPermission::Granted)
+        });
+        assert_eq!(resolved, Ok(NotificationPermission::Granted));
+        assert!(plugin_called.get());
+    }
+
+    /// Negative control (#7992): when checking `permission_granted`, a timed-out read re-reads
+    /// once from the OS and refuses (`Ok(false)`) if the re-read still times out or answers
+    /// `Denied`/`Default` — never falling back to the plugin's `Granted`.
+    #[test]
+    fn permission_granted_rereads_on_timeout_and_refuses_without_plugin_fallback() {
+        for second in [
+            OsPermission::TimedOut,
+            OsPermission::Answered(NotificationPermission::Denied),
+            OsPermission::Answered(NotificationPermission::Default),
+        ] {
+            let mut responses = VecDeque::from([OsPermission::TimedOut, second]);
+            let reads = Cell::new(0usize);
+            let plugin_called = Cell::new(false);
+
+            let granted = tauri::async_runtime::block_on(confirm_permission_granted(
+                || {
+                    reads.set(reads.get() + 1);
+                    let next = responses.pop_front().expect("unexpected extra read");
+                    async move { next }
+                },
+                || {
+                    plugin_called.set(true);
+                    Ok(NotificationPermission::Granted)
+                },
+            ));
+
+            assert_eq!(granted, Ok(false), "second read {second:?}");
+            assert_eq!(reads.get(), 2, "must re-read once after timeout");
+            assert!(
+                !plugin_called.get(),
+                "must never fall back to plugin on timeout"
+            );
+        }
+    }
+
+    /// Positive control (#7992): after a timeout, a re-read that explicitly answers `Granted`
+    /// confirms `Ok(true)`; an immediate `Granted` or `Denied` does not perform a redundant read.
+    #[test]
+    fn permission_granted_confirms_after_reread_and_skips_reread_when_answered() {
+        let mut responses = VecDeque::from([
+            OsPermission::TimedOut,
+            OsPermission::Answered(NotificationPermission::Granted),
+        ]);
+        let reads = Cell::new(0usize);
+        let plugin_called = Cell::new(false);
+
+        let granted = tauri::async_runtime::block_on(confirm_permission_granted(
+            || {
+                reads.set(reads.get() + 1);
+                let next = responses.pop_front().expect("unexpected extra read");
+                async move { next }
+            },
+            || {
+                plugin_called.set(true);
+                Ok(NotificationPermission::Denied)
+            },
+        ));
+
+        assert_eq!(granted, Ok(true));
+        assert_eq!(reads.get(), 2);
+        assert!(!plugin_called.get());
+
+        for (answer, expected) in [
+            (NotificationPermission::Granted, true),
+            (NotificationPermission::Denied, false),
+            (NotificationPermission::Default, false),
+        ] {
+            let reads = Cell::new(0usize);
+            let result = tauri::async_runtime::block_on(confirm_permission_granted(
+                || {
+                    reads.set(reads.get() + 1);
+                    async move { OsPermission::Answered(answer) }
+                },
+                || unreachable!("answered OS state must not call plugin"),
+            ));
+            assert_eq!(result, Ok(expected), "answer {answer:?}");
+            assert_eq!(reads.get(), 1, "answered state needs only one read");
+        }
+
+        // Positive control for non-macOS / outside `.app`: plugin decides without a second OS read.
+        let reads = Cell::new(0usize);
+        let plugin_called = Cell::new(false);
+        let result = tauri::async_runtime::block_on(confirm_permission_granted(
+            || {
+                reads.set(reads.get() + 1);
+                async { OsPermission::Unavailable }
+            },
+            || {
+                plugin_called.set(true);
+                Ok(NotificationPermission::Granted)
+            },
+        ));
+        assert_eq!(result, Ok(true));
+        assert_eq!(reads.get(), 1);
+        assert!(plugin_called.get());
     }
 }
 
