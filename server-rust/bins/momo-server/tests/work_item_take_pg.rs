@@ -11,7 +11,8 @@
 //! | `three_returns_stop_it` | the same two stages, three times; then the assignee says | `returns_in_tx` |
 //! | `a_request_happens_once` | same key once, a new token only while the hold is the one it gave | `earlier_in_tx` · `hold_again_in_tx` |
 //! | `an_answer_asked_for_again_brings_no_unaccepted_words` | a retry without a number, or of a hand-over, after someone else rewrote the item | `accepted_by_assignee_in_tx` |
-//! | `nobody_else_learns_the_token_or_the_time` | responses, audit and frames | `step_dto` · `record_in_tx` |
+//! | `let_go_before_any_stage_it_is_planned_again` | release, another assignee and another taker put an item nobody got past the first stage back to 예정; past one it stays 진행 중 | the status in `release_in_tx` |
+//! | `nobody_else_learns_the_token_or_the_time` | responses, audit and frames; which tool held it is its owner's to read | `step_dto` · `record_in_tx` |
 //! | `the_notes_come_apart_from_the_work` | author and source on each, a redacted one without words; neither tool in the call list | `work_in_tx` · the `name` CHECK of migration 266 |
 //! | `a_proposal_names_what_it_waits_for` | needs at creation, their numbers in the list | `checked_start` · `load_flow_views_in_tx` |
 //! | `the_database_keeps_the_requests` | RLS, no rewriting, no deleting | migration 326 |
@@ -1503,6 +1504,47 @@ async fn an_answer_asked_for_again_brings_no_unaccepted_words() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn let_go_before_any_stage_it_is_planned_again() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    let stages = s.stages(&project).await;
+    let card = s.claude(&s.member, &project).await;
+    let item = s.item(&s.member, &project, "쥐었다 놓은 일").await;
+    let status = async || s.read(&s.member, &item).await["openStatus"].take();
+    let release = async || {
+        let step = s.read(&s.member, &item).await["flow"]["stepId"].take();
+        let path = format!("{item}/steps/{}/release", step.as_str().expect("step"));
+        s.ok(&s.member, Method::POST, &path, Value::Null).await["workItem"]["openStatus"].take()
+    };
+    let take = async || {
+        s.taken(&card, &item).await;
+        assert_eq!(status().await, "in_progress");
+    };
+    take().await;
+    assert_eq!(release().await, "planned", "the answer says so");
+    // Given to someone else, and given to another tool.
+    take().await;
+    let path = format!("{item}/assignee");
+    let to = json!({"memberId": s.lead.id});
+    let given = s.ok(&s.lead, Method::PUT, &path, to).await;
+    assert_eq!(given["workItem"]["openStatus"], "planned", "{given}");
+    s.assign(&item, s.member.id).await;
+    take().await;
+    let codex = json!({"kind": "connection", "ownerMemberId": s.member.id, "tool": "codex"});
+    s.handler(&project, &stages[0], codex).await;
+    assert_eq!(status().await, "planned", "the stage is another tool's now");
+    s.handler(&project, &stages[0], json!({"kind": "any"}))
+        .await;
+    // Past a stage it has begun, whoever holds the next.
+    let token = s.taken(&card, &item).await;
+    s.hand_on(&card, &item, &token).await;
+    s.taken(&card, &item).await;
+    assert_eq!(release().await, "in_progress");
+    assert_eq!(status().await, "in_progress");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn nobody_else_learns_the_token_or_the_time() {
     let s = Stage::new().await;
     let project = s.staffed().await;
@@ -1564,7 +1606,7 @@ async fn nobody_else_learns_the_token_or_the_time() {
             .find(|(id, path, _)| *id == who.id && *path == steps);
         found.expect("read").2.clone()
     };
-    for private in ["비밀 이름", "endedAtMs"] {
+    for private in ["비밀 이름", "endedAtMs", "\"holderTool\":\"claude_code\""] {
         assert!(!of(&s.lead).contains(private), "{private}");
         assert!(of(&s.member).contains(private), "{private}: one's own");
     }

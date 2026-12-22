@@ -557,11 +557,46 @@ async fn it_reaches_that_projects_work_and_nothing_else() {
     let made = tool(
         &narrowed,
         "oort_me_work_create",
-        json!({"title": "도구로", "clientRequestId": "mcp-1", "homeChannelId": null}),
+        json!({"title": "도구로", "clientRequestId": "mcp-1", "homeChannelId": null, "description": null}),
     )
     .await
     .to_string();
     assert!(made.contains(&id_of(&project).to_string()), "{made}");
+    // With what to do. The words are part of what the key stands for, and the others read them.
+    let words = "할 일\n1. 화면\nneeds=[1]";
+    let with = |description: &str| json!({"title": "설명도", "clientRequestId": "mcp-3", "description": description});
+    let count = s.items().await;
+    let first = tool(&narrowed, "oort_me_work_create", with(words)).await;
+    let made = &first["result"]["structuredContent"]["workItem"];
+    assert_eq!(made["description"], words, "{first}");
+    let read = format!("/work-items/{}", made["number"]);
+    let seen = s.ok(&s.lead, Method::GET, &read, Value::Null).await;
+    assert_eq!(seen["workItem"]["description"], words);
+    let again = tool(
+        &narrowed,
+        "oort_me_work_create",
+        with(&format!(" {words} ")),
+    )
+    .await;
+    assert_eq!(
+        again["result"]["structuredContent"]["workItem"]["number"],
+        made["number"]
+    );
+    let other = tool(&narrowed, "oort_me_work_create", with("다른 글")).await;
+    assert_eq!(
+        other["result"]["structuredContent"]["status"], 409,
+        "{other}"
+    );
+    assert_eq!(s.items().await, count + 1);
+    let longest = "가".repeat(4_000);
+    for (description, status) in [
+        (longest.clone(), 201),
+        (longest + "가", 400),
+        (" ".into(), 400),
+    ] {
+        let body = json!({"title": "길이", "description": description});
+        assert_eq!(make(&narrowed, body).await.0, status);
+    }
     let before = s.items().await;
     tool(
         &plain,

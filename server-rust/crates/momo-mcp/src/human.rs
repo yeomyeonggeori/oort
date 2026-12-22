@@ -385,6 +385,7 @@ fn work_create_schema() -> Value {
         "required": ["title", "clientRequestId"],
         "properties": {
             "title": required_text(800),
+            "description": nullable(required_text(16_000)),
             "homeChannelId": nullable(uuid_property()),
             "needs": nullable(json!({"type": "array", "maxItems": 20, "items": integer(1, i64::MAX)})),
             "clientRequestId": required_text(128)
@@ -569,7 +570,7 @@ pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 17] = [
     ToolDescriptor::for_human(
         TOOL_WORK_CREATE,
         "Create a work item",
-        "Create work assigned to me. Name its homeChannelId, unless this connection is limited to one project: then leave it out, and the work is proposed in that project until a person accepts it; needs may name the numbers of that project's work items it has to wait for. Use a title of 1 to 200 characters and a unique clientRequestId (1 to 128 ASCII letters, digits, _ or -). Reuse it only for retries.",
+        "Create work assigned to me. Name its homeChannelId, unless this connection is limited to one project: then leave it out, and the work is proposed in that project until a person accepts it; needs may name the numbers of that project's work items it has to wait for. Use a title of 1 to 200 characters, optionally a description of 1 to 4000 (what to do and how to know it is done; everyone who can see the work reads it, so no code, file contents, logs or secrets), and a unique clientRequestId (1 to 128 ASCII letters, digits, _ or -). Reuse it only for retries.",
         SCOPE_WORK_WRITE,
         work_create_schema,
     ),

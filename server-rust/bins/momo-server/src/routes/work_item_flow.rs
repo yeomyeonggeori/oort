@@ -516,6 +516,21 @@ pub(crate) async fn release_in_tx(
     .bind(step)
     .execute(&mut *conn)
     .await?;
+    // Held by nobody and past no stage, it is 예정 again (D6). A step the server closed because the flow or the
+    // reviewer changed was not passed.
+    sqlx::query(
+        "UPDATE work_item w SET open_status = 'planned', updated_at = now() \
+           FROM work_item_step s \
+          WHERE s.workspace_id = $1 AND s.id = $2 AND w.workspace_id = s.workspace_id \
+            AND w.id = s.work_item_id AND w.state = 'open' AND w.open_status = 'in_progress' \
+            AND NOT EXISTS (SELECT 1 FROM work_item_step p \
+                             WHERE p.workspace_id = s.workspace_id AND p.work_item_id = s.work_item_id \
+                               AND p.ended_at IS NOT NULL AND p.reason_code IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(step)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 

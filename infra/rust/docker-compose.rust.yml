@@ -349,6 +349,10 @@ services:
       # default until the screen that shows them ships; only exact lowercase `true` turns it on. `:-`
       # keeps existing stacks off without a new required key. Read at start-up.
       MOMO_WORK_ITEM_FROM_RUN_ENABLED: ${MOMO_WORK_ITEM_FROM_RUN_ENABLED:-}
+      # #8191 (ADR-0236): projects — their members, stages and work items. OFF by default until the project
+      # screens ship; only exact lowercase `true` opens the routes, otherwise every one answers 404. `:-`
+      # keeps existing stacks off without a new required key. Read at start-up.
+      MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
       # #6772: seat the default identity (코메토) in each new workspace. ON by default; unset,
       # blank or exact `true` keep it on, any other value turns it off. Read at start-up.
       MOMO_DEFAULT_IDENTITY_SEAT: ${MOMO_DEFAULT_IDENTITY_SEAT:-}

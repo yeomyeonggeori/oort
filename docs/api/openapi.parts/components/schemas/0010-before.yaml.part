@@ -4377,6 +4377,9 @@
         title:
           type: string
           description: Trimmed; 1…200 characters, no control or invisible characters.
+        description:
+          type: string
+          description: Trimmed; 1…4000 characters. The title's rule plus line breaks, as in `UpdateWorkItemRequest`. With a `clientRequestId` it is part of what the key stands for.
         homeChannelId:
           type: string
           format: uuid
@@ -4814,6 +4817,7 @@
         note: {$ref: "#/components/schemas/WorkItemStepNote"}
         redactedByMemberId: {type: string, format: uuid, description: 'Present when the words were taken out.'}
         sessionName: {type: string, description: 'Only to the owner of the connection that held it.'}
+        holderTool: {type: string, enum: [claude_code, codex, cli, other, grok_build, antigravity], description: 'What that connection is for, as its owner said; not a verified fact. Only to that owner. Everyone else is told whose tool it was, not which.'}
         openedAtMs: {type: integer, format: int64, description: 'Only to the owner of the connection that held it or the person who confirms it.'}
         endedAtMs: {type: integer, format: int64, description: 'As `openedAtMs`.'}
     WorkItemStepResponse:

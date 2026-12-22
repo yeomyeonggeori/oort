@@ -9980,6 +9980,9 @@ pub struct CreateWorkItemRequest {
     #[serde(default, deserialize_with = "work_request_key")]
     pub client_request_id: Option<String>,
     pub title: String,
+    /// The app's own limit: 1...4000 characters, line breaks allowed.
+    #[serde(default, deserialize_with = "present")]
+    pub description: Option<String>,
     /// The owner: exactly one of these two (ADR-0236 D1). An explicit null is a 400.
     #[serde(default, deserialize_with = "work_request_key")]
     pub home_channel_id: Option<String>,

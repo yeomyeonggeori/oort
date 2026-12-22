@@ -149,6 +149,7 @@ description: >-
 - When to use: 본인이 요청자 · 담당자 · 작성자인 업무를 만들 때 써요. 업무 보기 범위도 필요해요. 프로젝트 하나로 좁힌 연결이면 `homeChannelId`를 비워요. 그 프로젝트의 **제안**이 되고, 사람이 앱에서 받아야 시작해요.
 - Inputs:
   - `title` (required, string, `1..800` UTF-8 bytes): 업무 제목 1~200자.
+  - `description` (optional, string, `1..16000` UTF-8 bytes): 설명 1~4,000자. 무엇을 할지와 다 됐는지 아는 법을 적어요. 업무를 볼 수 있는 사람 모두가 읽으니 코드 · 파일 내용 · 로그 · 비밀은 적지 않아요. 만든 뒤에는 앱에서만 고쳐요.
   - `homeChannelId` (optional, UUID): 집 채널 ID. 프로젝트로 좁히지 않은 연결에는 꼭 있어야 해요.
   - `needs` (optional, array, max `20`): 제안이 기다릴 앞 업무의 번호. 같은 프로젝트의 업무만 적어요.
   - `clientRequestId` (required, string, `1..128` UTF-8 bytes): 영문자, 숫자, 밑줄, 하이픈으로 만든 새 키 1~128자. 같은 요청을 다시 보낼 때만 같은 키를 써요.

@@ -1044,9 +1044,10 @@ pub async fn create(
     ))
 }
 
-/// Where a new project item goes besides its project. Empty for a channel's.
+/// What a new item starts with besides its title. A channel's has a description at most.
 #[derive(Default)]
 struct Start {
+    description: Option<String>,
     /// Agent stages this item leaves out, sorted.
     skip: Vec<Uuid>,
     milestone: Option<Uuid>,
@@ -1069,11 +1070,16 @@ impl Start {
         if !self.needs.is_empty() {
             text.push_str(&format!("\nneeds={:?}", self.needs));
         }
+        // Hashed: it may hold line breaks, and must not read as one of the fields above.
+        if let Some(description) = &self.description {
+            let hash = momo_wire::signing::sha256_hex(description.as_bytes());
+            text.push_str(&format!("\ndescription={hash}"));
+        }
         momo_wire::signing::sha256_hex(text.as_bytes())
     }
 }
 
-/// The two fields a project's item may add. Naming one for a channel is the 400 the unknown field always was.
+/// The description, and the fields a project's item may add. Naming one for a channel is the 400 the unknown field always was.
 fn checked_start(request: &CreateWorkItemRequest, owner: NewOwner) -> Result<Start, ApiError> {
     if matches!(owner, NewOwner::Channel(_))
         && (request.skip_stage_ids.is_some()
@@ -1097,6 +1103,11 @@ fn checked_start(request: &CreateWorkItemRequest, owner: NewOwner) -> Result<Sta
         return Err(ApiError::bad_request(BAD_NEEDS));
     }
     Ok(Start {
+        description: request
+            .description
+            .as_deref()
+            .map(checked_description)
+            .transpose()?,
         needs,
         skip,
         milestone: request.milestone_id.as_ref().map(id).transpose()?,
@@ -1301,11 +1312,11 @@ async fn create_in_tx(
                                   on_behalf_of_member_id, created_by_member_id, \
                                   created_via, client_request_id, client_request_title_hash, \
                                   project_id, accepted_at, assignee_accepted_at, \
-                                  skip_stage_ids, milestone_id) \
+                                  skip_stage_ids, milestone_id, description) \
            VALUES (CASE WHEN $8::uuid IS NULL THEN uuidv7() ELSE gen_random_uuid() END, \
                    $1, 0, $2, $3, $4, $4, $4, $4, $5, $6, $7, $8, \
                    CASE WHEN $8::uuid IS NOT NULL AND $5::text IS NULL THEN now() END, \
-                   CASE WHEN $8::uuid IS NOT NULL THEN now() END, $9, $10) \
+                   CASE WHEN $8::uuid IS NOT NULL THEN now() END, $9, $10, $11) \
            RETURNING * ) \
          SELECT {ITEM_COLUMNS} FROM w"
     );
@@ -1320,6 +1331,7 @@ async fn create_in_tx(
         .bind(project_id)
         .bind(&start.skip)
         .bind(start.milestone)
+        .bind(&start.description)
         .fetch_one(&mut *conn)
         .await?;
     if !needs.is_empty() {
@@ -1646,7 +1658,7 @@ pub async fn set_assignee(
                        RETURNING * ) \
                      SELECT {ITEM_COLUMNS} FROM w"
                 );
-                let row = sqlx::query_as::<_, ItemRow>(&sql)
+                let mut row = sqlx::query_as::<_, ItemRow>(&sql)
                     .bind(workspace_id)
                     .bind(item.0)
                     .bind(new_assignee)
@@ -1657,6 +1669,15 @@ pub async fn set_assignee(
                 if let Some(mut standing) = standing.filter(|_| changes) {
                     standing.assignee = new_assignee;
                     follow_new_assignee_in_tx(conn, workspace_id, &standing, caller).await?;
+                    // Letting go of its step may have put it back to 예정.
+                    let sql = format!(
+                        "SELECT {ITEM_COLUMNS} FROM work_item w WHERE w.workspace_id = $1 AND w.id = $2"
+                    );
+                    row = sqlx::query_as::<_, ItemRow>(&sql)
+                        .bind(workspace_id)
+                        .bind(item.0)
+                        .fetch_one(&mut *conn)
+                        .await?;
                 }
                 write_audit(
                     conn,

@@ -238,6 +238,10 @@ pub struct WorkItemStepDto {
     /// What the session called itself, and when it opened and ended: this step's own person only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_name: Option<String>,
+    /// What that connection is for, as its owner said (`claude_code`, `codex`, …): not a verified fact, and that
+    /// person's only. Everyone else reads 「○○ 님의 도구」 (ADR-0236 D8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holder_tool: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opened_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1301,7 +1305,12 @@ pub async fn accept_assignment(
 const STEP_COLUMNS: &str = "s.id, s.seq, s.stage_id, s.stage_name, s.actor, s.reviewer_member_id, \
     s.outcome, s.holder_member_id, s.ended_by_member_id, s.ended_via, s.reason_code, s.reason, \
     s.note_done, s.note_results, s.note_left, s.note_caution, s.redacted_by_member_id, \
-    s.holder_session_name, s.opened_at, s.ended_at";
+    s.holder_session_name, s.opened_at, s.ended_at, \
+    (SELECT COALESCE(t.dev_tool, 'cli') FROM token t \
+      WHERE t.workspace_id = s.workspace_id \
+        AND (t.id = s.holder_connection_id \
+             OR (t.session_id = s.holder_connection_id AND t.dev_form IN ('access', 'refresh'))) \
+      LIMIT 1) AS holder_tool";
 
 fn step_dto(row: &sqlx::postgres::PgRow, viewer: Uuid) -> Result<WorkItemStepDto, sqlx::Error> {
     let id = |name: &str| -> Result<Option<String>, sqlx::Error> {
@@ -1320,6 +1329,7 @@ fn step_dto(row: &sqlx::postgres::PgRow, viewer: Uuid) -> Result<WorkItemStepDto
         Ok(at.filter(|_| own).map(epoch_ms))
     };
     let session: Option<String> = row.try_get("holder_session_name")?;
+    let tool: Option<String> = row.try_get("holder_tool")?;
     Ok(WorkItemStepDto {
         id: row.try_get::<Uuid, _>("id")?.to_string(),
         seq: row.try_get("seq")?,
@@ -1347,6 +1357,7 @@ fn step_dto(row: &sqlx::postgres::PgRow, viewer: Uuid) -> Result<WorkItemStepDto
         },
         redacted_by_member_id: id("redacted_by_member_id")?,
         session_name: session.filter(|_| own),
+        holder_tool: tool.filter(|_| own),
         opened_at_ms: time("opened_at")?,
         ended_at_ms: time("ended_at")?,
     })
