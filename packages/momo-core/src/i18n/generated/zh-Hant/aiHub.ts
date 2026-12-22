@@ -39,7 +39,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeDedicatedRunner": [
     {
       "type": 0,
-      "value": "專用執行環境"
+      "value": "專用伺服器"
     }
   ],
   "aiHub.agents.placeExternalConnection": [

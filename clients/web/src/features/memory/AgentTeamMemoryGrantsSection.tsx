@@ -204,6 +204,17 @@ function AgentGrantRow({
             </dt>
             <dd className="min-w-0 break-keep wrap-break-word">{placeValue}</dd>
           </div>
+          {grant.modelName !== undefined && (
+            <div className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-1">
+              <dt className="break-keep text-ink-muted">{formatMessage("memoryGrantsAdmin.field.modelName")}</dt>
+              <dd
+                className="min-w-0 [overflow-wrap:anywhere]"
+                data-testid={`memory-agent-grant-model-${grant.handle}`}
+              >
+                {grant.modelName}
+              </dd>
+            </div>
+          )}
           <div className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-1">
             <dt className="break-keep text-ink-muted">{formatMessage("memoryGrantsAdmin.field.model")}</dt>
             <dd className="min-w-0 break-keep wrap-break-word">{modelValue}</dd>

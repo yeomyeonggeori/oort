@@ -2083,13 +2083,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.emptyDetailDesktop": [
     {
       "type": 0,
-      "value": "연결한 에이전트가 생기면 여기 서요."
+      "value": "연결한 에이전트가 생기면 여기에 보여요."
     }
   ],
   "hostedAgents.quickAdd.emptyDetailPhone": [
     {
       "type": 0,
-      "value": "연결한 에이전트가 생기면 여기 서요. 연결은 그쪽 서비스 설정에 주소를 넣고 승인하는 걸음이라 데스크탑에서 해요."
+      "value": "연결한 에이전트가 생기면 여기에 보여요. 연결은 그쪽 서비스 설정에 주소를 넣고 승인하는 걸음이라 데스크탑에서 해요."
     }
   ],
   "hostedAgents.quickAdd.emptyHeadline": [
