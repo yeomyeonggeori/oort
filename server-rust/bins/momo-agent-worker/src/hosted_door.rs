@@ -44,6 +44,8 @@ use crate::{
 /// What the person is told when the agent already has all its cards waiting. Said **before** the
 /// model is called, so it is the whole answer.
 pub(crate) const CAPPED_SENTENCE: &str = "승인을 기다리는 카드가 이미 많아요. 먼저 처리해 주세요.";
+/// …when the person's own unanswered pictures already fill their places (ADR-0218 §22 R11).
+const REQUESTER_CAPPED_SENTENCE: &str = "먼저 온 그림부터 골라 주세요. 그러면 새로 만들게요.";
 /// …when the same person already has a card of this kind waiting.
 const TARGET_BUSY_SENTENCE: &str =
     "같은 사람에게 승인을 기다리는 카드가 있어요. 그 카드를 먼저 처리해 주세요.";
@@ -207,6 +209,10 @@ impl AgentWorker {
             Gate::Open => DoorOpen::Turn(turn),
             Gate::Capped => DoorOpen::Settled(
                 self.hosted_door_sentence(job, payload, run_id, CAPPED_SENTENCE)
+                    .await,
+            ),
+            Gate::RequesterCapped => DoorOpen::Settled(
+                self.hosted_door_sentence(job, payload, run_id, REQUESTER_CAPPED_SENTENCE)
                     .await,
             ),
             Gate::RunNotUsable | Gate::NoRequester => {
@@ -545,6 +551,7 @@ impl AgentWorker {
                 tracing::info!(run_id = %run_id, refusal = ?refusal, "hosted expression proposal refused; answering as an ordinary turn");
                 Landed::Answer(match refusal {
                     Refusal::TooManyPending => CAPPED_SENTENCE.to_string(),
+                    Refusal::RequesterCapped => REQUESTER_CAPPED_SENTENCE.to_string(),
                     Refusal::TargetBusy => TARGET_BUSY_SENTENCE.to_string(),
                     Refusal::InvalidArguments => match turn {
                         DoorTurn::Photo => NOT_RAISED_SENTENCE.to_string(),

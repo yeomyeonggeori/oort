@@ -41,6 +41,7 @@
 //! | `a_picture_address_inside_a_completion_report_does_not_ride_the_card` | #4908: cut after the report is read (the address rides `props`) |
 //! | `a_persons_words_only_make_request_opens_the_door_without_a_photo` | #8136: ask for the photo only / hand the photo's instruction to a words turn / judge the ceiling after the model |
 //! | `a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_drew` | ADR-0218 §22 R9–R11: assemble with the plain entry (no ladder, no cut-out) / park the run without the mark |
+//! | `two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else` | ADR-0218 §22 R11: count the agent's cards only / count every person's cards for one / skip the count in the gate or in the proposal |
 //! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
@@ -922,7 +923,12 @@ fn is_card(msg: &Msg) -> bool {
 /// One more `expression.create` card of the agent that waits for a decision: the requester's message,
 /// a finished earlier run of the agent and its pending approval (what the agent's ceiling of three
 /// counts).
+/// Another proposal of the agent, not a picture: it takes one of the agent's three places only.
 async fn add_waiting_card(worker_pool: &PgPool, t: &Tenant, words: &str) {
+    add_waiting_card_of(worker_pool, t, words, "channel.create").await;
+}
+
+async fn add_waiting_card_of(worker_pool: &PgPool, t: &Tenant, words: &str, action: &'static str) {
     let (workspace_id, channel_id, human, agent) =
         (t.workspace_id, t.channel_id, t.human_id, t.agent_id);
     let words = words.to_string();
@@ -966,7 +972,7 @@ async fn add_waiting_card(worker_pool: &PgPool, t: &Tenant, words: &str) {
                     channel_id,
                     requested_by: agent,
                     action_type: "workspace_action".to_string(),
-                    payload: json!({"action": {"id": "expression.create"}}),
+                    payload: json!({"action": {"id": action}}),
                     expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
                 },
             )
@@ -3289,6 +3295,127 @@ async fn a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_dr
             .await
             .expect("the run");
     assert_eq!(hold.as_deref(), Some("expression_card"));
+}
+
+/// §22 R11: two unanswered pictures of one person are that person's limit, found before the model and
+/// again by the proposal; a teammate of the same agent is not held up by them.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let w = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            ..Opts::default()
+        },
+    )
+    .await;
+    provider.say(answer(
+        "만들었어요",
+        Some(&picture(32, 32)),
+        Some(&still_request()),
+    ));
+    const FIRST: &str = "먼저 온 그림부터 골라 주세요. 그러면 새로 만들게요.";
+    let last_words = |messages: Vec<Msg>| messages.last().and_then(|m| m.body.clone());
+
+    let t = seed(&su).await;
+    pin_env(&su, &t).await;
+    for n in 0..2 {
+        add_waiting_card_of(
+            &worker_pool,
+            &t,
+            &format!("앞 그림 {n}"),
+            "expression.create",
+        )
+        .await;
+    }
+    let (held, _, _) = enqueue_mention(
+        &su,
+        &worker_pool,
+        &t,
+        "@hermes 하나 더 (own-8136)",
+        Some(PHOTO),
+    )
+    .await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), (0, 0), "the model was never called");
+    assert!(approvals_of(&app, &t, held).await.is_empty());
+    assert_eq!(
+        last_words(agent_messages(&app, &t).await).as_deref(),
+        Some(FIRST)
+    );
+
+    // The same agent, the same moment, another person.
+    let teammate = Tenant {
+        human_id: Uuid::new_v4(),
+        ..t
+    };
+    sqlx::query(
+        "WITH m AS (INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+                    VALUES ($1, $2, 'human', 'active', '멤버 B', $1::text) RETURNING id, workspace_id), \
+              w AS (INSERT INTO workspace_membership (workspace_id, member_id, role) \
+                    SELECT workspace_id, id, 'member' FROM m) \
+         INSERT INTO membership (workspace_id, channel_id, member_id) \
+         SELECT workspace_id, $3, id FROM m",
+    )
+    .bind(teammate.human_id)
+    .bind(t.workspace_id)
+    .bind(t.channel_id)
+    .execute(&su)
+    .await
+    .expect("a teammate");
+    let (theirs, _, _) = enqueue_mention(
+        &su,
+        &worker_pool,
+        &teammate,
+        "@hermes 나도 (teammate-8136)",
+        Some(PHOTO),
+    )
+    .await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), (1, 0));
+    assert_eq!(
+        approvals_of(&app, &t, theirs).await.len(),
+        1,
+        "the third place"
+    );
+
+    // The second picture lands while the model works on a request the gate let through.
+    let t = seed(&su).await;
+    pin_env(&su, &t).await;
+    add_waiting_card_of(&worker_pool, &t, "앞 그림", "expression.create").await;
+    let (run, _, _) = enqueue_mention(
+        &su,
+        &worker_pool,
+        &t,
+        "@hermes 또 (landing-8136)",
+        Some(PHOTO),
+    )
+    .await;
+    let hold = Arc::new(Hold::default());
+    provider.hold_next_call(&hold);
+    let landing = async {
+        hold.entered.notified().await;
+        add_waiting_card_of(&worker_pool, &t, "끼어든 그림", "expression.create").await;
+        hold.release.notify_one();
+    };
+    tokio::join!(drain(&w), landing);
+    assert_eq!(provider.calls(), (2, 0));
+    assert!(
+        approvals_of(&app, &t, run).await.is_empty(),
+        "refused by the proposal"
+    );
+    assert_eq!(
+        last_words(agent_messages(&app, &t).await).as_deref(),
+        Some(FIRST)
+    );
 }
 
 /// Every row here carries a marker and differs from the request that opens the door in one fact.

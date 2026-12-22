@@ -800,6 +800,8 @@ pub enum Gate {
     Open,
     /// The agent already has as many cards waiting as the ceiling allows.
     Capped,
+    /// The person who asked has not answered the pictures this agent already made for them.
+    RequesterCapped,
     /// The run is not the live, running run of this agent in this conversation.
     RunNotUsable,
     /// Nobody (no live human) asked.
@@ -824,7 +826,7 @@ pub async fn gate_in_tx(conn: &mut PgConnection, run: &DoorRun) -> Result<Gate, 
     if !matches!(status.as_deref(), Some("running" | "failed")) {
         return Ok(Gate::RunNotUsable);
     }
-    match momo_messaging::requester_of_run_in_tx(
+    let requester = match momo_messaging::requester_of_run_in_tx(
         conn,
         run.workspace_id,
         run.run_id,
@@ -832,9 +834,9 @@ pub async fn gate_in_tx(conn: &mut PgConnection, run: &DoorRun) -> Result<Gate, 
     )
     .await?
     {
-        Some((_, channel)) if channel == run.channel_id => {}
+        Some((requester, channel)) if channel == run.channel_id => requester,
         _ => return Ok(Gate::NoRequester),
-    }
+    };
     let pending = momo_agent::count_pending_workspace_actions_in_tx(
         conn,
         run.workspace_id,
@@ -844,7 +846,27 @@ pub async fn gate_in_tx(conn: &mut PgConnection, run: &DoorRun) -> Result<Gate, 
     if pending.all >= momo_agent::MAX_PENDING_WORKSPACE_ACTIONS {
         return Ok(Gate::Capped);
     }
+    if requester_is_capped(conn, run, requester).await? {
+        return Ok(Gate::RequesterCapped);
+    }
     Ok(Gate::Open)
+}
+
+async fn requester_is_capped(
+    conn: &mut PgConnection,
+    run: &DoorRun,
+    requester: Uuid,
+) -> Result<bool, DbError> {
+    Ok(
+        momo_agent::approval::count_pending_expression_cards_of_requester_in_tx(
+            conn,
+            run.workspace_id,
+            run.agent_member_id,
+            requester,
+        )
+        .await?
+            >= momo_agent::approval::MAX_PENDING_EXPRESSION_CARDS_PER_REQUESTER,
+    )
 }
 
 /// Why a proposal produced no card (each a refusal made before anything was written).
@@ -855,6 +877,8 @@ pub enum Refusal {
     /// The resolver refused what the card would name (the face is not a person of this room…).
     InvalidArguments,
     TooManyPending,
+    /// [`Gate::RequesterCapped`], found again under the proposal's locks.
+    RequesterCapped,
     /// The same person already has an `expression.create` card waiting.
     TargetBusy,
     RunNotParkable,
@@ -952,6 +976,10 @@ pub async fn propose_in_tx(
     .await?;
     if pending >= momo_agent::MAX_PENDING_WORKSPACE_ACTIONS {
         return Ok(Err(Refusal::TooManyPending));
+    }
+    // Under the agent's locks taken above, like the count beside it.
+    if requester_is_capped(conn, run, requester).await? {
+        return Ok(Err(Refusal::RequesterCapped));
     }
     if let GateSubject::Agent(target) | GateSubject::Member(target) = resolved.subject {
         if momo_agent::lock_target_and_find_pending_action_in_tx(
