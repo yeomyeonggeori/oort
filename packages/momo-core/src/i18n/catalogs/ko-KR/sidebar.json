@@ -34,6 +34,7 @@
   "sidebar.dms.reasonClosed": "내가 숨겼어요",
   "sidebar.dms.reasonGone": "상대가 나갔고 안 읽은 메시지가 없어요",
   "sidebar.dms.open": "열기",
+  "sidebar.dms.openFailed": "대화를 열지 못했어요.",
   "sidebar.dms.closedListEmpty": "숨긴 대화가 없어요.",
   "sidebar.dms.goneDisclosure": "나간 멤버와의 대화 {count, number}개",
   "sidebar.dms.reopenAriaClosed": "{name}, 다시 보이기",

@@ -209,6 +209,12 @@ describe("대조군: 첫 파티 6행의 잔량 (카탈로그가 더 강하게 �
 // =============================================================================
 
 const TOKENS_CSS = readFileSync(new URL("../tokens.css", import.meta.url), "utf8");
+const FIND_MATCH = (() => {
+  const source = readFileSync(new URL("../../features/search/findHighlight.tsx", import.meta.url), "utf8");
+  const [, fill, ring] = /"rounded-sm bg-([a-z-]+) text-ink ring-1 ring-inset ring-([a-z-]+)"/.exec(source) ?? [];
+  if (fill === undefined || ring === undefined) throw new Error("찾은 말의 채움과 테두리를 못 읽었다");
+  return { fill, ring };
+})();
 const ROW_HOVER_STRENGTH = Number(/--row-hover-strength:\s*(\d+)%/.exec(TOKENS_CSS)?.[1] ?? "NaN") / 100;
 
 // =============================================================================
@@ -266,6 +272,9 @@ describe("앱 전체 다듬기의 색은 63 테마 · 모드 모두에서 글자
     for (const host of ["surface", "surface-hover", "accent-soft"]) if (deltaE(row.surfaces["signal-soft"], row.surfaces[host]) < 0.02) out.push(`응답 필요 칩이 ${host}에 녹는다`);
     // 받은 말풍선은 대화 판에서, 말풍선 안의 카드 면은 말풍선에서 갈린다.
     for (const host of ["pane", "surface"]) if (deltaE(painted("bubble-other", row), row.surfaces[host]) < 0.02) out.push(`말풍선이 ${host}에 녹는다`);
+    // 대화 안 찾기: 지금 서 있지 않은 결과(#8219). 옅은 채움은 말풍선에 묻히므로 테두리가 짚는다. 두 색은 컴포넌트에서 읽는다.
+    for (const bg of ["bubble-other", "pane"]) need(`찾은 말의 테두리 on ${bg}`, row.color[FIND_MATCH.ring], row.surfaces[bg] ?? painted(bg, row), 3);
+    need("ink on 찾은 말", row.color.ink, row.surfaces[FIND_MATCH.fill]);
     expect(out).toEqual([]);
   });
 });

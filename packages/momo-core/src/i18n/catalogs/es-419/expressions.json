@@ -11,5 +11,7 @@
   "expressions.approval.guestsCannotDecide": "Los invitados no pueden decidir esta solicitud.",
   "expressions.suggest.muteSimilar": "Desactivar sugerencias para palabras como esta",
   "expressions.suggest.muted": "Sugerencias para «{word}» desactivadas",
-  "expressions.suggest.unmute": "Deshacer"
+  "expressions.suggest.unmute": "Deshacer",
+  "expressions.suggest.settingLabel": "Sugerencias de emoticonos",
+  "expressions.suggest.settingHint": "Muestra emoticonos que coinciden sobre el cuadro de mensaje mientras escribes."
 }

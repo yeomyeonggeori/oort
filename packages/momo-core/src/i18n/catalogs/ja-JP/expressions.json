@@ -11,5 +11,7 @@
   "expressions.approval.guestsCannotDecide": "ゲストはこのリクエストを決定できません。",
   "expressions.suggest.muteSimilar": "このような言葉の候補をオフにする",
   "expressions.suggest.muted": "「{word}」の候補をオフにしました",
-  "expressions.suggest.unmute": "元に戻す"
+  "expressions.suggest.unmute": "元に戻す",
+  "expressions.suggest.settingLabel": "スタンプの候補",
+  "expressions.suggest.settingHint": "入力中に、合うスタンプを入力欄の上に表示します。"
 }

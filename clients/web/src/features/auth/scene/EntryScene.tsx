@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { assertGuideLine, type ComettoExpression } from "@momo/core/features/onboarding/guide";
 import { OortMark } from "@/design/brand/OortMark";
 import { OortWord } from "@/design/brand/OortWord";
@@ -52,19 +52,29 @@ function EntryArt({ expression }: { expression: ComettoExpression }) {
  */
 export function EntryScene({
   expression,
+  screen,
   top,
   children,
 }: {
   expression: ComettoExpression;
+  /** 지금 걸음의 이름. 바뀌면 새 제목부터 보이게 맨 위로 올린다. */
+  screen?: string;
   top?: ReactNode;
   children: ReactNode;
 }) {
   const composingEnter = useComposingEnterGuard();
+  // 미는 상자는 폭이 정한다: 넓으면 입력 칸, 640 아래는 장면 전체다(entryScene.css). 걸음이 자식이라 여기서 먼저 올리고,
+  // 부르는 쪽의 초점이 그다음에 자기 칸을 보이게 한다.
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    for (const box of [sceneRef.current, bodyRef.current]) if (box) box.scrollTop = 0;
+  }, [screen]);
   return (
-    <div className="onboarding-frame entry-scene text-ink" data-testid="onboarding-frame">
+    <div ref={sceneRef} className="onboarding-frame entry-scene text-ink" data-testid="onboarding-frame">
       <EntryArt expression={expression} />
       {top}
-      <div className="entry-body" {...composingEnter}>
+      <div ref={bodyRef} className="entry-body" {...composingEnter}>
         <div className="entry-stage">{children}</div>
       </div>
     </div>

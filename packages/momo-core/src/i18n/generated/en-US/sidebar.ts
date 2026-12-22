@@ -478,6 +478,12 @@ export const catalog: MessageCatalog = {
       "value": "Open"
     }
   ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t open the chat."
+    }
+  ],
   "sidebar.dms.reasonClosed": [
     {
       "type": 0,
