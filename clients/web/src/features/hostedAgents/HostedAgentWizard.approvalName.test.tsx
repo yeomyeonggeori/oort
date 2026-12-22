@@ -374,4 +374,23 @@ describe("승인 단계 권한 목록의 먼저 제안 (workspace:initiate, ADR-
     expect(box?.checked).toBe(true);
     expect(sentence()).toContain(phrase);
   });
+
+  it("기본값에는 모자란 권한이 없고, 부른 글 읽기를 끄면 무엇을 켜야 하는지 말한다 (#8068)", async () => {
+    mountWizard("그록봇");
+    await waitFor(
+      () => document.querySelector('[data-testid="hosted-scopes-row"]') !== null,
+      "scope rows"
+    );
+    const missing = () => document.querySelector('[data-testid="hosted-scopes-missing"]');
+    expect(missing()).toBeNull();
+    const jobs = document.querySelector<HTMLInputElement>(
+      '[data-testid="hosted-scopes-row"][data-choice-id="agent:jobs:read"] input'
+    );
+    expect(jobs?.checked).toBe(true);
+    await act(async () => {
+      jobs?.click();
+    });
+    expect(missing()?.textContent).toContain("자기에게 온 글 읽기");
+    expect(missing()?.textContent).not.toContain("답하기");
+  });
 });
