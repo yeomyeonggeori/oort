@@ -1166,6 +1166,7 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
             Extension(direct_agent_principal.clone()),
             Path((ws.to_string(), ch.to_string())),
             None,
+            None,
             Json(direct_send_req),
         )
         .await
@@ -1500,6 +1501,7 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
         State(app_state.clone()),
         Extension(direct_agent_principal),
         Path((ws.to_string(), ch.to_string())),
+        None,
         None,
         Json(archived_send_req),
     )

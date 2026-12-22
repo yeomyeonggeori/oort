@@ -66,7 +66,7 @@ fn openapi_keeps_the_request_key_optional_and_both_origins_response_only() {
         for constraint in [
             "type: string",
             "nullable: true",
-            "enum: [dev, null]",
+            "enum: [dev, run, null]",
             "readOnly: true",
         ] {
             assert!(property.contains(&constraint), "{field} needs {constraint}");

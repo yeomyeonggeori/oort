@@ -4400,15 +4400,32 @@
         createdVia:
           type: string
           nullable: true
-          enum: [dev, null]
+          enum: [dev, run, null]
           readOnly: true
-          description: Server-derived creation origin. A developer connection gives `dev` and an app session gives null.
+          description: >
+            Server-derived creation origin. A developer connection gives `dev` and an app session gives
+            null. `run` = the server made it from an agent run a person started in the app (ADR-0222
+            addendum 2026-12-22 K1).
         closedVia:
           type: string
           nullable: true
-          enum: [dev, null]
+          enum: [dev, run, null]
           readOnly: true
-          description: Server-derived close origin. Null while open or closed from the app.
+          description: >
+            Server-derived close origin. Null while open or closed from the app. `run` = the server
+            closed it because its runs ended (the agent's own report, not a person's acceptance);
+            `closedByMemberId` is then absent.
+        titleSource:
+          type: string
+          enum: [message, request, blank, removed, withheld]
+          readOnly: true
+          description: >
+            Where the title came from; absent when a person set it (ADR-0222 addendum 2026-12-22 K2).
+            `message` = the first line of the message that called the agent, `request` = the title of a
+            work request, `blank` = nothing was left of that text, `removed` = the message was deleted.
+            For `blank` and `removed` draw your own word for `title`. `withheld` is only told to a
+            developer connection whose reach does not include `dev:messages:read` now: `title` then
+            holds a fixed word, never message text.
         id:
           type: string
           format: uuid

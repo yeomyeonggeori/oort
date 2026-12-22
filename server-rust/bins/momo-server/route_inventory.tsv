@@ -36,6 +36,7 @@ DELETE	/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}	routes::messages::rem
 DELETE	/v1/workspaces/{ws}/messages/{id}/unfurls	routes::unfurl::remove	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/plugins/{plugin}/grants/{scope}	routes::plugins::revoke_grant	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/plugins/{plugin}/install	routes::plugins::uninstall	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/projects/{project}/members/{member}	routes::projects::remove_member	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 DELETE	/v1/workspaces/{ws}/reminders/{id}	routes::reminders::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/scheduled-messages/{id}	routes::scheduled_messages::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/shared-runner/profile-creators/{member}	routes::shared_runner_profiles::revoke_creator	auth::require_principal	-
@@ -195,6 +196,9 @@ GET	/v1/workspaces/{ws}/personal-keys/mine	routes::personal_links::list_mine	aut
 GET	/v1/workspaces/{ws}/plugins	routes::plugins::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/plugins/{plugin}	routes::plugins::detail	auth::require_principal	-
 GET	/v1/workspaces/{ws}/presence	routes::presence::get_presence	auth::require_principal	-
+GET	/v1/workspaces/{ws}/projects	routes::projects::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/projects/leaderless	routes::projects::list_leaderless	auth::require_principal	-
+GET	/v1/workspaces/{ws}/projects/{project}	routes::projects::get_one	auth::require_principal	-
 GET	/v1/workspaces/{ws}/read-state	routes::read_state::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/reminders	routes::reminders::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/roster	routes::roster::roster	auth::require_principal	-
@@ -256,6 +260,10 @@ PATCH	/v1/workspaces/{ws}/messages/{id}	routes::messages::edit	auth::require_pri
 PATCH	/v1/workspaces/{ws}/notification-prefs	routes::notification_prefs::patch	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::patch	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/notification-rules/push-kinds	routes::notification_rules::patch_push_kinds	auth::require_principal	-
+PATCH	/v1/workspaces/{ws}/projects/{project}	routes::projects::update	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+PATCH	/v1/workspaces/{ws}/projects/{project}/members/{member}	routes::projects::update_member	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+PATCH	/v1/workspaces/{ws}/projects/{project}/milestones/{milestone}	routes::projects::update_milestone	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+PATCH	/v1/workspaces/{ws}/projects/{project}/stages/{stage}	routes::projects::update_stage	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 PATCH	/v1/workspaces/{ws}/reminders/{id}	routes::reminders::update	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/scheduled-messages/{id}	routes::scheduled_messages::update	auth::require_principal	member_write(rate_limit::MemberWrite::ScheduledWrite)
 PATCH	/v1/workspaces/{ws}/settings	routes::workspace_settings::patch	auth::require_principal	-
@@ -412,6 +420,10 @@ POST	/v1/workspaces/{ws}/personal-keys/{key}/agent	routes::personal_links::creat
 POST	/v1/workspaces/{ws}/personal-keys/{key}/revoke	routes::personal_links::revoke	auth::require_principal	-
 POST	/v1/workspaces/{ws}/plugins/{plugin}/grants	routes::plugins::grant	auth::require_principal	-
 POST	/v1/workspaces/{ws}/plugins/{plugin}/install	routes::plugins::install	auth::require_principal	-
+POST	/v1/workspaces/{ws}/projects	routes::projects::create	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemCreate)
+POST	/v1/workspaces/{ws}/projects/{project}/lead	routes::projects::restore_lead	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+POST	/v1/workspaces/{ws}/projects/{project}/members	routes::projects::add_member	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+POST	/v1/workspaces/{ws}/projects/{project}/milestones	routes::projects::create_milestone	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/reminders	routes::reminders::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/scheduled-messages/{id}/send-now	routes::scheduled_messages::send_now	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
 POST	/v1/workspaces/{ws}/shared-runner/profiles	routes::shared_runner_profiles::create_profile	auth::require_principal	-

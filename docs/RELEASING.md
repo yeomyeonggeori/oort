@@ -540,6 +540,16 @@ curl -sI https://github.com/yeomyeonggeori/oort/releases/latest/download/oort-ma
 이 문서를 쓴 PR 이 확인하지 못했다(runtime-unverified). 미션은 올린 뒤 기기에 깔린 앱의
 설정 시트 버전 줄 `oort x.y.z (빌드)` 의 숫자와 같은 값인지 한 번 대조한다.
 
+- **팀 그룹에 열기 → 이 JSON 고치기 → 점검**은 한 묶음이다(#8118). 셋이 끝나야 배포가 끝난 것이다. 2026-12-22까지
+  이 파일이 두 판 앞에 멈춰 있어 새 판을 앱 안에서 알려 주지 못했다. owner 1인 그룹에만 연 시험 빌드에서는 고치지 않는다.
+
+  ```sh
+  scripts/check_release_surfaces.py --version 0.1.N --phone-build <올린 빌드 번호>
+  scripts/check_release_surfaces.py --version 0.1.N --phone-build <올린 빌드 번호> --phone-not-open
+  ```
+
+  첫 줄은 맥 피드 · 내려받기 사이트 · 폰 안내가 모두 새 판인지 대조하고 하나라도 다르면 실패한다. 둘째 줄은 폰 빌드를
+  아직 팀에 열지 않았을 때 쓰며, 안내가 그 빌드를 미리 약속하지 않는지 본다.
 - 올리지 않으면 아무 일도 없다: 앱은 JSON 을 못 읽거나 같은 빌드면 배너를 그리지 않는다.
 - 되돌릴 때는 `latest_build` 를 앱들이 이미 가진 값 이하로 내리거나 파일을 지운다. 배너가 사라진다.
 - 시크릿·개인 정보는 이 파일에 쓰지 않는다. 앱은 쿠키·토큰 없이 `GET` 한 번만 한다.

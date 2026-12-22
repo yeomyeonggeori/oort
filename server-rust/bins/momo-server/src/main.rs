@@ -514,6 +514,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_shared_runner_profiles_enabled(
             momo_server::config::shared_runner_profiles_enabled_from_env(),
         )
+        // ADR-0236 WV-2a (#8123): projects ship off until their screens do; exact `true` opens them.
+        .with_projects_enabled(momo_server::config::projects_enabled_from_env())
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
@@ -740,6 +742,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // #8164: a server just installed with a password seats the default identity in its first
     // workspace here, once, before anyone can sign in. Nothing on any other server or boot.
     momo_server::routes::default_identity::seat_password_installed_workspace(&state).await;
+    // #8071 (ADR-0222 증보 K7): work items made from runs, on its own one-connection `momo_app` pool.
+    // It runs with the switch off too: the triggers do not know the switch, so somebody has to empty
+    // the list.
+    let (stop_work_items, work_items_stop) = tokio::sync::watch::channel(false);
+    let work_items_pool = momo_db::connect(&momo_db::PoolConfig {
+        max_connections: 1,
+        ..config.db.clone()
+    })
+    .await?;
+    let work_items_task = momo_server::work_item_follow::start(
+        work_items_pool,
+        momo_server::config::work_item_from_run_enabled_from_env(),
+        std::sync::Arc::clone(&state.status_reaction_touched),
+        work_items_stop,
+    )
+    .await;
     let app = build_app(state);
 
     let address: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
@@ -767,6 +785,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // exits keeps its row (the savepoint is never committed), and the next process retries.
         let _ = stop_reclaim.send(true);
         let _ = stop_status_eyes.send(true);
+        let _ = stop_work_items.send(true);
     })
     .await?;
     if let Some(task) = scheduler_task {
@@ -784,6 +803,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .is_err()
         {
             tracing::warn!("the attachment reclaim tick did not stop within 35 seconds");
+        }
+    }
+    if let Some(task) = work_items_task {
+        if tokio::time::timeout(std::time::Duration::from_secs(20), task)
+            .await
+            .is_err()
+        {
+            // The run it was on rolls back whole and its rows are still in the list.
+            tracing::warn!("the work item follow tick did not stop within 20 seconds");
         }
     }
     if let Some(task) = status_eyes_task {

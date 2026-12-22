@@ -1150,6 +1150,13 @@ const COPY_TABLES: &[(&str, &str)] = &[
         "work session controls; the session's thread is messages",
     ),
     (
+        "work_item",
+        "a title copied from the message that called an agent (#8071): the message's seq is kept beside it, also \
+         after the message is deleted, and VISIBLE_ITEM and the two handoff reads hide the item from a member \
+         whose floor is above it (work_item_from_run_pg \
+         a_member_below_the_history_floor_does_not_see_the_item); none is made in a DM",
+    ),
+    (
         "work_item_event",
         "ref_message_id holds a message id only; merged event read LEFT JOINs message so below-floor and deleted refs are cleared",
     ),

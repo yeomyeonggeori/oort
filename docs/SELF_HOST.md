@@ -1052,6 +1052,22 @@ lowercase `true` turns it on; restart the `api` after changing
 - Turning the switch off stops new departure handoff dispatches while keeping
   pending handoffs created before it was turned off readable and reassignable.
 
+## Work items made from agent runs (ADR-0222 증보 2026-12-22 K7)
+
+`MOMO_WORK_ITEM_FROM_RUN_ENABLED` is **off by default** (only exact lowercase
+`true` turns it on; restart the `api` after changing
+`infra/rust/local.secrets.env`). With it on, a call a person makes in the app
+becomes a work item once the agent asks something, names a step or hands in a
+result, and the item's state follows its runs.
+
+- **What happened while the switch was off is not backfilled.** Only a new
+  signal after it is on makes an item.
+- Turning it off stops making, joining and following. Items that already exist
+  stay, and their titles keep following an edited or deleted message.
+- `oort doctor` checks two things: `env.bool.work_item_from_run` (a value that is
+  not exactly `true` stays off) and `stack.work_item_follow` (how many runs the
+  `api` gave up on after five tries; they block nothing else).
+
 ## Stop · wipe
 
 The argument bundle from step 3 is long, so from here it is written as one

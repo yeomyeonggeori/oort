@@ -132,6 +132,8 @@ pub mod plugins;
 /// in [`ephemeral`]; the connection ① half never reaches the server.
 pub mod presence;
 pub mod presence_activity;
+/// #8123 (ADR-0236 WV-2a) — projects: people, agents, stages and milestones (app session only).
+pub mod projects;
 pub mod provider_default_ai;
 pub mod provider_limits;
 pub mod provider_link;

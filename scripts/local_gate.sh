@@ -844,12 +844,13 @@ docs_pr_step_rule() {
       ;;
     "self-host local-build/published-digest mode contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/self_host_env.sh | scripts/tests/test_self_host_env_modes.sh | scripts/tests/test_self_host_stack_collision_docker.sh | infra/rust/* | infra/railway/railway.json | server-rust/bins/momo-server/src/host_platform.rs | releases/latest.json | docs/SELF_HOST.md | docs/SELF_HOST.ko.md | scripts/lib/oort_doctor.sh | server-rust/bins/momo-server/src/config.rs"
+      DOCS_STEP_RULE="scripts/self_host_env.sh | scripts/tests/test_self_host_env_modes.sh | scripts/tests/test_self_host_stack_collision_docker.sh | infra/rust/* | infra/.env.example | infra/railway/railway.json | server-rust/bins/momo-server/src/host_platform.rs | releases/latest.json | docs/SELF_HOST.md | docs/SELF_HOST.ko.md | scripts/lib/oort_doctor.sh | server-rust/bins/momo-server/src/config.rs"
       DOCS_STEP_PATTERNS=(
         "scripts/self_host_env.sh"
         "scripts/tests/test_self_host_env_modes.sh"
         "scripts/tests/test_self_host_stack_collision_docker.sh"
         "infra/rust/*"
+        "infra/.env.example"
         "infra/railway/railway.json"
         "server-rust/bins/momo-server/src/host_platform.rs"
         "releases/latest.json"

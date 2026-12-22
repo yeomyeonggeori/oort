@@ -607,6 +607,25 @@ append_work_item_handoff_notifications_hint() {
   } >>"$ENV_FILE"
 }
 
+# #8071 (ADR-0222 증보 2026-12-22 K7) — work items made from runs. Same shape as the hint above.
+append_work_item_from_run_hint() {
+  {
+    printf '\n# --- 맡긴 일에서 생기는 업무 (ADR-0222 증보 K7, #8071) ---------------------\n'
+    printf '# 기본 꺼짐. 소문자 true 만 켜지며 바꾼 뒤 api를 재시작한다 (docs/SELF_HOST.md).\n'
+    printf '# MOMO_WORK_ITEM_FROM_RUN_ENABLED=true\n'
+  } >>"$ENV_FILE"
+}
+
+check_existing_work_item_from_run_enabled() {
+  local count
+  count="$(env_key_count MOMO_WORK_ITEM_FROM_RUN_ENABLED)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_WORK_ITEM_FROM_RUN_ENABLED 항목은 최대 한 번만 있어야 한다."
+  [ "$count" -eq 1 ] || return 0
+  validate_env_scalar MOMO_WORK_ITEM_FROM_RUN_ENABLED \
+    "$(env_value_once MOMO_WORK_ITEM_FROM_RUN_ENABLED)"
+}
+
 # Present → scalar + exact-once. Absent → leave absent (default OFF, no backfill).
 check_existing_work_item_handoff_notifications_enabled() {
   local count
@@ -2707,6 +2726,7 @@ if [ -e "$ENV_FILE" ]; then
   check_existing_momo_build_sha
   check_existing_hosted_delivery_enabled
   check_existing_work_item_handoff_notifications_enabled
+  check_existing_work_item_from_run_enabled
   existing_image="$(env_value_once MOMO_RUST_IMAGE)"
   existing_web_port="$(env_value_once MOMO_WEB_PORT)"
   existing_email="$(env_value_once MOMO_INITIAL_OWNER_EMAIL)"
@@ -3046,6 +3066,7 @@ apply_claim_key_swap
 append_momo_build_sha
 append_hosted_delivery_enabled
 append_work_item_handoff_notifications_hint
+append_work_item_from_run_hint
 append_platform_stamp
 append_host_network_internal_urls
 if platform_uses_loopback; then
