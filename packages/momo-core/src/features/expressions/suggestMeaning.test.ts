@@ -17,13 +17,28 @@ describe("readExpressionSuggestText: 방금 친 낱말의 뜻", () => {
     const rows: Array<[string, string]> = [
       ["웃겼어요", "laugh"], ["개웃기네", "laugh"], ["ㅋㅌㅋㅋ", "laugh"], ["빵 터졌어", "laugh"], ["힘듭니다", "tired"], ["힘드네요", "tired"], ["힘듦", "tired?"],
       ["ㅠㅜㅜ", "sad"], ["고마웡", "thanks"], ["배고파아아", "hungry"], ["잘 자", "night"], ["미안미안", "sorry"], ["수고하셧습니다", "praise"], ["감사합니더", "thanks"],
-      ["축하", "congrats?"], ["축하!", "congrats"], ["배포", "#배포?"], ["하 오늘 졸려", "sleepy"], ["졸려요".normalize("NFD"), "sleepy"], ["빵 터졌어".normalize("NFD"), "laugh"],
+      ["축하", "congrats?"], ["축하!", "congrats"], ["충전", "#충전?"], ["하 오늘 졸려", "sleepy"], ["졸려요".normalize("NFD"), "sleepy"], ["빵 터졌어".normalize("NFD"), "laugh"],
     ];
     for (const [text, want] of rows) expect(read(text), text).toBe(want);
   });
   it("앞만 같은 말·부정·전하는 꼴·꾸미는 꼴·코드·주소·멘션은 읽지 않는다", () => {
     const rows = ["감사팀", "안 웃겨", "안 웃겨".normalize("NFD"), "미안하다고", "굿즈", "별로 안 졸려", "배고프지 않아", "웃긴", "좋아하는", "검사합니다", "바이러스", "네이버", "콜백", "headline", "ㅋ", "`ㅋㅋ", "@감사합니다", "https://a.b/ㅋㅋ", "", "  ", "!!"];
     for (const text of rows) expect(read(text), text).toBe("-");
+  });
+  it("#8109 에 더한 일곱 뜻: 맞는 말은 그 뜻으로, 안 맞는 말은 읽지 않는다(문장으로는 `suggestPace.test.ts` 의 묶음 D 가 쳐 본다)", () => {
+    const rows: Array<[meaning: string, hits: string[], misses: string[]]> = [
+      ["scared", ["무서워요", "개무섭네", "소름 돋았어", "덜덜"], ["무서운", "안 무서워", "무섭다고", "덜컹"]],
+      ["stuffy", ["답답하네요", "속 터져", "막막해요"], ["답답한", "답장", "막막하다고"]],
+      ["clap", ["짝짝짝", "박수 쳤어요", "박수!"], ["짝짝이", "박수근", "짝수"]],
+      ["nervous", ["긴장돼요", "떨린다", "초조하네", "조마조마"], ["긴장감", "불안정", "안 떨려"]],
+      ["smug", ["뻔뻔하네", "으쓱으쓱", "에헴"], ["뻔한", "당당하게", "담당"]],
+      ["ship", ["배포했어요", "출시됐어요", "배포 완료"], ["배포해", "출시일", "배포판"]],
+      ["overtime", ["야근이다", "야근했어요", "밤샜어요"], ["밤새", "야근한", "야근비"]],
+    ];
+    for (const [meaning, hits, misses] of rows) {
+      for (const text of hits) expect(read(text), text).toBe(meaning);
+      for (const text of misses) expect(read(text), text).toBe("-");
+    }
   });
   it("글 가운데를 고칠 때는 캐럿이 붙은 낱말을 읽는다", () => {
     expect(read("웃겨 그런데 회의 있어요", INDEX, 2)).toBe("laugh");
