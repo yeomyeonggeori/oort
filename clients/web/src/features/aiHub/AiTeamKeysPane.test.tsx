@@ -364,6 +364,38 @@ describe("영어로 켠 「모델과 키」 (#6831)", () => {
     }
   });
 
+  it("키 줄과 키 넣기 창의 칩에 회사 표식이 서고, 받아 둔 표식이 없는 회사는 같은 칸에 열쇠가 선다 (#8030)", async () => {
+    mockDatedKeyAndProbe(1, 1);
+    vi.mocked(fetchProviderLink).mockResolvedValue({
+      ...KEY_LINK,
+      baseUrl: "https://api.anthropic.com/v1",
+      presets: [
+        { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1", format: "openai" },
+        { id: "xai", label: "xAI (Grok)", baseUrl: "https://api.x.ai/v1", format: "openai" },
+      ],
+    } as never);
+    mount();
+    const marks = (el: Element | null | undefined) => [
+      ...new Set([...(el?.querySelectorAll("img[data-tool-logo]") ?? [])].map((img) => img.getAttribute("data-tool-logo"))),
+    ];
+    const company = (await until("ai-link-row")).querySelector('[data-testid="ai-link-row-company"]');
+    const fallback = (await until("ai-team-hop-row")).querySelector('[data-testid="ai-team-hop-row-company"]');
+    expect(marks(company)).toEqual(["claude"]);
+    expect(marks(fallback)).toEqual([]);
+    expect(fallback?.querySelector("svg")).not.toBeNull();
+    // 두 줄의 표식 칸은 같은 크기라 회사 이름이 같은 자리에서 시작한다.
+    expect(fallback?.firstElementChild?.className).toBe(company?.firstElementChild?.className);
+
+    await openKeyMenu();
+    act(() => dq("ai-link-edit")?.click());
+    const form = await until("ai-team-keys-form");
+    const chip = (id: string) => form.querySelector(`[data-testid="ai-link-preset-${id}"]`)?.closest("label");
+    expect(marks(chip("xai"))).toEqual(["grok"]);
+    expect(marks(chip("openai"))).toEqual([]);
+    expect(chip("openai")?.querySelector("svg")).not.toBeNull();
+    expect(chip("xai")?.textContent).toBe("xAI (Grok)");
+  });
+
   it("한국어 화면의 날짜·시각 글(「9월 27일 저장」·「… 확인」)이 예전과 글자째 같다 (#7674)", async () => {
     koreanMode = true;
     const savedMs = new Date(2026, 8, 27, 10, 30).getTime();

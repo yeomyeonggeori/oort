@@ -10,7 +10,6 @@ import {
   DialogBody,
   DialogContent,
   DialogFooter,
-  DialogGroup,
   DialogHeader,
   DialogNote,
   type DialogFocusTarget,
@@ -23,7 +22,6 @@ import {
   Field,
   KeyValueRows,
   StatusChip,
-  CopyButton,
 } from "@/features/settings/SettingsFields";
 import {
   channelLabel,
@@ -34,7 +32,7 @@ import {
   useDirectory,
 } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { uuidEq } from "@momo/core/lib/api";
+import { ApiError, uuidEq } from "@momo/core/lib/api";
 import { normalizedId } from "@momo/core/features/agents/hubModel";
 import {
   agentDisplayNameIssue,
@@ -50,10 +48,8 @@ import {
 } from "@momo/core/features/hostedAgents/api";
 import {
   boundedLabel,
-  connectionFacts,
+  hostedAgentFactLabel,
   hostedFailureMessage,
-  hostedStatusDetail,
-  hostedStatusLabel,
   hostedStatusTone,
   isHostedOperatorDenied,
   isHostedTerminal,
@@ -68,44 +64,30 @@ import {
 import {
   buildConnectPrompt,
   buildSwapPrompt,
+  type PromptText,
 } from "@momo/core/features/hostedAgents/connectPrompt";
+import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "@momo/core/features/hostedAgents/externalPresets";
+import { firstMentionDraft } from "@momo/core/features/hostedAgents/firstMention";
+import { hostedConnectionListRow } from "@momo/core/features/hostedAgents/listRow";
 import {
   awaitingProof,
-  compactStepNumber,
   confirmStateGate,
-  HOSTED_COMPACT_STEPS,
-  hostedLiveMessage,
-  hostedStepPurpose,
-  hostedSwapRows,
-  hostedSwapStall,
-  hostedStepSpec,
-  hostedWizardStep,
   hostedDetectCauses,
   hostedDetectCountdown,
   hostedPairingDeadline,
-  HOSTED_CLOSED_NOTICE,
-  HOSTED_COUNTDOWN_TITLE,
-  HOSTED_DETECT_CAUSES_NOTE,
-  HOSTED_DETECT_CAUSES_TITLE,
-  type HostedPairingDeadline,
-  HOSTED_PREVIEW_HEADLINE,
-  HOSTED_PREVIEW_NOTE,
-  HOSTED_PREVIEW_STEPS,
-  HOSTED_SWAP_DONE_NOTE,
-  HOSTED_SWAP_TITLE,
-  HOSTED_WIZARD_LEAD,
-  HOSTED_WIZARD_STEPS,
-  HOSTED_WIZARD_TITLE,
+  hostedStepCopy,
+  hostedSwapRows,
+  hostedSwapStall,
+  hostedWizardStep,
+  HOSTED_RAIL_STEPS,
   pairingExpiry,
+  railStepNumber,
   regenerateGate,
   testMentionGate,
-  testMentionSentence,
+  type HostedPairingDeadline,
   type HostedWizardStep,
 } from "@momo/core/features/hostedAgents/wizard";
 import {
-  approvalConsequence,
-  APPROVAL_CHANGE_NOTE,
-  APPROVAL_SECURITY_NOTE,
   approvableChannelIds,
   approvalChannelInputs,
   approvalChannelsRefusedKey,
@@ -114,40 +96,27 @@ import {
   DEFAULT_HOSTED_SCOPES,
   HOSTED_SCOPE_CHOICES,
   normalizeScopes,
+  scopeSummaryKeys,
+  startChannelState,
   type ApprovalChannelInput,
 } from "@momo/core/features/hostedAgents/approval";
 import {
-  ACTIVE_REVEAL_HEADLINE,
-  ACTIVE_REVEAL_PROOF_NOTE,
-  ACTIVE_REVEAL_WARNING,
   agentPortEndpoint,
   hostedPreset,
   hostedRoutineLabel,
-  GROK_PAIRING_PURPOSE,
-  GROK_PROMPT_DONE_LABEL,
-  GROK_PROMPT_HEADLINE,
-  GROK_SWAP_DONE_LABEL,
-  GROK_SWAP_HINT,
-  GROK_PROMPT_HINT,
-  GROK_PROMPT_PURPOSE,
-  GROK_PAIRING_REVEAL_HEADLINE,
-  HOSTED_AUTH_MODE_CHOICES,
   HOSTED_PRESETS,
-  HOSTED_ROUTINE_TEMPLATE,
-  PAIRING_NATURAL_LANGUAGE_HANDOFF,
-  PAIRING_REVEAL_HEADLINE,
-  PAIRING_REVEAL_SCOPE_NOTE,
-  PAIRING_REVEAL_WARNING,
-  UNRESOLVABLE_ENDPOINT_NOTICE,
   type HostedPresetId,
 } from "@momo/core/features/hostedAgents/presets";
 import {
   serverSaysAbsent,
   serverSurface,
 } from "@momo/core/features/capabilities/serverSurfaces";
+import type { PlainMessageKey } from "@momo/core/i18n";
+import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { agentPortReplaceCredential } from "@/lib/tauri";
 import { ChoiceList, type ChoiceListItem } from "./ChoiceList";
+import { seedComposerMention } from "@/features/chat/draftStore";
 import { DoorbellSection } from "./DoorbellSection";
 import {
   hostedConnectionQuery,
@@ -158,6 +127,7 @@ import {
   purgeHostedCredentials,
   HOSTED_CREDENTIAL_MUTATION_SCOPE,
 } from "./hostedCredentialScope";
+import { Fold } from "./Fold";
 import { OneTimeSecretCard } from "./OneTimeSecretCard";
 import {
   decideAutoAdvance,
@@ -182,11 +152,12 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // 상태에서만 살고, 쿼리 캐시·localStorage·URL·로그 어디에도 가지 않으며,
 // 다음 넷 중 어느 것이 일어나도 메모리 사본이 버려진다:
 //
-//   1. 사람이 「저장했습니다」를 누른다
+//   1. 사람이 「붙여 넣었어요」를 누른다
 //   2. 다이얼로그가 닫힌다(언마운트 정리)
 //   3. 값이 만료되거나 재발급된다
 //   4. **서버 상태가 그 값을 소비했다고 말한다** — 감지되는 순간 연결 값은 죽은
-//      문자열이므로, 화면에 남겨 두면 아직 쓸 수 있는 값처럼 보인다
+//      문자열이므로, 화면에 남겨 두면 아직 쓸 수 있는 값처럼 보인다. 활성이 되는 순간
+//      active 자격증명은 상대가 이미 쓰고 있으므로 같은 규칙으로 내려간다(#8037)
 //
 // Esc 와 바깥 클릭은 값이 떠 있는 동안 막는다. 이 표면은 Radix 다이얼로그 안이라
 // `useEscapeGuard` 가 아니라 `onEscapeKeyDown` 이 그 자리다: 층 스택은 열린
@@ -209,6 +180,10 @@ interface Draft {
 }
 
 const EMPTY_DRAFT: Draft = { displayName: "", handle: "" };
+/** 저절로 채운 이름이 서버에서 겹쳤을 때 번호를 올려 다시 묻는 횟수. */
+const SEED_RETRIES = 5;
+// 라틴 핸들(@agent)도 읽는 소리로 조사를 고른다.
+const josa = (word: string) => (takesFinalForm(word) ? "final" : "other");
 
 export function HostedAgentWizard({
   open,
@@ -218,6 +193,7 @@ export function HostedAgentWizard({
   entry = "hub",
   doorbellAvailable = false,
   onPairingSaved,
+  onOpenedChannel,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -236,6 +212,8 @@ export function HostedAgentWizard({
   doorbellAvailable?: boolean;
   /** 연결 값을 저장한 뒤. 호출부가 감지 폴링을 이어받을 때 쓴다. */
   onPairingSaved?: (connectionId: string) => void;
+  /** 끝에서 「불러 보기」로 채널에 갔다. 이 부름 바로 뒤에 창이 닫힌다. */
+  onOpenedChannel?: () => void;
 }) {
   if (!open) return null;
   return (
@@ -247,6 +225,7 @@ export function HostedAgentWizard({
         entry={entry}
         doorbellAvailable={doorbellAvailable}
         onPairingSaved={onPairingSaved}
+        onOpenedChannel={onOpenedChannel}
       />
     </Dialog>
   );
@@ -259,6 +238,7 @@ function HostedWizardBody({
   entry,
   doorbellAvailable,
   onPairingSaved,
+  onOpenedChannel,
 }: {
   onClose: () => void;
   opener: DialogFocusTarget | null;
@@ -266,6 +246,7 @@ function HostedWizardBody({
   entry: "hub" | "settings";
   doorbellAvailable: boolean;
   onPairingSaved?: (connectionId: string) => void;
+  onOpenedChannel?: () => void;
 }) {
   const { workspaceId, session } = useSession();
   const client = useQueryClient();
@@ -298,7 +279,12 @@ function HostedWizardBody({
   const [issued, setIssued] = useState<RevealedActiveCredential | null>(null);
   // 앱이 저장소의 값을 직접 바꿨다(D16): 화면에 자격증명을 내지 않는다.
   const [appManaged, setAppManaged] = useState(false);
-  const [channelSelection, setChannelSelection] = useState<string[]>([]);
+  // 채널에서 시작했으면 그 채널을 골라 둔다. 고를 수 없는 채널이면 아래 `approvableChannelIds`가 걸러 내고
+  // 화면이 까닭을 말한다(#8037).
+  const startChannelId = launch?.startChannelId ?? null;
+  const [channelSelection, setChannelSelection] = useState<string[]>(
+    startChannelId === null ? [] : [startChannelId]
+  );
   const [scopeSelection, setScopeSelection] = useState<string[]>([
     ...DEFAULT_HOSTED_SCOPES,
   ]);
@@ -418,8 +404,19 @@ function HostedWizardBody({
       setPairing(null);
     }
   }, [serverStatus]);
+  // 두 번째 값도 같다: 활성은 상대가 그 값으로 접속했다는 뜻이라 다시 보일 까닭이 없다. 승인 응답이 처음부터
+  // 활성이었다면(값을 아직 아무도 못 봤다) 남겨 둔다.
+  useEffect(() => {
+    if (serverStatus !== "active") return;
+    // 새 멤버가 명부에 서야 입력 칸의 @이름과 사이드바가 그 에이전트를 안다.
+    void client.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
+    void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
+    if (issued === null || issued.connection.status === "active") return;
+    setIssued(null);
+    purgeHostedCredentials(client);
+  }, [serverStatus, issued, client, workspaceId]);
 
-  // 언마운트에서 캐시에 남은 원문을 비운다. 「저장했습니다」를 누르지 않고 떠나는
+  // 언마운트에서 캐시에 남은 원문을 비운다. 「붙여 넣었어요」를 누르지 않고 떠나는
   // 경로가 정확히 이것이고, 그 경로에만 보장이 없다.
   useEffect(() => () => void purgeHostedCredentials(client), [client]);
 
@@ -433,6 +430,7 @@ function HostedWizardBody({
   function pickConnection(id: string) {
     forgetSecrets();
     setFailure(null);
+    setDraft(EMPTY_DRAFT);
     setSelectedId(normalizedId(id));
     setStartingNew(false);
   }
@@ -440,16 +438,42 @@ function HostedWizardBody({
   const create = useMutation({
     ...HOSTED_CREDENTIAL_MUTATION_SCOPE,
     mutationFn: async () => {
-      const wire = await createHostedConnection(workspaceId, {
+      let identity = {
         displayName: draft.displayName.trim(),
         handle: normalizeAgentHandle(draft.handle),
-        authMode: HOSTED_AUTH_MODE,
-      });
-      return parsePairingIssuance(wire);
+      };
+      // 저절로 채운 이름이면 겹칠 때 다음 번호로 다시 묻는다. 꺼 두었거나 지운 에이전트의 핸들은 명부에 없어
+      // 서버의 답(409)으로만 안다. 사람이 고친 이름은 그대로 보낸다.
+      let number =
+        identity.displayName === launch?.displayName && identity.handle === launch.handle
+          ? launch.seedNumber
+          : undefined;
+      for (let retries = SEED_RETRIES; ; retries -= 1) {
+        try {
+          const wire = await createHostedConnection(workspaceId, {
+            ...identity,
+            authMode: HOSTED_AUTH_MODE,
+          });
+          return { issuance: parsePairingIssuance(wire), identity };
+        } catch (error) {
+          const taken = error instanceof ApiError && error.status === 409;
+          if (!taken || number === undefined || retries <= 0) throw error;
+          const next = numberedIdentitySeed(
+            presetId,
+            formatMessage(IDENTITY_NAME_KEY[presetId]),
+            directory.members,
+            number + 1
+          );
+          number = next.number;
+          identity = { displayName: next.displayName, handle: next.handle };
+        }
+      }
     },
-    onSuccess: (issuance) => {
+    onSuccess: ({ issuance, identity }) => {
       setFailure(null);
-      setDraft(EMPTY_DRAFT);
+      // 명부가 새 멤버를 알기 전까지 화면이 부를 이름이다.
+      setDraft(identity);
+      void client.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
       setSelectedId(normalizedId(issuance.connection.id));
       setStartingNew(false);
       setPairing(issuance);
@@ -584,22 +608,52 @@ function HostedWizardBody({
   // 푸터 버튼 안 스피너로 남기고 identity 초점을 유지한다.
   const advancingToPairing = autoAdvancePending && pairing === null;
   const preset = hostedPreset(presetId);
-  const spec = hostedStepSpec(step);
+  const stepCopy = hostedStepCopy(step, connection);
   const live = advancingToPairing
-    ? "연결 값을 발급하는 중이에요."
+    ? formatMessage("hostedAgents.wizard.issuing")
     : screen === "picker"
-      ? "진행 중인 연결 목록이에요. 이어서 진행하거나 새 연결을 만드세요."
+      ? formatMessage("hostedAgents.wizard.pickerTitle")
       : detailLoading
-        ? "연결 상태를 불러오는 중이에요."
-        : presetId === "grok" && step === "pairing"
-          ? "1단계. 연결 프롬프트가 만들어졌어요. 복사해 그록봇에게 붙여 넣으세요."
-          : step === "doorbell"
-            ? formatMessage("settings.doorbell.wizardStepPurpose")
-            : hostedLiveMessage(step, connection);
+        ? formatMessage("common.state.loading")
+        : stepCopy !== null
+          ? formatMessage(stepCopy.titleKey)
+          : screen === "closed"
+            ? formatMessage("hostedAgents.wizard.closedNotice")
+            : formatMessage("hostedAgents.oauthConnected.title");
+  // 두 덩어리(붙여 넣을 글 · 바꿀 글)가 함께 쓰는 재료. 주소를 못 만들면 덩어리도 없다.
+  const promptBase =
+    endpoint === null || connection === null
+      ? null
+      : {
+          endpoint,
+          routineLabel: hostedRoutineLabel(
+            workspace.data?.name ?? "oort",
+            agentLabel,
+            connection.agentMemberId
+          ),
+        };
+  const address = {
+    value: endpoint ?? formatMessage("hostedAgents.oauthAddress.serverUnknown"),
+    token: endpoint !== null,
+  };
+  const selectedChannels = approvableChannelIds(channelInputs, channelSelection);
+
+  // 「불러 보기」로 닫으면 초점은 연 단추가 아니라 입력 칸으로 간다(@이름 바로 뒤에 이어 쓰게).
+  const leavingToChannel = useRef(false);
+  const focusTarget = useMemo<DialogFocusTarget>(() => {
+    const target = () =>
+      leavingToChannel.current ? document.getElementById("composer-input") : opener;
+    return {
+      get isConnected() {
+        return target()?.isConnected ?? false;
+      },
+      focus: (options) => target()?.focus(options),
+    };
+  }, [opener]);
 
   return (
     <DialogContent
-      opener={opener}
+      opener={focusTarget}
       onEscapeKeyDown={(event) => {
         // 다시 만들 수 없는 값 앞에서 Esc 의 올바른 뜻은 무반응이다.
         if (holdingSecret || busy) event.preventDefault();
@@ -612,7 +666,7 @@ function HostedWizardBody({
       <DialogHeader
         icon={<Bot aria-hidden="true" />}
         iconTone="agent"
-        title={HOSTED_WIZARD_TITLE}
+        title={formatMessage("hostedAgents.wizard.title")}
         chip={
           agentLabel && screen !== "picker" && screen !== "identity" ? (
             <UiStatusChip
@@ -624,12 +678,13 @@ function HostedWizardBody({
             </UiStatusChip>
           ) : undefined
         }
-        description={HOSTED_WIZARD_LEAD}
+        description={formatMessage("hostedAgents.entry.detail")}
       >
         {screen !== "picker" && screen !== "closed" && (
           <StepRail
-            current={preset.id === "grok" ? compactStepNumber(step) : spec.number}
-            compact={preset.id === "grok"}
+            current={railStepNumber(step)}
+            // 활성이면 셋째 단계도 끝났다. 넷째(초인종)는 사람이 열 때만 지금이 된다.
+            finished={step === "activation" && connection?.status === "active"}
           />
         )}
         {/* 상태 전이는 소리로도 알린다. 비밀값은 절대 담기지 않는다. */}
@@ -653,7 +708,7 @@ function HostedWizardBody({
             separator={false}
             className="rounded-lg"
             message={failure}
-            actionLabel="닫기"
+            actionLabel={formatMessage("common.action.close")}
             onAction={() => setFailure(null)}
             testId="hosted-wizard-failure"
           />
@@ -671,7 +726,7 @@ function HostedWizardBody({
           <InlineBanner
             separator={false}
             message={hostedFailureMessage(formatMessage, "get", detailError)}
-            actionLabel="다시 시도"
+            actionLabel={formatMessage("common.action.retry")}
             onAction={() => void detail.refetch()}
             testId="hosted-wizard-detail-error"
           />
@@ -687,6 +742,7 @@ function HostedWizardBody({
             onStartNew={() => {
               forgetSecrets();
               setFailure(null);
+              setDraft(EMPTY_DRAFT);
               setStartingNew(true);
             }}
             nameFor={(id) =>
@@ -701,7 +757,8 @@ function HostedWizardBody({
             setDraft={setDraft}
             touched={touched}
             presetId={presetId}
-            setPresetId={setPresetId}
+            // 종류를 이미 고르고 온 길이면 다시 묻지 않는다.
+            setPresetId={launch === null ? setPresetId : null}
             disabled={offline || busy}
           />
         )}
@@ -709,12 +766,14 @@ function HostedWizardBody({
         {!advancingToPairing && screen === "pairing" && pairing !== null && (
           <PairingStep
             preset={preset}
-            endpoint={endpoint}
-            routineLabel={hostedRoutineLabel(
-              workspace.data?.name ?? "oort",
-              agentLabel,
-              pairing.connection.agentMemberId
-            )}
+            prompt={
+              promptBase &&
+              buildConnectPrompt(
+                { ...promptBase, presetId: preset.id, pairingCredential: pairing.pairingCredential },
+                formatMessage
+              )
+            }
+            address={address}
             pairing={pairing}
             nowMs={nowMs}
             onDone={() => {
@@ -728,9 +787,6 @@ function HostedWizardBody({
 
         {!advancingToPairing && screen === "detecting" && connection !== null && (
           <DetectingStep
-            connection={connection}
-            agentLabel={agentLabel}
-            agentHandle={agentHandle}
             checking={detail.isFetching}
             onRecheck={() => void detail.refetch()}
             deadline={deadline}
@@ -740,20 +796,20 @@ function HostedWizardBody({
         )}
 
         {!advancingToPairing && screen === "expired" && connection !== null && (
-          <ExpiredStep connection={connection} />
+          <ExpiredStep />
         )}
 
         {screen === "approval" && connection !== null && (
           <ApprovalStep
-            connection={connection}
             agentLabel={agentLabel}
             agentHandle={agentHandle}
             channels={channelInputs}
             channelsReady={!rosterPending}
             rosterUnread={rosterUnread}
             onRetryRoster={() => void rosterQuery.refetch()}
-            channelSelection={channelSelection}
+            selectedChannels={selectedChannels}
             setChannelSelection={setChannelSelection}
+            startChannelId={startChannelId}
             scopeSelection={scopeSelection}
             setScopeSelection={setScopeSelection}
             disabled={offline || busy}
@@ -763,35 +819,36 @@ function HostedWizardBody({
         {screen === "activation" && connection !== null && (
           <ActivationStep
             connection={connection}
-            agentLabel={agentLabel}
             agentHandle={agentHandle}
             issued={issued}
+            prompt={
+              promptBase &&
+              issued &&
+              buildSwapPrompt(
+                { ...promptBase, activeCredential: issued.credential },
+                formatMessage
+              )
+            }
+            address={address}
             ticks={swapTicks}
             onTicks={setSwapTicks}
             stall={issued === null ? stall : null}
             appManaged={appManaged}
             checking={detail.isFetching}
-            channelName={approvedChannelName(connection, channelInputs)}
+            channelId={openableChannelId(connection, startChannelId)}
+            channelName={channelNameOf(openableChannelId(connection, startChannelId), channelInputs)}
             onRecheck={() => void detail.refetch()}
             onOpenDoorbell={() => setDoorbellStepOpen(true)}
-            swapPrompt={
-              preset.id === "grok" && endpoint !== null
-                ? {
-                    endpoint,
-                    routineLabel: hostedRoutineLabel(
-                      workspace.data?.name ?? "oort",
-                      agentLabel,
-                      connection.agentMemberId
-                    ),
-                  }
-                : null
-            }
+            onOpenChannel={(channelId) => {
+              seedComposerMention(workspaceId, channelId, firstMentionDraft(agentHandle));
+              leavingToChannel.current = true;
+              onOpenedChannel?.();
+              onClose();
+            }}
             onDone={() => {
-              // 그록봇: 「붙여 넣었어요」는 값을 바꿨다는 사람의 말이다. 교체 표시를
-              // 따로 한 번 더 누르게 하지 않는다. 실행 표시는 사람의 몫으로 남는다.
-              if (preset.id === "grok") {
-                setSwapTicks((current) => ({ ...current, replace: true }));
-              }
+              // 「붙여 넣었어요」는 값을 바꿨다는 사람의 말이다. 교체 표시를 따로 한 번 더
+              // 누르게 하지 않는다. 실행 표시는 사람의 몫으로 남는다.
+              setSwapTicks((current) => ({ ...current, replace: true }));
               setIssued(null);
               purgeHostedCredentials(client);
             }}
@@ -803,11 +860,7 @@ function HostedWizardBody({
             className="flex min-w-0 flex-col gap-4"
             data-testid="hosted-wizard-doorbell-step"
           >
-            <StepHeading
-              step="doorbell"
-              connection={connection}
-              purpose={formatMessage("settings.doorbell.wizardStepPurpose")}
-            />
+            <StepHeading copy={hostedStepCopy("doorbell", connection)} />
             <DoorbellSection
               workspaceId={workspaceId}
               connectionId={connection.id}
@@ -827,7 +880,7 @@ function HostedWizardBody({
           <InlineBanner
             tone="neutral"
             separator={false}
-            message={HOSTED_CLOSED_NOTICE}
+            message={formatMessage("hostedAgents.wizard.closedNotice")}
             testId="hosted-wizard-closed"
           />
         )}
@@ -855,6 +908,7 @@ function HostedWizardBody({
           regenerating={regenerate.isPending}
           confirming={confirm.isPending}
           draftReady={draftReady(draft)}
+          channelCount={selectedChannels.length}
           onCreate={() => {
             setTouched(true);
             if (!draftReady(draft) || offline || busy) return;
@@ -865,7 +919,7 @@ function HostedWizardBody({
             regenerate.mutate();
           }}
           onConfirm={() => {
-            if (offline || busy) return;
+            if (offline || busy || selectedChannels.length === 0) return;
             confirm.mutate();
           }}
           onClose={onClose}
@@ -912,54 +966,50 @@ function draftReady(draft: Draft): boolean {
   );
 }
 
-function approvedChannelName(
+/** 끝나고 부를 채널. 시작한 채널이 승인됐으면 그곳, 아니면 승인한 첫 채널. */
+function openableChannelId(
   connection: HostedAgentConnection,
+  startChannelId: string | null
+): string | null {
+  const approved = connection.approvedChannelIds;
+  return approved.find((id) => uuidEq(id, startChannelId ?? undefined)) ?? approved[0] ?? null;
+}
+
+function channelNameOf(
+  channelId: string | null,
   channels: readonly ApprovalChannelInput[]
 ): string | null {
-  const first = connection.approvedChannelIds[0];
-  if (first === undefined) return null;
-  return channels.find((channel) => uuidEq(channel.id, first))?.label ?? null;
+  if (channelId === null) return null;
+  return channels.find((channel) => uuidEq(channel.id, channelId))?.label ?? null;
 }
 
 // ---- 진행 표시 --------------------------------------------------------------
 
 /**
- * 다섯 단계와 지금 자리.
+ * 네 단계와 지금 자리.
  *
  * 탭이 아니라 목록이다: 사람이 눌러서 이동할 수 있는 자리가 아니고, 다음 단계는
  * 이 화면이 아니라 서버가 연다. 순서가 있는 목록이므로 `ol` 이다.
  */
-function StepRail({ current, compact = false }: { current: number; compact?: boolean }) {
+function StepRail({ current, finished }: { current: number; finished: boolean }) {
   const formatMessage = useFormatMessage();
-  // 그록봇은 프롬프트 한 덩어리로 전하므로 기존 셋 + 초인종(선택) 넷이다(#3773 · #7467).
-  const steps: readonly { id: string; number: number; title: string }[] = compact
-    ? HOSTED_COMPACT_STEPS.map((item) => ({
-        id: `compact-${item.number}`,
-        number: item.number,
-        title: item.covers.includes("doorbell")
-          ? formatMessage("settings.doorbell.wizardStepCompactTitle")
-          : item.title,
-      }))
-    : HOSTED_WIZARD_STEPS.map((item) => ({
-        id: item.id,
-        number: item.number,
-        title:
-          item.id === "doorbell"
-            ? formatMessage("settings.doorbell.wizardStepTitle")
-            : item.title,
-      }));
   return (
-    <nav aria-label="연결 단계" className="pt-2" data-step-count={steps.length}>
+    <nav
+      aria-label={formatMessage("hostedAgents.wizard.railLabel")}
+      className="pt-2"
+      data-testid="hosted-step-rail"
+      data-step-count={HOSTED_RAIL_STEPS.length}
+    >
       <ol className="flex flex-wrap gap-2">
-        {steps.map((step) => {
+        {HOSTED_RAIL_STEPS.map((step) => {
           const state =
-            step.number === current
+            step.number === current && !finished
               ? "current"
-              : step.number < current
+              : step.number <= current
                 ? "done"
                 : "todo";
           return (
-            <li key={step.id} className="shrink-0">
+            <li key={step.number} className="shrink-0">
               <span
                 aria-current={state === "current" ? "step" : undefined}
                 // 세 상태를 가르는 것은 **바탕**이지 글자의 불투명도가 아니다
@@ -989,7 +1039,7 @@ function StepRail({ current, compact = false }: { current: number; compact?: boo
                 data-step-state={state}
               >
                 <span data-numeric>{step.number}</span>
-                <span>{step.title}</span>
+                <span>{formatMessage(step.titleKey)}</span>
               </span>
             </li>
           );
@@ -999,33 +1049,13 @@ function StepRail({ current, compact = false }: { current: number; compact?: boo
   );
 }
 
-function StepHeading({
-  step,
-  connection = null,
-  purpose,
-}: {
-  step: HostedWizardStep;
-  /**
-   * 5단계에서만 읽는다. 그 단계는 자기 자리에 머문 채 끝나므로, 활성이 된 뒤에도
-   * 「provider 설정의 값을 바꿔야 한다」가 그대로 서 있으면 이미 끝난 교체를 앞으로
-   * 할 일처럼 지시하게 된다.
-   */
-  connection?: HostedAgentConnection | null;
-  /** 있으면 단계 기계의 일반 purpose 대신 쓴다. Grok pairing 이 그 자리다. */
-  purpose?: string;
-}) {
+function StepHeading({ copy }: { copy: { titleKey: PlainMessageKey; leadKey: PlainMessageKey } | null }) {
   const formatMessage = useFormatMessage();
-  const spec = hostedStepSpec(step);
-  const title =
-    step === "doorbell"
-      ? formatMessage("settings.doorbell.wizardStepTitle")
-      : spec.title;
+  if (copy === null) return null;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <h3 className="break-keep text-body font-semibold text-ink">{title}</h3>
-      <p className="break-keep text-meta text-ink-muted">
-        {purpose ?? hostedStepPurpose(step, connection)}
-      </p>
+      <h3 className="break-keep text-body font-semibold text-ink">{formatMessage(copy.titleKey)}</h3>
+      <p className="break-keep text-meta text-ink-muted">{formatMessage(copy.leadKey)}</p>
     </div>
   );
 }
@@ -1053,7 +1083,7 @@ function PickerScreen({
   if (pending) {
     return (
       <div role="status">
-        <span className="sr-only">진행 중인 연결을 불러오는 중이에요.</span>
+        <span className="sr-only">{formatMessage("common.state.loading")}</span>
         <Skeleton ready={false} rows={3} className="p-0" />
       </div>
     );
@@ -1063,8 +1093,7 @@ function PickerScreen({
       return (
         <EmptyInvite
           className="px-0"
-          headline="호스티드 봇 초대는 소유자나 관리자만 다뤄요."
-          detail="이 워크스페이스의 관리자에게 연결을 요청하세요."
+          headline={formatMessage("hostedAgents.quickAdd.guideAdminOnly")}
           testId="hosted-wizard-denied"
         />
       );
@@ -1086,7 +1115,7 @@ function PickerScreen({
       <InlineBanner
         separator={false}
         message={hostedFailureMessage(formatMessage, "list", error)}
-        actionLabel="다시 시도"
+        actionLabel={formatMessage("common.action.retry")}
         onAction={onRetry}
         testId="hosted-wizard-list-error"
       />
@@ -1095,9 +1124,11 @@ function PickerScreen({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div>
-        <h3 className="text-body font-semibold text-ink">진행 중인 연결</h3>
+        <h3 className="text-body font-semibold text-ink">
+          {formatMessage("hostedAgents.wizard.pickerTitle")}
+        </h3>
         <p className="break-keep text-meta text-ink-muted">
-          이어서 진행하면 중단한 자리에서 다시 시작해요. 상태는 서버가 기억해요.
+          {formatMessage("hostedAgents.wizard.pickerLead")}
         </p>
       </div>
       <ul className="flex flex-col overflow-hidden rounded-md border border-line">
@@ -1115,11 +1146,8 @@ function PickerScreen({
                   {boundedLabel(nameFor(row.agentMemberId))}
                 </span>
                 <StatusChip tone={chipTone(row)}>
-                  {hostedStatusLabel(row.status)}
+                  {formatMessage(hostedConnectionListRow(row, Date.now()).statusKey)}
                 </StatusChip>
-              </span>
-              <span className="break-keep text-meta text-ink-muted">
-                {hostedStatusDetail(row)}
               </span>
             </button>
           </li>
@@ -1136,10 +1164,10 @@ function PickerScreen({
           onClick={onStartNew}
           data-testid="hosted-wizard-start-new"
         >
-          다른 에이전트 새로 연결
+          {formatMessage("hostedAgents.wizard.startNew")}
         </Button>
         <span className="break-keep text-meta text-ink-muted">
-          새 연결은 전용 에이전트를 하나 더 만들어요.
+          {formatMessage("hostedAgents.wizard.startNewNote")}
         </span>
       </div>
     </div>
@@ -1153,29 +1181,16 @@ function chipTone(connection: HostedAgentConnection) {
 
 // ---- 1. 이름 ----------------------------------------------------------------
 
-/** 시작 전 미리 안내(#3521): 값을 두 번 옮긴다는 사실을 1단계에서 먼저 말한다. */
-function TwoValuesPreview() {
-  return (
-    <DialogGroup
-      title={HOSTED_PREVIEW_HEADLINE}
-      divided={false}
-      wellClassName="flex flex-col gap-2 p-3"
-      data-testid="hosted-preview"
-    >
-      <ol className="flex min-w-0 flex-col gap-2">
-        {HOSTED_PREVIEW_STEPS.map((item) => (
-          <li key={item.id} className="flex min-w-0 flex-col gap-px">
-            <span className="break-keep text-body text-ink">
-              {item.order}: {item.label}
-            </span>
-            <span className="break-keep text-meta text-ink-muted">{item.detail}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="break-keep text-meta text-ink-muted">{HOSTED_PREVIEW_NOTE}</p>
-    </DialogGroup>
-  );
-}
+const PRESET_COPY: Record<HostedPresetId, { label: PlainMessageKey; detail: PlainMessageKey }> = {
+  generic: {
+    label: "hostedAgents.quickAdd.guideGenericName",
+    detail: "hostedAgents.quickAdd.guideGenericDetail",
+  },
+  grok: {
+    label: "hostedAgents.quickAdd.guideGrokName",
+    detail: "hostedAgents.quickAdd.guideGrokDetail",
+  },
+};
 
 function IdentityStep({
   draft,
@@ -1189,34 +1204,26 @@ function IdentityStep({
   setDraft: (next: Draft) => void;
   touched: boolean;
   presetId: HostedPresetId;
-  setPresetId: (next: HostedPresetId) => void;
+  /** 없으면 종류가 이미 정해진 길이라 묻지 않는다. */
+  setPresetId: ((next: HostedPresetId) => void) | null;
   disabled: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const nameIssue = agentDisplayNameIssue(draft.displayName);
   const handleIssue = agentHandleIssue(draft.handle);
-  const presetItems: ChoiceListItem[] = HOSTED_PRESETS.map((preset) => ({
-    id: preset.id,
-    label: preset.verified ? preset.label : `${preset.label} (확인되지 않음)`,
-    detail: preset.verified
-      ? preset.detail
-      : `${preset.detail} ${preset.unverifiedNote ?? ""}`.trim(),
-  }));
-  const authItems: ChoiceListItem[] = HOSTED_AUTH_MODE_CHOICES.map((choice) => ({
-    id: choice.id,
-    label: choice.label,
-    detail: choice.detail,
-    ...(choice.disabled ? { disabled: true } : {}),
+  const presetItems: ChoiceListItem[] = HOSTED_PRESETS.map(({ id }) => ({
+    id,
+    label: formatMessage(PRESET_COPY[id].label),
+    detail: formatMessage(PRESET_COPY[id].detail),
   }));
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <StepHeading step="identity" />
-      <TwoValuesPreview />
+      <StepHeading copy={hostedStepCopy("identity", null)} />
       <div className="flex min-w-0 flex-col gap-3">
         <Field
-          label="표시 이름"
+          label={formatMessage("hostedAgents.oauthName.nameLabel")}
           htmlFor="hosted-display-name"
-          hint="사람들이 목록과 대화에서 보는 이름이에요."
           error={touched && nameIssue ? agentDisplayNameIssueMessage(nameIssue) : null}
         >
           <Input
@@ -1226,14 +1233,13 @@ function IdentityStep({
             onChange={(event) =>
               setDraft({ ...draft, displayName: event.target.value })
             }
-            placeholder="Grok 리서치"
             data-testid="hosted-display-name"
           />
         </Field>
         <Field
-          label="핸들"
+          label={formatMessage("hostedAgents.oauthName.handleLabel")}
           htmlFor="hosted-handle"
-          hint="채널에서 이 이름으로 불러요. 영문 소문자, 숫자, 하이픈, 밑줄."
+          hint={formatMessage("hostedAgents.oauthName.handleHint")}
           error={touched && handleIssue ? agentHandleIssueMessage(handleIssue) : null}
         >
           <Input
@@ -1241,319 +1247,159 @@ function IdentityStep({
             value={draft.handle}
             disabled={disabled}
             onChange={(event) => setDraft({ ...draft, handle: event.target.value })}
-            placeholder="grok-research"
             data-testid="hosted-handle"
           />
         </Field>
       </div>
-      <ChoiceList
-        name="hosted-preset"
-        legend="어떤 에이전트를 붙이나요"
-        hint="preset은 설정 순서와 문구만 바꿔요. 만들어지는 연결은 같아요."
-        multiple={false}
-        items={presetItems}
-        selected={[presetId]}
-        onChange={(next) => setPresetId((next[0] ?? "generic") as HostedPresetId)}
-        disabled={disabled}
-        testId="hosted-preset"
-      />
-      <ChoiceList
-        name="hosted-auth-mode"
-        legend="인증 방식"
-        multiple={false}
-        items={authItems}
-        selected={[HOSTED_AUTH_MODE]}
-        onChange={() => undefined}
-        disabled={disabled}
-        testId="hosted-auth-mode"
-      />
+      {setPresetId !== null && (
+        <ChoiceList
+          name="hosted-preset"
+          legend={formatMessage("hostedAgents.wizard.presetLegend")}
+          multiple={false}
+          items={presetItems}
+          selected={[presetId]}
+          onChange={(next) => setPresetId((next[0] ?? "generic") as HostedPresetId)}
+          disabled={disabled}
+          testId="hosted-preset"
+        />
+      )}
     </div>
   );
 }
 
-// ---- 2. 연결 값 -------------------------------------------------------------
+// ---- 2. 붙여 넣을 글 --------------------------------------------------------
+
+/** 카드가 그리는 두 재료: 덩어리(없으면 값만)와 상대에 넣을 주소. */
+interface PasteMaterial {
+  prompt: PromptText | null;
+  address: { value: string; token: boolean };
+}
 
 function PairingStep({
   preset,
-  endpoint,
-  routineLabel,
+  prompt,
+  address,
   pairing,
   nowMs,
   onDone,
-}: {
+}: PasteMaterial & {
   preset: ReturnType<typeof hostedPreset>;
-  endpoint: string | null;
-  routineLabel: string;
   pairing: RevealedPairingChallenge;
   nowMs: number;
   onDone: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const grok = preset.id === "grok";
   const expiry = pairingExpiry(pairing.pairingExpiresAtMs, nowMs);
-  const rows = [
-    {
-      key: "Agent Port 주소",
-      value: endpoint ?? UNRESOLVABLE_ENDPOINT_NOTICE,
-      token: endpoint !== null,
-    },
-  ];
-  if (grok) {
-    rows.push({ key: "routine 이름", value: routineLabel, token: false });
-    rows.push({ key: "routine 지시", value: HOSTED_ROUTINE_TEMPLATE, token: false });
-  }
-  // 그록봇: 주소·routine·연결 값을 한 덩어리로 복사한다(#3773). 주소를 못 만들면
-  // 덩어리도 없고, 아래 직접 붙여 넣는 길이 사유를 말한다.
-  const promptInput =
-    grok && endpoint !== null
-      ? {
-          endpoint,
-          pairingCredential: pairing.pairingCredential,
-          routineLabel,
-        }
-      : null;
-  const prompt = promptInput
-    ? {
-        value: buildConnectPrompt(promptInput, { reveal: true, formatMessage }),
-        preview: buildConnectPrompt(promptInput, { reveal: false, formatMessage }),
-        label: "연결 프롬프트 복사",
-        subject: "그록봇에게 전할 연결 프롬프트",
-        hint: GROK_PROMPT_HINT,
-        testId: "hosted-prompt-copy",
-      }
-    : undefined;
-  const manual = (
-    <div className="flex min-w-0 flex-col gap-4">
-      <SetupSteps preset={preset} />
-      {endpoint && (
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyButton
-            value={endpoint}
-            label="주소 복사"
-            subject="Agent Port 주소"
-            testId="hosted-copy-endpoint"
-          />
-          {grok && (
-            <CopyButton
-              value={routineLabel}
-              label="routine 이름 복사"
-              subject="routine 이름"
-              testId="hosted-copy-routine"
-            />
-          )}
-        </div>
-      )}
-    </div>
-  );
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <StepHeading
-        step="pairing"
-        purpose={grok ? (prompt ? GROK_PROMPT_PURPOSE : GROK_PAIRING_PURPOSE) : undefined}
-      />
-      {prompt ? (
-        <>
-          {!preset.verified && preset.unverifiedNote && (
-            <p className="break-keep text-meta text-warn" data-testid="hosted-preset-unverified">
-              {preset.unverifiedNote}
-            </p>
-          )}
-        </>
-      ) : (
-        manual
-      )}
-      <OneTimeSecretCard
-        headline={
-          prompt
-            ? GROK_PROMPT_HEADLINE
-            : grok
-              ? GROK_PAIRING_REVEAL_HEADLINE
-              : PAIRING_REVEAL_HEADLINE
-        }
-        warning={PAIRING_REVEAL_WARNING}
-        notes={
-          prompt
-            ? [PAIRING_REVEAL_SCOPE_NOTE]
-            : grok
-              ? [PAIRING_NATURAL_LANGUAGE_HANDOFF, PAIRING_REVEAL_SCOPE_NOTE]
-              : [PAIRING_REVEAL_SCOPE_NOTE]
-        }
-        rows={prompt ? undefined : rows}
-        secretLabel="연결 값"
-        secret={pairing.pairingCredential}
-        copyLabel="연결 값 복사"
-        expiryLabel={expiry.label}
-        onDone={onDone}
-        doneLabel={prompt ? GROK_PROMPT_DONE_LABEL : undefined}
-        prompt={prompt}
-        testId="hosted-pairing-card"
-      />
-      {prompt && (
-        <details className="flex min-w-0 flex-col gap-3" data-testid="hosted-manual-steps">
-          <summary className="flex min-h-11 cursor-pointer items-center rounded-sm text-meta font-medium text-ink focus-visible:focus-ring active:bg-surface-pressed">
-            직접 붙여 넣는 순서 보기
-          </summary>
-          <div className="mt-2 flex min-w-0 flex-col gap-3">
-            {manual}
-            <KeyValueRows
-              rows={rows.map((row) => ({
-                key: row.key,
-                value: row.value,
-                numeric: row.token,
-                prose: !row.token,
-              }))}
-            />
-          </div>
-        </details>
-      )}
-    </div>
-  );
-}
-
-function SetupSteps({ preset }: { preset: ReturnType<typeof hostedPreset> }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <h4 className="text-meta font-medium text-ink">{preset.label} 설정 순서</h4>
-      {!preset.verified && preset.unverifiedNote && (
+      <StepHeading copy={hostedStepCopy("pairing", null)} />
+      {!preset.verified && (
         <p className="break-keep text-meta text-warn" data-testid="hosted-preset-unverified">
-          {preset.unverifiedNote}
+          {formatMessage("hostedAgents.wizard.grokNote")}
         </p>
       )}
-      <ol className="flex list-outside list-decimal flex-col gap-1 ps-4">
-        {preset.steps.map((line) => (
-          <li key={line} className="break-keep text-body text-ink-muted">
-            {line}
-          </li>
-        ))}
-      </ol>
-      {preset.leavesBehind && (
-        <p className="break-keep text-meta text-ink-muted">{preset.leavesBehind}</p>
-      )}
+      <OneTimeSecretCard
+        prompt={prompt && { ...prompt, testId: "hosted-prompt-copy" }}
+        address={address}
+        secretLabel={formatMessage("hostedAgents.listChip.methodCredential")}
+        secret={pairing.pairingCredential}
+        expiryLabel={
+          expiry.expired
+            ? formatMessage("hostedAgents.wizard.expiredTitle")
+            : formatMessage("hostedAgents.wizard.expiresIn", { minutes: expiry.minutes })
+        }
+        onDone={onDone}
+        testId="hosted-pairing-card"
+      />
     </div>
   );
 }
 
 // ---- 3. 감지 대기 -----------------------------------------------------------
 
+function RecheckButton({ checking, onRecheck }: { checking: boolean; onRecheck: () => void }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      aria-busy={checking || undefined}
+      onClick={onRecheck}
+      data-testid="hosted-recheck"
+    >
+      {checking && <Loader2 aria-hidden="true" className="spinner-busy" />}
+      {formatMessage(
+        checking ? "hostedAgents.oauthWait.checking" : "hostedAgents.oauthWait.checkNow"
+      )}
+    </Button>
+  );
+}
+
 function DetectingStep({
-  connection,
-  agentLabel,
-  agentHandle,
   checking,
   onRecheck,
   deadline,
   nowMs,
   verifiedPreset,
 }: {
-  connection: HostedAgentConnection;
-  agentLabel: string;
-  agentHandle: string;
   checking: boolean;
   onRecheck: () => void;
   deadline: HostedPairingDeadline | null;
   nowMs: number;
   verifiedPreset: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const countdown = deadline ? hostedDetectCountdown(deadline, nowMs) : null;
-  const causes = hostedDetectCauses(verifiedPreset);
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <StepHeading step="detecting" />
-      <EmptyInvite
-        className="px-0"
-        headline={
-          countdown?.expired
-            ? "연결 값이 만료됐어요."
-            : "아직 다이얼인이 오지 않았어요."
-        }
-        detail={
-          countdown?.expired
-            ? "시간이 지나 이 값은 통하지 않을 가능성이 높아요. 방금 실행했다면 지금 확인을 누르고, 아니면 아래 연결 값 다시 발급으로 새 값을 받으세요."
-            : "AI 회사 설정에 값을 넣고 커넥터나 routine을 한 번 실행하면 이 화면이 바뀌어요. 이 창을 열어 둔 채로 다녀와도 돼요."
-        }
-        actions={
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-busy={checking || undefined}
-            onClick={onRecheck}
-            data-testid="hosted-recheck"
-          >
-            {checking && <Loader2 aria-hidden="true" className="spinner-busy" />}
-            {checking ? "확인 중" : "지금 확인"}
-          </Button>
-        }
-        testId="hosted-detecting-empty"
-      />
-      {countdown !== null && (
-        <div
-          className="flex min-w-0 flex-col gap-1"
-          data-testid="hosted-detect-countdown"
-        >
-          <h4 className="text-meta font-medium text-ink">{HOSTED_COUNTDOWN_TITLE}</h4>
+      <StepHeading copy={hostedStepCopy("detecting", null)} />
+      <div className="flex min-w-0 flex-col items-start gap-3">
+        {countdown !== null && (
           <p
+            role="status"
             className={cn(
-              "break-keep text-body font-medium",
+              "break-keep text-body",
               countdown.expired || countdown.urgent ? "text-warn" : "text-ink"
             )}
-            data-testid="hosted-detect-countdown-label"
+            data-testid="hosted-detect-countdown"
           >
-            {countdown.label}
+            {countdown.expired
+              ? formatMessage("hostedAgents.wizard.detectExpired")
+              : formatMessage(
+                  countdown.atMost
+                    ? "hostedAgents.wizard.detectLeftAtMost"
+                    : "hostedAgents.wizard.detectLeft",
+                  { minutes: countdown.minutes }
+                )}
           </p>
-          <p role="status" className="break-keep text-body text-ink-muted">
-            {countdown.guidance}
-          </p>
-          {countdown.basisNote !== "" && (
-            <p className="break-keep text-meta text-ink-muted">{countdown.basisNote}</p>
-          )}
-        </div>
-      )}
-      <details
-        open={countdown?.urgent || undefined}
-        className="flex min-w-0 flex-col gap-2"
-        data-testid="hosted-detect-causes"
+        )}
+        {/* 만료로 셈한 뒤에도 남는다: 이 기기의 시계가 틀렸을 수 있다. */}
+        <RecheckButton checking={checking} onRecheck={onRecheck} />
+      </div>
+      <Fold
+        summary={formatMessage("hostedAgents.wizard.causesTitle")}
+        open={countdown?.urgent}
+        testId="hosted-detect-causes"
       >
-        <summary className="flex min-h-11 cursor-pointer items-center rounded-sm text-meta font-medium text-ink focus-visible:focus-ring active:bg-surface-pressed">
-          {HOSTED_DETECT_CAUSES_TITLE}
-        </summary>
-        <p className="mt-2 break-keep text-meta text-ink-muted">{HOSTED_DETECT_CAUSES_NOTE}</p>
-        <ol className="mt-2 flex list-outside list-decimal flex-col gap-2 ps-4">
-          {causes.map((cause) => (
-            <li key={cause.id} className="break-keep text-body text-ink">
-              {cause.label}
-              <span className="block text-meta text-ink-muted">{cause.detail}</span>
+        <ol className="flex list-outside list-decimal flex-col gap-2 ps-4">
+          {hostedDetectCauses(verifiedPreset).map((cause) => (
+            <li key={cause} className="break-keep text-body text-ink">
+              {formatMessage(cause)}
             </li>
           ))}
         </ol>
-      </details>
-      <KeyValueRows
-        rows={connectionFacts(connection, agentLabel, agentHandle).map((fact) => ({
-          key: fact.key,
-          value: fact.value,
-          numeric: fact.token,
-          prose: !fact.token,
-        }))}
-      />
+      </Fold>
     </div>
   );
 }
 
 // ---- 만료 -------------------------------------------------------------------
 
-function ExpiredStep({ connection }: { connection: HostedAgentConnection }) {
+function ExpiredStep() {
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <StepHeading step="expired" />
-      <InlineBanner
-        separator={false}
-        message={hostedStatusDetail(connection)}
-        testId="hosted-expired"
-      />
-      <p className="break-keep text-body text-ink-muted">
-        이미 넣어 둔 값은 더 이상 통하지 않아요. 새 값을 발급하면 AI 회사 설정의
-        값을 그것으로 바꿔야 해요.
-      </p>
+    <div className="flex min-w-0 flex-col gap-6" data-testid="hosted-expired">
+      <StepHeading copy={hostedStepCopy("expired", null)} />
     </div>
   );
 }
@@ -1561,20 +1407,19 @@ function ExpiredStep({ connection }: { connection: HostedAgentConnection }) {
 // ---- 4. 사람 확인 -----------------------------------------------------------
 
 function ApprovalStep({
-  connection,
   agentLabel,
   agentHandle,
   channels,
   channelsReady,
   rosterUnread,
   onRetryRoster,
-  channelSelection,
+  selectedChannels,
   setChannelSelection,
+  startChannelId,
   scopeSelection,
   setScopeSelection,
   disabled,
 }: {
-  connection: HostedAgentConnection;
   agentLabel: string;
   agentHandle: string;
   channels: readonly ApprovalChannelInput[];
@@ -1583,50 +1428,65 @@ function ApprovalStep({
   /** 명부 읽기가 실패했고 받아 둔 명부가 없다(#5966). 목록 위에 그 사실과 「다시 시도」가 선다. */
   rosterUnread: boolean;
   onRetryRoster: () => void;
-  channelSelection: string[];
+  /** 고른 것 중 지금 승인할 수 있는 채널. 잠긴 줄이 된 채널은 고른 채로 남지 않는다. */
+  selectedChannels: string[];
   setChannelSelection: (next: string[]) => void;
+  /** 연결을 시작한 채널. 목록 맨 위에 서고, 고를 수 없으면 까닭을 말한다(#8037). */
+  startChannelId: string | null;
   scopeSelection: string[];
   setScopeSelection: (next: string[]) => void;
   disabled: boolean;
 }) {
   const formatMessage = useFormatMessage();
-  const channelItems: ChoiceListItem[] = channelApprovalChoices(channels).map(
-    (choice) => ({
-      id: choice.id,
-      label: choice.label,
-      detail: choice.detailKey ? formatMessage(choice.detailKey) : choice.detail,
-      ...(choice.disabled ? { disabled: true } : {}),
-    })
-  );
-  // 다시 읽은 목록에서 잠긴 줄이 된 채널은 고른 채로 남지 않는다(체크된 채 못 푸는 줄이 되지 않게).
-  const selectedChannels = approvableChannelIds(channels, channelSelection);
-  const scopeItems: ChoiceListItem[] = HOSTED_SCOPE_CHOICES.map((choice) => ({
+  const start = startChannelId === null ? null : startChannelState(channels, startChannelId);
+  const isStart = (id: string) => uuidEq(id, startChannelId ?? undefined);
+  const choices = channelApprovalChoices(channels);
+  const channelItems: ChoiceListItem[] = [
+    ...choices.filter((choice) => isStart(choice.id) && !choice.disabled),
+    ...choices.filter((choice) => !isStart(choice.id) || choice.disabled),
+  ].map((choice) => ({
     id: choice.id,
     label: choice.label,
-    detail: choice.required
-      ? `${choice.detail} ${choice.requiredReason ?? ""}`.trim()
-      : choice.detail,
+    detail: formatMessage(choice.detailKey),
+    ...(choice.disabled ? { disabled: true } : {}),
+  }));
+  const scopeItems: ChoiceListItem[] = HOSTED_SCOPE_CHOICES.map((choice) => ({
+    id: choice.id,
+    label: formatMessage(choice.labelKey),
+    detail: formatMessage(choice.detailKey),
     ...(choice.required ? { locked: true } : {}),
   }));
   const scopes = normalizeScopes(scopeSelection);
-  const approvedCount = channelApprovalChoices(channels).filter(
-    (choice) => !choice.disabled && channelSelection.includes(choice.id)
-  ).length;
+  const summary = scopeSummaryKeys(scopes);
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <StepHeading step="approval" />
+      <StepHeading copy={hostedStepCopy("approval", null)} />
       <KeyValueRows
-        rows={connectionFacts(connection, agentLabel, agentHandle).map((fact) => ({
-          key: fact.key,
-          value: fact.value,
-          numeric: fact.token,
-          prose: !fact.token,
-        }))}
+        rows={[
+          {
+            key: formatMessage("hostedAgents.entry.agentLabel"),
+            value:
+              agentLabel.trim() !== "" && agentHandle !== ""
+                ? formatMessage("attachments.status.pairDot", {
+                    first: boundedLabel(agentLabel),
+                    second: `@${agentHandle}`,
+                  })
+                : hostedAgentFactLabel(agentLabel, agentHandle),
+            prose: true,
+          },
+        ]}
       />
-      <p className="break-keep text-body text-ink" data-testid="hosted-security-note">
-        {APPROVAL_SECURITY_NOTE}
-      </p>
+      {channelsReady && start?.kind === "blocked" && (
+        <DialogNote kind="unknown" data-testid="hosted-start-channel-blocked">
+          <p className="break-keep text-body text-ink">
+            {formatMessage("hostedAgents.wizard.startChannelBlocked", {
+              channel: start.channel.label,
+            })}
+          </p>
+          <p className="break-keep text-meta text-ink-muted">{formatMessage(start.reasonKey)}</p>
+        </DialogNote>
+      )}
       {!channelsReady ? (
         <div data-testid="hosted-channels-loading">
           <Skeleton ready={false} rows={3} className="p-0" />
@@ -1634,8 +1494,8 @@ function ApprovalStep({
       ) : channelItems.length === 0 ? (
         <EmptyInvite
           className="px-0"
-          headline="승인할 채널이 없어요."
-          detail="채널을 먼저 만들고 다시 열면 그 채널을 승인할 수 있어요."
+          headline={formatMessage("hostedAgents.wizard.noChannels")}
+          detail={formatMessage("hostedAgents.wizard.noChannelsDetail")}
           testId="hosted-approval-no-channels"
         />
       ) : (
@@ -1651,8 +1511,7 @@ function ApprovalStep({
         )}
         <ChoiceList
           name="hosted-channels"
-          legend="닿을 채널"
-          hint="고른 채널에서만 이 에이전트가 부름을 받아요."
+          legend={formatMessage("hostedAgents.wizard.channelsLegend")}
           multiple
           items={channelItems}
           selected={selectedChannels}
@@ -1662,29 +1521,42 @@ function ApprovalStep({
         />
         </>
       )}
-      <ChoiceList
-        name="hosted-scopes"
-        legend="열어 줄 권한"
-        multiple
-        items={scopeItems}
-        selected={scopes}
-        onChange={setScopeSelection}
-        disabled={disabled}
-        testId="hosted-scopes"
-      />
-      <DialogGroup divided={false}>
-        <DialogNote kind="scope">
-          <p className="break-keep text-body text-ink" data-testid="hosted-consequence">
-            {approvalConsequence(agentLabel, approvedCount, scopes)}
-          </p>
-          <p className="break-keep text-meta text-ink-muted">{APPROVAL_CHANGE_NOTE}</p>
-        </DialogNote>
-      </DialogGroup>
+      {/* 기본 권한은 한 줄로 접는다. 켜진 권한의 이름은 접힌 채로도 보이고, 펼치면 줄마다 결과가 있다. */}
+      <Fold
+        testId="hosted-scopes-fold"
+        summary={
+          <span className="text-body">
+            <span className="pe-2">{formatMessage("hostedAgents.wizard.scopesTitle")}</span>
+            <span className="text-ink" data-testid="hosted-consequence">
+              {summary.length === 0
+                ? formatMessage("hostedAgents.wizard.scopesConnectOnly")
+                : summary.map((key, index) => (
+                    <span key={key}>
+                      {index > 0 && " · "}
+                      {formatMessage(key)}
+                    </span>
+                  ))}
+            </span>
+          </span>
+        }
+      >
+        <ChoiceList
+          name="hosted-scopes"
+          legend={formatMessage("hostedAgents.wizard.scopesTitle")}
+          hint={formatMessage("hostedAgents.wizard.scopesNote")}
+          multiple
+          items={scopeItems}
+          selected={scopes}
+          onChange={setScopeSelection}
+          disabled={disabled}
+          testId="hosted-scopes"
+        />
+      </Fold>
     </div>
   );
 }
 
-// ---- 5. 자격증명 교체과 활성 -------------------------------------------------
+// ---- 5. 자격증명 교체와 활성 -------------------------------------------------
 
 /** 교체 체크리스트(#3521). 두 줄은 사람이 표시하고, 마지막 줄은 서버가 채운다. */
 function SwapChecklist({
@@ -1696,20 +1568,20 @@ function SwapChecklist({
   ticks: { replace: boolean; run: boolean };
   onTicks: (next: { replace: boolean; run: boolean }) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const rows = hostedSwapRows(connection, ticks);
-  const active = connection.status === "active";
   const items: ChoiceListItem[] = rows.map((row) => ({
     id: row.id,
-    label: row.label,
+    label: formatMessage(row.labelKey),
     detail: "",
-    // 활성이면 전부 끝난 줄로 잠근다. 서버가 채우는 줄은 활성 전까지 눌러 볼 수 없다.
-    ...(active ? { locked: true } : row.manual ? {} : { disabled: true }),
+    // 서버가 채우는 줄은 눌러 볼 수 없다.
+    ...(row.manual ? {} : { disabled: true }),
   }));
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid="hosted-swap-checklist">
       <ChoiceList
         name="hosted-swap"
-        legend={active ? `${HOSTED_SWAP_TITLE}: ${HOSTED_SWAP_DONE_NOTE}` : HOSTED_SWAP_TITLE}
+        legend={formatMessage("hostedAgents.wizard.checklistTitle")}
         multiple
         items={items}
         selected={rows.filter((row) => row.done && row.manual).map((row) => row.id)}
@@ -1725,179 +1597,129 @@ function SwapChecklist({
 
 function ActivationStep({
   connection,
-  agentLabel,
   agentHandle,
   issued,
+  prompt,
+  address,
   ticks,
   onTicks,
   stall,
   appManaged,
   checking,
+  channelId,
   channelName,
   onRecheck,
   onOpenDoorbell,
-  swapPrompt,
+  onOpenChannel,
   onDone,
-}: {
-  swapPrompt: { endpoint: string; routineLabel: string } | null;
+}: PasteMaterial & {
   ticks: { replace: boolean; run: boolean };
   onTicks: (next: { replace: boolean; run: boolean }) => void;
-  stall: { cause: string; action: string } | null;
+  stall: PlainMessageKey | null;
   appManaged: boolean;
   connection: HostedAgentConnection;
-  agentLabel: string;
   agentHandle: string;
   issued: RevealedActiveCredential | null;
   checking: boolean;
+  /** 끝나고 부를 채널. 승인한 채널이 없으면 null. */
+  channelId: string | null;
   channelName: string | null;
   onRecheck: () => void;
   onOpenDoorbell: () => void;
+  onOpenChannel: (channelId: string) => void;
   onDone: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const waiting = awaitingProof(connection);
-  const mention = testMentionGate(connection);
-  const firstChannel = connection.approvedChannelIds[0];
 
-  return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <StepHeading step="activation" connection={connection} />
-      {!appManaged && issued === null && (
-        <SwapChecklist connection={connection} ticks={ticks} onTicks={onTicks} />
-      )}
-      {stall !== null && issued === null && (
-        <div
-          role="status"
-          className="flex min-w-0 flex-col gap-1 rounded-md border border-line-strong p-3"
-          data-testid="hosted-swap-stall"
-        >
-          <p className="break-keep text-body font-medium text-ink">{stall.cause}</p>
-          <p className="break-keep text-meta text-ink-muted">{stall.action}</p>
-        </div>
-      )}
-      {issued !== null ? (
-        <>
+  if (issued !== null) {
+    return (
+      <div className="flex min-w-0 flex-col gap-6">
+        <StepHeading copy={hostedStepCopy("activation", null)} />
         <OneTimeSecretCard
-          headline={ACTIVE_REVEAL_HEADLINE}
-          warning={ACTIVE_REVEAL_WARNING}
-          notes={[ACTIVE_REVEAL_PROOF_NOTE]}
-          secretLabel="Agent Port 자격증명"
+          prompt={prompt && { ...prompt, testId: "hosted-swap-prompt-copy" }}
+          address={address}
+          secretLabel={formatMessage("hostedAgents.wizard.newValueLabel")}
           secret={issued.credential}
-          copyLabel="자격증명 복사"
           onDone={onDone}
-          doneLabel={swapPrompt ? GROK_SWAP_DONE_LABEL : undefined}
-          prompt={
-            swapPrompt
-              ? {
-                  value: buildSwapPrompt({
-                    endpoint: swapPrompt.endpoint,
-                    activeCredential: issued.credential,
-                    routineLabel: swapPrompt.routineLabel,
-                  }),
-                  preview: buildSwapPrompt(
-                    {
-                      endpoint: swapPrompt.endpoint,
-                      activeCredential: issued.credential,
-                      routineLabel: swapPrompt.routineLabel,
-                    },
-                    { reveal: false }
-                  ),
-                  label: "교체 프롬프트 복사",
-                  subject: "그록봇에게 전할 교체 프롬프트",
-                  hint: GROK_SWAP_HINT,
-                  testId: "hosted-swap-prompt-copy",
-                }
-              : undefined
-          }
           testId="hosted-active-card"
         />
+      </div>
+    );
+  }
+
+  if (awaitingProof(connection)) {
+    return (
+      <div className="flex min-w-0 flex-col gap-6">
+        <StepHeading copy={hostedStepCopy("activation", null)} />
         {!appManaged && (
           <SwapChecklist connection={connection} ticks={ticks} onTicks={onTicks} />
         )}
-        </>
-      ) : waiting ? (
+        {stall !== null && (
+          <p
+            role="status"
+            className="min-w-0 break-keep rounded-md border border-line-strong p-3 text-body text-ink"
+            data-testid="hosted-swap-stall"
+          >
+            {formatMessage(stall)}
+          </p>
+        )}
         <EmptyInvite
-          className="px-0"
-          headline="새 자격증명으로 첫 요청이 오기를 기다리는 중이에요."
+          className="px-0 py-0"
+          headline={formatMessage("hostedAgents.wizard.waitingTitle")}
           detail={
-            stall !== null
-              ? "위 안내를 따른 뒤 지금 확인을 눌러 보세요."
-              : appManaged
-              ? "이 맥의 연결 값은 앱이 바꿔 뒀어요. Claude Code를 한 번 열어 첫 요청이 성공하면 활성이 돼요."
-              : "AI 회사 설정의 값을 새 자격증명으로 바꾸고 커넥터나 routine을 한 번 실행하세요. 그 요청이 성공해야 활성이 돼요."
+            appManaged ? formatMessage("hostedAgents.wizard.waitingAppDetail") : undefined
           }
-          actions={
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              aria-busy={checking || undefined}
-              onClick={onRecheck}
-              data-testid="hosted-recheck"
-            >
-              {checking && <Loader2 aria-hidden="true" className="spinner-busy" />}
-              {checking ? "확인 중" : "지금 확인"}
-            </Button>
-          }
+          actions={<RecheckButton checking={checking} onRecheck={onRecheck} />}
           testId="hosted-awaiting-proof"
         />
-      ) : (
-        <div className="flex min-w-0 flex-col gap-3">
-          <p className="break-keep text-body text-ink" data-testid="hosted-active-note">
-            {hostedStatusDetail(connection)}
-          </p>
-          {mention.allowed && firstChannel ? (
-            <div className="flex min-w-0 flex-col gap-2">
-              <p className="break-keep text-body text-ink-muted">
-                {testMentionSentence(channelName ?? "승인한 채널", agentHandle)}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="secondary" size="sm" asChild>
-                  <Link
-                    to={`/c/${normalizedId(firstChannel)}?firstMention=${normalizedId(connection.agentMemberId)}`}
-                    data-testid="hosted-test-mention"
-                  >
-                    채널 열고 테스트 멘션
-                  </Link>
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={onOpenDoorbell}
-                  data-testid="hosted-wizard-open-doorbell"
-                >
-                  {formatMessage("settings.doorbell.wizardOpenButton")}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex min-w-0 flex-col gap-2">
-              <p className="break-keep text-body text-ink-muted" data-testid="hosted-mention-blocked">
-                {mention.blockedCopy}
-              </p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="self-start"
-                onClick={onOpenDoorbell}
-                data-testid="hosted-wizard-open-doorbell"
-              >
-                {formatMessage("settings.doorbell.wizardOpenButton")}
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-      <KeyValueRows
-        rows={connectionFacts(connection, agentLabel, agentHandle).map((fact) => ({
-          key: fact.key,
-          value: fact.value,
-          numeric: fact.token,
-          prose: !fact.token,
-        }))}
-      />
+      </div>
+    );
+  }
+
+  const callable = testMentionGate(connection).allowed && channelId !== null;
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 className="break-keep text-body font-semibold text-ink">
+          {formatMessage("hostedAgents.oauthConnected.title")}
+        </h3>
+        <p
+          className="break-keep text-meta text-ink-muted"
+          data-testid={callable ? "hosted-active-note" : "hosted-mention-blocked"}
+        >
+          {callable
+            ? formatMessage("hostedAgents.oauthConnected.tryDetail", {
+                handle: agentHandle,
+                handleJosa: josa(agentHandle),
+              })
+            : formatMessage("hostedAgents.oauthConnected.noChannelDetail")}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {callable && (
+          <Button size="sm" asChild>
+            <Link
+              to={`/c/${normalizedId(channelId)}?firstMention=${normalizedId(connection.agentMemberId)}`}
+              // 마법사가 셸에 떠 있으면 길이 바뀌어도 창이 남는다. 입력 칸에 @이름을 넣고 창을 닫는다(#8037).
+              onClick={() => onOpenChannel(channelId)}
+              data-testid="hosted-test-mention"
+            >
+              {formatMessage("hostedAgents.oauthConnected.tryAction", {
+                channel: channelName ?? formatMessage("workspace.directory.unnamedChannel"),
+              })}
+            </Link>
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={onOpenDoorbell}
+          data-testid="hosted-wizard-open-doorbell"
+        >
+          {formatMessage("settings.doorbell.wizardOpenButton")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -1916,6 +1738,7 @@ function WizardActions({
   regenerating,
   confirming,
   draftReady: ready,
+  channelCount,
   onCreate,
   onRegenerate,
   onConfirm,
@@ -1934,18 +1757,20 @@ function WizardActions({
   regenerating: boolean;
   confirming: boolean;
   draftReady: boolean;
+  /** 승인할 수 있게 고른 채널 수. 0이면 부를 곳이 없는 에이전트가 되므로 승인을 잠근다(#8037). */
+  channelCount: number;
   onCreate: () => void;
   onRegenerate: () => void;
   onConfirm: () => void;
   onClose: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  // 값이 떠 있는 동안 나가는 길은 그 카드의 「저장했습니다」 하나다. 닫기 버튼을
+  // 값이 떠 있는 동안 나가는 길은 그 카드의 「붙여 넣었어요」 하나다. 닫기 버튼을
   // 함께 세우면 다시 만들 수 없는 값 옆에 그것을 버리는 버튼을 놓는 셈이다.
   if (holdingSecret) {
     return (
       <p className="text-meta text-ink-muted" data-testid="hosted-hold-note">
-        값을 옮긴 뒤 카드의 마지막 버튼을 눌러 이어가요.
+        {formatMessage("hostedAgents.wizard.holdNote")}
       </p>
     );
   }
@@ -1957,7 +1782,8 @@ function WizardActions({
   }
 
   const regen = regenerateGate(connection);
-  const confirmState = confirmStateGate(connection);
+  const noChannel = channelCount === 0;
+  const confirmLocked = offline || busy || !confirmStateGate(connection).allowed || noChannel;
 
   if (screen === "doorbell") {
     const hasDoorbell =
@@ -1998,7 +1824,9 @@ function WizardActions({
             data-testid="hosted-regenerate"
           >
             {regenerating && <Loader2 aria-hidden="true" className="spinner-busy" />}
-            {regenerating ? "발급 중" : "연결 값 다시 발급"}
+            {formatMessage(
+              regenerating ? "hostedAgents.wizard.regenerating" : "hostedAgents.wizard.regenerate"
+            )}
           </Button>
         ) : (
           // 사유는 호버 뒤가 아니라 글로 선다. 잠긴 컨트롤 옆에 tooltip 만 다는
@@ -2010,6 +1838,16 @@ function WizardActions({
             {regen.blockedCopy}
           </p>
         ))}
+      {screen === "approval" && noChannel && (
+        // 잠긴 까닭은 단추 옆에 글로 선다. 단추가 같은 글을 가리킨다.
+        <p
+          id="hosted-confirm-blocked"
+          className="break-keep text-meta text-ink-muted"
+          data-testid="hosted-confirm-blocked"
+        >
+          {formatMessage("hostedAgents.wizard.pickChannel")}
+        </p>
+      )}
       <CloseAction busy={busy} onClose={onClose} />
       {screen === "identity" && (
         <Button
@@ -2022,23 +1860,26 @@ function WizardActions({
           data-testid="hosted-create"
         >
           {creating && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {creating ? "만드는 중" : "연결 만들기"}
+          {formatMessage(creating ? "hostedAgents.wizard.creating" : "hostedAgents.list.create")}
         </Button>
       )}
       {screen === "approval" && (
         <Button
           type="button"
           size="sm"
-          aria-disabled={offline || busy || !confirmState.allowed || undefined}
+          aria-disabled={confirmLocked || undefined}
+          aria-describedby={noChannel ? "hosted-confirm-blocked" : undefined}
           aria-busy={confirming || undefined}
-          className={cn(
-            (offline || busy || !confirmState.allowed) && "opacity-50"
-          )}
-          onClick={onConfirm}
+          className={cn(confirmLocked && "opacity-50")}
+          onClick={() => {
+            if (!confirmLocked) onConfirm();
+          }}
           data-testid="hosted-confirm"
         >
           {confirming && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {confirming ? "승인 저장 중" : "이 범위로 승인"}
+          {formatMessage(
+            confirming ? "hostedAgents.wizard.approving" : "hostedAgents.wizard.approve"
+          )}
         </Button>
       )}
     </>
@@ -2062,6 +1903,7 @@ function WizardActions({
  * 같은 표시를 쓴다.
  */
 function CloseAction({ busy, onClose }: { busy: boolean; onClose: () => void }) {
+  const formatMessage = useFormatMessage();
   return (
     <Button
       type="button"
@@ -2075,7 +1917,7 @@ function CloseAction({ busy, onClose }: { busy: boolean; onClose: () => void }) 
       }}
       data-testid="hosted-close"
     >
-      닫기
+      {formatMessage("common.action.close")}
     </Button>
   );
 }

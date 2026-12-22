@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DOORBELL_PRECHECK_ITEMS, DOORBELL_PRECHECK_NOTE } from "./doorbell";
-import { EXTERNAL_PICKER_COPY, externalPresetCards, externalPresetSeed } from "./externalPresets";
+import { EXTERNAL_PICKER_COPY, externalPresetCards, externalPresetSeed, numberedIdentitySeed } from "./externalPresets";
 
 describe("externalPresetCards (#3523)", () => {
   it("추천은 감지가 앱을 봤을 때만 그록봇에 붙는다", () => {
@@ -43,5 +43,39 @@ describe("초인종 사전 점검 문구 (#3523 · #7467)", () => {
     expect(DOORBELL_PRECHECK_ITEMS[0]).toContain("MOMO_DOORBELL_ENABLED");
     expect(DOORBELL_PRECHECK_NOTE).toContain("초인종");
     expect(DOORBELL_PRECHECK_NOTE).toContain("미리 확인할 수 없어요");
+  });
+});
+
+describe("채널에서 연 연결의 저절로 채운 이름 (#8037)", () => {
+  const member = (displayName: string, handle: string) => ({ displayName, handle });
+
+  it("겹치지 않으면 번호 없이, 종류의 핸들을 쓴다", () => {
+    expect(numberedIdentitySeed("generic", "에이전트", [])).toEqual({
+      displayName: "에이전트",
+      handle: "agent",
+      number: 1,
+    });
+    expect(numberedIdentitySeed("grok", "그록봇", [])).toEqual({
+      displayName: "그록봇",
+      handle: "grokbot",
+      number: 1,
+    });
+  });
+
+  it("이름이나 핸들 어느 쪽이 겹쳐도 둘에 같은 번호를 붙인다(대소문자 무시)", () => {
+    expect(numberedIdentitySeed("generic", "Agent", [member("도우미", "AGENT")])).toMatchObject({
+      displayName: "Agent 2",
+      handle: "agent-2",
+    });
+    expect(
+      numberedIdentitySeed("generic", "Agent", [member("agent", "helper"), member("x", "agent-2")])
+    ).toMatchObject({ displayName: "Agent 3", handle: "agent-3" });
+  });
+
+  it("서버만 아는 겹침은 다음 번호부터 다시 찾는다", () => {
+    expect(numberedIdentitySeed("generic", "Agent", [member("x", "agent-3")], 3)).toMatchObject({
+      handle: "agent-4",
+      number: 4,
+    });
   });
 });

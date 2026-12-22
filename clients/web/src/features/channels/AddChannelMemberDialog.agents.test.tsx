@@ -42,6 +42,7 @@ const listOwnSeatRequestsMock = vi.fn();
 const requestSeatMock = vi.fn();
 const withdrawSeatMock = vi.fn();
 const fetchRosterMock = vi.fn();
+const createConnectionMock = vi.fn();
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
@@ -53,6 +54,7 @@ vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => ({
   listAddableHostedTeamAgents: (...args: unknown[]) => listAddableMock(...args),
   approveHostedTeamAgentQuickAdd: (...args: unknown[]) => approveQuickAddMock(...args),
   getHostedConnection: (...args: unknown[]) => getConnectionMock(...args),
+  createHostedConnection: (...args: unknown[]) => createConnectionMock(...args),
   listHostedConnections: (...args: unknown[]) => listConnectionsMock(...args),
   listOwnHostedAgentSeatRequests: (...args: unknown[]) => listOwnSeatRequestsMock(...args),
   requestHostedAgentSeat: (...args: unknown[]) => requestSeatMock(...args),
@@ -199,6 +201,7 @@ beforeEach(() => {
   listAddableMock.mockReset();
   approveQuickAddMock.mockReset();
   getConnectionMock.mockReset();
+  createConnectionMock.mockReset();
   listConnectionsMock.mockReset();
   listOwnSeatRequestsMock.mockReset();
   requestSeatMock.mockReset();
@@ -769,6 +772,74 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     const testing = document.querySelector<HTMLElement>('[data-testid="agent-guide-testing"]')!;
     expect(testing.querySelectorAll("button")).toHaveLength(0);
     expect(document.querySelector('[data-testid="agent-connect-guide-dialog"]')?.textContent ?? "").not.toMatch(/[가-힣]/);
+  });
+
+  it("#8037: 일반 멤버는 안내에서 연결을 시작할 수 없고 까닭을 읽으며, 눌러도 만들기 요청은 0회다", async () => {
+    directoryState.members = directoryState.members.map((member) =>
+      member.id === ME ? { ...member, role: "member" } : member
+    );
+    await mount();
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="quick-add-connect-other"], [data-testid="quick-add-empty-connect"]'
+        )!
+        .click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="guide-admin-only"]')?.textContent).toBe(
+      "소유자·관리자만 연결할 수 있어요."
+    );
+    for (const id of ["guide-connect-grok", "guide-connect-generic"]) {
+      const button = document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+      expect(button.getAttribute("aria-disabled"), id).toBe("true");
+      expect(button.getAttribute("aria-describedby"), id).toBe("guide-admin-only");
+      await act(async () => button.click());
+    }
+    await flush();
+    expect(createConnectionMock).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="hosted-agent-wizard"]')).toBeNull();
+    expect(document.querySelector('[data-testid="agent-connect-guide-dialog"]')).not.toBeNull();
+  });
+
+  it("#8037: 관리자가 고르면 같은 자리에 연결 창이 서고, 명부와 겹치지 않는 이름으로 만든다. 그만두면 연 자리를 되돌린다", async () => {
+    directoryState.members = [
+      ...directoryState.members,
+      makeMember("00000000-0000-7000-8000-000000000409", { kind: "agent", displayName: "도우미", handle: "agent" }),
+    ];
+    createConnectionMock.mockRejectedValue(new Error("offline"));
+    const onAfterClose = vi.fn();
+    await mount();
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents", onAfterClose });
+    });
+    await flush();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="quick-add-connect-other"]')!.click();
+    });
+    await flush();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="guide-connect-generic"]')!.click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="agent-connect-guide-dialog"]')).toBeNull();
+    expect(document.querySelector('[data-testid="hosted-agent-wizard"]')).not.toBeNull();
+    expect(createConnectionMock).toHaveBeenCalledWith(WS, {
+      displayName: "에이전트 2",
+      handle: "agent-2",
+      authMode: "static_bearer",
+    });
+    expect(onAfterClose).not.toHaveBeenCalled();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="hosted-close"]')!.click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="hosted-agent-wizard"]')).toBeNull();
+    expect(onAfterClose).toHaveBeenCalledTimes(1);
   });
 
   it("보안 회귀(r2 High): 기존 읽기 승인 날짜·시각을 서로 다르게 표시하고 승인 전 글 읽기를 알리며, ID·시각 누락 후보는 잠그고 승인 요청 0회를 유지한다", async () => {

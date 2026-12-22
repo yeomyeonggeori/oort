@@ -12,6 +12,10 @@ export interface HostedWizardLaunch {
   handle: string;
   connectionId?: string;
   autoAdvance?: "create" | "regenerate";
+  /** 저절로 채운 이름의 번호(1 = 번호 없음). 서버에서 겹치면 다음 번호로 다시 묻는다. 없으면 겹침을 그대로 말한다. */
+  seedNumber?: number;
+  /** 연결을 시작한 채널. 승인 화면에 골라져 있고, 끝나면 그 채널로 간다(#8037). */
+  startChannelId?: string;
 }
 
 /**

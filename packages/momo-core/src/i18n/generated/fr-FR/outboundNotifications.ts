@@ -123,7 +123,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.disabledRedeliverNote": [
     {
       "type": 0,
-      "value": "Le renvoi est indisponible tant que l'abonnement est en pause. Réactivez-le d'abord."
+      "value": "Le renvoi est indisponible tant que le webhook est en pause. Réactivez-le d’abord."
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -237,13 +237,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.create": [
     {
       "type": 0,
-      "value": "Impossible de créer l'abonnement."
+      "value": "Impossible de créer le webhook."
     }
   ],
   "outboundNotifications.error.delete": [
     {
       "type": 0,
-      "value": "Impossible de supprimer l'abonnement."
+      "value": "Impossible de supprimer le webhook."
     }
   ],
   "outboundNotifications.error.deliveries": [
@@ -261,7 +261,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailForbidden": [
     {
       "type": 0,
-      "value": "Seuls les propriétaires et administrateurs peuvent gérer les notifications sortantes."
+      "value": "Seuls les propriétaires et administrateurs peuvent gérer les webhooks sortants."
     }
   ],
   "outboundNotifications.error.detailGeneric": [
@@ -273,13 +273,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailNotFound": [
     {
       "type": 0,
-      "value": "Abonnement ou envoi introuvable. Rechargez la liste."
+      "value": "Webhook ou envoi introuvable. Rechargez la liste."
     }
   ],
   "outboundNotifications.error.detailRedeliverDisabled": [
     {
       "type": 0,
-      "value": "L'abonnement est en pause et ne peut pas renvoyer. Réactivez-le d'abord."
+      "value": "Le webhook est en pause et ne peut pas renvoyer. Réactivez-le d’abord."
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -309,19 +309,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.disable": [
     {
       "type": 0,
-      "value": "Impossible de mettre en pause l'abonnement."
+      "value": "Impossible de mettre en pause le webhook."
     }
   ],
   "outboundNotifications.error.enable": [
     {
       "type": 0,
-      "value": "Impossible de réactiver l'abonnement."
+      "value": "Impossible de réactiver le webhook."
     }
   ],
   "outboundNotifications.error.load": [
     {
       "type": 0,
-      "value": "Impossible de charger les abonnements."
+      "value": "Impossible de charger les webhooks sortants."
     }
   ],
   "outboundNotifications.error.redeliver": [
@@ -345,7 +345,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.discordDetail": [
     {
       "type": 0,
-      "value": "Autorise uniquement discord.com/api/webhooks/. URL chiffrée et masquée (hôte + 4 derniers caractères). Mentions désactivées."
+      "value": "Publie dans un canal Discord. Les mentions ne notifient personne."
     }
   ],
   "outboundNotifications.format.discordHint": [
@@ -401,7 +401,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.slackDetail": [
     {
       "type": 0,
-      "value": "Autorise uniquement hooks.slack.com/services/. URL chiffrée et masquée (hôte + 4 derniers caractères). Mentions désactivées."
+      "value": "Publie dans un canal Slack. Les mentions ne notifient personne."
     }
   ],
   "outboundNotifications.format.slackHint": [
@@ -425,7 +425,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.unsignedCreatedAnnouncement": [
     {
       "type": 0,
-      "value": "Notification "
+      "value": "Webhook "
     },
     {
       "type": 1,
@@ -433,13 +433,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " créée. L'URL est chiffrée ; seuls l'hôte et les 4 derniers caractères sont affichés."
+      "value": " créé. Seuls l’hôte et les 4 derniers caractères de l’URL sont affichés."
     }
   ],
   "outboundNotifications.intro.scope": [
     {
       "type": 0,
-      "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
+      "value": "Les MP, MP de groupe et canaux confidentiels ne sont jamais envoyés."
     }
   ],
   "outboundNotifications.kind.adapterApprovalRequestContent": [
@@ -625,19 +625,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.kind.subscriptionDisabledContent": [
     {
       "type": 0,
-      "value": "Envoie la raison de désactivation d'un autre abonnement. Sans texte."
+      "value": "Envoie la raison de désactivation d’un autre webhook. Sans texte."
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
     {
       "type": 0,
-      "value": "Inclut l'ID de l'abonnement."
+      "value": "Inclut l’ID du webhook."
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledLabel": [
     {
       "type": 0,
-      "value": "Autre abonnement désactivé"
+      "value": "Autre webhook désactivé"
     }
   ],
   "outboundNotifications.kind.systemSignalPausedContent": [
@@ -809,7 +809,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.channelsLoadError": [
     {
       "type": 0,
-      "value": "Impossible de vérifier les canaux accessibles ; les abonnements par canal sont masqués."
+      "value": "Impossible de vérifier les canaux accessibles ; les webhooks par canal sont masqués."
     }
   ],
   "outboundNotifications.scope.channelUnavailableError": [

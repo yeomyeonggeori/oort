@@ -47,6 +47,11 @@ import {
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { ChannelAgentInviteTab } from "./ChannelAgentInviteTab";
 import { AgentConnectGuideDialog } from "@/features/hostedAgents/AgentConnectGuideDialog";
+import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
+import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
+import { canCreateAgentNow } from "@/features/agentHub/createModel";
+import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
+import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "@momo/core/features/hostedAgents/externalPresets";
 
 // =============================================================================
 // 채널에 멤버 추가 다이얼로그 (검수 #2). Reading this as: a roster picker for
@@ -620,13 +625,17 @@ function AddChannelMemberPanel({
  */
 export function AddChannelMemberProvider({ children }: { children: ReactNode }) {
   const { session, workspaceId } = useSession();
-  const { directory } = useDirectory(workspaceId);
+  const formatMessage = useFormatMessage();
+  const { directory, isPending: rosterPending } = useDirectory(workspaceId);
   const viewer = memberFor(directory, session.member.id);
-  const viewerRole =
-    viewer?.kind === "human" && viewer.status === "active" ? viewer.role : undefined;
 
   const [target, setTarget] = useState<AddChannelMemberTarget | null>(null);
   const [guideTarget, setGuideTarget] = useState<AddChannelMemberTarget | null>(null);
+  // 안내 창에서 고른 에이전트의 연결 창. 화면을 옮기지 않고 이 채널 위에서 끝까지 간다(#8037).
+  const [connecting, setConnecting] = useState<{
+    target: AddChannelMemberTarget;
+    launch: HostedWizardLaunch;
+  } | null>(null);
   const [openSeq, setOpenSeq] = useState(0);
   const openSeqRef = useRef(0);
   const addedHandleRef = useRef<string | undefined>(undefined);
@@ -636,6 +645,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setOpenSeq(openSeqRef.current);
     addedHandleRef.current = undefined;
     setGuideTarget(null);
+    setConnecting(null);
     setTarget(next);
   }, []);
   const onOpenChange = useCallback(
@@ -664,9 +674,31 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setGuideTarget(current);
   }, [target]);
 
+  const onConnect = (presetId: HostedPresetId) => {
+    if (!guideTarget) return;
+    const { number, ...identity } = numberedIdentitySeed(
+      presetId,
+      formatMessage(IDENTITY_NAME_KEY[presetId]),
+      directory.members
+    );
+    setConnecting({
+      target: guideTarget,
+      launch: {
+        presetId,
+        ...identity,
+        seedNumber: number,
+        autoAdvance: "create",
+        startChannelId: guideTarget.id,
+      },
+    });
+    setGuideTarget(null);
+  };
+  // 「불러 보기」로 끝났으면 입력 칸이 이미 @이름을 들고 초점을 받는다. 연 자리를 되돌리는 일은 하지 않는다.
+  const openedChannelRef = useRef(false);
+
   return (
     <AddChannelMemberOpenContext.Provider value={openAddMember}>
-      <AddChannelMemberOpenStateContext.Provider value={open || guideTarget !== null}>
+      <AddChannelMemberOpenStateContext.Provider value={open || guideTarget !== null || connecting !== null}>
         {children}
       </AddChannelMemberOpenStateContext.Provider>
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -697,9 +729,24 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
             closing?.onAfterClose?.({});
           }
         }}
-        channelId={guideTarget?.id ?? ""}
-        viewerRole={viewerRole}
+        canConnect={canCreateAgentNow(!rosterPending, session.member.kind, viewer?.role)}
+        onConnect={onConnect}
         opener={guideTarget?.opener ?? null}
+      />
+      <HostedAgentWizard
+        open={connecting !== null}
+        onOpenChange={(next) => {
+          if (next) return;
+          const closing = connecting;
+          setConnecting(null);
+          if (!openedChannelRef.current) closing?.target.onAfterClose?.({});
+          openedChannelRef.current = false;
+        }}
+        opener={connecting?.target.opener ?? null}
+        launch={connecting?.launch ?? null}
+        onOpenedChannel={() => {
+          openedChannelRef.current = true;
+        }}
       />
     </AddChannelMemberOpenContext.Provider>
   );
