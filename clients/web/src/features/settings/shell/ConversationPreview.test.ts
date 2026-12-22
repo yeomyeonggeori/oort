@@ -81,8 +81,8 @@ describe("대화 미리보기가 타임라인과 같은 값을 읽는다", () =>
 
   it("모양 규칙도 타임라인과 같다: 사람은 원, 에이전트는 둥근 사각", () => {
     expect(preview).toContain("rounded-full");
-    expect(preview).toContain("rounded-sm");
-    expect(messageRow).toContain('identity.kind === "agent" ? "rounded-sm" : "rounded-full"');
+    expect(preview).toContain("rounded-agent-face");
+    expect(messageRow).toContain('identity.kind === "agent" ? "rounded-agent-face" : "rounded-full"');
   });
 });
 

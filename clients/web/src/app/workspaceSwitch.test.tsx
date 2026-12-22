@@ -208,6 +208,7 @@ import "@/lib/coreHost";
 import "@/app/accountData";
 import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
+import { AppShell } from "@/app/screens";
 import {
   WORKSPACE_SWITCH_SLOW_MS,
   beginWorkspaceAdd,
@@ -269,6 +270,8 @@ let koLocale!: AppLocale;
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   koLocale = await koreanLocale();
+  // 셸은 따로 받는 묶음이다(#8029). 이 파일은 받은 뒤의 전환을 잰다.
+  await AppShell.preload();
 });
 
 async function seedThreeAccounts() {

@@ -351,12 +351,6 @@ export function attentionLine(mark: AttentionMark, signal: PaneSignal | null): s
   return "작업이 끝났어요";
 }
 
-/** 사이드바 「작업」 줄의 점이 말하는 것(점은 글자가 없어 읽기 도구에 이 말을 준다). */
-export const PANE_UNSEEN_LABEL = {
-  done: "아직 안 본 끝난 세션이 있어요",
-  failed: "오류로 끝난 세션이 있어요",
-} as const;
-
 /**
  * 알림 문구. 칸 번호와 칸 이름(OSC 제목이나 프로그램 이름)만 싣는다. 하네스가
  * hook에 실어 보낸 글(권한 요청 본문 등)은 소켓에서 이미 버렸다. 제목은 표지 글자다.

@@ -237,9 +237,10 @@ describe("HostedAgentWizard 여섯째 걸음 초인종 건너뛰기 (#7467)", ()
     expect(document.querySelector('[data-testid="hosted-doorbell-url"]')).toBeNull();
     expect(document.querySelector('[data-testid="hosted-doorbell-secret"]')).toBeNull();
     expect(document.querySelector('[data-testid="hosted-doorbell-register"]')).toBeNull();
-    expect(document.querySelector('nav[aria-label="연결 단계"]')?.getAttribute("data-step-count")).toBe(
-      "6"
-    );
+    // 네 번째(초인종)가 지금 단계다.
+    expect(
+      document.querySelector('[data-testid="hosted-step-rail"] [aria-current="step"]')?.textContent
+    ).toContain("4");
 
     // 건너뛰기 클릭 → 연결 유지(disconnect 0회), 시험 요청 0회, 등록 0회
     const skipBtn = document.querySelector(

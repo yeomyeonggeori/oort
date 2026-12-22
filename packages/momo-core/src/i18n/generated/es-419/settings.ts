@@ -2203,13 +2203,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "No te notificaremos si esta pestaña está activa y el elemento se ve en pantalla. Los avisos seguidos del mismo tipo se agrupan. Solo llegan mientras esta pestaña esté abierta. El contador del título de la pestaña siempre está activo. Desactivar notificaciones del SO por tipo se guarda solo en este dispositivo."
+      "value": "Solo llegan mientras esta pestaña esté abierta. Lo que desactives por tipo se guarda solo en este dispositivo."
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "No te notificaremos si la ventana está activa y el elemento se ve en pantalla. Los avisos seguidos del mismo tipo se agrupan. Los recordatorios avisan al vencer incluso si la app está en primer plano. Desactivar notificaciones del SO por tipo se guarda solo en este dispositivo."
+      "value": "Los recordatorios avisan al vencer incluso si la app está en primer plano. Lo que desactives por tipo se guarda solo en este dispositivo."
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -2379,7 +2379,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "Un panel local está esperando entrada."
+      "value": "Una sesión en este dispositivo espera entrada."
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -3351,7 +3351,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "Crear suscripción"
+      "value": "Crear webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3367,13 +3367,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "Crear nueva suscripción"
+      "value": "Crear webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "Eliminar suscripción"
+      "value": "Eliminar webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3391,7 +3391,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "Se eliminó la suscripción "
+      "value": "Se eliminó el webhook "
     },
     {
       "type": 1,
@@ -3411,7 +3411,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "Los servidores de producción solo aceptan URL HTTPS públicas. El servidor verifica la dirección antes de guardarla y rechaza direcciones privadas o locales."
+      "value": "Los servidores de producción solo aceptan URL HTTPS públicas."
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3435,13 +3435,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "Elige una URL de destino y los eventos abajo para empezar el envío."
+      "value": "Elige un destino y eventos abajo para crear uno."
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay suscripciones salientes."
+      "value": "Aún no hay webhooks salientes."
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3465,25 +3465,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "Envía la actividad del espacio de trabajo a una URL HTTPS externa. Úsalo para conectar alertas de Slack, paneles internos o scripts de automatización."
+      "value": "Envía la actividad del espacio de trabajo a otros servicios."
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Elige entre todo el espacio (solo canales públicos) o canales específicos (varios públicos o un canal privado al que pertenezcas). Nunca se envían MD, MD grupales ni canales confidenciales."
+      "value": "Nunca se envían MD, MD grupales ni canales confidenciales."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "Pide ayuda a un propietario o administrador si necesitas eventos salientes."
+      "value": "Si necesitas uno, pídelo a un propietario o administrador."
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Solo los propietarios y administradores pueden crear o eliminar notificaciones salientes."
+      "value": "Solo los propietarios y administradores pueden administrar los webhooks salientes."
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3533,13 +3533,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "Suscripción creada. El secreto de firma solo se muestra aquí, así que guárdalo ahora."
+      "value": "Webhook creado. El secreto de firma solo se muestra aquí, así que guárdalo ahora."
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "El receptor usa este secreto para verificar las firmas de las solicitudes. Guárdalo en un gestor de secretos y luego cierra este bloque. No podrá verse de nuevo; si lo pierdes, elimina la suscripción y crea una nueva. En la lista solo quedan la dirección y el estado."
+      "value": "El receptor usa este secreto para verificar las firmas. Si lo pierdes, elimina el webhook y crea uno nuevo."
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3583,7 +3583,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "Suscripciones de eventos"
+      "value": "Webhooks salientes"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -4092,13 +4092,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "Se incluye en las versiones publicadas de oort. Si es una compilación de desarrollo, compila también el programa de host de trabajo y vuelve a abrir la app."
+      "value": "Usa la versión publicada de oort."
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "Esta compilación no incluye el programa de host de trabajo."
+      "value": "Esta app no incluye el programa de host de trabajo."
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5217,7 +5217,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "Entorno del servidor"
+      "value": "Configuración del servidor"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -5295,7 +5295,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "Consulta el porcentaje restante de las suscripciones de IA conectadas a este servidor. Los costos se muestran por separado abajo."
+      "value": "Lo que queda en las suscripciones de IA conectadas a este servidor."
     }
   ],
   "settings.quota.emptyDetail": [
@@ -5319,31 +5319,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "Responsable de facturación"
+      "value": "Cuenta que paga"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "Permisos amplios"
+      "value": "Conexiones con acceso amplio"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "Generaciones de claves"
+      "value": "Cambio de la clave de cifrado de la bóveda"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "Revocaciones pendientes y fallos"
+      "value": "Claves sin terminar de revocar"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "Credenciales antiguas"
+      "value": "Claves antiguas"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -5355,101 +5355,209 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "Recursos sin propietario"
+      "value": "Claves sin dueño"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "Alias "
-    },
-    {
-      "type": 1,
-      "value": "alias"
+      "value": "Sin dueño"
     }
   ],
-  "settings.security.auditAdminHeading": [
+  "settings.security.chipOld": [
     {
       "type": 0,
-      "value": "Revisión de seguridad · Revisiones de administración"
+      "value": "Más de 90 días"
     }
   ],
-  "settings.security.auditPersonalHeading": [
+  "settings.security.flagCheck": [
     {
       "type": 0,
-      "value": "Revisión de seguridad · Revisiones personales"
+      "value": "Compruébalo en la configuración"
     }
   ],
-  "settings.security.auditReadOnlyNote": [
+  "settings.security.flagCount": [
     {
-      "type": 0,
-      "value": "Esta revisión es de solo lectura. No cambia configuraciones directamente y enlaza a la sección correspondiente."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hay "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " punto por comprobar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hay "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puntos por comprobar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.auditTitle": [
+  "settings.security.flagExpiredApps": [
     {
-      "type": 0,
-      "value": "Revisión de seguridad"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " app necesita reconectarse"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " apps necesitan reconectarse"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.checkedAt": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "Comprobado "
-    },
-    {
-      "type": 1,
-      "value": "time"
+      "value": "El equipo no tiene una clave compartida"
     }
   ],
-  "settings.security.detailActionRequired": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "Se requiere revisar la generación de claves"
+      "value": "Todavía no hay una cuenta que pague la IA del equipo"
     }
   ],
-  "settings.security.detailCount": [
+  "settings.security.flagStale": [
     {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " elementos encontrados"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " clave tiene más de 90 días"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " claves tienen más de 90 días"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagStaleDetail": [
     {
       "type": 0,
-      "value": "Sin datos para verificar"
+      "value": "Es más seguro cambiarla por una nueva"
     }
   ],
-  "settings.security.detailRotationRecommended": [
+  "settings.security.flagUnowned": [
     {
-      "type": 0,
-      "value": "Se recomienda rotar la generación de claves"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " clave no tiene dueño"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " claves no tienen dueño"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 1,
-      "value": "count"
-    },
+  "settings.security.flagUnownedDetail": [
     {
       "type": 0,
-      "value": " claves del servidor verificadas"
+      "value": "Puedes revocarla en la lista de arriba"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagUnusedKey": [
     {
       "type": 0,
-      "value": "Verificado"
+      "value": "No usas tu clave desde hace más de 90 días"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagVaultKeyDetail": [
     {
       "type": 0,
-      "value": "0 elementos verificados"
+      "value": "Avisa a quien opera el servidor"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "Hay que revisar la clave de cifrado de la bóveda"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "Es momento de cambiar la clave de cifrado de la bóveda"
     }
   ],
   "settings.security.forbidden": [
@@ -5464,10 +5572,32 @@ export const catalog: MessageCatalog = {
       "value": "Ir a configuración"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", ir a configuración"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "Miembro desconocido"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "Clave de API personal"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "Clave de API del equipo"
     }
   ],
   "settings.security.lastChecked": [
@@ -5490,52 +5620,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "Último uso: Sin datos para verificar"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "No se pudo cargar el estado de seguridad."
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "Consulta tus conexiones con su último uso y comprobación. Tu alias y datos de facturación solo son visibles para ti."
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "No se encontraron conexiones personales."
+      "value": "Todavía no hay nada guardado."
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "Sin datos para verificar"
+      "value": "No se puede comprobar en este momento."
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "Mi bóveda"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "Sin alias"
+      "value": "Lo que guardé"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "Abrir bóveda de seguridad"
+      "value": "Abrir bóveda"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -5547,31 +5659,109 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "Permisos de aplicaciones"
+      "value": "Permisos de mis apps"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "Dispositivos"
+      "value": "Mis dispositivos"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "Acceso y licencias"
+      "value": "Mis claves de API"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "Herramientas"
+      "value": "Mis herramientas"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "Uso reciente de credenciales"
+      "value": "Última vez que usé mi clave"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " miembro guardó algo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " miembros guardaron algo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Solo ellos ven qué es."
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " miembro no puede usarlo aquí por ahora"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " miembros no pueden usarlo aquí por ahora"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "Lo que guardó cada miembro"
     }
   ],
   "settings.security.retry": [
@@ -5580,40 +5770,91 @@ export const catalog: MessageCatalog = {
       "value": "Reintentar"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " punto está bien"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puntos están bien"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "Por revisar: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "Por revisar"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " punto todavía no se puede comprobar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puntos todavía no se pueden comprobar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "Revocar"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "Requiere acción"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "Sin datos para verificar"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "Correcto"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "Requiere revisión"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "Activa"
     }
   ],
   "settings.security.statusRevoked": [
@@ -5622,82 +5863,115 @@ export const catalog: MessageCatalog = {
       "value": "Revocada"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "Claves personales asignadas"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "Clave del equipo desde la configuración del servidor"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "Clave del equipo del espacio"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "Respaldo"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "Principal"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "Conexión personal presente"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "Sin conexión personal"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "Suspendida en el espacio"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "Presencia de conexiones personales"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "Los propietarios y administradores revisan el origen de las claves del equipo, asignaciones y presencia de conexiones personales. Nunca se muestran alias ni claves sin cifrar de otras personas."
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "No se encontraron elementos del equipo."
+      "value": "El equipo todavía no tiene claves compartidas."
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "Solo lo ven los propietarios y administradores."
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "Bóveda del equipo"
+      "value": "Lo que usa el equipo"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "Este servidor aún no admite la lectura de la bóveda de seguridad."
+      "value": "Todavía no se puede ver la bóveda en este servidor."
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "Se usa cuando falla la primera clave"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 0,
+      "value": "La usan los agentes que solo "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " puede llamar"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "Nadie usa esta clave ahora"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "La usan los agentes que solo tú puedes llamar"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "Se usa si no se elige otra clave"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "Mías "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "Mías "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · Equipo "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "Aquí se guardan las claves de API. Una vez guardadas, no se vuelven a mostrar."
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "Bóveda"
     }
   ],
   "settings.shellD.backToApp": [
@@ -5899,13 +6173,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "Atajos de teclado para la mensajería y el espacio de trabajo de escritorio. Los atajos personalizados se guardan solo en este dispositivo. Cuando el foco está en la terminal, la terminal recibe las teclas primero. Cambiar estos atajos no añade más teclas que atraviesen la terminal."
+      "value": "Cuando el foco está en la terminal, la terminal recibe las teclas primero."
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "Atajos de teclado para la mensajería. Los atajos personalizados se guardan solo en este navegador. No se pueden asignar teclas que el navegador captura primero (como nueva pestaña o recargar) ni teclas de formato del editor (negrita, cursiva). Los atajos marcados como Solo escritorio solo funcionan en la app de escritorio."
+      "value": "No se pueden asignar teclas que el navegador captura primero (como nueva pestaña o recargar) ni teclas de formato del editor (negrita, cursiva)."
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -6511,7 +6785,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T solo funciona cuando el foco está en el panel de terminal."
+      "value": "⌘T solo funciona cuando el foco está en la terminal."
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6535,7 +6809,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "Abrir o cerrar el panel de terminal"
+      "value": "Mostrar u ocultar la terminal"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6553,7 +6827,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "Expande el panel para ocupar todo el área principal."
+      "value": "Expande la terminal para ocupar todo el área principal."
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6583,7 +6857,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "La terminal local abre shells y entornos en este dispositivo. La salida permanece local y no se guarda en el servidor. Con el foco en la terminal, solo las teclas de abajo van a la app; el resto, incluido Esc, va a la terminal."
+      "value": "La terminal local abre shells y herramientas de programación en este dispositivo. La salida permanece local y no se guarda en el servidor. Con el foco en la terminal, solo las teclas de abajo van a la app; el resto, incluido Esc, va a la terminal."
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6701,7 +6975,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "Solo se muestran temas con variantes clara y oscura. Elige los temas de un solo modo en Claro u Oscuro."
+      "value": "Elige los temas de un solo modo en Claro u Oscuro."
     }
   ],
   "settings.themeCard.modeDark": [
@@ -6767,7 +7041,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "Paleta de colores usada en toda la app. Los temas con variantes clara y oscura cambian según el modo de color."
+      "value": "Los temas con variantes clara y oscura cambian según el modo de color."
     }
   ],
   "settings.themeCard.styleLabel": [
@@ -6851,7 +7125,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "Esta compilación no incluye el programa de host de trabajo."
+      "value": "Esta app no incluye el programa de host de trabajo."
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7027,7 +7301,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Solo los propietarios y administradores pueden crear o revocar URLs entrantes de canal."
+      "value": "Solo los propietarios y administradores pueden crear o revocar webhooks entrantes."
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -7141,13 +7415,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "Donde los agentes ejecutan comandos realmente. Registra esta Mac en Configuración › Dispositivos en la app de escritorio; los servidores Linux se registran solos al iniciar el demonio workd. El servidor determina el estado en línea y lo actualiza cada 30 segundos. Las claves de host nunca salen de su host."
+      "value": "Las computadoras donde los agentes ejecutan comandos realmente. Registra esta Mac en Configuración › Dispositivos en la app de escritorio; los servidores Linux se registran solos. Las claves de host nunca salen de su host."
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "Registra esta Mac en Configuración › Dispositivos en la app de escritorio de oort para verla aquí. Los servidores Linux se registran solos al iniciar el demonio workd."
+      "value": "Registra esta Mac en Configuración › Dispositivos en la app de escritorio de oort para verla aquí. Los servidores Linux se registran solos."
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7363,7 +7637,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "Heredando el valor predeterminado del espacio de trabajo. Elige otra opción y guarda para definir tu propia política."
+      "value": "Se usa el valor predeterminado del espacio de trabajo. Elige otra opción y guarda para aplicarla solo a ti."
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7423,7 +7697,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "Reanudar si se pierde el host"
+      "value": "Cuando un host se desconecta"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7533,7 +7807,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "Política de reanudación predeterminada del espacio de trabajo"
+      "value": "Valor predeterminado del espacio de trabajo"
     }
   ]
 };

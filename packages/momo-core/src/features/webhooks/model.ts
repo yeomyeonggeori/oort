@@ -1541,7 +1541,7 @@ function actionPrefix(action: WebhookAction): string {
   switch (action) {
     case "list":
     case "deliveries":
-      return "들어오는 주소 목록을 불러오지 못했어요.";
+      return "들어오는 웹훅을 불러오지 못했어요.";
     case "create":
     case "update":
     case "test":
@@ -1587,7 +1587,7 @@ function statusAdvice(action: WebhookAction, status: number): string {
     case 401:
       return "로그인 세션이 만료되었어요. 다시 로그인한 뒤 시도하세요.";
     case 403:
-      return "이 워크스페이스의 들어오는 주소는 소유자나 관리자만 관리할 수 있어요. 관리자에게 요청하세요.";
+      return "들어오는 웹훅은 소유자나 관리자만 관리할 수 있어요. 관리자에게 요청하세요.";
     case 404:
       return action === "create"
         ? "고른 채널을 서버에서 찾지 못했어요. 목록을 다시 불러온 뒤 다른 채널을 고르세요."
@@ -1805,7 +1805,7 @@ export const WEBHOOK_DELIVERY_RECORD_NOTE =
   "받은 전송은 채널의 메시지로 남아요. 거절된 전송은 보낸 쪽에 코드로만 돌아가고, 이 화면에는 기록이 남지 않아요.";
 
 export const WEBHOOK_INGRESS_NOTES_LABEL =
-  "들어오는 주소가 조용할 때: 보낸 쪽이 받은 거절 코드";
+  "글이 오지 않을 때: 보낸 쪽이 받는 거절 코드";
 
 export function webhookIngressNotes(mode: WebhookMode): readonly string[] {
   if (mode === "native") {

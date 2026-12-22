@@ -378,7 +378,7 @@ export function MemoryItemDetailPane({
                 if (isMemoryKind(next)) setDraftKind(next);
               }}
               placeholder={formatMessage("memory.detail.chooseKind")}
-              className="w-auto min-w-32"
+              className="w-auto min-w-action"
               data-testid="memory-edit-kind"
             />
             <span className="text-meta text-ink-muted" data-numeric="">

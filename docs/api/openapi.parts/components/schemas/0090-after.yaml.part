@@ -6575,3 +6575,199 @@
         keys:
           type: array
           items: {$ref: '#/components/schemas/WorkspaceTeamKeyDto'}
+
+    CreateProjectRequest:
+      type: object
+      additionalProperties: false
+      required: [name, template]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        goal: {type: string, minLength: 1, maxLength: 200, nullable: true}
+        template: {type: string, enum: [development, writing]}
+
+    UpdateProjectRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        goal: {type: string, minLength: 1, maxLength: 200, nullable: true, description: '`null` clears it.'}
+        maxActiveSteps: {type: integer, minimum: 1, maximum: 10}
+        paused: {type: boolean}
+        state: {type: string, enum: [archived]}
+
+    ProjectMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [memberId]
+      properties:
+        memberId: {type: string, format: uuid}
+
+    UpdateProjectMemberRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        role: {type: string, enum: [lead, member]}
+        connectionsBlocked: {type: boolean}
+
+    ProjectStageHandlerInput:
+      description: 'Who takes the stage. `person` makes it a confirmation stage; the others make it an agent stage.'
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, memberId]
+          properties:
+            kind: {type: string, enum: [agent]}
+            memberId: {type: string, format: uuid}
+        - type: object
+          additionalProperties: false
+          required: [kind, ownerMemberId, tool]
+          properties:
+            kind: {type: string, enum: [connection]}
+            ownerMemberId: {type: string, format: uuid}
+            tool: {type: string, enum: [claude_code, codex, cli, other, grok_build, antigravity]}
+        - type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind: {type: string, enum: [any]}
+        - type: object
+          additionalProperties: false
+          required: [kind, memberId]
+          properties:
+            kind: {type: string, enum: [person]}
+            memberId: {type: string, format: uuid, nullable: true, description: '`null` is the assignee of each work item. Leaving it out is a 400.'}
+
+    UpdateProjectStageRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 40}
+        handler: {$ref: '#/components/schemas/ProjectStageHandlerInput'}
+        onDone: {type: string, enum: [continue, ask]}
+
+    CreateProjectMilestoneRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        dueDate: {type: string, format: date, nullable: true}
+
+    UpdateProjectMilestoneRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        dueDate: {type: string, format: date, nullable: true, description: '`null` clears it.'}
+        position: {type: integer, minimum: 1, description: 1-based.}
+
+    Project:
+      type: object
+      required: [id, name, goal, state, maxActiveSteps, paused, myRole, createdByMemberId, createdAtMs, archivedAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        goal: {type: string, nullable: true}
+        state: {type: string, enum: [active, archived]}
+        maxActiveSteps: {type: integer, minimum: 1, maximum: 10}
+        paused: {type: boolean}
+        myRole: {type: string, enum: [lead, member]}
+        createdByMemberId: {type: string, format: uuid}
+        createdAtMs: {type: integer, format: int64}
+        archivedAtMs: {type: integer, format: int64, nullable: true}
+
+    ProjectMember:
+      type: object
+      description: A person or an agent with a seat. Ids only; names come from the roster. A seat grants no permission.
+      required: [memberId, kind, role, available, connectionsBlocked, addedByMemberId, joinedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        kind: {type: string, enum: [human, agent]}
+        role: {type: string, enum: [lead, member]}
+        available: {type: boolean, description: '`false` while the seat is kept but its member cannot act now.'}
+        connectionsBlocked: {type: boolean}
+        addedByMemberId: {type: string, format: uuid}
+        joinedAtMs: {type: integer, format: int64}
+
+    ProjectStageHandler:
+      type: object
+      required: [kind, memberId, ownerMemberId, tool, available]
+      properties:
+        kind: {type: string, enum: [agent, connection, any, person]}
+        memberId: {type: string, format: uuid, nullable: true, description: 'The agent, or the person who confirms. `null` on a `person` stage is the assignee of each work item.'}
+        ownerMemberId: {type: string, format: uuid, nullable: true}
+        tool: {type: string, nullable: true, enum: [claude_code, codex, cli, other, grok_build, antigravity, null], description: 'What the owner said the connection is for, not a verified fact.'}
+        available: {type: boolean, description: '`false` when the one named cannot take the stage now. The server puts nobody else in their place.'}
+
+    ProjectStage:
+      type: object
+      required: [id, position, name, handler, onDone]
+      properties:
+        id: {type: string, format: uuid}
+        position: {type: integer, minimum: 1}
+        name: {type: string}
+        handler: {$ref: '#/components/schemas/ProjectStageHandler'}
+        onDone: {type: string, enum: [continue, ask]}
+
+    ProjectMilestone:
+      type: object
+      required: [id, position, name, dueDate]
+      properties:
+        id: {type: string, format: uuid}
+        position: {type: integer, minimum: 1}
+        name: {type: string}
+        dueDate: {type: string, format: date, nullable: true}
+
+    ProjectDetailResponse:
+      type: object
+      required: [project, members, stages, milestones]
+      properties:
+        project: {$ref: '#/components/schemas/Project'}
+        members:
+          type: array
+          description: Current seats, people first.
+          items: {$ref: '#/components/schemas/ProjectMember'}
+        stages:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectStage'}
+        milestones:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectMilestone'}
+
+    ProjectListResponse:
+      type: object
+      required: [projects, nextCursor]
+      properties:
+        projects:
+          type: array
+          items: {$ref: '#/components/schemas/Project'}
+        nextCursor: {type: string, format: uuid, nullable: true}
+
+    LeaderlessProject:
+      type: object
+      additionalProperties: false
+      required: [id, name, people]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        people:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [memberId, available]
+            properties:
+              memberId: {type: string, format: uuid}
+              available: {type: boolean}
+
+    LeaderlessProjectsResponse:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items: {$ref: '#/components/schemas/LeaderlessProject'}

@@ -154,7 +154,7 @@ export function ShareDialog({
               {SHARE_COPY.noChannels}
             </p>
           ) : (
-            <div className="max-h-60 overflow-y-auto" data-testid="share-dialog-channels">
+            <div className="max-h-scroll-box overflow-y-auto" data-testid="share-dialog-channels">
               <ChoiceRadios
                 name="share-channel"
                 legend={SHARE_COPY.pickerLegend}

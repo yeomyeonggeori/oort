@@ -551,7 +551,7 @@ const APP_WORDS: Readonly<Record<string, GithubReturnSentence>> = {
   already_registered: { tone: "ok", sentence: "이 서버에는 이미 GitHub 앱이 있어요." },
   not_operator: {
     tone: "stop",
-    sentence: "인스턴스 운영자만 GitHub 앱을 만들 수 있어요.",
+    sentence: "서버 운영자만 GitHub 앱을 만들 수 있어요.",
   },
   state_invalid: {
     tone: "stop",

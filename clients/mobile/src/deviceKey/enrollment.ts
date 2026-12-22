@@ -269,61 +269,61 @@ function enrollFailure(error: unknown): EnrollError {
   if (error instanceof EnrollError) return error;
   if (error instanceof RebindUnavailableError) {
     return new EnrollError(
-      '이 로그인으로는 키를 옮길 수 없습니다. 로그아웃한 뒤 다시 로그인하세요.',
+      '이 로그인으로는 키를 옮길 수 없어요. 로그아웃한 뒤 다시 로그인하세요.',
     );
   }
   if (error instanceof DeviceKeyRebindError) {
     return new EnrollError(
-      '서버가 이 키를 이 로그인으로 옮기지 않았습니다. 다시 시도하세요.',
+      '서버가 이 키를 이 로그인으로 옮기지 않았어요. 다시 시도하세요.',
     );
   }
   if (error instanceof DeviceKeyError) {
     switch (error.code) {
       case 'DEVICE_KEY_CANCELLED':
-        return new EnrollError('Face ID를 취소해 다시 연결하지 않았습니다.');
+        return new EnrollError('Face ID를 취소해 다시 연결하지 않았어요.');
       case 'DEVICE_KEY_LOCKED_OUT':
         return new EnrollError(
-          'Face ID가 잠겨 다시 연결하지 못했습니다. 기기 암호로 잠금을 푼 뒤 다시 시도하세요.',
+          'Face ID가 잠겨 다시 연결하지 못했어요. 기기 암호로 잠금을 푼 뒤 다시 시도하세요.',
         );
       case 'DEVICE_KEY_PAYLOAD_REJECTED':
         // A native build from before #3103 has no rebind in its allow-list.
         return new EnrollError(
-          '이 앱 버전은 키를 다시 연결할 수 없습니다. 앱을 업데이트한 뒤 다시 시도하세요.',
+          '이 앱 버전은 키를 다시 연결할 수 없어요. 앱을 업데이트한 뒤 다시 시도하세요.',
         );
       case 'DEVICE_KEY_INVALIDATED':
         return new EnrollError(
-          'Face ID 등록이 바뀌어 이 키를 더 쓸 수 없습니다. 새 키로 다시 등록하세요.',
+          'Face ID 등록이 바뀌어 이 키를 더 쓸 수 없어요. 새 키로 다시 등록하세요.',
         );
       case 'DEVICE_KEY_MISCONFIGURED':
         return new EnrollError(
-          '이 빌드에는 서명 키를 보관할 권한이 없습니다. 팀 배포 앱에서 하세요.',
+          '이 앱으로는 서명 키를 보관할 수 없어요. 팀 배포 앱에서 하세요.',
         );
       default:
-        return new EnrollError('이 폰의 서명 키를 만들지 못했습니다. 다시 시도하세요.');
+        return new EnrollError('이 폰의 서명 키를 만들지 못했어요. 다시 시도하세요.');
     }
   }
   if (error instanceof ApiError) {
     if (error.code === DEVICE_KEY_REFUSAL.lineageEnded) {
       return new EnrollError(
-        '이 로그인으로는 더 이상 키를 등록할 수 없습니다. 다시 로그인하세요.',
+        '이 로그인으로는 더 이상 키를 등록할 수 없어요. 다시 로그인하세요.',
       );
     }
     if (error.code === DEVICE_KEY_REFUSAL.signatureInvalid) {
       return new EnrollError(
-        '서버가 이 폰의 서명을 받지 않았습니다. 폰의 시계가 맞는지 확인하고 다시 시도하세요.',
+        '서버가 이 폰의 서명을 받지 않았어요. 폰의 시계가 맞는지 확인하고 다시 시도하세요.',
       );
     }
     // #3127/#3145: this sign-in still holds a phone key.
     if (error.code === DEVICE_KEY_REFUSAL.lineageHasPhoneKey) {
       return new EnrollError(
-        '이 연결에는 이미 폰 키가 있습니다. 맥에서 이전 키를 끊거나 QR로 다시 연결하세요.',
+        '이 연결에는 이미 폰 키가 있어요. 맥에서 이전 키를 끊거나 QR로 다시 연결하세요.',
         {lineageHasPhoneKey: true},
       );
     }
     // #3119 「QR 연결로만 등록」: a phone signed in by address.
     if (error.code === DEVICE_KEY_REFUSAL.requiresLinkedSession) {
       return new EnrollError(
-        '이 폰으로 지시하려면 맥에서 QR로 한 번 연결하세요. 대화와 알림은 그대로 씁니다.',
+        '이 폰으로 지시하려면 맥에서 QR로 한 번 연결하세요. 대화와 알림은 그대로 써요.',
         {unlinked: true},
       );
     }
@@ -331,20 +331,20 @@ function enrollFailure(error: unknown): EnrollError {
     // revoked yet). The Mac revokes it, or the phone links by QR again.
     if (error.code === DEVICE_KEY_REFUSAL.lineageHasPhoneKey) {
       return new EnrollError(
-        '이 연결에는 이미 폰 키가 있습니다. 맥에서 이전 키를 끊거나 QR로 다시 연결하세요.',
+        '이 연결에는 이미 폰 키가 있어요. 맥에서 이전 키를 끊거나 QR로 다시 연결하세요.',
       );
     }
     if (error.code === DEVICE_KEY_REFUSAL.notFound) {
       return new EnrollError(
-        '서버에 이 키가 더 이상 없습니다. 다시 시도하면 새로 등록합니다.',
+        '서버에 이 키가 더 이상 없어요. 다시 시도하면 새로 등록해요.',
       );
     }
     if (error.status === 403) {
-      return new EnrollError('이 워크스페이스에서 키를 등록할 수 없습니다.');
+      return new EnrollError('이 워크스페이스에서 키를 등록할 수 없어요.');
     }
   }
   return new EnrollError(
-    '지시 기기로 등록하지 못했습니다. 연결을 확인하고 다시 시도하세요.',
+    '지시 기기로 등록하지 못했어요. 연결을 확인하고 다시 시도하세요.',
   );
 }
 
@@ -414,7 +414,7 @@ export async function enrollDeviceKey(input: {
       case 'ready':
         if (local.publicKey === null) {
           if (local.status === 'biometryUnavailable') return {kind: 'biometryOff'};
-          throw new EnrollError('이 폰의 서명 키를 읽지 못했습니다. 다시 시도하세요.');
+          throw new EnrollError('이 폰의 서명 키를 읽지 못했어요. 다시 시도하세요.');
         }
         publicKey = local.publicKey;
         break;

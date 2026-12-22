@@ -10047,6 +10047,12 @@ pub struct WorkItemPendingHandoffDto {
 pub struct WorkItemDto {
     pub created_via: Option<String>,
     pub closed_via: Option<String>,
+    /// Where the title came from (#8071, ADR-0222 증보 K2): `message` (the first line of the message that
+    /// called the agent) | `request` (「맡기기」) | `blank` (nothing was left of it) | `removed` (the
+    /// message is gone). For `blank` and `removed` the client draws its own word. `withheld` is only
+    /// ever told to a developer connection that may not read messages. Absent = a person set the title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_source: Option<String>,
     pub id: String,
     pub number: i64,
     pub title: String,

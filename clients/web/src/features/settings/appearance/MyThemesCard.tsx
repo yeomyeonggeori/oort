@@ -22,7 +22,7 @@ export const MY_THEMES_CARD_OPEN: boolean = true;
 function Pending() {
   return (
     <div className="settings-row" data-stack="" data-testid={MY_THEMES_CARD_TEST_ID.row}>
-      <span aria-hidden="true" className="block h-control-lg w-36 rounded-lg bg-surface-muted" data-testid="my-themes-pending" />
+      <span aria-hidden="true" className="block h-control-lg w-action rounded-lg bg-surface-muted" data-testid="my-themes-pending" />
     </div>
   );
 }

@@ -66,7 +66,8 @@ export function filterVisibleTeamMemoryNotices(
 
 /**
  * Compact second line for one agent row on the phone grant list (scene G6 ②):
- * classification · owner (when present) · execution place (3-way) · caller/opt-out fact.
+ * classification · owner (when present) · execution place (3-way) · model name (when the server knows it) ·
+ * caller/opt-out fact.
  * Never fabricates fields omitted by the server.
  */
 export function formatPhoneGrantRowDetail(
@@ -86,6 +87,9 @@ export function formatPhoneGrantRowDetail(
   parts.push(
     formatMessage(agentTeamMemoryExecutionPlaceSummaryKey(grant.executionPlace)),
   );
+  if (grant.modelName !== undefined) {
+    parts.push(formatMessage('memoryGrantsAdmin.value.modelNamed', {name: grant.modelName}));
+  }
   if (
     grant.classification === 'team' &&
     grant.owner === undefined &&
@@ -100,7 +104,7 @@ export function formatPhoneGrantRowDetail(
 }
 
 export interface ConfirmSummaryRow {
-  key: 'destination' | 'model' | 'callableBy';
+  key: 'destination' | 'modelName' | 'model' | 'callableBy';
   labelKey: PlainMessageKey;
   value: string;
 }
@@ -137,6 +141,14 @@ export function buildAgentGrantConfirmView(
       key: 'destination',
       labelKey: 'memoryGrantsAdmin.field.destination',
       value: destinationValue,
+    });
+  }
+
+  if (grant.modelName !== undefined) {
+    summaryRows.push({
+      key: 'modelName',
+      labelKey: 'memoryGrantsAdmin.field.modelName',
+      value: grant.modelName,
     });
   }
 

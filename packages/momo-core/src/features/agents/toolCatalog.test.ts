@@ -28,7 +28,7 @@ describe("parseAgentToolCatalog", () => {
         {
           name: "work.session.resume",
           description:
-            "멈춘 작업 세션을 이어서 시작합니다. 이 서버는 아직 이 도구를 실행하지 않습니다.",
+            "멈춘 작업 세션을 이어서 시작합니다. 이 서버는 아직 이 도구를 실행하지 않아요.",
           executable: false,
           requiresApproval: true,
           unavailableReason: DECLARED_ONLY_REASON,
@@ -46,7 +46,7 @@ describe("parseAgentToolCatalog", () => {
       {
         name: "work.session.resume",
         description:
-          "멈춘 작업 세션을 이어서 시작합니다. 이 서버는 아직 이 도구를 실행하지 않습니다.",
+          "멈춘 작업 세션을 이어서 시작합니다. 이 서버는 아직 이 도구를 실행하지 않아요.",
         executable: false,
         requiresApproval: true,
         unavailableReason: DECLARED_ONLY_REASON,

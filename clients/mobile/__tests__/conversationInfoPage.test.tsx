@@ -350,6 +350,11 @@ describe('정보 페이지 — 히어로 (#4319)', () => {
       expect(screen.getByTestId('conversation-info-owner')).toBeTruthy();
     });
 
+    it('내 개인 에이전트면 관리자 대신 나만 부를 수 있다고 말한다 (#8124)', () => {
+      agentPage({peerOnlyMine: true});
+      expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('나만 부를 수 있어요.');
+    });
+
     it('관리자를 모르면 그렇게 말한다 — 이름을 짓지 않는다', () => {
       agentPage({peer: member({...AGENT_MEMBER, ownerHumanId: undefined})});
       expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('관리자 정보 없음');

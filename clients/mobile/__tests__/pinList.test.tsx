@@ -216,11 +216,11 @@ describe('빈 목록도 말을 한다', () => {
     renderPanel(emptyPins());
     expect(screen.queryAllByTestId('pin-list-item')).toHaveLength(0);
     expect(screen.getByTestId('pin-list-empty')).toBeTruthy();
-    expect(screen.getByText('고정한 메시지가 없습니다.')).toBeTruthy();
-    expect(screen.getByText(/메시지 액션에서 고정하면/)).toBeTruthy();
+    expect(screen.getByText('고정한 메시지가 없어요.')).toBeTruthy();
+    expect(screen.getByText(/메시지 메뉴에서 고정하면/)).toBeTruthy();
     expect(screen.queryByText(/길게 눌러/)).toBeNull();
     // 같은 사실을 두 번 말하지 않는다 (실측으로 잡은 결함).
-    expect(screen.queryAllByText(/고정한 메시지가 없습니다/)).toHaveLength(1);
+    expect(screen.queryAllByText(/고정한 메시지가 없어요/)).toHaveLength(1);
   });
 
   /**
@@ -338,9 +338,9 @@ describe('못 불러온 목록은 「없다」고 말하지 않는다 (#1146 M2)
   it('실패하면 못 불러왔다고 말하고, 「없습니다」는 말하지 않는다', () => {
     renderPanel(emptyPins(), 'failed');
     expect(screen.getByTestId('pin-list-failed')).toBeTruthy();
-    expect(screen.getByText('고정 목록을 불러오지 못했습니다.')).toBeTruthy();
+    expect(screen.getByText('고정 목록을 불러오지 못했어요.')).toBeTruthy();
     expect(screen.queryByTestId('pin-list-empty')).toBeNull();
-    expect(screen.queryByText(/고정한 메시지가 없습니다/)).toBeNull();
+    expect(screen.queryByText(/고정한 메시지가 없어요/)).toBeNull();
   });
 
   /** 다음 행동이 그 자리에 있다. 이 앱의 오류 블록은 언제나 재시도를 함께 낸다. */

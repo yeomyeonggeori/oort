@@ -332,7 +332,7 @@ export const catalog: MessageCatalog = {
   "recovery.issue.errorNotFound": [
     {
       "type": 0,
-      "value": "This member was not found in the roster. Refresh the roster and try again."
+      "value": "This member was not found in the member list. Refresh the list and try again."
     }
   ],
   "recovery.issue.errorRateLimited": [

@@ -24,6 +24,7 @@
 //! nothing, so a check-then-insert would report "available" for every taken slug
 //! on the instance.
 
+use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::DbError;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
@@ -495,7 +496,8 @@ pub async fn revoke_member_tokens_in_tx(
 /// writes, :254-265): every channel membership, the workspace-authority row, and
 /// the member row's soft-delete. All three together, in the caller's transaction,
 /// **after** the last-owner refusal — a rejected leave must not have written any
-/// of these. The member's realtime connections end with it (#5393).
+/// of these. The member's realtime connections end with it (#5393), and so does
+/// every project seat they held ([`leave_projects_on_departure_in_tx`], #8123).
 pub async fn terminate_workspace_membership_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -517,6 +519,65 @@ pub async fn terminate_workspace_membership_in_tx(
         .bind(member_id)
         .execute(&mut *conn)
         .await?;
+    leave_projects_on_departure_in_tx(conn, workspace_id, member_id).await
+}
+
+/// ADR-0236 D3 (#8123): leaving the workspace, or being removed from it, closes every project
+/// seat of the member in the same transaction. Coming back to the workspace does not reopen one.
+///
+/// Here and not in the routes, so no way out of the workspace can forget it, and behind no
+/// switch: not the handoff-notification one, not the projects one. It never refuses — the last
+/// lead of a project may leave the workspace; the project is then one without an active lead.
+/// Suspension and becoming a guest do not come through here: those seats stay and only stop
+/// being visible.
+///
+/// Lock order (ADR-0236 「잠금 순서」): membership → member (both written above) → `project` in id
+/// order → `project_member`. A seat being added to this member right now holds the member row
+/// `FOR SHARE`, so it either commits before the member UPDATE above and is closed here, or waits
+/// and is refused.
+async fn leave_projects_on_departure_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<(), DbError> {
+    let projects: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT p.id FROM project p \
+          WHERE p.workspace_id = $1 \
+            AND EXISTS (SELECT 1 FROM project_member pm \
+                         WHERE pm.workspace_id = p.workspace_id AND pm.project_id = p.id \
+                           AND pm.member_id = $2 AND pm.left_at IS NULL) \
+          ORDER BY p.id \
+            FOR NO KEY UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if projects.is_empty() {
+        return Ok(());
+    }
+    let left: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE project_member SET left_at = now(), role = 'member' \
+          WHERE workspace_id = $1 AND member_id = $2 AND left_at IS NULL \
+        RETURNING project_id",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for project_id in left {
+        write_audit(
+            &mut *conn,
+            &AuditEntry::new(workspace_id, "project.member_left")
+                .about(member_id)
+                .target("project", project_id)
+                .with_schema(
+                    "momo.project.member_left.v1",
+                    serde_json::json!({ "reason": "workspace_departure" }),
+                ),
+        )
+        .await?;
+    }
     Ok(())
 }
 

@@ -15,7 +15,7 @@ import { APPEARANCE_SECTION_ID } from "./appearanceSections";
 function Pending() {
   return (
     <div className="settings-row" data-testid={THIS_SETTING_TEST_ID.row}>
-      <span aria-hidden="true" className="block h-control-lg w-36 rounded-lg bg-surface-muted" data-testid="this-setting-pending" />
+      <span aria-hidden="true" className="block h-control-lg w-action rounded-lg bg-surface-muted" data-testid="this-setting-pending" />
     </div>
   );
 }

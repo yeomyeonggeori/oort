@@ -13,7 +13,7 @@ describe("T-6 첫 왕복 표면은 위저드에 이어 붙기만 한다", () => 
   const launch = src("./hostedWizardLaunch.ts");
 
   it("위저드 단계 목록과 원클릭 초대를 다시 정의하지 않는다", () => {
-    expect(surface).not.toContain("HOSTED_WIZARD_STEPS");
+    expect(surface).not.toContain("HOSTED_RAIL_STEPS");
     expect(surface).not.toContain("planHostedInvite");
     expect(invite).not.toContain("FirstMentionOnboarding");
     expect(launch).not.toContain("firstMention");

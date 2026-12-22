@@ -271,7 +271,7 @@ beforeAll(async () => {
       writePreference: () => undefined,
       readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
     },
-    { loadCatalog: async () => ({}), applyLang: () => undefined }
+    { loadCatalog: loadMessageCatalog, applyLang: () => undefined }
   );
 });
 
@@ -685,14 +685,14 @@ describe("QA 시안 12-09 Q6: 기억 화면 ↔ 기억 설정 하위 화면 (#66
     );
   });
 
-  it("표면 바닥 · AppShell 초점 경합 회귀(#6679): 카드 스크롤 면은 bg-sheet이고, AppShell은 /memory/settings 진입 시 restoreSettingsOpener로 초점을 뺏지 않는다", async () => {
+  it("표면 바닥 · AppShell 초점 경합 회귀(#6679): 카드 스크롤 면은 카드 화면의 바탕(bg-ground, #8107)이고, AppShell은 /memory/settings 진입 시 restoreSettingsOpener로 초점을 뺏지 않는다", async () => {
     const el = mountApp({ initialHash: "#/memory/settings" });
     await waitUntil(
       () => el.querySelector('[data-testid="memory-settings-body"]') !== null,
       "memory settings body mounted"
     );
     const body = el.querySelector<HTMLElement>('[data-testid="memory-settings-body"]');
-    expect(body?.className).toContain("bg-sheet");
+    expect(body?.className).toContain("bg-ground");
 
     const shellSrc = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "../../app/AppShell.tsx"),

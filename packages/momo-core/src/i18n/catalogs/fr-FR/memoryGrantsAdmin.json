@@ -30,6 +30,7 @@
   "memoryGrantsAdmin.field.executionPlace": "S’exécute sur",
   "memoryGrantsAdmin.field.managedBy": "Géré par",
   "memoryGrantsAdmin.field.model": "Avec quel accès l’IA est-elle utilisée ?",
+  "memoryGrantsAdmin.field.modelName": "Modèle",
   "memoryGrantsAdmin.field.owner": "Propriétaire de l’agent",
   "memoryGrantsAdmin.notice.openListAction": "Ouvrir la liste d’accès",
   "memoryGrantsAdmin.notice.revokeButton": "Révoquer l’accès",
@@ -62,6 +63,7 @@
   "memoryGrantsAdmin.switch.ariaLabel": "Autoriser la mémoire d’équipe pour {name}",
   "memoryGrantsAdmin.value.callableAnyone": "Tout coéquipier",
   "memoryGrantsAdmin.value.callableOnlyPerson": "Uniquement {name}",
+  "memoryGrantsAdmin.value.modelNamed": "Modèle {name}",
   "memoryGrantsAdmin.value.noOwner": "Non attribué",
   "memoryGrantsAdmin.value.ownerComputer": "Ordinateur de {name}",
   "memoryGrantsAdmin.value.personName": "{name}"

@@ -92,7 +92,7 @@ describe("agent month usage", () => {
     await screen.findByText("숨겨진 개인 에이전트 3개");
     expect(screen.queryByText(/워크스페이스 전체/)).toBeNull();
     expect(screen.queryByLabelText(COPY.subscription)).toBeNull();
-    expect(screen.getAllByText(/정확/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/정확/)).toBeNull();
     expect(screen.getByText("기록 도우미 (@scribe)")).toBeTruthy();
   });
   it("lets admins save/clear shared fees and keeps a refused draft for retry", async () => {

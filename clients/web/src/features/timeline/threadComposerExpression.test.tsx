@@ -11,10 +11,12 @@ import { FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@m
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
 import { createLocaleService, loadMessageCatalog, resolveLocaleContext } from "@momo/core/i18n";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressionsPanel";
 import { LocaleContext } from "@/i18n/localeContext";
 import type { AppLocale } from "@/i18n/localeStore";
 import { ExpressionStore } from "@/features/expressions/ExpressionStore";
 import { ExpressionsContext } from "@/features/expressions/context";
+import { resetSuggestMemoryForTest } from "@/features/expressions/suggestMemory";
 import type { ExpressionTransport } from "@/features/expressions/transport";
 import type { UnfurlPreview } from "@momo/core/features/timeline/unfurl";
 
@@ -95,8 +97,10 @@ interface Call {
 }
 const calls: Call[] = [];
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  // 팀 보관함은 고르개를 열 때 받는 묶음이다(#8029). 이 파일은 받은 뒤의 고르기를 잰다.
+  await TeamExpressionsPanel.preload();
 });
 beforeEach(() => {
   for (const fn of Object.values(scheduledApi)) fn.mockReset();
@@ -121,6 +125,7 @@ beforeEach(() => {
   resetUnfurlImagesForTest();
   onSent.mockReset();
   library = [CHEERS, PARROT];
+  resetSuggestMemoryForTest();
   resetSchedulerDisabledForTest();
   resetAttachmentDraftsForTest();
   clearThreadDraft(WS, ROOT);
@@ -439,7 +444,7 @@ describe("실패: 첫째가 실패하면 둘째는 나가지 않고, 둘째만 �
     expect(q(PREVIEW)).not.toBeNull();
     expect(textarea().value).toBe("글은 남아야 해요");
     expect(textarea().disabled).toBe(false);
-    expect(q("thread-composer-error")?.textContent).toContain("이 채널의 멤버만 답글을 달 수 있습니다.");
+    expect(q("thread-composer-error")?.textContent).toContain("이 채널의 멤버만 답글을 달 수 있어요.");
     expect(onSent).not.toHaveBeenCalled();
     // 다시 보내면 처음부터(그림 → 글)다. #6804: 글 · 그림을 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(서버가 받고 답만 잃었던 답글이 두 번 서지 않게).
     await click(sendButton());
@@ -459,7 +464,7 @@ describe("실패: 첫째가 실패하면 둘째는 나가지 않고, 둘째만 �
     await refuse(1, new ApiError(422, "unprocessable"));
     expect(q(PREVIEW)).toBeNull();
     expect(textarea().value).toBe("글만 실패해요");
-    expect(q("thread-composer-error")?.textContent).toContain("답글을 보내지 못했습니다.");
+    expect(q("thread-composer-error")?.textContent).toContain("답글을 보내지 못했어요.");
     await click(sendButton());
     expect(calls).toHaveLength(3);
     expect(calls[2]?.body).toBe("글만 실패해요");
@@ -595,5 +600,59 @@ describe("지우기와 키보드, 사라진 그림, 스레드 옮기기", () => 
       window.dispatchEvent(new Event("online"));
     });
     expect(sendButton()?.disabled).toBe(false);
+  });
+});
+
+// 치는 동안 뜨는 추천 줄(#8109)은 채널 입력창과 같은 훅·같은 부품이다(`composerExpressionSuggest.test.tsx` 가 규칙을 잰다). 여기서는 스레드에 이어졌는지만 본다.
+describe("스레드 입력창에도 같은 추천 줄이 뜬다 (#8109)", () => {
+  const ROW = "thread-composer-expression-suggest";
+  const cell = () => q<HTMLButtonElement>(`${ROW}-item`);
+
+  it("↑ 로 들어가 고르면 글이 그림으로 바뀌고, 보내기 한 번에 그림 답글만 이 스레드로 간다", async () => {
+    await mount();
+    await type("축하!!");
+    expect(q(ROW)).not.toBeNull();
+    expect(q("thread-composer")?.firstElementChild).toBe(q(`${ROW}-anchor`));
+    expect(await press({ key: "ArrowUp" })).toBe(true);
+    expect(document.activeElement).toBe(cell());
+    expect(calls).toHaveLength(0);
+    await click(cell());
+    expect(q(PREVIEW)).not.toBeNull();
+    expect(textarea().value).toBe("");
+    expect(document.activeElement).toBe(textarea());
+    await press({ key: "Enter" });
+    expect(calls).toHaveLength(1);
+    expect([calls[0]?.rootId, calls[0]?.body]).toEqual([ROOT, ":cheers_still:"]);
+  });
+
+  it("그림을 치우면 바꾼 글이 돌아오고, Esc 는 추천 줄을 먼저 닫는다", async () => {
+    await mount();
+    await type("축하!!");
+    await click(cell());
+    expect(await press({ key: "Escape" })).toBe(true);
+    expect(q(PREVIEW)).toBeNull();
+    expect(textarea().value).toBe("축하!!");
+    await type("");
+    await type("축하!!");
+    expect(q(ROW)).not.toBeNull();
+    expect(await press({ key: "Escape" })).toBe(true);
+    expect(q(ROW)).toBeNull();
+    expect(textarea().value).toBe("축하!!");
+  });
+
+  it("✕ 는 이 대화의 다른 스레드에서도 끄고, 스레드를 옮기면 줄은 따라가지 않는다", async () => {
+    await mount(ROOT);
+    await type("축하!!");
+    await showThread(OTHER_ROOT);
+    expect(q(ROW)).toBeNull();
+    await type("");
+    await type("축하!!");
+    await click(q(`${ROW}-mute`));
+    expect(q(`${ROW}-undo`)).not.toBeNull();
+    await showThread(ROOT);
+    expect(q(`${ROW}-undo`)).toBeNull();
+    await type("");
+    await type("축하드려요!!");
+    expect(q(ROW)).toBeNull();
   });
 });

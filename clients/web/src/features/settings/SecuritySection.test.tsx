@@ -282,6 +282,14 @@ function makeMemberSnapshot(): VaultStatusSnapshot {
   })!;
 }
 
+/** 접힌 두 묶음(괜찮아요 · 아직 확인하지 못해요)을 펼친다. */
+async function openReviewFolds(user: ReturnType<typeof userEvent.setup>) {
+  for (const id of ["security-audit-ok-toggle", "security-audit-unknown-toggle"]) {
+    const toggle = screen.queryByTestId(id);
+    if (toggle && !toggle.closest("details")?.open) await user.click(toggle);
+  }
+}
+
 function LocationProbe() {
   const loc = useLocation();
   return createElement("div", { "data-testid": "location-probe" }, `${loc.pathname}${loc.search}`);
@@ -350,6 +358,7 @@ describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
   });
 
   it("shows admin team vault + 7 admin & 5 personal checks with 0 secrets, 0 other aliases, 0 operator metrics, and 0 private agents", async () => {
+    const user = userEvent.setup();
     vi.mocked(fetchVaultStatus).mockResolvedValue(makeAdminSnapshot());
     renderSection({
       auditContext: {
@@ -359,12 +368,15 @@ describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
 
     await screen.findByTestId("security-personal-vault");
     expect(screen.getByTestId("security-team-vault")).toBeTruthy();
+    await openReviewFolds(user);
 
     const pageText = screen.getByTestId("security-page").textContent ?? "";
     // Own alias is shown:
     expect(pageText).toContain("내 업무 키");
-    // Admin personal presence shows presence chip only:
-    expect(screen.getByTestId("security-team-presence-chip").textContent).toContain("개인 연결 있음");
+    // Admin personal presence is a count only:
+    expect(screen.getByTestId("security-team-presence-row").textContent).toBe(
+      "멤버가 각자 맡긴 것1명이 맡겼어요. 무엇인지는 본인만 봐요."
+    );
 
     // Forbidden data and i18n fallback must be 0:
     expect(pageText).not.toContain("Content is unavailable");
@@ -384,12 +396,94 @@ describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
       expect(screen.getByTestId(`security-audit-item-${id}`)).toBeTruthy();
     }
 
-    // All 3 signals + no_data have explicit text labels:
-    expect(screen.getByTestId("security-audit-signal-billing_owner").textContent).toBe("정상");
-    expect(screen.getByTestId("security-audit-signal-stale_credentials").textContent).toBe("확인 필요");
-    expect(screen.getByTestId("security-audit-signal-revocation_failures").textContent).toBe("조치 필요");
-    expect(screen.getByTestId("security-audit-signal-two_factor_auth").textContent).toBe("확인할 자료 없음");
-    expect(screen.getByTestId("security-audit-signal-recent_credential_use").textContent).toBe("확인할 자료 없음");
+    // Problems stand as sentences, danger before warn, and the heading counts only them:
+    const review = screen.getByTestId("security-audit");
+    expect(review.querySelector("h2")?.textContent).toBe("살펴볼 것 2");
+    const danger = screen.getByTestId("security-audit-item-revocation_failures");
+    const stale = screen.getByTestId("security-audit-item-stale_credentials");
+    expect(danger.textContent).toContain("회수가 안 끝난 키");
+    expect(stale.textContent).toContain("만든 지 90일 넘은 키 1개");
+    expect(danger.compareDocumentPosition(stale) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Unmeasured checks are never counted as fine:
+    const fine = within(screen.getByTestId("security-audit-ok"));
+    const unknown = within(screen.getByTestId("security-audit-unknown"));
+    expect(screen.getByTestId("security-audit-ok-toggle").textContent).toContain("3가지는 괜찮아요");
+    expect(fine.getByTestId("security-audit-item-billing_owner")).toBeTruthy();
+    expect(screen.getByTestId("security-audit-unknown-toggle").textContent).toContain(
+      "7가지는 아직 확인하지 못해요"
+    );
+    expect(unknown.getByTestId("security-audit-item-two_factor_auth")).toBeTruthy();
+    expect(unknown.getByTestId("security-audit-item-recent_credential_use")).toBeTruthy();
+  });
+
+  it("says what the vault is, marks each company, and lists my key once (#8102, W-7)", async () => {
+    const user = userEvent.setup();
+    const base = makeAdminSnapshot();
+    const [mine] = base.personal.assignedKeys.items;
+    const [memberKey] = base.workspace.legacyAssignedKeys.items;
+    vi.mocked(fetchVaultStatus).mockResolvedValue({
+      ...base,
+      personal: {
+        ...base.personal,
+        assignedKeys: {
+          ...base.personal.assignedKeys,
+          items: [{ ...mine!, endpointLabel: "https://api.anthropic.com/v1" }],
+        },
+      },
+      workspace: {
+        ...base.workspace,
+        legacyAssignedKeys: {
+          ...base.workspace.legacyAssignedKeys,
+          activeCount: 3,
+          items: [
+            { ...memberKey!, endpointLabel: "https://api.x.ai/v1" },
+            { ...memberKey!, keyRef: mine!.keyRef, ownerMemberId: ADMIN_ID },
+            {
+              ...memberKey!,
+              keyRef: "00000000-0000-7000-8000-0000000004a9",
+              ownerMemberId: "00000000-0000-7000-8000-00000000dead",
+              issuedAtMs: NOW - 1_000,
+              endpointLabel: "invalid url",
+            },
+          ],
+        },
+      },
+    });
+    renderSection();
+    await screen.findByTestId("security-team-vault");
+
+    const head = screen.getByTestId("security-vault-head");
+    expect(head.querySelector("h2")?.textContent).toBe("금고");
+    expect(head.textContent).toContain("API 키를 맡겨 두는 곳이에요.");
+    expect(screen.getByTestId("security-vault-counts").textContent).toBe("내 것 1 · 팀 것 3");
+    expect(screen.getByTestId("security-personal-vault").querySelector("h2")?.textContent).toBe("내가 맡긴 것");
+    expect(screen.getByTestId("security-team-vault").querySelector("h2")?.textContent).toBe("팀이 함께 쓰는 것");
+
+    const marks = (el: Element) => [
+      ...new Set([...el.querySelectorAll("img[data-tool-logo]")].map((img) => img.getAttribute("data-tool-logo"))),
+    ];
+    const myRow = screen.getByTestId("security-personal-key-row");
+    expect(marks(myRow)).toEqual(["claude"]);
+    expect(myRow.textContent).toContain("Anthropic");
+    // 받아 둔 표식이 없는 회사는 같은 칸에 열쇠가 선다.
+    const teamKey = screen.getByTestId("security-team-key-row");
+    expect(teamKey.textContent).toContain("OpenAI");
+    expect(marks(teamKey)).toEqual([]);
+    expect(teamKey.querySelector("svg")).not.toBeNull();
+
+    const [memberRow, orphanRow, ...rest] = screen.getAllByTestId("security-team-assigned-row");
+    expect(rest).toEqual([]);
+    expect(marks(memberRow!)).toEqual(["grok"]);
+    expect(memberRow!.textContent).toContain("xAI");
+    expect(memberRow!.textContent).toContain("Team Member 님만 부르는 에이전트가 써요");
+    expect(memberRow!.textContent).toContain("90일 넘음");
+    expect(orphanRow!.textContent).toContain("주인 없음");
+    expect(orphanRow!.textContent).toContain("알 수 없는 주소");
+    expect(orphanRow!.textContent).not.toContain("invalid url");
+
+    await openReviewFolds(user);
+    expect(screen.getByTestId("security-page").textContent).not.toMatch(/주인 부재|청구 주체|키 세대|확인할 자료 없음/);
   });
 
   it("hides team vault and admin checks completely for non-admin members (negative control)", async () => {
@@ -397,8 +491,12 @@ describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
     renderSection({ memberId: MEMBER_ID });
 
     await screen.findByTestId("security-personal-vault");
+    await openReviewFolds(userEvent.setup());
     expect(screen.queryByTestId("security-team-vault")).toBeNull();
-    expect(screen.queryByTestId("security-audit-admin")).toBeNull();
+    for (const id of ADMIN_AUDIT_ITEM_IDS) {
+      expect(screen.queryByTestId(`security-audit-item-${id}`)).toBeNull();
+    }
+    expect(screen.getByTestId("security-vault-counts").textContent).toBe("내 것 1");
     expect(screen.queryByTestId("security-team-assigned-revoke")).toBeNull();
 
     // Member sees own alias and own lastUsedAtMs:
@@ -426,7 +524,8 @@ describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
     });
 
     renderSection();
-    await screen.findByTestId("security-audit-admin");
+    await screen.findByTestId("security-audit");
+    await openReviewFolds(user);
 
     // Clicking an audit item navigates to settings and performs 0 write requests:
     await user.click(screen.getByTestId("security-audit-link-two_factor_auth"));
@@ -453,23 +552,26 @@ describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
   });
 
   it("renders zero Korean characters on the en-US screen", async () => {
+    const user = userEvent.setup();
     vi.mocked(fetchVaultStatus).mockResolvedValue(makeAdminSnapshot());
     renderSection({ locale: "en-US" });
-    await screen.findByTestId("security-audit-admin");
+    await screen.findByTestId("security-audit");
+    await openReviewFolds(user);
 
-    // Replace own alias fixture with English for strict English screen check:
-    const adminAuditText = screen.getByTestId("security-audit-admin").textContent ?? "";
-    const personalAuditText = screen.getByTestId("security-audit-personal").textContent ?? "";
-    const teamVaultText = screen.getByTestId("security-team-vault").textContent ?? "";
-    const observedText = screen.getByTestId("security-observed-at").textContent ?? "";
-    expect(`${observedText} ${teamVaultText} ${adminAuditText} ${personalAuditText}`).not.toMatch(/[가-힣]/);
+    // The only Korean on this screen is my own alias, which is data:
+    const pageText = screen.getByTestId("security-page").textContent ?? "";
+    expect(pageText).toContain("내 업무 키");
+    expect(pageText.replace("내 업무 키", "")).not.toMatch(/[가-힣]/);
   });
 
   it("supports keyboard navigation and Enter activation on audit setting links", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchVaultStatus).mockResolvedValue(makeMemberSnapshot());
     renderSection({ memberId: MEMBER_ID });
-    await screen.findByTestId("security-audit-personal");
+    const toggle = await screen.findByTestId("security-audit-unknown-toggle");
+    // 접는 줄은 네이티브 `summary`라 Enter는 브라우저가 처리한다(브라우저 시험이 잰다). jsdom에서는 눌러 연다.
+    await user.click(toggle);
+    expect(toggle.closest("details")?.open).toBe(true);
 
     const toolsLink = screen.getByTestId("security-audit-link-my_tools");
     toolsLink.focus();

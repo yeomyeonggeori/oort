@@ -427,7 +427,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
       <DialogFooter
         leading={
           view.step === "method" && lead ? (
-            <span className="min-w-0 grow basis-40 break-keep break-words text-meta text-ink-muted" data-testid="oauth-connect-lead">
+            <span className="min-w-0 grow basis-action break-keep break-words text-meta text-ink-muted" data-testid="oauth-connect-lead">
               {lead}
             </span>
           ) : undefined

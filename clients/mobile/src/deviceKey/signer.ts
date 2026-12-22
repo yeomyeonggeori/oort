@@ -132,7 +132,7 @@ export function phoneSignerRefusal(error: unknown): SignerRefusal {
     case 'DEVICE_KEY_UNSUPPORTED':
     case 'DEVICE_KEY_NOT_LINKED':
     case 'DEVICE_KEY_MISCONFIGURED':
-      return new SignerRefusal('이 빌드에서는 지시에 서명할 수 없어요.');
+      return new SignerRefusal('이 앱에서는 지시에 서명할 수 없어요.');
     default:
       return new SignerRefusal('기기 서명을 하지 못해 보내지 않았어요. 다시 보내 주세요.');
   }

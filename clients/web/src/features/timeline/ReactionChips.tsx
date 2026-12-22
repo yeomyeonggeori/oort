@@ -37,7 +37,7 @@ import {
 // which is what the absence already says.
 //
 // 모양 (#4879, owner 2026-10-31, Buzz 기준): 알약, 보이는 높이 26(`reaction-chip`, 2판 R-4 · #6986), 이모지 16,
-// 숫자 13 굵게. 내가 단 칩은 `accent-soft` 바탕 + 강조 글자, 안 단 칩은 흐린 바탕(`surface-muted`) +
+// 숫자 13 굵게. 내가 단 칩은 `signal-soft` 바탕 + 강조 글자, 안 단 칩은 흐린 바탕(`surface-muted`) +
 // `ink-muted` 글자다. 테두리는 두 상태 모두 없고(2판 R-4) 상태는 바탕색과 `aria-pressed`가 말한다. 두 상태의 상자가
 // 같다 — 눌러서 바뀌어도 이웃 칩이 밀리지 않는다. 색은 전부 토큰이라 워크스페이스 강조색(테마)이
 // 그대로 따라온다. 600px 아래의 누르는 영역은 `tap-target`(44)이 지고, 이 유틸은 줄이지 않는다.
@@ -50,11 +50,11 @@ import {
 // =============================================================================
 
 /** 칩 상자의 얼굴(모양 · 크기 · 색). 칩과 사라지는 칩의 그림자가 같은 상자를 쓴다 — 그림자가 칩과 다른 크기면 사라지는 동안 이웃이 밀린다.
- *  알약(`pill`)은 받은 말풍선과 같은 면 · 내 것은 옅은 강조 면이고 크기 · 틈은 tokens.css `.reaction-pill`이 진다. */
+ *  알약(`pill`)은 받은 말풍선보다 한 단 짙은 면 · 내 것은 옅은 강조 면이고 크기 · 틈은 tokens.css `.reaction-pill`이 진다. */
 function chipFaceClass(mine: boolean, pill = false): string {
   return cn(
     pill ? "reaction-pill" : "reaction-chip tap-target flex items-center gap-1 rounded-full px-2",
-    mine ? "bg-accent-soft text-signal-text" : pill ? "bg-surface-pressed text-ink-muted" : "bg-surface-muted text-ink-muted"
+    mine ? "bg-signal-soft text-signal-text" : pill ? "bg-surface-pressed text-ink-muted" : "bg-surface-muted text-ink-muted"
   );
 }
 
