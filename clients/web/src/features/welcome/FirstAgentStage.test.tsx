@@ -970,15 +970,15 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     expect(mixedButtons.map((btn) => btn.textContent?.trim())).toEqual([
       "로그인",
       "연결",
-      "공식 안내 보기",
-      "공식 안내 보기",
+      "설치 안내",
+      "설치 안내",
     ]);
     const mixedAria = mixedButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
     expect(mixedAria).toEqual([
       "Claude Code 로그인",
       "Codex CLI 연결",
-      "Grok Build 공식 안내 보기",
-      "Antigravity 공식 안내 보기",
+      "Grok Build 설치 안내",
+      "Antigravity 설치 안내",
     ]);
     expect(new Set(mixedAria).size).toBe(mixedAria.length);
     mixed.unmount();
@@ -1000,8 +1000,8 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     expect(emptyAria).toEqual([
       "Claude Code 설치 안내",
       "Codex CLI 설치 안내",
-      "Grok Build 공식 안내 보기",
-      "Antigravity 공식 안내 보기",
+      "Grok Build 설치 안내",
+      "Antigravity 설치 안내",
     ]);
     expect(new Set(emptyAria).size).toBe(emptyAria.length);
     empty.unmount();

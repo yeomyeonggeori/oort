@@ -69,9 +69,9 @@ function run(): AgentRunProgress {
     bundle: { approvalId: APPROVAL, status: "pending", decisionMode: "open", canDecide: true, actionType: "workspace_action", intent: "안내를 고정해도 될까요?" },
   };
 }
-function mount({ shell = false, card = approval("open"), runs = [run()] }: { shell?: boolean; card?: Message; runs?: AgentRunProgress[] } = {}) {
+function mount({ shell = false, card = approval("open"), runs = [run()], cards = false }: { shell?: boolean; card?: Message; runs?: AgentRunProgress[]; cards?: boolean } = {}) {
   const fallback = vi.fn();
-  const rows = <><MessageRow message={message()} directory={directory} startsGroup runStatus={runs} onOpenThread={fallback} />
+  const rows = <><MessageRow message={message()} directory={directory} startsGroup runStatus={runs} standingCards={cards ? new Set([RUN]) : undefined} onOpenThread={fallback} />
     <MessageRow message={card} directory={directory} startsGroup /></>;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<LocaleProvider locale={ko}><QueryClientProvider client={client}><OpenMemberProfileContext.Provider value={() => undefined}>
@@ -140,9 +140,11 @@ describe("요청에서 결정 무대로 연결", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("요약 줄의 열어서 결정은 무대를 열고, 결정할 카드가 없으면 기존 스레드를 열어요", async () => {
-    const fallback = mount();
-    const opener = within(screen.getByTestId("thread-request-summary")).getByRole("button", { name: "열어서 결정" });
+  it("부른 글 아래 장의 열어서 결정은 무대를 열고, 결정할 카드가 없으면 기존 스레드를 열어요", async () => {
+    const fallback = mount({ cards: true });
+    // 장이 선 run은 머리 칩으로 한 번 더 말하지 않아요.
+    expect(screen.queryByTestId("trigger-chip")).toBeNull();
+    const opener = within(screen.getByTestId("request-card")).getByRole("button", { name: "열어서 결정" });
     await click(opener);
     expect(stage()).toBeTruthy();
     expect(decisionStageSnapshot()!.request.source?.("stage-card")).toBe(originalCard());
@@ -162,9 +164,10 @@ describe("요청에서 결정 무대로 연결", () => {
   ] as const)("run bundle canDecide: %s", async (_name, serverCanDecide, expected) => {
     const bundle = { ...run().bundle!, canDecide: serverCanDecide };
     const card = approval("open", { can_decide: undefined });
-    const fallback = mount({ card, runs: [{ ...run(), bundle }] });
+    const fallback = mount({ card, runs: [{ ...run(), bundle }], cards: serverCanDecide });
     api.fetchMessages.mockResolvedValue({ messages: [card] });
-    await click(within(screen.getByTestId("thread-request-summary")).getByRole("button", { name: "열어서 결정" }));
+    // 못 하는 사람의 장에는 결정으로 가는 단추가 없어요. 장이 없는 자리(스레드 · 에이전트 DM)의 칩으로 눌러 봐요.
+    await click(serverCanDecide ? within(screen.getByTestId("request-card")).getByRole("button", { name: "열어서 결정" }) : screen.getByTestId("trigger-chip"));
     if (expected === "stage") {
       expect(stage()).toBeTruthy();
       expect(fallback).not.toHaveBeenCalled();

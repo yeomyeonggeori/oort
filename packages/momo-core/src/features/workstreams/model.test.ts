@@ -254,8 +254,8 @@ describe("continuationState", () => {
     expect(cancelled).toContain("취소");
     expect(done).not.toBe(cancelled);
     // 끝난 목표에 인수를 다시 권하지 않는다: 다음 행동은 새 작업이다.
-    expect(done).not.toContain("인수할 수 있습니다");
-    expect(cancelled).not.toContain("인수할 수 있습니다");
+    expect(done).not.toContain("인수할 수 있어요");
+    expect(cancelled).not.toContain("인수할 수 있어요");
   });
 });
 
@@ -273,7 +273,7 @@ describe("인수 실패 문구는 이 표면이 따로 갖지 않는다", () => 
   it("409의 슬롯 고갈이 「새로고침」으로 번역되지 않는다", () => {
     // 이 표면이 실제로 부르는 그 함수로, 앞 판이 틀렸던 그 입력을 물어본다.
     const copy = takeoverFailureCopy(409, "pool_exhausted");
-    expect(copy).toContain("슬롯");
+    expect(copy).toContain("모두 찼어요");
     expect(copy).not.toContain("새로고침");
   });
 });

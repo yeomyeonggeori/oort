@@ -204,7 +204,7 @@ describe("입력창 막힘 줄은 막은 원인을 말한다 (#5239)", () => {
   it("로그인 만료: 모델에 문장이 없으므로 원인을 말하지 않는 중립 문장으로 물러난다", async () => {
     expect(connectionScene("expired").view.phase).toBe("expired");
     await mount("expired");
-    expect(lineText()).toContain("연결이 끊겨 지금은 보낼 수 없습니다");
+    expect(lineText()).toContain("연결이 끊겨 지금은 보낼 수 없어요");
     expect(lineText()).not.toContain("오프라인이라");
     expect(send().disabled).toBe(true);
   });

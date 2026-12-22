@@ -475,7 +475,7 @@ export function AgentHubRoute() {
           <HiddenAgentUsage workspaceId={workspaceId} />
           {directoryQuery.isPending && agents.length === 0 ? (
             <AgentHubLoading
-              message="에이전트 명부를 불러오는 중이에요."
+              message="에이전트 목록을 불러오는 중이에요."
               rows={5}
               className="p-4"
             />
@@ -511,7 +511,7 @@ export function AgentHubRoute() {
                     size="sm"
                     onClick={() => void directoryQuery.refetch()}
                   >
-                    명부 다시 불러오기
+                    목록 다시 불러오기
                   </Button>
                 )
               }

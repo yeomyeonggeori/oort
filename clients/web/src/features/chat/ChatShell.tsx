@@ -105,6 +105,7 @@ import { WorkPlanDock } from "@/features/work/WorkPlanDock";
 import { usePersonalCall } from "@/features/chat/usePersonalCall";
 import { closeWorkPanel, useWorkPanelTarget } from "@/features/agents/workLogStore";
 import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
+import { RequestCardAsksProvider } from "@/features/agents/RequestCards";
 import { HumanPresenceLabel } from "@/features/presence/HumanPresence";
 import type { WorkScope } from "@momo/core/features/work/workSessionModel";
 import { useTimeline } from "@/features/timeline/useTimeline";
@@ -1958,6 +1959,7 @@ export function ChatShell() {
             <ChannelAudienceContext.Provider value={channelAudience}>
             <EditRequestContext.Provider value={editRequest.channel}>
             <FindHighlightContext.Provider value={find.highlight}>
+            <RequestCardAsksProvider channelId={channelId ?? ""}>
             <Timeline
               tail={
                 openCard ? (
@@ -2064,6 +2066,7 @@ export function ChatShell() {
               welcomePhase={welcome.phase}
               welcomeHoldWriteAction={welcome.holdWriteAction}
             />
+            </RequestCardAsksProvider>
             </FindHighlightContext.Provider>
             </EditRequestContext.Provider>
             </ChannelAudienceContext.Provider>

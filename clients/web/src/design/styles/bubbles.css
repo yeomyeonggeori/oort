@@ -48,6 +48,14 @@
 .bubble-row[data-bubble-side="mine"] .bubble-tail {
   margin-inline-end: 12px;
 }
+/* 부른 글 아래 한 장(#8075): 내 글이면 오른쪽 끝에 붙고 폭은 칸을 넘지 않는다. */
+.bubble-row[data-bubble-side="mine"] [data-row-body] > [data-testid="message-run-status-slot"] {
+  align-self: stretch;
+}
+.bubble-row[data-bubble-side="mine"] .request-card {
+  inline-size: 100%;
+  margin-inline-start: auto;
+}
 /* 넓은 카드(승인 등)는 사진 자리 36만 비우고 칸 폭 전체다. 내 쪽도 오른쪽으로 줄어들지 않는다. */
 .bubble-row[data-bubble-content="fullCard"] [data-row-body] {
   align-items: stretch;

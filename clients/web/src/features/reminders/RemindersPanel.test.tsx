@@ -223,7 +223,7 @@ describe("RemindersPanel", () => {
   it("invites a first reminder when the list is empty", async () => {
     const host = await mount();
     expect(host.querySelector('[data-testid="reminders-empty"]')?.textContent).toContain(
-      "아직 나중에 볼 메시지가 없습니다"
+      "아직 나중에 볼 메시지가 없어요"
     );
     expect(host.textContent).toContain("메시지 메뉴에서 나중에 알림을 누르면");
   });
@@ -242,7 +242,7 @@ describe("RemindersPanel", () => {
     remindersState.data = undefined;
     const host = await mount();
     expect(host.querySelector('[data-testid="reminders-error"]')?.textContent).toContain(
-      "나중에 볼 메시지를 불러오지 못했습니다"
+      "나중에 볼 메시지를 불러오지 못했어요"
     );
   });
 
@@ -328,10 +328,10 @@ describe("RemindersPanel", () => {
     expect(document.querySelector('[data-testid="reminder-delete-dialog"]')).not.toBeNull();
     expect(
       document.querySelector('[data-testid="reminder-delete-error"]')?.textContent
-    ).toContain("알림을 지우지 못했습니다");
+    ).toContain("알림을 지우지 못했어요");
     expect(
       document.querySelector('[data-testid="reminder-delete-error"]')?.textContent
-    ).not.toContain("저장하지 못했습니다");
+    ).not.toContain("저장하지 못했어요");
   });
 
   it("mounts ⋯ when the row is keyboard-focused so 지우기 is reachable", async () => {

@@ -178,7 +178,7 @@ export function HostedConnectionsView({
   return (
     <Screen>
       <ScreenHeader
-        title="호스티드 연결"
+        title="외부 연결"
         subtitle="다른 인프라의 에이전트"
         onBack={onBack}
         backLabel="에이전트로"
@@ -200,7 +200,7 @@ export function HostedConnectionsView({
 
       {state === 'loading' ? (
         <LoadingState
-          label="호스티드 연결을 불러오는 중이에요."
+          label="외부 연결을 불러오는 중이에요."
           testID="hosted-list-loading"
         />
       ) : state === 'denied' ? (

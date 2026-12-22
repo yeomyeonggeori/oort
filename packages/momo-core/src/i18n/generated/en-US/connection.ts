@@ -213,7 +213,7 @@ export const catalog: MessageCatalog = {
   "connection.load.adeSessionsTitle": [
     {
       "type": 0,
-      "value": "Couldn't load work sessions, so the list below only has agent turns"
+      "value": "Couldn't load work sessions, so the list below only has agent runs"
     }
   ],
   "connection.load.agentChannelsTitle": [

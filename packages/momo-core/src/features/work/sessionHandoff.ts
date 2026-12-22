@@ -178,7 +178,7 @@ export const HANDOFF_COPY: Readonly<Record<HandoffVerb, HandoffVerbCopy>> = {
   resume: {
     verb: "재개",
     button: "이어서 보기",
-    lead: "세션은 원래 호스트에 그대로 있습니다. 진행 내역과 터미널로 돌아갑니다.",
+    lead: "세션은 원래 호스트에 그대로 있어요. 진행 내역과 터미널로 돌아가요.",
   },
   // `lead` 가 「이어서 **실행**합니다」라고 말하지 않는 것은 신중함이 아니라
   // 실측이다. Rust 서버의 resume 은 원장 행을 만들고 브로드캐스트할 뿐,
@@ -189,7 +189,7 @@ export const HANDOFF_COPY: Readonly<Record<HandoffVerb, HandoffVerbCopy>> = {
   takeover: {
     verb: "인수",
     button: "인수",
-    lead: "원래 호스트가 멈춘 세션을 다른 호스트로 가져옵니다.",
+    lead: "원래 호스트가 멈춘 세션을 다른 호스트로 가져와요.",
   },
 };
 
@@ -255,7 +255,7 @@ export const TAKEOVER_PICKER_COPY = {
  */
 export function takeoverOneWayCopy(status: WorkSession["status"]): string {
   const subject = status === "idle" ? "대기 중인 세션" : "실행 중인 세션";
-  return `다른 기기에서 ${subject}입니다. 인수는 그 호스트의 연결이 끊긴 뒤에 열립니다.`;
+  return `다른 기기에서 ${subject}이에요. 인수는 그 호스트의 연결이 끊긴 뒤에 열려요.`;
 }
 
 /**
@@ -284,7 +284,7 @@ export function showsOneWayNote(
  * 남아 있다」로 말한다 — 실제로 스레드는 그대로고, 그것이 이 상태에서 사람이 할
  * 수 있는 일이다.
  */
-export const REPLAY_ONLY_COPY = "끝난 세션입니다. 진행 내역은 그대로 볼 수 있습니다.";
+export const REPLAY_ONLY_COPY = "끝난 세션이에요. 진행 내역은 그대로 볼 수 있어요.";
 
 // ---- 조언 (게이트가 아니다) --------------------------------------------------
 
@@ -301,7 +301,7 @@ export function handoffAdvisory(
 ): string | null {
   if (verb !== "resume") return null;
   if (hostOnline !== false) return null;
-  return "이 호스트에서 최근 신호를 받지 못했습니다. 터미널이 바로 열리지 않을 수 있습니다.";
+  return "이 호스트에서 최근 신호를 받지 못했어요. 터미널이 바로 열리지 않을 수 있어요.";
 }
 
 // ---- 인수 사전조건 -----------------------------------------------------------
@@ -327,7 +327,7 @@ export interface TakeoverGate {
  * 둔 바로 그 칼럼이고, 실제 자격 규칙(`takeoverTargets`)은 그것을 보지 않는다.
  */
 export const TAKEOVER_NO_TARGET_COPY =
-  "인수할 수 있는 다른 호스트가 없습니다. 호스트 앱이 켜져 있는지 확인한 뒤 다시 시도하세요.";
+  "인수할 수 있는 다른 호스트가 없어요. 호스트 앱이 켜져 있는지 확인한 뒤 다시 시도하세요.";
 
 /**
  * 인수 사전조건 **선검사**. 요청을 보내기 전에 확실히 아는 것만 본다.
@@ -381,10 +381,10 @@ export function takeoverGate(
       canTakeover: false,
       blockedCopy:
         verdict === "reattach"
-          ? "이 세션은 아직 원래 호스트에 있습니다. 인수 대신 이어서 보기로 돌아가세요."
+          ? "이 세션은 아직 원래 호스트에 있어요. 인수 대신 이어서 보기로 돌아가세요."
           : verdict === null
-            ? "호스트 명부를 아직 읽지 못했습니다. 잠시 뒤 다시 확인하세요."
-            : "끝난 세션은 인수할 수 없습니다. 같은 작업을 이어가려면 새 세션을 시작하세요.",
+            ? "호스트 목록을 아직 읽지 못했어요. 잠시 뒤 다시 확인하세요."
+            : "끝난 세션은 인수할 수 없어요. 같은 작업을 이어가려면 새 세션을 시작하세요.",
     };
   }
   if (targets.length === 0) {
@@ -414,28 +414,28 @@ export function takeoverFailureCopy(
 ): string {
   const raw = message ?? "";
   if (raw.includes("pool_exhausted")) {
-    return "지금 실행 슬롯이 모두 찼습니다. 진행 중인 작업이 끝난 뒤 다시 시도하세요.";
+    return "동시에 실행할 수 있는 작업이 모두 찼어요. 진행 중인 작업이 끝난 뒤 다시 시도하세요.";
   }
   if (raw.includes("member_limit")) {
-    return "동시에 실행할 수 있는 내 작업 수를 넘었습니다. 내 세션 하나를 끝낸 뒤 다시 시도하세요.";
+    return "동시에 실행할 수 있는 내 작업 수를 넘었어요. 내 세션 하나를 끝낸 뒤 다시 시도하세요.";
   }
   if (raw.includes("only an orphaned work session can resume")) {
     // 판정이 그 사이에 바뀌었다. 화면을 다시 읽으라고 말한다.
-    return "이 세션은 더 이상 인수 대상이 아닙니다. 목록을 새로 고친 뒤 다시 확인하세요.";
+    return "이 세션은 더 이상 인수 대상이 아니에요. 목록을 새로 고친 뒤 다시 확인하세요.";
   }
   if (raw.includes("work tool is not registered or enabled")) {
-    return "이 세션의 도구가 워크스페이스에서 꺼져 있습니다. 관리자에게 도구를 켜 달라고 요청하세요.";
+    return "이 세션의 도구가 워크스페이스에서 꺼져 있어요. 관리자에게 도구를 켜 달라고 요청하세요.";
   }
   if (status === 403) {
-    return "이 세션이 있는 채널의 멤버만 인수할 수 있습니다. 채널에 참여한 뒤 다시 시도하세요.";
+    return "이 세션이 있는 채널의 멤버만 인수할 수 있어요. 채널에 참여한 뒤 다시 시도하세요.";
   }
   if (status === 404) {
-    return "세션을 찾을 수 없습니다. 목록을 새로 고쳐 확인하세요.";
+    return "세션을 찾을 수 없어요. 목록을 새로 고쳐 확인하세요.";
   }
   if (status === 409) {
-    return "다른 곳에서 이 세션의 상태가 바뀌었습니다. 목록을 새로 고친 뒤 다시 시도하세요.";
+    return "다른 곳에서 이 세션의 상태가 바뀌었어요. 목록을 새로 고친 뒤 다시 시도하세요.";
   }
-  return "인수하지 못했습니다. 잠시 뒤 다시 시도하세요.";
+  return "인수하지 못했어요. 잠시 뒤 다시 시도하세요.";
 }
 
 // ---- 부분 복원 정직 표기 -----------------------------------------------------
@@ -462,7 +462,7 @@ export function takeoverFailureCopy(
  * 만든다. 목록은 그 판정을 대신 해 준다.
  */
 export const TAKEOVER_RESTORED: readonly string[] = [
-  "지금까지의 진행 내역: 같은 스레드에 이어서 쌓입니다",
+  "지금까지의 진행 내역: 같은 스레드에 이어서 쌓여요",
   "세션 이름과 도구, 관전 설정",
 ];
 
@@ -475,13 +475,13 @@ export const TAKEOVER_RESTORED: readonly string[] = [
  * 수 있는 사람도 그때부터 나다.
  */
 export const TAKEOVER_FRESH: readonly string[] = [
-  "실행 환경: 새 호스트에서 처음부터 시작합니다",
+  "실행 환경: 새 호스트에서 처음부터 시작해요",
   "이전 호스트의 터미널, 그리고 커밋하지 않은 변경",
-  "실행자: 이 작업은 내 이름으로 이어집니다",
+  "실행자: 이 작업은 내 이름으로 이어져요",
 ];
 
 /** 두 목록 위에 서는 제목. 「부분」이라는 사실이 제목에 있어야 한다. */
-export const TAKEOVER_DISCLOSURE_HEADLINE = "인수하면 일부만 넘어옵니다.";
+export const TAKEOVER_DISCLOSURE_HEADLINE = "인수하면 일부만 넘어와요.";
 export const TAKEOVER_RESTORED_LABEL = "그대로 이어지는 것";
 export const TAKEOVER_FRESH_LABEL = "새로 시작하는 것";
 

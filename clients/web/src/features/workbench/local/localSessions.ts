@@ -128,7 +128,7 @@ const SHOW_CURSOR = "\u001b[?25h";
 
 /** 복원 구분선. 흐린 글씨(SGR 2)로 전의 화면과 새 셸을 가른다. */
 export const RESTORE_SEPARATOR =
-  "\r\n\u001b[2m──── 앱을 다시 열어 새 셸을 시작했습니다. 이 줄 위는 이전 실행의 화면입니다. ────\u001b[0m\r\n";
+  "\r\n\u001b[2m──── 앱을 다시 열어 새 셸을 시작했어요. 이 줄 위는 이전 실행의 화면이에요. ────\u001b[0m\r\n";
 
 export function exitLine(exit: PtyExit): string {
   const why =
@@ -137,14 +137,14 @@ export function exitLine(exit: PtyExit): string {
       : exit.code !== null
         ? `코드 ${exit.code}`
         : "코드 없음";
-  return `\r\n\u001b[2m──── 프로세스가 끝났습니다(${why}). ────\u001b[0m\r\n`;
+  return `\r\n\u001b[2m──── 프로세스가 끝났어요(${why}). ────\u001b[0m\r\n`;
 }
 
 export function busyNotice(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.startsWith("busy")
-    ? "프로그램이 입력을 읽지 않아 보내지 못했습니다. 잠시 뒤 다시 입력하세요."
-    : "입력을 보내지 못했습니다. 칸을 닫고 새로 여세요.";
+    ? "프로그램이 입력을 읽지 않아 보내지 못했어요. 잠시 뒤 다시 입력하세요."
+    : "입력을 보내지 못했어요. 칸을 닫고 새로 여세요.";
 }
 
 function clampCols(cols: number): number {

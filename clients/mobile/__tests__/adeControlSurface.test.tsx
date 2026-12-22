@@ -470,16 +470,17 @@ describe('요약 한 줄 — 두 레일의 합집합을 센다', () => {
     const expected = adeSummarySentence({
       working: 2,
       blocked: 2,
+      disconnected: 1,
       idle: 1,
       total: 4,
     });
-    expect(expected).toBe('실행 중인 작업 2개 · 대기 2');
+    expect(expected).toBe('실행 중인 작업 2개 · 확인 필요 2건');
     expect(screen.getByTestId('ade-summary-text')).toHaveTextContent(
       new RegExp((expected as string).replace(/[·]/g, '\u00b7')),
     );
 
     // 그리고 그 문장이 **한 레일만** 센 것이 아니라는 것을 반대편에서 한 번 더
-    // 못박는다: 턴만 세면 「1개 · 대기 1」, 세션만 세면 같은 값이 나온다. 둘 중
+    // 못박는다: 턴만 세면 「1개 · 승인 필요 1건」, 세션만 세면 「1개 · 확인 필요 1건」이 나온다. 둘 중
     // 어느 쪽으로 회귀해도 위 단정이 깨지고, 유휴를 세면 「3개」가 된다.
     expect(screen.getByTestId('ade-summary-text')).not.toHaveTextContent(
       /실행 중인 작업 1개/,
@@ -516,7 +517,7 @@ describe('요약 한 줄 — 두 레일의 합집합을 센다', () => {
     expect(screen.queryByTestId('ade-summary')).toBeNull();
   });
 
-  it('대기만 있으면 「실행 중인 작업 0개」로 시작하지 않는다', async () => {
+  it('끊긴 세션만 있으면 「실행 중인 작업 0개」로 시작하지 않는다', async () => {
     installFetch({
       workSessions: () =>
         jsonResponse(200, {
@@ -526,7 +527,7 @@ describe('요약 한 줄 — 두 레일의 합집합을 센다', () => {
     await openConversation();
     await waitFor(() => expect(screen.getByTestId('ade-summary')).toBeTruthy());
     expect(screen.getByTestId('ade-summary-text')).toHaveTextContent(
-      /대기 중인 작업 1개/,
+      /확인 필요 1건/,
     );
   });
 });
@@ -623,7 +624,7 @@ describe('관제 목록 — 무엇이, 어디서, 살아남는지', () => {
     expect(cards[0]).toMatch(/session\|session-orphaned|run\|/);
     expect(
       screen.getByTestId('ade-card-state-session|session-orphaned'),
-    ).toHaveTextContent(/대기/);
+    ).toHaveTextContent(/확인 필요/);
     // 3분류 칩과 **원장의 더 정밀한 사실**이 함께 선다.
     expect(
       screen.getByTestId('ade-card-meta-session|session-orphaned'),
@@ -664,7 +665,7 @@ describe('관제 목록 — 무엇이, 어디서, 살아남는지', () => {
         screen.getByTestId('ade-card-durability-session|session-running'),
       ).toBeTruthy(),
     );
-    // 클라우드 호스트는 「기기를 꺼도 계속됩니다」를 말할 자격이 있고, 그 문장은
+    // 클라우드 호스트는 「기기를 꺼도 계속돼요」를 말할 자격이 있고, 그 문장은
     // ADR 원문 그대로여야 한다 — 코어에서 가져온다.
     expect(
       screen.getByTestId('ade-card-durability-session|session-running'),
@@ -778,7 +779,7 @@ describe('관제 목록 — 무엇이, 어디서, 살아남는지', () => {
     // 요약 줄은 아는 것만 센다.
     await waitFor(() => expect(screen.getByTestId('ade-summary')).toBeTruthy());
     expect(screen.getByTestId('ade-summary-text')).toHaveTextContent(
-      /실행 중인 작업 1개 · 대기 1/,
+      /실행 중인 작업 1개 · 승인 필요 1건/,
     );
 
     fireEvent.press(screen.getByTestId('ade-summary'));
@@ -786,7 +787,7 @@ describe('관제 목록 — 무엇이, 어디서, 살아남는지', () => {
       expect(screen.getByTestId('ade-sessions-error')).toBeTruthy(),
     );
     expect(screen.getByTestId('ade-sessions-error')).toHaveTextContent(
-      /작업 세션 목록을 불러오지 못했습니다/,
+      /작업 세션 목록을 불러오지 못했어요/,
     );
     // 서버가 뱉은 말을 그대로 화면에 붙이지 않는다.
     expect(screen.queryByText(/boom/)).toBeNull();
@@ -981,7 +982,7 @@ describe('「대화로」 — 그 작업을 낳은 줄까지', () => {
   });
 
   // #2584 design-review R2 관찰 1 — 이 앵커는 「새 방의 타임라인이 도착하기 전에
-  // 점프를 걸면 그 즉시 「찾지 못했습니다」가 뜬다」를 이유로 한 박자 들고 있었는데,
+  // 점프를 걸면 그 즉시 「찾지 못했어요」가 뜬다」를 이유로 한 박자 들고 있었는데,
   // 그 박자를 `timeline.status === 'ready'` 로 쟀다. 방이 바뀐 첫 렌더의 'ready' 는 앞
   // 방의 것이다. 새 방의 첫 페이지를 붙들어 두면 그 번쩍임이 그대로 남아 보인다.
   /** 점프 고지가 섰으면 그 글, 없으면 null — 실패하면 무엇이 섰는지 원문으로 보인다. */
@@ -994,7 +995,7 @@ describe('「대화로」 — 그 작업을 낳은 줄까지', () => {
       .join(' / ');
   }
 
-  it('다른 방의 카드는 그 방의 첫 페이지가 오기 전에 「찾지 못했습니다」를 세우지 않는다', async () => {
+  it('다른 방의 카드는 그 방의 첫 페이지가 오기 전에 「찾지 못했어요」를 세우지 않는다', async () => {
     const orphaned = WORK_SESSIONS.find(row => row.id === 'SESSION-ORPHANED');
     const rootId = orphaned?.rootMessageId ?? '';
     let releaseBuild: ((answer: Response) => void) | null = null;

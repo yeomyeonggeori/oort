@@ -1,4 +1,8 @@
 {
+  "inbox.toolAction.sessionResume": "Reanudar sesión de trabajo",
+  "inbox.toolAction.loginHandoff": "Pedir a una persona que inicie sesión",
+  "inbox.toolAction.agentPause": "Pausar agente",
+  "inbox.toolAction.messagePost": "Enviar mensaje",
   "inbox.source.requested": "{source} · Solicitud de {name}",
   "inbox.source.requestedSelf": "{source} · Tu solicitud",
   "inbox.source.requestedGone": "{source} · Solicitud de un exmiembro",

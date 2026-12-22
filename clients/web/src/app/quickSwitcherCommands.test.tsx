@@ -1028,7 +1028,7 @@ describe("⌘K 걸러내기 (#4111)", () => {
     const enLabels = aiSectionIds.map(
       (id) => commandRows().find((row) => row.dataset.commandId === id)?.textContent?.trim() ?? ""
     );
-    expect(enLabels).toEqual(["My AI accounts", "Team API key", "AI agents", "External connections"]);
+    expect(enLabels).toEqual(["My tools", "Models and keys", "AI agents", "External connections"]);
     for (const label of enLabels) expect(label, label).not.toMatch(/[가-힣]/);
     // 한국어 별칭으로 검색해도 그대로 찾아진다.
     await typeQuery("구독");
@@ -1037,13 +1037,13 @@ describe("⌘K 걸러내기 (#4111)", () => {
     expect(itemKeys()).toContain("nav.ai.external");
   });
 
-  it("한국어로 켠 ⌘K의 AI 화면 이동 명령 이름은 예전과 글자째 같다 (#6851)", async () => {
+  it("한국어로 켠 ⌘K의 AI 화면 이동 명령 이름은 화면 탭 이름과 같다 (#6851 · #8058)", async () => {
     await mount({ path: `/c/${CH}`, korean: true });
     const aiSectionIds = ["nav.ai.accounts", "nav.ai.teamKeys", "nav.ai.agents", "nav.ai.external"];
     const koLabels = aiSectionIds.map(
       (id) => commandRows().find((row) => row.dataset.commandId === id)?.textContent?.trim() ?? ""
     );
-    expect(koLabels).toEqual(["내 AI 계정", "팀 API 키", "AI 에이전트", "외부 연결"]);
+    expect(koLabels).toEqual(["내 도구", "모델과 키", "AI 에이전트", "외부 연결"]);
   });
 });
 

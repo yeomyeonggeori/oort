@@ -271,7 +271,7 @@ describe("the status note never contradicts the chip (R2 H1)", () => {
       note: "부분 실패: 마지막 헝크는 건너뛰었습니다.",
     });
     expect(note.text).toBe(
-      "실행이 끝났습니다. 아래 내용이 전부입니다. 함께 온 메모: 부분 실패: 마지막 헝크는 건너뛰었습니다."
+      "실행이 끝났어요. 아래 내용이 전부예요. 함께 온 메모: 부분 실패: 마지막 헝크는 건너뛰었습니다."
     );
     expect(note.text).not.toContain("받는 중");
     expect(note.live).toBe(false);
@@ -281,7 +281,7 @@ describe("the status note never contradicts the chip (R2 H1)", () => {
   it("[R2-H1] a queued run is not described as arriving", () => {
     const note = artifactNote({ status: "queued" });
     expect(note.text).toBe(
-      "아직 시작하지 않았습니다. 아래 내용과 숫자는 확정이 아닙니다."
+      "아직 시작하지 않았어요. 아래 내용과 숫자는 확정이 아니에요."
     );
     expect(note.live).toBe(false);
   });
@@ -298,7 +298,7 @@ describe("the status note never contradicts the chip (R2 H1)", () => {
 
   it("still says something when a failure arrived with no text", () => {
     expect(artifactNote({ status: "error" }).text).toBe(
-      "이 변경을 끝내지 못했습니다. 아래 내용은 실패한 시점까지입니다."
+      "이 변경을 끝내지 못했어요. 아래 내용은 실패한 시점까지예요."
     );
   });
 

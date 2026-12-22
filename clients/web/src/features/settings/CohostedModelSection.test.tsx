@@ -178,7 +178,7 @@ describe("CohostedModelSection", () => {
     api.request.mockResolvedValue({ ...MODELS, providers: [], current: undefined, pinned: false });
     mount();
     const none = await until("ai-cohosted-model-none");
-    expect(none.textContent).toContain("로그인된 제공자가 없어요");
+    expect(none.textContent).toContain("로그인한 AI 서비스가 없어요");
     expect(q("ai-cohosted-model-select")).toBeNull();
   });
 

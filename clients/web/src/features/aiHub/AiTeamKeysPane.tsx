@@ -473,7 +473,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 />
               ) : (
                 <li className="flex flex-col gap-1 px-2 py-3 text-body text-ink" data-testid="ai-link-empty">
-                  <span>{formatMessage(AI_TEAM_KEYS_KEYS.emptyLine)}</span>
+                  <span>{formatMessage(hops.length > 0 ? AI_TEAM_KEYS_KEYS.emptyTopLine : AI_TEAM_KEYS_KEYS.emptyLine)}</span>
                   <span className="text-meta text-ink-muted">
                     {link.availability === "mock" ? formatMessage(AI_TEAM_KEYS_KEYS.mockLine) : formatMessage(AI_TEAM_KEYS_KEYS.noAnswerLine)}
                   </span>
@@ -535,7 +535,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
             )}
             {!editing && !offline && check.isError &&
               (loopbackHint(check.error, link.baseUrl) ? (
-                <LoopbackRefusalBanner error={check.error} url={link.baseUrl} serverSentence={errorMessage(check.error)} />
+                <LoopbackRefusalBanner error={check.error} url={link.baseUrl} />
               ) : (
                 <p className="pt-2 text-meta text-danger" role="alert">
                   {errorMessage(check.error)}

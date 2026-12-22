@@ -120,7 +120,7 @@ describe("최소 칸 크기 아래로는 분할을 거부한다", () => {
     render(<Controlled size={{ width: exact - 1, height: 600 }} />);
     fireEvent.keyDown(grid(), { key: "d", code: "KeyD", metaKey: true });
     expect(panes()).toHaveLength(1);
-    expect(screen.getByTestId("workbench-status").textContent).toContain("칸이 좁아 더 나눌 수 없습니다");
+    expect(screen.getByTestId("workbench-status").textContent).toContain("칸이 좁아 더 나눌 수 없어요");
     const button = screen.getByRole("button", { name: "오른쪽으로 분할" });
     expect(button.getAttribute("aria-disabled")).toBe("true");
     // 꺼진 버튼을 눌러도 나뉘지 않고, 까닭을 말한다(포인터 사용자에게도).
@@ -179,7 +179,7 @@ describe("칸 크롬(#3279): 카드 테두리 없음, 신호색은 「응답 필
   it("최대화 중에는 가려진 칸 수와 되돌리는 키를 말한다", () => {
     render(<Controlled initial={four()} />);
     fireEvent.keyDown(grid(), { key: "Enter", code: "Enter", metaKey: true, shiftKey: true });
-    expect(screen.getByTestId("workbench-status").textContent).toContain("칸 3개가 가려져 있습니다");
+    expect(screen.getByTestId("workbench-status").textContent).toContain("칸 3개가 가려져 있어요");
   });
 
   it("칸 닫기 버튼은 ⌘W를 알린다(#2774 debug 앱 실측: 창이 아니라 격자가 받는다)", () => {
@@ -328,7 +328,7 @@ describe("세션마다 이 기기에 저장", () => {
     // 칸 하나로 돌아가면 p2·p3의 PTY가 보이지도 닫히지도 않는 고아가 된다.
     render(<Persisted sessionKey="~/m3" storage={storage} />);
     expect(panes()).toHaveLength(3);
-    expect(screen.getByTestId("workbench-status").textContent).toContain("저장하지 못했습니다");
+    expect(screen.getByTestId("workbench-status").textContent).toContain("저장하지 못했어요");
   });
 
   it("깨진 저장값은 칸 하나로 그린다", () => {
@@ -348,7 +348,7 @@ describe("세션마다 이 기기에 저장", () => {
     };
     render(<Persisted sessionKey="~/a" storage={storage} />);
     expect(panes()).toHaveLength(1);
-    expect(screen.getByTestId("workbench-status").textContent).toContain("저장하지 못했습니다");
+    expect(screen.getByTestId("workbench-status").textContent).toContain("저장하지 못했어요");
   });
 
   it("쓰기가 던져도 배치는 바뀌고, 저장 실패를 말한다", () => {
@@ -359,12 +359,12 @@ describe("세션마다 이 기기에 저장", () => {
       },
     };
     render(<Persisted sessionKey="~/a" storage={storage} />);
-    expect(screen.getByTestId("workbench-status").textContent).not.toContain("저장하지 못했습니다");
+    expect(screen.getByTestId("workbench-status").textContent).not.toContain("저장하지 못했어요");
     act(() => {
       fireEvent.keyDown(grid(), { key: "d", code: "KeyD", metaKey: true });
     });
     expect(panes()).toHaveLength(2);
-    expect(screen.getByTestId("workbench-status").textContent).toContain("저장하지 못했습니다");
+    expect(screen.getByTestId("workbench-status").textContent).toContain("저장하지 못했어요");
   });
 
   it("저장소가 아예 없어도(null) 그린다", () => {

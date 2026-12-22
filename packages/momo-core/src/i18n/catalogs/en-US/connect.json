@@ -10,7 +10,7 @@
   "connect.phoneWelcome.entryTitle": "Enter with an address",
   "connect.phoneWelcome.entryDetail": "Enter a workspace address or an invite link.",
   "connect.phoneWelcome.entryPlaceholder": "team.example.com or invite link",
-  "connect.phoneWelcome.entryClaimUnsupported": "Open claim links in the web or Mac app. Enter a workspace address or invite link here.",
+  "connect.phoneWelcome.entryClaimUnsupported": "Open setup links in the web or Mac app. Enter a workspace address or invite link here.",
   "connect.phoneWelcome.backToEntryHint": "Returns to the address and invite link screen.",
   "connect.phoneWelcome.cameraDenied": "The camera is unavailable, so you can’t scan a QR code.",
   "connect.phoneWelcome.cameraDeniedDetail": "You can enter right away with an address or invite link.",

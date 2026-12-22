@@ -26,6 +26,8 @@ export interface ChannelAsk {
   channelId: string;
   /** 물은 에이전트. */
   agentMemberId: string;
+  /** 이 물음이 멈춰 세운 run. 부른 글 아래 장(#8075)이 제 물음을 찾는다. */
+  runId?: string;
   /** 물음 한 문장(서버가 쓴 것). 모르면 null. */
   question: string | null;
   /** 내가 답할 물음인가(서버가 「못 한다」고 하지 않았고, 다른 사람을 못 박은 카드도 아니다). */
@@ -42,7 +44,7 @@ export interface ChannelAsk {
 }
 
 /**
- * 줄 안에서 바로 결정해도 되는가: 서버가 `inline` · 「할 수 있다」 · 묻는 문장을 모두 준 때만이다. 부른 글 아래 요약 줄과 입력창 위 줄이
+ * 줄 안에서 바로 결정해도 되는가: 서버가 `inline` · 「할 수 있다」 · 묻는 문장을 모두 준 때만이다. 부른 글 아래 장과 입력창 위 줄이
  * 이 함수 하나를 읽어 같은 승인에 다른 답을 내지 않는다.
  */
 export function decidesInLine(
@@ -108,6 +110,7 @@ export function channelAsks(input: ChannelAskInput): ChannelAsk[] {
       approvalId: approval.id,
       channelId: approval.channelId,
       agentMemberId: approval.requestedBy,
+      ...(approval.runId ? { runId: approval.runId } : {}),
       question: bundle?.intent ?? null,
       unread: bundle === undefined,
       mine,

@@ -339,18 +339,14 @@ async function twoPlaces(browser, origin, engine) {
     const at = `${engine} 두 자리(${above} · ${below})`;
     const { context, page, asks } = await open(browser, origin, { width: 1280 });
     try {
-      // 부른 글이 화면 안에 있게 마지막 줄에서 부른 것으로 둔다.
+      // 부른 글 아래 장(#8075)은 화면에 다 보이면 입력창 위 줄이 비킨다. 부른 글이 화면 위로 막 지나간 자리에서는 둘 다 DOM에 있다.
       asks.state.decisionDelayMs = 120;
-      await startRecorder(page);
-      asks.set([ask(1, { trigger: TALK.length - 1 })]);
-      await page.getByTestId(`thread-approval-${above}`).waitFor();
-      // 기록만: 부른 글이 화면 안에 있으면 그 글 아래 요약 줄이 처음 서며 위 줄들을 민다(이 줄이 아니라 그 줄의 높이다).
-      const pushed = await stopRecorder(page);
-      console.log(`  ${at}: 부른 글 아래 요약 줄이 서며 ${pushed.max}px (기록만)`);
+      asks.set([ask(1, { trigger: 7 })]);
+      await page.getByTestId(`request-card-approval-${above}`).waitFor({ state: "attached" });
       await page.getByTestId(`composer-approval-${below}`).waitFor();
       await wait(1100);
       await page.evaluate(([a, b]) => {
-        document.querySelector(`[data-testid="thread-approval-${a}"]`).click();
+        document.querySelector(`[data-testid="request-card-approval-${a}"]`).click();
         document.querySelector(`[data-testid="composer-approval-${b}"]`).click();
       }, [above, below]);
       await wait(600);

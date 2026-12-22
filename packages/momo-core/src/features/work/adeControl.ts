@@ -62,7 +62,7 @@ import { workSessionStatus } from "./workSessionModel";
  *
  * `idle`은 「끝났고 호스트가 터미널을 열어 두고 있다」이지 「누가 기다린다」가
  * 아니다. 원장의 `idle` 라벨이 "완료 · 대기 중"이라 우리말이 겹치는데, 겹치는
- * 것은 라벨이지 사실이 아니다 — 그래서 이 층의 문구는 「유휴」로 갈라 둔다
+ * 것은 라벨이지 사실이 아니다 — 그래서 이 층의 문구는 「쉬는 중」으로 갈라 둔다
  * (`ADE_STATE_LABEL`).
  */
 export type AdeState = "working" | "blocked" | "idle";
@@ -90,10 +90,10 @@ export interface AdeItem {
   /** 에이전트 이름(턴) 또는 세션 라벨(세션). */
   title: string;
   /**
-   * 3분류보다 정밀한 원래 사실 — 「연결 안 됨」(고아 세션)·「승인 대기」.
+   * 3분류보다 정밀한 원래 사실 — 「연결 안 됨」(고아 세션)·「승인 필요」.
    *
    * 카드가 칩(3분류)과 이 줄을 함께 세우는 이유: 칩은 요약 줄이 센 것과 같은
-   * 어휘여야 하고(그래야 "대기 1"과 카드가 같은 말을 한다), 원장이 아는 더
+   * 어휘여야 하고(그래야 "승인 필요 1건"과 카드가 같은 말을 한다), 원장이 아는 더
    * 정확한 사실은 그 대가로 사라지면 안 된다.
    */
   detail: string;
@@ -166,6 +166,8 @@ export interface AdeItem {
 export interface AdeCounts {
   working: number;
   blocked: number;
+  /** `blocked` 가운데 호스트 연결이 끊긴 세션. 있으면 띠가 「승인 필요」라고 말하지 않는다. */
+  disconnected: number;
   idle: number;
   /**
    * 요약 줄이 존재할 자격. `working + blocked`이고 `idle`은 빠진다.
@@ -218,7 +220,7 @@ export function sessionDurability(
  * 결정문과 화면이 한 글자라도 다르면 다음 사람은 어느 쪽이 계약인지 모른다.
  */
 export function durabilityBadge(durability: AdeDurability): string {
-  if (durability === "persistent") return "기기를 꺼도 계속됩니다";
+  if (durability === "persistent") return "기기를 꺼도 계속돼요";
   if (durability === "device_bound") return "이 기기에서만";
   return "실행 위치 확인 필요";
 }
@@ -257,12 +259,23 @@ export function durabilityTone(
 
 // ---- 상태 3분류 -------------------------------------------------------------
 
-/** 3분류의 우리말. 원장의 세밀한 라벨과 **일부러** 다른 낱말이다(위 주석). */
+/** 사람이 결정할 것과 사람이 들여다볼 것. 띠 · 카드 · 채널 줄이 같은 말을 쓴다(#8058, 말 사전 agent-request-loop §7). */
+const APPROVAL_WORD = "승인 필요";
+const CHECK_WORD = "확인 필요";
+
+/** 3분류의 우리말. 승인을 기다리는 run 은 `adeStateLabel` 이 「승인 필요」로 말한다. */
 export const ADE_STATE_LABEL: Readonly<Record<AdeState, string>> = {
   working: "실행 중",
-  blocked: "대기",
-  idle: "유휴",
+  blocked: CHECK_WORD,
+  idle: "쉬는 중",
 };
+
+/** 카드의 상태 낱말. 요약 줄이 센 것과 같은 말이다. */
+export function adeStateLabel(item: Pick<AdeItem, "kind" | "state">): string {
+  return item.state === "blocked" && item.kind === "run"
+    ? APPROVAL_WORD
+    : ADE_STATE_LABEL[item.state];
+}
 
 /**
  * 세션 원장의 상태 -> 3분류. `ended`는 어느 분류도 아니라서 `null`이고, 호출자가
@@ -431,13 +444,17 @@ export function adeItems(
 export function adeCounts(items: readonly AdeItem[]): AdeCounts {
   let working = 0;
   let blocked = 0;
+  let disconnected = 0;
   let idle = 0;
   for (const item of items) {
     if (item.state === "working") working += 1;
-    else if (item.state === "blocked") blocked += 1;
+    else if (item.state === "blocked") {
+      blocked += 1;
+      if (item.kind !== "run") disconnected += 1;
+    }
     else idle += 1;
   }
-  return { working, blocked, idle, total: working + blocked };
+  return { working, blocked, disconnected, idle, total: working + blocked };
 }
 
 // ---- 요약 한 줄 -------------------------------------------------------------
@@ -489,24 +506,24 @@ export interface AdeSummarySegment {
  * ## 문구
  *
  *   실행만        `실행 중인 작업 2개`
- *   실행 + 대기   `실행 중인 작업 2개 · 대기 1`   (ADR-0154 D2 원문)
- *   대기만        `대기 중인 작업 1개`
+ *   실행 + 승인   `실행 중인 작업 2개 · 승인 필요 1건`
+ *   승인만        `승인 필요 1건`
+ *   끊긴 세션     `확인 필요 1건`   (승인으로 풀리지 않는 것이 섞였을 때)
  *
- * 대기만 있을 때 「실행 중인 작업 0개」로 시작하지 않는다: 0을 세는 문장은 읽는
+ * 낱말은 카드 · 채널 줄과 같다(ADR-0154 D2 원문의 「대기」를 #8058 이 바꿨다). 승인만 있을 때 「실행 중인 작업 0개」로 시작하지 않는다: 0을 세는 문장은 읽는
  * 사람에게 아무 일도 시키지 않으면서 진짜 할 일을 문장 끝으로 밀어낸다.
  */
 export function adeSummarySegments(
   counts: AdeCounts
 ): AdeSummarySegment[] {
-  const { working, blocked } = counts;
+  const { working, blocked, disconnected } = counts;
   if (working === 0 && blocked === 0) return [];
-  if (working === 0) {
-    return [
-      { kind: "blocked", text: "대기 중인 작업 " },
-      { kind: "blockedCount", text: `${blocked}` },
-      { kind: "blocked", text: "개" },
-    ];
-  }
+  const waiting: AdeSummarySegment[] = [
+    { kind: "blocked", text: `${disconnected > 0 ? CHECK_WORD : APPROVAL_WORD} ` },
+    { kind: "blockedCount", text: `${blocked}` },
+    { kind: "blocked", text: "건" },
+  ];
+  if (working === 0) return waiting;
   const segments: AdeSummarySegment[] = [
     { kind: "plain", text: "실행 중인 작업 " },
     { kind: "count", text: `${working}` },
@@ -516,8 +533,7 @@ export function adeSummarySegments(
     // 가운뎃점은 이 레포가 이미 쓰는 구분자다(작업 세션 행의 메타 줄). em-dash는
     // 디자인 프리플라이트가 하드 제로로 막는다.
     segments.push({ kind: "plain", text: " · " });
-    segments.push({ kind: "blocked", text: "대기 " });
-    segments.push({ kind: "blockedCount", text: `${blocked}` });
+    segments.push(...waiting);
   }
   return segments;
 }
@@ -561,6 +577,6 @@ export function adeDiffLabel(
  * 볼 수 있는 경로는 하나다: 열어 둔 채로 마지막 작업이 끝나는 것. 그때 서랍을
  * 닫아 버리면 사람이 보던 것이 손 밑에서 사라지므로, 서랍은 남고 이 문장이 선다.
  */
-export const ADE_DRAWER_EMPTY_HEADLINE = "진행 중인 작업이 없습니다.";
+export const ADE_DRAWER_EMPTY_HEADLINE = "진행 중인 작업이 없어요.";
 export const ADE_DRAWER_EMPTY_DETAIL =
-  "에이전트를 부르거나 작업 세션을 시작하면 여기에 한 장씩 쌓입니다.";
+  "에이전트를 부르거나 작업 세션을 시작하면 여기에 한 장씩 쌓여요.";

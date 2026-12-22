@@ -41,7 +41,6 @@ export function usageTags(formatMessage: LocaleService["formatMessage"], row: Ag
   const tags: string[] = [];
   if (row.source === "self_reported") tags.push(formatMessage("settings.agentUsage.selfReported"));
   if (row.estimatedRuns > 0 || row.unpricedRuns > 0) tags.push(formatMessage("settings.agentUsage.estimated"));
-  if (row.source === "measured" && row.estimatedRuns === 0 && row.unpricedRuns === 0 && row.reportedRuns === row.runs) tags.push(formatMessage("settings.agentUsage.exact"));
   return tags;
 }
 

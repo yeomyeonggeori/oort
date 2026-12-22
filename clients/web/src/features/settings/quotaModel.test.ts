@@ -182,7 +182,7 @@ describe("labels", () => {
     expect(providerLabel("anthropic")).toBe("anthropic");
     // R1 H2: this panel is read by every member, so the actor is called what
     // the rest of the panel calls it (AI 제공자), not what the engine calls it.
-    expect(providerLabel("   ")).toBe("이름 없는 AI 제공자");
+    expect(providerLabel("   ")).toBe("이름 없는 AI 서비스");
   });
 });
 

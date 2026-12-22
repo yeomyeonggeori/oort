@@ -473,8 +473,15 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     run: navigateTo(AI_HUB_PATH, "AI"),
   },
   ...AI_HUB_SECTIONS.map((section): StaticCommand => {
+    // 눌러서 닿는 화면의 이름을 쓴다(「내 도구」 · 「모델과 키」, #8058). 옛 이름은 검색 낱말로 남는다.
     const titleKey: PlainMessageKey =
-      section.id === "agents" ? "aiHub.command.agentsTitle" : glossaryEntry(section.glossaryId).termKey;
+      section.id === "agents"
+        ? "aiHub.command.agentsTitle"
+        : section.id === "accounts"
+          ? "aiHub.tabs.myTools"
+          : section.id === "teamKeys"
+            ? "aiHub.tabs.modelsAndKeys"
+            : glossaryEntry(section.glossaryId).termKey;
     return {
       id: `nav.ai.${section.id}`,
       title: "",
@@ -890,7 +897,7 @@ export function agentRoutingCommands(
 ): readonly Command[] {
   return agents.map((agent) => ({
     id: agentRoutingCommandId(agent.id),
-    title: `${agent.displayName} 라우팅`,
+    title: `${agent.displayName} 모델 설정`,
     meta: `@${agent.handle}`,
     group: "agent" as const,
     kind: "navigate" as const,
@@ -898,7 +905,7 @@ export function agentRoutingCommands(
       agent.displayName,
       agent.handle,
       "라우팅",
-      "모델",
+      "모델 설정",
       "추론 강도",
       "routing model effort",
     ],
@@ -907,7 +914,7 @@ export function agentRoutingCommands(
     memberId: agent.id,
     run: (ctx: CommandContext): CommandResult => {
       ctx.openAgentProfile(agent.id);
-      return { status: `${agent.displayName} 라우팅 열기`, closesSurface: true };
+      return { status: `${agent.displayName} 모델 설정 열기`, closesSurface: true };
     },
   }));
 }

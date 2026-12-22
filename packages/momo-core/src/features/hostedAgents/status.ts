@@ -53,7 +53,7 @@ import {
 // 않는다(`HOSTED_LIVENESS_NOTE`, 그리고 preset 대신 `connectionFacts` 의 검증된 사실).
 // =============================================================================
 
-export const HOSTED_SECTION_TITLE = "호스티드 연결";
+export const HOSTED_SECTION_TITLE = "외부 연결";
 
 export const HOSTED_LIST_LEAD =
   "다른 인프라에서 돌리는 에이전트를 이 워크스페이스에 들인 연결들이에요. 여기서는 상태만 봐요.";
@@ -77,21 +77,21 @@ export const HOSTED_LIVENESS_NOTE =
 export const HOSTED_CREATED_LABEL = "연결 만든 때";
 export const HOSTED_UPDATED_LABEL = "마지막 상태 변화";
 
-export const HOSTED_LIST_EMPTY_HEADLINE = "아직 호스티드 연결이 없어요.";
+export const HOSTED_LIST_EMPTY_HEADLINE = "아직 외부 연결이 없어요.";
 export const HOSTED_LIST_EMPTY_DETAIL =
-  "다른 인프라의 에이전트를 들이는 것은 데스크탑에서 시작해요.";
+  "다른 곳의 에이전트를 연결하는 것은 데스크탑에서 시작해요.";
 
 /** owner/admin 이 아니면 목록 자체가 403 이다(장애가 아니라 권한의 답). */
 export const HOSTED_LIST_DENIED_HEADLINE = "이 목록은 볼 수 없어요.";
 export const HOSTED_LIST_DENIED_DETAIL =
-  "호스티드 연결은 워크스페이스 소유자나 관리자만 볼 수 있어요.";
+  "외부 연결은 워크스페이스 소유자나 관리자만 볼 수 있어요.";
 
 /**
  * 오프라인 — 지금 이 기기가 네트워크에 닿지 않을 때 목록/상세 위에 서는 문장.
  * active 와 구분되어야 하는 값이라(끊긴 화면과 살아 있는 화면은 다르다) 따로 있다.
  */
 export const HOSTED_OFFLINE_NOTE =
-  "지금 이 기기가 네트워크에 닿지 않아요. 아래는 마지막으로 받아 둔 상태이고, 그 뒤 AI 회사에서 일어난 변화는 반영되지 않았어요.";
+  "지금 이 기기가 오프라인이에요. 아래는 마지막으로 받은 상태라 그 뒤의 변화는 보이지 않아요.";
 
 /** 캐시된 값을 그릴 때 시각 앞에 서는 말. */
 export const HOSTED_STALE_LABEL = "마지막으로 확인한 때";

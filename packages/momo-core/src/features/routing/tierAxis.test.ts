@@ -88,10 +88,10 @@ describe("eligibility is read from the registry and nowhere else", () => {
     const axis = resolveExecutionTierAxis(input({ hosts: [host({ type: "workd" })] }));
     expect(optionFor(axis, "t1")).toMatchObject({
       eligible: false,
-      reason: "이 워크스페이스에 등록된 데스크탑 앱 호스트가 없습니다.",
+      reason: "이 워크스페이스에 등록된 데스크탑 앱 호스트가 없어요.",
     });
     expect(optionFor(axis, "t3").reason).toBe(
-      "이 워크스페이스에 등록된 클라우드 호스트가 없습니다."
+      "이 워크스페이스에 등록된 클라우드 호스트가 없어요."
     );
   });
 
@@ -107,12 +107,12 @@ describe("eligibility is read from the registry and nowhere else", () => {
     const t3 = optionFor(axis, "t3");
     expect(t3.eligible).toBe(false);
     expect(t3.reason).toBe(
-      "등록된 클라우드 호스트는 없지만, 정책이 관리형 oort Cloud에서 자동 재개합니다."
+      "등록된 클라우드 호스트는 없지만, 정책이 관리형 oort Cloud에서 자동 재개해요."
     );
     // 정책이 클라우드를 겨냥하지 않으면 같은 빈 등록기라도 평범한 「호스트 없음」이다.
     const plain = resolveExecutionTierAxis(input({ hosts: [host({ type: "app" })] }));
     expect(optionFor(plain, "t3").reason).toBe(
-      "이 워크스페이스에 등록된 클라우드 호스트가 없습니다."
+      "이 워크스페이스에 등록된 클라우드 호스트가 없어요."
     );
   });
 
@@ -122,7 +122,7 @@ describe("eligibility is read from the registry and nowhere else", () => {
     );
     expect(optionFor(axis, "t1")).toMatchObject({
       eligible: false,
-      reason: "등록된 데스크탑 앱 호스트가 모두 오프라인입니다.",
+      reason: "등록된 데스크탑 앱 호스트가 모두 오프라인이에요.",
     });
   });
 
@@ -131,7 +131,7 @@ describe("eligibility is read from the registry and nowhere else", () => {
       input({ hosts: [host({ type: "app", online: true, revokedAtMs: 1 })] })
     );
     expect(optionFor(axis, "t1").reason).toBe(
-      "이 워크스페이스에 등록된 데스크탑 앱 호스트가 없습니다."
+      "이 워크스페이스에 등록된 데스크탑 앱 호스트가 없어요."
     );
   });
 
@@ -144,10 +144,10 @@ describe("eligibility is read from the registry and nowhere else", () => {
 
   it("a registry it has not read yet is not an empty registry", () => {
     const pending = resolveExecutionTierAxis(input({ hostsState: "pending" }));
-    expect(optionFor(pending, "t1").reason).toBe("등록된 호스트를 확인하는 중입니다.");
+    expect(optionFor(pending, "t1").reason).toBe("등록된 호스트를 확인하는 중이에요.");
     const unreadable = resolveExecutionTierAxis(input({ hostsState: "unreadable" }));
     expect(optionFor(unreadable, "t2").reason).toBe(
-      "등록된 호스트 목록을 불러오지 못해 여기서 돌 수 있는지 확인하지 못했습니다."
+      "등록된 호스트 목록을 불러오지 못해 여기서 돌 수 있는지 확인하지 못했어요."
     );
   });
 });
@@ -163,9 +163,9 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
   it("names the policy when the policy pins no destination", () => {
     const axis = resolveExecutionTierAxis(input({ policy: { mode: "ask" } }));
     expect(axis.inherited.key).toBeNull();
-    expect(axis.inherited.label).toBe("상속 (연결 끊김 시 묻기)");
+    expect(axis.inherited.label).toBe("기본값 (연결 끊김 시 묻기)");
     expect(axis.inherited.sentence).toBe(
-      "이 메시지가 작업을 일으키면 호스트를 잃었을 때 어디서 이어갈지 물어봅니다."
+      "이 메시지가 작업을 일으키면 호스트를 잃었을 때 어디서 이어갈지 물어봐요."
     );
     expect(axis.summary).toBe(`${EXECUTION_TIER_LABEL} 워크스페이스 정책`);
   });
@@ -173,7 +173,7 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
   it("keeps t1_only about the host that started the work, not about a tier", () => {
     const axis = resolveExecutionTierAxis(input({ policy: { mode: "t1_only" } }));
     expect(axis.inherited.key).toBeNull();
-    expect(axis.inherited.label).toBe("상속 (처음 시작한 호스트에서만)");
+    expect(axis.inherited.label).toBe("기본값 (처음 시작한 호스트에서만)");
   });
 
   it("pins T3 when auto targets the reserved cloud selector", () => {
@@ -181,7 +181,7 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
       input({ policy: { mode: "auto", autoTarget: "cloud" } })
     );
     expect(axis.inherited.key).toBe("t3");
-    expect(axis.inherited.label).toBe("상속 (자동 재개: 클라우드)");
+    expect(axis.inherited.label).toBe("기본값 (자동 재개: 클라우드)");
     expect(axis.summary).toBe(
       `${EXECUTION_TIER_LABEL} ${workExecutionLocationLabel("t3")}`
     );
@@ -196,7 +196,7 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
     );
     expect(axis.inherited.key).toBe("t2");
     expect(axis.inherited.sentence).toBe(
-      "이 메시지가 작업을 일으키면 호스트를 잃었을 때 셀프호스트 서버에서 마지막 push 커밋으로 새로 시작합니다."
+      "이 메시지가 작업을 일으키면 호스트를 잃었을 때 셀프호스트 서버에서 마지막으로 올린(push) 코드로 새로 시작해요."
     );
   });
 
@@ -215,7 +215,7 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
     );
     expect(axis.inherited.key).toBeNull();
     expect(axis.inherited.sentence).toBe(
-      "정책이 자동 재개 대상으로 정해 둔 호스트를 등록기에서 찾지 못해 어디서 이어갈지 확인하지 못했습니다."
+      "정책이 자동 재개 대상으로 정해 둔 호스트를 등록된 목록에서 찾지 못해 어디서 이어갈지 확인하지 못했어요."
     );
     expect(axis.summary).toBe(`${EXECUTION_TIER_LABEL} 확인 필요`);
   });
@@ -233,13 +233,13 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
 
   it("does not claim a policy it could not read", () => {
     const pending = resolveExecutionTierAxis(input({ policyState: "pending", policy: null }));
-    expect(pending.inherited.label).toBe("상속 (확인 중)");
+    expect(pending.inherited.label).toBe("기본값 (확인 중)");
     expect(pending.summary).toBe(`${EXECUTION_TIER_LABEL} 확인 중`);
 
     const unreadable = resolveExecutionTierAxis(
       input({ policyState: "unreadable", policy: null })
     );
-    expect(unreadable.inherited.label).toBe("상속 (확인하지 못함)");
+    expect(unreadable.inherited.label).toBe("기본값 (확인하지 못함)");
     // workLocation.ts의 `unknown` 라벨과 글자 그대로 같다. 같은 사실에 두 문장을
     // 만들지 않는다.
     expect(unreadable.summary).toBe(workExecutionLocationLabel("unknown"));
@@ -247,8 +247,8 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
 
   it("does not invent a name for a policy mode it does not know", () => {
     const axis = resolveExecutionTierAxis(input({ policy: { mode: "teleport" } }));
-    expect(axis.inherited.label).toBe("상속 (워크스페이스 정책)");
-    expect(axis.inherited.sentence).toContain("이 빌드가 모르는");
+    expect(axis.inherited.label).toBe("기본값 (워크스페이스 정책)");
+    expect(axis.inherited.sentence).toContain("이 앱이 모르는");
     expect(axis.summary).toBe(`${EXECUTION_TIER_LABEL} 확인 필요`);
   });
 });
