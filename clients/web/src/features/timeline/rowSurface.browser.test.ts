@@ -29,7 +29,7 @@ const TOOLBAR_ICON_CLASS = "size-4";
  *
  * 컴포넌트가 쓰는 클래스 상수를 그대로 `tokens.css` 컴파일 결과에 먹여 반경·크기·여백·불투명도를 잰다.
  * 스냅샷이 아니라 숫자다: 반경 14·바깥 4·안쪽 12(줄), 32px 원 단추·아이콘 16·반응 글리프 20·막대 안쪽 4·단추 사이 2·
- * 구분선 1×16(막대), 여백 12×6·반경 10·글자 12(툴팁), 호버 면 알파 0.5, 막대 테두리 알파 0.7.
+ * 구분선 1×16(막대), 여백 12×6·반경 10·글자 12(툴팁), 호버 면 알파 0.5, 막대 자기 테두리 없음.
  */
 
 const split = (cls: string) => cls.split(/\s+/).filter(Boolean);
@@ -64,7 +64,6 @@ body { margin: 0; padding: 120px 40px; }
 <div id="warn-ref" class="bg-warn-soft" style="height:8px"></div>
 <div id="hover-ref" class="bg-surface-hover" style="height:8px"></div>
 <div id="pressed-ref" class="bg-surface-pressed" style="height:8px"></div>
-<div id="line-ref" class="bg-line" style="height:8px"></div>
 <div style="position:relative;height:160px">
   <div id="bar" class="${TOOLBAR_CLASS}" style="top:60px">
     <button id="react" class="${TOOLBAR_REACTION_CLASS}"><span>👍</span></button>
@@ -158,7 +157,6 @@ async function snap(page: Page): Promise<Snap> {
       warnRef: g("warn-ref").backgroundColor,
       hoverRef: g("hover-ref").backgroundColor,
       pressedRef: g("pressed-ref").backgroundColor,
-      lineRef: g("line-ref").backgroundColor,
       row: pick("row", [
         "margin-left",
         "margin-right",
@@ -317,8 +315,7 @@ describe("줄·도구 막대·툴팁의 계산된 값 (#4324)", () => {
               eq(`${at} 막대 높이 = 32 + 8 + 2`, m.barBox.h, 42);
               eq(`${at} 막대 오른쪽`, px(m.bar.right), 12);
               const border = parseColor(m.bar["border-top-color"]);
-              const line = parseColor(m.lineRef);
-              eq(`${at} 막대 테두리 알파 = --line 의 70%`, border[3], 0.7 * line[3], 0.01);
+              eq(`${at} 막대 자기 테두리 알파(테는 그림자가 그린다 #8107)`, border[3], 0, 0.01);
               if (m.bar["box-shadow"] === "none") {
                 problems.push(`${at} 막대 그림자 없음`);
               }

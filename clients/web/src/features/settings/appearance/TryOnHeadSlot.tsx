@@ -293,7 +293,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
             data-testid="theme-try-on-pill"
             data-try-on-form={form}
             className={cn(
-              "try-on-head-pill rounded-full border border-line bg-surface shadow-sm",
+              "try-on-head-pill rounded-full card-edge bg-surface shadow-sm",
               form === "compact" && "try-on-head-pill-compact"
             )}
           >
@@ -342,7 +342,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
           {error ? (
             <p
               role="alert"
-              className="try-on-head-error break-keep rounded-full border border-line bg-surface px-3 py-1 text-meta text-danger shadow-lg"
+              className="try-on-head-error break-keep rounded-full card-edge bg-surface px-3 py-1 text-meta text-danger shadow-lg"
               data-testid="theme-try-on-error"
             >
               {error}
@@ -371,7 +371,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
             aria-haspopup="dialog"
             onClick={() => setPanelOpen(true)}
             data-testid="theme-try-on-chip"
-            className="try-on-head-chip-phone tap-target relative rounded-full border border-line bg-surface text-signal-text shadow-sm"
+            className="try-on-head-chip-phone tap-target relative rounded-full card-edge bg-surface text-signal-text shadow-sm"
           >
             <span aria-hidden="true" className="try-on-chip-ring" />
             <Shirt aria-hidden="true" className="size-4" />
@@ -458,7 +458,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
               data-testid="theme-try-on-chip"
               data-try-on-chip-density={chipDensity}
               className={cn(
-                "try-on-head-chip rounded-full border border-line bg-surface font-semibold text-ink shadow-sm",
+                "try-on-head-chip rounded-full card-edge bg-surface font-semibold text-ink shadow-sm",
                 chipDensity === "icon" && "try-on-head-chip-icon"
               )}
             >
@@ -580,7 +580,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
           <div
             role="status"
             data-testid="theme-undo-bar"
-            className="try-on-head-pill try-on-head-pill-undo rounded-full border border-line bg-surface shadow-sm"
+            className="try-on-head-pill try-on-head-pill-undo rounded-full card-edge bg-surface shadow-sm"
           >
             {renderUndoLabel()}
             <span className="flex shrink-0 items-center gap-1">
@@ -629,7 +629,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
             aria-haspopup="dialog"
             onClick={() => setPanelOpen(true)}
             data-testid="theme-undo-chip"
-            className="try-on-head-chip-phone tap-target relative rounded-full border border-line bg-surface text-signal-text shadow-sm"
+            className="try-on-head-chip-phone tap-target relative rounded-full card-edge bg-surface text-signal-text shadow-sm"
           >
             <Check aria-hidden="true" className="size-4" />
           </Button>
@@ -700,7 +700,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
               data-testid="theme-undo-chip"
               data-try-on-chip-density={chipDensity}
               className={cn(
-                "try-on-head-chip try-on-head-chip-undo rounded-full border border-line bg-surface font-semibold text-ink shadow-sm",
+                "try-on-head-chip try-on-head-chip-undo rounded-full card-edge bg-surface font-semibold text-ink shadow-sm",
                 chipDensity === "icon" && "try-on-head-chip-icon"
               )}
             >
@@ -768,7 +768,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
         <div
           role="status"
           data-testid="theme-reverted-bar"
-          className="try-on-head-pill rounded-full border border-line bg-surface shadow-sm"
+          className="try-on-head-pill rounded-full card-edge bg-surface shadow-sm"
         >
           <span className="min-w-0 truncate text-meta text-ink">{revertedText}</span>
           <Button
@@ -805,7 +805,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
           aria-haspopup="dialog"
           onClick={() => setPanelOpen(true)}
           data-testid="theme-reverted-chip"
-          className="try-on-head-chip-phone tap-target relative rounded-full border border-line bg-surface text-signal-text shadow-sm"
+          className="try-on-head-chip-phone tap-target relative rounded-full card-edge bg-surface text-signal-text shadow-sm"
         >
           <Check aria-hidden="true" className="size-4" />
         </Button>
@@ -867,7 +867,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
             data-testid="theme-reverted-chip"
             data-try-on-chip-density={chipDensity}
             className={cn(
-              "try-on-head-chip rounded-full border border-line bg-surface font-semibold text-ink shadow-sm",
+              "try-on-head-chip rounded-full card-edge bg-surface font-semibold text-ink shadow-sm",
               chipDensity === "icon" && "try-on-head-chip-icon"
             )}
           >
