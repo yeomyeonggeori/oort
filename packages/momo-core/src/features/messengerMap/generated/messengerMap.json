@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
+  "revision": "ca653103e4d829db9c3d4ac009045d7d228708df6b22057c09e88af54fa24985",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
+    "revision": "ca653103e4d829db9c3d4ac009045d7d228708df6b22057c09e88af54fa24985",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
+    "revision": "ca653103e4d829db9c3d4ac009045d7d228708df6b22057c09e88af54fa24985",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -964,7 +964,7 @@
       {
         "path": "commands/client/nav.work",
         "category": "commands",
-        "title": "작업",
+        "title": "업무",
         "summary": "/work",
         "status": "live",
         "available": true,
@@ -977,7 +977,7 @@
           "work",
           "내 작업",
           "맡긴 일",
-          "작업",
+          "업무",
           "팀 작업"
         ]
       },
@@ -1352,7 +1352,7 @@
       {
         "path": "screens/app/work",
         "category": "screens",
-        "title": "작업",
+        "title": "업무",
         "summary": "/work",
         "status": "live",
         "available": true,
@@ -1363,7 +1363,7 @@
           "work",
           "내 작업",
           "맡긴 일",
-          "작업",
+          "업무",
           "팀 작업"
         ]
       },
@@ -3599,7 +3599,7 @@
       "path": "commands/client/nav.work",
       "category": "commands",
       "id": "nav.work",
-      "title": "작업",
+      "title": "업무",
       "summary": "/work",
       "status": "live",
       "available": true,
@@ -4290,7 +4290,7 @@
       "path": "screens/app/work",
       "category": "screens",
       "id": "work",
-      "title": "작업",
+      "title": "업무",
       "summary": "/work",
       "status": "live",
       "available": true,

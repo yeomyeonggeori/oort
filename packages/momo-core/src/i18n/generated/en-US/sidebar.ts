@@ -320,12 +320,6 @@ export const catalog: MessageCatalog = {
       "value": "Agents"
     }
   ],
-  "sidebar.destinations.agentsAndWork": [
-    {
-      "type": 0,
-      "value": "Agents and work"
-    }
-  ],
   "sidebar.destinations.inbox": [
     {
       "type": 0,
@@ -386,36 +380,10 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "sidebar.destinations.sessionsNeedResponse": [
+  "sidebar.destinations.workAsk": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " session needs a response"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " sessions need a response"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "type": 0,
+      "value": "Something needs your answer"
     }
   ],
   "sidebar.dms.allClosedHint": [
@@ -956,7 +924,7 @@ export const catalog: MessageCatalog = {
   "sidebar.rail.conversations": [
     {
       "type": 0,
-      "value": "Conversations"
+      "value": "Chats"
     }
   ],
   "sidebar.rail.dotLabel": [
@@ -1031,12 +999,6 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
-    }
-  ],
-  "sidebar.rail.sessionsNeedResponse": [
-    {
-      "type": 0,
-      "value": "Sessions that need a response"
     }
   ],
   "sidebar.rail.unreadChannels": [

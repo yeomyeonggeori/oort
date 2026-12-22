@@ -346,7 +346,7 @@ export function WorkConsoleRoute() {
         <div className="min-w-0 break-keep">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarDrawerToggle />
-            {/* 「작업」의 세션 상세다(#5673): 돌아가는 길은 「작업」이고, 제목은 이 세션의 이름이다. */}
+            {/* 「업무」의 세션 상세다(#5673): 돌아가는 길은 「업무」이고, 제목은 이 세션의 이름이다. */}
             <button
               type="button"
               onClick={backToWork}

@@ -385,7 +385,7 @@ const openAppearanceSettings = navigateTo("/settings?section=appearance", "모�
  * 명령 표 (동적인 에이전트 라우팅 제외).
  *
  * 순서는 팔레트의 **바닥 순서**다. 랭킹(최근·빈도)이 그 위에 얹히고, 아무것도
- * 쓴 적 없는 사람은 이 순서를 본다.
+ * 쓴 적 없는 사람은 이 순서를 본다. 맨 앞 넷(인박스 · 업무 · 멤버 · AI)은 사이드바와 접힌 레일의 차례다(#8081).
  */
 const STATIC_COMMANDS: readonly StaticCommand[] = [
   {
@@ -401,21 +401,11 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     run: navigateTo("/inbox", "인박스"),
   },
   {
-    id: "nav.drafts",
-    title: "초안",
-    group: "navigate",
-    kind: "navigate",
-    keywords: ["drafts"],
-    icon: "drafts",
-    testId: "switcher-drafts",
-    available: (env) => env.showDrafts,
-    run: navigateTo("/drafts", "초안"),
-  },
-  {
-    // ADR-0202 D6: 사이드바 「작업」 한 줄과 같은 이름·같은 주소. 활동·작업 콘솔·작업 흐름 명령은
+    // ADR-0202 D6, #8081: 사이드바 「업무」 한 줄과 같은 이름·같은 주소. 활동·작업 콘솔·작업 흐름 명령은
     // 사이드바 줄이 아니라 이름으로 찾는 길이라 남는다(옛 주소는 계속 열린다).
     id: "nav.work",
     title: WORK_NAV.work,
+    titleKey: "workItems.nav.title",
     group: "navigate",
     kind: "navigate",
     keywords: ["work", "jobs", "내 작업", "팀 작업", "맡긴 일"],
@@ -423,17 +413,6 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     testId: "switcher-work",
     available: always,
     run: navigateTo(WORK_PATH, WORK_NAV.work),
-  },
-  {
-    id: "nav.activity",
-    title: "활동",
-    group: "navigate",
-    kind: "navigate",
-    keywords: ["activity"],
-    icon: "activity",
-    testId: "switcher-activity",
-    available: always,
-    run: navigateTo("/activity", "활동"),
   },
   {
     // 멤버, the same word the sidebar row and the route's own h1 use. 옛 이름은
@@ -447,18 +426,6 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     testId: "switcher-directory",
     available: always,
     run: navigateTo("/directory", "멤버"),
-  },
-  {
-    id: "nav.settings",
-    title: "설정",
-    group: "navigate",
-    kind: "navigate",
-    shortcutId: "open-settings",
-    keywords: ["settings"],
-    icon: "settings",
-    testId: "switcher-settings",
-    available: always,
-    run: navigateTo("/settings", "설정"),
   },
   {
     id: "nav.ai",
@@ -488,6 +455,40 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
       run: navigateTo(section.path, "", AI_HUB_SECTION_STATUS_KEYS[section.id]),
     };
   }),
+  {
+    id: "nav.drafts",
+    title: "초안",
+    group: "navigate",
+    kind: "navigate",
+    keywords: ["drafts"],
+    icon: "drafts",
+    testId: "switcher-drafts",
+    available: (env) => env.showDrafts,
+    run: navigateTo("/drafts", "초안"),
+  },
+  {
+    id: "nav.activity",
+    title: "활동",
+    group: "navigate",
+    kind: "navigate",
+    keywords: ["activity"],
+    icon: "activity",
+    testId: "switcher-activity",
+    available: always,
+    run: navigateTo("/activity", "활동"),
+  },
+  {
+    id: "nav.settings",
+    title: "설정",
+    group: "navigate",
+    kind: "navigate",
+    shortcutId: "open-settings",
+    keywords: ["settings"],
+    icon: "settings",
+    testId: "switcher-settings",
+    available: always,
+    run: navigateTo("/settings", "설정"),
+  },
   {
     id: "nav.settings.agents",
     title: "외부 에이전트 연결",
