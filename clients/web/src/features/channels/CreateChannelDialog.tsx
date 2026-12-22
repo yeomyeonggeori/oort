@@ -405,9 +405,8 @@ function CreateChannelPanel({
                   htmlFor={`create-channel-kind-${choice.id}`}
                   className={cn(
                     "flex min-w-0 cursor-pointer items-start gap-2 px-3 py-2",
-                    kind === choice.id
-                      ? "bg-accent-soft active:bg-surface-pressed"
-                      : "hover:bg-surface-hover active:bg-surface-pressed"
+                    "row-wash",
+                    kind === choice.id && "row-wash-selected"
                   )}
                 >
                   <input

@@ -840,12 +840,6 @@ export const catalog: MessageCatalog = {
       "value": "準備就緒"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "Mac 開著時會回覆"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -1305,24 +1299,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "邀請成員"
-    }
-  ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "智慧代理"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "連線智慧代理"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "僅自己"
     }
   ]
 };

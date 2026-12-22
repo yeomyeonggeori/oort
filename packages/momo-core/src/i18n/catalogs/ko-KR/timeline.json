@@ -629,6 +629,7 @@
   "timeline.emptyChannel.addMemberAction": "멤버 추가하기",
   "timeline.emptyChannel.connectAgentAction": "에이전트 연결",
   "timeline.emptyChannel.dmDetailPair": "둘만 보는 대화예요.",
+  "timeline.emptyChannel.dmDetailOnlyMe": "나만 부를 수 있어요.",
   "timeline.emptyChannel.dmDetailGroup": "이 대화에 있는 {count}명이 함께 봐요.",
   "timeline.emptyChannel.dmDetailGroupAgents": "이 대화에 있는 {count}명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.",
   "timeline.emptyChannel.channelHeadline": "이 채널을 첫 메시지로 시작하세요.",

@@ -288,7 +288,6 @@ export const messageKeys = [
   "onboarding.phoneFinish.notificationsOn",
   "onboarding.phoneFinish.start",
   "onboarding.phoneFinish.title",
-  "onboarding.phoneHome.agentAnswersWhenMacOn",
   "onboarding.phoneHome.macAgentClose",
   "onboarding.phoneHome.macAgentDetail",
   "onboarding.phoneNotifications.always",
@@ -374,9 +373,6 @@ export const messageKeys = [
   "onboarding.startCards.inviteDone",
   "onboarding.startCards.inviteReentry",
   "onboarding.startCards.inviteTitle",
-  "onboarding.startCards.sidebarAgents",
-  "onboarding.startCards.sidebarConnect",
-  "onboarding.startCards.sidebarOnlyMe",
   "onboarding.subscriptionRegisterCalm.badgeDisabled",
   "onboarding.subscriptionRegisterCalm.badgePaused",
   "onboarding.subscriptionRegisterCalm.detailCleanup",
@@ -817,7 +813,6 @@ export const argumentSpecs = {
   "onboarding.phoneFinish.notificationsOn": {},
   "onboarding.phoneFinish.start": {},
   "onboarding.phoneFinish.title": {},
-  "onboarding.phoneHome.agentAnswersWhenMacOn": {},
   "onboarding.phoneHome.macAgentClose": {},
   "onboarding.phoneHome.macAgentDetail": {},
   "onboarding.phoneNotifications.always": {},
@@ -914,9 +909,6 @@ export const argumentSpecs = {
   "onboarding.startCards.inviteDone": {},
   "onboarding.startCards.inviteReentry": {},
   "onboarding.startCards.inviteTitle": {},
-  "onboarding.startCards.sidebarAgents": {},
-  "onboarding.startCards.sidebarConnect": {},
-  "onboarding.startCards.sidebarOnlyMe": {},
   "onboarding.subscriptionRegisterCalm.badgeDisabled": {},
   "onboarding.subscriptionRegisterCalm.badgePaused": {},
   "onboarding.subscriptionRegisterCalm.detailCleanup": {},
@@ -1348,7 +1340,6 @@ export interface MessageArgs {
   "onboarding.phoneFinish.notificationsOn": Record<string, never>;
   "onboarding.phoneFinish.start": Record<string, never>;
   "onboarding.phoneFinish.title": Record<string, never>;
-  "onboarding.phoneHome.agentAnswersWhenMacOn": Record<string, never>;
   "onboarding.phoneHome.macAgentClose": Record<string, never>;
   "onboarding.phoneHome.macAgentDetail": Record<string, never>;
   "onboarding.phoneNotifications.always": Record<string, never>;
@@ -1434,9 +1425,6 @@ export interface MessageArgs {
   "onboarding.startCards.inviteDone": Record<string, never>;
   "onboarding.startCards.inviteReentry": Record<string, never>;
   "onboarding.startCards.inviteTitle": Record<string, never>;
-  "onboarding.startCards.sidebarAgents": Record<string, never>;
-  "onboarding.startCards.sidebarConnect": Record<string, never>;
-  "onboarding.startCards.sidebarOnlyMe": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgeDisabled": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgePaused": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.detailCleanup": Record<string, never>;

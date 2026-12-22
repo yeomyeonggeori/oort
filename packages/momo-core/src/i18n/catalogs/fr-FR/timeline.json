@@ -223,5 +223,6 @@
   "timeline.requestCard.stopOver": "Ce travail est déjà terminé.",
   "timeline.requestCard.stopForbidden": "Seuls les membres de cette conversation peuvent l’arrêter.",
   "timeline.requestCard.stopFailed": "Impossible de l’arrêter. Réessayez dans un instant.",
-  "timeline.requestCard.agentSettings": "Ouvrir les paramètres de l’agent"
+  "timeline.requestCard.agentSettings": "Ouvrir les paramètres de l’agent",
+  "timeline.emptyChannel.dmDetailOnlyMe": "Vous seul pouvez l’appeler."
 }

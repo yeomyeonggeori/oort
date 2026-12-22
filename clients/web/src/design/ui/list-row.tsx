@@ -91,7 +91,7 @@ export function ListGroup({
         ) : null}
       </h2>
       {/* 그릇 하나가 묶음이다(「Card only when elevation means grouping」, SKILL §8). 줄은 그 안의 평평한
-          띠이고, 가리킴은 채움뿐이다(README §2.6 「전폭은 폭이다」 — 스케일 눌림 없음). 첫 줄 위 모서리와
+          띠이고, 가리킴은 줄 안쪽의 둥근 면(`row-wash`, #8127)이다(스케일 눌림 없음). 첫 줄 위 모서리와
           마지막 줄 아래 모서리는 `tokens.css` 의 `[data-list-surface]` 규칙이 그릇 안쪽 반경에 맞춰 인셋
           초점 고리가 둥근 모서리에서 끊기지 않게 잇는다(README §2.14 ②, #6486). */}
       {surface === "pane" ? (
@@ -169,7 +169,7 @@ export const ListRow = forwardRef<HTMLButtonElement, ListRowProps>(
           type={type ?? "button"}
           className={cn(
             ROW_CLASS,
-            "hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring",
+            "row-wash focus-visible:focus-ring",
             className
           )}
           {...rest}

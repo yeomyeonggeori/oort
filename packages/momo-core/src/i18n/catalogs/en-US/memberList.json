@@ -28,5 +28,6 @@
   "memberList.newDm.emptyHeadline": "There is no one else to talk to yet.",
   "memberList.newDm.emptyDetail": "Invite members to the workspace and you can start a conversation right here.",
   "memberList.newDm.noMatchDetail": "No name or handle matches \"{query}\".",
-  "memberList.newDm.close": "Close"
+  "memberList.newDm.close": "Close",
+  "memberList.add.inviteScope": "Works for 7 days, up to 10 people."
 }
