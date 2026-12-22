@@ -3820,6 +3820,7 @@ mod tests {
             momo_agent::MemoryOperatorSwitches {
                 read_tools_enabled: false,
                 off_server_delivery_enabled: false,
+                agent_default_enabled: false,
             },
             "memory read-tools and off-server-delivery switches must default off (#7377)"
         );
@@ -3831,6 +3832,7 @@ mod tests {
                 .with_memory_operator_switches(momo_agent::MemoryOperatorSwitches {
                     read_tools_enabled: true,
                     off_server_delivery_enabled: true,
+                    agent_default_enabled: true,
                 }),
         );
     }

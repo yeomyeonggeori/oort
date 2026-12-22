@@ -12722,11 +12722,13 @@ paths:
       summary: Revoke team memory reading from one agent (workspace admin only, R55).
       description: >
         ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
-        workspace owner/admin on a full person session only. Idempotent:
-        revoking when no live grant exists changes zero rows and writes zero
-        audit records (`changed: false`). A real revocation writes one
+        workspace owner/admin on a full person session only. Also turns off an
+        agent nobody granted, which may read by the workspace default (#8222,
+        ADR-0196 증보 2026-12-23 MG2). Idempotent: an agent an admin already
+        turned off changes zero rows and writes zero audit records
+        (`changed: false`). A real change writes one
         `memory.agent_grant.revoked` audit row and takes effect on the next
-        read after commit.
+        read after commit; the returned state is the verdict re-read after it.
       security:
         - bearerAuth: []
       parameters:
@@ -12772,9 +12774,13 @@ paths:
         target agent's active non-guest human owner on a full person session
         may call this route; non-owners (including workspace admins who do not
         own the agent) are refused with 403. Turning off (`optedOut: true`)
-        succeeds immediately. Resuming (`optedOut: false`) succeeds ONLY while
-        a workspace admin grant is currently live; otherwise returns 409
-        `team_memory_admin_grant_required` with zero writes and zero audits.
+        succeeds immediately. Resuming (`optedOut: false`) undoes only the
+        owner's own turning off. It returns 409
+        `team_memory_admin_grant_required` with zero writes and zero audits
+        while a workspace admin has turned the agent off, and, in a workspace
+        that has not decided a default for agent team memory, without a live
+        workspace admin grant. Whether the agent reads afterwards is
+        `canReadTeamMemory` in the answer (#8222, ADR-0196 MG1 · MG2).
       security:
         - bearerAuth: []
       parameters:
@@ -12808,7 +12814,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Owner cannot resume without a currently live workspace admin grant (`error.code = team_memory_admin_grant_required`).
+          description: Owner cannot resume while a workspace admin has turned the agent off, or without a live grant where no workspace default is decided (`error.code = team_memory_admin_grant_required`).
           content:
             application/json:
               schema:

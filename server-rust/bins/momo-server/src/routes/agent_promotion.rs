@@ -711,6 +711,7 @@ pub async fn transfer_to_team(
     };
     let actor_member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
 
     let outcome = settle_db(
         "agent_promotion.transfer_to_team",
@@ -722,6 +723,7 @@ pub async fn transfer_to_team(
                     agent_member_id,
                     actor_member_id,
                     retention,
+                    agent_default_ok,
                 )
                 .await?
                 {
@@ -771,6 +773,7 @@ pub async fn revert_to_personal(
     let agent_member_id = path_uuid(&raw_agent, "invalid agent id")?;
     let actor_member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
 
     let outcome = settle_db(
         "agent_promotion.revert_to_personal",
@@ -781,6 +784,7 @@ pub async fn revert_to_personal(
                     workspace_id,
                     agent_member_id,
                     actor_member_id,
+                    agent_default_ok,
                 )
                 .await?
                 {
