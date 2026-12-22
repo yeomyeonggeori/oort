@@ -863,7 +863,7 @@ fn group_dm_leave_should_archive(
 ///    then active workspace role (`FOR UPDATE OF wm FOR NO KEY UPDATE OF m`).
 ///
 /// Within the same transaction:
-/// ① mark `membership.left_at = now()`;
+/// ① mark `membership.left_at = now()` and queue the release of the caller's open subscriptions;
 /// ② cancel every pending agent admission request in the room (cards `cancelled`, admission
 ///    `revoked_at`, held run cancelled);
 /// ③ write the `member_left` system line (`DM_SYSTEM_KIND_MEMBER_LEFT`, 0 DM push rows);
@@ -945,6 +945,9 @@ async fn leave_group_dm_in_tx(
         .bind(membership_id)
         .execute(&mut *conn)
         .await?;
+    // Under the `channel_seq` lock, so every message already sent is on the release's `before` list
+    // and every later one waits for it (#5393).
+    momo_outbox::emit_room_release_in_tx(conn, workspace_id, channel_id, member_id).await?;
 
     // ② Cancel pending agent admission requests whose human audience just changed.
     super::dm_agents::cancel_pending_admissions_in_tx(
