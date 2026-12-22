@@ -6,7 +6,7 @@ import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { useArrivalGuard } from "@/features/common/arrivalGuard";
 import { useApprovalBlockedLine } from "@/features/common/blockedLines";
-import { CHIP_CLASS } from "@/features/common/chip";
+import { NeedsReply } from "@/features/common/NeedsReply";
 import { useOffline } from "@/features/common/useOffline";
 import { inboxTargetPath } from "@/features/inbox/anchor";
 import { InboxApprovalActions } from "@/features/inbox/InboxApprovalActions";
@@ -17,7 +17,7 @@ import { useFits } from "./useFits";
 // =============================================================================
 // 입력창 위에서 묻고 바로 답하는 한 줄 (#8066, 시안 W1).
 //
-//   [얼굴] Hermes  [응답 필요]  스테이징에 배포해서 확인할까요?          [승인] [거부]
+//   [얼굴] Hermes  응답 필요  스테이징에 배포해서 확인할까요?          [승인] [거부]
 //
 // 레일 칸(`RAIL_SHELL_CLASS`) 안에 선다: 칸 높이는 늘 같아서 이 줄이 서고 져도 대화는 움직이지 않는다. 결정은 인박스 · 대화 카드와
 // 같은 부품(`InboxApprovalActions` → `ApprovalActions`)이고 같은 길 · 같은 영수증이다.
@@ -103,9 +103,7 @@ export function RailAskLine({
         </>
       ) : (
         <>
-          <span className={cn(CHIP_CLASS, "bg-warn-soft text-warn @max-md:hidden")} data-testid="composer-ask-state">
-            {formatMessage("timeline.ask.needsReply")}
-          </span>
+          <NeedsReply className="@max-md:hidden" testId="composer-ask-state" />
           <div className="group relative flex h-full min-w-0 flex-1 items-center gap-2">
             {/* 실패 문장이 서면 물음은 자리를 내준다(`rail-ask-actions`): 한 줄에 둘이 겹치지 않는다. */}
             <span

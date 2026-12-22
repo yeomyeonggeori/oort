@@ -54,7 +54,7 @@ function PresetRow({
             <span
               className={cn(
                 "rounded-sm px-1 py-px text-timestamp font-semibold",
-                card.recommended ? "bg-accent-soft text-signal-text" : "bg-muted-soft text-ink-muted"
+                card.recommended ? "bg-accent-soft text-ink" : "bg-muted-soft text-ink-muted"
               )}
               data-testid={`external-preset-${card.id}-badge`}
             >

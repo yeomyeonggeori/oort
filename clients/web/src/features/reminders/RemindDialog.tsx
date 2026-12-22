@@ -137,7 +137,7 @@ export function RemindDialog({
       >
         <DialogHeader title={title} description={description} />
 
-        <DialogBody scrollClassName="scrollbar-visible" data-testid="remind-dialog-body">
+        <DialogBody data-testid="remind-dialog-body">
           <form
             id={formId}
             className="flex min-w-0 flex-col gap-3"

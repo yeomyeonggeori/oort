@@ -1527,7 +1527,7 @@ function CreateForm({
                             )
                           )
                         }
-                        className="accent-accent focus-visible:focus-ring"
+                        className="accent-ink focus-visible:focus-ring"
                       />
                       <span className="min-w-0 break-all text-body text-ink">
                         {meta?.label ?? `#${ch.name ?? ch.id}`}
@@ -1691,7 +1691,7 @@ function CreateForm({
                   aria-labelledby={`${id}-name`}
                   aria-describedby={`${id}-content ${id}-ids`}
                   onChange={(event) => toggleKind(kind, event.target.checked)}
-                  className="mt-1 accent-accent focus-visible:focus-ring"
+                  className="mt-1 accent-ink focus-visible:focus-ring"
                 />
                 <span className="flex min-w-0 flex-col gap-px">
                   <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1739,7 +1739,7 @@ function CreateForm({
                   setIncludeBody(next);
                   if (next) setBodyNoticeShown(true);
                 }}
-                className="mt-1 accent-accent focus-visible:focus-ring"
+                className="mt-1 accent-ink focus-visible:focus-ring"
                 data-testid="event-subscription-include-body"
               />
               <span className="flex min-w-0 flex-col gap-px">

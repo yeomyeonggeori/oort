@@ -16,6 +16,7 @@ const spaTests = [
   "src/features/chat/ChatShell.headerMenuSlot.browser.test.ts",
   "src/features/huddles/HuddlePanel.browser.test.ts",
   "src/features/sidebar/WorkspaceRail.multi.browser.test.ts",
+  "src/features/sidebar/sidebarOneScroller.browser.test.ts",
 ];
 
 function select(...paths: string[]) {

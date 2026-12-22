@@ -461,7 +461,7 @@ export function PendingRow({
             )}
             {waitingMenu.offered && onDiscard && (
               // 기다리는 글의 지우기(#6852): 10초가 지난 뒤 줄에 올리거나 초점이 가면 뜨는 도구. 요청이 날아가 있는 동안에는 눌리지 않는다.
-              <span className="absolute right-0 top-0 hidden -translate-y-1/2 rounded-lg border border-line bg-surface-raised shadow-sm group-focus-within:flex group-hover:flex">
+              <span className="absolute right-0 top-0 hidden -translate-y-1/2 rounded-lg card-edge bg-surface-raised shadow-sm group-focus-within:flex group-hover:flex">
                 <IconButton
                   size="sm"
                   label={formatMessage("timeline.send.discard")}

@@ -72,7 +72,7 @@ palette for dark mode, so the two schemes cannot drift apart.
 | `--ink` | `#24211c` | `#ececf1` | body text |
 | `--ink-muted` | `#6a655f` | `#9b98a3` | timestamps, meta, secondary |
 | `--accent` | `#a54c08` | `#f0a850` | **the** accent: 호박(amber horizon). Default binding (Dawn / 새벽). Curated alternatives rebind this pair from `src/design/themes/` via `data-accent` (ADR-0174). |
-| `--accent-soft` | `#f4e7d6` | `#33261a` | selected row (sidebar, work console, ⌘K) |
+| `--accent-soft` | `#e5e4e2` | `#25282f` | selected row (work console, ⌘K, filter tabs). Gray since #8107: alias of `--selected` = `--surface-pressed`; the signal tint is `--signal-soft` |
 | `--on-accent` | `#fffefb` | `#17161a` | label on a filled accent |
 | `--agent` | `#4a6785` | `#7fa0c4` | agent identity: predawn slate-blue |
 | `--agent-soft` | `#e6ebf2` | `#1e2836` | agent avatar/badge backing |

@@ -221,6 +221,9 @@ function discover(): { fills: Fill[]; sites: Site[] } {
  *
  * 같은 `-soft` 이름을 쓰지만 여기 **없는** 둘이 있고, 빠진 이유가 서로 다르다:
  *
+ * `--signal-soft`는 #8107에 들어왔다: 선택된 행의 채움이 회색이 되어 신호의 옅은 면이 상호작용 상태가 아니게 됐고, 「응답 필요」의 그릇이다.
+ * 줄과는 색상으로 갈린다(거리는 `themes/derivedCatalog.contract.test.ts`가 잰다).
+ *
  *   `--accent-soft`  선택된 행의 채움이다(사이드바·관제 줄·⌘K). 상호작용 상태이므로
  *                    칩이 그것을 그릇으로 들면 그게 바로 이 파일이 막는 결함이다.
  *   `--agent-soft`   **정체성**이다 — 에이전트임을 말하는 색이지 상태가 아니다
@@ -238,6 +241,7 @@ const VESSELS = new Set([
   "bg-ok-soft",
   "bg-warn-soft",
   "bg-danger-soft",
+  "bg-signal-soft",
 ]);
 
 /**
@@ -254,7 +258,7 @@ const VESSELS = new Set([
  * `bg-surface-raised` 로 행과 칩 사이를 가로막는다. 이 구분은 중요하다 — 틀린
  * 불변식을 적어 두면 그 카드를 평평하게 만드는 사람이 칩 스무 개를 한꺼번에 지운다.
  *
- *   StatusChip.tsx        20  턴·승인·로그인 핸드오프 세 역할표 + 완료 리포트 칩.
+ *   StatusChip.tsx        17  턴·승인·로그인 핸드오프 세 역할표 + 완료 리포트 칩(사람을 기다리는 셋은 #8107에 `--signal-soft`로).
  *                             불투명 카드 안에 산다(위 문단).
  *   ObserverTerminal.tsx   5  관전 터미널 머리 칩 둘(손 기하) + **토글 버튼** 하나가
  *                             칩 기하를 빌려 쓴 것(`aria-pressed`). 선택 채움
@@ -262,7 +266,7 @@ const VESSELS = new Set([
  *                             이 겹친다 — UX-R1e B4-4, 새 칩이 아니라 같은 컨트롤의
  *                             상호작용 상태.
  *   HostedAgentWizard.tsx  2  단계 표시기(:672). 이것도 칩이 아니라 **상태 표시**다.
- *   WorkSessionDetail.tsx  2  제어 창 칩. `--surface-raised` 카드 안.
+ *   WorkSessionDetail.tsx  1  제어 창 칩. `--surface-raised` 카드 안.
  *   DisplayController.tsx  2  제어 등급 칩. 같은 카드 문맥.
  *   ArtifactCard.tsx       1  커밋/PR 칩. 손 기하 + 불투명 카드 안.
  *   DisplayObserver.tsx    1  관전 머리 칩. 손 기하.
@@ -288,15 +292,15 @@ const RESIDUE: readonly (readonly [string, number])[] = [
   ["clients/web/src/features/hostedAgents/HostedAgentWizard.tsx", 2],
   ["clients/web/src/features/settings/SettingsFields.tsx", 1],
   ["clients/web/src/features/timeline/ArtifactCard.tsx", 1],
-  ["clients/web/src/features/timeline/StatusChip.tsx", 20],
+  ["clients/web/src/features/timeline/StatusChip.tsx", 17],
   ["clients/web/src/features/work/DisplayController.tsx", 2],
   ["clients/web/src/features/work/DisplayObserver.tsx", 1],
   ["clients/web/src/features/work/ObserverTerminal.tsx", 5],
-  ["clients/web/src/features/work/WorkSessionDetail.tsx", 2],
+  ["clients/web/src/features/work/WorkSessionDetail.tsx", 1],
 ];
 
 /** 잔량 천장. **내려가기만 한다** — 올리는 변경은 위 문단을 지나야 한다. */
-const RESIDUE_CEILING = 34;
+const RESIDUE_CEILING = 30;
 
 /**
  * 기하를 손으로 다시 적은 자리 — 좌표와 수.

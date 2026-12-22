@@ -241,7 +241,7 @@ function HopRow({
             disabled={locked}
             aria-label={formatMessage("settings.aiLink.hopEnabledLabel", { ordinal })}
             onChange={(event) => onPatch({ enabled: event.target.checked })}
-            className="accent-accent focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className="accent-ink focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
           />
           {formatMessage("settings.aiLink.hopEnabled")}
         </label>

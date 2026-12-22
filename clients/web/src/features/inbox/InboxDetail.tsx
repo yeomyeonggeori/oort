@@ -434,8 +434,9 @@ export function InboxDetail({
           </Button>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className="truncate text-body font-semibold text-ink">
-            {entry.typeLabel}
+          {/* 결정을 기다리는 항목의 제목은 목록 · 대화와 같은 말 · 같은 색이다(#8107). */}
+          <h2 className={cn("truncate text-body font-semibold", entry.kind === "task" ? "needs-reply" : "text-ink")}>
+            {entry.kind === "task" ? formatMessage("timeline.ask.needsReply") : entry.typeLabel}
           </h2>
           <p className="truncate text-meta text-ink-muted">{entry.reason}</p>
         </div>

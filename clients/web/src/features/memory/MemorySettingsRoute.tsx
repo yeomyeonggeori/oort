@@ -90,7 +90,7 @@ export function MemorySettingsRoute() {
 
       <div
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto bg-sheet",
+          "min-h-0 flex-1 overflow-y-auto bg-ground",
           isMobile ? "px-4 py-6" : "px-6 py-8",
         )}
         data-testid="memory-settings-body"

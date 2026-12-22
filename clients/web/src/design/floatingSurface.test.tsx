@@ -206,7 +206,7 @@ describe("컴파일 CSS · 모션 사다리 · 대비 검증 (시안 7 D1 · D2)
     ];
     const css = await compileTokensCss(candidates);
 
-    // 알약: 32px 높이 · 완전 알약 · 12px 굵게(600) · 재료 toolbar-float(--line 70%, shadow-sm, blur 4px)
+    // 알약: 32px 높이 · 완전 알약 · 12px 굵게(600) · 재료 toolbar-float(테는 shadow-sm이 그린다 #8107, blur 4px)
     expect(css).toMatch(/\.h-control\s*\{[^}]*height:\s*var\(--spacing-control\)/);
     expect(TOKENS_CSS).toMatch(/--spacing-control:\s*32px;/);
     expect(TOKENS_CSS).toMatch(/@media\s*\(hover:\s*none\)\s*\{\s*\[data-unread-pill\]\s*\{\s*min-block-size:\s*var\(--tap-target\);/);
@@ -214,7 +214,7 @@ describe("컴파일 CSS · 모션 사다리 · 대비 검증 (시안 7 D1 · D2)
     expect(css).toMatch(
       /\.font-semibold\s*\{[^}]*font-weight:\s*(?:var\(--font-weight-semibold\)|600)/
     );
-    expect(css).toMatch(/\.toolbar-float\s*\{[\s\S]*border:\s*1px solid color-mix\(in srgb,\s*var\(--line\) 70%,\s*transparent\)/);
+    expect(css).toMatch(/\.toolbar-float\s*\{[\s\S]*border:\s*1px solid transparent/);
     expect(css).toMatch(/\.toolbar-float\s*\{[\s\S]*box-shadow:\s*var\(--shadow-sm\)/);
     expect(css).toMatch(/backdrop-filter:\s*blur\(4px\)/);
     expect(WALLPAPER_CSS).toContain(".toolbar-float");

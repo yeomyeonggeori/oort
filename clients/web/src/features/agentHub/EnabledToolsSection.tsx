@@ -345,7 +345,7 @@ function ToolToggleRow({
           aria-labelledby={nameId}
           aria-describedby={describedBy}
           className={cn(
-            "mt-1 size-4 shrink-0 rounded-sm accent-accent focus-visible:focus-ring",
+            "mt-1 size-4 shrink-0 rounded-sm accent-ink focus-visible:focus-ring",
             locked && "opacity-50"
           )}
           onFocus={onFocus}

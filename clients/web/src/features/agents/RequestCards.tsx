@@ -21,6 +21,7 @@ import { Button } from "@/design/ui/button";
 import { StatusChip } from "@/design/ui/status-chip";
 import { Tooltip } from "@/design/ui/tooltip";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
+import { NeedsReply } from "@/features/common/NeedsReply";
 import { useArrivalGuard } from "@/features/common/arrivalGuard";
 import { useApprovalBlockedLine } from "@/features/common/blockedLines";
 import { useOffline } from "@/features/common/useOffline";
@@ -289,10 +290,14 @@ function RequestCard({
         >
           <span className="min-w-0 truncate" title={shownTitle} data-testid="request-card-title">{shownTitle}</span>
         </Button>
-        <StatusChip tone={tone} testId="request-card-state" icon={Mark !== undefined ? <Mark aria-hidden="true" className="size-3" /> : undefined}>
-          {working && live && <RespondingDots human />}
-          {word}
-        </StatusChip>
+        {model.state === "ask" && !offline ? (
+          <NeedsReply testId="request-card-state" />
+        ) : (
+          <StatusChip tone={tone} testId="request-card-state" icon={Mark !== undefined ? <Mark aria-hidden="true" className="size-3" /> : undefined}>
+            {working && live && <RespondingDots human />}
+            {word}
+          </StatusChip>
+        )}
       </div>
       <div className="flex min-w-0 items-center gap-2">
         <span
