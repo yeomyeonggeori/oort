@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
 import type { RosterMember } from "@momo/core/lib/api";
 import { WORK_PRIORITIES, WORK_PRIORITY_KEY, WORK_STATE_KEY, WORK_STATES, type WorkPriority } from "@momo/core/features/workItems/workState";
 import { agentFaceTone, memberIdHash } from "@momo/core/features/workspace/agentFace";
@@ -35,7 +36,7 @@ const AGENTS = ["가람", "도담", "하늘", "모아", "마루", "도윤", "글
 const [GARAM, DODAM, HANEUL, MOA, MARU, DOYUN, GEULSAEM] = AGENTS as [RosterMember, RosterMember, RosterMember, RosterMember, RosterMember, RosterMember, RosterMember];
 const COMETTO = member(uuid(0xa1), "코메토", { defaultIdentity: true });
 const HERMES = member(uuid(0xa2), "헤르메스", { executionPlace: "same_server", authLocation: "hermes" } as Partial<RosterMember>);
-const CLAUDE = member(uuid(0xa3), "Claude Code", {
+const CLAUDE = member(uuid(0xa3), LOCAL_TOOL_NAME.claude, {
   personalAgent: { label: "내 맥", ownerId: "o", ownerDisplayName: "한지후", harness: "claude_code", enabled: true, mentionable: true },
 } as unknown as Partial<RosterMember>);
 const JIHU = member(humanId(2), "한지후", { kind: "human" });
