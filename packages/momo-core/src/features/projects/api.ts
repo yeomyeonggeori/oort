@@ -1,5 +1,5 @@
 import { authedRequest } from "../../lib/api";
-import { record, str } from "../../lib/wire";
+import { num, record, str } from "../../lib/wire";
 import { listWorkItems, workItemQueryKeys } from "../workItems/api";
 import type { WorkItem } from "../workItems/model";
 import {
@@ -38,6 +38,13 @@ export const projectQueryKeys = {
   one: (ws: string, id: string) => ["projects", ws, "one", id.toLowerCase()] as const,
   works: (ws: string) => [...workItemQueryKeys.lists(ws), "project"] as const,
   work: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project", id.toLowerCase()] as const,
+  dones: (ws: string) => [...workItemQueryKeys.lists(ws), "project-done"] as const,
+  done: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project-done", id.toLowerCase()] as const,
+  /** 업무 하나의 단계 줄과 링크. 프로젝트를 잃으면 함께 지우도록 끝은 늘 프로젝트 ID다. */
+  items: (ws: string) => ["work-items", ws, "project-item"] as const,
+  item: (ws: string, number: number) => ["work-items", ws, "project-item", number] as const,
+  steps: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "steps", id.toLowerCase()] as const,
+  links: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "links", id.toLowerCase()] as const,
 };
 
 async function everyPage<T>(read: (cursor: string | null) => Promise<{ rows: T[]; nextCursor: string | null }>): Promise<T[]> {
@@ -126,6 +133,15 @@ export function listProjectWork(workspaceId: string, projectId: string): Promise
   });
 }
 
+/** 끝난 업무(취소한 것은 뺀다). 덩어리의 진척을 세는 자리라 끝까지 읽은 뒤에만 답한다. */
+export async function listProjectDone(workspaceId: string, projectId: string): Promise<WorkItem[]> {
+  const rows = await everyPage(async (cursor) => {
+    const page = await listWorkItems(workspaceId, { view: "team", group: "done", project: projectId, cursor, limit: PAGE });
+    return { rows: page.items, nextCursor: page.nextCursor };
+  });
+  return rows.filter((i) => i.status === "done");
+}
+
 /**
  * 내 개인 채널로 온 `work_item.changed` → 다시 읽을 프로젝트의 ID. 다른 프레임이면 null.
  * 이 프레임에는 시각(`ts`)이 없다(ADR-0236 D10): 시각을 요구하면 모든 변화를 버리게 된다.
@@ -134,3 +150,5 @@ export function projectOfWorkFrame(frame: unknown): string | null {
   if (str(frame, "type") !== "work_item.changed") return null;
   return str(record(frame)?.payload, "project_id") || null;
 }
+/** 그 프레임의 업무 번호. 단계 줄은 이 업무의 것만 다시 읽는다. */
+export const numberOfWorkFrame = (frame: unknown): number | null => num(record(frame)?.payload, "work_item_number") ?? null;

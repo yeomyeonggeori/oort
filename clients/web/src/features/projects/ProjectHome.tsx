@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { localDay, nextMilestone, type Project } from "@momo/core/features/projects/model";
-import { activeWork, countWork, splitProposals, workStateOf } from "@momo/core/features/projects/work";
+import { activeWork, countWork, progressOf, splitProposals, workStateOf } from "@momo/core/features/projects/work";
 import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { memberFor } from "@momo/core/features/workspace/directory";
+import { uuidEq } from "@momo/core/lib/api";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { Button } from "@/design/ui/button";
+import { ProgressBar } from "@/design/ui/group-head";
 import { Picker } from "@/design/ui/picker";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { UnderlineTabs } from "@/design/ui/underline-tabs";
@@ -14,45 +16,52 @@ import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { CHANNEL_WORK_PATH, composeState, PEOPLE_PATH, projectPath } from "./paths";
-import type { ProjectView } from "./useProjects";
+import { flowsOf, type ProjectView } from "./useProjects";
+import { needsSteps, useWorkSteps } from "./useWorkSteps";
+import { Decisions } from "./Decisions";
 import { People } from "./People";
 import { ActiveWorkList, type WorkListContext } from "./WorkList";
 
 // Reading this as: the overview of several projects at once for internal team users on web + Tauri, density 7/10, motion 0/10.
 //
-// 업무의 첫 화면 (#8202, 확정 화면 3판 「한눈에」 · 「하고 있는 일」). 수는 업무를 다 읽은 뒤에만 선다. 확정 화면에 있지만 서버가 아직 주지
-// 않는 것(덩어리의 진척 막대, 막힘 수, 에이전트의 「지금」 한 줄, 결정 대기, 오늘 끝남)은 0이나 짐작으로 채우지 않고 두지 않는다.
+// 업무의 첫 화면 (#8202, 확정 화면 3판 「한눈에」 · 「하고 있는 일」). 수는 업무를 다 읽은 뒤에만 선다. 확정 화면에 있지만 서버가 주지 않는
+// 것(에이전트의 「지금」 한 줄, 오늘 끝남)은 짐작으로 채우지 않고 두지 않는다. 단계를 모르는 옛 서버에서는 결정 대기 · 막힘 · 진척도 서지 않는다.
 
 const DAY = { month: "long", day: "numeric" } as const;
 /** 한 줄에 서는 덩어리 수. 넘으면 날짜가 있는 것이 먼저다. */
 const MILESTONES = 4;
 
-function ProjectRow({ view, ctx }: { view: ProjectView; ctx: WorkListContext }) {
+function ProjectRow({ view, ctx, flows }: { view: ProjectView; ctx: WorkListContext; flows: boolean }) {
   const formatMessage = useFormatMessage();
   const { formatDate } = useLocaleService();
   const { project, detail, work } = view;
   const now = new Date();
   const counts = work === undefined ? null : countWork(work, ctx.me);
-  const next = nextMilestone(detail?.milestones ?? [], now);
+  const progress = work === undefined || view.done === undefined ? null : progressOf(work, view.done);
+  const share = (id: string) => progress?.get(id.toLowerCase());
+  // 다 끝난 덩어리의 날짜는 다음 날짜가 아니다.
+  const next = nextMilestone((detail?.milestones ?? []).filter((m) => { const s = share(m.id); return !s || s.done < s.total; }), now);
   const left = next === null ? "" : formatMessage("workItems.project.daysLeft", { days: next.days });
   const milestones = [...(detail?.milestones ?? [])]
     .sort((a, b) => (detail!.milestones.length > MILESTONES ? Number(b.dueDate !== null) - Number(a.dueDate !== null) : 0))
     .slice(0, MILESTONES);
   // 지금 도는 업무 하나와 그것을 하는 쪽. 이름은 프로젝트를 볼 수 있는 사람이 이미 목록에서 보는 것이다.
-  const doing = work === undefined ? undefined : activeWork(work, ctx.me).find((i) => i.doerMemberId !== null && workStateOf(i, ctx.me) === "doing");
-  const doer = doing ? memberFor(ctx.directory, doing.doerMemberId!)?.displayName : undefined;
-  const line = project.paused ? formatMessage("workItems.project.paused")
-    : doing && doer ? [doer, doing.title].join(", ")
+  const doing = work === undefined ? undefined : activeWork(work, ctx.me).find((i) => workStateOf(i, ctx.me) === "doing");
+  const doer = doing?.doerMemberId ? memberFor(ctx.directory, doing.doerMemberId)?.displayName : undefined;
+  const stuck = work === undefined ? undefined : activeWork(work, ctx.me).find((i) => workStateOf(i, ctx.me) === "blocked");
+  const line: ReactNode = stuck ? <><b data-work-state="blocked">{formatMessage(WORK_STATE_KEY.blocked)}</b>{stuck.title}</>
+    : project.paused ? formatMessage("workItems.project.paused")
+    : doing ? [doer, doing.title].filter(Boolean).join(", ")
       : work !== undefined && splitProposals(work).work.length > 0 ? formatMessage("workItems.project.nothingActive")
         : project.goal ?? "";
-  const count = (state: "needsReply" | "doing") => (
+  const count = (state: "needsReply" | "blocked" | "doing") => (
     <span
       className="project-count"
       data-numeric=""
-      data-tone={counts !== null && counts[state] > 0 && state === "needsReply" ? state : undefined}
+      data-tone={(counts?.[state] ?? 0) > 0 && state !== "doing" ? state : undefined}
       data-zero={counts !== null && counts[state] === 0 ? "" : undefined}
     >
-      {counts === null ? null : <><span className="project-count-name">{formatMessage(WORK_STATE_KEY[state])}</span>{counts[state]}</>}
+      {counts?.[state] === undefined ? null : <><span className="project-count-name">{formatMessage(WORK_STATE_KEY[state])}</span>{counts[state]}</>}
     </span>
   );
   return (
@@ -63,9 +72,18 @@ function ProjectRow({ view, ctx }: { view: ProjectView; ctx: WorkListContext }) 
         <span className="work-now">{line}</span>
       </span>
       <span className="project-milestones">
-        {milestones.map((m) => <span key={m.id} className="truncate">{m.name}</span>)}
+        {milestones.map((m) => {
+          const s = share(m.id);
+          return (
+            <span key={m.id}>
+              <span className="truncate">{m.name}</span>
+              {s ? <ProgressBar done={s.done} total={s.total} label={formatMessage("workItems.group.progress", s)} /> : null}
+            </span>
+          );
+        })}
       </span>
       {count("needsReply")}
+      {flows ? count("blocked") : null}
       {count("doing")}
       <span className="project-date">
         {next === null ? null : (
@@ -81,19 +99,22 @@ function ProjectRow({ view, ctx }: { view: ProjectView; ctx: WorkListContext }) 
 
 function Overview({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListContext }) {
   const formatMessage = useFormatMessage();
+  const flows = views.some(flowsOf);
   return (
     <section className="work-home">
+      <Decisions views={views} ctx={ctx} />
       <div>
         <h2 className="work-section-name">{formatMessage("workItems.project.title")}</h2>
-        <ul className="work-card project-rows" data-testid="project-rows">
+        <ul className="work-card project-rows" data-flows={flows ? "" : undefined} data-testid="project-rows">
           <li className="project-row" data-head="" aria-hidden="true">
             <span />
-            <span>{formatMessage("workItems.property.milestone")}</span>
+            <span>{formatMessage(flows ? "workItems.flow.progress" : "workItems.property.milestone")}</span>
             <span className="project-count">{formatMessage(WORK_STATE_KEY.needsReply)}</span>
+            {flows ? <span className="project-count">{formatMessage(WORK_STATE_KEY.blocked)}</span> : null}
             <span className="project-count">{formatMessage(WORK_STATE_KEY.doing)}</span>
             <span className="project-date">{formatMessage("workItems.project.nextDate")}</span>
           </li>
-          {views.map((view) => <ProjectRow key={view.project.id} view={view} ctx={ctx} />)}
+          {views.map((view) => <ProjectRow key={view.project.id} view={view} ctx={ctx} flows={flows} />)}
         </ul>
       </div>
     </section>
@@ -111,6 +132,12 @@ function Active({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListCo
     ? [{ view: null, rows: [...all].sort((a, b) => order.get(a.item.id)! - order.get(b.item.id)!) }]
     : views.map((view) => ({ view, rows: rowsOf(view) })).filter((g) => g.rows.length > 0);
   const loading = views.some((v) => v.work === undefined);
+  const read = useWorkSteps(needsSteps(all.map((r) => r.item))).steps;
+  // 남의 도구가 지금 무엇을 쥐었는지는 그 사람의 활동이다. 프로젝트를 넘나드는 이 판에는 에이전트와 내 도구만 선다(ADR-0236 D10).
+  const steps = new Map([...read].filter(([, s]) => {
+    const holder = s.steps.find((step) => step.outcome === "open")?.holderMemberId ?? null;
+    return holder === null || uuidEq(holder, ctx.me) || memberFor(ctx.directory, holder)?.kind === "agent";
+  }));
   return (
     <div className="work-stack">
       <div className="work-list">
@@ -128,6 +155,7 @@ function Active({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListCo
       {all.length > 0 ? (
         <ActiveWorkList
           groups={groups}
+          steps={steps}
           ctx={ctx}
           head={(view, count) => (
             <div className="group-head" data-open="">

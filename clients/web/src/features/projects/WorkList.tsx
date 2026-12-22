@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Loader2, Plus, RotateCw, X } from "lucide-react";
+import { ChevronRight, Loader2, Plus, RotateCw, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
-import type { ProjectView } from "./useProjects";
+import { flowsOf, type ProjectView } from "./useProjects";
 import { useImeEnter } from "./useImeEnter";
-import type { WorkDraft, WorkEdits } from "./useWorkEdits";
-import { groupWork, priorityOf, splitProposals, workStateOf, type WorkGrouping } from "@momo/core/features/projects/work";
+import type { WorkDraft, WorkEdits, WorkField } from "./useWorkEdits";
+import type { StepsOf, WorkMoves } from "./useWorkSteps";
+import { mayAssign, stageOf, useHolderName, useNowWords } from "./workWords";
+import { localDay } from "@momo/core/features/projects/model";
+import { holderNow, type WorkSteps } from "@momo/core/features/projects/steps";
+import { groupWork, priorityOf, progressOf, splitProposals, workStateOf, type WorkGrouping } from "@momo/core/features/projects/work";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_PRIORITIES, WORK_PRIORITY_KEY, WORK_STATE_KEY, type WorkPriority, type WorkState } from "@momo/core/features/workItems/workState";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
@@ -20,22 +26,37 @@ import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyMemberFace } from "@/features/common/MemberFaces";
 import { PriorityMark } from "@/features/workItems/WorkMarks";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 
 // Reading this as: the grouped list of a project's open work, and the cross-project list of what is running, for internal team
 // users on web + Tauri, density 8/10, motion 1/10.
 //
-// 줄은 아직 열리지 않는다: 업무 하나를 여는 판은 이 PR에 없다. 그래서 줄 전체를 누를 수 있는 것처럼 꾸미지 않고, 바꿀 수 있는 칸(우선순위 ·
-// 담당)만 단추다. 글쇠는 그 줄의 우선순위 단추에서 받는다: ↑ ↓ · J K로 줄을 옮기고, R이 우선순위, P가 담당을 연다.
+// 줄 어디를 눌러도 업무의 판이 곁에 열리고, 바꿀 수 있는 칸(우선순위 · 담당)만 그 위의 단추다. 글쇠: ↑ ↓ · J K로 줄을 옮기고, Enter로 열고,
+// R이 우선순위, P가 담당을 연다.
 // 한글 자판에서도 같은 자리의 글쇠가 되도록 글자가 아니라 자리(`code`)를 본다.
 
 export interface WorkListContext {
   me: string;
   directory: Directory;
   edits: WorkEdits;
+  workspaceId: string;
+  moves: WorkMoves;
+  /** 지금 화면 곁에 이 업무의 판을 여는 주소. */
+  itemPath: (number: number) => string;
+  /** 판이 열린 업무. */
+  open: number | null;
 }
+const DAY = { month: "long", day: "numeric" } as const;
 type Menu = { id: string; kind: "priority" | "assignee" } | null;
 
-function usePriorityItems(): PickerItem[] {
+export const FIELD_KEY = {
+  priority: "workItems.property.priority",
+  milestone: "workItems.property.milestone",
+  date: "workItems.property.date",
+  assignee: "workItems.field.assignee",
+} as const satisfies Record<WorkField, PlainMessageKey>;
+
+export function usePriorityItems(): PickerItem[] {
   const formatMessage = useFormatMessage();
   return WORK_PRIORITIES.map((p, i) => ({ id: p, label: formatMessage(WORK_PRIORITY_KEY[p]), lead: <PriorityMark priority={p} />, digit: i + 1 }));
 }
@@ -50,43 +71,35 @@ export function usePeopleItems({ me, directory }: Pick<WorkListContext, "me" | "
     });
 }
 
-/** 「지금」 칸의 말. 상태로 묶은 목록에서는 묶음 이름이 이미 말하므로 승인을 기다리는 줄만 말한다. */
-function useNowWords() {
-  const formatMessage = useFormatMessage();
-  return (item: WorkItem, state: WorkState, grouped: boolean): ReactNode => {
-    if (item.dots.approvalRequested) {
-      const waiting = formatMessage("workItems.row.awaitingApproval");
-      return state === "needsReply" && !grouped ? <><b>{formatMessage(WORK_STATE_KEY.needsReply)}</b>{waiting}</> : waiting;
-    }
-    if (grouped) return null;
-    if (state === "doing") return formatMessage("workItems.project.nowDoing");
-    return state === "ready" ? formatMessage("workItems.project.nowReady") : null;
-  };
-}
-
-function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked }: {
+function WorkRow({ item, view, ctx, grouped, mixed, staged = false, steps, tab, menu, setMenu, onPicked }: {
   item: WorkItem; view: ProjectView; ctx: WorkListContext; grouped: boolean; mixed: boolean; tab: boolean;
+  /** 단계의 열이 있다. */
+  staged?: boolean;
+  /** 앞 업무의 이름과 쥔 쪽. 필요한 줄만 읽는다. */
+  steps?: WorkSteps;
   menu: Menu; setMenu: (menu: Menu) => void;
   /** 고른 값이 줄을 다른 묶음으로 옮길 수 있다. 그때 초점이 줄을 따라가게 알린다. */
   onPicked: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const nowWords = useNowWords();
+  const nowWords = useNowWords(ctx);
   const people = usePeopleItems(ctx);
   const priorities = usePriorityItems();
   const { directory, me, edits } = ctx;
   const state = workStateOf(item, me);
-  const now = nowWords(item, state, grouped);
+  const now = nowWords(item, { quiet: grouped, needs: steps?.needs });
   const priority = priorityOf(item);
   const failure = edits.failure(item.id);
   const nameOf = (id: string) => memberFor(directory, id)?.displayName ?? formatMessage("workItems.person.unknown");
+  const holderName = useHolderName(directory);
+  const doer = holderNow(item, steps);
   const assignee = item.assigneeMemberId;
   const assigneeName = assignee === null ? formatMessage("workItems.property.empty") : nameOf(assignee);
   const assigneeWord = formatMessage("workItems.field.assignee");
   const face = assignee === null ? <EmptyMemberFace size="xs" /> : <MemberAvatar member={memberFor(directory, assignee)} size="xs" />;
   // 담당은 지금 담당과 이끄는 사람만 바꾼다(ADR-0236 D13). 그 밖의 사람과 보관한 프로젝트에서는 단추가 아니라 얼굴이다.
   const archived = view.project.archived;
-  const canAssign = !archived && (view.project.myRole === "lead" || (assignee !== null && uuidEq(assignee, me)));
+  const canAssign = !archived && mayAssign(item, me, view.project.myRole === "lead");
   const open = (kind: "priority" | "assignee") => ({
     open: menu?.id === item.id && menu.kind === kind,
     onOpenChange: (next: boolean) => setMenu(next ? { id: item.id, kind } : null),
@@ -95,7 +108,8 @@ function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked
   const priorityValue = formatMessage(WORK_PRIORITY_KEY[priority]);
   const priorityLabel = [item.title, priorityName, priorityValue].join(", ");
   return (
-    <li className="work-row" data-work-item={item.number} aria-busy={edits.busy(item.id) || undefined}>
+    <li className="work-row" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined} aria-busy={edits.busy(item.id) || undefined}>
+      <Link to={ctx.itemPath(item.number)} aria-label={item.title} tabIndex={tab ? 0 : -1} data-work-row="" data-work-open={item.number} className="project-open focus-visible:focus-ring" />
       <span className="work-row-priority">
         {archived ? <span role="img" aria-label={[priorityName, priorityValue].join(", ")} className="grid size-control-sm place-items-center"><PriorityMark priority={priority} /></span> : <Picker
           {...open("priority")}
@@ -105,7 +119,7 @@ function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked
           value={[priority]}
           onPick={(id) => { onPicked(); edits.edit(view.project.id, item, { priority: id as WorkPriority }); }}
           trigger={
-            <IconButton size="sm" tooltip={false} label={priorityLabel} tabIndex={tab ? 0 : -1} data-work-row="" className="tap-target">
+            <IconButton size="sm" tooltip={false} label={priorityLabel} tabIndex={tab ? 0 : -1} className="tap-target">
               <PriorityMark priority={priority} />
             </IconButton>
           }
@@ -117,7 +131,7 @@ function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked
         <span role="alert" className="work-row-failed">
           <span className="min-w-0 truncate">
             {formatMessage("workItems.property.saveFailed", (() => {
-              const name = failure.field === "priority" ? priorityName : assigneeWord;
+              const name = formatMessage(FIELD_KEY[failure.field]);
               return { name, josa: takesFinalForm(name) ? "final" : "other" } as const;
             })())}
           </span>
@@ -130,6 +144,7 @@ function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked
           </IconButton>
         </span>
       ) : now !== null ? <span className="work-now">{now}</span> : null}
+      {staged ? <span className="work-row-stage">{stageOf(view.detail, item.flow?.stageId)?.name}</span> : null}
       {mixed ? <span className="work-tag">{view.project.name}</span> : null}
       <span className="work-row-assignee">
         {canAssign ? (
@@ -150,10 +165,10 @@ function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked
         ) : <span role="img" aria-label={[assigneeWord, assigneeName].join(", ")}>{face}</span>}
       </span>
       <span className="work-row-agent">
-        {item.doerMemberId === null ? null : (
+        {doer === null ? null : (
           <>
-            <MemberAvatar member={memberFor(directory, item.doerMemberId)} size="xs" />
-            <span className="max-w-full truncate">{nameOf(item.doerMemberId)}</span>
+            <MemberAvatar member={memberFor(directory, doer)} size="xs" />
+            <span className="max-w-full truncate">{holderName(doer)}</span>
           </>
         )}
       </span>
@@ -188,7 +203,7 @@ function DraftRow({ draft, edits }: { draft: WorkDraft; edits: WorkEdits }) {
 /**
  * 새 업무 줄. 이름을 치고 Enter, 이어서 또. 우선순위와 담당은 다음 업무에도 이어진다. 한글을 짓는 동안의 Enter는 글자를 확정할 뿐이다.
  */
-function Composer({ view, ctx, onClose }: { view: ProjectView; ctx: WorkListContext; onClose: () => void }) {
+function Composer({ view, ctx, milestoneId, onClose }: { view: ProjectView; ctx: WorkListContext; milestoneId: string | null; onClose: () => void }) {
   const formatMessage = useFormatMessage();
   const people = usePeopleItems(ctx);
   const priorities = usePriorityItems();
@@ -212,7 +227,7 @@ function Composer({ view, ctx, onClose }: { view: ProjectView; ctx: WorkListCont
       const name = title.trim();
       if (name === "") return;
       setTitle("");
-      ctx.edits.create({ projectId: view.project.id, title: name, priority, assigneeMemberId: assignee });
+      ctx.edits.create({ projectId: view.project.id, title: name, priority, assigneeMemberId: assignee, milestoneId });
     }
   };
   const priorityWord = formatMessage("workItems.property.priority");
@@ -320,13 +335,14 @@ function useRowKeys(order: readonly WorkItem[]) {
   };
 }
 
-function Columns({ mixed }: { mixed?: boolean }) {
+function Columns({ mixed, staged }: { mixed?: boolean; staged?: boolean }) {
   const formatMessage = useFormatMessage();
   return (
     <div className="work-columns" aria-hidden="true">
       <span /><span />
       <span>{formatMessage("workItems.nav.title")}</span>
       <span>{formatMessage("workItems.project.now")}</span>
+      {staged ? <span className="work-row-stage">{formatMessage("workItems.property.stage")}</span> : null}
       {mixed ? <span>{formatMessage("workItems.project.title")}</span> : null}
       <span className="work-column-assignee">{formatMessage("workItems.field.assignee")}</span>
       <span>{formatMessage("workItems.property.agent")}</span>
@@ -334,13 +350,29 @@ function Columns({ mixed }: { mixed?: boolean }) {
   );
 }
 
-export function ProjectWorkList({ view, items, by, composing, onCompose, onCloseComposer, ctx }: {
+/** 끝난 업무. 이름만 선다. 언제 누가 끝냈는지는 말하지 않는다. */
+function DoneRow({ item, ctx }: { item: WorkItem; ctx: WorkListContext }) {
+  return (
+    <li className="work-row" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
+      <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open focus-visible:focus-ring" />
+      <span />
+      <span className="work-row-state"><WorkStateMark state="done" named /></span>
+      <span className="work-row-name font-normal text-ink-muted" data-wide="">{item.title}</span>
+    </li>
+  );
+}
+
+export function ProjectWorkList({ view, items, by, filtered, composing, onCompose, onCloseComposer, steps, ctx }: {
   view: ProjectView;
   /** 거른 뒤의 업무(제안은 빠진다). */
   items: readonly WorkItem[];
   by: WorkGrouping;
-  composing: boolean;
-  onCompose: () => void;
+  /** 거르는 동안에는 진척과 끝난 업무를 그리지 않는다: 남은 줄과 수가 어긋난다. */
+  filtered: boolean;
+  /** 새 업무 줄이 선 묶음. 상태로 묶었으면 늘 「맡길 수 있음」이다. */
+  composing: string | null;
+  onCompose: (home?: string) => void;
+  steps: StepsOf;
   onCloseComposer: () => void;
   ctx: WorkListContext;
 }) {
@@ -349,27 +381,45 @@ export function ProjectWorkList({ view, items, by, composing, onCompose, onClose
   const [proposalsOpen, setProposalsOpen] = useState(false);
   const { me, directory, edits } = ctx;
   const drafts = edits.drafts.filter((d) => uuidEq(d.projectId, view.project.id));
-  const groups = groupWork(items, by, me);
-  // 새 업무가 서는 묶음. 비어 있어도 치는 동안에는 선다.
-  const home = "ready";
-  if (by === "state" && (composing || drafts.length > 0) && !groups.some((g) => g.key === home)) groups.push({ key: home, items: [] });
-  const isOpen = (key: string) => !folded.has(key) || (composing && by === "state" && key === home);
+  const { formatDate } = useLocaleService();
+  const milestones = view.detail?.milestones ?? [];
+  const stages = view.detail?.stages ?? [];
+  const staged = flowsOf(view) && by !== "stage";
+  const groups = groupWork(items, by, me, by === "milestone" ? milestones.map((m) => m.id) : stages.map((s) => s.id));
+  const progress = progressOf(view.work ?? [], view.done ?? []);
+  const doneIn = (key: string) => (by === "milestone" && !filtered ? (view.done ?? []).filter((i) => (i.milestoneId?.toLowerCase() ?? "") === key) : []);
+  // 새 업무가 서는 묶음: 상태로 묶었으면 「맡길 수 있음」, 덩어리로 묶었으면 그 덩어리. 비어 있어도 치는 동안에는 선다.
+  const homeOf = (milestoneId: string | null) => (by === "state" ? "ready" : by === "milestone" ? milestoneId?.toLowerCase() ?? "" : null);
+  const homes = new Set([...(composing === null ? [] : [composing]), ...drafts.map((d) => homeOf(d.milestoneId))]);
+  if (by === "milestone") {
+    // 다 끝난 덩어리와 새 업무를 치는 빈 덩어리도 제 차례에 선다.
+    const extra = [...milestones.map((m) => m.id.toLowerCase()), ""].filter((key) => !groups.some((g) => g.key === key) && (homes.has(key) || doneIn(key).length > 0));
+    groups.push(...extra.map((key) => ({ key, items: [] })));
+    const at = (key: string) => { const i = milestones.findIndex((m) => m.id.toLowerCase() === key); return i < 0 ? milestones.length : i; };
+    groups.sort((a, b) => at(a.key) - at(b.key));
+  } else if (by === "state" && homes.has("ready") && !groups.some((g) => g.key === "ready")) groups.push({ key: "ready", items: [] });
+  const isOpen = (key: string) => !folded.has(key) || composing === key;
+  const draftsIn = (key: string) => drafts.filter((d) => homeOf(d.milestoneId) === key);
   // 만들지 못한 업무의 줄은 제 묶음이 안 보여도 남는다: 친 이름과 다시 하기가 말없이 사라지지 않게.
-  const stranded = by === "state" && isOpen(home) ? [] : drafts.filter((d) => d.failed);
+  const stranded = drafts.filter((d) => d.failed && !groups.some((g) => g.key === homeOf(d.milestoneId) && isOpen(g.key)));
   const keys = useRowKeys(groups.flatMap((g) => (isOpen(g.key) ? g.items : [])));
   const proposals = splitProposals(view.work ?? []).proposals;
   const nameOf = (key: string) =>
     by === "state" ? formatMessage(WORK_STATE_KEY[key as WorkState])
       : by === "priority" ? formatMessage(WORK_PRIORITY_KEY[key as WorkPriority])
+        : by === "milestone" ? milestones.find((m) => m.id.toLowerCase() === key)?.name ?? formatMessage("workItems.flow.noMilestone")
+        : by === "stage" ? stages.find((s) => s.id.toLowerCase() === key)?.name ?? formatMessage("workItems.flow.noStage")
         : key === "" ? formatMessage("workItems.property.empty")
           : memberFor(directory, key)?.displayName ?? formatMessage("workItems.person.unknown");
-  const toggle = (key: string) => setFolded((prev) => {
+  const [doneOpen, setDoneOpen] = useState<ReadonlySet<string>>(new Set());
+  const flip = (key: string) => (prev: ReadonlySet<string>) => {
     const next = new Set(prev);
     if (!next.delete(key)) next.add(key);
     return next;
-  });
+  };
+  const toggle = (key: string) => setFolded(flip(key));
   return (
-    <div className="work-list" data-testid="project-work-list" {...keys.box}>
+    <div className="work-list" data-staged={staged ? "" : undefined} data-testid="project-work-list" {...keys.box}>
       {proposals.length > 0 ? (
         <section className="work-card">
           <GroupHead
@@ -392,11 +442,14 @@ export function ProjectWorkList({ view, items, by, composing, onCompose, onClose
           <ul className="work-rows">{stranded.map((draft) => <DraftRow key={draft.key} draft={draft} edits={edits} />)}</ul>
         </section>
       ) : null}
-      {groups.length > 0 ? <Columns /> : null}
+      {groups.length > 0 ? <Columns staged={staged} /> : null}
       {groups.map((group) => {
         const open = isOpen(group.key);
-        const isHome = by === "state" && group.key === home;
-        const waiting = group.items.filter((i) => workStateOf(i, me) === "needsReply").length;
+        const isHome = group.key === "ready" ? by === "state" : by === "milestone";
+        const of = (state: WorkState) => group.items.filter((i) => workStateOf(i, me) === state).length;
+        const ended = doneIn(group.key);
+        const milestone = by === "milestone" ? milestones.find((m) => m.id.toLowerCase() === group.key) : undefined;
+        const day = milestone?.dueDate ? localDay(milestone.dueDate) : null;
         return (
           <section key={group.key} className="work-card">
             <GroupHead
@@ -405,21 +458,33 @@ export function ProjectWorkList({ view, items, by, composing, onCompose, onClose
               open={open}
               onToggle={() => toggle(group.key)}
               count={group.items.length}
-              alerts={by === "state" ? undefined : { needsReply: waiting }}
+              meta={day === null ? undefined : formatDate(day, DAY)}
+              progress={by === "milestone" && !filtered && view.done !== undefined ? progress.get(group.key) : undefined}
+              alerts={by === "state" ? undefined : { needsReply: of("needsReply"), blocked: of("blocked") }}
             />
             {open ? (
               <ul className="work-rows">
-                {group.items.map((item) => <WorkRow key={item.id} item={item} view={view} ctx={ctx} grouped={by === "state"} mixed={false} {...keys.row(item)} />)}
-                {isHome ? drafts.map((draft) => <DraftRow key={draft.key} draft={draft} edits={edits} />) : null}
-                {isHome && composing ? <Composer view={view} ctx={ctx} onClose={onCloseComposer} /> : null}
-                {isHome && !composing && !view.project.archived ? (
-                  <li>
-                    <Button size="sm" variant="ghost" className="tap-target ms-4 font-normal text-ink-muted" onClick={onCompose} data-new-work="">
-                      <Plus aria-hidden="true" />
-                      {formatMessage("workItems.nav.title")}
-                    </Button>
+                {group.items.map((item) => <WorkRow key={item.id} item={item} view={view} ctx={ctx} grouped={by === "state"} mixed={false} staged={staged} steps={steps.get(item.number)} {...keys.row(item)} />)}
+                {isHome ? draftsIn(group.key).map((draft) => <DraftRow key={draft.key} draft={draft} edits={edits} />) : null}
+                {composing === group.key ? <Composer key={group.key} view={view} ctx={ctx} milestoneId={milestone?.id ?? null} onClose={onCloseComposer} /> : null}
+                {ended.length > 0 || (isHome && composing !== group.key && !view.project.archived) ? (
+                  <li className="flex flex-wrap items-center ps-4">
+                    {ended.length > 0 ? (
+                      <Button size="sm" variant="ghost" aria-expanded={doneOpen.has(group.key)} className="project-fold tap-target font-normal text-ink-muted" onClick={() => setDoneOpen(flip(group.key))}>
+                        <WorkStateMark state="done" />
+                        {formatMessage("workItems.flow.ended", { count: ended.length })}
+                        <ChevronRight aria-hidden="true" />
+                      </Button>
+                    ) : null}
+                    {isHome && composing !== group.key && !view.project.archived ? (
+                      <Button size="sm" variant="ghost" className="tap-target font-normal text-ink-muted" onClick={() => onCompose(group.key)} data-new-work={group.key}>
+                        <Plus aria-hidden="true" />
+                        {formatMessage("workItems.nav.title")}
+                      </Button>
+                    ) : null}
                   </li>
                 ) : null}
+                {doneOpen.has(group.key) ? ended.map((item) => <DoneRow key={item.id} item={item} ctx={ctx} />) : null}
               </ul>
             ) : null}
           </section>
@@ -430,8 +495,10 @@ export function ProjectWorkList({ view, items, by, composing, onCompose, onClose
 }
 
 /** 「하고 있는 일」: 프로젝트를 넘나들어 지금 도는 업무. 묶거나, 한 목록으로 섞는다. */
-export function ActiveWorkList({ groups, ctx, head }: {
+export function ActiveWorkList({ groups, steps, ctx, head }: {
   groups: readonly { view: ProjectView | null; rows: readonly { item: WorkItem; view: ProjectView }[] }[];
+  /** 쥔 쪽. */
+  steps: StepsOf;
   ctx: WorkListContext;
   /** 프로젝트마다 서는 묶음의 머리. */
   head: (view: ProjectView, count: number) => ReactNode;
@@ -445,7 +512,7 @@ export function ActiveWorkList({ groups, ctx, head }: {
         <section key={view?.project.id ?? "all"} className="work-card">
           {view === null ? null : head(view, rows.length)}
           <ul className="work-rows">
-            {rows.map((r) => <WorkRow key={r.item.id} item={r.item} view={r.view} ctx={ctx} grouped={false} mixed={mixed} {...keys.row(r.item)} />)}
+            {rows.map((r) => <WorkRow key={r.item.id} item={r.item} view={r.view} ctx={ctx} grouped={false} mixed={mixed} steps={steps.get(r.item.number)} {...keys.row(r.item)} />)}
           </ul>
         </section>
       ))}

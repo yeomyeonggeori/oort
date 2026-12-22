@@ -492,6 +492,391 @@ export const catalog: MessageCatalog = {
       "value": "本週"
     }
   ],
+  "workItems.flow.after": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 之後"
+    }
+  ],
+  "workItems.flow.already": [
+    {
+      "type": 0,
+      "value": "已經決定了"
+    }
+  ],
+  "workItems.flow.alsoNeeds": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 也需要完成"
+    }
+  ],
+  "workItems.flow.approve": [
+    {
+      "type": 0,
+      "value": "核准"
+    }
+  ],
+  "workItems.flow.approved": [
+    {
+      "type": 0,
+      "value": "已核准"
+    }
+  ],
+  "workItems.flow.askOther": [
+    {
+      "type": 0,
+      "value": "等待 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 繼續"
+    }
+  ],
+  "workItems.flow.askYou": [
+    {
+      "type": 0,
+      "value": "要繼續嗎？"
+    }
+  ],
+  "workItems.flow.byFlow": [
+    {
+      "type": 0,
+      "value": "依流程"
+    }
+  ],
+  "workItems.flow.cancelledNeed": [
+    {
+      "type": 0,
+      "value": "此工作項已取消。移除後才能開始。"
+    }
+  ],
+  "workItems.flow.confirmDecides": [
+    {
+      "type": 0,
+      "value": "由確認決定"
+    }
+  ],
+  "workItems.flow.confirmFirst": [
+    {
+      "type": 0,
+      "value": "需要先確認"
+    }
+  ],
+  "workItems.flow.cycle": [
+    {
+      "type": 0,
+      "value": "兩者會互相等待"
+    }
+  ],
+  "workItems.flow.decisions": [
+    {
+      "type": 0,
+      "value": "等待決定"
+    }
+  ],
+  "workItems.flow.ended": [
+    {
+      "type": 0,
+      "value": "已完成 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 項"
+    }
+  ],
+  "workItems.flow.flowChanged": [
+    {
+      "type": 0,
+      "value": "流程已變更，因此停止"
+    }
+  ],
+  "workItems.flow.following": [
+    {
+      "type": 0,
+      "value": "後續工作項"
+    }
+  ],
+  "workItems.flow.history": [
+    {
+      "type": 0,
+      "value": "交接記錄"
+    }
+  ],
+  "workItems.flow.narrow": [
+    {
+      "type": 0,
+      "value": "縮窄"
+    }
+  ],
+  "workItems.flow.needLimit": [
+    {
+      "type": 0,
+      "value": "前置工作項最多 20 個"
+    }
+  ],
+  "workItems.flow.next": [
+    {
+      "type": 0,
+      "value": "繼續"
+    }
+  ],
+  "workItems.flow.noMilestone": [
+    {
+      "type": 0,
+      "value": "沒有里程碑"
+    }
+  ],
+  "workItems.flow.noStage": [
+    {
+      "type": 0,
+      "value": "沒有階段"
+    }
+  ],
+  "workItems.flow.notAllowed": [
+    {
+      "type": 0,
+      "value": "目前無法變更"
+    }
+  ],
+  "workItems.flow.noteCaution": [
+    {
+      "type": 0,
+      "value": "注意事項"
+    }
+  ],
+  "workItems.flow.noteDone": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "workItems.flow.noteLeft": [
+    {
+      "type": 0,
+      "value": "剩餘"
+    }
+  ],
+  "workItems.flow.noteResults": [
+    {
+      "type": 0,
+      "value": "成果"
+    }
+  ],
+  "workItems.flow.notReviewer": [
+    {
+      "type": 0,
+      "value": "你現在不是確認人"
+    }
+  ],
+  "workItems.flow.openInChannel": [
+    {
+      "type": 0,
+      "value": "在頻道工作中檢視"
+    }
+  ],
+  "workItems.flow.outHanded": [
+    {
+      "type": 0,
+      "value": "已交接"
+    }
+  ],
+  "workItems.flow.outMoved": [
+    {
+      "type": 0,
+      "value": "已移動"
+    }
+  ],
+  "workItems.flow.outReturned": [
+    {
+      "type": 0,
+      "value": "已退回"
+    }
+  ],
+  "workItems.flow.outSkipped": [
+    {
+      "type": 0,
+      "value": "已略過"
+    }
+  ],
+  "workItems.flow.progress": [
+    {
+      "type": 0,
+      "value": "進度"
+    }
+  ],
+  "workItems.flow.redact": [
+    {
+      "type": 0,
+      "value": "隱藏文字"
+    }
+  ],
+  "workItems.flow.redactBody": [
+    {
+      "type": 0,
+      "value": "無法復原。如果其中有機密，請更換它。"
+    }
+  ],
+  "workItems.flow.redactedNote": [
+    {
+      "type": 0,
+      "value": "已隱藏的記錄"
+    }
+  ],
+  "workItems.flow.redactTitle": [
+    {
+      "type": 0,
+      "value": "隱藏此記錄的文字？"
+    }
+  ],
+  "workItems.flow.requestChange": [
+    {
+      "type": 0,
+      "value": "要求修改"
+    }
+  ],
+  "workItems.flow.returned": [
+    {
+      "type": 0,
+      "value": "已要求修改"
+    }
+  ],
+  "workItems.flow.returnFrom": [
+    {
+      "type": 0,
+      "value": "從「"
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": "」開始"
+    }
+  ],
+  "workItems.flow.returnsStopped": [
+    {
+      "type": 0,
+      "value": "多次退回後停止"
+    }
+  ],
+  "workItems.flow.returnTo": [
+    {
+      "type": 0,
+      "value": "退回到哪個階段"
+    }
+  ],
+  "workItems.flow.returnWhat": [
+    {
+      "type": 0,
+      "value": "需要修改什麼？"
+    }
+  ],
+  "workItems.flow.reviewer": [
+    {
+      "type": 0,
+      "value": "確認人"
+    }
+  ],
+  "workItems.flow.reviewerChanged": [
+    {
+      "type": 0,
+      "value": "確認人已變更"
+    }
+  ],
+  "workItems.flow.sendFailed": [
+    {
+      "type": 0,
+      "value": "無法傳送"
+    }
+  ],
+  "workItems.flow.steersOnly": [
+    {
+      "type": 0,
+      "value": "只有負責人和專案負責人可以變更"
+    }
+  ],
+  "workItems.flow.tab": [
+    {
+      "type": 0,
+      "value": "流程"
+    }
+  ],
+  "workItems.flow.then": [
+    {
+      "type": 0,
+      "value": "完成後開始"
+    }
+  ],
+  "workItems.flow.toolOwner": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的工具"
+    }
+  ],
+  "workItems.flow.waitsFor": [
+    {
+      "type": 0,
+      "value": "等待 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 確認"
+    }
+  ],
+  "workItems.flow.waitsWork": [
+    {
+      "type": 0,
+      "value": "等待前置工作項"
+    }
+  ],
+  "workItems.flow.wentOn": [
+    {
+      "type": 0,
+      "value": "已繼續"
+    }
+  ],
+  "workItems.flow.widen": [
+    {
+      "type": 0,
+      "value": "加寬"
+    }
+  ],
+  "workItems.flow.yourTurn": [
+    {
+      "type": 0,
+      "value": "輪到你確認了"
+    }
+  ],
   "workItems.group.count": [
     {
       "type": 2,

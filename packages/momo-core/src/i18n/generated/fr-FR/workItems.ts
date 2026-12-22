@@ -492,6 +492,407 @@ export const catalog: MessageCatalog = {
       "value": "Cette semaine"
     }
   ],
+  "workItems.flow.after": [
+    {
+      "type": 0,
+      "value": "Après "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "workItems.flow.already": [
+    {
+      "type": 0,
+      "value": "Déjà décidé"
+    }
+  ],
+  "workItems.flow.alsoNeeds": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " doit aussi être terminé"
+    }
+  ],
+  "workItems.flow.approve": [
+    {
+      "type": 0,
+      "value": "Approuver"
+    }
+  ],
+  "workItems.flow.approved": [
+    {
+      "type": 0,
+      "value": "Approuvé"
+    }
+  ],
+  "workItems.flow.askOther": [
+    {
+      "type": 0,
+      "value": "En attente que "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " continue"
+    }
+  ],
+  "workItems.flow.askYou": [
+    {
+      "type": 0,
+      "value": "On continue ?"
+    }
+  ],
+  "workItems.flow.byFlow": [
+    {
+      "type": 0,
+      "value": "Selon le flux"
+    }
+  ],
+  "workItems.flow.cancelledNeed": [
+    {
+      "type": 0,
+      "value": "Ce travail est annulé. Retirez-le pour commencer."
+    }
+  ],
+  "workItems.flow.confirmDecides": [
+    {
+      "type": 0,
+      "value": "La confirmation en décide"
+    }
+  ],
+  "workItems.flow.confirmFirst": [
+    {
+      "type": 0,
+      "value": "Il faut d'abord la confirmation"
+    }
+  ],
+  "workItems.flow.cycle": [
+    {
+      "type": 0,
+      "value": "Ils s'attendraient l'un l'autre"
+    }
+  ],
+  "workItems.flow.decisions": [
+    {
+      "type": 0,
+      "value": "À décider"
+    }
+  ],
+  "workItems.flow.ended": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminé"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminés"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.flow.flowChanged": [
+    {
+      "type": 0,
+      "value": "Arrêté : le flux a changé"
+    }
+  ],
+  "workItems.flow.following": [
+    {
+      "type": 0,
+      "value": "La suite"
+    }
+  ],
+  "workItems.flow.history": [
+    {
+      "type": 0,
+      "value": "Notes de passage"
+    }
+  ],
+  "workItems.flow.narrow": [
+    {
+      "type": 0,
+      "value": "Réduire"
+    }
+  ],
+  "workItems.flow.needLimit": [
+    {
+      "type": 0,
+      "value": "20 prérequis au maximum"
+    }
+  ],
+  "workItems.flow.next": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "workItems.flow.noMilestone": [
+    {
+      "type": 0,
+      "value": "Sans jalon"
+    }
+  ],
+  "workItems.flow.noStage": [
+    {
+      "type": 0,
+      "value": "Sans étape"
+    }
+  ],
+  "workItems.flow.notAllowed": [
+    {
+      "type": 0,
+      "value": "Modification impossible pour le moment"
+    }
+  ],
+  "workItems.flow.noteCaution": [
+    {
+      "type": 0,
+      "value": "Points d’attention"
+    }
+  ],
+  "workItems.flow.noteDone": [
+    {
+      "type": 0,
+      "value": "Fait"
+    }
+  ],
+  "workItems.flow.noteLeft": [
+    {
+      "type": 0,
+      "value": "Reste à faire"
+    }
+  ],
+  "workItems.flow.noteResults": [
+    {
+      "type": 0,
+      "value": "Résultats"
+    }
+  ],
+  "workItems.flow.notReviewer": [
+    {
+      "type": 0,
+      "value": "Ce n'est pas à vous de confirmer"
+    }
+  ],
+  "workItems.flow.openInChannel": [
+    {
+      "type": 0,
+      "value": "Voir dans le travail des canaux"
+    }
+  ],
+  "workItems.flow.outHanded": [
+    {
+      "type": 0,
+      "value": "Transmis"
+    }
+  ],
+  "workItems.flow.outMoved": [
+    {
+      "type": 0,
+      "value": "Déplacé"
+    }
+  ],
+  "workItems.flow.outReturned": [
+    {
+      "type": 0,
+      "value": "Renvoyé"
+    }
+  ],
+  "workItems.flow.outSkipped": [
+    {
+      "type": 0,
+      "value": "Ignoré"
+    }
+  ],
+  "workItems.flow.progress": [
+    {
+      "type": 0,
+      "value": "Avancement"
+    }
+  ],
+  "workItems.flow.redact": [
+    {
+      "type": 0,
+      "value": "Masquer le texte"
+    }
+  ],
+  "workItems.flow.redactBody": [
+    {
+      "type": 0,
+      "value": "Action irréversible. Si elle contenait un secret, remplacez-le."
+    }
+  ],
+  "workItems.flow.redactedNote": [
+    {
+      "type": 0,
+      "value": "Note masquée"
+    }
+  ],
+  "workItems.flow.redactTitle": [
+    {
+      "type": 0,
+      "value": "Masquer le texte de cette note ?"
+    }
+  ],
+  "workItems.flow.requestChange": [
+    {
+      "type": 0,
+      "value": "Demander des modifications"
+    }
+  ],
+  "workItems.flow.returned": [
+    {
+      "type": 0,
+      "value": "Modifications demandées"
+    }
+  ],
+  "workItems.flow.returnFrom": [
+    {
+      "type": 0,
+      "value": "Depuis "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "workItems.flow.returnsStopped": [
+    {
+      "type": 0,
+      "value": "Arrêté après plusieurs retours"
+    }
+  ],
+  "workItems.flow.returnTo": [
+    {
+      "type": 0,
+      "value": "Renvoyer à l'étape"
+    }
+  ],
+  "workItems.flow.returnWhat": [
+    {
+      "type": 0,
+      "value": "Que faut-il modifier ?"
+    }
+  ],
+  "workItems.flow.reviewer": [
+    {
+      "type": 0,
+      "value": "Confirmé par"
+    }
+  ],
+  "workItems.flow.reviewerChanged": [
+    {
+      "type": 0,
+      "value": "La personne qui confirme a changé"
+    }
+  ],
+  "workItems.flow.sendFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'envoyer"
+    }
+  ],
+  "workItems.flow.steersOnly": [
+    {
+      "type": 0,
+      "value": "Réservé à la personne assignée ou responsable"
+    }
+  ],
+  "workItems.flow.tab": [
+    {
+      "type": 0,
+      "value": "Flux"
+    }
+  ],
+  "workItems.flow.then": [
+    {
+      "type": 0,
+      "value": "Commence ensuite"
+    }
+  ],
+  "workItems.flow.toolOwner": [
+    {
+      "type": 0,
+      "value": "Outil de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.waitsFor": [
+    {
+      "type": 0,
+      "value": "En attente de la confirmation de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.waitsWork": [
+    {
+      "type": 0,
+      "value": "En attente d’un travail précédent"
+    }
+  ],
+  "workItems.flow.wentOn": [
+    {
+      "type": 0,
+      "value": "Étape suivante lancée"
+    }
+  ],
+  "workItems.flow.widen": [
+    {
+      "type": 0,
+      "value": "Élargir"
+    }
+  ],
+  "workItems.flow.yourTurn": [
+    {
+      "type": 0,
+      "value": "À vous de confirmer"
+    }
+  ],
   "workItems.group.count": [
     {
       "type": 2,

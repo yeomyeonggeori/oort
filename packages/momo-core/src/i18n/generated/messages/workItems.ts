@@ -70,6 +70,62 @@ export const messageKeys = [
   "workItems.filter.due",
   "workItems.filter.dueOverdue",
   "workItems.filter.dueThisWeek",
+  "workItems.flow.after",
+  "workItems.flow.already",
+  "workItems.flow.alsoNeeds",
+  "workItems.flow.approve",
+  "workItems.flow.approved",
+  "workItems.flow.askOther",
+  "workItems.flow.askYou",
+  "workItems.flow.byFlow",
+  "workItems.flow.cancelledNeed",
+  "workItems.flow.confirmDecides",
+  "workItems.flow.confirmFirst",
+  "workItems.flow.cycle",
+  "workItems.flow.decisions",
+  "workItems.flow.ended",
+  "workItems.flow.flowChanged",
+  "workItems.flow.following",
+  "workItems.flow.history",
+  "workItems.flow.narrow",
+  "workItems.flow.needLimit",
+  "workItems.flow.next",
+  "workItems.flow.noMilestone",
+  "workItems.flow.noStage",
+  "workItems.flow.notAllowed",
+  "workItems.flow.noteCaution",
+  "workItems.flow.noteDone",
+  "workItems.flow.noteLeft",
+  "workItems.flow.noteResults",
+  "workItems.flow.notReviewer",
+  "workItems.flow.openInChannel",
+  "workItems.flow.outHanded",
+  "workItems.flow.outMoved",
+  "workItems.flow.outReturned",
+  "workItems.flow.outSkipped",
+  "workItems.flow.progress",
+  "workItems.flow.redact",
+  "workItems.flow.redactBody",
+  "workItems.flow.redactedNote",
+  "workItems.flow.redactTitle",
+  "workItems.flow.requestChange",
+  "workItems.flow.returned",
+  "workItems.flow.returnFrom",
+  "workItems.flow.returnsStopped",
+  "workItems.flow.returnTo",
+  "workItems.flow.returnWhat",
+  "workItems.flow.reviewer",
+  "workItems.flow.reviewerChanged",
+  "workItems.flow.sendFailed",
+  "workItems.flow.steersOnly",
+  "workItems.flow.tab",
+  "workItems.flow.then",
+  "workItems.flow.toolOwner",
+  "workItems.flow.waitsFor",
+  "workItems.flow.waitsWork",
+  "workItems.flow.wentOn",
+  "workItems.flow.widen",
+  "workItems.flow.yourTurn",
   "workItems.group.count",
   "workItems.group.done",
   "workItems.group.inProgress",
@@ -370,6 +426,76 @@ export const argumentSpecs = {
   "workItems.filter.due": {},
   "workItems.filter.dueOverdue": {},
   "workItems.filter.dueThisWeek": {},
+  "workItems.flow.after": {
+    "names": "string"
+  },
+  "workItems.flow.already": {},
+  "workItems.flow.alsoNeeds": {
+    "names": "string"
+  },
+  "workItems.flow.approve": {},
+  "workItems.flow.approved": {},
+  "workItems.flow.askOther": {
+    "name": "string"
+  },
+  "workItems.flow.askYou": {},
+  "workItems.flow.byFlow": {},
+  "workItems.flow.cancelledNeed": {},
+  "workItems.flow.confirmDecides": {},
+  "workItems.flow.confirmFirst": {},
+  "workItems.flow.cycle": {},
+  "workItems.flow.decisions": {},
+  "workItems.flow.ended": {
+    "count": "number"
+  },
+  "workItems.flow.flowChanged": {},
+  "workItems.flow.following": {},
+  "workItems.flow.history": {},
+  "workItems.flow.narrow": {},
+  "workItems.flow.needLimit": {},
+  "workItems.flow.next": {},
+  "workItems.flow.noMilestone": {},
+  "workItems.flow.noStage": {},
+  "workItems.flow.notAllowed": {},
+  "workItems.flow.noteCaution": {},
+  "workItems.flow.noteDone": {},
+  "workItems.flow.noteLeft": {},
+  "workItems.flow.noteResults": {},
+  "workItems.flow.notReviewer": {},
+  "workItems.flow.openInChannel": {},
+  "workItems.flow.outHanded": {},
+  "workItems.flow.outMoved": {},
+  "workItems.flow.outReturned": {},
+  "workItems.flow.outSkipped": {},
+  "workItems.flow.progress": {},
+  "workItems.flow.redact": {},
+  "workItems.flow.redactBody": {},
+  "workItems.flow.redactedNote": {},
+  "workItems.flow.redactTitle": {},
+  "workItems.flow.requestChange": {},
+  "workItems.flow.returned": {},
+  "workItems.flow.returnFrom": {
+    "stage": "string"
+  },
+  "workItems.flow.returnsStopped": {},
+  "workItems.flow.returnTo": {},
+  "workItems.flow.returnWhat": {},
+  "workItems.flow.reviewer": {},
+  "workItems.flow.reviewerChanged": {},
+  "workItems.flow.sendFailed": {},
+  "workItems.flow.steersOnly": {},
+  "workItems.flow.tab": {},
+  "workItems.flow.then": {},
+  "workItems.flow.toolOwner": {
+    "name": "string"
+  },
+  "workItems.flow.waitsFor": {
+    "name": "string"
+  },
+  "workItems.flow.waitsWork": {},
+  "workItems.flow.wentOn": {},
+  "workItems.flow.widen": {},
+  "workItems.flow.yourTurn": {},
   "workItems.group.count": {
     "count": "number"
   },
@@ -739,6 +865,62 @@ export interface MessageArgs {
   "workItems.filter.due": Record<string, never>;
   "workItems.filter.dueOverdue": Record<string, never>;
   "workItems.filter.dueThisWeek": Record<string, never>;
+  "workItems.flow.after": { names: string };
+  "workItems.flow.already": Record<string, never>;
+  "workItems.flow.alsoNeeds": { names: string };
+  "workItems.flow.approve": Record<string, never>;
+  "workItems.flow.approved": Record<string, never>;
+  "workItems.flow.askOther": { name: string };
+  "workItems.flow.askYou": Record<string, never>;
+  "workItems.flow.byFlow": Record<string, never>;
+  "workItems.flow.cancelledNeed": Record<string, never>;
+  "workItems.flow.confirmDecides": Record<string, never>;
+  "workItems.flow.confirmFirst": Record<string, never>;
+  "workItems.flow.cycle": Record<string, never>;
+  "workItems.flow.decisions": Record<string, never>;
+  "workItems.flow.ended": { count: number };
+  "workItems.flow.flowChanged": Record<string, never>;
+  "workItems.flow.following": Record<string, never>;
+  "workItems.flow.history": Record<string, never>;
+  "workItems.flow.narrow": Record<string, never>;
+  "workItems.flow.needLimit": Record<string, never>;
+  "workItems.flow.next": Record<string, never>;
+  "workItems.flow.noMilestone": Record<string, never>;
+  "workItems.flow.noStage": Record<string, never>;
+  "workItems.flow.notAllowed": Record<string, never>;
+  "workItems.flow.noteCaution": Record<string, never>;
+  "workItems.flow.noteDone": Record<string, never>;
+  "workItems.flow.noteLeft": Record<string, never>;
+  "workItems.flow.noteResults": Record<string, never>;
+  "workItems.flow.notReviewer": Record<string, never>;
+  "workItems.flow.openInChannel": Record<string, never>;
+  "workItems.flow.outHanded": Record<string, never>;
+  "workItems.flow.outMoved": Record<string, never>;
+  "workItems.flow.outReturned": Record<string, never>;
+  "workItems.flow.outSkipped": Record<string, never>;
+  "workItems.flow.progress": Record<string, never>;
+  "workItems.flow.redact": Record<string, never>;
+  "workItems.flow.redactBody": Record<string, never>;
+  "workItems.flow.redactedNote": Record<string, never>;
+  "workItems.flow.redactTitle": Record<string, never>;
+  "workItems.flow.requestChange": Record<string, never>;
+  "workItems.flow.returned": Record<string, never>;
+  "workItems.flow.returnFrom": { stage: string };
+  "workItems.flow.returnsStopped": Record<string, never>;
+  "workItems.flow.returnTo": Record<string, never>;
+  "workItems.flow.returnWhat": Record<string, never>;
+  "workItems.flow.reviewer": Record<string, never>;
+  "workItems.flow.reviewerChanged": Record<string, never>;
+  "workItems.flow.sendFailed": Record<string, never>;
+  "workItems.flow.steersOnly": Record<string, never>;
+  "workItems.flow.tab": Record<string, never>;
+  "workItems.flow.then": Record<string, never>;
+  "workItems.flow.toolOwner": { name: string };
+  "workItems.flow.waitsFor": { name: string };
+  "workItems.flow.waitsWork": Record<string, never>;
+  "workItems.flow.wentOn": Record<string, never>;
+  "workItems.flow.widen": Record<string, never>;
+  "workItems.flow.yourTurn": Record<string, never>;
   "workItems.group.count": { count: number };
   "workItems.group.done": Record<string, never>;
   "workItems.group.inProgress": Record<string, never>;

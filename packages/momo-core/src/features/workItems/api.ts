@@ -26,7 +26,7 @@ import type { WorkPriority } from "./workState";
 //   PUT  …/work-items/{number}/assignee     {memberId}
 //   GET  …/work-items/{number}/events?cursor=&limit=          진행 기록
 //   POST …/work-items/{number}/events       {kind: "prompt", body}   사람의 말
-//   PATCH …/work-items/{number}             {title?, description?, openStatus?, dueDate?, priority?}   고치기(#7264, 우선순위는 프로젝트 업무만)
+//   PATCH …/work-items/{number}             {title?, description?, openStatus?, dueDate?, priority?, milestoneId?}   고치기(#7264, 뒤의 둘은 프로젝트 업무만)
 //   GET · POST …/work-items/{number}/participants {memberId} · DELETE …/participants/{memberId}   함께(#7263)
 //   GET · POST …/work-items/{number}/links {url} · POST …/links/{id}/confirm · DELETE …/links/{id}   링크(#7265)
 //
@@ -123,8 +123,12 @@ export async function createWorkItem(workspaceId: string, input: { title: string
  * 프로젝트의 업무(ADR-0236). 부른 사람이 담당이 된다. `clientRequestId`는 요청 키다: 답을 못 받아 다시 보내도 업무가 둘이 되지 않고,
  * 같은 키로 다른 제목을 보내면 서버가 409로 거절한다. 우선순위는 만들기에 실을 수 없다(400) — 만든 뒤 고친다.
  */
-export async function createProjectWorkItem(workspaceId: string, input: { title: string; projectId: string; clientRequestId: string }) {
-  const body = JSON.stringify({ title: input.title, projectId: input.projectId, clientRequestId: input.clientRequestId });
+export async function createProjectWorkItem(workspaceId: string, input: { title: string; projectId: string; clientRequestId: string; milestoneId?: string | null }) {
+  const body = JSON.stringify({
+    title: input.title, projectId: input.projectId, clientRequestId: input.clientRequestId,
+    // 덩어리를 모르는 옛 서버는 그 칸을 400으로 거절한다. 고른 때만 싣는다.
+    ...(input.milestoneId ? { milestoneId: input.milestoneId } : {}),
+  });
   return itemResponse(await authedRequest(items(workspaceId), { method: "POST", headers: JSON_HEADERS, body }));
 }
 
@@ -162,10 +166,10 @@ export async function postWorkItemNote(workspaceId: string, number: number, body
 }
 
 /**
- * 고치기(#7264 `updateWorkItem`) — 네 칸과, 프로젝트 업무의 우선순위(「없음」은 null로 비운다). 넘기지 않은 칸은 보내지 않고, `null`은 설명 · 기한을 비운다.
+ * 고치기(#7264 `updateWorkItem`) — 네 칸과, 프로젝트 업무의 우선순위(「없음」은 null로 비운다) · 덩어리. 넘기지 않은 칸은 보내지 않고, `null`은 설명 · 기한을 비운다.
  * 닫기 · 담당 바꾸기는 이 길이 아니다. 칸이 하나도 없으면 서버가 400이라 보내지 않는다.
  */
-export interface WorkItemEdit { title?: string; description?: string | null; openStatus?: "planned" | "inProgress"; dueDate?: string | null; priority?: WorkPriority }
+export interface WorkItemEdit { title?: string; description?: string | null; openStatus?: "planned" | "inProgress"; dueDate?: string | null; priority?: WorkPriority; milestoneId?: string | null }
 
 export async function updateWorkItem(workspaceId: string, number: number, edit: WorkItemEdit): Promise<WorkItem | null> {
   const body: Record<string, unknown> = {};
@@ -174,6 +178,7 @@ export async function updateWorkItem(workspaceId: string, number: number, edit: 
   if (edit.openStatus !== undefined) body.openStatus = edit.openStatus === "inProgress" ? "in_progress" : "planned";
   if (edit.dueDate !== undefined) body.dueDate = edit.dueDate;
   if (edit.priority !== undefined) body.priority = edit.priority === "none" ? null : edit.priority;
+  if (edit.milestoneId !== undefined) body.milestoneId = edit.milestoneId;
   if (Object.keys(body).length === 0) throw new Error("updateWorkItem needs at least one field");
   const init = { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) };
   return itemResponse(await authedRequest(item(workspaceId, number), init));

@@ -1,0 +1,84 @@
+import type { ReactNode } from "react";
+import { CornerDownRight } from "lucide-react";
+import type { ProjectDetail, ProjectStage, StageHandler } from "@momo/core/features/projects/model";
+import type { WorkNeed } from "@momo/core/features/projects/steps";
+import { confirmsNow, workStateOf } from "@momo/core/features/projects/work";
+import type { WorkItem } from "@momo/core/features/workItems/model";
+import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
+import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
+import { uuidEq } from "@momo/core/lib/api";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+
+// 업무가 지금 어떤지의 말과, 누가 무엇을 할 수 있나 (#8202, ADR-0236 D5 ~ D7 · D13). 목록 · 흐름 · 사람 · 판이 같은 말을 쓴다.
+// 서버가 준 사실만 말한다: 에이전트가 무엇을 하는 중인지, 얼마나 걸렸는지는 오지 않아 쓰지 않는다.
+
+export function useNames(directory: Directory) {
+  const formatMessage = useFormatMessage();
+  return (id: string | null | undefined) => (id ? memberFor(directory, id)?.displayName : undefined) ?? formatMessage("workItems.person.unknown");
+}
+
+/** 「지금」 칸의 말. `quiet`면 상태의 이름만으로 뜻이 다 선 말(하고 있어요 · 맡길 수 있어요)은 하지 않는다. */
+export function useNowWords({ me, directory }: { me: string; directory: Directory }) {
+  const formatMessage = useFormatMessage();
+  const nameOf = useNames(directory);
+  return (item: WorkItem, { quiet = false, plain = false, needs }: { quiet?: boolean; /** 앞에 상태 이름을 세우지 않는다. */ plain?: boolean; needs?: readonly WorkNeed[] } = {}): ReactNode => {
+    const state = workStateOf(item, me);
+    const { flow } = item;
+    const waits = (needs ?? []).filter((n) => n.state !== "done").map((n) => n.title);
+    const words = (() => {
+      if (flow?.reviewerMemberId) {
+        if (!flow.reviewerAvailable) return formatMessage("workItems.project.nobodyConfirms");
+        return confirmsNow(item, me) ? formatMessage("workItems.flow.yourTurn") : formatMessage("workItems.flow.waitsFor", { name: nameOf(flow.reviewerMemberId) });
+      }
+      if (flow?.halt === "ask") return state === "needsReply" ? formatMessage("workItems.flow.askYou") : formatMessage("workItems.flow.askOther", { name: nameOf(item.assigneeMemberId) });
+      if (flow?.halt === "flow") return formatMessage("workItems.flow.flowChanged");
+      if (flow?.halt === "returns") return formatMessage("workItems.flow.returnsStopped");
+      if (item.dots.approvalRequested) return formatMessage("workItems.row.awaitingApproval");
+      if (state === "waiting" && flow?.blocked) {
+        return waits.length === 0 ? formatMessage("workItems.flow.waitsWork")
+          : <><CornerDownRight aria-hidden="true" className="work-now-after" />{formatMessage("workItems.flow.after", { names: waits.join(", ") })}</>;
+      }
+      if (quiet) return null;
+      if (state === "doing") return formatMessage("workItems.project.nowDoing");
+      return state === "ready" ? formatMessage("workItems.project.nowReady") : null;
+    })();
+    if (words === null) return null;
+    return !quiet && !plain && (state === "needsReply" || state === "blocked") ? <><b data-work-state={state}>{formatMessage(WORK_STATE_KEY[state])}</b>{words}</> : words;
+  };
+}
+
+/** 쥔 쪽의 이름. 연결이 쥐었으면 그 주인이 한 일이 아니라 「○○ 님의 도구」다(ADR-0236 D8). */
+export function useHolderName(directory: Directory) {
+  const formatMessage = useFormatMessage();
+  const nameOf = useNames(directory);
+  return (id: string): string => (memberFor(directory, id)?.kind === "human" ? formatMessage("workItems.flow.toolOwner", { name: nameOf(id) }) : nameOf(id));
+}
+
+export const stageOf = (detail: ProjectDetail | undefined, id: string | null | undefined): ProjectStage | undefined =>
+  id ? detail?.stages.find((s) => uuidEq(s.id, id)) : undefined;
+export const isPersonStage = (stage: ProjectStage) => stage.handler.kind === "person";
+
+/** 맡는 쪽의 이름. 도구 이름은 상표라 옮기지 않는다. */
+const TOOL_NAME: Record<string, string> = { claude_code: "Claude Code", codex: "Codex", grok_build: "Grok Build", antigravity: "Antigravity", cli: "CLI" };
+export function useHandlerName(directory: Directory) {
+  const formatMessage = useFormatMessage();
+  const nameOf = useNames(directory);
+  return (handler: StageHandler): string =>
+    handler.kind === "any" ? formatMessage("workItems.project.anySide")
+      : handler.kind === "connection" ? formatMessage("workItems.project.toolOf", { name: nameOf(handler.ownerMemberId), tool: TOOL_NAME[handler.tool] ?? handler.tool })
+        : handler.memberId === null ? formatMessage("workItems.project.itsAssignee") : nameOf(handler.memberId);
+}
+
+const isMine = (item: WorkItem, me: string) => item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, me);
+
+/** 담당은 지금 담당과 이끄는 사람이 바꾼다. 담당이 확인할 차례면 그것은 확인할 사람을 바꾸는 일이라 이끄는 사람만 한다(ADR-0236 D5). */
+export function mayAssign(item: WorkItem, me: string, lead: boolean): boolean {
+  const reviewing = item.flow?.reviewerMemberId ?? null;
+  return lead || (isMine(item, me) && !(reviewing !== null && uuidEq(reviewing, me)));
+}
+/** 단계를 옮길 수 있나. 기다리는 확인은 확인으로만 움직이고, 흐름이 바뀌어 멈춘 것은 이끄는 사람이 정한다(D7 · D13). */
+export function moveLock(item: WorkItem, me: string, lead: boolean): "workItems.flow.confirmDecides" | "workItems.project.leadOnly" | "workItems.flow.steersOnly" | null {
+  if (item.flow?.reviewerMemberId) return "workItems.flow.confirmDecides";
+  if (item.flow?.halt === "flow") return lead ? null : "workItems.project.leadOnly";
+  return lead || isMine(item, me) ? null : "workItems.flow.steersOnly";
+}

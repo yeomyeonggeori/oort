@@ -17,6 +17,26 @@ export type WorkItemEventKind = "prompt" | "thought" | "action" | "elicitation" 
 export interface WorkItemDots { inProgress: boolean; approvalRequested: boolean }
 export interface WorkItemParticipant { memberId: string; kind: "human" | "agent" }
 
+/** 열린 단계 줄 없이 선 까닭. `ask`는 담당이 「다음으로」, `flow`는 이끄는 사람, `returns`는 담당이 자리를 정한다. */
+export type WorkHalt = "ask" | "flow" | "returns";
+/**
+ * 프로젝트 업무가 흐름의 어디에 섰나(ADR-0236 D5 ~ D8 · openapi `WorkItemFlow`). 시각도, 쥔 쪽의 이름도 없다. 단계를 모르는 옛 서버는
+ * 이 칸을 싣지 않고, 그때 화면은 단계를 말하지 않는다.
+ */
+export interface WorkFlow {
+  stageId: string | null;
+  /** 열린 줄. 확인은 이 값을 보내서, 늦은 누름이 다음 확인에 닿지 않는다. */
+  stepId: string | null;
+  /** 열린 줄을 확인할 한 사람. 에이전트 단계면 null. */
+  reviewerMemberId: string | null;
+  /** 거짓이면 그 사람이 떠났거나 정지 · 게스트다. 대신할 사람은 없다. */
+  reviewerAvailable: boolean;
+  held: boolean;
+  halt: WorkHalt | null;
+  /** 앞 업무가 끝나지 않았다. 「막힘」이 아니라 「기다림」이다. */
+  blocked: boolean;
+}
+
 export interface WorkItem {
   id: string;
   number: number;
@@ -49,6 +69,9 @@ export interface WorkItem {
   startedFrom?: "signal" | "cli" | null;
   /** 만든 길(ADR-0216 D24 · #7452 · #7458): 개발자 연결 생성은 `"dev"`, 앱 · 누락 · 모르는 값은 null. */
   createdVia?: WorkItemCreatedVia | null;
+  /** 프로젝트 업무만: 덩어리와 흐름. */
+  milestoneId?: string | null;
+  flow?: WorkFlow;
 }
 
 /** 서버가 싣는 넷. 이름표가 든 `workState.ts`를 부르지 않는다: 이 파일은 로그인 화면의 묶음에도 실린다(#8029). */
@@ -72,6 +95,21 @@ function statusFromWire(state: string | undefined, openStatus: string | undefine
   if (state === "done") return "done";
   if (state === "cancelled") return "cancelled";
   return null;
+}
+
+const HALTS: readonly WorkHalt[] = ["ask", "flow", "returns"];
+
+function flowFromWire(value: unknown): WorkFlow | undefined {
+  if (record(value) === null) return undefined;
+  return {
+    stageId: str(value, "stageId") ?? null,
+    stepId: str(value, "stepId") ?? null,
+    reviewerMemberId: str(value, "reviewerMemberId") ?? null,
+    reviewerAvailable: bool(value, "reviewerAvailable") !== false,
+    held: bool(value, "held") === true,
+    halt: HALTS.find((h) => h === str(value, "halt")) ?? null,
+    blocked: bool(value, "blocked") === true,
+  };
 }
 
 /** 한 줄. 모르는 상태 · 필수 칸이 빠진 줄은 null(그 줄만 버린다). */
@@ -107,6 +145,8 @@ export function workItemFromWire(value: unknown): WorkItem | null {
       return null;
     })(),
     createdVia: str(value, "createdVia") === "dev" ? "dev" : null,
+    milestoneId: str(value, "milestoneId"),
+    flow: flowFromWire(record(value)?.flow),
   };
 }
 

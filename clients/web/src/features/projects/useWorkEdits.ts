@@ -1,22 +1,60 @@
 import { useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createProjectWorkItem, setWorkItemAssignee, updateWorkItem } from "@momo/core/features/workItems/api";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
+import type { WorkSteps } from "@momo/core/features/projects/steps";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import type { WorkPriority } from "@momo/core/features/workItems/workState";
 import { useOffline } from "@/features/common/useOffline";
 
 // 업무 줄에서 바로 고치기와 새 업무 (#8202). 고른 값을 먼저 보이고, 저장하지 못하면 앞의 값으로 돌아가 같은 줄에서 다시 한다.
 
-export interface WorkChange { priority?: WorkPriority; assigneeMemberId?: string }
-export interface WorkFailure { field: "priority" | "assignee"; again: () => void }
+export interface WorkChange { priority?: WorkPriority; milestoneId?: string | null; dueDate?: string | null; assigneeMemberId?: string }
+export type WorkField = "priority" | "milestone" | "date" | "assignee";
+export interface WorkFailure { field: WorkField; again: () => void }
 
 /** 보내는 중이거나 보내지 못한 새 업무. `key`가 요청 키라, 다시 보내도 업무가 둘이 되지 않는다. */
-export interface WorkDraft extends Required<WorkChange> { key: string; projectId: string; title: string; failed: boolean }
+export interface WorkDraft {
+  key: string; projectId: string; title: string; priority: WorkPriority; assigneeMemberId: string; milestoneId: string | null; failed: boolean;
+}
+
+/** 이 업무의 단계 줄과, 이 업무를 앞 업무로 둔 것들의 단계 줄(앞 업무의 이름과 상태가 거기 실려 있다)을 다시 읽는다. */
+export function refreshItem(client: QueryClient, workspaceId: string, number: number): void {
+  void client.invalidateQueries({ queryKey: projectQueryKeys.item(workspaceId, number) });
+  void client.invalidateQueries({
+    queryKey: projectQueryKeys.items(workspaceId),
+    predicate: (query) => (query.state.data as Partial<WorkSteps> | undefined)?.needs?.some((need) => need.number === number) === true,
+  });
+}
+
+/**
+ * 받아 둔 목록에 한 줄을 넣거나 바꾼다. 떠나 있던 읽기가 옛 목록으로 덮지 않게 먼저 멈추고, 끝나면 서버의 것으로 다시 읽는다. 닫힌 업무는
+ * 열린 목록에서 빠져 끝난 목록에 선다: 두 목록 사이에서 사라지면 열린 판이 「찾을 수 없어요」가 된다.
+ */
+export async function putWork(client: QueryClient, workspaceId: string, projectId: string, item: WorkItem): Promise<void> {
+  const queryKey = projectQueryKeys.work(workspaceId, projectId);
+  const doneKey = projectQueryKeys.done(workspaceId, projectId);
+  await Promise.all([client.cancelQueries({ queryKey }), client.cancelQueries({ queryKey: doneKey })]);
+  client.setQueryData<WorkItem[]>(doneKey, (old) => old && [...(item.status === "done" ? [item] : []), ...old.filter((i) => i.id !== item.id)]);
+  client.setQueryData<WorkItem[]>(queryKey, (old) => {
+    if (old === undefined) return old;
+    if (item.status === "done" || item.status === "cancelled") return old.filter((i) => i.id !== item.id);
+    // 고치기의 답에는 `activity`가 없다. 하고 있던 줄이 잠깐 쉬는 줄로 보이지 않게 앞의 것을 지킨다.
+    return old.some((i) => i.id === item.id) ? old.map((i) => (i.id === item.id ? { ...item, dots: i.dots } : i)) : [...old, item];
+  });
+  void client.invalidateQueries({ queryKey });
+  void client.invalidateQueries({ queryKey: doneKey });
+  refreshItem(client, workspaceId, item.number);
+}
+
+const fieldOf = (change: WorkChange): WorkField =>
+  change.priority !== undefined ? "priority" : change.milestoneId !== undefined ? "milestone" : change.dueDate !== undefined ? "date" : "assignee";
 
 function withChange(item: WorkItem, change: WorkChange | undefined): WorkItem {
   if (change === undefined) return item;
   const next = { ...item, assigneeMemberId: change.assigneeMemberId ?? item.assigneeMemberId };
+  if (change.milestoneId !== undefined) next.milestoneId = change.milestoneId;
+  if (change.dueDate !== undefined) next.dueDate = change.dueDate;
   if (change.priority !== undefined) next.priority = change.priority === "none" ? undefined : change.priority;
   return next;
 }
@@ -37,16 +75,7 @@ export function useWorkEdits(workspaceId: string, me: string) {
       return next;
     });
 
-  /** 받아 둔 목록에 한 줄을 넣거나 바꾼다. 떠나 있던 읽기가 옛 목록으로 덮지 않게 먼저 멈추고, 끝나면 서버의 것으로 다시 읽는다. */
-  const put = async (projectId: string, item: WorkItem) => {
-    const queryKey = projectQueryKeys.work(workspaceId, projectId);
-    await client.cancelQueries({ queryKey });
-    client.setQueryData<WorkItem[]>(queryKey, (old) =>
-      old === undefined ? old
-        // 고치기의 답에는 `activity`가 없다. 하고 있던 줄이 잠깐 쉬는 줄로 보이지 않게 앞의 것을 지킨다.
-        : old.some((i) => i.id === item.id) ? old.map((i) => (i.id === item.id ? { ...item, dots: i.dots } : i)) : [...old, item]);
-    void client.invalidateQueries({ queryKey });
-  };
+  const put = (projectId: string, item: WorkItem) => putWork(client, workspaceId, projectId, item);
 
   const edit = async (projectId: string, item: WorkItem, change: WorkChange): Promise<void> => {
     if (saving.current.has(item.id)) return;
@@ -56,10 +85,11 @@ export function useWorkEdits(workspaceId: string, me: string) {
     let left = change;
     try {
       if (offline) throw new Error("offline");
-      if (left.priority !== undefined) {
-        const saved = await updateWorkItem(workspaceId, item.number, { priority: left.priority });
+      const { assigneeMemberId, ...fields } = left;
+      if (Object.values(fields).some((value) => value !== undefined)) {
+        const saved = await updateWorkItem(workspaceId, item.number, fields);
         if (saved !== null) await put(projectId, saved);
-        left = { assigneeMemberId: left.assigneeMemberId };
+        left = { assigneeMemberId };
       }
       if (left.assigneeMemberId !== undefined) {
         const saved = await setWorkItemAssignee(workspaceId, item.number, left.assigneeMemberId);
@@ -67,7 +97,7 @@ export function useWorkEdits(workspaceId: string, me: string) {
       }
     } catch {
       const again = left;
-      setIn(setFailures, item.id, { field: again.priority !== undefined ? "priority" : "assignee", again: () => void edit(projectId, item, again) });
+      setIn(setFailures, item.id, { field: fieldOf(again), again: () => void edit(projectId, item, again) });
       // 못 바꾼 까닭이 「이제 볼 수 없음」이나 「남이 먼저 바꿈」일 수 있다. 지금의 사실을 다시 읽는다.
       if (!offline) {
         void client.invalidateQueries({ queryKey: projectQueryKeys.one(workspaceId, projectId) });
@@ -85,7 +115,7 @@ export function useWorkEdits(workspaceId: string, me: string) {
     if (offline) return mark(true);
     let item: WorkItem | null;
     try {
-      item = await createProjectWorkItem(workspaceId, { title: draft.title, projectId: draft.projectId, clientRequestId: draft.key });
+      item = await createProjectWorkItem(workspaceId, { title: draft.title, projectId: draft.projectId, clientRequestId: draft.key, milestoneId: draft.milestoneId });
       if (item === null) void client.invalidateQueries({ queryKey: projectQueryKeys.work(workspaceId, draft.projectId) });
       else await put(draft.projectId, item);
     } catch {

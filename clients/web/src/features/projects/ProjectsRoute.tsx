@@ -1,18 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { NewProject } from "./NewProject";
-import { composeState, projectPath, projectTeamPath } from "./paths";
+import { composeState, itemOf, itemPath, projectPath, projectTeamPath } from "./paths";
 import { ProjectHome } from "./ProjectHome";
 import { ProjectPage } from "./ProjectPage";
-import { useProjectsRail, useProjectViews } from "./useProjects";
+import { flowsOf, useProjectsRail, useProjectViews } from "./useProjects";
 import { useWorkEdits } from "./useWorkEdits";
+import { useWorkMoves } from "./useWorkSteps";
+import { useCloseDetail, WorkDetail } from "./WorkDetail";
 
 // Reading this as: the 「업무」 surface when this person has projects, for internal team users on web + Tauri, density 7/10, motion 0/10.
 //
@@ -27,6 +31,7 @@ export function ProjectsRoute() {
   const formatMessage = useFormatMessage();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const { search, state } = useLocation();
   const { workspaceId, session } = useSession();
   const me = session.member.id;
   const { directory } = useDirectory(workspaceId);
@@ -35,7 +40,10 @@ export function ProjectsRoute() {
   const { views, archived, opened: view, failed, partial, busy, retry } = useProjectViews(workspaceId, wanted);
   useProjectsRail(workspaceId, views);
   const edits = useWorkEdits(workspaceId, me);
-  const ctx = { me, directory, edits };
+  const moves = useWorkMoves(workspaceId);
+  const number = itemOf(params);
+  const closeDetail = useCloseDetail(number);
+  const ctx = { me, directory, edits, moves, workspaceId, itemPath: (n: number) => itemPath(search, n), open: number };
   const [picking, setPicking] = useState(false);
   const [newSignal, setNewSignal] = useState(0);
   const [creating, setCreating] = useState(false);
@@ -90,11 +98,25 @@ export function ProjectsRoute() {
       ) : null}
     </>
   );
+  // 판은 어느 화면에서나 그 곁에 선다. 번호는 공간에 하나뿐이라 내가 든 프로젝트에서 찾는다.
+  const pool = view === undefined ? views : [view, ...views];
+  const found = number === null ? undefined : pool.flatMap((v) => [...edits.shown(v.work ?? []), ...(v.done ?? [])].filter((i) => i.number === number).map((item) => ({ item, view: v })))[0];
+  const reading = !partial && pool.some((v) => v.work === undefined || v.done === undefined);
+  const panel = number === null ? null : found ? (
+    <WorkDetail key={number} item={found.item} view={found.view} ctx={ctx} returning={(state as { returning?: unknown } | null)?.returning === true} onClose={closeDetail} />
+  ) : (
+    <aside className="work-detail" data-testid="work-detail-missing">
+      <div className="work-detail-top"><span className="flex-1" /><IconButton size="sm" label={formatMessage("workItems.icon.close")} tooltipSide="bottom" className="tap-target text-ink-muted" onClick={closeDetail}><X aria-hidden="true" /></IconButton></div>
+      <div className="work-detail-body">{reading ? <Skeleton ready={false} rows={5} /> : <p role="alert" className="text-label text-ink-muted">{formatMessage("workItems.detail.notFound")}</p>}</div>
+    </aside>
+  );
+  const beside = (page: ReactNode) => <div className="work-beside">{page}{panel}</div>;
   if (view !== undefined) {
-    return <ProjectPage key={view.project.id} view={view} views={views} tab={params.get("tab") === "team" ? "team" : "list"} ctx={ctx} notices={notices} newSignal={newSignal} />;
+    const tab = params.get("tab");
+    return beside(<ProjectPage key={view.project.id} view={view} views={views} tab={tab === "team" || (tab === "flow" && flowsOf(view)) ? tab : "list"} ctx={ctx} notices={notices} newSignal={newSignal} />);
   }
   const at = params.get("view");
-  return (
+  return beside(
     <>
       <ProjectHome
         views={views}

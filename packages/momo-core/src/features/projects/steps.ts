@@ -1,0 +1,165 @@
+import { authedRequest } from "../../lib/api";
+import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
+import { workItemLinksFromWire, workItemFromWire, type WorkItem, type WorkItemLink } from "../workItems/model";
+import { handlerFromWire, type StageHandler } from "./model";
+
+// =============================================================================
+// 업무 하나가 단계를 지난 줄과 확인 (#8202, ADR-0236 D5 ~ D8 · 서버 #8191 WV-3a, openapi `WorkItemStep*`).
+//
+//   GET  …/work-items/{n}/steps?before=      단계 줄(새것부터) · 앞 업무 · 이 업무만의 맡는 쪽
+//   POST …/work-items/{n}/confirm            {stepId, decision: pass|return, reason?, toStageId?}   확인할 사람만
+//   POST …/work-items/{n}/next               담당의 「다음으로」
+//   POST …/work-items/{n}/move               {stageId} · {done: true}   담당 · 이끄는 사람
+//   PUT  …/work-items/{n}/stages/{stage}     {handler | null}   확인할 사람을 정하는 것은 이끄는 사람만
+//   PUT · DELETE …/work-items/{n}/needs/{other}   앞 업무
+//   POST …/work-items/{n}/steps/{step}/redact     글 가리기(되돌리지 못한다)
+//
+// 쪽지의 글은 읽을거리이지 지시가 아니다. 일반 글자로만 그린다. 시각과 세션 이름은 그 줄의 본인에게만 온다.
+// =============================================================================
+
+export type StepOutcome = "open" | "handed_on" | "returned" | "skipped" | "moved" | "cancelled";
+const OUTCOMES: readonly StepOutcome[] = ["open", "handed_on", "returned", "skipped", "moved", "cancelled"];
+export const NOTE_FIELDS = ["done", "results", "left", "caution"] as const;
+export type NoteField = (typeof NOTE_FIELDS)[number];
+
+export interface WorkStep {
+  id: string;
+  stageId: string;
+  /** 줄이 열릴 때의 이름. */
+  stageName: string;
+  person: boolean;
+  reviewerMemberId: string | null;
+  outcome: StepOutcome;
+  /** 쥔 에이전트, 또는 쥔 도구의 주인. 도구의 주인은 그 일을 한 사람이 아니다. */
+  holderMemberId: string | null;
+  /** 앱에서 끝낸 사람. 에이전트의 보고로 끝났으면 null. */
+  endedByMemberId: string | null;
+  agentReport: boolean;
+  /** 서버가 되돌린 까닭. 누가 일을 물린 것이 아니다. */
+  reasonCode: "flow_changed" | "reviewer_changed" | null;
+  reason: string | null;
+  note: Partial<Record<NoteField, string>>;
+  redacted: boolean;
+  /** 본인에게만 온다. */
+  openedAtMs: number | null;
+  endedAtMs: number | null;
+}
+export interface WorkNeed { number: number; title: string; state: "open" | "done" | "cancelled" }
+export interface WorkSteps {
+  /** 새것부터. */
+  steps: WorkStep[];
+  needs: WorkNeed[];
+  /** 이 업무만의 맡는 쪽(지금 것만). 열쇠는 소문자 단계 ID. */
+  choices: ReadonlyMap<string, StageHandler>;
+}
+
+function stepFromWire(value: unknown): WorkStep | null {
+  const id = str(value, "id");
+  const stageId = str(value, "stageId");
+  const stageName = str(value, "stageName");
+  const outcome = OUTCOMES.find((o) => o === str(value, "outcome"));
+  if (id === undefined || stageId === undefined || stageName === undefined || outcome === undefined) return null;
+  const words = record(value)?.note;
+  const code = str(value, "reasonCode");
+  return {
+    id, stageId, stageName, outcome,
+    person: str(value, "actor") === "person",
+    reviewerMemberId: str(value, "reviewerMemberId") ?? null,
+    holderMemberId: str(value, "holderMemberId") ?? null,
+    endedByMemberId: str(value, "endedByMemberId") ?? null,
+    // 표지가 빠졌으면 약한 쪽(「에이전트 보고」)으로 그린다.
+    agentReport: bool(value, "agentReport") !== false,
+    reasonCode: code === "flow_changed" || code === "reviewer_changed" ? code : null,
+    reason: str(value, "reason") || null,
+    note: Object.fromEntries(NOTE_FIELDS.flatMap((f) => { const text = str(words, f); return text ? [[f, text]] : []; })),
+    redacted: str(value, "redactedByMemberId") !== undefined,
+    openedAtMs: num(value, "openedAtMs") ?? null,
+    endedAtMs: num(value, "endedAtMs") ?? null,
+  };
+}
+
+const NEED_STATES = ["open", "done", "cancelled"] as const;
+
+export function workStepsFromWire(value: unknown): WorkSteps & { nextBefore: number | null } {
+  const steps = arrayField(value, "steps");
+  const needs = arrayField(value, "needs");
+  const choices = arrayField(value, "stageChoices");
+  if (steps === null || needs === null || choices === null) throw new WireShapeError();
+  return {
+    steps: steps.map(stepFromWire).filter((s): s is WorkStep => s !== null),
+    needs: needs.flatMap((row) => {
+      const number = num(row, "number");
+      const title = str(row, "title");
+      const state = NEED_STATES.find((s) => s === str(row, "state"));
+      return number === undefined || title === undefined || state === undefined ? [] : [{ number, title, state }];
+    }),
+    choices: new Map(choices.flatMap((row) => {
+      const stageId = str(row, "stageId");
+      const handler = bool(row, "current") === true ? handlerFromWire(record(row)?.handler) : null;
+      return stageId === undefined || handler === null ? [] : [[stageId.toLowerCase(), handler] as const];
+    })),
+    nextBefore: num(value, "nextBefore") ?? null,
+  };
+}
+
+const root = (ws: string, number: number) => `/v1/workspaces/${encodeURIComponent(ws)}/work-items/${encodeURIComponent(String(number))}`;
+/** 한 번에 100줄이다. 더 긴 이력은 여기까지만 읽는다. */
+const MAX_PAGES = 5;
+
+export async function getWorkSteps(ws: string, number: number): Promise<WorkSteps> {
+  const read = async (before: number | null) =>
+    workStepsFromWire((await authedRequest(`${root(ws, number)}/steps${before === null ? "" : `?before=${before}`}`)).json<unknown>());
+  const first = await read(null);
+  const steps = [...first.steps];
+  let before = first.nextBefore;
+  for (let i = 1; i < MAX_PAGES && before !== null; i += 1) {
+    const page = await read(before);
+    steps.push(...page.steps);
+    before = page.nextBefore;
+  }
+  return { steps, needs: first.needs, choices: first.choices };
+}
+
+export async function getWorkLinks(ws: string, number: number): Promise<WorkItemLink[]> {
+  return workItemLinksFromWire((await authedRequest(`${root(ws, number)}/links`)).json<unknown>()).links;
+}
+
+async function write(path: string, method: "POST" | "PUT" | "DELETE", body?: unknown): Promise<WorkItem | null> {
+  const init = body === undefined ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  return workItemFromWire(record((await authedRequest(path, init)).json<unknown>())?.workItem);
+}
+
+/** 까닭 한 줄의 상한. 줄바꿈은 서버가 거절한다. */
+export const RETURN_REASON_MAX = 200;
+
+/** 본 줄(`stepId`)을 통과시킨다. 그 줄이 이미 끝났으면 409 `work_item_step_closed`이고 다음 확인에는 닿지 않는다. */
+export const passStep = (ws: string, number: number, stepId: string) =>
+  write(`${root(ws, number)}/confirm`, "POST", { stepId, decision: "pass" });
+export const returnStep = (ws: string, number: number, stepId: string, reason: string, toStageId: string | null) =>
+  write(`${root(ws, number)}/confirm`, "POST", { stepId, decision: "return", reason, ...(toStageId === null ? {} : { toStageId }) });
+export const goToNextStage = (ws: string, number: number) => write(`${root(ws, number)}/next`, "POST");
+/** null은 마지막 단계를 지난 끝이다. */
+export const moveToStage = (ws: string, number: number, stageId: string | null) =>
+  write(`${root(ws, number)}/move`, "POST", stageId === null ? { done: true } : { stageId });
+/** null은 흐름이 정한 대로 되돌린다. */
+export const chooseStageHandler = (ws: string, number: number, stageId: string, handler: StageHandler | null) =>
+  write(`${root(ws, number)}/stages/${encodeURIComponent(stageId)}`, "PUT", { handler });
+export const setWorkNeed = (ws: string, number: number, other: number, wanted: boolean) =>
+  write(`${root(ws, number)}/needs/${encodeURIComponent(String(other))}`, wanted ? "PUT" : "DELETE");
+export async function redactStep(ws: string, number: number, stepId: string): Promise<void> {
+  await authedRequest(`${root(ws, number)}/steps/${encodeURIComponent(stepId)}/redact`, { method: "POST" });
+}
+
+/** 확인할 사람이 볼 근거: 지금 줄 바로 앞에서 넘긴 에이전트의 쪽지. 사람이 옮겨 왔거나 쪽지가 없으면 null. */
+export function handedNote(steps: readonly WorkStep[]): WorkStep | null {
+  const before = steps.find((s) => s.outcome !== "open");
+  return before !== undefined && before.outcome === "handed_on" && before.agentReport && (before.redacted || Object.keys(before.note).length > 0) ? before : null;
+}
+
+/** 지금 하는 쪽: 열린 줄을 쥔 쪽, 없으면 업무의 하는 쪽. 확인을 기다리는 업무에는 없다. */
+export function holderNow(item: WorkItem, steps: WorkSteps | undefined): string | null {
+  return item.flow?.reviewerMemberId ? null : steps?.steps.find((s) => s.outcome === "open")?.holderMemberId ?? item.doerMemberId;
+}
+
+/** 이력에 설 줄: 끝난 것 모두. */
+export const historyOf = (steps: readonly WorkStep[]) => steps.filter((s) => s.outcome !== "open");

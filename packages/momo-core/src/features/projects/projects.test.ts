@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { workItemListFromWire } from "../workItems/model";
 import { projectOfWorkFrame } from "./api";
 import { nextMilestone } from "./model";
-import { activeWork, countWork, groupWork } from "./work";
+import { handedNote, workStepsFromWire } from "./steps";
+import { activeWork, confirmsNow, countWork, groupWork, progressOf, reachOfMove, workStateOf } from "./work";
 
 // 서버의 목록 응답 그대로의 줄(#8191 `project_work_items_pg.rs` · `WorkItemListRowDto`): 우선순위 「없음」과 제안이 아님은 칸이 없고,
 // 연결이 만든 업무의 `createdAtMs`는 그 주인이 아니면 오지 않는다.
@@ -40,5 +41,53 @@ describe("프로젝트 업무 (#8202)", () => {
     const at = (id: string, dueDate: string | null) => ({ id, name: id, dueDate });
     const evening = new Date(2026, 11, 22, 23, 30);
     expect(nextMilestone([at("a", "2027-01-09"), at("b", "2026-12-21"), at("c", "2026-12-22"), at("d", null)], evening)).toMatchObject({ milestone: { id: "c" }, days: 0 });
+  });
+
+  // 서버 `WorkItemFlowDto`(#8191 WV-3a): 없는 칸은 null이 아니라 빠지고, 시각은 없다.
+  const flow = (extra: Record<string, unknown> = {}) => ({ flow: { textVersion: "v", stageId: "s", held: false, blocked: false, assigneeAccepted: true, ...extra } });
+
+  it("단계를 아는 업무의 상태: 확인은 그 사람에게만 응답 필요이고, 앞 업무는 막힘이 아니라 기다림이다", () => {
+    const state = (extra: Record<string, unknown>, more: Record<string, unknown> = {}) => workStateOf(read(row(1, { ...flow(extra), ...more }))[0]!, ME);
+    const mine = { stepId: "x", reviewerMemberId: ME, reviewerAvailable: true };
+    expect(state(mine)).toBe("needsReply");
+    // 내가 담당이어도 확인할 사람이 남이면 내 차례가 아니다.
+    expect(state({ ...mine, reviewerMemberId: PEER })).toBe("waiting");
+    expect(state({ ...mine, reviewerMemberId: PEER, reviewerAvailable: false })).toBe("blocked");
+    expect(state({ halt: "ask" })).toBe("needsReply");
+    expect(state({ halt: "ask" }, { assigneeMemberId: PEER })).toBe("waiting");
+    expect([state({ halt: "flow" }), state({ halt: "returns" })]).toEqual(["blocked", "blocked"]);
+    expect(state({ blocked: true })).toBe("waiting");
+    expect(state({ held: true })).toBe("doing");
+    // 한 단계를 지나 진행 중이지만 아무도 쥐지 않았다.
+    expect(state({}, { openStatus: "in_progress" })).toBe("ready");
+    expect(confirmsNow(read(row(1, flow({ ...mine, reviewerMemberId: PEER })))[0]!, ME)).toBe(false);
+  });
+
+  it("막힘은 서버가 단계를 줄 때만 센다", () => {
+    expect(countWork(read(row(1)), ME)).not.toHaveProperty("blocked");
+    expect(countWork(read(row(1, flow({ halt: "flow" })), row(2, flow())), ME)).toEqual({ needsReply: 0, doing: 0, blocked: 1 });
+  });
+
+  it("진척은 받은 업무와 끝난 업무만 센다", () => {
+    const open = read(row(1, { milestoneId: "M1" }), row(2, { milestoneId: "m1", proposal: true }), row(3));
+    const counts = progressOf(open, read(row(4, { milestoneId: "m1", state: "done" })));
+    expect([counts.get("m1"), counts.get("")]).toEqual([{ done: 1, total: 2 }, { done: 0, total: 1 }]);
+  });
+
+  it("옮기기는 사람의 확인을 건너뛰지 못한다", () => {
+    const stages = [{ id: "a", person: false }, { id: "s", person: false }, { id: "p", person: true }, { id: "z", person: false }];
+    const reach = (extra: Record<string, unknown>, state = "open") => reachOfMove(read(row(1, { ...flow(extra), state }))[0]!, stages);
+    expect(reach({})).toEqual({ stages: 3, end: false });
+    expect(reach({ stageId: "z" })).toEqual({ stages: 4, end: true });
+    expect(reach({ stageId: "p", halt: "ask" })).toEqual({ stages: 4, end: true });
+  });
+
+  it("쪽지는 에이전트 보고로 읽고, 남의 줄에는 시각이 없고, 사람이 옮겨 온 확인에는 옛 쪽지를 근거로 대지 않는다", () => {
+    const step = (seq: number, extra: Record<string, unknown> = {}) => ({ id: String(seq), seq, stageId: "s", stageName: "만들기", actor: "agent", outcome: "handed_on", holderMemberId: PEER, agentReport: true, note: { done: "비밀번호를 옮겼어요" }, ...extra });
+    const steps = (...rows: unknown[]) => workStepsFromWire({ steps: rows, needs: [], stageChoices: [], skippedStageIds: [] }).steps;
+    const open = step(3, { outcome: "open", actor: "person", agentReport: false, note: {}, reviewerMemberId: ME });
+    expect(handedNote(steps(open, step(2)))).toMatchObject({ note: { done: "비밀번호를 옮겼어요" }, agentReport: true, endedAtMs: null });
+    expect(handedNote(steps(open, step(2, { outcome: "moved", agentReport: false, note: {}, endedByMemberId: ME }), step(1)))).toBeNull();
+    expect(handedNote(steps(open, step(2, { note: {}, redactedByMemberId: ME })))).toMatchObject({ redacted: true });
   });
 });

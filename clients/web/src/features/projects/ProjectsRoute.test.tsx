@@ -23,6 +23,11 @@ const server = {
   createLost: false,
   listHangs: false,
   patches: [] as unknown[],
+  confirms: [] as { number: number; body: Record<string, unknown> }[],
+  /** 확인을 받은 뒤 서는 줄. 없으면 그 줄은 이미 끝난 것이다. */
+  after: null as Record<string, unknown> | "done" | null,
+  /** 단계와 덩어리를 아는 서버: 만든 업무에 `flow`가 실린다. */
+  staged: false,
   items: {} as Record<string, Record<string, unknown>[]>,
   createFails: false,
   created: [] as Record<string, unknown>[],
@@ -44,7 +49,7 @@ const detailOf = (p: (typeof server.projects)[number]) => ({
     { id: "s1", position: 1, name: "만들기", handler: { kind: "any", memberId: null, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
     { id: "s2", position: 2, name: "확인", handler: { kind: "person", memberId: null, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
   ],
-  milestones: [],
+  milestones: server.staged ? [{ id: "m1", position: 1, name: "간편결제", dueDate: null }] : [],
 });
 const answer = (path: string, init?: { method?: string; body?: string }): unknown => {
   const url = new URL(path, "http://server.test");
@@ -53,8 +58,38 @@ const answer = (path: string, init?: { method?: string; body?: string }): unknow
     server.created.push(body);
     if (server.createFails) throw new TypeError("network");
     if (!server.projects.some((p) => p.id === body.projectId)) throw notFound();
-    const { activity: _none, ...item } = work(90 + server.created.length, String(body.projectId), String(body.title));
+    const made = work(90 + server.created.length, String(body.projectId), String(body.title));
+    if (server.staged) server.items[made.projectId] = [...(server.items[made.projectId] ?? []), Object.assign(made, { flow: { textVersion: "v", stageId: "s1", stepId: "x", held: false, blocked: false, assigneeAccepted: true } })];
+    const { activity: _none, ...item } = made;
     return { workItem: item };
+  }
+  // 단계 줄과 확인 (`work_item_steps_pg.rs`): 끝난 줄에 온 답은 409이고, 시각은 본인의 줄에만 있다.
+  const at = /\/work-items\/(\d+)\/(steps|links|confirm)$/.exec(url.pathname);
+  if (at) {
+    const number = Number(at[1]);
+    const item = Object.values(server.items).flat().find((i) => i.number === number);
+    if (!item || !server.projects.some((p) => p.id === item.projectId)) throw notFound();
+    if (at[2] === "links") return { links: [], signal: null };
+    const flow = item.flow as Record<string, unknown> | undefined;
+    if (at[2] === "steps") {
+      return {
+        steps: [
+          { id: flow?.stepId ?? "x", seq: 2, stageId: "s2", stageName: "확인", actor: "person", reviewerMemberId: flow?.reviewerMemberId, outcome: "open", agentReport: false, note: {} },
+          { id: "old", seq: 1, stageId: "s1", stageName: "만들기", actor: "agent", outcome: "handed_on", holderMemberId: AGENT, agentReport: true, note: { done: "카드 열두 종류를 넣어 봤어요", caution: "법인 카드는 못 해 봤어요" } },
+        ],
+        needs: [], stageChoices: [], skippedStageIds: [],
+      };
+    }
+    const body = JSON.parse(init!.body!) as Record<string, unknown>;
+    server.confirms.push({ number, body });
+    if (server.after === null) {
+      item.flow = { textVersion: "v", stageId: "s1", held: false, blocked: false, assigneeAccepted: true };
+      throw new ApiError(409, "this confirmation is already decided", "work_item_step_closed");
+    }
+    if (server.after === "done") Object.assign(item, { state: "done", flow: { textVersion: "v", stageId: "s2", held: false, blocked: false, assigneeAccepted: true } });
+    else item.flow = server.after;
+    const { activity: _none, ...answered } = item;
+    return { workItem: answered };
   }
   const [, one, rest] = /\/projects(?:\/([^/]+)(\/.*)?)?$/.exec(url.pathname) ?? [];
   if (url.pathname.includes("/projects")) {
@@ -76,7 +111,8 @@ const answer = (path: string, init?: { method?: string; body?: string }): unknow
   }
   // 볼 수 없는 프로젝트로 거르면 서버는 404가 아니라 빈 목록을 준다.
   const id = url.searchParams.get("project")!;
-  const rows = server.projects.some((p) => p.id === id) ? server.items[id] ?? [] : [];
+  const done = url.searchParams.get("group") === "done";
+  const rows = (server.projects.some((p) => p.id === id) ? server.items[id] ?? [] : []).filter((i) => (i.state !== "open") === done);
   return { workItems: rows, counts: { open: rows.length, done: 0 } };
 };
 vi.mock("@momo/core/lib/api", async (orig) => ({
@@ -124,7 +160,7 @@ beforeEach(() => {
   window.localStorage.clear();
   roster.role = "member";
   Object.assign(server, {
-    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [],
+    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], after: null, staged: false,
     projects: [{ id: P1, name: "결제 새로 짓기" }, { id: P2, name: "겨울 소식지" }],
     items: { [P1]: [work(1, P1, "카드 등록 화면", "approval"), work(2, P1, "결제 승인 서버", "working")], [P2]: [work(3, P2, "여는 글")] },
   });
@@ -263,7 +299,7 @@ describe("프로젝트 화면 (#8202)", () => {
     cleanup();
     open(`/work?project=${P1}`);
     await screen.findByText("카드 등록 화면");
-    expect(document.querySelector("[data-new-work], [data-work-row]")).toBeNull();
+    expect(document.querySelector("[data-new-work], [data-work-item] button")).toBeNull();
   });
 
   it("새 프로젝트: 두 번 눌러도, 답을 못 받고 다시 눌러도 하나만 생긴다", async () => {
@@ -329,5 +365,94 @@ describe("프로젝트 화면 (#8202)", () => {
     expect(server.created).toHaveLength(2);
     expect(server.created[0]).toMatchObject({ title: "환불 처리 서버", projectId: P1 });
     expect(server.created[1]).toEqual(server.created[0]);
+  });
+
+  const waits = (stepId: string, reviewerMemberId = ME) => ({ textVersion: "v", stageId: "s2", stepId, reviewerMemberId, reviewerAvailable: true, held: false, blocked: false, assigneeAccepted: true });
+  /** 막 선 결정 단추는 1초 동안 포인터를 받지 않는다. 글쇠의 누름(`detail: 0`)은 받는다. */
+  const press = (el: Element) => fireEvent.click(el, { detail: 0 });
+  const yes = () => document.querySelector("[data-decision='yes']")!;
+
+  it("확인할 사람이 아니면 이끄는 사람이고 담당이어도 확인하는 단추가 없다", async () => {
+    server.projects[0]!.role = "lead";
+    server.items[P1] = [{ ...work(1, P1, "카드 등록 화면"), flow: waits("step-1", PEER) }];
+    open(`/work?project=${P1}&item=1`);
+    await screen.findByTestId("work-confirm");
+    await screen.findAllByText("법인 카드는 못 해 봤어요");
+    expect(document.querySelector("[data-decision]")).toBeNull();
+    cleanup();
+    open();
+    await screen.findByTestId("work-decisions");
+    expect(document.querySelector("[data-decision]")).toBeNull();
+  });
+
+  it("승인을 두 번 눌러도 본 줄에 한 번만 가고, 바로 이어 내 차례가 된 다음 확인에는 닿지 않는다", async () => {
+    server.items[P1] = [{ ...work(1, P1, "카드 등록 화면"), flow: waits("step-1") }];
+    server.after = waits("step-2");
+    open();
+    await screen.findByText("법인 카드는 못 해 봤어요");
+    const button = yes();
+    // 화면이 다시 그려지기 전에 온 두 번째 누름이다. 도는 표시가 막아 주기 전이라 보내는 자리가 스스로 막아야 한다.
+    act(() => { for (let i = 0; i < 2; i += 1) button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })); });
+    await waitFor(() => expect(cached()).toContain("step-2"));
+    press(button);
+    await act(async () => { await Promise.resolve(); });
+    expect(server.confirms).toEqual([{ number: 1, body: { stepId: "step-1", decision: "pass" } }]);
+    expect(yes()).not.toBeNull();
+  });
+
+  it("그 사이 끝난 확인을 누르면 실패가 아니라 이미 정해졌다고 하고, 줄은 제자리에 남는다", async () => {
+    server.items[P1] = [{ ...work(1, P1, "카드 등록 화면"), flow: waits("step-1") }];
+    open();
+    await screen.findByText("법인 카드는 못 해 봤어요");
+    press(yes());
+    await screen.findByText(/이미 정해졌어요|Already decided/);
+    await waitFor(() => expect(document.querySelector("[data-decision]")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("카드 등록 화면")).not.toBeNull();
+  });
+
+  it("마지막 열린 업무를 승인해 끝내도 판과 흐름 탭이 사라지지 않고 끝난 것으로 선다", async () => {
+    server.projects = server.projects.slice(0, 1);
+    server.items[P1] = [{ ...work(1, P1, "카드 등록 화면"), flow: waits("step-1") }];
+    server.after = "done";
+    open(`/work?project=${P1}&item=1`);
+    await screen.findByTestId("work-confirm");
+    const missing: unknown[] = [];
+    const watch = new MutationObserver(() => { if (screen.queryByTestId("work-detail-missing")) missing.push(1); });
+    watch.observe(document.body, { childList: true, subtree: true });
+    press(yes());
+    await waitFor(() => expect(screen.queryByTestId("work-confirm")).toBeNull());
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    watch.disconnect();
+    expect(missing).toEqual([]);
+    expect(screen.getByTestId("work-detail").querySelector("[data-work-state='done']")).not.toBeNull();
+    expect(document.querySelector("a[href*='tab=flow']")).not.toBeNull();
+  });
+
+  it("덩어리가 있는 빈 프로젝트에서 이어서 만들어도 치던 줄이 남는다", async () => {
+    server.staged = true;
+    server.items[P1] = [];
+    open(`/work?project=${P1}`);
+    await waitFor(() => expect(document.querySelector("[data-new-work]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { code: "KeyC", key: "c" });
+    const input = await screen.findByTestId("project-work-new");
+    for (const title of ["첫째", "둘째"]) {
+      fireEvent.change(input, { target: { value: title } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      await screen.findByText(title);
+      await waitFor(() => expect(server.items[P1]!.some((i) => i.title === title)).toBe(true));
+      await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+      expect(screen.getByTestId("project-work-new")).toBe(input);
+    }
+  });
+
+  it("프로젝트에서 빠지면 열린 판의 쪽지와 끝난 업무까지 걷힌다", async () => {
+    server.items[P1] = [{ ...work(1, P1, "카드 등록 화면"), flow: waits("step-1", PEER) }, { ...work(2, P1, "옛 화면 치우기"), state: "done", flow: { textVersion: "v", held: false, blocked: false, assigneeAccepted: true } }];
+    open(`/work?project=${P1}&item=1`);
+    await waitFor(() => { expect(cached()).toContain("법인 카드는 못 해 봤어요"); expect(cached()).toContain("옛 화면 치우기"); });
+    server.projects = server.projects.filter((p) => p.id !== P1);
+    act(() => personal.onResync());
+    await waitFor(() => expect(cached()).not.toMatch(/법인 카드는 못 해 봤어요|옛 화면 치우기|결제 새로 짓기/));
+    expect(document.body.textContent).not.toContain("법인 카드는 못 해 봤어요");
   });
 });

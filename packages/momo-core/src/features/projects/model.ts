@@ -52,7 +52,7 @@ export function projectsPageFromWire(value: unknown): { projects: Project[]; nex
   };
 }
 
-function handlerFromWire(value: unknown): StageHandler | null {
+export function handlerFromWire(value: unknown): StageHandler | null {
   const kind = str(value, "kind");
   const memberId = str(value, "memberId");
   if (kind === "any") return { kind };
@@ -122,7 +122,7 @@ export function daysUntil(date: string, now: Date): number | null {
   return Math.round((utc(day) - utc(now)) / DAY_MS);
 }
 
-/** 다음 날짜: 오늘이거나 뒤인 것 가운데 가장 이른 덩어리. 지난 날짜는 끝났는지 아직 알 수 없어 고르지 않는다(서버가 덩어리의 진척을 주지 않는다). */
+/** 다음 날짜: 오늘이거나 뒤인 것 가운데 가장 이른 덩어리. 끝난 덩어리를 빼는 것은 부르는 쪽의 일이다. */
 export function nextMilestone(milestones: readonly ProjectMilestone[], now: Date): { milestone: ProjectMilestone; days: number } | null {
   let best: { milestone: ProjectMilestone; days: number } | null = null;
   for (const milestone of milestones) {

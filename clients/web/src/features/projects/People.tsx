@@ -17,6 +17,7 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 import { PEOPLE_PATH, personPath } from "./paths";
 import type { ProjectView } from "./useProjects";
 import type { WorkListContext } from "./WorkList";
+import { useNowWords } from "./workWords";
 
 // Reading this as: who holds what now and next, across the projects I am in, for internal team users on web + Tauri, density 7/10,
 // motion 0/10.
@@ -125,6 +126,7 @@ function Side({ name, none, items, projectOf, member, kind, ctx, full, all }: {
   ctx: WorkListContext; full: boolean; all: boolean;
 }) {
   const formatMessage = useFormatMessage();
+  const nowWords = useNowWords(ctx);
   const [more, setMore] = useState(false);
   const shown = full || more ? items : items.slice(0, FEW);
   const label = [member.displayName, name].join(", ");
@@ -135,19 +137,16 @@ function Side({ name, none, items, projectOf, member, kind, ctx, full, all }: {
         <ul>
           {shown.map((item) => {
             const state = workStateOf(item, ctx.me);
+            const words = nowWords(item, { quiet: true });
             const otherId = kind === "human" ? item.doerMemberId : item.assigneeMemberId;
             const other = otherId === null ? null : memberFor(ctx.directory, otherId);
             return (
-              <li key={item.id} className="work-held">
+              <li key={item.id} className="work-held" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
+                <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open focus-visible:focus-ring" />
                 <WorkStateMark state={state} named />
                 <span className="grid min-w-0">
                   <span className="work-row-name">{item.title}</span>
-                  {item.dots.approvalRequested ? (
-                    <span className="work-now">
-                      {state === "needsReply" ? <b>{formatMessage(WORK_STATE_KEY.needsReply)}</b> : null}
-                      {formatMessage("workItems.row.awaitingApproval")}
-                    </span>
-                  ) : null}
+                  {words === null ? null : <span className="work-now">{state === "needsReply" || state === "blocked" ? <b data-work-state={state}>{formatMessage(WORK_STATE_KEY[state])}</b> : null}{words}</span>}
                 </span>
                 <span className="work-tag">{projectOf.get(item.id)}</span>
                 {other === null ? <span /> : <span role="img" aria-label={other.displayName}><MemberAvatar member={other} size="sm" /></span>}

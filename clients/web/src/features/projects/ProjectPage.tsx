@@ -23,26 +23,32 @@ import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { PriorityMark } from "@/features/workItems/WorkMarks";
 import { WorkViewBar, type WorkFilterItem } from "@/features/workItems/WorkViewBar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { projectPath, projectTeamPath } from "./paths";
+import { projectFlowPath, projectPath, projectTeamPath } from "./paths";
 import { ProjectSettings } from "./ProjectSettings";
 import { ProjectTeam, RemoveConfirm, useLeave } from "./ProjectTeam";
-import type { ProjectView } from "./useProjects";
+import { flowsOf, type ProjectView } from "./useProjects";
 import { useProjectWrite } from "./useProjectWrite";
+import { needsSteps, useWorkSteps } from "./useWorkSteps";
+import { WorkFlowTab } from "./WorkFlowTab";
 import { ProjectWorkList, type WorkListContext } from "./WorkList";
 
 // Reading this as: one project's open work, grouped and filtered in place, for internal team users on web + Tauri, density 8/10,
 // motion 1/10.
 //
-// 프로젝트의 목록 (#8202, 확정 화면 3판 「목록」). 확정 화면의 기본 묶기는 덩어리지만 서버가 아직 업무의 덩어리를 주지 않아 상태로 묶는다.
+// 프로젝트의 목록과 흐름 (#8202, 확정 화면 3판 「목록」 · 「흐름」). 덩어리가 있으면 덩어리로, 없으면 상태로 묶는 것이 기본이다.
 
 const GROUPING_KEY = {
+  milestone: "workItems.property.milestone",
+  stage: "workItems.property.stage",
   state: "workItems.field.status",
   priority: "workItems.property.priority",
   agent: "workItems.property.agent",
 } as const satisfies Record<WorkGrouping, PlainMessageKey>;
 
-interface Look extends WorkLook { group: WorkGrouping }
-const ALL: Look = { quick: null, query: "", picked: [], group: "state" };
+/** `group`이 비면 고르지 않은 것이라 프로젝트에 맞는 기본이 선다. */
+interface Look extends WorkLook { group: WorkGrouping | null }
+const NONE = { quick: null, query: "", picked: [] } as const satisfies WorkLook;
+const ALL: Look = { ...NONE, group: null };
 
 const lookKey = (id: string) => `oort.work.look.${id.toLowerCase()}`;
 /** 마지막에 쓰던 묶기와 거르기(프로젝트마다, 이 기기). 찾던 글은 기억하지 않는다. 모르는 값은 버린다. */
@@ -51,8 +57,8 @@ function readLook(id: string): Look {
     const saved = JSON.parse(window.localStorage.getItem(lookKey(id)) ?? "null") as Partial<Look> | null;
     return {
       ...ALL,
-      quick: saved?.quick === "needsReply" || saved?.quick === "doing" ? saved.quick : null,
-      group: WORK_GROUPINGS.find((g) => g === saved?.group) ?? "state",
+      quick: saved?.quick === "needsReply" || saved?.quick === "blocked" || saved?.quick === "doing" ? saved.quick : null,
+      group: WORK_GROUPINGS.find((g) => g === saved?.group) ?? null,
       picked: Array.isArray(saved?.picked) ? saved.picked.filter((p) => typeof p === "string") : [],
     };
   } catch {
@@ -62,7 +68,7 @@ function readLook(id: string): Look {
 
 export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   view: ProjectView;
-  tab: "list" | "team";
+  tab: "list" | "flow" | "team";
   views: readonly ProjectView[];
   ctx: WorkListContext;
   notices: ReactNode;
@@ -74,9 +80,9 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   const { project, detail } = view;
   const asked = (useLocation().state as { newWork?: unknown } | null)?.newWork === true;
   const [look, setLook] = useState(() => readLook(project.id));
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const back = useRef(false);
+  const back = useRef<string | null>(null);
 
   const change = useCallback((next: Partial<Look>) => setLook((prev) => ({ ...prev, ...next })), []);
   useEffect(() => {
@@ -87,13 +93,20 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
     }
   }, [project.id, look.quick, look.group, look.picked]);
 
-  // 새 업무 줄은 「맡길 수 있음」 묶음 끝에 선다. 친 업무가 거르기에 가려지지 않게 거르기를 풀고 상태로 묶는다.
+  const flows = flowsOf(view);
+  const milestones = detail?.milestones ?? [];
+  const known = look.group !== null && (flows || (look.group !== "milestone" && look.group !== "stage")) ? look.group : null;
+  // 새 업무 줄이 「맡길 수 있음」에 선 동안에는 묶기를 바꾸지 않는다: 첫 업무가 생기며 기본이 덩어리로 바뀌면 치던 줄이 사라진다.
+  const group: WorkGrouping = composing === "ready" ? "state" : known ?? (flows && milestones.length > 0 ? "milestone" : "state");
+  // 새 업무 줄은 덩어리로 묶었으면 그 덩어리(말하지 않았으면 덩어리 없음)에, 아니면 「맡길 수 있음」 끝에 선다. 친 업무가 거르기에 가려지지
+  // 않게 거르기를 풀고, 새 업무의 자리가 없는 묶기면 상태로 묶는다.
   const archived = project.archived;
-  const compose = useCallback(() => {
+  const compose = useCallback((home?: string) => {
     if (archived) return;
-    change({ ...ALL });
-    setComposing(true);
-  }, [archived, change]);
+    const by = group === "milestone" ? group : "state";
+    change({ ...NONE, ...(group === by ? {} : { group: by }) });
+    setComposing(by === "state" ? "ready" : home ?? "");
+  }, [archived, change, group]);
   const seen = useRef(newSignal);
   useEffect(() => {
     if (newSignal === seen.current) return;
@@ -108,9 +121,11 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   }, [asked, compose, navigate, project.id]);
   // 새 업무 줄을 닫으면 초점은 그 줄을 다시 여는 단추로 간다.
   useEffect(() => {
-    if (composing || !back.current) return;
-    back.current = false;
-    root.current?.querySelector<HTMLElement>("[data-new-work]")?.focus();
+    if (composing !== null || back.current === null) return;
+    const at = back.current;
+    back.current = null;
+    const again = [...(root.current?.querySelectorAll<HTMLElement>("[data-new-work]") ?? [])];
+    (again.find((b) => b.dataset.newWork === at) ?? again[0])?.focus();
   });
 
   const membersOf = (kind: "human" | "agent") =>
@@ -131,7 +146,10 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   const picked = detail === undefined ? look.picked : look.picked.filter((id) => filters.some((f) => f.id === id));
   const shown = work === undefined ? [] : filterWork(work, { ...look, picked }, ctx.me);
   const drafting = ctx.edits.drafts.some((d) => d.projectId === project.id);
-  const none = work !== undefined && shown.length === 0 && !composing && !drafting;
+  const filtered = look.quick !== null || look.query !== "" || picked.length > 0;
+  const none = work !== undefined && shown.length === 0 && composing === null && !drafting && (filtered || (view.done?.length ?? 0) === 0);
+  // 앞 업무의 이름과 쥔 쪽은 목록에 없어, 그것이 필요한 줄만 따로 읽는다. 목록과 흐름이 나눠 쓴다.
+  const { steps } = useWorkSteps(tab === "team" || work === undefined ? [] : needsSteps(work));
 
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="project-page">
@@ -176,6 +194,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
             activeId={tab}
             items={[
               { id: "list", label: formatMessage("workItems.nav.title"), to: projectPath(project.id) },
+              ...(flows ? [{ id: "flow" as const, label: formatMessage("workItems.flow.tab"), to: projectFlowPath(project.id) }] : []),
               { id: "team", label: teamWord, to: projectTeamPath(project.id) },
             ]}
           />
@@ -190,38 +209,42 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
             <WorkViewBar
               counts={work === undefined ? {} : countWork(work, ctx.me)}
               quick={look.quick}
-              onQuick={(quick) => change({ quick: quick === "blocked" ? null : quick })}
+              onQuick={(quick) => change({ quick })}
               query={look.query}
               onQuery={(query) => change({ query })}
               filters={filters}
               picked={picked}
               onPicked={(next) => change({ picked: next })}
-              onClear={() => change({ quick: null, query: "", picked: [] })}
-              groups={WORK_GROUPINGS.map((g) => ({ id: g, label: formatMessage(GROUPING_KEY[g]) }))}
-              group={look.group}
-              onGroup={(group) => { setComposing(false); change({ group: group as WorkGrouping }); }}
-              onNew={archived ? undefined : compose}
+              onClear={() => change(NONE)}
+              groups={tab === "flow" ? [] : WORK_GROUPINGS.filter((g) => flows || (g !== "milestone" && g !== "stage")).map((g) => ({ id: g, label: formatMessage(GROUPING_KEY[g]) }))}
+              group={group}
+              onGroup={(next) => { setComposing(null); change({ group: next as WorkGrouping }); }}
+              onNew={archived ? undefined : () => { compose(); if (tab === "flow") navigate(projectPath(project.id)); }}
             />
           </div>
-          {work === undefined ? <Skeleton ready={false} rows={6} className="p-2" /> : (
+          {work === undefined || (tab === "flow" && detail === undefined) ? <Skeleton ready={false} rows={6} className="p-2" /> : tab === "flow" ? (
+            shown.length === 0 ? null : <WorkFlowTab view={{ ...view, detail: detail! }} items={shown} steps={steps} ctx={ctx} filtered={filtered} />
+          ) : (
             <ProjectWorkList
               view={view}
               items={shown}
-              by={look.group}
+              by={group}
+              filtered={filtered}
+              steps={steps}
               composing={composing}
               onCompose={compose}
-              onCloseComposer={() => { back.current = true; setComposing(false); }}
+              onCloseComposer={() => { back.current = composing; setComposing(null); }}
               ctx={ctx}
             />
           )}
-          {none ? (
+          {none || (tab === "flow" && work !== undefined && shown.length === 0) ? (
             <div className="work-list">
               <div className="work-card work-state-card">
                 {formatMessage(work.length === 0 ? "workItems.project.empty" : "workItems.project.noMatch")}
                 {work.length === 0 ? archived ? null : (
-                  <Button size="sm" className="tap-target" onClick={compose} data-new-work=""><Plus aria-hidden="true" />{formatMessage("workItems.list.new")}</Button>
+                  <Button size="sm" className="tap-target" onClick={() => compose()} data-new-work=""><Plus aria-hidden="true" />{formatMessage("workItems.list.new")}</Button>
                 ) : (
-                  <Button size="sm" variant="secondary" className="tap-target" onClick={() => change({ quick: null, query: "", picked: [] })}>{formatMessage("workItems.viewBar.clear")}</Button>
+                  <Button size="sm" variant="secondary" className="tap-target" onClick={() => change(NONE)}>{formatMessage("workItems.viewBar.clear")}</Button>
                 )}
               </div>
             </div>

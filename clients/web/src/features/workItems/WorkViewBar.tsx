@@ -33,6 +33,7 @@ export interface WorkViewBarProps {
   onPicked: (next: string[]) => void;
   /** 바로 거르기 · 찾는 말 · 고른 것을 모두 지운다. */
   onClear: () => void;
+  /** 묶기. 묶는 꼴이 정해진 화면(흐름)은 비워 둔다. */
   groups: readonly PickerItem[];
   group: string;
   onGroup: (next: string) => void;
@@ -127,20 +128,22 @@ export function WorkViewBar(props: WorkViewBarProps) {
               <X aria-hidden="true" />
             </IconButton>
           ) : null}
-          <Picker
-            label={groupByWord}
-            width="sm"
-            align="end"
-            items={groups}
-            value={byTime ? [] : [group]}
-            onPick={onGroup}
-            trigger={
-              <button type="button" aria-label={[groupByWord, groupWord].join(", ")} className={TOOL}>
-                <Layers aria-hidden="true" className="size-4 text-icon" />
-                <span className="work-view-word">{groupWord}</span>
-              </button>
-            }
-          />
+          {groups.length === 0 ? null : (
+            <Picker
+              label={groupByWord}
+              width="sm"
+              align="end"
+              items={groups}
+              value={byTime ? [] : [group]}
+              onPick={onGroup}
+              trigger={
+                <button type="button" aria-label={[groupByWord, groupWord].join(", ")} className={TOOL}>
+                  <Layers aria-hidden="true" className="size-4 text-icon" />
+                  <span className="work-view-word">{groupWord}</span>
+                </button>
+              }
+            />
+          )}
           {onByTime ? (
             <IconButton
               label={formatMessage("workItems.viewBar.byTime")}

@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { ApiError, uuidEq } from "@momo/core/lib/api";
 import { memberFor } from "@momo/core/features/workspace/directory";
-import { getProject, listProjects, listProjectWork, projectOfWorkFrame, projectQueryKeys } from "@momo/core/features/projects/api";
+import { getProject, listProjectDone, listProjects, listProjectWork, numberOfWorkFrame, projectOfWorkFrame, projectQueryKeys } from "@momo/core/features/projects/api";
 import type { Project, ProjectDetail } from "@momo/core/features/projects/model";
+import { knowsFlow } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { retriesAfter } from "@/app/queryClient";
 import { useSession } from "@/app/session";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
+import { refreshItem } from "./useWorkEdits";
 
 // 프로젝트 화면이 읽는 것과, 권한을 잃었을 때 걷는 것 (#8202, ADR-0236).
 //
@@ -61,8 +63,9 @@ function useProjectList(workspaceId: string) {
     if (!known) return;
     const kept = new Set(keep.split(","));
     const predicate = (q: { queryKey: readonly unknown[] }) => !kept.has(String(q.queryKey[q.queryKey.length - 1]));
-    client.removeQueries({ queryKey: projectQueryKeys.ones(workspaceId), predicate });
-    client.removeQueries({ queryKey: projectQueryKeys.works(workspaceId), predicate });
+    for (const queryKey of [projectQueryKeys.ones(workspaceId), projectQueryKeys.works(workspaceId), projectQueryKeys.dones(workspaceId), projectQueryKeys.items(workspaceId)]) {
+      client.removeQueries({ queryKey, predicate });
+    }
   }, [known, keep, client, workspaceId]);
   return { query, projects, gone };
 }
@@ -124,7 +127,11 @@ export interface ProjectView {
   detail: ProjectDetail | undefined;
   /** 열린 업무와 제안 전부. 다 읽기 전에는 undefined다 — 수를 0으로 적지 않는다. */
   work: WorkItem[] | undefined;
+  /** 끝난 업무. 다 읽기 전에는 undefined라 진척을 그리지 않는다. */
+  done: WorkItem[] | undefined;
 }
+/** 서버가 이 프로젝트의 단계를 주나. 마지막 열린 업무가 끝나도 끝난 업무가 말해 준다. */
+export const flowsOf = (view: ProjectView) => knowsFlow([...(view.work ?? []), ...(view.done ?? [])]);
 
 /** `open`은 주소가 연 프로젝트다. 보관한 프로젝트는 열었을 때만 사람과 업무를 읽는다. */
 export function useProjectViews(workspaceId: string, open: string | null) {
@@ -141,6 +148,24 @@ export function useProjectViews(workspaceId: string, open: string | null) {
     queries: projects.map((p) => ({ ...reading, queryKey: projectQueryKeys.work(workspaceId, p.id), queryFn: () => listProjectWork(workspaceId, p.id) })),
   });
 
+  const dones = useQueries({
+    queries: projects.map((p, i) => ({
+      ...reading, refetchInterval: false as const, enabled: works[i]?.data !== undefined,
+      queryKey: projectQueryKeys.done(workspaceId, p.id), queryFn: () => listProjectDone(workspaceId, p.id),
+    })),
+  });
+  // 흐름이 바뀌어 모르는 단계에 선 업무가 오면 그 프로젝트를 다시 읽는다. 단계마다 한 번만: 끝내 모르면 단계 이름 없이 선다.
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    projects.forEach((p, i) => {
+      const stages = details[i]?.data?.stages;
+      const strange = stages && works[i]?.data?.find((w) => w.flow?.stageId && !stages.some((s) => uuidEq(s.id, w.flow!.stageId!)))?.flow?.stageId;
+      if (!strange || asked.current.has(strange)) return;
+      asked.current.add(strange);
+      void client.invalidateQueries({ queryKey: projectQueryKeys.one(workspaceId, p.id) });
+    });
+  });
+
   const lost = projects.filter((_, i) => isGone(details[i]?.error)).map((p) => p.id).join(",");
   useEffect(() => {
     if (lost === "") return;
@@ -151,8 +176,8 @@ export function useProjectViews(workspaceId: string, open: string | null) {
   }, [lost, client, workspaceId]);
 
   const views: ProjectView[] = projects.flatMap((project, i) =>
-    isGone(details[i]?.error) ? [] : [{ project, detail: details[i]?.data, work: works[i]?.data }]);
-  const broken = [...details, ...works].filter((q) => q.isError && q.data === undefined && !isGone(q.error));
+    isGone(details[i]?.error) ? [] : [{ project, detail: details[i]?.data, work: works[i]?.data, done: dones[i]?.data }]);
+  const broken = [...details, ...works, ...dones].filter((q) => q.isError && q.data === undefined && !isGone(q.error));
   return {
     /** 지금 도는 프로젝트. 보관한 것은 어느 수 · 목록 · 고르기에도 들지 않는다. */
     views: list.projects === undefined ? undefined : views.filter((v) => !v.project.archived),
@@ -181,11 +206,15 @@ export function useProjectsRail(workspaceId: string, views: readonly ProjectView
   useEffect(() => {
     if (!realtime?.subscribePersonal) return;
     const touched = new Set<string>();
+    const numbers = new Set<number>();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const flush = () => {
       timer = null;
+      for (const number of numbers) refreshItem(client, workspaceId, number);
+      numbers.clear();
       for (const id of touched) {
         void client.invalidateQueries({ queryKey: projectQueryKeys.work(workspaceId, id) });
+        void client.invalidateQueries({ queryKey: projectQueryKeys.done(workspaceId, id) });
         if (!latest.current?.some((v) => uuidEq(v.project.id, id))) void client.invalidateQueries({ queryKey: projectQueryKeys.list(workspaceId) });
       }
       touched.clear();
@@ -195,11 +224,13 @@ export function useProjectsRail(workspaceId: string, views: readonly ProjectView
         const id = projectOfWorkFrame(frame);
         if (id === null) return;
         touched.add(id);
+        const number = numberOfWorkFrame(frame);
+        if (number !== null) numbers.add(number);
         timer ??= setTimeout(flush, FRAME_WINDOW_MS);
       },
       onResync: () => {
         void client.invalidateQueries({ queryKey: projectQueryKeys.all(workspaceId) });
-        void client.invalidateQueries({ queryKey: projectQueryKeys.works(workspaceId) });
+        for (const queryKey of [projectQueryKeys.works(workspaceId), projectQueryKeys.dones(workspaceId), projectQueryKeys.items(workspaceId)]) void client.invalidateQueries({ queryKey });
       },
     });
     return () => {
