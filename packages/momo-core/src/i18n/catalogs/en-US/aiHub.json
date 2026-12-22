@@ -397,7 +397,7 @@
   "aiHub.agents.placeLocalMachine": "My computer",
   "aiHub.agents.placeOwnerComputer": "{owner}’s computer",
   "aiHub.agents.placeSharedRunner": "Server",
-  "aiHub.agents.placeDedicatedRunner": "Dedicated runner",
+  "aiHub.agents.placeDedicatedRunner": "Dedicated server",
   "aiHub.agents.placeSameServer": "Same server",
   "aiHub.agents.placeExternalConnection": "External connection",
   "aiHub.agents.ownerMe": "Owner: Me",

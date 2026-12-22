@@ -11,7 +11,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalAuditNote": [
     {
       "type": 0,
-      "value": "Confirmer cree 1 ligne d'audit. Annuler n'applique aucun changement."
+      "value": "Confirmer ajoute 1 entrée d'audit. Annuler ne change rien."
     }
   ],
   "inboundWebhooks.confirm.externalCommit": [
@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalLead": [
     {
       "type": 0,
-      "value": "Le contenu du signal quitte oort. L'agent ("
+      "value": "Le contenu du signal quitte oort. L'agent chargé ("
     },
     {
       "type": 1,
@@ -31,7 +31,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ") tourne sur un hote externe ou oort ne peut pas restreindre ses outils."
+      "value": ") s'exécute hors d'oort, qui ne peut donc pas limiter ses outils."
     }
   ],
   "inboundWebhooks.confirm.externalSecretAdvice": [
@@ -43,7 +43,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalTitle": [
     {
       "type": 0,
-      "value": "Confirmer le site d'execution externe"
+      "value": "Cet agent s'exécute hors d'oort"
     }
   ],
   "inboundWebhooks.confirm.prAuditNote": [
@@ -429,7 +429,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.externalHostNotice": [
     {
       "type": 0,
-      "value": "Cet agent tourne hors d'oort. Une confirmation d'execution externe est requise avant d'enregistrer."
+      "value": "Cet agent s'exécute hors d'oort. Une confirmation est demandée avant l'enregistrement."
     }
   ],
   "inboundWebhooks.form.groupKeyHint": [

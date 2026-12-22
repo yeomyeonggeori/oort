@@ -851,7 +851,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "実行ホストの許可リストにこのツールがありません。設定 › デバイスから実行ホストを更新してください。"
+      "value": "作業ホストの許可リストにこのツールがありません。設定 › デバイスから作業ホストを更新してください。"
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -895,25 +895,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "質問用フォルダーの信号がまだ届いていません。もう一度確認してください。"
+      "value": "作業ホストの準備がまだできていません。もう一度確認してください。"
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "実行ホストを準備中です。質問用フォルダーの信号を待っています。"
+      "value": "作業ホストを準備しています。少しお待ちください。"
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "同じ名前の実行ホストがあります。別の名前を入力してください。"
+      "value": "同じ名前の作業ホストがあります。別の名前を入力してください。"
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "実行ホスト名"
+      "value": "作業ホスト名"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
@@ -937,7 +937,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "このMacを実行ホストとして登録"
+      "value": "このMacを作業ホストとして登録"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -949,7 +949,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "実行ホストを起動"
+      "value": "作業ホストを起動"
     }
   ],
   "onboarding.readiness.later": [
@@ -973,7 +973,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "このMacは別のアカウントが実行ホストとして使用しています。"
+      "value": "このMacは別のアカウントが作業ホストとして使用しています。"
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
@@ -1076,13 +1076,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "実行ホストの許可リストを確認"
+      "value": "作業ホストの許可リストを確認"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "実行ホストの接続を確認"
+      "value": "作業ホストの接続を確認"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -1100,7 +1100,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "質問用フォルダーの信号を待機"
+      "value": "作業ホストの準備を待つ"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -1118,7 +1118,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "実行ホスト用ツールログイン"
+      "value": "作業ホスト用ツールログイン"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
@@ -1136,19 +1136,19 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "このMacを実行ホストとして登録"
+      "value": "このMacを作業ホストとして登録"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "実行ホスト専用環境でこのツールのログインが必要です。"
+      "value": "作業ホストで使うには、このツールに別途ログインが必要です。"
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "実行ホストからこのツールのログイン状態をまだ確認できませんでした。"
+      "value": "作業ホストでこのツールにログインしているか、まだ確認できていません。"
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [

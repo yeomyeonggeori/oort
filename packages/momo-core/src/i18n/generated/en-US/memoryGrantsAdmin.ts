@@ -240,6 +240,12 @@ export const catalog: MessageCatalog = {
       "value": "Whose AI access is used?"
     }
   ],
+  "memoryGrantsAdmin.field.modelName": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
@@ -490,6 +496,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.modelNamed": [
+    {
+      "type": 0,
+      "value": "Model "
     },
     {
       "type": 1,

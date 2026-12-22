@@ -401,6 +401,38 @@ describe("AC1 · 관리자 목록(G1): 에이전트 정보와 안내 문장", ()
   });
 });
 
+describe("모델 이름 (#8102): 서버가 아는 이름만 목록과 확인 창에 보인다", () => {
+  it("이름이 있으면 「누구의 권한으로 AI를 쓰나요?」 바로 앞에 보이고, 없으면 그 칸이 없다", async () => {
+    const [team, personal, ...rest] = sampleAgents();
+    listAgentTeamMemoryGrants.mockResolvedValue([
+      team,
+      { ...personal!, modelName: "claude-sonnet-4-6" },
+      ...rest,
+    ]);
+    const { host } = await renderSection({ role: "admin" });
+    await waitUntil(() => byTestId(host, "memory-agent-grants-list") !== null, "grants list");
+
+    const labels = (el: Element | null) => [...(el?.querySelectorAll("dt") ?? [])].map((dt) => dt.textContent);
+    expect(byTestId(host, "memory-agent-grant-model-personal-note")?.textContent).toBe("claude-sonnet-4-6");
+    const known = labels(byTestId(host, "memory-agent-grant-meta-personal-note"));
+    expect(known.indexOf("모델")).toBe(known.indexOf("누구의 권한으로 AI를 쓰나요?") - 1);
+    expect(labels(byTestId(host, "memory-agent-grant-meta-doc-helper"))).not.toContain("모델");
+
+    click(getSwitch(host, "personal-note"));
+    await waitUntil(() => byTestId(document.body, "memory-agent-grant-confirm-dialog") !== null, "dialog open");
+    const facts = byTestId(document.body, "memory-agent-grant-confirm-details");
+    expect(facts?.textContent).toContain("모델claude-sonnet-4-6");
+    click(byTestId(document.body, "memory-agent-grant-confirm-cancel"));
+    await waitUntil(() => byTestId(document.body, "memory-agent-grant-confirm-dialog") === null, "dialog closed");
+
+    click(getSwitch(host, "doc-helper"));
+    await waitUntil(() => byTestId(document.body, "memory-agent-grant-confirm-dialog") !== null, "dialog open");
+    const unknown = byTestId(document.body, "memory-agent-grant-confirm-details")?.textContent ?? "";
+    expect(unknown).toContain("누구의 권한으로 AI를 쓰나요?");
+    expect(unknown).not.toContain("모델");
+  });
+});
+
 describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 없는 차단", () => {
   it("개인 에이전트(서버 안) 켜기는 확인 창에 「팀원도 부를 수 있게 바꾸면」과 주인 미전달 안내를 보이고, 취소 시 API를 부르지 않는다", async () => {
     const { host } = await renderSection({ role: "admin" });

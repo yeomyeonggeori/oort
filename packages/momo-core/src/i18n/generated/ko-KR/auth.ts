@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "이 도구는 실행 자리용 로그인이 필요해요. 실행 자리 전용 자리에서 로그인해 주세요."
+      "value": "작업 호스트에서 쓰려면 이 도구에 따로 로그인해야 해요."
     }
   ],
   "auth.callReady.toolNotAllowed": [
