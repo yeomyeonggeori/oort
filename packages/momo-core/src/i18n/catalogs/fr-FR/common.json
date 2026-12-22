@@ -93,5 +93,7 @@
   "common.dialogGallery.sampleChannelName": "deploy",
   "common.dialogGallery.blockedReason": "Bloqué par un administrateur : Réactions. Se rouvre aussitôt qu'il est à nouveau autorisé.",
   "common.dialogGallery.unselectedSample": "Voir les membres · Nouveau MP · Marquer comme lu",
-  "common.dialogGallery.longBodyHint": "Lors du défilement d'un long contenu, un trait de 1px apparaît uniquement du côté masqué sans déplacer l'en-tête ni le pied."
+  "common.dialogGallery.longBodyHint": "Lors du défilement d'un long contenu, un trait de 1px apparaît uniquement du côté masqué sans déplacer l'en-tête ni le pied.",
+  "common.picker.empty": "Aucun résultat",
+  "common.picker.create": "Créer « {name} »"
 }

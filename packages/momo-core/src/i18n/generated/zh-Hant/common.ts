@@ -578,6 +578,26 @@ export const catalog: MessageCatalog = {
       "value": "僅擁有者與管理員可變更"
     }
   ],
+  "common.picker.create": [
+    {
+      "type": 0,
+      "value": "建立「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
+  "common.picker.empty": [
+    {
+      "type": 0,
+      "value": "沒有相符的項目"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,

@@ -578,6 +578,26 @@ export const catalog: MessageCatalog = {
       "value": "Solo propietarios y administradores pueden cambiar esto"
     }
   ],
+  "common.picker.create": [
+    {
+      "type": 0,
+      "value": "Crear “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "common.picker.empty": [
+    {
+      "type": 0,
+      "value": "Sin coincidencias"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,

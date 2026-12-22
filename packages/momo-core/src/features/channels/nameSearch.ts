@@ -46,6 +46,7 @@ const COMPOUND: Readonly<Record<number, readonly [number, number]>> = {
   0x313d: [0x3139, 0x3145], 0x313e: [0x3139, 0x314c], 0x313f: [0x3139, 0x314d],
   0x3140: [0x3139, 0x314e], 0x3144: [0x3142, 0x3145],
 };
+export { COMPOUND as COMPOUND_FINALS };
 /** 받침 28칸(0 = 없음)을 `[남는 받침 단위, 넘어가는 첫소리 단위]` 로. 홑받침은 남는 받침이 없다. */
 const JONG_SPLIT: ReadonlyArray<readonly [number | null, number | null]> = [
   [null, null],

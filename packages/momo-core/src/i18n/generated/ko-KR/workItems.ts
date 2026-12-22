@@ -508,6 +508,17 @@ export const catalog: MessageCatalog = {
       "value": "이번 주"
     }
   ],
+  "workItems.group.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
   "workItems.group.done": [
     {
       "type": 0,
@@ -524,6 +535,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "예정"
+    }
+  ],
+  "workItems.group.progress": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 중 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 끝남"
     }
   ],
   "workItems.handoff.assigneeLeft": [
@@ -1114,6 +1145,86 @@ export const catalog: MessageCatalog = {
       "value": " · 작업 계획 초안"
     }
   ],
+  "workItems.property.agent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "workItems.property.choose": [
+    {
+      "type": 0,
+      "value": "고르기"
+    }
+  ],
+  "workItems.property.date": [
+    {
+      "type": 0,
+      "value": "날짜"
+    }
+  ],
+  "workItems.property.empty": [
+    {
+      "type": 0,
+      "value": "비어 있음"
+    }
+  ],
+  "workItems.property.milestone": [
+    {
+      "type": 0,
+      "value": "덩어리"
+    }
+  ],
+  "workItems.property.predecessors": [
+    {
+      "type": 0,
+      "value": "앞 업무"
+    }
+  ],
+  "workItems.property.priority": [
+    {
+      "type": 0,
+      "value": "우선순위"
+    }
+  ],
+  "workItems.property.saveFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 바꾸지 못했어요"
+    }
+  ],
+  "workItems.property.stage": [
+    {
+      "type": 0,
+      "value": "단계"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
@@ -1285,6 +1396,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 작업"
+    }
+  ],
+  "workItems.viewBar.byTime": [
+    {
+      "type": 0,
+      "value": "시간대로 보기"
+    }
+  ],
+  "workItems.viewBar.clear": [
+    {
+      "type": 0,
+      "value": "거르기 지우기"
+    }
+  ],
+  "workItems.viewBar.find": [
+    {
+      "type": 0,
+      "value": "업무 찾기"
+    }
+  ],
+  "workItems.viewBar.groupBy": [
+    {
+      "type": 0,
+      "value": "묶기"
+    }
+  ],
+  "workItems.viewBar.label": [
+    {
+      "type": 0,
+      "value": "보기"
+    }
+  ],
+  "workItems.viewBar.time": [
+    {
+      "type": 0,
+      "value": "시간대"
+    }
+  ],
+  "workItems.workPriority.high": [
+    {
+      "type": 0,
+      "value": "높음"
+    }
+  ],
+  "workItems.workPriority.low": [
+    {
+      "type": 0,
+      "value": "낮음"
+    }
+  ],
+  "workItems.workPriority.none": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "workItems.workPriority.normal": [
+    {
+      "type": 0,
+      "value": "보통"
+    }
+  ],
+  "workItems.workPriority.urgent": [
+    {
+      "type": 0,
+      "value": "긴급"
+    }
+  ],
+  "workItems.workState.blocked": [
+    {
+      "type": 0,
+      "value": "막힘"
+    }
+  ],
+  "workItems.workState.doing": [
+    {
+      "type": 0,
+      "value": "하고 있음"
+    }
+  ],
+  "workItems.workState.done": [
+    {
+      "type": 0,
+      "value": "끝남"
+    }
+  ],
+  "workItems.workState.ready": [
+    {
+      "type": 0,
+      "value": "맡길 수 있음"
+    }
+  ],
+  "workItems.workState.waiting": [
+    {
+      "type": 0,
+      "value": "기다림"
     }
   ],
   "workItems.write.closed": [

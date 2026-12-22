@@ -397,9 +397,11 @@ describe("반경 축", () => {
  */
 const CONTROL_PRIMITIVES = [
   "button.tsx",
+  "group-head.tsx",
   "icon-button.tsx",
   "input.tsx",
   "listbox-select.tsx",
+  "picker.tsx",
   "radio-tile.tsx",
   "secret-input.tsx",
   "segmented-control.tsx",
@@ -426,6 +428,7 @@ const CONTAINER_PRIMITIVES = [
   "popover.tsx",
   "status-chip.tsx",
   "tooltip.tsx",
+  "work-state-mark.tsx",
 ] as const;
 
 /**

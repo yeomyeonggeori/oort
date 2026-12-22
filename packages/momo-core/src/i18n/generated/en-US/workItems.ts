@@ -513,6 +513,13 @@ export const catalog: MessageCatalog = {
       "value": "This week"
     }
   ],
+  "workItems.group.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "workItems.group.done": [
     {
       "type": 0,
@@ -529,6 +536,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Planned"
+    }
+  ],
+  "workItems.group.progress": [
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " done"
     }
   ],
   "workItems.handoff.assigneeLeft": [
@@ -1096,6 +1123,76 @@ export const catalog: MessageCatalog = {
       "value": " · Draft work plan"
     }
   ],
+  "workItems.property.agent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "workItems.property.choose": [
+    {
+      "type": 0,
+      "value": "Choose"
+    }
+  ],
+  "workItems.property.date": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "workItems.property.empty": [
+    {
+      "type": 0,
+      "value": "Empty"
+    }
+  ],
+  "workItems.property.milestone": [
+    {
+      "type": 0,
+      "value": "Milestone"
+    }
+  ],
+  "workItems.property.predecessors": [
+    {
+      "type": 0,
+      "value": "Comes after"
+    }
+  ],
+  "workItems.property.priority": [
+    {
+      "type": 0,
+      "value": "Priority"
+    }
+  ],
+  "workItems.property.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't change: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.property.stage": [
+    {
+      "type": 0,
+      "value": "Stage"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
@@ -1267,6 +1364,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Team work"
+    }
+  ],
+  "workItems.viewBar.byTime": [
+    {
+      "type": 0,
+      "value": "View by time"
+    }
+  ],
+  "workItems.viewBar.clear": [
+    {
+      "type": 0,
+      "value": "Clear filters"
+    }
+  ],
+  "workItems.viewBar.find": [
+    {
+      "type": 0,
+      "value": "Find work items"
+    }
+  ],
+  "workItems.viewBar.groupBy": [
+    {
+      "type": 0,
+      "value": "Group by"
+    }
+  ],
+  "workItems.viewBar.label": [
+    {
+      "type": 0,
+      "value": "View"
+    }
+  ],
+  "workItems.viewBar.time": [
+    {
+      "type": 0,
+      "value": "Time"
+    }
+  ],
+  "workItems.workPriority.high": [
+    {
+      "type": 0,
+      "value": "High"
+    }
+  ],
+  "workItems.workPriority.low": [
+    {
+      "type": 0,
+      "value": "Low"
+    }
+  ],
+  "workItems.workPriority.none": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "workItems.workPriority.normal": [
+    {
+      "type": 0,
+      "value": "Normal"
+    }
+  ],
+  "workItems.workPriority.urgent": [
+    {
+      "type": 0,
+      "value": "Urgent"
+    }
+  ],
+  "workItems.workState.blocked": [
+    {
+      "type": 0,
+      "value": "Blocked"
+    }
+  ],
+  "workItems.workState.doing": [
+    {
+      "type": 0,
+      "value": "In progress"
+    }
+  ],
+  "workItems.workState.done": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "workItems.workState.ready": [
+    {
+      "type": 0,
+      "value": "Ready to assign"
+    }
+  ],
+  "workItems.workState.waiting": [
+    {
+      "type": 0,
+      "value": "Waiting"
     }
   ],
   "workItems.write.closed": [

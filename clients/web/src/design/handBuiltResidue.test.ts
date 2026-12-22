@@ -72,7 +72,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/workbench": { button: 9, input: 1, textarea: 2, dialogPad: 2 },
   "features/workConsole": { button: 1 },
   // features/workItems: #7269 시안 W8 「중간 과정 n개 펼치기」 — 테두리 있는 전폭 줄 + 줄 끝 화살표. 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 채움만 하는 줄 단추로 짠다.
-  "features/workItems": { button: 1 },
+  // features/workItems: #8146 보기 줄의 바로 거르기 · 거르기 · 묶기(글 · 수 · 고른 표시가 한 단추 안에 서고 고르면 흰 면이 된다)와 속성 표의 값 단추(값이 곧 단추,
+  // 폭을 다 쓰는 왼쪽 맞춤). 공용 Button의 굵은 가운데 글 · 누름 크기 효과가 맞지 않아 채움만 하는 단추로 짠다(1→5).
+  "features/workItems": { button: 5 },
   "features/workspace": { button: 1 },
   "features/workTab": { button: 4 },
 };

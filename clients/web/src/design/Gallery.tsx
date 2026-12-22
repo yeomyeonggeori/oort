@@ -167,6 +167,8 @@ import { roleKeyLabel } from "@momo/core/features/directory/model";
 import type { Message, RosterMember } from "@momo/core/lib/api";
 import type { ReactionChip } from "@momo/core/features/timeline/reactions";
 import { OnboardingGuideGallery } from "@/features/onboarding/guide/OnboardingGuideGallery";
+// 업무 부품의 견본(#8146)은 이 파일에 있다: WorkStateMark · Picker · PickerList · GroupHead · ProgressBar.
+import { WorkPartsGallery } from "@/features/workItems/fixtures/WorkPartsGallery";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import "./gallery-preview.css";
 
@@ -1654,6 +1656,7 @@ function GalleryBody() {
       <ButtonSpecGallery />
 
       <OnboardingGuideGallery />
+      <WorkPartsGallery />
 
       <section
         data-testid="ds2-primitives"

@@ -578,6 +578,26 @@ export const catalog: MessageCatalog = {
       "value": "仅所有者和管理员可更改"
     }
   ],
+  "common.picker.create": [
+    {
+      "type": 0,
+      "value": "创建“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "common.picker.empty": [
+    {
+      "type": 0,
+      "value": "没有匹配项"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,

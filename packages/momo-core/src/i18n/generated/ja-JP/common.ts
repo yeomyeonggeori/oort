@@ -578,6 +578,26 @@ export const catalog: MessageCatalog = {
       "value": "オーナー・管理者のみ変更できます"
     }
   ],
+  "common.picker.create": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を作成"
+    }
+  ],
+  "common.picker.empty": [
+    {
+      "type": 0,
+      "value": "一致するものがありません"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,
