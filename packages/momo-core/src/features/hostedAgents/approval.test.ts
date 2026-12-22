@@ -174,7 +174,7 @@ describe("RED PROOF ④ 접속 권한은 꺼지지 않는다", () => {
 
   it("기본값은 부르면 읽고 답하는 최소 조합이다", () => {
     // 부른 글의 본문은 일감에만 실리고 답은 일감 보고로 나간다(#8068). 이 목록으로 정말 답까지 가는지는
-    // 서버 시험(`grok_like_agent_flow_pg`)이 이 파일을 읽어 잰다. 지난 대화 읽기는 끄고 시작한다.
+    // 서버 시험(`grok_like_agent_flow_pg`)이 같은 다섯으로 잰다. 지난 대화 읽기는 끄고 시작한다.
     expect([...DEFAULT_HOSTED_SCOPES]).toEqual([
       "agent:port:connect",
       "agent:inbox:read",

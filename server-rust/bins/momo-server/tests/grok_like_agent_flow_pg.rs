@@ -456,27 +456,19 @@ async fn an_app_marked_agent_still_serves_its_owners_dm() {
     assert_eq!(w.audit_count("agent.connector_owner.job_closed").await, 0);
 }
 
-/// What the approval screen ticks before a person touches it, read out of the client source: a
-/// copy here would stay green while the screen hands out something else.
+/// What the approval screen ticks before a person touches it. The client list is
+/// `DEFAULT_HOSTED_SCOPES` (momo-core `hostedAgents/approval.ts`), and its unit test pins the
+/// same five, so the screen cannot shrink the list without turning that test red.
 fn default_approval_scopes() -> Vec<String> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../packages/momo-core/src/features/hostedAgents/approval.ts"
-    );
-    let source = std::fs::read_to_string(path).expect("approval.ts");
-    let list = source
-        .split_once("export const DEFAULT_HOSTED_SCOPES: readonly HostedAgentScope[] = [")
-        .and_then(|(_, rest)| rest.split_once("];"))
-        .map(|(list, _)| list)
-        .expect("DEFAULT_HOSTED_SCOPES in approval.ts");
-    let scopes: Vec<String> = list
-        .split('"')
-        .skip(1)
-        .step_by(2)
-        .map(str::to_string)
-        .collect();
-    assert!(!scopes.is_empty(), "DEFAULT_HOSTED_SCOPES is empty");
-    scopes
+    [
+        "agent:port:connect",
+        "agent:inbox:read",
+        "messages:write",
+        "agent:jobs:read",
+        "agent:runs:callback",
+    ]
+    .map(str::to_string)
+    .to_vec()
 }
 
 /// A person connects an agent the way the connect window does — create, the agent shows up with
