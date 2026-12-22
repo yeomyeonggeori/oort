@@ -714,9 +714,9 @@ describe("로컬 터미널 진입점 (#2774)", () => {
     act(() => button.focus());
     const tip = button.parentElement?.querySelector<HTMLElement>('[data-testid="tooltip"]') ?? null;
     expect(button.hasAttribute("title")).toBe(false);
-    expect(button.getAttribute("aria-label")).toBe("이 채널에서 검색");
+    expect(button.getAttribute("aria-label")).toBe("대화 안에서 찾기");
     expect(button.parentElement?.className).toContain("inline-flex");
-    expect(tip?.textContent).toBe("이 채널에서 검색");
+    expect(tip?.textContent).toMatch(/^대화 안에서 찾기(⌘|Ctrl)F$/);
     expect(tip?.getAttribute("data-side")).toBe("bottom");
   });
 
