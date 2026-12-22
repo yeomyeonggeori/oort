@@ -8929,10 +8929,10 @@ export type AgentToolCatalogRead =
   | { kind: "unknown"; message: string; reasonRef?: NetworkErrorRef };
 
 export const AGENT_TOOL_CATALOG_FORBIDDEN =
-  "이 계정으로는 이 에이전트의 도구 허용을 바꿀 수 없습니다.";
+  "이 계정으로는 이 에이전트의 도구 허용을 바꿀 수 없어요.";
 
 export const AGENT_TOOL_CATALOG_UNKNOWN =
-  "도구 목록을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.";
+  "도구 목록을 불러오지 못했어요. 연결을 확인하고 다시 시도하세요.";
 
 /**
  * Workspace tool catalog for Agent Hub enabledTools editing (UX-R4a).

@@ -32,6 +32,7 @@
     "gate:work-console": "npm run build && node gates/gate-work-console.mjs",
     "gate:ade": "npm run build && node gates/gate-ade.mjs",
     "gate:answer-in-place": "npm run build && node gates/gate-answer-in-place.mjs",
+    "gate:request-card": "npm run build && node gates/gate-request-card.mjs",
     "gate:ailink": "npm run build && node gates/gate-ailink.mjs",
     "gate:quote": "npm run build && node gates/gate-quote.mjs",
     "gate:pin": "npm run build && node gates/gate-pin.mjs",

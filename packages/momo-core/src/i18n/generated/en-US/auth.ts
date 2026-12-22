@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "This tool needs a sign-in for your work host. Sign in from the work host's own place."
+      "value": "Sign in to this tool separately to use it on your work host."
     }
   ],
   "auth.callReady.toolNotAllowed": [
@@ -592,7 +592,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " card tokens. Remove connections you don't use, then create it again."
+      "value": " connection values. Remove connections you don't use, then create it again."
     }
   ],
   "auth.devAccessError.network": [
@@ -1108,7 +1108,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessKind.card": [
     {
       "type": 0,
-      "value": "Card token"
+      "value": "Connection value"
     }
   ],
   "auth.devAccessKind.session": [
@@ -1141,7 +1141,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " card tokens."
+      "value": " connection values."
     }
   ],
   "auth.devAccessNotice.fixedAfterIssue": [
@@ -1807,7 +1807,7 @@ export const catalog: MessageCatalog = {
   "auth.deviceKey.entitlementMissing": [
     {
       "type": 0,
-      "value": "This build doesn't have permission to keep a signing key. Use the team release app."
+      "value": "This app can't keep a signing key. Use the team release app."
     }
   ],
   "auth.deviceKey.failed": [
@@ -1927,7 +1927,7 @@ export const catalog: MessageCatalog = {
   "auth.deviceKey.unsignedBuild": [
     {
       "type": 0,
-      "value": "This build isn't signed, so it can't use a Secure Enclave key. Use the team release app."
+      "value": "This app isn't signed, so it can't use a signing key. Use the team release app."
     }
   ],
   "auth.deviceKey.unsupported": [
@@ -2103,7 +2103,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.incompleteClaim": [
     {
       "type": 0,
-      "value": "The claim link is incomplete. Copy and paste the full address shown after installation."
+      "value": "The setup link is incomplete. Copy and paste the full address shown after installation."
     }
   ],
   "auth.entry.invalidAddress": [
@@ -2253,7 +2253,7 @@ export const catalog: MessageCatalog = {
   "auth.join.displayName": [
     {
       "type": 0,
-      "value": "Name in the team"
+      "value": "Display name"
     }
   ],
   "auth.join.displayNameHint": [
@@ -2907,7 +2907,7 @@ export const catalog: MessageCatalog = {
   "auth.phoneKeyStatus.misconfigured": [
     {
       "type": 0,
-      "value": "This build doesn’t have permission to store a signing key."
+      "value": "This app can't keep a signing key."
     }
   ],
   "auth.phoneKeyStatus.pending": [
@@ -3109,7 +3109,7 @@ export const catalog: MessageCatalog = {
   "auth.signatureRefusal.instanceUnconfigured": [
     {
       "type": 0,
-      "value": "The server has no instance id configured, so it can't verify signatures. Let a server admin know."
+      "value": "The server isn't fully set up, so it can't verify signatures. Let a server admin know."
     }
   ],
   "auth.signatureRefusal.invalid": [

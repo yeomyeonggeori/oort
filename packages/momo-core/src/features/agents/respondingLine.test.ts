@@ -66,7 +66,7 @@ describe("컴포저 줄: 가져가서 쓰는 동안만 「답하는 중」", () 
       expect(activityText(line, ko)).not.toContain("답하는 중");
     }
     expect(activityText(queued, ko)).toBe("그록: 대기 2번째");
-    expect(activitySuffix(waiting, ko)).toContain("승인을 기다립니다");
+    expect(activitySuffix(waiting, ko)).toContain("승인을 기다려요");
   });
 
   it("조사는 이름이 정한다", () => {

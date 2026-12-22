@@ -121,7 +121,7 @@ describe('list — the four states plus permission and offline', () => {
     const cases = [
       ['oauth', 'active', '주소 연결', '활성', palette.okSurface],
       ['oauth', 'pairing_pending', '주소 연결', '연결 대기', palette.surface],
-      ['static_bearer', 'detected', '연결 값', '감지됨', palette.warnSurface],
+      ['static_bearer', 'detected', '연결 값', '승인 필요', palette.warnSurface],
       ['future', 'active', '모름', '활성', palette.okSurface],
     ] as const;
     const rows = cases.map(([authMode, status], i) =>
@@ -174,14 +174,14 @@ describe('list — the four states plus permission and offline', () => {
       />,
     );
     expect(screen.getByTestId(`hosted-row-chip-${CONNECTION_ID}`)).toHaveTextContent(
-      '감지됨',
+      '승인 필요',
     );
     // detected-without-credential is a different sentence than active.
     expect(
       screen.getByText(/아직 아무 권한도 열리지 않았어요/),
     ).toBeTruthy();
     const row = screen.getByTestId(`hosted-row-${CONNECTION_ID}`);
-    expect(row.props.accessibilityLabel).toContain('감지됨');
+    expect(row.props.accessibilityLabel).toContain('승인 필요');
     expect(row.props.accessibilityLabel).toContain('@kim-intern');
   });
 
@@ -272,7 +272,7 @@ describe('detail — read-only status, honest time, cleanup progress', () => {
         onRetry={noop}
       />,
     );
-    expect(screen.getByTestId('hosted-detail-status-chip')).toHaveTextContent('감지됨');
+    expect(screen.getByTestId('hosted-detail-status-chip')).toHaveTextContent('승인 필요');
     expect(screen.getByText(/사람이 채널과 권한을 확인해야/)).toBeTruthy();
     // read-only honesty: mutations live on the desktop.
     expect(screen.getByText(/데스크탑에서 해요/)).toBeTruthy();

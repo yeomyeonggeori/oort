@@ -11,7 +11,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalAuditNote": [
     {
       "type": 0,
-      "value": "Confirming records 1 external execution audit entry. Canceling makes 0 changes."
+      "value": "Confirming adds 1 audit entry. Canceling changes nothing."
     }
   ],
   "inboundWebhooks.confirm.externalCommit": [
@@ -31,7 +31,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ") runs on an external host where oort cannot narrow its tools."
+      "value": ") runs outside oort, so oort can't limit its tools."
     }
   ],
   "inboundWebhooks.confirm.externalSecretAdvice": [
@@ -43,7 +43,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalTitle": [
     {
       "type": 0,
-      "value": "Confirm external execution site"
+      "value": "This agent runs outside oort"
     }
   ],
   "inboundWebhooks.confirm.prAuditNote": [
@@ -429,7 +429,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.externalHostNotice": [
     {
       "type": 0,
-      "value": "This agent runs outside oort. External execution confirmation is required before saving."
+      "value": "This agent runs outside oort. You'll confirm once more before saving."
     }
   ],
   "inboundWebhooks.form.groupKeyHint": [
@@ -744,7 +744,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.unknownExecutionPlaceNotice": [
     {
       "type": 0,
-      "value": "Cannot verify this agent's execution site, so it cannot be saved as the assigned agent."
+      "value": "Can't tell where this agent runs, so it can't be saved as the assigned agent."
     }
   ],
   "inboundWebhooks.form.writePermMissing": [
@@ -1247,7 +1247,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "24-hour overlap"
+      "value": "Cut off after 24 hours"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [

@@ -2,6 +2,187 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "search.find.close": [
+    {
+      "type": 0,
+      "value": "検索を閉じる"
+    }
+  ],
+  "search.find.empty": [
+    {
+      "type": 0,
+      "value": "結果なし"
+    }
+  ],
+  "search.find.error": [
+    {
+      "type": 0,
+      "value": "検索できませんでした。"
+    }
+  ],
+  "search.find.loading": [
+    {
+      "type": 0,
+      "value": "検索しています…"
+    }
+  ],
+  "search.find.newer": [
+    {
+      "type": 0,
+      "value": "より新しい結果"
+    }
+  ],
+  "search.find.notInList": [
+    {
+      "type": 0,
+      "value": "ここには表示されていません。スレッドの返信かもしれません。"
+    }
+  ],
+  "search.find.older": [
+    {
+      "type": 0,
+      "value": "より古い結果"
+    }
+  ],
+  "search.find.openLabel": [
+    {
+      "type": 0,
+      "value": "会話内を検索"
+    }
+  ],
+  "search.find.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "このチャンネル内を検索"
+    }
+  ],
+  "search.find.placeholderDm": [
+    {
+      "type": 0,
+      "value": "この会話内を検索"
+    }
+  ],
+  "search.find.placeholderThread": [
+    {
+      "type": 0,
+      "value": "このスレッド内を検索"
+    }
+  ],
+  "search.find.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "search.find.positionSpoken": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "件中"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "件目"
+    }
+  ],
+  "search.find.positionSpokenMore": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "件以上中"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "件目"
+    }
+  ],
+  "search.find.refused": [
+    {
+      "type": 0,
+      "value": "この会話のメッセージは検索できません。"
+    }
+  ],
+  "search.find.reservedKey": [
+    {
+      "type": 0,
+      "value": "割り当てできません。「会話内を検索」のキーです。"
+    }
+  ],
+  "search.find.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "search.find.seekFailed": [
+    {
+      "type": 0,
+      "value": "過去のメッセージを読み込めませんでした。"
+    }
+  ],
+  "search.find.seeking": [
+    {
+      "type": 0,
+      "value": "過去のメッセージを読み込んでいます…"
+    }
+  ],
+  "search.find.shortHint": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "文字以上"
+    }
+  ],
+  "search.find.threadLabel": [
+    {
+      "type": 0,
+      "value": "スレッド内を検索"
+    }
+  ],
   "search.header.title": [
     {
       "type": 0,
@@ -18,6 +199,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "検索条件をすべてクリア"
+    }
+  ],
+  "search.palette.conversation": [
+    {
+      "type": 0,
+      "value": "会話"
+    }
+  ],
+  "search.palette.messages": [
+    {
+      "type": 0,
+      "value": "メッセージ"
+    }
+  ],
+  "search.palette.noMessages": [
+    {
+      "type": 0,
+      "value": "該当するメッセージはありません。"
+    }
+  ],
+  "search.palette.viewAll": [
+    {
+      "type": 0,
+      "value": "すべての結果を見る"
     }
   ],
   "search.recent.removeInLabel": [

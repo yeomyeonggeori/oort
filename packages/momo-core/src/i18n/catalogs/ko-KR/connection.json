@@ -51,7 +51,7 @@
   "connection.load.workLocationsTitle": "실행 위치를 불러오지 못했어요",
   "connection.load.workSelectedSessionTitle": "선택한 작업 세션을 불러오지 못했어요",
   "connection.load.workStepsTitle": "진행 내역을 불러오지 못했어요",
-  "connection.load.adeSessionsTitle": "작업 세션 목록을 불러오지 못해 아래 목록에는 에이전트 턴만 있어요",
+  "connection.load.adeSessionsTitle": "작업 세션 목록을 불러오지 못해 아래 목록에는 에이전트 작업만 있어요",
   "connection.load.agentLedgerTitle": "기록을 불러오지 못했어요",
   "connection.load.agentLedgerRetryTail": "잠시 뒤에 다시 읽어요.",
   "connection.load.agentLedgerReopenTail": "패널을 다시 열면 다시 읽어요.",

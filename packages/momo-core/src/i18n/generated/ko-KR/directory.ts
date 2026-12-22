@@ -630,13 +630,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님과의 다이렉트 메시지를 열지 못했습니다. 다시 시도하세요."
+      "value": "님과의 다이렉트 메시지를 열지 못했어요. 다시 시도하세요."
     }
   ],
   "directory.openDm.forbidden": [
     {
       "type": 0,
-      "value": "이 워크스페이스에서 다이렉트 메시지를 열 권한이 없습니다. 워크스페이스 관리자에게 문의하세요."
+      "value": "이 워크스페이스에서 다이렉트 메시지를 열 권한이 없어요. 워크스페이스 관리자에게 문의하세요."
     }
   ],
   "directory.openDm.network": [
@@ -646,7 +646,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님과의 대화를 열지 못했습니다. "
+      "value": "님과의 대화를 열지 못했어요. "
     },
     {
       "type": 1,
@@ -660,37 +660,37 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님은 이 워크스페이스의 활성 멤버가 아닙니다. 명부를 새로 고친 뒤 다시 시도하세요."
+      "value": "님은 이 워크스페이스의 활성 멤버가 아니에요. 목록을 새로 고친 뒤 다시 시도하세요."
     }
   ],
   "directory.openDm.phoneFailed": [
     {
       "type": 0,
-      "value": "대화를 열지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "대화를 열지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "directory.openDm.phoneForbidden": [
     {
       "type": 0,
-      "value": "이 사람과는 대화를 열 수 없습니다. 워크스페이스 관리자에게 문의하세요."
+      "value": "이 사람과는 대화를 열 수 없어요. 워크스페이스 관리자에게 문의하세요."
     }
   ],
   "directory.openDm.phoneServerError": [
     {
       "type": 0,
-      "value": "서버에서 오류가 났습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "서버에서 오류가 났어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "directory.openDm.rateLimited": [
     {
       "type": 0,
-      "value": "요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "directory.openDm.self": [
     {
       "type": 0,
-      "value": "자기 자신과는 다이렉트 메시지를 열 수 없습니다."
+      "value": "자기 자신과는 다이렉트 메시지를 열 수 없어요."
     }
   ],
   "directory.profile.agentInfo": [
@@ -752,13 +752,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 상태에서는 다이렉트 메시지를 열 수 없습니다."
+      "value": " 상태에서는 다이렉트 메시지를 열 수 없어요."
     }
   ],
   "directory.profile.dmSelf": [
     {
       "type": 0,
-      "value": "내 프로필에서는 다이렉트 메시지를 열 수 없습니다."
+      "value": "내 프로필에서는 다이렉트 메시지를 열 수 없어요."
     }
   ],
   "directory.profile.emailLabel": [
@@ -770,19 +770,19 @@ export const catalog: MessageCatalog = {
   "directory.profile.emptyAction": [
     {
       "type": 0,
-      "value": "명부 다시 불러오기"
+      "value": "목록 다시 불러오기"
     }
   ],
   "directory.profile.emptyDetail": [
     {
       "type": 0,
-      "value": "명부를 다시 불러온 뒤 프로필을 확인하세요."
+      "value": "목록을 다시 불러온 뒤 프로필을 확인하세요."
     }
   ],
   "directory.profile.emptyHeadline": [
     {
       "type": 0,
-      "value": "이 멤버를 명부에서 찾을 수 없습니다."
+      "value": "이 멤버를 찾을 수 없어요."
     }
   ],
   "directory.profile.enlargePhoto": [
@@ -804,7 +804,7 @@ export const catalog: MessageCatalog = {
   "directory.profile.loading": [
     {
       "type": 0,
-      "value": "멤버 프로필을 불러오는 중입니다."
+      "value": "멤버 프로필을 불러오는 중이에요."
     }
   ],
   "directory.profile.message": [
@@ -822,13 +822,13 @@ export const catalog: MessageCatalog = {
   "directory.profile.offline": [
     {
       "type": 0,
-      "value": "연결 끊김, 마지막으로 받은 프로필입니다. 연결이 돌아오면 새 대화를 열 수 있습니다."
+      "value": "연결 끊김, 마지막으로 받은 프로필이에요. 연결이 돌아오면 새 대화를 열 수 있어요."
     }
   ],
   "directory.profile.offlineMissing": [
     {
       "type": 0,
-      "value": "연결 끊김, 이 멤버의 마지막 프로필을 찾지 못했습니다."
+      "value": "연결 끊김, 이 멤버의 마지막 프로필을 찾지 못했어요."
     }
   ],
   "directory.profile.openSettings": [
@@ -862,13 +862,13 @@ export const catalog: MessageCatalog = {
   "directory.profile.phoneInactiveDetail": [
     {
       "type": 0,
-      "value": "활성 멤버가 되면 다이렉트 메시지를 열 수 있습니다."
+      "value": "활성 멤버가 되면 다이렉트 메시지를 열 수 있어요."
     }
   ],
   "directory.profile.phoneOffline": [
     {
       "type": 0,
-      "value": "오프라인에서는 대화를 열 수 없습니다."
+      "value": "오프라인에서는 대화를 열 수 없어요."
     }
   ],
   "directory.profile.phoneOfflineDetail": [
@@ -890,7 +890,7 @@ export const catalog: MessageCatalog = {
   "directory.profile.phoneSelf": [
     {
       "type": 0,
-      "value": "내 프로필입니다."
+      "value": "내 프로필이에요."
     }
   ],
   "directory.profile.phoneTitle": [
@@ -918,7 +918,7 @@ export const catalog: MessageCatalog = {
   "directory.profile.routing": [
     {
       "type": 0,
-      "value": "라우팅 설정"
+      "value": "모델 설정"
     }
   ],
   "directory.profile.sheetInactive": [
@@ -932,7 +932,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 상태입니다."
+      "value": " 상태예요."
     }
   ],
   "directory.profile.sheetName": [
@@ -1166,43 +1166,43 @@ export const catalog: MessageCatalog = {
   "directory.roleChange.adminGrant": [
     {
       "type": 0,
-      "value": "관리자는 관리자나 소유자 역할을 부여할 수 없습니다."
+      "value": "관리자는 관리자나 소유자 역할을 부여할 수 없어요."
     }
   ],
   "directory.roleChange.equalOrHigher": [
     {
       "type": 0,
-      "value": "같거나 높은 역할의 멤버는 바꿀 수 없습니다."
+      "value": "같거나 높은 역할의 멤버는 바꿀 수 없어요."
     }
   ],
   "directory.roleChange.failed": [
     {
       "type": 0,
-      "value": "역할을 바꾸지 못했습니다. 다시 시도하세요."
+      "value": "역할을 바꾸지 못했어요. 다시 시도하세요."
     }
   ],
   "directory.roleChange.forbidden": [
     {
       "type": 0,
-      "value": "이 워크스페이스에서 역할을 바꿀 권한이 없습니다."
+      "value": "이 워크스페이스에서 역할을 바꿀 권한이 없어요."
     }
   ],
   "directory.roleChange.invalid": [
     {
       "type": 0,
-      "value": "역할을 바꿀 수 없습니다. 다른 역할을 고른 뒤 다시 시도하세요."
+      "value": "역할을 바꿀 수 없어요. 다른 역할을 고른 뒤 다시 시도하세요."
     }
   ],
   "directory.roleChange.lastOwner": [
     {
       "type": 0,
-      "value": "마지막 소유자의 역할은 내릴 수 없습니다. 다른 멤버를 소유자로 지정한 뒤 다시 시도하세요."
+      "value": "마지막 소유자의 역할은 내릴 수 없어요. 다른 멤버를 소유자로 지정한 뒤 다시 시도하세요."
     }
   ],
   "directory.roleChange.network": [
     {
       "type": 0,
-      "value": "역할을 바꾸지 못했습니다. "
+      "value": "역할을 바꾸지 못했어요. "
     },
     {
       "type": 1,
@@ -1212,19 +1212,19 @@ export const catalog: MessageCatalog = {
   "directory.roleChange.notFound": [
     {
       "type": 0,
-      "value": "이 멤버를 명부에서 찾지 못했습니다. 명부를 새로 고친 뒤 다시 시도하세요."
+      "value": "이 멤버를 찾지 못했어요. 목록을 새로 고친 뒤 다시 시도하세요."
     }
   ],
   "directory.roleChange.rateLimited": [
     {
       "type": 0,
-      "value": "요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "directory.roleChange.self": [
     {
       "type": 0,
-      "value": "자기 자신의 역할은 바꿀 수 없습니다."
+      "value": "자기 자신의 역할은 바꿀 수 없어요."
     }
   ],
   "directory.roleName.admin": [

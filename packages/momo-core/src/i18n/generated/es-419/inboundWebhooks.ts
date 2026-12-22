@@ -11,7 +11,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalAuditNote": [
     {
       "type": 0,
-      "value": "Confirmar registra 1 evento de auditoria. Cancelar no aplica cambios."
+      "value": "Al confirmar se agrega 1 registro de auditoría. Si cancelas, no cambia nada."
     }
   ],
   "inboundWebhooks.confirm.externalCommit": [
@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalLead": [
     {
       "type": 0,
-      "value": "El contenido de la senal sale de oort. El agente ("
+      "value": "El contenido de la señal sale de oort. El agente asignado ("
     },
     {
       "type": 1,
@@ -31,7 +31,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ") corre en un host externo donde oort no restringe sus herramientas."
+      "value": ") se ejecuta fuera de oort, así que oort no puede limitar sus herramientas."
     }
   ],
   "inboundWebhooks.confirm.externalSecretAdvice": [
@@ -43,7 +43,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalTitle": [
     {
       "type": 0,
-      "value": "Confirmar sitio de ejecucion externo"
+      "value": "Este agente se ejecuta fuera de oort"
     }
   ],
   "inboundWebhooks.confirm.prAuditNote": [
@@ -429,7 +429,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.externalHostNotice": [
     {
       "type": 0,
-      "value": "Este agente corre fuera de oort. Se requiere confirmacion de ejecucion externa antes de guardar."
+      "value": "Este agente se ejecuta fuera de oort. Confirmarás una vez más antes de guardar."
     }
   ],
   "inboundWebhooks.form.groupKeyHint": [
@@ -1247,7 +1247,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "Superposicion de 24 horas"
+      "value": "Cortar después de 24 horas"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [

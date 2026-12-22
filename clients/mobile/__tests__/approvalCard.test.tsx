@@ -445,7 +445,7 @@ describe('영수증과 컨트롤은 같은 순간에 서로 반대로 움직인�
     const view = renderCard({
       gates: new Map(),
       receipts: new Map([
-        ['ap-1', {note: '거부를 기록했습니다.', status: 'rejected'}],
+        ['ap-1', {note: '거부를 기록했어요.', status: 'rejected'}],
       ]),
     });
     const agentCard = view.getByTestId('agent-card');

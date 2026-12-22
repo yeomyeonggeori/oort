@@ -11,7 +11,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalAuditNote": [
     {
       "type": 0,
-      "value": "確認すると外部実行の監査記録が1件残ります。キャンセルすると変更は0件です。"
+      "value": "確認すると監査記録が1件残ります。キャンセルすると何も変わりません。"
     }
   ],
   "inboundWebhooks.confirm.externalCommit": [
@@ -43,7 +43,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalTitle": [
     {
       "type": 0,
-      "value": "外部実行環境の確認"
+      "value": "oortの外で動くエージェント"
     }
   ],
   "inboundWebhooks.confirm.prAuditNote": [
@@ -429,7 +429,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.externalHostNotice": [
     {
       "type": 0,
-      "value": "このエージェントはoort外で動作します。保存前に外部実行の確認が必要です。"
+      "value": "このエージェントはoortの外で動作します。保存前にもう一度確認します。"
     }
   ],
   "inboundWebhooks.form.groupKeyHint": [
@@ -1239,7 +1239,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "24時間併用"
+      "value": "24時間後に停止"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [

@@ -465,7 +465,7 @@ describe('방해 금지 — 기한을 고르고서야 켜진다 (ADR-0204 D2)', 
 
     await waitFor(() =>
       expect(within(sheet).getByTestId('pause-until-failure')).toHaveTextContent(
-        '상태를 바꾸지 못했습니다. 다시 시도하세요.',
+        '상태를 바꾸지 못했어요. 다시 시도하세요.',
       ),
     );
     expect(within(sheet).getByTestId('pause-until-page')).toBeTruthy();

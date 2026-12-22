@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
 import {
+  cohostedModelReady,
   COHOSTED_MODEL_COPY as COPY,
   fetchCohostedModels,
   hasHiddenModels,
@@ -20,6 +21,7 @@ import {
 import { Button } from "@/design/ui/button";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
+import { cn } from "@/design/lib/cn";
 import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AiLineRow } from "./aiAccountsParts";
@@ -30,6 +32,11 @@ import { AiLineRow } from "./aiAccountsParts";
 const HEADING_ID = "ai-cohosted-model-title";
 const SAVED_NOTICE_MS = 4000;
 const LEAD_ID = "ai-cohosted-model-lead";
+/** 개요 카드 안에서 앞 줄과 나누는 선. */
+const OVERVIEW_FRAME = "border-t border-line pt-3";
+
+/** `default`: 「모델과 키」 카드. `overview`: 개요 머리 카드. `step`: 개요의 첫 걸음 안(걸음이 이름과 자리를 말한다, #8153). */
+export type CohostedModelVariant = "default" | "overview" | "step";
 
 export const cohostedModelsKey = (workspaceId: string) => ["cohosted-models", workspaceId] as const;
 
@@ -90,13 +97,14 @@ export function modelPickerLabel(id: string): string {
  */
 export const CohostedModelSection = forwardRef<
   HTMLDivElement,
-  { workspaceId: string; offline: boolean; invite: boolean; variant?: "default" | "overview" }
+  { workspaceId: string; offline: boolean; invite: boolean; variant?: CohostedModelVariant }
 >(function CohostedModelSection({ workspaceId, offline, invite, variant = "default" }, ref) {
     const models = useCohostedModels(workspaceId);
     const read = models.data;
     // 이 서버에서 보이지 않는 구획(운영자 아님·길 없음)은 초점을 받을 빈 상자도 남기지 않는다.
     if (read?.kind === "hidden") return null;
-    if (variant === "overview") {
+    if (variant !== "default") {
+      const frame = variant === "overview" ? OVERVIEW_FRAME : undefined;
       return (
         <div
           ref={ref}
@@ -109,13 +117,13 @@ export const CohostedModelSection = forwardRef<
             <div
               role="status"
               aria-live="polite"
-              className="border-t border-line pt-3 text-meta text-ink-muted"
+              className={cn("text-meta text-ink-muted", frame)}
               data-testid="ai-cohosted-model-loading"
             >
               {COPY.loading}
             </div>
           ) : models.isError || read?.kind === "unknown" ? (
-            <div className="border-t border-line pt-3">
+            <div className={frame}>
               <InlineBanner
                 variant="band"
                 tone="warn"
@@ -131,7 +139,7 @@ export const CohostedModelSection = forwardRef<
               models={read.models}
               offline={offline}
               invite={invite}
-              variant="overview"
+              variant={variant}
             />
           ) : null}
         </div>
@@ -191,7 +199,7 @@ function ModelBody({
   models: CohostedModels;
   offline: boolean;
   invite: boolean;
-  variant?: "default" | "overview";
+  variant?: CohostedModelVariant;
 }) {
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
@@ -233,7 +241,9 @@ function ModelBody({
     return () => window.clearTimeout(timer);
   }, [savedOn]);
 
-  const shown = save.isPending && save.variables ? save.variables : current;
+  // 첫 걸음에서는 로그인하지 않은 서비스의 모델을 고른 것처럼 보이지 않는다(그 모델로는 답하지 못한다).
+  const usable = variant !== "step" || cohostedModelReady(models) ? current : null;
+  const shown = save.isPending && save.variables ? save.variables : usable;
   const options = useMemo(
     () =>
       modelOptions(models, showAll, shown).map((option) => ({
@@ -247,29 +257,29 @@ function ModelBody({
   const locked = offline || save.isPending;
 
   if (models.providers.length === 0) {
-    if (variant === "overview") {
+    if (variant !== "default") {
       return (
         <div
-          className="border-t border-line pt-3 text-meta text-ink-muted"
+          className={cn("text-meta text-ink-muted", variant === "overview" && OVERVIEW_FRAME)}
           data-testid="ai-cohosted-model-none"
         >
-          {COPY.noneLoggedIn}
+          {formatMessage("aiHub.hermes.modelAfterLogin")}
         </div>
       );
     }
     return (
       <Shell invite={invite}>
         <AiLineRow last testId="ai-cohosted-model-none">
-          <span className="text-meta text-ink-muted">{COPY.noneLoggedIn}</span>
+          <span className="text-meta text-ink-muted">{formatMessage("aiHub.hermes.modelAfterLogin")}</span>
         </AiLineRow>
       </Shell>
     );
   }
 
-  if (variant === "overview") {
+  if (variant !== "default") {
     return (
       <div
-        className="flex min-w-0 flex-col gap-2 border-t border-line pt-3"
+        className={cn("flex min-w-0 flex-col gap-2", variant === "overview" && OVERVIEW_FRAME)}
         data-testid="ai-cohosted-model"
       >
         {/* 시안 10 H2 (#6625): 개요 머리 카드의 모델 고르개 앞에는 보이는 라벨을 두지 않는다. */}
@@ -284,7 +294,9 @@ function ModelBody({
               value={shown ? modelValue(shown) : ""}
               placeholder={COPY.placeholder}
               options={options}
-              disabled={locked}
+              // 저장하는 동안은 끄지 않고 막기만 한다: 꺼진 칸은 초점을 body 로 떨어뜨린다.
+              disabled={offline}
+              aria-disabled={save.isPending || undefined}
               onValueChange={(next) => {
                 const choice = splitModelValue(next);
                 if (choice === null || locked) return;
@@ -294,7 +306,7 @@ function ModelBody({
               }}
             />
           </div>
-          <PermissionIndicator scope="operator" testId="ai-cohosted-model-permission" />
+          {variant === "overview" && <PermissionIndicator scope="operator" testId="ai-cohosted-model-permission" />}
           {(hidden || showAll) && (
             <Button
               type="button"
@@ -342,9 +354,6 @@ function ModelBody({
             testId="ai-cohosted-model-offline"
           />
         )}
-        <p className="text-meta text-ink-muted" data-testid="ai-cohosted-model-help">
-          {formatMessage("aiHub.hero.modelHelp")}
-        </p>
       </div>
     );
   }
@@ -371,7 +380,9 @@ function ModelBody({
                 value={shown ? modelValue(shown) : ""}
                 placeholder={COPY.placeholder}
                 options={options}
-                disabled={locked}
+                // 저장하는 동안은 끄지 않고 막기만 한다: 꺼진 칸은 초점을 body 로 떨어뜨린다.
+                disabled={offline}
+                aria-disabled={save.isPending || undefined}
                 onValueChange={(next) => {
                   const choice = splitModelValue(next);
                   if (choice === null || locked) return;
@@ -411,7 +422,6 @@ function ModelBody({
         </span>
         {save.isError && <InlineBanner message={modelSaveErrorMessage(save.error)} testId="ai-cohosted-model-save-error" />}
         {offline && <InlineBanner tone="neutral" message={COPY.offline} testId="ai-cohosted-model-offline" />}
-        <span className="text-meta text-ink-muted">{COPY.teamNote}</span>
       </AiLineRow>
     </Shell>
   );

@@ -304,7 +304,7 @@ describe("답장 한 덩어리 카드: 머리 + 구분선 + 본문", () => {
     const head = heads()[0]!;
     expect(head.dataset.kind).toBe("unresolved");
     expect(within(head).getByTestId("quote-head-label").textContent).toBe("메시지에 답장");
-    expect(within(head).getByTestId("quote-unresolved").textContent).toBe("인용한 메시지가 이 화면에 없습니다");
+    expect(within(head).getByTestId("quote-unresolved").textContent).toBe("인용한 메시지가 이 화면에 없어요");
   });
 
   it("지워진 답장도 머리와 묘비가 한 카드에 선다", () => {

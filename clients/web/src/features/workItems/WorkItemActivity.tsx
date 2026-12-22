@@ -38,7 +38,7 @@ const DAY = { month: "long", day: "numeric" } as const;
 const josa = (name: string) => (takesFinalForm(name) ? "final" : "other");
 
 export function WorkItemActivity({ workspaceId, number, homeChannelId, directory, nameOf, cards = null }: {
-  workspaceId: string; number: number; homeChannelId: string; directory: Directory; nameOf: (memberId: string) => string;
+  workspaceId: string; number: number; homeChannelId: string | null; directory: Directory; nameOf: (memberId: string) => string;
   /** 활동 끝, 남길 말 위에 서는 카드 자리(허락 · 계획 초안, `WorkItemPlanCards`). */
   cards?: ReactNode;
 }) {
@@ -117,12 +117,12 @@ export function WorkItemActivity({ workspaceId, number, homeChannelId, directory
  * 다시 잇기 때는 놓친 줄이 있을 수 있어 한 번 다시 읽는다(첫 구독은 이미 읽는 중이라 건너뛴다). 얇은 `work_item.event` 프레임은
  * 이 base의 실시간 층이 넘겨 주지 않는다 — 넘겨 주는 길(`onWorkItem`)이 서면 `workItemFrameInvalidation`으로 이 열쇠를 무효화한다.
  */
-function useWorkItemFrames(workspaceId: string, channelId: string, number: number) {
+function useWorkItemFrames(workspaceId: string, channelId: string | null, number: number) {
   const { realtime } = useSession();
   const client = useQueryClient();
   const first = useRef(true);
   useEffect(() => {
-    if (!realtime || channelId === "") return;
+    if (!realtime || channelId === null || channelId === "") return;
     return realtime.subscribeChannel(workspaceId, channelId, {
       onSubscribed: () => {
         if (first.current) first.current = false;

@@ -492,5 +492,29 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": " · Tu solicitud"
     }
+  ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "Pausar agente"
+    }
+  ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "Pedir a una persona que inicie sesión"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "Enviar mensaje"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "Reanudar sesión de trabajo"
+    }
   ]
 };

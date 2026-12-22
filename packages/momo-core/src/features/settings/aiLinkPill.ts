@@ -59,10 +59,10 @@ export function linkPill(input: {
   if (probe) return probe.ok ? { tone: "ok", text: "확인됨" } : { tone: "bad", text: "확인 실패" };
   if (link.configured && link.keyConfigured) {
     return link.availability === "mock"
-      ? { tone: "mute", text: "모의 응답" }
+      ? { tone: "mute", text: "예시 답변" }
       : { tone: "ok", text: "연결됨" };
   }
-  if (link.configured) return { tone: "warn", text: "자격증명 없음" };
+  if (link.configured) return { tone: "warn", text: "키 없음" };
   return { tone: "mute", text: "연결 안 됨" };
 }
 

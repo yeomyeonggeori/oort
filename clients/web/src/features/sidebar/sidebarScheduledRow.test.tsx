@@ -50,7 +50,7 @@ const CH = "00000000-0000-7000-8000-000000000201";
 const SEND_AT = 1_800_000_000_000;
 
 const NEEDS_ME: NeedsMe = { total: 0, panes: 0 } as unknown as NeedsMe;
-const ACTIVE = { inbox: false, directory: false, ai: false, agents: false, work: false } as never;
+const ACTIVE = { inbox: false, directory: false, ai: false, work: false } as never;
 
 let serial = 0;
 function row(over: Partial<ScheduledMessage> = {}): ScheduledMessage {
@@ -137,7 +137,7 @@ async function mount(realtime: RealtimeHandle | null = null) {
         createElement(
           MemoryRouter,
           { initialEntries: ["/"] },
-          createElement(SessionProvider, { value: session(realtime) }, createElement(SidebarDestinations, { active: ACTIVE, needsMe: NEEDS_ME }))
+          createElement(SessionProvider, { value: session(realtime) }, createElement(SidebarDestinations, { active: ACTIVE, needsMe: NEEDS_ME, workAsk: false }))
         )
       )
     ));
@@ -193,12 +193,11 @@ describe("사이드바 「예약됨」 줄", () => {
     expect(pill()).toBe("1");
   });
 
-  it("목적지 구획(인박스·멤버·초안 옆)에 서고 라우트는 /scheduled다", async () => {
+  it("메뉴 넷 뒤에 서고 라우트는 /scheduled다", async () => {
     scheduledApi.listAllScheduledMessages.mockResolvedValue([row()]);
     await mount();
     const links = [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="워크스페이스 탐색"] a')].map((a) => a.getAttribute("data-testid"));
-    expect(links.slice(0, 2)).toEqual(["nav-inbox", "nav-directory"]);
-    expect(links).toContain("nav-scheduled");
+    expect(links).toEqual(["nav-inbox", "nav-work", "nav-directory", "nav-ai", "nav-scheduled"]);
   });
 });
 

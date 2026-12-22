@@ -135,7 +135,12 @@ function LandOnDm({ workspaceId, channel, onLanded }: { workspaceId: string; cha
   return null;
 }
 
-export function ExpressionMakeForm({ onImport, onClose }: { onImport: () => void; onClose?: () => void }) {
+export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
+  onImport: () => void;
+  onClose?: () => void;
+  /** 처음부터 골라 둘 에이전트(AI 화면의 Hermes 카드가 연다, #8153). 목록에 없으면 예전처럼 하나뿐일 때만 골라 둔다. */
+  initialAgentId?: string;
+}) {
   const formatMessage = useFormatMessage();
   const { store, offline } = useExpressions();
   const reduce = useReduceMotion();
@@ -148,7 +153,7 @@ export function ExpressionMakeForm({ onImport, onClose }: { onImport: () => void
   const [replays, setReplays] = useState<Record<string, number>>({});
   const [pick, setPick] = useState<MotionPick>({ presets: [], still: false });
   const [motionRef, setMotionRef] = useState<MakeIssueRef | null>(null);
-  const { roster, agents, agentId, setAgentId, retry } = useMakeAgents();
+  const { roster, agents, agentId, setAgentId, retry } = useMakeAgents(initialAgentId);
   const [note, setNote] = useState("");
   const [invalid, setInvalid] = useState<Invalid>({});
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });

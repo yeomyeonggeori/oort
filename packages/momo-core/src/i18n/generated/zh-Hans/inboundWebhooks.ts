@@ -11,7 +11,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalAuditNote": [
     {
       "type": 0,
-      "value": "确认后记录 1 条外部执行审计日志；取消则不做任何更改。"
+      "value": "确认后会留下 1 条审计记录；取消则不做任何更改。"
     }
   ],
   "inboundWebhooks.confirm.externalCommit": [
@@ -43,7 +43,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalTitle": [
     {
       "type": 0,
-      "value": "确认外部执行位置"
+      "value": "此智能体在 oort 之外运行"
     }
   ],
   "inboundWebhooks.confirm.prAuditNote": [
@@ -433,7 +433,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.externalHostNotice": [
     {
       "type": 0,
-      "value": "此代理在 oort 外部运行，保存前需确认外部执行位置。"
+      "value": "此智能体在 oort 之外运行，保存前会再确认一次。"
     }
   ],
   "inboundWebhooks.form.groupKeyHint": [
@@ -1247,7 +1247,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "24 小时重叠"
+      "value": "24 小时后停用"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [

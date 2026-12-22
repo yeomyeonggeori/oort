@@ -198,7 +198,7 @@ describe("claim 실패: 막힌 링크의 안내가 종류별이다", () => {
     await submitClaim();
     await vi.waitFor(() => expect(q("claim-error")).not.toBeNull());
     const text = q("claim-error")!.textContent ?? "";
-    expect(text).toContain("24시간이 지나 만료되었습니다. 관리자에게 새 링크를 요청하세요.");
+    expect(text).toContain("24시간이 지나 만료되었어요. 관리자에게 새 링크를 요청하세요.");
     expect(text).not.toContain("설치를 실행한");
   });
 
@@ -222,7 +222,7 @@ describe("claim 실패: 막힌 링크의 안내가 종류별이다", () => {
     await submitClaim();
     await vi.waitFor(() => expect(q("claim-error")).not.toBeNull());
     const text = q("claim-error")!.textContent ?? "";
-    expect(text).toContain("이미 사용되었거나 새 링크로 바뀌었습니다");
+    expect(text).toContain("이미 사용되었거나 새 링크로 바뀌었어요");
     expect(text).toContain("로그인하세요");
     expect(text).toContain("관리자에게 새 링크를 요청하세요");
   });
@@ -268,6 +268,6 @@ describe("claim 입력칸: 규칙 안내와 오류 연결 (E-1 이월)", () => {
     mount();
     await submitClaim();
     await vi.waitFor(() => expect(q("claim-error")).not.toBeNull());
-    expect(q("claim-error")!.textContent).toContain("비밀번호에 사용할 수 없는 문자가 들어 있습니다.");
+    expect(q("claim-error")!.textContent).toContain("비밀번호에 사용할 수 없는 문자가 들어 있어요.");
   });
 });

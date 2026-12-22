@@ -214,19 +214,19 @@ describe("chain projection", () => {
 });
 
 describe("attempt order is what a person reads", () => {
-  it("counts the provider link as 1차", () => {
-    expect(hopOrdinal(0)).toBe("1차");
-    expect(hopOrdinal(1)).toBe("2차");
+  it("counts the provider link as 1번째", () => {
+    expect(hopOrdinal(0)).toBe("1번째");
+    expect(hopOrdinal(1)).toBe("2번째");
   });
 
   // The whole reason ordinals are derived from list order: delete the hop at
   // position 1 and the survivor still sits at position 2 on the server, but it
-  // is now the SECOND thing tried. Printing "3차" there would be a lie about
+  // is now the SECOND thing tried. Printing "3번째" there would be a lie about
   // what happens, and printing the raw position is wire vocabulary anyway.
   it("renumbers the label, never the stored position", () => {
     const draft = removeDraftRow(draftFromChain(CHAIN), "hop-1");
     expect(draft.map((row) => row.position)).toEqual([2]);
-    expect(hopOrdinal(0 + 1)).toBe("2차");
+    expect(hopOrdinal(0 + 1)).toBe("2번째");
   });
 });
 
@@ -287,7 +287,7 @@ describe("draft validation mirrors the server", () => {
   it("asks for an address before anything else", () => {
     expect(draftRowError(NEW_ROW)).toEqual({
       field: "baseUrl",
-      message: "provider 주소를 입력하세요.",
+      message: "AI 서비스 주소를 입력하세요.",
       next: "주소를 입력하면",
     });
   });
@@ -309,7 +309,7 @@ describe("draft validation mirrors the server", () => {
       draftRowError({ ...NEW_ROW, baseUrl: "https://api.example.com/v1" })
     ).toEqual({
       field: "bearer",
-      message: "새 provider는 키를 입력해야 저장돼요.",
+      message: "새 AI 서비스는 키를 입력해야 저장돼요.",
       next: "키를 입력하면",
     });
   });
@@ -320,7 +320,7 @@ describe("draft validation mirrors the server", () => {
   // state as a placeholder.
   it("states the same rule as a next action, for a row nobody has touched yet", () => {
     expect(draftBlockedHint([NEW_ROW], draftErrors([NEW_ROW]))).toBe(
-      "2차 provider 주소를 입력하면 저장할 수 있어요."
+      "2번째: 주소를 입력하면 저장할 수 있어요."
     );
   });
 
@@ -331,7 +331,7 @@ describe("draft validation mirrors the server", () => {
       { ...NEW_ROW, key: "new-4", position: 4 },
     ];
     expect(draftBlockedHint(draft, draftErrors(draft))).toBe(
-      "4차 provider 주소를 입력하면 저장할 수 있어요. 채워야 할 항목은 모두 2개예요."
+      "4번째: 주소를 입력하면 저장할 수 있어요. 채워야 할 항목은 모두 2개예요."
     );
   });
 
@@ -340,7 +340,7 @@ describe("draft validation mirrors the server", () => {
   it("does not promise a save while offline", () => {
     const hint = draftBlockedHint([NEW_ROW], draftErrors([NEW_ROW]), true);
     expect(hint).toBe(
-      "2차 provider 주소를 입력하면 연결이 돌아온 뒤에 저장할 수 있어요. 지금은 서버에 연결되어 있지 않아요."
+      "2번째: 주소를 입력하면 연결이 돌아온 뒤에 저장할 수 있어요. 지금은 서버에 연결되어 있지 않아요."
     );
     expect(hint).not.toContain("입력하면 저장할 수 있어요");
   });
@@ -450,7 +450,7 @@ describe("failure copy", () => {
   // read that as "this server has no chain yet", never as an empty chain.
   it("turns the pre-engine 404 into a sentence with a next step", () => {
     expect(chainErrorCopy(new ApiError(404, "HTTP 404"))).toBe(
-      "이 서버는 아직 프로바이더 연결 순서를 제공하지 않아요. 지금은 위의 provider 하나만 쓰여요. 서버를 업데이트한 뒤 다시 열어보세요."
+      "이 서버는 아직 연결 순서를 제공하지 않아요. 지금은 위의 AI 서비스 하나만 쓰여요. 서버를 업데이트한 뒤 다시 열어보세요."
     );
   });
 
@@ -459,17 +459,17 @@ describe("failure copy", () => {
     expect(chainErrorCopy(new Error("offline"))).toBeNull();
   });
 
-  it("relays the server's own 400 reason, because only it knows the rule", () => {
+  it("names the next action for a 400, and never prints the server's sentence (#8058)", () => {
     expect(
       chainSaveMessage(new ApiError(400, "duplicate chain position 2"))
     ).toBe(
-      "서버가 이 연결 순서를 받지 않았어요. 서버가 보고한 사유: duplicate chain position 2"
+      "서버가 이 연결 순서를 받지 않았어요. 주소와 키를 확인한 뒤 다시 저장하세요."
     );
   });
 
   it("answers a 403 with who can, not with a retry", () => {
     expect(chainSaveMessage(new ApiError(403, "forbidden"))).toBe(
-      "provider 연결은 이 서버의 운영자만 바꿀 수 있어요."
+      "AI 서비스 연결은 이 서버의 운영자만 바꿀 수 있어요."
     );
   });
 });
@@ -477,7 +477,7 @@ describe("failure copy", () => {
 describe("summary line", () => {
   it("says what a chain of one actually means", () => {
     expect(chainSummary(HEAD_ONLY)).toBe(
-      "예비 provider가 없어요. 첫 provider가 응답하지 않으면 그 실행은 실패해요."
+      "예비 AI 서비스가 없어요. 첫 AI 서비스가 응답하지 않으면 그 실행은 실패해요."
     );
   });
 
@@ -487,10 +487,10 @@ describe("summary line", () => {
   // 꺼둠 chip read as "both fallbacks are live", the opposite of the truth.
   it("reports the server's attemptable count and says the head is in it", () => {
     expect(chainSummary(CHAIN)).toBe(
-      "예비 provider 2개. 첫 provider까지 합쳐 지금 실제로 시도되는 경로는 2개예요."
+      "예비 AI 서비스 2개. 첫 AI 서비스까지 합쳐 지금 실제로 시도하는 곳은 2개예요."
     );
     expect(chainSummary({ ...CHAIN, attemptableCount: 1 })).toBe(
-      "예비 provider 2개. 첫 provider까지 합쳐 지금 실제로 시도되는 경로는 1개예요."
+      "예비 AI 서비스 2개. 첫 AI 서비스까지 합쳐 지금 실제로 시도하는 곳은 1개예요."
     );
   });
 
@@ -499,7 +499,7 @@ describe("summary line", () => {
   // key would be exactly the invented fact it was written to prevent.
   it("drops the attempt clause when the body carried no count", () => {
     const parsed = parseProviderChain({ entries: CHAIN.entries })!;
-    expect(chainSummary(parsed)).toBe("예비 provider 2개를 두었어요.");
+    expect(chainSummary(parsed)).toBe("예비 AI 서비스 2개를 두었어요.");
   });
 
   // The measured failure this whole path exists for: a body whose third entry
@@ -518,7 +518,7 @@ describe("summary line", () => {
       attemptableCount: 4,
     })!;
     expect(chainSummary(parsed)).toBe(
-      "이 서버가 보낸 항목 중 일부를 읽지 못해, 예비 provider가 몇 개인지 말할 수 없어요."
+      "이 서버가 보낸 항목 중 일부를 읽지 못해, 예비 AI 서비스가 몇 개인지 말할 수 없어요."
     );
     expect(chainSummary(parsed)).not.toMatch(/\d개/);
   });
@@ -564,7 +564,7 @@ describe("key field hint", () => {
     const { bearerLast4: _drop, ...noTail } = stored;
     expect(bearerHint(noTail)).toBe("키가 저장되어 있어요. 비워 두면 그대로 둬요.");
     expect(bearerHint({ ...noTail, bearerConfigured: false })).toBe(
-      "이 provider에는 저장된 키가 없어요. 키를 입력해야 실제로 시도돼요."
+      "저장된 키가 없어요. 키를 입력해야 실제로 시도돼요."
     );
   });
 });
@@ -575,7 +575,7 @@ describe("what the head row may claim", () => {
   // announced an attempt that never happens.
   it("does not promise an attempt for a head with no key", () => {
     expect(headClaim({ ...CHAIN.entries[0], bearerConfigured: false })).toBe(
-      "키가 없어 지금은 시도하지 않아요. 위의 provider 연결에서 키를 저장하면 가장 먼저 시도해요."
+      "키가 없어 지금은 시도하지 않아요. 위의 키 목록에서 키를 저장하면 가장 먼저 시도해요."
     );
   });
 
@@ -588,18 +588,18 @@ describe("what the head row may claim", () => {
         mode: "local-mock",
         bearerConfigured: false,
       })
-    ).toBe("가장 먼저 시도해요. 이 항목은 위의 provider 연결에서 바꿔요.");
+    ).toBe("가장 먼저 시도해요. 위의 키 목록에서 바꿔요.");
   });
 
   it("says a parked head is parked", () => {
     expect(headClaim({ ...CHAIN.entries[0], enabled: false })).toBe(
-      "꺼져 있어 시도하지 않아요. 이 항목은 위의 provider 연결에서 바꿔요."
+      "꺼져 있어 시도하지 않아요. 위의 키 목록에서 바꿔요."
     );
   });
 
   it("keeps the plain sentence for a live, keyed head", () => {
     expect(headClaim(CHAIN.entries[0])).toBe(
-      "가장 먼저 시도해요. 이 항목은 위의 provider 연결에서 바꿔요."
+      "가장 먼저 시도해요. 위의 키 목록에서 바꿔요."
     );
   });
 });
@@ -657,21 +657,21 @@ describe("probe results (entries[] + cascadeOk)", () => {
   it("labels each hop by attempt order and by what a turn would do", () => {
     expect(probeRows(ENTRIES)).toEqual([
       {
-        ordinal: "1차",
+        ordinal: "1번째",
         endpointLabel: "api.anthropic.com",
         tone: "warn",
         label: "다음으로 넘어감",
-        detail: "주소에 닿지 못했어요. 다음 provider로 넘어가요.",
+        detail: "주소에 닿지 못했어요. 다음 AI 서비스로 넘어가요.",
       },
       {
-        ordinal: "2차",
+        ordinal: "2번째",
         endpointLabel: "gateway.dawn.internal:8443",
         tone: "ok",
         label: "응답함",
-        detail: "이 provider가 지금 실행을 처리해요.",
+        detail: "지금 이 AI 서비스가 답해요.",
       },
       {
-        ordinal: "3차",
+        ordinal: "3번째",
         endpointLabel: "backup.dawn.internal",
         tone: "muted",
         label: "꺼둠",
@@ -700,13 +700,13 @@ describe("probe results (entries[] + cascadeOk)", () => {
     expect(rows[0].tone).toBe("danger");
     expect(rows[0].label).toBe("여기서 멈춤");
     expect(rows[0].detail).toBe(
-      "provider가 401로 답했어요. 다음 provider로 넘겨도 같은 이유로 실패하므로 여기서 멈춰요."
+      "AI 서비스가 401로 답했어요. 다음 AI 서비스로 넘겨도 같은 이유로 실패하므로 여기서 멈춰요."
     );
   });
 
   // 로 / 으로 is decided by how the NUMBER is spoken, and the codes an operator
   // meets most (500, 503, 400, 403, 406) are exactly the ones that close on a
-  // consonant. "provider가 503로 답했습니다." was on screen.
+  // consonant. "AI 서비스가 503로 답했어요." was on screen.
   it("attaches the particle the status code is actually spoken with", () => {
     const rows = probeRows([
       { ...ENTRIES[0], reason: "provider_status_500" },
@@ -714,7 +714,7 @@ describe("probe results (entries[] + cascadeOk)", () => {
       { ...ENTRIES[0], reason: "provider_status_406" },
       { ...ENTRIES[0], reason: "provider_status_401" },
     ]);
-    expect(rows.map((row) => row.detail.split(" ")[1])).toEqual([
+    expect(rows.map((row) => row.detail.split(" ")[2])).toEqual([
       "500으로",
       "403으로",
       "406으로",
@@ -731,10 +731,10 @@ describe("probe results (entries[] + cascadeOk)", () => {
       { ...ENTRIES[0], reason: "provider_rate_limited" },
     ]);
     expect(rows[0].detail).toBe(
-      "provider가 503으로 답했어요. 다음 provider로 넘어가요."
+      "AI 서비스가 503으로 답했어요. 다음 AI 서비스로 넘어가요."
     );
     expect(rows[1].detail).toBe(
-      "요청 한도를 넘었어요. 다음 provider로 넘어가요."
+      "요청 한도를 넘었어요. 다음 AI 서비스로 넘어가요."
     );
     expect(rows.every((row) => !row.detail.includes("응답하지 않아"))).toBe(true);
   });
@@ -746,9 +746,9 @@ describe("probe results (entries[] + cascadeOk)", () => {
   it("reads a mock-mode hop as a mode, not as a failure", () => {
     const rows = probeRows([MOCK_HEAD]);
     expect(rows[0].tone).toBe("muted");
-    expect(rows[0].label).toBe("목 모드");
+    expect(rows[0].label).toBe("예시 답변");
     expect(rows[0].detail).toBe(
-      "모드가 목으로 되어 있어 이번 확인에서는 실제 provider를 부르지 않았어요."
+      "예시 답변만 보내는 설정이라 이번 확인에서는 실제 AI 서비스를 부르지 않았어요."
     );
   });
 
@@ -759,7 +759,7 @@ describe("probe results (entries[] + cascadeOk)", () => {
   it("headlines a fallen-over-but-serving chain as serving", () => {
     expect(cascadeProbeSummary(true, ENTRIES)).toEqual({
       tone: "ok",
-      text: "2차 provider가 응답했어요. 확인한 2개 중 1개가 응답해요.",
+      text: "2번째 AI 서비스가 응답했어요. 확인한 2개 중 1개가 응답해요.",
     });
   });
 
@@ -768,7 +768,7 @@ describe("probe results (entries[] + cascadeOk)", () => {
       cascadeProbeSummary(false, [ENTRIES[0], { ...ENTRIES[1], ok: false }])
     ).toEqual({
       tone: "warn",
-      text: "확인한 provider 2개 중 응답한 곳이 없어요. 지금은 실행이 실패해요.",
+      text: "확인한 AI 서비스 2개 중 응답한 곳이 없어요. 지금은 실행이 실패해요.",
     });
   });
 
@@ -779,7 +779,7 @@ describe("probe results (entries[] + cascadeOk)", () => {
     const summary = cascadeProbeSummary(false, [MOCK_HEAD]);
     expect(summary).toEqual({
       tone: "muted",
-      text: "확인할 수 있는 실제 provider가 없어요. 모드가 목으로 되어 있어 이번 확인은 어디에도 요청하지 않았어요.",
+      text: "확인할 AI 서비스가 없어요. 예시 답변만 보내는 설정이라 이번 확인은 어디에도 요청하지 않았어요.",
     });
     expect(summary.text).not.toContain("실패");
   });
@@ -794,41 +794,41 @@ describe("probe results (entries[] + cascadeOk)", () => {
       ])
     ).toEqual({
       tone: "warn",
-      text: "확인한 provider 1개 중 응답한 곳이 없어요. 목 모드 provider는 이번 확인에서 부르지 않았어요.",
+      text: "확인한 AI 서비스 1개 중 응답한 곳이 없어요. 예시 답변만 보내는 곳은 이번 확인에서 부르지 않았어요.",
     });
   });
 
   it("says so when every hop is parked", () => {
     expect(cascadeProbeSummary(false, [{ ...ENTRIES[2], position: 0 }])).toEqual({
       tone: "warn",
-      text: "켜져 있는 provider가 없어요. 하나 이상 켜야 실행할 수 있어요.",
+      text: "켜져 있는 AI 서비스가 없어요. 하나 이상 켜야 실행할 수 있어요.",
     });
   });
 
-  // A flag with no matching row would otherwise name "0차", a hop that does not
+  // A flag with no matching row would otherwise name "0번째", a hop that does not
   // exist. The rows are the more trustworthy answer when the two disagree.
   it("trusts the rows over a cascadeOk flag they do not support", () => {
     expect(cascadeProbeSummary(true, [{ ...ENTRIES[0], ok: false }])).toEqual({
       tone: "warn",
-      text: "확인한 provider 1개 중 응답한 곳이 없어요. 지금은 실행이 실패해요.",
+      text: "확인한 AI 서비스 1개 중 응답한 곳이 없어요. 지금은 실행이 실패해요.",
     });
   });
 
   it("translates every reason the probe can emit, generated ones included", () => {
     expect(probeReasonCopy("not_external_provider")).toBe(
-      "모드가 목으로 되어 있어 실제 provider를 부르지 않아요."
+      "예시 답변만 보내는 설정이라 실제 AI 서비스를 부르지 않아요."
     );
     expect(probeReasonCopy("provider_not_configured")).toBe("주소나 키가 비어 있어요.");
     expect(probeReasonCopy("provider_rate_limited")).toBe("요청 한도를 넘었어요.");
     expect(probeReasonCopy("probe_not_run")).toBe("확인이 끝나지 않았어요.");
-    expect(probeReasonCopy("provider_status_503")).toBe("provider가 503으로 답했어요.");
+    expect(probeReasonCopy("provider_status_503")).toBe("AI 서비스가 503으로 답했어요.");
     expect(probeReasonCopy(undefined)).toBe("");
     // #2960 reasons (#2975): they were reaching the table as 「서버가 보고한 사유: …」.
     expect(probeReasonCopy("provider_egress_denied")).toBe(
-      "사설·루프백·메타데이터 주소라 서버가 부르지 않았어요. 같은 망의 provider를 쓰려면 서버 운영자가 AGENT_PROVIDER_ALLOW_LOCAL_LOOPBACK=1을 켜고 그 호스트를 AGENT_PROVIDER_LOCAL_HOSTS에 넣어야 해요."
+      "사내망이나 같은 컴퓨터의 주소라 서버가 부르지 않았어요. 이 주소를 쓰려면 서버 운영자가 서버 설정에서 허용해야 해요."
     );
     expect(probeReasonCopy("provider_invalid_response")).toBe(
-      "주소가 provider API가 아닌 것 같아요. API 주소(예: …/v1)인지 확인하세요."
+      "AI 서비스의 API 주소가 아닌 것 같아요. 주소(예: …/v1)인지 확인하세요."
     );
   });
 
@@ -836,13 +836,13 @@ describe("probe results (entries[] + cascadeOk)", () => {
   // wrong or rotated away. It was reaching the screen as the machine label.
   it("translates the auth failure the classifier names in its own comment", () => {
     expect(probeReasonCopy("provider_auth_failed")).toBe(
-      "provider가 저장된 키를 받아들이지 않았어요."
+      "AI 서비스가 저장된 키를 받아들이지 않았어요."
     );
   });
 
-  it("names an unmapped reason as the server's report, never bare", () => {
+  it("never prints an unmapped machine reason (#8058)", () => {
     expect(probeReasonCopy("brand_new_label")).toBe(
-      "서버가 보고한 사유: brand_new_label"
+      "연결을 확인하지 못했어요."
     );
   });
 
@@ -908,7 +908,7 @@ describe("a stored hop moved to another origin", () => {
     });
     expect(bearerHint(moved)).toBe(ORIGIN_CHANGED_KEY_HINT);
     expect(draftBlockedHint([moved], draftErrors([moved]))).toBe(
-      "2차 provider 바뀐 주소의 키를 입력하면 저장할 수 있어요."
+      "2번째: 바뀐 주소의 키를 입력하면 저장할 수 있어요."
     );
     // With a key typed the row saves, and the key goes on the wire.
     const keyed = { ...moved, bearer: "sk-new-origin-key" };

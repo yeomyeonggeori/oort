@@ -78,7 +78,7 @@ describe("기본 AI 표의 「고르지 않으면」 문장은 코어 판정과 
     expect(absent.state).toBe("blocked");
     expect(defaultAiUnsetSentence("teamAgent", "absent")).toContain("답할 수 없어요");
     const mock = resolveRow("teamAgent", {}, input(STATES.mock));
-    expect(mock.using).toBe("모의 응답");
+    expect(mock.using).toBe("예시 답변");
     expect(defaultAiUnsetSentence("teamAgent", "mock")).toContain("예시 답변");
     for (const status of ["absent", "mock", "present"] as const) {
       expect(defaultAiUnsetSentence("teamAgent", status)).toContain("내 구독은 쓰지 않아요");
@@ -112,6 +112,7 @@ describe("키 표의 보조 계산", () => {
   it("회사 이름: 아는 주소만 이름을 붙이고 모르는 주소는 주소 그대로", () => {
     expect(teamKeyCompany(koFm, "https://api.anthropic.com/v1")).toEqual({ name: "Anthropic", models: "Claude 모델" });
     expect(teamKeyCompany(koFm, "https://api.openai.com/v1")).toEqual({ name: "OpenAI", models: "GPT 모델" });
+    expect(teamKeyCompany(koFm, "https://api.x.ai/v1")).toEqual({ name: "xAI", models: null });
     expect(teamKeyCompany(koFm, "https://gateway.corp.example/v1")).toEqual({ name: "gateway.corp.example", models: null });
   });
 

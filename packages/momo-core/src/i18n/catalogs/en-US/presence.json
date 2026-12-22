@@ -8,6 +8,7 @@
   "presence.menu.cardLabel": "{name}. {trigger}",
   "presence.menu.cardLabelCustom": "{name}. {trigger}. {custom}",
   "presence.menu.statusRow": "Status",
+  "presence.menu.statusDisconnected": "Disconnected",
   "presence.menu.dndPickUntil": "Set end time",
   "presence.menu.setStatusMessage": "Set status message",
   "presence.dnd.hint": "Others can see this. Notifications are paused too.",

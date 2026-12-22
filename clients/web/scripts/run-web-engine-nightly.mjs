@@ -120,6 +120,12 @@ function buildGateCatalog(engines) {
     { name: "gate:pin", phase: "prod-dist", script: "gates/gate-pin.mjs" },
     { name: "gate:quote", phase: "prod-dist", script: "gates/gate-quote.mjs" },
     { name: "gate:refresh-tabs", phase: "prod-dist", script: "gates/gate-refresh-tabs.mjs" },
+    {
+      name: "gate:request-card",
+      phase: "prod-dist",
+      script: "gates/gate-request-card.mjs",
+      env: engineEnv("REQUEST_CARD_GATE_ENGINES", engines),
+    },
     { name: "gate:scroll", phase: "prod-dist", script: "gates/gate-scroll.mjs" },
     {
       name: "gate:send-follow",

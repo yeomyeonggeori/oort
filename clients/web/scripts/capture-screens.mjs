@@ -1048,7 +1048,7 @@ const BODIES = [
     "배포 전 확인할 것은 **롤백 경로**입니다.\n" +
       "- `make deploy` 는 이전 태그를 남깁니다\n" +
       "- 실패하면 *즉시* 이전 태그로 되돌립니다\n" +
-      "자세한 절차는 [배포 문서](https://momo.example/docs/deploy)에 있습니다.\n" +
+      "자세한 절차는 [배포 문서](https://momo.example/docs/deploy)에 있어요.\n" +
       "```sh\nmake deploy TAG=v0.4.2\n```",
   ],
   // design-review 1R B1. Two things a picture has to show, not just a unit test:
@@ -1514,7 +1514,7 @@ function makeDmMessages() {
   const base = FIXTURE_NOW - 12 * 60_000;
   const spoken = [
     [ME, "어제 올린 relay 패치, DM으로 짧게만 확인할게요. 롤백 절차는 그대로죠?"],
-    [HERMES, "그대로입니다. outbox 재처리 스크립트만 먼저 돌리면 됩니다."],
+    [HERMES, "그대로예요. outbox 재처리 스크립트만 먼저 돌리면 됩니다."],
     [ME, "좋아요. 배포 끝나면 여기로 결과만 남겨주세요."],
   ].map(([author, body], i) => ({
     id: `capture-dm-${i + 1}`,
@@ -1622,21 +1622,21 @@ const AGENT_TOOL_CATALOG = {
       description: "멈춘 작업 세션을 이어서 시작합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
     {
       name: "agent.pause",
       description: "에이전트를 일시정지합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
     {
       name: "message.post",
       description: "채널에 메시지를 올립니다. 에이전트는 이미 자기 답변 경로로 말합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
   ],
 };
@@ -1906,6 +1906,135 @@ const MEMORY_ITEMS = [
     sourceCount: 1,
   }),
 ];
+// 설정 › 보안의 금고(#8102). 서버가 지금 내려주는 모양 그대로다: 마지막 사용 시각은 늘 비어 있고, 준비되지 않은 줄은 `no_data`다.
+const vaultRow = (key, scope, value) =>
+  value === null
+    ? { key, scope, status: "no_data", source: null, checkedAtMs: null, value: null }
+    : { key, scope, status: "ok", source: "provider_link", checkedAtMs: FIXTURE_NOW, value };
+const VAULT_MY_KEY = "00000000-0000-7000-8000-0000000005a1";
+const VAULT_STATUS = {
+  schema: "momo.vault.status.v0",
+  workspaceId: WORKSPACE_ID,
+  observedAtMs: FIXTURE_NOW,
+  viewer: { memberId: ME, workspaceRole: "owner", isInstallationOperator: true, isWorkspaceAdmin: true },
+  sections: {
+    installation: {
+      status: "ok",
+      source: "installation_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [vaultRow("installation.key_generations", "installation", null)],
+    },
+    workspace: {
+      status: "ok",
+      source: "workspace_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [
+        vaultRow("workspace.visible_team_keys", "workspace", {
+          totalCount: 2,
+          items: [
+            { keyRef: "srv-primary", origin: "server_config", role: "primary", endpointLabel: "https://api.anthropic.com/v1" },
+            { keyRef: "srv-backup-1", origin: "server_config", role: "backup", endpointLabel: "https://api.openai.com/v1" },
+          ],
+        }),
+        vaultRow("workspace.legacy_assigned_keys", "workspace", {
+          activeCount: 3,
+          revokedCount: 0,
+          items: [
+            [VAULT_MY_KEY, ME, "anthropic", "https://api.anthropic.com/v1", 12],
+            ["00000000-0000-7000-8000-0000000005a2", "019f9a01-0000-7000-8000-000000000401", "openai", "https://api.x.ai/v1", 120],
+            ["00000000-0000-7000-8000-0000000005a3", "019f9a01-0000-7000-8000-000000000499", "openai", "https://api.openai.com/v1", 40],
+          ].map(([keyRef, ownerMemberId, format, endpointLabel, days]) => ({
+            keyRef,
+            ownerMemberId,
+            format,
+            endpointLabel,
+            assignmentStatus: "active",
+            issuedAtMs: FIXTURE_NOW - days * 86_400_000,
+            revokedAtMs: null,
+          })),
+        }),
+        vaultRow("workspace.direct_personal_key_suspensions", "workspace", null),
+      ],
+    },
+    personal: {
+      status: "ok",
+      source: "personal_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [
+        vaultRow("personal.assigned_keys", "personal", {
+          activeCount: 1,
+          revokedCount: 0,
+          items: [
+            {
+              keyRef: VAULT_MY_KEY,
+              origin: "legacy_assigned",
+              format: "anthropic",
+              endpointLabel: "https://api.anthropic.com/v1",
+              alias: "릴리스 노트 초안용",
+              billingAccount: null,
+              status: "active",
+              issuedAtMs: FIXTURE_NOW - 12 * 86_400_000,
+              revokedAtMs: null,
+              lastUsedAtMs: null,
+              checkedAtMs: FIXTURE_NOW,
+            },
+          ],
+        }),
+        vaultRow("personal.direct_keys", "personal", null),
+        vaultRow("personal.app_connections", "personal", null),
+      ],
+    },
+  },
+};
+
+// 에이전트별 팀 기억 허용(#8102): 서버가 아는 모델 이름 하나, 긴 이름 하나, 모르는 것 하나(이름은 비고 까닭만 온다).
+const AGENT_GRANTS = [
+  {
+    agentId: HERMES,
+    handle: "hermes",
+    displayName: "hermes",
+    owner: { id: ME, displayName: "한지후" },
+    modelLicenseOwner: "team",
+    modelName: "claude-sonnet-4-6",
+  },
+  {
+    agentId: "019f9a01-0000-7000-8000-000000000404",
+    handle: "kim-intern",
+    displayName: "김인턴",
+    classification: "personal",
+    owner: { id: "019f9a01-0000-7000-8000-000000000401", displayName: "박지훈" },
+    invocationScope: "owner_only",
+    callableBy: "owner_only",
+    modelLicenseOwner: "owner",
+    modelName: "openrouter/anthropic/claude-sonnet-4-6-20260930-long-context-preview",
+  },
+  {
+    agentId: "019f9a01-0000-7000-8000-000000000405",
+    handle: "release-bot",
+    displayName: "릴리스 봇",
+    executionPlace: "external_connection",
+    authLocation: "external_provider",
+    modelLicenseOwner: "external_runtime",
+    modelUnknownReason: "external_runtime",
+  },
+].map((grant) => ({
+  status: "active",
+  classification: "team",
+  classificationStatus: "classified",
+  invocationScope: "workspace",
+  callableBy: "teammates",
+  executionPlace: "shared_runner",
+  authLocation: "server_vault",
+  modelName: null,
+  modelUnknownReason: null,
+  grantState: "not_granted",
+  adminGranted: false,
+  ownerOptedOut: false,
+  teammateDeviceDeliveryAllowed: false,
+  canReadTeamMemory: false,
+  ...grant,
+}));
+
 const MEMORY_NOTICE = {
   enabled: true,
   paused: false,
@@ -2625,8 +2754,9 @@ async function installMocks(context, { resetHarness = true } = {}) {
     json(route, MEMORY_NOTICE)
   );
   await context.route("**/v1/workspaces/*/memory/agent-grants", (route) =>
-    json(route, { schema: "momo.memory.agent_grants.v1", agents: [] })
+    json(route, { schema: "momo.memory.agent_grants.v1", agents: AGENT_GRANTS })
   );
+  await context.route("**/v1/workspaces/*/vault/status", (route) => json(route, VAULT_STATUS));
   await context.route("**/v1/workspaces/*/event-subscriptions", (route) =>
     route.request().method() === "GET"
       ? json(route, { eventSubscriptions: [] })
@@ -3387,8 +3517,8 @@ async function captureSidebarD4(page, scheme, shots) {
 
   // B-1 red proof: 순수 키보드 왕복. hover 없이 Tab 으로 + 에 닿고, 연 뒤
   // Esc 하면 포커스가 + 로 돌아와야 한다. BODY 추락은 회귀.
-  // 출발점은 채널 섹션의 접기 단추다: 옛 판은 검색 줄(`nav-search`)에서 Tab 두 번이었으나 그 사이에 목적지 줄(인박스·멤버·
-  // AI·에이전트·작업)과 다른 섹션이 들어서(#3334) 「Tab 두 번」이 + 에 닿는다는 가정이 낡았다(#5048).
+  // 출발점은 채널 섹션의 접기 단추다: 옛 판은 검색 줄(`nav-search`)에서 Tab 두 번이었으나 그 사이에 목적지 줄(인박스·업무·
+  // 멤버·AI)과 다른 섹션이 들어서(#3334) 「Tab 두 번」이 + 에 닿는다는 가정이 낡았다(#5048).
   // + 는 머리에 포커스가 들어와야 마운트되는 호버 클러스터다(rest에는 없다). 접기 단추에 포커스가 간 뒤 그것이 서기를
   // 기다려야 한다 — 기다리지 않고 Tab을 누르면 아직 없는 +를 건너뛰고 첫 채널 행으로 간다(#5048).
   // 프로그램이 건 포커스(`focus()`)는 키보드 포커스(`:focus-visible`)가 아니라 클러스터가 서지 않는다: 키로 한 걸음 물러났다
@@ -3902,8 +4032,8 @@ async function captureStarredSection(page, scheme, shots) {
   const starred = page.getByTestId("sidebar-section-starred");
   await starred.waitFor({ state: "visible" });
   // **맨 위**다. 파생 섹션의 순위는 코어가 정하고, 그 사실이 화면에서도 참인지를
-  // 여기서 본다. 「에이전트·작업」 목적지 무리(`sidebar-section-agent-work`)는 채널 목록 바깥의 고정 위쪽이라
-  // 순위 대상이 아니다 — 채널 목록(`channel-list`) 안의 섹션만 센다(#5048).
+  // 여기서 본다. 목적지 줄은 채널 목록 바깥의 고정 위쪽이라 순위 대상이 아니다 — 채널 목록(`channel-list`)
+  // 안의 섹션만 센다(#5048).
   const first = await page.evaluate(`(() => {
     const sections = Array.from(
       document.querySelectorAll('[data-testid="channel-list"] [data-testid^="sidebar-section-"]')
@@ -5112,7 +5242,7 @@ async function captureComposerCatalogFailure(page, context, scheme, shots) {
   })()`);
   if (
     proof.status !== "error" ||
-    !proof.text.includes("이모티콘 목록을 불러오지 못했습니다.") ||
+    !proof.text.includes("이모티콘 목록을 불러오지 못했어요.") ||
     !proof.text.includes("다시 시도") ||
     proof.buttonType !== "button" ||
     !proof.inForm ||
@@ -5636,15 +5766,37 @@ async function assertHoverToolbarPlacement(page, where) {
       const clamped = Boolean(
         a && pane && gutter > want && (Math.abs(t.left - pane.left) <= 2 || Math.abs(t.right - pane.right) <= 2)
       );
+      // 위 · 아래 자리가 모두 막히면 막대는 자기 줄의 빈 옆자리로 비킨다(placeBesideBubble, #8057). 설 수 있는 옆자리는 둘뿐이다:
+      // 자기 글자(시각까지)에서 8 떨어진 곳, 말풍선 모서리에 딱 붙은 곳. 이때의 가로 끝은 행이 아니라 대화 판이다.
+      const own = [];
+      const body = a ? row.querySelector('[data-row-body]') : null;
+      if (body) {
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const parent = walker.currentNode.parentElement;
+          if (!(walker.currentNode.textContent || '').trim() || parent?.closest('[role="toolbar"]')) continue;
+          if (parent?.checkVisibility?.() === false) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          own.push(...range.getClientRects());
+        }
+      }
+      const edge = a && (mine ? t.right : t.left);
+      const spots = a
+        ? mine
+          ? [Math.min(a.left, ...own.map((x) => x.left)) - 8, a.left]
+          : [Math.max(a.right, ...own.map((x) => x.right)) + 8, a.right]
+        : [];
+      const beside = spots.some((spot) => Math.abs(edge - spot) <= 2);
+      const bounds = beside && pane ? pane : r;
       return {
         seq: row.getAttribute('data-seq'),
-        within:
-          t.left >= r.left - 1 &&
-          t.right <= r.right + 1,
+        within: t.left >= bounds.left - 1 && t.right <= bounds.right + 1,
         gutter,
         want,
+        beside,
         fromTop: Math.round(t.top - r.top),
-        gutterOk: clamped || Math.abs(gutter - want) <= 2,
+        gutterOk: beside || clamped || Math.abs(gutter - want) <= 2,
       };
     });
   })()`);
@@ -5664,7 +5816,7 @@ async function assertHoverToolbarPlacement(page, where) {
     );
   }
   console.log(
-    `  호버 툴바 위치 ${where}: ${info.length}개, 가로 자리 ${info[0].gutter}px · 상단 ${info[0].fromTop}px`
+    `  호버 툴바 위치 ${where}: ${info.length}개${info[0].beside ? " · 옆자리" : ""}, 가로 자리 ${info[0].gutter}px · 상단 ${info[0].fromTop}px`
   );
 }
 
@@ -6764,7 +6916,7 @@ async function assertColdAnchorMissBanners(
     const banner = unknownPage.getByTestId("chat-anchor-missed");
     await banner.waitFor({ state: "visible", timeout: 8_000 });
     const text = (await banner.innerText()).trim();
-    if (!text.includes("찾지 못했습니다")) {
+    if (!text.includes("찾지 못했어요")) {
       throw new Error(
         `[${where}] 없는 msg(unknown) 배너가 이유를 말하지 않는다: ${text}`
       );
@@ -9439,7 +9591,7 @@ async function sceneSettingsSection(kit, section, heading, name) {
   // 찍지 못하던 이유가 정확히 그것(라우트 부재 → 404 → 경계)이었으므로, 픽스처가
   // 다시 새면 캡처가 조용히 빨간 판을 남기는 대신 여기서 죽어야 한다.
   const boundary = await settingsSweep
-    .getByText("이 설정을 열지 못했습니다")
+    .getByText("이 설정을 열지 못했어요")
     .count();
   if (boundary > 0) {
     throw new Error(`[설정 ${heading} ${scheme}] 에러 경계가 그려졌다 — 픽스처 누락`);
@@ -10783,7 +10935,7 @@ async function captureSearchScopeScenes(browser, scheme) {
     () =>
       (
         document.querySelector('[data-testid="search-empty"]')?.textContent ?? ""
-      ).includes("에는 없습니다") === false
+      ).includes("에는 없어요") === false
   );
   const escalated = await page.getByTestId("search-empty-escalate").count();
   if (escalated !== 0) {
@@ -13134,7 +13286,7 @@ async function captureHostedDisconnectScenes(browser, scheme) {
       await plugin.getByTestId("cleanup-disposition").getByRole("radio").first().check();
       await plugin
         .getByTestId("cleanup-evidence")
-        .fill("플러그인 관리 화면에서 등록을 삭제했습니다");
+        .fill("플러그인 관리 화면에서 등록을 삭제했어요");
       await sceneClick(plugin, plugin.getByTestId("cleanup-save"));
       await sceneClick(plugin, plugin.getByTestId("cleanup-save-confirm"));
       await page.getByTestId("hosted-disconnect-failure").waitFor({ state: "visible" });
@@ -15462,13 +15614,21 @@ const PAGE_SWEEP = [
   { name: "work-console", hash: "/work?view=console", text: "작업 세션" },
   { name: "memory", hash: "/memory", text: "롤백은 이전 태그를" },
   { name: "memory-settings", hash: "/memory/settings", text: "기억 초기화" },
+  { name: "memory-grants", hash: "/memory/settings", ready: "memory-agent-grants-list", height: 1800 },
+  {
+    name: "memory-grant-confirm",
+    hash: "/memory/settings",
+    ready: "memory-agent-grants-list",
+    click: "memory-agent-grant-switch-kim-intern",
+    opened: "memory-agent-grant-confirm-dialog",
+  },
   { name: "ai-overview", hash: "/ai", ready: "ai-hub-overview" },
   { name: "ai-agents", hash: "/ai/agents", text: "에이전트별" },
   { name: "ai-external", hash: "/ai/external", text: "채널로 들어오는 주소" },
   { name: "ai-external-github", hash: "/ai/external/github", text: "GitHub 알림" },
   { name: "directory", hash: "/directory", ready: "directory-row", phoneOnly: true },
   { name: "settings-shortcuts", hash: "/settings?section=shortcuts", ready: "settings-route" },
-  { name: "settings-security", hash: "/settings?section=security", ready: "settings-route" },
+  { name: "settings-security", hash: "/settings?section=security", ready: "security-personal-vault", height: 1500 },
   { name: "settings-release-notes", hash: "/settings?section=releaseNotes", ready: "settings-route" },
   { name: "settings-dev-tools", hash: "/settings?section=devTools", ready: "settings-route" },
   { name: "settings-notifications", hash: "/settings?section=notifications", ready: "settings-route", phoneOnly: true },
@@ -15488,7 +15648,8 @@ async function capturePageSweep(browser, scheme) {
       if (target.phoneOnly && suffix === "") continue;
       await sceneRun.scene(`page-${target.name}${suffix}`, scheme, async () => {
         const context = await browser.newContext({
-          viewport,
+          // 접히는 구획까지 한 장에 담아야 하는 화면만 창을 길게 연다.
+          viewport: target.height ? { ...viewport, height: target.height } : viewport,
           deviceScaleFactor: 2,
           colorScheme: scheme,
           reducedMotion: "reduce",
@@ -15508,6 +15669,12 @@ async function capturePageSweep(browser, scheme) {
           ? page.getByTestId(target.ready)
           : page.getByText(target.text);
         await ready.first().waitFor({ state: "visible" });
+        if (target.click) {
+          await sceneClick(page, page.getByTestId(target.click));
+          await page.getByTestId(target.opened).waitFor({ state: "visible" });
+        }
+        // 로그인 단추를 누른 자리에 남은 커서가 줄 하나를 가리킨 채 찍히지 않게 한다.
+        await page.mouse.move(0, 0);
         await page.waitForLoadState("networkidle");
         await page.waitForTimeout(250);
         await waitForAnimations(page);

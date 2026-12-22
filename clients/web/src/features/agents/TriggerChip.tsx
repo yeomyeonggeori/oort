@@ -60,6 +60,9 @@ import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 // 눌리지 않는다: 행에 포인터가 오면 그 자리가 시각으로 바뀌므로(아래) 누를 수 있는 단추를 거기 둘 수 없다.
 // =============================================================================
 
+/** 승인을 기다리는 칩의 두 낱말: 내가 답할 것 · 남이 답할 것. */
+const APPROVAL_WORD_KEYS = ["timeline.ask.needsReply", "sidebar.now.stepWaiting"] as const;
+
 function Face({ word, mark }: { word: string; mark: TriggerChipMark }) {
   return (
     <span className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
@@ -160,7 +163,7 @@ export function TriggerChipView({
             <Face word={chip.word} mark={chip.mark} />
           </span>
           {reserve &&
-            triggerChipFaces(formatMessage).filter((face) => `${face.word}|${face.mark}` !== current).map((face) => (
+            triggerChipFaces(formatMessage, APPROVAL_WORD_KEYS.map((key) => formatMessage(key))).filter((face) => `${face.word}|${face.mark}` !== current).map((face) => (
               <span
                 key={`${face.word}|${face.mark}`}
                 aria-hidden="true"
@@ -219,7 +222,11 @@ function useTriggerChip(runs: readonly AgentRunProgress[], directory: Directory)
     runs,
     (memberId) => memberNameParts(directory, memberId, fallbackName),
     nowMs,
-    { formatMessage }
+    {
+      formatMessage,
+      // 「승인 필요」는 누를 수 없는 말이라 웹에서 걷었다(#8066 · #8075): 내가 답할 것과 남을 기다리는 것을 가른다.
+      approvalWordFor: (run) => formatMessage(APPROVAL_WORD_KEYS[runBundleSnapshot(run)?.canDecide === true ? 0 : 1]),
+    }
   );
 }
 

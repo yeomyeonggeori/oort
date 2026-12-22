@@ -21,7 +21,7 @@ import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
 import { StatusChip } from "@/design/ui/status-chip";
 import { ToolMarkTile } from "./toolCardParts";
-import { AI_PILL_CHIP_TONE, aiPillChipIcon } from "./toolCardTone";
+import { StateWord } from "../StateWord";
 import { HarnessLoginDialog } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import type { LoginController, LoginControllerState } from "@/features/welcome/harnessLogin/loginController";
 import type { UnlinkController, UnlinkControllerState } from "@/features/welcome/harnessLogin/unlinkController";
@@ -232,19 +232,11 @@ export function HarnessCard({
         <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
           {desktop && (
             <span data-testid={`tool-card-${harness}-login-pill`} data-view={view}>
-              <StatusChip
-                tone={AI_PILL_CHIP_TONE[harnessLoginTone(view)]}
-                data-tone={harnessLoginTone(view)}
-                icon={aiPillChipIcon(harnessLoginTone(view))}
-              >
-                {formatMessage(HARNESS_LOGIN_VIEW_KEYS[view])}
-              </StatusChip>
+              <StateWord tone={harnessLoginTone(view)}>{formatMessage(HARNESS_LOGIN_VIEW_KEYS[view])}</StateWord>
             </span>
           )}
           <span data-testid={`tool-card-${harness}-host-pill`} data-view={host}>
-            <StatusChip tone={AI_PILL_CHIP_TONE[hostTone(host)]} data-tone={hostTone(host)} icon={aiPillChipIcon(hostTone(host))}>
-              {formatMessage(HOST_VIEW_KEYS[host])}
-            </StatusChip>
+            <StateWord tone={hostTone(host)}>{formatMessage(HOST_VIEW_KEYS[host])}</StateWord>
           </span>
         </div>
       </div>

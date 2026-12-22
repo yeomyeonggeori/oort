@@ -268,7 +268,7 @@ function StatusSheetBody({
                   label: formatMessage(CUSTOM_STATUS_EXPIRY_LABEL_KEY),
                   value: expiryValue,
                 })}
-                accessibilityHint="상태가 사라질 때를 고릅니다."
+                accessibilityHint="상태가 사라질 때를 골라요."
                 testID="status-expiry-row"
               />
               {expiryOpen
@@ -300,7 +300,7 @@ function StatusSheetBody({
                     setText(presetLabel);
                   }}
                   accessibilityLabel={presetLabel}
-                  accessibilityHint="상태 글을 이것으로 채웁니다."
+                  accessibilityHint="상태 글을 이것으로 채워요."
                   testID={`status-preset-${preset.id}`}
                 />
                 );

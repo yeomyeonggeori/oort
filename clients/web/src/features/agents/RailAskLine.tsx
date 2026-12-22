@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
@@ -12,6 +12,7 @@ import { inboxTargetPath } from "@/features/inbox/anchor";
 import { InboxApprovalActions } from "@/features/inbox/InboxApprovalActions";
 import { APPROVAL_VERB_KEYS } from "@/features/timeline/ApprovalActions";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useFits } from "./useFits";
 
 // =============================================================================
 // 입력창 위에서 묻고 바로 답하는 한 줄 (#8066, 시안 W1).
@@ -24,23 +25,6 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 단추는 물음이 **한 줄에 다 보일 때만** 선다(근거를 못 읽은 채 누르게 하지 않는다). 안 들어가거나 카드를 봐야 하는 물음은 「열어서
 // 결정」이다. 끊겼으면 단추 대신 까닭이 선다.
 // =============================================================================
-
-/** 물음이 단추 자리를 뺀 폭에 다 들어가는가. */
-function useFits(question: string | null) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [fits, setFits] = useState(false);
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (node === null) return;
-    const measure = () => setFits(node.clientWidth > 0 && node.scrollWidth <= node.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [question]);
-  return { ref, fits };
-}
 
 function AskActions({
   ask,

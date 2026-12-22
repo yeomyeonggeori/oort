@@ -133,7 +133,7 @@ export const AI_GLOSSARY_ABSORBS: Readonly<Record<AiGlossaryId, readonly string[
 
 /** 시안 용어집 아래 「금지」 줄. **화면에 렌더하면 안 된다**(옛 말을 인용하는 문장이다). design-preflight-allow: 금지어를 말하는 문장이라 옛 말을 인용한다(화면에는 그려지지 않는다, #3445). */
 export const AI_GLOSSARY_BANS =
-  "「AI 연결」은 허브 이름 「AI」로 흡수해요. 「합류」는 화면에서 안 써요(만들기·초대). 영어 약자 MCP·Agent Port는 외부 에이전트 연결 상세 화면의 괄호 안에서만 써요.";
+  "「AI 연결」은 허브 이름 「AI」로 흡수해요. 「합류」는 화면에서 안 써요(만들기·초대). 영어 약자 MCP는 상대 서비스에 넣는 방법을 말할 때만, Agent Port는 화면에서 안 써요.";
 
 export function glossaryEntry(id: AiGlossaryId): AiGlossaryEntry {
   const found = AI_GLOSSARY.find((entry) => entry.id === id);
@@ -240,8 +240,8 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   {
     id: "externalAgents",
     titleKey: "aiHub.externalRow.externalAgentsTitle",
-    legacyKey: "aiHub.externalRow.externalAgentsLegacy",
-    detailLegacyKey: "aiHub.externalRow.externalAgentsDetailLegacy",
+    legacyKey: null,
+    detailLegacyKey: null,
     summaryKey: "aiHub.externalRow.externalAgentsSummary",
     detailKeys: ["aiHub.externalRow.externalAgentsDetail1", "aiHub.externalRow.externalAgentsDetail2"],
     countKey: "aiHub.externalRow.externalAgentsCount",
@@ -405,12 +405,12 @@ export const AI_TEAM_KEYS_KEYS = {
   },
   keyNone: "aiHub.teamKeys.keyNone",
   emptyLine: "aiHub.teamKeys.emptyLine",
+  /** 맨 위 키는 없는데 예비 키는 있을 때. 「키가 없어요」라고 말하지 않는다(#8058). */
+  emptyTopLine: "aiHub.teamKeys.emptyTopLine",
   mockLine: "aiHub.teamKeys.mockLine",
   noAnswerLine: "aiHub.teamKeys.noAnswerLine",
   fallbackBadge: "aiHub.teamKeys.fallbackBadge",
-  firstKeyBadge: "aiHub.teamKeys.firstKeyBadge",
   firstKeyNote: "aiHub.teamKeys.firstKeyNote",
-  lastCheckUnknown: "aiHub.teamKeys.lastCheckUnknown",
   usedByNobody: "aiHub.teamKeys.usedByNobody",
   usedByUnknown: "aiHub.teamKeys.usedByUnknown",
   agentsUnknown: "aiHub.teamKeys.agentsUnknown",
@@ -426,7 +426,6 @@ export const AI_TEAM_KEYS_KEYS = {
     unset: "aiHub.defaults.columnUnset",
   },
   defaultsFootTeam: "aiHub.defaults.footTeam",
-  defaultsFootPersonal: "aiHub.defaults.footPersonal",
 } as const satisfies PlainKeyTree;
 
 /**
@@ -457,6 +456,7 @@ export function teamKeyCompany(
   if (host === "api.openai.com") {
     return { name: AI_HUB_OVERVIEW_COPY.providerLabel.openai, models: formatMessage("aiHub.teamKeys.modelsGpt") };
   }
+  if (host === "api.x.ai") return { name: "xAI", models: null };
   return { name: host === "" ? formatMessage("aiHub.teamKeys.unknownAddress") : host, models: null };
 }
 
@@ -1080,12 +1080,14 @@ export const LEGACY_TERM_MAP: readonly LegacyTermEntry[] = [
   { old: "내 설정", next: "내 AI 계정", grepGate: false },
   { old: "팀 키", next: "팀 API 키", grepGate: false, note: "멘션 칩 「팀 키」는 새 문구예요" },
   { old: "로그인", next: "내 AI 계정 (Claude Code로 로그인)", grepGate: false, note: "단독 사용만 바꿔요" },
-  { old: "봇", next: "에이전트", grepGate: false, note: "「호스티드 봇 초대」 이름은 유지해요" },
+  { old: "봇", next: "에이전트", grepGate: false, note: "「그록봇」 같은 이름은 그대로 써요" },
   { old: "채널로 들어오는 주소", next: "들어오는 웹훅", grepGate: false, note: "주소 자체를 가리키는 「주소」는 그대로 써요(#8030)" },
   { old: "이벤트 구독", next: "나가는 웹훅", grepGate: false, note: "설정의 옮김 안내에서만 옛 이름을 써요(#8030)" },
   { old: "에이전트 자격", next: "외부 에이전트 연결", grepGate: false, note: "상세 화면 괄호 안은 허용" },
-  { old: "MCP", next: "외부 에이전트 연결", grepGate: false, note: "외부 에이전트 연결 상세 괄호 안에서만" },
-  { old: "Agent Port", next: "외부 에이전트 연결", grepGate: false, note: "외부 에이전트 연결 상세 괄호 안에서만" },
+  { old: "MCP", next: "외부 에이전트 연결", grepGate: false },
+  { old: "Agent Port", next: "외부 에이전트 연결", grepGate: false },
+  // 안에서 쓰는 말의 나머지는 i18n/koreanTone.test.ts 가 사전에서 막아요(#8058).
+  { old: "프로바이더", next: "AI 서비스", grepGate: true },
 ];
 
 /**

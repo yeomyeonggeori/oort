@@ -57,13 +57,13 @@ export function normalizeServerUrl(raw: string): ServerUrlCheck {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     return {
       ok: false,
-      message: "주소는 http:// 또는 https:// 로 시작해야 합니다.",
+      message: "주소는 http:// 또는 https:// 로 시작해야 해요.",
     };
   }
   if (url.hostname === "") {
     return {
       ok: false,
-      message: `호스트가 없습니다. 예: ${SERVER_URL_PLACEHOLDER}`,
+      message: `호스트가 없어요. 예: ${SERVER_URL_PLACEHOLDER}`,
     };
   }
   const path = url.pathname.replace(/\/+$/, "");

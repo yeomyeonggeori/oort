@@ -78,6 +78,7 @@ import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
 import { runStatusForMessage } from "./runStatus";
+import { useStandingRequestCards } from "@/features/agents/requestCardStore";
 
 import {
   DayDivider,
@@ -660,6 +661,17 @@ export function Timeline({
   // 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 폰과 같은 함수).
   const aboveIds = useMemo(() => messageAboveIds(items), [items]);
 
+  // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고, 행에는
+  // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 가상 리스트 전체 재렌더 방지).
+  const timelineChannelId = messages[0]?.channelId ?? null;
+  const channelRuns = useChannelRuns(timelineChannelId);
+  const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
+  const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
+    runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
+  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 생각 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
+  const cardsHere = channelKind !== undefined && !(channelKind === "dm" && peer?.kind === "agent");
+  const standingCards = useStandingRequestCards(channelRuns, cardsHere);
+
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
   const bubbles = useMemo(() => {
     if (messageLayout === "row" || channelKind === undefined || !myMemberIdForFold) return null;
@@ -670,8 +682,9 @@ export function Timeline({
       authorKindOf: (message) => memberFor(directory, message.authorMemberId)?.kind,
       hasReactions: (message) => chipsFor(reactions ?? {}, message.id, myMemberIdForFold).length > 0,
       hasThreadRow: (message) => rollupFor(message) !== null,
+      hasCard: (message) => runsByMessage.get(message.id.toLowerCase())?.some((run) => standingCards.has(run.id.toLowerCase())) ?? false,
     });
-  }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor]);
+  }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor, runsByMessage, standingCards]);
   // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다. 꺼지면 DOM이 그대로다.
   const inLane = (row: ReactNode) => (bubbles ? <div className="bubble-lane">{row}</div> : row);
 
@@ -679,14 +692,6 @@ export function Timeline({
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 화면의 모든 줄이 다시 그려지고,
   // 이 목록은 가상화되어 있어서 그 비용이 바로 스크롤로 나온다.
   const endedRuns = useEndedRuns();
-  // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고, 행에는
-  // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 가상 리스트 전체 재렌더 방지).
-  const timelineChannelId = messages[0]?.channelId ?? null;
-  const channelRuns = useChannelRuns(timelineChannelId);
-  const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
-  const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
-    runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
-
   // Derived during render, not in an effect: virtuoso has to receive the new
   // `data` and the lowered `firstItemIndex` together or the correction lands a
   // frame late, which is exactly the jump it is meant to prevent. Keyed on the
@@ -1336,6 +1341,7 @@ export function Timeline({
               onResend={onResend}
               runEnded={isStreamRunEnded(item.message, endedRuns)}
               runStatus={runStatusFor(item.message)}
+              standingCards={cardsHere ? standingCards : undefined}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
               channelKind={channelKind}
               channelArchived={channelArchived}

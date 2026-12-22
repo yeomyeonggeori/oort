@@ -17,7 +17,7 @@
   "recovery.issue.errorRequired": "Enter your password.",
   "recovery.issue.errorWrongPassword": "That password is not correct. Try again.",
   "recovery.issue.errorForbidden": "You cannot create a reset link for this member. Your role does not allow it.",
-  "recovery.issue.errorNotFound": "This member was not found in the roster. Refresh the roster and try again.",
+  "recovery.issue.errorNotFound": "This member was not found in the member list. Refresh the list and try again.",
   "recovery.issue.errorInactive": "This member is not active right now, so a link cannot be created.",
   "recovery.issue.errorBadTarget": "A reset link can only be created for a person.",
   "recovery.issue.errorRateLimited": "Too many requests. Try again in a moment.",

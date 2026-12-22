@@ -483,7 +483,7 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.statusNotFound": [
     {
       "type": 0,
-      "value": "Introuvable"
+      "value": "Non installé"
     }
   ],
   "onboarding.localAgent.statusStepsRemaining": [
@@ -952,13 +952,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "Le signal du dossier de questions n'est pas encore arrivé. Veuillez vérifier à nouveau."
+      "value": "L'hôte de travail n'est pas encore prêt. Veuillez vérifier à nouveau."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "Préparation de l'hôte de travail. En attente du signal du dossier de questions."
+      "value": "Préparation de l'hôte de travail. Patientez un instant."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
@@ -1177,7 +1177,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "Attendre le signal du dossier de questions"
+      "value": "Attendre que l'hôte de travail soit prêt"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -1219,7 +1219,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "Cet outil doit être connecté dans l'environnement propre de l'hôte de travail."
+      "value": "Pour utiliser cet outil sur votre hôte de travail, connectez-vous-y séparément."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [

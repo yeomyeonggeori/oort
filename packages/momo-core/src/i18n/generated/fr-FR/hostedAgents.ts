@@ -841,7 +841,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "Détectée"
+      "value": "Approbation requise"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [
@@ -1701,7 +1701,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.routineHead": [
     {
       "type": 0,
-      "value": "[2] routine"
+      "value": "[2] Routine"
     }
   ],
   "hostedAgents.prompt.routineName": [
@@ -1918,7 +1918,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "Auth : Jeton fixe"
+      "value": "Auth : collez la valeur de connexion"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [

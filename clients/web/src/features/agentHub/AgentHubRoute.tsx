@@ -116,11 +116,13 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAgentToolCatalog } from "./useAgentToolCatalog";
 import { toolsProfilePut } from "./enabledToolsModel";
 import { canCreateAgentNow } from "./createModel";
-import { rosterStatusView } from "@/features/aiHub/aiAgentsModel";
+import { agentBrainLabel, rosterStatusView } from "@/features/aiHub/aiAgentsModel";
 import { CreateAgentFlow } from "@/features/aiHub/CreateAgentFlow";
 import { GrokBotInvite } from "@/features/hostedAgents/GrokBotInvite";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { HostedConnectionSection } from "@/features/hostedAgents/HostedConnectionSection";
+import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
 import {
   isSurfaceProvided,
@@ -234,6 +236,13 @@ function AgentListRow({
   const lifecycle = serverSpecific
     ? server.label
     : lifecycleLabel(agent, profile, profilePending, profileFailed, formatMessage);
+  // 뜻이 있는 색에만 그릇이 선다. 보통 상태는 글자다(#8108).
+  const lifecycleTone =
+    serverSpecific && server.tone !== "mute"
+      ? server.tone
+      : lifecycle === formatMessage("directory.agentLifecycle.active")
+        ? "ok"
+        : null;
   return (
     <li className="border-b border-line">
       <button
@@ -255,17 +264,11 @@ function AgentListRow({
             <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
               {agent.displayName}
             </span>
-            <StatusChip
-              tone={
-                serverSpecific && server.tone !== "mute"
-                  ? server.tone
-                  : lifecycle === formatMessage("directory.agentLifecycle.active")
-                    ? "ok"
-                    : "neutral"
-              }
-            >
-              {lifecycle}
-            </StatusChip>
+            {lifecycleTone === null ? (
+              <span className="shrink-0 text-timestamp text-ink-muted">{lifecycle}</span>
+            ) : (
+              <StatusChip tone={lifecycleTone}>{lifecycle}</StatusChip>
+            )}
           </span>
           <span className="truncate text-meta text-ink-muted">@{agent.handle}</span>
           {/* 「활성」은 증명이 한 번 성공했다는 뜻이다. 지금 응답하는지는 이 라벨이 따로
@@ -475,7 +478,7 @@ export function AgentHubRoute() {
           <HiddenAgentUsage workspaceId={workspaceId} />
           {directoryQuery.isPending && agents.length === 0 ? (
             <AgentHubLoading
-              message="에이전트 명부를 불러오는 중이에요."
+              message="에이전트 목록을 불러오는 중이에요."
               rows={5}
               className="p-4"
             />
@@ -511,7 +514,7 @@ export function AgentHubRoute() {
                     size="sm"
                     onClick={() => void directoryQuery.refetch()}
                   >
-                    명부 다시 불러오기
+                    목록 다시 불러오기
                   </Button>
                 )
               }
@@ -703,6 +706,8 @@ function AgentProfileSection({
   const viewerRow = memberFor(directory, session.member.id);
   const viewer = { id: session.member.id, kind: session.member.kind, role: viewerRow?.status === "active" ? viewerRow.role : undefined };
   const profileChangeNotice = useTeamProfileChangedNotice(workspaceId, viewer, agent);
+  // 「쓰는 AI」의 근거. 「에이전트」 표와 같은 질문 · 같은 캐시다. 못 읽으면(소유자 · 관리자가 아님) 명부가 말한 것만 쓴다.
+  const hosted = useGuardedCachedQuery(hostedListQuery(workspaceId));
   const canReadPrivate = canReadAgentPrivateSettings(viewer, agent);
   const privateTargetId = canReadPrivate ? agent.id : null;
   const handle = useAgentProfile(privateTargetId);
@@ -821,6 +826,11 @@ function AgentProfileSection({
         agent
       )}
       offline={offline}
+      brainLabel={
+        hosted.isPending
+          ? undefined
+          : agentBrainLabel(formatMessage, agent, hosted.data ?? null, session.member.id)
+      }
       profileChangeNotice={profileChangeNotice}
     />
   );

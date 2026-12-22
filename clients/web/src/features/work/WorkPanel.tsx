@@ -631,7 +631,7 @@ function SessionPeek({
         // for, and the peek is exactly where that difference would be missed.
         <p className="text-meta text-ink-muted" data-testid="work-peek-empty">
           {workHostTrust(session, hosts) !== "local"
-            ? "진행 내역 중계가 검증되지 않은 호스트입니다. 세션 원장만 확인할 수 있습니다."
+            ? "진행 내역이 모두 오는지 확인되지 않은 호스트예요. 세션 기록만 볼 수 있어요."
             : `아직 진행 내역이 없어요. ${emptyStepsDetail(session, hosts)}`}
         </p>
       ) : (
@@ -641,8 +641,8 @@ function SessionPeek({
               className="pb-1 text-meta text-warn"
               data-testid="work-peek-truncated"
             >
-              진행 내역이 많아 앞부분만 불러왔습니다. 아래는 최근 단계가
-              아닙니다.
+              진행 내역이 많아 앞부분만 불러왔어요. 아래는 최근 단계가
+              아니에요.
             </p>
           )}
           <ul className="flex flex-col gap-1">
@@ -1072,7 +1072,7 @@ export function WorkPanel({
             it says then is what it is: the moment the list last came back. */}
         {sessionsQuery.isPending ? (
           <p className="text-meta text-ink-muted" data-testid="work-panel-summary">
-            세션을 불러오는 중입니다.
+            세션을 불러오는 중이에요.
           </p>
         ) : updatedAt > 0 ? (
           <p className="text-meta text-ink-muted" data-testid="work-panel-summary">
@@ -1102,8 +1102,8 @@ export function WorkPanel({
           className="border-b border-line px-4 py-1 text-meta text-ink-muted"
           data-testid="work-coverage-notice"
         >
-          실시간 표시가 한도에 닿았습니다. 일부 채널의 세션은 새로고침될 때만
-          갱신됩니다.
+          실시간 표시가 한도에 닿았어요. 일부 채널의 세션은 새로고침될 때만
+          갱신돼요.
         </p>
       )}
 
@@ -1167,8 +1167,8 @@ export function WorkPanel({
             hostsQuery.data?.length === 0 &&
             visible.length === 0 && (
               <EmptyInvite
-                headline="등록된 작업 호스트가 없습니다."
-                detail="코드 실행 호스트를 연결하면 내 활성 세션을 이어서 볼 수 있습니다."
+                headline="등록된 작업 호스트가 없어요."
+                detail="코드 실행 호스트를 연결하면 내 활성 세션을 이어서 볼 수 있어요."
                 testId="work-panel-hosts-empty"
               />
             )}
@@ -1181,17 +1181,17 @@ export function WorkPanel({
               <EmptyInvite
                 headline={
                   scope === "mine"
-                    ? "현재 이어갈 내 세션이 없습니다."
+                    ? "현재 이어갈 내 세션이 없어요."
                     : scope === "all"
-                    ? "이 워크스페이스에는 아직 작업 세션이 없습니다."
-                    : "이 채널에는 아직 작업 세션이 없습니다."
+                    ? "이 워크스페이스에는 아직 작업 세션이 없어요."
+                    : "이 채널에는 아직 작업 세션이 없어요."
                 }
                 detail={
                   scope === "mine"
-                    ? "내가 시작한 실행 중, 대기 중 또는 연결이 끊긴 세션이 여기에 표시됩니다."
+                    ? "내가 시작한 실행 중, 대기 중 또는 연결이 끊긴 세션이 여기에 표시돼요."
                     : scope === "channel"
-                    ? "다른 채널의 세션은 전체 범위에서 볼 수 있습니다."
-                    : "에이전트가 작업을 시작하면 여기에 세션이 쌓입니다."
+                    ? "다른 채널의 세션은 전체 범위에서 볼 수 있어요."
+                    : "에이전트가 작업을 시작하면 여기에 세션이 쌓여요."
                 }
                 actions={
                   scope === "channel" ? (

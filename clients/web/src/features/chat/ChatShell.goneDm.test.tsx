@@ -42,6 +42,11 @@ vi.mock("@/features/sidebar/goneUnreadVerdicts", () => ({
   useGoneUnreadVerdicts: () => goneVerdicts.byId,
 }));
 
+// 대화 안 찾기(#6676)는 QueryClient가 필요하다. 이 시험이 보는 것이 아니다.
+vi.mock("@/features/search/useConversationFind", () => ({
+  useConversationFind: () => ({ isOpen: false, highlight: null }),
+}));
+
 vi.mock("@/features/chat/usePersonalCall", () => ({
   usePersonalCall: () => ({
     planFor: () => null,
@@ -161,6 +166,10 @@ vi.mock("@/app/SidebarDrawerToggle", () => ({
 }));
 
 const composerProps: { channelLabel: string; recipient: string }[] = [];
+vi.mock("@/features/agents/useChannelAsks", () => ({
+  useChannelAsks: () => [],
+}));
+
 vi.mock("@/features/chat/Composer", () => ({
   Composer: (props: { channelLabel: string; recipient: string }) => {
     composerProps.push({ channelLabel: props.channelLabel, recipient: props.recipient });

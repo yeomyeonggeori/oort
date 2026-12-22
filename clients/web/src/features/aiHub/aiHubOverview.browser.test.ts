@@ -953,6 +953,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                         ? [Math.round(otherAvatar.getBoundingClientRect().width), Math.round(otherAvatar.getBoundingClientRect().height)]
                         : null,
                       perms,
+                      neutralChipCount: document.querySelectorAll('[data-status-chip="neutral"]').length,
                       bodyText: document.body.textContent ?? "",
                     };
                   });
@@ -1006,6 +1007,8 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     expect(link.ariaLabel, `${tag} open label includes visible`).toContain(link.text);
                   }
                   expect(m.chips.length, `${tag} chips`).toBeGreaterThan(0);
+                  // 뜻 없는 회색 칩 0(#8108): 개수 · 역할 · 확인하는 중.
+                  expect(m.neutralChipCount, `${tag} neutral chips`).toBe(0);
                   for (const chip of m.chips) {
                     expect(chip.radius, `${tag} chip r`).toBe("10px");
                     expect(chip.height, `${tag} chip h`).toBe(20);
@@ -1036,7 +1039,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     expect(m.bodyText).not.toContain("claude-sonnet-5-5");
                     expect(m.bodyText).not.toContain("7c1e");
                     expect(m.bodyText).not.toContain("api.anthropic.com");
-                    expect(m.bodyText).toContain("답변에 쓸 모델은 서버 운영자가 정해요.");
+                    expect(m.bodyText).toContain("활동 중인 에이전트");
                     expect(m.perms).toEqual([
                       { testId: "ai-hub-permission-teamKeys", scope: "operator", text: "운영자만 바꿔요" },
                       { testId: "ai-hub-permission-external", scope: "workspaceAdmin", text: "소유자·관리자만 바꿔요" },

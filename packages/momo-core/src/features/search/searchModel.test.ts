@@ -388,7 +388,7 @@ describe("빈 결과의 이/가는 옛 attachParticle과 같은 판정이다 (r1
     ["회의록", "이"],
     ["배포", "가"],
   ])("'%s' → %s", (query, josa) => {
-    expect(noResultsCopy(ko, query)).toBe(`'${query}'${josa} 들어간 메시지를 찾지 못했습니다.`);
+    expect(noResultsCopy(ko, query)).toBe(`'${query}'${josa} 들어간 메시지를 찾지 못했어요.`);
     expect(noResultsCopy(ko, query, "channel", CHANNEL)).toContain(`'${query}'${josa} 들어간`);
   });
 });
@@ -396,10 +396,10 @@ describe("빈 결과의 이/가는 옛 attachParticle과 같은 판정이다 (r1
 describe("빈 결과는 범위를 말한다", () => {
   it("전체에서 빈손이면 지금까지의 그 문장이다", () => {
     expect(noResultsCopy(ko, "배포")).toBe(
-      "'배포'가 들어간 메시지를 찾지 못했습니다."
+      "'배포'가 들어간 메시지를 찾지 못했어요."
     );
     expect(noResultsCopy(ko, "배포", "workspace", CHANNEL)).toBe(
-      "'배포'가 들어간 메시지를 찾지 못했습니다."
+      "'배포'가 들어간 메시지를 찾지 못했어요."
     );
   });
 
@@ -410,7 +410,7 @@ describe("빈 결과는 범위를 말한다", () => {
     const copy = noResultsCopy(ko, "배포", "channel", CHANNEL);
     expect(copy).toContain("#배포에는");
     expect(copy).toContain("'배포'가");
-    expect(copy).not.toBe("'배포'가 들어간 메시지를 찾지 못했습니다.");
+    expect(copy).not.toBe("'배포'가 들어간 메시지를 찾지 못했어요.");
   });
 
   it("DM이면 사람 이름과 존칭으로 말한다", () => {
@@ -530,16 +530,16 @@ describe("좁힌 범위의 404는 「기능 미제공」이 아니다", () => {
 
   it("문장이 볼 수 없는 채널의 이름을 부르지 않는다", () => {
     const copy = channelScopeRefusalCopy(ko, CHANNEL);
-    expect(copy.headline).toBe("이 채널의 메시지는 찾을 수 없습니다.");
+    expect(copy.headline).toBe("이 채널의 메시지는 찾을 수 없어요.");
     expect(copy.headline).not.toContain(CHANNEL.label!);
     // 「채널을 열어 직접 찾아보세요」는 이 오류의 조건 자체와 모순된다.
     expect(copy.detail).not.toContain("채널을 열어");
-    expect(copy.detail).toContain("전체를 찾아볼 수 있습니다");
+    expect(copy.detail).toContain("전체를 찾아볼 수 있어요");
   });
 
   it("DM이면 「대화」로 말한다", () => {
     expect(channelScopeRefusalCopy(ko, DM).headline).toBe(
-      "이 대화의 메시지는 찾을 수 없습니다."
+      "이 대화의 메시지는 찾을 수 없어요."
     );
   });
 });

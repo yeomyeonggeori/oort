@@ -268,8 +268,8 @@ async function legacyReadOnly(browser) {
 
 /** ④ 「연결 확인」 결과 칸(#2975). */
 const CHECKS = [
-  { name: "egress", test: test(false, "provider_egress_denied", { outcome: "unreachable" }), tone: "bad", mustSay: "AGENT_PROVIDER_LOCAL_HOSTS", detail: null },
-  { name: "invalid", test: test(false, "provider_invalid_response", { outcome: "unknown", httpStatus: 200 }), tone: "bad", mustSay: "API가 아닌", detail: null },
+  { name: "egress", test: test(false, "provider_egress_denied", { outcome: "unreachable" }), tone: "bad", mustSay: "서버 운영자가 서버 설정에서 허용", detail: null },
+  { name: "invalid", test: test(false, "provider_invalid_response", { outcome: "unknown", httpStatus: 200 }), tone: "bad", mustSay: "API 주소가 아닌", detail: null },
   { name: "auth", test: test(false, "provider_auth_failed", { outcome: "rejected", httpStatus: 401 }), tone: "bad", mustSay: "새 키를 넣어", detail: null },
   { name: "rate", test: test(false, "provider_rate_limited", { outcome: "rate_limited", httpStatus: 429, retryAfterSeconds: 30 }), tone: "bad", mustSay: "30초 뒤", detail: null },
   { name: "ok-silent", test: test(true, undefined, { outcome: "ok", httpStatus: 200 }), tone: "ok", mustSay: "응답을 확인했어요", detail: null },
@@ -298,7 +298,7 @@ async function checkResults(browser) {
     const tone = await box.getAttribute("data-tone");
     const text = (await page.getByTestId("ai-link-probe-text").textContent()) ?? "";
     if (tone !== check.tone) fail(`[${check.name}] tone ${tone}, expected ${check.tone}`);
-    if (/서버 사유|서버가 보고한 사유/.test(text)) fail(`[${check.name}] fell to the default branch: ${text}`);
+    if (text.includes("연결을 확인하지 못했어요")) fail(`[${check.name}] fell to the default branch: ${text}`);
     if (!text.includes(check.mustSay)) fail(`[${check.name}] result does not say ${JSON.stringify(check.mustSay)}: ${text}`);
     for (const banned of check.mustNotSay ?? []) {
       if (text.includes(banned) || ((await box.textContent()) ?? "").includes(banned)) {

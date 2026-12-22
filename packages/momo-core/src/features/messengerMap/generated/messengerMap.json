@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "ea276f1c7b5fbdf426dbda1d934a53e21f72dd306671d52c04b4e858c1ad1481",
+  "revision": "e052931e8e3a0ab29554d399919a28e545e57abf510d29249e4c32958dae68aa",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "ea276f1c7b5fbdf426dbda1d934a53e21f72dd306671d52c04b4e858c1ad1481",
+    "revision": "e052931e8e3a0ab29554d399919a28e545e57abf510d29249e4c32958dae68aa",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "ea276f1c7b5fbdf426dbda1d934a53e21f72dd306671d52c04b4e858c1ad1481",
+    "revision": "e052931e8e3a0ab29554d399919a28e545e57abf510d29249e4c32958dae68aa",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -775,7 +775,7 @@
       {
         "path": "commands/client/nav.ai.accounts",
         "category": "commands",
-        "title": "내 AI 계정",
+        "title": "내 도구",
         "summary": "/ai/accounts",
         "status": "live",
         "available": true,
@@ -789,7 +789,7 @@
           "nav.ai.accounts",
           "navigate",
           "구독",
-          "내 AI 계정",
+          "내 도구",
           "로그인"
         ]
       },
@@ -836,7 +836,7 @@
       {
         "path": "commands/client/nav.ai.teamKeys",
         "category": "commands",
-        "title": "팀 API 키",
+        "title": "모델과 키",
         "summary": "/ai/team-keys",
         "status": "live",
         "available": true,
@@ -848,9 +848,9 @@
           "nav.ai.teamKeys",
           "navigate",
           "기본 ai",
+          "모델과 키",
           "운영자",
-          "팀",
-          "팀 API 키"
+          "팀"
         ]
       },
       {
@@ -964,7 +964,7 @@
       {
         "path": "commands/client/nav.work",
         "category": "commands",
-        "title": "작업",
+        "title": "업무",
         "summary": "/work",
         "status": "live",
         "available": true,
@@ -977,7 +977,7 @@
           "work",
           "내 작업",
           "맡긴 일",
-          "작업",
+          "업무",
           "팀 작업"
         ]
       },
@@ -1161,7 +1161,6 @@
           "agents",
           "externalAgents",
           "screens",
-          "에이전트 자격",
           "외부 에이전트 연결"
         ]
       },
@@ -1350,7 +1349,7 @@
       {
         "path": "screens/app/work",
         "category": "screens",
-        "title": "작업",
+        "title": "업무",
         "summary": "/work",
         "status": "live",
         "available": true,
@@ -1361,7 +1360,7 @@
           "work",
           "내 작업",
           "맡긴 일",
-          "작업",
+          "업무",
           "팀 작업"
         ]
       },
@@ -3260,7 +3259,7 @@
       "path": "commands/client/nav.ai.accounts",
       "category": "commands",
       "id": "nav.ai.accounts",
-      "title": "내 AI 계정",
+      "title": "내 도구",
       "summary": "/ai/accounts",
       "status": "live",
       "available": true,
@@ -3366,7 +3365,7 @@
       "path": "commands/client/nav.ai.teamKeys",
       "category": "commands",
       "id": "nav.ai.teamKeys",
-      "title": "팀 API 키",
+      "title": "모델과 키",
       "summary": "/ai/team-keys",
       "status": "live",
       "available": true,
@@ -3597,7 +3596,7 @@
       "path": "commands/client/nav.work",
       "category": "commands",
       "id": "nav.work",
-      "title": "작업",
+      "title": "업무",
       "summary": "/work",
       "status": "live",
       "available": true,
@@ -4288,7 +4287,7 @@
       "path": "screens/app/work",
       "category": "screens",
       "id": "work",
-      "title": "작업",
+      "title": "업무",
       "summary": "/work",
       "status": "live",
       "available": true,
