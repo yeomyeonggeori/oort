@@ -331,5 +331,14 @@
   "workItems.flow.noMilestone": "Sans jalon",
   "workItems.flow.noStage": "Sans étape",
   "workItems.flow.ended": "{count, plural, one {# terminé} many {# terminés} other {# terminés}}",
-  "workItems.flow.cancelledNeed": "Ce travail est annulé. Retirez-le pour commencer."
+  "workItems.flow.cancelledNeed": "Ce travail est annulé. Retirez-le pour commencer.",
+  "workItems.flow.take": "Accepter",
+  "workItems.flow.takeAll": "Tout accepter",
+  "workItems.flow.takeTitle": "{count, plural, one {Accepter # suggestion ?} many {Accepter # suggestions ?} other {Accepter # suggestions ?}}",
+  "workItems.flow.proposed": "Suggestion pas encore acceptée",
+  "workItems.flow.notTaken": "Vous n'avez pas encore accepté cette tâche",
+  "workItems.flow.taken": "Accepté",
+  "workItems.flow.changed": "Modifié",
+  "workItems.flow.textChanged": "Le texte a changé entre-temps. Relisez-le avant d'accepter.",
+  "workItems.flow.needFirst": "La tâche précédente est encore une suggestion. Acceptez-la d'abord."
 }

@@ -574,6 +574,12 @@ export const catalog: MessageCatalog = {
       "value": "취소한 업무예요. 빼야 시작할 수 있어요."
     }
   ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "바뀌었어요"
+    }
+  ],
   "workItems.flow.confirmDecides": [
     {
       "type": 0,
@@ -637,6 +643,12 @@ export const catalog: MessageCatalog = {
       "value": "좁히기"
     }
   ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "앞 업무가 아직 제안이에요. 그것부터 받아 주세요."
+    }
+  ],
   "workItems.flow.needLimit": [
     {
       "type": 0,
@@ -697,6 +709,12 @@ export const catalog: MessageCatalog = {
       "value": "지금은 확인할 사람이 아니에요"
     }
   ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "아직 받지 않은 업무예요"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,
@@ -731,6 +749,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "어디까지"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "아직 받지 않은 제안이에요"
     }
   ],
   "workItems.flow.redact": [
@@ -825,6 +849,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "흐름"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "받기"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "모두 받기"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "받았어요"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 0,
+      "value": "제안 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 받을까요?"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "그 사이 글이 바뀌었어요. 다시 읽고 받아 주세요."
     }
   ],
   "workItems.flow.then": [

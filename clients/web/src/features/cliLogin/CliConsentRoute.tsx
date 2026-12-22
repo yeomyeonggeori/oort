@@ -21,16 +21,20 @@ import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 // surface has, and the right one.
 import { useBrowserOffline } from "@/features/common/useOffline";
 import { ChoiceList, type ChoiceListItem } from "@/features/hostedAgents/ChoiceList";
-import { Field, KeyValueRows } from "@/features/settings/SettingsFields";
+import { ProjectScopeField, useProjectChoice } from "@/features/settings/ProjectScopeField";
+import { Field, KeyValueRows, SelectField } from "@/features/settings/SettingsFields";
 import type { SessionRestoreStatus } from "@/app/session";
 import {
   approveCliConsent,
   denyCliConsent,
   previewCliConsent,
 } from "@momo/core/features/cliLogin/api";
+import type { DevTool } from "@momo/core/features/auth/devAccess";
+import { DEV_TOOL_CHOICES, devToolLabelKey } from "@momo/core/features/auth/devAccessModel";
 import {
   buildCliApprove,
   buildCliDeny,
+  buildCliProjectApprove,
   classifyCliDecisionError,
   cliCanApprove,
   cliCanDeny,
@@ -68,6 +72,7 @@ import {
   CLI_CONSENT_PASSWORD_HINT_KEY,
   CLI_CONSENT_PASSWORD_LABEL_KEY,
   CLI_CONSENT_PASSWORD_WRONG_KEY,
+  CLI_CONSENT_PICK_PROJECT_KEY,
   CLI_CONSENT_RECHECK_ACTION_KEY,
   CLI_CONSENT_RETRY_ACTION_KEY,
   CLI_CONSENT_RETURNING_KEY,
@@ -82,6 +87,7 @@ import {
   CLI_PRESET_GUEST_NOTE_KEY,
   CLI_PRESET_HINT_KEY,
   CLI_PRESET_LEGEND_KEY,
+  CLI_SCOPE_IDENTITY,
   CLI_TERMINAL_KEYS,
   cliConsentFailureMessage,
   type CliScopePreset,
@@ -237,6 +243,8 @@ function ConsentTerminal({ terminal }: { terminal: CliTerminalKind }) {
 
 // ---- 본문 -------------------------------------------------------------------
 
+const PROJECT_FIELD_ID = "cli-consent-project";
+
 function ConsentBody({
   session,
   requestId,
@@ -297,6 +305,9 @@ function ConsentBody({
     networkMode: "always",
   });
   const data = preview.data ?? null;
+  // 프로젝트와 도구는 이 화면에서 사람이 고른 값만 보낸다(ADR-0236 D9). 연결하는 쪽이 보낸 이름으로 미리 채우지 않는다.
+  const project = useProjectChoice(workspaceId, (data?.workScopes.length ?? 0) > 0);
+  const [tool, setTool] = useState<DevTool | null>(null);
 
   // 사람이 읽는 동안 만료가 지날 수 있다. 분 단위 표시라 30초 간격이면 충분하다.
   useEffect(() => {
@@ -324,7 +335,7 @@ function ConsentBody({
 
   /** 결정 실패의 갈림은 코어가 정한다: 401 로그인, 종료, 틀린 비밀번호, 배너. */
   function handleDecisionError(action: "approve" | "deny", error: unknown) {
-    const outcome = classifyCliDecisionError(action, error);
+    const outcome = classifyCliDecisionError(action, error, project.projectId !== null);
     switch (outcome.kind) {
       case "session-expired":
         onSessionExpired();
@@ -339,6 +350,11 @@ function ConsentBody({
         setPassword("");
         setPasswordWrong(true);
         setRefocusTick((tick) => tick + 1);
+        return;
+      case "project-gone":
+        phase.current = "idle";
+        project.refuse();
+        document.getElementById(PROJECT_FIELD_ID)?.focus();
         return;
       case "scope-changed":
         phase.current = "idle";
@@ -358,6 +374,12 @@ function ConsentBody({
   const approve = useMutation({
     mutationFn: async () => {
       if (data === null) throw new Error("no preview");
+      if (project.projectId !== null) {
+        if (project.lost || tool === null) throw new Error("no project");
+        return parseCliDecision(await approveCliConsent(workspaceId, buildCliProjectApprove({
+          request: requestId, currentPassword: password, preview: data, projectId: project.projectId, tool,
+        })));
+      }
       if (!isCliPreviewPolicyValid(data) || !cliHasApprovableScope(data)) {
         throw new Error("no approvable scopes");
       }
@@ -454,11 +476,14 @@ function ConsentBody({
   );
   const hasApprovableScope = isCliPreviewPolicyValid(data) && cliHasApprovableScope(data);
   const grantedScopes = cliGrantedScopesForPreview(data, effective, selectedCustomGroups);
+  const narrowed = project.projectId !== null;
+  // 업무 말고는 열 것이 없는 요청이다. 「내가 누구인지」는 늘 실려 와서(서버가 요청에 넣는다) 열 것으로 치지 않는다.
+  const workOnly = !narrowed && project.offered && data.approvableScopes.every((scope) => scope === CLI_SCOPE_IDENTITY);
 
   const decided = phase.current === "done";
   const canApprove = cliCanApprove({
     hasPassword: password.length > 0,
-    hasScopes: hasApprovableScope && grantedScopes.length > 0,
+    hasScopes: narrowed ? !project.lost && tool !== null : !workOnly && hasApprovableScope && grantedScopes.length > 0,
     offline,
     busy,
     decided,
@@ -494,7 +519,7 @@ function ConsentBody({
   }));
   const customItems: ChoiceListItem[] =
     data.role !== "guest" && effective === "custom"
-      ? cliCustomScopeChoices(formatMessage, data).map((choice) => ({
+      ? cliCustomScopeChoices(formatMessage, data).filter((choice) => choice.state !== "pre-contract" || project.offered).map((choice) => ({
           id: choice.id,
           label: choice.label,
           detail: choice.detail,
@@ -575,7 +600,23 @@ function ConsentBody({
         </p>
       </div>
 
-      <ChoiceList
+      {project.offered && (
+        <ProjectScopeField id={PROJECT_FIELD_ID} choice={project} writes={data.workScopes.includes("dev:work:write")} busy={busy} />
+      )}
+      {narrowed && (
+        <SelectField
+          id="cli-consent-tool"
+          label={formatMessage("settings.devAccess.fieldTool")}
+          hint={tool === null ? formatMessage("settings.devAccess.pickTool") : undefined}
+          value={tool ?? ""}
+          choices={DEV_TOOL_CHOICES.map((id) => ({ id, label: formatMessage(devToolLabelKey(id)) }))}
+          onChange={(id) => setTool(DEV_TOOL_CHOICES.find((choice) => choice === id) ?? null)}
+          busy={busy}
+          testId="cli-consent-tool"
+        />
+      )}
+
+      {!narrowed && !workOnly && <ChoiceList
         name="cli-preset"
         legend={formatMessage(CLI_PRESET_LEGEND_KEY)}
         hint={formatMessage(CLI_PRESET_HINT_KEY)}
@@ -588,7 +629,7 @@ function ConsentBody({
         }}
         disabled={busy}
         testId="cli-preset"
-      />
+      />}
 
       {data.role === "guest" && (
         <p
@@ -599,15 +640,15 @@ function ConsentBody({
         </p>
       )}
 
-      {!hasApprovableScope && (
+      {!narrowed && (workOnly || !hasApprovableScope) && (
         <InlineBanner
           tone="neutral"
-          message={formatMessage(CLI_CONSENT_ALL_CAPPED_KEY)}
+          message={formatMessage(workOnly ? CLI_CONSENT_PICK_PROJECT_KEY : CLI_CONSENT_ALL_CAPPED_KEY)}
           testId="cli-consent-all-capped"
         />
       )}
 
-      {data.role !== "guest" && effective === "custom" && (
+      {!narrowed && !workOnly && data.role !== "guest" && effective === "custom" && (
         <ChoiceList
           name="cli-custom-scopes"
           legend={formatMessage(CLI_CUSTOM_LEGEND_KEY)}
@@ -667,7 +708,7 @@ function ConsentBody({
           type="submit"
           aria-disabled={!canApprove || undefined}
           aria-busy={approve.isPending || undefined}
-          className={cn(!canApprove && "opacity-50")}
+          className={cn(!canApprove && "opacity-50 hover:opacity-50")}
           data-testid="cli-consent-approve"
         >
           {approve.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}

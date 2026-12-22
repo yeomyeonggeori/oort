@@ -3,6 +3,8 @@
 
 /* 카드가 떠 보이도록 바닥은 판보다 한 단 가라앉는다. */
 .work-ground {
+  /* 안에 붙는 머리의 층이 화면 머리와 겨루지 않는다. */
+  isolation: isolate;
   flex: 1;
   min-block-size: 0;
   overflow-y: auto;
@@ -696,7 +698,7 @@
   &:not(:last-child)::before {
     content: "";
     position: absolute;
-    z-index: 1;
+    z-index: var(--layer-content-float);
     inset-block: calc(50% + 12px) calc(-50% + 12px);
     inset-inline-start: 22px;
     inline-size: 2px;
@@ -883,7 +885,7 @@
   &[data-wide] {
     position: absolute;
     inset: 0;
-    z-index: 2;
+    z-index: var(--layer-content-float);
     inline-size: auto;
     border-inline-start: 0;
     & > .work-detail-body > * {
@@ -959,7 +961,7 @@
   .work-detail[data-wide] {
     position: absolute;
     inset: 0;
-    z-index: 2;
+    z-index: var(--layer-content-float);
     inline-size: auto;
     border-inline-start: 0;
   }
@@ -1121,6 +1123,36 @@
   text-decoration: underline;
   text-decoration-color: var(--work-rest);
   text-underline-offset: 3px;
+}
+
+/* ── 받기 ── */
+.work-take-one {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  & > .work-decide {
+    margin-inline-start: auto;
+  }
+}
+.work-take > li {
+  display: grid;
+  gap: 6px;
+  padding-block: var(--spacing-3);
+  &:first-child {
+    padding-block-start: 0;
+  }
+  & + li {
+    border-block-start: 1px solid var(--hairline);
+  }
+  & > h3 {
+    color: var(--ink);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: 650;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ── 넘김 쪽지 · 이어질 일 ── */
@@ -1328,7 +1360,7 @@
 .work-lane-head {
   position: sticky;
   inset-block-start: -14px;
-  z-index: 1;
+  z-index: var(--layer-content-float);
   min-block-size: 46px;
   padding-block: 6px;
   background-color: light-dark(color-mix(in oklab, var(--sheet) 62%, var(--surface)), var(--sheet));

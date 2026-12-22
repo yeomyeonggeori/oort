@@ -3953,6 +3953,12 @@ export const catalog: MessageCatalog = {
       "value": "Name"
     }
   ],
+  "settings.devAccess.fieldProject": [
+    {
+      "type": 0,
+      "value": "Project"
+    }
+  ],
   "settings.devAccess.fieldScope": [
     {
       "type": 0,
@@ -4061,10 +4067,52 @@ export const catalog: MessageCatalog = {
       "value": "Confirmed each time you create a connection. This value is not stored."
     }
   ],
+  "settings.devAccess.pickTool": [
+    {
+      "type": 0,
+      "value": "Choose which tool this is for."
+    }
+  ],
   "settings.devAccess.policyLoading": [
     {
       "type": 0,
       "value": "Loading connection permissions."
+    }
+  ],
+  "settings.devAccess.projectHint": [
+    {
+      "type": 0,
+      "value": "It can view this project's work and suggest new work. It can't use messages."
+    }
+  ],
+  "settings.devAccess.projectLost": [
+    {
+      "type": 0,
+      "value": "This project is no longer available. Choose again."
+    }
+  ],
+  "settings.devAccess.projectNone": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "settings.devAccess.projectNoneHint": [
+    {
+      "type": 0,
+      "value": "Without one, this connection can't use any project's work."
+    }
+  ],
+  "settings.devAccess.projectReadHint": [
+    {
+      "type": 0,
+      "value": "It can only view this project's work. It can't use messages."
+    }
+  ],
+  "settings.devAccess.projectsFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load your projects."
     }
   ],
   "settings.devAccess.removedNotice": [

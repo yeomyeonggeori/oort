@@ -3,7 +3,7 @@ import { ArrowRight, CalendarDays, ChevronRight, CornerDownLeft, Ellipsis, Maxim
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { localDay, type StageHandler } from "@momo/core/features/projects/model";
 import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, setWorkNeed, type StepOutcome, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
-import { followersOf, priorityOf, reachOfMove, splitProposals, workStateOf } from "@momo/core/features/projects/work";
+import { awaitsTaking, followersOf, priorityOf, reachOfMove, splitProposals, workStateOf } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_PRIORITY_KEY, WORK_STATE_KEY, type WorkPriority } from "@momo/core/features/workItems/workState";
 import { memberFor } from "@momo/core/features/workspace/directory";
@@ -31,6 +31,7 @@ import type { ProjectView } from "./useProjects";
 import { needsSteps, useWorkLinks, useWorkSteps } from "./useWorkSteps";
 import { NoteWords, SETTLED_KEY, WorkConfirm, WorkLinks } from "./WorkConfirm";
 import { FIELD_KEY, usePeopleItems, usePriorityItems, type WorkListContext } from "./WorkList";
+import { takeable, WorkTake } from "./WorkTake";
 import { isPersonStage, mayAssign, moveLock, stageOf, useHandlerName, useHolderName, useNames, useNowWords } from "./workWords";
 
 // Reading this as: one work item beside the list it came from (properties, its way through the stages, the confirmation, the handover
@@ -330,7 +331,7 @@ function Following({ item, view, ctx }: { item: WorkItem; view: ProjectView; ctx
       <ul className="work-following">
         {next.map(({ item: after, others }) => (
           <li key={after.id}>
-            <Link to={ctx.itemPath(after.number)} className="hover:bg-surface-hover focus-visible:focus-ring">
+            <Link to={ctx.itemPath(after.number)} className="press-instant-fill hover:bg-surface-hover focus-visible:focus-ring">
               <WorkStateMark state={workStateOf(after, ctx.me)} named />
               <span className="truncate">{after.title}</span>
               {others.length > 0 ? <span className="work-note-meta truncate">{formatMessage("workItems.flow.alsoNeeds", { names: others.join(", ") })}</span> : null}
@@ -352,9 +353,14 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   const links = useWorkLinks([owned]).get(item.number);
   const steps = read.steps.get(item.number);
   const state = workStateOf(item, ctx.me);
-  const settled = ctx.moves.settled(item);
+  const proposal = item.proposal === true;
+  const { archived } = view.project;
+  // 담당을 바꾸는 중에는 묻지 않는다: 아직 서버가 정하지 않은 담당이다.
+  const takes = !archived && (proposal ? takeable([item]).length > 0 : awaitsTaking(item, ctx.me) && !ctx.edits.busy(item.id));
+  const settled = takes ? null : ctx.moves.settled(item);
+  const refused = takes ? ctx.moves.failure(item.number) : null;
   const waitsConfirm = item.flow?.reviewerMemberId != null && item.status !== "done";
-  const answers = !view.project.archived && (waitsConfirm || (item.flow?.halt === "ask" && state === "needsReply"));
+  const answers = !archived && (waitsConfirm || (item.flow?.halt === "ask" && state === "needsReply"));
   const milestone = view.detail?.milestones.find((m) => item.milestoneId && uuidEq(m.id, item.milestoneId));
   // 판이 열리면 초점이 판으로 온다. 「수정 요청」으로 왔으면 까닭 칸이 이미 받았다.
   useEffect(() => {
@@ -364,8 +370,8 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   }, [item.number]);
   // 답하면 누른 단추가 사라진다. 초점이 문서 밖으로 떨어지지 않게 판이 받는다.
   useEffect(() => {
-    if (settled !== null && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
-  }, [settled]);
+    if ((settled !== null || refused !== null) && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+  }, [settled, refused]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // 고르는 창과 확인 창은 문서 끝에 그려지지만 React로는 이 안이다. 그 안의 Esc는 그것의 것이다.
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return;
@@ -378,7 +384,7 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   return (
     <aside ref={box} tabIndex={-1} aria-label={item.title} className="work-detail" data-wide={wide ? "" : undefined} data-testid="work-detail" onKeyDown={onKeyDown}>
       <div className="work-detail-top">
-        <Link to={projectPath(view.project.id)} className="work-crumb hover:bg-surface-hover focus-visible:focus-ring">{crumb}</Link>
+        <Link to={projectPath(view.project.id)} className="work-crumb press-instant-fill hover:bg-surface-hover focus-visible:focus-ring">{crumb}</Link>
         <span className="flex-1" />
         <IconButton size="sm" label={formatMessage(wide ? "workItems.flow.narrow" : "workItems.flow.widen")} tooltipSide="bottom" className="work-widen text-ink-muted" onClick={() => setWide(!wide)}>
           {wide ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
@@ -388,6 +394,9 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
       <div className="work-detail-body">
         <h2>{item.title}</h2>
         {item.description ? <p className="work-detail-words">{item.description}</p> : null}
+        {takes ? <WorkTake item={item} projectId={view.project.id} ctx={ctx} /> : null}
+        {/* 받기 전의 제안에는 단계도 맡는 쪽도 없다. 글과 받기만 선다. */}
+        {proposal ? null : <>
         <Properties item={item} view={view} steps={steps} ctx={ctx} />
         {view.detail && item.flow ? <WorkPath item={item} view={view} steps={steps} ctx={ctx} /> : null}
         {settled ? <p role="status" className="text-code text-ink-muted">{formatMessage(SETTLED_KEY[settled])}</p> : null}
@@ -395,10 +404,11 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
           <WorkConfirm key={item.number} item={item} projectId={view.project.id} detail={view.detail} steps={steps} links={links} ctx={ctx} returning={returning} />
         ) : (
           <>
-            <section>
+            {/* 아직 받지 않은 업무에 「맡길 수 있어요」는 맞지 않는다. 위의 받기가 지금을 말한다. */}
+            {takes && state === "ready" ? null : <section>
               <h3 className="work-section-name">{formatMessage("workItems.project.now")}</h3>
               <p className="work-detail-now"><WorkStateMark state={state} /><span>{now ?? formatMessage(WORK_STATE_KEY[state])}</span></p>
-            </section>
+            </section>}
             {links ? <WorkLinks links={links} /> : null}
           </>
         )}
@@ -409,6 +419,7 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
           </p>
         ) : steps === undefined ? (item.flow ? <Skeleton ready={false} rows={2} /> : null) : <History steps={steps} item={item} view={view} ctx={ctx} first={!answers} />}
         {item.status === "done" ? null : <Following item={item} view={view} ctx={ctx} />}
+        </>}
       </div>
     </aside>
   );

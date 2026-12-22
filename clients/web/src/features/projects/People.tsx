@@ -91,7 +91,7 @@ export function People({ views, ctx, person }: { views: readonly ProjectView[]; 
         <section key={member.id} className="work-card" data-person={member.id}>
           <div className="group-head work-person-head" data-open="">
             <h2>
-              <Link to={personPath(member.id)} className="group-head-name hover:bg-surface-hover focus-visible:focus-ring">
+              <Link to={personPath(member.id)} className="group-head-name press-instant-fill hover:bg-surface-hover focus-visible:focus-ring">
                 <MemberAvatar member={member} size="pair" />
                 <span className="truncate">{member.displayName}</span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-icon" />
@@ -142,7 +142,7 @@ function Side({ name, none, items, projectOf, member, kind, ctx, full, all }: {
             const other = otherId === null ? null : memberFor(ctx.directory, otherId);
             return (
               <li key={item.id} className="work-held" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
-                <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open focus-visible:focus-ring" />
+                <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
                 <WorkStateMark state={state} named />
                 <span className="grid min-w-0">
                   <span className="work-row-name">{item.title}</span>

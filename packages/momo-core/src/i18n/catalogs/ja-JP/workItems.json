@@ -331,5 +331,14 @@
   "workItems.flow.noMilestone": "まとまりなし",
   "workItems.flow.noStage": "段階なし",
   "workItems.flow.ended": "完了{count, number}件",
-  "workItems.flow.cancelledNeed": "取り消した業務です。外すと開始できます。"
+  "workItems.flow.cancelledNeed": "取り消した業務です。外すと開始できます。",
+  "workItems.flow.take": "受け取る",
+  "workItems.flow.takeAll": "すべて受け取る",
+  "workItems.flow.takeTitle": "提案{count, number}件を受け取りますか？",
+  "workItems.flow.proposed": "まだ受け取っていない提案です",
+  "workItems.flow.notTaken": "まだ受け取っていない業務です",
+  "workItems.flow.taken": "受け取りました",
+  "workItems.flow.changed": "変更あり",
+  "workItems.flow.textChanged": "その間に内容が変わりました。もう一度読んでから受け取ってください。",
+  "workItems.flow.needFirst": "先に終える業務がまだ提案です。先にそちらを受け取ってください。"
 }

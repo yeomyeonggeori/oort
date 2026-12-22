@@ -331,5 +331,14 @@
   "workItems.flow.noMilestone": "덩어리 없음",
   "workItems.flow.noStage": "단계 없음",
   "workItems.flow.ended": "끝남 {count, number}개",
-  "workItems.flow.cancelledNeed": "취소한 업무예요. 빼야 시작할 수 있어요."
+  "workItems.flow.cancelledNeed": "취소한 업무예요. 빼야 시작할 수 있어요.",
+  "workItems.flow.take": "받기",
+  "workItems.flow.takeAll": "모두 받기",
+  "workItems.flow.takeTitle": "제안 {count, number}개를 받을까요?",
+  "workItems.flow.proposed": "아직 받지 않은 제안이에요",
+  "workItems.flow.notTaken": "아직 받지 않은 업무예요",
+  "workItems.flow.taken": "받았어요",
+  "workItems.flow.changed": "바뀌었어요",
+  "workItems.flow.textChanged": "그 사이 글이 바뀌었어요. 다시 읽고 받아 주세요.",
+  "workItems.flow.needFirst": "앞 업무가 아직 제안이에요. 그것부터 받아 주세요."
 }

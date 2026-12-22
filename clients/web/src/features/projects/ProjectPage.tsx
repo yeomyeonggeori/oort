@@ -26,6 +26,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { projectFlowPath, projectPath, projectTeamPath } from "./paths";
 import { ProjectSettings } from "./ProjectSettings";
 import { ProjectTeam, RemoveConfirm, useLeave } from "./ProjectTeam";
+import { readProjectLook, writeProjectLook } from "./projectMemory";
 import { flowsOf, type ProjectView } from "./useProjects";
 import { useProjectWrite } from "./useProjectWrite";
 import { needsSteps, useWorkSteps } from "./useWorkSteps";
@@ -50,20 +51,15 @@ interface Look extends WorkLook { group: WorkGrouping | null }
 const NONE = { quick: null, query: "", picked: [] } as const satisfies WorkLook;
 const ALL: Look = { ...NONE, group: null };
 
-const lookKey = (id: string) => `oort.work.look.${id.toLowerCase()}`;
 /** 마지막에 쓰던 묶기와 거르기(프로젝트마다, 이 기기). 찾던 글은 기억하지 않는다. 모르는 값은 버린다. */
 function readLook(id: string): Look {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(lookKey(id)) ?? "null") as Partial<Look> | null;
-    return {
-      ...ALL,
-      quick: saved?.quick === "needsReply" || saved?.quick === "blocked" || saved?.quick === "doing" ? saved.quick : null,
-      group: WORK_GROUPINGS.find((g) => g === saved?.group) ?? null,
-      picked: Array.isArray(saved?.picked) ? saved.picked.filter((p) => typeof p === "string") : [],
-    };
-  } catch {
-    return ALL;
-  }
+  const saved = readProjectLook(id) as Partial<Look> | null | undefined;
+  return {
+    ...ALL,
+    quick: saved?.quick === "needsReply" || saved?.quick === "blocked" || saved?.quick === "doing" ? saved.quick : null,
+    group: WORK_GROUPINGS.find((g) => g === saved?.group) ?? null,
+    picked: Array.isArray(saved?.picked) ? saved.picked.filter((p) => typeof p === "string") : [],
+  };
 }
 
 export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
@@ -86,11 +82,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
 
   const change = useCallback((next: Partial<Look>) => setLook((prev) => ({ ...prev, ...next })), []);
   useEffect(() => {
-    try {
-      window.localStorage.setItem(lookKey(project.id), JSON.stringify({ quick: look.quick, group: look.group, picked: look.picked }));
-    } catch {
-      // 기억은 편의다.
-    }
+    writeProjectLook(project.id, { quick: look.quick, group: look.group, picked: look.picked });
   }, [project.id, look.quick, look.group, look.picked]);
 
   const flows = flowsOf(view);
@@ -181,7 +173,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
           <span className="work-goal">{project.goal}</span>
           <TryOnHeadSlot />
           {people.length > 0 || agents.length > 0 ? (
-            <Link to={projectTeamPath(project.id)} aria-label={[teamWord, names([...people, ...agents])].join(", ")} className="project-faces hover:bg-surface-hover focus-visible:focus-ring">
+            <Link to={projectTeamPath(project.id)} aria-label={[teamWord, names([...people, ...agents])].join(", ")} className="project-faces press-instant-fill hover:bg-surface-hover focus-visible:focus-ring">
               <MemberFaces members={people} max={3} />
               <MemberFaces members={agents} max={4} />
             </Link>

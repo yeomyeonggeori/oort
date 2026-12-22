@@ -66,7 +66,7 @@ function ProjectRow({ view, ctx, flows }: { view: ProjectView; ctx: WorkListCont
   );
   return (
     <li className="project-row" data-project={project.id}>
-      <Link to={projectPath(project.id)} aria-label={project.name} className="project-open focus-visible:focus-ring" />
+      <Link to={projectPath(project.id)} aria-label={project.name} className="project-open press-instant-fill focus-visible:focus-ring" />
       <span className="project-name">
         <b className="truncate">{project.name}</b>
         <span className="work-now">{line}</span>
@@ -160,7 +160,7 @@ function Active({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListCo
           head={(view, count) => (
             <div className="group-head" data-open="">
               <h2>
-                <Link to={projectPath(view.project.id)} className="group-head-name hover:bg-surface-hover focus-visible:focus-ring">
+                <Link to={projectPath(view.project.id)} className="group-head-name press-instant-fill hover:bg-surface-hover focus-visible:focus-ring">
                   <span className="truncate">{view.project.name}</span>
                   <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-icon" />
                 </Link>
@@ -189,7 +189,7 @@ function Archived({ projects }: { projects: readonly Project[] }) {
         <ul className="work-card mt-2">
           {projects.map((p) => (
             <li key={p.id} className="project-archived">
-              <Link to={projectPath(p.id)} className="truncate hover:bg-surface-hover focus-visible:focus-ring">{p.name}</Link>
+              <Link to={projectPath(p.id)} className="truncate press-instant-fill hover:bg-surface-hover focus-visible:focus-ring">{p.name}</Link>
             </li>
           ))}
         </ul>

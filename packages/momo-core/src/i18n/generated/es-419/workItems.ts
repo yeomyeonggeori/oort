@@ -562,6 +562,12 @@ export const catalog: MessageCatalog = {
       "value": "Se canceló. Quítalo para poder empezar."
     }
   ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "Cambió"
+    }
+  ],
   "workItems.flow.confirmDecides": [
     {
       "type": 0,
@@ -653,6 +659,12 @@ export const catalog: MessageCatalog = {
       "value": "Reducir"
     }
   ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "La tarea previa todavía es una sugerencia. Acéptala primero."
+    }
+  ],
   "workItems.flow.needLimit": [
     {
       "type": 0,
@@ -713,6 +725,12 @@ export const catalog: MessageCatalog = {
       "value": "Ahora no te toca confirmar"
     }
   ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "Aún no has aceptado esta tarea"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,
@@ -747,6 +765,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Avance"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "Sugerencia sin aceptar"
     }
   ],
   "workItems.flow.redact": [
@@ -841,6 +865,85 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Flujo"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "Aceptar"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "Aceptar todo"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "Aceptado"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "¿Aceptar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sugerencia?"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "¿Aceptar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sugerencias?"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "¿Aceptar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sugerencias?"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "El texto cambió mientras tanto. Vuelve a leerlo antes de aceptar."
     }
   ],
   "workItems.flow.then": [

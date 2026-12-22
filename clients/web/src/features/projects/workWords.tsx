@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { CornerDownRight } from "lucide-react";
 import type { ProjectDetail, ProjectStage, StageHandler } from "@momo/core/features/projects/model";
 import type { WorkNeed } from "@momo/core/features/projects/steps";
-import { confirmsNow, workStateOf } from "@momo/core/features/projects/work";
+import { awaitsTaking, confirmsNow, workStateOf } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
@@ -38,6 +38,7 @@ export function useNowWords({ me, directory }: { me: string; directory: Director
         return waits.length === 0 ? formatMessage("workItems.flow.waitsWork")
           : <><CornerDownRight aria-hidden="true" className="work-now-after" />{formatMessage("workItems.flow.after", { names: waits.join(", ") })}</>;
       }
+      if (!plain && awaitsTaking(item, me)) return formatMessage("workItems.flow.notTaken");
       if (quiet) return null;
       if (state === "doing") return formatMessage("workItems.project.nowDoing");
       return state === "ready" ? formatMessage("workItems.project.nowReady") : null;
@@ -52,6 +53,13 @@ export function useHolderName(directory: Directory) {
   const formatMessage = useFormatMessage();
   const nameOf = useNames(directory);
   return (id: string): string => (memberFor(directory, id)?.kind === "human" ? formatMessage("workItems.flow.toolOwner", { name: nameOf(id) }) : nameOf(id));
+}
+
+/** 제안한 쪽. 연결이 올렸으면 그 주인이 쓴 글이 아니라 「○○ 님의 도구」의 글이다. */
+export function useProposer(directory: Directory) {
+  const nameOf = useNames(directory);
+  const holderName = useHolderName(directory);
+  return (item: WorkItem): string => (item.createdVia === "dev" ? holderName : nameOf)(item.requestedByMemberId);
 }
 
 export const stageOf = (detail: ProjectDetail | undefined, id: string | null | undefined): ProjectStage | undefined =>

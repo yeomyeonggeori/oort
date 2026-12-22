@@ -35,6 +35,10 @@ export interface WorkFlow {
   halt: WorkHalt | null;
   /** 앞 업무가 끝나지 않았다. 「막힘」이 아니라 「기다림」이다. */
   blocked: boolean;
+  /** 이 답이 실은 제목과 설명의 판. 받기는 이 값을 보내서, 읽지 않은 글을 받지 않는다(ADR-0236 D8). */
+  textVersion: string | null;
+  /** 거짓이면 담당이 아직 받지 않았다: 남이 맡겼거나, 받은 뒤 남이 글을 고쳤다. */
+  assigneeAccepted: boolean;
 }
 
 export interface WorkItem {
@@ -109,6 +113,8 @@ function flowFromWire(value: unknown): WorkFlow | undefined {
     held: bool(value, "held") === true,
     halt: HALTS.find((h) => h === str(value, "halt")) ?? null,
     blocked: bool(value, "blocked") === true,
+    textVersion: str(value, "textVersion") || null,
+    assigneeAccepted: bool(value, "assigneeAccepted") !== false,
   };
 }
 

@@ -583,6 +583,12 @@ export const catalog: MessageCatalog = {
       "value": "This was cancelled. Remove it so work can start."
     }
   ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "Changed"
+    }
+  ],
   "workItems.flow.confirmDecides": [
     {
       "type": 0,
@@ -663,6 +669,12 @@ export const catalog: MessageCatalog = {
       "value": "Narrow"
     }
   ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "The work it waits for is still a suggestion. Accept that first."
+    }
+  ],
   "workItems.flow.needLimit": [
     {
       "type": 0,
@@ -723,6 +735,12 @@ export const catalog: MessageCatalog = {
       "value": "You don't confirm this now"
     }
   ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "You haven't accepted this yet"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,
@@ -757,6 +775,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Progress"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "Not accepted yet"
     }
   ],
   "workItems.flow.redact": [
@@ -851,6 +875,70 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Flow"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "Accept"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "Accept all"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "Accepted"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Accept "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " suggestion?"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Accept "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " suggestions?"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "The text changed in the meantime. Read it again before accepting."
     }
   ],
   "workItems.flow.then": [

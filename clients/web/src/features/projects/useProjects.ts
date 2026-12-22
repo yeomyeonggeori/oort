@@ -10,6 +10,7 @@ import { retriesAfter } from "@/app/queryClient";
 import { useSession } from "@/app/session";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
+import { readProjectHint, writeProjectHint } from "./projectMemory";
 import { refreshItem } from "./useWorkEdits";
 
 // 프로젝트 화면이 읽는 것과, 권한을 잃었을 때 걷는 것 (#8202, ADR-0236).
@@ -70,16 +71,6 @@ function useProjectList(workspaceId: string) {
   return { query, projects, gone };
 }
 
-const hintKey = (workspaceId: string) => `oort.work.projects.${workspaceId.toLowerCase()}`;
-function readHint(workspaceId: string): boolean | null {
-  try {
-    const value = window.localStorage.getItem(hintKey(workspaceId));
-    return value === null ? null : value === "1";
-  } catch {
-    return null;
-  }
-}
-
 /**
  * 「업무」를 열었을 때 어느 화면인가. 서버에 기능이 있으면 프로젝트 화면이다(하나도 없으면 만들기가 선다). 기능이 없는 서버와, 프로젝트를
  * 만들 수도 들 수도 없는 게스트는 지금 화면 그대로다. 지난번 답을 기기에 적어 두어, 기능이 없는 서버에서 화면이 한 박자 늦게 서지 않고 승인 단추가 눈앞에서 다른
@@ -87,7 +78,7 @@ function readHint(workspaceId: string): boolean | null {
  */
 export function useProjectsEntry(workspaceId: string, asked: boolean): "projects" | "jobs" | "wait" {
   const { query, projects, gone } = useProjectList(workspaceId);
-  const [hint] = useState(() => readHint(workspaceId));
+  const [hint] = useState(() => readProjectHint(workspaceId));
   const staysJobs = useRef(false);
   const { session } = useSession();
   const roster = useDirectory(workspaceId);
@@ -103,11 +94,7 @@ export function useProjectsEntry(workspaceId: string, asked: boolean): "projects
   }, [client, workspaceId]);
   useEffect(() => {
     if (has === null) return;
-    try {
-      window.localStorage.setItem(hintKey(workspaceId), has ? "1" : "0");
-    } catch {
-      // 기억은 편의다. 저장소가 막혀도 다음에 다시 묻는다.
-    }
+    writeProjectHint(workspaceId, has);
   }, [has, workspaceId]);
   if (asked) staysJobs.current = false;
   const jobs = () => {

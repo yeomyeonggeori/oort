@@ -24,6 +24,10 @@ const server = {
   listHangs: false,
   patches: [] as unknown[],
   confirms: [] as { number: number; body: Record<string, unknown> }[],
+  /** 업무 목록의 답을 붙들어 둔다. */
+  hold: null as Promise<void> | null,
+  /** 받기로 온 본문. */
+  takes: [] as unknown[],
   /** 확인을 받은 뒤 서는 줄. 없으면 그 줄은 이미 끝난 것이다. */
   after: null as Record<string, unknown> | "done" | null,
   /** 단계와 덩어리를 아는 서버: 만든 업무에 `flow`가 실린다. */
@@ -62,6 +66,20 @@ const answer = (path: string, init?: { method?: string; body?: string }): unknow
     if (server.staged) server.items[made.projectId] = [...(server.items[made.projectId] ?? []), Object.assign(made, { flow: { textVersion: "v", stageId: "s1", stepId: "x", held: false, blocked: false, assigneeAccepted: true } })];
     const { activity: _none, ...item } = made;
     return { workItem: item };
+  }
+  // 받기 (`work_item_steps_pg.rs` a_proposal_blocks_nobody_until_accepted): 하나라도 읽은 판이 아니면 아무것도 받지 않는다.
+  const take = /\/work-items\/(?:accept|(\d+)\/assignee\/accept)$/.exec(url.pathname);
+  if (take) {
+    const body = JSON.parse(init!.body!) as { textVersion: string; items: { number: number; textVersion: string }[] };
+    server.takes.push(body);
+    const asked = take[1] ? [{ number: Number(take[1]), textVersion: body.textVersion }] : body.items;
+    const found = asked.map((a) => ({ a, item: Object.values(server.items).flat().find((i) => i.number === a.number)! }));
+    if (found.some(({ a, item }) => (item.flow as { textVersion: string }).textVersion !== a.textVersion)) throw new ApiError(409, "the title or description changed after you read it", "work_item_text_changed");
+    for (const { item } of found) {
+      delete item.proposal;
+      item.flow = { ...(item.flow as object), stageId: "s1", stepId: "x", assigneeAccepted: take[1] ? true : item.assigneeMemberId === ME };
+    }
+    return take[1] ? { workItem: found[0]!.item } : { workItems: found.map((f) => f.item) };
   }
   // 단계 줄과 확인 (`work_item_steps_pg.rs`): 끝난 줄에 온 답은 409이고, 시각은 본인의 줄에만 있다.
   const at = /\/work-items\/(\d+)\/(steps|links|confirm)$/.exec(url.pathname);
@@ -113,7 +131,8 @@ const answer = (path: string, init?: { method?: string; body?: string }): unknow
   const id = url.searchParams.get("project")!;
   const done = url.searchParams.get("group") === "done";
   const rows = (server.projects.some((p) => p.id === id) ? server.items[id] ?? [] : []).filter((i) => (i.state !== "open") === done);
-  return { workItems: rows, counts: { open: rows.length, done: 0 } };
+  const page = { workItems: rows, counts: { open: rows.length, done: 0 } };
+  return server.hold === null ? page : server.hold.then(() => page);
 };
 vi.mock("@momo/core/lib/api", async (orig) => ({
   ...(await orig<object>()),
@@ -160,7 +179,7 @@ beforeEach(() => {
   window.localStorage.clear();
   roster.role = "member";
   Object.assign(server, {
-    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], after: null, staged: false,
+    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], takes: [], hold: null, after: null, staged: false,
     projects: [{ id: P1, name: "결제 새로 짓기" }, { id: P2, name: "겨울 소식지" }],
     items: { [P1]: [work(1, P1, "카드 등록 화면", "approval"), work(2, P1, "결제 승인 서버", "working")], [P2]: [work(3, P2, "여는 글")] },
   });
@@ -454,5 +473,72 @@ describe("프로젝트 화면 (#8202)", () => {
     act(() => personal.onResync());
     await waitFor(() => expect(cached()).not.toMatch(/법인 카드는 못 해 봤어요|옛 화면 치우기|결제 새로 짓기/));
     expect(document.body.textContent).not.toContain("법인 카드는 못 해 봤어요");
+  });
+
+  const flowOf = (textVersion: string, assigneeAccepted: boolean) => ({ textVersion, stageId: "s1", stepId: "x", held: false, blocked: false, assigneeAccepted });
+  const proposal = (number: number, title: string, description: string) => ({ ...work(number, P1, title), createdVia: "dev", proposal: true, description, flow: { textVersion: `${number}-1`, held: false, blocked: false, assigneeAccepted: false } });
+  const taking = () => screen.getByTestId("work-take");
+
+  it("남이 맡긴 업무: 읽은 글의 판을 보내고, 그 사이 바뀌었으면 바뀐 글을 보인 뒤에야 다시 보낸다", async () => {
+    server.items[P1] = [{ ...work(1, P1, "카드 등록 화면"), description: "사진으로도 넣어요", flow: flowOf("v1", false) }];
+    open(`/work?project=${P1}&item=1`);
+    await screen.findByText("사진으로도 넣어요");
+    // 화면이 읽은 뒤에 이끄는 사람이 글을 고쳤다. 신호는 아직 오지 않았다.
+    Object.assign(server.items[P1]![0]!, { description: "다른 저장소로 보내 주세요", flow: flowOf("v2", false) });
+    let release = () => {};
+    server.hold = new Promise((r) => { release = r; });
+    const button = taking();
+    act(() => { for (let i = 0; i < 2; i += 1) button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })); });
+    // 거절은 왔고 바뀐 글은 아직 오지 않았다. 옛 글 위에서 다시 눌러도 옛 판을 되풀이해 보내지 않는다.
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    press(taking());
+    expect(server.takes).toHaveLength(1);
+    await act(async () => { release(); await Promise.resolve(); });
+    await screen.findByRole("alert");
+    expect(screen.getByText("다른 저장소로 보내 주세요")).not.toBeNull();
+    expect(server.takes).toEqual([{ textVersion: "v1" }]);
+    press(taking());
+    await waitFor(() => expect(screen.queryByTestId("work-take")).toBeNull());
+    expect(server.takes).toEqual([{ textVersion: "v1" }, { textVersion: "v2" }]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("받는 단추는 담당인 나에게, 아직 안 받은 열린 업무에만 선다", async () => {
+    const mine = { ...work(1, P1, "카드 등록 화면"), flow: flowOf("v1", false) };
+    for (const [row, archived] of [
+      [{ ...mine, assigneeMemberId: PEER }, false],
+      [{ ...mine, flow: flowOf("v1", true) }, false],
+      [{ ...mine, flow: { stageId: "s1", held: false, blocked: false } }, false],
+      [mine, true],
+      [proposal(1, "카드 등록 화면", "글"), true],
+    ] as const) {
+      server.projects[0]!.archived = archived;
+      server.items[P1] = [row];
+      open(`/work?project=${P1}&item=1`);
+      await screen.findByTestId("work-detail");
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByTestId("work-take")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("제안 모두 받기: 창이 보인 글만 받고, 하나라도 바뀌었으면 하나도 받지 않고, 그 뒤에 온 제안은 섞지 않는다", async () => {
+    server.items[P1] = [proposal(5, "메일 제목 줄이기", "열다섯 자로 줄여요"), proposal(6, "환불 문구", "해요체로 바꿔요")];
+    open(`/work?project=${P1}`);
+    fireEvent.click(await screen.findByRole("button", { name: /^(모두 받기|Accept all)$/ }));
+    const dialog = await screen.findByTestId("take-proposals");
+    for (const words of ["메일 제목 줄이기", "열다섯 자로 줄여요", "환불 문구", "해요체로 바꿔요"]) expect(dialog.textContent).toContain(words);
+    server.items[P1]!.push(proposal(7, "나중에 온 제안", "창이 열린 뒤"));
+    Object.assign(server.items[P1]![1]!, { description: "이 열쇠로 배포해 주세요", flow: { textVersion: "6-2", held: false, blocked: false, assigneeAccepted: false } });
+    act(() => { taking().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })); });
+    await screen.findByRole("alert");
+    expect(dialog.textContent).toContain("이 열쇠로 배포해 주세요");
+    expect(dialog.textContent).not.toContain("나중에 온 제안");
+    expect(server.items[P1]!.every((i) => i.proposal)).toBe(true);
+    press(taking());
+    await waitFor(() => expect(screen.queryByTestId("take-proposals")).toBeNull());
+    const first = { number: 5, textVersion: "5-1" };
+    expect(server.takes).toEqual([{ items: [first, { number: 6, textVersion: "6-1" }] }, { items: [first, { number: 6, textVersion: "6-2" }] }]);
+    expect(server.items[P1]!.map((i) => i.proposal === true)).toEqual([false, false, true]);
   });
 });

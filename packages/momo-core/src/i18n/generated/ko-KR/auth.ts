@@ -1380,6 +1380,18 @@ export const catalog: MessageCatalog = {
       "value": "읽기 + 보내기 · 고른 채널만"
     }
   ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "업무 보기와 제안 · 한 프로젝트만"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "업무 보기 · 한 프로젝트만"
+    }
+  ],
   "auth.devAccessTool.antigravity": [
     {
       "type": 0,

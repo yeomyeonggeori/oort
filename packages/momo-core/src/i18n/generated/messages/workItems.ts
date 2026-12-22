@@ -79,6 +79,7 @@ export const messageKeys = [
   "workItems.flow.askYou",
   "workItems.flow.byFlow",
   "workItems.flow.cancelledNeed",
+  "workItems.flow.changed",
   "workItems.flow.confirmDecides",
   "workItems.flow.confirmFirst",
   "workItems.flow.cycle",
@@ -88,6 +89,7 @@ export const messageKeys = [
   "workItems.flow.following",
   "workItems.flow.history",
   "workItems.flow.narrow",
+  "workItems.flow.needFirst",
   "workItems.flow.needLimit",
   "workItems.flow.next",
   "workItems.flow.noMilestone",
@@ -98,12 +100,14 @@ export const messageKeys = [
   "workItems.flow.noteLeft",
   "workItems.flow.noteResults",
   "workItems.flow.notReviewer",
+  "workItems.flow.notTaken",
   "workItems.flow.openInChannel",
   "workItems.flow.outHanded",
   "workItems.flow.outMoved",
   "workItems.flow.outReturned",
   "workItems.flow.outSkipped",
   "workItems.flow.progress",
+  "workItems.flow.proposed",
   "workItems.flow.redact",
   "workItems.flow.redactBody",
   "workItems.flow.redactedNote",
@@ -119,6 +123,11 @@ export const messageKeys = [
   "workItems.flow.sendFailed",
   "workItems.flow.steersOnly",
   "workItems.flow.tab",
+  "workItems.flow.take",
+  "workItems.flow.takeAll",
+  "workItems.flow.taken",
+  "workItems.flow.takeTitle",
+  "workItems.flow.textChanged",
   "workItems.flow.then",
   "workItems.flow.toolOwner",
   "workItems.flow.waitsFor",
@@ -441,6 +450,7 @@ export const argumentSpecs = {
   "workItems.flow.askYou": {},
   "workItems.flow.byFlow": {},
   "workItems.flow.cancelledNeed": {},
+  "workItems.flow.changed": {},
   "workItems.flow.confirmDecides": {},
   "workItems.flow.confirmFirst": {},
   "workItems.flow.cycle": {},
@@ -452,6 +462,7 @@ export const argumentSpecs = {
   "workItems.flow.following": {},
   "workItems.flow.history": {},
   "workItems.flow.narrow": {},
+  "workItems.flow.needFirst": {},
   "workItems.flow.needLimit": {},
   "workItems.flow.next": {},
   "workItems.flow.noMilestone": {},
@@ -462,12 +473,14 @@ export const argumentSpecs = {
   "workItems.flow.noteLeft": {},
   "workItems.flow.noteResults": {},
   "workItems.flow.notReviewer": {},
+  "workItems.flow.notTaken": {},
   "workItems.flow.openInChannel": {},
   "workItems.flow.outHanded": {},
   "workItems.flow.outMoved": {},
   "workItems.flow.outReturned": {},
   "workItems.flow.outSkipped": {},
   "workItems.flow.progress": {},
+  "workItems.flow.proposed": {},
   "workItems.flow.redact": {},
   "workItems.flow.redactBody": {},
   "workItems.flow.redactedNote": {},
@@ -485,6 +498,13 @@ export const argumentSpecs = {
   "workItems.flow.sendFailed": {},
   "workItems.flow.steersOnly": {},
   "workItems.flow.tab": {},
+  "workItems.flow.take": {},
+  "workItems.flow.takeAll": {},
+  "workItems.flow.taken": {},
+  "workItems.flow.takeTitle": {
+    "count": "number"
+  },
+  "workItems.flow.textChanged": {},
   "workItems.flow.then": {},
   "workItems.flow.toolOwner": {
     "name": "string"
@@ -874,6 +894,7 @@ export interface MessageArgs {
   "workItems.flow.askYou": Record<string, never>;
   "workItems.flow.byFlow": Record<string, never>;
   "workItems.flow.cancelledNeed": Record<string, never>;
+  "workItems.flow.changed": Record<string, never>;
   "workItems.flow.confirmDecides": Record<string, never>;
   "workItems.flow.confirmFirst": Record<string, never>;
   "workItems.flow.cycle": Record<string, never>;
@@ -883,6 +904,7 @@ export interface MessageArgs {
   "workItems.flow.following": Record<string, never>;
   "workItems.flow.history": Record<string, never>;
   "workItems.flow.narrow": Record<string, never>;
+  "workItems.flow.needFirst": Record<string, never>;
   "workItems.flow.needLimit": Record<string, never>;
   "workItems.flow.next": Record<string, never>;
   "workItems.flow.noMilestone": Record<string, never>;
@@ -893,12 +915,14 @@ export interface MessageArgs {
   "workItems.flow.noteLeft": Record<string, never>;
   "workItems.flow.noteResults": Record<string, never>;
   "workItems.flow.notReviewer": Record<string, never>;
+  "workItems.flow.notTaken": Record<string, never>;
   "workItems.flow.openInChannel": Record<string, never>;
   "workItems.flow.outHanded": Record<string, never>;
   "workItems.flow.outMoved": Record<string, never>;
   "workItems.flow.outReturned": Record<string, never>;
   "workItems.flow.outSkipped": Record<string, never>;
   "workItems.flow.progress": Record<string, never>;
+  "workItems.flow.proposed": Record<string, never>;
   "workItems.flow.redact": Record<string, never>;
   "workItems.flow.redactBody": Record<string, never>;
   "workItems.flow.redactedNote": Record<string, never>;
@@ -914,6 +938,11 @@ export interface MessageArgs {
   "workItems.flow.sendFailed": Record<string, never>;
   "workItems.flow.steersOnly": Record<string, never>;
   "workItems.flow.tab": Record<string, never>;
+  "workItems.flow.take": Record<string, never>;
+  "workItems.flow.takeAll": Record<string, never>;
+  "workItems.flow.taken": Record<string, never>;
+  "workItems.flow.takeTitle": { count: number };
+  "workItems.flow.textChanged": Record<string, never>;
   "workItems.flow.then": Record<string, never>;
   "workItems.flow.toolOwner": { name: string };
   "workItems.flow.waitsFor": { name: string };

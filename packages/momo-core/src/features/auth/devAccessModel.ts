@@ -228,6 +228,19 @@ const SCOPE_LABEL_CHANNEL_KEYS = {
   custom: "auth.devAccessScopeLabel.customChannelOnly",
 } as const satisfies Record<DevScopeKind, PlainMessageKey>;
 
+/** Whether a narrowed connection's scopes are all ones the project label names (`dev:identity` and the two work scopes). */
+function projectLabelSaysAll(scopes: readonly string[]): boolean {
+  return scopes.every((scope) => scope === "dev:identity" || (DEV_WORK_SCOPES as readonly string[]).includes(scope));
+}
+
+/**
+ * The key for a connection narrowed to one project: what it does with that project's work, plus 「한 프로젝트만」.
+ * It never names the project, because a manager sees this label on other people's rows (ADR-0236 D9).
+ */
+export function devProjectScopeLabelKey(scopes: readonly string[]): PlainMessageKey {
+  return scopes.includes("dev:work:write") ? "auth.devAccessScopeLabel.workProjectOnly" : "auth.devAccessScopeLabel.workReadProjectOnly";
+}
+
 /**
  * The key of 「읽기만」 or 「읽기 + 보내기」, plus 「 · 고른 채널만」 when the token is limited to chosen
  * channels. A combination that is neither preset says so (「직접 정한 범위」) instead of
@@ -449,6 +462,8 @@ export interface DevCredentialRow {
   /** Single-line amber notice text for blocked scopes. Absent when none. */
   cappedScopesLabel?: string;
   channelRestricted: boolean;
+  /** The project's id, on the caller's own rows only. The screen turns it into a name or says nothing. */
+  projectId?: string;
   /** Only a login session has a device name. A card row has none and never gets an invented one. */
   deviceName?: string;
   /** 「아직 안 썼어요」, or how long ago. */
@@ -487,12 +502,17 @@ export function devCredentialRow(
     ...(credential.tool === undefined
       ? {}
       : { toolLabel: formatMessage(devToolLabelKey(credential.tool)) }),
-    scopeLabel: formatMessage(devScopeLabelKey(credential.scopes, credential.channelRestricted)),
-    ...(scopeKind === "custom"
+    scopeLabel: formatMessage(
+      credential.projectRestricted
+        ? devProjectScopeLabelKey(credential.scopes)
+        : devScopeLabelKey(credential.scopes, credential.channelRestricted)
+    ),
+    ...(scopeKind === "custom" && !(credential.projectRestricted && projectLabelSaysAll(credential.scopes))
       ? { scopeDetail: devScopeDetail(formatMessage, credential.scopes) }
       : {}),
     ...(cappedScopeNames.length > 0 ? { cappedScopeNames, cappedScopesLabel } : {}),
     channelRestricted: credential.channelRestricted,
+    ...(credential.projectId === undefined ? {} : { projectId: credential.projectId }),
     ...(credential.deviceName === undefined ? {} : { deviceName: credential.deviceName }),
     lastUsedLabel:
       credential.lastUsedAtMs === undefined

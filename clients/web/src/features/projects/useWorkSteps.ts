@@ -64,9 +64,10 @@ export function useWorkLinks(items: readonly WorkItem[]): ReadonlyMap<number, Wo
 
 class OfflineError extends Error {}
 /** 무엇을 했나. 답한 줄이 제자리에서 이 말을 한다. `already`는 남이 먼저 정했거나, 앞의 내 답이 이미 닿은 것이다. */
-export type Settled = "approved" | "returned" | "wentOn" | "already";
-type Kind = "approve" | "return" | "next" | "move" | "handler" | "need";
-const SETTLES: Partial<Record<Kind, Settled>> = { approve: "approved", return: "returned", next: "wentOn" };
+export type Settled = "approved" | "returned" | "wentOn" | "already" | "taken";
+/** `accept`는 제안 받기, `take`는 남이 맡긴 업무 받기다. */
+type Kind = "approve" | "return" | "next" | "move" | "handler" | "need" | "accept" | "take";
+const SETTLES: Partial<Record<Kind, Settled>> = { approve: "approved", return: "returned", next: "wentOn", accept: "taken", take: "taken" };
 
 function failureKey(error: unknown, kind: Kind): PlainMessageKey {
   if (error instanceof OfflineError) return "workItems.offline.writeBlocked";
@@ -74,6 +75,8 @@ function failureKey(error: unknown, kind: Kind): PlainMessageKey {
     if (error.code === "project_archived") return "workItems.project.archivedNow";
     if (error.code === "work_item_need_cycle") return "workItems.flow.cycle";
     if (error.code === "work_item_need_limit") return "workItems.flow.needLimit";
+    if (error.code === "work_item_text_changed") return "workItems.flow.textChanged";
+    if (error.code === "work_item_need_proposal") return "workItems.flow.needFirst";
     if (error.status === 403) return kind === "approve" || kind === "return" ? "workItems.flow.notReviewer" : "workItems.flow.notAllowed";
     if (error.status >= 400 && error.status < 500 && error.status !== 429) return "workItems.flow.notAllowed";
   }
@@ -81,12 +84,13 @@ function failureKey(error: unknown, kind: Kind): PlainMessageKey {
 }
 
 /**
- * 단계를 움직이는 일 하나 (승인 · 수정 요청 · 다음으로 · 옮기기 · 맡는 쪽 · 앞 업무). 첫 화면의 줄과 판이 한 벌을 나눠 쓴다.
+ * 단계를 움직이는 일 하나 (승인 · 수정 요청 · 다음으로 · 옮기기 · 맡는 쪽 · 앞 업무 · 받기). 첫 화면의 줄과 판이 한 벌을 나눠 쓴다.
  *
  * - **두 번 눌러도 한 번이다.** 업무마다 하나만 보내고, 답한 확인(`stepId`)은 다시 보내지 않는다. 보내는 `stepId`는 누른 화면에 있던 것이라,
  *   바로 뒤의 확인도 같은 사람이어도 그 확인에 닿지 않는다.
  * - 답을 못 받고 다시 누른 것은 서버가 「이미 끝난 줄」로 답한다. 실패가 아니라 정해진 것으로 보인다.
  * - 통과를 먼저 그리지 않는다. 서버의 답이 온 뒤에만 줄이 바뀐다.
+ * - 받기가 거절되면 바뀐 글이 화면에 선 뒤에야 다시 누를 수 있다. 옛 글의 판을 되풀이해 보내지 않는다.
  */
 export function useWorkMoves(workspaceId: string) {
   const client = useQueryClient();
@@ -96,45 +100,51 @@ export function useWorkMoves(workspaceId: string) {
   const [busy, setBusy] = useState<ReadonlyMap<number, Kind>>(new Map());
   const [failures, setFailures] = useState<ReadonlyMap<number, { kind: Kind; key: PlainMessageKey }>>(new Map());
   const [settled, setSettled] = useState<ReadonlyMap<number, { stepId: string | null; as: Settled }>>(new Map());
-  const without = <V,>(map: ReadonlyMap<number, V>, number: number) => new Map([...map].filter(([n]) => n !== number));
+  const without = <V,>(map: ReadonlyMap<number, V>, numbers: readonly number[]) => new Map([...map].filter(([n]) => !numbers.includes(n)));
+  const withAll = <V,>(map: ReadonlyMap<number, V>, numbers: readonly number[], value: V) => new Map([...map, ...numbers.map((n) => [n, value] as const)]);
 
-  const run = async (item: WorkItem, kind: Kind, call: () => Promise<WorkItem | null>): Promise<boolean> => {
-    const { number } = item;
+  /** 여럿이면 한 번에 보내고 함께 잠근다(제안 모두 받기). 한 프로젝트의 것이어야 한다. */
+  const run = async (asked: WorkItem | readonly WorkItem[], kind: Kind, call: () => Promise<WorkItem | readonly WorkItem[] | null>): Promise<boolean> => {
+    const items = [asked].flat() as WorkItem[];
+    const numbers = items.map((i) => i.number);
+    const [item] = items;
+    if (item === undefined) return false;
     const projectId = item.projectId!;
     const stepId = kind === "approve" || kind === "return" ? item.flow?.stepId ?? null : null;
-    if (running.current.has(number) || (stepId !== null && spent.current.has(stepId))) return false;
-    running.current.add(number);
-    setBusy((prev) => new Map(prev).set(number, kind));
-    setFailures((prev) => without(prev, number));
+    if (numbers.some((n) => running.current.has(n)) || (stepId !== null && spent.current.has(stepId))) return false;
+    for (const n of numbers) running.current.add(n);
+    setBusy((prev) => withAll(prev, numbers, kind));
+    setFailures((prev) => without(prev, numbers));
     const as = SETTLES[kind];
     const refresh = () => {
       void client.invalidateQueries({ queryKey: projectQueryKeys.one(workspaceId, projectId) });
       void client.invalidateQueries({ queryKey: projectQueryKeys.work(workspaceId, projectId) });
       void client.invalidateQueries({ queryKey: projectQueryKeys.done(workspaceId, projectId) });
-      refreshItem(client, workspaceId, number);
+      for (const n of numbers) refreshItem(client, workspaceId, n);
     };
     try {
       if (offline) throw new OfflineError();
       const saved = await call();
       if (stepId !== null) spent.current.add(stepId);
-      if (as) setSettled((prev) => new Map(prev).set(number, { stepId: item.flow?.stepId ?? null, as }));
+      if (as) setSettled((prev) => withAll(prev, numbers, { stepId: item.flow?.stepId ?? null, as }));
       if (saved !== null) await putWork(client, workspaceId, projectId, saved);
       else refresh();
       return true;
     } catch (error) {
       if (as && error instanceof ApiError && (error.code === "work_item_step_closed" || error.code === "work_item_not_waiting")) {
         if (stepId !== null) spent.current.add(stepId);
-        setSettled((prev) => new Map(prev).set(number, { stepId: item.flow?.stepId ?? null, as: "already" }));
+        setSettled((prev) => withAll(prev, numbers, { stepId: item.flow?.stepId ?? null, as: "already" as const }));
         refresh();
         return true;
       }
-      setFailures((prev) => new Map(prev).set(number, { kind, key: failureKey(error, kind) }));
       // 거절은 「이제 못 봄」이나 「그 사이 바뀜」일 수 있다. 지금의 사실을 다시 읽는다.
       if (!offline) refresh();
+      if (!offline && (kind === "accept" || kind === "take")) await client.refetchQueries({ queryKey: projectQueryKeys.work(workspaceId, projectId) });
+      setFailures((prev) => withAll(prev, numbers, { kind, key: failureKey(error, kind) }));
       return false;
     } finally {
-      running.current.delete(number);
-      setBusy((prev) => without(prev, number));
+      for (const n of numbers) running.current.delete(n);
+      setBusy((prev) => without(prev, numbers));
     }
   };
   return {
@@ -142,7 +152,7 @@ export function useWorkMoves(workspaceId: string) {
     run,
     busy: (number: number): Kind | null => busy.get(number) ?? null,
     failure: (number: number) => failures.get(number) ?? null,
-    dismiss: (number: number) => setFailures((prev) => without(prev, number)),
+    dismiss: (...numbers: number[]) => setFailures((prev) => without(prev, numbers)),
     /** 방금 정한 것. 그 업무에 새 확인이 열렸으면 앞의 답은 더 말하지 않는다. */
     settled: (item: WorkItem): Settled | null => {
       const mark = settled.get(item.number);

@@ -83,7 +83,7 @@ export function Decisions({ views, ctx }: { views: readonly ProjectView[]; ctx: 
             const path = ctx.itemPath(item.number);
             return (
               <li key={item.number} className="work-ask" data-work-item={item.number} data-settled={pending ? undefined : ""}>
-                <Link to={path} aria-label={[item.title, view.project.name].join(", ")} data-work-open={item.number} className="project-open focus-visible:focus-ring" />
+                <Link to={path} aria-label={[item.title, view.project.name].join(", ")} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
                 <span className="member-faces" aria-hidden="true">
                   <MemberAvatar member={item.assigneeMemberId ? memberFor(ctx.directory, item.assigneeMemberId) : null} size="pair" />
                   {agent ? <MemberAvatar member={memberFor(ctx.directory, agent)} size="pair" /> : null}

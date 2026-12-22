@@ -554,6 +554,12 @@ export const catalog: MessageCatalog = {
       "value": "取り消した業務です。外すと開始できます。"
     }
   ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "変更あり"
+    }
+  ],
   "workItems.flow.confirmDecides": [
     {
       "type": 0,
@@ -617,6 +623,12 @@ export const catalog: MessageCatalog = {
       "value": "狭める"
     }
   ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "先に終える業務がまだ提案です。先にそちらを受け取ってください。"
+    }
+  ],
   "workItems.flow.needLimit": [
     {
       "type": 0,
@@ -677,6 +689,12 @@ export const catalog: MessageCatalog = {
       "value": "今は確認する人ではありません"
     }
   ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "まだ受け取っていない業務です"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,
@@ -711,6 +729,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "進み具合"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "まだ受け取っていない提案です"
     }
   ],
   "workItems.flow.redact": [
@@ -805,6 +829,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "流れ"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "受け取る"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "すべて受け取る"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "受け取りました"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 0,
+      "value": "提案"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を受け取りますか？"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "その間に内容が変わりました。もう一度読んでから受け取ってください。"
     }
   ],
   "workItems.flow.then": [

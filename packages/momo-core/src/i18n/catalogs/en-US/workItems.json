@@ -331,5 +331,14 @@
   "workItems.flow.noMilestone": "No milestone",
   "workItems.flow.noStage": "No stage",
   "workItems.flow.ended": "{count, plural, one {# done} other {# done}}",
-  "workItems.flow.cancelledNeed": "This was cancelled. Remove it so work can start."
+  "workItems.flow.cancelledNeed": "This was cancelled. Remove it so work can start.",
+  "workItems.flow.take": "Accept",
+  "workItems.flow.takeAll": "Accept all",
+  "workItems.flow.takeTitle": "{count, plural, one {Accept # suggestion?} other {Accept # suggestions?}}",
+  "workItems.flow.proposed": "Not accepted yet",
+  "workItems.flow.notTaken": "You haven't accepted this yet",
+  "workItems.flow.taken": "Accepted",
+  "workItems.flow.changed": "Changed",
+  "workItems.flow.textChanged": "The text changed in the meantime. Read it again before accepting.",
+  "workItems.flow.needFirst": "The work it waits for is still a suggestion. Accept that first."
 }

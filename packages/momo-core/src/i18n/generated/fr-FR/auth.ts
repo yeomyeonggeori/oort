@@ -502,6 +502,18 @@ export const catalog: MessageCatalog = {
       "value": "Créer et fermer des tâches"
     }
   ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "Voir et suggérer des tâches · un seul projet"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "Voir les tâches · un seul projet"
+    }
+  ],
   "auth.devAccessTool.antigravity": [
     {
       "type": 0,

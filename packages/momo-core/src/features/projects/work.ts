@@ -35,6 +35,10 @@ export function workStateOf(item: WorkItem, me: string): WorkState {
 
 const mine = (item: WorkItem, me: string) => item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, me);
 
+/** 남이 맡겼거나 받은 뒤 남이 글을 고쳐서, 내가 받아야 하는 업무(ADR-0236 D8). 글의 판을 모르면 받을 수 없어 묻지 않는다. */
+export const awaitsTaking = (item: WorkItem, me: string) =>
+  item.proposal !== true && item.status !== "done" && item.status !== "cancelled" && mine(item, me) && item.flow?.assigneeAccepted === false && item.flow.textVersion !== null;
+
 export const priorityOf = (item: WorkItem): WorkPriority => item.priority ?? "none";
 
 /** 차례: 우선순위, 그다음 상태, 그다음 만든 차례(새로 만든 줄은 맨 뒤). */

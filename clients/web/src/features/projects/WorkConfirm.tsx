@@ -32,6 +32,7 @@ export const SETTLED_KEY = {
   returned: "workItems.flow.returned",
   wentOn: "workItems.flow.wentOn",
   already: "workItems.flow.already",
+  taken: "workItems.flow.taken",
 } as const satisfies Record<Settled, PlainMessageKey>;
 
 const NOTE_KEY = {

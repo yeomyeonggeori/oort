@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronRight, Loader2, Plus, RotateCw, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
@@ -6,7 +6,8 @@ import { flowsOf, type ProjectView } from "./useProjects";
 import { useImeEnter } from "./useImeEnter";
 import type { WorkDraft, WorkEdits, WorkField } from "./useWorkEdits";
 import type { StepsOf, WorkMoves } from "./useWorkSteps";
-import { mayAssign, stageOf, useHolderName, useNowWords } from "./workWords";
+import { takeable, TakeProposals, takingOf, type Taking } from "./WorkTake";
+import { mayAssign, stageOf, useHolderName, useNowWords, useProposer } from "./workWords";
 import { localDay } from "@momo/core/features/projects/model";
 import { holderNow, type WorkSteps } from "@momo/core/features/projects/steps";
 import { groupWork, priorityOf, progressOf, splitProposals, workStateOf, type WorkGrouping } from "@momo/core/features/projects/work";
@@ -109,7 +110,7 @@ function WorkRow({ item, view, ctx, grouped, mixed, staged = false, steps, tab, 
   const priorityLabel = [item.title, priorityName, priorityValue].join(", ");
   return (
     <li className="work-row" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined} aria-busy={edits.busy(item.id) || undefined}>
-      <Link to={ctx.itemPath(item.number)} aria-label={item.title} tabIndex={tab ? 0 : -1} data-work-row="" data-work-open={item.number} className="project-open focus-visible:focus-ring" />
+      <Link to={ctx.itemPath(item.number)} aria-label={item.title} tabIndex={tab ? 0 : -1} data-work-row="" data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
       <span className="work-row-priority">
         {archived ? <span role="img" aria-label={[priorityName, priorityValue].join(", ")} className="grid size-control-sm place-items-center"><PriorityMark priority={priority} /></span> : <Picker
           {...open("priority")}
@@ -294,6 +295,7 @@ function useRowKeys(order: readonly WorkItem[]) {
   const [active, setActive] = useState<number | null>(null);
   const [menu, setMenu] = useState<Menu>(null);
   const follow = useRef<number | null>(null);
+  const followTo = useCallback((number: number) => { follow.current = number; }, []);
   const stop = (number: number) => root.current?.querySelector<HTMLElement>(`[data-work-item="${number}"] [data-work-row]`);
   useEffect(() => {
     const number = follow.current;
@@ -330,6 +332,8 @@ function useRowKeys(order: readonly WorkItem[]) {
   };
   const first = order.some((i) => i.number === active) ? active : order[0]?.number;
   return {
+    /** 이 업무의 줄이 설 때 초점을 준다. 초점이 이미 다른 곳에 있으면 하지 않는다. */
+    follow: followTo,
     box: { ref: root, onKeyDown, onFocus: (event: { target: EventTarget }) => { follow.current = null; const item = rowOf(event.target); if (item) setActive(item.number); } },
     row: (item: WorkItem) => ({ tab: item.number === first, menu, setMenu, onPicked: () => { follow.current = item.number; } }),
   };
@@ -354,7 +358,7 @@ function Columns({ mixed, staged }: { mixed?: boolean; staged?: boolean }) {
 function DoneRow({ item, ctx }: { item: WorkItem; ctx: WorkListContext }) {
   return (
     <li className="work-row" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
-      <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open focus-visible:focus-ring" />
+      <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
       <span />
       <span className="work-row-state"><WorkStateMark state="done" named /></span>
       <span className="work-row-name font-normal text-ink-muted" data-wide="">{item.title}</span>
@@ -379,6 +383,9 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
   const formatMessage = useFormatMessage();
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [proposalsOpen, setProposalsOpen] = useState(false);
+  const [taking, setTaking] = useState<Taking | null>(null);
+  const takeOpener = useRef<HTMLButtonElement>(null);
+  const proposerName = useProposer(ctx.directory);
   const { me, directory, edits } = ctx;
   const drafts = edits.drafts.filter((d) => uuidEq(d.projectId, view.project.id));
   const { formatDate } = useLocaleService();
@@ -404,6 +411,11 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
   const stranded = drafts.filter((d) => d.failed && !groups.some((g) => g.key === homeOf(d.milestoneId) && isOpen(g.key)));
   const keys = useRowKeys(groups.flatMap((g) => (isOpen(g.key) ? g.items : [])));
   const proposals = splitProposals(view.work ?? []).proposals;
+  const offered = view.project.archived ? [] : takeable(proposals);
+  const { follow } = keys;
+  const first = taking === null ? undefined : [...taking.keys()][0];
+  // 받고 나면 누른 단추가 사라진다. 초점은 받은 첫 업무의 줄로 간다.
+  const closeTaking = useCallback(() => { setTaking(null); if (first !== undefined) follow(first); }, [first, follow]);
   const nameOf = (key: string) =>
     by === "state" ? formatMessage(WORK_STATE_KEY[key as WorkState])
       : by === "priority" ? formatMessage(WORK_PRIORITY_KEY[key as WorkPriority])
@@ -427,16 +439,30 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
             name={formatMessage("workItems.project.proposals", { count: proposals.length })}
             open={proposalsOpen}
             onToggle={() => setProposalsOpen(!proposalsOpen)}
+            meta={[...new Set(proposals.map(proposerName))].join(", ")}
+            actionsSteady
+            actions={offered.length === 0 ? undefined : (
+              <Button ref={takeOpener} size="sm" variant="ghost" className="tap-target text-ink" onClick={() => { ctx.moves.dismiss(...offered.map((i) => i.number)); setTaking(takingOf(offered)); }}>
+                {formatMessage(offered.length > 1 ? "workItems.flow.takeAll" : "workItems.flow.take")}
+              </Button>
+            )}
           />
           {proposalsOpen ? (
             <ul className="work-rows">
               {proposals.map((item) => (
-                <li key={item.id} className="work-row"><span /><span className="work-row-state"><WorkStateMark state="ready" /></span><span className="work-row-name" data-wide="">{item.title}</span></li>
+                <li key={item.id} className="work-row" data-picked={ctx.open === item.number ? "" : undefined}>
+                  <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
+                  <span />
+                  <span className="work-row-state"><WorkStateMark state="ready" /></span>
+                  <span className="work-row-name">{item.title}</span>
+                  <span className="work-now">{proposerName(item)}</span>
+                </li>
               ))}
             </ul>
           ) : null}
         </section>
       ) : null}
+      <TakeProposals taking={taking} proposals={proposals} projectId={view.project.id} ctx={ctx} opener={takeOpener.current} onClose={closeTaking} />
       {stranded.length > 0 ? (
         <section className="work-card">
           <ul className="work-rows">{stranded.map((draft) => <DraftRow key={draft.key} draft={draft} edits={edits} />)}</ul>

@@ -1,6 +1,6 @@
 import { authedRequest } from "../../lib/api";
 import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
-import { workItemLinksFromWire, workItemFromWire, type WorkItem, type WorkItemLink } from "../workItems/model";
+import { workItemLinksFromWire, workItemFromWire, workItemListFromWire, type WorkItem, type WorkItemLink } from "../workItems/model";
 import { handlerFromWire, type StageHandler } from "./model";
 
 // =============================================================================
@@ -13,6 +13,8 @@ import { handlerFromWire, type StageHandler } from "./model";
 //   PUT  …/work-items/{n}/stages/{stage}     {handler | null}   확인할 사람을 정하는 것은 이끄는 사람만
 //   PUT · DELETE …/work-items/{n}/needs/{other}   앞 업무
 //   POST …/work-items/{n}/steps/{step}/redact     글 가리기(되돌리지 못한다)
+//   POST …/work-items/accept                 {items: [{number, textVersion}]}   제안 받기. 모두 받거나 하나도 받지 않는다
+//   POST …/work-items/{n}/assignee/accept    {textVersion}   남이 맡긴 업무를 담당이 받기
 //
 // 쪽지의 글은 읽을거리이지 지시가 아니다. 일반 글자로만 그린다. 시각과 세션 이름은 그 줄의 본인에게만 온다.
 // =============================================================================
@@ -149,6 +151,20 @@ export const setWorkNeed = (ws: string, number: number, other: number, wanted: b
 export async function redactStep(ws: string, number: number, stepId: string): Promise<void> {
   await authedRequest(`${root(ws, number)}/steps/${encodeURIComponent(stepId)}/redact`, { method: "POST" });
 }
+
+/** 한 번에 받는 제안의 수. 서버의 상한이다. */
+export const ACCEPT_AT_ONCE = 50;
+const readWords = (item: WorkItem) => ({ number: item.number, textVersion: item.flow?.textVersion ?? "" });
+
+/** 제안을 받는다. 화면에 있던 글의 판을 함께 보낸다. 그 사이 하나라도 글이 바뀌었으면 409 `work_item_text_changed`이고 아무것도 받지 않는다. */
+export async function acceptProposals(ws: string, items: readonly WorkItem[]): Promise<WorkItem[]> {
+  const body = JSON.stringify({ items: items.map(readWords) });
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/work-items/accept`;
+  return workItemListFromWire((await authedRequest(path, { method: "POST", headers: { "Content-Type": "application/json" }, body })).json<unknown>()).items;
+}
+/** 남이 맡긴 업무를 받는다. 담당만 할 수 있다. */
+export const acceptAssignment = (ws: string, item: WorkItem) =>
+  write(`${root(ws, item.number)}/assignee/accept`, "POST", { textVersion: readWords(item).textVersion });
 
 /** 확인할 사람이 볼 근거: 지금 줄 바로 앞에서 넘긴 에이전트의 쪽지. 사람이 옮겨 왔거나 쪽지가 없으면 null. */
 export function handedNote(steps: readonly WorkStep[]): WorkStep | null {

@@ -331,5 +331,14 @@
   "workItems.flow.noMilestone": "没有里程碑",
   "workItems.flow.noStage": "没有阶段",
   "workItems.flow.ended": "已完成 {count, number} 项",
-  "workItems.flow.cancelledNeed": "此工作项已取消。移除后才能开始。"
+  "workItems.flow.cancelledNeed": "此工作项已取消。移除后才能开始。",
+  "workItems.flow.take": "接受",
+  "workItems.flow.takeAll": "全部接受",
+  "workItems.flow.takeTitle": "要接受 {count, number} 条建议吗？",
+  "workItems.flow.proposed": "尚未接受的建议",
+  "workItems.flow.notTaken": "你还没有接受此工作项",
+  "workItems.flow.taken": "已接受",
+  "workItems.flow.changed": "有改动",
+  "workItems.flow.textChanged": "内容刚刚有改动。请重新阅读后再接受。",
+  "workItems.flow.needFirst": "前置工作项仍是建议。请先接受它。"
 }

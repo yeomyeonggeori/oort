@@ -7,6 +7,7 @@ import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { NewProject } from "./NewProject";
@@ -73,7 +74,7 @@ export function ProjectsRoute() {
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-route">
         <header className="admin-head-edge shrink-0 bg-pane">
-          <div className="work-head-row"><SidebarDrawerToggle /><h1 className="truncate text-title font-bold text-ink">{formatMessage("workItems.nav.title")}</h1></div>
+          <div className="work-head-row"><SidebarDrawerToggle /><h1 className="truncate text-title font-bold text-ink">{formatMessage("workItems.nav.title")}</h1><span className="flex-1" /><TryOnHeadSlot /></div>
         </header>
         <div className="work-ground">
           {!failed && !lost ? <Skeleton ready={false} rows={6} className="p-2" /> : (

@@ -28,23 +28,25 @@ export function refreshItem(client: QueryClient, workspaceId: string, number: nu
 }
 
 /**
- * 받아 둔 목록에 한 줄을 넣거나 바꾼다. 떠나 있던 읽기가 옛 목록으로 덮지 않게 먼저 멈추고, 끝나면 서버의 것으로 다시 읽는다. 닫힌 업무는
+ * 받아 둔 목록에 답으로 온 줄을 넣거나 바꾼다. 떠나 있던 읽기가 옛 목록으로 덮지 않게 먼저 멈추고, 끝나면 서버의 것으로 다시 읽는다. 닫힌 업무는
  * 열린 목록에서 빠져 끝난 목록에 선다: 두 목록 사이에서 사라지면 열린 판이 「찾을 수 없어요」가 된다.
  */
-export async function putWork(client: QueryClient, workspaceId: string, projectId: string, item: WorkItem): Promise<void> {
+export async function putWork(client: QueryClient, workspaceId: string, projectId: string, saved: WorkItem | readonly WorkItem[]): Promise<void> {
+  const items = [saved].flat() as WorkItem[];
+  const got = (old: WorkItem) => items.find((i) => i.id === old.id);
   const queryKey = projectQueryKeys.work(workspaceId, projectId);
   const doneKey = projectQueryKeys.done(workspaceId, projectId);
   await Promise.all([client.cancelQueries({ queryKey }), client.cancelQueries({ queryKey: doneKey })]);
-  client.setQueryData<WorkItem[]>(doneKey, (old) => old && [...(item.status === "done" ? [item] : []), ...old.filter((i) => i.id !== item.id)]);
+  client.setQueryData<WorkItem[]>(doneKey, (old) => old && [...items.filter((i) => i.status === "done"), ...old.filter((i) => !got(i))]);
   client.setQueryData<WorkItem[]>(queryKey, (old) => {
     if (old === undefined) return old;
-    if (item.status === "done" || item.status === "cancelled") return old.filter((i) => i.id !== item.id);
     // 고치기의 답에는 `activity`가 없다. 하고 있던 줄이 잠깐 쉬는 줄로 보이지 않게 앞의 것을 지킨다.
-    return old.some((i) => i.id === item.id) ? old.map((i) => (i.id === item.id ? { ...item, dots: i.dots } : i)) : [...old, item];
+    const kept = old.map((i) => { const now = got(i); return now ? { ...now, dots: i.dots } : i; });
+    return [...kept, ...items.filter((i) => !old.some((o) => o.id === i.id))].filter((i) => i.status !== "done" && i.status !== "cancelled");
   });
   void client.invalidateQueries({ queryKey });
   void client.invalidateQueries({ queryKey: doneKey });
-  refreshItem(client, workspaceId, item.number);
+  for (const item of items) refreshItem(client, workspaceId, item.number);
 }
 
 const fieldOf = (change: WorkChange): WorkField =>

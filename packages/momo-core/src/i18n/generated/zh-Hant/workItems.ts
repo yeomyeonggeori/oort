@@ -566,6 +566,12 @@ export const catalog: MessageCatalog = {
       "value": "此工作項已取消。移除後才能開始。"
     }
   ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "有更動"
+    }
+  ],
   "workItems.flow.confirmDecides": [
     {
       "type": 0,
@@ -629,6 +635,12 @@ export const catalog: MessageCatalog = {
       "value": "縮窄"
     }
   ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "前置工作項仍是建議。請先接受它。"
+    }
+  ],
   "workItems.flow.needLimit": [
     {
       "type": 0,
@@ -689,6 +701,12 @@ export const catalog: MessageCatalog = {
       "value": "你現在不是確認人"
     }
   ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "你還沒有接受此工作項"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,
@@ -723,6 +741,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "進度"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "尚未接受的建議"
     }
   ],
   "workItems.flow.redact": [
@@ -821,6 +845,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "流程"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "接受"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "全部接受"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "已接受"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 0,
+      "value": "要接受 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則建議嗎？"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "內容剛剛有更動。請重新閱讀後再接受。"
     }
   ],
   "workItems.flow.then": [

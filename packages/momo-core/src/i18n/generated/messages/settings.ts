@@ -553,6 +553,7 @@ export const messageKeys = [
   "settings.devAccess.fieldExpiry",
   "settings.devAccess.fieldExpiryDays",
   "settings.devAccess.fieldName",
+  "settings.devAccess.fieldProject",
   "settings.devAccess.fieldScope",
   "settings.devAccess.fieldTool",
   "settings.devAccess.guideDescription",
@@ -571,7 +572,14 @@ export const messageKeys = [
   "settings.devAccess.nameHint",
   "settings.devAccess.notesTitle",
   "settings.devAccess.passwordHint",
+  "settings.devAccess.pickTool",
   "settings.devAccess.policyLoading",
+  "settings.devAccess.projectHint",
+  "settings.devAccess.projectLost",
+  "settings.devAccess.projectNone",
+  "settings.devAccess.projectNoneHint",
+  "settings.devAccess.projectReadHint",
+  "settings.devAccess.projectsFailed",
   "settings.devAccess.removedNotice",
   "settings.devAccess.retry",
   "settings.devAccess.revealDescription",
@@ -2441,6 +2449,7 @@ export const argumentSpecs = {
   "settings.devAccess.fieldExpiry": {},
   "settings.devAccess.fieldExpiryDays": {},
   "settings.devAccess.fieldName": {},
+  "settings.devAccess.fieldProject": {},
   "settings.devAccess.fieldScope": {},
   "settings.devAccess.fieldTool": {},
   "settings.devAccess.guideDescription": {},
@@ -2459,7 +2468,14 @@ export const argumentSpecs = {
   "settings.devAccess.nameHint": {},
   "settings.devAccess.notesTitle": {},
   "settings.devAccess.passwordHint": {},
+  "settings.devAccess.pickTool": {},
   "settings.devAccess.policyLoading": {},
+  "settings.devAccess.projectHint": {},
+  "settings.devAccess.projectLost": {},
+  "settings.devAccess.projectNone": {},
+  "settings.devAccess.projectNoneHint": {},
+  "settings.devAccess.projectReadHint": {},
+  "settings.devAccess.projectsFailed": {},
   "settings.devAccess.removedNotice": {
     "name": "string"
   },
@@ -4472,6 +4488,7 @@ export interface MessageArgs {
   "settings.devAccess.fieldExpiry": Record<string, never>;
   "settings.devAccess.fieldExpiryDays": Record<string, never>;
   "settings.devAccess.fieldName": Record<string, never>;
+  "settings.devAccess.fieldProject": Record<string, never>;
   "settings.devAccess.fieldScope": Record<string, never>;
   "settings.devAccess.fieldTool": Record<string, never>;
   "settings.devAccess.guideDescription": Record<string, never>;
@@ -4490,7 +4507,14 @@ export interface MessageArgs {
   "settings.devAccess.nameHint": Record<string, never>;
   "settings.devAccess.notesTitle": Record<string, never>;
   "settings.devAccess.passwordHint": Record<string, never>;
+  "settings.devAccess.pickTool": Record<string, never>;
   "settings.devAccess.policyLoading": Record<string, never>;
+  "settings.devAccess.projectHint": Record<string, never>;
+  "settings.devAccess.projectLost": Record<string, never>;
+  "settings.devAccess.projectNone": Record<string, never>;
+  "settings.devAccess.projectNoneHint": Record<string, never>;
+  "settings.devAccess.projectReadHint": Record<string, never>;
+  "settings.devAccess.projectsFailed": Record<string, never>;
   "settings.devAccess.removedNotice": { name: string };
   "settings.devAccess.retry": Record<string, never>;
   "settings.devAccess.revealDescription": Record<string, never>;

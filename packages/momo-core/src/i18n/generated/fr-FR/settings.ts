@@ -2634,6 +2634,12 @@ export const catalog: MessageCatalog = {
       "value": "Nom"
     }
   ],
+  "settings.devAccess.fieldProject": [
+    {
+      "type": 0,
+      "value": "Projet"
+    }
+  ],
   "settings.devAccess.fieldScope": [
     {
       "type": 0,
@@ -2742,10 +2748,52 @@ export const catalog: MessageCatalog = {
       "value": "Confirmé à chaque création de connexion. Cette valeur n'est pas enregistrée."
     }
   ],
+  "settings.devAccess.pickTool": [
+    {
+      "type": 0,
+      "value": "Choisissez l'outil concerné."
+    }
+  ],
   "settings.devAccess.policyLoading": [
     {
       "type": 0,
       "value": "Chargement des autorisations de connexion."
+    }
+  ],
+  "settings.devAccess.projectHint": [
+    {
+      "type": 0,
+      "value": "Elle peut voir les tâches de ce projet et en suggérer de nouvelles. Elle ne peut pas utiliser les messages."
+    }
+  ],
+  "settings.devAccess.projectLost": [
+    {
+      "type": 0,
+      "value": "Ce projet n'est plus disponible. Choisissez-en un autre."
+    }
+  ],
+  "settings.devAccess.projectNone": [
+    {
+      "type": 0,
+      "value": "Aucun"
+    }
+  ],
+  "settings.devAccess.projectNoneHint": [
+    {
+      "type": 0,
+      "value": "Sans projet, la connexion ne peut utiliser les tâches d'aucun projet."
+    }
+  ],
+  "settings.devAccess.projectReadHint": [
+    {
+      "type": 0,
+      "value": "Elle peut seulement voir les tâches de ce projet. Elle ne peut pas utiliser les messages."
+    }
+  ],
+  "settings.devAccess.projectsFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les projets."
     }
   ],
   "settings.devAccess.removedNotice": [

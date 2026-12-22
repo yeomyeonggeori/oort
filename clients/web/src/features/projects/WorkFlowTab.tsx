@@ -70,7 +70,7 @@ export function WorkFlowTab({ view, items, steps, ctx, filtered }: {
     const { item, others } = next;
     return (
       <li key={item.number}>
-        <Link to={ctx.itemPath(item.number)} className="work-next-open hover:bg-surface-hover focus-visible:focus-ring">
+        <Link to={ctx.itemPath(item.number)} className="work-next-open press-instant-fill hover:bg-surface-hover focus-visible:focus-ring">
           {item.assigneeMemberId ? <MemberAvatar member={memberFor(ctx.directory, item.assigneeMemberId)} size="xs" /> : null}
           <span className="truncate">{item.title}</span>
         </Link>
@@ -78,7 +78,7 @@ export function WorkFlowTab({ view, items, steps, ctx, filtered }: {
         {deep.map((d) => (
           <span key={d.item.number} className="work-next-deep">
             <CornerDownRight aria-hidden="true" />
-            <Link to={ctx.itemPath(d.item.number)} className="work-next-open hover:bg-surface-hover focus-visible:focus-ring"><span className="truncate">{d.item.title}</span></Link>
+            <Link to={ctx.itemPath(d.item.number)} className="work-next-open press-instant-fill hover:bg-surface-hover focus-visible:focus-ring"><span className="truncate">{d.item.title}</span></Link>
           </span>
         ))}
       </li>
@@ -118,7 +118,7 @@ export function WorkFlowTab({ view, items, steps, ctx, filtered }: {
                 const next = after.get(item.number) ?? [];
                 return (
                   <li key={item.number} className="work-lane" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
-                    <Link to={ctx.itemPath(item.number)} aria-label={[item.title, stages[at]?.name].filter(Boolean).join(", ")} data-work-open={item.number} className="project-open focus-visible:focus-ring" />
+                    <Link to={ctx.itemPath(item.number)} aria-label={[item.title, stages[at]?.name].filter(Boolean).join(", ")} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
                     <WorkStateMark state={state} named />
                     <span className="grid min-w-0"><span className="work-row-name">{item.title}</span><span className="work-now">{nowWords(item, { needs: needs.get(item.number) })}</span></span>
                     <span className="work-track" aria-hidden="true">
