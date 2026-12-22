@@ -4098,4 +4098,76 @@ BEGIN
 END $$;
 -- END workspace-provider-link-lockdown
 
+-- BEGIN work-item-follow-lockdown (#8071; ADR-0222 증보 2026-12-22 K7). Identical in the migration that made the
+-- table, bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text between the markers. The table is
+-- the list of runs whose work item the api still has to follow. Its rows are put there by triggers (SECURITY INVOKER)
+-- on agent_run, agent_run_event and approval, inside the transaction that changed them, so every role that writes those
+-- facts must hold INSERT: without it the notifier's approval-expiry sweep, the worker's end of a turn or an agent's
+-- report would fail with 42501 and roll back. INSERT is all they hold. Reading, backing off and emptying the list is the
+-- api's (momo_app) alone, and work_item itself stays closed to them (work-item-lockdown). The cross-tenant look is one
+-- definer function that returns ids only, owned by a NOLOGIN NOBYPASSRLS role that sees four columns of due rows.
+-- Idempotent and order-proof (a pass before the table or the roles exist finishes what it can, the pass after lands the
+-- rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  r text;
+  p text;
+  f text := 'momo_work_follow_private.due_work_item_runs(integer)';
+  s text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.work_item_follow_signal') IS NULL THEN
+    RETURN;
+  END IF;
+  s := pg_get_serial_sequence('public.work_item_follow_signal', 'seq');
+  REVOKE ALL ON TABLE public.work_item_follow_signal FROM PUBLIC;
+  EXECUTE format('REVOKE ALL ON SEQUENCE %s FROM PUBLIC', s);
+  REVOKE ALL ON SCHEMA momo_work_follow_private FROM PUBLIC;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+      WHEN r IN ('momo_relay', 'momo_worker', 'momo_notifier') THEN ARRAY['INSERT']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.work_item_follow_signal FROM %I', r);
+    -- The identity column needs no sequence privilege; nobody may setval() it.
+    EXECUTE format('REVOKE ALL ON SEQUENCE %s FROM %I', s, r);
+    EXECUTE format('REVOKE ALL ON SCHEMA momo_work_follow_private FROM %I', r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.work_item_follow_signal TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    IF r = 'momo_app' THEN
+      GRANT USAGE ON SCHEMA momo_work_follow_private TO momo_app;
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_app', f);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.work_item_follow_signal', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on work_item_follow_signal',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+    IF has_schema_privilege(r, 'momo_work_follow_private', 'USAGE') IS DISTINCT FROM (r = 'momo_app')
+       OR has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'only momo_app may call %, not %', f, r;
+    END IF;
+    IF pg_has_role(r, 'momo_work_follow_definer', 'MEMBER') THEN
+      RAISE EXCEPTION 'runtime role % must not be a member of momo_work_follow_definer', r;
+    END IF;
+  END LOOP;
+  IF NOT EXISTS (
+       SELECT 1 FROM pg_proc q JOIN pg_roles o ON o.oid = q.proowner
+        WHERE q.oid = to_regprocedure(f) AND o.rolname = 'momo_work_follow_definer'
+          AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+     ) THEN
+    RAISE EXCEPTION '% must be owned by the NOLOGIN NOSUPERUSER NOBYPASSRLS role momo_work_follow_definer', f;
+  END IF;
+  IF has_column_privilege('momo_work_follow_definer', 'public.work_item_follow_signal', 'reason', 'SELECT') THEN
+    RAISE EXCEPTION 'momo_work_follow_definer reads ids and times only';
+  END IF;
+END $$;
+-- END work-item-follow-lockdown
+
 COMMIT;

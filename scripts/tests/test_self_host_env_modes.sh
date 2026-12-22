@@ -246,6 +246,33 @@ if check_work_item_handoff_switch_contract \
 fi
 echo "work-item handoff switch drift guard: docs (en/ko) = compose api = self_host_env.sh = oort_doctor.sh = server config.rs (negative controls RED)"
 
+# #8071 (ADR-0222 증보 K7) — the work-items-from-runs switch travels the same way: the name in the server's
+# config is the one every carrier uses, and it ships off everywhere.
+check_work_item_from_run_switch_contract() {
+  local compose_yml="$1" name
+  name="$(sed -n 's/^pub const WORK_ITEM_FROM_RUN_ENV: &str = "\(MOMO_[A-Z0-9_]*\)";$/\1/p' "$HANDOFF_CONFIG_RS")"
+  [ -n "$name" ] || { echo "from-run switch: no server constant" >&2; return 1; }
+  [ "$(extract_compose_api_env_lines "$compose_yml" | grep -Fxc -- "${name}: \${${name}:-}")" = "1" ] ||
+    { echo "from-run switch: compose api must pass ${name} once" >&2; return 1; }
+  grep -Fq -- "# ${name}=true" "$ROOT/scripts/self_host_env.sh" &&
+    grep -Fq -- "env_key_count ${name}" "$ROOT/scripts/self_host_env.sh" &&
+    grep -Fq -- "oort_doctor_check_true_gate env.bool.work_item_from_run ${name}" "$ROOT/scripts/lib/oort_doctor.sh" &&
+    grep -Fq -- "# ${name}=true" "$ROOT/infra/.env.example" &&
+    grep -Fq -- "\"${name}\": \"false\"" "$ROOT/infra/railway/railway.json" &&
+    grep -Fq -- "\`${name}\`" "$ROOT/docs/SELF_HOST.md" &&
+    grep -Fq -- "\`${name}\`" "$ROOT/docs/SELF_HOST.ko.md" ||
+    { echo "from-run switch: a carrier does not name ${name}" >&2; return 1; }
+}
+check_work_item_from_run_switch_contract "$ROOT/infra/rust/docker-compose.rust.yml"
+from_run_typo_compose="$TMP_ROOT/from-run-typo-compose.yml"
+sed 's/MOMO_WORK_ITEM_FROM_RUN_ENABLED/MOMO_WORK_ITEM_FROM_RUN_TYPO/g' \
+  "$ROOT/infra/rust/docker-compose.rust.yml" >"$from_run_typo_compose"
+if check_work_item_from_run_switch_contract "$from_run_typo_compose" 2>/dev/null; then
+  echo "from-run switch: negative control (misspelled compose key) unexpectedly passed" >&2
+  exit 1
+fi
+echo "work-items-from-runs switch: server constant = compose api = generator hint = doctor = .env.example = railway.json = docs (negative control RED)"
+
 make_fixture() {
   local name="$1"
   local fixture="$TMP_ROOT/$name"
@@ -1309,6 +1336,12 @@ if grep -q '^MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=' "$local_fixture/infr
 fi
 grep -Eq '^[[:space:]]*MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:[[:space:]]*\$\{MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-\}[[:space:]]*$' \
   "$local_fixture/infra/rust/docker-compose.rust.yml"
+# #8071 — the same for the switch that makes work items from runs.
+grep -Fxq '# MOMO_WORK_ITEM_FROM_RUN_ENABLED=true' "$local_fixture/infra/rust/local.secrets.env"
+if grep -q '^MOMO_WORK_ITEM_FROM_RUN_ENABLED=' "$local_fixture/infra/rust/local.secrets.env"; then
+  echo "fresh env unexpectedly enabled MOMO_WORK_ITEM_FROM_RUN_ENABLED" >&2
+  exit 1
+fi
 handoff_optin_fixture="$(make_fixture handoff-optin)"
 run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/init-output" 49398 --local-build
 handoff_optin_env="$handoff_optin_fixture/infra/rust/local.secrets.env"

@@ -74,7 +74,7 @@ use chrono::Utc;
 use momo_agent::approval::is_active_channel_member_in_tx;
 use momo_agent::{
     active_run_cursor_in_tx, agent_run_cursor_is_visible_in_tx, assemble_run_progress,
-    cancel_pending_approvals_for_run_in_tx, cancel_run_in_tx, create_agent_run_in_tx,
+    cancel_pending_approvals_for_run_in_tx, cancel_run_in_tx, create_agent_run_from_in_tx,
     is_active_agent_in_tx, is_active_human_channel_member_in_tx, linked_work_session_ids_in_tx,
     list_active_run_progress_base_in_tx, list_agent_run_summaries_in_tx,
     list_channel_run_progress_base_in_tx, list_channel_work_runs_in_tx, list_run_ledger_in_tx,
@@ -94,6 +94,7 @@ use momo_outbox::{emit_outbox, retire_pending_agent_jobs_for_run_in_tx, OutboxKi
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::dto::{
     AgentRunActiveCountsDto, AgentRunActivePageResponse, AgentRunActiveQuery, AgentRunActivityDto,
     AgentRunActivityTallyDto, AgentRunBundleDto, AgentRunCancelResponse, AgentRunEventDto,
@@ -139,6 +140,7 @@ const TEAM_AI_USE_MENTION: &str = "team_ai_use_mention";
 pub async fn create(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
     Path((workspace, channel)): Path<(String, String)>,
     Json(request): Json<CreateAgentRunRequest>,
 ) -> Result<(StatusCode, Json<AgentRunResponse>), ApiError> {
@@ -158,6 +160,12 @@ pub async fn create(
     };
     let agent_member_id = request.agent_member_id;
     let actor_member_id = principal.member_id;
+    // ADR-0222 증보 K1 · K4: who sent 「맡기기」, and whether it came from a full app session. Both are
+    // what the server authenticated; `on_behalf_of_member_id` stays empty as before.
+    let origin = momo_agent::RunOrigin {
+        called_from_app: full_person_session.is_some(),
+        requested_by_member_id: Some(actor_member_id),
+    };
     let via_token_id = audit_via_token_id(&principal);
     let client_run_id = request.client_run_id;
     let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
@@ -453,7 +461,7 @@ pub async fn create(
                 sqlx::query("SAVEPOINT agent_run_create")
                     .execute(&mut *conn)
                     .await?;
-                let created = create_agent_run_in_tx(
+                let created = create_agent_run_from_in_tx(
                     conn,
                     workspace_id,
                     NewAgentRun {
@@ -464,6 +472,7 @@ pub async fn create(
                         depth: 0,
                         input: input.clone(),
                     },
+                    origin,
                 )
                 .await?;
 
