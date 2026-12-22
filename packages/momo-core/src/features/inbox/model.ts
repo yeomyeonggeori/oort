@@ -11,6 +11,7 @@ import {
 } from "../timeline/agentCardModel";
 import type { Approval, AgentRun, Message } from "../../lib/api";
 import { uuidEq } from "../../lib/api";
+import { toolDisplayName } from "../agents/toolCatalog";
 import type { SpawnExecutionPlan } from "../../lib/executionPlan";
 import type { FilterTabsSpec } from "../common/filterTabs";
 import type { LocaleService } from "../../i18n/context";
@@ -628,7 +629,7 @@ export function actionTypeLabel(
 ): string {
   return Object.prototype.hasOwnProperty.call(ACTION_TYPE_KEYS, actionType)
     ? formatMessage(ACTION_TYPE_KEYS[actionType])
-    : actionType;
+    : toolDisplayName(formatMessage, actionType);
 }
 
 const ACTION_TYPE_KEYS: Record<string, PlainMessageKey> = {
@@ -694,22 +695,6 @@ export function workspaceActionLabel(
  */
 const TOOL_CALL_ACTION = "tool_call";
 
-/** 이 서버가 실행할 수 있는 툴의 사람 이름 (`tools.rs`의 CATALOG와 1:1). */
-const TOOL_KEYS: Record<string, PlainMessageKey> = {
-  "work.session.end": "inbox.toolAction.sessionEnd",
-  // #1114이 CATALOG의 두 번째 항목으로 올린 것. 「시작」이지 「스폰」이 아니다 —
-  // spawn은 이 원장의 어휘이지 사람의 말이 아니다.
-  "work.session.spawn": "inbox.toolAction.sessionStart",
-  // REST 컨트롤 원장이 쓰는 action_type. 같은 행위의 다른 입구라서 같은 말을 한다.
-  "work.spawn": "inbox.toolAction.sessionStart",
-};
-
-function toolLabel(formatMessage: FormatMessage, toolName: string): string {
-  return Object.prototype.hasOwnProperty.call(TOOL_KEYS, toolName)
-    ? formatMessage(TOOL_KEYS[toolName])
-    : toolName;
-}
-
 /**
  * 행 제목이 될 한 마디 (goal M-AP1 2R B2).
  *
@@ -733,9 +718,9 @@ export function approvalActionLabel(
   }
   if (actionType === TOOL_CALL_ACTION) {
     if (toolName === undefined) return formatMessage("inbox.toolAction.fallback");
-    return toolLabel(formatMessage, toolName);
+    return toolDisplayName(formatMessage, toolName);
   }
   // 툴 이름이 실려 있으면 그것이 더 구체적인 진실이다.
-  if (toolName !== undefined) return toolLabel(formatMessage, toolName);
+  if (toolName !== undefined) return toolDisplayName(formatMessage, toolName);
   return actionTypeLabel(formatMessage, actionType);
 }

@@ -377,8 +377,9 @@ async function login(page) {
   await page.getByTestId("login-email").fill("agent-hub@example.test");
   await page.getByTestId("login-password").fill("gate-only");
   await page.getByTestId("login-submit").click();
-  await page.getByTestId("nav-agents").waitFor();
-  await page.getByTestId("nav-agents").click();
+  // 사이드바에 「에이전트」 줄이 없다(#8081). 이 화면은 주소로 연다.
+  await page.getByTestId("nav-ai").waitFor();
+  await page.evaluate('location.hash = "/agents"');
   await page.getByTestId("agent-hub-route").waitFor();
 }
 

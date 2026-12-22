@@ -739,7 +739,7 @@ describe("팀 AI 키 AA-7 (#2880 시안 §3·§4 2b)", () => {
     for (const li of document.querySelectorAll('[data-testid="ai-link-unlink-agent"]')) {
       expect(li.querySelector("a, button, [tabindex]")).toBeNull();
     }
-    expect(dq("ai-link-unlink-no-switch")?.textContent).toContain("예비 provider로 조용히 넘어가지 않아요.");
+    expect(dq("ai-link-unlink-no-switch")?.textContent).toContain("예비 AI 서비스로 조용히 넘어가지 않아요.");
     expect(dq("ai-link-unlink-confirm")?.textContent).toBe("연결 끊기");
   });
 

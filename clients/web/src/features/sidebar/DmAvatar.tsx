@@ -63,8 +63,8 @@ export function DmAvatar({
         data-brand-face={brandFace ?? undefined}
         className={cn(
           "flex size-6 items-center justify-center overflow-hidden text-meta font-semibold",
-          identity.kind === "agent" ? "rounded-sm" : "rounded-full",
-          avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
+          identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
+          avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
         )}
       >
         {brandFace !== null ? (

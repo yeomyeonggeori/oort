@@ -14,6 +14,24 @@ export const catalog: MessageCatalog = {
       "value": "代理"
     }
   ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "收件匣"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "sidebar.destinations.workAsk": [
+    {
+      "type": 0,
+      "value": "有需要你回覆的事項"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,
@@ -75,6 +93,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "處理中"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "對話"
     }
   ],
   "sidebar.turn.activityApprovalSuffix": [

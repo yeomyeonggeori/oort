@@ -271,7 +271,7 @@ describe("「링크를 받았어요」 입구: D0의 한 칸과 같은 판별", 
     for (const input of [SERVER, "team.example.com", `${SERVER}/?code=${"x".repeat(30)}`, `oort://claim/${TOKEN}`, `${SERVER}/claim/짧은`]) {
       paste(input);
       expect(q("password-help-link-error")?.textContent, input).toBe(
-        "재설정 링크로 읽을 수 없습니다. 관리자가 보낸 링크를 그대로 붙여 넣으세요."
+        "재설정 링크로 읽을 수 없어요. 관리자가 보낸 링크를 그대로 붙여 넣으세요."
       );
       expect(q("password-help-link")?.getAttribute("aria-invalid")).toBe("true");
     }

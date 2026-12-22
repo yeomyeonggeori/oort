@@ -59,7 +59,7 @@ describe("컴포저 오프라인 문장을 이 클라가 짓지 않는다 (H-1, 
     const gateCode = gate
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
-    expect(gateCode).not.toContain("쓰던 글은 그대로 남습니다");
+    expect(gateCode).not.toContain("쓰던 글은 그대로 남아요");
     expect(gateCode).not.toContain("COMPOSER_OFFLINE_COPY");
   });
 });

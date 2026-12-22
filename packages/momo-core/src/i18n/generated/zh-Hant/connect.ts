@@ -29,7 +29,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.entryClaimUnsupported": [
     {
       "type": 0,
-      "value": "請在網頁或 Mac App 中開啟 claim 連結。此處請輸入工作區地址或邀請連結。"
+      "value": "請在網頁或 Mac App 中開啟安裝連結。此處請輸入工作區地址或邀請連結。"
     }
   ],
   "connect.phoneWelcome.entryDetail": [

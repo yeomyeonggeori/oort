@@ -14,7 +14,7 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
-// #5279 B: 작업 목록 서랍이 작업 세션 원장을 못 읽었을 때. 옛 「작업 세션 목록을 불러오지 못했습니다. 아래 목록에는 에이전트 턴만 있습니다.」는 이유가
+// #5279 B: 작업 목록 서랍이 작업 세션 원장을 못 읽었을 때. 옛 「작업 세션 목록을 불러오지 못했어요. 아래 목록에는 에이전트 턴만 있습니다.」는 이유가
 // 없었다. 결과(에이전트 턴만 있다)는 정보라 제목이 그대로 말하고, 원인(오프라인 / 서버에 닿지 못함 / 그 밖)이 뒤에 붙는다. 아래 턴 카드는 그대로 선다.
 // =============================================================================
 
@@ -109,7 +109,7 @@ describe("작업 목록 서랍: 작업 세션 원장 읽기 실패의 이유 (#5
       onLine.mockReturnValue(online);
       const el = mount([turn], failure());
       const text = lineOf(el)?.textContent ?? "";
-      expect(text, name).toContain(`작업 세션 목록을 불러오지 못해 아래 목록에는 에이전트 턴만 있어요. ${reason}`);
+      expect(text, name).toContain(`작업 세션 목록을 불러오지 못해 아래 목록에는 에이전트 작업만 있어요. ${reason}`);
       expect(text, name).not.toMatch(/\d{3}/);
       // 받아 둔 턴 카드를 실패가 가리지 않는다.
       expect(el.querySelectorAll('[data-testid="ade-card-list"] li'), name).toHaveLength(1);

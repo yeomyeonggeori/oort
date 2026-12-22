@@ -59,7 +59,8 @@ export function WorkItemDetailRoute() {
     }
     return frame(<div className="px-6 py-4" data-testid="work-item-loading"><Skeleton ready={false} rows={6} /></div>);
   }
-  const channel = (channels.data ?? []).find((c) => uuidEq(c.id, item.homeChannelId));
+  const home = item.homeChannelId;
+  const channel = home === null ? undefined : (channels.data ?? []).find((c) => uuidEq(c.id, home));
   return frame(
     <WorkItemDetail item={item} extras={EMPTY_EXTRAS} directory={roster.directory} selfMemberId={session.member.id}
       channelName={channel?.name ?? null} onClose={close} />

@@ -569,8 +569,8 @@ export function AppShell({
                 >
                   <RenderErrorBoundary
                     resetKey={routePath}
-                    title="이 화면을 열지 못했습니다"
-                    message="서버에서 받은 내용을 읽지 못했습니다. 다른 화면은 그대로 쓸 수 있습니다."
+                    title="이 화면을 열지 못했어요"
+                    message="서버에서 받은 내용을 읽지 못했어요. 다른 화면은 그대로 쓸 수 있어요."
                     retryLabel="다시 시도"
                     onRetry={() => resetRouteQueries(currentQueryClient())}
                   >
@@ -617,7 +617,7 @@ export function AppShell({
           {!stress && <TrayStatus />}
           {!stress && <TabTitleCount />}
           {!stress && <WorkHostNotices />}
-          {/* 업데이트 뒤 다시 시작이 기다릴 이 맥의 작업 세션 원장을 건넨다(#5661). 새 판을 받는 동안·설치 뒤에만 읽는다. 아무것도 그리지 않는다. */}
+          {/* 업데이트 뒤 다시 시작할지 물을 때 끊길 이 맥의 작업 세션 원장을 건넨다(#5661). 새 판을 받는 동안과 묻는 화면이 떠 있을 때만 읽는다. 아무것도 그리지 않는다. */}
           {!stress && <RestartWorkWatch />}
           {/* 출석부에 세어진다(ADR-0160 ②, #4692). 아무것도 그리지 않고 받는 것도 없다. */}
           {!stress && <OnlineRollCall />}

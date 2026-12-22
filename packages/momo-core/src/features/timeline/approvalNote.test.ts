@@ -105,7 +105,7 @@ describe("격의 순서", () => {
   it("오프라인에서 결정으로 가면 격이 올라간다", () => {
     const blocked = approvalCardNote(input({ offline: true }));
     const settled = approvalCardNote(
-      input({ offline: true, receiptNote: "승인을 기록했습니다." })
+      input({ offline: true, receiptNote: "승인을 기록했어요." })
     );
     expect(blocked?.tone).toBe("blocked");
     expect(settled?.tone).toBe("receipt");
@@ -126,13 +126,13 @@ describe("approvalCardNote", () => {
       input({
         settled: true,
         pendingHere: false,
-        receiptNote: "승인을 기록했습니다.",
+        receiptNote: "승인을 기록했어요.",
       })
     );
     expect(note).toEqual({
       kind: "receipt",
       tone: "receipt",
-      text: "승인을 기록했습니다.",
+      text: "승인을 기록했어요.",
     });
   });
 
@@ -220,7 +220,7 @@ describe("approvalCardNote", () => {
       input({
         isResumeOffer: true,
         hasTarget: false,
-        resumeOfferText: "git 계보만 새 호스트로 이어집니다.",
+        resumeOfferText: "코드 기록(git)만 새 호스트로 이어져요.",
       })
     );
     expect(note?.kind).toBe("resume-offer");
@@ -231,7 +231,7 @@ describe("approvalCardNote", () => {
         input({
           isResumeOffer: true,
           offline: true,
-          resumeOfferText: "git 계보만 새 호스트로 이어집니다.",
+          resumeOfferText: "코드 기록(git)만 새 호스트로 이어져요.",
         })
       )?.kind
     ).toBe("resume-offer");

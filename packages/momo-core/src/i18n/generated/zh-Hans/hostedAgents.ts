@@ -841,7 +841,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "已检测到"
+      "value": "需要批准"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [
@@ -1622,13 +1622,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.noRoutine": [
     {
       "type": 0,
-      "value": "- 如果没有定时运行功能，请跳过 routine，现在通过连接器连接一次即可。"
+      "value": "- 如果没有定时运行功能，请跳过例程，现在通过连接器连接一次即可。"
     }
   ],
   "hostedAgents.prompt.routineHead": [
     {
       "type": 0,
-      "value": "[2] routine"
+      "value": "[2] 例程"
     }
   ],
   "hostedAgents.prompt.routineName": [
@@ -1692,7 +1692,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.swapRun": [
     {
       "type": 0,
-      "value": "- 更换后请手动运行一次。如果没有 routine，请通过连接器连接一次。"
+      "value": "- 更换后请手动运行一次。如果没有例程，请通过连接器连接一次。"
     }
   ],
   "hostedAgents.prompt.task": [
@@ -1845,7 +1845,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "认证: 固定令牌"
+      "value": "认证: 粘贴连接值"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [

@@ -1,4 +1,5 @@
 import { APPROVAL_EXPIRED_SENTENCE_KEY } from "../agents/runPhase";
+import { toolNameKey, type ToolNameKey } from "../agents/toolCatalog";
 import type { LocaleService } from "../../i18n/context";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { parseRequestBundleSnapshot, requestBundleModel, type RequestBundleSnapshot, type RequestBundleContext, type RequestBundleModel } from "./requestBundle";
@@ -500,6 +501,7 @@ type ToolVerb = MessageRef<
   | "timeline.quote.kindToolCall"
   | "timeline.agentCard.approvalExpired"
   | "timeline.agentCard.approvalDeclined"
+  | ToolNameKey
 >;
 
 export interface ActionFrame {
@@ -936,8 +938,14 @@ function toolCard(message: Message, props: Props): AgentToolCard {
   const status =
     turnStatusFor(props?.["status"]) ??
     (isError ? "error" : message.type === "tool_call" ? "thinking" : "done");
+  // 아는 도구는 사람 말로 부른다. 원래 이름은 「자세히」의 도구 줄에 남는다(#8058).
+  const knownTool = toolName ? toolNameKey(toolName) : null;
   const frame: ActionFrame = {
-    verb: toolName ? { key: "chat.agent.execution", values: { value: toolName } } : { key: "timeline.quote.kindToolCall" },
+    verb: knownTool
+      ? { key: knownTool }
+      : toolName
+        ? { key: "chat.agent.execution", values: { value: toolName } }
+        : { key: "timeline.quote.kindToolCall" },
     object: readString(props, "label") ?? null,
     // 호출 행의 서버 폴백 본문은 결과가 아니다(#5009). 결과 문장이 없으면 `null` 이고, 그때 말하는 것은 상태
     // 낱말(칩·`meta`)뿐이다.
@@ -947,13 +955,17 @@ function toolCard(message: Message, props: Props): AgentToolCard {
   // body is the artifact it was trying to write (a patch) has nowhere else to
   // put the reason, and losing it is how a failure reads as a success.
   const errorNote = readString(props, "error");
+  const detail = payloadDetail(props);
+  // 서버의 `tool_call` 행은 이름을 `name` 으로 싣는다. 제목이 사람 말로 바뀐 만큼 원래 이름은 여기 남긴다.
+  if (knownTool && toolName && !detail.rows.some((row) => row.labelKey === "timeline.agentCard.tool"))
+    detail.rows.unshift({ labelKey: "timeline.agentCard.tool", value: toolName });
   return {
     kind: "tool",
     title: frame.verb,
     status,
     frame,
     ...(errorNote !== undefined ? { errorNote } : {}),
-    detail: payloadDetail(props),
+    detail,
   };
 }
 

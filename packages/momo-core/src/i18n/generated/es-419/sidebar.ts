@@ -14,6 +14,24 @@ export const catalog: MessageCatalog = {
       "value": "Agentes"
     }
   ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "Bandeja de entrada"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "Miembros"
+    }
+  ],
+  "sidebar.destinations.workAsk": [
+    {
+      "type": 0,
+      "value": "Hay algo que espera tu respuesta"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,
@@ -71,6 +89,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajando"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "Chats"
     }
   ],
   "sidebar.turn.activityApprovalSuffix": [

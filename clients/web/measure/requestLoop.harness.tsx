@@ -7,7 +7,7 @@ import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
 import { triggerChip } from "@momo/core/features/agents/triggerChip";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { AgentCard } from "@/features/timeline/AgentCard";
-import { ThreadRequestSummary } from "@/features/timeline/ThreadRequestSummary";
+import { RequestCards } from "@/features/agents/RequestCards";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { TriggerChipView } from "@/features/agents/TriggerChip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -27,6 +27,8 @@ const session = {
   workspaceId: WS, session: { member: { id: HUMAN, workspaceId: WS, kind: "human" } },
   realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined,
 } as unknown as SessionContextValue;
+
+const STANDING = new Set([RUN]);
 
 function requestLoopRun(phase: AgentRunProgress["phase"]): AgentRunProgress {
   return {
@@ -64,7 +66,7 @@ function Harness() {
         {phase ? <RequestThoughtLine run={current} directory={directory} /> : <div className="h-6" />}
         <p id="thought-bottom">스레드 바닥 행</p>
       </section>
-      <section id="summary"><ThreadRequestSummary runs={[summaryRun]} onOpen={() => undefined} /></section>
+      <section id="summary"><RequestCards messageId="request" channelId={CH} createdAtMs={0} requesterId={HUMAN} body="@dalmuri 소개를 바꿔 줘" runs={[summaryRun]} standing={STANDING} directory={directory} onOpenDecision={() => undefined} /></section>
       <section id="card-scroller" data-message-scroll-container="">
         {Array.from({ length: 12 }, (_, index) => <p key={index} className="p-4">설계 의견 {index + 1}</p>)}
         <p id="above-card" className="p-4">카드 위에서 읽던 행</p>

@@ -114,7 +114,7 @@ describe("each face part: its real size decides badge vs mark", () => {
       expect(drawn(box), `faceSize ${faceSize}`).toBe(want);
       expect(box?.getAttribute("data-brand-face")).toBe(want);
       // 틀은 에이전트의 둥근 사각 그대로 — 코메토만 원 틀이 되는 자리 0.
-      expect(box?.className).toContain("rounded-sm");
+      expect(box?.className).toContain("rounded-agent-face");
       expect(box?.className).not.toContain("rounded-full");
       act(() => root?.unmount());
       root = null;

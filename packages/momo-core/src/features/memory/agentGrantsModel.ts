@@ -111,6 +111,8 @@ export interface AgentTeamMemoryGrant {
   executionPlace: AgentTeamMemoryExecutionPlace;
   authLocation: AgentTeamMemoryAuthLocation;
   modelLicenseOwner: AgentTeamMemoryModelLicenseOwner;
+  /** Verified model name (#7428). Absent when the server does not know it or predates the field; never guessed. */
+  modelName?: string;
   grantState: AgentTeamMemoryGrantState;
   adminGranted: boolean;
   grantedByMemberId?: string;
@@ -259,6 +261,20 @@ function optionalOwner(source: unknown): AgentTeamMemoryGrantOwner | undefined {
   return { id, displayName };
 }
 
+/**
+ * `modelName` and `modelUnknownReason` are exclusive and explicitly `null` when unset (ADR-0229 2026-12-15).
+ * Old servers omit both. The reason itself is not shown, so an unfamiliar reason is not an error.
+ */
+function optionalModelName(source: unknown): string | undefined {
+  const rec = record(source);
+  const name = rec?.modelName ?? undefined;
+  const reason = rec?.modelUnknownReason ?? undefined;
+  if (name !== undefined && (typeof name !== "string" || name.trim() === "")) throw new WireShapeError();
+  if (reason !== undefined && typeof reason !== "string") throw new WireShapeError();
+  if (name !== undefined && reason !== undefined) throw new WireShapeError();
+  return name;
+}
+
 function optionalClassification(source: unknown): AgentTeamMemoryClassification | undefined {
   const rec = record(source);
   if (rec === null || !("classification" in rec) || rec.classification === undefined) {
@@ -295,6 +311,7 @@ export function parseAgentTeamMemoryGrant(raw: unknown): AgentTeamMemoryGrant {
     AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNERS,
     str(rec, "modelLicenseOwner")
   );
+  const modelName = optionalModelName(rec);
   const grantState = enumOf(AGENT_TEAM_MEMORY_GRANT_STATES, str(rec, "grantState"));
 
   const adminGranted = bool(rec, "adminGranted");
@@ -335,6 +352,7 @@ export function parseAgentTeamMemoryGrant(raw: unknown): AgentTeamMemoryGrant {
     executionPlace,
     authLocation,
     modelLicenseOwner,
+    ...(modelName !== undefined ? { modelName } : {}),
     grantState,
     adminGranted,
     ...(grantedByMemberId !== undefined ? { grantedByMemberId } : {}),

@@ -904,7 +904,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에 부르는 글이 서요."
+      "value": "에 부르는 글이 올라가요."
     }
   ],
   "workItems.participants.ownedBy": [

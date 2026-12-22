@@ -28,13 +28,13 @@ const rule = (code: string): string => {
 describe("passwordRuleCopy", () => {
   it("says the minimum for a too-short password", () => {
     expect(rule("password_too_short")).toBe(
-      "비밀번호가 너무 짧습니다. 10자 이상으로 입력하세요."
+      "비밀번호가 너무 짧아요. 10자 이상으로 입력하세요."
     );
   });
 
   it("says the byte ceiling and the exchange rate for a too-long password", () => {
     expect(rule("password_too_long")).toBe(
-      "비밀번호가 너무 깁니다. 72바이트 이하로 입력하세요. 한글은 한 자에 3바이트입니다(한글만이면 24자)."
+      "비밀번호가 너무 길어요. 72바이트 이하로 입력하세요. 한글은 한 자에 3바이트예요(한글만이면 24자)."
     );
   });
 

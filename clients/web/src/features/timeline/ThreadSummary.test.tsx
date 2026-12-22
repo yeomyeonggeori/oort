@@ -101,13 +101,15 @@ describe("겹친 얼굴", () => {
     expect(third.className).toContain("-ml-thread-face-overlap");
   });
 
-  it("에이전트는 기존 아바타 규칙(둥근 사각·agent), 사람은 원, 명부에서 못 푸는 id는 「알 수 없는 사람」", () => {
+  it("에이전트는 둥근 사각, 사람은 원, 명부에서 못 푸는 id는 「알 수 없는 사람」", () => {
     line(rollup({ participantIds: [ids.agent, ids.a, ids.gone] }));
     const [agent, human, unknown] = faces();
     expect(agent.getAttribute("data-avatar-kind")).toBe("agent");
-    expect(agent.className).toContain("rounded-sm");
+    expect(agent.className).toContain("rounded-agent-face");
+    expect(agent.className).not.toContain("rounded-full");
     expect(human.getAttribute("data-avatar-kind")).toBe("human");
     expect(human.className).toContain("rounded-full");
+    expect(human.className).not.toContain("rounded-agent-face");
     expect(unknown.getAttribute("data-avatar-kind")).toBe("unknown");
   });
 

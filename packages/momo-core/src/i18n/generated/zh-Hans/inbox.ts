@@ -479,5 +479,29 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": " · 我的请求"
     }
+  ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "暂停代理"
+    }
+  ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "请人登录"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "发送消息"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "继续工作会话"
+    }
   ]
 };

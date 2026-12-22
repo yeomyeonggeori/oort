@@ -239,7 +239,7 @@ export function ExpressionPhotoForm({ onImport, onAgent, onDone, onClose }: { on
     </div>
     <div className="flex flex-col gap-2 border-t border-line pt-3">
       <label className="flex items-start gap-2 rounded-md p-2 text-meta hover:bg-surface-hover active:bg-surface-pressed has-[:disabled]:hover:bg-transparent has-[:focus-visible]:focus-ring" data-testid="expression-photo-consent-row">
-        <input type="checkbox" className="mt-1 size-4 shrink-0 accent-accent press focus-visible:focus-ring" checked={consent} disabled={busy} onChange={(event) => { setConsent(event.target.checked); setInvalid((current) => ({ ...current, consent: undefined })); }} data-testid="expression-photo-consent" />
+        <input type="checkbox" className="mt-1 size-4 shrink-0 accent-ink press focus-visible:focus-ring" checked={consent} disabled={busy} onChange={(event) => { setConsent(event.target.checked); setInvalid((current) => ({ ...current, consent: undefined })); }} data-testid="expression-photo-consent" />
         <span className="break-keep" data-provider={provider}>{formatMessage("expressions.photo.consent", { provider: providerName })}</span>
       </label>
       {invalid.consent && <p role="alert" className="break-keep text-meta text-danger" data-testid="expression-photo-error-consent">{invalid.consent}</p>}

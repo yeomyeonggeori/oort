@@ -171,8 +171,8 @@ export function RoutingFields({
   const modelSourceNotice = modelLocked || allowedModelsReceived
     ? null
     : hasUnattestedModels(pickableModels, inheritedModel)
-      ? "이 서버는 워크스페이스가 허용한 모델 목록을 알려주지 않습니다. 허용목록 밖 모델은 거절되거나 적용되지 않습니다."
-      : "이 서버는 고를 수 있는 모델 목록을 알려주지 않습니다. 여기에는 지금 이 워크스페이스에서 쓰이는 모델만 올라옵니다.";
+      ? "이 서버는 워크스페이스가 허용한 모델 목록을 알려주지 않아요. 허용목록 밖 모델은 거절되거나 적용되지 않아요."
+      : "이 서버는 고를 수 있는 모델 목록을 알려주지 않아요. 여기에는 지금 이 워크스페이스에서 쓰이는 모델만 올라와요.";
 
   const modelReason = modelLocked ? modelDisabledReason : null;
   const effortReason = effortLocked ? effortDisabledReason : null;

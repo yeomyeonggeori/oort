@@ -338,9 +338,10 @@ exits, so restarting is user-timed. Yanking the app out from under someone
 mid-sentence is the one thing an auto-updater must never do.
 
 When the web store asks (`clients/web/src/features/updates/schedule.ts`, #5661):
-at launch, then by the **wall clock** at most every 6 hours (30 minutes after a
-failed check), and once when the Mac wakes, the window is shown again or the
-device comes back online (at most every 30 minutes). A failed check is written
+at launch, then by the **wall clock** every hour (30 minutes after a failed check,
+doubling up to 4 hours while checks keep failing), and once when the Mac wakes,
+the window is shown again, the realtime connection reconnects or the device comes
+back online (when the last answer is more than 10 minutes old). A failed check is written
 to the on-device connection log (설정 > 업데이트 > 연결 기록) as a time and a
 kind, never the error text.
 
@@ -357,8 +358,11 @@ Web half: `clients/web/src/features/updates/`. Three surfaces, one store:
   server is unreachable whenever the operator is away from their desk, so being
   stuck there is a normal state, and announcing the fix only to people who got
   in makes the channel useless exactly when it matters;
-- a one-line badge in the sidebar footer, shown only when there is something to
-  act on;
+- a pill in the sidebar footer (on the rail when the list is folded, at the bottom
+  of the list in Settings), shown only when there is something to act on. Pressing
+  it downloads; when the install finishes its card asks 「나중에 · 지금 다시 시작」 and
+  names the work on this Mac a restart would stop. The app never restarts by itself
+  (#8115);
 - the full state in 설정 > 업데이트, deep-linked as `/settings?section=updates`.
 
 Publishing: `scripts/publish_next_build.sh --version 0.1.0-next.N`

@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.webSubtitle": [
     {
       "type": 0,
-      "value": "你可以在這裡查看 Mac 主機狀態與個人代理。登入請在桌面應用程式中完成。"
+      "value": "你可以在這裡查看 Mac 主機狀態與個人代理。"
     }
   ],
   "myTools.host.checking": [
@@ -281,25 +281,25 @@ export const catalog: MessageCatalog = {
   "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "僅檢查這台電腦是否已安裝，不檢查登入狀態。"
+      "value": "不檢查登入狀態。"
     }
   ],
   "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "開啟官方指南"
+      "value": "安裝指南"
     }
   ],
   "myTools.installOnly.grokDetail": [
     {
       "type": 0,
-      "value": "僅檢查這台電腦是否已安裝，不檢查登入狀態。"
+      "value": "不檢查登入狀態。"
     }
   ],
   "myTools.installOnly.grokGuide": [
     {
       "type": 0,
-      "value": "開啟官方指南"
+      "value": "安裝指南"
     }
   ],
   "myTools.installOnly.openFailed": [

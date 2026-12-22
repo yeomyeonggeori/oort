@@ -186,7 +186,7 @@ describe("PluginAppLogin", () => {
     expect(note).toContain("테스트 모드(외부 사용자)라면");
     expect(note).toContain("7일쯤");
     expect(note).toContain("알 수 없어요");
-    expect(note).not.toMatch(/만료됩니다|만료돼요\./);
+    expect(note).not.toMatch(/만료돼요|만료돼요\./);
   });
 
   it("shows the probe command when the relay is off, starting nothing", async () => {

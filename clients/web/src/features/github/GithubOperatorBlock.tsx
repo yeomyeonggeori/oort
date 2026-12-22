@@ -94,7 +94,7 @@ export function GithubOperatorBlock({
     <div className="flex min-w-0 flex-col gap-6" data-testid="github-operator">
       <Subsection
         title="GitHub 앱"
-        lines={["인스턴스 운영자만 보여요. 서버마다 앱은 하나이고, 워크스페이스마다 이 앱을 설치해서 연결해요."]}
+        lines={["서버 운영자만 보여요. 서버마다 앱은 하나이고, 워크스페이스마다 이 앱을 설치해서 연결해요."]}
       >
         {data.configured && data.app !== null ? (
           <RegisteredApp status={data} />

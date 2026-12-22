@@ -921,7 +921,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "감지됨"
+      "value": "승인 필요"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [
@@ -1725,13 +1725,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.noRoutine": [
     {
       "type": 0,
-      "value": "- 정해진 때에 실행하는 기능이 없으면 routine은 건너뛰고, 커넥터로 지금 한 번만 접속해 줘."
+      "value": "- 정해진 때에 실행하는 기능이 없으면 루틴은 건너뛰고, 커넥터로 지금 한 번만 접속해 줘."
     }
   ],
   "hostedAgents.prompt.routineHead": [
     {
       "type": 0,
-      "value": "[2] routine"
+      "value": "[2] 루틴"
     }
   ],
   "hostedAgents.prompt.routineName": [
@@ -1795,7 +1795,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.swapRun": [
     {
       "type": 0,
-      "value": "- 교체한 뒤 한 번 수동으로 실행해 줘. routine이 없으면 커넥터로 한 번 접속해 줘."
+      "value": "- 교체한 뒤 한 번 수동으로 실행해 줘. 루틴이 없으면 커넥터로 한 번 접속해 줘."
     }
   ],
   "hostedAgents.prompt.task": [
@@ -1948,7 +1948,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "인증: 연결 값(고정 토큰)"
+      "value": "인증: 연결 값 붙여 넣기"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [
@@ -2083,13 +2083,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.emptyDetailDesktop": [
     {
       "type": 0,
-      "value": "연결한 에이전트가 생기면 여기 서요."
+      "value": "연결한 에이전트가 생기면 여기에 보여요."
     }
   ],
   "hostedAgents.quickAdd.emptyDetailPhone": [
     {
       "type": 0,
-      "value": "연결한 에이전트가 생기면 여기 서요. 연결은 그쪽 서비스 설정에 주소를 넣고 승인하는 걸음이라 데스크탑에서 해요."
+      "value": "연결한 에이전트가 생기면 여기에 보여요. 연결은 그쪽 서비스 설정에 주소를 넣고 승인하는 걸음이라 데스크탑에서 해요."
     }
   ],
   "hostedAgents.quickAdd.emptyHeadline": [

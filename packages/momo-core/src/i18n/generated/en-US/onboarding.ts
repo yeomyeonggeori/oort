@@ -727,7 +727,7 @@ export const catalog: MessageCatalog = {
   "onboarding.firstAgent.codexDetail": [
     {
       "type": 0,
-      "value": "Add the remote server to your MCP connector to connect to this team."
+      "value": "Add this server to Codex CLI's MCP servers to connect to this team."
     }
   ],
   "onboarding.firstAgent.codexLabel": [
@@ -773,7 +773,7 @@ export const catalog: MessageCatalog = {
   "onboarding.firstAgent.openAiDetail": [
     {
       "type": 0,
-      "value": "Connect a provider for this server on the AI screen."
+      "value": "Connect an AI service for this server on the AI screen."
     }
   ],
   "onboarding.firstAgent.openAiLabel": [
@@ -1327,7 +1327,7 @@ export const catalog: MessageCatalog = {
   "onboarding.inviteStage.codeNote": [
     {
       "type": 0,
-      "value": "The code is only shown when you create it. The server stores only its hash."
+      "value": "The code is only shown once, right after you create it."
     }
   ],
   "onboarding.inviteStage.detail": [
@@ -1565,7 +1565,7 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.statusNotFound": [
     {
       "type": 0,
-      "value": "Not found"
+      "value": "Not installed"
     }
   ],
   "onboarding.localAgent.statusStepsRemaining": [
@@ -1942,7 +1942,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.env": [
     {
       "type": 0,
-      "value": "Server environment"
+      "value": "Server setting"
     }
   ],
   "onboarding.phoneAiTeam.heading": [
@@ -2234,13 +2234,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "The question folder signal has not arrived yet. Please check again."
+      "value": "Your work host isn't ready yet. Please check again."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "Preparing your work host. Waiting for the question folder signal."
+      "value": "Preparing your work host. Please wait a moment."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
@@ -2463,7 +2463,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "Wait for question folder signal"
+      "value": "Wait for the work host to be ready"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -2505,7 +2505,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "This tool needs to be signed in inside the work host's own environment."
+      "value": "Sign in to this tool separately to use it on your work host."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [

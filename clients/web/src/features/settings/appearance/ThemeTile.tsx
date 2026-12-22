@@ -24,7 +24,7 @@ import { tileTestId } from "./tileIds";
 
 type TileFaceKind = "split" | Mode;
 
-/** 타일의 미리보기 한 장: `split`이면 라이트 층 위에 다크 층을 대각선으로 반만 겹치고, 아니면 그 모드 한 층이다. */
+/** 타일의 미리보기 한 장: `split`이면 라이트 층 위에 다크 층을 오른쪽 반만 겹치고, 아니면 그 모드 한 층이다. */
 function TileFace({
   themeRef,
   kind,

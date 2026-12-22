@@ -5,7 +5,7 @@ import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
-import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
+import { StatusChip } from "@/design/ui/status-chip";
 import {
   AI_EXTERNAL_BASE_PATH,
   AI_EXTERNAL_KEYS as KEYS,
@@ -28,13 +28,13 @@ import { GithubPane } from "@/features/github/GithubPane";
 import { PersonalAssistantsList } from "@/features/hostedAgents/PersonalAssistantsList";
 import { PERSONAL_ASSISTANTS_COPY } from "@momo/core/features/hostedAgents/personalAssistants";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import type { AppsRead, ChipTone, ExternalInput, Read } from "./aiHubOverviewModel";
+import type { AppsRead, ExternalInput, Read } from "./aiHubOverviewModel";
 import { useAppsRead, useExternalReads } from "./useAiHubOverview";
 
 // =============================================================================
 // 「외부 연결」 구획 (AIH-8, #3438, 플랜 §2·§7, 시안 panel-external).
 //
-// 첫 화면은 다섯 줄의 목차다(이름 · 한 문장 · 개수 · 열기). 줄을 열면 /ai/external/<줄> 에서 지금
+// 첫 화면은 다섯 줄의 목차다(이름 · 한 문장 · 열기). 줄을 열면 /ai/external/<줄> 에서 지금
 // 있는 구획 본문(PluginSection · WebhookSection · EventSubscriptionSection · AgentCredentialsSection)이
 // 그대로 선다. 본문 로직을 복제하지 않고, 본문이 그리던 제목·설명만 `SectionHeadingContext` 로 접어
 // 이 머리가 대신 말한다. 편집 권한은 본문이 서버 답(403)으로 정한다: 소유자·관리자는 편집, 그 밖은
@@ -65,33 +65,19 @@ function PaneHead() {
   );
 }
 
-const CHIP_TONE: Record<ChipTone, StatusChipTone> = { ok: "ok", warn: "warn", signal: "neutral", neutral: "neutral" };
-
-function countChip(
-  row: AiExternalRow,
-  read: AppsRead | null,
-  formatMessage: ReturnType<typeof useFormatMessage>
-): { text: string; tone: ChipTone } | null {
-  if (read === null || read.state === "absent" || row.countKey === null) return null;
-  if (read.state === "ok") return { text: formatMessage(row.countKey, { count: read.value }), tone: "neutral" };
-  if (read.state === "denied") return { text: formatMessage(AI_HUB_OVERVIEW_KEYS.chip.operatorOnly), tone: "neutral" };
-  if (read.state === "error") return { text: formatMessage(AI_HUB_OVERVIEW_KEYS.chip.readFailed), tone: "warn" };
-  return null;
-}
-
 function readFor(id: AiExternalRowId, input: ExternalInput, hostedBots: Read<number>): AppsRead | null {
-  // 「GitHub 알림」 줄은 세는 것이 없다(`countKey: null`): 칩도 읽기도 없다.
+  // 「GitHub 알림」 줄은 세는 것이 없다: 읽기가 없다.
   if (id === "github") return null;
   return id === "hostedBotInvite" ? hostedBots : input[id];
 }
 
-function CountChip({ row, read }: { row: AiExternalRow; read: AppsRead | null }) {
+/** 못 읽은 줄만 말한다. 개수와 권한 없음은 열어 보면 아는 것이라 싣지 않는다(#8108). */
+function ReadFailedChip({ row, read }: { row: AiExternalRow; read: AppsRead | null }) {
   const formatMessage = useFormatMessage();
-  const chip = countChip(row, read, formatMessage);
-  if (!chip) return null;
+  if (read === null || read.state !== "error") return null;
   return (
-    <StatusChip tone={CHIP_TONE[chip.tone]} numeric testId={`ai-external-chip-${row.id}`}>
-      {chip.text}
+    <StatusChip tone="warn" testId={`ai-external-chip-${row.id}`}>
+      {formatMessage(AI_HUB_OVERVIEW_KEYS.chip.readFailed)}
     </StatusChip>
   );
 }
@@ -123,7 +109,7 @@ const CARD_ICON: Partial<Record<AiExternalRowId, ReactNode>> = {
   externalAgents: <Bot aria-hidden="true" />,
 };
 
-/** 네 갈래 구획 카드(시안 10 H7): 아이콘 칸 · 이름 · 수 칩 · 한 줄 설명(옛 이름은 끝에 작게) · 조용한 「열기」. */
+/** 네 갈래 구획 카드(시안 10 H7): 아이콘 칸 · 이름 · 한 줄 설명(옛 이름은 끝에 작게) · 조용한 「열기」. */
 function BranchCard({
   row,
   read,
@@ -149,7 +135,7 @@ function BranchCard({
           title={formatMessage(row.titleKey)}
           titleId={titleId}
           as="h3"
-          chip={<CountChip row={row} read={read} />}
+          chip={<ReadFailedChip row={row} read={read} />}
         />
         <p className="break-keep text-label text-ink-muted">
           {formatMessage(row.summaryKey)}
@@ -209,7 +195,7 @@ function LineRow({
 
 /**
  * 「개인 비서」 줄(시안 10 H7): 지금 목록이 한 줄로 접히고, 열면 지금 목록 그대로 선다. 호스티드 봇 초대(에이전트 만들기의
- * 같은 선택 창)는 같은 일이라 이 줄 안에 둔다: 수 칩은 봇 수, 펼친 안쪽 끝에 초대로 가는 조용한 단추가 선다.
+ * 같은 선택 창)는 같은 일이라 이 줄 안에 둔다: 펼친 안쪽 끝에 초대로 가는 조용한 단추가 선다.
  */
 function AssistantsRow({ hostedBots, restoreFocus }: { hostedBots: Read<number>; restoreFocus: boolean }) {
   const formatMessage = useFormatMessage();
@@ -229,7 +215,7 @@ function AssistantsRow({ hostedBots, restoreFocus }: { hostedBots: Read<number>;
       summary={PERSONAL_ASSISTANTS_COPY.lead}
       trailing={
         <>
-          <CountChip row={invite} read={hostedBots} />
+          <ReadFailedChip row={invite} read={hostedBots} />
           <Button
             type="button"
             variant="ghost"

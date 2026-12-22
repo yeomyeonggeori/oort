@@ -36,7 +36,7 @@ export function RespondingAvatar({
       data-avatar-kind={identity.kind}
       className={cn(
         "flex size-4 shrink-0 items-center justify-center self-center overflow-hidden text-timestamp font-semibold leading-none",
-        identity.kind === "agent" ? "rounded-sm" : "rounded-full",
+        identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
         avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
       )}
     >

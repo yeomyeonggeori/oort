@@ -36,18 +36,18 @@ export interface Choice {
 export const PROVIDER_MODES: Choice[] = [
   {
     id: "external-hermes",
-    label: "외부 provider",
-    detail: "저장한 주소와 키로 실제 provider에 연결해요.",
+    label: "외부 AI 서비스",
+    detail: "저장한 주소와 키로 실제 AI 서비스에 연결해요.",
   },
   {
     id: "internal-host-mock",
-    label: "내부 호스트 목",
-    detail: "서버가 자체 목 응답을 돌려줘요. 실제 provider는 부르지 않아요.",
+    label: "예시 답변 (서버)",
+    detail: "서버가 만든 예시 답변을 보내요. 실제 AI 서비스는 부르지 않아요.",
   },
   {
     id: "local-mock",
-    label: "로컬 목",
-    detail: "개발용 목 응답이에요. 실제 provider는 부르지 않아요.",
+    label: "예시 답변",
+    detail: "예시 답변을 보내요. 실제 AI 서비스는 부르지 않아요.",
   },
 ];
 
@@ -74,7 +74,7 @@ export const WORK_TIER_MODES: Choice[] = [
   {
     id: "auto",
     label: "자동 재개",
-    detail: "고른 호스트에서 마지막 push 커밋으로 새 세션을 시작해요. 비용이 생길 수 있어요.",
+    detail: "고른 호스트에서 마지막으로 올린(push) 코드로 새 세션을 시작해요. 비용이 생길 수 있어요.",
   },
 ];
 
@@ -84,7 +84,7 @@ export const CLOUD_TARGET = "cloud";
 /** `WorkHostRoutes.validatedType`. */
 export function workHostTypeLabel(type: string): string {
   if (type === "app") return "데스크탑 앱";
-  if (type === "workd") return "workd 데몬";
+  if (type === "workd") return "리눅스 서버";
   if (type === "cloud") return "oort Cloud";
   return type;
 }
@@ -376,7 +376,7 @@ export function maskedBearer(last4: string | undefined): string {
 /** GET /v1/provider/link tells us where the effective config came from. */
 export function providerSourceLabel(source: string): string {
   if (source === "database") return "이 서버에 저장됨";
-  if (source === "environment") return "서버 환경값 사용 중";
+  if (source === "environment") return "서버 설정값 사용 중";
   return source;
 }
 
@@ -386,7 +386,7 @@ export function providerSourceLabel(source: string): string {
  * Only the operator's opt-in (ADR-0004 증보 2026-09-08) changes that.
  */
 export const PROVIDER_EGRESS_DENIED_HINT =
-  "사설·루프백·메타데이터 주소라 서버가 부르지 않았어요. 같은 망의 provider를 쓰려면 서버 운영자가 AGENT_PROVIDER_ALLOW_LOCAL_LOOPBACK=1을 켜고 그 호스트를 AGENT_PROVIDER_LOCAL_HOSTS에 넣어야 해요.";
+  "사내망이나 같은 컴퓨터의 주소라 서버가 부르지 않았어요. 이 주소를 쓰려면 서버 운영자가 서버 설정에서 허용해야 해요.";
 
 /**
  * POST /v1/provider/link/test returns a machine label. Turn it into what
@@ -400,20 +400,20 @@ export function providerTestMessage(test: {
   if (test.ok) return `${test.endpointLabel} 응답을 확인했어요.`;
   switch (test.reason) {
     case "not_external_provider":
-      return "지금은 목 모드예요. 실제 provider를 쓰려면 모드를 외부 provider로 바꾸고 주소와 키를 저장하세요.";
+      return "지금은 예시 답변만 보내요. 실제 AI 서비스를 쓰려면 주소와 키를 저장하세요.";
     case "provider_not_configured":
       return "저장된 키가 없어요. 키를 입력해 저장한 뒤 다시 확인하세요.";
     case "provider_unreachable":
       return `${test.endpointLabel} 에 연결하지 못했어요. 주소를 확인하고, 이 서버에서 그 주소로 나갈 수 있는지 확인하세요.`;
     // #2960: the server now dials, so these are real answers, not the default.
     case "provider_auth_failed":
-      return "provider가 저장된 키를 받아들이지 않았어요. 키가 맞는지, 만료되지 않았는지 확인한 뒤 새 키를 저장하세요.";
+      return "AI 서비스가 저장된 키를 받아들이지 않았어요. 키가 맞는지, 만료되지 않았는지 확인한 뒤 새 키를 저장하세요.";
     case "provider_rate_limited":
-      return "provider의 요청 한도에 걸렸어요. 잠시 뒤 다시 확인하세요.";
+      return "AI 서비스의 요청 한도에 걸렸어요. 잠시 뒤 다시 확인하세요.";
     case "provider_egress_denied":
       return PROVIDER_EGRESS_DENIED_HINT;
     case "provider_invalid_response":
-      return `${test.endpointLabel} 의 응답이 provider API 모양이 아니에요. API 주소(예: …/v1)인지 확인하세요.`;
+      return `${test.endpointLabel}: AI 서비스의 API 주소가 아닌 것 같아요. 주소(예: …/v1)를 확인하세요.`;
     case "hop_disabled":
       return "꺼 둔 연결이라 확인하지 않았어요.";
     case "probe_not_run":
@@ -422,8 +422,8 @@ export function providerTestMessage(test: {
       return "이 연결은 서버가 직접 확인하지 않아요.";
     default: {
       const status = /^provider_status_(\d{3})$/.exec(test.reason ?? "");
-      if (status) return `provider가 ${status[1]} 응답을 줬어요. 주소와 키를 확인하세요.`;
-      return `연결을 확인하지 못했어요. 서버가 보고한 사유: ${test.reason ?? "알 수 없음"}`;
+      if (status) return `AI 서비스가 ${status[1]} 응답을 줬어요. 주소와 키를 확인하세요.`;
+      return "연결을 확인하지 못했어요. 주소와 키를 확인한 뒤 다시 확인하세요.";
     }
   }
 }
@@ -440,10 +440,10 @@ const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** null when valid. Same rule as infra/prod/create_workspace.sql. */
 export function slugError(raw: string): string | null {
   const value = normalizeSlug(raw);
-  if (value.length === 0) return "슬러그를 입력하세요.";
-  if (value.length > 63) return "슬러그는 63자까지 쓸 수 있어요.";
+  if (value.length === 0) return "주소 이름을 입력하세요.";
+  if (value.length > 63) return "주소 이름은 63자까지 쓸 수 있어요.";
   if (!SLUG_PATTERN.test(value)) {
-    return "슬러그는 영문 소문자, 숫자, 하이픈만 쓸 수 있고 하이픈으로 시작하거나 끝날 수 없어요.";
+    return "주소 이름은 영문 소문자, 숫자, 하이픈만 쓸 수 있고 하이픈으로 시작하거나 끝날 수 없어요.";
   }
   return null;
 }
@@ -568,21 +568,11 @@ export const ERROR_MESSAGE_EXPIRED = "로그인이 만료됐어요. 다시 로�
  * 실패를 사람 문장으로(#5221, #5201 S-C 5번). **서버가 준 문장·오류 객체의 문장은 어떤 경우에도 돌려주지 않는다**:
  * 서버 원문은 사용자가 할 수 있는 일이 없는 영어 문장이거나 내부 사정이고(ADR-0213 §4·§7), Buzz가 사이드바에 서버
  * 응답 코드를 붉은 글로 그대로 낸 것과 같은 위험이다. 닫힌 분류로만 말한다: 서버에 닿지 못함 · 로그인 만료 · 그 밖
- * (안전한 한 문장). 서버 문장을 일부러 같이 보여 주는 자리는 `serverWireMessage`를 명시해서 부른다.
+ * (안전한 한 문장).
  */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 401) return ERROR_MESSAGE_EXPIRED;
   if (causeOfFailure(error, null) !== null) return ERROR_MESSAGE_UNREACHABLE;
-  return ERROR_MESSAGE_FALLBACK;
-}
-
-/**
- * 서버가 준 문장 그대로(없으면 안전한 한 문장). **서버 원문을 일부러 같이 보여 주는 자리에서만** 쓴다(AI 연결의 loopback
- * 거절 안내가 서버의 사유 줄을 안내 아래에 붙인다, #2204). 그 밖의 모든 실패 표시는 `errorMessage`다.
- */
-export function serverWireMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error && error.message) return error.message;
   return ERROR_MESSAGE_FALLBACK;
 }
 

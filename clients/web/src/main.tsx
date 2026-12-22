@@ -19,6 +19,7 @@ import { hasAnyPersistedSession, initSessionStore, workHostLedgerSnapshot } from
 import { startExpressionDiskBoot } from "@/features/expressions/disk/boot";
 import { releaseAfter, SESSION_HYDRATE_BUDGET_MS } from "@/app/boot";
 import { trackViewportHeight } from "@/app/viewportHeight";
+import { initClassicScrollbars } from "@/design/classicScrollbars";
 import { initFocusModality } from "@/design/focusModality";
 import { initTheme } from "@/design/theme";
 import { initButtonShape } from "@/design/buttonShape";
@@ -47,6 +48,8 @@ initButtonShape();
 // 엔진은 지연 로드라 첫 페인트는 부트 캐시가 맡는다(`public/theme-boot.js`).
 startDerivedTheme();
 initFocusModality(document);
+// 자리를 차지하는 굵은 스크롤바가 서는 환경인지 재어 표지를 찍는다(#8119).
+initClassicScrollbars();
 
 // 데스크탑 셸만 (#2671). 셸이 끌기를 WebKit에 넘기므로(`dragDropEnabled: false`),
 // 받는 곳 없이 놓인 파일·링크가 창을 그 파일·주소로 옮기지 않게 여기서 삼킨다.

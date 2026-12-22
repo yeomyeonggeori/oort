@@ -22,10 +22,10 @@ import {
   READ_ABSENT,
   READ_LOADING,
   accountsCard,
+  activeAgentsList,
   agentsCard,
   externalCard,
   memoryCard,
-  respondingAgentsList,
   teamKeysCard,
   type MemoryCardRead,
 } from "./aiHubOverviewModel";
@@ -162,12 +162,7 @@ vi.mock("./useAiHubOverview", () => ({
       gridCards,
       accounts,
       cards: [...gridCards, accounts],
-      answeringAgents: respondingAgentsList({
-        agents: MOCK_AGENTS,
-        connections: isMember ? { state: "denied" } : { state: "ok", value: [] },
-        formatMessage,
-      }),
-      answeringCount: MOCK_AGENTS.length,
+      activeAgents: activeAgentsList(MOCK_AGENTS),
       showMemberHero: isMember,
       nudge: false,
     };
@@ -591,7 +586,9 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     const personalCard = el.querySelector('[data-testid="ai-hub-card-accounts"]')!;
     expect(grid.contains(personalCard)).toBe(false);
     expect(personalCard.querySelector("h2")?.textContent).toBe("내 도구");
-    expect(personalCard.querySelector('[data-testid="ai-hub-personal-chip"]')?.textContent).toBe("나만 써요");
+    // 「나만 써요」는 설명이 한 번만 말한다. 칩으로 되풀이하지 않는다(#8108).
+    expect(personalCard.textContent?.split("나만 써요")).toHaveLength(2);
+    expect(personalCard.querySelector("[data-status-chip]")).toBeNull();
 
     const hrefs = [...el.querySelectorAll('a[data-testid^="ai-hub-open-"]')].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["/ai/agents", "/ai/team-keys", "/ai/external", "/ai/memory", "/ai/accounts"]);
@@ -636,10 +633,11 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
       expect(card.hasAttribute("data-ui-card"), card.getAttribute("data-testid") ?? "").toBe(true);
     }
 
-    // 칩의 꼴은 StatusChip 하나(모서리 6 칩 0 · 알약 칩 0 · 모든 칩에 낱말 있음)
+    // 칩의 꼴은 StatusChip 하나(모서리 6 칩 0 · 알약 칩 0 · 모든 칩에 낱말 있음)이고, 뜻 없는 회색 칩은 0이다(#8108).
     const chips = [...el.querySelectorAll("[data-status-chip]")];
-    expect(chips.length).toBeGreaterThanOrEqual(4);
+    expect(chips.length).toBeGreaterThanOrEqual(2);
     for (const chip of chips) {
+      expect(chip.getAttribute("data-status-chip"), chip.textContent ?? "").not.toBe("neutral");
       const classes = chip.className.split(/\s+/);
       expect(classes).toContain("rounded-md");
       expect(classes).not.toContain("rounded-sm");
@@ -647,18 +645,18 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
       expect(chip.textContent?.trim().length).toBeGreaterThan(0);
     }
 
-    // 모델 고르개 앞에 보이는 라벨 0, 권한 표시는 「운영자만 바꿔요」, 도움말과 다른 에이전트 줄 존재
+    // 모델 고르개 앞에 보이는 라벨 0, 권한 표시는 「운영자만 바꿔요」, 다른 에이전트 줄 존재(이름만, 누르면 상세)
     const modelRow = el.querySelector('[data-testid="ai-cohosted-model-current"]')!;
     const select = modelRow.querySelector('[data-testid="ai-cohosted-model-select"]')!;
     expect(modelRow.querySelectorAll("label")).toHaveLength(0);
     expect(modelRow.firstElementChild?.contains(select)).toBe(true);
     expect(select.getAttribute("aria-label")).toBe("답하는 모델 고르기");
     expect(el.querySelector('[data-testid="ai-cohosted-model-permission"]')?.textContent).toBe("운영자만 바꿔요");
-    expect(el.querySelector('[data-testid="ai-cohosted-model-help"]')?.textContent).toBe(
-      "다음 답부터 새 모델을 써요."
-    );
     expect(el.querySelector('[data-testid="ai-cohosted-other-agents"]')?.textContent).toContain("다른 에이전트");
-    expect(el.querySelector('[data-testid="ai-cohosted-other-agents"]')?.textContent).toContain("팀 도우미");
+    const others = [...el.querySelectorAll<HTMLAnchorElement>('[data-testid="ai-cohosted-other-list"] a')];
+    expect(others.map((a) => a.querySelector("span.truncate")?.textContent)).toEqual(["팀 도우미"]);
+    expect(others[0]?.getAttribute("href")).toMatch(/^\/agents\?agent=/);
+    expect(el.querySelector('[data-testid="ai-cohosted-other-agents"]')?.textContent).not.toContain("팀 API 키");
   });
 
   it("운영자가 아닌 멤버 개요(403): 키 값 0 · 모델 이름 0 · 모델 고르개 0 · 권한 표시 자리마다 정확함", async () => {
@@ -684,15 +682,13 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     expect(text).not.toContain("Anthropic");
     expect(text).not.toContain("sk-");
 
-    // 답하는 에이전트 수 · 이름과 안내 한 줄만 보인다
+    // 활동 중인 에이전트의 이름만 보인다(#8108)
     const memberHero = el.querySelector('[data-testid="ai-hub-hero-member"]')!;
-    expect(memberHero.textContent).toContain("답하는 에이전트");
-    expect(memberHero.textContent).toContain("2명");
+    expect(memberHero.textContent).toContain("활동 중인 에이전트");
+    expect(memberHero.querySelector("[data-status-chip]")).toBeNull();
     expect(memberHero.textContent).toContain("Hermes");
     expect(memberHero.textContent).toContain("팀 도우미");
-    expect(el.querySelector('[data-testid="ai-hub-hero-operator-note"]')?.textContent).toBe(
-      "답변에 쓸 모델은 서버 운영자가 정해요."
-    );
+    expect(memberHero.querySelectorAll('a[href^="/agents?agent="]')).toHaveLength(2);
 
     // 권한 표시 낱말이 자리마다 맞다(서버 몫 = 운영자만 바꿔요, 워크스페이스 몫 = 소유자·관리자만 바꿔요, 뒤바뀐 자리 0)
     const teamKeyPerm = el.querySelector('[data-testid="ai-hub-permission-teamKeys"]')!;

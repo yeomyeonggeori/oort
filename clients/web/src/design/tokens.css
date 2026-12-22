@@ -75,6 +75,11 @@
   --surface-muted: light-dark(#f3f1ee, #252933);
   --sheet: light-dark(#f4f2ef, #14171d);
   --pane: light-dark(#fffefc, #171a20);
+  /* 카드를 늘어놓는 화면(설정 · AI · 기억 설정)의 바탕 (#8107). 라이트는 --sheet와 --surface 사이로 한 단 밝고, 다크는 --sheet다.
+   * --sheet를 고치지 않는 까닭: 다이얼로그 안 묶음 바탕과 폰, 파생 테마의 계산이 그 값을 함께 읽는다. */
+  --ground: light-dark(color-mix(in oklab, var(--sheet) 62%, var(--surface)), var(--sheet));
+  /* 받은 말풍선 (#8107). 눌림 면(--surface-pressed)에서 한 단 옅게. 가리킨 줄에서는 예전 면으로 돌아간다(`bubbles.css`). */
+  --bubble-other: light-dark(var(--surface-muted), color-mix(in oklab, var(--surface-muted) 78%, var(--surface)));
 
   /* --- 상호작용 채움과 톤 없는 그릇 — core `deriveRoles`의 계산값 --------
    * 두 자(대비 1.05 이상, OKLab 0.02 이상)로 --surface·--sheet 위에서 잰 값이다
@@ -84,11 +89,25 @@
   --surface-pressed: light-dark(#e5e4e2, #25282f);
   --muted-soft: light-dark(#dedddb, #2a2d35);
 
+  /* --- 고른 것 (#8107) ---------------------------------------------------
+   * 고른 줄 · 탭 · 켜진 단추의 채움은 회색이다. 주황(신호)은 사람의 응답이 필요할 때만 쓴다. 가리킨 줄(--surface-hover)과 나란히
+   * 서도 갈리는 첫 단이 --surface-pressed라 그 값을 쓴다. 고른 줄을 누르면 한 단 더(--muted-soft) 간다(아래 「고른 줄」).
+   * 이 면은 톤 글자에 조금 어두워서(노을띠 신호 4.23 · 흑연 에이전트 4.16), 그 위의 글자는 잉크를 12% 섞는다. 모든 테마에서 4.5를 넘는다. */
+  --selected: var(--surface-pressed);
+  --selected-signal-text: color-mix(in oklab, var(--signal-text) 88%, var(--ink));
+  --selected-agent: color-mix(in oklab, var(--agent) 88%, var(--ink));
+  --selected-ok: color-mix(in oklab, var(--ok) 88%, var(--ink));
+  --selected-warn: color-mix(in oklab, var(--warn) 88%, var(--ink));
+  --selected-danger: color-mix(in oklab, var(--danger) 88%, var(--ink));
+  --selected-line-strong: color-mix(in oklab, var(--line-strong) 88%, var(--ink));
+
   /* --- 선: --line은 나누고, --line-strong은 텍스트 입력 그릇을 그린다 -----
    * ADR-0189 D6: 버튼은 채움 알약이고, 3:1 테두리는 입력 그릇에만 남는다.
    * --line-strong은 모든 면(표면·시트·바닥 정지점) 위에서 3:1을 넘는다. */
   --line: light-dark(#e7e4df, #2c3039);
   --line-strong: light-dark(#85837e, #737782);
+  /* 카드의 테와 그림자 (#8107). `--shadow-sm`은 이 둘을 겹친 것이다. 테는 잉크를 섞은 반투명이라 어느 면 위에서도 같은 세기다. */
+  --hairline: light-dark(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 10%, transparent));
   /* 선택 행의 안쪽 고리 (#3280, #3282 Medium 「다크 선택 줄 대비」). 다크에서 선택 행의 면
    * (--surface #1b1e25)이 창 바닥(#171a20~#0f141c) 위에 서면 면 차이가 약 1.1:1이라 선택이
    * 그림자 하나에만 기댔다. 다크에서만 --line-strong(3:1) 1px 고리를 두르고, 라이트는 투명이라
@@ -125,6 +144,25 @@
   /* --- 에이전트 정체: 새벽 남색 (never neon AI purple) ------------------ */
   --agent: light-dark(#2f5b8a, #8db3e2);
   --agent-soft: light-dark(#e3ecf6, #1b2a3c);
+  /* 사진 없는 에이전트 얼굴의 일곱 단 (#8107). 단은 에이전트 id가 고른다(코어 `agentFaceTone`). 1~5는 --agent의 짙기라 테마를
+   * 따라가고, 6 · 7은 청록이다: 파랑 짙기만으로는 다섯까지만 갈렸다. 글자는 63 테마 · 모드 모두에서 4.5를 넘는다
+   * (`derivedCatalog.contract.test.ts`). 2단은 그 자를 넘기려고 시안보다 조금 짙다. */
+  --agent-teal: light-dark(#1f7480, #6fc3cd);
+  --agent-tone-1: light-dark(color-mix(in oklab, var(--agent) 52%, #0b0d12), color-mix(in oklab, var(--agent) 92%, #fffefc));
+  --on-agent-tone-1: light-dark(#fffefc, #12161d);
+  --agent-tone-2: light-dark(color-mix(in oklab, var(--agent) 48%, #3b80ce), color-mix(in oklab, var(--agent) 36%, #0d3f7a));
+  --on-agent-tone-2: #fffefc;
+  --agent-tone-3: light-dark(color-mix(in oklab, var(--agent) 38%, #fffefc), color-mix(in oklab, var(--agent) 34%, #12161d));
+  --on-agent-tone-3: light-dark(color-mix(in oklab, var(--agent) 40%, #0b0d12), color-mix(in oklab, var(--agent) 55%, #fffefc));
+  --agent-tone-4: light-dark(color-mix(in oklab, var(--agent) 17%, #fffefc), color-mix(in oklab, var(--agent) 18%, #12161d));
+  --on-agent-tone-4: light-dark(color-mix(in oklab, var(--agent) 86%, #0b0d12), var(--agent));
+  --agent-tone-line: var(--agent);
+  --agent-tone-5: var(--surface);
+  --on-agent-tone-5: var(--agent);
+  --agent-tone-6: light-dark(var(--agent-teal), color-mix(in oklab, var(--agent-teal) 88%, #fffefc));
+  --on-agent-tone-6: light-dark(#fffefc, #0d1a1c);
+  --agent-tone-7: light-dark(color-mix(in oklab, var(--agent-teal) 30%, #fffefc), color-mix(in oklab, var(--agent-teal) 26%, #12161d));
+  --on-agent-tone-7: light-dark(color-mix(in oklab, var(--agent-teal) 78%, #0b0d12), var(--agent-teal));
 
   /* --- 사람 기본 아바타 여섯 색조 (#4148) ---------------------------------
    * 사진이 없는 사람은 멤버 id 가 고르는 여섯 색조 중 하나의 채움 + 글자를 쓴다(`avatarTone.ts`).
@@ -193,11 +231,12 @@
    * `--accent*`도 함께 걷는다.
    *   --surface-raised → --surface   카드·다이얼로그·팝오버의 면
    *   --surface-sidebar → --sheet    사이드바(셸의 그라데이션 바닥은 DS2-6)
-   *   --accent* → --signal*          신호(주 버튼은 --primary로 옮겼다) */
+   *   --accent* → --signal*          신호(주 버튼은 --primary로 옮겼다)
+   *   --accent-soft → --selected     고른 것의 채움(#8107). 신호의 옅은 면은 --signal-soft다 */
   --surface-raised: var(--surface);
   --surface-sidebar: var(--sheet);
   --accent: var(--signal);
-  --accent-soft: var(--signal-soft);
+  --accent-soft: var(--selected);
   --on-accent: var(--on-signal);
   /* --- overlay layers (#2044 #2075 #1919) --------------------------------
    * Hit testing, not elevation. `--elevation-float` says the panel is raised;
@@ -993,16 +1032,15 @@
   --radius-2xl: 20px; /* 카드·다이얼로그 */
 
   /* --- elevation: rest·float two steps (ADR-0179 D6, recipe ADR-0189) -----
-   * 시안 A의 --sh1(rest)·--sh2(float). 다크는 그림자 대신 안쪽 하이라이트 1px로
-   * 층을 나눈다(시안 `.A.dark`). 레시피가 스킴마다 다른데 light-dark()는 색에만
+   * rest는 가는 테 하나와 1px 그림자다(#8107): 번진 그림자(--sh1)가 카드를 바탕에서 뿌옇게 띄웠다. 테를 그림자가 그리므로
+   * 이 그림자를 입은 상자는 자기 테두리를 따로 두르지 않는다(`card-edge`). float은 시안 A의 --sh2이고, 다크에서는 안쪽
+   * 하이라이트 1px로 층을 나눈다(시안 `.A.dark`). 레시피가 스킴마다 다른데 light-dark()는 색에만
    * 쓸 수 있으므로, 두 스킴의 층을 한 목록에 모두 두고 다른 스킴의 층은 투명으로
    * 지운다. 테마는 그림자를 바꾸지 않는다(ADR-0189 D2). 이름은 motion.css의
    * `--elevation-rest`·`--elevation-float`가 가리킨다. */
   --shadow-sm:
-    inset 0 1px 0 light-dark(rgba(255,255,255,0), rgba(255,255,255,.04)),
-    0 1px 2px light-dark(rgba(40,30,20,.05), rgba(0,0,0,0)),
-    0 8px 24px -10px light-dark(rgba(40,30,20,.14), rgba(0,0,0,0)),
-    0 10px 28px -12px light-dark(rgba(0,0,0,0), rgba(0,0,0,.6));
+    0 0 0 1px var(--hairline),
+    0 1px 2px light-dark(rgba(40,30,20,.05), rgba(0,0,0,.3));
   --shadow-lg:
     inset 0 1px 0 light-dark(rgba(255,255,255,0), rgba(255,255,255,.06)),
     0 16px 40px -12px light-dark(rgba(30,24,20,.28), rgba(0,0,0,0)),
@@ -1066,6 +1104,7 @@
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
   --color-sheet: var(--sheet);
+  --color-ground: var(--ground);
   --color-pane: var(--pane);
   --color-glass: var(--glass);
   --color-icon: var(--icon);
@@ -1088,6 +1127,20 @@
   --color-on-accent: var(--on-accent);
   --color-agent: var(--agent);
   --color-agent-soft: var(--agent-soft);
+  --color-agent-tone-1: var(--agent-tone-1);
+  --color-on-agent-tone-1: var(--on-agent-tone-1);
+  --color-agent-tone-2: var(--agent-tone-2);
+  --color-on-agent-tone-2: var(--on-agent-tone-2);
+  --color-agent-tone-3: var(--agent-tone-3);
+  --color-on-agent-tone-3: var(--on-agent-tone-3);
+  --color-agent-tone-4: var(--agent-tone-4);
+  --color-on-agent-tone-4: var(--on-agent-tone-4);
+  --color-agent-tone-5: var(--agent-tone-5);
+  --color-on-agent-tone-5: var(--on-agent-tone-5);
+  --color-agent-tone-6: var(--agent-tone-6);
+  --color-on-agent-tone-6: var(--on-agent-tone-6);
+  --color-agent-tone-7: var(--agent-tone-7);
+  --color-on-agent-tone-7: var(--on-agent-tone-7);
   --color-avatar-edge: var(--avatar-edge);
   --color-avatar-1: var(--avatar-1);
   --color-avatar-1-soft: var(--avatar-1-soft);
@@ -1506,8 +1559,15 @@
   }
 }
 
+/* rest 그림자를 입은 유리는 자기 가장자리 선을 비운다 (#8107): 그림자가 가는 테를 그리므로 두 줄이 된다. 고대비에서는 `glass`의 진한 선이 그대로 선다. */
+@media not (prefers-contrast: more) {
+  .glass:is(.shadow-sm, .sidebar-search, .onboarding-server-row, .onboarding-preview) {
+    border-color: transparent;
+  }
+}
+
 /* 카드의 고대비 테두리 (ADR-0189 D7). 평소 카드는 테두리 없이 rest 그림자로
- * 뜨고(시안 `.a-group`), 고대비에서는 --line-strong 1px를 두른다. 테두리 자리는
+ * 뜨고(시안 `.a-group`, 가는 테는 그 그림자가 그린다 #8107), 고대비에서는 --line-strong 1px를 두른다. 테두리 자리는
  * 늘 투명하게 잡아 두어 설정이 바뀌어도 상자가 1px 움직이지 않는다. */
 @utility card-edge {
   border: 1px solid transparent;
@@ -1515,6 +1575,25 @@
   @media (prefers-contrast: more) {
     border-color: var(--line-strong);
   }
+}
+
+/* 에이전트 얼굴의 모서리 (#8107): 크기의 28%(24 → 7, 32 → 9, 56 → 16). 6px 고정이면 큰 얼굴이 각져 보였다. */
+@utility rounded-agent-face {
+  border-radius: 28%;
+}
+/* 흰 면인 다섯째 단의 테. 그림자가 아니라 테두리로 긋는다: 겹친 얼굴(스레드 줄)이 두르는 `ring-2`도 그림자라 둘 중 하나가 사라진다. */
+@utility agent-face-outline {
+  border: 1.5px solid var(--agent-tone-line);
+}
+/* 짙은 남색(첫째 단)은 남색 띠 위에서 윤곽이 묻힌다. 띠가 없는 테마에서는 투명이다. */
+@utility agent-face-band-edge {
+  border: 1px solid var(--band-line, transparent);
+}
+
+/* 「응답 필요」의 글자 (#8107). 인박스 · 입력창 위 줄 · 부른 글 아래 한 장이 이 하나를 쓴다(`NeedsReply`). */
+@utility needs-reply {
+  color: var(--signal-text);
+  font-weight: 650;
 }
 
 /* 오브제 자리의 색 셋 (#6726). 오브제 그림은 색을 적지 않고 이 셋만 부른다:
@@ -2040,6 +2119,23 @@
  * 것(선택 행, 검색, 지금 카드, 배너)은 `band-surface`로 원래 역할을 되찾는다.
  * 띠 위의 채움(호버·눌림)과 선은 시안 C의 `--bandFill`·`--bandLine`처럼
  * on-band를 옅게 섞는다. 띠가 없으면 이 섞음이 무효가 되어 뒤 값으로 떨어진다. */
+/* 고른 줄 (#8107): 면은 --accent-soft(= --selected)이고, 그 위의 톤 글자 · 입력 테두리 · 초점 고리를 면에 맞춘 값으로 다시 묶는다.
+ * 고른 줄을 누르면 --surface-pressed와 같은 면이라 눌림이 보이지 않으므로 한 단 더 간다. */
+.bg-accent-soft,
+.data-\[selected\=true\]\:bg-accent-soft[data-selected="true"] {
+  --signal-text: var(--selected-signal-text);
+  --agent: var(--selected-agent);
+  --ok: var(--selected-ok);
+  --warn: var(--selected-warn);
+  --danger: var(--selected-danger);
+  --line-strong: var(--selected-line-strong);
+  --focus-ring-ink: var(--selected-signal-text);
+
+  &:is(.active\:bg-surface-pressed, .data-\[selected\=true\]\:active\:bg-surface-pressed):active:not([aria-disabled="true"]) {
+    background-color: var(--muted-soft);
+  }
+}
+
 :root {
   --ink-base: var(--ink);
   --ink-muted-base: var(--ink-muted);
@@ -2184,9 +2280,11 @@
 
 /* 목록 열의 몸통(#3334): 고정 머리(검색과 이동 아래 구획 A·B) + 본문 자리. 보통은 머리가 자기 높이를
  * 갖고(창 높이에서 본문 자리 16rem을 남기는 만큼까지, 넘으면 머리가 스스로 스크롤) 본문이 나머지를
- * 쓴다. **낮은 창(높이 780 이하)** 에서는 한 열로 같이 스크롤한다: 머리가 위로 지나가고 본문 자리가
- * 최소 24rem을 지킨다. 본문의 세션 목록은 자기 머리(제목·프로젝트·칩)와 새 세션 단추만으로 180쯤을
- * 쓰므로, 머리를 고정해 두면 700 높이에서 줄이 한 줄도 안 남았다(design-review High). */
+ * 쓴다. **낮은 창(높이 780 이하)** 에서는 한 열로 같이 스크롤한다: 머리가 위로 지나가고 본문은 제
+ * 높이대로 이어진다. 본문의 세션 목록은 자기 머리(제목·프로젝트·칩)와 새 세션 단추만으로 180쯤을
+ * 쓰므로, 머리를 고정해 두면 700 높이에서 줄이 한 줄도 안 남았다(design-review High).
+ * 이때 미는 면은 이 열 하나다(#8119). 본문에 최소 24rem만 주고 스스로 밀리게 두었더니 열과 본문이
+ * 겹쳐 밀리고 스크롤바가 두 줄로 섰다. 본문 안의 목록(채널 · 세션)도 여기서는 `overflow-y: visible`이다. */
 @utility sidebar-list-root {
   display: flex;
   flex-direction: column;
@@ -2215,6 +2313,9 @@
   max-block-size: calc(100% - 16rem);
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* 마지막 줄을 고르면 그 줄의 테와 그림자(rest, #8107)가 스크롤 상자 끝에서 잘린다. 자리는 그대로 두고 상자만 그만큼 넓힌다. */
+  padding-block-end: 2px;
+  margin-block-end: -2px;
 
   @media (height <= 780px) {
     max-block-size: none;
@@ -2222,8 +2323,11 @@
   }
 }
 @utility sidebar-list-body {
+  flex: 1 1 0%;
+  min-block-size: 0;
+
   @media (height <= 780px) {
-    min-block-size: 24rem;
+    flex: none;
   }
 }
 
@@ -2826,6 +2930,137 @@
     @apply rail-ask-target;
   }
 }
+/* 부른 글 아래 한 장 (#8075, 시안 W2). 세 줄의 높이를 여기서 정한다: 무엇이 서도(단계 · 물음 · 승인 단추 · 멈추기 확인 · 두 줄짜리 까닭) 장의
+ * 높이가 같아서 위아래 글이 움직이지 않는다. 글자 크기 설정을 키우면 줄 높이를 따라 함께 자란다. 폰 폭의 셋째 줄은 누르는 면 44다. */
+@utility request-card {
+  --request-card-foot: max(var(--spacing-control-sm), calc(var(--text-timestamp) * 2.5));
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    max(var(--spacing-6), var(--text-body--line-height))
+    max(var(--spacing-admin-chip), var(--text-body--line-height))
+    var(--request-card-foot);
+  align-items: center;
+  gap: var(--spacing-2);
+  max-inline-size: 470px; /* 시안 W2의 폭 */
+  margin-block-start: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-xl);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: start;
+
+  @media (width < 600px) {
+    --request-card-foot: max(var(--tap-target), calc(var(--text-timestamp) * 2.5));
+  }
+}
+/* 장의 이름 단추. 누르는 면은 장 전체이고, 눌림에 줄어들지 않는다(줄어들면 면의 기준이 단추로 바뀌어 누름이 새어 나간다). */
+@utility request-card-open {
+  scale: none !important;
+  transform: none !important;
+  block-size: auto;
+  min-block-size: 0 !important;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-xl);
+  }
+}
+/* 멈추기의 확인과 결과: 둘째 · 셋째 줄 자리를 덮는다. */
+@utility request-card-over {
+  position: absolute;
+  inset: auto var(--spacing-3) var(--spacing-3);
+  block-size: calc(var(--request-card-foot) + var(--spacing-2) + max(var(--spacing-admin-chip), var(--text-body--line-height)));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-color: var(--surface);
+
+  & > div > p,
+  & > p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+  }
+  /* 결과만 남으면 두 줄 자리를 다 쓴다. */
+  & > p:only-child {
+    -webkit-line-clamp: 3;
+  }
+}
+/* 셋째 줄의 까닭(끊김 · 누구를 기다리나): 촘촘한 두 줄까지. */
+@utility request-card-aside {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-timestamp);
+  line-height: 1.25;
+  text-align: end;
+  word-break: keep-all;
+}
+@utility request-card-wake {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  align-items: center;
+  gap: var(--spacing-2);
+
+  & > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+  }
+}
+/* 폰 폭의 단추는 높이 44라 두 글자면 동그라미가 된다: 알약으로 보이게 폭을 준다. */
+@utility request-card-foot {
+  @media (width < 600px) {
+    & [data-decision],
+    & [data-testid^="agent-work-panel-stop-"]:is(button) {
+      min-inline-size: calc(var(--tap-target) * 1.5);
+    }
+  }
+}
+/* 결정 단추와 실패 문장. 문장이 서면 「담당」이 자리를 내준다. */
+@utility request-card-actions {
+  & > div {
+    flex-flow: row-reverse nowrap;
+  }
+  & [data-tone] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--text-timestamp);
+    line-height: 1.25;
+    white-space: normal;
+    word-break: keep-all;
+  }
+}
+@utility request-card-foot {
+  &:has([data-tone]) .request-card-who {
+    display: none;
+  }
+  /* 멈추기 확인이 덮은 단추에는 초점도 닿지 않는다. */
+  &:has(> .request-card-over) > :not(.request-card-over) {
+    visibility: hidden;
+  }
+  &:has([data-tone]) :is(.request-card-decide, .request-card-decide > div) {
+    flex: 1 1 0;
+  }
+}
 /* 그 줄의 단추 하나: 폰 폭에서도 그림은 28 그대로 두고, 누르는 면만 칸 높이(44)로 넓힌다. 44로 키운 그림은 동그라미가 되어 위아래로
  * 대화와 입력창 카드에 붙는다. `!important`는 폰 폭의 1급 액션 규칙(`[data-testid$="-approve"]` 최소 44)이 레이어 밖에 있어서다: 그 규칙이
  * 지키는 44는 여기서 `::after`가 진다. */
@@ -3342,12 +3577,12 @@
 }
 
 /* 떠 있는 작은 알약(줄 도구 막대 #4324 · 이동 알약 · 고른 글 서식 막대 #6505, 시안 7 D1·D2·D9)의 공용 재료.
- * 테두리는 `--line`의 70%, 면은 `--surface-raised` 95%(블러가 서면 85% + 4px 블러), 그림자는 `--shadow-sm` 한 단계다.
+ * 테는 그림자가 그리고(#8107), 면은 `--surface-raised` 95%(블러가 서면 85% + 4px 블러), 그림자는 `--shadow-sm` 한 단계다.
  * 사이드바 유리(`glass`, #4190)와는 다른 재료다: 유리는 창 뒤 네이티브 층을 비치게 하는 셸 면이고, 이 알약들은 본문 판 위에
  * 뜨는 작은 면이라 뒤에 있는 것은 메시지 글자뿐이다. 그래서 `glass`의 22px 블러가 아니라 4px이다. 투명도 줄이기와 고대비에서는
  * `glass`와 같이 불투명 면으로 물러난다(고대비는 `--line-strong` 테두리). */
 @utility toolbar-float {
-  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border: 1px solid transparent;
   background-color: color-mix(in srgb, var(--surface-raised) 95%, transparent);
   box-shadow: var(--shadow-sm);
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -3453,7 +3688,7 @@
  * 오버레이 드로어다. content-float 에 두면 자기 textarea 를 담은 판 **아래**로
  * 내려가 보이지도 눌리지도 않는 채 키보드로만 닿는 role=toolbar 가 된다.
  * 모양은 줄 도구 막대·이동 알약과 같은 `toolbar-float` 알약이다(#6505, 시안 7 D2·D9):
- * 완전 알약 · 안쪽 4 · 사이 2 · 단추 32 원 · 테두리 `--line` 70% · `--shadow-sm`.
+ * 완전 알약 · 안쪽 4 · 사이 2 · 단추 32 원 · `--shadow-sm`(가는 테 포함).
  * 다른 오버레이와 겹치는 일은 없다: useComposerFormat 의 focusin 감시가
  * 컴포저 셸 밖으로 포커스가 나가는 순간 닫으므로, 다이얼로그·팔레트·시트가
  * 열리면 트레이는 이미 사라진 뒤다. */
@@ -3805,7 +4040,7 @@
 }
 
 /* 떠 있는 본문 판 (시안 `.a-main`: 인셋 8 · 반경 18 · rest 그림자 + 1px 선 고리,
- * `app-pane`과 같은 값). 면은 `--sheet`다: 카드(`--surface`)가 그 위에서 떠 보이려면
+ * `app-pane`과 같은 값). 면은 `--ground`다: 카드(`--surface`)가 그 위에서 떠 보이려면
  * 판이 카드와 같은 면이면 안 된다. 폰에서는 판이 창 자체라 인셋·반경이 없다. */
 @utility settings-pane {
   display: flex;
@@ -3813,7 +4048,7 @@
   min-block-size: 0;
   flex: 1;
   flex-direction: column;
-  background-color: var(--sheet);
+  background-color: var(--ground);
 
   @media (width >= 600px) {
     margin-block: var(--spacing-2);
@@ -3848,11 +4083,10 @@
   block-size: var(--spacing-avatar-hero);
   font-size: calc(var(--spacing-avatar-hero) * 0.4);
   line-height: 1;
-  /* 판(`--sheet`) 위에서 면이 묻히지 않게: rest 그림자 + 1px 선, 다크에서는 거기에
+  /* 판(`--ground`) 위에서 면이 묻히지 않게: rest 그림자(가는 테 포함), 다크에서는 거기에
    * 3:1 링(`--selected-edge`)을 덧댄다. */
   box-shadow:
     var(--elevation-rest),
-    inset 0 0 0 1px var(--line),
     inset 0 0 0 1px var(--selected-edge);
 }
 
@@ -6017,7 +6251,27 @@
   }
 }
 
-/* 스크롤 어포던스 (MOMO-620 R2). macOS 오버레이 스크롤바는 **스크롤을 시작한
+/* 자리를 차지하는 스크롤바 (#8119). 스크롤바는 평소에 안 보이고 밀 때만 얇게 보인다. macOS의 떠 있는
+ * (overlay) 막대가 그 모양이라 그대로 두고, 맥 앱은 시스템 설정과 무관하게 늘 그 막대를 쓴다
+ * (`clients/desktop/src-tauri/src/overlay_scrollbars.rs`). 브라우저 탭은 그 설정을 바꿀 수 없다: 마우스를
+ * 연결했거나 「항상 보기」로 둔 맥, Windows에서는 15~17px 막대가 늘 선다. `design/classicScrollbars.ts`가
+ * 그런 자리를 재어 루트에 표지를 찍으면, 막대를 얇게 하고 포인터나 초점이 그 판 안에 있을 때만 칠한다.
+ * 표시되지 않아도 미는 길(휠 · 키보드 · 낭독기)은 그대로다. */
+@layer base {
+  :root[data-classic-scrollbars] * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  :root[data-classic-scrollbars] :is(:hover, :focus-within) {
+    scrollbar-color: var(--ink-muted) transparent;
+  }
+}
+
+/* 늘 보이는 막대: **예약한 메시지 확인 상자 한 곳**만 쓴다(#8119). 다 읽기 전에 보내지 않게 하는 상자라
+ * 「아래에 더 있다」가 열리는 순간 보여야 한다(design-review #4215 H1). 다른 표면에 쓰지 않는다.
+ *
+ * 스크롤 어포던스 (MOMO-620 R2). macOS 오버레이 스크롤바는 **스크롤을 시작한
  * 뒤에야** 나타난다. 그래서 카드 오른쪽 끝에서 잘린 diff 줄과 거기서 끝나는
  * 줄이 화면에서 완전히 똑같아 보였다: 더 있다는 신호가 하나도 없었다.
  *
@@ -6027,9 +6281,9 @@
  * 덧칠하지 않는다. 8px는 스크롤 가능 여부를 말할 만큼은 굵고 12px 코드 줄을
  * 밀어내지 않을 만큼은 얇다.
  *
- * scrollbar-width/scrollbar-color는 쓰지 않는다: Chromium은 둘 중 하나라도
- * 지정되면 ::-webkit-scrollbar 규칙 전체를 무시해서, 두 경로를 함께 쓰면
- * 브라우저마다 다른 막대가 나온다.
+ * scrollbar-width/scrollbar-color는 auto로 되돌린다: 둘 중 하나라도 값이
+ * 있으면 엔진이 ::-webkit-scrollbar 규칙 전체를 무시해서, 위 공용 규칙이
+ * 이 상자의 막대를 숨긴다.
  *
  * 이 파일에서 유일하게 물리 속성(width/height)을 쓰는 자리다. 스크롤바 의사
  * 요소는 논리 속성을 해석하지 않아서 block-size/inline-size로 쓰면 크기가 잡히지
@@ -6037,6 +6291,9 @@
  * 그대로 남아 offsetHeight - clientHeight = 0이었다(= 자리를 차지하지 않는
  * 막대 = 보이지 않는 막대). */
 @utility scrollbar-visible {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+
   &::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -7026,7 +7283,6 @@
   min-inline-size: 0;
   padding: 14px 16px;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--line);
   background-color: var(--surface);
   box-shadow: var(--elevation-rest);
 }
@@ -7982,7 +8238,6 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   max-inline-size: var(--spacing-pane-lg);
   min-inline-size: 0;
   border-radius: var(--radius-xl);
-  border: 1px solid var(--line);
   background-color: var(--sheet);
   box-shadow: var(--elevation-rest);
   overflow: hidden;

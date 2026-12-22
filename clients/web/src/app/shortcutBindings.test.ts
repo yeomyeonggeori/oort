@@ -82,10 +82,20 @@ describe("checkBinding", () => {
     }
   });
 
-  it("브라우저 예약 키(⌘T)는 웹에서만 막는다", () => {
-    const t = { code: "KeyF", shift: false, alt: false };
+  it("브라우저 예약 키(⌘S)는 웹에서만 막는다", () => {
+    const t = { code: "KeyS", shift: false, alt: false };
     expect(checkBinding("open-inbox", t, ctx(web))).toMatchObject({ ok: false, kind: "reserved" });
     expect(checkBinding("open-inbox", t, ctx())).toEqual({ ok: true });
+  });
+
+  it("⌘F는 대화 안에서 찾기의 고정 키라 웹과 데스크탑 모두 내주지 않는다 (#6676)", () => {
+    const find = { code: "KeyF", shift: false, alt: false };
+    for (const where of [ctx(web), ctx()]) {
+      expect(checkBinding("open-inbox", find, where)).toMatchObject({
+        ok: false,
+        reasonKey: "search.find.reservedKey",
+      });
+    }
   });
 
   it("데스크탑에서 터미널이 앱으로 넘기는 키(⌘J, ⌘D, ⌘])는 막고, 웹에서는 막지 않는다", () => {

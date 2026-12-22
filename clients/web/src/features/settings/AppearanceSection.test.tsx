@@ -181,7 +181,7 @@ describe("AppearanceSection: 테마 미리보기 카드", () => {
     return { card: card!, layers };
   }
 
-  it("draws both modes diagonally for 시스템 and one mode when pinned", () => {
+  it("draws both modes for 시스템 and one mode when pinned", () => {
     const host = mount(createElement(AppearanceSection));
     let { card, layers } = preview(host);
     expect(card.getAttribute("data-mode")).toBe("system");

@@ -761,7 +761,7 @@ describe("empty surface copy", () => {
   // #4912 (S3 묶음 검증 R3). ADR-0217 뒤로 DM은 셋 이상이 될 수 있는데 소개 문구는 「둘만 봅니다. 참여자는 이 둘로
   // 고정됩니다.」 한 벌이었다: 에이전트가 모두의 허락으로 들어온 3명 대화에서 사실과 다른 프라이버시 문구다.
   // `peer`가 null인 까닭이 둘(그룹, 명부 대기)이라서 인원은 `peer`와 따로 받는다.
-  const PAIR_DETAIL = "여기 쓴 메시지는 둘만 봅니다. 참여자는 이 둘로 고정됩니다.";
+  const PAIR_DETAIL = "둘만 보는 대화예요.";
   it("never tells a group DM that two people see it or that the pair is fixed", () => {
     for (const group of [{ count: 3, agentCount: 1 }, { count: 3, agentCount: 0 }, { count: 4, agentCount: 2 }]) {
       const copy = emptyChannelCopy("dm", null, group);
@@ -775,10 +775,10 @@ describe("empty surface copy", () => {
 
   it("says what an agent in the group reads, and says nothing about agents when none is known", () => {
     expect(emptyChannelCopy("dm", null, { count: 3, agentCount: 1 }).detail).toBe(
-      "여기 쓴 메시지는 이 대화에 있는 3명이 함께 봅니다. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봅니다."
+      "이 대화에 있는 3명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
     );
     expect(emptyChannelCopy("dm", null, { count: 3, agentCount: 0 }).detail).toBe(
-      "여기 쓴 메시지는 이 대화에 있는 3명이 함께 봅니다."
+      "이 대화에 있는 3명이 함께 봐요."
     );
   });
 
@@ -801,8 +801,8 @@ describe("empty surface copy", () => {
     // 오늘 쓴 줄을 그대로 읽는다. 그 문장이 사라지면 남는 것은 「그냥 쓰라」는
     // 지시뿐이다.
     const copy = emptyChannelCopy("public", null);
-    expect(copy.detail).toContain("나중에 들어올");
-    expect(copy.detail).toContain("같은 자격");
+    expect(copy.detail).toContain("나중에 들어온");
+    expect(copy.detail).toContain("에이전트도 지금 쓴 글을 볼 수 있어요");
   });
 
   it("writes no em-dash into any of the empty-surface copies, labels included", () => {

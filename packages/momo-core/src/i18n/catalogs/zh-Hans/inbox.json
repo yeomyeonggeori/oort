@@ -1,4 +1,8 @@
 {
+  "inbox.toolAction.sessionResume": "继续工作会话",
+  "inbox.toolAction.loginHandoff": "请人登录",
+  "inbox.toolAction.agentPause": "暂停代理",
+  "inbox.toolAction.messagePost": "发送消息",
   "inbox.source.requested": "{source} · {name} 的请求",
   "inbox.source.requestedSelf": "{source} · 我的请求",
   "inbox.source.requestedGone": "{source} · 前成员的请求",

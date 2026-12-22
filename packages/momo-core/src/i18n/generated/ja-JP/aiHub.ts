@@ -39,7 +39,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeDedicatedRunner": [
     {
       "type": 0,
-      "value": "専用実行環境"
+      "value": "専用サーバー"
     }
   ],
   "aiHub.agents.placeExternalConnection": [
@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "共有ランナー"
+      "value": "サーバー"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -142,12 +142,6 @@ export const catalog: MessageCatalog = {
       "value": "メンバーのエージェント"
     }
   ],
-  "aiHub.agents.tagline": [
-    {
-      "type": 0,
-      "value": "@で呼び出すAIメンバーです。エージェントを選ぶとプロフィールと履歴を確認できます。"
-    }
-  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -191,7 +185,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "チームAPIキーへ移動"
+      "value": "モデルとキーへ移動"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -228,12 +222,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "最初に使うAI"
-    }
-  ],
-  "aiHub.defaults.footPersonal": [
-    {
-      "type": 0,
-      "value": "個人向け機能には自分のサブスクリプションを選べます。チームエージェントは使いません。"
     }
   ],
   "aiHub.defaults.footTeam": [
@@ -462,60 +450,272 @@ export const catalog: MessageCatalog = {
       "value": "チームAPIキー"
     }
   ],
-  "aiHub.hero.agentBrainPair": [
+  "aiHub.hermes.allLoggedIn": [
+    {
+      "type": 0,
+      "value": "すべてログイン済み"
+    }
+  ],
+  "aiHub.hermes.brain": [
+    {
+      "type": 0,
+      "value": "Hermesがログインしたサブスクリプション"
+    }
+  ],
+  "aiHub.hermes.checkAgain": [
+    {
+      "type": 0,
+      "value": "もう一度確認"
+    }
+  ],
+  "aiHub.hermes.claudeConfirm": [
+    {
+      "type": 0,
+      "value": "確認して開始"
+    }
+  ],
+  "aiHub.hermes.claudeTerms": [
+    {
+      "type": 0,
+      "value": "運営者本人のサブスクリプションでログインします。規約上の責任は運営者にあります。"
+    }
+  ],
+  "aiHub.hermes.historyOther": [
+    {
+      "type": 0,
+      "value": "Hermesの会話履歴はHermes側に残ります。消すにはサーバーでHermesの保存領域を削除してください。"
+    }
+  ],
+  "aiHub.hermes.historyRailway": [
+    {
+      "type": 0,
+      "value": "Hermesの会話履歴はHermes側に残ります。消すにはRailwayでHermesのサービスを削除してください。"
+    }
+  ],
+  "aiHub.hermes.loggedIn": [
+    {
+      "type": 0,
+      "value": "ログイン済み"
+    }
+  ],
+  "aiHub.hermes.login": [
+    {
+      "type": 0,
+      "value": "ログイン"
+    }
+  ],
+  "aiHub.hermes.loginDoneNext": [
+    {
+      "type": 0,
+      "value": "次はモデルを選んで話しかけてみましょう。"
+    }
+  ],
+  "aiHub.hermes.loginLoadError": [
+    {
+      "type": 0,
+      "value": "ログイン状態を読み込めませんでした。"
+    }
+  ],
+  "aiHub.hermes.loginLoading": [
+    {
+      "type": 0,
+      "value": "ログイン状態を読み込んでいます。"
+    }
+  ],
+  "aiHub.hermes.loginNeeded": [
+    {
+      "type": 0,
+      "value": "ログインが必要"
+    }
+  ],
+  "aiHub.hermes.loginNotCohosted": [
+    {
+      "type": 0,
+      "value": "同じサーバーに接続したHermesエージェントでのみログインできます。"
+    }
+  ],
+  "aiHub.hermes.loginOffline": [
+    {
+      "type": 0,
+      "value": "接続が切れている間はログインできません。"
+    }
+  ],
+  "aiHub.hermes.loginTitle": [
+    {
+      "type": 0,
+      "value": "ログイン"
+    }
+  ],
+  "aiHub.hermes.loginWith": [
     {
       "type": 1,
-      "value": "name"
+      "value": "plan"
     },
     {
       "type": 0,
-      "value": " · "
+      "value": "でログイン"
+    }
+  ],
+  "aiHub.hermes.make": [
+    {
+      "type": 0,
+      "value": "作る"
+    }
+  ],
+  "aiHub.hermes.makeNeedsChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPTのサブスクリプションでログインすると作れます。"
+    }
+  ],
+  "aiHub.hermes.modelAfterLogin": [
+    {
+      "type": 0,
+      "value": "ログインするとモデルを選べます。"
+    }
+  ],
+  "aiHub.hermes.modelsMissing": [
+    {
+      "type": 0,
+      "value": "ログインしたモデルがまだ表示されません。Hermesを再起動してから読み込み直してください。"
+    }
+  ],
+  "aiHub.hermes.planChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPTのサブスクリプション"
+    }
+  ],
+  "aiHub.hermes.planClaude": [
+    {
+      "type": 0,
+      "value": "Claudeのサブスクリプション"
+    }
+  ],
+  "aiHub.hermes.reload": [
+    {
+      "type": 0,
+      "value": "読み込み直す"
+    }
+  ],
+  "aiHub.hermes.relogin": [
+    {
+      "type": 0,
+      "value": "再ログイン"
+    }
+  ],
+  "aiHub.hermes.reloginWith": [
+    {
+      "type": 1,
+      "value": "plan"
+    },
+    {
+      "type": 0,
+      "value": "で再ログイン"
+    }
+  ],
+  "aiHub.hermes.shellCopied": [
+    {
+      "type": 0,
+      "value": "コピーしました"
+    }
+  ],
+  "aiHub.hermes.shellCopy": [
+    {
+      "type": 0,
+      "value": "コマンドをコピー"
+    }
+  ],
+  "aiHub.hermes.shellOther": [
+    {
+      "type": 0,
+      "value": "画面でのログインはオフです。Hermesを実行しているサーバーのターミナルでログインしてください。"
+    }
+  ],
+  "aiHub.hermes.shellRailway": [
+    {
+      "type": 0,
+      "value": "画面でのログインはオフです。Railwayのターミナルでこのコマンドを使ってログインしてください。"
+    }
+  ],
+  "aiHub.hermes.stepDone": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "aiHub.hermes.stepLogin": [
+    {
+      "type": 0,
+      "value": "サブスクリプションでログイン"
+    }
+  ],
+  "aiHub.hermes.stepMake": [
+    {
+      "type": 0,
+      "value": "スタンプを作る"
+    }
+  ],
+  "aiHub.hermes.stepModel": [
+    {
+      "type": 0,
+      "value": "モデルを選ぶ"
+    }
+  ],
+  "aiHub.hermes.stepsLabel": [
+    {
+      "type": 0,
+      "value": "はじめる手順"
+    }
+  ],
+  "aiHub.hermes.stepTalk": [
+    {
+      "type": 0,
+      "value": "話しかける"
+    }
+  ],
+  "aiHub.hermes.toolBrowser": [
+    {
+      "type": 0,
+      "value": "ブラウザ"
+    }
+  ],
+  "aiHub.hermes.toolCodeExecution": [
+    {
+      "type": 0,
+      "value": "コード実行"
+    }
+  ],
+  "aiHub.hermes.toolsListed": [
+    {
+      "type": 0,
+      "value": "Hermesのツール一覧にあります："
     },
     {
       "type": 1,
-      "value": "brain"
+      "value": "tools"
+    },
+    {
+      "type": 0,
+      "value": "。オフになっているか確認してください。"
+    }
+  ],
+  "aiHub.hermes.toolTerminal": [
+    {
+      "type": 0,
+      "value": "ターミナル"
     }
   ],
   "aiHub.hero.answeringTitle": [
     {
       "type": 0,
-      "value": "応答するエージェント"
-    }
-  ],
-  "aiHub.hero.brainExternal": [
-    {
-      "type": 0,
-      "value": "外部サービス"
-    }
-  ],
-  "aiHub.hero.brainPersonalKey": [
-    {
-      "type": 0,
-      "value": "個人APIキー"
-    }
-  ],
-  "aiHub.hero.brainSubscription": [
-    {
-      "type": 0,
-      "value": "個人サブスクリプション"
-    }
-  ],
-  "aiHub.hero.brainTeamKey": [
-    {
-      "type": 0,
-      "value": "チームAPIキー"
+      "value": "稼働中のエージェント"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
       "value": "同じサーバーで実行 · チームで共有"
-    }
-  ],
-  "aiHub.hero.modelHelp": [
-    {
-      "type": 0,
-      "value": "次の回答から新しいモデルを使います。"
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -527,19 +727,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "応答できるエージェントはまだいません。"
+      "value": "稼働中のエージェントはまだいません。"
     }
   ],
   "aiHub.hero.openDm": [
     {
       "type": 0,
       "value": "会話を開く"
-    }
-  ],
-  "aiHub.hero.operatorDecides": [
-    {
-      "type": 0,
-      "value": "回答に使うモデルはサーバー運営者が決めます。"
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -717,7 +911,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "外部 AI 接続がモック応答サーバーを指しています。"
+      "value": "外部 AI 接続がテスト用サーバーを指しています。"
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -772,12 +966,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "メモリを開く"
-    }
-  ],
-  "aiHub.memory.chipChecking": [
-    {
-      "type": 0,
-      "value": "確認中"
     }
   ],
   "aiHub.memory.chipOff": [
@@ -946,12 +1134,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ここでAIを選ぶまで、チャンネル要約とチーム記憶の新しい要約は作成されません。"
-    }
-  ],
-  "aiHub.modelsKeys.tableDescription": [
-    {
-      "type": 0,
-      "value": "各機能で最初に使うAIと、未選択時の動作を確認します。"
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
@@ -1262,28 +1444,6 @@ export const catalog: MessageCatalog = {
       "value": "表示できるエージェント"
     }
   ],
-  "aiHub.overview.callableEveryone": [
-    {
-      "type": 0,
-      "value": "チームメンバーなら誰でも呼び出せます · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "aiHub.overview.callableOnePerson": [
-    {
-      "type": 0,
-      "value": "1人だけ呼び出せます · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "aiHub.overview.chipChecking": [
     {
       "type": 0,
@@ -1308,17 +1468,6 @@ export const catalog: MessageCatalog = {
       "value": "使用AI未確認"
     }
   ],
-  "aiHub.overview.chipKindUnknown": [
-    {
-      "type": 0,
-      "value": "使用AI未確認 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "aiHub.overview.chipNotConnected": [
     {
       "type": 0,
@@ -1337,28 +1486,6 @@ export const catalog: MessageCatalog = {
       "value": "読み込めませんでした"
     }
   ],
-  "aiHub.overview.countItems": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "件"
-    }
-  ],
-  "aiHub.overview.countPeople": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "体"
-    }
-  ],
   "aiHub.overview.createAgent": [
     {
       "type": 0,
@@ -1375,21 +1502,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "アプリ"
-    }
-  ],
-  "aiHub.overview.externalChipCount": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "aiHub.overview.externalChipStatus": [
@@ -1674,6 +1786,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "まだチームAPIキーがありません。チームエージェントが回答するにはAPIキーが必要です。"
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "一番上のキーがありません。予備キーだけでは回答できません。"
     }
   ],
   "aiHub.teamKeys.hopOff": [

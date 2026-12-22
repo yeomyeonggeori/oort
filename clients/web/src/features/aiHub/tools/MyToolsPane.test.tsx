@@ -724,7 +724,7 @@ describe("웹(데스크탑 아님)", () => {
 });
 
 describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
-  it("목록은 정확히 4줄이고, 뒤 둘은 설치 여부와 공식 안내만 보인다(로그인 단추 · 상태 · 버전 0개)", async () => {
+  it("목록은 정확히 4줄이고, 뒤 둘은 설치 여부와 설치 안내만 보인다(로그인 단추 · 상태 · 버전 0개)", async () => {
     shell.probes = [
       { id: "claude", installed: true, auth: "logged_in" },
       { id: "codex", installed: false, auth: "unknown" },
@@ -754,7 +754,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     }
     // 증보 A1: 넷째 줄은 Grok Build 줄과 같은 뜻이다 — API 키 안내 · 로그인 글 0.
     expect(q("tool-card-antigravity-detail")?.textContent).not.toContain("API 키");
-    expect(q("tool-card-antigravity-guide")?.textContent).toBe("공식 안내 보기");
+    expect(q("tool-card-antigravity-guide")?.textContent).toBe("설치 안내");
     expect(card("antigravity")?.textContent).toContain("Antigravity");
     expect(card("antigravity")?.textContent).not.toContain("Gemini");
 

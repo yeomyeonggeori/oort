@@ -340,8 +340,8 @@ function ExcerptForm({
         className="w-full resize-y rounded-sm border border-line-strong bg-surface-raised p-2 text-meta text-ink focus-visible:focus-ring"
       />
       <p className="text-meta text-ink-muted">
-        토큰, 비밀번호, 개인 경로가 없는지 확인해 주세요. 공유하면 채널 스레드
-        원장에 저장돼요.
+        토큰, 비밀번호, 개인 경로가 없는지 확인해 주세요. 공유하면 채널
+        스레드에 저장돼요.
       </p>
       {error && (
         <p role="alert" className="text-meta text-danger" data-testid="work-excerpt-error">
@@ -1294,7 +1294,7 @@ export function WorkSessionDetail({
                 className={cn(
                   CHIP_CLASS,
                   controlNotice.state === "open"
-                    ? "bg-accent-soft text-signal-text"
+                    ? "bg-signal-soft text-signal-text"
                     : controlNotice.outcome === "returned"
                       ? "bg-surface-hover text-ok"
                       : controlNotice.outcome === "expired"
@@ -1342,7 +1342,7 @@ export function WorkSessionDetail({
                       : session.status === "idle"
                         ? "대기 중인"
                         : "실행된"
-                  } 세션이에요. 진행 내역 중계는 아직 검증되지 않아서, 아래 단계 목록에는 세션 원장에 남은 것만 나와요.`
+                  } 세션이에요. 진행 내역이 모두 오는지 아직 확인되지 않아, 아래에는 세션 기록에 남은 것만 보여요.`
                 : "이 세션의 호스트를 확인하지 못했어요. 아래 진행 내역이 모두 도착했는지 보장할 수 없어요."
             }
             testId="work-host-unverified"

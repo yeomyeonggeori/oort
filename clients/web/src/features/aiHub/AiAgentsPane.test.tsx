@@ -188,7 +188,7 @@ describe("표", () => {
     await until("ai-agents-table");
     const heads = [...document.querySelectorAll("thead th")].map((th) => th.textContent);
     expect(heads).toEqual(["에이전트", "쓰는 AI", "부를 수 있는 사람", "비용", "상태"]);
-    expect(document.querySelectorAll("tbody tr")).toHaveLength(6);
+    expect(document.querySelectorAll("tbody tr[data-agent-id]")).toHaveLength(6);
     expect([cell("brain", "김인턴"), cell("callable", "김인턴"), cell("cost", "김인턴")]).toEqual(["팀 API 키", "팀원 누구나", "팀"]);
     expect([cell("brain", "지후-codex"), cell("callable", "지후-codex"), cell("status", "지후-codex")]).toEqual(["내 구독", "나만", "내 맥 켜짐"]);
     expect([cell("brain", "hermes"), cell("cost", "hermes")]).toEqual(["외부 서비스(직접 운영)", "외부 서비스 운영자"]);
@@ -387,7 +387,7 @@ describe("명부 모양 (시안 10 H6)", () => {
     expect(table.closest("[data-ui-card]")).not.toBeNull();
     expect(document.querySelectorAll("thead th[scope='col']")).toHaveLength(5);
     const ids: Record<string, string> = { 김인턴: "a1", "지후-codex": "a2", "서연-codex": "a3", "지후-키": "a4", "지후-claude": "a5", hermes: "a6" };
-    const rows = [...document.querySelectorAll<HTMLElement>("tbody tr")];
+    const rows = [...document.querySelectorAll<HTMLElement>("tbody tr[data-agent-id]")];
     expect(rows).toHaveLength(6);
     for (const row of rows) {
       const links = row.querySelectorAll("a");
@@ -405,23 +405,33 @@ describe("명부 모양 (시안 10 H6)", () => {
     expect(q("ai-hub-open-agent-list")).toBeNull();
     expect(pane.textContent).not.toContain("에이전트 열기");
     expect([...pane.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
-    expect(q("ai-agents-tagline")?.textContent).toBe("@로 부르는 AI 멤버예요. 에이전트를 누르면 프로필과 이력을 볼 수 있어요.");
+    // 묶음이 여럿이면 표 안에 묶음 이름이 서고, 하나만 고르면 고른 단추가 말한다(#8108).
+    const heads = [...document.querySelectorAll("tbody th[scope='rowgroup']")];
+    expect(heads.length).toBeGreaterThan(1);
+    for (const head of heads) expect(head.textContent).toBe(head.closest("tbody")?.getAttribute("aria-label"));
+    act(() => q("ai-agents-section-tab-team_agents")?.click());
+    await waitFor(() => expect(document.querySelectorAll("tbody th[scope='rowgroup']")).toHaveLength(0));
   });
 
-  it("상태 · 부를 수 있는 사람의 칩은 공용 상태 칩 한 꼴이고(모서리 6 · 알약 0), 얼굴은 대화 화면의 얼굴 부품이다", async () => {
+  it("뜻이 있는 상태만 공용 상태 칩이고 보통 값은 그릇 없는 글자다(#8108), 얼굴은 대화 화면의 얼굴 부품이다", async () => {
     mount();
     await until("ai-agents-table");
     const chips = [...document.querySelectorAll<HTMLElement>("[data-testid^='ai-agent-callable-'] [data-tone], [data-testid^='ai-agent-status-'] [data-tone]")];
     expect(chips.length).toBeGreaterThanOrEqual(12);
     for (const chip of chips) {
-      expect(chip.hasAttribute("data-status-chip")).toBe(true);
+      const plain = chip.getAttribute("data-tone") === "mute";
+      expect(chip.hasAttribute("data-status-chip")).toBe(!plain);
+      if (plain) {
+        expect(chip.className).not.toMatch(/(^|\s)bg-/);
+        continue;
+      }
       expect(chip.className).not.toMatch(/rounded-(full|sm)/);
       expect(chip.className).toContain("rounded-md");
     }
     // 한 사람만 부를 수 있는 에이전트에는 자물쇠, 누구나 부르는 에이전트에는 없다.
     expect(q("ai-agent-callable-지후-codex")?.querySelector("svg")).not.toBeNull();
     expect(q("ai-agent-callable-김인턴")?.querySelector("svg")).toBeNull();
-    for (const row of document.querySelectorAll("tbody tr")) {
+    for (const row of document.querySelectorAll("tbody tr[data-agent-id]")) {
       const face = row.querySelector("[data-testid='member-avatar']");
       expect(face?.getAttribute("data-avatar-kind")).toBe("agent");
     }

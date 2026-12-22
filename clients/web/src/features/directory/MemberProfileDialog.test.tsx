@@ -436,7 +436,7 @@ describe("멤버 프로필 구성 (#5780)", () => {
     expect(byId("member-profile-status-chip")?.textContent).toBe("초대됨");
     // 비활성이면 메시지 행동이 없고 까닭 문장이 선다.
     expect(byId("member-profile-dm")).toBeNull();
-    expect(byId("member-profile-dm-unavailable")?.textContent).toBe("초대됨 상태에서는 다이렉트 메시지를 열 수 없습니다.");
+    expect(byId("member-profile-dm-unavailable")?.textContent).toBe("초대됨 상태에서는 다이렉트 메시지를 열 수 없어요.");
   });
 
   it("멘션 복사는 @핸들을 클립보드에 쓰고 그 자리에서 「복사됨」이 된다", async () => {
@@ -451,10 +451,10 @@ describe("멤버 프로필 구성 (#5780)", () => {
     await vi.waitFor(() => expect(byId("member-profile-copy-mention")?.textContent).toBe("복사됨"));
   });
 
-  it("에이전트는 라우팅 설정 행동과 책임자 줄을 갖고, 이메일·관리 묶음은 없다", async () => {
+  it("에이전트는 모델 설정 행동과 책임자 줄을 갖고, 이메일·관리 묶음은 없다", async () => {
     mountProfile({ viewer: OWNER, targetId: AGENT_ID });
     await waitForDialog();
-    expect(byId("member-profile-routing")?.textContent).toBe("라우팅 설정");
+    expect(byId("member-profile-routing")?.textContent).toBe("모델 설정");
     expect(byId("member-profile-owner")?.textContent).toBe("김도현 님이 관리");
     expect(byId("member-profile-email")).toBeNull();
     expect(byId("member-profile-manage")).toBeNull();
@@ -673,7 +673,7 @@ describe("역할 바꾸기 확인 단계 (수용 2)", () => {
   it.each([
     [new ApiError(409, "workspace must retain at least one owner"), "마지막 소유자"],
     [new ApiError(403, "cannot manage an equal or higher role"), "같거나 높은 역할"],
-    [new NetworkError("unreachable", 15_000), "역할을 바꾸지 못했습니다."],
+    [new NetworkError("unreachable", 15_000), "역할을 바꾸지 못했어요."],
   ])("서버가 거절하면(%s) 단계 안에서 말하고, 값과 명부는 그대로다", async (failure, phrase) => {
     changeWorkspaceMemberRole.mockRejectedValue(failure);
     const { client } = mountProfile({ viewer: OWNER, targetId: ADMIN_ID });

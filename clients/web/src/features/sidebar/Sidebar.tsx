@@ -89,8 +89,6 @@ import { AttentionDot } from "./AttentionBadge";
 import { useAskingChannels } from "@/features/agents/useChannelAsks";
 import { SidebarDestinations } from "./SidebarDestinations";
 import { destinationMarks } from "./sidebarBadge";
-import { isFailedMark } from "@momo/core/features/workbench/paneStatus";
-import { useLocalPaneAttention } from "@/features/workbench/local/paneAttention";
 import { destinationActive } from "./sidebarDestinationsModel";
 import { setSidebarBodySlot } from "./sidebarBodySlot";
 import { workspaceRailTile } from "./workspaceRailModel";
@@ -256,24 +254,26 @@ export function Sidebar({
   const [leaveTile, setLeaveTile] = useState<{ slot: number; name: string } | null>(null);
   const navigate = useNavigate();
   const navRef = useRef<HTMLDivElement>(null);
-  // 「작업」 한 줄(ADR-0202 D6). 선택은 `/work`의 어느 보기든 「작업」이다. 옛 팀 작업 탭은 목록
+  // 「업무」 한 줄(ADR-0202 D6, #8081). 선택은 `/work`의 어느 보기든 「업무」다. 옛 팀 작업 탭은 목록
   // 열을 팀 세션 목록으로 바꿨지만(#3334), 이제 팀은 「작업」 화면의 필터라 목록 열은 채널이다.
   // (`SidebarTeamSessions`는 코드로 남는다: D6 「숨김 = 진입점만」.)
   const workLocation = useLocation();
   const currentWorkView: WorkView | null =
     isWorkPath(workLocation.pathname) ? workViewOf(workLocation.search) : null;
-  // 목적지 선택(#3334): 펼침의 목록 열 구획 A·B와 접힘의 레일 아이콘이 같은 판정을 읽는다.
+  // 목적지 선택(#3334): 펼침의 목록 열과 접힘의 레일 아이콘이 같은 판정을 읽는다.
   const { pathname } = workLocation;
   const destActive = destinationActive(pathname, currentWorkView);
   const railActive: RailDestination | null = destActive.inbox
     ? "inbox"
     : destActive.work
       ? "work"
-      : destActive.agents
-        ? "agents"
-        : destActive.chat
-          ? "chat"
-          : null;
+      : destActive.directory
+        ? "directory"
+        : destActive.ai
+          ? "ai"
+          : destActive.chat
+            ? "chat"
+            : null;
   // 「나에게 필요한 일」 단일 출처(#3337): 승인+응답 필요 칸+안 읽은 멘션.
   const needsMeState = useNeedsMe();
 
@@ -674,18 +674,17 @@ export function Sidebar({
       ),
     [ordered, openId, readStates.byChannel]
   );
-  // 목적지 표지(#3338): 접힌 레일 아이콘과 펼친 구획 A·B 줄이 **같은 함수**로 푼다. 아직 안
-  // 본 「끝남」은 칸을 보면 내려가는 `paneAttention`의 done 줄이다.
-  const paneAttention = useLocalPaneAttention();
+  // 「업무」의 점(#8081): 채널 줄의 점과 같은 물음, 그리고 이 기기의 응답 필요 칸.
+  const workAsk = askingChannels.size > 0 || needsMeState.panes > 0;
+  // 목적지 표지(#3338): 접힌 레일 아이콘과 펼친 목록 열의 줄이 **같은 함수**로 푼다.
   const railMarks = useMemo(
     () =>
       destinationMarks({
         needsMe: needsMeState,
         unreadChannels: unreadChannels.length,
-        doneUnseen: paneAttention.some((e) => e.status === "done"),
-        failedUnseen: paneAttention.some((e) => isFailedMark(e.mark)),
+        workAsk,
       }),
-    [needsMeState, unreadChannels.length, paneAttention]
+    [needsMeState, unreadChannels.length, workAsk]
   );
   // ⌥↓ walks this list even when a section is folded. The collapsed header
   // therefore carries the same aggregate the keyboard already visits (M-2).
@@ -1127,7 +1126,7 @@ export function Sidebar({
             className="sidebar-list-root sidebar-list-cue"
             data-testid="sidebar-list-root"
           >
-            {/* 고정 머리(#3334): 구획 A·B는 **모든 탭에서 같은 노드·같은 자리**다. 본문만 바뀐다
+            {/* 고정 머리(#3334): 목적지 줄은 **모든 탭에서 같은 노드·같은 자리**다. 본문만 바뀐다
                 (아래). 머리 높이가 창을 넘으면 머리가 스스로 스크롤하고, 낮은 창(높이 780 이하)에서는
                 열 전체가 한 번에 스크롤한다(`sidebar-list-root`·`-head`·`-body`). */}
             <div
@@ -1137,6 +1136,7 @@ export function Sidebar({
               <SidebarDestinations
                 active={destActive}
                 needsMe={needsMeState}
+                workAsk={workAsk}
                 unreadChannels={unreadChannels.length}
               />
             </div>
@@ -1147,7 +1147,7 @@ export function Sidebar({
             <div
               ref={setSidebarBodySlot}
               hidden={!listInRoute}
-              className="sidebar-list-body flex min-h-0 flex-1 flex-col"
+              className="sidebar-list-body flex flex-col"
               data-testid="sidebar-body-slot"
             />
             <div
@@ -1155,7 +1155,8 @@ export function Sidebar({
               // `overscroll-contain` (goal B9): 채널 목록 끝에서 계속 미는 손가락이
               // 서랍 바깥으로 넘어가지 않는다 — 덮인 표면이 함께 움직이면 서랍이 종이
               // 한 장이 아니라 창처럼 느껴진다. 타임라인이 같은 이유로 같은 것을 쓴다.
-              className="sidebar-list-body overscroll-contain min-h-0 flex-1 overflow-y-auto"
+              // 낮은 창(높이 780 이하)에서는 스스로 밀리지 않는다: 바깥 열 하나만 민다(#8119).
+              className="sidebar-list-body overscroll-contain overflow-y-auto [@media(height<=780px)]:overflow-y-visible"
               data-testid="channel-list"
             >
             <nav aria-label={formatMessage("sidebar.navigation.channelsAndMessages")}>

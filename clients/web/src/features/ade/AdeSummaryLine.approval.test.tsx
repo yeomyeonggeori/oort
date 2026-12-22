@@ -170,7 +170,7 @@ const eventually = (check: () => void) =>
   });
 
 describe("관제 셈은 승인 원장을 따르고, 맨 위 띠는 에이전트 몫을 말하지 않는다 (#5125 · #8066)", () => {
-  it("사람의 결정을 기다리는 에이전트는 「실행 중」이 아니라 「대기」로 센다 — 승인이 없는 에이전트는 그대로 센다", async () => {
+  it("사람의 결정을 기다리는 에이전트는 「실행 중」이 아니라 「승인 필요」로 센다 — 승인이 없는 에이전트는 그대로 센다", async () => {
     // 레일은 두 에이전트 모두 일하는 중이라고 말한다. 원장에는 달무리봇의 대기 승인 하나뿐이다.
     markAgentWorking(railTurn(AGENT));
     markAgentWorking(railTurn(OTHER_AGENT));

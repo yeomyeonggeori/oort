@@ -65,6 +65,10 @@ describe("후보 (#7272)", () => {
     expect(people.map((m) => m.id)).toEqual(["ME"]);
     expect(agents.map((m) => m.id)).toEqual(["AG", "MINE"]);
   });
+  it("채널 없는 업무(#8084)는 후보가 없다 — 공간 전체로 넓어지지 않는다", () => {
+    expect(w.assigneeCandidates(roster, null)).toEqual([]);
+    expect(w.participantCandidates(roster, null, "ME", [])).toEqual({ people: [], agents: [] });
+  });
   it("내 역할은 명부의 내 줄에서, 없으면 undefined", () => {
     expect(w.viewerRole(roster, "me")).toBe("member");
     expect(w.viewerRole(roster, "nobody")).toBeUndefined();

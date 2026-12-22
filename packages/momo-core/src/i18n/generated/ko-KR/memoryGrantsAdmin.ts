@@ -228,6 +228,12 @@ export const catalog: MessageCatalog = {
       "value": "누구의 권한으로 AI를 쓰나요?"
     }
   ],
+  "memoryGrantsAdmin.field.modelName": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
@@ -474,6 +480,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 님만"
+    }
+  ],
+  "memoryGrantsAdmin.value.modelNamed": [
+    {
+      "type": 0,
+      "value": "모델 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "memoryGrantsAdmin.value.noOwner": [

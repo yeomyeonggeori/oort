@@ -486,13 +486,13 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.noticeBoth": [
     {
       "type": 0,
-      "value": "파일과 기억을 켜면 도우미가 읽은 첨부 파일과 찾은 팀 기억의 내용이 팀 AI 공급자(팀 키를 발급한 AI 회사)에게 전달돼요."
+      "value": "파일과 기억을 켜면 도우미가 읽은 첨부 파일과 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
     }
   ],
   "teamAi.roles.noticeFiles": [
     {
       "type": 0,
-      "value": "파일을 켜면 도우미가 읽은 첨부 파일의 내용이 팀 AI 공급자(팀 키를 발급한 AI 회사)에게 전달돼요."
+      "value": "파일을 켜면 도우미가 읽은 첨부 파일의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
     }
   ],
   "teamAi.roles.noticeHermes": [
@@ -504,7 +504,7 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.noticeMemory": [
     {
       "type": 0,
-      "value": "기억을 켜면 도우미가 찾은 팀 기억의 내용이 팀 AI 공급자(팀 키를 발급한 AI 회사)에게 전달돼요."
+      "value": "기억을 켜면 도우미가 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
     }
   ],
   "teamAi.roles.workspaceAdminHint": [
