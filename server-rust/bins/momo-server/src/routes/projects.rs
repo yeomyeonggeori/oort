@@ -56,7 +56,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::dev_token::DevTool;
-use momo_auth::{Principal, WorkspaceRole};
+use momo_auth::{project_seat, Principal, WorkspaceRole};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
 use momo_db::{DbError, PgConnection};
@@ -71,7 +71,7 @@ use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, workspace_scope, DbRejectable,
 };
 use crate::routes::work_item_flow::{
-    forget_choices_in_tx, halt_items_on_stages_in_tx, release_stage_in_tx,
+    forget_choices_in_tx, halt_items_on_stages_in_tx, release_held_by_in_tx, release_stage_in_tx,
     reopen_for_new_reviewer_in_tx, StageChange,
 };
 use crate::routes::work_item_handoffs::{
@@ -123,10 +123,12 @@ pub const CODE_PROJECT_LAST_LEAD: &str = "project_last_lead";
 pub const CODE_PROJECT_FULL: &str = "project_full";
 pub const CODE_PROJECT_LAST_STAGE: &str = "project_last_stage";
 
-/// A person or agent who can act in the workspace now. `m` is the member and `wm` their workspace
-/// row. An allow list: a missing or unknown role closes it. The one text for 「활성 비게스트」 here.
-const STANDING: &str = "(m.status = 'active' AND m.deleted_at IS NULL \
-    AND wm.role IS NOT NULL AND wm.role IN ('owner', 'admin', 'member'))";
+/// [`project_seat::STANDING_SQL`]: 「활성 비게스트」, the one text of it.
+const STANDING: &str = project_seat::STANDING_SQL;
+
+/// The seat's owner may use developer connections in the project (「쓰지 않기」 is not on, ADR-0236 D4), over
+/// the `pm` of [`visible_project_sql`].
+pub(crate) const CONNECTIONS_ALLOWED: &str = "pm.connections_blocked_at IS NULL";
 
 /// The visibility predicate every project read and write starts from (ADR-0236 D2). `$1` is the
 /// workspace, `$2` the viewer, `p` the project, `pm` the viewer's own current seat.
@@ -140,16 +142,26 @@ pub(crate) fn visible_project_sql() -> String {
 /// The same question about another member: whether the one `viewer` names (a parameter or a column of the
 /// outer query) sees the project now. `$1` is the workspace.
 pub(crate) fn visible_project_to_sql(viewer: &str) -> String {
-    format!(
-        "FROM project p \
-         JOIN project_member pm \
-           ON pm.workspace_id = p.workspace_id AND pm.project_id = p.id \
-          AND pm.member_id = {viewer} AND pm.left_at IS NULL \
-         JOIN member m ON m.workspace_id = pm.workspace_id AND m.id = pm.member_id \
-         JOIN workspace_membership wm \
-           ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
-        WHERE p.workspace_id = $1 AND m.kind = 'human' AND {STANDING}"
-    )
+    project_seat::visible_project_sql(viewer)
+}
+
+/// Whether a connection of `owner` narrowed to `project` reaches it now: the owner sees it, and no lead has
+/// turned their connections off. It holds for connections made after that too: the seat carries it (D4).
+pub(crate) async fn open_to_connections_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project: Uuid,
+    owner: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 {} AND {CONNECTIONS_ALLOWED} AND p.id = $3)",
+        visible_project_sql()
+    ))
+    .bind(workspace_id)
+    .bind(owner)
+    .bind(project)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 // ---------------------------------------------------------------------------
@@ -1577,6 +1589,11 @@ pub async fn update_member(
                     .bind(me)
                     .execute(&mut *conn)
                     .await?;
+                    // What their tools hold here is let go of (D4); the stage waits for another.
+                    if blocked {
+                        let released = release_held_by_in_tx(conn, ws, project_id, target).await?;
+                        announce_items_in_tx(conn, ws, released.iter()).await?;
+                    }
                     audit_in_tx(
                         conn,
                         caller,

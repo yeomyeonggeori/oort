@@ -2400,6 +2400,15 @@
             included; duplicates then collapse). `[]` and `null` are a 400. Every
             request re-intersects the list with the member's memberships at that
             moment, so leaving a channel closes it for the token too.
+        projectId:
+          type: string
+          format: uuid
+          description: >
+            Omit for a token that reaches no project. Otherwise the one project it reaches, which the caller
+            is in (ADR-0236 D9): that project's work and nothing else. Only `dev:identity`,
+            `dev:work:read` and `dev:work:write` go with it, and no `channelIds` (400
+            `dev_scope_combination`). `null` is a 400. Leaving the project, or a lead turning the caller's
+            connections off, closes it from the next request.
         expiresInDays:
           type: integer
           minimum: 1
@@ -2445,6 +2454,10 @@
           description: >
             The caller's own choice, echoed back once; the list never shows it.
             Omitted when the token has no channel restriction.
+        projectId:
+          type: string
+          format: uuid
+          description: The caller's own choice, echoed back. Omitted when there is none.
         createdAtMs:
           type: integer
           format: int64
@@ -2506,6 +2519,13 @@
         channelRestricted:
           type: boolean
           description: Whether the token is limited to chosen channels. The channels themselves are never listed.
+        projectRestricted:
+          type: boolean
+          description: Present and true when it reaches one project (ADR-0236 D9).
+        projectId:
+          type: string
+          format: uuid
+          description: Which project, on the caller's own rows only. An owner or admin listing everyone's gets neither its id nor its name.
         deviceName:
           type: string
           description: >
@@ -2665,6 +2685,10 @@
             scopes are capped.
         channelRestricted:
           type: boolean
+        projectId:
+          type: string
+          format: uuid
+          description: The one project this token reaches (ADR-0236 D9). Omitted when there is none.
         deviceName:
           type: string
           description: A login session's device name, a label the connecting side chose.
@@ -2815,6 +2839,16 @@
             `requestedScopes` of the preview (case-insensitive after trimming;
             `dev:identity` is always added). A scope the request did not name, an empty
             list and `null` are a 400.
+        projectId:
+          type: string
+          format: uuid
+          description: >
+            The project the person narrows this login to, with the same rules as a card's
+            (`CreateDevCredentialRequest`). Omit for none; `null` is a 400.
+        tool:
+          allOf:
+            - $ref: "#/components/schemas/DevTool"
+          description: What the person says the login is for. Omit for `cli`; `null` is a 400.
 
     DevLoginDenyRequest:
       type: object
@@ -4324,7 +4358,9 @@
       type: object
       additionalProperties: false
       required: [title]
-      description: Exactly one of `homeChannelId` and `projectId` (ADR-0236 D1).
+      description: >
+        Exactly one of `homeChannelId` and `projectId` (ADR-0236 D1). A developer connection narrowed to a
+        project may leave both out: the item is that project's.
       properties:
         title:
           type: string
@@ -4335,7 +4371,7 @@
         projectId:
           type: string
           format: uuid
-          description: App sessions only.
+          description: App sessions, and a developer connection narrowed to this project.
         clientRequestId:
           type: string
           minLength: 1

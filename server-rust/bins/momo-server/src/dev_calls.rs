@@ -128,6 +128,7 @@ mod tests {
             form: DevForm::Card,
             scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
             channel_ids: None,
+            project_id: None,
             role: role.to_owned(),
             session_id: None,
             label: "card".to_owned(),

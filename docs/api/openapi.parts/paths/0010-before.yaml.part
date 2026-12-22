@@ -2924,7 +2924,7 @@ paths:
         it has ended), judges the workspace switch (403 `dev_access_denied`: under
         today's `admins` a member, a guest or a non-human member is refused, an
         owner or admin passes), checks every `channelIds` entry against the
-        caller's channels today (400), compares the password, and only then
+        caller's channels today (400) and `projectId` against the projects they are in (404), compares the password, and only then
         stores one token row. Every refusal found inside it writes one audit row
         `dev_token.issue_denied` (`detail.reason` `policy_denied`, `not_human`,
         `password_mismatch` or `password_unavailable`) and **no token row**. At
@@ -2935,9 +2935,9 @@ paths:
         The 201 carries the only copy of the secret, `token`, with
         `Cache-Control: no-store`. No route shows it again: the list, whoami, the
         audit rows and the logs never hold it. The audit row `dev_token.issued`
-        records closed facts only (kind, tool, scopes, whether channel-restricted,
-        days) — not the name, the channels or the secret. After issue the scopes,
-        the channel restriction and the expiry cannot change: make a new token and
+        records closed facts only (kind, tool, scopes, whether channel-restricted or
+        narrowed to a project, days) — not the name, the channels, the project or the secret. After
+        issue the scopes, the channel restriction, the project and the expiry cannot change: make a new token and
         revoke the old one.
       security:
         - bearerAuth: []
@@ -2969,7 +2969,7 @@ paths:
           description: >
             Not one JSON object of the documented shape, an unknown key, a field
             that fails its rule (`invalid name`, `invalid tool`, `invalid scopes`,
-            `invalid channelIds`, `invalid expiresInDays` or `invalid
+            `invalid channelIds`, `invalid projectId`, `invalid expiresInDays` or `invalid
             currentPassword`), or a `channelIds` entry that is not a channel the
             caller is a member of. No `error.code`, and the answer quotes nothing
             of the body (it may hold a password typed into the wrong field); a
@@ -2990,6 +2990,14 @@ paths:
             no password to confirm). Also a caller that is not a person and a
             workspace scope mismatch. Nothing is stored; the refusals found inside
             the transaction leave one `dev_token.issue_denied` audit row.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            `projectId` names no project the caller is in now: an unknown one, one they are not in and a
+            server with projects switched off are one answer (ADR-0236 D9). No password attempt is spent.
           content:
             application/json:
               schema:
@@ -3021,7 +3029,8 @@ paths:
         `GET /v1/workspaces/{workspaceId}/dev-access/self` under one read-only
         snapshot; `dev:identity` is never blocked for an active member and entries
         are unique). A row never carries the secret, its hash, channel ids or
-        channel names — only `channelRestricted`. The answer is `no-store`. Without
+        channel names — only `channelRestricted`. One narrowed to a project says `projectRestricted`,
+        and which project only on the caller's own rows (ADR-0236 D9). The answer is `no-store`. Without
         `scope` it is the caller's own; `?scope=all` is every member's and needs an
         owner or admin (403 otherwise). Any other `scope` value is a 400.
         For the caller's own list, read `getDevAccessPolicy` in the same workspace.
@@ -3465,6 +3474,11 @@ paths:
         `current_password_incorrect`. So is an approval after a denial.
 
 
+        `projectId` and `tool` are the person's own choice on this screen (ADR-0236 D9). The connecting
+        side cannot make it: whatever its request carries, a login without them reaches no project and
+        is a `cli`. Both stay for the whole login, through every refresh.
+
+
         `approvedScopes` omitted means 「읽기만」 ∩ what the request named
         (`dev:identity`, `dev:channels:read`, `dev:messages:read`, `dev:inbox:read`).
         A list is normalized (vocabulary, order, `dev:identity` always) and must be a
@@ -3509,7 +3523,7 @@ paths:
         "400":
           description: >
             Not one JSON object of the documented shape, an unknown key, `invalid
-            currentPassword`, `invalid approvedScopes` (outside the request, not in
+            currentPassword`, `invalid projectId`, `invalid tool`, `invalid approvedScopes` (outside the request, not in
             the `dev:` vocabulary, empty or `null` — no `error.code`), or `error.code`
             `dev_scope_capped` (an approved scope is currently disabled by the
             workspace's allowed scope ceiling). Nothing is stored and no password
@@ -3535,7 +3549,9 @@ paths:
         "404":
           description: >
             `error.code` `dev_login_request_not_found`: the envelope is forged, expired,
-            of another kind, for another client or stale, or the login arm is closed.
+            of another kind, for another client or stale, or the login arm is closed. Without a code:
+            `projectId` names no project the caller is in now (ADR-0236 D9; one answer for an unknown one
+            too, before a password attempt is spent).
           content:
             application/json:
               schema:
@@ -5354,9 +5370,13 @@ paths:
         ADR-0222 G5. Send `title`, exactly one owner — `homeChannelId` or `projectId` — and
         optionally `clientRequestId`. Naming both owners, neither, or null is a 400.
         A project's item (ADR-0236 WV-2b): the caller is a person of the project now, in the app;
-        a project they are not in, an unknown one, any developer connection and a server whose
-        operator has not turned projects on are the same 404. It starts with no priority, and
+        a project they are not in, an unknown one and a server whose operator has not turned projects
+        on are the same 404. It starts with no priority, and
         the caller is its assignee. An archived project is a 409 (`project_archived`).
+        A developer connection narrowed to one project (ADR-0236 D9) makes that project's items only and
+        need not name it; another project or a home channel is a 404. What it makes is a proposal
+        (`proposal`) until a person accepts it, and `skipStageIds` and `milestoneId` from it are a 400.
+        Any other connection gets a 404 for every project.
         Reusing a key as the same person in this workspace returns the same item for the
         original trimmed title and owner. A different input returns 409. Both the
         requested and original home must still be visible and within the connection's

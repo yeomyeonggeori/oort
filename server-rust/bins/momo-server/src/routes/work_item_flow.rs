@@ -519,6 +519,48 @@ pub(crate) async fn release_in_tx(
     Ok(())
 }
 
+/// Every step of the project that a connection of `owner` holds is let go of. The caller holds the project
+/// `FOR NO KEY UPDATE`; the items are taken in id order. Returns them.
+pub(crate) async fn release_held_by_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project: Uuid,
+    owner: Uuid,
+) -> Result<Vec<Uuid>, DbError> {
+    let items: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT w.id FROM work_item w \
+          WHERE w.workspace_id = $1 AND w.project_id = $2 AND w.state = 'open' \
+            AND EXISTS (SELECT 1 FROM work_item_step s \
+                         WHERE s.workspace_id = w.workspace_id AND s.work_item_id = w.id \
+                           AND s.ended_at IS NULL AND s.holder_member_id = $3 \
+                           AND s.holder_via = 'connection') \
+          ORDER BY w.id FOR NO KEY UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(project)
+    .bind(owner)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut released = Vec::with_capacity(items.len());
+    for item in items {
+        let step: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM work_item_step \
+              WHERE workspace_id = $1 AND work_item_id = $2 AND ended_at IS NULL \
+                AND holder_member_id = $3 AND holder_via = 'connection'",
+        )
+        .bind(workspace_id)
+        .bind(item)
+        .bind(owner)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(step) = step {
+            release_in_tx(conn, workspace_id, step).await?;
+            released.push(item);
+        }
+    }
+    Ok(released)
+}
+
 /// The flow gives an agent stage to another taker: whoever holds a step there lets go of it, unless the item
 /// has a taker of its own for the stage (D8 「맡는 쪽이 바뀌어도 놓여요」).
 pub(crate) async fn release_stage_in_tx(

@@ -91,7 +91,7 @@ fn filters() -> String {
           AND ($5::uuid IS NULL OR w.home_channel_id = $5) \
           AND ($6::text IS NULL OR ({BY_AGENT}) = ($6 = 'agent')) \
           AND ($7::text IS NULL OR {ACTIVITY} = $7) \
-          AND ($8::uuid[] IS NULL OR w.home_channel_id = ANY($8)) \
+          AND (w.project_id IS NOT NULL OR $8::uuid[] IS NULL OR w.home_channel_id = ANY($8)) \
           AND ($9::uuid IS NULL OR w.project_id = $9)"
     )
 }

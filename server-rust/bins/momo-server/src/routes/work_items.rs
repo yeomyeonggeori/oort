@@ -58,6 +58,7 @@
 //!   `server` line in the progress log naming the field, not its new text. A project's item also takes a
 //!   priority, and follows the project's own roles (above); its open status is not set by hand (409).
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use axum::extract::rejection::JsonRejection;
@@ -81,8 +82,9 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::projects::{
-    self, hold_project_for_redaction_in_tx, hold_project_for_work_in_tx, project_people_in_tx,
-    project_role_in_tx, visible_project_sql, ProjectRole,
+    self, hold_project_for_redaction_in_tx, hold_project_for_work_in_tx, open_to_connections_in_tx,
+    project_people_in_tx, project_role_in_tx, visible_project_sql, ProjectRole,
+    CONNECTIONS_ALLOWED,
 };
 use crate::routes::shared::{
     agent_tenant_tx, epoch_ms, require_human, workspace_scope, DbRejectable,
@@ -182,37 +184,56 @@ pub(crate) enum Reach<'a> {
     App { projects: bool },
     /// An agent's bearer: channel items only, whatever seat, doer column or live lease it holds (D4).
     Agent,
-    /// A developer connection: channel items only, inside its channels when it was narrowed to some (D9).
+    /// A developer connection narrowed to no project: channel items only, inside its channels when it was
+    /// narrowed to some (D9). Whatever scopes it holds, a project's item is not there.
     Connection { channels: Option<&'a [Uuid]> },
+    /// A developer connection narrowed to one project: that project's items and nothing else, while its
+    /// owner is in the project and no lead has turned their connections off (D4 · D9). `open` is the
+    /// operator's switch.
+    Project { project: Uuid, open: bool },
 }
 
 impl<'a> Reach<'a> {
     pub(crate) fn of(projects: bool, dev: Option<&'a DevIdentity>) -> Self {
         match dev {
             None => Reach::App { projects },
-            Some(id) => Reach::Connection {
-                channels: id.channel_ids.as_deref(),
+            Some(id) => match id.project_id {
+                Some(project) => Reach::Project {
+                    project,
+                    open: projects,
+                },
+                None => Reach::Connection {
+                    channels: id.channel_ids.as_deref(),
+                },
             },
         }
     }
 
+    /// The channels a read of rooms and runs beside the items is held to; `None` is no restriction. A
+    /// connection narrowed to a project is in none.
     pub(crate) fn channels(self) -> Option<&'a [Uuid]> {
         match self {
             Reach::Connection { channels } => channels,
+            Reach::Project { .. } => Some(&[]),
             Reach::App { .. } | Reach::Agent => None,
         }
     }
 
     fn projects(self) -> bool {
-        matches!(self, Reach::App { projects: true })
+        matches!(
+            self,
+            Reach::App { projects: true } | Reach::Project { open: true, .. }
+        )
     }
 }
 
 /// The visibility predicate every route here starts from: `FROM work_item w WHERE …`. `$1` is the
 /// workspace, `$2` the viewer. An item of a channel is judged by its home channel and an item of a
 /// project by [`visible_project_sql`]; each half names its own owner column, so a row reaches exactly
-/// one of them. Without the project half (every [`Reach`] but an app session's) such an item is not there.
-pub(crate) fn visible_item_sql(reach: Reach<'_>) -> &'static str {
+/// one of them. Without the project half such an item is not there; a connection narrowed to a project has
+/// that half alone. Its project is written into the text rather than bound, so no caller of this can forget
+/// to pass it on.
+pub(crate) fn visible_item_sql(reach: Reach<'_>) -> Cow<'static, str> {
     static CHANNELS: LazyLock<String> = LazyLock::new(|| {
         format!("FROM work_item w WHERE w.workspace_id = $1 AND {IN_HOME_CHANNEL}")
     });
@@ -223,10 +244,24 @@ pub(crate) fn visible_item_sql(reach: Reach<'_>) -> &'static str {
             visible_project_sql()
         )
     });
-    if reach.projects() {
-        &CHANNELS_AND_PROJECTS
-    } else {
-        &CHANNELS
+    match reach {
+        Reach::App { projects: true } => Cow::Borrowed(CHANNELS_AND_PROJECTS.as_str()),
+        Reach::App { projects: false } | Reach::Agent | Reach::Connection { .. } => {
+            Cow::Borrowed(CHANNELS.as_str())
+        }
+        Reach::Project {
+            project,
+            open: true,
+        } => Cow::Owned(format!(
+            "FROM work_item w WHERE w.workspace_id = $1 AND w.home_channel_id IS NULL \
+               AND w.project_id = '{project}'::uuid \
+               AND EXISTS (SELECT 1 {} AND {CONNECTIONS_ALLOWED} AND p.id = w.project_id)",
+            visible_project_sql()
+        )),
+        // Projects are switched off, and it reaches nothing beside its own.
+        Reach::Project { open: false, .. } => {
+            Cow::Borrowed("FROM work_item w WHERE w.workspace_id = $1 AND $2::uuid IS NULL")
+        }
     }
 }
 
@@ -713,7 +748,7 @@ async fn fetch_item_in_tx(
 ) -> Result<Option<ItemRow>, sqlx::Error> {
     let sql = format!(
         "SELECT {ITEM_COLUMNS} {} AND w.number = $3 \
-         AND ($4::uuid[] IS NULL OR w.home_channel_id = ANY($4)){lock}",
+         AND (w.project_id IS NOT NULL OR $4::uuid[] IS NULL OR w.home_channel_id = ANY($4)){lock}",
         visible_item_sql(reach)
     );
     sqlx::query_as::<_, ItemRow>(&sql)
@@ -858,8 +893,10 @@ pub async fn create(
     let dev = work_session(&principal, full, dev, true)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let Json(request) = body.map_err(body_error(BAD_CREATE))?;
-    // Both answers a channel request can get here stay the ones it got before projects.
-    if request.home_channel_id.is_none() && request.project_id.is_none() {
+    // Both answers a channel request can get here stay the ones it got before projects. A connection
+    // narrowed to a project makes that project's items, whether it says so or not (ADR-0236 D9).
+    let narrowed = dev.as_ref().and_then(|id| id.project_id);
+    if narrowed.is_none() && request.home_channel_id.is_none() && request.project_id.is_none() {
         return Err(ApiError::bad_request(BAD_CREATE));
     }
     let title = checked_title(&request.title)?;
@@ -870,7 +907,11 @@ pub async fn create(
         (None, Some(project)) => NewOwner::Project(
             Uuid::parse_str(project).map_err(|_| ApiError::bad_request("invalid projectId"))?,
         ),
-        _ => return Err(ApiError::bad_request(ONE_OWNER)),
+        (None, None) => match narrowed {
+            Some(project) => NewOwner::Project(project),
+            None => return Err(ApiError::bad_request(BAD_CREATE)),
+        },
+        (Some(_), Some(_)) => return Err(ApiError::bad_request(ONE_OWNER)),
     };
     if let Some(key) = &request.client_request_id {
         momo_messaging::validate_client_request_id(key)
@@ -880,19 +921,25 @@ pub async fn create(
     let start = checked_start(&request, owner)?;
     match owner {
         NewOwner::Channel(home_channel_id) => {
-            if dev
-                .as_ref()
-                .and_then(|id| id.channel_ids.as_ref())
-                .is_some_and(|ids| !ids.contains(&home_channel_id))
+            if narrowed.is_some()
+                || dev
+                    .as_ref()
+                    .and_then(|id| id.channel_ids.as_ref())
+                    .is_some_and(|ids| !ids.contains(&home_channel_id))
             {
                 return Err(ApiError::not_found(CHANNEL_NOT_FOUND));
             }
         }
-        // Before the request key is looked at, and the answer an unknown project gets: a connection does
-        // not reach projects (ADR-0236 D9; WV-2c opens the one it is narrowed to), and off is off.
-        NewOwner::Project(_) => {
-            if dev.is_some() || !projects {
+        // Before the request key is looked at, and the answer an unknown project gets: a connection reaches
+        // the one project it is narrowed to and no other (ADR-0236 D9), and off is off.
+        NewOwner::Project(project) => {
+            if !projects || (dev.is_some() && narrowed != Some(project)) {
                 return Err(ApiError::not_found(projects::NOT_FOUND));
+            }
+            // What a proposal skips and which milestone it is for is a person's to say, in the app (D5 · D13).
+            if dev.is_some() && (request.skip_stage_ids.is_some() || request.milestone_id.is_some())
+            {
+                return Err(ApiError::bad_request(BAD_CREATE));
             }
         }
     }
@@ -1070,10 +1117,20 @@ async fn create_in_tx(
     }
     match owner {
         NewOwner::Project(project) => {
-            if let Err(refusal) =
-                hold_project_for_work_in_tx(conn, workspace_id, caller, project).await?
-            {
-                return Ok(Err(refusal));
+            // Asked again under the hold: a lead may turn the owner's connections off meanwhile.
+            let connection = origin.dev.is_some();
+            for held in [false, true] {
+                if held {
+                    let hold = hold_project_for_work_in_tx(conn, workspace_id, caller, project);
+                    if let Err(refusal) = hold.await? {
+                        return Ok(Err(refusal));
+                    }
+                }
+                if connection
+                    && !open_to_connections_in_tx(conn, workspace_id, project, caller).await?
+                {
+                    return Ok(Err(ApiError::not_found(projects::NOT_FOUND)));
+                }
             }
         }
         NewOwner::Channel(home_channel_id) => {
@@ -1875,6 +1932,19 @@ async fn update_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-0236 D9: narrowed to a project is in no channel, so the dot of a run in one is not read for it.
+    #[test]
+    fn a_connection_to_a_project_is_in_no_channel() {
+        let project = Uuid::from_u128(7);
+        for open in [true, false] {
+            let reach = Reach::Project { project, open };
+            assert_eq!(reach.channels(), Some(&[][..]));
+            assert_eq!(visible_item_sql(reach).contains(&project.to_string()), open);
+            assert!(!visible_item_sql(reach).contains("membership ms"));
+        }
+        assert!(!visible_item_sql(Reach::Connection { channels: None }).contains("project_member"));
+    }
 
     #[test]
     fn a_number_is_a_plain_positive_decimal() {

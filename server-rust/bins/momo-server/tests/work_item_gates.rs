@@ -200,6 +200,7 @@ fn work_identity() -> (Principal, DevIdentity) {
         role: "admin".into(),
         form: DevForm::Card,
         channel_ids: Some(vec![CHANNEL]),
+        project_id: None,
         session_id: None,
         label: String::new(),
         tool: None,
