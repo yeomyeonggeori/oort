@@ -232,6 +232,10 @@ where
 /// this one. Workspace-admin paths read server-configured team key references
 /// through `momo_vault_private.workspace_visible_server_team_keys()` inside a
 /// plain `READ ONLY` tenant transaction without setting `app.provider_link_admin`.
+///
+/// One exception (ADR-0201 KM4-3 ① · KX5, #6772 · #8164): `record_seat_time_key_verdict` judges
+/// whether the team key opens when the default identity is seated or an admin asks to seat it. It
+/// reads two metadata rows, opens no envelope, and lets out only yes / no / unknown.
 pub async fn with_provider_link_admin_readonly_tx<T, F>(
     pool: &PgPool,
     workspace_id: Uuid,

@@ -15,7 +15,7 @@ use crate::AppState;
 use axum::body::{to_bytes, Body};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 
 pub(crate) const MCP_PROTOCOL_VERSION: &str = "mcp-protocol-version";
 pub(crate) const MCP_METHOD: &str = "mcp-method";
@@ -75,13 +75,7 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
     // `Origin` is the only browser-controlled authority-shaped input. Reject it
     // before body parsing or DB access; Host/Forwarded/X-Forwarded-* are never
     // consulted here or in AgentPortConfig.
-    let origin = unique_bounded_text_header(&parts.headers, header::ORIGIN, MAX_ORIGIN_BYTES);
-    let origin = match origin {
-        UniqueHeader::Missing => None,
-        UniqueHeader::One(value) => Some(value),
-        UniqueHeader::Invalid => return empty(StatusCode::FORBIDDEN),
-    };
-    if !state.agent_port.config.origin_is_allowed(origin) {
+    if origin_is_refused(&state, &parts.headers) {
         return empty(StatusCode::FORBIDDEN);
     }
 
@@ -712,6 +706,17 @@ fn foundation_metadata(
     ))
 }
 
+/// The Agent Port's trusted-origin rule, shared with the invite doors (ADR-0162 증보 18): a request
+/// that carries an `Origin` the operator did not list is refused before anything is read.
+pub(crate) fn origin_is_refused(state: &AppState, headers: &HeaderMap) -> bool {
+    let origin = match unique_bounded_text_header(headers, header::ORIGIN, MAX_ORIGIN_BYTES) {
+        UniqueHeader::Missing => None,
+        UniqueHeader::One(value) => Some(value),
+        UniqueHeader::Invalid => return true,
+    };
+    !state.agent_port.config.origin_is_allowed(origin)
+}
+
 /// The Agent Port's refusal of a credential, with its RFC 6750 challenge.
 ///
 /// ADR-0162 증보 11 OA2: while the hosted OAuth arm is open, the two 401s also name the
@@ -733,6 +738,17 @@ fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
             StatusCode::FORBIDDEN,
             "Bearer error=\"insufficient_scope\", scope=\"agent:port:connect\"",
         ),
+        // ADR-0162 증보 18: an invited agent's first connection could not take the membership lock.
+        // The code tells the agent that this 503 is ours and its credential is still good.
+        AgentPortAuthError::Busy => {
+            return crate::error::ApiError::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::routes::agent_invites::CODE_BUSY,
+                "the connection was not used; retry shortly",
+            )
+            .with_retry_after(crate::routes::agent_invites::BUSY_RETRY_AFTER_SECONDS)
+            .into_response();
+        }
         AgentPortAuthError::Internal => {
             return empty(StatusCode::INTERNAL_SERVER_ERROR);
         }

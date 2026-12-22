@@ -1,7 +1,8 @@
 //! The `push_system` drain — the second consumer of the push feed (ADR-0206 D15, #4341).
 //!
-//! A `push_system` row is a push that names **no message**: today the test notification a member
-//! sends to their own devices (`POST …/notification-diagnostics/test`). It never runs through
+//! A `push_system` row is a push that names **no message**: the silent badge sync
+//! ([`super::badge_sync`]), the two agent-invite notices ([`super::agent_invite`]), and the test
+//! notification — which the contract below is about — a member sends to their own devices (`POST …/notification-diagnostics/test`). It never runs through
 //! judgment — the question a test answers is "does the delivery path work", so a pause, a channel
 //! mute or a kind switch must not stop it (those are what the diagnostics `GET` reports). What keeps
 //! that from being a way to push strangers is the shape of this drain: the row names **one member**
@@ -55,7 +56,7 @@ use momo_outbox::{
 use momo_push::{
     claim_system_dispatch, settle_dispatch, settle_system_dispatch_unsent, system_targets,
     test_notification_dispatch_target, unread_badge, DispatchClaim, DispatchOutcome, PushDispatch,
-    SystemTarget, BUDGET_SPENT_REASON, BUDGET_SPENT_STATUS, TEST_EXPIRED_REASON,
+    PushReason, SystemTarget, BUDGET_SPENT_REASON, BUDGET_SPENT_STATUS, TEST_EXPIRED_REASON,
     TEST_EXPIRED_STATUS, TEST_NOTIFICATION_MAX_AGE_SECS,
 };
 use uuid::Uuid;
@@ -220,6 +221,21 @@ impl PushDrain {
                         self.settle_outbox_done_with_note(row.id, &note).await
                     }
                     Ok(BadgeSyncOutcome::Deferred) => {}
+                    Err(reason) => self.requeue_row(row.id, row.attempts, &reason, stats).await,
+                }
+            }
+            PushSystemReason::AgentInviteEntered | PushSystemReason::AgentInviteReused => {
+                let reason = if payload.reason == PushSystemReason::AgentInviteReused {
+                    PushReason::AgentInviteReused
+                } else {
+                    PushReason::AgentInviteEntered
+                };
+                match self
+                    .deliver_agent_invite_notice(&row, &payload, reason, stats)
+                    .await
+                {
+                    Ok(None) => self.settle_outbox_done(row.id, stats).await,
+                    Ok(Some(note)) => self.settle_outbox_done_with_note(row.id, &note).await,
                     Err(reason) => self.requeue_row(row.id, row.attempts, &reason, stats).await,
                 }
             }

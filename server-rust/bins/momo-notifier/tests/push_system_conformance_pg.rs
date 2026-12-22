@@ -36,6 +36,10 @@
 //! | `a_test_past_the_server_budget_is_settled_429_and_never_sent` | (#5091) skip the budget spend (every token is sent) / leave the over-budget claim unsettled / settle it with another reason or leave the reason out of `SERVER_DROP_REASONS` (the diagnostics then say `last_delivery_failed` or `relay_unreachable`) |
 //! | `a_redelivered_test_does_not_spend_the_budget_twice` | (#5091) spend the budget before the claim (already-settled tokens cost budget a redelivery does not owe) |
 //! | `a_test_row_older_than_five_minutes_is_settled_unsent_and_a_younger_one_still_goes` | (#5091) drop the age check / move the limit to 60 s or 3600 s / skip the settled rows (`lastTest` reads `stalled`, the diagnostics infer `relay_unreachable`) |
+//! | `an_invite_notice_is_retried_until_the_relay_takes_it_and_sent_once` | (#8079, IV-T21) settle a 429 as the test does / spend the bulk budget / reuse one collapse id for two recipients / stop reading the recipient's standing on a retry |
+//! | `an_invite_notice_outlives_ten_minutes_but_not_a_day` | (#8079) apply the test's five minutes / drop the 24-hour limit |
+//! | `an_invite_notice_with_its_attempts_spent_is_parked` | (#8079) retry without the attempt limit |
+//! | `the_real_relay_speaks_a_fixed_sentence_for_both_invite_notices` | (#8079) leave a reason out of the relay's list / say 「새 알림」 / put a name in |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1620,4 +1624,213 @@ async fn a_test_row_older_than_five_minutes_is_settled_unsent_and_a_younger_one_
         theirs_now.last_test.expect("the other's last test").status,
         LastTestStatus::Sent
     );
+}
+
+// ---------------------------------------------------------------------------
+// agent invite notices (#8079, ADR-0162 증보 18 IV7, IV-T21)
+// ---------------------------------------------------------------------------
+
+/// Enqueue one invite notice the way the entry transaction does, returning the notice id.
+async fn emit_invite(su: &PgPool, tenant: &Tenant, member: Uuid, reason: PushSystemReason) -> Uuid {
+    let notice = Uuid::new_v4();
+    emit_push_system(
+        su,
+        tenant.workspace,
+        reason,
+        member,
+        Some(tenant.channel),
+        notice,
+        &momo_push::agent_invite_collapse_id(notice),
+    )
+    .await
+    .expect("enqueue the invite notice");
+    notice
+}
+
+/// Let a requeued row be claimed now instead of after its backoff.
+async fn due(su: &PgPool, workspace: Uuid) {
+    sqlx::query(
+        "UPDATE outbox SET available_at = now() WHERE workspace_id = $1 AND status = 'pending'",
+    )
+    .bind(workspace)
+    .execute(su)
+    .await
+    .expect("make the retry due");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn an_invite_notice_is_retried_until_the_relay_takes_it_and_sent_once() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let notifier = momo_notifier_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let gone = seed_member(&su, tenant.workspace, "gone").await;
+    for member in [tenant.me, tenant.other, gone] {
+        seed_token(&su, tenant.workspace, member).await;
+        emit_invite(&su, &tenant, member, PushSystemReason::AgentInviteReused).await;
+    }
+    focus(&su, &[tenant.workspace]).await;
+    // Everything is quiet for the first recipient, and the shared budget is empty.
+    sqlx::query(
+        "INSERT INTO notification_rule (workspace_id, member_id, dnd) VALUES ($1, $2, true)",
+    )
+    .bind(tenant.workspace)
+    .bind(tenant.me)
+    .execute(&su)
+    .await
+    .expect("pause notifications");
+    let mut config = PushConfig::for_target();
+    config.bulk_push_per_minute = 0;
+    let relay = RecordingRelay::answering(DispatchOutcome::TransientFailure("HTTP 429".into()));
+    let push = PushDrain::new(notifier, config, relay.clone());
+
+    for _ in 0..2 {
+        let stats = push.drain_system_once(32).await.expect("drain");
+        assert_eq!((stats.claimed, stats.requeued), (3, 3), "{stats:?}");
+        due(&su, tenant.workspace).await;
+    }
+    let refused = relay.sent().len();
+    assert_eq!(refused, 6);
+    sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
+        .bind(gone)
+        .execute(&su)
+        .await
+        .expect("suspend one recipient between tries");
+    *relay.outcome.lock().unwrap() = DispatchOutcome::Accepted {
+        apns_status: 200,
+        apns_reason: None,
+    };
+    push.drain_system_once(32).await.expect("drain");
+    due(&su, tenant.workspace).await;
+    push.drain_system_once(32).await.expect("nothing is left");
+
+    let sent = relay.sent().split_off(refused);
+    assert_eq!(
+        sent.len(),
+        2,
+        "one each, none to the suspended one: {sent:?}"
+    );
+    assert_ne!(sent[0].collapse_id, sent[1].collapse_id);
+    for dispatch in &sent {
+        assert_eq!(dispatch.reason, "agent_invite_reused");
+        assert_eq!(dispatch.category, "momo.system");
+        assert_eq!(dispatch.channel_id, tenant.channel.to_string());
+        assert!(!serde_json::to_string(dispatch).unwrap().contains(marker()));
+    }
+    for member in [tenant.me, tenant.other] {
+        let log = log_rows(&su, tenant.workspace, member).await;
+        assert_eq!(log.len(), 1);
+        assert_eq!((log[0].status, log[0].message_id), (Some(200), None));
+    }
+    assert!(outbox_state(&su, tenant.workspace)
+        .await
+        .iter()
+        .all(|(status, _, _)| status == "done"));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn an_invite_notice_outlives_ten_minutes_but_not_a_day() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let notifier = momo_notifier_pool().await;
+    for (age, goes) in [
+        ("10 minutes", true),
+        ("23 hours", true),
+        ("25 hours", false),
+    ] {
+        let tenant = seed_tenant(&su).await;
+        seed_token(&su, tenant.workspace, tenant.me).await;
+        emit_invite(
+            &su,
+            &tenant,
+            tenant.me,
+            PushSystemReason::AgentInviteEntered,
+        )
+        .await;
+        sqlx::query(&format!(
+            "UPDATE outbox SET created_at = now() - interval '{age}' WHERE workspace_id = $1"
+        ))
+        .bind(tenant.workspace)
+        .execute(&su)
+        .await
+        .expect("age the row");
+        focus(&su, &[tenant.workspace]).await;
+        let relay = RecordingRelay::accepting();
+        drain(&notifier, relay.clone())
+            .drain_system_once(32)
+            .await
+            .expect("drain");
+        assert_eq!(relay.sent().len(), usize::from(goes), "{age}");
+        let state = outbox_state(&su, tenant.workspace).await;
+        assert_eq!(state[0].0, "done", "{age}");
+        assert_eq!(state[0].2.is_some(), !goes, "{age}: {state:?}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn an_invite_notice_with_its_attempts_spent_is_parked() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let notifier = momo_notifier_pool().await;
+    let tenant = seed_tenant(&su).await;
+    seed_token(&su, tenant.workspace, tenant.me).await;
+    emit_invite(
+        &su,
+        &tenant,
+        tenant.me,
+        PushSystemReason::AgentInviteEntered,
+    )
+    .await;
+    focus(&su, &[tenant.workspace]).await;
+    let relay = RecordingRelay::answering(DispatchOutcome::TransientFailure("HTTP 503".into()));
+    let push = drain(&notifier, relay.clone());
+    for _ in 0..12 {
+        push.drain_system_once(32).await.expect("drain");
+        due(&su, tenant.workspace).await;
+    }
+    assert_eq!(relay.sent().len(), 8, "NOTIFIER_MAX_ATTEMPTS and no more");
+    let state = outbox_state(&su, tenant.workspace).await;
+    assert_eq!((state[0].0.as_str(), state[0].1), ("failed", 8));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn the_real_relay_speaks_a_fixed_sentence_for_both_invite_notices() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let notifier = momo_notifier_pool().await;
+    let (url, seed, capture) = spawn_real_relay(None).await;
+    for (reason, sentence) in [
+        (
+            PushSystemReason::AgentInviteEntered,
+            "초대한 에이전트가 들어왔어요",
+        ),
+        (
+            PushSystemReason::AgentInviteReused,
+            "에이전트 초대가 두 번 쓰였어요",
+        ),
+    ] {
+        let tenant = seed_tenant(&su).await;
+        seed_token(&su, tenant.workspace, tenant.me).await;
+        emit_invite(&su, &tenant, tenant.me, reason).await;
+        focus(&su, &[tenant.workspace]).await;
+        drain(&notifier, over_http(url.clone(), Some(seed)))
+            .drain_system_once(32)
+            .await
+            .expect("drain");
+        let log = log_rows(&su, tenant.workspace, tenant.me).await;
+        assert_eq!(log[0].status, Some(200), "{:?}", log[0].reason);
+        let lines = std::fs::read_to_string(&capture).expect("relay capture");
+        let last = lines.lines().last().expect("a captured push");
+        assert!(last.contains(sentence), "{last}");
+        assert!(!last.contains(marker()), "{last}");
+    }
+    std::fs::remove_file(&capture).ok();
 }

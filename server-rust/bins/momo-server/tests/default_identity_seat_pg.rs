@@ -18,6 +18,12 @@
 //! | `the_roster_reads_the_recorded_verdict_…` | the roster deciding `asleep` from the live key row again (a member, a guest and an agent token all read the stored value); `record_team_key_opens_in_tx` writing on a workspace without a default identity |
 //! | `a_failed_seat_rolls_back_the_seat_alone_…` | `?` on the seat instead of the savepoint guard (the claim / the create fails); dropping the `ROLLBACK TO SAVEPOINT` (the transaction is aborted and the claim fails) |
 //! | `a_creator_holding_the_handle_…` (`Cometto`) | comparing the handle without folding case |
+//! | `an_admin_seats_one_cometto_however_often_…` (#8164) | the already-seated branch of `summon_default_identity_in_tx` (a later press writes again) |
+//! | `the_team_ai_already_there_becomes_cometto` (#8164) | creating a member instead of adopting the stored one; renaming a team's own name or a team AI with its own photo |
+//! | `a_stopped_or_removed_team_ai_is_asked_about_first` (#8164) | dropping the `confirmed` gate (the first press brings it back) |
+//! | `a_stopped_or_removed_team_ai_is_asked_about_first` (#8164 M1) | dropping `revoke_standing_grants_in_tx` (a removed team AI comes back still allowed) |
+//! | `only_an_owner_or_admin_person_seats_it` (#8164) | `is_workspace_admin` in `default_identity.rs` (a member, a guest and a non-admin operator get 200) |
+//! | `a_password_installed_server_seats_once_at_its_first_boot` (#8164) | seating without the marker (an old server gains one); dropping the token check in `bootstrap_owner_if_absent.sql` |
 //!
 //! The roster's `asleep` is a read of `workspace.settings` (the verdict recorded when the default
 //! identity was seated); it opens no key row and calls no provider.
@@ -42,15 +48,17 @@ use momo_db::{with_tenant_tx, PgPool};
 use momo_server::config::{RateLimitConfig, SettingsConfig};
 use momo_server::AppState;
 use momo_test_support::{
-    database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_password, role_pool,
-    superuser_pool, test_lock,
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_password, resolve_psql,
+    role_pool, superuser_pool, test_lock,
 };
 use momo_workspace_actions::cometto_scripted::COMETTO_SCRIPTED_SOURCE;
 use momo_workspace_actions::team_ai::{
     record_team_key_opens_in_tx, seat_default_identity_in_tx, SeatOutcome,
-    AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN, AUDIT_DEFAULT_IDENTITY_SEATED,
+    AUDIT_DEFAULT_IDENTITY_ADOPTED, AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN,
+    AUDIT_DEFAULT_IDENTITY_RETURNED, AUDIT_DEFAULT_IDENTITY_SEATED,
     AUDIT_DEFAULT_IDENTITY_SEAT_FAILED, DEFAULT_IDENTITY_DISPLAY_NAME, DEFAULT_IDENTITY_HANDLE,
-    SETTINGS_DEFAULT_IDENTITY_KEY, SETTINGS_KEY_OPENS_KEY, TEAM_AI_DISPLAY_NAME, TEAM_AI_HANDLE,
+    SETTINGS_DEFAULT_IDENTITY_KEY, SETTINGS_FIRST_SEAT_PENDING_KEY, SETTINGS_KEY_OPENS_KEY,
+    TEAM_AI_DISPLAY_NAME, TEAM_AI_HANDLE,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -78,11 +86,21 @@ struct Server {
 }
 
 async fn start(pool: PgPool, server: Server) -> String {
+    let state = state_for(pool, &server);
+    // The team key is sealed by the worker's seal door since #6665; with no sealer attached the
+    // save answers 503 `model_vault_sealer_unavailable`. Attached only when `master_key` is set.
+    serve_state_with_connect_info(
+        common::with_real_worker_sealer(state, server.master_key.then_some(MASTER_KEY)).await,
+    )
+    .await
+}
+
+fn state_for(pool: PgPool, server: &Server) -> AppState {
     let mut env_provider = momo_settings::ProviderConfig::default();
     if server.env_key {
         env_provider.bearer = CONFIGURED_BEARER.to_string();
     }
-    let state = AppState::new(
+    AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
         DEFAULT_REALTIME_URL.to_string(),
@@ -101,13 +119,7 @@ async fn start(pool: PgPool, server: Server) -> String {
             .collect(),
         environment: "local".to_string(),
     })
-    .with_default_identity_seat_enabled(server.seat);
-    // The team key is sealed by the worker's seal door since #6665; with no sealer attached the
-    // save answers 503 `model_vault_sealer_unavailable`. Attached only when `master_key` is set.
-    serve_state_with_connect_info(
-        common::with_real_worker_sealer(state, server.master_key.then_some(MASTER_KEY)).await,
-    )
-    .await
+    .with_default_identity_seat_enabled(server.seat)
 }
 
 /// The instance-global key rows and any worker job another test left behind: this suite judges
@@ -1485,4 +1497,757 @@ async fn a_failed_seat_rolls_back_the_seat_alone_and_the_account_is_still_made()
     // same as a taken handle).
     assert_eq!(welcome_jobs(&su, workspace).await, 0);
     assert_eq!(welcome_jobs(&su, born.workspace).await, 0);
+}
+
+// ---------------------------------------------------------------------------
+// #8164 — a workspace that already exists, and a server installed with a password
+// ---------------------------------------------------------------------------
+
+const NO_KEY: Server = Server {
+    seat: true,
+    operator_email: None,
+    env_key: false,
+    master_key: false,
+};
+/// 정해진 말 A3 (called with no AI), typed out by hand.
+const SCRIPTED_A3_BODY: &str =
+    "아직 AI가 없어서 답을 지어내지 않을게요. AI를 붙이면 그때 답할 수 있어요.";
+
+async fn summon(
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    workspace: Uuid,
+    body: Value,
+) -> (u16, Value) {
+    let response = http
+        .post(format!("{base}/v1/workspaces/{workspace}/default-identity"))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .expect("seat the default identity");
+    let status = response.status().as_u16();
+    (status, response.json().await.unwrap_or(Value::Null))
+}
+
+/// Everything a refusal must leave alone.
+async fn footprint(su: &PgPool, workspace: Uuid) -> (Vec<AgentRow>, Value, i64, i64) {
+    let audit_rows: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM audit_log WHERE workspace_id = $1")
+            .bind(workspace)
+            .fetch_one(su)
+            .await
+            .expect("count audit rows");
+    (
+        agents(su, workspace).await,
+        settings(su, workspace).await,
+        audit_rows,
+        aliases(su, workspace).await,
+    )
+}
+
+/// The three standing allowances an administrator can give an agent: team memory, a channel's read
+/// tier, and registering its own expressions.
+async fn allow_everything(su: &PgPool, workspace: Uuid, admin: Uuid, agent: Uuid) {
+    momo_test_support::grant_agent_team_memory(su, workspace, agent).await;
+    let channel = default_channel(su, workspace).await;
+    sqlx::query(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'history', 'direct_channel_add', $4)",
+    )
+    .bind(workspace)
+    .bind(channel)
+    .bind(agent)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("allow the channel's history");
+    sqlx::query(
+        "INSERT INTO expression_agent_grant \
+           (workspace_id, agent_member_id, granted_by, connection_id, granted_via) \
+         VALUES ($1, $2, $3, gen_random_uuid(), 'settings')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("allow its own expressions");
+}
+
+/// Live rows of [`allow_everything`], in its order.
+async fn live_grants(su: &PgPool, workspace: Uuid, agent: Uuid) -> [i64; 3] {
+    let (memory, channels, expressions): (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM agent_team_memory_grant \
+                  WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL), \
+                (SELECT count(*) FROM agent_channel_read_grant \
+                  WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL), \
+                (SELECT count(*) FROM expression_agent_grant \
+                  WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL)",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .fetch_one(su)
+    .await
+    .expect("count live grants");
+    [memory, channels, expressions]
+}
+
+/// The server's own judgement, as the api asks it.
+async fn reads_team_memory(app: &PgPool, workspace: Uuid, agent: Uuid) -> bool {
+    with_tenant_tx(app, workspace, move |conn| {
+        Box::pin(async move {
+            momo_agent::can_agent_read_team_memory_in_tx(conn, workspace, agent).await
+        })
+    })
+    .await
+    .expect("judge team memory")
+}
+
+async fn member_status(su: &PgPool, member: Uuid) -> String {
+    sqlx::query_scalar("SELECT status::text FROM member WHERE id = $1")
+        .bind(member)
+        .fetch_one(su)
+        .await
+        .expect("member status")
+}
+
+async fn exec(su: &PgPool, sql: &str, workspace: Uuid, member: Uuid) {
+    sqlx::query(sql)
+        .bind(workspace)
+        .bind(member)
+        .execute(su)
+        .await
+        .unwrap_or_else(|error| panic!("{sql}: {error}"));
+}
+
+/// Call the team AI in the default channel and let a keyless worker answer: the fixed line A3, and
+/// no model call.
+async fn assert_answers_with_the_fixed_line(
+    su: &PgPool,
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    workspace: Uuid,
+    agent: Uuid,
+) {
+    let channel = default_channel(su, workspace).await;
+    let sent = http
+        .post(format!(
+            "{base}/v1/workspaces/{workspace}/channels/{channel}/messages"
+        ))
+        .bearer_auth(token)
+        .json(&json!({ "clientMsgId": Uuid::new_v4(), "body": "@oort 오늘 뭐부터 할까요?" }))
+        .send()
+        .await
+        .expect("call the team AI");
+    assert_eq!(sent.status().as_u16(), 201);
+    let mock = Arc::new(MockChatProvider::echo());
+    let keyless = worker(mock.clone(), false, false).await;
+    // One batch takes one job per agent, and its first welcome may still be ahead of the call.
+    while keyless.drain_once().await.expect("drain the call").claimed > 0 {}
+    let lines: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM message \
+          WHERE workspace_id = $1 AND author_member_id = $2 AND body = $3 \
+            AND props->>'source' = $4 AND props->'scripted'->>'line' = 'A3'",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(SCRIPTED_A3_BODY)
+    .bind(COMETTO_SCRIPTED_SOURCE)
+    .fetch_one(su)
+    .await
+    .expect("count A3 lines");
+    assert_eq!(lines, 1, "no key: it answers with its fixed line");
+    assert!(mock.calls().is_empty(), "and calls no model");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_admin_seats_one_cometto_however_often_they_press() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clean_instance(&su).await;
+    let (ws, owner, _) = seed_existing(&su, "summon-new", "summon-owner").await;
+    let (admin, admin_email) = seed_person(&su, ws, "summon-admin", "admin").await;
+    // The switch over seating by itself is off here: a person asking is not that.
+    let base = start(
+        momo_app_pool().await,
+        Server {
+            seat: false,
+            ..NO_KEY
+        },
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let token = common::login(&http, &base, ws, &admin_email).await;
+
+    let presses =
+        futures::future::join_all((0..4).map(|_| summon(&http, &base, &token, ws, json!({}))))
+            .await;
+    let mut outcomes: Vec<String> = presses
+        .iter()
+        .map(|(status, body)| {
+            assert_eq!(*status, 200, "{body}");
+            body["outcome"].as_str().expect("outcome").to_string()
+        })
+        .collect();
+    outcomes.sort();
+    assert_eq!(
+        outcomes,
+        [
+            "already_seated",
+            "already_seated",
+            "already_seated",
+            "seated"
+        ]
+    );
+
+    let seated = agents(&su, ws).await;
+    assert_eq!(seated.len(), 1, "{seated:?}");
+    let cometto = &seated[0];
+    assert_eq!(cometto.display_name, DEFAULT_IDENTITY_DISPLAY_NAME);
+    assert_eq!(cometto.handle, DEFAULT_IDENTITY_HANDLE);
+    assert_eq!(
+        cometto.owner_human_id,
+        Some(owner),
+        "the first owner's, whoever pressed (KM2-3)"
+    );
+    assert_eq!(default_channel_seats(&su, ws, cometto.id).await, 1);
+    let actors: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT actor_member_id FROM audit_log WHERE workspace_id = $1 AND action = $2",
+    )
+    .bind(ws)
+    .bind(AUDIT_DEFAULT_IDENTITY_SEATED)
+    .fetch_all(&su)
+    .await
+    .expect("seated audit");
+    assert_eq!(actors, [admin], "one row, naming who pressed");
+
+    // What is missing is said at once, and again on a later press.
+    let (_, again) = summon(&http, &base, &token, ws, json!({})).await;
+    assert_eq!(again["teamKey"], json!("missing"), "{again}");
+    assert_eq!(again["agentMemberId"], json!(cometto.id.to_string()));
+    assert_eq!(again["handle"], json!(DEFAULT_IDENTITY_HANDLE));
+    assert!(
+        presses
+            .iter()
+            .any(|(_, body)| body["outcome"] == "seated" && body["teamKey"] == "missing"),
+        "{presses:?}"
+    );
+    let members = roster(&http, &base, &token, ws).await;
+    assert_eq!(row(&members, cometto.id)["defaultIdentity"], json!(true));
+    assert_eq!(row(&members, cometto.id)["asleep"], json!(true));
+
+    // A later press judges the key again instead of repeating an old record: the record is turned to
+    // "opens" by hand while there is still no key, and the answer and the record both say missing.
+    set_recorded_verdict(&su, ws, Some(json!(true))).await;
+    let (_, judged) = summon(&http, &base, &token, ws, json!({})).await;
+    assert_eq!(judged["outcome"], json!("already_seated"), "{judged}");
+    assert_eq!(judged["teamKey"], json!("missing"), "{judged}");
+    assert_eq!(
+        settings(&su, ws).await[SETTINGS_KEY_OPENS_KEY],
+        json!(false)
+    );
+
+    // The first owner's first welcome, once, from the closed list.
+    let channel = default_channel(&su, ws).await;
+    join_channel(&su, ws, channel, admin).await;
+    assert_eq!(welcome_jobs(&su, ws).await, 1);
+    worker(Arc::new(MockChatProvider::echo()), false, false)
+        .await
+        .drain_once()
+        .await
+        .expect("drain the welcome");
+    assert_eq!(scripted_a1_lines(&su, ws, cometto.id, owner).await, 1);
+    assert_answers_with_the_fixed_line(&su, &http, &base, &token, ws, cometto.id).await;
+
+    // A person who already goes by the handle keeps it.
+    let (taken, _, taken_email) = seed_existing(&su, "summon-taken", "Cometto").await;
+    let taken_token = common::login(&http, &base, taken, &taken_email).await;
+    let (status, body) = summon(&http, &base, &taken_token, taken, json!({})).await;
+    assert_eq!(status, 409);
+    assert_eq!(
+        body["error"]["code"],
+        json!("default_identity_handle_taken"),
+        "{body}"
+    );
+    assert!(agents(&su, taken).await.is_empty());
+    assert_eq!(settings(&su, taken).await, json!({}));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn the_team_ai_already_there_becomes_cometto() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clean_instance(&su).await;
+    let base = start(momo_app_pool().await, NO_KEY).await;
+    let http = reqwest::Client::new();
+    // (what the team changed before, the name afterwards)
+    for (case, name_after) in [
+        ("untouched", DEFAULT_IDENTITY_DISPLAY_NAME),
+        ("named", "봄이"),
+        ("photo", TEAM_AI_DISPLAY_NAME),
+        ("person-named-cometto", TEAM_AI_DISPLAY_NAME),
+    ] {
+        let (ws, owner, email) =
+            seed_existing(&su, &format!("adopt-{case}"), &format!("adopt-{case}")).await;
+        let token = common::login(&http, &base, ws, &email).await;
+        patch_settings(&http, &base, &token, ws, json!({"team_ai_fast_path": true})).await;
+        let before = agents(&su, ws).await;
+        assert_eq!(before.len(), 1);
+        let helper = before[0].id;
+        match case {
+            "named" => {
+                let renamed = http
+                    .patch(format!("{base}/v1/workspaces/{ws}/agents/{helper}"))
+                    .bearer_auth(&token)
+                    .json(&json!({ "displayName": "봄이" }))
+                    .send()
+                    .await
+                    .expect("rename the helper");
+                assert_eq!(renamed.status().as_u16(), 200);
+            }
+            "photo" => {
+                exec(
+                    &su,
+                    "UPDATE member SET avatar_url = 'https://example.com/our-helper.png' \
+                      WHERE workspace_id = $1 AND id = $2",
+                    ws,
+                    helper,
+                )
+                .await;
+            }
+            "person-named-cometto" => {
+                exec(
+                    &su,
+                    "UPDATE member SET display_name = '코메토' WHERE workspace_id = $1 AND id = $2",
+                    ws,
+                    owner,
+                )
+                .await;
+            }
+            _ => {}
+        }
+
+        let (status, body) = summon(&http, &base, &token, ws, json!({})).await;
+        assert_eq!(status, 200, "{case}: {body}");
+        assert_eq!(body["outcome"], json!("adopted"), "{case}");
+        assert_eq!(body["teamKey"], json!("missing"), "{case}");
+        assert_eq!(body["displayName"], json!(name_after), "{case}");
+
+        let after = agents(&su, ws).await;
+        assert_eq!(after.len(), 1, "{case}: never two");
+        assert_eq!(after[0].id, helper, "{case}: the same member");
+        assert_eq!(after[0].handle, TEAM_AI_HANDLE, "{case}: a handle stays");
+        assert_eq!(after[0].display_name, name_after, "{case}");
+        assert_eq!(after[0].owner_human_id, before[0].owner_human_id, "{case}");
+        let photo: Option<String> =
+            sqlx::query_scalar("SELECT avatar_url FROM member WHERE id = $1")
+                .bind(helper)
+                .fetch_one(&su)
+                .await
+                .expect("photo");
+        assert_eq!(photo.is_some(), case == "photo", "{case}: the photo stays");
+        assert_eq!(default_channel_seats(&su, ws, helper).await, 1, "{case}");
+        assert_eq!(audits(&su, ws, AUDIT_DEFAULT_IDENTITY_ADOPTED).await, 1);
+        assert_eq!(audits(&su, ws, AUDIT_DEFAULT_IDENTITY_SEATED).await, 0);
+        assert_eq!(
+            audits(&su, ws, "member.renamed").await,
+            i64::from(case == "untouched" || case == "named"),
+            "{case}: renamed once — by this, or by the team before it"
+        );
+        let members = roster(&http, &base, &token, ws).await;
+        assert_eq!(
+            row(&members, helper)["defaultIdentity"],
+            json!(true),
+            "{case}"
+        );
+        let by_name: i64 = sqlx::query_scalar(
+            "SELECT count(*)::bigint FROM member_handle_alias \
+              WHERE workspace_id = $1 AND member_id = $2 AND alias_norm = '코메토'",
+        )
+        .bind(ws)
+        .bind(helper)
+        .fetch_one(&su)
+        .await
+        .expect("alias");
+        assert_eq!(by_name, i64::from(case == "untouched"), "{case}");
+
+        // The second press is quiet.
+        let quiet = footprint(&su, ws).await;
+        let (status, body) = summon(&http, &base, &token, ws, json!({})).await;
+        assert_eq!((status, &body["outcome"]), (200, &json!("already_seated")));
+        assert_eq!(footprint(&su, ws).await, quiet, "{case}: nothing written");
+        assert_answers_with_the_fixed_line(&su, &http, &base, &token, ws, helper).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clean_instance(&su).await;
+    let app = momo_app_pool().await;
+    let base = start(app.clone(), NO_KEY).await;
+    let http = reqwest::Client::new();
+    // (what happened to it, the code, does `confirm` bring it back)
+    for (case, code, returns) in [
+        ("switched-off", "default_identity_stopped", true),
+        ("resting", "default_identity_stopped", true),
+        ("removed", "default_identity_removed", true),
+        ("cometto-removed", "default_identity_removed", true),
+        ("left-channel", "default_identity_removed", true),
+        ("banned", "default_identity_banned", false),
+        ("suspended", "default_identity_suspended", false),
+        ("archived", "team_agent_archived", false),
+    ] {
+        let (ws, owner, email) =
+            seed_existing(&su, &format!("ask-{case}"), &format!("ask-{case}")).await;
+        let token = common::login(&http, &base, ws, &email).await;
+        if case == "cometto-removed" {
+            let (status, body) = summon(&http, &base, &token, ws, json!({})).await;
+            assert_eq!(status, 200, "{case}: {body}");
+        } else {
+            patch_settings(&http, &base, &token, ws, json!({"team_ai_fast_path": true})).await;
+        }
+        let helper = agents(&su, ws).await[0].id;
+        let member_url = format!("{base}/v1/workspaces/{ws}/members/{helper}");
+        allow_everything(&su, ws, owner, helper).await;
+        assert!(reads_team_memory(&app, ws, helper).await, "{case}: allowed");
+        let done = match case {
+            "switched-off" => {
+                patch_settings(
+                    &http,
+                    &base,
+                    &token,
+                    ws,
+                    json!({"team_ai_fast_path": false}),
+                )
+                .await;
+                200
+            }
+            "resting" => http
+                .post(format!("{base}/v1/workspaces/{ws}/agents/{helper}/rest"))
+                .bearer_auth(&token)
+                .send()
+                .await
+                .expect("rest")
+                .status()
+                .as_u16(),
+            "removed" | "cometto-removed" | "banned" => http
+                .delete(&member_url)
+                .bearer_auth(&token)
+                .json(&json!({ "ban": case == "banned" }))
+                .send()
+                .await
+                .expect("remove")
+                .status()
+                .as_u16(),
+            "suspended" => http
+                .post(format!("{member_url}/suspend"))
+                .bearer_auth(&token)
+                .send()
+                .await
+                .expect("suspend")
+                .status()
+                .as_u16(),
+            "left-channel" => {
+                let channel = default_channel(&su, ws).await;
+                join_channel(&su, ws, channel, helper).await;
+                exec(
+                    &su,
+                    "UPDATE membership SET left_at = now() \
+                      WHERE workspace_id = $1 AND member_id = $2",
+                    ws,
+                    helper,
+                )
+                .await;
+                200
+            }
+            _ => {
+                exec(
+                    &su,
+                    "INSERT INTO team_agent_lifecycle \
+                       (workspace_id, agent_member_id, state, archived_at, archived_by, updated_at) \
+                     SELECT $1, $2, 'archived', now(), wm.member_id, now() \
+                       FROM workspace_membership wm WHERE wm.workspace_id = $1 AND wm.role = 'owner'",
+                    ws,
+                    helper,
+                )
+                .await;
+                200
+            }
+        };
+        assert_eq!(done, 200, "{case}: set up");
+
+        assert_eq!(live_grants(&su, ws, helper).await, [1; 3], "{case}");
+        let before = footprint(&su, ws).await;
+        let status_before = member_status(&su, helper).await;
+        for body in [json!({}), json!({ "confirm": false })] {
+            let (status, answer) = summon(&http, &base, &token, ws, body).await;
+            assert_eq!(status, 409, "{case}: {answer}");
+            assert_eq!(answer["error"]["code"], json!(code), "{case}");
+        }
+        assert_eq!(footprint(&su, ws).await, before, "{case}: nothing written");
+        assert_eq!(member_status(&su, helper).await, status_before, "{case}");
+
+        let (status, answer) = summon(&http, &base, &token, ws, json!({ "confirm": true })).await;
+        if !returns {
+            assert_eq!(status, 409, "{case}: confirm does not lift it: {answer}");
+            assert_eq!(answer["error"]["code"], json!(code), "{case}");
+            assert_eq!(footprint(&su, ws).await, before, "{case}: nothing written");
+            assert_eq!(member_status(&su, helper).await, status_before, "{case}");
+            continue;
+        }
+        assert_eq!(status, 200, "{case}: {answer}");
+        assert_eq!(answer["outcome"], json!("returned"), "{case}");
+        let after = agents(&su, ws).await;
+        assert_eq!(after.len(), 1, "{case}: never two");
+        assert_eq!(after[0].id, helper, "{case}: the same member came back");
+        assert_eq!(after[0].display_name, DEFAULT_IDENTITY_DISPLAY_NAME);
+        assert_eq!(member_status(&su, helper).await, "active", "{case}");
+        assert_eq!(audits(&su, ws, AUDIT_DEFAULT_IDENTITY_RETURNED).await, 1);
+        assert_eq!(default_channel_seats(&su, ws, helper).await, 1, "{case}");
+        // Removed: what administrators had allowed it does not come back with it. Stopped: it does.
+        let removed = case == "removed" || case == "cometto-removed";
+        let kept = i64::from(!removed);
+        assert_eq!(live_grants(&su, ws, helper).await, [kept; 3], "{case}");
+        assert_eq!(
+            reads_team_memory(&app, ws, helper).await,
+            !removed,
+            "{case}"
+        );
+        let detail: Value = sqlx::query_scalar(
+            "SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = $2",
+        )
+        .bind(ws)
+        .bind(AUDIT_DEFAULT_IDENTITY_RETURNED)
+        .fetch_one(&su)
+        .await
+        .expect("returned audit");
+        for key in [
+            "revoked_team_memory",
+            "revoked_channel_reads",
+            "revoked_expressions",
+        ] {
+            assert_eq!(detail[key], json!(i64::from(removed)), "{case}: {detail}");
+        }
+        let still: (bool, Option<String>) = sqlx::query_as(
+            "SELECT COALESCE(p.paused, false), tal.state \
+               FROM member m \
+               LEFT JOIN agent_profile p ON p.agent_member_id = m.id \
+               LEFT JOIN team_agent_lifecycle tal ON tal.agent_member_id = m.id \
+              WHERE m.id = $1",
+        )
+        .bind(helper)
+        .fetch_one(&su)
+        .await
+        .expect("pause state");
+        assert!(!still.0, "{case}: running");
+        assert!(
+            still.1.as_deref().is_none_or(|state| state == "active"),
+            "{case}: {still:?}"
+        );
+        let members = roster(&http, &base, &token, ws).await;
+        assert_eq!(row(&members, helper)["defaultIdentity"], json!(true));
+        assert_answers_with_the_fixed_line(&su, &http, &base, &token, ws, helper).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn only_an_owner_or_admin_person_seats_it() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clean_instance(&su).await;
+    let (ws, _owner, owner_email) = seed_existing(&su, "who", "who-owner").await;
+    let (_, member_email) = seed_person(&su, ws, "who-member", "member").await;
+    let (_, guest_email) = seed_person(&su, ws, "who-guest", "guest").await;
+    let (other, _, other_email) = seed_existing(&su, "who-other", "who-other").await;
+    // The member runs the installation: that opens the settings bag, not this.
+    let base = start(
+        momo_app_pool().await,
+        Server {
+            operator_email: Some(member_email.clone()),
+            ..NO_KEY
+        },
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let owner_token = common::login(&http, &base, ws, &owner_email).await;
+    patch_settings(
+        &http,
+        &base,
+        &owner_token,
+        ws,
+        json!({"team_ai_fast_path": true}),
+    )
+    .await;
+    let helper = agents(&su, ws).await[0].id;
+    let agent_token = agent_bearer(&su, ws, helper).await;
+    let before = footprint(&su, ws).await;
+    for (who, token) in [
+        (
+            "member",
+            common::login(&http, &base, ws, &member_email).await,
+        ),
+        ("guest", common::login(&http, &base, ws, &guest_email).await),
+        ("agent", agent_token),
+        (
+            "another workspace's owner",
+            common::login(&http, &base, other, &other_email).await,
+        ),
+    ] {
+        for body in [json!({}), json!({ "confirm": true })] {
+            let (status, answer) = summon(&http, &base, &token, ws, body).await;
+            assert_eq!(status, 403, "{who}: {answer}");
+        }
+    }
+    assert_eq!(footprint(&su, ws).await, before, "nothing written");
+    // Positive control: the same request from the owner is served.
+    let (status, answer) = summon(&http, &base, &owner_token, ws, json!({})).await;
+    assert_eq!((status, &answer["outcome"]), (200, &json!("adopted")));
+}
+
+/// The workspace and owner `002_seed.sql` creates and the bootstrap SQL adopts.
+const FIRST_WORKSPACE: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0001);
+const FIRST_OWNER: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0101);
+
+/// `momo-migrate`'s owner bootstrap exactly as the binary runs it.
+fn run_owner_bootstrap() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../infra/rust/sql/bootstrap_owner_if_absent.sql"
+    );
+    let status = std::process::Command::new(resolve_psql())
+        .arg(database_url())
+        .args([
+            "-v",
+            "ON_ERROR_STOP=1",
+            "--no-psqlrc",
+            "--quiet",
+            "-f",
+            path,
+        ])
+        .env("MOMO_INITIAL_OWNER_EMAIL", "first-owner@seat.test")
+        .env("MOMO_INITIAL_OWNER_PASSWORD", TEST_PASSWORD)
+        .status()
+        .expect("spawn psql for bootstrap_owner_if_absent.sql");
+    assert!(status.success(), "bootstrap_owner_if_absent.sql applies");
+}
+
+/// Put the seeded workspace back to "migrated, nobody has a password, nobody ever came in".
+async fn reset_first_workspace(su: &PgPool) {
+    for sql in [
+        "UPDATE human SET password_hash = NULL WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM token WHERE workspace_id = $1 AND actor_member_id = $2",
+        "DELETE FROM member_handle_alias WHERE workspace_id = $1 AND member_id <> $2",
+        "UPDATE workspace SET settings = '{}'::jsonb WHERE id = $1 AND $2::uuid IS NOT NULL",
+        "UPDATE outbox SET status = 'done', processed_at = now() \
+          WHERE workspace_id = $1 AND $2::uuid IS NOT NULL AND status IN ('pending', 'processing')",
+        "UPDATE member SET handle = 'gone-' || replace(id::text, '-', ''), status = 'deleted' \
+          WHERE workspace_id = $1 AND id <> $2 AND kind = 'agent' AND handle = 'cometto'",
+    ] {
+        exec(su, sql, FIRST_WORKSPACE, FIRST_OWNER).await;
+    }
+}
+
+async fn live_comettos(su: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM member \
+          WHERE workspace_id = $1 AND kind = 'agent' AND handle = $2 AND status = 'active'",
+    )
+    .bind(FIRST_WORKSPACE)
+    .bind(DEFAULT_IDENTITY_HANDLE)
+    .fetch_one(su)
+    .await
+    .expect("count")
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_password_installed_server_seats_once_at_its_first_boot() {
+    use momo_server::routes::default_identity::seat_password_installed_workspace as boot;
+
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clean_instance(&su).await;
+    let app = momo_app_pool().await;
+    let on = state_for(app.clone(), &NO_KEY);
+    let off = state_for(
+        app.clone(),
+        &Server {
+            seat: false,
+            ..NO_KEY
+        },
+    );
+    let pending = |stored: &Value| stored.get(SETTINGS_FIRST_SEAT_PENDING_KEY).is_some();
+
+    // A new install: the SQL leaves the note, the first boot seats, two boots at once seat one.
+    reset_first_workspace(&su).await;
+    let jobs = welcome_jobs(&su, FIRST_WORKSPACE).await;
+    run_owner_bootstrap();
+    assert!(pending(&settings(&su, FIRST_WORKSPACE).await));
+    assert_eq!(live_comettos(&su).await, 0, "the SQL makes no member");
+    tokio::join!(boot(&on), boot(&on));
+    assert_eq!(live_comettos(&su).await, 1);
+    let stored = settings(&su, FIRST_WORKSPACE).await;
+    assert!(!pending(&stored), "{stored}");
+    assert!(stored.get(SETTINGS_DEFAULT_IDENTITY_KEY).is_some());
+    assert_eq!(stored[SETTINGS_KEY_OPENS_KEY], json!(false));
+    assert_eq!(welcome_jobs(&su, FIRST_WORKSPACE).await, jobs + 1);
+    // Every later `up -d`: the SQL and the boot run again, nothing moves.
+    run_owner_bootstrap();
+    boot(&on).await;
+    assert_eq!(settings(&su, FIRST_WORKSPACE).await, stored);
+    assert_eq!(live_comettos(&su).await, 1);
+
+    // A server installed before this change: a password, no note, no team AI.
+    reset_first_workspace(&su).await;
+    run_owner_bootstrap();
+    exec(
+        &su,
+        "UPDATE workspace SET settings = '{}'::jsonb WHERE id = $1 AND $2::uuid IS NOT NULL",
+        FIRST_WORKSPACE,
+        FIRST_OWNER,
+    )
+    .await;
+    run_owner_bootstrap();
+    boot(&on).await;
+    assert_eq!(settings(&su, FIRST_WORKSPACE).await, json!({}));
+    assert_eq!(live_comettos(&su).await, 0, "never without asking");
+
+    // An older server whose owner gains a password now: somebody has been in, so it is not new.
+    reset_first_workspace(&su).await;
+    exec(
+        &su,
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label, revoked_at) \
+         SELECT workspace_id, 'session', id, digest(gen_random_uuid()::text, 'sha256'), \
+                ARRAY['messages:write'], 'seat-8164', now() \
+           FROM member WHERE workspace_id = $1 AND id = $2",
+        FIRST_WORKSPACE,
+        FIRST_OWNER,
+    )
+    .await;
+    run_owner_bootstrap();
+    assert!(!pending(&settings(&su, FIRST_WORKSPACE).await));
+
+    // An instance that declined spends the note, so turning it on later seats nothing.
+    reset_first_workspace(&su).await;
+    run_owner_bootstrap();
+    boot(&off).await;
+    assert!(!pending(&settings(&su, FIRST_WORKSPACE).await));
+    boot(&on).await;
+    assert_eq!(live_comettos(&su).await, 0);
+    reset_first_workspace(&su).await;
 }
