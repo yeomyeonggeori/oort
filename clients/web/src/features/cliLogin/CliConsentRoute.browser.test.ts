@@ -344,7 +344,8 @@ describe.skipIf(ENGINES.length === 0)(
           await narrowPage.focus('[data-testid="cli-consent-title"]');
           const visited: string[] = [];
           for (let step = 0; step < 12; step += 1) {
-            await narrowPage.keyboard.press("Tab");
+            // WebKit(macOS)은 Tab이 라디오·체크박스·링크를 건너뛰므로 Alt+Tab으로 컨트롤 전체를 돈다.
+            await narrowPage.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
             const active = await narrowPage.evaluate(() => {
               const el = document.activeElement as HTMLElement | null;
               return el?.dataset.testid || el?.id || el?.tagName || "";

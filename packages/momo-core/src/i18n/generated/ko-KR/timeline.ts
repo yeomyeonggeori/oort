@@ -550,6 +550,12 @@ export const catalog: MessageCatalog = {
       "value": "강조색 바꾸기"
     }
   ],
+  "timeline.appearanceCard.alreadyApplied": [
+    {
+      "type": 0,
+      "value": "이미 쓰고 있어요"
+    }
+  ],
   "timeline.appearanceCard.bubbleTitle": [
     {
       "type": 0,
@@ -566,6 +572,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "단추 모양 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.chatImage": [
+    {
+      "type": 0,
+      "value": "대화의 그림"
+    }
+  ],
+  "timeline.appearanceCard.clampMax": [
+    {
+      "type": 0,
+      "value": "모서리는 24보다 클 수 없어요."
+    }
+  ],
+  "timeline.appearanceCard.clampMin": [
+    {
+      "type": 0,
+      "value": "모서리는 0보다 작을 수 없어요."
+    }
+  ],
+  "timeline.appearanceCard.current": [
+    {
+      "type": 0,
+      "value": "지금"
+    }
+  ],
+  "timeline.appearanceCard.deviceScope": [
+    {
+      "type": 0,
+      "value": "이 기기에만 바뀌어요. 기기마다 따로 적용해요."
     }
   ],
   "timeline.appearanceCard.displayTitle": [
@@ -592,6 +628,41 @@ export const catalog: MessageCatalog = {
       "value": "꾸밀 수 있는 것 보기"
     }
   ],
+  "timeline.appearanceCard.loading": [
+    {
+      "type": 0,
+      "value": "이 기기의 테마 색 확인 중"
+    }
+  ],
+  "timeline.appearanceCard.photoProtected": [
+    {
+      "type": 0,
+      "value": "지금 내 사진을 배경으로 쓰고 있어요. 바꾸려면 설정에서 바꿔 주세요."
+    }
+  ],
+  "timeline.appearanceCard.proposed": [
+    {
+      "type": 0,
+      "value": "제안"
+    }
+  ],
+  "timeline.appearanceCard.radiusPx": [
+    {
+      "type": 2,
+      "value": "px",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "px"
+    }
+  ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "지금 값과 제안 값만 보여 줘요. 설정에서 직접 바꿀 수 있어요."
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
@@ -608,6 +679,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "색 모드 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectGlass": [
+    {
+      "type": 0,
+      "value": "유리 배경은 꺼져요."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectScheme": [
+    {
+      "type": 0,
+      "value": "색 모드도 "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "로 바뀌어요."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectTheme": [
+    {
+      "type": 0,
+      "value": "테마가 새벽하늘로 바뀌어요."
     }
   ],
   "timeline.appearanceCard.themeTitle": [
@@ -3898,6 +3995,156 @@ export const catalog: MessageCatalog = {
       "value": "저장소"
     }
   ],
+  "timeline.origin.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › 스레드"
+    }
+  ],
+  "timeline.origin.deleted": [
+    {
+      "type": 0,
+      "value": "지워진 글"
+    }
+  ],
+  "timeline.origin.dm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님과의 대화"
+    }
+  ],
+  "timeline.origin.linePlain": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.lineReady": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.requester": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님 요청"
+    }
+  ],
+  "timeline.origin.requesterAnonymous": [
+    {
+      "type": 0,
+      "value": "요청으로 보낸 글"
+    }
+  ],
+  "timeline.origin.requesterGone": [
+    {
+      "type": 0,
+      "value": "나간 멤버 요청"
+    }
+  ],
+  "timeline.origin.requesterSelf": [
+    {
+      "type": 0,
+      "value": "내 요청"
+    }
+  ],
+  "timeline.originRef.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › 스레드"
+    }
+  ],
+  "timeline.originRef.deleted": [
+    {
+      "type": 0,
+      "value": "지워진 글"
+    }
+  ],
+  "timeline.originRef.dm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님과의 대화"
+    }
+  ],
+  "timeline.originRef.hiddenHint": [
+    {
+      "type": 0,
+      "value": "이 대화의 멤버만 볼 수 있어요"
+    }
+  ],
+  "timeline.originRef.requestedAnonymous": [
+    {
+      "type": 0,
+      "value": "요청으로 보낸 글"
+    }
+  ],
+  "timeline.originRef.requestedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님 요청"
+    }
+  ],
+  "timeline.originRef.requestedGone": [
+    {
+      "type": 0,
+      "value": "나간 멤버 요청"
+    }
+  ],
+  "timeline.originRef.requestedSelf": [
+    {
+      "type": 0,
+      "value": "내 요청"
+    }
+  ],
   "timeline.pending.me": [
     {
       "type": 0,
@@ -4347,6 +4594,170 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "나(내 반응 취소)"
+    }
+  ],
+  "timeline.renotify.accepted": [
+    {
+      "type": 0,
+      "value": "요청을 받았어요. 읽음이나 전달 여부는 알려드리지 않아요"
+    }
+  ],
+  "timeline.renotify.action": [
+    {
+      "type": 0,
+      "value": "다시 알리기"
+    }
+  ],
+  "timeline.renotify.alreadyRequestedTitle": [
+    {
+      "type": 0,
+      "value": "다시 알렸어요"
+    }
+  ],
+  "timeline.renotify.dateTime": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.ineligible": [
+    {
+      "type": 0,
+      "value": "이 글은 다시 알릴 수 없어요"
+    }
+  ],
+  "timeline.renotify.missingMessage": [
+    {
+      "type": 0,
+      "value": "이 메시지는 이 채널에 더 이상 없어요. 최근 대화로 열었어요."
+    }
+  ],
+  "timeline.renotify.networkError": [
+    {
+      "type": 0,
+      "value": "요청을 보내지 못했어요"
+    }
+  ],
+  "timeline.renotify.onceHint": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "target"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 다시 알려 달라고 요청해요 · 글마다 한 번이에요"
+    }
+  ],
+  "timeline.renotify.pending": [
+    {
+      "type": 0,
+      "value": "요청 중…"
+    }
+  ],
+  "timeline.renotify.rateLimited": [
+    {
+      "type": 0,
+      "value": "최근 24시간에 세 번 썼어요. 잠시 뒤 다시 쓸 수 있어요"
+    }
+  ],
+  "timeline.renotify.rateLimitedAt": [
+    {
+      "type": 0,
+      "value": "최근 24시간에 세 번 썼어요. "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "부터 다시 쓸 수 있어요"
+    }
+  ],
+  "timeline.renotify.reasonAlreadyRequested": [
+    {
+      "type": 0,
+      "value": "이 글은 이미 다시 알렸어요"
+    }
+  ],
+  "timeline.renotify.reasonEdited": [
+    {
+      "type": 0,
+      "value": "고친 글은 다시 알릴 수 없어요"
+    }
+  ],
+  "timeline.renotify.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "최근 24시간에 세 번 썼어요"
+    }
+  ],
+  "timeline.renotify.reasonRateLimitedAt": [
+    {
+      "type": 0,
+      "value": "최근 24시간에 세 번 썼어요 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "부터"
+    }
+  ],
+  "timeline.renotify.reasonTooEarly": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "부터 쓸 수 있어요 · 쓴 지 24시간 뒤부터"
+    }
+  ],
+  "timeline.renotify.reasonTooOld": [
+    {
+      "type": 0,
+      "value": "쓴 지 7일이 지나 다시 알릴 수 없어요"
+    }
+  ],
+  "timeline.renotify.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "timeline.renotify.unsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 다시 알리기를 지원하지 않아요"
     }
   ],
   "timeline.requestBundle.approvalRequest": [

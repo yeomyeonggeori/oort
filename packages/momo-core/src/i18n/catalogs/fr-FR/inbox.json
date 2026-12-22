@@ -43,5 +43,10 @@
   "inbox.signal.resumedReceipt": "L'automatisation a été relancée.",
   "inbox.signal.actionFailed": "Impossible de traiter la demande. Réessayez dans un instant.",
   "inbox.signal.sectionLabel": "Signaux à traiter",
-  "inbox.signal.unclaimedOverdueHint": "Non pris en charge depuis plus de 15 minutes."
+  "inbox.signal.unclaimedOverdueHint": "Non pris en charge depuis plus de 15 minutes.",
+  "inbox.renotify.sectionTitle": "Relancé",
+  "inbox.renotify.sourceMention": "Mention · {channel}",
+  "inbox.renotify.metaLine": "{name} vous a relancé · {time}",
+  "inbox.renotify.previewFallback": "Ouvrir le message où vous êtes mentionné",
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
 }

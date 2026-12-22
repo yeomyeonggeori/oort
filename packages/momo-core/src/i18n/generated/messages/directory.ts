@@ -6,6 +6,8 @@ export const messageKeys = [
   "directory.agentLifecycle.disabled",
   "directory.agentLifecycle.paused",
   "directory.agentLifecycle.unreadable",
+  "directory.agentPause.adminPausedReason",
+  "directory.agentPause.unverifiedReason",
   "directory.count.summary",
   "directory.defaultIdentity.asleep",
   "directory.hubDetail.model",
@@ -128,6 +130,11 @@ export const messageKeys = [
   "directory.profile.statusAccessible",
   "directory.profile.title",
   "directory.profile.titleUnknown",
+  "directory.profileChangeNotice.loadFailed",
+  "directory.profileChangeNotice.loading",
+  "directory.profileChangeNotice.regionLabel",
+  "directory.profileChangeNotice.retry",
+  "directory.profileChangeNotice.retryLabel",
   "directory.role.cancel",
   "directory.role.changed",
   "directory.role.confirmAction",
@@ -181,6 +188,8 @@ export const argumentSpecs = {
   "directory.agentLifecycle.disabled": {},
   "directory.agentLifecycle.paused": {},
   "directory.agentLifecycle.unreadable": {},
+  "directory.agentPause.adminPausedReason": {},
+  "directory.agentPause.unverifiedReason": {},
   "directory.count.summary": {
     "agents": "number",
     "people": "number"
@@ -368,6 +377,11 @@ export const argumentSpecs = {
     "name": "string"
   },
   "directory.profile.titleUnknown": {},
+  "directory.profileChangeNotice.loadFailed": {},
+  "directory.profileChangeNotice.loading": {},
+  "directory.profileChangeNotice.regionLabel": {},
+  "directory.profileChangeNotice.retry": {},
+  "directory.profileChangeNotice.retryLabel": {},
   "directory.role.cancel": {},
   "directory.role.changed": {},
   "directory.role.confirmAction": {},
@@ -447,6 +461,8 @@ export interface MessageArgs {
   "directory.agentLifecycle.disabled": Record<string, never>;
   "directory.agentLifecycle.paused": Record<string, never>;
   "directory.agentLifecycle.unreadable": Record<string, never>;
+  "directory.agentPause.adminPausedReason": Record<string, never>;
+  "directory.agentPause.unverifiedReason": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
   "directory.defaultIdentity.asleep": Record<string, never>;
   "directory.hubDetail.model": Record<string, never>;
@@ -569,6 +585,11 @@ export interface MessageArgs {
   "directory.profile.statusAccessible": { status: string };
   "directory.profile.title": { name: string };
   "directory.profile.titleUnknown": Record<string, never>;
+  "directory.profileChangeNotice.loadFailed": Record<string, never>;
+  "directory.profileChangeNotice.loading": Record<string, never>;
+  "directory.profileChangeNotice.regionLabel": Record<string, never>;
+  "directory.profileChangeNotice.retry": Record<string, never>;
+  "directory.profileChangeNotice.retryLabel": Record<string, never>;
   "directory.role.cancel": Record<string, never>;
   "directory.role.changed": Record<string, never>;
   "directory.role.confirmAction": Record<string, never>;

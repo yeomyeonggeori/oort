@@ -65,6 +65,8 @@ import { useAdeDrawerOpen } from "@/features/ade/adeDrawerStore";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { IconButton } from "@/design/ui/icon-button";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
+import { usePaneOverlaysRoute } from "@/features/settings/appearance/tryOnSlot";
 import { cn } from "@/design/lib/cn";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useTickingNow } from "./agentWorkingSignal";
@@ -340,12 +342,14 @@ export function PanelHeader({
     server === null || listShown
       ? undefined
       : runPhaseDetail(server, nowMs, formatMessage, { omitAhead: server.phase === "queued" });
+  const overlaysRoute = usePaneOverlaysRoute();
   return (
     <header className="flex flex-col gap-1 border-b border-line px-4 py-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
           {PANEL_TITLE}
         </h2>
+        {overlaysRoute ? <TryOnHeadSlot layer="pane-overlay" /> : null}
         <IconButton
           size="sm"
           label={formatMessage("desktop.agentWorkPanel.close")}

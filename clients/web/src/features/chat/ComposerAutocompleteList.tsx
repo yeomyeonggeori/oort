@@ -1,4 +1,4 @@
-import { KeyRound, Lock, Plug, type LucideIcon } from "lucide-react";
+import { KeyRound, Lock, Plug, UserPlus, type LucideIcon } from "lucide-react";
 import type { CommandIcon } from "@momo/core/features/commands/registry";
 import { Keycaps } from "@/app/ShortcutHelpDialog";
 import { cn } from "@/design/lib/cn";
@@ -61,6 +61,7 @@ export function ComposerAutocompleteList({
   status = "ready",
   offline = false,
   onRetry,
+  mentionFooter,
 }: {
   id: string;
   kind: ComposerTriggerKind | null;
@@ -74,6 +75,13 @@ export function ComposerAutocompleteList({
   status?: ComposerListStatus;
   offline?: boolean;
   onRetry?: () => void;
+  /** 시안 I1-d: 멘션 팝업 맨 아래 「에이전트 추가」 한 줄 입구. */
+  mentionFooter?: {
+    label: string;
+    hint: string;
+    onPress: () => void;
+    testId?: string;
+  };
 }) {
   const formatMessage = useFormatMessage();
   if (kind === null) return null;
@@ -139,7 +147,8 @@ export function ComposerAutocompleteList({
       </div>
     );
   }
-  if (candidates.length === 0) return null;
+  const showFooter = kind === "mention" && mentionFooter !== undefined;
+  if (candidates.length === 0 && !showFooter) return null;
   // 보조 줄이 있는 목록(AI 주석, AIH-9)은 `쓰는 AI · 부를 수 있는 사람 · 맥 꺼짐` 이 들어갈
   // 폭이 필요하다. 192 에서는 줄이 두세 줄로 접혀 후보 하나가 목록의 반을 먹는다.
   const annotated = candidates.some((candidate) => candidate.agent !== undefined);
@@ -147,104 +156,139 @@ export function ComposerAutocompleteList({
   // 친 글자가 맞춘 별칭이 말줄임에 먹혀 왜 그 줄이 떴는지 말하지 못한다.
   const wide =
     annotated ||
+    showFooter ||
     candidates.some((candidate) => (candidate.member?.aliases?.length ?? 0) > 0);
-  return (
-    <ul
-      id={id}
-      role="listbox"
-      aria-label={formatMessage(spec.listLabelKey)}
-      data-testid={testId}
-      data-composer-popover="list"
-      className={cn(PANEL_CLASS, wide ? "w-pane max-w-full" : "w-pane-sm", className)}
-    >
-      {candidates.map((candidate, index) => {
-        const agent = candidate.agent;
-        const locked = agent?.locked === true;
-        return (
-          <li key={candidate.id}>
-            <button
-              id={`${id}-option-${index}`}
-              type="button"
-              role="option"
-              aria-selected={index === highlight}
-              data-testid={optionTestId}
-              data-locked={locked ? "" : undefined}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                onChoose(candidate);
-              }}
-              className={cn(
-                "flex w-full gap-x-2 rounded-sm px-2 py-1 text-left text-body",
-                agent ? "items-start" : "flex-wrap items-center",
-                index === highlight
-                  ? "bg-accent-soft active:bg-surface-pressed"
-                  : "hover:bg-surface-hover active:bg-surface-pressed",
-                // 못 부르는 에이전트는 흐리게: 고를 수는 있다(보내기 전 composer 위 한 줄이 말한다).
-                // 강조된 줄은 흐리지 않는다(accent-soft 위 muted 의 대비). 자물쇠가 잠금을 말한다.
-                locked && index !== highlight ? "text-ink-muted" : "text-ink"
-              )}
-            >
-              {candidate.member ? (
-                // 사진이 곧 신원이다 (#3821). 줄이 두 줄로 감겨도 아바타는 첫 줄에 붙는다.
-                <MemberAvatar member={candidate.member} size="sm" />
-              ) : null}
-              {agent ? (
-                // 에이전트 줄은 두 칸이다: 왼쪽(이름 줄 + 보조 줄, 이름은 이 칸 안에서 감싼다)과
-                // 오른쪽 칩(첫 줄에 붙은 고정 칸). 한 줄 flex-wrap 으로 두면 긴 표시 이름이 칩을
-                // 다음 줄로 밀어낸다(design-review H).
-                <>
-                  <span className="min-w-0 flex-1" data-testid="mention-agent-main">
-                    <span className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="break-words">{candidate.lead}</span>
-                      {locked && (
-                        <Lock
-                          className="size-3 shrink-0 self-center"
-                          aria-hidden="true"
-                          data-testid="mention-locked-mark"
-                        />
-                      )}
-                      {candidate.hint !== "" && (
-                        <span className="min-w-0 break-words text-meta text-ink-muted">
-                          {candidate.hint}
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      className="block break-words text-meta text-ink-muted"
-                      data-testid="mention-agent-line"
-                    >
-                      {agent.line}
-                    </span>
-                  </span>
-                  {agent.badge && (
-                    <span
-                      className="shrink-0 self-start rounded-full bg-surface-muted px-2 text-timestamp text-ink-muted"
-                      data-testid="mention-badge"
-                    >
-                      {agent.badge}
-                    </span>
+  const listItems = candidates.map((candidate, index) => {
+    const agent = candidate.agent;
+    const locked = agent?.locked === true;
+    return (
+      <li key={candidate.id}>
+        <button
+          id={`${id}-option-${index}`}
+          type="button"
+          role="option"
+          aria-selected={index === highlight}
+          data-testid={optionTestId}
+          data-locked={locked ? "" : undefined}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            onChoose(candidate);
+          }}
+          className={cn(
+            "flex w-full gap-x-2 rounded-sm px-2 py-1 text-left text-body",
+            agent ? "items-start" : "flex-wrap items-center",
+            index === highlight
+              ? "bg-accent-soft active:bg-surface-pressed"
+              : "hover:bg-surface-hover active:bg-surface-pressed",
+            // 못 부르는 에이전트는 흐리게: 고를 수는 있다(보내기 전 composer 위 한 줄이 말한다).
+            // 강조된 줄은 흐리지 않는다(accent-soft 위 muted 의 대비). 자물쇠가 잠금을 말한다.
+            locked && index !== highlight ? "text-ink-muted" : "text-ink"
+          )}
+        >
+          {candidate.member ? (
+            // 사진이 곧 신원이다 (#3821). 줄이 두 줄로 감겨도 아바타는 첫 줄에 붙는다.
+            <MemberAvatar member={candidate.member} size="sm" />
+          ) : null}
+          {agent ? (
+            // 에이전트 줄은 두 칸이다: 왼쪽(이름 줄 + 보조 줄, 이름은 이 칸 안에서 감싼다)과
+            // 오른쪽 칩(첫 줄에 붙은 고정 칸). 한 줄 flex-wrap 으로 두면 긴 표시 이름이 칩을
+            // 다음 줄로 밀어낸다(design-review H).
+            <>
+              <span className="min-w-0 flex-1" data-testid="mention-agent-main">
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="break-words">{candidate.lead}</span>
+                  {locked && (
+                    <Lock
+                      className="size-3 shrink-0 self-center"
+                      aria-hidden="true"
+                      data-testid="mention-locked-mark"
+                    />
                   )}
-                </>
-              ) : (
-                <>
-                  {candidate.mark === "private-channel" && (
-                    // 사이드바·⌘K 와 같은 글리프이고 같은 자리다(이름 앞, `#` 대신).
-                    // 행의 접근 이름은 방 이름이 진다 — 그 두 표면도 같은 규율이다.
-                    <Lock className="size-4 shrink-0" aria-hidden="true" />
-                  )}
-                  <span className="line-clamp-2 break-words">{candidate.lead}</span>
                   {candidate.hint !== "" && (
-                    <span className="min-w-0 flex-1 truncate text-meta text-ink-muted">
+                    <span className="min-w-0 break-words text-meta text-ink-muted">
                       {candidate.hint}
                     </span>
                   )}
-                </>
+                </span>
+                <span
+                  className="block break-words text-meta text-ink-muted"
+                  data-testid="mention-agent-line"
+                >
+                  {agent.line}
+                </span>
+              </span>
+              {agent.badge && (
+                <span
+                  className="shrink-0 self-start rounded-full bg-surface-muted px-2 text-timestamp text-ink-muted"
+                  data-testid="mention-badge"
+                >
+                  {agent.badge}
+                </span>
               )}
+            </>
+          ) : (
+            <>
+              {candidate.mark === "private-channel" && (
+                // 사이드바·⌘K 와 같은 글리프이고 같은 자리다(이름 앞, `#` 대신).
+                // 행의 접근 이름은 방 이름이 진다 — 그 두 표면도 같은 규율이다.
+                <Lock className="size-4 shrink-0" aria-hidden="true" />
+              )}
+              <span className="line-clamp-2 break-words">{candidate.lead}</span>
+              {candidate.hint !== "" && (
+                <span className="min-w-0 flex-1 truncate text-meta text-ink-muted">
+                  {candidate.hint}
+                </span>
+              )}
+            </>
+          )}
+        </button>
+      </li>
+    );
+  });
+
+  const popoverClass = cn(PANEL_CLASS, wide ? "w-pane max-w-full" : "w-pane-sm", className);
+  const Root = showFooter ? "div" : "ul";
+  return (
+    <Root
+      id={showFooter ? undefined : id}
+      role={showFooter ? undefined : "listbox"}
+      aria-label={showFooter ? undefined : formatMessage(spec.listLabelKey)}
+      data-testid={showFooter ? undefined : testId}
+      data-composer-popover="list"
+      className={popoverClass}
+    >
+      {showFooter ? (
+        <>
+          {candidates.length > 0 && (
+            <ul
+              id={id}
+              role="listbox"
+              aria-label={formatMessage(spec.listLabelKey)}
+              data-testid={testId}
+            >
+              {listItems}
+            </ul>
+          )}
+          <div className={candidates.length > 0 ? "mt-1 border-t border-line pt-1" : undefined}>
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={mentionFooter.onPress}
+              data-testid={mentionFooter.testId ?? "composer-mention-add-agent"}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-body font-semibold text-ink hover:bg-surface-hover focus-visible:focus-ring active:bg-surface-pressed"
+            >
+              <UserPlus className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              <span className="shrink-0">{mentionFooter.label}</span>
+              <span className="ml-auto min-w-0 truncate text-meta font-normal text-ink-muted">
+                {mentionFooter.hint}
+              </span>
             </button>
-          </li>
-        );
-      })}
-    </ul>
+          </div>
+        </>
+      ) : (
+        listItems
+      )}
+    </Root>
   );
 }
 

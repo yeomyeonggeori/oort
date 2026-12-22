@@ -10,6 +10,7 @@ import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
 import { osNotifier } from "@/features/notifications/osNotifier";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
+import { ThemeTryOnBar } from "@/features/settings/appearance/ThemeTryOnBar";
 import { startPwa } from "@/features/pwa/store";
 import { listenForWorkHostLedger } from "@/lib/tauri";
 import { hasAnyPersistedSession, initSessionStore, workHostLedgerSnapshot } from "@/lib/session";
@@ -80,6 +81,7 @@ function render(locale: AppLocale) {
     <LocaleProvider locale={locale}>
       <AccountQueryProvider>
         <div className="flex h-full min-h-0 flex-col">
+          <ThemeTryOnBar />
           <PwaBanner />
           <div className="min-h-0 flex-1 overflow-y-auto">
             <App />

@@ -50,6 +50,27 @@ export const catalog: MessageCatalog = {
       "value": "Impossible de charger les photos et vidéos"
     }
   ],
+  "attachments.mediaList.limitBytes": [
+    {
+      "type": 0,
+      "value": "Vous pouvez sélectionner jusqu’à 300 Mo à la fois"
+    }
+  ],
+  "attachments.mediaList.limitCount": [
+    {
+      "type": 0,
+      "value": "Vous pouvez sélectionner jusqu’à "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " éléments à la fois"
+    }
+  ],
   "attachments.mediaList.loading": [
     {
       "type": 0,
@@ -84,6 +105,103 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Réessayer"
+    }
+  ],
+  "attachments.mediaList.save": [
+    {
+      "type": 0,
+      "value": "Enregistrer"
+    }
+  ],
+  "attachments.mediaList.savedDone": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " enregistrés"
+    }
+  ],
+  "attachments.mediaList.savedPartial": [
+    {
+      "type": 2,
+      "value": "succeeded",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " enregistrés · "
+    },
+    {
+      "type": 2,
+      "value": "failed",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " échecs"
+    }
+  ],
+  "attachments.mediaList.saveStopped": [
+    {
+      "type": 0,
+      "value": "Enregistrement arrêté"
+    }
+  ],
+  "attachments.mediaList.savingProgress": [
+    {
+      "type": 0,
+      "value": "Enregistrement "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.select": [
+    {
+      "type": 0,
+      "value": "Sélectionner"
+    }
+  ],
+  "attachments.mediaList.selectedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " sélectionnés"
+    }
+  ],
+  "attachments.mediaList.stop": [
+    {
+      "type": 0,
+      "value": "Arrêter"
+    }
+  ],
+  "attachments.mediaList.tileOrder": [
+    {
+      "type": 0,
+      "value": "Sélectionné n° "
+    },
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
     }
   ],
   "attachments.mediaList.tilePhoto": [

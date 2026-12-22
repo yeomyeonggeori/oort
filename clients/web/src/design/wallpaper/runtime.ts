@@ -2,7 +2,14 @@ import { useSyncExternalStore } from "react";
 import { isWallpaperAnimationEnabled, type WallpaperRef } from "@momo/core/design/appearance";
 import type { Mode } from "@momo/core/design/themes";
 import { WALLPAPER_MIN_WINDOW_PX, isKnownWallpaper } from "@momo/core/design/wallpaper";
-import { getAppearance, subscribeSystemScheme, subscribeTheme, systemScheme, updateAppearance } from "@/design/theme";
+import {
+  getEffectiveAppearance,
+  isTryOnActive,
+  subscribeEffectiveAppearance,
+  subscribeSystemScheme,
+  systemScheme,
+  updateAppearance,
+} from "@/design/theme";
 import { isMacDesktop } from "@/lib/tauri";
 import { ANIMATED_WALLPAPER_OPEN } from "./animatedFlag";
 import { defaultWallpaperCrashGuard, type WallpaperCrashGuard } from "./crashGuard";
@@ -513,8 +520,11 @@ function browserDeps(): WallpaperRuntimeDeps {
     root,
     macDesktop: isMacDesktop(),
     readVar: (name) => getComputedStyle(root).getPropertyValue(name),
-    appearance: { get: getAppearance, subscribe: subscribeTheme },
-    clearWallpaper: () => updateAppearance({ wallpaper: undefined }),
+    // 입어 보기 중에는 입어 본 모양을 읽는다(#6245). 모르는 id를 거두는 쓰기는 입어 보기 동안 저장 0건이어야 하므로 건너뛴다.
+    appearance: { get: getEffectiveAppearance, subscribe: subscribeEffectiveAppearance },
+    clearWallpaper: () => {
+      if (!isTryOnActive()) updateAppearance({ wallpaper: undefined });
+    },
     photo: {
       get: store.getView,
       subscribe: store.subscribe,

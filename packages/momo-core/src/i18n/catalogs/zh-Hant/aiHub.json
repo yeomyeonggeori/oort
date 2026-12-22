@@ -188,6 +188,7 @@
   "aiHub.glossary.costMeaning": "顯示回覆費用的負擔方，可能標示為個人訂閱、個人 API 金鑰、團隊或外部服務營運者。",
   "aiHub.glossary.externalConnectionMeaning": "oort 與其他服務的連線方式，包含應用程式、頻道傳入 URL、傳送到外部的通知以及外部代理。",
   "aiHub.externalRow.outgoingTitle": "傳送到外部的通知",
+  "aiHub.externalRow.outgoingDetail2": "可依整個工作區（僅公開頻道）或指定頻道（多個公開頻道或1個已加入的私密頻道）設定範圍。不會傳送私訊、群組私訊或機密頻道。",
   "aiHub.externalRow.outgoingSettingsLine": "事件訂閱已移至「AI › 外部連線 › 傳送到外部的通知」。",
   "aiHub.externalRow.externalAgentsSummary": "將外部執行的代理新增為成員。連線資訊僅在核發後顯示一次。",
   "aiHub.externalRow.externalAgentsDetail1": "將外部執行的代理新增為此工作區的成員。",

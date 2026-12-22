@@ -195,8 +195,8 @@ export function WebhookDetailPanel({
               data-testid={`webhook-test-result-${installation.id}`}
             >
               {formatMessage("inboundWebhooks.row.testSignalDone", {
-                jobs: testResult.jobsCreated,
-                prs: testResult.prsCreated,
+                jobs: 0,
+                prs: 0,
               })}
             </p>
           )}
@@ -243,17 +243,18 @@ export function WebhookDetailPanel({
                 data-testid="webhook-delivery-item"
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <StatusChip tone={entry.outcome === "accepted" ? "ok" : "warn"}>
-                    {entry.outcome === "accepted"
-                      ? formatMessage("inboundWebhooks.row.deliveriesOutcomeAccepted")
-                      : formatDeliveryRejectionCode(
-                          formatMessage,
-                          entry.rejectionCode
-                        )}
-                  </StatusChip>
-                  {entry.isTest && (
+                  {entry.outcome === "test" ? (
                     <StatusChip tone="muted">
                       {formatMessage("inboundWebhooks.row.deliveriesTestBadge")}
+                    </StatusChip>
+                  ) : (
+                    <StatusChip tone={entry.outcome === "accepted" ? "ok" : "warn"}>
+                      {entry.outcome === "accepted"
+                        ? formatMessage("inboundWebhooks.row.deliveriesOutcomeAccepted")
+                        : formatDeliveryRejectionCode(
+                            formatMessage,
+                            entry.rejectionCode
+                          )}
                     </StatusChip>
                   )}
                   <span className="text-ink-muted" data-numeric>
@@ -263,7 +264,7 @@ export function WebhookDetailPanel({
                 <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink-muted">
                   <span data-numeric>
                     {formatMessage("inboundWebhooks.row.deliveriesMeta", {
-                      bytes: entry.payloadBytes,
+                      bytes: entry.bodyBytes,
                       redacted: entry.redactedCount,
                     })}
                   </span>

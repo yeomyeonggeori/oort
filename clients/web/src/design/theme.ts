@@ -209,11 +209,11 @@ export function applyAccent(accent: AccentId, doc?: ThemeDocument): void {
 // 모른다(둘 다로 본다). 단일 모드 규칙을 가짜 참조로 재는 시험이 이 조회를 갈아 끼운다.
 let modesLookup: ModesLookup | undefined;
 
-/** 내 테마(`user:`)의 모드는 그 바탕의 모드다(#6186). 다크만 있는 카탈로그 위의 내 테마는 다크로 못 박는다. */
+/** 내 테마(`user:`)의 모드는 그 바탕의 모드다(#6186). 입어 보기 중인 임시 내 테마도 여기서 푼다(#6245). */
 const userAwareModes: ModesLookup = (ref) => {
   const id = userThemeIdOf(ref);
   if (id === null) return catalogModesLookup(ref);
-  const theme = getUserTheme(id);
+  const theme = getPreviewUserTheme(id) ?? getUserTheme(id);
   return theme ? modesOf(theme.base) : undefined;
 };
 
@@ -364,8 +364,46 @@ let effectiveAppearance: AppearanceState = localAppearance;
 let followingWorkspaceDefault = false;
 const listeners = new Set<() => void>();
 
+/** 입어 보기 중인 임시 덮어쓰기(#6245). 메모리에만 두며 `localStorage`를 만지지 않는다. */
+let previewOverride: { readonly state: AppearanceState; readonly userTheme: UserTheme | null } | null = null;
+const previewListeners = new Set<() => void>();
+
 function notify(): void {
   for (const listener of listeners) listener();
+}
+
+function notifyPreview(): void {
+  for (const listener of previewListeners) listener();
+}
+
+/** 지금 화면에 실제로 그려지는 외양(입어 보기 중이면 임시 모양, 아니면 저장된·공간 기본 모양). */
+export function getEffectiveAppearance(): AppearanceState {
+  return previewOverride?.state ?? effectiveAppearance;
+}
+
+/** 입어 보기 중인 메모리 전용 내 테마 조회. */
+export function getPreviewUserTheme(id: string): UserTheme | null {
+  return previewOverride?.userTheme?.id === id ? previewOverride.userTheme : null;
+}
+
+/** 지금 입어 보기 중인지 여부. 참인 동안 부트 캐시 등 저장소 쓰기는 0건이다. */
+export function isTryOnActive(): boolean {
+  return previewOverride !== null;
+}
+
+/** 입어 보기 임시 덮어쓰기를 켜거나(`next`) 걷는다(`null`). 저장소 쓰기는 0건이다. */
+export function setAppearancePreview(next: { readonly state: AppearanceState; readonly userTheme: UserTheme | null } | null): void {
+  previewOverride = next;
+  applyAppearance(next?.state ?? effectiveAppearance, { storage: null });
+  notifyPreview();
+}
+
+/** 입어 보기 덮어쓰기 변동 구독(`startDerivedTheme`가 듣는다). */
+export function subscribePreview(listener: () => void): () => void {
+  previewListeners.add(listener);
+  return () => {
+    previewListeners.delete(listener);
+  };
 }
 
 function syncEffective(forceApply: boolean): void {
@@ -482,6 +520,19 @@ export function subscribeTheme(listener: () => void): () => void {
   };
 }
 
+/**
+ * 화면에 그리는 쪽(배경 · 유리 · 말풍선 · 스레드 배치)의 구독: 저장된 모양이 바뀔 때와 입어 보기 덮어쓰기가 켜지거나 걷힐 때
+ * 모두 부른다(#6245). 입어 본 모양과 적용한 모양이 같은 소비자를 지나게 하는 길이다. 저장소는 건드리지 않는다.
+ */
+export function subscribeEffectiveAppearance(listener: () => void): () => void {
+  const offTheme = subscribeTheme(listener);
+  const offPreview = subscribePreview(listener);
+  return () => {
+    offTheme();
+    offPreview();
+  };
+}
+
 export function getTheme(): ThemeChoice {
   return effectiveAppearance.scheme;
 }
@@ -577,6 +628,11 @@ export function useAppearance(): AppearanceState {
   return useSyncExternalStore(subscribeTheme, getAppearance, getAppearance);
 }
 
+/** 화면에 실제로 그려지는 외양 전체(입어 보기 중이면 입어 본 모양). 설정 행처럼 저장값을 고치는 곳은 `useAppearance`를 쓴다. */
+export function useEffectiveAppearance(): AppearanceState {
+  return useSyncExternalStore(subscribeEffectiveAppearance, getEffectiveAppearance, getEffectiveAppearance);
+}
+
 export function useThemeRef(): ThemeRef {
   return useSyncExternalStore(subscribeTheme, getThemeRef, getThemeRef);
 }
@@ -589,12 +645,14 @@ export function useFollowingWorkspaceDefault(): boolean {
 export function reloadAppearanceForTest(): void {
   unsaved = [];
   persistQueued = false;
+  previewOverride = null;
   workspaceDefault = null;
   localAppearance = readStorage();
   effectiveAppearance = localAppearance;
   followingWorkspaceDefault = false;
   applyAppearance(effectiveAppearance);
   notify();
+  notifyPreview();
 }
 
 // ---- 지금 이 기기의 시스템은 어느 쪽인가 -------------------------------------

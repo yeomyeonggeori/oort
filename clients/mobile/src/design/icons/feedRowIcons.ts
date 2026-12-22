@@ -21,6 +21,7 @@ export const FEED_BADGE_ICONS = {
   reply: require('./reply12.png') as ImageSourcePropType,
   thread: require('./messages-square12.png') as ImageSourcePropType,
   done: require('./circle-check12.png') as ImageSourcePropType,
+  renotify: require('./bell.png') as ImageSourcePropType,
   failed: require('./request-loop/circle-x.png') as ImageSourcePropType,
   cancelled: require('./request-loop/octagon.png') as ImageSourcePropType,
   warn: require('./clock.png') as ImageSourcePropType,

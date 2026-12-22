@@ -1004,6 +1004,44 @@ MIGRATION_FNS, MIGRATION_TRIGGERS = load_migration_catalog()
 CALL_RE = re.compile(r"\b([a-z_][a-z0-9_]*)\s*\(", re.I)
 
 
+# #8041: a plpgsql `IF … has_table_privilege('public.t', 'SELECT') … THEN … END IF;` never
+# runs its body for a role that lacks SELECT on t, so a read of t inside it needs no grant.
+# Only that shape is recognised. The guards must be joined by AND (an OR or a negated guard
+# proves nothing), the block must hold no nested IF/ELSE, and only the guarded tables' own
+# FROM/JOIN references are dropped: every other table in the block still counts.
+PRIVILEGE_IF_RE = re.compile(
+    r"\bIF\b(?P<cond>(?:(?!\bTHEN\b|;)[\s\S])*)\bTHEN\b"
+    r"(?P<body>(?:(?!\bIF\b|\bELSE\b|\bELSIF\b)[\s\S])*)\bEND\s+IF\b",
+    re.I,
+)
+SELECT_GUARD_RE = re.compile(
+    r"(?P<neg>\bNOT\s+)?(?:pg_catalog\.)?has_table_privilege\(\s*"
+    r"'(?:public\.)?(?P<table>[a-z][a-z0-9_]*)'\s*,\s*'SELECT'\s*\)",
+    re.I,
+)
+
+
+def drop_privilege_guarded_reads(body):
+    if "has_table_privilege" not in body.lower():
+        return body
+    body = re.sub(r"--[^\n]*", "", body)
+
+    def unguard(m):
+        guards = list(SELECT_GUARD_RE.finditer(m.group("cond")))
+        if (
+            not guards
+            or re.search(r"\bOR\b", m.group("cond"), re.I)
+            or any(g.group("neg") for g in guards)
+        ):
+            return m.group(0)
+        names = "|".join(sorted({g.group("table").lower() for g in guards}))
+        return re.sub(
+            rf"\b(?:FROM|JOIN)\s+(?:public\.)?(?:{names})\b", "", m.group(0), flags=re.I
+        )
+
+    return PRIVILEGE_IF_RE.sub(unguard, body)
+
+
 def invoker_closure(fn_name, seen, definers):
     name = fn_name.lower()
     if name in seen:
@@ -1015,7 +1053,7 @@ def invoker_closure(fn_name, seen, definers):
     if info["definer"]:
         definers.append((name, info["file"]))
         return ""
-    chunks = [info["body"]]
+    chunks = [drop_privilege_guarded_reads(info["body"])]
     for called in CALL_RE.findall(info["body"]):
         chunks.append(invoker_closure(called, seen, definers))
     return "\n".join(chunks)
@@ -1252,6 +1290,26 @@ print(
     "[test-notifier-role-grants] ok: sabotage GRANT DELETE ON outbox → RED "
     f"({[p for p in probs_c if 'DELETE' in p][0]})"
 )
+
+# (c2) #8041: the privilege guard excuses exactly the tables it names → anything looser is RED.
+GUARDED_FN = "inbox_item_reasons_consistent"
+guarded_body = MIGRATION_FNS[GUARDED_FN]["body"]
+STATE_GUARD = "AND pg_catalog.has_table_privilege('public.signal_state', 'SELECT')"
+if guarded_body.count(STATE_GUARD) != 1:
+    fail(f"{GUARDED_FN} no longer carries the signal_state guard this control edits")
+for label, sabotaged in (
+    ("drop the signal_state guard", guarded_body.replace(STATE_GUARD, "")),
+    ("join the guard with OR", guarded_body.replace(STATE_GUARD, STATE_GUARD.replace("AND", "OR", 1))),
+    ("negate the guard", guarded_body.replace(STATE_GUARD, STATE_GUARD.replace("AND", "AND NOT", 1))),
+    ("read signal_state outside the guard", guarded_body + "\nPERFORM 1 FROM signal_state;\n"),
+):
+    MIGRATION_FNS[GUARDED_FN]["body"] = sabotaged
+    used_c2, _ = collect_used()
+    MIGRATION_FNS[GUARDED_FN]["body"] = guarded_body
+    probs_c2 = compare({t: v for t, v in used_c2.items() if t in real}, grants, real)
+    if not any("statement SELECT signal_state not in GRANT" in p for p in probs_c2):
+        fail(f"sabotage {label} stayed GREEN (problems={probs_c2})")
+    print(f"[test-notifier-role-grants] ok: sabotage {label} → RED (signal_state)")
 
 # (d) #3377: the grant the v0.1.16 share retention sweep lacked. Drop it → RED.
 col_d = {t: set(c) for t, c in COLUMN_GRANTS.items()}

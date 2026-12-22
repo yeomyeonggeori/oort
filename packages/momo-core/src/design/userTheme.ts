@@ -22,6 +22,7 @@ export const WEB_USER_THEMES_ENTRY = "momo.web.userThemes.v1";
 export const USER_THEME_MAX = 20;
 export const USER_THEME_MAX_BYTES = 8192;
 export const USER_THEME_NAME_MAX = 40;
+export const USER_THEME_ORIGIN_NAME_MAX = 80;
 
 /** 모드별로 고치는 아홉 역할(§11.4의 `overrides` 허용 키). */
 export const USER_THEME_OVERRIDE_KEYS = [
@@ -55,6 +56,28 @@ export interface UserThemeMark {
 }
 export type UserThemeMarks = Readonly<Partial<Record<UserThemeMarkKey, UserThemeMark>>>;
 
+/**
+ * 이 기기의 내 테마 출처 기록(#6245, ADR-0186 증보 2026-12-03 A C10-22 5 · C10-24 3).
+ * 파일로 내보내거나 다시 공유할 때는 어떤 길에도 싣지 않는다(이 기기의 목록에만 남는다).
+ */
+export type UserThemeOrigin =
+  | {
+      readonly kind: "received";
+      /** 원글을 쓴 사람의 표시 이름(제어 문자 제거, 글로만 그린다). */
+      readonly from: string;
+      /** 받은 시각(UTC ms, 0 이상의 정수). */
+      readonly receivedAtMs: number;
+      /** 처음 고쳐 저장한 뒤에는 `true` — 내 것이 되었고 원래 사람의 세팅에서 시작했음을 표시한다. */
+      readonly edited?: true;
+    }
+  | {
+      readonly kind: "file";
+      /** 가져온 파일 이름(제어 문자 제거, 글로만 그린다). */
+      readonly fileName: string;
+      /** 처음 고쳐 저장한 뒤에는 `true`. */
+      readonly edited?: true;
+    };
+
 export interface UserTheme {
   /** `user:<id>`의 id(카탈로그와 같은 문법). */
   readonly id: string;
@@ -67,6 +90,8 @@ export interface UserTheme {
    * 실제로 값이 달라진 항목만 바뀐다(`markUserThemeChanges`).
    */
   readonly marks?: UserThemeMarks;
+  /** 받은 세팅이나 파일에서 가져온 내 테마의 출처(이 기기에만 저장, 내보내기 0건). */
+  readonly origin?: UserThemeOrigin;
 }
 
 /** 바탕: 첫 파티 id 또는 **카탈로그에 있는** 항목. 없어진 카탈로그 id는 바탕이 될 수 없다(편집기가 모드 0개로 서지 않게). */
@@ -170,6 +195,32 @@ export function normalizeUserThemeMarks(raw: unknown): UserThemeMarks | undefine
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** 출처 이름: 제어 문자를 빼고 공백을 한 칸으로 줄인 1~80자. 비거나 길면 `null`. */
+function normalizeOriginLabel(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const label = stripControlChars(raw).replace(/\s+/g, " ").trim();
+  if (label.length === 0 || [...label].length > USER_THEME_ORIGIN_NAME_MAX) return null;
+  return label;
+}
+
+/** 출처 기록 정규화: 아는 갈래(`received` · `file`)와 유효한 값만 남긴다. 틀리면 `undefined`. */
+export function normalizeUserThemeOrigin(raw: unknown): UserThemeOrigin | undefined {
+  if (!isRecord(raw)) return undefined;
+  const edited = raw.edited === true ? ({ edited: true as const }) : {};
+  if (raw.kind === "received") {
+    const from = normalizeOriginLabel(raw.from);
+    const time = raw.receivedAtMs;
+    if (from === null || typeof time !== "number" || !Number.isSafeInteger(time) || time < 0) return undefined;
+    return { kind: "received", from, receivedAtMs: time, ...edited };
+  }
+  if (raw.kind === "file") {
+    const fileName = normalizeOriginLabel(raw.fileName);
+    if (fileName === null) return undefined;
+    return { kind: "file", fileName, ...edited };
+  }
+  return undefined;
+}
+
 /** 내 테마 하나를 읽는다. id · 이름 · 바탕 가운데 하나라도 틀리면 `null`(그 항목만 버린다). */
 export function normalizeUserTheme(raw: unknown): UserTheme | null {
   if (!isRecord(raw)) return null;
@@ -177,6 +228,7 @@ export function normalizeUserTheme(raw: unknown): UserTheme | null {
   const name = normalizeUserThemeName(raw.name);
   if (name === null || !isUserThemeBase(raw.base)) return null;
   const marks = normalizeUserThemeMarks(raw.marks);
+  const origin = normalizeUserThemeOrigin(raw.origin);
   return {
     id: raw.id,
     name,
@@ -184,18 +236,28 @@ export function normalizeUserTheme(raw: unknown): UserTheme | null {
     signal: normalizeSignal(raw.signal),
     overrides: normalizeOverrides(raw.overrides),
     ...(marks ? { marks } : {}),
+    ...(origin ? { origin } : {}),
   };
 }
 
-/** 쓸 글. 키 순서는 고정이다. 표식이 없으면 키를 두지 않는다. */
+/** 쓸 글. 키 순서는 고정이다. 표식 · 출처가 없으면 키를 두지 않는다. */
 export function serializeUserTheme(theme: UserTheme): string {
-  const body = { id: theme.id, name: theme.name, base: theme.base, signal: theme.signal, overrides: theme.overrides };
-  return JSON.stringify(theme.marks && Object.keys(theme.marks).length > 0 ? { ...body, marks: theme.marks } : body);
+  const body = {
+    id: theme.id,
+    name: theme.name,
+    base: theme.base,
+    signal: theme.signal,
+    overrides: theme.overrides,
+    ...(theme.marks && Object.keys(theme.marks).length > 0 ? { marks: theme.marks } : {}),
+    ...(theme.origin ? { origin: theme.origin } : {}),
+  };
+  return JSON.stringify(body);
 }
 
 /**
  * 저장 전의 항목(`prev`, 새로 만들면 없음)과 견줘 실제로 값이 달라진 항목(강조색 · 모드별 역할, 고친 값을 걷은 것도 포함)에만
  * 표식을 찍는다. 달라지지 않은 항목의 표식은 그대로 둔다(이름만 바꾸면 표식은 하나도 바뀌지 않는다).
+ * 출처(`origin`)가 있는 기존 테마의 색을 처음 고쳐 저장하면 `edited: true`로 바뀐다(C10-22 5).
  */
 export function markUserThemeChanges(
   prev: UserTheme | undefined,
@@ -205,13 +267,32 @@ export function markUserThemeChanges(
 ): UserTheme {
   if (!Number.isSafeInteger(changedAtMs) || changedAtMs < 0) throw new RangeError("Invalid user theme change time");
   const marks: Partial<Record<UserThemeMarkKey, UserThemeMark>> = { ...prev?.marks };
-  if (JSON.stringify(prev?.signal ?? null) !== JSON.stringify(next.signal)) marks.signal = { source, changedAtMs };
+  let changed = false;
+  if (JSON.stringify(prev?.signal ?? null) !== JSON.stringify(next.signal)) {
+    marks.signal = { source, changedAtMs };
+    changed = true;
+  }
   for (const mode of MODES) {
     for (const key of USER_THEME_OVERRIDE_KEYS) {
-      if ((prev?.overrides[mode]?.[key] ?? null) !== (next.overrides[mode]?.[key] ?? null)) marks[`${mode}.${key}`] = { source, changedAtMs };
+      if ((prev?.overrides[mode]?.[key] ?? null) !== (next.overrides[mode]?.[key] ?? null)) {
+        marks[`${mode}.${key}`] = { source, changedAtMs };
+        changed = true;
+      }
     }
   }
-  const rest: UserTheme = { id: next.id, name: next.name, base: next.base, signal: next.signal, overrides: next.overrides };
+  const baseOrigin = prev === undefined ? next.origin : (prev.origin ?? next.origin);
+  const origin =
+    prev !== undefined && changed && baseOrigin !== undefined
+      ? ({ ...baseOrigin, edited: true as const })
+      : baseOrigin;
+  const rest: UserTheme = {
+    id: next.id,
+    name: next.name,
+    base: next.base,
+    signal: next.signal,
+    overrides: next.overrides,
+    ...(origin ? { origin } : {}),
+  };
   return Object.keys(marks).length > 0 ? { ...rest, marks } : rest;
 }
 

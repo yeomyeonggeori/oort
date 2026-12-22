@@ -1,8 +1,11 @@
 import { AgentUsageLine, HiddenAgentUsage } from "@/features/settings/AgentUsage";
 import {
   useEffect,
+  useId,
   useMemo,
+  useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   useInfiniteQuery,
@@ -16,9 +19,10 @@ import { AI_AGENTS_PANE_KEYS, AI_HUB_NAV_KEYS } from "@momo/core/features/ai/aiH
 import { Activity, Bot, Clock, Layers, Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
-import { AgentIdentityCard } from "./AgentIdentityCard";
+import { AgentIdentityCard, type TeamProfileChangeNoticeView } from "./AgentIdentityCard";
 import { canEditAgentIdentity } from "./identityCardModel";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
@@ -75,6 +79,7 @@ import {
   fetchAgentProfile,
   fetchAgentRunDetail,
   fetchAgentRunSummaries,
+  isPersonalAgentAdminPausedError,
   putAgentPause,
   uuidEq,
   type AgentProfile,
@@ -91,10 +96,16 @@ import {
   lifecycleLabel,
   mergeRunPages,
   normalizedId,
+  personalAgentResumeLock,
+  personalAgentResumeLockReasonKey,
   runStatusLabel,
   signalsForAgent,
   type AgentHubSection,
+  type AgentViewer,
 } from "@momo/core/features/agents/hubModel";
+import { agentOwnerNotificationsScopeKey, canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, isTeamProfileNoticeCandidate, selectTeamProfileChangedNotification, type AgentOwnerNotificationsReader } from "@momo/core/features/agents/ownerNotifications";
+import { isAgentTeamMemoryGrantsAbsent } from "@momo/core/features/memory/agentGrantsModel";
+import { useAgentTeamMemoryGrant } from "@/features/memory/useMemory";
 import { AgentChannelsSection } from "./AgentChannelsSection";
 import { AgentProviderPinSection } from "./AgentProviderPinSection";
 import { EnabledToolsSection } from "./EnabledToolsSection";
@@ -401,6 +412,7 @@ export function AgentHubRoute() {
           </div>
           {/* 머리 행동이 셋이 되며(#2870) 폰 폭에서 줄을 넘긴다. */}
           <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <TryOnHeadSlot />
             {!directoryQuery.isPending && !directoryQuery.isError && (
               <span className="text-meta text-ink-muted" data-numeric>
                 {agents.length}명
@@ -643,6 +655,34 @@ export function AgentHubRoute() {
   );
 }
 
+function useTeamProfileChangedNotice(workspaceId: string, viewer: AgentViewer, agent: RosterMember): TeamProfileChangeNoticeView {
+  const candidate = isTeamProfileNoticeCandidate(viewer, agent);
+  const grantQuery = useAgentTeamMemoryGrant(workspaceId, agent.id, candidate);
+  const eligible = canReadTeamProfileChangedNotice(viewer, agent, grantQuery.data);
+  const scopeKey = agentOwnerNotificationsScopeKey(workspaceId, agent.id, viewer.id);
+  const readerRef = useRef<AgentOwnerNotificationsReader | null>(null);
+  if (readerRef.current === null) readerRef.current = createAgentOwnerNotificationsReader({ scopeKey });
+  const reader = readerRef.current;
+  const state = useSyncExternalStore(reader.subscribe, reader.getState, reader.getState);
+  useEffect(() => {
+    if (!eligible) { reader.purgeScope(`blocked:${scopeKey}`); return; }
+    void reader.read(workspaceId, { agentMemberId: agent.id, viewerMemberId: viewer.id });
+    return () => { reader.purgeScope(); };
+  }, [eligible, reader, scopeKey, workspaceId, agent.id, viewer.id]);
+  if (!candidate) return { status: "hidden" };
+  if (grantQuery.isPending) return { status: "loading" };
+  if (grantQuery.isError) {
+    if (grantQuery.denied || isAgentTeamMemoryGrantsAbsent(grantQuery.error)) return { status: "hidden" };
+    return { status: "error", retry: () => { void grantQuery.refetch(); } };
+  }
+  if (!eligible) return { status: "hidden" };
+  if (state.scopeKey !== scopeKey || state.status === "checking") return { status: "loading" };
+  if (state.status === "denied") return { status: "hidden" };
+  if (state.status === "error") return { status: "error", retry: () => { void grantQuery.refetch().then((r) => { if (!r?.isError) void reader.read(workspaceId, { agentMemberId: agent.id, viewerMemberId: viewer.id }); }); } };
+  const notice = selectTeamProfileChangedNotification(state.data, agent.id, viewer.id);
+  return notice ? { status: "ready", summaryLine: notice.summaryLine } : { status: "empty" };
+}
+
 function AgentProfileSection({
   agent,
   directory,
@@ -659,7 +699,10 @@ function AgentProfileSection({
   const { workspaceId, session } = useSession();
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
-  const viewer = { id: session.member.id, kind: session.member.kind, role: memberFor(directory, session.member.id)?.role };
+  const pauseLockReasonId = useId();
+  const viewerRow = memberFor(directory, session.member.id);
+  const viewer = { id: session.member.id, kind: session.member.kind, role: viewerRow?.status === "active" ? viewerRow.role : undefined };
+  const profileChangeNotice = useTeamProfileChangedNotice(workspaceId, viewer, agent);
   const canReadPrivate = canReadAgentPrivateSettings(viewer, agent);
   const privateTargetId = canReadPrivate ? agent.id : null;
   const handle = useAgentProfile(privateTargetId);
@@ -693,6 +736,15 @@ function AgentProfileSection({
       putAgentPause(workspaceId, agent.id, paused),
     onSuccess: (profile) => {
       client.setQueryData(profileKey(workspaceId, agent.id), profile);
+    },
+    onError: (error) => {
+      if (isPersonalAgentAdminPausedError(error)) {
+        client.setQueryData<AgentProfile>(
+          profileKey(workspaceId, agent.id),
+          (prev) => (prev ? { ...prev, paused: true, pausedByAdmin: true } : prev)
+        );
+        void client.invalidateQueries({ queryKey: profileKey(workspaceId, agent.id) });
+      }
     },
   });
 
@@ -769,6 +821,7 @@ function AgentProfileSection({
         agent
       )}
       offline={offline}
+      profileChangeNotice={profileChangeNotice}
     />
   );
 
@@ -797,7 +850,18 @@ function AgentProfileSection({
     );
   }
 
-  const profilePaused = handle.profile?.paused ?? false;
+  const adminPausedRefused =
+    isPersonalAgentAdminPausedError(pauseMutation.error) &&
+    (handle.profile === null || handle.profile.paused);
+  const profilePaused =
+    adminPausedRefused || (handle.profile ? handle.profile.paused : agent.paused === true);
+  const resumeLock = adminPausedRefused
+    ? "admin_paused"
+    : personalAgentResumeLock(agent, handle.profile, agent.paused);
+  const resumeLocked = resumeLock !== null;
+  const resumeLockReason = resumeLock
+    ? formatMessage(personalAgentResumeLockReasonKey(resumeLock))
+    : null;
   const pausePending = pauseMutation.isPending;
   const currentWork = signals[0];
   const owner = memberFor(directory, agent.ownerHumanId);
@@ -842,7 +906,7 @@ function AgentProfileSection({
           testId="agent-hub-edit-unsupported"
         />
       )}
-      {canReadPrivate && pauseMutation.isError && (
+      {canReadPrivate && pauseMutation.isError && !adminPausedRefused && (
         <InlineBanner
           separator={false}
           message="에이전트 상태를 바꾸지 못했어요. 연결을 확인하고 다시 시도하세요."
@@ -919,27 +983,41 @@ function AgentProfileSection({
           </div>
         </dl>
         {canReadPrivate && (
-        <Button
-          type="button"
-          variant={profilePaused ? "default" : "outline"}
-          size="sm"
-          className="self-start"
-          disabled={offline || !editable}
-          aria-busy={pausePending || undefined}
-          onClick={() => {
-            if (!pausePending) pauseMutation.mutate(!profilePaused);
-          }}
-          data-testid="agent-hub-pause"
-        >
-          {pausePending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {pausePending
-            ? profilePaused
-              ? "재개 중"
-              : "일시정지 중"
-            : profilePaused
-              ? "에이전트 재개"
-              : "에이전트 일시정지"}
-        </Button>
+        <div className="flex flex-col items-start gap-2">
+          <Button
+            type="button"
+            variant={profilePaused ? "default" : "outline"}
+            size="sm"
+            className="self-start"
+            disabled={offline || !editable || resumeLocked}
+            aria-busy={pausePending || undefined}
+            aria-describedby={resumeLockReason ? pauseLockReasonId : undefined}
+            onClick={() => {
+              if (!pausePending && !resumeLocked) pauseMutation.mutate(!profilePaused);
+            }}
+            data-testid="agent-hub-pause"
+          >
+            {pausePending && <Loader2 aria-hidden="true" className="spinner-busy" />}
+            {pausePending
+              ? profilePaused
+                ? "재개 중"
+                : "일시정지 중"
+              : profilePaused
+                ? "에이전트 재개"
+                : "에이전트 일시정지"}
+          </Button>
+          {resumeLockReason && (
+            <p
+              id={pauseLockReasonId}
+              role="status"
+              className="text-meta text-ink-muted"
+              data-testid="agent-hub-pause-lock-reason"
+              data-lock-kind={resumeLock}
+            >
+              {resumeLockReason}
+            </p>
+          )}
+        </div>
         )}
       </section>
 

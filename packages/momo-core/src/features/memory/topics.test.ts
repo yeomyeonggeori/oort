@@ -3,11 +3,16 @@ import { ApiError } from "../../lib/api";
 import { nextSessionEpoch } from "../../lib/sessionStamp";
 import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
+import { createDeferred } from "../../testkit";
 import {
+  createMemoryTopicReader, getMemoryTopic,
   listChannelMemoryTopics, listWorkspaceMemoryTopics,
   readChannelMemoryTopicsPage, readWorkspaceMemoryTopicsPage,
 } from "./api";
-import { describeMemoryTopicItemCount, followEmptyTopicPages } from "./topics";
+import {
+  describeMemoryTopicDetail, describeMemoryTopicItemCount, followEmptyTopicPages,
+  mergeMemoryTopicGroups, parseMemoryTopicDetailResponse,
+} from "./topics";
 
 const WS = "00000000-0000-7000-8000-000000000001", CH = "00000000-0000-7000-8000-000000000201";
 const CH_EMPTY = "00000000-0000-7000-8000-000000000202", TOPIC = "00000000-0000-7000-8000-000000000801";
@@ -232,7 +237,185 @@ describe("memory topics list and paging (#7817)", () => {
     expect(steadyFetch).toHaveBeenCalledTimes(2);
     for (const call of steadyFetch.mock.calls) {
       expect(call[0]).toMatch(/^https:\/\/a\.oort\.test\//);
+      expect((call[1] as RequestInit).cache).toBe("no-store");
       expect(new Headers((call[1] as RequestInit).headers).get("Authorization")).toBe("Bearer token-a");
+    }
+  });
+
+  it("deduplicates duplicate topic ids within a page and across repeated pages (#7903)", async () => {
+    installHost();
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, { topics: [topicWire(), topicWire()] })));
+    const page = await readChannelMemoryTopicsPage(WS, CH);
+    expect(page.topics).toHaveLength(1);
+    const merged = mergeMemoryTopicGroups([{ channelId: CH, topics: page.topics }], [{ channelId: CH, topics: [topicWire(), topicWire({ id: "00000000-0000-7000-8000-000000000802", name: "배포 절차" })] }]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.topics.map((t) => t.id)).toEqual([TOPIC, "00000000-0000-7000-8000-000000000802"]);
+  });
+});
+
+const TOPIC_2 = "00000000-0000-7000-8000-000000000802";
+const CH_PRIVATE = "00000000-0000-7000-8000-000000000203", CH_ARCHIVED = "00000000-0000-7000-8000-000000000204";
+const notFoundBody = { error: { code: "NOT_FOUND", message: "topic not found" } };
+
+describe("single memory topic read (#7893)", () => {
+  it("reads GET memory/topics/{topicId}, distinguishes missing summary from empty list, and treats itemCount as lower bound", async () => {
+    installHost();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ parentId: TOPIC_2, depth: 1, path: ["릴리스", "릴리스 일정"], itemCount: 1500, summary: "금요일 배포 확정", summaryCreatedAtMs: 1_800_000_000_500, hiddenCount: 4, totalCount: 1600, messageBody: "비밀 원문", preview: "미리보기" }) }))
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ itemCount: 2 }) }))
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ summary: "요약 있음", evidence: [] }) }))
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ summary: "  ", summaryCreatedAtMs: 1_800_000_000_900, evidence: [] }) }))
+      .mockResolvedValueOnce(json(200, { topics: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const full = await getMemoryTopic(WS, TOPIC);
+    expect(full).toEqual({
+      id: TOPIC, channelId: CH, parentId: TOPIC_2, depth: 1, name: "릴리스 일정", path: ["릴리스", "릴리스 일정"],
+      itemCount: 1500, summary: "금요일 배포 확정", summaryCreatedAtMs: 1_800_000_000_500,
+      latestItemAtMs: 1_800_000_000_000, evidence: [{ itemId: ITEM, messageId: MSG, channelId: CH, seq: 7 }],
+    });
+    expect("hiddenCount" in full || "totalCount" in full || "messageBody" in full || "preview" in full).toBe(false);
+    expect(describeMemoryTopicDetail(full)).toEqual({ topic: full, count: { confirmedCount: 1500, isLowerBound: true, isExactTotal: false }, hasSummary: true, hasEvidence: true });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect([url, init.method, init.body, init.cache]).toEqual([`https://oort.test/v1/workspaces/${WS}/memory/topics/${TOPIC}`, undefined, undefined, "no-store"]);
+
+    const noSum = describeMemoryTopicDetail(await getMemoryTopic(WS, TOPIC));
+    expect(noSum).toMatchObject({ hasSummary: false, hasEvidence: true, count: { confirmedCount: 2, isLowerBound: true, isExactTotal: false } });
+    expect(noSum.topic.summary).toBeUndefined();
+    expect(describeMemoryTopicDetail(await getMemoryTopic(WS, TOPIC))).toMatchObject({ hasSummary: true, hasEvidence: false, topic: { evidence: [] } });
+    const blankSum = describeMemoryTopicDetail(await getMemoryTopic(WS, TOPIC));
+    expect(blankSum).toMatchObject({ hasSummary: false, hasEvidence: false });
+    expect([blankSum.topic.summary, blankSum.topic.summaryCreatedAtMs]).toEqual([undefined, undefined]);
+    expect(await readChannelMemoryTopicsPage(WS, CH)).toEqual({ topics: [], hasMore: false, pagesRead: 1 });
+
+    for (const bad of [
+      {}, { topic: null }, { topic: topicWire({ itemCount: 0 }) }, { topic: topicWire({ name: "  " }) },
+      { topic: topicWire({ path: [] }) }, { topic: topicWire({ latestItemAtMs: 1.5 }) },
+      { topic: topicWire({ summary: 123 }) }, { topic: topicWire({ parentId: "" }) },
+      { topic: topicWire({ evidence: [{ itemId: ITEM, messageId: MSG, channelId: CH, seq: -1 }] }) },
+    ]) {
+      vi.stubGlobal("fetch", vi.fn(async () => json(200, bad)));
+      await expect(getMemoryTopic(WS, TOPIC)).rejects.toBeInstanceOf(WireShapeError);
+    }
+    await expect(getMemoryTopic(WS, "  ")).rejects.toBeInstanceOf(WireShapeError);
+    const ac = new AbortController(), reason = new Error("topic-cancelled"), neverFetch = vi.fn();
+    ac.abort(reason);
+    vi.stubGlobal("fetch", neverFetch);
+    await expect(getMemoryTopic(WS, TOPIC, { signal: ac.signal })).rejects.toBe(reason);
+    expect(neverFetch).not.toHaveBeenCalled();
+  });
+
+  it("clears previous topic name and itemCount on 404 across guest floor, deletion, revocation, missing topic, and switch-off", async () => {
+    installHost();
+    for (const deny of [json(404, notFoundBody), json(404, notFoundBody), json(404, notFoundBody), json(404, notFoundBody), new Response("", { status: 404 })]) {
+      vi.stubGlobal("fetch", vi.fn()
+        .mockResolvedValueOnce(json(200, { topic: topicWire({ name: "비공개 릴리스 계획", itemCount: 12 }) }))
+        .mockResolvedValueOnce(deny)
+        .mockResolvedValueOnce(json(500, { error: { message: "transient" } })));
+      const reader = createMemoryTopicReader();
+      await reader.read(WS, TOPIC);
+      expect(reader.topic()).toMatchObject({ name: "비공개 릴리스 계획", itemCount: 12 });
+      expect(await reader.read(WS, TOPIC)).toMatchObject({ applied: true, state: { status: "denied", deniedStatus: 404 } });
+      expect([reader.topic(), reader.detail()]).toEqual([null, null]);
+      const snap = JSON.stringify(reader.getState());
+      expect(snap).not.toContain("비공개 릴리스 계획");
+      expect(snap).not.toContain("12");
+      expect(await reader.read(WS, TOPIC)).toMatchObject({ applied: false, discardReason: "denied_lock", state: { status: "denied" } });
+      expect(reader.topic()).toBeNull();
+    }
+  });
+
+  it("discards late responses after topic switch, rejects mismatched topicId, never accumulates itemCount on re-read, and aborts on session switch", async () => {
+    const host = installHost();
+    const slowA = createDeferred<Response>(), fastB = createDeferred<Response>();
+    vi.stubGlobal("fetch", vi.fn((url: RequestInfo | URL) => (String(url).endsWith(TOPIC) ? slowA.promise : fastB.promise)));
+    const reader = createMemoryTopicReader();
+    const pA = reader.read(WS, TOPIC), pB = reader.read(WS, TOPIC_2);
+    fastB.resolve(json(200, { topic: topicWire({ id: TOPIC_2, name: "전환된 주제", itemCount: 4 }) }));
+    await expect(pB).resolves.toMatchObject({ applied: true, state: { status: "granted" } });
+    expect(reader.topic()).toMatchObject({ id: TOPIC_2, name: "전환된 주제", itemCount: 4 });
+    slowA.resolve(json(200, { topic: topicWire({ id: TOPIC, name: "늦게 온 이전 주제", itemCount: 99 }) }));
+    await expect(pA).resolves.toMatchObject({ applied: false, discardReason: "scope_mismatch" });
+    expect(reader.topic()).toMatchObject({ id: TOPIC_2, name: "전환된 주제", itemCount: 4 });
+    expect(JSON.stringify(reader.getState())).not.toContain("늦게 온 이전 주제");
+
+    expect(() => parseMemoryTopicDetailResponse({ topic: topicWire({ id: TOPIC_2 }) }, TOPIC)).toThrow(WireShapeError);
+    expect(parseMemoryTopicDetailResponse({ topic: topicWire({ id: TOPIC }) }, TOPIC.toUpperCase()).id).toBe(TOPIC);
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, { topic: topicWire({ id: TOPIC_2, name: "다른 주제", itemCount: 8 }) })));
+    await expect(getMemoryTopic(WS, TOPIC)).rejects.toBeInstanceOf(WireShapeError);
+    await reader.read(WS, TOPIC);
+    expect(reader.topic()).toBeNull();
+
+    const rereadFetch = vi.fn()
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ itemCount: 3 }) }))
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ itemCount: 3 }) }))
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ itemCount: 2 }) }));
+    vi.stubGlobal("fetch", rereadFetch);
+    const sameReader = createMemoryTopicReader();
+    await sameReader.read(WS, TOPIC);
+    expect(sameReader.topic()?.itemCount).toBe(3);
+    await sameReader.read(WS, TOPIC);
+    expect(sameReader.topic()).toMatchObject({ itemCount: 3, evidence: [{ itemId: ITEM, messageId: MSG, channelId: CH, seq: 7 }] });
+    await sameReader.read(WS, TOPIC);
+    expect(sameReader.topic()?.itemCount).toBe(2);
+    expect(rereadFetch).toHaveBeenCalledTimes(3);
+
+    const inflight = createDeferred<Response>();
+    vi.stubGlobal("fetch", vi.fn(() => inflight.promise));
+    const direct = getMemoryTopic(WS, TOPIC);
+    host.memberId = "00000000-0000-7000-8000-000000000102";
+    nextSessionEpoch();
+    inflight.resolve(json(200, { topic: topicWire() }));
+    await expect(direct).rejects.toMatchObject({ name: "AbortError" });
+    sameReader.syncSession();
+    expect(sameReader.topic()).toBeNull();
+  });
+
+  it("blocks late 200 after faster revocation, contrasts repeated calls, and keeps only server-allowed scope for guest, archived, and private channels", async () => {
+    installHost();
+    for (const status of [404, 403] as const) {
+      const slow200 = createDeferred<Response>();
+      let call = 0;
+      const fetchMock = vi.fn(() => (++call === 1 ? slow200.promise : Promise.resolve(json(status, { error: { message: "denied" } }))));
+      vi.stubGlobal("fetch", fetchMock);
+      const reader = createMemoryTopicReader();
+      const first = reader.read(WS, TOPIC), second = reader.read(WS, TOPIC);
+      await expect(second).resolves.toMatchObject({ applied: true, state: { status: "denied", deniedStatus: status } });
+      slow200.resolve(json(200, { topic: topicWire({ name: "회수 직전 비공개 주제", itemCount: 17 }) }));
+      await expect(first).resolves.toMatchObject({ applied: false, discardReason: "denied_lock" });
+      expect(reader.topic()).toBeNull();
+      expect(JSON.stringify(reader.getState())).not.toContain("회수 직전 비공개 주제");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    }
+
+    const twiceFetch = vi.fn(async () => json(200, { topic: topicWire({ itemCount: 5 }) }));
+    vi.stubGlobal("fetch", twiceFetch);
+    expect(await getMemoryTopic(WS, TOPIC)).toEqual(await getMemoryTopic(WS, TOPIC));
+    expect(twiceFetch).toHaveBeenCalledTimes(2);
+
+    const scopeFetch = vi.fn()
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ itemCount: 1, guestJoinedAt: 100, hiddenCount: 6 }) }))
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ channelId: CH_ARCHIVED, name: "보관 채널 결정", archived: true, totalCount: 10 }) }))
+      .mockResolvedValueOnce(json(200, { topic: topicWire({ channelId: CH_PRIVATE, name: "비공개 채널 결정", itemCount: 4 }) }))
+      .mockResolvedValueOnce(json(404, notFoundBody));
+    vi.stubGlobal("fetch", scopeFetch);
+
+    const guestDetail = describeMemoryTopicDetail(await getMemoryTopic(WS, TOPIC));
+    expect(guestDetail).toMatchObject({ hasSummary: false, hasEvidence: true, count: { confirmedCount: 1, isLowerBound: true, isExactTotal: false } });
+    expect("guestJoinedAt" in guestDetail.topic || "hiddenCount" in guestDetail.topic).toBe(false);
+    const archived = await getMemoryTopic(WS, TOPIC);
+    expect(archived).toMatchObject({ channelId: CH_ARCHIVED, name: "보관 채널 결정" });
+    expect("archived" in archived || "totalCount" in archived).toBe(false);
+    const privReader = createMemoryTopicReader();
+    await privReader.read(WS, TOPIC);
+    expect(privReader.topic()).toMatchObject({ channelId: CH_PRIVATE, name: "비공개 채널 결정", itemCount: 4 });
+    await privReader.read(WS, TOPIC);
+    expect(privReader.topic()).toBeNull();
+    expect(JSON.stringify(privReader.getState())).not.toContain("비공개 채널 결정");
+    for (const [, init] of scopeFetch.mock.calls as Array<[string, RequestInit]>) {
+      expect(init.method).toBeUndefined();
+      expect(init.body).toBeUndefined();
+      expect(init.cache).toBe("no-store");
     }
   });
 });

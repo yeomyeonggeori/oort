@@ -170,5 +170,12 @@
   "directory.agentLifecycle.unreadable": "상태를 볼 수 없음",
   "directory.hubDetail.status": "상태",
   "directory.hubDetail.started": "시작",
-  "directory.hubDetail.model": "모델"
+  "directory.hubDetail.model": "모델",
+  "directory.profileChangeNotice.regionLabel": "관리자 프로필 변경 알림",
+  "directory.profileChangeNotice.loading": "관리자 프로필 변경 알림을 불러오는 중이에요.",
+  "directory.profileChangeNotice.loadFailed": "프로필 변경 알림을 불러오지 못했어요. 다시 시도해 주세요.",
+  "directory.profileChangeNotice.retry": "다시 시도",
+  "directory.profileChangeNotice.retryLabel": "프로필 변경 알림 다시 시도",
+  "directory.agentPause.adminPausedReason": "관리자가 이 개인 에이전트를 멈췄어요. 관리자가 풀어야 재개할 수 있어요.",
+  "directory.agentPause.unverifiedReason": "이 서버가 관리자 중지 여부를 알려 주지 않아 확인 전에는 재개할 수 없어요."
 }

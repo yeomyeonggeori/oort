@@ -179,3 +179,32 @@ export function canReadAgentPrivateSettings(viewer: AgentViewer | null | undefin
 export function canManageAgentConnection(viewer: AgentViewer | null | undefined, agent: PersonalAgentFacts & Pick<RosterMember, "ownerHumanId" | "owner">, mayManageTeam: boolean): boolean {
   return isPersonalAgent(agent) ? isPersonalAgentOwner(viewer, agent) : mayManageTeam;
 }
+
+/**
+ * 개인 에이전트 주인 화면의 「에이전트 재개」 잠금 판정 (ADR-0229 D1-3 · R05 · R06, #7996).
+ *
+ * - 개인 에이전트가 아니거나 일시정지 상태가 아니면 잠그지 않는다(`null`).
+ * - 서버가 `pausedByAdmin: true`를 주면 관리자 중지(`"admin_paused"`): 주인 재개는 409이므로 잠근다.
+ * - 서버가 `pausedByAdmin` 불리언 구분값을 주지 않으면(`undefined` 등) 확인 전까지 잠근다(`"unverified"`).
+ * - 서버가 명시적으로 `pausedByAdmin: false`를 준 경우에만 주인 재개를 연다(`null`).
+ */
+export type PersonalAgentResumeLock = "admin_paused" | "unverified";
+
+export function personalAgentResumeLock(
+  agent: PersonalAgentFacts,
+  profile: Pick<AgentProfile, "paused" | "pausedByAdmin"> | null | undefined,
+  rosterPaused?: boolean
+): PersonalAgentResumeLock | null {
+  if (!isPersonalAgent(agent)) return null;
+  const paused = profile ? profile.paused === true : rosterPaused === true;
+  if (!paused) return null;
+  if (profile?.pausedByAdmin === true) return "admin_paused";
+  if (profile?.pausedByAdmin === false) return null;
+  return "unverified";
+}
+
+export function personalAgentResumeLockReasonKey(lock: PersonalAgentResumeLock): PlainMessageKey {
+  return lock === "admin_paused"
+    ? "directory.agentPause.adminPausedReason"
+    : "directory.agentPause.unverifiedReason";
+}

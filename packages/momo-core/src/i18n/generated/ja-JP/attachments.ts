@@ -50,6 +50,27 @@ export const catalog: MessageCatalog = {
       "value": "写真と動画を読み込めませんでした"
     }
   ],
+  "attachments.mediaList.limitBytes": [
+    {
+      "type": 0,
+      "value": "一度に300MBまで選択できます"
+    }
+  ],
+  "attachments.mediaList.limitCount": [
+    {
+      "type": 0,
+      "value": "一度に"
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件まで選択できます"
+    }
+  ],
   "attachments.mediaList.loading": [
     {
       "type": 0,
@@ -84,6 +105,103 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "再試行"
+    }
+  ],
+  "attachments.mediaList.save": [
+    {
+      "type": 0,
+      "value": "保存"
+    }
+  ],
+  "attachments.mediaList.savedDone": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件保存しました"
+    }
+  ],
+  "attachments.mediaList.savedPartial": [
+    {
+      "type": 2,
+      "value": "succeeded",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件保存 · "
+    },
+    {
+      "type": 2,
+      "value": "failed",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件失敗"
+    }
+  ],
+  "attachments.mediaList.saveStopped": [
+    {
+      "type": 0,
+      "value": "保存を停止しました"
+    }
+  ],
+  "attachments.mediaList.savingProgress": [
+    {
+      "type": 0,
+      "value": "保存中 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.select": [
+    {
+      "type": 0,
+      "value": "選択"
+    }
+  ],
+  "attachments.mediaList.selectedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件選択"
+    }
+  ],
+  "attachments.mediaList.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "attachments.mediaList.tileOrder": [
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "番目に選択済み"
     }
   ],
   "attachments.mediaList.tilePhoto": [
