@@ -5,9 +5,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
+import type { HostPlatform } from "@momo/core/features/settings/cohostedAgent";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { CohostedModelLogin, ModelLoginPanel } from "./ModelLoginPanel";
 
-// #4080 (ADR-0203 증보 2026-10-19 L4, ADR-0004 증보 7): 모델 인증 화면. 붙여넣은 값과 기기 코드는 한 번 지나가고
+// #4080 (ADR-0203 증보 2026-10-19 L4, ADR-0004 증보 7): 구독 로그인 화면. 붙여넣은 값과 기기 코드는 한 번 지나가고
 // 상태·캐시·저장소·로그·화면에 남지 않는다. 운영자가 아니면 아무것도 그리지 않는다. 중계가 꺼져 있으면 셸 명령이다.
 
 const api = vi.hoisted(() => ({ request: vi.fn() }));
@@ -54,17 +58,33 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 let client: QueryClient;
 
-function mount(offline = false, loggedIn: ReadonlySet<string> | null = null): HTMLElement {
+let ko: AppLocale;
+/** 화면 문장은 사전에 있다: 한국어로 단정하려면 공급자를 씌운다(없으면 번들된 영어로 물러난다). */
+const korean = (page: React.ReactElement) => createElement(LocaleProvider, { locale: ko, children: page });
+
+interface MountOptions {
+  platform?: HostPlatform;
+  embedded?: boolean;
+  onLoggedIn?: () => void;
+}
+
+function mount(
+  offline = false,
+  loggedIn: ReadonlySet<string> | null = null,
+  { platform = "railway", embedded = false, onLoggedIn }: MountOptions = {}
+): HTMLElement {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() => {
     root?.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(ModelLoginPanel, { workspaceId: WS, agentId: AGENT, offline, loggedIn })
+      korean(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(ModelLoginPanel, { workspaceId: WS, agentId: AGENT, offline, loggedIn, platform, embedded, onLoggedIn })
+        )
       )
     );
   });
@@ -83,7 +103,8 @@ const calls = () =>
   api.request.mock.calls.map((call) => `${(call[1] as RequestInit | undefined)?.method ?? "GET"} ${call[0]}`);
 
 const spies: Array<ReturnType<typeof vi.spyOn>> = [];
-beforeEach(() => {
+beforeEach(async () => {
+  ko = await koreanLocale();
   flags.IS_REACT_ACT_ENVIRONMENT = true;
   api.request.mockReset();
   window.localStorage.clear();
@@ -141,14 +162,17 @@ describe("ModelLoginPanel", () => {
     expect(calls()).toEqual([`GET /v1/workspaces/${WS}/agents/${AGENT}/model-login`]);
   });
 
-  it("shows a loading state, then the three choices", async () => {
+  it("shows a loading state, then the two subscriptions by the name people pay for, with no explanations around them (#8153)", async () => {
     api.request.mockResolvedValue(TARGETS);
     mount();
     expect(q("model-login-loading")).not.toBeNull();
     await until("model-login-codex");
-    expect(q("model-login-claude")?.textContent).toContain("Claude 로그인");
-    expect(q("model-login-key")?.textContent).toContain("API 키");
-    expect(q("model-login-key")?.querySelector("input")).toBeNull();
+    expect(q("model-login-codex")?.textContent).toBe("ChatGPT 구독로그인");
+    expect(q("model-login-claude")?.textContent).toBe("Claude 구독로그인");
+    // 눈에는 「로그인」뿐이라 단추의 이름이 어느 구독인지 말한다.
+    expect(q("model-login-start-openai-codex")?.getAttribute("aria-label")).toBe("ChatGPT 구독으로 로그인");
+    expect(q("model-login")?.querySelector("h4")?.textContent).toBe("로그인");
+    expect(q("model-login")?.textContent).not.toMatch(/Codex|모델 인증|API 키|로그인 안 됨|oort에는/);
   });
 
   it("shows the shell command instead when the relay is off (409 login_relay_off), starting nothing", async () => {
@@ -159,6 +183,25 @@ describe("ModelLoginPanel", () => {
     expect(shell.textContent).toContain("hermes auth add anthropic --type oauth --no-browser");
     expect(q("model-login-start-openai-codex")).toBeNull();
     expect(calls().every((call) => call.startsWith("GET"))).toBe(true);
+  });
+
+  it("off on a server that is not Railway: says where to sign in and shows no Railway command (#8153, ADR-0203 F7)", async () => {
+    for (const platform of ["compose", "unknown"] as const) {
+      api.request.mockReset();
+      api.request.mockRejectedValue(new ApiError(409, "off", "login_relay_off"));
+      const el = mount(false, null, { platform });
+      const shell = await until("model-login-shell");
+      expect(shell.textContent).toContain("Hermes가 실행되는 서버의 터미널에서 로그인해 주세요");
+      expect(shell.textContent).not.toMatch(/railway/i);
+      expect(shell.querySelector("code")).toBeNull();
+      // 셸에서 로그인한 것은 화면이 모른다: 다시 확인하는 길이 있다.
+      const before = calls().length;
+      click(q("model-login-recheck") as HTMLElement);
+      await waitFor(() => expect(calls().length).toBeGreaterThan(before));
+      act(() => root?.unmount());
+      el.remove();
+      root = null;
+    }
   });
 
   describe("로그인된 제공자는 접는다 (#4145)", () => {
@@ -173,8 +216,8 @@ describe("ModelLoginPanel", () => {
       expect(q("model-login-todo-anthropic")).toBeNull();
       expect(shell.textContent).toContain("hermes auth add openai-codex --type oauth --no-browser");
       expect(shell.textContent).toContain("로그인해 주세요");
-      // #4161: 일부만 로그인된 상태는 제목이 그렇게 말한다(모두면 「모두 로그인됨」).
-      expect(q("model-login")?.querySelector("h4")?.textContent).toContain("일부 로그인됨");
+      // 일부만 로그인된 상태는 줄마다의 「로그인됨」이 말한다. 제목에 회색 표지를 겹치지 않는다(#8108).
+      expect(q("model-login")?.querySelector("h4")?.textContent).toBe("로그인");
     });
 
     it("로그인 정보를 못 읽었으면(null) 아무것도 접지 않는다", async () => {
@@ -194,7 +237,7 @@ describe("ModelLoginPanel", () => {
       expect(q("model-login-fold")?.textContent).toContain("모두 로그인됨");
       // #4161: 접힌 블록도 이름이 있다.
       const labelled = q("model-login")?.getAttribute("aria-labelledby") ?? "";
-      expect(document.getElementById(labelled)?.textContent).toBe("모델 인증");
+      expect(document.getElementById(labelled)?.textContent).toBe("로그인");
       expect(shell.textContent).not.toContain("hermes auth add");
       expect(shell.textContent).not.toContain("로그인해 주세요");
     });
@@ -204,7 +247,9 @@ describe("ModelLoginPanel", () => {
       mount(false, new Set(["anthropic"]));
       const claude = await until("model-login-claude");
       expect(claude.textContent).toContain("로그인됨");
-      expect(q("model-login-codex")?.textContent).toContain("로그인 안 됨");
+      // 안 된 구독은 회색 알약 대신 「로그인」 단추가 말한다.
+      expect(q("model-login-codex")?.querySelector("[data-tone]")).toBeNull();
+      expect(q("model-login-start-openai-codex")?.textContent).toBe("로그인");
     });
   });
 
@@ -521,7 +566,7 @@ describe("CohostedModelLogin (welcome door)", () => {
     root = createRoot(host);
     act(() => {
       root?.render(
-        createElement(QueryClientProvider, { client }, createElement(CohostedModelLogin, { workspaceId: WS, offline: false }))
+        korean(createElement(QueryClientProvider, { client }, createElement(CohostedModelLogin, { workspaceId: WS, offline: false })))
       );
     });
     return host;

@@ -226,7 +226,7 @@ describe("huddle user states", () => {
     expect(huddleErrorKind(new ApiError(503, "허들 미구성"))).toBe(
       "unconfigured"
     );
-    expect(huddleErrorCopy("unconfigured")).toContain("운영자가 LiveKit을 구성");
+    expect(huddleErrorCopy("unconfigured")).toContain("운영자가 통화 서버를 연결");
   });
 
   it("classifies a 503 that asks for a retry and resolves the same advice in both locales", () => {
@@ -298,7 +298,7 @@ describe("huddle user states", () => {
     const csp = new Error("connect-src refused LiveKit");
     csp.name = "HuddleCspBlockedError";
     expect(huddleErrorKind(csp)).toBe("csp-blocked");
-    expect(huddleErrorCopy("csp-blocked")).toContain("보안 정책");
+    expect(huddleErrorCopy("csp-blocked")).toContain("보안 설정");
     expect(huddleErrorCopy("csp-blocked")).toContain("운영자");
   });
 

@@ -146,7 +146,7 @@ function remember(
  * WebKit gives it none (WCAG 2.1.1), but a block that FITS is not a scroll
  * container, and R1 put `tabIndex={0}` on every open file block: a six file
  * card grew up to six tab stops that moved nothing. And a container that does
- * scroll needs to say so, which is what `scrollbar-visible` is for.
+ * scroll is a named region a keyboard can enter.
  *
  * Measured on mount and on every resize of the box itself, which is what
  * changes the answer here: the line content is fixed once the row is rendered,
@@ -304,7 +304,7 @@ function DiffFileSection({
           that 10 inside this file block. */}
       <summary
         className={cn(
-          "sticky top-0 z-10 flex cursor-pointer items-center gap-2 border-b border-line bg-surface-raised px-3 py-1 press hover:bg-surface-hover",
+          "sticky top-0 z-10 flex cursor-pointer items-center gap-2 border-b border-line bg-surface-raised px-3 py-1 row-wash row-wash-tight",
           "focus-visible:focus-ring"
         )}
       >
@@ -326,16 +326,11 @@ function DiffFileSection({
         // The tab stop is CONDITIONAL (see useScrollable): a file whose lines
         // fit has nothing to scroll, and a stop that moves nothing is a stop a
         // keyboard reader pays for six times on a six file card.
-        //
-        // scrollbar-visible is the affordance the platform withholds. macOS
-        // overlay scrollbars stay invisible until you already scroll, so a line
-        // cut at the right edge of the card looked exactly like a line that
-        // ended there, with no hint that the rest existed.
         <pre
           ref={lines.ref}
           {...scrollStop(lines.scrollable, formatMessage("timeline.artifact.fileChanges", { file: diffFilePathText(formatMessage, file) }))}
           className={cn(
-            "scrollbar-visible overflow-x-auto pb-1 font-mono text-meta",
+            "overflow-x-auto pb-1 font-mono text-meta",
             "focus-visible:focus-ring"
           )}
         >
@@ -437,7 +432,7 @@ function RawPatch({ patch }: { patch: string }) {
     >
       <summary
         className={cn(
-          "cursor-pointer px-3 py-2 text-meta text-ink-muted hover:bg-surface-hover active:bg-surface-pressed",
+          "cursor-pointer px-3 py-2 text-meta text-ink-muted row-wash",
           "focus-visible:focus-ring"
         )}
       >
@@ -447,7 +442,7 @@ function RawPatch({ patch }: { patch: string }) {
         ref={body.ref}
         {...scrollStop(body.scrollable, formatMessage("timeline.artifact.rawLabel"))}
         className={cn(
-          "scrollbar-visible max-h-pane overflow-auto px-3 pb-2 font-mono text-meta text-ink",
+          "max-h-pane overflow-auto px-3 pb-2 font-mono text-meta text-ink",
           "focus-visible:focus-ring"
         )}
       >
@@ -545,7 +540,7 @@ function DiffCard({
           containers with no focusable descendant, and this one is full of
           <summary> elements. Adding one anyway bought a seventh tab stop per
           card that did nothing the next Tab did not already do. */}
-      <div className="scrollbar-visible max-h-diff-body overflow-y-auto">
+      <div className="max-h-diff-body overflow-y-auto">
         {diff.files.map((file) => {
           if (file.lines.length === 0) {
             return <OmittedFileRow key={file.id} file={file} />;
@@ -694,7 +689,7 @@ function OpenLinkRow({ url, storageKey }: { url: string; storageKey: string }) {
           });
         }}
         className={cn(
-          "flex items-center gap-2 border-t border-line px-3 py-2 text-meta text-signal-text press hover:bg-surface-hover",
+          "flex items-center gap-2 border-t border-line px-3 py-2 text-meta text-signal-text row-wash",
           "focus-visible:focus-ring"
         )}
       >

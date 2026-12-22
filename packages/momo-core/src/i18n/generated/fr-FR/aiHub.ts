@@ -39,7 +39,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeDedicatedRunner": [
     {
       "type": 0,
-      "value": "Exécuteur dédié"
+      "value": "Serveur dédié"
     }
   ],
   "aiHub.agents.placeExternalConnection": [
@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "Exécuteur partagé"
+      "value": "Serveur"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -142,12 +142,6 @@ export const catalog: MessageCatalog = {
       "value": "Agents des collègues"
     }
   ],
-  "aiHub.agents.tagline": [
-    {
-      "type": 0,
-      "value": "Appelez les membres IA avec @. Sélectionnez un agent pour voir son profil et son historique."
-    }
-  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -191,7 +185,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Aller aux clés API d’équipe"
+      "value": "Aller à Modèles et clés"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -228,12 +222,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Premier choix"
-    }
-  ],
-  "aiHub.defaults.footPersonal": [
-    {
-      "type": 0,
-      "value": "Vous pouvez sélectionner votre abonnement pour les fonctionnalités personnelles. Les agents d’équipe ne l’utilisent jamais."
     }
   ],
   "aiHub.defaults.footTeam": [
@@ -344,22 +332,110 @@ export const catalog: MessageCatalog = {
       "value": "Ajoutez un agent exécuté à l’externe comme membre. Les informations de connexion n’apparaissent qu’une seule fois, juste après émission."
     }
   ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhook"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhooks"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Les webhooks ont été déplacés dans IA › Connexions externes › Webhooks entrants."
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "Recevez dans un canal les alertes d’autres services."
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "Webhooks entrants"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhook"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhooks"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
+      "value": "Les MP, MP de groupe et canaux confidentiels ne sont jamais envoyés."
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "Les abonnements aux événements ont été déplacés dans IA › Connexions externes › Notifications sortantes."
+      "value": "Les abonnements aux événements ont été déplacés dans IA › Connexions externes › Webhooks sortants."
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "Envoyez l’activité de l’espace de travail vers d’autres services."
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "Notifications sortantes"
+      "value": "Webhooks sortants"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -389,7 +465,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "Les connexions entre oort et d’autres services incluent les applications, les URL entrantes de canal, les notifications sortantes et les agents externes."
+      "value": "Connexions entre oort et d’autres services : applications, webhooks entrants, webhooks sortants et agents externes."
     }
   ],
   "aiHub.glossary.personalKeyMeaning": [
@@ -416,60 +492,272 @@ export const catalog: MessageCatalog = {
       "value": "Clé API d’équipe"
     }
   ],
-  "aiHub.hero.agentBrainPair": [
+  "aiHub.hermes.allLoggedIn": [
+    {
+      "type": 0,
+      "value": "Tous connectés"
+    }
+  ],
+  "aiHub.hermes.brain": [
+    {
+      "type": 0,
+      "value": "L’abonnement auquel Hermes est connecté"
+    }
+  ],
+  "aiHub.hermes.checkAgain": [
+    {
+      "type": 0,
+      "value": "Vérifier à nouveau"
+    }
+  ],
+  "aiHub.hermes.claudeConfirm": [
+    {
+      "type": 0,
+      "value": "Confirmer et démarrer"
+    }
+  ],
+  "aiHub.hermes.claudeTerms": [
+    {
+      "type": 0,
+      "value": "La connexion utilise l’abonnement personnel de l’opérateur, qui est responsable de ses conditions."
+    }
+  ],
+  "aiHub.hermes.historyOther": [
+    {
+      "type": 0,
+      "value": "Hermes conserve son propre historique. Pour l’effacer, supprimez le stockage de Hermes sur votre serveur."
+    }
+  ],
+  "aiHub.hermes.historyRailway": [
+    {
+      "type": 0,
+      "value": "Hermes conserve son propre historique. Pour l’effacer, supprimez le service Hermes dans Railway."
+    }
+  ],
+  "aiHub.hermes.loggedIn": [
+    {
+      "type": 0,
+      "value": "Connecté"
+    }
+  ],
+  "aiHub.hermes.login": [
+    {
+      "type": 0,
+      "value": "Se connecter"
+    }
+  ],
+  "aiHub.hermes.loginDoneNext": [
+    {
+      "type": 0,
+      "value": "Choisissez maintenant un modèle et dites-lui bonjour."
+    }
+  ],
+  "aiHub.hermes.loginLoadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger l’état de connexion."
+    }
+  ],
+  "aiHub.hermes.loginLoading": [
+    {
+      "type": 0,
+      "value": "Chargement de l’état de connexion."
+    }
+  ],
+  "aiHub.hermes.loginNeeded": [
+    {
+      "type": 0,
+      "value": "Connexion requise"
+    }
+  ],
+  "aiHub.hermes.loginNotCohosted": [
+    {
+      "type": 0,
+      "value": "Vous pouvez vous connecter uniquement depuis l’agent Hermes connecté à ce serveur."
+    }
+  ],
+  "aiHub.hermes.loginOffline": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas vous connecter hors ligne."
+    }
+  ],
+  "aiHub.hermes.loginTitle": [
+    {
+      "type": 0,
+      "value": "Connexion"
+    }
+  ],
+  "aiHub.hermes.loginWith": [
+    {
+      "type": 0,
+      "value": "Se connecter : "
+    },
     {
       "type": 1,
-      "value": "name"
+      "value": "plan"
+    }
+  ],
+  "aiHub.hermes.make": [
+    {
+      "type": 0,
+      "value": "Créer"
+    }
+  ],
+  "aiHub.hermes.makeNeedsChatgpt": [
+    {
+      "type": 0,
+      "value": "Connectez-vous avec un abonnement ChatGPT pour en créer une."
+    }
+  ],
+  "aiHub.hermes.modelAfterLogin": [
+    {
+      "type": 0,
+      "value": "Connectez-vous pour choisir un modèle."
+    }
+  ],
+  "aiHub.hermes.modelsMissing": [
+    {
+      "type": 0,
+      "value": "Vos modèles n’apparaissent pas encore. Redémarrez Hermes, puis rechargez."
+    }
+  ],
+  "aiHub.hermes.planChatgpt": [
+    {
+      "type": 0,
+      "value": "Abonnement ChatGPT"
+    }
+  ],
+  "aiHub.hermes.planClaude": [
+    {
+      "type": 0,
+      "value": "Abonnement Claude"
+    }
+  ],
+  "aiHub.hermes.reload": [
+    {
+      "type": 0,
+      "value": "Recharger"
+    }
+  ],
+  "aiHub.hermes.relogin": [
+    {
+      "type": 0,
+      "value": "Se reconnecter"
+    }
+  ],
+  "aiHub.hermes.reloginWith": [
+    {
+      "type": 0,
+      "value": "Se reconnecter : "
+    },
+    {
+      "type": 1,
+      "value": "plan"
+    }
+  ],
+  "aiHub.hermes.shellCopied": [
+    {
+      "type": 0,
+      "value": "Copié"
+    }
+  ],
+  "aiHub.hermes.shellCopy": [
+    {
+      "type": 0,
+      "value": "Copier la commande"
+    }
+  ],
+  "aiHub.hermes.shellOther": [
+    {
+      "type": 0,
+      "value": "La connexion à l’écran est désactivée. Connectez-vous depuis le terminal du serveur qui exécute Hermes."
+    }
+  ],
+  "aiHub.hermes.shellRailway": [
+    {
+      "type": 0,
+      "value": "La connexion à l’écran est désactivée. Connectez-vous avec cette commande dans le terminal Railway."
+    }
+  ],
+  "aiHub.hermes.stepDone": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "aiHub.hermes.stepLogin": [
+    {
+      "type": 0,
+      "value": "Se connecter avec un abonnement"
+    }
+  ],
+  "aiHub.hermes.stepMake": [
+    {
+      "type": 0,
+      "value": "Créer une émoticône"
+    }
+  ],
+  "aiHub.hermes.stepModel": [
+    {
+      "type": 0,
+      "value": "Choisir un modèle"
+    }
+  ],
+  "aiHub.hermes.stepsLabel": [
+    {
+      "type": 0,
+      "value": "Premières étapes"
+    }
+  ],
+  "aiHub.hermes.stepTalk": [
+    {
+      "type": 0,
+      "value": "Dire bonjour"
+    }
+  ],
+  "aiHub.hermes.toolBrowser": [
+    {
+      "type": 0,
+      "value": "Navigateur"
+    }
+  ],
+  "aiHub.hermes.toolCodeExecution": [
+    {
+      "type": 0,
+      "value": "Exécution de code"
+    }
+  ],
+  "aiHub.hermes.toolsListed": [
+    {
+      "type": 0,
+      "value": "Dans la liste d’outils de Hermes : "
+    },
+    {
+      "type": 1,
+      "value": "tools"
     },
     {
       "type": 0,
-      "value": " · "
-    },
+      "value": ". Vérifiez qu’ils sont désactivés."
+    }
+  ],
+  "aiHub.hermes.toolTerminal": [
     {
-      "type": 1,
-      "value": "brain"
+      "type": 0,
+      "value": "Terminal"
     }
   ],
   "aiHub.hero.answeringTitle": [
     {
       "type": 0,
-      "value": "Agents qui répondent"
-    }
-  ],
-  "aiHub.hero.brainExternal": [
-    {
-      "type": 0,
-      "value": "Service externe"
-    }
-  ],
-  "aiHub.hero.brainPersonalKey": [
-    {
-      "type": 0,
-      "value": "Clé API personnelle"
-    }
-  ],
-  "aiHub.hero.brainSubscription": [
-    {
-      "type": 0,
-      "value": "Abonnement personnel"
-    }
-  ],
-  "aiHub.hero.brainTeamKey": [
-    {
-      "type": 0,
-      "value": "Clé API d’équipe"
+      "value": "Agents actifs"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
       "value": "S’exécute sur le même serveur · Partagé par l’équipe"
-    }
-  ],
-  "aiHub.hero.modelHelp": [
-    {
-      "type": 0,
-      "value": "Le nouveau modèle prendra effet dès la prochaine réponse."
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -481,19 +769,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "Aucun agent ne répond pour le moment."
+      "value": "Aucun agent actif pour le moment."
     }
   ],
   "aiHub.hero.openDm": [
     {
       "type": 0,
       "value": "Ouvrir le chat"
-    }
-  ],
-  "aiHub.hero.operatorDecides": [
-    {
-      "type": 0,
-      "value": "L’opérateur du serveur choisit le modèle utilisé pour les réponses."
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -671,7 +953,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "La connexion IA externe pointe vers le serveur de réponses simulées."
+      "value": "La connexion IA externe pointe vers un serveur de test."
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -726,12 +1008,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ouvrir la mémoire"
-    }
-  ],
-  "aiHub.memory.chipChecking": [
-    {
-      "type": 0,
-      "value": "Vérification"
     }
   ],
   "aiHub.memory.chipOff": [
@@ -900,12 +1176,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Choisissez une IA ici pour commencer à créer de nouveaux résumés de canal et de mémoire d’équipe."
-    }
-  ],
-  "aiHub.modelsKeys.tableDescription": [
-    {
-      "type": 0,
-      "value": "Consultez l’IA utilisée en priorité par chaque fonctionnalité et ce qui se passe si aucune n’est sélectionnée."
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
@@ -1236,28 +1506,6 @@ export const catalog: MessageCatalog = {
       "value": "Agents visibles"
     }
   ],
-  "aiHub.overview.callableEveryone": [
-    {
-      "type": 0,
-      "value": "Tout coéquipier peut appeler · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "aiHub.overview.callableOnePerson": [
-    {
-      "type": 0,
-      "value": "Une seule personne peut appeler · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "aiHub.overview.chipChecking": [
     {
       "type": 0,
@@ -1282,17 +1530,6 @@ export const catalog: MessageCatalog = {
       "value": "IA inconnue"
     }
   ],
-  "aiHub.overview.chipKindUnknown": [
-    {
-      "type": 0,
-      "value": "IA inconnue · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "aiHub.overview.chipNotConnected": [
     {
       "type": 0,
@@ -1311,70 +1548,6 @@ export const catalog: MessageCatalog = {
       "value": "Lecture impossible"
     }
   ],
-  "aiHub.overview.countItems": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " élément"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " éléments"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "aiHub.overview.countPeople": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " agent"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " agents"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "aiHub.overview.createAgent": [
     {
       "type": 0,
@@ -1391,21 +1564,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Apps"
-    }
-  ],
-  "aiHub.overview.externalChipCount": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "aiHub.overview.externalChipStatus": [
@@ -1431,13 +1589,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "Adresses entrantes"
+      "value": "Webhooks entrants"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Notifications sortantes"
+      "value": "Webhooks sortants"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -1690,6 +1848,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucune clé API d’équipe pour le moment. Les agents d’équipe en ont besoin pour répondre."
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "Il n’y a pas de clé principale. Les clés de secours ne suffisent pas pour répondre."
     }
   ],
   "aiHub.teamKeys.hopOff": [

@@ -163,9 +163,9 @@ describe("업데이트 받는 중 게이지: shell 진행 이벤트가 화면까
       finishInstall();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(el.querySelector('[data-testid="update-installed"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="update-relaunch"]')).not.toBeNull();
     act(() => emit({ downloaded: 1, total: 2 }));
-    expect(el.querySelector('[data-testid="update-installed"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="update-relaunch"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="update-progress"]')).toBeNull();
   });
 });

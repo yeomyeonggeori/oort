@@ -166,7 +166,9 @@ describe("칩의 그림", () => {
   it("폭을 가장 넓은 낱말에 맞춘다: 지금 낱말 말고 가능한 모든 (낱말, 표지)가 겹쳐 있고 보이지 않으며 읽히지 않는다", () => {
     const el = render(createElement(TriggerChipView, { chip: chipOf(RUNNING(now)) }));
     const ghosts = [...el.querySelectorAll('[data-testid="trigger-chip-ghost"]')];
-    expect(ghosts).toHaveLength(TRIGGER_CHIP_FACES.length - 1);
+    // 웹은 「승인 필요」 대신 두 낱말이다(#8075): 내가 답할 것 · 남이 답할 것.
+    const words = [...TRIGGER_CHIP_FACES.map((face) => face.word).filter((word) => word !== "승인 필요"), "응답 필요", "결정을 기다림"];
+    expect(ghosts).toHaveLength(words.length - 1);
     for (const ghost of ghosts) {
       expect(ghost.className).toContain("invisible");
       expect(ghost.className).toContain("col-start-1 row-start-1");
@@ -176,9 +178,9 @@ describe("칩의 그림", () => {
     expect(ghosts.some((g) => g.textContent === "작업 중")).toBe(false);
     // 나머지 낱말은 모두 유령으로 있다.
     const ghostWords = new Set(ghosts.map((g) => g.textContent));
-    for (const face of TRIGGER_CHIP_FACES) {
-      if (face.word === "작업 중") continue;
-      expect(ghostWords.has(face.word), face.word).toBe(true);
+    for (const word of words) {
+      if (word === "작업 중") continue;
+      expect(ghostWords.has(word), word).toBe(true);
     }
     // 칩 전체가 한 칸 격자다.
     expect(q(el, "trigger-chip")?.className).toContain("inline-grid");

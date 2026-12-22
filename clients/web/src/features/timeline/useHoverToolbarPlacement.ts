@@ -59,10 +59,14 @@ export function useHoverToolbarPlacement(frozen: boolean) {
         bar: { ...rest, left: rest.left + inset, right: rest.right + inset },
         row: rowRect,
         scroller: scrollerRect,
-        prevText: () => neighborTextRects(neighbors?.prev ?? null),
+        prevText: () => [neighbors?.prev ?? null, ...(neighbors?.before ?? [])].flatMap(neighborTextRects),
         selfText: () => neighborTextRects(row),
-        // 말풍선 아래로 뒤집으면 막대는 이 행의 꼬리(반응 · 답글 줄 · 첨부) 위에 선다: 그 글자도 아래 자리의 벽이다.
-        nextText: () => [...(box !== row ? neighborTextRects(row) : []), ...neighborTextRects(neighbors?.next ?? null)],
+        nextText: () => [neighbors?.next ?? null, ...(neighbors?.after ?? [])].flatMap(neighborTextRects),
+        // 말풍선 꼴(넓은 카드 줄까지)에서는 자기 줄의 글자(시각 · 꼬리)도 위 · 아래 자리의 벽이고, 다 막히면 옆자리로 비킨다(#8057).
+        bubble:
+          rowRect && row?.hasAttribute("data-bubble-side")
+            ? { mine: row.getAttribute("data-bubble-side") === "mine", box: rowRect, bounds: scrollerRect }
+            : undefined,
       });
       // 비껴 서기(가로 1~2px)는 위·아래 어느 자리에서도 같다. 변수는 막대 요소에 걸려 자리 이름이 바뀌어도(`straddleBelow`) 남는다.
       // 판정이 더한 1~2px 비끼기도 창 끝을 넘지 않게 한 번 더 묶는다.

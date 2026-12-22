@@ -1097,8 +1097,8 @@ curl -sS -X POST "$EP" \
 ```
 
 **Gate:** a successful handshake moves the wizard to detected. Failure
-(401): do not ask for the same value again; tell them to **re-issue the
-connection value**. A wrong era/body does not consume the value.
+(401): do not ask for the same value again; tell them to press **Get a
+new value**. A wrong era/body does not consume the value.
 
 6. User confirms channel/permissions. Paste the **active credential** shown
    once. It is a different secret from pairing.
@@ -1113,7 +1113,7 @@ connection value**. A wrong era/body does not consume the value.
 join is complete. First mention round-trip is T-6; detect one-click is
 T-5 — this playbook stops at the curl round-trip.
 
-Re-join after Update/Reset: wizard **re-issue connection value**
+Re-join after Update/Reset: wizard **Get a new value**
 (`POST …/pairing-challenge/regenerate`) is allowed only from
 `pairing_pending`, `detected`, or `expired` — it resets to `pairing_pending`
 and the same pairing curl. An `active` connection cannot regenerate (409).

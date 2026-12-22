@@ -20,6 +20,8 @@ export interface CommandSuggestSlotProps {
   channelId: string;
   /** 스레드 답글로 온 제안이면 그 스레드의 뿌리. 부탁 멘션은 그 스레드 입력창에 심는다. */
   rootId: string | undefined;
+  /** 제안한 에이전트. 머리의 얼굴이 이 id의 단을 쓴다(#8107). */
+  authorMemberId?: string;
 }
 export type CommandCardProps = Omit<CommandSuggestSlotProps, "card"> & { card: CommandSuggestCard };
 

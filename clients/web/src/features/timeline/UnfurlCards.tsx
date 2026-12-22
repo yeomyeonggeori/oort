@@ -445,14 +445,16 @@ export function UnfurlCards({
     ) : null;
 
   return (
-    <div className="mt-2 flex max-w-pane-lg flex-col gap-1" data-testid="unfurl-group">
+    // 폭 상한이 둘이다(#8057): 묶음은 줄 폭(`max-w-full`), 카드는 카드의 자. 내 말풍선 줄에서 묶음은 오른쪽 끝에 붙는 칸이라 한 줄로
+    // 자르는 제목 · 설명의 온 폭만큼 넓어지고, 줄 폭 상한이 없으면 왼쪽 화면 밖으로 나갔다.
+    <div className="mt-2 flex max-w-full flex-col gap-1" data-testid="unfurl-group">
       {visible.map((unfurl, index) =>
         isUnfurlPending(unfurl) ? (
           // 작은 카드 한 줄만큼 자리를 잡는다(그림 칸 64 + 위아래 8). 서버가 꺼져 있으면 행
           // 자체가 없으므로 이 자리는 실제 불러오는 기록만 나타낸다.
           <div
             key={unfurl.id}
-            className="group/unfurl relative isolate rounded-md bg-surface-muted p-2"
+            className="group/unfurl relative isolate max-w-pane-lg rounded-md bg-surface-muted p-2"
             role="status"
             aria-label={formatMessage("timeline.unfurl.loading")}
             data-testid="unfurl-pending"
@@ -472,7 +474,7 @@ export function UnfurlCards({
           // 테두리 없는 카드(#4882): 면은 보조 채움 하나이고, 눌림·호버는 안쪽 링크가 입힌다.
           <div
             key={unfurl.id}
-            className="group/unfurl relative isolate flex rounded-md bg-surface-muted"
+            className="group/unfurl relative isolate flex max-w-pane-lg rounded-md bg-surface-muted"
           >
             <UnfurlCard unfurl={unfurl} preference={preference} />
             {removeControl(index)}

@@ -1,11 +1,18 @@
 import {
-  createLocalePreferences, createLocaleService, loadMessageCatalog,
+  createLocalePreferences, loadMessageCatalog,
   resolveLocaleContext, type LocalePreference, type LocalePreferencePort,
-  type LocaleContext, type MessageCatalog,
+  type LocaleContext, type LocaleService, type MessageCatalog, type MessageDiagnostic,
 } from "@momo/core/i18n";
-import { LOCALE_CATALOG_BUDGET_MS } from "@/app/boot";
+import { createDeferredLocaleService } from "@momo/core/i18n/deferred";
+import { LOCALE_CATALOG_BUDGET_MS, releaseAfter } from "@/app/boot";
+import { loadChunk, reloadForRefusedChunks } from "@/lib/refusedChunks";
 
 export const LOCALE_STORAGE_KEY = "oort.locale.preference";
+/**
+ * Both have every key (`COMPLETE_LOCALES` in the generator), so one chunk is enough to draw the app. Before a
+ * draft language joins this list, `change()` must load English together with it: a missing key would otherwise
+ * show the safe sentence until English arrives (`localeStore.test.tsx` fails first).
+ */
 export const availableLocales = ["ko-KR", "en-US"] as const;
 export type AvailableLocale = typeof availableLocales[number];
 const catalogLocale = (context: LocaleContext): AvailableLocale =>
@@ -16,6 +23,8 @@ export interface LocaleSnapshot {
   context: LocaleContext;
   status: "ready" | "loading" | "error";
   hasError: boolean;
+  /** No dictionary has arrived yet, so the service has no text: `LocaleGate` holds the screens. */
+  blank?: boolean;
   /**
    * The error is a chunk import the browser rejected (#4915). A browser keeps a
    * failed `import()` for the life of the document, so asking again for the same
@@ -49,8 +58,8 @@ export function browserLocalePort(): LocalePreferencePort {
 /**
  * Owns one installation, outside all account/workspace providers.
  *
- * The Korean chunk is the only network input, and two browser facts shape how it
- * is loaded (#4915):
+ * The dictionary chunk is the only network input: one language at a time, English
+ * included (#8029), and two browser facts shape how it is loaded (#4915):
  *
  * 1. A load that has not answered holds the first screen, so every chunk wait is
  *    bounded by `catalogBudgetMs` (app/boot.ts says why that number). The request
@@ -62,17 +71,22 @@ export function browserLocalePort(): LocalePreferencePort {
  *    network. An unanswered request is different: it is still the pending map
  *    entry, and asking again joins it. So an over-budget wait is retried in
  *    place, and a rejected import is retried by reloading the page.
+ *
+ * English stays the fallback, but it is asked for only when it is needed: the
+ * chosen language's chunk was refused on a cold start (the app opens in English),
+ * or a sentence is missing or broken in the chosen dictionary (it is drawn again
+ * in English when the chunk lands).
  */
 export async function createAppLocale(
   port: LocalePreferencePort,
   options: {
     loadCatalog?: (locale: AvailableLocale) => Promise<MessageCatalog>;
     applyLang?: (locale: string) => void;
-    syncMenu?: (locale: ReturnType<typeof createLocaleService>) => Promise<void>;
+    syncMenu?: (locale: LocaleService) => Promise<void>;
     /** How long one chunk wait may hold `change()`. Defaults to the boot budget. */
     catalogBudgetMs?: number;
-    /** Starts a new document. Only `retry()` after a rejected import calls it. */
-    reload?: () => void;
+    /** Starts a new document. Only `retry()` after a rejected import calls it. `false`: it could not. */
+    reload?: () => unknown;
     /**
      * Development/design builds only (#5589): every change renders this pseudo catalog (en-XA)
      * instead of the chosen language's, so text that skips the dictionary stands out.
@@ -87,14 +101,18 @@ export async function createAppLocale(
     catch { return { languages: [] }; }
   };
   const fallback = resolveLocaleContext("en-US", readDevice());
-  const service = createLocaleService(fallback);
+  const service = createDeferredLocaleService(fallback);
   const applyLang = options.applyLang ?? (locale => { document.documentElement.lang = locale; });
-  const load = options.loadCatalog ?? loadMessageCatalog;
+  const load = options.loadCatalog ?? ((locale: AvailableLocale) => loadChunk(() => loadMessageCatalog(locale)));
   const budgetMs = options.catalogBudgetMs ?? LOCALE_CATALOG_BUDGET_MS;
-  const reload = options.reload ?? (() => { window.location.reload(); });
+  const reload = options.reload ?? reloadForRefusedChunks;
   let snapshot: LocaleSnapshot = {
-    preference: initial.preference, context: fallback, status: "loading", hasError: false, needsReload: false,
+    preference: initial.preference, context: fallback, status: "loading", hasError: false, blank: true, needsReload: false,
   };
+  // What is on screen now, and English once anything needed it.
+  let current: { context: LocaleContext; catalog: MessageCatalog } | undefined;
+  let english: MessageCatalog | undefined;
+  let englishAsked = false;
   let retryPreference = initial.preference;
   let needsReload = false;
   // Counts `change()` calls. A chunk that lands late is applied only if nobody asked for anything since.
@@ -104,9 +122,31 @@ export async function createAppLocale(
     const hasError = status === "error" || (status === "loading" && snapshot.hasError);
     snapshot = {
       preference: preferences.getSnapshot().preference, context: service.context, status,
-      hasError, needsReload: hasError && needsReload,
+      hasError, blank: !current, needsReload: hasError && needsReload,
     };
     listeners.forEach(listener => listener());
+  };
+  // A sentence the chosen dictionary cannot say. Shipped dictionaries have every key, so this is the rare path.
+  // One function for the life of the app: a new one would discard the formatter caches on every focus refresh.
+  const onDiagnostic = ({ code }: MessageDiagnostic) => {
+    if (code === "missing-message" || code === "format-failed") void askEnglish();
+  };
+  const apply = (context: LocaleContext, catalog: MessageCatalog) => {
+    current = { context, catalog };
+    service.updateContext({ ...context, catalog, fallbackCatalog: english, onDiagnostic });
+  };
+  /** Once per document: a refused chunk stays refused, and a loaded one stays loaded. */
+  const askEnglish = async () => {
+    if (englishAsked) return;
+    englishAsked = true;
+    try { english = await load("en-US"); }
+    catch { return; }
+    if (current) apply(current.context, current.catalog);
+    else {
+      apply(resolveLocaleContext("en-US", readDevice()), english);
+      applyLang("en-US");
+    }
+    publish(snapshot.status);
   };
   let queue: Promise<unknown> = Promise.resolve();
   const enqueue = (run: () => Promise<void>): Promise<void> => {
@@ -135,6 +175,7 @@ export async function createAppLocale(
           if (!late) { reject(error); return; }
           // It failed after the screen moved on: from here on only a new document can ask again.
           if (ticket === latest) { needsReload = true; publish(snapshot.status); }
+          if (!current && locale !== "en-US") void askEnglish();
         },
       );
     });
@@ -157,7 +198,7 @@ export async function createAppLocale(
         if (restart) {
           const kept = preferences.getSnapshot().preference === preference || await preferences.setPreference(preference);
           if (!kept) throw new Error("locale-write-failed");
-          reload();
+          if (await reload() === false) throw new Error("locale-reload-failed");
           return;
         }
         if (!persist) await preferences.refresh();
@@ -167,15 +208,13 @@ export async function createAppLocale(
         const pseudo = options.pseudo ? await options.pseudo() : undefined;
         const shipped = catalogLocale(context);
         const messageLocale = pseudo?.locale ?? shipped;
-        // English already ships in core's service. Only Korean needs a network chunk.
-        const catalog = pseudo ? pseudo.catalog : shipped === "ko-KR"
-          ? await loadWithinBudget(shipped, ticket, preference, persist).catch((error: unknown) => {
+        const catalog = pseudo ? pseudo.catalog
+          : await loadWithinBudget(shipped, ticket, preference, persist).catch((error: unknown) => {
             rejected = error !== CATALOG_PENDING;
             throw error;
-          })
-          : undefined;
+          });
         if (persist && !await preferences.setPreference(preference)) throw new Error("locale-write-failed");
-        service.updateContext({ ...context, messageLocale, catalog });
+        apply({ ...context, messageLocale }, catalog);
         applyLang(messageLocale);
         await options.syncMenu?.(service);
         needsReload = false;
@@ -184,6 +223,11 @@ export async function createAppLocale(
         // Keep the last usable catalog and expose a retry, including on cold start.
         // A restart that could not store the choice leaves the chunk as dead as it was: still "Reload".
         needsReload = rejected || restart;
+        // Cold start with the chosen dictionary refused: English, inside the same wait. A chunk that is only late
+        // is not raced against a second download on the same slow link; the gate keeps its place until it lands.
+        if (!current && rejected && catalogLocale(preferences.getSnapshot().context) !== "en-US") {
+          await releaseAfter(askEnglish(), budgetMs);
+        }
         applyLang(service.context.messageLocale);
         publish("error");
       }

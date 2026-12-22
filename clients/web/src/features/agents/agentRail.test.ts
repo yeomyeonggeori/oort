@@ -596,11 +596,11 @@ describe("turn copy: the two surfaces say the same thing", () => {
       NOW
     );
     expect(activityLines(waiting, nameFor).lines.map(activityText)).toEqual([
-      "김인턴(@kim-intern)이 승인을 기다립니다",
+      "김인턴(@kim-intern)이 승인을 기다려요",
     ]);
     const badge = agentTurnBadgeCopy(waiting, nameFor);
     expect(badge?.text).toBe("승인 필요");
-    expect(badge?.label).toBe("김인턴(@kim-intern)이 승인을 기다립니다.");
+    expect(badge?.label).toBe("김인턴(@kim-intern)이 승인을 기다려요.");
   });
 
   it("names an agent the roster has not loaded without inventing one", () => {
@@ -636,10 +636,10 @@ describe("turn copy: the two surfaces say the same thing", () => {
   it("keeps who and how many in the accessible name, and holds it still", () => {
     // Digits in the name would change once a second and some AT re-reads it.
     expect(agentTurnBadgeCopy([turns[0]], nameFor)?.label).toBe(
-      "Hermes가 작업 중입니다."
+      "Hermes가 작업 중이에요."
     );
     const many = agentTurnBadgeCopy(turns, nameFor);
-    expect(many?.label).toBe("에이전트 2명이 작업 중입니다.");
+    expect(many?.label).toBe("에이전트 2명이 작업 중이에요.");
     expect(many?.label).not.toMatch(/\d+s/);
   });
 
@@ -655,12 +655,12 @@ describe("turn copy: the two surfaces say the same thing", () => {
     expect(badge?.text).toBe("승인 필요");
     expect(badge?.state).toBe("awaiting_approval");
     expect(badge?.label).toBe(
-      "김인턴(@kim-intern)이 승인을 기다립니다. 에이전트 1명이 작업 중입니다."
+      "김인턴(@kim-intern)이 승인을 기다려요. 에이전트 1명이 작업 중이에요."
     );
     // Both are still lines in the composer, each with its own state.
     expect(activityLines(mixed, nameFor).lines.map(activityText)).toEqual([
       "Hermes가 답하는 중",
-      "김인턴(@kim-intern)이 승인을 기다립니다",
+      "김인턴(@kim-intern)이 승인을 기다려요",
     ]);
   });
 
@@ -671,7 +671,7 @@ describe("turn copy: the two surfaces say the same thing", () => {
       state: "awaiting_approval" as const,
     }));
     expect(agentTurnBadgeCopy(twoWaiting, nameFor)?.label).toBe(
-      "에이전트 2명이 승인을 기다립니다."
+      "에이전트 2명이 승인을 기다려요."
     );
   });
 });

@@ -16,6 +16,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { CommandCardProps } from "@/features/timeline/commandSuggestSlot";
 import { useChannels } from "@/features/workspace/useWorkspace";
 import { workRequestTarget } from "@/features/work/personalAgentCalling";
+import { SuggestingAgentFace } from "./SuggestingAgentFace";
 
 // =============================================================================
 // 「작업 요청 열기」 제안 카드 — 웹 (#4972 S9, ADR-0201 증보 v3 B8 C1).
@@ -69,6 +70,7 @@ export function WorkRequestOpenSuggestion({
   directory,
   channelId,
   rootId,
+  authorMemberId,
 }: CommandCardProps) {
   const formatMessage = useFormatMessage();
   const navigate = useNavigate();
@@ -134,18 +136,13 @@ export function WorkRequestOpenSuggestion({
   return (
     <section
       aria-labelledby={headingId}
-      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl card-edge bg-surface shadow-sm"
       data-testid="work-request-suggest"
       data-viewer="target"
       data-harness={workRequest.harness ?? undefined}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2">
-        <span
-          aria-hidden="true"
-          className="grid size-6 shrink-0 place-items-center rounded-sm bg-agent-soft text-timestamp font-bold text-agent"
-        >
-          {initial}
-        </span>
+        <SuggestingAgentFace memberId={authorMemberId} directory={directory} initial={initial} />
         <h3 id={headingId} className="min-w-0 break-keep text-meta font-semibold text-agent">
           {commandSuggestHead(formatMessage, card)}
         </h3>

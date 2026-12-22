@@ -1,4 +1,6 @@
 {
+  "desktop.workSession.backLabel": "業務",
+  "desktop.workSession.backAria": "業務に戻る",
   "desktop.adeDrawer.close": "作業一覧を閉じる",
   "desktop.agentWorkPanel.close": "作業パネルを閉じる",
   "desktop.terminalDock.expand": "ターミナルを拡大",

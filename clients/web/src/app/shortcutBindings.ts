@@ -121,43 +121,43 @@ function sameCombo(a: ShortcutCombo, b: ShortcutCombo): boolean {
 // ---- 예약 키 -------------------------------------------------------------
 
 const SYSTEM_RESERVED: Record<string, string> = {
-  KeyQ: "앱 종료 키입니다.",
-  KeyW: "창 닫기 키입니다.",
-  KeyC: "복사 키입니다.",
-  KeyV: "붙여넣기 키입니다.",
-  KeyX: "잘라내기 키입니다.",
-  KeyZ: "실행 취소 키입니다.",
-  KeyY: "다시 실행 키입니다.",
-  KeyA: "전체 선택 키입니다.",
-  KeyM: "창 최소화 키입니다.",
-  KeyH: "앱 숨기기 키입니다.",
-  Backquote: "창 전환 키입니다.",
+  KeyQ: "앱 종료 키예요.",
+  KeyW: "창 닫기 키예요.",
+  KeyC: "복사 키예요.",
+  KeyV: "붙여넣기 키예요.",
+  KeyX: "잘라내기 키예요.",
+  KeyZ: "실행 취소 키예요.",
+  KeyY: "다시 실행 키예요.",
+  KeyA: "전체 선택 키예요.",
+  KeyM: "창 최소화 키예요.",
+  KeyH: "앱 숨기기 키예요.",
+  Backquote: "창 전환 키예요.",
 };
 
 /** 입력 칸에서 글자 서식으로 쓰이는 키. 입력 중에 가로채면 서식을 쓸 수 없다. */
 const COMPOSER_RESERVED: Record<string, string> = {
-  KeyB: "메시지 입력 칸의 굵게 키입니다.",
-  KeyI: "메시지 입력 칸의 기울임 키입니다.",
-  KeyU: "입력 칸의 밑줄 키입니다.",
+  KeyB: "메시지 입력 칸의 굵게 키예요.",
+  KeyI: "메시지 입력 칸의 기울임 키예요.",
+  KeyU: "입력 칸의 밑줄 키예요.",
 };
 
 const BROWSER_RESERVED: Record<string, string> = {
-  KeyT: "새 탭 키여서 브라우저가 먼저 받습니다.",
-  KeyN: "새 창 키여서 브라우저가 먼저 받습니다.",
-  KeyL: "주소창 키여서 브라우저가 먼저 받습니다.",
-  KeyR: "새로고침 키여서 브라우저가 먼저 받습니다.",
-  KeyP: "인쇄 키여서 브라우저가 먼저 받습니다.",
-  KeyS: "저장 키여서 브라우저가 먼저 받습니다.",
-  KeyF: "페이지 찾기 키여서 브라우저가 먼저 받습니다.",
-  KeyD: "북마크 키여서 브라우저가 먼저 받습니다.",
-  KeyG: "다음 찾기 키여서 브라우저가 먼저 받습니다.",
-  KeyO: "파일 열기 키여서 브라우저가 먼저 받습니다.",
-  KeyE: "검색 키여서 브라우저가 먼저 받습니다.",
-  Minus: "화면 축소 키여서 브라우저가 먼저 받습니다.",
-  Equal: "화면 확대 키여서 브라우저가 먼저 받습니다.",
-  Digit0: "화면 크기 복원 키여서 브라우저가 먼저 받습니다.",
-  BracketLeft: "뒤로 가기 키여서 브라우저가 먼저 받습니다.",
-  BracketRight: "앞으로 가기 키여서 브라우저가 먼저 받습니다.",
+  KeyT: "새 탭 키여서 브라우저가 먼저 받아요.",
+  KeyN: "새 창 키여서 브라우저가 먼저 받아요.",
+  KeyL: "주소창 키여서 브라우저가 먼저 받아요.",
+  KeyR: "새로고침 키여서 브라우저가 먼저 받아요.",
+  KeyP: "인쇄 키여서 브라우저가 먼저 받아요.",
+  KeyS: "저장 키여서 브라우저가 먼저 받아요.",
+  KeyF: "페이지 찾기 키여서 브라우저가 먼저 받아요.",
+  KeyD: "북마크 키여서 브라우저가 먼저 받아요.",
+  KeyG: "다음 찾기 키여서 브라우저가 먼저 받아요.",
+  KeyO: "파일 열기 키여서 브라우저가 먼저 받아요.",
+  KeyE: "검색 키여서 브라우저가 먼저 받아요.",
+  Minus: "화면 축소 키여서 브라우저가 먼저 받아요.",
+  Equal: "화면 확대 키여서 브라우저가 먼저 받아요.",
+  Digit0: "화면 크기 복원 키여서 브라우저가 먼저 받아요.",
+  BracketLeft: "뒤로 가기 키여서 브라우저가 먼저 받아요.",
+  BracketRight: "앞으로 가기 키여서 브라우저가 먼저 받아요.",
 };
 
 /**
@@ -167,7 +167,7 @@ const BROWSER_RESERVED: Record<string, string> = {
 function reservedReason(combo: ShortcutCombo, desktop: boolean): string | null {
   const plain = !combo.shift && !combo.alt;
   if (combo.alt && !combo.shift && combo.code === "KeyI") {
-    return desktop ? null : "개발자 도구 키여서 브라우저가 먼저 받습니다.";
+    return desktop ? null : "개발자 도구 키여서 브라우저가 먼저 받아요.";
   }
   if (plain) {
     const system = SYSTEM_RESERVED[combo.code];
@@ -176,17 +176,17 @@ function reservedReason(combo: ShortcutCombo, desktop: boolean): string | null {
     if (composer) return composer;
   }
   if (combo.shift && !combo.alt) {
-    if (combo.code === "KeyZ") return "다시 실행 키입니다.";
-    if (combo.code === "KeyQ") return "로그아웃 키입니다.";
+    if (combo.code === "KeyZ") return "다시 실행 키예요.";
+    if (combo.code === "KeyQ") return "로그아웃 키예요.";
   }
   if (!desktop) {
     if (plain) {
       const browser = BROWSER_RESERVED[combo.code];
       if (browser) return browser;
-      if (/^Digit[1-9]$/.test(combo.code)) return "탭 전환 키여서 브라우저가 먼저 받습니다.";
+      if (/^Digit[1-9]$/.test(combo.code)) return "탭 전환 키여서 브라우저가 먼저 받아요.";
     }
     if (combo.shift && !combo.alt && ["KeyT", "KeyN", "KeyW", "KeyR", "KeyP"].includes(combo.code)) {
-      return "브라우저가 먼저 받는 키입니다.";
+      return "브라우저가 먼저 받는 키예요.";
     }
   }
   return null;
@@ -272,12 +272,22 @@ export function checkBinding(id: string, combo: ShortcutCombo, ctx: BindingConte
       message: ctx.formatMessage ? ctx.formatMessage(huddleReserved) : huddleReserved,
     };
   }
+  // 고정 키 ⌘/Ctrl+F(대화 안에서 찾기, #6676)도 재지정에 내주지 않는다.
+  if (combo.code === "KeyF" && !combo.shift && !combo.alt) {
+    const reasonKey: PlainMessageKey = "search.find.reservedKey";
+    return {
+      ok: false,
+      kind: "reserved",
+      reasonKey,
+      message: ctx.formatMessage ? ctx.formatMessage(reasonKey) : reasonKey,
+    };
+  }
   if (!isKnownCode(combo.code)) {
-    return { ok: false, kind: "invalid", message: "지원하지 않는 키입니다." };
+    return { ok: false, kind: "invalid", message: "지원하지 않는 키예요." };
   }
   const reserved = reservedReason(combo, ctx.desktop);
   if (reserved !== null) {
-    return { ok: false, kind: "reserved", message: `지정할 수 없습니다. ${reserved}` };
+    return { ok: false, kind: "reserved", message: `지정할 수 없어요. ${reserved}` };
   }
   if (ctx.desktop) {
     const terminal = terminalConflict(combo, ctx.platform);
@@ -286,7 +296,7 @@ export function checkBinding(id: string, combo: ShortcutCombo, ctx: BindingConte
         ok: false,
         kind: "terminal",
         terminalBindingId: terminal.id,
-        message: `지정할 수 없습니다. 터미널 안에서 앱이 받는 「${terminal.description}」 키입니다.`,
+        message: `지정할 수 없어요. 터미널 안에서 앱이 받는 「${terminal.description}」 키예요.`,
       };
     }
   }
@@ -299,7 +309,7 @@ export function checkBinding(id: string, combo: ShortcutCombo, ctx: BindingConte
         ok: false,
         kind: "conflict",
         conflictId: other,
-        message: `이미 「${name}」에 쓰고 있는 키입니다.`,
+        message: `이미 「${name}」에 쓰고 있는 키예요.`,
       };
     }
   }

@@ -5,6 +5,7 @@ import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { TruncatingName } from "@/features/hostedAgents/TruncatingName";
@@ -31,11 +32,11 @@ import { hostedConnectionListRow } from "@momo/core/features/hostedAgents/listRo
 import { regenerateGate } from "@momo/core/features/hostedAgents/wizard";
 import { relativeLabel } from "@momo/core/features/inbox/model";
 import { avatarInitial } from "@momo/core/features/workspace/avatar";
-import { uuidEq } from "@momo/core/lib/api";
+import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import {
   OperatorNotice,
   SectionShell,
-  StatusChip,
+  StatusWord,
   type ChipTone,
 } from "./SettingsFields";
 import { formatMoment } from "./oauthGrant";
@@ -152,10 +153,12 @@ function ActivityFacts({ updatedAtMs }: { updatedAtMs: number }) {
 
 /** X-6 줄 머리: 에이전트 타일 · 이름 · 그 아래 덧말(`@핸들` · 코어 모형의 상태 덧말). */
 function CredentialsRowName({
+  member,
   name,
   sub,
   folds = false,
 }: {
+  member: RosterMember | null;
   name: string;
   sub: string;
   /** 좁은 한 칸 행: 이름 칸 하한(`--spacing-name-floor`)에서 사실 묶음이 접힌다. */
@@ -167,12 +170,14 @@ function CredentialsRowName({
       data-testid="agent-credentials-row-name"
     >
       <span className="flex min-w-0 items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="flex size-admin-tile shrink-0 items-center justify-center rounded-md bg-agent-soft text-meta font-bold text-agent"
-          data-testid="agent-credentials-row-tile"
-        >
-          {avatarInitial(name)}
+        <span aria-hidden="true" className="flex shrink-0" data-testid="agent-credentials-row-tile">
+          {member !== null ? (
+            <MemberAvatar member={member} className="size-admin-tile" />
+          ) : (
+            <span className="flex size-admin-tile items-center justify-center rounded-agent-face bg-agent-soft text-meta font-bold text-agent">
+              {avatarInitial(name)}
+            </span>
+          )}
         </span>
         <span className="flex min-w-0 flex-col">
           <TruncatingName
@@ -413,12 +418,12 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                   : rowHandle ? `@${rowHandle}` : rowMeta;
                 const chips = (
                   <>
-                    <StatusChip tone={chipTone(listRow.methodTone)}>
+                    <StatusWord tone={chipTone(listRow.methodTone)}>
                       {formatMessage(listRow.methodKey)}
-                    </StatusChip>
-                    <StatusChip tone={chipTone(listRow.statusTone)}>
+                    </StatusWord>
+                    <StatusWord tone={chipTone(listRow.statusTone)}>
                       {formatMessage(listRow.statusKey)}
-                    </StatusChip>
+                    </StatusWord>
                   </>
                 );
                 const facts = (
@@ -506,20 +511,20 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                             className="flex min-w-0 items-center overflow-hidden py-1"
                             data-testid="agent-credentials-row-body"
                           >
-                            <CredentialsRowName name={fullName} sub={sub} />
+                            <CredentialsRowName member={memberFor(directory, row.agentMemberId) ?? null} name={fullName} sub={sub} />
                           </div>
                           {facts}
                         </>
                       ) : (
                         <div
-                          className="flex min-w-0 flex-wrap items-center gap-x-2 overflow-hidden pr-3 py-1"
+                          className="flex min-w-0 flex-wrap items-center gap-x-2 overflow-hidden pr-2 py-1"
                           data-testid="agent-credentials-row-body"
                         >
                           {/* 이름 칸 하한 144(9rem). 상태·시각이 그 하한을
                               깎을 만큼 좁으면(AI 허브 안 600~700 폭) 사실 묶음이
                               이름 아래 둘째 줄로 접힌다 — 이름이 말줄임으로
                               먼저 사라지지 않는다. */}
-                          <CredentialsRowName name={fullName} sub={sub} folds />
+                          <CredentialsRowName member={memberFor(directory, row.agentMemberId) ?? null} name={fullName} sub={sub} folds />
                           {facts}
                         </div>
                       )}
@@ -538,7 +543,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                         <div
                           className={
                             wide
-                              ? "flex min-w-0 flex-nowrap items-center gap-1 border-s border-line bg-surface px-2 py-1"
+                              ? "flex min-w-0 flex-wrap content-center items-center gap-1 border-s border-line bg-surface px-2 py-1"
                               : "contents"
                           }
                           data-testid={

@@ -12,6 +12,7 @@ import { Input } from "@/design/ui/input";
 import { SecretInput } from "@/features/settings/SecretInput";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { TeamKeyChipLogo } from "./aiAccountsParts";
 import { validateBaseUrl } from "./oauthGrant";
 
 // =============================================================================
@@ -286,7 +287,10 @@ export function TeamKeyForm({
                 className="peer sr-only"
                 data-testid={tid(`preset-${row.id}`)}
               />
-              <span className={chipClass}>{row.label}</span>
+              <span className={cn(chipClass, "gap-1 pl-px")}>
+                <TeamKeyChipLogo baseUrl={row.baseUrl} />
+                {row.label}
+              </span>
             </label>
           ))}
           {allowCustomAddress && (

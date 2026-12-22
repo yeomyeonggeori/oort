@@ -173,12 +173,12 @@ export function groupByProvider(snapshots: QuotaSnapshot[]): QuotaProvider[] {
 /** An operator slug is the label. A row with no name gets a noun, never a blank
  *  heading (same rule as modelRowLabel in usageModel).
  *
- *  "AI 제공자" and not "프로바이더": this panel is read by every member of the
+ *  "AI 서비스" and not "프로바이더": this panel is read by every member of the
  *  workspace, and `provider` is what the AI 연결 panel calls the same thing to an
  *  operator (SKILL §7, and the same decision UsageSection made two blocks down
  *  for 확정 값 copy). One actor, one name, inside one panel. */
 export function providerLabel(providerRef: string): string {
-  return providerRef.trim() || "이름 없는 AI 제공자";
+  return providerRef.trim() || "이름 없는 AI 서비스";
 }
 
 /**
@@ -377,18 +377,18 @@ export interface QuotaGauge {
    * protects still holds because the chip and the bar are driven by one value,
    * and status colour here only ever means "look at this one".
    *
-   * The calm bar is `accent` rather than `neutral` (MOMO-628 R1 M10). Neutral is
+   * The calm bar is `ink` rather than `neutral` (MOMO-628 R1 M10). Neutral is
    * `--line-strong`, which is exactly what the 모델별/에이전트별 share bars in
    * the block below draw, so the two were pixel-identical while filling in
    * opposite directions: a full share bar is the largest spender, a full
-   * remaining bar is a subscription barely touched. Accent is the fill this
-   * client already gives a determinate measure of its own supply (설정 >
-   * 업데이트), which is what a remaining ratio is, and it is not a status token,
-   * so it cannot be read as a fourth severity. `neutral` stays as the fill for
+   * remaining bar is a subscription barely touched. Ink is the fill this
+   * client gives every determinate measure (설정 > 업데이트, #8126), and it is
+   * not a status token, so it cannot be read as a fourth severity. It is not the
+   * signal colour either: that one means "someone is waiting on you" (#8107). `neutral` stays as the fill for
    * an OUTDATED gauge, where grey now says what it should: this is not a live
    * measure of anything.
    */
-  barTone: "accent" | "neutral" | "warn" | "danger";
+  barTone: "ink" | "neutral" | "warn" | "danger";
   /** Chip copy, null when the gauge has nothing the number does not say. */
   stateLabel: string | null;
   age: QuotaAge;
@@ -458,7 +458,7 @@ export function quotaGauge(
         ? tone
         : outdated
           ? "neutral"
-          : "accent",
+          : "ink",
     stateLabel,
     age,
     reset,

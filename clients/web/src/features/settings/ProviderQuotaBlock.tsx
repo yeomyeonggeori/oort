@@ -43,8 +43,7 @@ import {
 // window the provider owns, a bill is spent in dollars over a window you pick,
 // and one number cannot be read as the other. So nothing in this block is
 // denominated in money, the 기간/단위 controls belong to the block below it and
-// deliberately sit in the ledger card below, and the two frames are separated in the
-// prose as well as in the layout.
+// deliberately sit in the ledger card below, and each frame has its own card and title.
 //
 // The shape is the pair every surveyed product converged on (§5): a short
 // rolling window and a weekly one, two gauges, remaining rather than consumed,
@@ -135,9 +134,8 @@ export function ProviderQuotaBlock({ workspaceId }: { workspaceId: string }) {
     <SettingsSection
       title={formatMessage("settings.quota.title")}
       // The frame statement. It says whose numbers these are (the server's
-      // provider subscriptions, not this workspace's ledger), which direction
-      // they fill (what is LEFT), and that they are not the money below, which
-      // is the one misread §5 found across the field.
+      // provider subscriptions, not this workspace's ledger) and which direction
+      // they fill (what is LEFT). The money frame below has its own title (#8126).
       description={formatMessage("settings.quota.description")}
       testId="usage-quota"
       // The block's ONE refresh, in all four states (R1 M6). Stays ENABLED while

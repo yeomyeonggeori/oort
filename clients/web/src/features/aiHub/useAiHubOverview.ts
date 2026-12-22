@@ -15,7 +15,7 @@ import {
   isSurfaceProvided,
   serverSaysAbsent,
 } from "@momo/core/features/capabilities/serverSurfaces";
-import { ApiError, getRosterMeta, listPlugins } from "@momo/core/lib/api";
+import { ApiError, getRosterMeta, listPlugins, type RosterMember } from "@momo/core/lib/api";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { useSession } from "@/app/session";
@@ -30,12 +30,12 @@ import {
   READ_ABSENT,
   READ_LOADING,
   accountsCard,
+  activeAgentsList,
   agentsCard,
   externalAgentCount,
   externalCard,
   loginNudge,
   memoryCard,
-  respondingAgentsList,
   teamKeysCard,
   type AccountsInput,
   type AppsRead,
@@ -43,7 +43,6 @@ import {
   type HubCardView,
   type MemoryCardRead,
   type Read,
-  type RespondingAgentItem,
 } from "./aiHubOverviewModel";
 import { useOverviewToolsInput } from "./useOverviewTools";
 
@@ -187,10 +186,8 @@ export interface AiHubOverview {
   accounts: HubCardView;
   /** 전체 카드 목록(에이전트 · 모델과 키 · 외부 연결 · 기억(서버 제공 시) · 내 도구). */
   cards: HubCardView[];
-  /** 비운영자(또는 Hermes 미선언) 머리 카드에 보이는 답하는 에이전트 목록(키·모델 이름 0). */
-  answeringAgents: RespondingAgentItem[];
-  /** 답하는 에이전트 수(명부를 읽었을 때만, 아니면 null). */
-  answeringCount: number | null;
+  /** 비운영자(또는 Hermes 미선언) 머리 카드에 보이는 활동 중인 에이전트. 이름만 보인다(키 · 모델 이름 0). */
+  activeAgents: readonly RosterMember[];
   /** 같은 서버 Hermes 카드가 운영자 머리 카드로 서 있는지(서면 비운영자 머리 카드를 겹쳐 그리지 않는다). */
   showMemberHero: boolean;
   nudge: boolean;
@@ -266,16 +263,7 @@ export function useAiHubOverview(): AiHubOverview {
     const accounts = accountsCard(accountsInput, formatMessage);
     const gridCards = [agents, teamKeys, external, ...(memory ? [memory] : [])];
     const cards = [...gridCards, accounts];
-    const answeringAgents =
-      projected !== null
-        ? respondingAgentsList({
-            agents: projected.agents,
-            connections,
-            viewerHumanId: session.member.id,
-            formatMessage,
-          })
-        : [];
-    const answeringCount = projected !== null ? projected.overview.totalCount : null;
+    const activeAgents = projected !== null ? activeAgentsList(projected.agents) : [];
     const hasCohostedHero =
       cohosted.isError || cohosted.data?.kind === "ready" || cohosted.data?.kind === "unknown";
     const showMemberHero = !cohosted.isPending && !hasCohostedHero;
@@ -283,8 +271,7 @@ export function useAiHubOverview(): AiHubOverview {
       gridCards,
       accounts,
       cards,
-      answeringAgents,
-      answeringCount,
+      activeAgents,
       showMemberHero,
       nudge: loginNudge(accountsInput),
     };

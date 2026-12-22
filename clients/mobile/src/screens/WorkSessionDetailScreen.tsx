@@ -323,8 +323,8 @@ export default function WorkSessionDetailScreen({
           <ErrorState
             headline={
               !online
-                ? '오프라인이라 작업 상세를 불러올 수 없습니다.'
-                : '작업 상세를 불러오지 못했습니다.'
+                ? '오프라인이라 작업 상세를 불러올 수 없어요.'
+                : '작업 상세를 불러오지 못했어요.'
             }
             detail={
               !online
@@ -351,7 +351,7 @@ export default function WorkSessionDetailScreen({
             titleTestID="work-detail-title"
           />
           <LoadingState
-            label="작업 상세를 불러오는 중입니다."
+            label="작업 상세를 불러오는 중이에요."
             testID="work-detail-loading"
           />
         </Screen>
@@ -370,7 +370,7 @@ export default function WorkSessionDetailScreen({
             titleTestID="work-detail-title"
           />
           <ErrorState
-            headline="이 작업을 찾을 수 없습니다."
+            headline="이 작업을 찾을 수 없어요."
             detail="목록으로 돌아가 최신 작업을 다시 확인하세요."
             onRetry={() => void sessionsQuery.refetch()}
             testID="work-detail-missing"
@@ -479,14 +479,14 @@ export default function WorkSessionDetailScreen({
 
               {!online ? (
                 <NoticeBlock
-                  headline="오프라인입니다."
-                  detail="마지막으로 불러온 상세와 진행 내역을 유지합니다."
+                  headline="오프라인이에요."
+                  detail="마지막으로 불러온 상세와 진행 내역을 유지해요."
                   testID="work-detail-offline-cached"
                 />
               ) : sessionsQuery.isError ? (
                 <View style={styles.bannerWrap}>
                   <FailureBanner
-                    message="최신 작업 상태를 불러오지 못했습니다. 마지막으로 불러온 상태를 유지합니다."
+                    message="최신 작업 상태를 불러오지 못했어요. 마지막으로 불러온 상태를 유지해요."
                     onRetry={() => void sessionsQuery.refetch()}
                     testID="work-detail-session-stale"
                   />
@@ -602,24 +602,24 @@ export default function WorkSessionDetailScreen({
                   isOwner && signing
                     ? canStop
                       ? '허락, 지시, 멈추기만 이 화면에서 할 수 있어요.'
-                      : '허락과 지시만 이 화면에서 보낼 수 있습니다.'
+                      : '허락과 지시만 이 화면에서 보낼 수 있어요.'
                     : canStop
                       ? '멈추기만 이 화면에서 할 수 있어요.'
-                      : '읽기 전용으로 확인할 수 있습니다.'
+                      : '읽기 전용으로 확인할 수 있어요.'
                 }
                 detail={
                   isOwner && signing
-                    ? '권한 요청의 미리보기와 보낸 지시는 이 세션 스레드에 남습니다. 터미널 화면, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않습니다.'
+                    ? '권한 요청의 미리보기와 보낸 지시는 이 세션 스레드에 남아요. 터미널 화면, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않아요.'
                     : canStop
                       ? '작업 상태와 진행 요약은 읽기만 해요. 터미널 화면이나 입력 내용, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않아요.'
-                      : '이 화면은 작업 상태와 진행 요약만 보여 줍니다. 터미널 화면이나 입력 내용, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않습니다.'
+                      : '이 화면은 작업 상태와 진행 요약만 보여 줘요. 터미널 화면이나 입력 내용, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않아요.'
                 }
                 testID="work-detail-readonly"
               />
 
               {trust !== 'local' ? (
                 <NoticeBlock
-                  headline="진행 내역 중계를 확인하지 못했습니다."
+                  headline="진행 내역이 모두 오는지 확인하지 못했어요."
                   detail={
                     trust === 'remote'
                       ? `원격 호스트에서 ${
@@ -628,8 +628,8 @@ export default function WorkSessionDetailScreen({
                             : session.status === 'idle'
                               ? '대기 중인'
                               : '실행된'
-                        } 세션입니다. 진행 내역 중계는 아직 검증되지 않았으므로, 아래 단계 목록에는 세션 원장에 남은 것만 나옵니다.`
-                      : '이 세션의 호스트를 확인하지 못했습니다. 아래 진행 내역이 모두 도착했는지 보장할 수 없습니다.'
+                        } 세션이에요. 진행 내역이 모두 오는지 아직 확인되지 않아, 아래에는 세션 기록에 남은 것만 보여요.`
+                      : '이 세션의 호스트를 확인하지 못했어요. 아래 진행 내역이 모두 도착했는지 보장할 수 없어요.'
                   }
                   testID="work-detail-host-unverified"
                 />
@@ -642,44 +642,44 @@ export default function WorkSessionDetailScreen({
               <SectionLabel label="진행 내역" />
               {eventsQuery.data?.truncated ? (
                 <NoticeBlock
-                  headline="진행 내역이 길어 최대 1,000개 이벤트만 표시합니다."
-                  detail="이후 단계는 이 화면에 표시되지 않을 수 있습니다."
+                  headline="진행 내역이 길어 최대 1,000개만 표시해요."
+                  detail="이후 단계는 이 화면에 표시되지 않을 수 있어요."
                   testID="work-detail-truncated"
                 />
               ) : null}
               {!online && hasCachedEvents ? null : eventsQuery.isError && hasCachedEvents ? (
                 <View style={styles.bannerWrap}>
                   <FailureBanner
-                    message="최신 진행 내역을 불러오지 못했습니다. 마지막으로 불러온 내역을 유지합니다."
+                    message="최신 진행 내역을 불러오지 못했어요. 마지막으로 불러온 내역을 유지해요."
                     onRetry={() => void eventsQuery.refetch()}
                     testID="work-detail-events-stale"
                   />
                 </View>
               ) : eventsQuery.isFetching && hasCachedEvents && !streaming ? (
                 <NoticeBlock
-                  headline="진행 내역을 새로 확인하는 중입니다."
-                  detail="불러온 내역은 그대로 유지합니다."
+                  headline="진행 내역을 새로 확인하는 중이에요."
+                  detail="불러온 내역은 그대로 유지해요."
                   testID="work-detail-events-refetching"
                 />
               ) : null}
 
               {!online && !hasCachedEvents ? (
                 <ErrorState
-                  headline="오프라인이라 진행 내역을 불러올 수 없습니다."
-                  detail="작업 정보는 유지됩니다. 온라인이 되면 당겨서 새로고침하세요."
+                  headline="오프라인이라 진행 내역을 불러올 수 없어요."
+                  detail="작업 정보는 유지돼요. 온라인이 되면 당겨서 새로고침하세요."
                   testID="work-detail-events-offline"
                 />
               ) : eventsQuery.isPending && !hasCachedEvents ? (
                 <LoadingState
-                  label="진행 내역을 불러오는 중입니다."
+                  label="진행 내역을 불러오는 중이에요."
                   testID="work-detail-events-loading"
                 />
               ) : eventsQuery.isError && !hasCachedEvents ? (
                 <ErrorState
-                  headline="진행 내역을 불러오지 못했습니다."
+                  headline="진행 내역을 불러오지 못했어요."
                   detail={
                     queryFailureDetail(formatMessage, eventsQuery.error) ??
-                    '작업 정보는 유지됩니다. 다시 시도하세요.'
+                    '작업 정보는 유지돼요. 다시 시도하세요.'
                   }
                   onRetry={() => void eventsQuery.refetch()}
                   testID="work-detail-events-error"
@@ -687,7 +687,7 @@ export default function WorkSessionDetailScreen({
               ) : folded.rows.length === 0 ? (
                 trust === 'local' ? (
                   <View style={styles.emptySteps} testID="work-detail-events-empty">
-                    <Text style={styles.emptyHeadline}>아직 진행 내역이 없습니다.</Text>
+                    <Text style={styles.emptyHeadline}>아직 진행 내역이 없어요.</Text>
                     <Text style={styles.emptyDetail}>
                       {emptyStepsDetail(session, hostsQuery.data)}
                     </Text>

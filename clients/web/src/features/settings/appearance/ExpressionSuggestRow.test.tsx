@@ -58,7 +58,7 @@ describe("스위치 - 켜기·끄기", () => {
     expect(control).toBe(toggle(view));
     expect(control.getAttribute("aria-checked")).toBe("true");
     const describedBy = control.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(describedBy)?.textContent).toBe("글을 쓰다 멈추면 맞는 이모티콘을 입력창 위에 보여 줘요.");
+    expect(document.getElementById(describedBy)?.textContent).toBe("글을 쓰는 동안 맞는 이모티콘을 입력창 위에 보여 줘요.");
     expect(localStorage.getItem(KEY)).toBeNull(); // 보기만 해서는 아무것도 쓰지 않는다
 
     fireEvent.click(control);

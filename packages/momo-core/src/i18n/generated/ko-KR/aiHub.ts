@@ -261,7 +261,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeDedicatedRunner": [
     {
       "type": 0,
-      "value": "전용 실행 자리"
+      "value": "전용 서버"
     }
   ],
   "aiHub.agents.placeExternalConnection": [
@@ -295,19 +295,19 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "공동 실행기"
+      "value": "서버"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
     {
       "type": 0,
-      "value": "지금 계정 권한으로는 이 공간의 에이전트 명부를 열 수 없어요."
+      "value": "지금 계정 권한으로는 이 공간의 에이전트 목록을 열 수 없어요."
     }
   ],
   "aiHub.agents.rosterForbiddenTitle": [
     {
       "type": 0,
-      "value": "에이전트 명부를 볼 권한이 없어요."
+      "value": "에이전트 목록을 볼 권한이 없어요."
     }
   ],
   "aiHub.agents.sectionAll": [
@@ -349,7 +349,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.sectionsNavLabel": [
     {
       "type": 0,
-      "value": "명부 갈래"
+      "value": "에이전트 갈래"
     }
   ],
   "aiHub.agents.sectionTeamAgents": [
@@ -374,12 +374,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트별 쓰는 AI · 부를 수 있는 사람 · 비용 · 상태"
-    }
-  ],
-  "aiHub.agents.tagline": [
-    {
-      "type": 0,
-      "value": "@로 부르는 AI 멤버예요. 에이전트를 누르면 프로필과 이력을 볼 수 있어요."
     }
   ],
   "aiHub.attention.summaryUnsetDetail": [
@@ -425,7 +419,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.accountsStatus": [
     {
       "type": 0,
-      "value": "내 AI 계정으로 이동"
+      "value": "내 도구로 이동"
     }
   ],
   "aiHub.command.agentsStatus": [
@@ -449,7 +443,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "팀 API 키로 이동"
+      "value": "모델과 키로 이동"
     }
   ],
   "aiHub.create.audienceOperators": [
@@ -485,7 +479,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.externalOff": [
     {
       "type": 0,
-      "value": "이 빌드에서는 외부 에이전트를 초대할 수 없어요."
+      "value": "이 앱에서는 외부 에이전트를 초대할 수 없어요."
     }
   ],
   "aiHub.create.externalTitle": [
@@ -521,7 +515,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.unavailable": [
     {
       "type": 0,
-      "value": "이 빌드에서는 쓸 수 없어요."
+      "value": "이 앱에서는 쓸 수 없어요."
     }
   ],
   "aiHub.create.webReason": [
@@ -582,12 +576,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 에이전트가 대답할 때"
-    }
-  ],
-  "aiHub.defaults.footPersonal": [
-    {
-      "type": 0,
-      "value": "개인용 기능에는 내 구독을 고를 수 있어요. 팀 에이전트는 내 구독을 쓰지 않아요."
     }
   ],
   "aiHub.defaults.footTeam": [
@@ -810,22 +798,10 @@ export const catalog: MessageCatalog = {
       "value": "연결 정보는 발급 직후 한 번만 보여요. 서버가 연결 해제를 확인해야 해제가 끝나요."
     }
   ],
-  "aiHub.externalRow.externalAgentsDetailLegacy": [
-    {
-      "type": 0,
-      "value": "에이전트 자격 · MCP · Agent Port"
-    }
-  ],
-  "aiHub.externalRow.externalAgentsLegacy": [
-    {
-      "type": 0,
-      "value": "에이전트 자격"
-    }
-  ],
   "aiHub.externalRow.externalAgentsSettingsLine": [
     {
       "type": 0,
-      "value": "에이전트 자격은 AI › 외부 연결의 「외부 에이전트 연결」로 옮겼어요."
+      "value": "에이전트 연결은 AI › 외부 연결의 「외부 에이전트 연결」로 옮겼어요."
     }
   ],
   "aiHub.externalRow.externalAgentsSummary": [
@@ -866,131 +842,89 @@ export const catalog: MessageCatalog = {
   ],
   "aiHub.externalRow.hostedBotInviteCount": [
     {
-      "type": 0,
-      "value": "봇 "
-    },
-    {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
     }
   ],
   "aiHub.externalRow.hostedBotInviteSummary": [
     {
       "type": 0,
-      "value": "서버가 대신 돌려 주는 봇을 초대해요. 에이전트 만들기 목록에서도 열려요."
+      "value": "다른 곳에서 쓰는 에이전트를 데려와요. 에이전트 만들기 목록에서도 열려요."
     }
   ],
   "aiHub.externalRow.hostedBotInviteTitle": [
     {
       "type": 0,
-      "value": "호스티드 봇 초대"
+      "value": "에이전트 연결하기"
     }
   ],
   "aiHub.externalRow.incomingCount": [
     {
-      "type": 0,
-      "value": "주소 "
-    },
-    {
       "type": 2,
       "value": "count",
       "style": null
-    }
-  ],
-  "aiHub.externalRow.incomingDetail1": [
+    },
     {
       "type": 0,
-      "value": "외부 서비스가 이 워크스페이스의 채널로 알림을 보내도록 받는 주소를 발급해요."
-    }
-  ],
-  "aiHub.externalRow.incomingDetail2": [
-    {
-      "type": 0,
-      "value": "비밀값은 발급 직후 한 번만 보여요. 서버는 원문을 보관하지 않아요."
-    }
-  ],
-  "aiHub.externalRow.incomingDetailLegacy": [
-    {
-      "type": 0,
-      "value": "웹훅"
-    }
-  ],
-  "aiHub.externalRow.incomingLegacy": [
-    {
-      "type": 0,
-      "value": "웹훅"
+      "value": "개"
     }
   ],
   "aiHub.externalRow.incomingSettingsLine": [
     {
       "type": 0,
-      "value": "웹훅은 AI › 외부 연결의 「채널로 들어오는 주소」로 옮겼어요."
+      "value": "웹훅은 AI › 외부 연결의 「들어오는 웹훅」으로 옮겼어요."
     }
   ],
   "aiHub.externalRow.incomingSummary": [
     {
       "type": 0,
-      "value": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요."
+      "value": "외부 서비스의 알림을 채널로 받아요."
     }
   ],
   "aiHub.externalRow.incomingTitle": [
     {
       "type": 0,
-      "value": "채널로 들어오는 주소"
+      "value": "들어오는 웹훅"
     }
   ],
   "aiHub.externalRow.outgoingCount": [
     {
-      "type": 0,
-      "value": "구독 "
-    },
-    {
       "type": 2,
       "value": "count",
       "style": null
-    }
-  ],
-  "aiHub.externalRow.outgoingDetail1": [
+    },
     {
       "type": 0,
-      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요."
+      "value": "개"
     }
   ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "공간 전체(공개 채널만) 또는 채널 선택(공개 여럿 · 비공개 1개)으로 범위를 나눠요. DM · 그룹 DM · 기밀 채널은 나갈 수 없어요."
-    }
-  ],
-  "aiHub.externalRow.outgoingDetailLegacy": [
-    {
-      "type": 0,
-      "value": "이벤트 구독"
-    }
-  ],
-  "aiHub.externalRow.outgoingLegacy": [
-    {
-      "type": 0,
-      "value": "이벤트 구독"
+      "value": "DM · 그룹 DM · 기밀 채널은 나가지 않아요."
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "이벤트 구독은 AI › 외부 연결의 「외부로 보내는 알림」으로 옮겼어요."
+      "value": "이벤트 구독은 AI › 외부 연결의 「나가는 웹훅」으로 옮겼어요."
     }
   ],
   "aiHub.externalRow.outgoingSummary": [
     {
       "type": 0,
-      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요."
+      "value": "워크스페이스에서 일어난 일을 외부 서비스로 보내요."
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "외부로 보내는 알림"
+      "value": "나가는 웹훅"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -1044,7 +978,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요."
+      "value": "oort와 다른 서비스를 잇는 방법이에요. 앱, 들어오는 웹훅, 나가는 웹훅, 외부 에이전트 연결이 있어요."
     }
   ],
   "aiHub.glossary.externalConnectionTerm": [
@@ -1101,60 +1035,272 @@ export const catalog: MessageCatalog = {
       "value": "팀 API 키"
     }
   ],
-  "aiHub.hero.agentBrainPair": [
+  "aiHub.hermes.allLoggedIn": [
+    {
+      "type": 0,
+      "value": "모두 로그인됨"
+    }
+  ],
+  "aiHub.hermes.brain": [
+    {
+      "type": 0,
+      "value": "Hermes가 로그인한 구독"
+    }
+  ],
+  "aiHub.hermes.checkAgain": [
+    {
+      "type": 0,
+      "value": "다시 확인"
+    }
+  ],
+  "aiHub.hermes.claudeConfirm": [
+    {
+      "type": 0,
+      "value": "확인하고 시작"
+    }
+  ],
+  "aiHub.hermes.claudeTerms": [
+    {
+      "type": 0,
+      "value": "이 로그인은 운영자 본인 구독이며 약관 책임은 운영자에게 있어요."
+    }
+  ],
+  "aiHub.hermes.historyOther": [
+    {
+      "type": 0,
+      "value": "Hermes의 대화 기록은 Hermes 쪽에 남아요. 지우려면 서버에서 Hermes의 저장소를 지워 주세요."
+    }
+  ],
+  "aiHub.hermes.historyRailway": [
+    {
+      "type": 0,
+      "value": "Hermes의 대화 기록은 Hermes 쪽에 남아요. 지우려면 Railway에서 Hermes 서비스를 삭제해 주세요."
+    }
+  ],
+  "aiHub.hermes.loggedIn": [
+    {
+      "type": 0,
+      "value": "로그인됨"
+    }
+  ],
+  "aiHub.hermes.login": [
+    {
+      "type": 0,
+      "value": "로그인"
+    }
+  ],
+  "aiHub.hermes.loginDoneNext": [
+    {
+      "type": 0,
+      "value": "이제 모델을 고르고 말을 걸어 보세요."
+    }
+  ],
+  "aiHub.hermes.loginLoadError": [
+    {
+      "type": 0,
+      "value": "로그인 상태를 불러오지 못했어요."
+    }
+  ],
+  "aiHub.hermes.loginLoading": [
+    {
+      "type": 0,
+      "value": "로그인 상태를 불러오고 있어요."
+    }
+  ],
+  "aiHub.hermes.loginNeeded": [
+    {
+      "type": 0,
+      "value": "로그인 필요"
+    }
+  ],
+  "aiHub.hermes.loginNotCohosted": [
+    {
+      "type": 0,
+      "value": "같은 서버에 연결한 Hermes 에이전트에서만 로그인할 수 있어요."
+    }
+  ],
+  "aiHub.hermes.loginOffline": [
+    {
+      "type": 0,
+      "value": "연결이 끊긴 동안에는 로그인할 수 없어요."
+    }
+  ],
+  "aiHub.hermes.loginTitle": [
+    {
+      "type": 0,
+      "value": "로그인"
+    }
+  ],
+  "aiHub.hermes.loginWith": [
     {
       "type": 1,
-      "value": "name"
+      "value": "plan"
     },
     {
       "type": 0,
-      "value": " · "
+      "value": "으로 로그인"
+    }
+  ],
+  "aiHub.hermes.make": [
+    {
+      "type": 0,
+      "value": "만들기"
+    }
+  ],
+  "aiHub.hermes.makeNeedsChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT 구독으로 로그인하면 만들 수 있어요."
+    }
+  ],
+  "aiHub.hermes.modelAfterLogin": [
+    {
+      "type": 0,
+      "value": "로그인하면 모델을 고를 수 있어요."
+    }
+  ],
+  "aiHub.hermes.modelsMissing": [
+    {
+      "type": 0,
+      "value": "로그인한 모델이 아직 안 보여요. Hermes를 다시 시작한 뒤 다시 불러와 주세요."
+    }
+  ],
+  "aiHub.hermes.planChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT 구독"
+    }
+  ],
+  "aiHub.hermes.planClaude": [
+    {
+      "type": 0,
+      "value": "Claude 구독"
+    }
+  ],
+  "aiHub.hermes.reload": [
+    {
+      "type": 0,
+      "value": "다시 불러오기"
+    }
+  ],
+  "aiHub.hermes.relogin": [
+    {
+      "type": 0,
+      "value": "다시 로그인"
+    }
+  ],
+  "aiHub.hermes.reloginWith": [
+    {
+      "type": 1,
+      "value": "plan"
+    },
+    {
+      "type": 0,
+      "value": "으로 다시 로그인"
+    }
+  ],
+  "aiHub.hermes.shellCopied": [
+    {
+      "type": 0,
+      "value": "복사했어요"
+    }
+  ],
+  "aiHub.hermes.shellCopy": [
+    {
+      "type": 0,
+      "value": "명령 복사"
+    }
+  ],
+  "aiHub.hermes.shellOther": [
+    {
+      "type": 0,
+      "value": "화면 로그인이 꺼져 있어요. Hermes가 실행되는 서버의 터미널에서 로그인해 주세요."
+    }
+  ],
+  "aiHub.hermes.shellRailway": [
+    {
+      "type": 0,
+      "value": "화면 로그인이 꺼져 있어요. Railway 터미널에서 이 명령으로 로그인해 주세요."
+    }
+  ],
+  "aiHub.hermes.stepDone": [
+    {
+      "type": 0,
+      "value": "끝남"
+    }
+  ],
+  "aiHub.hermes.stepLogin": [
+    {
+      "type": 0,
+      "value": "구독으로 로그인"
+    }
+  ],
+  "aiHub.hermes.stepMake": [
+    {
+      "type": 0,
+      "value": "이모티콘 만들기"
+    }
+  ],
+  "aiHub.hermes.stepModel": [
+    {
+      "type": 0,
+      "value": "모델 고르기"
+    }
+  ],
+  "aiHub.hermes.stepsLabel": [
+    {
+      "type": 0,
+      "value": "시작하는 차례"
+    }
+  ],
+  "aiHub.hermes.stepTalk": [
+    {
+      "type": 0,
+      "value": "말 걸기"
+    }
+  ],
+  "aiHub.hermes.toolBrowser": [
+    {
+      "type": 0,
+      "value": "브라우저"
+    }
+  ],
+  "aiHub.hermes.toolCodeExecution": [
+    {
+      "type": 0,
+      "value": "코드 실행"
+    }
+  ],
+  "aiHub.hermes.toolsListed": [
+    {
+      "type": 0,
+      "value": "Hermes의 도구 목록에 있어요: "
     },
     {
       "type": 1,
-      "value": "brain"
+      "value": "tools"
+    },
+    {
+      "type": 0,
+      "value": ". 꺼져 있는지 확인해 주세요."
+    }
+  ],
+  "aiHub.hermes.toolTerminal": [
+    {
+      "type": 0,
+      "value": "터미널"
     }
   ],
   "aiHub.hero.answeringTitle": [
     {
       "type": 0,
-      "value": "답하는 에이전트"
-    }
-  ],
-  "aiHub.hero.brainExternal": [
-    {
-      "type": 0,
-      "value": "외부 서비스"
-    }
-  ],
-  "aiHub.hero.brainPersonalKey": [
-    {
-      "type": 0,
-      "value": "개인 API 키"
-    }
-  ],
-  "aiHub.hero.brainSubscription": [
-    {
-      "type": 0,
-      "value": "개인 구독"
-    }
-  ],
-  "aiHub.hero.brainTeamKey": [
-    {
-      "type": 0,
-      "value": "팀 API 키"
+      "value": "활동 중인 에이전트"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
       "value": "같은 서버에서 실행돼요 · 팀이 함께 써요"
-    }
-  ],
-  "aiHub.hero.modelHelp": [
-    {
-      "type": 0,
-      "value": "다음 답부터 새 모델을 써요."
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -1166,19 +1312,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "아직 답하는 에이전트가 없어요."
+      "value": "아직 활동 중인 에이전트가 없어요."
     }
   ],
   "aiHub.hero.openDm": [
     {
       "type": 0,
       "value": "대화 열기"
-    }
-  ],
-  "aiHub.hero.operatorDecides": [
-    {
-      "type": 0,
-      "value": "답변에 쓸 모델은 서버 운영자가 정해요."
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -1546,7 +1686,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "외부 AI 주소가 모의 응답 서버를 가리키고 있어요."
+      "value": "외부 AI 주소가 시험용 서버를 가리키고 있어요."
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -1601,12 +1741,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기억 열기"
-    }
-  ],
-  "aiHub.memory.chipChecking": [
-    {
-      "type": 0,
-      "value": "확인 중"
     }
   ],
   "aiHub.memory.chipOff": [
@@ -1800,12 +1934,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "여기서 AI를 고를 때까지 채널 요약과 팀 기억 요약을 새로 만들지 않아요."
-    }
-  ],
-  "aiHub.modelsKeys.tableDescription": [
-    {
-      "type": 0,
-      "value": "기능별로 먼저 쓸 AI와 고르지 않았을 때의 동작을 확인해요."
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
@@ -2419,43 +2547,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.agentsForbidden": [
     {
       "type": 0,
-      "value": "이 공간의 에이전트 명부를 볼 권한이 없어요."
+      "value": "이 공간의 에이전트 목록을 볼 권한이 없어요."
     }
   ],
   "aiHub.overview.agentsPreviewLabel": [
     {
       "type": 0,
       "value": "볼 수 있는 에이전트"
-    }
-  ],
-  "aiHub.overview.callableEveryone": [
-    {
-      "type": 0,
-      "value": "팀원 누구나 부를 수 있어요 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개"
-    }
-  ],
-  "aiHub.overview.callableOnePerson": [
-    {
-      "type": 0,
-      "value": "한 사람만 부를 수 있어요 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개"
     }
   ],
   "aiHub.overview.chipChecking": [
@@ -2480,21 +2578,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "쓰는 AI를 확인하지 못했어요"
-    }
-  ],
-  "aiHub.overview.chipKindUnknown": [
-    {
-      "type": 0,
-      "value": "쓰는 AI를 확인하지 못했어요 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개"
     }
   ],
   "aiHub.overview.chipLoginNeeded": [
@@ -2533,28 +2616,6 @@ export const catalog: MessageCatalog = {
       "value": "준비됨"
     }
   ],
-  "aiHub.overview.countItems": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개"
-    }
-  ],
-  "aiHub.overview.countPeople": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "명"
-    }
-  ],
   "aiHub.overview.createAgent": [
     {
       "type": 0,
@@ -2571,21 +2632,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "앱"
-    }
-  ],
-  "aiHub.overview.externalChipCount": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "aiHub.overview.externalChipStatus": [
@@ -2611,13 +2657,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "채널로 들어오는 주소"
+      "value": "들어오는 웹훅"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "외부로 보내는 알림"
+      "value": "나가는 웹훅"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -3046,6 +3092,12 @@ export const catalog: MessageCatalog = {
       "value": "아직 팀 API 키가 없어요. 팀 에이전트가 답하려면 API 키가 필요해요."
     }
   ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "맨 위 키가 없어요. 예비 키만으로는 답하지 못해요."
+    }
+  ],
   "aiHub.teamKeys.fallbackBadge": [
     {
       "type": 0,
@@ -3076,12 +3128,6 @@ export const catalog: MessageCatalog = {
       "value": "팀 에이전트의 답"
     }
   ],
-  "aiHub.teamKeys.firstKeyBadge": [
-    {
-      "type": 0,
-      "value": "맨 위 키"
-    }
-  ],
   "aiHub.teamKeys.firstKeyNote": [
     {
       "type": 0,
@@ -3110,12 +3156,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "저장한 API 키"
-    }
-  ],
-  "aiHub.teamKeys.lastCheckUnknown": [
-    {
-      "type": 0,
-      "value": "이 화면에서는 아직 확인하지 않았어요"
     }
   ],
   "aiHub.teamKeys.legacyKey": [
