@@ -32,6 +32,12 @@ export const catalog: MessageCatalog = {
       "value": "回答が必要なものがあります"
     }
   ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "会話を開けませんでした。"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,

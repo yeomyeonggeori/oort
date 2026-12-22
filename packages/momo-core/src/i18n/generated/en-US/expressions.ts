@@ -2659,12 +2659,6 @@ export const catalog: MessageCatalog = {
       "value": "Emoticon suggestions"
     }
   ],
-  "expressions.suggest.mute": [
-    {
-      "type": 0,
-      "value": "Turn off suggestions for this word"
-    }
-  ],
   "expressions.suggest.muted": [
     {
       "type": 0,
@@ -2708,7 +2702,7 @@ export const catalog: MessageCatalog = {
   "expressions.suggest.settingHint": [
     {
       "type": 0,
-      "value": "Shows matching emoticons above the message box when you pause while typing."
+      "value": "Shows matching emoticons above the message box while you type."
     }
   ],
   "expressions.suggest.settingLabel": [

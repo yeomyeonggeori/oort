@@ -14,4 +14,5 @@ call	-	bins/momo-server/src/routes/member_avatar.rs::content	reader:members_visi
 call	-	bins/momo-server/src/routes/agent_owner_notifications.rs::list	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/usage.rs::load_visibility	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/work_item_participants.rs::eligible_target_kind_in_tx	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/projects.rs::may_seat_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	crates/momo-messaging/src/identity.rs::list_workspace_roster	internal:the roster query's active-only wrapper
