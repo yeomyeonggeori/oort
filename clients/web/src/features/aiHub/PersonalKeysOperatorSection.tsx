@@ -20,7 +20,6 @@ import {
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { AiPill } from "@/features/settings/aiAccountsParts";
 import { useDirectory } from "@/features/workspace/useWorkspace";
-import { glossaryEntry } from "@momo/core/features/ai/aiHubModel";
 import {
   isPersonalKeyForbidden,
   issuePersonalKey,
@@ -108,7 +107,6 @@ export function PersonalKeysOperatorSection({
   const forbidden = keys.isError && isPersonalKeyForbidden(keys.error);
   const holders = useMemo(() => issuableHolders(roster, list), [roster, list]);
   const presets = teamKeyPresets(link);
-  const entry = glossaryEntry("personalKey");
   const revokeTitleRef = revoking
     ? personalKeyRevokeTitle(nameOf(revoking.ownerMemberId), companyOfKey(revoking))
     : null;
@@ -143,9 +141,6 @@ export function PersonalKeysOperatorSection({
         )}
       </div>
       <p className="max-w-2xl break-keep pt-3 text-meta text-ink-muted">
-        <span className="me-1 inline-flex whitespace-nowrap rounded-sm bg-muted-soft px-1 py-px text-timestamp font-semibold">
-          {formatMessage(entry.termKey)}
-        </span>
         {formatMessage(KEYS.operatorBody)}
       </p>
       {offline && (

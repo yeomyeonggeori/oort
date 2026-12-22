@@ -39,7 +39,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeDedicatedRunner": [
     {
       "type": 0,
-      "value": "专用执行环境"
+      "value": "专用服务器"
     }
   ],
   "aiHub.agents.placeExternalConnection": [
@@ -142,12 +142,6 @@ export const catalog: MessageCatalog = {
       "value": "成员的代理"
     }
   ],
-  "aiHub.agents.tagline": [
-    {
-      "type": 0,
-      "value": "通过 @ 调用的 AI 成员。选择代理即可查看其资料和历史记录。"
-    }
-  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -228,12 +222,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "优先 AI"
-    }
-  ],
-  "aiHub.defaults.footPersonal": [
-    {
-      "type": 0,
-      "value": "你可以为个人功能选择自己的订阅。团队代理绝不会使用。"
     }
   ],
   "aiHub.defaults.footTeam": [
@@ -462,60 +450,272 @@ export const catalog: MessageCatalog = {
       "value": "团队 API 密钥"
     }
   ],
-  "aiHub.hero.agentBrainPair": [
+  "aiHub.hermes.allLoggedIn": [
+    {
+      "type": 0,
+      "value": "全部已登录"
+    }
+  ],
+  "aiHub.hermes.brain": [
+    {
+      "type": 0,
+      "value": "Hermes 登录的订阅"
+    }
+  ],
+  "aiHub.hermes.checkAgain": [
+    {
+      "type": 0,
+      "value": "再次检查"
+    }
+  ],
+  "aiHub.hermes.claudeConfirm": [
+    {
+      "type": 0,
+      "value": "确认并开始"
+    }
+  ],
+  "aiHub.hermes.claudeTerms": [
+    {
+      "type": 0,
+      "value": "此登录使用运营者本人的订阅，条款责任由运营者承担。"
+    }
+  ],
+  "aiHub.hermes.historyOther": [
+    {
+      "type": 0,
+      "value": "Hermes 的对话记录保存在 Hermes 一侧。如需清除，请在服务器上删除 Hermes 的存储。"
+    }
+  ],
+  "aiHub.hermes.historyRailway": [
+    {
+      "type": 0,
+      "value": "Hermes 的对话记录保存在 Hermes 一侧。如需清除，请在 Railway 中删除 Hermes 服务。"
+    }
+  ],
+  "aiHub.hermes.loggedIn": [
+    {
+      "type": 0,
+      "value": "已登录"
+    }
+  ],
+  "aiHub.hermes.login": [
+    {
+      "type": 0,
+      "value": "登录"
+    }
+  ],
+  "aiHub.hermes.loginDoneNext": [
+    {
+      "type": 0,
+      "value": "现在选择模型，打个招呼吧。"
+    }
+  ],
+  "aiHub.hermes.loginLoadError": [
+    {
+      "type": 0,
+      "value": "无法加载登录状态。"
+    }
+  ],
+  "aiHub.hermes.loginLoading": [
+    {
+      "type": 0,
+      "value": "正在加载登录状态。"
+    }
+  ],
+  "aiHub.hermes.loginNeeded": [
+    {
+      "type": 0,
+      "value": "需要登录"
+    }
+  ],
+  "aiHub.hermes.loginNotCohosted": [
+    {
+      "type": 0,
+      "value": "只能在同一服务器上连接的 Hermes 智能体中登录。"
+    }
+  ],
+  "aiHub.hermes.loginOffline": [
+    {
+      "type": 0,
+      "value": "断开连接时无法登录。"
+    }
+  ],
+  "aiHub.hermes.loginTitle": [
+    {
+      "type": 0,
+      "value": "登录"
+    }
+  ],
+  "aiHub.hermes.loginWith": [
+    {
+      "type": 0,
+      "value": "登录："
+    },
     {
       "type": 1,
-      "value": "name"
+      "value": "plan"
+    }
+  ],
+  "aiHub.hermes.make": [
+    {
+      "type": 0,
+      "value": "制作"
+    }
+  ],
+  "aiHub.hermes.makeNeedsChatgpt": [
+    {
+      "type": 0,
+      "value": "用 ChatGPT 订阅登录后即可制作。"
+    }
+  ],
+  "aiHub.hermes.modelAfterLogin": [
+    {
+      "type": 0,
+      "value": "登录后即可选择模型。"
+    }
+  ],
+  "aiHub.hermes.modelsMissing": [
+    {
+      "type": 0,
+      "value": "还看不到已登录的模型。请重启 Hermes 后重新加载。"
+    }
+  ],
+  "aiHub.hermes.planChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT 订阅"
+    }
+  ],
+  "aiHub.hermes.planClaude": [
+    {
+      "type": 0,
+      "value": "Claude 订阅"
+    }
+  ],
+  "aiHub.hermes.reload": [
+    {
+      "type": 0,
+      "value": "重新加载"
+    }
+  ],
+  "aiHub.hermes.relogin": [
+    {
+      "type": 0,
+      "value": "重新登录"
+    }
+  ],
+  "aiHub.hermes.reloginWith": [
+    {
+      "type": 0,
+      "value": "重新登录："
+    },
+    {
+      "type": 1,
+      "value": "plan"
+    }
+  ],
+  "aiHub.hermes.shellCopied": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "aiHub.hermes.shellCopy": [
+    {
+      "type": 0,
+      "value": "复制命令"
+    }
+  ],
+  "aiHub.hermes.shellOther": [
+    {
+      "type": 0,
+      "value": "页面登录已关闭。请在运行 Hermes 的服务器终端登录。"
+    }
+  ],
+  "aiHub.hermes.shellRailway": [
+    {
+      "type": 0,
+      "value": "页面登录已关闭。请在 Railway 终端用此命令登录。"
+    }
+  ],
+  "aiHub.hermes.stepDone": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "aiHub.hermes.stepLogin": [
+    {
+      "type": 0,
+      "value": "用订阅登录"
+    }
+  ],
+  "aiHub.hermes.stepMake": [
+    {
+      "type": 0,
+      "value": "制作表情"
+    }
+  ],
+  "aiHub.hermes.stepModel": [
+    {
+      "type": 0,
+      "value": "选择模型"
+    }
+  ],
+  "aiHub.hermes.stepsLabel": [
+    {
+      "type": 0,
+      "value": "开始步骤"
+    }
+  ],
+  "aiHub.hermes.stepTalk": [
+    {
+      "type": 0,
+      "value": "打个招呼"
+    }
+  ],
+  "aiHub.hermes.toolBrowser": [
+    {
+      "type": 0,
+      "value": "浏览器"
+    }
+  ],
+  "aiHub.hermes.toolCodeExecution": [
+    {
+      "type": 0,
+      "value": "代码执行"
+    }
+  ],
+  "aiHub.hermes.toolsListed": [
+    {
+      "type": 0,
+      "value": "Hermes 的工具列表中有："
+    },
+    {
+      "type": 1,
+      "value": "tools"
     },
     {
       "type": 0,
-      "value": " · "
-    },
+      "value": "。请确认它们已关闭。"
+    }
+  ],
+  "aiHub.hermes.toolTerminal": [
     {
-      "type": 1,
-      "value": "brain"
+      "type": 0,
+      "value": "终端"
     }
   ],
   "aiHub.hero.answeringTitle": [
     {
       "type": 0,
-      "value": "响应智能体"
-    }
-  ],
-  "aiHub.hero.brainExternal": [
-    {
-      "type": 0,
-      "value": "外部服务"
-    }
-  ],
-  "aiHub.hero.brainPersonalKey": [
-    {
-      "type": 0,
-      "value": "个人 API 密钥"
-    }
-  ],
-  "aiHub.hero.brainSubscription": [
-    {
-      "type": 0,
-      "value": "个人订阅"
-    }
-  ],
-  "aiHub.hero.brainTeamKey": [
-    {
-      "type": 0,
-      "value": "团队 API 密钥"
+      "value": "活跃的智能体"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
       "value": "在同一服务器运行 · 团队共享"
-    }
-  ],
-  "aiHub.hero.modelHelp": [
-    {
-      "type": 0,
-      "value": "新模型将从下一次回复开始生效。"
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -527,19 +727,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "暂无响应智能体。"
+      "value": "还没有活跃的智能体。"
     }
   ],
   "aiHub.hero.openDm": [
     {
       "type": 0,
       "value": "打开对话"
-    }
-  ],
-  "aiHub.hero.operatorDecides": [
-    {
-      "type": 0,
-      "value": "回复使用的模型由服务器运营者决定。"
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -774,12 +968,6 @@ export const catalog: MessageCatalog = {
       "value": "打开记忆"
     }
   ],
-  "aiHub.memory.chipChecking": [
-    {
-      "type": 0,
-      "value": "正在检查"
-    }
-  ],
   "aiHub.memory.chipOff": [
     {
       "type": 0,
@@ -946,12 +1134,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "请先在此选择 AI，才会开始创建新的频道摘要和团队记忆摘要。"
-    }
-  ],
-  "aiHub.modelsKeys.tableDescription": [
-    {
-      "type": 0,
-      "value": "查看各功能优先使用的 AI 以及未选择时的行为。"
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
@@ -1278,28 +1460,6 @@ export const catalog: MessageCatalog = {
       "value": "可见代理"
     }
   ],
-  "aiHub.overview.callableEveryone": [
-    {
-      "type": 0,
-      "value": "任何团队成员都可调用 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "aiHub.overview.callableOnePerson": [
-    {
-      "type": 0,
-      "value": "仅一人可调用 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "aiHub.overview.chipChecking": [
     {
       "type": 0,
@@ -1324,17 +1484,6 @@ export const catalog: MessageCatalog = {
       "value": "AI 未确认"
     }
   ],
-  "aiHub.overview.chipKindUnknown": [
-    {
-      "type": 0,
-      "value": "AI 未确认 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "aiHub.overview.chipNotConnected": [
     {
       "type": 0,
@@ -1353,28 +1502,6 @@ export const catalog: MessageCatalog = {
       "value": "无法读取"
     }
   ],
-  "aiHub.overview.countItems": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 项"
-    }
-  ],
-  "aiHub.overview.countPeople": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 个"
-    }
-  ],
   "aiHub.overview.createAgent": [
     {
       "type": 0,
@@ -1391,21 +1518,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "应用"
-    }
-  ],
-  "aiHub.overview.externalChipCount": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "aiHub.overview.externalChipStatus": [

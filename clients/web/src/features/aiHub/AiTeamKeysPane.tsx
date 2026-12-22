@@ -295,7 +295,6 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
           title={formatMessage("aiHub.modelsKeys.tableTitle")}
           titleId="ai-team-defaults-title"
         />
-        <p className="break-keep text-label text-ink-muted">{formatMessage("aiHub.modelsKeys.tableDescription")}</p>
         <AiDefaultsTable
           variant="hub"
           teamKey={defaultsTeamKey}
@@ -377,19 +376,19 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       ? formatMessage("aiHub.teamKeys.savedAt", { date: shortDate(formatMessage, link.updatedAtMs) })
                       : null
                   }
-                  badge={formatMessage(AI_TEAM_KEYS_KEYS.firstKeyBadge)}
                   uses={usesFor(formatMessage, 0, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
                   limits={legacy ? null : <KeyConsoleLink testId="ai-link-limits" baseUrl={link.baseUrl} />}
                   status={
                     <>
                       {pill && <AiPill tone={pill.tone}>{pill.text}</AiPill>}
-                      <span className="text-timestamp text-ink-muted" data-testid="ai-team-keys-checked">
-                        {probe && !offline && probe.reason !== PROBE_NOT_RUN
-                          ? formatMessage("aiHub.teamKeys.checkedAt", {
-                              time: formatMoment(probe.checkedAtMs, localeService.context.formatLocale),
-                            })
-                          : formatMessage(AI_TEAM_KEYS_KEYS.lastCheckUnknown)}
-                      </span>
+                      {/* 아직 확인하지 않은 것은 아래 「연결 확인」 단추가 말한다. */}
+                      {probe && !offline && probe.reason !== PROBE_NOT_RUN && (
+                        <span className="text-timestamp text-ink-muted" data-testid="ai-team-keys-checked">
+                          {formatMessage("aiHub.teamKeys.checkedAt", {
+                            time: formatMoment(probe.checkedAtMs, localeService.context.formatLocale),
+                          })}
+                        </span>
+                      )}
                     </>
                   }
                   actions={
@@ -492,7 +491,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       ? formatMessage("aiHub.teamKeys.savedAt", { date: shortDate(formatMessage, hop.updatedAtMs) })
                       : null
                   }
-                  badge={formatMessage(AI_TEAM_KEYS_KEYS.fallbackBadge)}
+                  order={formatMessage(AI_TEAM_KEYS_KEYS.fallbackBadge)}
                   uses={usesFor(formatMessage, hop.position, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
                   status={
                     <AiPill tone={hop.enabled ? "ok" : "mute"}>
@@ -665,7 +664,7 @@ function KeyRow({
   keyText,
   keyMono,
   savedText,
-  badge,
+  order = null,
   uses,
   status,
   actions,
@@ -678,7 +677,8 @@ function KeyRow({
   keyText: string;
   keyMono: boolean;
   savedText: string | null;
-  badge: string;
+  /** 맨 위 키가 아닐 때의 차례(「예비」). 맨 위 키는 자리가 말한다. */
+  order?: string | null;
   uses: { features: string[] | null; agents: string | null };
   status: React.ReactNode;
   actions: React.ReactNode;
@@ -692,11 +692,10 @@ function KeyRow({
         <div className="flex min-w-0 items-start gap-2" data-testid={`${testId}-company`}>
           <TeamKeyLogo baseUrl={baseUrl} />
           <span className="flex min-w-0 flex-col">
-            <span className="flex min-w-0 flex-wrap items-center gap-2 text-body font-semibold text-ink">
-              <span className="break-keep [overflow-wrap:anywhere]">{company.name}</span>
-              <span className="rounded-sm bg-muted-soft px-1 py-px text-timestamp font-semibold text-ink-muted">{badge}</span>
-            </span>
-            {company.models && <span className="text-meta text-ink-muted">{company.models}</span>}
+            <span className="break-keep text-body font-semibold text-ink [overflow-wrap:anywhere]">{company.name}</span>
+            {(company.models || order) && (
+              <span className="text-meta text-ink-muted">{[order, company.models].filter(Boolean).join(" · ")}</span>
+            )}
           </span>
         </div>
         <div className="flex min-w-0 flex-col">

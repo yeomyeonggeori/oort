@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "This tool needs a sign-in for your work host. Sign in from the work host's own place."
+      "value": "Sign in to this tool separately to use it on your work host."
     }
   ],
   "auth.callReady.toolNotAllowed": [

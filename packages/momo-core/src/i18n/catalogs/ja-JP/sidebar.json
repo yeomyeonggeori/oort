@@ -1,5 +1,9 @@
 {
+  "sidebar.rail.conversations": "会話",
+  "sidebar.destinations.inbox": "受信トレイ",
+  "sidebar.destinations.members": "メンバー",
   "sidebar.destinations.agents": "エージェント",
+  "sidebar.destinations.workAsk": "回答が必要なものがあります",
   "sidebar.now.uncollected": "まだ受け取られていません",
   "sidebar.now.connectionMaybeOff": "接続がオフになっている可能性があります",
   "sidebar.now.queuedPosition": "待機 {position, number}番目",

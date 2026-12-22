@@ -188,7 +188,7 @@ export function PauseUntilDialog({
           description={formatMessage(pauseUntilDescriptionKey(kind))}
         />
 
-        <DialogBody scrollClassName="scrollbar-visible" data-testid="pause-until-dialog-body">
+        <DialogBody data-testid="pause-until-dialog-body">
           <form
             id={formId}
             className="flex min-w-0 flex-col gap-3"

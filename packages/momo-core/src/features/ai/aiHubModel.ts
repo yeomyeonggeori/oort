@@ -410,9 +410,7 @@ export const AI_TEAM_KEYS_KEYS = {
   mockLine: "aiHub.teamKeys.mockLine",
   noAnswerLine: "aiHub.teamKeys.noAnswerLine",
   fallbackBadge: "aiHub.teamKeys.fallbackBadge",
-  firstKeyBadge: "aiHub.teamKeys.firstKeyBadge",
   firstKeyNote: "aiHub.teamKeys.firstKeyNote",
-  lastCheckUnknown: "aiHub.teamKeys.lastCheckUnknown",
   usedByNobody: "aiHub.teamKeys.usedByNobody",
   usedByUnknown: "aiHub.teamKeys.usedByUnknown",
   agentsUnknown: "aiHub.teamKeys.agentsUnknown",
@@ -428,7 +426,6 @@ export const AI_TEAM_KEYS_KEYS = {
     unset: "aiHub.defaults.columnUnset",
   },
   defaultsFootTeam: "aiHub.defaults.footTeam",
-  defaultsFootPersonal: "aiHub.defaults.footPersonal",
 } as const satisfies PlainKeyTree;
 
 /**
@@ -459,6 +456,7 @@ export function teamKeyCompany(
   if (host === "api.openai.com") {
     return { name: AI_HUB_OVERVIEW_COPY.providerLabel.openai, models: formatMessage("aiHub.teamKeys.modelsGpt") };
   }
+  if (host === "api.x.ai") return { name: "xAI", models: null };
   return { name: host === "" ? formatMessage("aiHub.teamKeys.unknownAddress") : host, models: null };
 }
 

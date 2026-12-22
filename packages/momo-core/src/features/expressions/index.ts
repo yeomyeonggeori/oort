@@ -11,6 +11,8 @@ export * from "./favorites";
 export * from "./gridSections";
 export * from "./sendBundle";
 export * from "./suggest";
+export * from "./suggestMeaning";
+export * from "./suggestPace";
 export * from "./message";
 export * from "./cards";
 export * from "./cardCopy";

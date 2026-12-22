@@ -2665,6 +2665,26 @@ export const catalog: MessageCatalog = {
       "value": "Turn off suggestions for this word"
     }
   ],
+  "expressions.suggest.muted": [
+    {
+      "type": 0,
+      "value": "Suggestions for ‘"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "’ are off"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "Turn off suggestions for words like this"
+    }
+  ],
   "expressions.suggest.pick": [
     {
       "type": 0,
@@ -2695,6 +2715,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Emoticon suggestions"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "Undo"
     }
   ]
 };

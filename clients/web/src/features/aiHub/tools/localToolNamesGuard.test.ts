@@ -33,7 +33,6 @@ const SHORT_NAME = /\bCodex\b(?! CLI)|\bGrok\b(?! Build| Bot)/;
 const LITERAL_ALLOWLIST: Record<string, readonly string[]> = {
   "clients/web/src/features/welcome/firstAgent.ts": ["Claude Code", "Codex"], // 팀 에이전트 멤버 이름
   "packages/momo-core/src/features/settings/cohostedModels.ts": ["OpenAI Codex", "Codex"], // 모델 제공자
-  "packages/momo-core/src/features/settings/loginRelay.ts": ["Codex 로그인"], // Hermes 모델 로그인
   "packages/momo-core/src/features/settings/harnessProfiles.ts": ["Grok · 준비 중"], // otherScreensNoNewToolLogin 단정
   "packages/momo-core/src/features/hostedAgents/presets.ts": [
     "Grok이 이 인증 헤더를 실제로 보내는지는 아직 확인되지 않았어요. 접속이 되지 않으면 값이 아니라 이 방식이 원인일 수 있어요.",

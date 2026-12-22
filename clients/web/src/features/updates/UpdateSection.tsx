@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { ConnectionDiagSection } from "@/features/settings/ConnectionDiagSection";
@@ -18,12 +17,10 @@ import {
 import {
   checkForUpdate,
   installUpdate,
-  registerUpdateNoticeSurface,
   relaunchIntoUpdate,
   useAppVersion,
   useLastCheckedAt,
-  useRelaunchCountdown,
-  useRelaunchHold,
+  useRestartCut,
   useUpdateState,
 } from "./store";
 import type { LocaleService } from "@momo/core/i18n";
@@ -95,16 +92,10 @@ export function UpdateSection() {
   const state = useUpdateState();
   const version = useAppVersion();
   const lastCheckedAt = useLastCheckedAt();
-  const countdown = useRelaunchCountdown();
-  const hold = useRelaunchHold();
+  const cut = useRestartCut(state.kind === "installed");
   const formatMessage = useFormatMessage();
-  // 다시 시작 상태를 보이는 곳이다: 마운트돼 있으면 저장소가 카운트다운을 시작할 수 있다(수리 3회차).
-  useEffect(() => registerUpdateNoticeSurface(), []);
-  // 설치를 마쳤는데 이 맥의 작업이 끝나기를 기다린다(#5661). 카드와 같은 판정이다.
-  const holding = state.kind === "installed" && hold !== null && countdown === null;
-  const cutLine = holding && hold.cut !== null ? restartCutLine(hold.cut, formatMessage) : null;
-  // 설치를 마쳤는데 카운트다운이 돌지 않는다(기다림 · 「지금 말고」 · 다시 시작 실패): 「곧 다시 시작」이 아니다(수리 2회차).
-  const notSoon = state.kind === "installed" && countdown === null;
+  // 이 맥에서 도는 작업이 있으면 지금 다시 시작할 때 끊길 것 한 줄(#5661). 카드와 같은 판정이다.
+  const cutLine = state.kind === "installed" && cut !== null ? restartCutLine(cut, formatMessage) : null;
 
   const hasUpdate =
     state.kind === "available" || state.kind === "installing" || state.kind === "installed";
@@ -119,8 +110,7 @@ export function UpdateSection() {
       <SettingsSection
         title={formatMessage("settings.updates.appLabel")}
         description={
-          // 확인하지 않는 판에서 「앱이 스스로 새 버전으로 바꿔요」는 거짓이다(#5661): 상태 줄의 한 문장만 둔다.
-          // 다시 시작은 이 맥에서 도는 작업이 끝나기를 기다릴 수 있다(#5661): 「3초 뒤에」라고 약속하지 않는다.
+          // 확인하지 않는 판에서 「새 버전이 나오면 알려 드려요」는 거짓이다(#5661): 상태 줄의 한 문장만 둔다.
           off ? undefined : formatMessage("settings.updates.description")
         }
       >
@@ -146,19 +136,13 @@ export function UpdateSection() {
           description={
             off
               ? formatMessage("settings.updates.offSentence")
-              : holding
-                ? formatMessage("settings.updates.holdTitle")
-                : notSoon
-                  ? formatMessage("settings.updates.stoppedSentence")
-                  : stateSentence(state, formatMessage)
+              : stateSentence(state, formatMessage)
           }
           keep
         >
           <div className="flex items-center gap-2" data-testid="update-status" data-update-state={state.kind}>
             {off ? (
               <StatusChip tone="muted">{formatMessage("settings.updates.offChip")}</StatusChip>
-            ) : notSoon ? (
-              <StatusChip tone="ok">{formatMessage("settings.updates.stoppedChip")}</StatusChip>
             ) : (
               <StateChip state={state} formatMessage={formatMessage} />
             )}
@@ -202,14 +186,6 @@ export function UpdateSection() {
           </CardBody>
         )}
 
-        {state.kind === "installed" && !notSoon && (
-          <CardBody>
-            <p className="text-body text-ink" data-testid="update-installed">
-              {formatMessage("settings.updates.installedVersion", { version: state.update.version })}
-            </p>
-          </CardBody>
-        )}
-
         {(state.kind === "available" || state.kind === "installed") && (
           <SettingsRow
             label={formatMessage(state.kind === "available" ? "settings.updates.installLabel" : "settings.updates.restartLabel")}
@@ -230,7 +206,8 @@ export function UpdateSection() {
             )}
           </SettingsRow>
         )}
-        {!off && (
+        {/* 설치를 마친 뒤에는 피드를 묻지 않는다(store `checkForUpdate`): 눌러도 아무 일 없는 단추를 세우지 않는다. */}
+        {!off && state.kind !== "installed" && (
           <SettingsRow label={formatMessage("settings.updates.manualCheckLabel")} description={formatMessage("settings.updates.manualCheckDescription")}>
             <Button
               variant="secondary"

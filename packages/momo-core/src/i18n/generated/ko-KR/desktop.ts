@@ -461,13 +461,13 @@ export const catalog: MessageCatalog = {
   "desktop.workSession.backAria": [
     {
       "type": 0,
-      "value": "작업으로 돌아가기"
+      "value": "업무로 돌아가기"
     }
   ],
   "desktop.workSession.backLabel": [
     {
       "type": 0,
-      "value": "작업"
+      "value": "업무"
     }
   ],
   "desktop.workSession.backToListLabel": [

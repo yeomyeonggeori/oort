@@ -32,6 +32,7 @@ import { useAppNotice, useAppsTailContext } from "./appsTail";
 import { ArtifactCard } from "./ArtifactCard";
 import { AttachmentList } from "./AttachmentList";
 import { MessageBody } from "./MessageBody";
+import { FindHighlightContext } from "@/features/search/findHighlight";
 // 살릴 본문이 있는지의 판정은 코어가 갖는다 — 폰이 같은 답을 소비한다 (#1478).
 import { hasRenderableBody } from "@momo/core/features/timeline/bodySlot";
 import { CascadeNotice } from "./CascadeNotice";
@@ -602,6 +603,9 @@ export function MessageRow({
   const reminderMutations = useReminderMutations(workspaceId);
   const markUnread = useMarkUnread(workspaceId);
   const formatMessage = useFormatMessage();
+  // 대화 안 찾기(#6676)가 지금 서 있는 글. 앵커 착지와 같은 면이되, 찾기를 닫거나 옮길 때까지 남는다.
+  const foundId = useContext(FindHighlightContext)?.activeMessageId;
+  const foundHere = foundId != null && uuidEq(message.id, foundId);
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [rowHovered, setRowHovered] = useState(false);
@@ -1188,6 +1192,7 @@ export function MessageRow({
       data-author-kind={author?.kind ?? "unknown"}
       data-actionable={actionable ? "true" : undefined}
       data-row-banner={rowError ? "open" : undefined}
+      data-find-active={foundHere ? "" : undefined}
       data-entrance-play={entrance.playing ? "1" : undefined}
       data-bubble-side={bubble?.side}
       data-bubble-shape={bubble?.shape}
@@ -1219,7 +1224,7 @@ export function MessageRow({
       // selection from yielding the app menu (macOS WebKit, #5192).
       {...contextMenuYield}
       {...(actionable ? longPress : {})}
-      className={bubble ? cn("group relative bubble-row rounded-lg row-hover focus-visible:focus-ring", actionable && "no-touch-callout", entrance.className) : cn(
+      className={bubble ? cn("group relative bubble-row rounded-lg row-hover focus-visible:focus-ring", actionable && "no-touch-callout", foundHere && "landed-surface", entrance.className) : cn(
         // `group` lets the gutter clock react to a hover anywhere on the row.
         // The hover toolbar is JS-mounted (not group-hover opacity) so a
         // non-hovered row contributes zero toolbar tab stops.
@@ -1238,6 +1243,7 @@ export function MessageRow({
         // 행 8px이고, 거기서 한 사람이 연달아 쓴 다섯 발화가 한 문단으로 뭉쳤다.
         // 클래스가 그 숫자와 어긋나면 `spacing.test.ts`가 붉다.
         startsGroup ? ROW_GROUP_START_PAD_CLASS : ROW_CONTINUATION_PAD_CLASS,
+        foundHere && "landed-surface",
         entrance.className
       )}
     >

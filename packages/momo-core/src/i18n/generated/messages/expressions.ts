@@ -363,10 +363,13 @@ export const messageKeys = [
   "expressions.suggest.dismiss",
   "expressions.suggest.group",
   "expressions.suggest.mute",
+  "expressions.suggest.muted",
+  "expressions.suggest.muteSimilar",
   "expressions.suggest.pick",
   "expressions.suggest.replaced",
   "expressions.suggest.settingHint",
-  "expressions.suggest.settingLabel"
+  "expressions.suggest.settingLabel",
+  "expressions.suggest.unmute"
 ] as const;
 
 export const argumentSpecs = {
@@ -830,6 +833,10 @@ export const argumentSpecs = {
   "expressions.suggest.dismiss": {},
   "expressions.suggest.group": {},
   "expressions.suggest.mute": {},
+  "expressions.suggest.muted": {
+    "word": "string"
+  },
+  "expressions.suggest.muteSimilar": {},
   "expressions.suggest.pick": {
     "name": "string"
   },
@@ -837,7 +844,8 @@ export const argumentSpecs = {
     "name": "string"
   },
   "expressions.suggest.settingHint": {},
-  "expressions.suggest.settingLabel": {}
+  "expressions.suggest.settingLabel": {},
+  "expressions.suggest.unmute": {}
 } as const;
 
 export interface MessageArgs {
@@ -1204,8 +1212,11 @@ export interface MessageArgs {
   "expressions.suggest.dismiss": Record<string, never>;
   "expressions.suggest.group": Record<string, never>;
   "expressions.suggest.mute": Record<string, never>;
+  "expressions.suggest.muted": { word: string };
+  "expressions.suggest.muteSimilar": Record<string, never>;
   "expressions.suggest.pick": { name: string };
   "expressions.suggest.replaced": { name: string };
   "expressions.suggest.settingHint": Record<string, never>;
   "expressions.suggest.settingLabel": Record<string, never>;
+  "expressions.suggest.unmute": Record<string, never>;
 }

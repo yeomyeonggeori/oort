@@ -5253,31 +5253,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "請求主体"
+      "value": "費用を払うアカウント"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "広い権限"
+      "value": "権限の広い接続"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "キー世代"
+      "value": "保管庫の暗号キーの交換"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "失効待ち等の失敗"
+      "value": "失効が終わっていないキー"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "古い資格情報"
+      "value": "古いキー"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -5289,105 +5289,133 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "所有者不在"
+      "value": "所有者のいないキー"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "別名 "
+      "value": "所有者なし"
+    }
+  ],
+  "settings.security.chipOld": [
+    {
+      "type": 0,
+      "value": "90日超過"
+    }
+  ],
+  "settings.security.flagCheck": [
+    {
+      "type": 0,
+      "value": "設定で確認してください"
+    }
+  ],
+  "settings.security.flagCount": [
+    {
+      "type": 0,
+      "value": "確認が必要なものが"
     },
     {
-      "type": 1,
-      "value": "alias"
-    }
-  ],
-  "settings.security.auditAdminHeading": [
-    {
-      "type": 0,
-      "value": "セキュリティ点検 · 管理者点検"
-    }
-  ],
-  "settings.security.auditPersonalHeading": [
-    {
-      "type": 0,
-      "value": "セキュリティ点検 · 個人点検"
-    }
-  ],
-  "settings.security.auditReadOnlyNote": [
-    {
-      "type": 0,
-      "value": "読み取り専用の点検です。ここでは直接設定を変更せず、必要な設定画面へ移動します。"
-    }
-  ],
-  "settings.security.auditTitle": [
-    {
-      "type": 0,
-      "value": "セキュリティ点検"
-    }
-  ],
-  "settings.security.checkedAt": [
-    {
-      "type": 0,
-      "value": "確認 "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
-  "settings.security.detailActionRequired": [
-    {
-      "type": 0,
-      "value": "キー世代の確認が必要です"
-    }
-  ],
-  "settings.security.detailCount": [
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": "件確認済み"
+      "value": "件あります"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagExpiredApps": [
     {
       "type": 0,
-      "value": "確認できる資料なし"
-    }
-  ],
-  "settings.security.detailRotationRecommended": [
-    {
-      "type": 0,
-      "value": "キー世代の更新を推奨します"
-    }
-  ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 0,
-      "value": "サーバー設定由来のチームキー "
+      "value": "再接続が必要なアプリ "
     },
     {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": "件確認済み"
+      "value": "件"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "確認済み"
+      "value": "チームで使うキーがありません"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "0件確認済み"
+      "value": "チームAIの費用を払うアカウントがまだありません"
+    }
+  ],
+  "settings.security.flagStale": [
+    {
+      "type": 0,
+      "value": "作成から90日を超えたキー "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "settings.security.flagStaleDetail": [
+    {
+      "type": 0,
+      "value": "新しいキーに替えると安全です"
+    }
+  ],
+  "settings.security.flagUnowned": [
+    {
+      "type": 0,
+      "value": "所有者のいないキー "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "settings.security.flagUnownedDetail": [
+    {
+      "type": 0,
+      "value": "上の一覧から失効できます"
+    }
+  ],
+  "settings.security.flagUnusedKey": [
+    {
+      "type": 0,
+      "value": "自分のキーを90日以上使っていません"
+    }
+  ],
+  "settings.security.flagVaultKeyDetail": [
+    {
+      "type": 0,
+      "value": "サーバー運営者に知らせてください"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "保管庫の暗号キーの点検が必要です"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "保管庫の暗号キーを替える時期です"
     }
   ],
   "settings.security.forbidden": [
@@ -5402,10 +5430,32 @@ export const catalog: MessageCatalog = {
       "value": "設定へ移動"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、設定へ移動"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "不明なメンバー"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "個人APIキー"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
     }
   ],
   "settings.security.lastChecked": [
@@ -5428,52 +5478,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "最終使用: 確認できる資料なし"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "セキュリティ状態を読み込めませんでした。"
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "自分の接続と最終使用・確認時刻を確認します。別名と請求情報は本人にのみ表示されます。"
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "確認された個人接続はありません。"
+      "value": "まだ預けたものはありません。"
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "確認できる資料なし"
+      "value": "現在は確認できません。"
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "マイ保管庫"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "別名なし"
+      "value": "自分が預けたもの"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "セキュリティ保管庫を開く"
+      "value": "保管庫を開く"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -5485,31 +5517,59 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "アプリ権限"
+      "value": "自分のアプリ権限"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "デバイス"
+      "value": "自分のデバイス"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "利用権"
+      "value": "自分のAPIキー"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "ツール"
+      "value": "自分のツール"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "最近の資格情報利用"
+      "value": "自分のキーを最後に使った時"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人が預けています。内容は本人だけに表示されます。"
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人は現在ここでは使えません。"
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "メンバーが各自預けたもの"
     }
   ],
   "settings.security.retry": [
@@ -5518,40 +5578,49 @@ export const catalog: MessageCatalog = {
       "value": "再試行"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件は問題ありません"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "確認すること "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "確認すること"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件はまだ確認できません"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "失効"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "要対応"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "確認できる資料なし"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "正常"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "要確認"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "有効"
     }
   ],
   "settings.security.statusRevoked": [
@@ -5560,82 +5629,111 @@ export const catalog: MessageCatalog = {
       "value": "失効済み"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "割り当て済み個人キー"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "サーバー設定由来のチームキー"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "ワークスペースチームキー"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "バックアップ"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "プライマリ"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "個人接続あり"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "個人接続なし"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "ワークスペース利用停止中"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "個人接続の有無"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "ワークスペースのオーナー・管理者がチームキーの出所、割り当て状況、個人接続の有無を確認します。他人の別名や原文は表示されません。"
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "確認されたチーム項目はありません。"
+      "value": "チームで使うキーはまだありません。"
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "オーナーと管理者だけに表示されます。"
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "チーム保管庫"
+      "value": "チームで使うもの"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "このサーバーはセキュリティ保管庫の読み取りにまだ対応していません。"
+      "value": "このサーバーではまだ保管庫を表示できません。"
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "先頭のキーが使えないときに使います"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんだけが呼べるエージェントが使います"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "現在このキーを使う人はいません"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "自分だけが呼べるエージェントが使います"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "ほかを選ばなければこのキーを使います"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "自分 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "自分 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · チーム "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "APIキーを預けておく場所です。預けた値は二度と表示されません。"
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "保管庫"
     }
   ],
   "settings.shellD.backToApp": [

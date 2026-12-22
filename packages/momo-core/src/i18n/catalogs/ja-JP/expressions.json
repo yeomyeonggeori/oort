@@ -8,5 +8,8 @@
   "expressions.approval.declineRetry": "拒否できませんでした。少し待ってからもう一度お試しください。",
   "expressions.approval.decisionForbidden": "このリクエストを決定する権限がありません。",
   "expressions.approval.adminsDecide": "オーナーと管理者が決定できます。",
-  "expressions.approval.guestsCannotDecide": "ゲストはこのリクエストを決定できません。"
+  "expressions.approval.guestsCannotDecide": "ゲストはこのリクエストを決定できません。",
+  "expressions.suggest.muteSimilar": "このような言葉の候補をオフにする",
+  "expressions.suggest.muted": "「{word}」の候補をオフにしました",
+  "expressions.suggest.unmute": "元に戻す"
 }

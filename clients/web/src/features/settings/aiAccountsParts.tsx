@@ -20,7 +20,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /**
  * 시안 `.pill`. 색만으로 전하지 않는다: 알약 안에 늘 낱말이 있다. 색 갈래와
- * 낱말의 판정은 코어(`aiLinkPill.ts`, #2941)가 정한다.
+ * 낱말의 판정은 코어(`aiLinkPill.ts`, #2941)가 정한다. 그릇은 뜻이 있는 색에만 선다: 보통(`mute`)은 그릇 없는 글자다(#8108).
  */
 export type { AiPillTone } from "@momo/core/features/settings/aiLinkPill";
 
@@ -28,7 +28,7 @@ const PILL_TONE: Record<AiPillTone, string> = {
   ok: "bg-ok-soft text-ok",
   warn: "bg-warn-soft text-warn",
   bad: "bg-danger-soft text-danger",
-  mute: "bg-muted-soft text-ink-muted",
+  mute: "px-0 text-meta font-normal text-ink-muted",
   run: "bg-agent-soft text-agent",
 };
 
@@ -180,19 +180,23 @@ export function AiLineRow({
   children,
   action,
   last = false,
+  flush = false,
   testId,
   surface,
 }: {
   children: ReactNode;
   action?: ReactNode;
   last?: boolean;
+  /** 이미 안쪽이 있는 자리(첫 걸음) 안에서는 좌우를 더 들이지 않는다. */
+  flush?: boolean;
   testId?: string;
   surface?: string;
 }) {
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col gap-3 px-2 py-3 sm:flex-row sm:items-center",
+        "flex min-w-0 flex-col gap-3 py-3 sm:flex-row sm:items-center",
+        !flush && "px-2",
         !last && "border-b border-line"
       )}
       data-testid={testId}

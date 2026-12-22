@@ -27,13 +27,18 @@ const INSIDE_WORDS: Readonly<Record<string, string>> = {
   "인가 요청": "연결 요청",
   "호스티드 봇": "외부 에이전트 연결",
   "보고한 사유": "까닭을 아는 문장",
+  "실행 자리": "작업 호스트 · 실행 위치",
+  "주인 부재": "주인이 없는 키",
+  "청구 주체": "비용 내는 계정",
+  "키 세대": "금고 암호 키",
+  "질문용 폴더 신호": "작업 호스트 준비",
 };
 
 async function koreanTexts(): Promise<[string, string][]> {
   const catalog = await loadMessageCatalog("ko-KR");
   return Object.entries(catalog)
     .filter(([key]) => !key.startsWith("releaseNotes."))
-    .map(([key, ast]) => [key, literals(ast).join("\u0000")]);
+    .map(([key, ast]) => [key, literals(ast).join("\n")]);
 }
 
 /** 컴파일된 문장에서 글자 조각만 모은다. */
@@ -64,5 +69,13 @@ describe("한국어 사전의 말투와 낱말", () => {
         .map((word) => `${key}: ${word} → ${INSIDE_WORDS[word]}`),
     ]);
     expect(hits).toEqual([]);
+  });
+
+  it("화면에 무엇이 「서요」 라고 하지 않는다", async () => {
+    // 「카드가 서요」 는 만드는 사람끼리의 말이다(#8102). 「보여요 · 올라가요 · 보내요」 로 쓴다. 「나서요 · 해서요」 는 다른 낱말이다.
+    const stands = (text: string) => /(?:^|\s)(?:서요|서고|선다)(?![가-힣])/.test(text);
+    expect(stands("고른 곳에 세팅 카드가 서요.") && !stands("늦어서요")).toBe(true);
+    const hits = (await koreanTexts()).filter(([, text]) => stands(text));
+    expect(hits.map(([key]) => key)).toEqual([]);
   });
 });

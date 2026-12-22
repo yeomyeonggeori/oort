@@ -861,7 +861,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "执行主机允许列表中不包含此工具。请在设置 › 设备中更新执行主机。"
+      "value": "工作主机的允许列表中不包含此工具。请在设置 › 设备中更新工作主机。"
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -905,25 +905,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "尚未收到提问文件夹信号，请重新检查。"
+      "value": "工作主机尚未就绪，请重新检查。"
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "正在准备执行主机，等待提问文件夹信号。"
+      "value": "正在准备工作主机，请稍候。"
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "已存在同名执行主机，请输入其他名称。"
+      "value": "已存在同名工作主机，请输入其他名称。"
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "执行主机名称"
+      "value": "工作主机名称"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
@@ -947,7 +947,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "将此 Mac 注册为执行主机"
+      "value": "将此 Mac 注册为工作主机"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -959,7 +959,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "启动执行主机"
+      "value": "启动工作主机"
     }
   ],
   "onboarding.readiness.later": [
@@ -983,7 +983,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "此 Mac 已被其他账号用作执行主机。"
+      "value": "此 Mac 已被其他账号用作工作主机。"
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
@@ -1086,13 +1086,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "检查执行主机允许列表"
+      "value": "检查工作主机允许列表"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "检查执行主机连接"
+      "value": "检查工作主机连接"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -1110,7 +1110,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "等待提问文件夹信号"
+      "value": "等待工作主机就绪"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -1128,7 +1128,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "执行主机工具登录"
+      "value": "工作主机工具登录"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
@@ -1146,19 +1146,19 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "将此 Mac 注册为执行主机"
+      "value": "将此 Mac 注册为工作主机"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "需要在执行主机专用环境中登录此工具。"
+      "value": "要在工作主机上使用此工具，需要单独登录。"
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "尚未从执行主机确认此工具的登录状态。"
+      "value": "尚未确认工作主机上此工具的登录状态。"
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [

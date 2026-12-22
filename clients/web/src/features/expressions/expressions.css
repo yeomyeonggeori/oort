@@ -127,13 +127,21 @@
 .expression-grid-cell .expression-image[data-size="medium"],
 .expression-set-button .expression-image[data-size="medium"],
 .expression-suggest-cell .expression-image[data-size="medium"] { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
+/* 추천 줄의 칸 (#8109): 64 칸에 그림이 선다. 스레드 패널·폰 폭처럼 좁으면 다섯 칸이 다 들어가게 함께 줄어든다(높이는 그대로라 줄이 흔들리지 않는다). */
+.expression-suggest-cell { flex: 0 1 64px; min-width: 0; height: 64px; }
+/* 크게 보기 카드: 바깥 176, 그림은 안 여백(14)을 뺀 칸에 비율대로 찬다. 멈춘 그림과 움직이는 그림이 같은 자리에 겹친다. */
+.expression-peek { width: 176px; height: 176px; }
+.expression-peek > [data-expression-name] { position: absolute; inset: var(--spacing-card); }
+.expression-peek > [data-expression-name]:not(:has(img)) { visibility: hidden; }
+.expression-peek .expression-image[data-size] { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
+.expression-peek:not([data-ready]) .expression-image[data-size="large"] { visibility: hidden; }
 /* 입력창 밖으로 포커스가 나가면(대화 목록을 누르거나 다른 창으로 갈 때) 추천 줄은 물러난다: 대화 목록 위에 떠 있는 줄이 읽는 것을 가리지 않게. 줄의 상태는 그대로라
  * 포커스가 입력창으로 돌아오면 다시 선다(`ComposerExpressionSuggest`, #5476). 입력창 한 벌은 `data-composer-shell` 이다. */
-[data-composer-shell]:not(:focus-within) .expression-suggest-row { display: none; }
-/* 추천 줄의 가로 자리 (#5489): 줄은 독 맨 위의 기준 상자에 서고 왼쪽은 입력 카드의 왼쪽 가장자리다. 폰 폭은 폼 여백과 같은 12(클래스 `left-3`)이고, 넓은 창(≥600)은 카드가
- * 폼의 좌우 인셋 24(`tokens.css` `composer-dock` 의 `form` 인셋, 같은 토큰 `--spacing-6`)에서 시작하므로 거기에 맞춘다. 후보 목록의 같은 규칙(`& > form > [data-composer-popover]`)은
- * 폼 안의 자식만 보므로 독 맨 위에 서는 이 줄은 여기서 따라간다. 폼 인셋이 바뀌면 이 값도 함께 바꾼다(브라우저 시험이 카드 왼쪽과의 차 0 을 잰다). */
-@media (width >= 600px) { [data-composer-shell] .expression-suggest-row { left: var(--spacing-6); } }
+[data-composer-shell]:not(:focus-within) > .expression-suggest-anchor { display: none; }
+/* 추천 줄의 좌우는 입력 카드의 가장자리다 (#5489). 폼 여백과 같은 12 이고, 채널 입력창은 넓은 창(≥600)에서 카드가 폼의 좌우 인셋 24(`tokens.css` `composer-dock` 의
+ * `form` 인셋)에서 시작하므로 거기에 맞춘다. 스레드 입력창의 카드는 `form` 이 아니라 늘 12 다. 폼 인셋이 바뀌면 이 값도 함께 바꾼다(브라우저 시험이 카드와의 차 0 을 잰다). */
+.expression-suggest-anchor { margin-inline: var(--spacing-3); }
+@media (width >= 600px) { [data-composer-shell]:has(> form) > .expression-suggest-anchor { margin-inline: var(--spacing-6); } }
 /* 세트 띠에서 지금 구역을 가리키는 단추. 호버·눌림은 단추의 유틸리티 클래스가 입히고 이 규칙은 현재 표시만 더한다.
  * 채움은 단추의 안여백(`p-1`, 4px) 둘레에서 보인다: 그림이 단추 안쪽 상자의 100% 라서 가장자리까지 칠해진 그림도 이 띠는 덮지 못한다(#5486 M1, `p-0.5` 는 사다리 밖이라 컴파일되지 않아 여백이 0이었다). */
 .expression-set-button[aria-current="true"] { background-color: var(--accent-soft); }

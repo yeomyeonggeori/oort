@@ -11,7 +11,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalAuditNote": [
     {
       "type": 0,
-      "value": "확인하면 바깥 실행 자리 확인 감사 기록 1건이 남아요. 취소하면 아무것도 바뀌지 않아요."
+      "value": "확인하면 감사 기록이 1건 남아요. 취소하면 아무것도 바뀌지 않아요."
     }
   ],
   "inboundWebhooks.confirm.externalCommit": [
@@ -31,7 +31,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ")는 바깥 실행 자리에서 돌며 oort가 도구를 좁히지 못해요."
+      "value": ")는 oort 밖에서 실행돼서 oort가 도구를 제한할 수 없어요."
     }
   ],
   "inboundWebhooks.confirm.externalSecretAdvice": [
@@ -43,7 +43,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalTitle": [
     {
       "type": 0,
-      "value": "바깥 실행 자리 확인"
+      "value": "oort 밖에서 실행되는 에이전트"
     }
   ],
   "inboundWebhooks.confirm.prAuditNote": [
@@ -321,7 +321,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.automationCollapsedNote": [
     {
       "type": 0,
-      "value": "담당 에이전트가 없어 자동 실행 설정을 접어 두었어요. 들어온 글은 채널에만 서고 일감은 만들지 않아요."
+      "value": "담당 에이전트가 없어 자동 실행 설정을 접어 두었어요. 들어온 글은 채널에만 올라가고 일감은 만들지 않아요."
     }
   ],
   "inboundWebhooks.form.automationLegend": [
@@ -429,7 +429,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.externalHostNotice": [
     {
       "type": 0,
-      "value": "이 에이전트는 oort 밖에서 돌아요. 저장하기 전에 바깥 실행 자리 확인을 거쳐요."
+      "value": "이 에이전트는 oort 밖에서 실행돼요. 저장하기 전에 한 번 더 확인해요."
     }
   ],
   "inboundWebhooks.form.groupKeyHint": [
@@ -744,7 +744,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.unknownExecutionPlaceNotice": [
     {
       "type": 0,
-      "value": "이 에이전트의 실행 자리를 확인하지 못해 담당으로 저장할 수 없어요."
+      "value": "이 에이전트가 어디에서 실행되는지 확인하지 못해 담당으로 저장할 수 없어요."
     }
   ],
   "inboundWebhooks.form.writePermMissing": [
@@ -798,7 +798,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.notes.rawJson3": [
     {
       "type": 0,
-      "value": "저장 전에 비밀 무늬를 가리고 원문은 30일 뒤 지워요. 채널에는 평문 요약만 서요."
+      "value": "저장 전에 비밀 값처럼 보이는 글자를 가리고 원문은 30일 뒤 지워요. 채널에는 요약만 올라가요."
     }
   ],
   "inboundWebhooks.notes.rawJson4": [

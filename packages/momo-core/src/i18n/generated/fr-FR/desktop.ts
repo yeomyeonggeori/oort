@@ -85,5 +85,17 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Rétrécir le panneau"
     }
+  ],
+  "desktop.workSession.backAria": [
+    {
+      "type": 0,
+      "value": "Revenir à Travail"
+    }
+  ],
+  "desktop.workSession.backLabel": [
+    {
+      "type": 0,
+      "value": "Travail"
+    }
   ]
 };
