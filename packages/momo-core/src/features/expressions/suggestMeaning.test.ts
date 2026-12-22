@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { KEYWORD_ENDING_TABLE, planExpressionSuggest, type ExpressionSuggestCandidate } from "./suggest";
+import { expressionSuggestItems, indexExpressionSuggest, keyJamo, readExpressionSuggestText } from "./suggestMeaning";
+import replay from "./suggestReplay.json";
+
+const made = (id: string, tags: string[], over: Partial<ExpressionSuggestCandidate> = {}): ExpressionSuggestCandidate => ({ id, name: id, displayName: id, tags, ...over });
+const CATALOG = replay.catalog;
+const INDEX = indexExpressionSuggest(CATALOG);
+/** 다 치고 손이 쉰 뒤의 읽기. 이름말로도 쓰는 말은 뒤에 `?`. */
+const read = (text: string, index: Pick<typeof INDEX, "isTag"> = INDEX, caret: number | null = null): string => {
+  const { word } = readExpressionSuggestText(text, caret, index, true);
+  return word === null || word === "pending" ? "-" : word.meaning + (word.sure ? "" : "?");
+};
+
+describe("readExpressionSuggestText: 방금 친 낱말의 뜻", () => {
+  it("말끝·자모·늘여 쓰기·흔한 오타·두 낱말짜리 말을 읽는다", () => {
+    const rows: Array<[string, string]> = [
+      ["웃겼어요", "laugh"], ["개웃기네", "laugh"], ["ㅋㅌㅋㅋ", "laugh"], ["빵 터졌어", "laugh"], ["힘듭니다", "tired"], ["힘드네요", "tired"], ["힘듦", "tired?"],
+      ["ㅠㅜㅜ", "sad"], ["고마웡", "thanks"], ["배고파아아", "hungry"], ["잘 자", "night"], ["미안미안", "sorry"], ["수고하셧습니다", "praise"], ["감사합니더", "thanks"],
+      ["축하", "congrats?"], ["축하!", "congrats"], ["배포", "#배포?"], ["하 오늘 졸려", "sleepy"], ["졸려요".normalize("NFD"), "sleepy"], ["빵 터졌어".normalize("NFD"), "laugh"],
+    ];
+    for (const [text, want] of rows) expect(read(text), text).toBe(want);
+  });
+  it("앞만 같은 말·부정·전하는 꼴·꾸미는 꼴·코드·주소·멘션은 읽지 않는다", () => {
+    const rows = ["감사팀", "안 웃겨", "안 웃겨".normalize("NFD"), "미안하다고", "굿즈", "별로 안 졸려", "배고프지 않아", "웃긴", "좋아하는", "검사합니다", "바이러스", "네이버", "콜백", "headline", "ㅋ", "`ㅋㅋ", "@감사합니다", "https://a.b/ㅋㅋ", "", "  ", "!!"];
+    for (const text of rows) expect(read(text), text).toBe("-");
+  });
+  it("글 가운데를 고칠 때는 캐럿이 붙은 낱말을 읽는다", () => {
+    expect(read("웃겨 그런데 회의 있어요", INDEX, 2)).toBe("laugh");
+    expect(read("웃겨 그런데 회의 있어요", INDEX, 6)).toBe("-");
+  });
+  it("조합 중인 글자도 다 친 낱말의 앞부분이다", () => {
+    expect(keyJamo("배고파").startsWith(keyJamo("배곺"))).toBe(true);
+    expect(readExpressionSuggestText("배곺", null, INDEX).word).toBe("pending");
+  });
+});
+
+describe("지금 맞는 꼬리표·이름은 그대로 맞는다", () => {
+  const holds = (label: string, typed: string): void => {
+    const item = made("x", [label]);
+    const index = indexExpressionSuggest([item]);
+    if (planExpressionSuggest({ text: typed }, [item]).trigger === null) return;
+    const { word } = readExpressionSuggestText(typed, null, index, true);
+    expect(word !== null && word !== "pending" && expressionSuggestItems(index, word), `${label} ← ${typed}`).toEqual([item]);
+  };
+  it("한 글자·표에 없는 말·두 낱말·반복·오타처럼 보이는 말·그림 문자", () => {
+    const labels = ["밥", "잠", "ㅋ", "배포", "하하하", "힘듦", "회의 중", "할 수 있어!", "햇살", "엇박자", "🎉", "ㅠㅜ", "ㅋㅎㅋㅎ", "OK", "개이득ㅋㅋ", "안 웃겨", ...CATALOG.flatMap((item) => [...item.tags, item.displayName, item.name])];
+    for (const label of labels) {
+      expect(planExpressionSuggest({ text: label }, [made("x", [label])]).trigger, label).not.toBeNull();
+      for (const typed of [label, `${label} `, `${label}!!`, label.normalize("NFD")]) holds(label, typed);
+    }
+  });
+  it("지금 끝말 정리표가 모으는 꼴은 서로 맞는다", () => {
+    for (const [canonical, list] of Object.entries(KEYWORD_ENDING_TABLE)) for (const a of [canonical, ...list]) for (const b of [canonical, ...list]) holds(a, b);
+  });
+});
+
+describe("expressionSuggestItems: 어느 그림을 어떤 차례로", () => {
+  const word = { meaning: "laugh", keyword: "웃겨" };
+  it("그 뜻으로 고른 것 → 꼬리표가 똑같은 것 → 이름이 똑같은 것 → 최근 → 즐겨찾기 → 이름", () => {
+    const catalog = [made("z", ["ㅋㅋ"]), made("y", ["ㅋㅋ"]), made("a", ["ㅋㅋ"]), made("n", [], { displayName: "웃겨" }), made("t", ["웃겨"]), made("other", ["감사"])];
+    const index = indexExpressionSuggest(catalog);
+    const ids = (use = {}) => expressionSuggestItems(index, word, use).map((item) => item.id);
+    expect(ids()).toEqual(["t", "n", "a", "y", "z"]);
+    expect(ids({ recent: ["z"], favorites: ["y", "other"] })).toEqual(["t", "n", "z", "y", "a"]);
+    expect(ids({ picked: { laugh: ["a"], thanks: ["z"] } })).toEqual(["a", "t", "n", "y", "z"]);
+  });
+  it("작은 팀 이모지와 숨긴 그림은 없고, 같은 그림은 한 번, 다섯 개까지다", () => {
+    const catalog = [made("tiny", ["웃겨"], { kind: "emoji" }), made("gone", ["웃겨"], { status: "hidden" }), ...[..."abcdefg"].map((id) => made(id, ["웃겨", "ㅋㅋ"]))];
+    expect(expressionSuggestItems(indexExpressionSuggest(catalog), word).map((item) => item.id)).toEqual([..."abcde"]);
+  });
+});
