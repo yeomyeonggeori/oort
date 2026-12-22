@@ -495,12 +495,14 @@ pub async fn revoke_member_tokens_in_tx(
 /// writes, :254-265): every channel membership, the workspace-authority row, and
 /// the member row's soft-delete. All three together, in the caller's transaction,
 /// **after** the last-owner refusal — a rejected leave must not have written any
-/// of these.
+/// of these. The member's realtime connections end with it (#5393).
 pub async fn terminate_workspace_membership_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
 ) -> Result<(), DbError> {
+    // Before the delete: the membership rows are the list of rooms to release (#5393).
+    momo_outbox::emit_workspace_release_in_tx(conn, workspace_id, member_id).await?;
     sqlx::query("DELETE FROM membership WHERE workspace_id = $1 AND member_id = $2")
         .bind(workspace_id)
         .bind(member_id)

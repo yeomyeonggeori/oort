@@ -918,6 +918,7 @@ pub async fn leave_channel_in_tx(
         .bind(membership_id)
         .execute(&mut *conn)
         .await?;
+    momo_outbox::emit_room_release_in_tx(conn, workspace_id, channel_id, member_id).await?;
     let mut archived = false;
     if kind == "private" {
         let remaining: bool = sqlx::query_scalar(
