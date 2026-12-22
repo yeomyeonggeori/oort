@@ -405,7 +405,7 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
   배치 57곳, 그중 인접 레이블조차 없는 36곳**(QuickSwitcher 12곳 포함). 이 축을 재는
   기계는 없다(§5.3).
 
-**로컬 SVG 예외 목록은 아래 열한 파일로 닫혀 있다.** 브랜드 글리프 셋(인라인 하나 · 정적 둘), 브랜드 글자 하나, 첫 화면 장면 하나, 오브제 그림 부품 하나, 데이터가 행렬로 그려진 QR 하나, 그리고 외부 코딩 도구 공식 표식 원본 네 파일(받은 그대로 `<img>`로 렌더, 인라인 `<svg>` 없음). QR은 아이콘이 아니다: 글리프가 아니라 스캔용 페이로드를
+**로컬 SVG 예외 목록은 아래 열 파일로 닫혀 있다.** 브랜드 글리프 둘(인라인 하나 · 정적 하나), 브랜드 글자 하나, 첫 화면 장면 하나, 오브제 그림 부품 하나, 데이터가 행렬로 그려진 QR 하나, 그리고 외부 코딩 도구 공식 표식 원본 네 파일(받은 그대로 `<img>`로 렌더, 인라인 `<svg>` 없음). QR은 아이콘이 아니다: 글리프가 아니라 스캔용 페이로드를
 모듈 격자로 렌더한 것이다. 기능 아이콘이 아니다.
 
 | 파일 | 존치 사유 |
@@ -416,7 +416,6 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
 | `clients/web/src/design/objet/ObjetDrawing.tsx` | Lucide에 없는 oort 오브제(온보딩 · 권한 안내의 큰 그림) 스무 개를 그리는 부품 하나(#6727). 모양은 원본 [`docs/brand/objets`](../brand/objets/catalog.json)에서 만든 도형 목록이고, 색은 `--objet-*` 토큰 역할로만 칠한다. 기능 아이콘 자리에는 쓰지 않는다. |
 | `clients/web/src/features/settings/DeviceLinkCard.tsx` | 기기 연결 딥링크를 담는 스캔용 QR 행렬. Lucide `QrCode`는 16px 아이콘이라 페이로드를 인코드하지 못한다 (#1989). |
 | `clients/web/public/oort-mark.svg` | CSS가 닿지 않는 문서·배포·링크 미리보기용 정적 브랜드 자산. |
-| `clients/web/public/favicon.svg` | 브라우저가 직접 읽는 고정 파비콘 브랜드 자산. |
 | `clients/web/src/assets/tools/claude-mark-clay.svg`, `grok.svg`, `antigravity-dark.svg`, `antigravity-light.svg` | Lucide에 없는 외부 코딩 도구 공식 표식 원본 네 파일(어두운 화면용 `grok-mono-white.png`와 함께 `toolLogoCatalog.ts` · `toolCardParts.tsx`에서 받은 그대로 `<img>`로 렌더, ADR-0193 D28, #7818, 2026-12-21 owner 결정). 색 덮어쓰기 · 자르기 · 다시 그리기 금지, 글자 없는 공식 표식이 없는 Codex는 글자 칸 그대로 유지. 출처 · 판 · 받은 날 · 사용 조건은 [`legal/THIRD_PARTY_NOTICES.md`](../../legal/THIRD_PARTY_NOTICES.md)에 적는다. |
 
 각 파일(외부 공식 원본 파일은 바이트 보존을 위해 소비 모듈 `toolLogoCatalog.ts` · `toolCardParts.tsx`)은 `icon-system-exception(ADR-0172)` 주석으로 이유를 선언한다. 기계 정본은

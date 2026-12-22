@@ -73,9 +73,8 @@ describe("ADR-0172 lucide 아이콘 경계", () => {
     ]);
   });
 
-  it("정적 SVG는 oort 브랜드 자산 두 파일만 남는다", () => {
+  it("정적 SVG는 oort 브랜드 자산 한 파일만 남는다", () => {
     expect(STATIC_SVG_ASSETS).toEqual([
-      "public/favicon.svg",
       "public/oort-mark.svg",
     ]);
   });
