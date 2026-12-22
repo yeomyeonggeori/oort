@@ -2659,12 +2659,6 @@ export const catalog: MessageCatalog = {
       "value": "Emoticon suggestions"
     }
   ],
-  "expressions.suggest.mute": [
-    {
-      "type": 0,
-      "value": "Turn off suggestions for this word"
-    }
-  ],
   "expressions.suggest.muted": [
     {
       "type": 0,
