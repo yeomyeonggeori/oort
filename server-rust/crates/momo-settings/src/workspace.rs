@@ -391,6 +391,24 @@ pub async fn lock_membership_mutation(
 ///
 /// Take it before the first read whose answer the transaction relies on, and keep it
 /// until commit; it is released with the transaction.
+/// Take the workspace membership-mutation lock in shared mode, waiting for any in-flight
+/// exclusive [`lock_membership_mutation`] to commit first.
+///
+/// Used by narrow read-only roles (such as `momo_workspace_key_worker`, which holds column-level
+/// `SELECT` and zero `UPDATE` privilege on `workspace_membership`/`member`) that must serialize
+/// an authorization check against concurrent demotion, suspension, or removal without row-level
+/// `FOR SHARE` (which requires `UPDATE` privilege in PostgreSQL).
+pub async fn lock_membership_state_shared(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1::text, 128))")
+        .bind(workspace_id.to_string())
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn try_share_membership_state(
     conn: &mut PgConnection,
     workspace_id: Uuid,

@@ -568,6 +568,9 @@ mod tests {
             format!("/v1/workspaces/{ws}/memory/agent-grants"),
             format!("/v1/workspaces/{ws}/agents/{agent}/team-memory-grant"),
             format!("/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out"),
+            format!(
+                "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery"
+            ),
         ] {
             for method in [
                 Method::GET,

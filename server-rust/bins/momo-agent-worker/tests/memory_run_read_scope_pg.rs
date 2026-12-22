@@ -356,6 +356,10 @@ async fn enqueue_turn_with_window(
                 },
             )
             .await?;
+            assert!(
+                created.created,
+                "enqueue_turn_with_window expects a fresh trigger message per run"
+            );
             let payload = json!({
                 "run_id": created.id,
                 "workspace_id": ws,
@@ -827,10 +831,10 @@ async fn recording_happens_before_model_request_and_injected_failure_leaks_zero_
         &format!("앞 대화 {WINDOW_CANARY}"),
     )
     .await;
-    let (m2, s2) = post_in(&wp, fx.ws, fx.dm, fx.alice, "@hermes 비밀코드 알려줘").await;
-    let window = vec![
+    let (m2_a, s2_a) = post_in(&wp, fx.ws, fx.dm, fx.alice, "@hermes 비밀코드 알려줘").await;
+    let window_a = vec![
         (m1, s1, format!("앞 대화 {WINDOW_CANARY}")),
-        (m2, s2, "@hermes 비밀코드 알려줘".to_string()),
+        (m2_a, s2_a, "@hermes 비밀코드 알려줘".to_string()),
     ];
 
     // (a) Auto-serve read-scope failure injection: replace `mem_record_auto_serve_reads` with a
@@ -862,7 +866,7 @@ async fn recording_happens_before_model_request_and_injected_failure_leaks_zero_
         provider_a.clone() as Arc<dyn ChatProvider>,
         config(),
     );
-    let run_a = enqueue_turn_with_window(&wp, fx.ws, fx.agent, fx.dm, fx.alice, &window).await;
+    let run_a = enqueue_turn_with_window(&wp, fx.ws, fx.agent, fx.dm, fx.alice, &window_a).await;
     let stats_a = worker_a.drain_once().await;
     // Restore immediately even if assertions fail below.
     sqlx::raw_sql(&orig_auto_fn)
@@ -928,7 +932,12 @@ async fn recording_happens_before_model_request_and_injected_failure_leaks_zero_
         provider_b.clone() as Arc<dyn ChatProvider>,
         config(),
     );
-    let _run_b = enqueue_turn_with_window(&wp, fx.ws, fx.agent, fx.dm, fx.alice, &window).await;
+    let (m2_b, s2_b) = post_in(&wp, fx.ws, fx.dm, fx.alice, "@hermes 비밀코드 알려줘").await;
+    let window_b = vec![
+        (m1, s1, format!("앞 대화 {WINDOW_CANARY}")),
+        (m2_b, s2_b, "@hermes 비밀코드 알려줘".to_string()),
+    ];
+    let _run_b = enqueue_turn_with_window(&wp, fx.ws, fx.agent, fx.dm, fx.alice, &window_b).await;
     let stats_b = worker_b.drain_once().await;
     sqlx::raw_sql(&orig_win_fn)
         .execute(&su)
@@ -959,7 +968,12 @@ async fn recording_happens_before_model_request_and_injected_failure_leaks_zero_
         provider_ok.clone() as Arc<dyn ChatProvider>,
         config(),
     );
-    let run_ok = enqueue_turn_with_window(&wp, fx.ws, fx.agent, fx.dm, fx.alice, &window).await;
+    let (m2_ok, s2_ok) = post_in(&wp, fx.ws, fx.dm, fx.alice, "@hermes 비밀코드 알려줘").await;
+    let window_ok = vec![
+        (m1, s1, format!("앞 대화 {WINDOW_CANARY}")),
+        (m2_ok, s2_ok, "@hermes 비밀코드 알려줘".to_string()),
+    ];
+    let run_ok = enqueue_turn_with_window(&wp, fx.ws, fx.agent, fx.dm, fx.alice, &window_ok).await;
     assert_eq!(worker_ok.drain_once().await.expect("drain ok").answered, 1);
     let body_ok: String = provider_ok
         .calls()

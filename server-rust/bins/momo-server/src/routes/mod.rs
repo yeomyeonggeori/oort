@@ -20,6 +20,8 @@ pub mod agent_port_events;
 pub mod agent_port_memory_gate;
 pub mod agent_port_oauth;
 pub mod agent_port_tools;
+/// #7756 (ADR-0229 D1-4 · R13~R15 · D3) — personal-to-team agent promotion proposals and two-role decisions.
+pub mod agent_promotion;
 pub mod agent_provider_pin;
 pub mod agent_runs;
 /// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
@@ -208,4 +210,6 @@ pub mod work_tool_profiles;
 pub mod workspace_avatar;
 /// #1800 — operator-only `workspace.settings` bag.
 pub mod workspace_settings;
+/// #7794 (ADR-0228 D3/D4 발1 · ADR-0229 R36) — workspace-scoped team provider keys.
+pub mod workspace_team_keys;
 pub mod workspaces;

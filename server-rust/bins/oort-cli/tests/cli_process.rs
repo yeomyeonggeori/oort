@@ -37,7 +37,14 @@ fn scopes() -> Value {
         "dev:channels:read",
         "dev:messages:read",
         "dev:messages:write",
-        "dev:inbox:read"
+        "dev:inbox:read",
+        "dev:search",
+        "dev:reactions:write",
+        "dev:dms:open",
+        "dev:read-state:write",
+        "dev:members:read",
+        "dev:work:read",
+        "dev:work:write",
     ])
 }
 
@@ -584,16 +591,252 @@ fn every_command_prints_its_json_document_and_no_secret() {
     assert_eq!(
         json_of(&stdout(&out)),
         json!({"schema": "oort.cli.inbox.v1", "unreadCount": 1, "items": [{
-            "id": "77777777-7777-4777-8777-777777777777",
+            "id": INBOX_ITEM,
             "kind": "mention",
             "reasons": ["mention"],
             "channel": {"id": CHANNEL, "name": "general", "kind": "public"},
-            "message": {"id": "aaaaaaaa-0000-4000-8000-000000000012", "seq": 12, "authorMemberId": OTHER_MEMBER, "preview": "안녕하세요\n두 번째 줄", "deleted": false},
+            "message": {"id": MSG_12, "seq": 12, "authorMemberId": OTHER_MEMBER, "preview": "안녕하세요\n두 번째 줄", "deleted": false},
             "actorMemberId": OTHER_MEMBER,
             "createdAt": "2026-10-28T09:31:00Z",
             "readAt": null,
         }]})
     );
+
+    // search
+    let out = run(
+        "search",
+        &[
+            "search",
+            "검색",
+            "--channel",
+            "#general",
+            "--limit",
+            "10",
+            "--json",
+        ],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.search.v1",
+            "query": "검색",
+            "channelId": CHANNEL,
+            "hits": [{
+                "channelId": CHANNEL,
+                "messageId": MSG_12,
+                "seq": 12,
+                "authorMemberId": OTHER_MEMBER,
+                "createdAtMs": 1_793_179_860_000_i64,
+                "snippet": "두 번째 검색 발췌",
+                "matchOffset": 0,
+            }],
+            "nextCursor": "next-search-cursor",
+            "totalCount": 1,
+        })
+    );
+    let search_req = mock
+        .requests()
+        .into_iter()
+        .rev()
+        .find(|req| req.path.ends_with("/search/messages"))
+        .expect("search request");
+    let sq = search_req.query_map();
+    assert_eq!(sq.get("q").map(String::as_str), Some("검색"));
+    assert_eq!(sq.get("channel").map(String::as_str), Some(CHANNEL));
+    assert_eq!(sq.get("limit").map(String::as_str), Some("10"));
+
+    // react (add + remove)
+    let out = run("react add", &["react", MSG_12, "👍", "--json"], None);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.react.v1",
+            "action": "added",
+            "messageId": MSG_12.to_uppercase(),
+            "memberId": MEMBER.to_uppercase(),
+            "emoji": "👍",
+        })
+    );
+    let out = run(
+        "react remove",
+        &["react", MSG_12, "👍", "--remove", "--json"],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.react.v1",
+            "action": "removed",
+            "messageId": MSG_12.to_uppercase(),
+            "memberId": MEMBER.to_uppercase(),
+            "emoji": "👍",
+        })
+    );
+
+    // dm open
+    let out = run("dm open", &["dm", "open", OTHER_MEMBER, "--json"], None);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.dm.open.v1",
+            "created": true,
+            "channel": {"id": DM_CHANNEL, "kind": "dm", "muted": false},
+        })
+    );
+
+    // members
+    let out = run(
+        "members",
+        &["members", "--kind", "human", "--limit", "50", "--json"],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.members.v1",
+            "members": [
+                {
+                    "id": MEMBER,
+                    "kind": "human",
+                    "displayName": "이도현",
+                    "handle": "dohyeon",
+                    "role": "owner",
+                },
+                {
+                    "id": OTHER_MEMBER,
+                    "kind": "agent",
+                    "displayName": "코메토",
+                    "handle": "cometo",
+                    "role": "agent",
+                    "tagline": "팀 도우미",
+                    "roleLabel": "기본",
+                    "paused": false,
+                },
+            ],
+            "humanCount": 1,
+            "agentCount": 1,
+        })
+    );
+    let roster_req = mock
+        .requests()
+        .into_iter()
+        .rev()
+        .find(|req| req.path.ends_with("/roster"))
+        .expect("roster request");
+    let rq = roster_req.query_map();
+    assert_eq!(rq.get("kind").map(String::as_str), Some("human"));
+    assert_eq!(rq.get("limit").map(String::as_str), Some("50"));
+
+    // mark-read (channel + inbox item)
+    let out = run(
+        "mark-read channel",
+        &["mark-read", "#general", "--seq", "14", "--json"],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.mark-read.v1",
+            "target": "channel",
+            "channelId": CHANNEL,
+            "lastReadSeq": 14,
+            "latestSeq": 14,
+            "unreadCount": 0,
+            "mentionCount": 0,
+            "markedUnreadBeforeSeq": null,
+        })
+    );
+    let out = run(
+        "mark-read inbox",
+        &["mark-read", "--inbox", INBOX_ITEM, "--json"],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.mark-read.v1",
+            "target": "inbox",
+            "itemId": INBOX_ITEM,
+            "readAt": "2026-10-28T09:32:00Z",
+            "unreadCount": 0,
+        })
+    );
+
+    // work list (limit 1 + next page with limit 100 & cursor + bad cursor)
+    let out = run("work", &["work", "list", "--limit", "1", "--json"], None);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let expected = json!({
+        "schema": "oort.cli.work.list.v1",
+        "workItems": [work_item_fixture(WORK_ITEM_2, 2, "업무 둘")],
+        "counts": {"open": 2, "done": 0}, "nextCursor": "2",
+    });
+    assert_eq!(json_of(&stdout(&out)), expected);
+    let p2_a = ["work", "list", "--limit", "100", "--cursor", "2", "--json"];
+    let out = run("work p2", &p2_a, None);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let p2 = json_of(&stdout(&out));
+    assert_eq!(p2["workItems"][0]["number"], 1);
+    assert!(p2.get("nextCursor").is_none());
+    let reqs = mock.requests();
+    let wq = reqs.last().unwrap().query_map();
+    assert_eq!((wq["limit"].as_str(), wq["cursor"].as_str()), ("100", "2"));
+    let bad_a = ["work", "list", "--cursor", "bad", "--json"];
+    let bad = run("work bad", &bad_a, None);
+    assert_eq!(code(&bad), 1);
+    assert_eq!(json_of(&stderr(&bad))["status"], 400);
+
+    // work get (two reads hit only GET .../work-items/2; 0 list, 0 writes)
+    let before = mock.requests().len();
+    let expected_get = json!({
+        "schema": "oort.cli.work.get.v1",
+        "workItem": work_item_detail_fixture(WORK_ITEM_2, 2, "업무 둘"),
+    });
+    for label in ["work get 1", "work get 2"] {
+        let out = run(label, &["work", "get", "2", "--json"], None);
+        assert_eq!(code(&out), 0, "{label}: {}", stderr(&out));
+        assert_eq!(json_of(&stdout(&out)), expected_get, "{label}");
+    }
+    let after_get = mock.requests();
+    let get_reqs = &after_get[before..];
+    assert_eq!(get_reqs.len(), 2);
+    for req in get_reqs {
+        assert_eq!(req.method, "GET");
+        assert_eq!(req.path, format!("/v1/workspaces/{WS}/work-items/2"));
+        assert!(req.query.is_empty() && req.body.is_empty());
+    }
+    let missing = run("work get missing", &["work", "get", "999", "--json"], None);
+    assert_eq!(code(&missing), 5);
+    assert!(stdout(&missing).is_empty());
+    assert_eq!(json_of(&stderr(&missing))["status"], 404);
+
+    // work create: 1-char & 200-char title, strict wire body, conflict 409
+    let (c_before, k) = (mock.count(), "conflict-key");
+    let mut a1 = vec!["work", "create", CHANNEL, "가", "--json"];
+    a1.extend(["--client-request-id", k]);
+    let c1 = run("wc1", &a1, None);
+    let item1 = work_item_detail_fixture(WORK_ITEM_2, 2, "가");
+    let want_c1 = json!({"schema": "oort.cli.work.create.v1", "workItem": item1});
+    assert!(code(&c1) == 0 && json_of(&stdout(&c1)) == want_c1);
+    let t200 = "나".repeat(200);
+    let c200_a = ["work", "create", CHANNEL, &t200, "--json"];
+    let c200 = run("wc200", &c200_a, None);
+    assert!(code(&c200) == 0 && json_of(&stdout(&c200))["workItem"]["title"] == t200);
+    let c_reqs = &mock.requests()[c_before..];
+    let want0 = json!({"title": "가", "homeChannelId": CHANNEL, "clientRequestId": k});
+    assert!(c_reqs.len() == 2 && c_reqs[0].json() == want0);
+    assert!(c_reqs[1].json()["clientRequestId"].as_str() != Some(""));
+    a1[3] = "다른";
+    let c409 = run("wc409", &a1, None);
+    let e409 = json_of(&stderr(&c409));
+    assert!(code(&c409) == 1 && stdout(&c409).is_empty() && e409["status"] == 409);
 
     // the human forms print readable lines and no secret
     for (label, args) in [
@@ -602,6 +845,19 @@ fn every_command_prints_its_json_document_and_no_secret() {
         ("read", vec!["read", CHANNEL]),
         ("inbox", vec!["inbox"]),
         ("post", vec!["post", CHANNEL, "사람이 읽는 출력"]),
+        ("search", vec!["search", "검색"]),
+        ("react", vec!["react", MSG_12, "👍"]),
+        ("react remove", vec!["react", MSG_12, "👍", "--remove"]),
+        ("dm open", vec!["dm", "open", OTHER_MEMBER]),
+        ("members", vec!["members"]),
+        (
+            "mark-read channel",
+            vec!["mark-read", CHANNEL, "--seq", "14"],
+        ),
+        ("mark-read inbox", vec!["mark-read", "--inbox", INBOX_ITEM]),
+        ("work list", vec!["work", "list"]),
+        ("work get", vec!["work", "get", "2"]),
+        ("work create", vec!["work", "create", CHANNEL, "업무"]),
     ] {
         let out = run(&format!("{label} (text)"), &args, None);
         assert_eq!(code(&out), 0, "{label}: {}", stderr(&out));
@@ -611,6 +867,11 @@ fn every_command_prints_its_json_document_and_no_secret() {
             "{label} printed JSON without --json"
         );
     }
+    let work_text = stdout(&run("work get text", &["work", "get", "2"], None));
+    assert!(
+        work_text.contains("#2\t업무 둘") && work_text.contains(CHANNEL),
+        "{work_text}"
+    );
     let text = run("read (text)", &["read", CHANNEL], None);
     let lines = stdout(&text);
     assert!(lines.contains("(명령줄에서)"), "{lines}");
@@ -783,6 +1044,9 @@ fn statuses_map_to_the_exit_codes_and_the_error_document() {
         vec!["read", "--json"],
         vec!["frobnicate", "--json"],
         vec!["read", "x", "--limit", "999", "--json"],
+        vec!["work", "list", "--limit", "0", "--json"],
+        vec!["work", "list", "--limit", "101", "--json"],
+        vec!["work", "list", "--cursor", "", "--json"],
     ] {
         let out = home.command().args(&args).output().expect("run");
         assert_eq!(code(&out), 2, "{args:?}: {}", stderr(&out));
@@ -792,6 +1056,38 @@ fn statuses_map_to_the_exit_codes_and_the_error_document() {
             "{args:?}"
         );
     }
+    // malformed numbers never dial any route (0 requests even with token + server)
+    let silent = Mock::start(|_| Response::json(200, &json!({})));
+    for bad in "|0|01|abc|1/close|../channels|1?limit=1|1#frag|-1".split('|') {
+        let mut cmd = home.command();
+        cmd.env("OORT_TOKEN", card())
+            .args(["work", "get", "--json", "--server", &silent.origin()]);
+        if bad.starts_with('-') {
+            cmd.arg("--");
+        }
+        let out = cmd.arg(bad).output().expect("run");
+        assert_eq!(code(&out), 2, "{bad}: {}", stderr(&out));
+        assert!(stdout(&out).is_empty(), "{bad}");
+        let err = json_of(&stderr(&out));
+        assert_eq!(err["schema"], "oort.cli.error.v1", "{bad}");
+    }
+    let t201 = "가".repeat(201);
+    let bad_c: [&[&str]; 4] = [
+        &["", "--json"],
+        &[&t201, "--json"],
+        &["t", "--client-request-id", "a/b", "--json"],
+        &["t", "--assignee", MEMBER, "--json"],
+    ];
+    for extra in bad_c {
+        let mut c = home.command();
+        c.env("OORT_TOKEN", card())
+            .args(["work", "create", CHANNEL]);
+        c.args(extra).args(["--server", &silent.origin()]);
+        let out = c.output().unwrap();
+        assert!(code(&out) == 2 && stdout(&out).is_empty(), "{extra:?}");
+        assert_eq!(json_of(&stderr(&out))["schema"], "oort.cli.error.v1");
+    }
+    assert_eq!(silent.count(), 0, "bad args never hit the server");
     // help and version succeed and say which crate this is (ADR-0216 D10 rule 3)
     let version = home.run(&["--version"]);
     assert_eq!(code(&version), 0);
@@ -945,4 +1241,78 @@ fn logout_does_not_touch_an_env_token_and_does_not_fail_with_no_login() {
         0,
         "an env card is somebody's deployment: logout never revokes it"
     );
+}
+
+#[test]
+fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_login() {
+    let invocations: [(&str, Vec<&str>); 10] = [
+        ("search", vec!["search", "검색"]),
+        ("react add", vec!["react", MSG_12, "👍"]),
+        ("react remove", vec!["react", MSG_12, "👍", "--remove"]),
+        ("dm open", vec!["dm", "open", OTHER_MEMBER]),
+        ("members", vec!["members"]),
+        (
+            "mark-read channel",
+            vec!["mark-read", CHANNEL, "--seq", "14"],
+        ),
+        ("mark-read inbox", vec!["mark-read", "--inbox", INBOX_ITEM]),
+        ("work list", vec!["work", "list"]),
+        ("work get", vec!["work", "get", "2"]),
+        ("work create", vec!["work", "create", CHANNEL, "범위 확인"]),
+    ];
+
+    // 1. No login → exit 3 (`login_required`)
+    let empty_home = Home::new();
+    for (label, args) in &invocations {
+        let mut full = args.clone();
+        full.push("--json");
+        let out = empty_home.run(&full);
+        assert_eq!(code(&out), 3, "{label} (no login): {}", stderr(&out));
+        assert!(stdout(&out).is_empty(), "{label} stdout");
+        assert_eq!(json_of(&stderr(&out))["code"], "login_required", "{label}");
+    }
+
+    // 2. Missing scope (403 `dev_scope_denied`) → exit 4
+    let scope_denied = Mock::start(|_| {
+        Response::json(
+            403,
+            &json!({"error": {"message": "missing scope", "code": "dev_scope_denied"}}),
+        )
+    });
+    // 3. Rate limited (429 + Retry-After) → exit 6
+    let rate_limited = Mock::start(|_| {
+        Response::json(429, &json!({"error": {"message": "slow down"}})).header("Retry-After", "17")
+    });
+
+    let needles = leak_needles(&card());
+    for (label, args) in &invocations {
+        for (case, mock, expected_exit, expected_code) in [
+            ("scope denied", &scope_denied, 4, "dev_scope_denied"),
+            ("rate limited", &rate_limited, 6, "rate_limited"),
+        ] {
+            let mut full = args.clone();
+            let origin = mock.origin();
+            full.extend(["--json", "--server", origin.as_str()]);
+            let out = empty_home
+                .command()
+                .env("OORT_TOKEN", card())
+                .args(&full)
+                .output()
+                .expect("run");
+            assert_eq!(
+                code(&out),
+                expected_exit,
+                "{label} ({case}): {}",
+                stderr(&out)
+            );
+            assert!(stdout(&out).is_empty(), "{label} ({case}) stdout");
+            let err = json_of(&stderr(&out));
+            assert_eq!(err["schema"], "oort.cli.error.v1", "{label} ({case})");
+            assert_eq!(err["code"], expected_code, "{label} ({case})");
+            if expected_exit == 6 {
+                assert_eq!(err["retryAfterSeconds"], 17, "{label} ({case})");
+            }
+            assert_no_leak(&format!("{label} ({case})"), &stderr(&out), &needles);
+        }
+    }
 }

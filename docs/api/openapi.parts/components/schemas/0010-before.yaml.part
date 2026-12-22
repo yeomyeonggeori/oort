@@ -3966,6 +3966,23 @@
             - nullable: true
               enum: [null]
 
+    RevokeChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, previousTier, effectiveTier, changed, revokedGrant, lastRevokedAtMs]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        previousTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        changed: {type: boolean}
+        revokedGrant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
+        lastRevokedAtMs: {type: integer, format: int64, nullable: true}
+
     CreateChannelAccessRequestBody:
       type: object
       required: [requestedTier]
@@ -4089,7 +4106,7 @@
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [fallback_decision_needed, execution_place_moved_outside]
+          enum: [fallback_decision_needed, execution_place_moved_outside, reconfirm_90d]
         agentMemberId: {type: string, format: uuid}
         requestId: {type: string, format: uuid}
         grantId: {type: string, format: uuid}
@@ -4219,6 +4236,13 @@
         label:
           type: string
           maxLength: 80
+        replaceLinkId:
+          type: string
+          format: uuid
+          description: >-
+            Optional active personal key ID to atomically revoke and replace in
+            one transaction under a row lock (`409 personal_key_revoked` if
+            already revoked or absent).
     PersonalKey:
       type: object
       required: [id, ownerMemberId, format, endpointLabel, status, issuedAtMs]
@@ -7106,6 +7130,15 @@
             The complete new set of fallback hops. This is a replace-all: any
             configured position absent from the list is dropped.
           items: {$ref: "#/components/schemas/PutProviderChainEntry"}
+        expectedUpdatedAtMs:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Optional optimistic-concurrency revision guard (max `updatedAtMs`
+            across existing chain hops). Verified under row locks inside the
+            worker seal door (`409 credential_revoked` /
+            `credential_revision_mismatch`).
 
     ProviderEffortModel:
       type: object
@@ -9052,6 +9085,13 @@
       properties:
         optedOut: {type: boolean}
 
+    PutTeammateDeviceDeliveryRequest:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+
     AgentTeamMemoryGrantOwner:
       type: object
       required: [id, displayName]
@@ -9077,6 +9117,7 @@
         - grantState
         - adminGranted
         - ownerOptedOut
+        - teammateDeviceDeliveryAllowed
         - canReadTeamMemory
       properties:
         agentId: {type: string, format: uuid}
@@ -9123,6 +9164,7 @@
         revokedAtMs: {type: integer, format: int64}
         ownerOptedOut: {type: boolean}
         ownerOptedOutAtMs: {type: integer, format: int64}
+        teammateDeviceDeliveryAllowed: {type: boolean}
         canReadTeamMemory: {type: boolean}
 
     TeamMemoryAdminNotice:
@@ -9304,6 +9346,223 @@
         confirmations:
           type: array
           items: {$ref: "#/components/schemas/ClassificationConfirmationRecord"}
+
+    CreateAgentPromotionProposalRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        actingRole: {type: string, enum: [owner, workspace_admin]}
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        keepPersonalApp: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    DecideAgentPromotionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        actingRole: {type: string, enum: [owner, workspace_admin]}
+        decision: {type: string, enum: [approve, reject]}
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        keepPersonalApp: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    PromotionDecisionRecord:
+      type: object
+      required:
+        - role
+        - decidedByMemberId
+        - decision
+        - keepPersonalSubscription
+        - keepPersonalKey
+        - keepPersonalApp
+        - ownerPaysConfirmed
+        - decidedAtMs
+      properties:
+        role: {type: string, enum: [owner, workspace_admin]}
+        decidedByMemberId: {type: string, format: uuid}
+        decision: {type: string, enum: [approve, reject]}
+        keepPersonalSubscription: {type: boolean}
+        keepPersonalKey: {type: boolean}
+        keepPersonalApp: {type: boolean}
+        ownerPaysConfirmed: {type: boolean}
+        decidedAtMs: {type: integer, format: int64}
+
+    PromotionConnections:
+      type: object
+      required: [personalSubscription, personalKey, personalApp, ownerPaysConfirmed]
+      properties:
+        personalSubscription: {type: string, enum: [none, detached, retained]}
+        personalKey: {type: string, enum: [none, detached, retained]}
+        personalApp: {type: string, enum: [none, detached, retained_suspended]}
+        ownerPaysConfirmed: {type: boolean}
+
+    AgentPromotionProposalResponse:
+      type: object
+      required:
+        - schema
+        - proposalId
+        - agentId
+        - status
+        - classification
+        - coManagingOwnerId
+        - soleAdminSelfPromotion
+        - promoted
+        - promotedNow
+        - changed
+        - decisions
+        - connections
+      properties:
+        schema: {type: string, enum: [momo.agent.promotion.v1]}
+        proposalId: {type: string, format: uuid}
+        agentId: {type: string, format: uuid}
+        status: {type: string, enum: [pending, promoted, rejected]}
+        classification: {type: string, enum: [personal, team]}
+        coManagingOwnerId: {type: string, format: uuid, nullable: true}
+        soleAdminSelfPromotion: {type: boolean}
+        promoted: {type: boolean}
+        promotedNow: {type: boolean}
+        changed: {type: boolean}
+        decisions:
+          type: array
+          items: {$ref: "#/components/schemas/PromotionDecisionRecord"}
+        connections:
+          nullable: true
+          allOf:
+            - {$ref: "#/components/schemas/PromotionConnections"}
+
+    TransferAgentToTeamRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    RevertAgentToPersonalRequest:
+      type: object
+      additionalProperties: false
+      properties: {}
+
+    DetachPersonalConnectionsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        detachPersonalSubscription: {type: boolean, default: false}
+        detachPersonalKey: {type: boolean, default: false}
+
+    OwnershipTransitionConnections:
+      type: object
+      required: [personalSubscription, personalKey, personalApp, ownerPaysConfirmed]
+      properties:
+        personalSubscription: {type: string, enum: [none, detached, retained]}
+        personalKey: {type: string, enum: [none, detached, retained]}
+        personalApp: {type: string, enum: [none, detached, retained_suspended, restored]}
+        ownerPaysConfirmed: {type: boolean}
+
+    DetachedTeamConnections:
+      type: object
+      required:
+        - providerPinDetached
+        - modelSourceReset
+        - executionProfileReset
+        - waitingTeamTurnsCancelled
+        - teammateCallsDisabled
+      properties:
+        providerPinDetached: {type: boolean}
+        modelSourceReset: {type: boolean}
+        executionProfileReset: {type: boolean}
+        waitingTeamTurnsCancelled: {type: integer, format: int64, minimum: 0}
+        teammateCallsDisabled: {type: boolean}
+
+    AgentOwnershipTransitionResponse:
+      type: object
+      required:
+        - schema
+        - transitionId
+        - agentId
+        - transitionKind
+        - classification
+        - coManagingOwnerId
+        - sourcePromotionProposalId
+        - connections
+        - teamMemoryAllowed
+        - remainingGrantCount
+        - notifiedRecipientCount
+        - changed
+      properties:
+        schema: {type: string, enum: [momo.agent.ownership_transition.v1]}
+        transitionId: {type: string, format: uuid}
+        agentId: {type: string, format: uuid}
+        transitionKind: {type: string, enum: [transfer_to_team, revert_to_personal]}
+        classification: {type: string, enum: [personal, team]}
+        coManagingOwnerId: {type: string, format: uuid, nullable: true}
+        sourcePromotionProposalId: {type: string, format: uuid, nullable: true}
+        connections:
+          $ref: "#/components/schemas/OwnershipTransitionConnections"
+        detachedTeamConnections:
+          $ref: "#/components/schemas/DetachedTeamConnections"
+        teamMemoryAllowed: {type: boolean}
+        remainingGrantCount: {type: integer, minimum: 0}
+        notifiedRecipientCount: {type: integer, minimum: 0}
+        changed: {type: boolean}
+
+    DetachPersonalConnectionsResponse:
+      type: object
+      required: [schema, transitionId, agentId, changed, connections]
+      properties:
+        schema: {type: string, enum: [momo.agent.personal_connections_detach.v1]}
+        transitionId: {type: string, format: uuid, nullable: true}
+        agentId: {type: string, format: uuid}
+        changed: {type: boolean}
+        connections:
+          $ref: "#/components/schemas/OwnershipTransitionConnections"
+
+    RemainingChannelGrantNotice:
+      type: object
+      required: [grantId, channelId, channelName, channelVisible, tier]
+      properties:
+        grantId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid, nullable: true}
+        channelName: {type: string, nullable: true}
+        channelVisible: {type: boolean}
+        tier: {type: string, enum: [mention_thread, since_approved, history]}
+
+    AgentOwnershipNotification:
+      type: object
+      required:
+        - id
+        - transitionId
+        - agentMemberId
+        - transitionKind
+        - teamMemoryAllowed
+        - remainingGrants
+        - summaryLine
+        - createdAtMs
+        - readAtMs
+      properties:
+        id: {type: string, format: uuid}
+        transitionId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        transitionKind: {type: string, enum: [transfer_to_team, revert_to_personal]}
+        teamMemoryAllowed: {type: boolean}
+        remainingGrants:
+          type: array
+          items: {$ref: "#/components/schemas/RemainingChannelGrantNotice"}
+        summaryLine: {type: string}
+        createdAtMs: {type: integer, format: int64}
+        readAtMs: {type: integer, format: int64, nullable: true}
+
+    AgentOwnershipNotificationListResponse:
+      type: object
+      required: [schema, notifications]
+      properties:
+        schema: {type: string, enum: [momo.agent.ownership_notifications.v1]}
+        notifications:
+          type: array
+          items: {$ref: "#/components/schemas/AgentOwnershipNotification"}
 
     CreateChannelRequest:
       type: object

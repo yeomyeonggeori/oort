@@ -288,7 +288,7 @@ pub(crate) fn parse_approve_body(bytes: &[u8]) -> Result<String, ApiError> {
 ///
 /// ADR-0231 D5 · D7 (#7679): reads `channel_file_policy.is_confidential` inside the caller's
 /// tenant transaction (`false` when no policy row exists yet).
-async fn channel_is_confidential(
+pub(crate) async fn channel_is_confidential(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
@@ -354,7 +354,7 @@ pub fn evaluate_target_classification_for_quick_add(
     TargetClassificationVerdict::ConfirmedTeam
 }
 
-fn map_raw_read_grant(state: RawChannelReadGrantState) -> QuickAddRawReadGrantState {
+pub(crate) fn map_raw_read_grant(state: RawChannelReadGrantState) -> QuickAddRawReadGrantState {
     match state {
         RawChannelReadGrantState::NeverTiered => QuickAddRawReadGrantState::NeverTiered,
         RawChannelReadGrantState::RevokedOnly => QuickAddRawReadGrantState::RevokedOnly,

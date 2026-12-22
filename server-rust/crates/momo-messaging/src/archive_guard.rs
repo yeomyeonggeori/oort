@@ -67,6 +67,38 @@ pub async fn channel_archived_key_share_in_tx(
     Ok(archived.unwrap_or(false))
 }
 
+/// Workspace-scoped archive check under `FOR SHARE` on the channel row.
+///
+/// Conflicts with both explicit channel archive (`FOR UPDATE OF c` in
+/// [`crate::lock_channel_archive_target_in_tx`]) and non-key channel updates
+/// that set `archived_at` (`FOR NO KEY UPDATE OF c` in private-channel
+/// last-member auto-archive or direct updates), while staying compatible with
+/// `FOR KEY SHARE` (message/membership FKs, reactions) and other `FOR SHARE`
+/// readers. Selected by `(workspace_id, id)` alone and projected (never
+/// filtered on `archived_at`), so a waiting transaction evaluates the committed
+/// post-wait archive state before any approval write.
+const ARCHIVED_WORKSPACE_SHARE_SQL: &str =
+    "SELECT kind IN ('public', 'private') AND archived_at IS NOT NULL \
+       FROM channel \
+      WHERE workspace_id = $1 AND id = $2 \
+      FOR SHARE";
+
+/// Is `(workspace_id, channel_id)` an archived public or private channel?
+/// Takes `FOR SHARE` on the channel row and returns the post-wait committed
+/// state (`false` for an unknown id, a DM, or a live channel).
+pub async fn channel_archived_share_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<bool, DbError> {
+    let archived: Option<bool> = sqlx::query_scalar(ARCHIVED_WORKSPACE_SHARE_SQL)
+        .bind(workspace_id)
+        .bind(channel_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    Ok(archived.unwrap_or(false))
+}
+
 /// The entry list, as committed (`server-rust/crates/momo-messaging/archived-channel-write-entries.json`). Read by the source
 /// scan and the PG suite so the two cannot name different entries.
 pub const ARCHIVED_CHANNEL_WRITE_ENTRIES_JSON: &str =
@@ -80,6 +112,29 @@ mod tests {
     fn the_refusal_is_one_closed_code() {
         assert_eq!(CHANNEL_ARCHIVED_CODE, "channel_archived");
         assert!(!CHANNEL_ARCHIVED_MESSAGE.is_empty());
+    }
+
+    #[test]
+    fn workspace_share_archive_guard_locks_for_share_and_projects_archived_flag() {
+        let (select_part, where_part) = ARCHIVED_WORKSPACE_SHARE_SQL
+            .split_once("WHERE ")
+            .expect("ARCHIVED_WORKSPACE_SHARE_SQL must have a WHERE clause");
+        assert!(
+            select_part.contains("kind IN ('public', 'private') AND archived_at IS NOT NULL"),
+            "must project archived status on public/private channels: {select_part}"
+        );
+        assert!(
+            where_part.contains("workspace_id = $1 AND id = $2"),
+            "must scope channel lock to workspace_id + id: {where_part}"
+        );
+        assert!(
+            where_part.trim_end().ends_with("FOR SHARE"),
+            "must acquire FOR SHARE to conflict with both FOR UPDATE and FOR NO KEY UPDATE archive writers: {where_part}"
+        );
+        assert!(
+            !where_part.contains("archived_at"),
+            "must not filter on archived_at in WHERE so post-wait EPQ always returns the committed row: {where_part}"
+        );
     }
 
     #[test]

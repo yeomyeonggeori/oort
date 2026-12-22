@@ -1,0 +1,4 @@
+# model-vault-cutover-state-lockdown (#7759; ADR-0228 D4):
+# momo_worker alone holds SELECT/INSERT (monotonic installation-wide v2 cutover latch); every other role and PUBLIC hold nothing.
+model_vault_cutover_state
+allow model_vault_cutover_state momo_worker SELECT,INSERT
