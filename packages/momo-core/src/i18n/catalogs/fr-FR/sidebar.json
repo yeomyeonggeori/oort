@@ -1,5 +1,10 @@
 {
+  "sidebar.dms.openFailed": "Impossible d’ouvrir la discussion.",
+  "sidebar.rail.conversations": "Échanges",
+  "sidebar.destinations.inbox": "Boîte de réception",
+  "sidebar.destinations.members": "Membres",
   "sidebar.destinations.agents": "Agents",
+  "sidebar.destinations.workAsk": "Quelque chose attend votre réponse",
   "sidebar.now.uncollected": "Pas encore pris",
   "sidebar.now.connectionMaybeOff": "La connexion est peut-être désactivée",
   "sidebar.now.queuedPosition": "En file n° {position, number}",
@@ -22,5 +27,6 @@
   "sidebar.turn.staleAccessible": "{label} {stale}",
   "sidebar.turn.activityApprovalSuffix": " attend une approbation{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " répond{josa, select, final {} other {}}",
-  "sidebar.turn.activityQueuedSuffix": " est en file{josa, select, final {} other {}}"
+  "sidebar.turn.activityQueuedSuffix": " est en file{josa, select, final {} other {}}",
+  "sidebar.now.stepWaiting": "En attente d’une décision"
 }

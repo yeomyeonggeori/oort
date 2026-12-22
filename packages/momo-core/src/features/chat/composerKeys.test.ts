@@ -184,6 +184,19 @@ describe("composerKeyIntent", () => {
       expect(composerKeyIntent(key("ArrowUp"), IDLE)).toBe("pass");
     });
 
+    // #8109 - 한글은 마지막 글자가 늘 조합 중이다: 「웃겨」를 치고 누른 첫 ↑ 가 줄로 가야 한다.
+    it("lets a bare ArrowUp of a Hangul composition into the row, and nothing else of it", () => {
+      const hangul: ComposerKeyState = { ...ROW, hangulComposing: true };
+      expect(composerKeyIntent(key("ArrowUp", { composing: true }), hangul)).toBe("suggest-focus");
+      // 일본어·중국어 조합(호출부가 넘기지 않는다)과, 줄로 갈 수 없는 모든 때는 입력기의 것이다.
+      expect(composerKeyIntent(key("ArrowUp", { composing: true }), ROW)).toBe("pass");
+      for (const over of [{ suggestOpen: false }, { caretOnFirstLine: false }, { mentionsOpen: true }, { suggestOpen: false, textEmpty: true }]) {
+        expect(composerKeyIntent(key("ArrowUp", { composing: true }), { ...hangul, ...over }), JSON.stringify(over)).toBe("pass");
+      }
+      for (const over of [{ shiftKey: true }, { altKey: true }, { metaKey: true }, { ctrlKey: true }]) expect(composerKeyIntent(key("ArrowUp", { composing: true, ...over }), hangul)).toBe("pass");
+      for (const other of ["ArrowDown", "Escape", "Enter", "Tab"]) expect(composerKeyIntent(key(other, { composing: true }), hangul), other).toBe("pass");
+    });
+
     // #5489 - 「첫 화면 줄」은 렌더에서만 알 수 있고 재는 일이 싸지 않다: 함수로 받으면 ↑ 가 줄로 들어갈 수 있는 모든 조건이 맞을 때에만 한 번 묻는다.
     it("takes caretOnFirstLine as a function and asks it once, only when a bare ArrowUp could enter the open row", () => {
       const ask = vi.fn(() => true);

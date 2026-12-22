@@ -6,8 +6,9 @@ import {
   type AiDefaultsAccount,
   type AiDefaultsPrefs,
 } from "@momo/core/features/settings/aiDefaults";
-import { createLocaleService, resolveLocaleContext, type LocaleService } from "@momo/core/i18n";
+import type { LocaleService } from "@momo/core/i18n";
 import { slotScopedName } from "@momo/core/lib/accountSet";
+import { standaloneLocale } from "@/i18n/standaloneLocale";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { getCurrentSlot, subscribeAccountErased, subscribeAccountSwitch } from "@/lib/session";
 import { readDesignParam } from "./aiMyAccountsModel";
@@ -37,14 +38,9 @@ function subscribe(listener: Listener): () => void {
 }
 
 let latestFormatMessage: LocaleService["formatMessage"] | null = null;
-let fallbackFormatMessage: LocaleService["formatMessage"] | null = null;
 
 function getFormatMessage(): LocaleService["formatMessage"] {
-  if (latestFormatMessage) return latestFormatMessage;
-  fallbackFormatMessage ??= createLocaleService(
-    resolveLocaleContext("en-US", { languages: [] })
-  ).formatMessage;
-  return fallbackFormatMessage;
+  return latestFormatMessage ?? standaloneLocale().formatMessage;
 }
 
 /** design 캡처: `?aiDefaults=demo`면 저장 대신 이 선택으로 그린다(쓰지 않는다). */

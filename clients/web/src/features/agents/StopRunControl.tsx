@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Square } from "lucide-react";
 import { cancelAgentRun } from "@momo/core/lib/api";
 import {
   cancelSucceeded,
@@ -64,9 +64,10 @@ export function StopRunControl({
   /**
    * 어디에 서는가. `panel`은 작업 패널의 한 영역(경계선·여백이 있는 띠)이고, `inline`은 대화의
    * 한 줄 안(예외 줄의 행동 자리, #4619)이다: 띠의 경계선·여백을 걷어 줄의 다른 행동 곁에 선다.
-   * 호출·한 겹의 확인·캐럿 규칙은 둘이 같다.
+   * `card`는 부른 글 아래 한 장(#8075)의 셋째 줄이다: 확인과 결과가 장의 **둘째 · 셋째 줄 자리를 덮어** 장 높이가 그대로다.
+   * 호출·한 겹의 확인·캐럿 규칙은 셋이 같다.
    */
-  variant?: "panel" | "inline";
+  variant?: "panel" | "inline" | "card";
   /**
    * 취소·중단이 **받아들여졌거나 이미 끝나 있었다**는 답이 선 순간 한 번 부른다(오류는 부르지 않는다: 다시 누를 수 있다). 대화 줄 안의
    * 이 단추(#4619)는 run이 취소로 넘어가는 순간 줄과 함께 사라지는데, 그 안의 결과 문장(`role="status"`)과 캐럿도 같이 사라진다
@@ -163,16 +164,20 @@ export function StopRunControl({
   }, [settled]);
   const offer = open && live && !settled;
   if (!offer && outcome === null) return null;
+  const card = variant === "card";
+  const failed = outcome?.kind === "error";
 
   return (
     <section
       ref={sectionRef}
       // 대화 줄 안(inline)에서는 영역(landmark)이 아니라 묶음이다: 메시지마다 「요청 취소」 영역이 서면
       // 보조기술의 영역 목록이 타임라인 길이만큼 늘어난다.
-      role={variant === "inline" ? "group" : undefined}
+      role={variant === "panel" ? undefined : "group"}
       aria-label={wording.regionName}
       className={
-        variant === "inline"
+        card
+          ? armed || outcome !== null ? "request-card-over" : "relative shrink-0"
+          : variant === "inline"
           ? // 확인 줄·결과 문장이 서면 같은 줄의 다른 행동 곁이 아니라 **자기 줄**(`basis-full`)을 쓴다: 문장 위에 단추가 쌓인
             // 두 겹 덩어리가 예외 줄 한가운데(`items-center`)에 떠 있으면 줄의 글이 그 덩어리의 한가운데로 밀려 어긋난다.
             cn("flex min-w-0 flex-col gap-2", (armed || outcome !== null) && "basis-full")
@@ -194,15 +199,17 @@ export function StopRunControl({
               onClick={() => setArmed(true)}
               data-testid="agent-work-panel-stop-arm"
             >
+              {card && <Square aria-hidden="true" />}
               {wording.action}
             </Button>
           </div>
         ) : (
-          <div className="flex flex-col gap-2" data-testid="agent-work-panel-stop-confirm">
-            <p className="break-keep text-meta text-ink" id={`stop-consequence-${runId}`}>
+          <div className={card ? "contents" : "flex flex-col gap-2"} data-testid="agent-work-panel-stop-confirm">
+            {/* 장 안에서는 실패 문장이 확인 문장의 자리를 받는다(둘을 쌓을 높이가 없다). 확인 문장은 단추의 설명으로 남는다. */}
+            <p className={cn("break-keep text-meta text-ink", card && failed && "sr-only")} id={`stop-consequence-${runId}`}>
               {wording.consequence(undefined)}
             </p>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className={cn("flex flex-wrap items-center gap-2", card && "order-last justify-end")}>
               <Button
                 ref={keepRef}
                 type="button"
@@ -215,7 +222,7 @@ export function StopRunControl({
                 }}
                 data-testid="agent-work-panel-stop-keep"
               >
-                그대로 두기
+                {wording.keep ?? "그대로 두기"}
               </Button>
               <Button
                 type="button"

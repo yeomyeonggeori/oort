@@ -275,7 +275,7 @@ export function ComposerAutocompleteList({
               onMouseDown={(event) => event.preventDefault()}
               onClick={mentionFooter.onPress}
               data-testid={mentionFooter.testId ?? "composer-mention-add-agent"}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-body font-semibold text-ink hover:bg-surface-hover focus-visible:focus-ring active:bg-surface-pressed"
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-body font-semibold text-ink hover:bg-surface-hover focus-visible:focus-ring active:bg-surface-pressed"
             >
               <UserPlus className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
               <span className="shrink-0">{mentionFooter.label}</span>

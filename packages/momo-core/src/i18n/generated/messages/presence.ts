@@ -7,6 +7,7 @@ export const messageKeys = [
   "presence.menu.dndPickUntil",
   "presence.menu.label",
   "presence.menu.setStatusMessage",
+  "presence.menu.statusDisconnected",
   "presence.menu.statusLine",
   "presence.menu.statusRow",
   "presence.menu.triggerLabel",
@@ -110,6 +111,7 @@ export const argumentSpecs = {
   "presence.menu.dndPickUntil": {},
   "presence.menu.label": {},
   "presence.menu.setStatusMessage": {},
+  "presence.menu.statusDisconnected": {},
   "presence.menu.statusLine": {
     "status": "string"
   },
@@ -258,6 +260,7 @@ export interface MessageArgs {
   "presence.menu.dndPickUntil": Record<string, never>;
   "presence.menu.label": Record<string, never>;
   "presence.menu.setStatusMessage": Record<string, never>;
+  "presence.menu.statusDisconnected": Record<string, never>;
   "presence.menu.statusLine": { status: string };
   "presence.menu.statusRow": Record<string, never>;
   "presence.menu.triggerLabel": { status: string };

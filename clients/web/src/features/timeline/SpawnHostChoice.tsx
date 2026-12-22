@@ -127,13 +127,13 @@ export function SpawnHostChoice({
                 key={candidate.hostId}
                 htmlFor={inputId}
                 className={cn(
-                  "flex min-w-0 items-center gap-2 border-b border-line p-2 last:border-b-0",
+                  "flex min-w-0 items-center gap-2 border-b border-line px-3 py-2 last:border-b-0",
                   !candidate.selectable && "cursor-not-allowed",
                   candidate.selectable && locked && "cursor-not-allowed",
                   live && checked
-                    ? "cursor-pointer bg-accent-soft active:bg-surface-pressed"
+                    ? "cursor-pointer row-wash row-wash-selected"
                     : live &&
-                      "cursor-pointer hover:bg-surface-hover active:bg-surface-pressed"
+                      "cursor-pointer row-wash"
                 )}
                 data-testid={`${testIdPrefix}-host-option-${candidate.hostId}`}
                 data-selectable={candidate.selectable ? "" : undefined}
@@ -150,7 +150,7 @@ export function SpawnHostChoice({
                   checked={checked}
                   disabled={!candidate.selectable}
                   onChange={() => onPick(candidate.hostId)}
-                  className="accent-accent focus-visible:focus-ring disabled:cursor-not-allowed"
+                  className="accent-ink focus-visible:focus-ring disabled:cursor-not-allowed"
                   data-testid={`${testIdPrefix}-host-radio-${candidate.hostId}`}
                 />
                 {/* 한 줄이다. tier를 자기 줄에 내리면 네 후보가 인박스 행 안에서

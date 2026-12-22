@@ -1382,7 +1382,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                   else expect(m.order, `${tag} no hermes`).not.toContain("ai-cohosted");
                   expect(m.allCards, `${tag} cards only`).toBe(true);
                   expect(m.groupHeads.map((g) => g.text), `${tag} heads`).toEqual(["팀 모두", "나만"]);
-                  for (const g of m.groupHeads) expect([g.size, g.weight], `${tag} head type`).toEqual(["12px", "600"]);
+                  for (const g of m.groupHeads) expect([g.size, g.weight], `${tag} head type`).toEqual(["15px", "700"]);
                   expect(m.rowCount, `${tag} rows`).toBe(6);
                   for (const c of m.controls) expect(c.h, `${tag} control ${c.kind} height`).toBe(36);
                   for (const c of m.controls.filter((x) => x.kind === "readonly")) {

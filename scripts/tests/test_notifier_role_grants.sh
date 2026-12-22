@@ -940,6 +940,32 @@ def parse_grants(text):
     return grants
 
 
+# A lockdown block may hand out its verbs in a loop (`EXECUTE format('GRANT %s …')`), which no literal scan can
+# read. For a table the bootstrap has no literal GRANT for, the notifier's verbs are the `allow` lines of
+# `tests/lockdown_tables.d/<block>.txt`: `prod_role_conformance_pg` holds each of them against a real database
+# with this bootstrap applied, in both directions (#8217).
+LOCKDOWN_DIR = root / "server-rust/bins/momo-notifier/tests/lockdown_tables.d"
+ALLOW_RE = re.compile(r"^allow\s+([a-z_][a-z0-9_]*)\s+momo_notifier\s+([A-Z, ]+?)\s*$", re.M)
+
+
+def lockdown_allowances(skip=()):
+    allowed = {}
+    for path in sorted(LOCKDOWN_DIR.glob("*.txt")):
+        for m in ALLOW_RE.finditer(path.read_text(encoding="utf-8")):
+            if m.group(1) not in skip:
+                allowed.setdefault(m.group(1), set()).update(v.strip() for v in m.group(2).split(",") if v.strip())
+    return allowed
+
+
+def with_lockdown(literal, used, skip=()):
+    # Only for a table the scan says the notifier uses: the over-grant check stays about literal GRANT lines.
+    merged = {t: set(vs) for t, vs in literal.items()}
+    for table, verbs in lockdown_allowances(skip).items():
+        if table not in literal and table in used:
+            merged[table] = verbs
+    return merged
+
+
 def public_tables():
     names = set()
     for path in [root / "schema_v0.sql", *sorted((root / "server/Migrations").glob("*.sql"))]:
@@ -1213,13 +1239,14 @@ for line in NOT_SCANNED:
     print(f"  - {line}")
 
 real = public_tables()
-grants = parse_grants(bootstrap.read_text(encoding="utf-8"))
+LITERAL_GRANTS = parse_grants(bootstrap.read_text(encoding="utf-8"))
 COLUMN_GRANTS = parse_column_grants(bootstrap.read_text(encoding="utf-8"))
 COLUMN_UPDATE_GRANTS = parse_column_update_grants(bootstrap.read_text(encoding="utf-8"))
 COLUMN_READS = collect_column_reads()
 COLUMN_WRITES, UNPARSED_UPDATES = collect_column_writes()
 used, deletes = collect_used()
 used_real = {t: v for t, v in used.items() if t in real}
+grants = with_lockdown(LITERAL_GRANTS, used_real)
 
 _, derived_trigs, derived_definers = derive_trigger_corpus(used)
 print("[test-notifier-role-grants] derived INVOKER triggers:")
@@ -1279,6 +1306,12 @@ print(
     "[test-notifier-role-grants] ok: sabotage drop UPDATE from approval GRANT → RED "
     f"({[p for p in probs_b if 'approval' in p][0]})"
 )
+
+# (b2) #8217: a loop-granted table counts only through its allow line. Without the line → RED.
+probs_b2 = compare(used_real, with_lockdown(LITERAL_GRANTS, used_real, skip=("work_item_follow_signal",)), real)
+if not any("statement INSERT work_item_follow_signal" in p for p in probs_b2):
+    fail(f"sabotage drop the work_item_follow_signal allow line stayed GREEN (problems={probs_b2})")
+print("[test-notifier-role-grants] ok: sabotage drop the work_item_follow_signal allow line → RED")
 
 # (c) add DELETE to any GRANT → RED
 grants_c = {t: set(vs) for t, vs in grants.items()}

@@ -127,7 +127,7 @@ function Gate(): React.JSX.Element {
         testID="session-unreachable"
       />
     ) : (
-      <Booting label="로그인 상태를 확인하는 중입니다." testID="session-restoring" />
+      <Booting label="로그인 상태를 확인하는 중이에요." testID="session-restoring" />
     );
   }
   if (gate.kind === 'signedOut') {

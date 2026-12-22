@@ -4,7 +4,7 @@ import { cleanup, render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { SidebarRow, SidebarSection } from "./SidebarRow";
 import { WorkspaceRail } from "./WorkspaceRail";
-import { DOT_TONE_CLASS, badgeFor, destinationMarks } from "./sidebarBadge";
+import { badgeFor, destinationMarks } from "./sidebarBadge";
 import { SessionStateChip } from "./SessionStateChip";
 
 vi.mock("@/features/workspace/useAddWorkspace", () => ({
@@ -68,10 +68,10 @@ describe("알약 문법: 줄", () => {
 });
 
 describe("접힌 레일 = 펼친 줄", () => {
-  const needs = { total: 6, panes: 1 };
-  const marks = destinationMarks({ needsMe: needs, unreadChannels: 2, doneUnseen: false });
+  const needs = { total: 6 };
+  const marks = destinationMarks({ needsMe: needs, unreadChannels: 2, workAsk: true });
 
-  it("같은 입력에서 인박스·작업 알약의 색과 수가 줄과 레일이 같다(ADR-0202 D6: 「작업」이 옛 「내 작업」 배지를 진다)", () => {
+  it("같은 입력에서 인박스 알약의 색과 수가 줄과 레일이 같고, 「업무」는 수 없는 호박 점이다(#8081)", () => {
     const rail = render(
       <MemoryRouter>
         <WorkspaceRail
@@ -91,57 +91,47 @@ describe("접힌 레일 = 펼친 줄", () => {
     expect(railInbox.textContent).toBe(String(needs.total));
     expect(railInbox.className).toContain(INK);
     expect(railInbox.className).not.toContain(AMBER);
-    const railMine = rail.getByTestId("rail-work-badge");
-    expect(railMine.textContent).toBe("1");
-    expect(railMine.className).toContain(INK);
+    expect(rail.getByTestId("rail-work-dot").className).toContain(AMBER);
+    expect(rail.queryByTestId("rail-work-badge")).toBeNull();
     // 안 읽은 채널은 수 없이 호박 점으로만 선다(펼침에서는 채널 줄이 수를 말한다).
     const dot = rail.getByTestId("rail-chat-dot");
     expect(dot.className).toContain(AMBER);
     expect(rail.queryByTestId("rail-chat-badge")).toBeNull();
   });
 
-  it("알약이 있으면 점은 없고, 응답 필요가 풀리면 안 본 끝남이 초록 점이다", () => {
-    expect(marks.mine.dot).toBeNull();
-    const done = destinationMarks({ needsMe: { total: 0, panes: 0 }, unreadChannels: 0, doneUnseen: true });
-    expect(done.mine).toEqual({ pill: null, dot: "ok", dotLabel: "아직 안 본 끝난 세션이 있어요" });
-    // 오류로 끝난 칸(#5584 H1)은 성공의 초록 점이 아니고, 점의 문장도 실패다(#5584 r2 H1 (b)).
-    const failed = destinationMarks({ needsMe: { total: 0, panes: 0 }, unreadChannels: 0, doneUnseen: true, failedUnseen: true });
-    expect(failed.mine).toEqual({ pill: null, dot: "danger", dotLabel: "오류로 끝난 세션이 있어요" });
-    expect(DOT_TONE_CLASS.danger).toBe("bg-danger");
-    const waitingWins = destinationMarks({ needsMe: { total: 1, panes: 1 }, unreadChannels: 0, doneUnseen: true, failedUnseen: true });
-    expect(waitingWins.mine.dot).toBeNull();
-    expect(waitingWins.mine.dotLabel).toBeUndefined();
-    expect(done.chat).toEqual({ pill: null, dot: null });
+  it("답할 것이 없으면 「업무」에는 아무것도 없다. 인박스의 수(멘션)만으로는 점이 서지 않는다", () => {
+    expect(marks.work).toEqual({ pill: null, dot: "amber" });
+    expect(destinationMarks({ needsMe: { total: 3 }, unreadChannels: 0, workAsk: false }).work).toEqual({ pill: null, dot: null });
   });
 });
 
 describe("「예약됨」 줄의 표지 (ADR-0208, #4215)", () => {
-  const none = { total: 0, panes: 0 };
+  const none = { total: 0 };
 
   it("보내지 못한 예약의 수가 잉크 알약이고 점은 없다", () => {
-    const marks = destinationMarks({ needsMe: none, unreadChannels: 0, doneUnseen: false, scheduledFailed: 2 });
+    const marks = destinationMarks({ needsMe: none, unreadChannels: 0, workAsk: false, scheduledFailed: 2 });
     expect(marks.scheduled).toEqual({ pill: { tone: "ink", count: 2 }, dot: null });
   });
 
   it("입력을 주지 않거나 0이면 알약이 없다: 대기 예약의 수는 알약이 아니다", () => {
     for (const scheduledFailed of [undefined, 0, -1, Number.NaN]) {
-      const marks = destinationMarks({ needsMe: none, unreadChannels: 0, doneUnseen: false, scheduledFailed });
+      const marks = destinationMarks({ needsMe: none, unreadChannels: 0, workAsk: false, scheduledFailed });
       expect(marks.scheduled, String(scheduledFailed)).toEqual({ pill: null, dot: null });
     }
   });
 
   it("다른 목적지의 표지를 바꾸지 않는다", () => {
-    const base = { needsMe: { total: 6, panes: 1 }, unreadChannels: 2, doneUnseen: false };
+    const base = { needsMe: { total: 6 }, unreadChannels: 2, workAsk: false };
     const without = destinationMarks(base);
     const withFailed = destinationMarks({ ...base, scheduledFailed: 3 });
     expect(withFailed.chat).toEqual(without.chat);
     expect(withFailed.inbox).toEqual(without.inbox);
-    expect(withFailed.mine).toEqual(without.mine);
+    expect(withFailed.work).toEqual(without.work);
   });
 
   it("줄에 그려진 알약은 같은 수를 잉크로 말한다", () => {
     const failed = 2;
-    const marks = destinationMarks({ needsMe: none, unreadChannels: 0, doneUnseen: false, scheduledFailed: failed });
+    const marks = destinationMarks({ needsMe: none, unreadChannels: 0, workAsk: false, scheduledFailed: failed });
     const rows = row({ mentionCount: failed });
     expect(rows.getByTestId("mention-badge").textContent).toBe(String(marks.scheduled.pill?.count));
     expect(rows.getByTestId("mention-badge").className).toContain(INK);

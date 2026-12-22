@@ -840,19 +840,19 @@ export const catalog: MessageCatalog = {
   "directory.profile.emptyAction": [
     {
       "type": 0,
-      "value": "Reload roster"
+      "value": "Reload list"
     }
   ],
   "directory.profile.emptyDetail": [
     {
       "type": 0,
-      "value": "Reload the roster, then check the profile again."
+      "value": "Reload the list, then check the profile again."
     }
   ],
   "directory.profile.emptyHeadline": [
     {
       "type": 0,
-      "value": "This member is not on the roster."
+      "value": "This member is not in the member list."
     }
   ],
   "directory.profile.enlargePhoto": [
@@ -988,7 +988,7 @@ export const catalog: MessageCatalog = {
   "directory.profile.routing": [
     {
       "type": 0,
-      "value": "Routing settings"
+      "value": "Model settings"
     }
   ],
   "directory.profile.sheetInactive": [

@@ -958,7 +958,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.defaultModel": [
     {
       "type": 0,
-      "value": "제공자의 기본 모델"
+      "value": "AI 서비스의 기본 모델"
     }
   ],
   "memory.notice.deletedMessages": [
@@ -1038,7 +1038,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.on": [
     {
       "type": 0,
-      "value": "지금 켜져 있어요. 아래 내용이 요약 AI 제공자에게 전달돼요."
+      "value": "지금 켜져 있어요. 아래 내용이 요약을 맡은 AI 서비스에 전달돼요."
     }
   ],
   "memory.notice.otherSent": [
@@ -1068,7 +1068,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.provider": [
     {
       "type": 0,
-      "value": "요약 AI 제공자"
+      "value": "요약을 맡은 AI 서비스"
     }
   ],
   "memory.notice.sends": [
@@ -1668,7 +1668,7 @@ export const catalog: MessageCatalog = {
   "memory.settings.review": [
     {
       "type": 0,
-      "value": "켜기 전에 확인해 주세요. 켜면 멘션 없이도 채널 대화가 아래 제공자로 전달돼요."
+      "value": "켜기 전에 확인해 주세요. 켜면 멘션 없이도 채널 대화가 아래 AI 서비스로 전달돼요."
     }
   ],
   "memory.settings.saveError": [

@@ -155,6 +155,12 @@ export interface ComposerKeyState {
    */
   caretOnFirstLine?: boolean | (() => boolean);
   /**
+   * #8109 - 지금 열려 있거나 방금 끝난 조합이 **한글**이다. 한글은 마지막 글자가 늘 조합 중이라, 이 값이 없으면 「웃겨」를 치고 누른 ↑ 가 추천 줄로 못 간다.
+   * `true` 면 조합 중의 맨 ↑ 도 `suggest-focus` 다(다른 조건은 같다). 언제 옮길지(조합이 끝난 뒤)는 호출부가 정한다. 일본어·중국어 조합의 ↑ 는 후보 창의 것이라
+   * 호출부가 `true` 를 넘기지 않는다. 옵셔널이라 적지 않는 표면(폰 입력칸)은 동작이 이전과 한 글자도 다르지 않다.
+   */
+  hangulComposing?: boolean;
+  /**
    * #5191 - 입력칸이 **비어 있다**(글이 한 글자도 없다). `true`일 때만 ↑ 가 `edit-last` 가 된다. 공백만 든 글은 빈 것이
    * 아니다: 그 입력칸의 ↑ 는 여전히 커서의 것이다.
    *
@@ -171,6 +177,14 @@ function imeOwns(event: ComposerKeyEvent, state: ComposerKeyState): boolean {
 /** `caretOnFirstLine` 은 값이거나, 필요할 때에만 재는 함수다(#5489). 적지 않았으면 첫 줄이 아니다. */
 function isCaretOnFirstLine(value: boolean | (() => boolean) | undefined): boolean {
   return typeof value === "function" ? value() : value === true;
+}
+
+/** 추천 줄이 떠 있을 때의 맨 ↑ 인가(멘션 목록이 열려 있으면 그 목록의 것이다). 첫 화면 줄인지는 재는 값이 비싸 여기서 묻지 않는다. */
+function opensSuggestRow(event: ComposerKeyEvent, state: ComposerKeyState): boolean {
+  return (
+    event.key === "ArrowUp" && state.suggestOpen === true && !state.mentionsOpen &&
+    !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey
+  );
 }
 
 /**
@@ -209,22 +223,14 @@ export function composerKeyIntent(
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     // `composing` only (not `justComposed`): arrows do not commit a
     // composition, so a released-key window says nothing about them.
-    if (event.composing) return "pass";
+    // 한글 조합의 ↑ 만 예외로 추천 줄에 넘긴다(#8109, `hangulComposing`).
+    if (event.composing && !(state.hangulComposing === true && opensSuggestRow(event, state))) return "pass";
     if (state.mentionsOpen) {
       return event.key === "ArrowDown" ? "mention-next" : "mention-prev";
     }
     // #5476 - 추천 줄이 떠 있고 캐럿이 첫 줄이면 맨 ↑ 는 그 줄로 들어간다. 수식키가 붙은 ↑ 는 위 `edit-last` 와 같은 이유로 운영체제와 브라우저의 것이다.
-    if (
-      event.key === "ArrowUp" &&
-      state.suggestOpen === true &&
-      !event.shiftKey &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      isCaretOnFirstLine(state.caretOnFirstLine)
-    ) {
-      return "suggest-focus";
-    }
+    if (opensSuggestRow(event, state) && isCaretOnFirstLine(state.caretOnFirstLine)) return "suggest-focus";
+    if (event.composing) return "pass";
     // #5191 - 목록이 닫혀 있고 입력칸이 비어 있을 때의 맨 ↑. 수식키가 붙은 ↑ (⌥↑ 줄 맨 앞, ⌘↑ 글 맨 앞, ⇧↑ 선택 늘이기)는
     // 운영체제와 브라우저의 것이다.
     if (

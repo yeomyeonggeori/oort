@@ -287,7 +287,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
           >
             {monthHeading}
           </div>
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center gap-px">
             <Button
               type="button"
               variant="ghost"
@@ -342,7 +342,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
                 key={weekday.weekday}
                 role="columnheader"
                 aria-label={weekday.long}
-                className="flex h-7 w-calendar-day items-center justify-center text-meta font-medium text-ink-muted"
+                className="flex h-control-sm w-calendar-day items-center justify-center text-meta font-medium text-ink-muted"
               >
                 {weekday.short}
               </div>
@@ -792,7 +792,7 @@ export function TimePicker({
         aria-label={listLabel}
         data-testid={listTestId}
         className={cn(
-          "scrollbar-visible relative flex h-calendar-list flex-col gap-px overflow-y-auto rounded-lg border bg-surface p-1",
+          "relative flex h-calendar-list flex-col gap-px overflow-y-auto rounded-lg border bg-surface p-1",
           invalid ? "border-danger" : "border-line"
         )}
       >

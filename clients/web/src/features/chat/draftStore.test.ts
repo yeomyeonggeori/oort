@@ -10,6 +10,7 @@ import {
   listWorkspaceDrafts,
   parseDraftKey,
   readDraft,
+  seedComposerMention,
   seedComposerText,
   writeDraft,
   DRAFT_TTL_MS,
@@ -175,6 +176,23 @@ describe("컴포저 시드", () => {
     expect(readDraft(WS, CH_A, NOW)).toBe("@grokbot ");
     expect(seedComposerText(WS, CH_A, "@other ", NOW)).toBe(false);
     expect(readDraft(WS, CH_A, NOW)).toBe("@grokbot ");
+  });
+
+  it("부름은 쓰던 글을 지우지 않고 뒤에 잇고, 부르다 만 @는 채우며, 이미 부르고 있으면 그대로다 (#8037)", () => {
+    const after = (typed: string) => {
+      writeDraft(WS, CH_A, typed, NOW);
+      seedComposerMention(WS, CH_A, "@agent ", NOW);
+      return readDraft(WS, CH_A, NOW);
+    };
+    expect(after("")).toBe("@agent ");
+    expect(after("이거 봐 주세요")).toBe("이거 봐 주세요 @agent ");
+    expect(after("이거 봐 주세요 @")).toBe("이거 봐 주세요 @agent ");
+    expect(after("@")).toBe("@agent ");
+    expect(after("@agent 이거")).toBe("@agent 이거");
+    // 이름이 앞부분만 같은 다른 에이전트는 다른 부름이다.
+    expect(after("@agent-2 이거")).toBe("@agent-2 이거 @agent ");
+    // 끝난 부름 · 메일 주소의 @는 건드리지 않는다.
+    expect(after("a@")).toBe("a@ @agent ");
   });
 
   it("같은 탭 사건을 낸다", () => {

@@ -1055,7 +1055,7 @@ function PhoneKeyRow({
               // #3154 M2: 이름이 연결 목록에 없다는 것은 다른 폰일 수 있다는 신호다 —
               // 회색 보조 글씨 속에 묻히지 않게 위험 바탕·굵은 글씨로 세운다.
               <p
-                className="mt-1 break-keep rounded-sm border border-danger/40 bg-danger-soft px-2 py-1.5 text-meta font-medium text-danger"
+                className="mt-1 break-keep rounded-sm border border-danger/40 bg-danger-soft px-2 py-1 text-meta font-medium text-danger"
                 data-testid="device-key-endorse-name-warning"
                 role="note"
               >

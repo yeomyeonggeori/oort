@@ -335,45 +335,45 @@ export type DisplayFailure =
  */
 export const DISPLAY_FAILURE_COPY: Readonly<Record<DisplayFailure, string>> = {
   capability_denied:
-    "이 세션의 라이브 화면을 볼 권한이 없습니다. 세션 소유자가 관전을 닫았거나 이 채널의 멤버가 아닙니다.",
+    "이 세션의 라이브 화면을 볼 권한이 없어요. 세션 소유자가 관전을 닫았거나 이 채널의 멤버가 아니에요.",
   session_unavailable:
-    "지금은 라이브 화면을 볼 수 없습니다. 세션이 끝났거나 호스트 연결이 해제됐습니다.",
+    "지금은 라이브 화면을 볼 수 없어요. 세션이 끝났거나 호스트 연결이 해제됐어요.",
   display_unavailable:
-    "이 세션에는 지금 볼 수 있는 화면이 없습니다. 화면을 띄운 호스트에서 실행 중인 세션만 볼 수 있습니다.",
+    "이 세션에는 지금 볼 수 있는 화면이 없어요. 화면을 띄운 호스트에서 실행 중인 세션만 볼 수 있어요.",
   grant_invalid:
-    "화면 주소를 확인하지 못했습니다. 세션을 시작한 호스트의 등록 정보를 확인하세요.",
+    "화면 주소를 확인하지 못했어요. 세션을 시작한 호스트의 등록 정보를 확인하세요.",
   server_unreachable:
-    "서버에 화면 보기 권한을 요청하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.",
+    "서버에 화면 보기 권한을 요청하지 못했어요. 네트워크를 확인하고 다시 시도하세요.",
   host_unreachable:
-    "호스트에 닿지 못했습니다. 화면은 서버를 거치지 않고 호스트에서 직접 오므로, 이 브라우저가 호스트 주소에 닿을 수 있어야 합니다.",
+    "호스트에 닿지 못했어요. 화면은 서버를 거치지 않고 호스트에서 직접 오므로, 이 브라우저가 호스트 주소에 닿을 수 있어야 해요.",
   host_blocked_by_policy:
-    "이 페이지의 보안 정책이 호스트 주소로의 연결을 막았습니다. 데스크탑 앱에서는 그대로 볼 수 있고, 브라우저에서 열려면 이 웹을 서빙하는 서버가 호스트 주소를 허용해야 합니다.",
+    "이 페이지의 보안 정책이 호스트 주소로의 연결을 막았어요. 데스크탑 앱에서는 그대로 볼 수 있고, 브라우저에서 열려면 이 웹을 띄운 서버가 호스트 주소를 허용해야 해요.",
   host_timeout: `호스트가 ${Math.round(
     HOST_CONNECT_TIMEOUT_MS / 1000
-  )}초 안에 응답하지 않았습니다. 호스트 주소와 네트워크를 확인한 뒤 다시 연결하세요.`,
-  grant_expired: "연결 권한이 만료됐습니다. 다시 연결하세요.",
+  )}초 안에 응답하지 않았어요. 호스트 주소와 네트워크를 확인한 뒤 다시 연결하세요.`,
+  grant_expired: "연결 권한이 만료됐어요. 다시 연결하세요.",
   host_revoked:
-    "세션이 종료됐거나 호스트 연결이 해제됐습니다. 상태를 확인한 뒤 다시 연결하세요.",
-  stream_dropped: "화면 연결이 끊겼습니다. 다시 연결하세요.",
-  stream_closed: "호스트가 화면 연결을 닫았습니다.",
-  observation_closed: "세션 소유자가 관전을 닫았습니다.",
-  session_ended: "세션이 끝나 화면이 닫혔습니다.",
+    "세션이 종료됐거나 호스트 연결이 해제됐어요. 상태를 확인한 뒤 다시 연결하세요.",
+  stream_dropped: "화면 연결이 끊겼어요. 다시 연결하세요.",
+  stream_closed: "호스트가 화면 연결을 닫았어요.",
+  observation_closed: "세션 소유자가 관전을 닫았어요.",
+  session_ended: "세션이 끝나 화면이 닫혔어요.",
   // Not "호스트 오류". This one is a statement about a broken guarantee, and the
   // reader is entitled to know which guarantee: a producer that offers an input
   // channel is a producer this client will not draw, however well the pixels
   // would have arrived.
   producer_input_channel:
-    "호스트가 입력 채널이 있는 화면을 보내려 해서 연결하지 않았습니다. 라이브 화면은 보기 전용이어야 하므로, 이 호스트의 화면 설정을 확인하세요.",
+    "호스트가 입력 채널이 있는 화면을 보내려 해서 연결하지 않았어요. 라이브 화면은 보기 전용이어야 하므로, 이 호스트의 화면 설정을 확인하세요.",
   producer_refused:
-    "호스트가 화면 연결을 거절했습니다. 세션 상태를 확인한 뒤 다시 연결하세요.",
+    "호스트가 화면 연결을 거절했어요. 세션 상태를 확인한 뒤 다시 연결하세요.",
   producer_silent:
-    "호스트가 연결은 받았지만 화면을 보내오지 않았습니다. 호스트에서 화면 구성 요소가 실행 중인지 확인한 뒤 다시 연결하세요.",
+    "호스트가 연결은 받았지만 화면을 보내오지 않았어요. 호스트에서 화면 구성 요소가 실행 중인지 확인한 뒤 다시 연결하세요.",
   signal_invalid:
-    "호스트가 이 클라이언트가 이해할 수 없는 응답을 보냈습니다. 호스트의 화면 구성 요소 버전을 확인하세요.",
+    "호스트가 이 앱이 이해할 수 없는 응답을 보냈어요. 호스트의 화면 구성 요소 버전을 확인하세요.",
   media_failed:
-    "권한과 신호는 오갔지만 화면 데이터가 흐르지 못했습니다. 이 브라우저와 호스트 사이의 방화벽이 미디어 포트를 막았을 수 있습니다.",
+    "권한과 신호는 오갔지만 화면 데이터가 흐르지 못했어요. 이 브라우저와 호스트 사이의 방화벽이 미디어 포트를 막았을 수 있어요.",
   webrtc_unsupported:
-    "이 브라우저에서는 라이브 화면을 열 수 없습니다. WebRTC를 지원하는 브라우저나 데스크탑 앱에서 열어 보세요.",
+    "이 브라우저에서는 라이브 화면을 열 수 없어요. WebRTC를 지원하는 브라우저나 데스크탑 앱에서 열어 보세요.",
 };
 
 /**
@@ -432,9 +432,9 @@ const DISPLAY_OWNER_FAILURE_COPY: Readonly<
   Partial<Record<DisplayFailure, string>>
 > = {
   observation_closed:
-    "관전을 소유자만 보기로 닫았습니다. 이제 팀원은 이 화면을 볼 수 없고, 내 화면 보기는 닫히지 않습니다.",
+    "관전을 소유자만 보기로 닫았어요. 이제 팀원은 이 화면을 볼 수 없고, 내 화면 보기는 닫히지 않아요.",
   capability_denied:
-    "이 세션의 라이브 화면을 열지 못했습니다. 화면을 보려면 이 세션이 있는 채널의 멤버여야 합니다.",
+    "이 세션의 라이브 화면을 열지 못했어요. 화면을 보려면 이 세션이 있는 채널의 멤버여야 해요.",
 };
 
 export function displayFailureCopy(
@@ -567,21 +567,21 @@ export function displayGate(
       available: false,
       reason:
         session.status === "orphaned"
-          ? "호스트 연결이 끊겨 화면을 볼 수 없습니다."
-          : "닫힌 세션은 화면을 볼 수 없습니다.",
+          ? "호스트 연결이 끊겨 화면을 볼 수 없어요."
+          : "닫힌 세션은 화면을 볼 수 없어요.",
     };
   }
   if (!session.remoteDisplayAvailable) {
     return {
       available: false,
       reason:
-        "이 세션은 호스트 화면을 열어 두지 않았습니다. 화면을 띄운 호스트에서 실행한 세션만 볼 수 있습니다.",
+        "이 세션은 호스트 화면을 열어 두지 않았어요. 화면을 띄운 호스트에서 실행한 세션만 볼 수 있어요.",
     };
   }
   if (session.observation === "owner_only" && !isOwner) {
     return {
       available: false,
-      reason: "세션 소유자가 관전을 닫아 두었습니다.",
+      reason: "세션 소유자가 관전을 닫아 두었어요.",
     };
   }
   return { available: true, reason: null };
@@ -692,9 +692,9 @@ export const DISPLAY_LINK_NOTE: Readonly<
   Record<"offline" | "unverified", string>
 > = {
   offline:
-    "이 브라우저의 네트워크가 끊겼습니다. 화면은 더 오지 않고, 연결이 돌아오면 여기에서 다시 연결할 수 있습니다.",
+    "이 브라우저의 네트워크가 끊겼어요. 화면은 더 오지 않고, 연결이 돌아오면 여기에서 다시 연결할 수 있어요.",
   unverified:
-    "네트워크가 돌아왔습니다. 끊긴 동안 이 연결이 살아남았는지는 다음 화면이 도착해야 알 수 있습니다.",
+    "네트워크가 돌아왔어요. 끊긴 동안 이 연결이 살아남았는지는 다음 화면이 도착해야 알 수 있어요.",
 };
 
 /** How long since the last new frame, or null while the screen is updating. */

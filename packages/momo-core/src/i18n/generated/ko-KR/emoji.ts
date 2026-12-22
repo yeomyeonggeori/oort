@@ -11,19 +11,19 @@ export const catalog: MessageCatalog = {
   "emoji.catalog.emptyHeadline": [
     {
       "type": 0,
-      "value": "찾는 이모티콘이 없습니다"
+      "value": "찾는 이모티콘이 없어요"
     }
   ],
   "emoji.catalog.error": [
     {
       "type": 0,
-      "value": "이모티콘 목록을 불러오지 못했습니다."
+      "value": "이모티콘 목록을 불러오지 못했어요."
     }
   ],
   "emoji.catalog.offline": [
     {
       "type": 0,
-      "value": "지금 오프라인입니다. 연결되면 다시 여세요."
+      "value": "지금 오프라인이에요. 연결되면 다시 여세요."
     }
   ],
   "emoji.category.activity": [
@@ -167,7 +167,7 @@ export const catalog: MessageCatalog = {
   "emoji.picker.empty": [
     {
       "type": 0,
-      "value": "표시할 이모티콘이 없습니다"
+      "value": "표시할 이모티콘이 없어요"
     }
   ],
   "emoji.picker.list": [
@@ -233,7 +233,7 @@ export const catalog: MessageCatalog = {
   "emoji.picker.teamEmpty": [
     {
       "type": 0,
-      "value": "아직 우리 팀 이모지가 없습니다."
+      "value": "아직 우리 팀 이모지가 없어요."
     }
   ],
   "emoji.picker.teamTab": [

@@ -368,7 +368,7 @@ export function DoorbellSection({
               <p className="text-meta font-medium text-ink">
                 {formatMessage("settings.doorbell.precheckHeadline")}
               </p>
-              <ol className="flex list-inside list-decimal flex-col gap-0.5 text-meta text-ink-muted">
+              <ol className="flex list-inside list-decimal flex-col gap-px text-meta text-ink-muted">
                 {precheckItems.map((item) => (
                   <li key={item} className="break-keep">
                     {item}

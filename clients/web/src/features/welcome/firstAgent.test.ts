@@ -95,7 +95,7 @@ function firstAgentCardsUseHostedPresets(): boolean {
     codex.detail === FIRST_AGENT_CODEX_DETAIL &&
     openai.detail === FIRST_AGENT_OPENAI_DETAIL &&
     claude.detail.includes("원격 MCP 서버") &&
-    codex.detail.includes("MCP 커넥터") &&
+    codex.detail.includes("Codex CLI의 MCP 서버") &&
     claude.detail !== generic.detail &&
     codex.detail !== generic.detail &&
     pairwiseDifferent &&

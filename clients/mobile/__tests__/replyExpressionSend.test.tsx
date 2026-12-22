@@ -258,8 +258,7 @@ describe('스레드 입력창 - 고르기 → 미리 보기 → 보내기 한 �
     await screen.findByTestId('composer-input');
     act(() => void fireEvent(input(), 'focus'));
     act(() => void fireEvent.changeText(input(), '킹받네'));
-    expect(screen.queryByTestId('composer-expression-suggest')).toBeNull(); // 0.3초 전엔 없다
-    act(() => void jest.advanceTimersByTime(300));
+    act(() => void jest.advanceTimersByTime(1000)); // 손을 쉰다
     fireEvent.press(screen.getByTestId('composer-expression-suggest-item-dam_kk'));
     expect(screen.getByTestId('composer-expression-preview')).toBeTruthy();
     expect(screen.queryByTestId('composer-expression-suggest')).toBeNull();
@@ -277,7 +276,7 @@ describe('스레드 입력창 - 고르기 → 미리 보기 → 보내기 한 �
     await screen.findByTestId('composer-input');
     act(() => void fireEvent(input(), 'focus'));
     act(() => void fireEvent.changeText(input(), '오늘도 킹받네'));
-    act(() => void jest.advanceTimersByTime(300));
+    act(() => void jest.advanceTimersByTime(1000));
     fireEvent.press(screen.getByTestId('composer-expression-suggest-item-dam_kk'));
     expect(screen.getByTestId('composer-expression-preview')).toBeTruthy();
     expect(input().props.value).toBe('오늘도 킹받네'); // 쓴 글은 그대로

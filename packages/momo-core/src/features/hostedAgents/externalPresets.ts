@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "../../i18n/keys";
 import { HOSTED_AGENT_SIGNATURES, GROK_HOSTED_AGENT_ID } from "./detect";
 import { hostedPreset, type HostedPresetId } from "./presets";
 
@@ -51,6 +52,37 @@ export function externalPresetSeed(id: HostedPresetId): { displayName: string; h
     if (identity) return { displayName: identity.displayName, handle: identity.handle };
   }
   return { displayName: "", handle: "" };
+}
+
+const GENERIC_HANDLE = "agent";
+
+/** 저절로 채울 이름의 사전 키. 화면의 언어로 짓는다. */
+export const IDENTITY_NAME_KEY = {
+  generic: "hostedAgents.wizard.defaultName",
+  grok: "hostedAgents.quickAdd.guideGrokName",
+} as const satisfies Record<HostedPresetId, PlainMessageKey>;
+
+/**
+ * 채널에서 바로 연 연결의 이름 · 핸들 (#8037). 글자를 쓰지 않아도 되게 종류에서 채우고, 겹치면 둘에 같은
+ * 번호를 붙인다(「에이전트 2」 · `agent-2`). 명부에 안 보이는 멤버(꺼 두었거나 지운 에이전트)의 핸들은
+ * 알 수 없어, 서버가 겹친다고 답하면 부르는 쪽이 `from`을 올려 다시 묻는다.
+ */
+export function numberedIdentitySeed(
+  id: HostedPresetId,
+  name: string,
+  members: readonly { displayName: string; handle: string }[],
+  from = 1
+): { displayName: string; handle: string; number: number } {
+  const handle = externalPresetSeed(id).handle || GENERIC_HANDLE;
+  const fold = (raw: string) => raw.trim().toLowerCase();
+  const names = new Set(members.map((member) => fold(member.displayName)));
+  const handles = new Set(members.map((member) => fold(member.handle)));
+  for (let number = Math.max(1, from); ; number += 1) {
+    const next = number === 1
+      ? { displayName: name, handle }
+      : { displayName: `${name} ${number}`, handle: `${handle}-${number}` };
+    if (!names.has(fold(next.displayName)) && !handles.has(fold(next.handle))) return { ...next, number };
+  }
 }
 
 export function externalPresetCards(detection: ExternalDetection): ExternalPresetCard[] {

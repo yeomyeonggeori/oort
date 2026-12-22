@@ -2195,13 +2195,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "当标签页处于前台且内容显示在屏幕上时不会提醒。连续的同类型通知会合并发送。仅在标签页打开时送达。标签页标题中的（数字）不受通知设置影响，始终开启。按类型关闭系统通知仅保存在此设备上。"
+      "value": "仅在标签页打开时送达。按类型关闭的设置仅保存在此设备上。"
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "当窗口处于前台且内容显示在屏幕上时不会提醒。连续的同类型通知会合并发送。到期提醒即使应用在前台也会通知。按类型关闭系统通知仅保存在此设备上。"
+      "value": "到期提醒即使应用在前台也会通知。按类型关闭的设置仅保存在此设备上。"
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -2371,7 +2371,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "本地窗格正在等待输入。"
+      "value": "此设备上的会话正在等待输入。"
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -3339,7 +3339,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "创建订阅"
+      "value": "创建 Webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3355,13 +3355,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "创建新订阅"
+      "value": "创建 Webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "删除订阅"
+      "value": "删除 Webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3379,7 +3379,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "已删除订阅 "
+      "value": "已删除 Webhook "
     },
     {
       "type": 1,
@@ -3399,7 +3399,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "生产服务器仅接受公网 HTTPS 地址。保存前服务器会验证地址，内网或本地地址会被拒绝。"
+      "value": "生产服务器仅接受公网 HTTPS 地址。"
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3423,13 +3423,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "在下方选择接收地址和事件后，即可开始推送。"
+      "value": "在下方选择接收地址和事件即可创建。"
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚无对外推送订阅。"
+      "value": "还没有传出 Webhook。"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3453,25 +3453,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "将工作区中发生的事件推送到外部 HTTPS 地址。可用于接入 Slack 通知、内部仪表盘或自动化脚本。"
+      "value": "将工作区中的事件发送到外部服务。"
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
+      "value": "不会发送私信、群私信或机密频道。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "如需向外推送事件，请联系所有者或管理员。"
+      "value": "如有需要，请联系所有者或管理员。"
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "仅所有者和管理员可以创建或删除对外通知。"
+      "value": "仅所有者和管理员可以管理传出 Webhook。"
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3521,13 +3521,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "已创建订阅。签名密钥仅在此页面显示一次，请立即保存。"
+      "value": "已创建 Webhook。签名密钥仅在此页面显示一次，请立即保存。"
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "接收方会使用此密钥验证请求签名。请将其保存到密钥管理工具后再关闭此区域。关闭后无法再次查看；若遗失，需删除订阅并重新创建。列表中仅保留地址和状态。"
+      "value": "接收方使用此密钥验证签名。若遗失，请删除 Webhook 并重新创建。"
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3571,7 +3571,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "事件订阅"
+      "value": "传出 Webhook"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -4084,13 +4084,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "正式发布的 oort 应用已包含此程序。若是开发构建，请一并构建工作主机程序后重新打开应用。"
+      "value": "请使用正式发布的 oort 应用。"
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "此构建未包含工作主机程序。"
+      "value": "此应用未包含工作主机程序。"
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5183,7 +5183,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "服务器环境变量"
+      "value": "服务器设置值"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -5261,7 +5261,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "按百分比查看连接到此服务器的 AI 订阅剩余用量。费用单独显示在下方。"
+      "value": "连接到此服务器的 AI 订阅的剩余用量。"
     }
   ],
   "settings.quota.emptyDetail": [
@@ -5285,31 +5285,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "计费主体"
+      "value": "付费账户"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "过宽权限"
+      "value": "权限较大的连接"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "密钥代际"
+      "value": "更换保险库加密密钥"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "待吊销及失败项"
+      "value": "尚未完成吊销的密钥"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "过期凭证"
+      "value": "旧密钥"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -5321,109 +5321,121 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "无主资源"
+      "value": "没有所有者的密钥"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "别名 "
+      "value": "无所有者"
+    }
+  ],
+  "settings.security.chipOld": [
+    {
+      "type": 0,
+      "value": "超过 90 天"
+    }
+  ],
+  "settings.security.flagCheck": [
+    {
+      "type": 0,
+      "value": "请在设置中确认"
+    }
+  ],
+  "settings.security.flagCount": [
+    {
+      "type": 0,
+      "value": "有 "
     },
     {
-      "type": 1,
-      "value": "alias"
-    }
-  ],
-  "settings.security.auditAdminHeading": [
-    {
-      "type": 0,
-      "value": "安全检查 · 管理员检查"
-    }
-  ],
-  "settings.security.auditPersonalHeading": [
-    {
-      "type": 0,
-      "value": "安全检查 · 个人检查"
-    }
-  ],
-  "settings.security.auditReadOnlyNote": [
-    {
-      "type": 0,
-      "value": "此检查为只读，不会直接修改状态，可前往相应设置处理。"
-    }
-  ],
-  "settings.security.auditTitle": [
-    {
-      "type": 0,
-      "value": "安全检查"
-    }
-  ],
-  "settings.security.checkedAt": [
-    {
-      "type": 0,
-      "value": "检查时间 "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
-  "settings.security.detailActionRequired": [
-    {
-      "type": 0,
-      "value": "需要检查密钥代际"
-    }
-  ],
-  "settings.security.detailCount": [
-    {
-      "type": 0,
-      "value": "已确认 "
-    },
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": " 项"
+      "value": " 项需要确认"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagExpiredApps": [
     {
-      "type": 0,
-      "value": "无可供确认的资料"
-    }
-  ],
-  "settings.security.detailRotationRecommended": [
-    {
-      "type": 0,
-      "value": "建议轮换密钥代际"
-    }
-  ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 0,
-      "value": "已确认 "
-    },
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": " 个来自服务器配置的团队密钥"
+      "value": " 个应用需要重新连接"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "已确认"
+      "value": "团队没有共用的密钥"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "已确认 0 项"
+      "value": "还没有支付团队 AI 费用的账户"
+    }
+  ],
+  "settings.security.flagStale": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个密钥创建已超过 90 天"
+    }
+  ],
+  "settings.security.flagStaleDetail": [
+    {
+      "type": 0,
+      "value": "换成新密钥更安全"
+    }
+  ],
+  "settings.security.flagUnowned": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个密钥没有所有者"
+    }
+  ],
+  "settings.security.flagUnownedDetail": [
+    {
+      "type": 0,
+      "value": "可在上方列表中吊销"
+    }
+  ],
+  "settings.security.flagUnusedKey": [
+    {
+      "type": 0,
+      "value": "您的密钥已超过 90 天未使用"
+    }
+  ],
+  "settings.security.flagVaultKeyDetail": [
+    {
+      "type": 0,
+      "value": "请告知服务器运营者"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "需要检查保险库的加密密钥"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "该更换保险库的加密密钥了"
     }
   ],
   "settings.security.forbidden": [
@@ -5438,10 +5450,32 @@ export const catalog: MessageCatalog = {
       "value": "前往设置"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，前往设置"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "未知成员"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "个人 API 密钥"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "团队 API 密钥"
     }
   ],
   "settings.security.lastChecked": [
@@ -5464,52 +5498,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "上次使用：无可供确认的资料"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "无法加载安全状态。"
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "查看您自己的连接以及上次使用和检查时间。别名和计费信息仅对您可见。"
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "未找到个人连接。"
+      "value": "还没有存放任何内容。"
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "无可供确认的资料"
+      "value": "目前无法查看。"
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "我的保险库"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "无别名"
+      "value": "我存放的"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "打开安全保险库"
+      "value": "打开保险库"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -5521,31 +5537,59 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "应用权限"
+      "value": "我的应用权限"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "设备"
+      "value": "我的设备"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "使用权限"
+      "value": "我的 API 密钥"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "工具"
+      "value": "我的工具"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "近期凭证使用"
+      "value": "我上次使用密钥的时间"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人已存放。内容仅本人可见。"
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人目前无法在此使用。"
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "成员各自存放的"
     }
   ],
   "settings.security.retry": [
@@ -5554,40 +5598,49 @@ export const catalog: MessageCatalog = {
       "value": "重试"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项没有问题"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "待查看 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "待查看"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项暂时无法检查"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "吊销"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "需要处理"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "无可供确认的资料"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "正常"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "需要确认"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "使用中"
     }
   ],
   "settings.security.statusRevoked": [
@@ -5596,82 +5649,115 @@ export const catalog: MessageCatalog = {
       "value": "已吊销"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "已分配的个人密钥"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "来自服务器配置的团队密钥"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "工作区团队密钥"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "备用"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "主密钥"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "存在个人连接"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "无个人连接"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "工作区内已暂停"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "个人连接存在状态"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "工作区所有者和管理员可查看团队密钥来源、分配状态以及个人连接是否存在。不会显示他人的别名和明文。"
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "未找到团队项目。"
+      "value": "团队还没有共用的密钥。"
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "仅所有者和管理员可见。"
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "团队保险库"
+      "value": "团队共用的"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "此服务器尚不支持读取安全保险库。"
+      "value": "此服务器暂不支持查看保险库。"
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "首选密钥不可用时使用"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 0,
+      "value": "供只有 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 能调用的智能体使用"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "目前没有人使用此密钥"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "供只有您能调用的智能体使用"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "未另行选择时使用此密钥"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "我的 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "我的 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 团队 "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "这里存放 API 密钥。存入后不会再显示原值。"
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "保险库"
     }
   ],
   "settings.shellD.backToApp": [
@@ -5881,13 +5967,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "用于消息和桌面工作区的快捷键。自定义快捷键仅保存在此设备上。当焦点在终端内时，终端优先接收按键。修改下方快捷键不会增加穿透终端的按键。"
+      "value": "当焦点在终端内时，终端优先接收按键。"
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "用于消息内的快捷键。自定义快捷键仅保存在此浏览器中。浏览器优先拦截的按键（如新建标签页、刷新）和输入框格式键（粗体、斜体）无法分配。标有「仅桌面端」的快捷键仅在桌面应用中生效。"
+      "value": "浏览器优先拦截的按键（如新建标签页、刷新）和输入框格式键（粗体、斜体）无法分配。"
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -6489,7 +6575,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T 仅在焦点位于终端面板时生效。"
+      "value": "⌘T 仅在焦点位于终端时生效。"
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6513,7 +6599,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "打开或关闭终端面板"
+      "value": "打开或关闭终端"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6531,7 +6617,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "将终端面板扩展到整个主区域。"
+      "value": "将终端扩展到整个主区域。"
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6561,7 +6647,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "本地终端在此设备上打开 Shell 和运行环境。输出仅保存在本地，不会上传到服务器。焦点在终端内时，只有下表按键会交由应用处理，包括 Esc 在内的其余按键都会发送给终端。"
+      "value": "本地终端在此设备上打开 Shell 和编程工具。输出仅保存在本地，不会上传到服务器。焦点在终端内时，只有下表按键会交由应用处理，包括 Esc 在内的其余按键都会发送给终端。"
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6679,7 +6765,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "仅显示同时支持浅色和深色的主题。单模式主题请在浅色或深色中选择。"
+      "value": "单模式主题请在浅色或深色中选择。"
     }
   ],
   "settings.themeCard.modeDark": [
@@ -6745,7 +6831,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "整个应用使用的配色方案。同时支持浅色和深色的主题会随色彩模式自动切换。"
+      "value": "同时支持浅色和深色的主题会随色彩模式自动切换。"
     }
   ],
   "settings.themeCard.styleLabel": [
@@ -6829,7 +6915,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "此版本不包含工作主机程序。"
+      "value": "此应用不包含工作主机程序。"
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7005,7 +7091,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "仅所有者和管理员可以创建或吊销频道接收地址。"
+      "value": "仅所有者和管理员可以创建或吊销传入 Webhook。"
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -7119,13 +7205,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "代理实际执行命令的位置。桌面应用请在“设置 › 设备”中注册此 Mac，Linux 服务器的 workd 守护进程会自动注册。在线状态由服务器判定并每 30 秒刷新一次。主机密钥不会离开所在主机。"
+      "value": "代理实际执行命令的计算机。请在桌面应用的“设置 › 设备”中注册此 Mac；Linux 服务器会自动注册。主机密钥不会离开所在主机。"
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "在 oort 桌面应用的“设置 › 设备”中注册此 Mac 后会显示在这里；Linux 服务器会在 workd 守护进程启动时自动注册。"
+      "value": "在 oort 桌面应用的“设置 › 设备”中注册此 Mac 后会显示在这里。Linux 服务器会自动注册。"
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7341,7 +7427,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "正在继承工作区默认值。选择其他选项并保存即可设为我的策略。"
+      "value": "正在使用工作区默认值。选择其他选项并保存后仅对您生效。"
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7401,7 +7487,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "主机失联时恢复"
+      "value": "主机断开连接时"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7511,7 +7597,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "工作区默认恢复策略"
+      "value": "工作区默认值"
     }
   ]
 };

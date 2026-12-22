@@ -299,7 +299,7 @@ describe("webhookFailureMessage", () => {
   it("carries the network copy this package wrote, which holds no wire text", () => {
     const offline = new NetworkError("unreachable", 15_000);
     const message = webhookFailureMessage(ko, "list", offline);
-    expect(message).toContain("들어오는 주소 목록을 불러오지 못했어요");
+    expect(message).toContain("들어오는 웹훅을 불러오지 못했어요");
     expect(message).toContain(networkErrorMessage(ko, offline));
   });
 

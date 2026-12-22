@@ -32,6 +32,7 @@ import {
 import {useStyles} from '../../design/theme';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {haptics} from '../../lib/haptics';
+import {personalAgentRows} from '../ai/aiSheetModel';
 import {COPY_RECEIPT_MS, copyText} from '../conversation/copy';
 import {
   BigFace,
@@ -144,6 +145,8 @@ export function MemberProfileSheet({
   const asleepKey = defaultIdentityStatusKey(member);
   const canOpenDm = availability.kind === 'ready' && online;
   const owner = member.ownerHumanId ? memberFor(directory, member.ownerHumanId) : null;
+  // 내 개인 에이전트(#8124): 관리하는 사람 대신 나만 부를 수 있다는 것을 말한다(웹 프로필 창과 같다).
+  const onlyMine = personalAgentRows([member], selfMemberId).length > 0;
   const emailText = email?.trim() ? email.trim() : null;
 
   // ---- 상태 칩 · 한 줄 상태 · 이름 아래 한 줄 ---------------------------------
@@ -322,7 +325,9 @@ export function MemberProfileSheet({
             ) : null}
             {isAgent ? (
               <ListRow
-                title={owner ? formatMessage('directory.profile.phoneOwner', {name: owner.displayName}) : formatMessage('directory.profile.ownerUnknown')}
+                title={onlyMine
+                  ? formatMessage('timeline.emptyChannel.dmDetailOnlyMe')
+                  : owner ? formatMessage('directory.profile.phoneOwner', {name: owner.displayName}) : formatMessage('directory.profile.ownerUnknown')}
                 testID="profile-owner"
               />
             ) : null}

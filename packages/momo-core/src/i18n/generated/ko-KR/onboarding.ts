@@ -733,7 +733,7 @@ export const catalog: MessageCatalog = {
   "onboarding.firstAgent.codexDetail": [
     {
       "type": 0,
-      "value": "MCP 커넥터에 원격 서버를 추가하면 이 팀에 붙어요."
+      "value": "Codex CLI의 MCP 서버에 이 서버를 더하면 이 팀에 연결돼요."
     }
   ],
   "onboarding.firstAgent.codexLabel": [
@@ -773,13 +773,13 @@ export const catalog: MessageCatalog = {
   "onboarding.firstAgent.loading": [
     {
       "type": 0,
-      "value": "연결 목록을 불러옵니다."
+      "value": "연결 목록을 불러오고 있어요."
     }
   ],
   "onboarding.firstAgent.openAiDetail": [
     {
       "type": 0,
-      "value": "AI 화면에서 이 서버의 provider를 붙여요."
+      "value": "AI 화면에서 이 서버가 쓸 AI 서비스를 연결해요."
     }
   ],
   "onboarding.firstAgent.openAiLabel": [
@@ -1163,7 +1163,7 @@ export const catalog: MessageCatalog = {
   "onboarding.harnessLogin.codeHint": [
     {
       "type": 0,
-      "value": "붙여 넣은 코드는 Claude Code에만 전달하고 저장하지 않습니다."
+      "value": "붙여 넣은 코드는 Claude Code에만 전달하고 저장하지 않아요."
     }
   ],
   "onboarding.harnessLogin.codeLabel": [
@@ -1175,7 +1175,7 @@ export const catalog: MessageCatalog = {
   "onboarding.harnessLogin.codeSent": [
     {
       "type": 0,
-      "value": "코드를 보냈습니다."
+      "value": "코드를 보냈어요."
     }
   ],
   "onboarding.harnessLogin.codeSubmit": [
@@ -1325,7 +1325,7 @@ export const catalog: MessageCatalog = {
   "onboarding.inviteStage.codeNote": [
     {
       "type": 0,
-      "value": "코드는 발급 직후 한 번만 보입니다. 서버는 해시만 보관합니다."
+      "value": "코드는 만든 직후 한 번만 보여요."
     }
   ],
   "onboarding.inviteStage.detail": [
@@ -1349,7 +1349,7 @@ export const catalog: MessageCatalog = {
   "onboarding.inviteStage.skipNote": [
     {
       "type": 0,
-      "value": "설정 › 멤버와 초대에서 언제든 이어서 초대할 수 있습니다."
+      "value": "설정 › 멤버와 초대에서 언제든 이어서 초대할 수 있어요."
     }
   ],
   "onboarding.inviteStage.title": [
@@ -1563,7 +1563,7 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.statusNotFound": [
     {
       "type": 0,
-      "value": "못 찾음"
+      "value": "설치 안 됨"
     }
   ],
   "onboarding.localAgent.statusStepsRemaining": [
@@ -1891,7 +1891,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.env": [
     {
       "type": 0,
-      "value": "서버 환경값"
+      "value": "서버 설정값"
     }
   ],
   "onboarding.phoneAiTeam.heading": [
@@ -2032,12 +2032,6 @@ export const catalog: MessageCatalog = {
       "value": "준비됐어요"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "맥이 켜져 있을 때 답해요"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -2093,7 +2087,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneNotifications.permissionHint": [
     {
       "type": 0,
-      "value": "iOS 알림 허용 창이 뜹니다."
+      "value": "iOS 알림 허용 창이 떠요."
     }
   ],
   "onboarding.phoneNotifications.question": [
@@ -2147,7 +2141,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "실행 자리 허용 목록에 이 도구가 없어요. 어댑터를 확인한 뒤 설정 › 기기에서 실행 자리를 다시 맞춰 주세요."
+      "value": "작업 호스트의 허용 목록에 이 도구가 없어요. 어댑터를 확인한 뒤 설정 › 기기에서 작업 호스트를 다시 맞춰 주세요."
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -2191,25 +2185,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "질문용 폴더 신호가 아직 오지 않았어요. 다시 확인해 주세요."
+      "value": "작업 호스트가 아직 준비되지 않았어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "실행 자리를 준비 중이에요. 질문용 폴더 신호를 기다리고 있어요."
+      "value": "작업 호스트를 준비하고 있어요. 잠시만 기다려 주세요."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "같은 이름의 실행 자리가 있어요. 다른 이름을 넣어 주세요."
+      "value": "같은 이름의 작업 호스트가 있어요. 다른 이름을 넣어 주세요."
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "실행 자리 이름"
+      "value": "작업 호스트 이름"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
@@ -2233,7 +2227,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "이 맥을 실행 자리로 등록"
+      "value": "이 맥을 작업 호스트로 등록"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -2245,7 +2239,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "실행 자리 켜기"
+      "value": "작업 호스트 켜기"
     }
   ],
   "onboarding.readiness.later": [
@@ -2269,13 +2263,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "이 맥은 다른 계정이 실행 자리로 쓰고 있어요."
+      "value": "이 맥은 다른 계정의 작업 호스트로 쓰고 있어요."
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
     {
       "type": 0,
-      "value": "이 맥의 실행 자리 소유 상태를 아직 확인하지 못했어요. 다시 확인해 주세요."
+      "value": "이 맥이 누구의 작업 호스트인지 아직 확인하지 못했어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -2368,13 +2362,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "실행 자리 허용 목록 확인"
+      "value": "작업 호스트 허용 목록 확인"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "실행 자리 연결 확인"
+      "value": "작업 호스트 연결 확인"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -2392,7 +2386,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "질문용 폴더 신호 기다리기"
+      "value": "작업 호스트 준비 기다리기"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -2410,7 +2404,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "실행 자리용 도구 로그인"
+      "value": "작업 호스트에서 쓸 도구 로그인"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
@@ -2428,19 +2422,19 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "이 맥을 실행 자리로 등록"
+      "value": "이 맥을 작업 호스트로 등록"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "실행 자리 전용 자리에서 이 도구의 로그인이 필요해요."
+      "value": "작업 호스트에서 쓰려면 이 도구에 따로 로그인해야 해요."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "실행 자리에서 이 도구의 로그인 상태를 아직 확인하지 못했어요."
+      "value": "작업 호스트에서 이 도구에 로그인했는지 아직 확인하지 못했어요."
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [
@@ -2583,24 +2577,6 @@ export const catalog: MessageCatalog = {
       "value": "팀원 초대"
     }
   ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "에이전트"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "에이전트 연결"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "나만"
-    }
-  ],
   "onboarding.subscriptionRegisterCalm.badgeDisabled": [
     {
       "type": 0,
@@ -2656,7 +2632,7 @@ export const catalog: MessageCatalog = {
   "onboarding.subscriptionRegisterCalm.detailPaused": [
     {
       "type": 0,
-      "value": "서비스 제공자에게 사용 범위를 문의하는 동안 서버 운영자가 닫아 둔 기능이에요. 로그인은 그대로 되어 있고, 내 맥의 "
+      "value": "AI 회사에 사용 범위를 문의하는 동안 서버 운영자가 닫아 둔 기능이에요. 로그인은 그대로 되어 있고, 내 맥의 "
     },
     {
       "type": 1,
@@ -3454,13 +3430,13 @@ export const catalog: MessageCatalog = {
   "onboarding.workspaceProfile.reentry": [
     {
       "type": 0,
-      "value": "나중에 설정 › 워크스페이스 / 프로필에서 바꿀 수 있습니다."
+      "value": "나중에 설정 › 워크스페이스 / 프로필에서 바꿀 수 있어요."
     }
   ],
   "onboarding.workspaceProfile.saveFailed": [
     {
       "type": 0,
-      "value": "지금은 저장하지 못했습니다. 다시 시도하거나, 건너뛴 뒤 설정에서 바꿀 수 있습니다."
+      "value": "지금은 저장하지 못했어요. 다시 시도하거나, 건너뛴 뒤 설정에서 바꿀 수 있어요."
     }
   ],
   "onboarding.workspaceProfile.saveName": [

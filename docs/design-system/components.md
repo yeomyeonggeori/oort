@@ -23,20 +23,20 @@
 |---|---|---|---|---|---|---|
 | 단추 | `Button` (`ui/button.tsx`) — 종류 4(+ 옛 이름 `outline`) · 크기 4 · 상태 6 | `PrimaryButton` · `OutlineButton` · `QuietButton` · `DangerButton` (`atoms.tsx`) — 종류 4 · 크기 2. 화면이 따로 만든 단추 6종은 공용이 아니다(아래 「폰 단추」 절) | 있음 — 이 문서 「단추」 절(종류 · 크기 · 상태 · 언제 무엇) | 있음 — 이 문서 「폰 단추」 절 | 웹 `Gallery.tsx`의 종류 × 상태 24칸 · 크기 줄 / 폰 `measure/buttons.tsx`(`BUTTONS` · `LIGHT-BUTTONS`) | 웹 `buttonSpec.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `buttonFamily.test.tsx`(규격 표) · `primaryButton.test.tsx`(주 = 잉크) · `designSystem.test.ts`(스윕) · `designSystemResidue.test.ts`(손 `Pressable` 천장) |
 | 아이콘 단추 | `IconButton` (`ui/icon-button.tsx`) — 크기 3(`sm` 28 · `md` 32 · `default` 34) · 종류 4 · 상태 6 · 접근 이름(`label`) + 공용 `Tooltip` 필수 | 전용 공용 부품 없음(머리 원형 단추는 `SheetChrome.tsx`의 `CloseCircle` · `BackCircle` · `ConfirmCheck`) | 있음 — 이 문서 「아이콘 단추」 절(크기 · 종류 · 상태 · 필수 이름과 툴팁) | 부분 — phone-sheets §3(머리 원형 단추만) | 웹 `Gallery.tsx`의 크기 × 상태 18칸 · 종류 줄 · 열린 툴팁 / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `iconButtonSpec.test.tsx` · `iconButton.browser.test.ts` · `iconButtonTitle.test.ts` · `gallery.test.tsx` · `handBuiltResidue.test.ts` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `sheetKit.test.tsx` |
-| 입력 | `Input` (`ui/input.tsx`). 여러 줄 입력 · 체크박스 · 라디오는 부품 없음 | `InputPill` (`sheetParts.tsx`). `Field` · `TextArea` · `FieldLabel`은 `shell/sheetForm.tsx`에 임시 | 부분 — README §2.2(106 · 109행) · §2.4(입력 그릇 반경) | 부분 — phone-sheets §4 · §7(임시 표) | 웹 Gallery의 Input · Select 행(rest · focus · disabled) / 폰 `measure/sheetKit.tsx`의 `status` 장면 | 웹 `controlBorders.test.ts` · `fieldTextFloor.browser.test.ts` / 폰 `sheetForm.test.tsx` · `sheetKit.test.tsx`(입력 알약 외곽선) |
-| 고르개 | `Select` · `ListboxSelect` · `SegmentedControl` · `Switch` · `Slider` (`ui/`), `FilterTabs` (`features/common`) | 전용 부품 없음. 라디오 행 `ChoiceRow` · 켜짐 줄은 `ListRow`의 `role="switch"` | 있음 — 이 문서 「고르개」 절(시안 10 H3 · 10b H11) | 부분 — phone-sheets §4(`ChoiceRow` · 행의 역할) | 웹 Gallery(Select · ListboxSelect · `ListboxSelectGallery`(묶음 머리 · 줄 안 · 읽기 전용) · SegmentedControl · Switch · Slider. `FilterTabs`는 없음) / 폰 `measure/sheetKit.tsx` | 웹 `ListboxSelect.test.tsx` · `listbox-select.browser.test.ts` · `segmentedControl.test.tsx` · `switch.test.tsx` · `slider.test.tsx` / 폰 `sheetParts.test.tsx` |
+| 입력 | `Input` (`ui/input.tsx`) · `SecretInput`(키 · 토큰, `ui/secret-input.tsx`). 여러 줄 입력 · 체크박스는 부품 없음 | `InputPill` (`sheetParts.tsx`). `Field` · `TextArea` · `FieldLabel`은 `shell/sheetForm.tsx`에 임시 | 부분 — README §2.2(106 · 109행) · §2.4(입력 그릇 반경) | 부분 — phone-sheets §4 · §7(임시 표) | 웹 Gallery의 Input · Select 행(rest · focus · disabled) / 폰 `measure/sheetKit.tsx`의 `status` 장면 | 웹 `controlBorders.test.ts` · `fieldTextFloor.browser.test.ts` / 폰 `sheetForm.test.tsx` · `sheetKit.test.tsx`(입력 알약 외곽선) |
+| 고르개 | `Select` · `ListboxSelect` · `SegmentedControl` · `Switch` · `Slider` · `RadioTile` (`ui/`), `FilterTabs` (`features/common`) | 전용 부품 없음. 라디오 행 `ChoiceRow` · 켜짐 줄은 `ListRow`의 `role="switch"` | 있음 — 이 문서 「고르개」 절(시안 10 H3 · 10b H11) | 부분 — phone-sheets §4(`ChoiceRow` · 행의 역할) | 웹 Gallery(Select · ListboxSelect · `ListboxSelectGallery`(묶음 머리 · 줄 안 · 읽기 전용) · SegmentedControl · Switch · Slider. `FilterTabs`는 없음) / 폰 `measure/sheetKit.tsx` | 웹 `ListboxSelect.test.tsx` · `listbox-select.browser.test.ts` · `segmentedControl.test.tsx` · `switch.test.tsx` · `slider.test.tsx` / 폰 `sheetParts.test.tsx` |
 | 대화 상자 · 시트 | `Dialog` (`ui/dialog.tsx`) · `ConfirmDialog` · `ConfirmStage` (`ui/confirm-dialog.tsx`) | `PageSheet` · `SheetScroll` · `ConfirmStep` (`PageSheet.tsx` · `sheetParts.tsx`) | 부분 — README §2.14 ⑤(확인 창) · §3.4(겹침 층). `Dialog` 크기·여백 규격은 없음 | 있음 — phone-sheets §1 ~ §3 · §6 | 웹 Gallery의 「떠 있는 표면」 · 확인 창 견본 / 폰 `measure/sheetKit.tsx` | 웹 `dialog.test.ts` · `dialogEntryDismiss.test.tsx` · `ConfirmDialog.test.tsx` · `escapeLayer.test.ts` · `overlayLayers.test.ts` / 폰 `sheetKit.test.tsx` · `sheetDrag.test.tsx` · `sheetInventory.test.ts` |
 | 메뉴 | `DropdownMenu` · `ContextMenu` (하위 메뉴 포함) | 해당 없음 — 메뉴는 `PageSheet` 안 `ListRow`로 선다 | 있음 — README §6 「행 액션 표면」 · 「메뉴」 · 「프로필 메뉴」(#6082: 판 폭 240 `w-menu-wide` · 머리 카드 · 잠기지 않는 「상태 ›」) | 해당 없음 — phone-sheets §1(시트로 대신) | 웹 Gallery의 `ContextMenuSpecimen` · 떠 있는 표면 / 폰 `measure/sheetKit.tsx` | 웹 `submenu.test.tsx` · `context-menu.gesture.test.ts` · `ProfileCard.test.tsx` / 폰 `conversationMenuSheet.test.tsx` |
 | 툴팁 · 팝오버 | `Tooltip` · `Popover` (`ui/`) | 해당 없음 — 손가락에는 올려 두기가 없다 | 부분 — README §2.9(대화 머리 단추의 툴팁) · §2.18(떠 있는 것 표 · 툴팁 자판 칩) · §3.4(층) | 해당 없음 | 웹 Gallery(Tooltip · 떠 있는 것 자판 칩 · PopoverContent) | 웹 `tooltip.test.ts` · `tooltipDelay.test.ts` · `tooltipFit.test.ts` · `popover.test.ts` · `floatingSurface.test.tsx` · `iconButtonTitle.test.ts` |
 | 목록 줄 | `ListRow` · `ListGroup` · `ListRowSkeleton` (`ui/list-row.tsx`). 사이드바 줄은 `tokens.css`의 `sidebar-row` 유틸 | `ListRow` · `ChoiceRow` · `RowIcon` · `RowEmoji` · `RowEndImage` · `RowStatusIcon` (`sheetParts.tsx`), `TapRow` (`atoms.tsx`) | 있음 — README §2.14 ① | 있음 — phone-sheets §4(`TapRow`만 절 없음) | 웹 Gallery의 ListGroup · ListRow · ListRowSkeleton / 폰 `measure/sheetKit.tsx` | 웹 `gallery.test.tsx` · `controlBorders.test.ts` · `designSystem.test.ts` / 폰 `sheetParts.test.tsx` |
 | 묶음 | `Card` (`ui/card.tsx`) · `CardHead` (`ui/card-head.tsx`) · `PermissionIndicator` (`ui/permission-indicator.tsx`) · `ListGroup` | `GroupCard` · `GroupCardItem` · `GroupLabel` · `SectionLabel` · `ActionTile` · `ActionTileRow` · `TileIcon` | 있음 — 이 문서 「관리 화면」 절(구획 카드 · 카드 머리 · 권한 표시) · README §2.14 · §2.4 | 있음 — phone-sheets §4 | 웹 Gallery의 Card · `AdminComponentsGallery`(`CardHead` · `PermissionIndicator`) / 폰 `measure/sheetKit.tsx` | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `controlBorders.test.ts` · `designSystem.test.ts` / 폰 `sheetParts.test.tsx` |
-| 칩 · 배지 | `StatusChip` (`ui/status-chip.tsx`, `features/common/chip.ts` 재수출) — 한 꼴 · 다섯 뜻. 기존 화면용 기하 한 줄 `CHIP_CLASS` 병행 | 공용 부품 없음. `CountBadge`(`atoms.tsx`)는 정의만 있고 쓰는 곳이 없다 | 있음 — 이 문서 「관리 화면」 절(상태 칩 한 꼴 · 다섯 뜻) · README §2.2 칩 그릇 | 없음 | 웹 Gallery의 `AdminComponentsGallery`(`StatusChip` 5톤) · 「칩 그릇」 · ReactionChips / 폰 견본 자리 없음 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `chipVessel.test.ts` / 폰 `paletteContrast.test.ts`(상태 채움 대비) · `fillTokens.test.ts` |
+| 칩 · 배지 | `StatusChip` (`ui/status-chip.tsx`, `features/common/chip.ts` 재수출) — 한 꼴 · 다섯 뜻. 설정 · 외부 연결 · 플러그인 화면도 이 칩이다(#8126). 줄마다 서는 상태 · 방식은 `StateWord`(설정에서는 `StatusWord`): 보통 값은 그릇 없는 글자다. 내 답을 기다리는 자리는 칩이 아니라 `NeedsReply`. 기존 화면용 기하 한 줄 `CHIP_CLASS` 병행 | 공용 부품 없음. `CountBadge`(`atoms.tsx`)는 정의만 있고 쓰는 곳이 없다 | 있음 — 이 문서 「관리 화면」 절(상태 칩 한 꼴 · 다섯 뜻) · README §2.2 칩 그릇 | 없음 | 웹 Gallery의 `AdminComponentsGallery`(`StatusChip` 5톤) · 「칩 그릇」 · ReactionChips / 폰 견본 자리 없음 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `chipVessel.test.ts` / 폰 `paletteContrast.test.ts`(상태 채움 대비) · `fillTokens.test.ts` |
 | 아바타 | `MemberAvatar` (`features/common`) · `AvatarStatus` (`features/presence`). 타임라인의 `Avatar`는 공용 폴더 밖 | `Avatar` — `design/`이 아니라 `features/conversation/Avatar.tsx`에 있다 | 있음 — README §2.14 ④(상태 점 모양: 사람 오프라인 = 작은 회색 원, 에이전트 꺼짐 = 기본 지름의 속 빈 고리) | 있음 — README §2.14 ④의 웹·데스크탑·폰 공통 지름·틈 표 | 웹 Gallery에는 목록 줄 안 이니셜만 / 폰 견본 자리 없음 | 웹 `avatarStatus.browser.test.ts` · `avatarStatus.contrast.test.ts` · `avatarSurfaces.test.tsx` · `avatarTone.test.tsx` / 폰 `avatarRender.test.tsx` · `faceStatusDot5786.test.tsx` |
-| 빈 · 로딩 · 오류 | `Skeleton` · `InlineBanner` (`bar` · `band` 안내 띠) · `EmptyInvite` (`States.tsx`), `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine`, `ConnectionBanner` | `EmptyState` · `LoadingState` · `ErrorState` · `NoticeBlock` · `FailureBanner` · `Sentence` (`atoms.tsx`) | 부분 — README §4(표면 단위 규칙) · 이 문서 「관리 화면」 절(안내 띠 · 빈 상태) | 부분 — README §4. 부품 치수 절은 없음 | 웹 Gallery의 States 행 · `AdminComponentsGallery`(안내 띠) / 폰 `measure/states.tsx`(실제 Timeline의 빈 · 오류 · 로딩) | 웹 `Skeleton.test.tsx` · `skel.test.ts` · `adminComponents.test.tsx` · `LoadFailureBox.test.tsx` · `ConnectionBanner.test.tsx` / 폰 `readFailureStates.test.tsx` |
+| 빈 · 로딩 · 오류 | `Skeleton` · `InlineBanner` (`bar` · `band` 안내 띠) · `EmptyInvite` (`States.tsx`), `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine`(데이터를 못 받음), `LoadFailed`(화면 묶음을 못 받음), `ConnectionBanner` | `EmptyState` · `LoadingState` · `ErrorState` · `NoticeBlock` · `FailureBanner` · `Sentence` (`atoms.tsx`) | 부분 — README §4(표면 단위 규칙) · 이 문서 「관리 화면」 절(안내 띠 · 빈 상태) | 부분 — README §4. 부품 치수 절은 없음 | 웹 Gallery의 States 행 · `AdminComponentsGallery`(안내 띠) / 폰 `measure/states.tsx`(실제 Timeline의 빈 · 오류 · 로딩) | 웹 `Skeleton.test.tsx` · `skel.test.ts` · `adminComponents.test.tsx` · `LoadFailureBox.test.tsx` · `ConnectionBanner.test.tsx` / 폰 `readFailureStates.test.tsx` |
 | 로더 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 부품 없이 `Loader2`를 직접 돌림 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 `ActivityIndicator`를 직접 씀 | 부분 — README §2.6 오르트 로더 문단. 「언제 로더 · 언제 작은 표시」 규칙은 없음 | 부분 — 동 | 웹 · 폰 모두 견본 자리 없음 | 웹 `OortLoader.test.tsx` · `OortLoader.motion.test.tsx` / 폰 `oortLoader.test.tsx` |
 | 키캡 | `Keycaps` (`app/ShortcutHelpDialog.tsx`, 상자 `block` · 글줄 `inline`) — 단축키 창 · ⌘K 팔레트 · 작성창 자동완성 · 설정 › 단축키가 같이 쓴다 | 해당 없음 — 폰에는 키보드 단축키가 없다 | 있음 — README §2.16(단축키 창) | 해당 없음 | 웹 견본 자리 없음(단축키 창 자체가 견본) | 웹 `ShortcutHelpDialog.test.tsx` · `ShortcutHelpDialog.rebind.test.tsx` |
 | 알림 알약 | `UpdateButton`(`features/updates`)의 알약 — `Button` `sm` + 연한 신호색 채움 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「알림 알약」 절 | 해당 없음 | 웹 견본 자리 없음(세 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(세 상태의 글 · 아이콘) |
-| 머리 | `CardHead` (`ui/card-head.tsx`) · 대화 머리(`channel-head` 유틸) · 관리 화면 머리(`admin-head-edge` 유틸) · 창 띠(`AppTitlebar`). 대화 상자 머리 · 바닥 부품은 없음 | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리) · 이 문서 「관리 화면」 절(관리 화면 머리 · 카드 머리) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 Gallery의 `AdminComponentsGallery`(`CardHead`) / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
+| 머리 | `CardHead` (`ui/card-head.tsx`) · 대화 머리(`channel-head` 유틸) · 관리 화면 머리(`admin-head-edge` 유틸) · 창 띠(`AppTitlebar`) · 창 머리 `DialogHeader`(`ui/dialog.tsx`, README §2.14 ⑥) | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리) · 이 문서 「관리 화면」 절(관리 화면 머리 · 카드 머리) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 Gallery의 `AdminComponentsGallery`(`CardHead`) / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
 | 탭 | `UnderlineTabs` (`ui/underline-tabs.tsx`) — 한 줄 밑줄 탭(링크 · 챙길 것 점 · 줄 끝 칸) | 해당 없음 — 폰은 하단 탭 바 · 시트 문법 | 있음 — 이 문서 「밑줄 탭」 절(시안 10 H1, ADR-0198 증보 3) | 해당 없음 | 웹 `Gallery.tsx`의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320) | 웹 `underlineTabs.test.tsx` · `underline-tabs.browser.test.ts` · `gallery.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` |
 | 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | 공용 부품 없음(`PauseUntilCustom`이 `features/profile/pauseCalendar.ts`에 지역 구현) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492 · #6587) | 부분 — `scheduled-messages-ui.md` §2.3 | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` · `calendarDialogs.browser.test.ts` / 코어 `calendar.test.ts` |
 
@@ -232,7 +232,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 좌우 안쪽 여백 | 12 | `px-3` |
 | 글자 | 14 (`--text-label`), 굵기 500 / 고른 탭 600 | `text-label font-medium` / `font-semibold` |
 | 밑줄 | 고른 탭 아래 잉크 2px(`--ink`) / 고르지 않은 탭 0px(아래 여백 2px로 글자 세로 중심 유지) | `border-b-2 border-ink pb-0` / `border-b-0 pb-marker` |
-| 올림 · 눌림 | 올리면 `--surface-hover` 채움 + 잉크 글자, 누르면 `--surface-pressed` | `hover:bg-surface-hover active:bg-surface-pressed` |
+| 올림 · 눌림 | 배경 없음(#8127). 올리면 잉크 글자 + 글자 폭의 옅은 밑줄(잉크 32%, 2px), 누르면 그 밑줄이 잉크. 고른 탭에는 서지 않는다 | `underline-tab-hint` |
 | 초점 | 키보드 초점에서만(`:focus-visible`) 2px 안쪽 고리(밝게 · 어둡게 3:1 이상) | `focus-visible:focus-ring` |
 | 챙길 것 점 | 지름 6 × 6(`--spacing-tab-dot`), 신호색 원(`bg-signal`). 눈에만 보이지 않게 `sr-only` 낭독 이름을 함께 둔다(점을 끄면 이름에서도 빠짐) | `attention` · `attentionLabel` |
 | 줄 끝 칸 | 구분선(`w-px bg-line`) 뒤에 `lucide-react` 아이콘(`size-4`)과 함께 서는 탭 하나(개인 전용 영역을 자리로 구분) | `trailing` |
@@ -306,7 +306,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 | 자리 | 값 | 부품 · 유틸 |
 |---|---|---|
-| 본문 바탕 · 여백 · 폭 | 바탕 `--sheet`, 본문 안쪽 20(`p-admin-body`), 카드 사이 16(`gap-4`), 본문 폭 천장 960(`max-w-admin-max`) | `tokens.css` (`--spacing-admin-body` · `--spacing-admin-max`) |
+| 본문 바탕 · 여백 · 폭 | 바탕 `--ground`(#8107, README §2.2), 본문 안쪽 20(`p-admin-body`), 카드 사이 16(`gap-4`), 본문 폭 천장 960(`max-w-admin-max`) | `tokens.css` (`--spacing-admin-body` · `--spacing-admin-max`) |
 | 관리 화면 머리 | 면 `--pane`, 아래 가장자리 그림자(`--head-edge`, 아래 가는 선 0px, 고대비에서만 3:1 선), 안쪽 위 12 / 좌우 20, 제목 17 / 600(`text-title font-semibold`), 제목 줄 높이 28(`min-h-control-sm`), 제목 줄과 탭 줄 사이 6(`gap-admin-head-gap`), 오른쪽 끝 주 단추 하나(`Button size="sm"`, 높이 28) | `admin-head-edge` · `UnderlineTabs` (`ui/underline-tabs.tsx`) · `Button` (`ui/button.tsx`) |
 | 구획 카드 | 모서리 20(`rounded-2xl`), 면 `--surface`(`--surface-raised`), 작은 그림자(`shadow-sm`), 안쪽 14(`p-card`), 안 사이 10(`gap-admin-card-gap`), 설명 14 흐림(`text-label text-ink-muted`). 두 칸 격자(`gap-4`), 좁은 창(900)에서는 한 칸 | `Card` (`ui/card.tsx`) |
 | 줄 · 빈 상태 | 줄 높이 바닥 52 · 좌우 14(`ListRow` / `StaticListRow`), 빈 상태 아이콘 칸 44 · 위아래 28(`EmptyInvite`) | `ListRow` (`ui/list-row.tsx`) · `EmptyInvite` (`features/common/States.tsx`) |
@@ -325,9 +325,9 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 - 견본: 웹 `#/design` 갤러리의 `AdminComponentsGallery`(`clients/web/src/design/Gallery.tsx` — `CardHead` · `StatusChip` 5톤 · `InlineBanner variant="band"` 챙길 것/알림 · `PermissionIndicator` 2종).
 - 시험: `clients/web/src/design/adminComponents.test.tsx`(부품 규격 · 컴파일 CSS · 장부 · 7개 언어 사전 키), `clients/web/src/features/aiHub/aiHubOverview.browser.test.ts`(실제 브라우저 계산 값 · 운영자/멤버 403 경계 · 900 폭 · 영어 900 폭 · 갤러리 실측), `clients/web/src/design/chipVessel.test.ts`(기존 칩 그릇), `clients/web/src/design/gallery.test.tsx`, `clients/web/src/design/designSystem.test.ts`, `clients/web/src/design/ui/controlBorders.test.ts`.
 
-## 웹 공용 부품 27개
+## 웹 공용 부품 32개
 
-`design/ui` 21파일과 `features/common` · `features/presence`의 6파일이다. 위 표의 어느 일에 드는지를 함께 적었다.
+`design/ui` 24파일과 `features/common` · `features/presence`의 8파일이다. 위 표의 어느 일에 드는지를 함께 적었다.
 
 | # | 파일 | 일 |
 |---|---|---|
@@ -352,17 +352,57 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 19 | `design/ui/switch.tsx` | 고르개 |
 | 20 | `design/ui/tooltip.tsx` | 툴팁 · 팝오버 |
 | 21 | `design/ui/underline-tabs.tsx` | 탭 |
+| 22 | `design/ui/radio-tile.tsx` | 고르개 |
+| 23 | `design/ui/secret-input.tsx` | 입력 |
+| 24 | `design/ui/state-word.tsx` | 칩 · 배지 |
 
 | # | 파일 | 부품 | 일 |
 |---|---|---|---|
-| 22 | `features/common/States.tsx` | `Skeleton` · `InlineBanner` · `EmptyInvite` | 빈 · 로딩 · 오류 |
-| 23 | `features/common/LoadFailureBox.tsx` | `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine` | 빈 · 로딩 · 오류 |
-| 24 | `features/common/ConnectionBanner.tsx` | `ConnectionBanner` | 빈 · 로딩 · 오류 |
-| 25 | `features/common/FilterTabs.tsx` | `FilterTabs` | 고르개 |
-| 26 | `features/common/MemberAvatar.tsx` | `MemberAvatar` | 아바타 |
-| 27 | `features/presence/AvatarStatus.tsx` | `AvatarStatus` | 아바타 |
+| 25 | `features/common/States.tsx` | `Skeleton` · `InlineBanner` · `EmptyInvite` | 빈 · 로딩 · 오류 |
+| 26 | `features/common/LoadFailureBox.tsx` | `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine` | 빈 · 로딩 · 오류 |
+| 27 | `features/common/ConnectionBanner.tsx` | `ConnectionBanner` | 빈 · 로딩 · 오류 |
+| 28 | `features/common/FilterTabs.tsx` | `FilterTabs` | 고르개 |
+| 29 | `features/common/MemberAvatar.tsx` | `MemberAvatar` | 아바타 |
+| 30 | `features/presence/AvatarStatus.tsx` | `AvatarStatus` | 아바타 |
+| 31 | `features/common/LoadFailed.tsx` | `LoadFailed` | 빈 · 로딩 · 오류 |
+| 32 | `features/common/NeedsReply.tsx` | `NeedsReply` | 칩 · 배지 |
 
-이 밖에 `features/common/chip.ts`(`StatusChip` 재수출과 기존 화면용 기하 한 줄 `CHIP_CLASS`)와 `design/brand/OortLoader.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 라디오 · 작은 돌림 표시 · 대화 상자 머리/바닥이다.
+이 밖에 `features/common/chip.ts`(`StatusChip` 재수출과 기존 화면용 기하 한 줄 `CHIP_CLASS`)와 `design/brand/OortLoader.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 작은 돌림 표시다.
+
+## 판마다 들어온 부품과 값
+
+승격마다 한 번([#8126](https://github.com/yeomyeonggeori/oort/issues/8126)) 그 판에 새로 생긴 것을 여기 적고, 같은 일을 하던 것은 합친다.
+
+### v0.1.49
+
+| 부품 | 파일(`clients/web/src`) | 쓰는 일 | 비슷한 것과 가르기 |
+|---|---|---|---|
+| `NeedsReply` | `features/common/NeedsReply.tsx` | 「응답 필요」 한 낱말. 인박스 줄 · 입력창 위 줄 · 부른 글 아래 한 장 | 줄마다 상태 칩이 서는 목록만 `--signal-soft` 칩으로 같은 말을 한다(README §2.2) |
+| `LoadFailed` | `features/common/LoadFailed.tsx` | 화면 · 언어 **묶음**을 받지 못한 자리. `lazyScreen` · `LocaleGate`가 세운다 | 화면은 떴는데 **데이터**를 못 받았으면 `LoadFailureBox` 가족. 첫 묶음에 실리므로 연결 문구를 끌어오지 않는다 |
+| `StateWord` | `design/ui/state-word.tsx` | 줄마다 서는 상태 · 방식의 한 낱말(AI · 실행 호스트 · 외부 에이전트 · 들어오고 나가는 웹훅). 뜻이 있는 색만 `StatusChip`, 보통은 그릇 없는 글자 | 이름 옆에 붙는 꼬리표(「공식」 · 「개인 API 키」)는 `StatusChip tone="neutral"` |
+| `SetupStep` | `features/aiHub/SetupStep.tsx` | 차례가 있는 준비 줄(번호 · 이름 · 설명 · 단추). 지금 걸음만 번호가 찬다 | 창 안의 단계 이동은 연결 창의 단계 줄 |
+| `AgentNameLinks` | `features/aiHub/AgentNameLinks.tsx` | 얼굴 + 이름만 서는 에이전트 줄. 누르면 상세 | 둘째 줄 · 끝 칸이 있으면 `ListRow` |
+| `Fold` | `features/hostedAgents/Fold.tsx` | 보조 내용을 접는 한 줄(연결 창 · 값 카드) | 테두리 있는 접는 카드는 설정의 `SETTINGS_COLLAPSIBLE_*` |
+| `RequestCards` · `RailAskLine` | `features/agents/` | 부른 글 아래 한 장 · 입력창 위 답하는 줄 | 규격은 [agent-work-display.md](agent-work-display.md) §0 · §2 |
+| `ConversationFindBar` · `QuickSwitcherMessages` | `features/search/` · `app/` | 대화 · 스레드 안 찾기 줄, ⌘K의 메시지 결과. 찾은 글자는 `--signal-soft`, 지금 보는 것만 `--signal` | 화면 전체 검색은 `SearchRoute` |
+
+견본: 앞의 여섯은 웹 `#/design` 갤러리의 `NewPartsGallery`. 뒤의 둘은 실제 화면 게이트(`gate-request-card.mjs` · `gate-answer-in-place.mjs`)와 자기 시험이 그린다.
+
+| 값 | 무엇 | 정본 |
+|---|---|---|
+| `--ground` · `--bubble-other` · `--hairline` | 카드를 늘어놓는 바탕 · 받은 말풍선 · 카드의 가는 테 | README §2.2 · §2.6 |
+| `--selected` · `--selected-*` 여섯 | 고른 것의 회색과, 그 위에서 다시 묶는 톤 글자 다섯(신호 · 에이전트 · ok · warn · danger) · 입력 테두리 | README §2.2 |
+| `--agent-teal` · `--agent-tone-1`~`7` · `--on-agent-tone-*` · `--agent-tone-line` | 에이전트 얼굴의 일곱 단 | README §2.2 |
+| `--spacing-scroll-box` 240 | 안에서 스스로 스크롤하는 낮은 상자의 높이 상한(전달 기록 · 원본 데이터 · 공유 대상) | `tokens.css` 주석 |
+| `--spacing-hex-field` 112 | 색 값(`#RRGGBB`) 입력 칸의 폭 | `tokens.css` 주석 |
+| `--spacing-action-band` 240 → 216 | 연결 목록의 단추 셋이 서는 고정 열 | `tokens.css` 주석 |
+| `rounded-agent-face` · `agent-face-outline` · `agent-face-band-edge` | 얼굴 모서리(변의 28%) · 다섯째 단의 안쪽 테 · 남색 띠 위의 테 | README §2.2 · §2.4 |
+| `needs-reply` | 「응답 필요」의 색과 굵기 650(굵기 사다리의 유일한 예외) | README §2.5 |
+| `request-card*` 일곱 · `rail-ask-actions` · `rail-ask-target` | 부른 글 아래 한 장 · 답하는 줄의 기하와 누르는 면 | agent-work-display §0 · §2 |
+| `image-actions-top` · `settings-nav-strip` | 낮은 그림의 행동 줄 자리 · 폰 폭 설정의 가로로 미는 목록 | README §2.10 · `tokens.css` 주석 |
+
+**합친 것**: 설정 화면이 따로 그리던 테두리 칩 → `StatusChip`(`SettingsFields`의 이름은 뜻을 옮기는 얇은 껍데기로 남는다). 시스템 모드 미리보기의 덮어쓰기 CSS 파일 → `theme-preview-layer`.
+**뜻을 맞춘 것**: 진행 막대 · 남은 양 막대의 주황 → 먹색(README §2.2 「주황은 응답이 필요할 때만」).
 
 ## 폰 `design/` 부품 전수
 

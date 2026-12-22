@@ -213,7 +213,7 @@ async function liveBundle(): Promise<string> {
       "import.meta.glob": "__viteGlobNoop",
     },
     banner: { js: "var __viteGlobNoop = function () { return {}; };" },
-    loader: { ".png": "dataurl", ".svg": "dataurl", ".css": "empty", ".woff2": "dataurl" },
+    loader: { ".png": "dataurl", ".webp": "dataurl", ".svg": "dataurl", ".css": "empty", ".woff2": "dataurl" },
     logLevel: "silent",
   });
   const text = built.outputFiles[0]?.text;

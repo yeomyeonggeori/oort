@@ -633,7 +633,7 @@ describe("워크스페이스 추가: 이미 있는 곳에 참여 (#5785)", () =>
     await submitJoin("");
     expect(text("add-workspace-join-link-error")).toBe("주소나 초대 링크를 넣으세요.");
     await submitJoin("그냥 글자");
-    expect(text("add-workspace-join-link-error")).toContain("팀 주소나 초대 링크로 읽을 수 없습니다");
+    expect(text("add-workspace-join-link-error")).toContain("팀 주소나 초대 링크로 읽을 수 없어요");
     await submitJoin("https://team.example.com/claim/");
     expect(q("add-workspace-join-link-error")).not.toBeNull();
     await submitJoin(`https://team.example.com/claim/${"C".repeat(43)}`);
@@ -1075,7 +1075,7 @@ describe("#6849 초대로 참여: 이 서버의 초대는 창 안에서 참여�
     type("add-workspace-password", "pw-new-1");
     await submitAccount();
     await vi.waitFor(() =>
-      expect(text("add-workspace-account-error")).toBe("이미 이 초대로 가입한 계정입니다. 로그인하세요.")
+      expect(text("add-workspace-account-error")).toBe("이미 이 초대로 가입한 계정이에요. 로그인하세요.")
     );
     expect(onOpenChange).not.toHaveBeenCalled();
   });

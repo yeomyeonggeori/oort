@@ -261,7 +261,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeDedicatedRunner": [
     {
       "type": 0,
-      "value": "Dedicated runner"
+      "value": "Dedicated server"
     }
   ],
   "aiHub.agents.placeExternalConnection": [
@@ -295,19 +295,19 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "Shared runner"
+      "value": "Server"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
     {
       "type": 0,
-      "value": "Your current account permissions don’t allow viewing this workspace’s agent roster."
+      "value": "Your current account permissions don’t allow viewing this workspace’s agent list."
     }
   ],
   "aiHub.agents.rosterForbiddenTitle": [
     {
       "type": 0,
-      "value": "You don’t have permission to view the agent roster."
+      "value": "You don’t have permission to view the agent list."
     }
   ],
   "aiHub.agents.sectionAll": [
@@ -376,12 +376,6 @@ export const catalog: MessageCatalog = {
       "value": "AI used · Who can call · Cost · Status for each agent"
     }
   ],
-  "aiHub.agents.tagline": [
-    {
-      "type": 0,
-      "value": "Call AI members with @. Select an agent to see its profile and history."
-    }
-  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -425,7 +419,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.accountsStatus": [
     {
       "type": 0,
-      "value": "Open My AI accounts"
+      "value": "Go to My tools"
     }
   ],
   "aiHub.command.agentsStatus": [
@@ -449,7 +443,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Go to team API keys"
+      "value": "Go to Models and keys"
     }
   ],
   "aiHub.create.audienceOperators": [
@@ -485,7 +479,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.externalOff": [
     {
       "type": 0,
-      "value": "You can't invite external agents in this build."
+      "value": "You can't invite external agents in this app."
     }
   ],
   "aiHub.create.externalTitle": [
@@ -521,7 +515,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.unavailable": [
     {
       "type": 0,
-      "value": "This isn't available in this build."
+      "value": "This isn't available in this app."
     }
   ],
   "aiHub.create.webReason": [
@@ -582,12 +576,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "When a team agent answers"
-    }
-  ],
-  "aiHub.defaults.footPersonal": [
-    {
-      "type": 0,
-      "value": "You can select your subscription for personal features. Team agents never use it."
     }
   ],
   "aiHub.defaults.footTeam": [
@@ -852,22 +840,10 @@ export const catalog: MessageCatalog = {
       "value": "Connection details appear only once, right after issue. Disconnection is complete only when the server confirms it."
     }
   ],
-  "aiHub.externalRow.externalAgentsDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Agent credentials · MCP · Agent Port"
-    }
-  ],
-  "aiHub.externalRow.externalAgentsLegacy": [
-    {
-      "type": 0,
-      "value": "Agent credentials"
-    }
-  ],
   "aiHub.externalRow.externalAgentsSettingsLine": [
     {
       "type": 0,
-      "value": "Agent credentials moved to AI › External connections › External agent links."
+      "value": "Agent connections moved to AI › External connections › External agent links."
     }
   ],
   "aiHub.externalRow.externalAgentsSummary": [
@@ -918,7 +894,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " bot"
+              "value": " agent"
             }
           ]
         },
@@ -929,7 +905,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " bots"
+              "value": " agents"
             }
           ]
         }
@@ -941,13 +917,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.hostedBotInviteSummary": [
     {
       "type": 0,
-      "value": "Invite a bot the server runs for you. It also opens from the Create agent list."
+      "value": "Bring in an agent you use elsewhere. It also opens from the Create agent list."
     }
   ],
   "aiHub.externalRow.hostedBotInviteTitle": [
     {
       "type": 0,
-      "value": "Invite hosted bot"
+      "value": "Connect an agent"
     }
   ],
   "aiHub.externalRow.incomingCount": [
@@ -962,7 +938,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " address"
+              "value": " webhook"
             }
           ]
         },
@@ -973,7 +949,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " addresses"
+              "value": " webhooks"
             }
           ]
         }
@@ -982,46 +958,22 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "aiHub.externalRow.incomingDetail1": [
-    {
-      "type": 0,
-      "value": "Issues an address that external services use to send alerts to this workspace's channels."
-    }
-  ],
-  "aiHub.externalRow.incomingDetail2": [
-    {
-      "type": 0,
-      "value": "The secret is shown only once, right after it's issued. The server doesn't keep the original."
-    }
-  ],
-  "aiHub.externalRow.incomingDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Webhooks"
-    }
-  ],
-  "aiHub.externalRow.incomingLegacy": [
-    {
-      "type": 0,
-      "value": "Webhooks"
-    }
-  ],
   "aiHub.externalRow.incomingSettingsLine": [
     {
       "type": 0,
-      "value": "Webhooks moved to AI › External connections › Incoming addresses."
+      "value": "Webhooks moved to AI › External connections › Incoming webhooks."
     }
   ],
   "aiHub.externalRow.incomingSummary": [
     {
       "type": 0,
-      "value": "Used when an external service posts to a channel. Issues an address and a secret."
+      "value": "Get alerts from other services in a channel."
     }
   ],
   "aiHub.externalRow.incomingTitle": [
     {
       "type": 0,
-      "value": "Incoming addresses"
+      "value": "Incoming webhooks"
     }
   ],
   "aiHub.externalRow.outgoingCount": [
@@ -1036,7 +988,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " subscription"
+              "value": " webhook"
             }
           ]
         },
@@ -1047,7 +999,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " subscriptions"
+              "value": " webhooks"
             }
           ]
         }
@@ -1056,46 +1008,28 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "aiHub.externalRow.outgoingDetail1": [
-    {
-      "type": 0,
-      "value": "Sends what happens in the workspace to external HTTPS addresses. Use it to hook up Slack alerts, internal dashboards, and automation scripts."
-    }
-  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
-    }
-  ],
-  "aiHub.externalRow.outgoingDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Event subscriptions"
-    }
-  ],
-  "aiHub.externalRow.outgoingLegacy": [
-    {
-      "type": 0,
-      "value": "Event subscriptions"
+      "value": "DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "Event subscriptions moved to AI › External connections › Outgoing notifications."
+      "value": "Event subscriptions moved to AI › External connections › Outgoing webhooks."
     }
   ],
   "aiHub.externalRow.outgoingSummary": [
     {
       "type": 0,
-      "value": "Sends what happens in the workspace to external HTTPS addresses. Use it for Slack alerts and dashboards."
+      "value": "Send workspace activity to other services."
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "Outgoing notifications"
+      "value": "Outgoing webhooks"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -1149,7 +1083,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "Connections between oort and other services include apps, incoming channel URLs, outgoing notifications and external agents."
+      "value": "Connections between oort and other services: apps, incoming webhooks, outgoing webhooks, and external agents."
     }
   ],
   "aiHub.glossary.externalConnectionTerm": [
@@ -1206,60 +1140,272 @@ export const catalog: MessageCatalog = {
       "value": "Team API key"
     }
   ],
-  "aiHub.hero.agentBrainPair": [
+  "aiHub.hermes.allLoggedIn": [
+    {
+      "type": 0,
+      "value": "All signed in"
+    }
+  ],
+  "aiHub.hermes.brain": [
+    {
+      "type": 0,
+      "value": "Hermes's own subscription sign-in"
+    }
+  ],
+  "aiHub.hermes.checkAgain": [
+    {
+      "type": 0,
+      "value": "Check again"
+    }
+  ],
+  "aiHub.hermes.claudeConfirm": [
+    {
+      "type": 0,
+      "value": "Confirm and start"
+    }
+  ],
+  "aiHub.hermes.claudeTerms": [
+    {
+      "type": 0,
+      "value": "This signs in with the operator's own subscription, and the operator is responsible for its terms."
+    }
+  ],
+  "aiHub.hermes.historyOther": [
+    {
+      "type": 0,
+      "value": "Hermes keeps its own chat history. To erase it, delete Hermes's storage on your server."
+    }
+  ],
+  "aiHub.hermes.historyRailway": [
+    {
+      "type": 0,
+      "value": "Hermes keeps its own chat history. To erase it, delete the Hermes service in Railway."
+    }
+  ],
+  "aiHub.hermes.loggedIn": [
+    {
+      "type": 0,
+      "value": "Signed in"
+    }
+  ],
+  "aiHub.hermes.login": [
+    {
+      "type": 0,
+      "value": "Sign in"
+    }
+  ],
+  "aiHub.hermes.loginDoneNext": [
+    {
+      "type": 0,
+      "value": "Now choose a model and say hello."
+    }
+  ],
+  "aiHub.hermes.loginLoadError": [
+    {
+      "type": 0,
+      "value": "Couldn't load sign-in status."
+    }
+  ],
+  "aiHub.hermes.loginLoading": [
+    {
+      "type": 0,
+      "value": "Loading sign-in status."
+    }
+  ],
+  "aiHub.hermes.loginNeeded": [
+    {
+      "type": 0,
+      "value": "Sign-in needed"
+    }
+  ],
+  "aiHub.hermes.loginNotCohosted": [
+    {
+      "type": 0,
+      "value": "You can sign in only from the Hermes agent connected on this server."
+    }
+  ],
+  "aiHub.hermes.loginOffline": [
+    {
+      "type": 0,
+      "value": "You can't sign in while disconnected."
+    }
+  ],
+  "aiHub.hermes.loginTitle": [
+    {
+      "type": 0,
+      "value": "Sign-in"
+    }
+  ],
+  "aiHub.hermes.loginWith": [
+    {
+      "type": 0,
+      "value": "Sign in: "
+    },
     {
       "type": 1,
-      "value": "name"
+      "value": "plan"
+    }
+  ],
+  "aiHub.hermes.make": [
+    {
+      "type": 0,
+      "value": "Make"
+    }
+  ],
+  "aiHub.hermes.makeNeedsChatgpt": [
+    {
+      "type": 0,
+      "value": "Sign in with a ChatGPT subscription to make one."
+    }
+  ],
+  "aiHub.hermes.modelAfterLogin": [
+    {
+      "type": 0,
+      "value": "Sign in to choose a model."
+    }
+  ],
+  "aiHub.hermes.modelsMissing": [
+    {
+      "type": 0,
+      "value": "Your models aren't showing yet. Restart Hermes, then reload."
+    }
+  ],
+  "aiHub.hermes.planChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT subscription"
+    }
+  ],
+  "aiHub.hermes.planClaude": [
+    {
+      "type": 0,
+      "value": "Claude subscription"
+    }
+  ],
+  "aiHub.hermes.reload": [
+    {
+      "type": 0,
+      "value": "Reload"
+    }
+  ],
+  "aiHub.hermes.relogin": [
+    {
+      "type": 0,
+      "value": "Sign in again"
+    }
+  ],
+  "aiHub.hermes.reloginWith": [
+    {
+      "type": 0,
+      "value": "Sign in again: "
+    },
+    {
+      "type": 1,
+      "value": "plan"
+    }
+  ],
+  "aiHub.hermes.shellCopied": [
+    {
+      "type": 0,
+      "value": "Copied"
+    }
+  ],
+  "aiHub.hermes.shellCopy": [
+    {
+      "type": 0,
+      "value": "Copy command"
+    }
+  ],
+  "aiHub.hermes.shellOther": [
+    {
+      "type": 0,
+      "value": "On-screen sign-in is off. Sign in from the terminal of the server running Hermes."
+    }
+  ],
+  "aiHub.hermes.shellRailway": [
+    {
+      "type": 0,
+      "value": "On-screen sign-in is off. Sign in with this command in the Railway terminal."
+    }
+  ],
+  "aiHub.hermes.stepDone": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "aiHub.hermes.stepLogin": [
+    {
+      "type": 0,
+      "value": "Sign in with a subscription"
+    }
+  ],
+  "aiHub.hermes.stepMake": [
+    {
+      "type": 0,
+      "value": "Make an emoticon"
+    }
+  ],
+  "aiHub.hermes.stepModel": [
+    {
+      "type": 0,
+      "value": "Choose a model"
+    }
+  ],
+  "aiHub.hermes.stepsLabel": [
+    {
+      "type": 0,
+      "value": "First steps"
+    }
+  ],
+  "aiHub.hermes.stepTalk": [
+    {
+      "type": 0,
+      "value": "Say hello"
+    }
+  ],
+  "aiHub.hermes.toolBrowser": [
+    {
+      "type": 0,
+      "value": "Browser"
+    }
+  ],
+  "aiHub.hermes.toolCodeExecution": [
+    {
+      "type": 0,
+      "value": "Code execution"
+    }
+  ],
+  "aiHub.hermes.toolsListed": [
+    {
+      "type": 0,
+      "value": "In Hermes's tool list: "
+    },
+    {
+      "type": 1,
+      "value": "tools"
     },
     {
       "type": 0,
-      "value": " · "
-    },
+      "value": ". Check that they're turned off."
+    }
+  ],
+  "aiHub.hermes.toolTerminal": [
     {
-      "type": 1,
-      "value": "brain"
+      "type": 0,
+      "value": "Terminal"
     }
   ],
   "aiHub.hero.answeringTitle": [
     {
       "type": 0,
-      "value": "Responding agents"
-    }
-  ],
-  "aiHub.hero.brainExternal": [
-    {
-      "type": 0,
-      "value": "External service"
-    }
-  ],
-  "aiHub.hero.brainPersonalKey": [
-    {
-      "type": 0,
-      "value": "Personal API key"
-    }
-  ],
-  "aiHub.hero.brainSubscription": [
-    {
-      "type": 0,
-      "value": "Personal subscription"
-    }
-  ],
-  "aiHub.hero.brainTeamKey": [
-    {
-      "type": 0,
-      "value": "Team API key"
+      "value": "Active agents"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
       "value": "Runs on the same server · Shared by the team"
-    }
-  ],
-  "aiHub.hero.modelHelp": [
-    {
-      "type": 0,
-      "value": "The new model takes effect on the next reply."
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -1271,19 +1417,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "No responding agents yet."
+      "value": "No active agents yet."
     }
   ],
   "aiHub.hero.openDm": [
     {
       "type": 0,
       "value": "Open chat"
-    }
-  ],
-  "aiHub.hero.operatorDecides": [
-    {
-      "type": 0,
-      "value": "The server operator chooses the model for replies."
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -1655,7 +1795,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "The external AI connection points at the mock reply server."
+      "value": "The external AI connection points at a test server."
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -1710,12 +1850,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Open memory"
-    }
-  ],
-  "aiHub.memory.chipChecking": [
-    {
-      "type": 0,
-      "value": "Checking"
     }
   ],
   "aiHub.memory.chipOff": [
@@ -1930,12 +2064,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Choose an AI here to start creating new channel and team memory summaries."
-    }
-  ],
-  "aiHub.modelsKeys.tableDescription": [
-    {
-      "type": 0,
-      "value": "See which AI each feature tries first and what happens if none is selected."
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
@@ -2445,35 +2573,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.agentsForbidden": [
     {
       "type": 0,
-      "value": "You don’t have permission to view this workspace’s agent roster."
+      "value": "You don’t have permission to view this workspace’s agent list."
     }
   ],
   "aiHub.overview.agentsPreviewLabel": [
     {
       "type": 0,
       "value": "Visible agents"
-    }
-  ],
-  "aiHub.overview.callableEveryone": [
-    {
-      "type": 0,
-      "value": "Any teammate can call · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "aiHub.overview.callableOnePerson": [
-    {
-      "type": 0,
-      "value": "Only one person can call · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "aiHub.overview.chipChecking": [
@@ -2498,17 +2604,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "AI unknown"
-    }
-  ],
-  "aiHub.overview.chipKindUnknown": [
-    {
-      "type": 0,
-      "value": "AI unknown · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "aiHub.overview.chipLoginNeeded": [
@@ -2547,70 +2642,6 @@ export const catalog: MessageCatalog = {
       "value": "Ready"
     }
   ],
-  "aiHub.overview.countItems": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " item"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " items"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "aiHub.overview.countPeople": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " agent"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " agents"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "aiHub.overview.createAgent": [
     {
       "type": 0,
@@ -2627,21 +2658,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Apps"
-    }
-  ],
-  "aiHub.overview.externalChipCount": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "aiHub.overview.externalChipStatus": [
@@ -2667,13 +2683,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "Incoming addresses"
+      "value": "Incoming webhooks"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Outgoing notifications"
+      "value": "Outgoing webhooks"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -3102,6 +3118,12 @@ export const catalog: MessageCatalog = {
       "value": "No team API key yet. Team agents need one to reply."
     }
   ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "There's no top key. Backup keys alone can't answer."
+    }
+  ],
   "aiHub.teamKeys.fallbackBadge": [
     {
       "type": 0,
@@ -3132,12 +3154,6 @@ export const catalog: MessageCatalog = {
       "value": "Team agent replies"
     }
   ],
-  "aiHub.teamKeys.firstKeyBadge": [
-    {
-      "type": 0,
-      "value": "Top key"
-    }
-  ],
   "aiHub.teamKeys.firstKeyNote": [
     {
       "type": 0,
@@ -3166,12 +3182,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Saved API keys"
-    }
-  ],
-  "aiHub.teamKeys.lastCheckUnknown": [
-    {
-      "type": 0,
-      "value": "Not checked on this screen yet"
     }
   ],
   "aiHub.teamKeys.legacyKey": [

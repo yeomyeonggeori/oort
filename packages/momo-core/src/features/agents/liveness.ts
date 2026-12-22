@@ -241,8 +241,8 @@ export function livenessAccessibleName(view: LivenessView): string {
 
 /** 관리자 상세에만 오는 닫힌 거절 코드 → 문장. 모르는 코드는 문장을 만들지 않는다. */
 const TOOL_ERROR_TEXT: Record<string, string> = {
-  unavailable: "에이전트 포트가 일시적으로 쓸 수 없다고 답했어요",
-  not_authorized: "에이전트 자격증명이 권한이 없다고 답했어요",
+  unavailable: "에이전트 연결이 지금은 쓸 수 없다고 답했어요",
+  not_authorized: "이 에이전트의 연결 값에 권한이 없다고 답했어요",
 };
 
 export function toolErrorText(code: string | undefined): string | undefined {

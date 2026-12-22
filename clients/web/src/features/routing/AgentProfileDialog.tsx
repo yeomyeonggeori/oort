@@ -92,7 +92,7 @@ const FORM_ID = "agent-profile-form";
 
 /** 확인 중일 때 강도 상자에 붙는 사유. 잠긴 상자는 이유 없이 잠기지 않는다. */
 const CHECKING_REASON =
-  "이 서버가 추론 강도 축을 지원하는지 확인하는 중입니다.";
+  "이 서버에서 추론 강도를 정할 수 있는지 확인하는 중이에요.";
 
 /**
  * 추론 강도 축에 대해 이 화면이 하는 말. **모델 축에 대해서는 아무 말도 하지 않는다.**
@@ -106,8 +106,8 @@ function effortNotice(capability: RoutingCapability): string | null {
   if (capability.support === "checking") return CHECKING_REASON;
   const consequence =
     capability.support === "absent"
-      ? "추론 강도는 여기서 정할 수 없습니다. 모델은 그대로 저장됩니다."
-      : "확인될 때까지 추론 강도는 정할 수 없습니다. 모델은 그대로 저장됩니다.";
+      ? "추론 강도는 여기서 정할 수 없어요. 모델은 그대로 저장돼요."
+      : "확인될 때까지 추론 강도는 정할 수 없어요. 모델은 그대로 저장돼요.";
   return `${capability.reason ?? ""} ${consequence}`.trim();
 }
 
@@ -245,12 +245,12 @@ function ProfileSkeleton() {
   return (
     <div className="flex flex-col" data-testid="agent-profile-skeleton">
       <p className="sr-only" role="status" data-testid="agent-profile-loading">
-        에이전트 라우팅 설정을 불러오는 중입니다.
+        모델 설정을 불러오는 중이에요.
       </p>
       <div className="flex flex-col gap-3" aria-hidden="true">
         {[0, 1].map((row) => (
           <div key={row} className="flex flex-col gap-1">
-            <span className="block h-4 w-16 rounded-sm bg-surface-hover" />
+            <span className="block h-4 w-action-sm rounded-sm bg-surface-hover" />
             <span className="block h-control w-full rounded-sm bg-surface-hover" />
           </div>
         ))}
@@ -301,9 +301,9 @@ function AgentProfilePanel({
   const current = draft ?? saved;
 
   const agentName = member?.displayName ?? "에이전트";
-  const title = `${agentName} 라우팅`;
+  const title = `${agentName} 모델 설정`;
   const description =
-    "이 에이전트가 기본으로 쓸 모델과 추론 강도입니다. 비워 두면 상속합니다.";
+    "이 에이전트가 기본으로 쓸 모델과 추론 강도예요. 비워 두면 에이전트 기본값을 써요.";
 
   const effortReady = capability.support === "ready" && capability.table !== null;
   const notice = effortNotice(capability);
@@ -321,7 +321,7 @@ function AgentProfilePanel({
     : profileWritable
       ? null
       : editing.support === "checking"
-        ? "이 서버가 프로필 편집을 받는지 확인하는 중입니다."
+        ? "이 서버가 프로필 편집을 받는지 확인하는 중이에요."
         : editing.reason;
   const modelEditable = profileWritable && !offline;
   const effortEditable = effortReady && profileWritable && !offline;
@@ -468,8 +468,8 @@ function AgentProfilePanel({
           className="rounded-lg"
           message={
             profileWritable
-              ? "이 에이전트에는 아직 프로필이 없습니다. 여기서 저장하면 프로필이 만들어집니다."
-              : "이 에이전트에는 아직 프로필이 없습니다."
+              ? "이 에이전트에는 아직 프로필이 없어요. 여기서 저장하면 프로필이 만들어져요."
+              : "이 에이전트에는 아직 프로필이 없어요."
           }
           testId="agent-profile-empty"
         />
@@ -483,8 +483,8 @@ function AgentProfilePanel({
           className="rounded-lg"
           message={
             editing.support === "absent"
-              ? `${editing.reason ?? ""} 지금 적용된 값은 아래에서 볼 수 있습니다.`.trim()
-              : (editing.reason ?? "이 서버가 프로필 편집을 받는지 확인하지 못했습니다.")
+              ? `${editing.reason ?? ""} 지금 적용된 값은 아래에서 볼 수 있어요.`.trim()
+              : (editing.reason ?? "이 서버가 프로필 편집을 받는지 확인하지 못했어요.")
           }
           {...(editing.support === "unknown"
             ? { actionLabel: "다시 확인", onAction: editing.recheck }

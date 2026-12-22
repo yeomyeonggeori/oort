@@ -921,7 +921,7 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
       {
         confirm: '로그아웃',
         headline: '로그아웃할까요?',
-        detail: '로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다.',
+        detail: '로그아웃하면 이 기기에 쓰다 만 초안이 지워져요.',
       },
     );
     expect(mine).toEqual(reference);
@@ -968,7 +968,7 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
     fireEvent.press(screen.getByTestId('sign-out'));
     expect(screen.getByText('로그아웃할까요?').props.lineBreakStrategyIOS).toBe('hangul-word');
     expect(
-      screen.getByText('로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다.').props.lineBreakStrategyIOS,
+      screen.getByText('로그아웃하면 이 기기에 쓰다 만 초안이 지워져요.').props.lineBreakStrategyIOS,
     ).toBe('hangul-word');
   });
 
@@ -1113,7 +1113,7 @@ describe('버전 줄', () => {
 
   it('빌드를 모르면 버전만, 버전도 모르면 모른다고 말한다', () => {
     expect(appVersionLabel('0.16.0', null)).toBe('oort 0.16.0');
-    expect(appVersionLabel(null, null)).toBe('oort · 버전 정보를 읽지 못했습니다');
+    expect(appVersionLabel(null, null)).toBe('oort · 버전 정보를 읽지 못했어요');
   });
 });
 
@@ -1491,7 +1491,7 @@ describe('햅틱 설정은 없다 (#4936, owner 10-31)', () => {
 describe('보기 카드의 「이모티콘 추천」 켜기·끄기 (#5493)', () => {
   const SETTING_KEY = `${WS}:${SELF_ID}`.toLowerCase();
   const LABEL = '이모티콘 추천';
-  const DETAIL = '글을 쓰다 멈추면 맞는 이모티콘을 입력창 위에 보여 줘요.';
+  const DETAIL = '글을 쓰는 동안 맞는 이모티콘을 입력창 위에 보여 줘요.';
   const switchValue = () =>
     Boolean(screen.getByTestId('settings-expression-suggest-row').props.accessibilityState?.checked);
   const stored = () => JSON.parse(mmkvStore.get(NON_SECRET_KEYS.expressionSuggest) ?? '{}') as Record<string, unknown>;

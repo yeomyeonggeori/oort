@@ -125,7 +125,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.common.permissionDetail": [
     {
       "type": 0,
-      "value": "외부 연결 주소와 알림 상태는 워크스페이스 소유자와 관리자만 확인할 수 있어요."
+      "value": "필요하면 소유자나 관리자에게 물어보세요."
     }
   ],
   "externalWebhooks.common.permissionHeadline": [
@@ -137,7 +137,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.common.readonlyNote": [
     {
       "type": 0,
-      "value": "폰에서는 상태와 최근 기록만 볼 수 있어요. 만들기, 변경, 시험, 복사, 다시 보내기는 웹이나 데스크탑에서 해요."
+      "value": "만들고 바꾸는 일은 웹이나 데스크탑에서 해요."
     }
   ],
   "externalWebhooks.common.redactedCount": [
@@ -438,37 +438,37 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.backToAi": [
     {
       "type": 0,
-      "value": "받는 주소 닫기"
+      "value": "들어오는 웹훅 닫기"
     }
   ],
   "externalWebhooks.incoming.backToList": [
     {
       "type": 0,
-      "value": "받는 주소 목록으로"
+      "value": "들어오는 웹훅 목록으로"
     }
   ],
   "externalWebhooks.incoming.emptyDetail": [
     {
       "type": 0,
-      "value": "웹이나 데스크탑에서 채널로 들어오는 주소를 만들면 여기서 상태와 최근 받기 기록을 볼 수 있어요."
+      "value": "웹이나 데스크탑에서 만들 수 있어요."
     }
   ],
   "externalWebhooks.incoming.emptyHeadline": [
     {
       "type": 0,
-      "value": "등록된 받는 주소가 없어요"
+      "value": "아직 들어오는 웹훅이 없어요"
     }
   ],
   "externalWebhooks.incoming.errorHeadline": [
     {
       "type": 0,
-      "value": "받는 주소 목록을 불러오지 못했어요"
+      "value": "들어오는 웹훅을 불러오지 못했어요"
     }
   ],
   "externalWebhooks.incoming.historyEmptyDetail": [
     {
       "type": 0,
-      "value": "이 주소로 들어온 요청이 생기면 최근 기록이 최대 50건까지 보여요."
+      "value": "요청이 들어오면 여기에 보여요."
     }
   ],
   "externalWebhooks.incoming.historyEmptyHeadline": [
@@ -507,7 +507,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.historyUnavailableDetail": [
     {
       "type": 0,
-      "value": "주소의 현재 상태만 확인할 수 있어요."
+      "value": "지금 상태만 볼 수 있어요."
     }
   ],
   "externalWebhooks.incoming.historyUnavailableHeadline": [
@@ -519,7 +519,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.loading": [
     {
       "type": 0,
-      "value": "받는 주소 목록을 불러오는 중이에요."
+      "value": "들어오는 웹훅을 불러오는 중이에요."
     }
   ],
   "externalWebhooks.incoming.modeNative": [
@@ -567,37 +567,37 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.title": [
     {
       "type": 0,
-      "value": "받는 주소"
+      "value": "들어오는 웹훅"
     }
   ],
   "externalWebhooks.outgoing.backToAi": [
     {
       "type": 0,
-      "value": "보내는 알림 닫기"
+      "value": "나가는 웹훅 닫기"
     }
   ],
   "externalWebhooks.outgoing.backToList": [
     {
       "type": 0,
-      "value": "보내는 알림 목록으로"
+      "value": "나가는 웹훅 목록으로"
     }
   ],
   "externalWebhooks.outgoing.emptyDetail": [
     {
       "type": 0,
-      "value": "웹이나 데스크탑에서 외부로 보내는 알림을 만들면 여기서 상태와 최근 보내기 기록을 볼 수 있어요."
+      "value": "웹이나 데스크탑에서 만들 수 있어요."
     }
   ],
   "externalWebhooks.outgoing.emptyHeadline": [
     {
       "type": 0,
-      "value": "등록된 보내는 알림이 없어요"
+      "value": "아직 나가는 웹훅이 없어요"
     }
   ],
   "externalWebhooks.outgoing.errorHeadline": [
     {
       "type": 0,
-      "value": "보내는 알림 목록을 불러오지 못했어요"
+      "value": "나가는 웹훅을 불러오지 못했어요"
     }
   ],
   "externalWebhooks.outgoing.formatDiscord": [
@@ -621,7 +621,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.historyEmptyDetail": [
     {
       "type": 0,
-      "value": "외부로 보낸 알림이 생기면 최근 기록이 최대 50건까지 보여요."
+      "value": "보낸 기록이 생기면 여기에 보여요."
     }
   ],
   "externalWebhooks.outgoing.historyEmptyHeadline": [
@@ -660,7 +660,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.historyUnavailableDetail": [
     {
       "type": 0,
-      "value": "알림의 현재 상태만 확인할 수 있어요."
+      "value": "지금 상태만 볼 수 있어요."
     }
   ],
   "externalWebhooks.outgoing.historyUnavailableHeadline": [
@@ -672,7 +672,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.loading": [
     {
       "type": 0,
-      "value": "보내는 알림 목록을 불러오는 중이에요."
+      "value": "나가는 웹훅을 불러오는 중이에요."
     }
   ],
   "externalWebhooks.outgoing.reasonAdmin": [
@@ -738,7 +738,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.title": [
     {
       "type": 0,
-      "value": "보내는 알림"
+      "value": "나가는 웹훅"
     }
   ],
   "externalWebhooks.receipt.accepted": [
@@ -804,7 +804,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.receipt.reasonRevoked": [
     {
       "type": 0,
-      "value": "폐기된 주소라 거절됨"
+      "value": "폐기된 웹훅이라 거절됨"
     }
   ],
   "externalWebhooks.receipt.reasonUnknown": [
@@ -828,25 +828,25 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.sheet.incomingDetail": [
     {
       "type": 0,
-      "value": "상태와 최근 받기 기록을 보기만 해요."
+      "value": "상태와 최근 받기 기록"
     }
   ],
   "externalWebhooks.sheet.incomingHint": [
     {
       "type": 0,
-      "value": "받는 주소 목록을 열어요."
+      "value": "들어오는 웹훅 목록을 열어요."
     }
   ],
   "externalWebhooks.sheet.outgoingDetail": [
     {
       "type": 0,
-      "value": "상태와 최근 보내기 기록을 보기만 해요."
+      "value": "상태와 최근 보내기 기록"
     }
   ],
   "externalWebhooks.sheet.outgoingHint": [
     {
       "type": 0,
-      "value": "보내는 알림 목록을 열어요."
+      "value": "나가는 웹훅 목록을 열어요."
     }
   ]
 };

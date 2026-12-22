@@ -1,4 +1,6 @@
 {
+  "desktop.workSession.backLabel": "工作項",
+  "desktop.workSession.backAria": "返回工作項",
   "desktop.adeDrawer.close": "關閉工作清單",
   "desktop.agentWorkPanel.close": "關閉工作面板",
   "desktop.terminalDock.expand": "展開終端機",

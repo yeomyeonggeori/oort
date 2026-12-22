@@ -27,6 +27,22 @@ describe("work item wire", () => {
     expect(nextCursor).toBe("1");
   });
 
+  it("keeps a row without a home channel, and reads a row with one exactly as before (#8084)", () => {
+    const { items } = workItemListFromWire({
+      workItems: [
+        row(4, "open", { homeChannelId: undefined }), row(3, "open", { homeChannelId: null }), row(2, "done", { homeChannelId: "" }),
+        row(1, "open", { homeChannelId: "AbC" }),
+      ],
+    });
+    expect(items.map((i) => [i.number, i.homeChannelId])).toEqual([[4, null], [3, null], [2, null], [1, "AbC"]]);
+    expect(items[3]).toEqual({
+      id: "00000000-0000-7000-8000-000000000001", number: 1, title: "t1", homeChannelId: "AbC", status: "planned",
+      assigneeMemberId: "a", doerMemberId: null, requestedByMemberId: "a", onBehalfOfMemberId: "a", createdAtMs: 1, closedAtMs: null,
+      pendingHandoff: false, participants: [], dots: { inProgress: false, approvalRequested: false },
+      dueDate: null, description: null, startedFrom: null, createdVia: null,
+    });
+  });
+
   it("reads createdVia=dev only and ignores app/missing/closedVia-only/unknown origins (#7458)", () => {
     const { items } = workItemListFromWire({
       workItems: [

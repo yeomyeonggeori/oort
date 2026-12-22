@@ -1,32 +1,49 @@
-import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { GithubReturnLanding } from "@/features/github/GithubReturnLanding";
-import { GithubHandoffPage } from "@/features/github/GithubHandoffPage";
 import { GithubPublicReturn } from "@/features/github/GithubPublicReturn";
 import { isGithubHandoffPath } from "@/features/github/handoff";
 import { githubReturnFromSearch } from "@momo/core/features/github/model";
 import { currentQueryClient } from "@/app/queryClient";
-import { SessionProvider, useRestoredSession } from "@/app/session";
-import { ConnectionProvider } from "@/features/common/connectionModel";
-import {
-  createRealtime,
-  resolveSpikeRealtimeUrl,
-  type RealtimeHandle,
-  type RealtimeStatus,
-} from "@/lib/realtime";
+import { useRestoredSession } from "@/app/session";
 import { startUpdateWatch } from "@/features/updates/store";
 import { localWorkSource } from "@/features/updates/localWorkSource";
 import { ConnectPage } from "@/features/auth/ConnectPage";
-import { ClaimPage } from "@/features/auth/ClaimPage";
 import { isClaimPath } from "@/features/auth/claimPath";
-import { OwnerOnboarding } from "@/features/onboarding/OwnerOnboarding";
 import { useSeedWorkspaceRejudge } from "@/features/onboarding/seedWorkspace";
 import {
   finishOwnerOnboardingInvite,
   ownerOnboardingShouldMount,
   subscribeOwnerOnboarding,
 } from "@/features/onboarding/ownerOnboardingStore";
-import { AppShell } from "@/app/AppShell";
+import { preloadWhenIdle } from "@/lib/preloadWhenIdle";
+import {
+  AFTER_SIGN_IN,
+  ActivityRoute,
+  AgentHubRoute,
+  AiConnectReentryRoute,
+  AiHubRoute,
+  AppShell,
+  ChannelRoute,
+  ClaimPage,
+  CliConsentRoute,
+  DirectoryRoute,
+  DraftsRoute,
+  FirstRunScreens,
+  GithubHandoffPage,
+  InboxRoute,
+  MemoryBrowserRoute,
+  MemorySettingsRoute,
+  OAuthConsentRoute,
+  OwnerOnboarding,
+  ScheduledRoute,
+  SearchRoute,
+  SettingsRoute,
+  WorkItemDetailRoute,
+  WorkRoute,
+  WorkstreamDetailRoute,
+  WorkstreamListRoute,
+} from "@/app/screens";
 import { RestoringScreen } from "@/app/RestoringScreen";
 import { WorkspaceSwitchingScreen } from "@/app/WorkspaceSwitchingScreen";
 import {
@@ -37,42 +54,21 @@ import {
 } from "@/app/workspaceSwitch";
 import { Skeleton } from "@/features/common/States";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
-import { ChannelRoute } from "@/features/channels/ChannelRoute";
-import { InboxRoute } from "@/features/inbox/InboxRoute";
-import { DraftsRoute } from "@/features/drafts/DraftsRoute";
-import { ScheduledRoute } from "@/features/scheduled/ScheduledRoute";
-import { ActivityRoute } from "@/features/activity/ActivityRoute";
-import { DirectoryRoute } from "@/features/directory/DirectoryRoute";
-import { SettingsRoute } from "@/features/settings/SettingsRoute";
-import { AgentHubRoute } from "@/features/agentHub/AgentHubRoute";
-import { AiHubRoute } from "@/features/aiHub/AiHubRoute";
-import { MemoryBrowserRoute } from "@/features/memory/MemoryBrowserRoute";
-import { MemorySettingsRoute } from "@/features/memory/MemorySettingsRoute";
-import { WorkstreamListRoute } from "@/features/workstreams/WorkstreamListRoute";
-import { WorkstreamDetailRoute } from "@/features/workstreams/WorkstreamDetailRoute";
-import { SearchRoute } from "@/features/search/SearchRoute";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { SurfaceUnavailableRoute } from "@/features/capabilities/SurfaceUnavailable";
 import { forgetQuota } from "@momo/core/features/settings/quotaModel";
 import { forgetUsage } from "@momo/core/features/settings/usageModel";
 import { resetAdeDrawer } from "@/features/ade/adeDrawerStore";
-import { WorkRoute } from "@/features/workTab/WorkRoute";
-import { WorkItemDetailRoute } from "@/features/workItems/WorkItemDetailRoute";
 import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
-import { OAuthConsentRoute } from "@/features/hostedAgents/OAuthConsentRoute";
 import { isOauthConsentPath } from "@/features/hostedAgents/oauthConsentPath";
-import { CliConsentRoute } from "@/features/cliLogin/CliConsentRoute";
 import { isCliConsentPath } from "@/features/cliLogin/cliConsentPath";
-import { restoreSession, type LoginResponse, type Member } from "@momo/core/lib/api";
+import { restoreSession } from "@momo/core/lib/api";
 import { SessionNotice } from "@/app/SessionNotice";
 import { rowOf, slotScopedName } from "@momo/core/lib/accountSet";
 import { getAccountLedger, hasPersistedSession, getCurrentSlot } from "@/lib/session";
 import { clearSessionNotices } from "@/lib/sessionNotice";
-import { FirstAgentStage } from "@/features/welcome/FirstAgentStage";
-import { OnboardingFlow } from "@/features/welcome/OnboardingFlow";
 import { markOnboardingSeenOnThisDevice } from "@/features/welcome/onboardingFlowStore";
 import { readFirstAgentCapturePoseFromLocation } from "@/features/welcome/firstAgent";
-import { AiConnectReentryRoute } from "@/features/welcome/AiConnectReentryRoute";
 import { takeFirstAgentResumeHash } from "@/features/welcome/firstAgentStore";
 import {
   decideFirstRunForSession,
@@ -138,50 +134,6 @@ function DesignGalleryRoute() {
   );
 }
 
-function FirstRunSession({
-  session,
-  replaceSessionMember,
-  children,
-}: {
-  session: LoginResponse;
-  replaceSessionMember: (member: Member) => void;
-  children: ReactNode;
-}) {
-  const [realtime, setRealtime] = useState<RealtimeHandle | null>(null);
-  const [connStatus, setConnStatus] = useState<RealtimeStatus>("connecting");
-  useEffect(() => {
-    const handle = createRealtime(
-      resolveSpikeRealtimeUrl(session.realtimeWebSocketUrl),
-      setConnStatus,
-      // 방 구독이 개인 채널로 옮겨 온 그 방의 프레임도 받는다(ADR-0177 증보 2026-11-14 D17).
-      session.member.id
-    );
-    setRealtime(handle);
-    return () => {
-      handle.dispose();
-      setRealtime(null);
-    };
-  }, [session.realtimeWebSocketUrl, session.member.id]);
-
-  return (
-    <SessionProvider
-      value={{
-        session,
-        workspaceId: session.member.workspaceId,
-        realtime,
-        connStatus,
-        logout: () => undefined,
-        replaceSessionMember,
-      }}
-    >
-      {/* 첫 실행 화면의 쓰기 게이트(`useOffline`)도 같은 연결 상태 모델을 읽는다(#5220). 셸과 같은 입력을 넣는 한 벌이다. */}
-      <ConnectionProvider>
-        <HashRouter useTransitions={false}>{children}</HashRouter>
-      </ConnectionProvider>
-    </SessionProvider>
-  );
-}
-
 // HashRouter, not BrowserRouter: the Tauri release build loads the bundle from
 // `tauri://localhost` with no server to rewrite deep paths, so the same routes
 // have to resolve identically in both runtimes (ADR-0133 "one codebase").
@@ -229,6 +181,10 @@ export function App() {
       window.removeEventListener("popstate", onHash);
     };
   }, []);
+
+  // 로그인 화면을 보는 동안 다음 화면을 받아 둔다(#8029). 저장된 로그인이 있으면 `main.tsx`가 시작할 때 이미 부른다.
+  const signingIn = session === null && status === "anonymous";
+  useEffect(() => (signingIn ? preloadWhenIdle(AFTER_SIGN_IN, 500) : undefined), [signingIn]);
 
   // Above the signed-in/anonymous split on purpose (MOMO-606): someone stuck on
   // the connect screen is the reader most likely to need the build that fixes
@@ -378,17 +334,12 @@ export function App() {
   // 않는다. 셸 안의 라우트(`ai-connect`)라 셸이 내려가지 않는다(#2893).
   if (capturePose !== null || firstRun === "first-agent") {
     return (
-      <FirstRunSession
+      <FirstRunScreens
         session={session}
         replaceSessionMember={replaceSessionMember}
-      >
-        {firstRun === "first-agent" ? (
-          <OnboardingFlow onLeave={bumpFirstRun} />
-        ) : (
-          // 캡처 자세(design 모드)만: 흐름을 지나지 않고 장 하나를 그대로 세운다. 멈춘 장도 쓰지 않는다.
-          <FirstAgentStage onContinue={bumpFirstRun} mode="onboarding" />
-        )}
-      </FirstRunSession>
+        flow={firstRun === "first-agent"}
+        onLeave={bumpFirstRun}
+      />
     );
   }
 
@@ -405,11 +356,11 @@ export function App() {
         <Route
           element={
             <RenderErrorBoundary
-              title="oort를 열지 못했습니다"
+              title="oort를 열지 못했어요"
               // 이 행동은 화면 이동이 아니라 로그아웃이다(서버 refresh token
               // 폐기 + 캐시 비우기). 그렇게 말하지 않으면 사용자는 돌아왔을 때
               // 왜 다시 로그인해야 하는지 모른다.
-              message="이 서버에서 받은 내용을 읽지 못했습니다. 로그아웃하면 연결 화면에서 서버 주소를 다시 고를 수 있습니다."
+              message="이 서버에서 받은 내용을 읽지 못했어요. 로그아웃하면 연결 화면에서 서버 주소를 다시 고를 수 있어요."
               retryLabel="로그아웃하고 연결 화면 열기"
               onRetry={() => {
                 // The cache that goes is the leaving account's (ADR-0227 D5).

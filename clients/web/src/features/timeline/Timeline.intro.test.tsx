@@ -264,7 +264,7 @@ describe("Timeline channel intro leading row", () => {
     expect(intro?.querySelector("h2")?.textContent).toBe("한지후 @jihu");
     expect(intro?.textContent).toContain("한지후님과의 대화를 시작하세요.");
     expect(intro?.textContent).toContain(
-      "여기 쓴 메시지는 둘만 봅니다. 참여자는 이 둘로 고정됩니다."
+      "둘만 보는 대화예요."
     );
     expect(intro?.querySelector("[data-testid='message-channel-intro-icon']")).not.toBeNull();
     expect(root.querySelector("[data-testid='timeline-empty-secondary']")).toBeNull();
@@ -284,7 +284,7 @@ describe("Timeline channel intro leading row", () => {
     expect(heading?.textContent).toBe("hermes");
     expect(heading?.className).toContain("text-agent");
     expect(intro?.textContent).toContain(DM_INTRO_STARTED);
-    expect(intro?.textContent).toContain("여기 쓴 메시지는 둘만 봅니다");
+    expect(intro?.textContent).toContain("둘만 보는 대화예요");
     expect(intro?.textContent).not.toContain("첫");
     expect(root.querySelector("[data-testid='timeline-empty-primary']")).toBeNull();
   });
@@ -301,12 +301,12 @@ describe("Timeline channel intro leading row", () => {
     });
     const intro = withHistory.querySelector("[data-testid='message-channel-intro']");
     expect(intro?.textContent).toContain(DM_INTRO_STARTED);
-    expect(intro?.textContent).toContain("여기 쓴 메시지는 이 대화에 있는 3명이 함께 봅니다.");
+    expect(intro?.textContent).toContain("이 대화에 있는 3명이 함께 봐요.");
     expect(intro?.textContent).not.toContain("둘만 봅니다");
     expect(intro?.textContent).not.toContain("이 둘로 고정");
     const empty = mount({ channelKind: "dm", channelName: "정하윤, 코메토 · 3명", peer: null, dmGroup: group, messages: [] });
     const first = empty.querySelector("[data-testid='timeline-empty']");
-    expect(first?.textContent).toContain("이 대화에 있는 3명이 함께 봅니다.");
+    expect(first?.textContent).toContain("이 대화에 있는 3명이 함께 봐요.");
     expect(first?.textContent).not.toContain("둘만 봅니다");
   });
 

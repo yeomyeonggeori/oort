@@ -175,17 +175,17 @@ describe("재우기 / 깨우기", () => {
     // Measured: pause writes one column and is read only by the three run
     // CREATION paths. The gateway routes never read it, so a claimed job runs
     // to completion — which is why the third sentence is here.
-    expect(PAUSE_EFFECT_NOTICE).toContain("새 실행이 시작되지 않습니다");
+    expect(PAUSE_EFFECT_NOTICE).toContain("새 실행이 시작되지 않아요");
     // 이 단정은 goal RN-C1에서 **고쳐졌지, 지워지지 않았다.**
     //
     // 예전 문장은 "이미 실행 중인 작업은 그대로 끝까지 갑니다"였고 두 가지를
     // 한꺼번에 뜻했다: ① 재우기는 도는 실행에 손대지 않는다 ② 멈출 방법이 아예
     // 없다. `POST …/agent-runs/{run}/cancel`이 이식되면서 ②만 거짓이 됐으므로
     // 잠가 둘 것은 ①이다 — 재우기가 무엇을 **하지 않는지**.
-    expect(PAUSE_EFFECT_NOTICE).toContain("재우기로 멈추지 않습니다");
+    expect(PAUSE_EFFECT_NOTICE).toContain("재우기로 멈추지 않아요");
     // 그리고 이제는 사람이 무엇을 할 수 있는지도 말해야 한다. 생긴 길을 말하지
     // 않는 것은 없는 길을 있다고 말하는 것과 같은 크기의 거짓말이다.
-    expect(PAUSE_EFFECT_NOTICE).toContain("중단할 수 있습니다");
+    expect(PAUSE_EFFECT_NOTICE).toContain("중단할 수 있어요");
     // 그렇다고 재우기를 취소로 재포장하지도 않는다. 이 세 줄이 그 경계다.
     //
     // `취소` 금지는 **원래 있던 잠금이고, 복원한 것이다.** RN-C1 첫 판이 그것을
@@ -210,7 +210,7 @@ describe("재우기 / 깨우기", () => {
 
   it("explains a refusal instead of asking for a doomed retry", () => {
     const forbidden = pauseFailureCopy(ko, true, new ApiError(403, "agent owner required"));
-    expect(forbidden).toContain("재우지 못했습니다");
+    expect(forbidden).toContain("재우지 못했어요");
     expect(forbidden).toContain("워크스페이스 관리자나 그 에이전트를 맡은 사람만");
     expect(forbidden).not.toContain("다시 시도");
   });
@@ -226,7 +226,7 @@ describe("재우기 / 깨우기", () => {
       new Error("unexpected"),
     ]) {
       const copy = pauseFailureCopy(ko, false, error);
-      expect(copy).toMatch(/^깨우지 못했습니다\./);
+      expect(copy).toMatch(/^깨우지 못했어요\./);
       expect(copy).not.toMatch(/\d{3}/);
       expect(copy).not.toMatch(/[A-Za-z]{4}/);
     }
@@ -244,10 +244,10 @@ describe("재우기 / 깨우기", () => {
 
   it("writes a receipt that says what changed, with the right particle", () => {
     // 김인턴 ends in a consonant, 헤르메스 does not.
-    expect(pauseReceipt("김인턴", true)).toContain("김인턴을 재웠습니다.");
-    expect(pauseReceipt("헤르메스", true)).toContain("헤르메스를 재웠습니다.");
+    expect(pauseReceipt("김인턴", true)).toContain("김인턴을 재웠어요.");
+    expect(pauseReceipt("헤르메스", true)).toContain("헤르메스를 재웠어요.");
     expect(pauseReceipt("김인턴", true)).toContain(PAUSE_EFFECT_NOTICE);
-    expect(pauseReceipt("김인턴", false)).toContain("김인턴을 깨웠습니다.");
+    expect(pauseReceipt("김인턴", false)).toContain("김인턴을 깨웠어요.");
   });
 });
 
@@ -262,7 +262,7 @@ describe("고를 수 있는 모델", () => {
     // The decoder answers null for an absent, empty, blank or duplicated array,
     // exactly so this branch is reachable and cannot be mistaken for "no models".
     expect(allowedModelsSummary(null)).toBe(
-      "이 서버가 고를 수 있는 모델 목록을 주지 않았습니다."
+      "이 서버가 고를 수 있는 모델 목록을 주지 않았어요."
     );
   });
 });
@@ -300,11 +300,11 @@ describe("지금 이거 꺼도 되나 — 세션 상태까지 읽고 답한다",
 
   it("gives D5's sentence to a session that is actually running", () => {
     const app = sessionSurvival(session({ status: "running" }), APP);
-    expect(app.sentence).toBe("그 컴퓨터를 끄거나 앱을 닫으면 이 작업도 멈춥니다.");
+    expect(app.sentence).toBe("그 컴퓨터를 끄거나 앱을 닫으면 이 작업도 멈춰요.");
     expect(app.atRisk).toBe(true);
 
     const cloud = sessionSurvival(session({ status: "running" }), CLOUD);
-    expect(cloud.sentence).toContain("폰을 꺼도 계속됩니다");
+    expect(cloud.sentence).toContain("폰을 꺼도 계속돼요");
     expect(cloud.atRisk).toBe(false);
   });
 
@@ -316,11 +316,11 @@ describe("지금 이거 꺼도 되나 — 세션 상태까지 읽고 답한다",
     for (const hosts of [APP, CLOUD, undefined]) {
       const over = sessionSurvival(session({ status: "ended" }), hosts);
       expect(over.sentence).toBe(
-        "끝난 작업입니다. 지금 무엇을 꺼도 이 작업에는 영향이 없습니다."
+        "끝난 작업이에요. 지금 무엇을 꺼도 이 작업에는 영향이 없어요."
       );
       expect(over.atRisk).toBe(false);
       expect(over.sentence).not.toContain("멈춥니다");
-      expect(over.sentence).not.toContain("계속됩니다");
+      expect(over.sentence).not.toContain("계속돼요");
     }
   });
 
@@ -328,19 +328,19 @@ describe("지금 이거 꺼도 되나 — 세션 상태까지 읽고 답한다",
     // `idle` is not ended: the host still holds the session and its PTY. So
     // something is still at stake — just not a job in flight.
     const app = sessionSurvival(session({ status: "idle" }), APP);
-    expect(app.sentence).toBe("그 컴퓨터를 끄거나 앱을 닫으면 이 세션도 닫힙니다.");
+    expect(app.sentence).toBe("그 컴퓨터를 끄거나 앱을 닫으면 이 세션도 닫혀요.");
     expect(app.atRisk).toBe(true);
 
     const cloud = sessionSurvival(session({ status: "idle" }), CLOUD);
     expect(cloud.sentence).toBe(
-      "이 세션은 클라우드가 들고 있습니다. 폰을 꺼도 남아 있습니다."
+      "이 세션은 클라우드가 들고 있어요. 폰을 꺼도 남아 있어요."
     );
     expect(cloud.atRisk).toBe(false);
   });
 
   it("tells an orphaned session where it can be picked up", () => {
     const lost = sessionSurvival(session({ status: "orphaned" }), APP);
-    expect(lost.sentence).toContain("호스트와 연결이 끊겼습니다");
+    expect(lost.sentence).toContain("호스트와 연결이 끊겼어요");
     expect(lost.sentence).toContain("데스크탑에서");
     expect(lost.atRisk).toBe(false);
   });
@@ -349,14 +349,14 @@ describe("지금 이거 꺼도 되나 — 세션 상태까지 읽고 답한다",
     for (const status of ["running", "idle"] as const) {
       const unknown = sessionSurvival(session({ status }), undefined);
       expect(unknown.tier.key).toBe("unknown");
-      expect(unknown.sentence).toContain("무엇을 꺼도 되는지 말할 수 없습니다");
+      expect(unknown.sentence).toContain("무엇을 꺼도 되는지 말할 수 없어요");
       expect(unknown.atRisk).toBe(false);
     }
   });
 
   it("answers an ENDED session even without the registry, because nothing is at stake", () => {
     expect(sessionSurvival(session({ status: "ended" }), undefined).sentence).toContain(
-      "영향이 없습니다"
+      "영향이 없어요"
     );
   });
 
@@ -365,7 +365,7 @@ describe("지금 이거 꺼도 되나 — 세션 상태까지 읽고 답한다",
     // widened `status: string` precisely so a fifth state cannot make it throw
     // or, worse, fall through to a reassuring branch.
     const odd = sessionSurvival({ ...session(), status: "hibernating" }, APP);
-    expect(odd.sentence).toContain("말할 수 없습니다");
+    expect(odd.sentence).toContain("말할 수 없어요");
     expect(odd.atRisk).toBe(false);
   });
 });
@@ -406,7 +406,7 @@ describe("그 에이전트가 연 작업 세션", () => {
 
   it("will not call an empty list silence while the run history is unreadable", () => {
     expect(noSessionsDetail(false)).toContain("조용한 것인지 안 보이는 것인지는");
-    expect(noSessionsDetail(true)).toBe("이 에이전트가 연 작업 세션이 없습니다.");
+    expect(noSessionsDetail(true)).toBe("이 에이전트가 연 작업 세션이 없어요.");
     expect(noSessionsDetail(true)).not.toContain("조용한 것인지");
   });
 

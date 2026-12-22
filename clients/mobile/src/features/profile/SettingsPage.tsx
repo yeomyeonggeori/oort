@@ -471,7 +471,7 @@ function ThemePage(): React.JSX.Element {
     <View style={styles.themePage}>
       <ThemeControl />
       <Sentence style={styles.caption}>
-        이 기기에서만 적용됩니다. 데스크탑과 웹의 테마는 따로 고릅니다.
+        이 기기에서만 적용돼요. 데스크탑과 웹의 테마는 따로 골라요.
       </Sentence>
     </View>
   );
@@ -736,7 +736,7 @@ export function SettingsContent({
           accessory="chevron"
           onPress={onOpenTheme}
           accessibilityLabel={`테마, ${themeValue}`}
-          accessibilityHint="화면 모드, 테마, 강조색을 고릅니다."
+          accessibilityHint="화면 모드, 테마, 강조색을 골라요."
           testID="profile-theme-row"
         />
         {onOpenLinkPreview ? <LinkPreviewSettingRow onPress={onOpenLinkPreview} /> : null}
@@ -754,7 +754,7 @@ export function SettingsContent({
             accessibilityLabel={formatMessage('presence.statusDialog.menuAria', {
               line: customLine ?? '없음',
             })}
-            accessibilityHint="이모지와 짧은 글, 사라질 때를 고릅니다."
+            accessibilityHint="이모지와 짧은 글, 사라질 때를 골라요."
             testID="profile-status-row"
           />
         </GroupCard>
@@ -1028,7 +1028,7 @@ export function SettingsContent({
           accessory="chevron"
           onPress={onOpenDeviceKey}
           accessibilityLabel={formatMessage('auth.phoneKeyStatus.rowAccessibility', {badge: deviceKeyBadge})}
-          accessibilityHint="이 폰이 에이전트에게 지시할 수 있는지와 지문을 봅니다."
+          accessibilityHint="이 폰이 에이전트에게 지시할 수 있는지와 지문을 봐요."
           testID="profile-device-key-row"
         />
         {devTools.visible && onOpenDevTools ? (
@@ -1077,7 +1077,7 @@ export function SettingsContent({
             <View style={styles.confirmCopy}>
               <Sentence style={styles.confirmTitle}>로그아웃할까요?</Sentence>
               <Sentence style={styles.confirmText}>
-                로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다.
+                로그아웃하면 이 기기에 쓰다 만 초안이 지워져요.
               </Sentence>
             </View>
             <View
@@ -1122,7 +1122,7 @@ export function SettingsContent({
         style={styles.version}
         testID="profile-version"
         onLongPress={copyDiagnostics}
-        accessibilityHint="길게 누르면 연결 기록을 복사합니다.">
+        accessibilityHint="길게 누르면 연결 기록을 복사해요.">
         {diagCopied ? '연결 기록 복사됨' : currentAppVersionLabel()}
       </Text>
     </>
