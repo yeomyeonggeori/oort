@@ -51,8 +51,8 @@ use momo_agent::{
     consume_run_step_in_tx, create_agent_run_in_tx, evaluate_a2a_spawn, inherited_depth,
     load_a2a_gate_snapshot_in_tx, load_mention_candidates_in_tx, mention_diagnostic_detail,
     mention_job_broadcast_payload, mention_job_payload, mention_run_input, paused_mention_body,
-    paused_mention_props, resolve_mention_routing, A2aBlock, A2aLimits, MentionCandidate,
-    MentionTrigger, NewAgentRun, RunTrigger, SKIP_CONNECTOR_OWNER_NON_OWNER,
+    paused_mention_props, resolve_mention_routing_with_shared_runner, A2aBlock, A2aLimits,
+    MentionCandidate, MentionTrigger, NewAgentRun, RunTrigger, SKIP_CONNECTOR_OWNER_NON_OWNER,
     SKIP_OWNER_ONLY_NON_OWNER,
 };
 use momo_db::audit::{write_audit, AuditEntry};
@@ -131,6 +131,16 @@ pub struct A2aRouting {
 pub async fn route_a2a_mentions_in_tx(
     conn: &mut PgConnection,
     send: A2aSend<'_>,
+) -> Result<A2aRouting, DbError> {
+    route_a2a_mentions_with_shared_runner_in_tx(conn, send, &[]).await
+}
+
+/// Same as [`route_a2a_mentions_in_tx`], enforcing the worker's
+/// `MOMO_SHARED_RUNNER_ALLOWED_MODELS` restriction for shared-runner personal profiles (#7791).
+pub async fn route_a2a_mentions_with_shared_runner_in_tx(
+    conn: &mut PgConnection,
+    send: A2aSend<'_>,
+    shared_runner_allowed_models: &[String],
 ) -> Result<A2aRouting, DbError> {
     let mut routing = A2aRouting::default();
     if send.body.trim().is_empty() {
@@ -336,7 +346,11 @@ pub async fn route_a2a_mentions_in_tx(
         // The agent's own profile decides, and an unusable preference is
         // ignored + audited exactly as it is on the human path (ADR-0131 D2) —
         // which is why this cannot return the `Err` the route has to surface.
-        let routing_choice = match resolve_mention_routing(agent, None) {
+        let routing_choice = match resolve_mention_routing_with_shared_runner(
+            agent,
+            None,
+            shared_runner_allowed_models,
+        ) {
             Ok(resolved) => resolved,
             Err(invalid) => {
                 // Structurally unreachable (every refusal in the chain belongs
@@ -842,6 +856,7 @@ mod tests {
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
             personal_external: None,
+            is_shared_runner_profile: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
             classification: Some(momo_agent::AgentClassification::Team),

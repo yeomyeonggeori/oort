@@ -2755,3 +2755,121 @@ async fn acc_approval_resolved_and_subscription_disabled_pg() {
         assert!(!wire.contains(&gone_secret), "secret leaked: {wire}");
     }
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #7733 migration + bootstrap_roles.sql"]
+async fn acc_private_zero_admin_auto_pause_drops_queued_deliveries() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    clear_other_pending_webhooks(&su).await;
+    let ws = seed_workspace(&su, "priv7733").await;
+    let priv_ch = seed_channel(
+        &su,
+        &ws,
+        "private",
+        Some("priv-queue-7733"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    let (sub_id, rx) = install_subscription(&su, &ws, &["mention"]).await;
+    sqlx::query(
+        "UPDATE event_subscription \
+            SET scope = 'channels', channel_ids = $2, approved_private_channel_id = $3 \
+          WHERE id = $1",
+    )
+    .bind(sub_id)
+    .bind(vec![priv_ch])
+    .bind(priv_ch)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Enqueue 1 delivery while enabled.
+    {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(ws.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(priv_ch, ws.owner, "queued-before-pause");
+        msg.props = json!({"mention_member_ids": [ws.peer_a.to_string()]});
+        momo_messaging::send_message_in_tx(&mut tx, ws.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(outbox_rows(&su, sub_id).await.len(), 1);
+
+    // Last workspace admin leaves priv_ch -> reconcile pauses sub_id.
+    with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE membership SET left_at = now() \
+                  WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
+            )
+            .bind(ws.workspace)
+            .bind(priv_ch)
+            .bind(ws.owner)
+            .execute(&mut *conn)
+            .await?;
+            momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                conn,
+                ws.workspace,
+                ws.owner,
+                Some(priv_ch),
+            )
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
+
+    // Queued delivery is skipped (0 HTTP requests).
+    let mut cfg = SenderConfig::for_target(database_url(), TEST_MASTER_KEY)
+        .with_channel_subscriptions_enabled(true);
+    cfg.allow_development_http = true;
+    let stats = WebhookSender::new(momo_relay_pool().await, LoopbackTransport, cfg)
+        .drain_to_empty()
+        .await;
+    assert_eq!(stats.delivered, 0, "{stats:?}");
+    assert_eq!(stats.skipped, 1, "{stats:?}");
+    assert!(
+        rx.log.lock().unwrap().is_empty(),
+        "queued row must not be sent after auto-pause"
+    );
+
+    // New message after auto-pause creates 0 new outbox rows.
+    {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(ws.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(priv_ch, ws.peer_a, "after-pause");
+        msg.props = json!({"mention_member_ids": [ws.owner.to_string()]});
+        momo_messaging::send_message_in_tx(&mut tx, ws.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(outbox_rows(&su, sub_id).await.len(), 1);
+}

@@ -87,6 +87,11 @@ pub const MODEL_VAULT_MASTER_KEY_REF_ENV: &str = "MODEL_VAULT_MASTER_KEY_REF";
 pub const MODEL_VAULT_WRAP_GENERATION_ENV: &str = "MODEL_VAULT_WRAP_GENERATION";
 /// Instance identifier already shared across the server (`MOMO_INSTANCE_ID`).
 pub const MOMO_INSTANCE_ID_ENV: &str = "MOMO_INSTANCE_ID";
+/// Switch closing legacy format-1 envelope reads on workers after reseal cutoff (ADR-0228 D4 금2).
+/// Default ON (`true`); only exact `"false"` closes legacy format-1 reads.
+pub const MODEL_VAULT_LEGACY_READ_ENV: &str = "MODEL_VAULT_LEGACY_READ_ENABLED";
+/// Optional path to the DB-external monotonic change epoch & revocation ledger (ADR-0228 D4 금2).
+pub const MODEL_VAULT_EPOCH_LEDGER_PATH_ENV: &str = "MODEL_VAULT_EPOCH_LEDGER_PATH";
 
 const DEK_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
@@ -154,6 +159,10 @@ pub enum VaultError {
     InvalidUtf8,
     #[error("model vault legacy inventory requires the designated operational role")]
     UnauthorizedInventoryRole,
+    #[error("legacy model envelope reads are closed on this worker")]
+    LegacyReadClosed,
+    #[error("model vault requires restore epoch reconciliation before external use")]
+    RestoreSyncRequired,
 }
 
 /// Symbolic configuration errors returned when model vault environment
@@ -220,6 +229,10 @@ pub enum ModelCredentialPurpose {
     InstanceTeamFallback,
     /// Workspace/member-scoped `personal_provider_link` (legacy admin-assigned personal key).
     LegacyPersonalAssigned,
+    /// Workspace-scoped `workspace_provider_link` primary key (slot 0, ADR-0228 발1 #7794).
+    WorkspaceTeamPrimary,
+    /// Workspace-scoped `workspace_provider_link` fallback key (slot 1..=8, ADR-0228 발1 #7794).
+    WorkspaceTeamFallback,
 }
 
 impl ModelCredentialPurpose {
@@ -228,6 +241,8 @@ impl ModelCredentialPurpose {
             ModelCredentialPurpose::InstanceTeamPrimary => "instance_team_primary",
             ModelCredentialPurpose::InstanceTeamFallback => "instance_team_fallback",
             ModelCredentialPurpose::LegacyPersonalAssigned => "legacy_personal_assigned",
+            ModelCredentialPurpose::WorkspaceTeamPrimary => "workspace_team_primary",
+            ModelCredentialPurpose::WorkspaceTeamFallback => "workspace_team_fallback",
         }
     }
 }
@@ -242,6 +257,9 @@ pub enum ModelCredentialScope {
         workspace_id: Uuid,
         owner_member_id: Uuid,
     },
+    /// Workspace-scoped team key: binds workspace only (slot kind is in `purpose`;
+    /// fallback `position` is excluded so reordering preserves credential identity).
+    Workspace { workspace_id: Uuid },
 }
 
 /// Authoritative ledger binding authenticated by a v2 envelope.
@@ -292,6 +310,16 @@ impl ModelVaultBinding {
                 }
                 if owner_member_id.is_nil() {
                     return Err(VaultError::InvalidBinding("owner_member_id"));
+                }
+                Ok(())
+            }
+            (
+                ModelCredentialPurpose::WorkspaceTeamPrimary
+                | ModelCredentialPurpose::WorkspaceTeamFallback,
+                ModelCredentialScope::Workspace { workspace_id },
+            ) => {
+                if workspace_id.is_nil() {
+                    return Err(VaultError::InvalidBinding("workspace_id"));
                 }
                 Ok(())
             }
@@ -523,8 +551,21 @@ impl ModelVaultConfig {
             key_ring: ModelVaultKeyRing::with_single(active),
             legacy_master_key: SecretBytes::from_str(master_key),
             max_body_generation: None,
+            legacy_read_enabled: true,
         })
     }
+}
+
+/// Parse `MODEL_VAULT_LEGACY_READ_ENABLED` (default `true`; `"false"` closes legacy v1 reads).
+pub fn parse_legacy_read_enabled(raw: Option<&str>) -> bool {
+    raw.is_none_or(|v| v.trim() != "false")
+}
+
+/// Parse `MODEL_VAULT_EPOCH_LEDGER_PATH` (unset or empty -> `None`).
+pub fn parse_epoch_ledger_path(raw: Option<&str>) -> Option<std::path::PathBuf> {
+    raw.map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
 }
 
 /// Sensitive byte buffer scrubbed on drop and always `<redacted>` in `Debug`.
@@ -634,6 +675,10 @@ impl ModelVaultMasterKey {
         self.wrap_generation
     }
 
+    pub(crate) fn secret_str(&self) -> Result<&str, VaultError> {
+        self.secret.as_str()
+    }
+
     fn derive_kek(&self) -> KeyEncryptionKey {
         derive_kek_v2(self.secret.as_bytes())
     }
@@ -672,6 +717,9 @@ pub struct ModelVaultReader {
     legacy_master_key: SecretBytes,
     /// Optional upper bound on accepted `body_generation` (for generation policy tests).
     pub max_body_generation: Option<u32>,
+    /// Whether confirmed-unmigrated legacy v1 envelopes may still be opened (ADR-0228 D4 금2).
+    /// Setting this to `false` after reseal closes format-1 downgrade bypasses (0 successes).
+    pub legacy_read_enabled: bool,
 }
 
 impl fmt::Debug for ModelVaultReader {
@@ -681,6 +729,7 @@ impl fmt::Debug for ModelVaultReader {
             .field("key_ring", &self.key_ring)
             .field("legacy_master_key", &"<redacted>")
             .field("max_body_generation", &self.max_body_generation)
+            .field("legacy_read_enabled", &self.legacy_read_enabled)
             .finish()
     }
 }
@@ -699,7 +748,13 @@ impl ModelVaultReader {
             key_ring,
             legacy_master_key: SecretBytes::from_str(legacy_master_key),
             max_body_generation: None,
+            legacy_read_enabled: true,
         })
+    }
+
+    pub fn with_legacy_read_enabled(mut self, enabled: bool) -> Self {
+        self.legacy_read_enabled = enabled;
+        self
     }
 
     pub fn legacy_master_key_str(&self) -> Result<&str, VaultError> {
@@ -922,6 +977,10 @@ pub fn build_body_aad(binding: &ModelVaultBinding) -> Result<Vec<u8>, VaultError
             push_u8(&mut out, 0x08, 0x02);
             push_lp(&mut out, 0x09, workspace_id.as_bytes());
             push_lp(&mut out, 0x0a, owner_member_id.as_bytes());
+        }
+        ModelCredentialScope::Workspace { workspace_id } => {
+            push_u8(&mut out, 0x08, 0x03);
+            push_lp(&mut out, 0x09, workspace_id.as_bytes());
         }
     }
     Ok(out)
@@ -1367,6 +1426,20 @@ pub fn check_absent_master_key(
     columns: &ModelEnvelopeColumns,
     legacy_ciphertext: &[u8],
 ) -> Result<(), VaultError> {
+    check_absent_master_key_with_policy(columns, legacy_ciphertext, true)
+}
+
+/// Absent-master check respecting `legacy_read_enabled` (ADR-0228 D4 금2):
+/// once legacy reads are closed, even confirmed-unmigrated format-1 rows close
+/// with [`VaultError::LegacyReadClosed`] instead of falling back to env keys.
+pub fn check_absent_master_key_with_policy(
+    columns: &ModelEnvelopeColumns,
+    legacy_ciphertext: &[u8],
+    legacy_read_enabled: bool,
+) -> Result<(), VaultError> {
+    if !legacy_read_enabled {
+        return Err(VaultError::LegacyReadClosed);
+    }
     if !columns.is_confirmed_unmigrated() {
         return Err(VaultError::MissingMasterKey);
     }
@@ -1395,6 +1468,9 @@ pub fn open_stored_model_secret(
     reader: &ModelVaultReader,
 ) -> Result<OpenedModelSecret, ModelOpenError> {
     if columns.is_confirmed_unmigrated() {
+        if !reader.legacy_read_enabled {
+            return Err(ModelOpenError::VaultClosed(VaultError::LegacyReadClosed));
+        }
         let Some(&version_byte) = legacy_ciphertext.first() else {
             return Err(ModelOpenError::LegacyUnreadable(
                 CryptoError::MalformedCiphertext,
@@ -1493,7 +1569,7 @@ pub fn open_stored_model_secret(
 // ---------------------------------------------------------------------------
 
 /// Which table holds a row examined by the legacy inventory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LegacyRowTable {
     ProviderLink,
@@ -1570,6 +1646,79 @@ pub struct ModelVaultLegacyInventory {
     pub installation_owned_team_rows: usize,
     /// Number of legacy primary/fallback rows auto-registered as workspace team keys (always 0).
     pub auto_registered_workspace_team_keys: usize,
+}
+
+/// Why legacy format-1 reads cannot yet be retired (ADR-0228 D4 금2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LegacyCutoffBlocked {
+    /// Active legacy rows remain that are not in the approved quarantine list.
+    UnapprovedLegacyRemaining { remaining: usize },
+    /// Quarantined rows do not exactly match the approved quarantine list.
+    QuarantineListMismatch {
+        unapproved: Vec<(LegacyRowTable, Uuid)>,
+        missing_from_inventory: Vec<(LegacyRowTable, Uuid)>,
+    },
+}
+
+impl ModelVaultLegacyInventory {
+    /// Active (non-revoked) legacy format-1 rows still awaiting reseal or quarantine approval.
+    pub fn remaining_active_legacy_count(&self) -> usize {
+        self.counts.primary
+            + self.counts.enabled_fallback
+            + self.counts.disabled_fallback
+            + self.counts.active_personal
+    }
+
+    /// Installation-level team legacy format-1 rows (primary + enabled/disabled backups),
+    /// matching `installation.envelope_formats.legacyV1` in `routes/vault_status.rs`.
+    pub fn remaining_team_legacy_count(&self) -> usize {
+        self.counts.primary + self.counts.enabled_fallback + self.counts.disabled_fallback
+    }
+
+    /// Verify that legacy format-1 reads may be closed: active legacy remaining is 0
+    /// OR strictly equals the approved quarantine list, and every quarantined row
+    /// (including unknown format) is explicitly approved (ADR-0228 D4 금2).
+    pub fn check_legacy_cutoff_ready(
+        &self,
+        approved_quarantine: &[(LegacyRowTable, Uuid)],
+    ) -> Result<(), LegacyCutoffBlocked> {
+        use std::collections::BTreeSet;
+        let actual_q: BTreeSet<(LegacyRowTable, Uuid)> = self
+            .quarantine
+            .iter()
+            .map(|q| (q.source_table, q.row_id))
+            .collect();
+        let approved_q: BTreeSet<(LegacyRowTable, Uuid)> =
+            approved_quarantine.iter().copied().collect();
+        if actual_q != approved_q {
+            return Err(LegacyCutoffBlocked::QuarantineListMismatch {
+                unapproved: actual_q.difference(&approved_q).copied().collect(),
+                missing_from_inventory: approved_q.difference(&actual_q).copied().collect(),
+            });
+        }
+        let quarantined_active_legacy = self
+            .quarantine
+            .iter()
+            .filter(|q| {
+                matches!(
+                    q.category,
+                    LegacyRowCategory::Primary
+                        | LegacyRowCategory::EnabledFallback
+                        | LegacyRowCategory::DisabledFallback
+                        | LegacyRowCategory::ActivePersonal
+                )
+            })
+            .count();
+        let unapproved_remaining = self
+            .remaining_active_legacy_count()
+            .saturating_sub(quarantined_active_legacy);
+        if unapproved_remaining > 0 {
+            return Err(LegacyCutoffBlocked::UnapprovedLegacyRemaining {
+                remaining: unapproved_remaining,
+            });
+        }
+        Ok(())
+    }
 }
 
 /// Input projection of one ledger row for [`inventory_model_vault_rows`].

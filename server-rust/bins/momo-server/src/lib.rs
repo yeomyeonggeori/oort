@@ -309,9 +309,16 @@ pub struct AppState {
     pub team_agent_archive_enabled: bool,
     /// ADR-0228 D3 (#7757): installation ceilings for per-requester team subscription turn limits.
     pub team_subscription_turn_caps: momo_agent::team_subscription::TeamSubscriptionTurnCaps,
+    /// ADR-0229 D3 · R13~R15 (#7756): personal-to-team agent promotion switch
+    /// (`MOMO_AGENT_PROMOTION_ENABLED`, default **off**). While off, new promotion proposals
+    /// and decisions are refused before any DB access while already-promoted agents stay intact.
+    pub agent_promotion_enabled: bool,
     /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
     pub shared_runner_profiles_enabled: bool,
+    /// ADR-0228 D2 · 로8 (#7791): optional operator-declared model list offered by the shared
+    /// runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`). Empty uses the measured provider catalog.
+    pub shared_runner_allowed_models: Vec<String>,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -580,7 +587,9 @@ impl AppState {
             team_agent_archive_enabled: false,
             team_subscription_turn_caps:
                 momo_agent::team_subscription::TeamSubscriptionTurnCaps::default(),
+            agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
+            shared_runner_allowed_models: Vec::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
@@ -1081,10 +1090,24 @@ impl AppState {
         self
     }
 
+    /// Enable or disable personal-to-team agent promotion
+    /// (`MOMO_AGENT_PROMOTION_ENABLED`, ADR-0229 D3 · R13~R15, #7756). Default: off.
+    pub fn with_agent_promotion_enabled(mut self, enabled: bool) -> Self {
+        self.agent_promotion_enabled = enabled;
+        self
+    }
+
     /// Enable or disable shared-runner personal profile creation
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, ADR-0228, #7702). Default: off.
     pub fn with_shared_runner_profiles_enabled(mut self, enabled: bool) -> Self {
         self.shared_runner_profiles_enabled = enabled;
+        self
+    }
+
+    /// Override the model list offered by the shared runner
+    /// (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`, ADR-0228 D2, #7791).
+    pub fn with_shared_runner_allowed_models(mut self, models: Vec<String>) -> Self {
+        self.shared_runner_allowed_models = models;
         self
     }
 
@@ -1651,12 +1674,14 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/channels/{ch}/members/{member}/role",
             patch(routes::member_lifecycle::change_channel_role),
         )
-        // ADR-0229 D3 · R24 (#6646) — inspect or downgrade one agent's channel read grant.
-        // Full human app session only; never on agent or developer token route tables.
+        // ADR-0229 D3 · R24 · R28 (#6646 · #7758) — inspect, downgrade, or directly revoke
+        // one agent's channel read grant. Full human app session only; never on agent or
+        // developer token route tables.
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant",
             get(routes::channels::get_agent_read_grant)
-                .patch(routes::channels::downgrade_agent_read_grant),
+                .patch(routes::channels::downgrade_agent_read_grant)
+                .delete(routes::channels::revoke_agent_read_grant),
         )
         // ADR-0229 R23 · R24 (#7663) — in-channel access request cards, approval/decline, and
         // out-of-channel / execution-place-change admin notifications.
@@ -2525,6 +2550,26 @@ pub fn build_app(state: AppState) -> Router {
             get(routes::model_key_limits::get_workspace_cap)
                 .put(routes::model_key_limits::put_workspace_cap),
         )
+        // #7792 (ADR-0147 389·444·538줄 · ADR-0228 281줄 · 로18-2-후속) — 불명 4건 정지·알림 조회와
+        // 권한자 확인 해제(팀 키=공간 주인·관리자, 개인 키=키 주인; 잔액 변화 0 · 재전송 0).
+        .route(
+            "/v1/workspaces/{ws}/model-key-unknown-holds",
+            get(routes::model_key_limits::list_unknown_holds),
+        )
+        .route(
+            "/v1/workspaces/{ws}/model-key-unknown-holds/{hold_id}/confirm",
+            post(routes::model_key_limits::confirm_unknown_hold),
+        )
+        // #7995 (#7701 · #7252 · ADR-0147 389·392·535–540줄) — 미결 불명 시도 조회와
+        // 청구 근거 기반 건별 정산(model_key_ledger_close_unknown 연결; 정지 해제는 따로 유지).
+        .route(
+            "/v1/workspaces/{ws}/model-key-unknown-attempts",
+            get(routes::model_key_limits::list_unknown_attempts),
+        )
+        .route(
+            "/v1/workspaces/{ws}/model-key-unknown-attempts/{attempt_id}/close",
+            post(routes::model_key_limits::close_unknown_attempt),
+        )
         // #7757 (ADR-0228 D3 · 로9 구독 차례) — 팀 구독 차례 정책 · 로그인 재연결 · 관리자 알림.
         .route(
             "/v1/workspaces/{ws}/team-subscription-turns/policy",
@@ -2538,6 +2583,19 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/team-subscription-turns/notifications",
             get(routes::team_subscription_turns::list_notifications),
+        )
+        // #7794 (ADR-0228 D3/D4 발1 · ADR-0229 R36) — 공간별 팀 키 등록 · 조회 · 용도 전환 · 회수.
+        .route(
+            "/v1/workspaces/{ws}/team-keys",
+            get(routes::workspace_team_keys::list).post(routes::workspace_team_keys::create),
+        )
+        .route(
+            "/v1/workspaces/{ws}/team-keys/{key_id}",
+            patch(routes::workspace_team_keys::update),
+        )
+        .route(
+            "/v1/workspaces/{ws}/team-keys/{key_id}/revoke",
+            post(routes::workspace_team_keys::revoke),
         )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
@@ -2811,6 +2869,33 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/agents/{agent}/classification-confirmations",
             post(routes::agent_classification::confirm),
         )
+        // #7756 (ADR-0229 D1-4 · R13~R15 · D3) & #7787 (R16 · ADR-0198 D9) —
+        // personal-to-team agent promotion, team transfer, revert to personal, and
+        // former-owner personal connection detach. Full human app session only.
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/promotion-proposals",
+            post(routes::agent_promotion::propose),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/promotion-proposals/{proposal}/decisions",
+            post(routes::agent_promotion::decide),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/transfer-to-team",
+            post(routes::agent_promotion::transfer_to_team),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/revert-to-personal",
+            post(routes::agent_promotion::revert_to_personal),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/personal-connections/detach",
+            post(routes::agent_promotion::detach_personal_connections),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-ownership-notifications",
+            get(routes::agent_promotion::list_ownership_notifications),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}",
             patch(routes::agents::rename),
@@ -2878,6 +2963,17 @@ pub fn build_app(state: AppState) -> Router {
             put(routes::shared_runner_profiles::designate_creator)
                 .delete(routes::shared_runner_profiles::revoke_creator),
         )
+        // #7791 (ADR-0228 D2 · 로8 · ADR-0229 R04 · R73) — designated active non-guest human
+        // creates, reads, and updates their own personal profile on the shared runner.
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profiles",
+            post(routes::shared_runner_profiles::create_profile),
+        )
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profiles/{agent}",
+            get(routes::shared_runner_profiles::get_profile)
+                .patch(routes::shared_runner_profiles::update_profile),
+        )
         // #3873 (ADR-0147 증보 2026-10-16) — which AI link an agent is pinned to.
         // Instance operator only (both verbs); absent from the agent-route
         // allow-list, so an agent bearer cannot reach it.
@@ -2910,6 +3006,10 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
             put(routes::agent_team_memory_grants::put_owner_opt_out),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery",
+            put(routes::agent_team_memory_grants::put_teammate_device_delivery),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/provider-pin",
@@ -3038,6 +3138,10 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/webhooks/{installation}/rotate",
             post(routes::webhooks::rotate),
+        )
+        .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/assignee-decision",
+            post(routes::webhooks::decide_assignee),
         )
         .route(
             "/v1/workspaces/{ws}/webhooks/{installation}",

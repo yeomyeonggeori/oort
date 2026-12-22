@@ -15,6 +15,8 @@
 //! | `new_vault_tables_pass_rls_force_lockdown_and_zero_new_bypassrls_roles` | #13 | `ENABLE/FORCE RLS`, `file-vault-originals-lockdown`을 빼거나 새 `BYPASSRLS` 역할을 추가함 |
 //! | `hidden_item_add_and_remove_never_advance_revision_or_updated_at_for_non_readers` | #16 | `add_file_collection_item_in_tx`/`remove_file_collection_item_in_tx`가 `file_collection.revision`/`updated_at`을 직접 올리거나 `visible_item_events` 권한 필터를 뺌 |
 //! | `collection_item_writes_enforce_channel_membership_and_read_floor` | #17 | `load_authorized_item_source_for_write_in_tx`에서 채널 멤버, DM 차단, 또는 `ms.history_from_seq` 하한 검사를 뺌 |
+//! | `confidential_anchor_channel_blocks_vault_reads_and_range_preserves_original_and_delete` | #7827 AC-1 · AC-2 · AC-3 | `VAULT_ORIGINAL_ANCHOR_POLICY_OPEN` 또는 `load_readable_vault_original_attachment_in_tx`의 `content_policy` 검사를 뺌 |
+//! | `publish_vault_original_rejects_confidential_and_serializes_concurrent_races` | #7828 AC-1 · AC-2 · AC-3 | `publish_vault_original_in_tx`의 `publish_policy` 기밀 검사 또는 `channel`/`membership`/`channel_file_policy` 잠금을 뺌 |
 //!
 //! `#[ignore]` — 격리 PostgreSQL (`DATABASE_URL`)에 신규 `file_vault_originals` migration과
 //! `bootstrap_roles.sql`을 적용한 뒤 실행한다:
@@ -3631,4 +3633,486 @@ async fn collection_item_writes_enforce_channel_membership_and_read_floor() {
     remove_item(&app, ws, owner.id, col_ws, att_priv_vault)
         .await
         .expect("owner removes readable vault original item");
+}
+
+struct ConfHarness<'a> {
+    su: &'a PgPool,
+    app: &'a PgPool,
+    http: reqwest::Client,
+    base: String,
+    ws: Uuid,
+    now: DateTime<Utc>,
+}
+
+impl ConfHarness<'_> {
+    async fn user(&self, ws: Uuid, role: &str, name: &str) -> (Uuid, String) {
+        let u = seed_human(self.su, ws, role, name).await;
+        (u.id, login(&self.http, &self.base, ws, &u).await)
+    }
+    async fn set_policy(&self, ch: Uuid, conf: bool) {
+        let q = if conf {
+            "INSERT INTO channel_file_policy (workspace_id,channel_id,export_scope,\
+               content_read_ceiling,is_confidential,organize_mode) \
+             VALUES ($1,$2,'channel_only','none',true,'on_ask') \
+             ON CONFLICT (workspace_id,channel_id) DO UPDATE SET \
+               export_scope='channel_only',content_read_ceiling='none',\
+               is_confidential=true,organize_mode='on_ask'"
+        } else {
+            "UPDATE channel_file_policy SET export_scope='workspace',\
+               content_read_ceiling='granted_collections',is_confidential=false,\
+               organize_mode='suggest_confirm' WHERE workspace_id=$1 AND channel_id=$2"
+        };
+        sqlx::query(q)
+            .bind(self.ws)
+            .bind(ch)
+            .execute(self.su)
+            .await
+            .unwrap();
+    }
+    async fn raw(&self, m: Method, u: &str, t: &str, r: Option<&str>) -> (StatusCode, bool, Bytes) {
+        let mut req = self.http.request(m, u).bearer_auth(t);
+        if let Some(rv) = r {
+            req = req.header("Range", rv);
+        }
+        let resp = req.send().await.expect("raw http");
+        let (st, cr) = (resp.status(), resp.headers().contains_key("content-range"));
+        (st, cr, resp.bytes().await.expect("raw body"))
+    }
+    async fn get(&self, url: &str, tok: &str) -> (StatusCode, Value, String) {
+        send_json(&self.http, Method::GET, url, tok, None).await
+    }
+    async fn put_pdf(&self, ch: Uuid, own: Uuid, name: &str, age_s: i64) -> Uuid {
+        let ts = self.now - ChronoDuration::seconds(age_s);
+        let (su, ws, n) = (self.su, self.ws, FIXTURE_BYTES.len() as i64);
+        let m = "application/pdf";
+        let (att, _) =
+            seed_attachment(su, ws, ch, own, None, None, name, m, n, "complete", ts).await;
+        let orig = publish_original(self.app, ws, own, att, ch, VaultFileSource::DirectUpload)
+            .await
+            .unwrap();
+        let q = "UPDATE file_vault_original SET published_at=$3 WHERE workspace_id=$1 AND id=$2";
+        sqlx::query(q)
+            .bind(ws)
+            .bind(orig.id)
+            .bind(ts)
+            .execute(su)
+            .await
+            .unwrap();
+        orig.id
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL (DATABASE_URL) with channel_file_policy migration + bootstrap_roles.sql"]
+async fn confidential_anchor_channel_blocks_vault_reads_and_range_preserves_original_and_delete() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool_with_max(8).await);
+    let (base, drive_calls) = spawn_server(app.clone()).await;
+    let ws = seed_workspace(&su, "conf-v1").await;
+    let ws_b = seed_workspace(&su, "conf-v2").await;
+    let now = Utc::now();
+    let h = ConfHarness {
+        su: &su,
+        app: &app,
+        http: reqwest::Client::new(),
+        base,
+        ws,
+        now,
+    };
+
+    let (own_id, t_own) = h.user(ws, "owner", "Owner").await;
+    let (rd_id, t_rd) = h.user(ws, "member", "Reader").await;
+    let (_, t_out) = h.user(ws, "member", "Outsider").await;
+    let (_, t_wg) = h.user(ws, "guest", "WsGuest").await;
+    let (cg_id, t_cg) = h.user(ws, "member", "ChGuest").await;
+    let (lv_id, t_lv) = h.user(ws, "member", "Leaver").await;
+    let (dm_id, t_dm) = h.user(ws, "member", "Demoted").await;
+    let (_, t_other) = h.user(ws_b, "owner", "OtherWs").await;
+    set_file_collections_switch(&h.http, &h.base, ws, &t_own, true).await;
+    set_file_collections_switch(&h.http, &h.base, ws_b, &t_other, true).await;
+
+    let ch_reg = seed_channel(&su, ws, "public", "reg-files", own_id).await;
+    let ch_arch = seed_channel(&su, ws, "private", "arch-reg", own_id).await;
+    let ch_conf = seed_channel(&su, ws, "private", "conf-ops", own_id).await;
+    for ch in [ch_reg, ch_arch, ch_conf] {
+        join_channel(&su, ws, ch, own_id, "owner", None).await;
+        join_channel(&su, ws, ch, rd_id, "member", None).await;
+    }
+    join_channel(&su, ws, ch_conf, cg_id, "guest", None).await;
+    join_channel(&su, ws, ch_conf, lv_id, "member", None).await;
+    join_channel(&su, ws, ch_conf, dm_id, "member", None).await;
+
+    let o_reg = h.put_pdf(ch_reg, own_id, "reg-guide.pdf", 10).await;
+    let o_conf = h.put_pdf(ch_conf, own_id, "conf-board.pdf", 15).await;
+    let o_arch = h.put_pdf(ch_arch, own_id, "arch-notes.pdf", 20).await;
+    let o_tail = h.put_pdf(ch_conf, own_id, "conf-ledger.pdf", 30).await;
+    let ts_c = now - ChronoDuration::seconds(15);
+
+    let list_u = format!("{}/v1/workspaces/{ws}/file-vault/originals", h.base);
+    let det_u = format!("{list_u}/{o_conf}");
+    let cnt_u = format!("{det_u}/content");
+    let (r_ok, r_hi) = (Some("bytes=0-3"), Some("bytes=99999-"));
+    let (ok, nf) = (StatusCode::OK, StatusCode::NOT_FOUND);
+    let (pc, fb) = (StatusCode::PARTIAL_CONTENT, StatusCode::FORBIDDEN);
+
+    // Baseline before confidential: detail 200, content 200, Range 206, HEAD 200.
+    assert_eq!(h.raw(Method::GET, &det_u, &t_rd, None).await.0, ok);
+    let (sc0, _, bc0) = h.raw(Method::GET, &cnt_u, &t_rd, None).await;
+    assert_eq!((sc0, bc0.as_ref()), (ok, FIXTURE_BYTES));
+    let (sr0, cr0, br0) = h.raw(Method::GET, &cnt_u, &t_rd, r_ok).await;
+    assert_eq!((sr0, cr0, br0.as_ref()), (pc, true, &FIXTURE_BYTES[..4]));
+    assert_eq!(h.raw(Method::HEAD, &cnt_u, &t_rd, None).await.0, ok);
+
+    // Archive ch_arch, flip ch_conf to confidential, and remove leaver.
+    let qa = "UPDATE channel SET archived_at = now() WHERE workspace_id = $1 AND id = $2";
+    sqlx::query(qa)
+        .bind(ws)
+        .bind(ch_arch)
+        .execute(&su)
+        .await
+        .unwrap();
+    h.set_policy(ch_conf, true).await;
+    leave_channel_sql(&su, ws, ch_conf, lv_id).await;
+
+    // AC-1 & AC-3: detail/content/HEAD/Range match missing 404 twice; 0 drive reads; row intact.
+    let miss_u = format!("{list_u}/{}", Uuid::new_v4());
+    let miss_c = format!("{miss_u}/content");
+    let m_d = h.raw(Method::GET, &miss_u, &t_rd, None).await;
+    let m_c = h.raw(Method::GET, &miss_c, &t_rd, None).await;
+    let m_r = h.raw(Method::GET, &miss_c, &t_rd, r_ok).await;
+    let m_o = h.raw(Method::GET, &miss_c, &t_rd, r_hi).await;
+    assert_eq!(m_d.0, nf);
+    let calls0 = drive_calls.load(Ordering::SeqCst);
+    for _ in 0..2 {
+        assert_eq!(h.raw(Method::GET, &det_u, &t_rd, None).await, m_d);
+        assert_eq!(h.raw(Method::GET, &cnt_u, &t_rd, r_ok).await, m_r);
+        assert_eq!(h.raw(Method::GET, &cnt_u, &t_rd, r_hi).await, m_o);
+        assert_eq!(h.raw(Method::GET, &cnt_u, &t_rd, None).await, m_c);
+        let (sh, _, bh) = h.raw(Method::HEAD, &cnt_u, &t_rd, None).await;
+        assert_eq!((sh, bh.len()), (nf, 0));
+    }
+    assert_eq!(drive_calls.load(Ordering::SeqCst), calls0);
+    assert_eq!(h.raw(Method::GET, &cnt_u, &t_own, r_ok).await.0, nf);
+    let qr = "SELECT version_no FROM file_vault_original \
+               WHERE workspace_id=$1 AND id=$2 AND deleted_at IS NULL";
+    let ver: i32 = sqlx::query_scalar(qr)
+        .bind(ws)
+        .bind(o_conf)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(ver, 1);
+
+    // AC-2: list, filters, nextCursor hide confidential rows; archived regular stays open.
+    let (st, b2, r2) = h.get(&format!("{list_u}?limit=2"), &t_rd).await;
+    assert_eq!((st, b2["total"].as_i64()), (ok, Some(2)));
+    assert!(b2["nextCursor"].is_null() && b2["items"].as_array().unwrap().len() == 2);
+    assert_eq!(
+        (&b2["items"][0]["id"], &b2["items"][1]["id"]),
+        (&json!(o_reg), &json!(o_arch))
+    );
+    assert!(!r2.contains("conf-board.pdf") && !r2.contains("conf-ledger.pdf"));
+
+    let (_, p1, _) = h.get(&format!("{list_u}?limit=1"), &t_rd).await;
+    let cur = p1["nextCursor"].as_str().expect("cursor");
+    let (_, p2, _) = h
+        .get(&format!("{list_u}?limit=1&cursor={cur}"), &t_rd)
+        .await;
+    assert_eq!(
+        (&p1["items"][0]["id"], &p2["items"][0]["id"]),
+        (&json!(o_reg), &json!(o_arch))
+    );
+    assert!(p2["nextCursor"].is_null());
+
+    let ms = ts_c.timestamp_millis();
+    for qs in [
+        format!("channelId={ch_conf}"),
+        "q=conf-".to_string(),
+        format!("source=direct_upload&kind=document&channelId={ch_conf}"),
+        format!("uploaderId={own_id}&q=ledger"),
+        format!("fromMs={}&toMs={}", ms - 1000, ms + 1000),
+    ] {
+        let (sf, bf, rf) = h.get(&format!("{list_u}?{qs}"), &t_rd).await;
+        assert_eq!((sf, bf["total"].as_i64()), (ok, Some(0)));
+        assert!(bf["nextCursor"].is_null());
+        assert!(!rf.contains("conf-board.pdf") && !rf.contains("conf-ledger.pdf"));
+    }
+
+    let arch_u = format!("{list_u}/{o_arch}");
+    let arch_c = format!("{arch_u}/content");
+    assert_eq!(h.get(&arch_u, &t_rd).await.0, ok);
+    let (sa, _, ba) = h.raw(Method::GET, &arch_c, &t_rd, r_ok).await;
+    assert_eq!((sa, ba.as_ref()), (pc, &FIXTURE_BYTES[..4]));
+
+    for tok in [&t_out, &t_cg, &t_lv] {
+        let (sl, bl, rl) = h.get(&list_u, tok).await;
+        assert_eq!((sl, bl["total"].as_i64()), (ok, Some(0)));
+        assert!(!rl.contains("conf-board.pdf") && !rl.contains("conf-ledger.pdf"));
+        assert_eq!(h.get(&det_u, tok).await.0, nf);
+    }
+    let (swg, _, rwg) = h.get(&list_u, &t_wg).await;
+    assert_eq!((swg, rwg.contains("conf-board.pdf")), (fb, false));
+    let (sow, _, row_ws) = h.get(&list_u, &t_other).await;
+    assert_eq!((sow, row_ws.contains("conf-board.pdf")), (fb, false));
+    let ws_b_u = format!("{}/v1/workspaces/{ws_b}/file-vault/originals", h.base);
+    let (sb, bb, rb) = h.get(&ws_b_u, &t_other).await;
+    assert_eq!((sb, bb["total"].as_i64()), (ok, Some(0)));
+    assert!(!rb.contains("conf-ledger.pdf"));
+
+    // AC-3: delete judgment & authority unchanged while confidential.
+    let del_u = format!("{list_u}/{o_tail}");
+    let chk_u = format!("{del_u}/deletion-check");
+    assert_eq!(h.get(&chk_u, &t_rd).await.0, fb);
+    assert_eq!(h.get(&chk_u, &t_out).await.0, nf);
+    let (sc, bc, _) = h.get(&chk_u, &t_own).await;
+    assert_eq!((sc, bc["mode"].as_str()), (ok, Some("primary")));
+    let (sd_st, bd, _) = send_json(&h.http, Method::DELETE, &del_u, &t_own, None).await;
+    assert_eq!((sd_st, bd["versionNo"].as_i64()), (ok, Some(1)));
+
+    // AC-3: lift confidential -> only live eligible non-guest members regain read access.
+    join_channel(&su, ws, ch_conf, dm_id, "guest", None).await;
+    h.set_policy(ch_conf, false).await;
+    let (sbk, _, bbk) = h.raw(Method::GET, &cnt_u, &t_rd, r_ok).await;
+    assert_eq!((sbk, bbk.as_ref()), (pc, &FIXTURE_BYTES[..4]));
+    for tok in [&t_lv, &t_dm, &t_out] {
+        for _ in 0..2 {
+            assert_eq!(h.raw(Method::GET, &det_u, tok, None).await.0, nf);
+            assert_eq!(h.raw(Method::GET, &cnt_u, tok, r_ok).await.0, nf);
+        }
+    }
+}
+
+struct PubHarness<'a> {
+    su: &'a PgPool,
+    app: &'a PgPool,
+    ws: Uuid,
+    now: DateTime<Utc>,
+}
+
+impl PubHarness<'_> {
+    async fn att(&self, ch: Uuid, u: Uuid, n: &str) -> Uuid {
+        let (su, ws, m, t) = (self.su, self.ws, "application/pdf", self.now);
+        seed_attachment(su, ws, ch, u, None, None, n, m, 64, "complete", t)
+            .await
+            .0
+    }
+    async fn counts(&self, a: Uuid) -> (i64, i64) {
+        let q = "SELECT \
+            (SELECT count(*) FROM file_vault_original WHERE workspace_id=$1 AND attachment_id=$2), \
+            (SELECT count(*) FROM audit_log WHERE workspace_id=$1 \
+               AND action='file_vault_original.published' AND detail->>'attachment_id'=$2::text)";
+        sqlx::query_as(q)
+            .bind(self.ws)
+            .bind(a)
+            .fetch_one(self.su)
+            .await
+            .unwrap()
+    }
+    async fn ok(&self, u: Uuid, ch: Uuid, n: &str, s: VaultFileSource) -> (Uuid, Uuid) {
+        let a = self.att(ch, u, n).await;
+        let v = publish_original(self.app, self.ws, u, a, ch, s)
+            .await
+            .unwrap();
+        assert_eq!((v.version_no, self.counts(a).await), (1, (1, 1)));
+        (a, v.id)
+    }
+    async fn deny(&self, u: Uuid, ch: Uuid, n: &str, want: VaultOriginalPublishError) {
+        let a = self.att(ch, u, n).await;
+        let r = publish_original(self.app, self.ws, u, a, ch, VaultFileSource::DirectUpload).await;
+        assert_eq!((r, self.counts(a).await), (Err(want), (0, 0)));
+    }
+    async fn race(
+        &self,
+        target: (Uuid, Uuid),
+        sql: &str,
+        m: Option<Uuid>,
+        want: VaultOriginalPublishError,
+    ) {
+        let (u, ch) = target;
+        let a = self.att(ch, u, "race.pdf").await;
+        let mut tx1 = self.su.begin().await.unwrap();
+        let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *tx1)
+            .await
+            .unwrap();
+        let q = sqlx::query(sql).bind(self.ws).bind(ch);
+        (if let Some(mid) = m { q.bind(mid) } else { q })
+            .execute(&mut *tx1)
+            .await
+            .unwrap();
+        let (app_c, ws) = (self.app.clone(), self.ws);
+        let h = tokio::spawn(async move {
+            publish_original(&app_c, ws, u, a, ch, VaultFileSource::DirectUpload).await
+        });
+        let qw =
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))";
+        let mut blocked = false;
+        for _ in 0..150 {
+            let w: bool = sqlx::query_scalar(qw)
+                .bind(pid)
+                .fetch_one(self.su)
+                .await
+                .unwrap();
+            if w || h.is_finished() {
+                blocked = w;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tx1.commit().await.unwrap();
+        assert_eq!(
+            (blocked, h.await.expect("race"), self.counts(a).await),
+            (true, Err(want), (0, 0))
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL (DATABASE_URL) with channel_file_policy migration + bootstrap_roles.sql"]
+async fn publish_vault_original_rejects_confidential_and_serializes_concurrent_races() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool_with_max(8).await);
+    let (ws, ws_b, now) = (
+        seed_workspace(&su, "pub-conf-a").await,
+        seed_workspace(&su, "pub-conf-b").await,
+        Utc::now(),
+    );
+    let h = PubHarness {
+        su: &su,
+        app: &app,
+        ws,
+        now,
+    };
+    let own = seed_human(&su, ws, "owner", "Owner").await.id;
+    let adm = seed_human(&su, ws, "admin", "WsAdmin").await.id;
+    let out = seed_human(&su, ws, "admin", "OutAdmin").await.id;
+    let mem = seed_human(&su, ws, "member", "Member").await.id;
+    let wg = seed_human(&su, ws, "guest", "WsGuest").await.id;
+    let cg = seed_human(&su, ws, "member", "ChGuest").await.id;
+    let oth = seed_human(&su, ws_b, "owner", "OtherWs").await.id;
+    let ch_pub = seed_channel(&su, ws, "public", "reg-pub", own).await;
+    let ch_priv = seed_channel(&su, ws, "private", "reg-priv", own).await;
+    let ch_cpub = seed_channel(&su, ws, "public", "conf-pub", own).await;
+    let ch_cpriv = seed_channel(&su, ws, "private", "conf-priv", own).await;
+    let ch_arch = seed_channel(&su, ws, "public", "arch-pub", own).await;
+    let ch_dm = seed_channel(&su, ws, "dm", "", own).await;
+    let ch_rev = seed_channel(&su, ws, "private", "race-rev", own).await;
+    let ch_oth = seed_channel(&su, ws_b, "public", "other-ws", oth).await;
+    for ch in [ch_pub, ch_priv, ch_cpub, ch_cpriv, ch_arch, ch_dm, ch_rev] {
+        join_channel(&su, ws, ch, own, "owner", None).await;
+    }
+    for ch in [ch_pub, ch_priv, ch_cpub, ch_cpriv, ch_rev] {
+        join_channel(&su, ws, ch, mem, "member", None).await;
+    }
+    for (ch, u, r) in [
+        (ch_cpub, adm, "admin"),
+        (ch_cpriv, adm, "admin"),
+        (ch_pub, wg, "member"),
+        (ch_pub, cg, "guest"),
+    ] {
+        join_channel(&su, ws, ch, u, r, None).await;
+    }
+    join_channel(&su, ws_b, ch_oth, oth, "owner", None).await;
+
+    let ins_reg = "INSERT INTO channel_file_policy (workspace_id,channel_id,export_scope,\
+        content_read_ceiling,is_confidential,organize_mode) \
+        VALUES ($1,$2,'workspace','granted_collections',false,'suggest_confirm')";
+    let ins_conf = "INSERT INTO channel_file_policy (workspace_id,channel_id,export_scope,\
+        content_read_ceiling,is_confidential,organize_mode) \
+        VALUES ($1,$2,'channel_only','none',true,'on_ask')";
+    let qa = "UPDATE channel SET archived_at=now() WHERE workspace_id=$1 AND id=$2";
+    for (q, ch) in [
+        (ins_reg, ch_priv),
+        (ins_conf, ch_cpub),
+        (ins_conf, ch_cpriv),
+        (qa, ch_arch),
+    ] {
+        sqlx::query(q).bind(ws).bind(ch).execute(&su).await.unwrap();
+    }
+
+    use VaultFileSource as S;
+    use VaultOriginalPublishError as E;
+
+    // AC-1: regular public & joined regular private succeed once; concurrent duplicate yields 1 copy.
+    let (a_pub, o_pub) = h.ok(mem, ch_pub, "pub.pdf", S::DirectUpload).await;
+    let (_, o_priv) = h.ok(mem, ch_priv, "priv.pdf", S::ZipExtract).await;
+    let a_dup = h.att(ch_pub, mem, "dup.pdf").await;
+    let (r1, r2) = tokio::join!(
+        publish_original(&app, ws, mem, a_dup, ch_pub, S::DirectUpload),
+        publish_original(&app, ws, mem, a_dup, ch_pub, S::DirectUpload),
+    );
+    let tally = [&r1, &r2].iter().fold((0, 0), |(o, d), r| match r {
+        Ok(v) if v.version_no == 1 => (o + 1, d),
+        Err(E::AlreadyPublished) => (o, d + 1),
+        other => panic!("unexpected dup outcome: {other:?}"),
+    });
+    assert_eq!((tally, h.counts(a_dup).await), ((1, 1), (1, 1)));
+
+    // AC-2: confidential rejects owner/admin/member; archived/DM/cross-ws/non-member/guests fail.
+    let m = "application/pdf";
+    let a_oth = seed_attachment(
+        &su, ws_b, ch_oth, oth, None, None, "o.pdf", m, 64, "complete", now,
+    )
+    .await
+    .0;
+    for (u, a, ch, want) in [
+        (own, a_oth, ch_oth, E::AnchorChannelNotFound),
+        (oth, a_pub, ch_pub, E::PublisherNotEligible),
+    ] {
+        assert_eq!(
+            publish_original(&app, ws, u, a, ch, S::DirectUpload).await,
+            Err(want)
+        );
+    }
+    assert_eq!(h.counts(a_oth).await, (0, 0));
+    for (u, ch, n, want) in [
+        (own, ch_cpub, "cp-o.pdf", E::AnchorChannelConfidential),
+        (adm, ch_cpub, "cp-a.pdf", E::AnchorChannelConfidential),
+        (adm, ch_cpriv, "cv-a.pdf", E::AnchorChannelConfidential),
+        (mem, ch_cpriv, "cv-m.pdf", E::AnchorChannelConfidential),
+        (own, ch_arch, "arch.pdf", E::AnchorChannelArchived),
+        (own, ch_dm, "dm.pdf", E::AnchorChannelNotRegular),
+        (out, ch_priv, "op.pdf", E::NotAnchorChannelMember),
+        (out, ch_cpriv, "oc.pdf", E::NotAnchorChannelMember),
+        (wg, ch_pub, "wg.pdf", E::PublisherNotEligible),
+        (cg, ch_pub, "cg.pdf", E::PublisherNotEligible),
+    ] {
+        h.deny(u, ch, n, want).await;
+    }
+
+    // AC-3: concurrent membership revoke & confidential insert/update block publish; baseline kept.
+    let (mid, seq) = seed_message(&su, ws, ch_rev, own, "keep-rev", now).await;
+    let (s_m, s_s) = (Some(mid), Some(seq));
+    let (a_msg, drv) = seed_attachment(
+        &su, ws, ch_rev, own, s_m, s_s, "km.pdf", m, 64, "complete", now,
+    )
+    .await;
+    let rev_sql = "UPDATE membership SET left_at=now() WHERE workspace_id=$1 AND channel_id=$2 AND member_id=$3 AND left_at IS NULL";
+    let upd_conf = "UPDATE channel_file_policy SET export_scope='channel_only',content_read_ceiling='none',is_confidential=true,organize_mode='on_ask' WHERE workspace_id=$1 AND channel_id=$2";
+    for (t, q, bm, want) in [
+        ((mem, ch_rev), rev_sql, Some(mem), E::NotAnchorChannelMember),
+        ((own, ch_pub), ins_conf, None, E::AnchorChannelConfidential),
+        ((own, ch_priv), upd_conf, None, E::AnchorChannelConfidential),
+    ] {
+        h.race(t, q, bm, want).await;
+    }
+    let q_keep = "SELECT \
+        (SELECT status='complete' AND message_id=$2 AND drive_file_id=$3 FROM attachment WHERE workspace_id=$1 AND id=$4), \
+        (SELECT version_no=1 AND deleted_at IS NULL AND anchor_channel_id=$5 FROM file_vault_original WHERE workspace_id=$1 AND id=$6), \
+        (SELECT version_no=1 AND deleted_at IS NULL AND anchor_channel_id=$7 FROM file_vault_original WHERE workspace_id=$1 AND id=$8)";
+    let kept: (Option<bool>, Option<bool>, Option<bool>) = sqlx::query_as(q_keep)
+        .bind(ws)
+        .bind(mid)
+        .bind(&drv)
+        .bind(a_msg)
+        .bind(ch_pub)
+        .bind(o_pub)
+        .bind(ch_priv)
+        .bind(o_priv)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(kept, (Some(true), Some(true), Some(true)));
 }

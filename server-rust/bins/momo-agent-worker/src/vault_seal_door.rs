@@ -15,7 +15,7 @@
 //!    masked state — never plaintext, ciphertext, envelope bytes, fingerprints,
 //!    or master key material.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -35,37 +35,54 @@ use momo_image_model::{
     ImageModelError, ImageProvider, Photo,
 };
 use momo_settings::{
-    decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret,
-    issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
-    last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, record_chain_mask_in_tx,
-    record_link_mask_in_tx, redacted_endpoint_label, replace_chain_entries, same_origin,
-    seal_bearer, seal_v2, sign_seal_response, upsert_link_envelope, upsert_link_with_id,
-    verify_seal_request, ChainWriteEntry, EgressPolicy, IssueOutcome, LinkCredential,
+    acquire_vault_epoch_lock, check_personal_issue_fingerprints_precomputed_in_tx,
+    collect_candidate_fingerprints, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
+    delete_all_chain_entries_returning_ids, delete_link_returning_id,
+    insert_workspace_team_key_in_worker_tx, is_unsafe_secret, issue_personal_link_envelope_in_tx,
+    issue_personal_link_with_id_in_tx, key_fingerprint, last_revoked_base_url_in_tx, masked_tail,
+    normalize_allowed_models, normalize_billing_org, normalize_idempotency_key,
+    normalize_pricing_version, prepare_vault_epoch_in_tx, read_chain, read_link,
+    record_chain_mask_in_tx, record_link_mask_in_tx, redacted_endpoint_label,
+    replace_chain_entries, revoke_personal_link_in_tx, revoke_workspace_team_key_in_worker_tx,
+    same_origin, seal_bearer, seal_v2, sign_seal_response, upsert_link_envelope,
+    upsert_link_with_id, validate_workspace_team_destination, validate_workspace_team_slot,
+    verify_seal_request, verify_vault_epoch_gate_in_pg, ChainWriteEntry, EgressPolicy,
+    EpochLedgerError, FingerprintReconcileBlocked, IssueOutcome, KeyUsageFlags, LinkCredential,
     ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
     ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
-    ModelVaultProbeRequest, ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink,
-    NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo, PhotoDoorOp,
-    ProbeValidationError, ProviderConfig, ProviderFormat, ProviderMode, SealAuthError,
-    SealErrorBody, SealPayload, SealRequestAuthHeaders, SealValidationError, SealedCredentialRef,
-    SealedModelEnvelope, SealedPersonalAssignedResult, SealedTeamChainEntryProjection,
-    SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredKeyMask,
-    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH,
-    MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
-    MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA,
-    PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
-    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
-    VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER,
-    VAULT_SEAL_TS_HEADER,
+    ModelVaultProbeRequest, ModelVaultRevokeRequest, ModelVaultRevokeResponse,
+    ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope,
+    NewProviderLinkEnvelope, NewWorkspaceTeamKeyRow, PersonalLinkInfo, PhotoDoorOp,
+    ProbeValidationError, ProviderConfig, ProviderFormat, ProviderMode, RevokeOutcome,
+    RevokeTarget, RevokedPersonalAssignedResult, SealAuthError, SealErrorBody, SealPayload,
+    SealRequestAuthHeaders, SealValidationError, SealedCredentialRef, SealedModelEnvelope,
+    SealedPersonalAssignedResult, SealedTeamChainEntryProjection, SealedTeamChainResult,
+    SealedTeamHeadProjection, SealedTeamPrimaryResult, SealedWorkspaceTeamResult, StoredKeyMask,
+    VaultRevocationEvent, WorkspaceTeamKeyCreateOutcome, WorkspaceTeamKeyMeta,
+    WorkspaceTeamKeyMutationDenied, WorkspaceTeamKeyRevokeOutcome, WorkspaceTeamProviderId,
+    WorkspaceTeamSlotKind, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_VERSION_V2,
+    MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_PROBE_MAX_BODY_BYTES,
+    MODEL_VAULT_PROBE_PATH, MODEL_VAULT_REVOKE_MAX_BODY_BYTES, MODEL_VAULT_REVOKE_PATH,
+    MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH,
+    PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION, PERSONAL_LINK_REVOKED_ACTION,
+    VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER,
+    VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER,
+    VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
 };
 use serde_json::json;
 use tokio::net::TcpListener;
 
-use crate::photo_keys::{read_photo_target, PhotoKeyError};
-use crate::probe_keys::{execute_probe_cascade, ProbeCascadeError};
+use crate::photo_keys::{read_photo_target_for_workspace, PhotoKeyError};
+use crate::probe_keys::{execute_probe_cascade_with_policy, ProbeCascadeError};
 pub use crate::probe_keys::{ProbeDoorDeps, DEFAULT_PROBE_CACHE_TTL, DEFAULT_PROBE_HOP_TIMEOUT};
 use uuid::Uuid;
 
 const MAX_REPLAY_ENTRIES: usize = 4096;
+
+/// Advisory-lock domain serializing model vault cutover checks against v2 writes so a
+/// concurrent switch-OFF worker cannot pass a pre-seal check and downgrade a newly
+/// committed v2 row back to legacy format 1 (ADR-0228 D4 / #7759).
+pub const MODEL_VAULT_CUTOVER_LOCK_DOMAIN: &str = "model-vault-cutover";
 
 /// What the replay table says about a nonce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,11 +106,17 @@ pub struct VaultSealDoorState {
     photo_nonces: Arc<Mutex<HashMap<String, i64>>>,
     /// The probe path's own replay table (#7436), so connection checks never crowd out sealing.
     probe_nonces: Arc<Mutex<HashMap<String, i64>>>,
+    /// The revoke path's own replay table (#7793), so revocations never crowd out sealing.
+    revoke_nonces: Arc<Mutex<HashMap<String, i64>>>,
     on_primary_updated: Option<Arc<dyn Fn() + Send + Sync>>,
     seal_count: Arc<AtomicUsize>,
     now_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
     photo: PhotoDoorDeps,
     probe: ProbeDoorDeps,
+    legacy_read_enabled: bool,
+    epoch_ledger_path: Option<std::path::PathBuf>,
+    previous_master_keys: Vec<String>,
+    model_key_issuance_enabled: bool,
 }
 
 /// What the photo operation needs besides the vault (#7223): the guarded image client, which
@@ -152,12 +175,38 @@ impl VaultSealDoorState {
             replay_nonces: Arc::new(Mutex::new(HashMap::new())),
             photo_nonces: Arc::new(Mutex::new(HashMap::new())),
             probe_nonces: Arc::new(Mutex::new(HashMap::new())),
+            revoke_nonces: Arc::new(Mutex::new(HashMap::new())),
             on_primary_updated: None,
             seal_count: Arc::new(AtomicUsize::new(0)),
             now_fn: Arc::new(|| chrono::Utc::now().timestamp()),
             photo: PhotoDoorDeps::default(),
             probe: ProbeDoorDeps::default(),
+            legacy_read_enabled: true,
+            epoch_ledger_path: None,
+            previous_master_keys: Vec::new(),
+            model_key_issuance_enabled: false,
         }
+    }
+
+    pub fn with_legacy_read_enabled(mut self, enabled: bool) -> Self {
+        self.legacy_read_enabled = enabled;
+        self
+    }
+
+    pub fn with_epoch_ledger_path(mut self, path: std::path::PathBuf) -> Self {
+        self.epoch_ledger_path = Some(path);
+        self
+    }
+
+    pub fn with_previous_master_keys(mut self, keys: Vec<String>) -> Self {
+        self.previous_master_keys = keys;
+        self
+    }
+
+    /// Enable or disable workspace team key execution for the photo door (#7794 발1).
+    pub fn with_model_key_issuance(mut self, enabled: bool) -> Self {
+        self.model_key_issuance_enabled = enabled;
+        self
     }
 
     /// The image client, models and environment trio the photo operation uses (#7223).
@@ -208,6 +257,8 @@ impl VaultSealDoorState {
             &self.photo_nonces
         } else if path == MODEL_VAULT_PROBE_PATH {
             &self.probe_nonces
+        } else if path == MODEL_VAULT_REVOKE_PATH {
+            &self.revoke_nonces
         } else {
             &self.replay_nonces
         };
@@ -241,6 +292,10 @@ pub fn build_vault_seal_router(state: VaultSealDoorState) -> Router {
         .route(
             MODEL_VAULT_PROBE_PATH,
             post(handle_probe).layer(DefaultBodyLimit::max(MODEL_VAULT_PROBE_MAX_BODY_BYTES)),
+        )
+        .route(
+            MODEL_VAULT_REVOKE_PATH,
+            post(handle_revoke).layer(DefaultBodyLimit::max(MODEL_VAULT_REVOKE_MAX_BODY_BYTES)),
         )
         .with_state(state)
 }
@@ -568,6 +623,46 @@ async fn handle_seal(
         );
     };
 
+    if let Some(path) = state.epoch_ledger_path.as_deref() {
+        if verify_vault_epoch_gate_in_pg(
+            &state.pool,
+            state.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .is_err()
+        {
+            return signed_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                (state.now_fn)(),
+                SealErrorBody {
+                    code: "model_vault_restore_sync_required".to_string(),
+                    message: "model vault requires restore reconciliation before key changes"
+                        .to_string(),
+                    position: None,
+                    from: None,
+                    to: None,
+                },
+            );
+        }
+    }
+
+    if !matches!(request.payload, SealPayload::WorkspaceTeam { .. }) {
+        if let Err((status, err_body)) = check_write_allowed(&state).await {
+            return signed_error(
+                status,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                (state.now_fn)(),
+                err_body,
+            );
+        }
+    }
+
     let outcome = match request.payload {
         SealPayload::TeamPrimary {
             credential_row_id,
@@ -575,6 +670,7 @@ async fn handle_seal(
             allowed_destination,
             mode,
             plaintext,
+            expected_updated_at_ms,
         } => {
             execute_team_primary(
                 &state,
@@ -586,12 +682,23 @@ async fn handle_seal(
                 allowed_destination,
                 &mode,
                 plaintext,
+                expected_updated_at_ms,
             )
             .await
         }
-        SealPayload::TeamFallbackChain { entries } => {
-            execute_team_fallback_chain(&state, expected_inst, master_key, &request.audit, entries)
-                .await
+        SealPayload::TeamFallbackChain {
+            entries,
+            expected_updated_at_ms,
+        } => {
+            execute_team_fallback_chain(
+                &state,
+                expected_inst,
+                master_key,
+                &request.audit,
+                entries,
+                expected_updated_at_ms,
+            )
+            .await
         }
         SealPayload::PersonalAssigned {
             credential_row_id,
@@ -599,6 +706,7 @@ async fn handle_seal(
             allowed_destination,
             label,
             plaintext,
+            replace_link_id,
         } => {
             let workspace_id = request
                 .workspace_id
@@ -617,6 +725,53 @@ async fn handle_seal(
                 &provider,
                 allowed_destination,
                 label,
+                plaintext,
+                replace_link_id,
+            )
+            .await
+        }
+        SealPayload::WorkspaceTeam {
+            credential_row_id,
+            slot_kind,
+            position,
+            provider,
+            provider_format,
+            allowed_destination,
+            is_direct_url,
+            billing_org,
+            allowed_models,
+            pricing_version,
+            use_team_agent_reply,
+            use_automated_work,
+            use_voice_transcription,
+            idempotency_key,
+            plaintext,
+        } => {
+            let workspace_id = request
+                .workspace_id
+                .expect("validated non-nil workspace_id");
+            execute_workspace_team(
+                &state,
+                expected_inst,
+                master_key,
+                &request.audit,
+                workspace_id,
+                credential_row_id,
+                slot_kind,
+                position,
+                &provider,
+                &provider_format,
+                allowed_destination,
+                is_direct_url,
+                &billing_org,
+                allowed_models,
+                pricing_version,
+                KeyUsageFlags {
+                    team_agent_reply: use_team_agent_reply,
+                    automated_work: use_automated_work,
+                    voice_transcription: use_voice_transcription,
+                },
+                idempotency_key,
                 plaintext,
             )
             .await
@@ -733,12 +888,31 @@ async fn handle_photo(
             "model vault master key is not configured on worker",
         );
     }
-    let target = match read_photo_target(
+    if let Some(path) = state.epoch_ledger_path.as_deref() {
+        if verify_vault_epoch_gate_in_pg(
+            &state.pool,
+            state.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .is_err()
+        {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_restore_sync_required",
+                "model vault requires restore reconciliation before image calls",
+            );
+        }
+    }
+    let target = match read_photo_target_for_workspace(
         &state.pool,
+        request.workspace_id,
+        state.model_key_issuance_enabled,
         state.provider_link_master_key.as_deref(),
         &state.model_vault,
         &state.photo.env_provider,
         &state.photo.images,
+        state.legacy_read_enabled,
     )
     .await
     {
@@ -895,6 +1069,22 @@ async fn handle_probe(
             "model vault master key is not configured on worker",
         );
     }
+    if let Some(path) = state.epoch_ledger_path.as_deref() {
+        if verify_vault_epoch_gate_in_pg(
+            &state.pool,
+            state.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .is_err()
+        {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_restore_sync_required",
+                "model vault requires restore reconciliation before diagnostics",
+            );
+        }
+    }
     let (stored_link, stored_chain) = {
         let Ok(mut tx) = state.pool.begin().await else {
             return refuse(
@@ -921,13 +1111,14 @@ async fn handle_probe(
         (link, chain)
     };
 
-    let outcome = execute_probe_cascade(
+    let outcome = execute_probe_cascade_with_policy(
         &state.probe,
         &state.model_vault,
         state.provider_link_master_key.as_deref(),
         stored_link.as_ref(),
         &stored_chain,
         &request.positions,
+        state.legacy_read_enabled,
     )
     .await;
 
@@ -986,6 +1177,821 @@ fn ref_from_columns(
     }
 }
 
+fn write_held_error() -> (StatusCode, SealErrorBody) {
+    err_response(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "model_vault_write_held",
+        "new envelope writes are disabled; registrations and updates are held",
+    )
+}
+
+async fn has_v2_or_cutover_recorded<'e, E>(executor: E) -> Result<bool, momo_db::sqlx::Error>
+where
+    E: momo_db::sqlx::Executor<'e, Database = momo_db::sqlx::Postgres>,
+{
+    momo_db::sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM model_vault_cutover_state) \
+             OR EXISTS(SELECT 1 FROM provider_link WHERE envelope_format <> 1) \
+             OR EXISTS(SELECT 1 FROM provider_link_chain WHERE envelope_format <> 1) \
+             OR EXISTS(SELECT 1 FROM personal_provider_link WHERE envelope_format <> 1)",
+    )
+    .fetch_one(executor)
+    .await
+}
+
+async fn acquire_cutover_lock_in_tx(
+    tx: &mut momo_db::sqlx::Transaction<'_, momo_db::sqlx::Postgres>,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    momo_db::sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(MODEL_VAULT_CUTOVER_LOCK_DOMAIN)
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to acquire cutover advisory lock");
+            err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed")
+        })?;
+    Ok(())
+}
+
+/// Record monotonically that this installation has written at least one non-legacy
+/// envelope, so deleting all team keys later still keeps switch-OFF writes held.
+async fn record_v2_cutover_in_tx(
+    tx: &mut momo_db::sqlx::Transaction<'_, momo_db::sqlx::Postgres>,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    momo_db::sqlx::query(
+        "INSERT INTO model_vault_cutover_state (id) VALUES (true) ON CONFLICT (id) DO NOTHING",
+    )
+    .execute(&mut **tx)
+    .await
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to record monotonic v2 cutover state");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to record vault cutover state",
+        )
+    })?;
+    Ok(())
+}
+
+/// Fast-fail pre-seal guard: once cutover has been recorded or any non-legacy envelope
+/// exists, turning the write switch OFF holds registrations and updates with 0 seals.
+async fn check_write_allowed(
+    state: &VaultSealDoorState,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    if state.model_vault.new_envelope_write_enabled {
+        return Ok(());
+    }
+    let has_v2 = has_v2_or_cutover_recorded(&state.pool).await.map_err(|_| {
+        tracing::error!("model vault seal failed to check existing envelope formats");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "database check failed",
+        )
+    })?;
+    if has_v2 {
+        return Err(write_held_error());
+    }
+    Ok(())
+}
+
+/// Transaction-scoped guard run after acquiring the cutover advisory lock and row locks
+/// so concurrent switch-ON writes cannot race a switch-OFF worker into downgrading v2 -> v1.
+async fn check_write_allowed_in_tx(
+    state: &VaultSealDoorState,
+    tx: &mut momo_db::sqlx::Transaction<'_, momo_db::sqlx::Postgres>,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    if state.model_vault.new_envelope_write_enabled {
+        return Ok(());
+    }
+    let has_v2 = has_v2_or_cutover_recorded(&mut **tx).await.map_err(|_| {
+        tracing::error!("model vault seal failed to re-check envelope formats in tx");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "database check failed",
+        )
+    })?;
+    if has_v2 {
+        return Err(write_held_error());
+    }
+    Ok(())
+}
+
+/// Under a row lock, verify a replacement's target was not revoked and still matches `expected_ms`.
+fn check_expected_revision(
+    locked_ms: Option<i64>,
+    expected_ms: Option<i64>,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    let Some(expected) = expected_ms else {
+        return Ok(());
+    };
+    let Some(stored) = locked_ms else {
+        return Err(err_response(
+            StatusCode::CONFLICT,
+            "credential_revoked",
+            "credential was revoked before replacement",
+        ));
+    };
+    if stored != expected {
+        return Err(err_response(
+            StatusCode::CONFLICT,
+            "credential_revision_mismatch",
+            "credential revision changed before replacement",
+        ));
+    }
+    Ok(())
+}
+
+fn map_epoch_ledger_error(err: EpochLedgerError) -> (StatusCode, SealErrorBody) {
+    match err {
+        EpochLedgerError::RestoreSyncRequired
+        | EpochLedgerError::PendingMutationPresent
+        | EpochLedgerError::ExternalLedgerIo
+        | EpochLedgerError::ExternalLedgerCorrupt
+        | EpochLedgerError::InstallationMismatch => err_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_restore_sync_required",
+            "model vault requires restore reconciliation before key changes",
+        ),
+        EpochLedgerError::UnauthorizedRole
+        | EpochLedgerError::ExistingInstallationRefused
+        | EpochLedgerError::Db(_) => err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "vault epoch ledger update failed",
+        ),
+    }
+}
+
+/// Revoke or delete stored model credentials inside the worker so DB
+/// `model_vault_change_epoch` and the DB-external revocation ledger advance
+/// atomically (ADR-0228 D4 / #7793). Revocations are never blocked by
+/// `new_envelope_write_enabled == false` (ADR-0228 line 199).
+async fn handle_revoke(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_REVOKE_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let auth_key = authenticated.auth_key;
+    let expected_inst = authenticated.installation_id;
+    let now_secs = authenticated.now_secs;
+    let req_nonce = authenticated.nonce.as_str();
+
+    let request: ModelVaultRevokeRequest = match serde_json::from_slice(&body) {
+        Ok(req) => req,
+        Err(_) => {
+            tracing::warn!("rejected malformed internal model vault revoke JSON payload");
+            return signed_error(
+                StatusCode::BAD_REQUEST,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                now_secs,
+                SealErrorBody {
+                    code: "invalid_revoke_request".to_string(),
+                    message: "invalid internal revoke request payload".to_string(),
+                    position: None,
+                    from: None,
+                    to: None,
+                },
+            );
+        }
+    };
+
+    if let Err(err) = request.validate(expected_inst) {
+        let status = match err {
+            SealValidationError::InstallationMismatch => StatusCode::FORBIDDEN,
+            _ => StatusCode::BAD_REQUEST,
+        };
+        tracing::warn!(
+            reason = err.code(),
+            "rejected invalid internal revoke binding/scope"
+        );
+        return signed_error(
+            status,
+            auth_key,
+            expected_inst,
+            req_nonce,
+            now_secs,
+            SealErrorBody {
+                code: err.code().to_string(),
+                message: err.to_string(),
+                position: None,
+                from: None,
+                to: None,
+            },
+        );
+    }
+
+    if let Some(path) = state.epoch_ledger_path.as_deref() {
+        if verify_vault_epoch_gate_in_pg(
+            &state.pool,
+            state.model_vault.installation_id.as_deref(),
+            path,
+        )
+        .await
+        .is_err()
+        {
+            return signed_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                (state.now_fn)(),
+                SealErrorBody {
+                    code: "model_vault_restore_sync_required".to_string(),
+                    message: "model vault requires restore reconciliation before key changes"
+                        .to_string(),
+                    position: None,
+                    from: None,
+                    to: None,
+                },
+            );
+        }
+    }
+
+    let outcome = match request.target {
+        RevokeTarget::TeamPrimary => {
+            execute_revoke_team_primary(&state, expected_inst, &request.audit).await
+        }
+        RevokeTarget::TeamFallbackChain => {
+            execute_revoke_team_fallback_chain(&state, expected_inst, &request.audit).await
+        }
+        RevokeTarget::PersonalAssigned {
+            workspace_id,
+            link_id,
+        } => {
+            execute_revoke_personal_assigned(
+                &state,
+                expected_inst,
+                &request.audit,
+                workspace_id,
+                link_id,
+            )
+            .await
+        }
+        RevokeTarget::WorkspaceTeam {
+            workspace_id,
+            key_id,
+        } => {
+            execute_revoke_workspace_team(
+                &state,
+                expected_inst,
+                &request.audit,
+                workspace_id,
+                key_id,
+            )
+            .await
+        }
+    };
+
+    let reply_now = (state.now_fn)();
+    match outcome {
+        Ok(response) => match serde_json::to_vec(&response) {
+            Ok(bytes) => signed_json_response(
+                StatusCode::OK,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                reply_now,
+                bytes,
+            ),
+            Err(_) => signed_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                auth_key,
+                expected_inst,
+                req_nonce,
+                reply_now,
+                SealErrorBody {
+                    code: "internal_revoke_error".to_string(),
+                    message: "failed to encode revoke response".to_string(),
+                    position: None,
+                    from: None,
+                    to: None,
+                },
+            ),
+        },
+        Err((status, err_body)) => signed_error(
+            status,
+            auth_key,
+            expected_inst,
+            req_nonce,
+            reply_now,
+            err_body,
+        ),
+    }
+}
+
+async fn execute_revoke_team_primary(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    audit: &momo_settings::SealAuditContext,
+) -> Result<ModelVaultRevokeResponse, (StatusCode, SealErrorBody)> {
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
+    };
+
+    let result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!("model vault revoke failed to begin DB transaction (team_primary)");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+        acquire_cutover_lock_in_tx(&mut tx).await?;
+        let removed_id = delete_link_returning_id(&mut tx).await.map_err(|_| {
+            tracing::error!("model vault revoke failed to delete provider_link row");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to delete provider link",
+            )
+        })?;
+        let staged_epoch = if let Some(cred_id) = removed_id {
+            write_audit(
+                &mut tx,
+                &AuditEntry::new(audit.audit_workspace_id, "provider_link.deleted")
+                    .by(audit.actor_member_id)
+                    .via_token(audit.via_token_id)
+                    .with_schema(
+                        "momo.provider_link.audit.v1",
+                        json!({"bearer_configured": false}),
+                    ),
+            )
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault revoke failed to write provider_link.deleted audit");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "audit_error",
+                    "failed to record audit row",
+                )
+            })?;
+            match prepared_epoch {
+                Some(prepared) => Some(
+                    prepared
+                        .stage_in_tx(&mut tx, &[VaultRevocationEvent::TeamPrimary(cred_id)])
+                        .await
+                        .map_err(map_epoch_ledger_error)?,
+                ),
+                None => None,
+            }
+        } else {
+            None
+        };
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault revoke failed to commit team_primary transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok(removed_id.is_some())
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let deleted = result?;
+    if deleted {
+        if let Some(callback) = &state.on_primary_updated {
+            callback();
+        }
+    }
+    Ok(ModelVaultRevokeResponse::TeamPrimary { deleted })
+}
+
+async fn execute_revoke_team_fallback_chain(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    audit: &momo_settings::SealAuditContext,
+) -> Result<ModelVaultRevokeResponse, (StatusCode, SealErrorBody)> {
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
+    };
+
+    let result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!(
+                    "model vault revoke failed to begin DB transaction (team_fallback_chain)"
+                );
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+        acquire_cutover_lock_in_tx(&mut tx).await?;
+        momo_db::sqlx::query("SELECT id FROM provider_link_chain ORDER BY position ASC FOR UPDATE")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|_| {
+                err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed")
+            })?;
+        let removed_ids = delete_all_chain_entries_returning_ids(&mut tx)
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault revoke failed to clear provider_link_chain");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to clear chain",
+                )
+            })?;
+        let deleted_count = removed_ids.len() as u64;
+        let staged_epoch = if !removed_ids.is_empty() {
+            write_audit(
+                &mut tx,
+                &AuditEntry::new(audit.audit_workspace_id, "provider_link_chain.cleared")
+                    .by(audit.actor_member_id)
+                    .via_token(audit.via_token_id)
+                    .with_schema(
+                        "momo.provider_link_chain.audit.v1",
+                        json!({"positions": [], "endpoint_labels": []}),
+                    ),
+            )
+            .await
+            .map_err(|_| {
+                tracing::error!(
+                    "model vault revoke failed to write provider_link_chain.cleared audit"
+                );
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "audit_error",
+                    "failed to record audit row",
+                )
+            })?;
+            match prepared_epoch {
+                Some(prepared) => {
+                    let events: Vec<VaultRevocationEvent> = removed_ids
+                        .into_iter()
+                        .map(VaultRevocationEvent::TeamFallback)
+                        .collect();
+                    Some(
+                        prepared
+                            .stage_in_tx(&mut tx, &events)
+                            .await
+                            .map_err(map_epoch_ledger_error)?,
+                    )
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault revoke failed to commit team_fallback_chain transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok(deleted_count)
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let deleted_count = result?;
+    Ok(ModelVaultRevokeResponse::TeamFallbackChain { deleted_count })
+}
+
+async fn execute_revoke_personal_assigned(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    audit: &momo_settings::SealAuditContext,
+    workspace_id: Uuid,
+    link_id: Uuid,
+) -> Result<ModelVaultRevokeResponse, (StatusCode, SealErrorBody)> {
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
+    };
+
+    let result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!(
+                    "model vault revoke failed to begin DB transaction (personal_assigned)"
+                );
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+        acquire_cutover_lock_in_tx(&mut tx).await?;
+        momo_db::sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(workspace_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault revoke failed to bind app.workspace_id GUC");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to bind workspace",
+                )
+            })?;
+
+        let (info, staged_epoch) =
+            match revoke_personal_link_in_tx(&mut tx, workspace_id, link_id, audit.actor_member_id)
+                .await
+                .map_err(|_| {
+                    tracing::error!(
+                        "model vault revoke failed to revoke personal_provider_link row"
+                    );
+                    err_response(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "db_error",
+                        "failed to revoke personal key",
+                    )
+                })? {
+                RevokeOutcome::NotFound => {
+                    return Err(err_response(
+                        StatusCode::NOT_FOUND,
+                        "personal_key_not_found",
+                        "personal key not found",
+                    ));
+                }
+                RevokeOutcome::AlreadyRevoked(info) => (info, None),
+                RevokeOutcome::Revoked(info) => {
+                    write_audit(
+                        &mut tx,
+                        &AuditEntry::new(workspace_id, PERSONAL_LINK_REVOKED_ACTION)
+                            .by(audit.actor_member_id)
+                            .about(info.owner_member_id)
+                            .target("personal_provider_link", info.id)
+                            .via_token(audit.via_token_id)
+                            .with_schema(
+                                PERSONAL_LINK_AUDIT_SCHEMA,
+                                json!({
+                                    "link_id": info.id.to_string(),
+                                    "owner_member_id": info.owner_member_id.to_string(),
+                                    "format": info.format,
+                                    "endpoint_label": redacted_endpoint_label(&info.base_url),
+                                    "has_label": info.label.is_some(),
+                                }),
+                            ),
+                    )
+                    .await
+                    .map_err(|_| {
+                        tracing::error!(
+                            "model vault revoke failed to write personal key revocation audit row"
+                        );
+                        err_response(
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            "audit_error",
+                            "failed to record audit row",
+                        )
+                    })?;
+                    let staged = match prepared_epoch {
+                        Some(prepared) => Some(
+                            prepared
+                                .stage_in_tx(&mut tx, &[VaultRevocationEvent::PersonalKey(info.id)])
+                                .await
+                                .map_err(map_epoch_ledger_error)?,
+                        ),
+                        None => None,
+                    };
+                    (info, staged)
+                }
+            };
+
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault revoke failed to commit personal_assigned transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok(info)
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let info = result?;
+    let endpoint_label = redacted_endpoint_label(&info.base_url);
+    Ok(ModelVaultRevokeResponse::PersonalAssigned(
+        RevokedPersonalAssignedResult {
+            link_id: info.id,
+            owner_member_id: info.owner_member_id,
+            format: info.format,
+            base_url: info.base_url,
+            endpoint_label,
+            label: info.label,
+            issued_by: info.issued_by,
+            issued_at_ms: info.issued_at_ms,
+            revoked_at_ms: info.revoked_at_ms,
+        },
+    ))
+}
+
+async fn execute_revoke_workspace_team(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    audit: &momo_settings::SealAuditContext,
+    workspace_id: Uuid,
+    key_id: Uuid,
+) -> Result<ModelVaultRevokeResponse, (StatusCode, SealErrorBody)> {
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
+    };
+
+    let actor_member_id = audit.actor_member_id;
+    let via_token_id = audit.via_token_id;
+    let result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!(
+                    "model vault revoke failed to begin DB transaction (workspace_team)"
+                );
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+
+        let outcome =
+            momo_db::run_as_worker_workspace_key_in_tx(&mut tx, workspace_id, move |conn| {
+                Box::pin(async move {
+                    revoke_workspace_team_key_in_worker_tx(
+                        conn,
+                        workspace_id,
+                        key_id,
+                        actor_member_id,
+                        via_token_id,
+                    )
+                    .await
+                })
+            })
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault revoke failed to revoke workspace_provider_link row");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to revoke workspace team key",
+                )
+            })?;
+
+        let (meta, staged_epoch) = match outcome {
+            Ok(WorkspaceTeamKeyRevokeOutcome::Revoked(meta)) => {
+                let staged = match prepared_epoch {
+                    Some(prepared) => Some(
+                        prepared
+                            .stage_in_tx(
+                                &mut tx,
+                                &[VaultRevocationEvent::WorkspaceTeamKey {
+                                    workspace_id,
+                                    key_id: meta.id,
+                                }],
+                            )
+                            .await
+                            .map_err(map_epoch_ledger_error)?,
+                    ),
+                    None => None,
+                };
+                (meta, staged)
+            }
+            Ok(WorkspaceTeamKeyRevokeOutcome::AlreadyRevoked(meta)) => (meta, None),
+            Err(WorkspaceTeamKeyMutationDenied::Forbidden) => {
+                return Err(err_response(
+                    StatusCode::FORBIDDEN,
+                    "workspace_admin_required",
+                    "active human workspace owner or admin required",
+                ));
+            }
+            Err(WorkspaceTeamKeyMutationDenied::NotFound) => {
+                return Err(err_response(
+                    StatusCode::NOT_FOUND,
+                    "workspace_team_key_not_found",
+                    "workspace team key not found",
+                ));
+            }
+            Err(_) => {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "workspace_team_key_revoke_rejected",
+                    "workspace team key revoke rejected",
+                ));
+            }
+        };
+
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault revoke failed to commit workspace_team transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok(meta)
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let meta = result?;
+    Ok(ModelVaultRevokeResponse::WorkspaceTeam(Box::new(
+        sealed_workspace_team_result_from_meta(meta, false),
+    )))
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn execute_team_primary(
     state: &VaultSealDoorState,
@@ -997,6 +2003,7 @@ async fn execute_team_primary(
     allowed_destination: String,
     mode: &str,
     plaintext: momo_settings::SealPlaintext,
+    expected_updated_at_ms: Option<i64>,
 ) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
     let format = ProviderFormat::from_label(Some(provider)).ok_or_else(|| {
         err_response(
@@ -1080,86 +2087,81 @@ async fn execute_team_primary(
     drop(credential);
     drop(plaintext);
 
-    let mut tx = state.pool.begin().await.map_err(|_| {
-        tracing::error!("model vault seal failed to begin DB transaction (team_primary)");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "database transaction failed",
-        )
-    })?;
-
-    let saved = match sealed {
-        PrimarySealed::Legacy(ct) => {
-            upsert_link_with_id(
-                &mut tx,
-                credential_row_id,
-                &allowed_destination,
-                &ct,
-                parsed_mode.as_str(),
-                audit.actor_member_id,
-            )
-            .await
-        }
-        PrimarySealed::EnvelopeV2(envelope) => {
-            upsert_link_envelope(
-                &mut tx,
-                &NewProviderLinkEnvelope {
-                    credential_id: credential_row_id,
-                    base_url: &allowed_destination,
-                    mode: parsed_mode.as_str(),
-                    provider_format: format.as_str(),
-                    envelope: &envelope,
-                    updated_by: audit.actor_member_id,
-                },
-            )
-            .await
-        }
-    }
-    .map_err(|_| {
-        tracing::error!("model vault seal failed to persist provider_link row");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "failed to store provider link",
-        )
-    })?;
-
-    write_audit(
-        &mut tx,
-        &AuditEntry::new(audit.audit_workspace_id, "provider_link.updated")
-            .by(audit.actor_member_id)
-            .via_token(audit.via_token_id)
-            .with_schema(
-                "momo.provider_link.audit.v1",
-                json!({
-                    "mode": parsed_mode.as_str(),
-                    "endpoint_label": endpoint_label,
-                    "bearer_configured": true,
-                    "credential_kind": credential_kind,
-                }),
-            ),
-    )
-    .await
-    .map_err(|_| {
-        tracing::error!("model vault seal failed to write provider_link.updated audit row");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "audit_error",
-            "failed to record audit row",
-        )
-    })?;
-
-    // #7235: keep the masked state beside the envelope so read surfaces never open it.
-    let mask = StoredKeyMask {
-        kind: credential_kind.to_string(),
-        last4: bearer_last4.clone(),
-        unsafe_secret: Some(bearer_unsafe),
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
     };
-    record_link_mask_in_tx(&mut tx, saved.credential_id, &mask)
+
+    let tx_result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!("model vault seal failed to begin DB transaction (team_primary)");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+        acquire_cutover_lock_in_tx(&mut tx).await?;
+        let locked: Option<(Uuid, i64, i16)> = momo_db::sqlx::query_as(
+            "SELECT credential_id, floor(extract(epoch from updated_at) * 1000)::bigint, envelope_format \
+               FROM provider_link WHERE id = true FOR UPDATE",
+        )
+        .fetch_optional(&mut *tx)
         .await
+        .map_err(|_| err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed"))?;
+        check_write_allowed_in_tx(state, &mut tx).await?;
+        if !state.model_vault.new_envelope_write_enabled
+            && locked.is_some_and(|(_, _, fmt)| fmt != MODEL_ENVELOPE_FORMAT_LEGACY)
+        {
+            return Err(write_held_error());
+        }
+        check_expected_revision(locked.map(|(_, ms, _)| ms), expected_updated_at_ms)?;
+
+        let saved = match sealed {
+            PrimarySealed::Legacy(ct) => {
+                upsert_link_with_id(
+                    &mut tx,
+                    credential_row_id,
+                    &allowed_destination,
+                    &ct,
+                    parsed_mode.as_str(),
+                    audit.actor_member_id,
+                )
+                .await
+            }
+            PrimarySealed::EnvelopeV2(envelope) => {
+                record_v2_cutover_in_tx(&mut tx).await?;
+                upsert_link_envelope(
+                    &mut tx,
+                    &NewProviderLinkEnvelope {
+                        credential_id: credential_row_id,
+                        base_url: &allowed_destination,
+                        mode: parsed_mode.as_str(),
+                        provider_format: format.as_str(),
+                        envelope: &envelope,
+                        updated_by: audit.actor_member_id,
+                    },
+                )
+                .await
+            }
+        }
         .map_err(|_| {
-            tracing::error!("model vault seal failed to record provider_link masked state");
+            tracing::error!("model vault seal failed to persist provider_link row");
             err_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "db_error",
@@ -1167,14 +2169,87 @@ async fn execute_team_primary(
             )
         })?;
 
-    tx.commit().await.map_err(|_| {
-        tracing::error!("model vault seal failed to commit provider_link transaction");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "failed to commit transaction",
+        write_audit(
+            &mut tx,
+            &AuditEntry::new(audit.audit_workspace_id, "provider_link.updated")
+                .by(audit.actor_member_id)
+                .via_token(audit.via_token_id)
+                .with_schema(
+                    "momo.provider_link.audit.v1",
+                    json!({
+                        "mode": parsed_mode.as_str(),
+                        "endpoint_label": endpoint_label,
+                        "bearer_configured": true,
+                        "credential_kind": credential_kind,
+                    }),
+                ),
         )
-    })?;
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to write provider_link.updated audit row");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "audit_error",
+                "failed to record audit row",
+            )
+        })?;
+
+        // #7235: keep the masked state beside the envelope so read surfaces never open it.
+        let mask = StoredKeyMask {
+            kind: credential_kind.to_string(),
+            last4: bearer_last4.clone(),
+            unsafe_secret: Some(bearer_unsafe),
+        };
+        record_link_mask_in_tx(&mut tx, saved.credential_id, &mask)
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault seal failed to record provider_link masked state");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to store provider link",
+                )
+            })?;
+
+        let staged_epoch = match prepared_epoch {
+            Some(prepared) => {
+                let event = match locked {
+                    Some((old_id, _, _)) if old_id != saved.credential_id => {
+                        VaultRevocationEvent::TeamPrimary(old_id)
+                    }
+                    _ => VaultRevocationEvent::EpochBumpOnly,
+                };
+                Some(
+                    prepared
+                        .stage_in_tx(&mut tx, &[event])
+                        .await
+                        .map_err(map_epoch_ledger_error)?,
+                )
+            }
+            None => None,
+        };
+
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault seal failed to commit provider_link transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok(saved)
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let saved = tx_result?;
 
     if let Some(callback) = &state.on_primary_updated {
         callback();
@@ -1203,6 +2278,7 @@ async fn execute_team_fallback_chain(
     master_key: &str,
     audit: &momo_settings::SealAuditContext,
     mut entries: Vec<momo_settings::TeamFallbackSealEntry>,
+    expected_updated_at_ms: Option<i64>,
 ) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
     entries.sort_by_key(|entry| entry.position);
 
@@ -1334,182 +2410,269 @@ async fn execute_team_fallback_chain(
         });
     }
 
-    let mut tx = state.pool.begin().await.map_err(|_| {
-        tracing::error!("model vault seal failed to begin DB transaction (team_fallback_chain)");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "database transaction failed",
-        )
-    })?;
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
+    };
 
-    let existing = read_chain(&mut tx).await.map_err(|_| {
-        tracing::error!("model vault seal failed to read existing provider_link_chain");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "failed to read chain",
-        )
-    })?;
-
-    let mut rows: Vec<ChainWriteEntry> = Vec::with_capacity(prepared.len());
-    let mut origin_changes: Vec<serde_json::Value> = Vec::new();
-    for hop in prepared {
-        let stored = existing.iter().find(|row| row.position == hop.position);
-        let write_entry = match (hop.secret, stored) {
-            (PreparedHopSecret::Legacy { ciphertext }, stored) => {
-                if let Some(stored) =
-                    stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
-                {
-                    origin_changes.push(json!({
-                        "position": hop.position,
-                        "from": redacted_endpoint_label(&stored.base_url),
-                        "to": redacted_endpoint_label(&hop.base_url),
-                    }));
-                }
-                ChainWriteEntry {
-                    id: hop.row_id,
-                    position: hop.position,
-                    base_url: hop.base_url,
-                    bearer_ciphertext: Some(ciphertext),
-                    mode: hop.mode,
-                    enabled: hop.enabled,
-                    provider_format: None,
-                    envelope: ModelEnvelopeColumns::legacy_unmigrated(),
-                }
-            }
-            (
-                PreparedHopSecret::EnvelopeV2 {
-                    row_id,
-                    provider_format,
-                    envelope,
-                },
-                stored,
-            ) => {
-                if let Some(stored) =
-                    stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
-                {
-                    origin_changes.push(json!({
-                        "position": hop.position,
-                        "from": redacted_endpoint_label(&stored.base_url),
-                        "to": redacted_endpoint_label(&hop.base_url),
-                    }));
-                }
-                ChainWriteEntry {
-                    id: row_id,
-                    position: hop.position,
-                    base_url: hop.base_url,
-                    bearer_ciphertext: None,
-                    mode: hop.mode,
-                    enabled: hop.enabled,
-                    provider_format: Some(provider_format),
-                    envelope: envelope.into_columns(),
-                }
-            }
-            (PreparedHopSecret::KeepExisting, Some(stored)) => {
-                let destination_compatible = if stored.is_confirmed_unmigrated() {
-                    same_origin(&stored.base_url, &hop.base_url)
-                } else {
-                    stored.base_url == hop.base_url
-                };
-                if !destination_compatible {
-                    return Err((
-                        StatusCode::CONFLICT,
-                        SealErrorBody {
-                            code: "key_required_for_new_origin".to_string(),
-                            message: "stored chain key cannot move to a new origin".to_string(),
-                            position: Some(hop.position),
-                            from: Some(redacted_endpoint_label(&stored.base_url)),
-                            to: Some(redacted_endpoint_label(&hop.base_url)),
-                        },
-                    ));
-                }
-                ChainWriteEntry {
-                    id: stored.id,
-                    position: hop.position,
-                    base_url: hop.base_url,
-                    bearer_ciphertext: (!stored.bearer_ciphertext.is_empty())
-                        .then(|| stored.bearer_ciphertext.clone()),
-                    mode: hop.mode,
-                    enabled: hop.enabled,
-                    provider_format: stored.provider_format.clone(),
-                    envelope: stored.envelope.clone(),
-                }
-            }
-            (PreparedHopSecret::KeepExisting, None) => {
-                return Err((
-                    StatusCode::BAD_REQUEST,
-                    SealErrorBody {
-                        code: "chain_bearer_required_for_new_position".to_string(),
-                        message: "bearer is required for a new chain position".to_string(),
-                        position: Some(hop.position),
-                        from: None,
-                        to: None,
-                    },
-                ));
-            }
+    let tx_result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!(
+                    "model vault seal failed to begin DB transaction (team_fallback_chain)"
+                );
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
         };
-        rows.push(write_entry);
-    }
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
 
-    let saved = replace_chain_entries(&mut tx, &rows, audit.actor_member_id)
-        .await
-        .map_err(|_| {
-            tracing::error!("model vault seal failed to replace provider_link_chain");
+        acquire_cutover_lock_in_tx(&mut tx).await?;
+        momo_db::sqlx::query("SELECT id FROM provider_link_chain ORDER BY position ASC FOR UPDATE")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|_| {
+                err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed")
+            })?;
+        let existing = read_chain(&mut tx).await.map_err(|_| {
+            tracing::error!("model vault seal failed to read existing provider_link_chain");
             err_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "db_error",
-                "failed to save chain",
+                "failed to read chain",
+            )
+        })?;
+        check_write_allowed_in_tx(state, &mut tx).await?;
+        if !state.model_vault.new_envelope_write_enabled
+            && existing
+                .iter()
+                .any(|row| row.envelope.envelope_format != MODEL_ENVELOPE_FORMAT_LEGACY)
+        {
+            return Err(write_held_error());
+        }
+        check_expected_revision(
+            existing.iter().map(|row| row.updated_at_ms).max(),
+            expected_updated_at_ms,
+        )?;
+
+        let mut rows: Vec<ChainWriteEntry> = Vec::with_capacity(prepared.len());
+        let mut origin_changes: Vec<serde_json::Value> = Vec::new();
+        for hop in prepared {
+            let stored = existing.iter().find(|row| row.position == hop.position);
+            let write_entry = match (hop.secret, stored) {
+                (PreparedHopSecret::Legacy { ciphertext }, stored) => {
+                    if let Some(stored) =
+                        stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
+                    {
+                        origin_changes.push(json!({
+                            "position": hop.position,
+                            "from": redacted_endpoint_label(&stored.base_url),
+                            "to": redacted_endpoint_label(&hop.base_url),
+                        }));
+                    }
+                    ChainWriteEntry {
+                        id: hop.row_id,
+                        position: hop.position,
+                        base_url: hop.base_url,
+                        bearer_ciphertext: Some(ciphertext),
+                        mode: hop.mode,
+                        enabled: hop.enabled,
+                        provider_format: None,
+                        envelope: ModelEnvelopeColumns::legacy_unmigrated(),
+                    }
+                }
+                (
+                    PreparedHopSecret::EnvelopeV2 {
+                        row_id,
+                        provider_format,
+                        envelope,
+                    },
+                    stored,
+                ) => {
+                    if let Some(stored) =
+                        stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
+                    {
+                        origin_changes.push(json!({
+                            "position": hop.position,
+                            "from": redacted_endpoint_label(&stored.base_url),
+                            "to": redacted_endpoint_label(&hop.base_url),
+                        }));
+                    }
+                    ChainWriteEntry {
+                        id: row_id,
+                        position: hop.position,
+                        base_url: hop.base_url,
+                        bearer_ciphertext: None,
+                        mode: hop.mode,
+                        enabled: hop.enabled,
+                        provider_format: Some(provider_format),
+                        envelope: envelope.into_columns(),
+                    }
+                }
+                (PreparedHopSecret::KeepExisting, Some(stored)) => {
+                    let destination_compatible = if stored.is_confirmed_unmigrated() {
+                        same_origin(&stored.base_url, &hop.base_url)
+                    } else {
+                        stored.base_url == hop.base_url
+                    };
+                    if !destination_compatible {
+                        return Err((
+                            StatusCode::CONFLICT,
+                            SealErrorBody {
+                                code: "key_required_for_new_origin".to_string(),
+                                message: "stored chain key cannot move to a new origin".to_string(),
+                                position: Some(hop.position),
+                                from: Some(redacted_endpoint_label(&stored.base_url)),
+                                to: Some(redacted_endpoint_label(&hop.base_url)),
+                            },
+                        ));
+                    }
+                    ChainWriteEntry {
+                        id: stored.id,
+                        position: hop.position,
+                        base_url: hop.base_url,
+                        bearer_ciphertext: (!stored.bearer_ciphertext.is_empty())
+                            .then(|| stored.bearer_ciphertext.clone()),
+                        mode: hop.mode,
+                        enabled: hop.enabled,
+                        provider_format: stored.provider_format.clone(),
+                        envelope: stored.envelope.clone(),
+                    }
+                }
+                (PreparedHopSecret::KeepExisting, None) => {
+                    return Err((
+                        StatusCode::BAD_REQUEST,
+                        SealErrorBody {
+                            code: "chain_bearer_required_for_new_position".to_string(),
+                            message: "bearer is required for a new chain position".to_string(),
+                            position: Some(hop.position),
+                            from: None,
+                            to: None,
+                        },
+                    ));
+                }
+            };
+            rows.push(write_entry);
+        }
+
+        if rows
+            .iter()
+            .any(|row| row.envelope.envelope_format != MODEL_ENVELOPE_FORMAT_LEGACY)
+        {
+            record_v2_cutover_in_tx(&mut tx).await?;
+        }
+
+        let kept_ids: HashSet<Uuid> = rows.iter().map(|row| row.id).collect();
+        let mut epoch_events: Vec<VaultRevocationEvent> = existing
+            .iter()
+            .filter(|row| !kept_ids.contains(&row.id))
+            .map(|row| VaultRevocationEvent::TeamFallback(row.id))
+            .collect();
+        if epoch_events.is_empty() {
+            epoch_events.push(VaultRevocationEvent::EpochBumpOnly);
+        }
+
+        let saved = replace_chain_entries(&mut tx, &rows, audit.actor_member_id)
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault seal failed to replace provider_link_chain");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to save chain",
+                )
+            })?;
+
+        write_audit(
+            &mut tx,
+            &AuditEntry::new(audit.audit_workspace_id, "provider_link_chain.updated")
+                .by(audit.actor_member_id)
+                .via_token(audit.via_token_id)
+                .with_schema(
+                    "momo.provider_link_chain.audit.v1",
+                    json!({
+                        "positions": saved.iter().map(|row| row.position).collect::<Vec<_>>(),
+                        "endpoint_labels": saved
+                            .iter()
+                            .map(|row| redacted_endpoint_label(&row.base_url))
+                            .collect::<Vec<_>>(),
+                        "origin_changed": origin_changes,
+                    }),
+                ),
+        )
+        .await
+        .map_err(|_| {
+            tracing::error!(
+                "model vault seal failed to write provider_link_chain.updated audit row"
+            );
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "audit_error",
+                "failed to record audit row",
             )
         })?;
 
-    write_audit(
-        &mut tx,
-        &AuditEntry::new(audit.audit_workspace_id, "provider_link_chain.updated")
-            .by(audit.actor_member_id)
-            .via_token(audit.via_token_id)
-            .with_schema(
-                "momo.provider_link_chain.audit.v1",
-                json!({
-                    "positions": saved.iter().map(|row| row.position).collect::<Vec<_>>(),
-                    "endpoint_labels": saved
-                        .iter()
-                        .map(|row| redacted_endpoint_label(&row.base_url))
-                        .collect::<Vec<_>>(),
-                    "origin_changed": origin_changes,
-                }),
+        let stored_link = read_link(&mut tx).await.map_err(|_| {
+            tracing::error!("model vault seal failed to read provider_link for chain projection");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to read primary link",
+            )
+        })?;
+
+        let staged_epoch = match prepared_epoch {
+            Some(prepared) => Some(
+                prepared
+                    .stage_in_tx(&mut tx, &epoch_events)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
             ),
-    )
-    .await
-    .map_err(|_| {
-        tracing::error!("model vault seal failed to write provider_link_chain.updated audit row");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "audit_error",
-            "failed to record audit row",
-        )
-    })?;
+            None => None,
+        };
 
-    let stored_link = read_link(&mut tx).await.map_err(|_| {
-        tracing::error!("model vault seal failed to read provider_link for chain projection");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "failed to read primary link",
-        )
-    })?;
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault seal failed to commit provider_link_chain transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
 
-    tx.commit().await.map_err(|_| {
-        tracing::error!("model vault seal failed to commit provider_link_chain transaction");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "failed to commit transaction",
-        )
-    })?;
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok((saved, stored_link))
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let (saved, stored_link) = tx_result?;
 
     // Compute masked projections strictly inside the worker so API never opens any envelope.
-    let reader = state.model_vault.reader(master_key);
+    let reader = state
+        .model_vault
+        .reader(master_key)
+        .map(|r| r.with_legacy_read_enabled(state.legacy_read_enabled));
     let head = stored_link.as_ref().map(|row| match &reader {
         Ok(reader) => match decrypt_link_for_vault(row, reader) {
             Ok(link) => {
@@ -1837,6 +3000,7 @@ async fn execute_personal_assigned(
     allowed_destination: String,
     label: Option<String>,
     plaintext: momo_settings::SealPlaintext,
+    replace_link_id: Option<Uuid>,
 ) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
     let format = ProviderFormat::from_label(Some(provider)).ok_or_else(|| {
         err_response(
@@ -1861,6 +3025,12 @@ async fn execute_personal_assigned(
     };
     let bearer_last4 = masked_tail(raw);
     let fingerprint = key_fingerprint(raw, master_key);
+    let candidate_fingerprints =
+        collect_candidate_fingerprints(raw, master_key, &state.previous_master_keys);
+    let has_previous_masters = state
+        .previous_master_keys
+        .iter()
+        .any(|m| !m.trim().is_empty());
     let normalized_label = label
         .as_deref()
         .map(str::trim)
@@ -1929,150 +3099,319 @@ async fn execute_personal_assigned(
     drop(credential);
     drop(plaintext);
 
-    let mut tx = state.pool.begin().await.map_err(|_| {
-        tracing::error!("model vault seal failed to begin DB transaction (personal_assigned)");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "database transaction failed",
-        )
-    })?;
-
-    momo_db::sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
-        .bind(workspace_id.to_string())
-        .execute(&mut *tx)
-        .await
-        .map_err(|_| {
-            tracing::error!("model vault seal failed to bind app.workspace_id GUC");
-            err_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "db_error",
-                "failed to bind workspace",
-            )
-        })?;
-
-    let previous_base_url = last_revoked_base_url_in_tx(&mut tx, workspace_id, owner_member_id)
-        .await
-        .map_err(|_| {
-            tracing::error!("model vault seal failed to read previous revoked personal key origin");
-            err_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "db_error",
-                "failed to read prior key",
-            )
-        })?;
-
-    let outcome = match sealed {
-        PersonalSealed::Legacy(ciphertext) => {
-            issue_personal_link_with_id_in_tx(
-                &mut tx,
-                workspace_id,
-                Some(credential_row_id),
-                &NewPersonalLink {
-                    owner_member_id,
-                    format,
-                    base_url: &allowed_destination,
-                    bearer_ciphertext: &ciphertext,
-                    key_fingerprint: &fingerprint,
-                    label: normalized_label.as_deref(),
-                    issued_by: audit.actor_member_id,
-                },
-            )
-            .await
-        }
-        PersonalSealed::EnvelopeV2(envelope) => {
-            issue_personal_link_envelope_in_tx(
-                &mut tx,
-                workspace_id,
-                &NewPersonalLinkEnvelope {
-                    link_id: credential_row_id,
-                    owner_member_id,
-                    format,
-                    base_url: &allowed_destination,
-                    envelope: &envelope,
-                    key_fingerprint: &fingerprint,
-                    label: normalized_label.as_deref(),
-                    issued_by: audit.actor_member_id,
-                },
-            )
-            .await
-        }
-    }
-    .map_err(|_| {
-        tracing::error!("model vault seal failed to insert personal_provider_link row");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "failed to store personal key",
-        )
-    })?;
-
-    let info: PersonalLinkInfo = match outcome {
-        IssueOutcome::Issued(info) => info,
-        IssueOutcome::OwnerNotHuman => {
-            return Err(err_response(
-                StatusCode::BAD_REQUEST,
-                "owner_not_human",
-                "ownerMemberId must reference an active human in this workspace",
-            ));
-        }
-        IssueOutcome::OwnerHasActiveKey => {
-            return Err(err_response(
-                StatusCode::CONFLICT,
-                "personal_key_owner_has_active_key",
-                "this member already has an active personal key; revoke it first",
-            ));
-        }
-        IssueOutcome::KeyAlreadyAttached => {
-            return Err(err_response(
-                StatusCode::CONFLICT,
-                "personal_key_already_attached",
-                "this key is already attached to a member; one key belongs to one member",
-            ));
-        }
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
     };
 
-    let endpoint_label = redacted_endpoint_label(&info.base_url);
-    let mut detail = json!({
-        "link_id": info.id.to_string(),
-        "owner_member_id": info.owner_member_id.to_string(),
-        "format": info.format,
-        "endpoint_label": endpoint_label,
-        "has_label": info.label.is_some(),
-    });
-    if let Some(previous) =
-        previous_base_url.filter(|previous| !same_origin(previous, &info.base_url))
-    {
-        detail["origin_changed_from"] = json!(redacted_endpoint_label(&previous));
+    let tx_result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!(
+                    "model vault seal failed to begin DB transaction (personal_assigned)"
+                );
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+
+        acquire_cutover_lock_in_tx(&mut tx).await?;
+        momo_db::sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(workspace_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault seal failed to bind app.workspace_id GUC");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to bind workspace",
+                )
+            })?;
+        check_write_allowed_in_tx(state, &mut tx).await?;
+
+        if state.model_vault.new_envelope_write_enabled {
+            match check_personal_issue_fingerprints_precomputed_in_tx(
+                &mut tx,
+                &candidate_fingerprints,
+                &state.model_vault.master_key_ref,
+                state.model_vault.wrap_generation,
+                has_previous_masters,
+                replace_link_id,
+            )
+            .await
+            {
+                Ok(()) => {}
+                Err(Ok(FingerprintReconcileBlocked::PreviousMasterRequired)) => {
+                    return Err(err_response(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "model_vault_fingerprint_reconcile_required",
+                        "previous master keys are required to compare fingerprints across mixed generations",
+                    ));
+                }
+                Err(Ok(FingerprintReconcileBlocked::DuplicateFingerprint)) => {
+                    return Err(err_response(
+                        StatusCode::CONFLICT,
+                        "personal_key_already_attached",
+                        "this key is already attached to a member; one key belongs to one member",
+                    ));
+                }
+                Err(Err(_)) => {
+                    return Err(err_response(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "db_error",
+                        "fingerprint check failed",
+                    ));
+                }
+            }
+        }
+
+        if let Some(old_link_id) = replace_link_id {
+            let target_revoked: Option<bool> = momo_db::sqlx::query_scalar(
+                "SELECT revoked_at IS NOT NULL FROM personal_provider_link \
+                  WHERE workspace_id = $1 AND id = $2 AND owner_member_id = $3 FOR UPDATE",
+            )
+            .bind(workspace_id)
+            .bind(old_link_id)
+            .bind(owner_member_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| {
+                err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed")
+            })?;
+            if target_revoked != Some(false) {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "personal_key_revoked",
+                    "personal key was revoked before replacement",
+                ));
+            }
+            match revoke_personal_link_in_tx(
+                &mut tx,
+                workspace_id,
+                old_link_id,
+                audit.actor_member_id,
+            )
+            .await
+            .map_err(|_| {
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to revoke prior personal key",
+                )
+            })? {
+                RevokeOutcome::Revoked(revoked_info) => {
+                    write_audit(
+                        &mut tx,
+                        &AuditEntry::new(workspace_id, PERSONAL_LINK_REVOKED_ACTION)
+                            .by(audit.actor_member_id)
+                            .about(revoked_info.owner_member_id)
+                            .target("personal_provider_link", revoked_info.id)
+                            .via_token(audit.via_token_id)
+                            .with_schema(
+                                PERSONAL_LINK_AUDIT_SCHEMA,
+                                json!({
+                                    "link_id": revoked_info.id.to_string(),
+                                    "owner_member_id": revoked_info.owner_member_id.to_string(),
+                                    "format": revoked_info.format,
+                                    "endpoint_label": redacted_endpoint_label(&revoked_info.base_url),
+                                    "has_label": revoked_info.label.is_some(),
+                                    "replaced_by_link_id": credential_row_id.to_string(),
+                                }),
+                            ),
+                    )
+                    .await
+                    .map_err(|_| {
+                        tracing::error!(
+                            "model vault seal failed to write personal key revocation audit row"
+                        );
+                        err_response(
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            "audit_error",
+                            "failed to record audit row",
+                        )
+                    })?;
+                }
+                RevokeOutcome::NotFound | RevokeOutcome::AlreadyRevoked(_) => {
+                    return Err(err_response(
+                        StatusCode::CONFLICT,
+                        "personal_key_revoked",
+                        "personal key was revoked before replacement",
+                    ));
+                }
+            }
+        }
+
+        let previous_base_url = last_revoked_base_url_in_tx(&mut tx, workspace_id, owner_member_id)
+            .await
+            .map_err(|_| {
+                tracing::error!(
+                    "model vault seal failed to read previous revoked personal key origin"
+                );
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to read prior key",
+                )
+            })?;
+
+        let outcome = match sealed {
+            PersonalSealed::Legacy(ciphertext) => {
+                issue_personal_link_with_id_in_tx(
+                    &mut tx,
+                    workspace_id,
+                    Some(credential_row_id),
+                    &NewPersonalLink {
+                        owner_member_id,
+                        format,
+                        base_url: &allowed_destination,
+                        bearer_ciphertext: &ciphertext,
+                        key_fingerprint: &fingerprint,
+                        label: normalized_label.as_deref(),
+                        issued_by: audit.actor_member_id,
+                    },
+                )
+                .await
+            }
+            PersonalSealed::EnvelopeV2(envelope) => {
+                record_v2_cutover_in_tx(&mut tx).await?;
+                issue_personal_link_envelope_in_tx(
+                    &mut tx,
+                    workspace_id,
+                    &NewPersonalLinkEnvelope {
+                        link_id: credential_row_id,
+                        owner_member_id,
+                        format,
+                        base_url: &allowed_destination,
+                        envelope: &envelope,
+                        key_fingerprint: &fingerprint,
+                        label: normalized_label.as_deref(),
+                        issued_by: audit.actor_member_id,
+                    },
+                )
+                .await
+            }
+        }
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to insert personal_provider_link row");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to store personal key",
+            )
+        })?;
+
+        let info: PersonalLinkInfo = match outcome {
+            IssueOutcome::Issued(info) => info,
+            IssueOutcome::OwnerNotHuman => {
+                return Err(err_response(
+                    StatusCode::BAD_REQUEST,
+                    "owner_not_human",
+                    "ownerMemberId must reference an active human in this workspace",
+                ));
+            }
+            IssueOutcome::OwnerHasActiveKey => {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "personal_key_owner_has_active_key",
+                    "this member already has an active personal key; revoke it first",
+                ));
+            }
+            IssueOutcome::KeyAlreadyAttached => {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "personal_key_already_attached",
+                    "this key is already attached to a member; one key belongs to one member",
+                ));
+            }
+        };
+
+        let endpoint_label = redacted_endpoint_label(&info.base_url);
+        let mut detail = json!({
+            "link_id": info.id.to_string(),
+            "owner_member_id": info.owner_member_id.to_string(),
+            "format": info.format,
+            "endpoint_label": endpoint_label,
+            "has_label": info.label.is_some(),
+        });
+        if let Some(previous) =
+            previous_base_url.filter(|previous| !same_origin(previous, &info.base_url))
+        {
+            detail["origin_changed_from"] = json!(redacted_endpoint_label(&previous));
+        }
+
+        write_audit(
+            &mut tx,
+            &AuditEntry::new(workspace_id, PERSONAL_LINK_ISSUED_ACTION)
+                .by(audit.actor_member_id)
+                .about(owner_member_id)
+                .target("personal_provider_link", info.id)
+                .via_token(audit.via_token_id)
+                .with_schema(PERSONAL_LINK_AUDIT_SCHEMA, detail),
+        )
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to write personal key audit row");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "audit_error",
+                "failed to record audit row",
+            )
+        })?;
+
+        let staged_epoch = match prepared_epoch {
+            Some(prepared) => {
+                let event = match replace_link_id {
+                    Some(old_id) => VaultRevocationEvent::PersonalKey(old_id),
+                    None => VaultRevocationEvent::EpochBumpOnly,
+                };
+                Some(
+                    prepared
+                        .stage_in_tx(&mut tx, &[event])
+                        .await
+                        .map_err(map_epoch_ledger_error)?,
+                )
+            }
+            None => None,
+        };
+
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault seal failed to commit personal key transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok((info, endpoint_label))
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
     }
 
-    write_audit(
-        &mut tx,
-        &AuditEntry::new(workspace_id, PERSONAL_LINK_ISSUED_ACTION)
-            .by(audit.actor_member_id)
-            .about(owner_member_id)
-            .target("personal_provider_link", info.id)
-            .via_token(audit.via_token_id)
-            .with_schema(PERSONAL_LINK_AUDIT_SCHEMA, detail),
-    )
-    .await
-    .map_err(|_| {
-        tracing::error!("model vault seal failed to write personal key audit row");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "audit_error",
-            "failed to record audit row",
-        )
-    })?;
-
-    tx.commit().await.map_err(|_| {
-        tracing::error!("model vault seal failed to commit personal key transaction");
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "db_error",
-            "failed to commit transaction",
-        )
-    })?;
+    let (info, endpoint_label) = tx_result?;
 
     Ok(ModelVaultSealResponse::PersonalAssigned(
         SealedPersonalAssignedResult {
@@ -2094,6 +3433,316 @@ async fn execute_personal_assigned(
             bearer_last4,
         },
     ))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn execute_workspace_team(
+    state: &VaultSealDoorState,
+    installation_id: &str,
+    master_key: &str,
+    audit: &momo_settings::SealAuditContext,
+    workspace_id: Uuid,
+    credential_row_id: Uuid,
+    slot_kind: WorkspaceTeamSlotKind,
+    position: i32,
+    provider: &str,
+    provider_format: &str,
+    allowed_destination: String,
+    _is_direct_url: bool,
+    billing_org: &str,
+    allowed_models: Vec<String>,
+    pricing_version: Option<String>,
+    usage_flags: KeyUsageFlags,
+    idempotency_key: Option<String>,
+    plaintext: momo_settings::SealPlaintext,
+) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
+    let provider_id = WorkspaceTeamProviderId::parse(provider).ok_or_else(|| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid provider",
+        )
+    })?;
+    let format = ProviderFormat::from_label(Some(provider_format)).ok_or_else(|| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid providerFormat",
+        )
+    })?;
+    let position = validate_workspace_team_slot(slot_kind, Some(position)).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid slot or position",
+        )
+    })?;
+    // Re-validate strictly at the sealer boundary with zero local/operator exemptions.
+    let validated_dest = validate_workspace_team_destination(
+        &allowed_destination,
+        provider_id,
+        &EgressPolicy::default(),
+    )
+    .map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "workspace_team_key_invalid_destination",
+            "destination must be a public HTTPS URL",
+        )
+    })?;
+    let billing_org = normalize_billing_org(billing_org).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid billingOrg",
+        )
+    })?;
+    let allowed_models = normalize_allowed_models(&allowed_models).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid allowedModels",
+        )
+    })?;
+    let pricing_version = normalize_pricing_version(pricing_version.as_deref()).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid pricingVersion",
+        )
+    })?;
+    let idempotency_key = normalize_idempotency_key(idempotency_key.as_deref()).map_err(|_| {
+        err_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_seal_binding",
+            "invalid idempotencyKey",
+        )
+    })?;
+
+    let raw = plaintext
+        .expose()
+        .map_err(|_| {
+            err_response(
+                StatusCode::BAD_REQUEST,
+                "invalid_seal_plaintext",
+                "invalid plaintext",
+            )
+        })?
+        .trim();
+    let credential = match format {
+        ProviderFormat::Openai => LinkCredential::Bearer(raw.to_string()),
+        ProviderFormat::Anthropic => LinkCredential::AnthropicKey(raw.to_string()),
+    };
+    let bearer_last4 = masked_tail(credential.presentable_bearer());
+    let bearer_unsafe = is_unsafe_secret(credential.presentable_bearer());
+    let bearer_kind = credential.kind_label().to_string();
+
+    state.seal_count.fetch_add(1, Ordering::SeqCst);
+    let active_key = state
+        .model_vault
+        .active_master_key(master_key)
+        .map_err(|_| {
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "seal_failed",
+                "vault key error",
+            )
+        })?;
+    let binding = ModelVaultBinding {
+        installation_id: installation_id.to_string(),
+        purpose: slot_kind.vault_purpose(),
+        credential_row_id,
+        provider: format.as_str().to_string(),
+        allowed_destination: validated_dest.base_url.clone(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Workspace { workspace_id },
+    };
+    let sealed =
+        seal_v2(&credential.to_sealed_plaintext(), &binding, &active_key).map_err(|_| {
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "seal_failed",
+                "v2 seal failed",
+            )
+        })?;
+    drop(credential);
+    drop(plaintext);
+
+    let row_input = NewWorkspaceTeamKeyRow {
+        id: credential_row_id,
+        workspace_id,
+        slot_kind,
+        position,
+        provider: provider_id.as_str().to_string(),
+        provider_format: format.as_str().to_string(),
+        base_url: validated_dest.base_url,
+        is_direct_url: validated_dest.is_direct_url,
+        billing_org,
+        allowed_models,
+        pricing_version,
+        usage_flags,
+        envelope_format: sealed.format,
+        body_generation: sealed.body_generation as i32,
+        wrap_generation: sealed.wrap_generation as i32,
+        master_key_ref: sealed.master_key_ref,
+        sealed_envelope: sealed.bytes,
+        bearer_kind,
+        bearer_last4,
+        bearer_unsafe,
+        idempotency_key,
+        actor_member_id: audit.actor_member_id,
+        via_token_id: audit.via_token_id,
+    };
+
+    let mut epoch_guard = match state.epoch_ledger_path.as_deref() {
+        Some(_) => Some(
+            acquire_vault_epoch_lock(&state.pool)
+                .await
+                .map_err(map_epoch_ledger_error)?,
+        ),
+        None => None,
+    };
+
+    let result = async {
+        let mut tx = match epoch_guard.as_mut() {
+            Some(guard) => guard.begin().await.map_err(map_epoch_ledger_error)?,
+            None => state.pool.begin().await.map_err(|_| {
+                tracing::error!("model vault seal failed to begin DB transaction (workspace_team)");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "database transaction failed",
+                )
+            })?,
+        };
+        let prepared_epoch = match state.epoch_ledger_path.as_deref() {
+            Some(path) => Some(
+                prepare_vault_epoch_in_tx(&mut tx, path, installation_id)
+                    .await
+                    .map_err(map_epoch_ledger_error)?,
+            ),
+            None => None,
+        };
+
+        let outcome =
+            momo_db::run_as_worker_workspace_key_in_tx(&mut tx, workspace_id, move |conn| {
+                Box::pin(
+                    async move { insert_workspace_team_key_in_worker_tx(conn, &row_input).await },
+                )
+            })
+            .await
+            .map_err(|_| {
+                tracing::error!("model vault seal failed to persist workspace team key");
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to persist workspace team key",
+                )
+            })?;
+
+        let (meta, created, staged_epoch) = match outcome {
+            WorkspaceTeamKeyCreateOutcome::Created(meta) => {
+                let staged = match prepared_epoch {
+                    Some(prepared) => Some(
+                        prepared
+                            .stage_in_tx(&mut tx, &[VaultRevocationEvent::EpochBumpOnly])
+                            .await
+                            .map_err(map_epoch_ledger_error)?,
+                    ),
+                    None => None,
+                };
+                (meta, true, staged)
+            }
+            WorkspaceTeamKeyCreateOutcome::IdempotentReplay(meta) => (meta, false, None),
+            WorkspaceTeamKeyCreateOutcome::ForbiddenNotWorkspaceAdmin => {
+                return Err(err_response(
+                    StatusCode::FORBIDDEN,
+                    "workspace_admin_required",
+                    "active human workspace owner or admin required",
+                ));
+            }
+            WorkspaceTeamKeyCreateOutcome::SlotConflict => {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "workspace_team_key_registration_rejected",
+                    "registration rejected",
+                ));
+            }
+        };
+
+        tx.commit().await.map_err(|_| {
+            tracing::error!("model vault seal failed to commit workspace_team transaction");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to commit transaction",
+            )
+        })?;
+        if let Some(staged) = staged_epoch {
+            staged.finalize().map_err(map_epoch_ledger_error)?;
+        }
+        Ok((meta, created))
+    }
+    .await;
+
+    if let Some(guard) = epoch_guard {
+        guard.unlock().await;
+    }
+
+    let (meta, created) = result?;
+    Ok(ModelVaultSealResponse::WorkspaceTeam(
+        sealed_workspace_team_result_from_meta(meta, created),
+    ))
+}
+
+fn sealed_workspace_team_result_from_meta(
+    meta: WorkspaceTeamKeyMeta,
+    created: bool,
+) -> SealedWorkspaceTeamResult {
+    let endpoint_label = meta.endpoint_label();
+    let host = meta.host();
+    let status = if meta.revoked_at.is_some() {
+        "revoked".to_string()
+    } else {
+        "active".to_string()
+    };
+    let created_at_ms = meta.created_at.timestamp_millis();
+    let updated_at_ms = meta.updated_at.timestamp_millis();
+    let revoked_at_ms = meta.revoked_at.map(|ts| ts.timestamp_millis());
+    SealedWorkspaceTeamResult {
+        reference: SealedCredentialRef {
+            credential_row_id: meta.id,
+            envelope_format: meta.envelope_format,
+            body_generation: Some(meta.body_generation),
+            wrap_generation: Some(meta.wrap_generation),
+            master_key_ref: Some(meta.master_key_ref),
+        },
+        workspace_id: meta.workspace_id,
+        slot_kind: meta.slot_kind,
+        position: meta.position,
+        provider: meta.provider,
+        provider_format: meta.provider_format,
+        endpoint_label,
+        host,
+        is_direct_url: meta.is_direct_url,
+        billing_org: meta.billing_org,
+        allowed_models: meta.allowed_models,
+        pricing_version: meta.pricing_version,
+        key_source: meta.key_source,
+        use_team_agent_reply: meta.usage_flags.team_agent_reply,
+        use_automated_work: meta.usage_flags.automated_work,
+        use_voice_transcription: meta.usage_flags.voice_transcription,
+        enabled: meta.enabled,
+        bearer_configured: true,
+        bearer_last4: meta.bearer_last4,
+        revision: meta.revision,
+        status,
+        created,
+        created_at_ms,
+        updated_at_ms,
+        revoked_at_ms,
+    }
 }
 
 #[cfg(test)]
@@ -2187,6 +3836,7 @@ mod tests {
                 allowed_destination: "https://api.openai.com/v1".to_string(),
                 mode: "external-hermes".to_string(),
                 plaintext: SealPlaintext::new("sk-CANARY_DOOR_UNIT_6665"),
+                expected_updated_at_ms: None,
             },
         }
     }
@@ -2315,6 +3965,7 @@ mod tests {
                     allowed_destination: "https://api.openai.com/v1".to_string(),
                     label: None,
                     plaintext: SealPlaintext::new("sk-CANARY_DOOR_UNIT_6665"),
+                    replace_link_id: None,
                 },
             },
         ];
@@ -2393,6 +4044,11 @@ mod tests {
             state.record_nonce(MODEL_VAULT_PROBE_PATH, "probe-0", now + 30, now),
             NonceVerdict::Fresh,
             "the probe path has its own table"
+        );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_REVOKE_PATH, "revoke-0", now + 30, now),
+            NonceVerdict::Fresh,
+            "the revoke path has its own table"
         );
         let later = now + 30 + MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS + 1;
         assert_eq!(
@@ -2531,5 +4187,264 @@ mod tests {
         assert_eq!(st_replay, 401);
         assert!(t_replay.contains("replayed_internal_auth"), "{t_replay}");
         assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn check_expected_revision_rejects_revoked_and_stale_targets() {
+        assert!(check_expected_revision(None, None).is_ok());
+        assert!(check_expected_revision(Some(100), Some(100)).is_ok());
+        let revoked = check_expected_revision(None, Some(100)).unwrap_err();
+        assert_eq!(
+            (revoked.0, revoked.1.code.as_str()),
+            (StatusCode::CONFLICT, "credential_revoked")
+        );
+        let stale = check_expected_revision(Some(200), Some(100)).unwrap_err();
+        assert_eq!(
+            (stale.0, stale.1.code.as_str()),
+            (StatusCode::CONFLICT, "credential_revision_mismatch")
+        );
+    }
+
+    #[tokio::test]
+    async fn handle_seal_and_revoke_fail_closed_with_zero_seals_when_epoch_gate_unreconciled() {
+        let missing_ledger = std::env::temp_dir().join(format!(
+            "momo-missing-door-epoch-{}.json",
+            Uuid::new_v4().simple()
+        ));
+        let state = door_state().with_epoch_ledger_path(missing_ledger);
+
+        let seal_body = serde_json::to_vec(&primary_req(INST_ID, None, None)).unwrap();
+        let h_seal = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_SEAL_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &seal_body,
+        );
+        let (st_seal, txt_seal) = call_door(&state, signed_headers(&h_seal), seal_body).await;
+        assert_eq!(st_seal, 503);
+        assert!(
+            txt_seal.contains("model_vault_restore_sync_required"),
+            "{txt_seal}"
+        );
+        assert_eq!(
+            state.seal_count(),
+            0,
+            "handle_seal must block before any sealing when restore sync is required"
+        );
+
+        let revoke_req = ModelVaultRevokeRequest {
+            installation_id: INST_ID.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: Uuid::from_u128(1),
+                actor_member_id: Uuid::from_u128(2),
+                via_token_id: None,
+            },
+            target: RevokeTarget::TeamPrimary,
+        };
+        let revoke_body = serde_json::to_vec(&revoke_req).unwrap();
+        let h_revoke = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_REVOKE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &revoke_body,
+        );
+        let res = handle_revoke(
+            State(state.clone()),
+            signed_headers(&h_revoke),
+            Bytes::from(revoke_body),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let res_bytes = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
+        let res_text = String::from_utf8_lossy(&res_bytes);
+        assert!(
+            res_text.contains("model_vault_restore_sync_required"),
+            "{res_text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn revoke_door_rejects_auth_and_scope_failures() {
+        let state = door_state();
+        let ws = Uuid::from_u128(10);
+        let actor = Uuid::from_u128(20);
+        let link = Uuid::from_u128(30);
+
+        let call_revoke = |headers: HeaderMap, body: Vec<u8>| {
+            let state = state.clone();
+            async move {
+                let res = handle_revoke(State(state), headers, Bytes::from(body)).await;
+                let status = res.status().as_u16();
+                let bytes = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+                    .await
+                    .unwrap();
+                (status, String::from_utf8_lossy(&bytes).into_owned())
+            }
+        };
+
+        let good_body = serde_json::to_vec(&ModelVaultRevokeRequest {
+            installation_id: INST_ID.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::PersonalAssigned {
+                workspace_id: ws,
+                link_id: link,
+            },
+        })
+        .unwrap();
+
+        // 1. Missing auth headers -> 401.
+        let (st_missing, _) = call_revoke(HeaderMap::new(), good_body.clone()).await;
+        assert_eq!(st_missing, 401);
+
+        // 2. Wrong installation_id -> 403 installation_id_mismatch.
+        let other_body = serde_json::to_vec(&ModelVaultRevokeRequest {
+            installation_id: "inst-other".to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::TeamPrimary,
+        })
+        .unwrap();
+        let h_other = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_REVOKE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            "inst-other",
+            &other_body,
+        );
+        let (st_other, txt_other) = call_revoke(signed_headers(&h_other), other_body).await;
+        assert_eq!(st_other, 403);
+        assert!(
+            txt_other.contains("installation_id_mismatch"),
+            "{txt_other}"
+        );
+
+        // 3. Cross-workspace scope mismatch -> 400 scope_purpose_mismatch.
+        let mismatch_body = serde_json::to_vec(&ModelVaultRevokeRequest {
+            installation_id: INST_ID.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: Uuid::from_u128(99),
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::PersonalAssigned {
+                workspace_id: ws,
+                link_id: link,
+            },
+        })
+        .unwrap();
+        let h_mis = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_REVOKE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &mismatch_body,
+        );
+        let (st_mis, txt_mis) = call_revoke(signed_headers(&h_mis), mismatch_body.clone()).await;
+        assert_eq!(st_mis, 400);
+        assert!(txt_mis.contains("scope_purpose_mismatch"), "{txt_mis}");
+
+        // 4. Replayed nonce -> 401.
+        let (st_replay, txt_replay) = call_revoke(signed_headers(&h_mis), mismatch_body).await;
+        assert_eq!(st_replay, 401);
+        assert!(
+            txt_replay.contains("replayed_internal_auth"),
+            "{txt_replay}"
+        );
+
+        // 5. Cross-workspace `WorkspaceTeam` revoke -> 400 scope_purpose_mismatch (#7852).
+        let ws_mismatch_body = serde_json::to_vec(&ModelVaultRevokeRequest {
+            installation_id: INST_ID.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: Uuid::from_u128(99),
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::WorkspaceTeam {
+                workspace_id: ws,
+                key_id: link,
+            },
+        })
+        .unwrap();
+        let h_ws_mis = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_REVOKE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &ws_mismatch_body,
+        );
+        let (st_ws_mis, txt_ws_mis) =
+            call_revoke(signed_headers(&h_ws_mis), ws_mismatch_body).await;
+        assert_eq!(st_ws_mis, 400);
+        assert!(
+            txt_ws_mis.contains("scope_purpose_mismatch"),
+            "{txt_ws_mis}"
+        );
+
+        // 6. Missing external epoch ledger fails closed with 503 on `WorkspaceTeam` revoke (#7852).
+        let gated_state = door_state().with_epoch_ledger_path(
+            std::env::temp_dir().join(format!("momo-missing-epoch-7852-{}", Uuid::new_v4())),
+        );
+        let ws_valid_body = serde_json::to_vec(&ModelVaultRevokeRequest {
+            installation_id: INST_ID.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::WorkspaceTeam {
+                workspace_id: ws,
+                key_id: link,
+            },
+        })
+        .unwrap();
+        let h_ws_ok = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_REVOKE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &ws_valid_body,
+        );
+        let res_gated = handle_revoke(
+            State(gated_state),
+            signed_headers(&h_ws_ok),
+            Bytes::from(ws_valid_body),
+        )
+        .await;
+        assert_eq!(res_gated.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let gated_bytes = axum::body::to_bytes(res_gated.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let gated_txt = String::from_utf8_lossy(&gated_bytes);
+        assert!(
+            gated_txt.contains("model_vault_restore_sync_required"),
+            "{gated_txt}"
+        );
     }
 }

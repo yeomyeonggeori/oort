@@ -177,8 +177,8 @@ pub use agent_port_picture::{
     AGENT_UPLOAD_LIVE_TOKENS, AGENT_UPLOAD_TTL_SECS, AGENT_UPLOAD_UNLINKED_PICTURES,
 };
 pub use archive_guard::{
-    channel_archived_in_tx, channel_archived_key_share_in_tx, CHANNEL_ARCHIVED_CODE,
-    CHANNEL_ARCHIVED_MESSAGE,
+    channel_archived_in_tx, channel_archived_key_share_in_tx, channel_archived_share_in_tx,
+    CHANNEL_ARCHIVED_CODE, CHANNEL_ARCHIVED_MESSAGE,
 };
 pub use attachment::{
     channel_media_count_sql, channel_media_list_sql, clamp_channel_media_limit,
@@ -282,8 +282,10 @@ pub use file_collection::{
 };
 pub use file_policy::{
     apply_policy_patch_slice1, can_edit_channel_file_policy, get_channel_file_policy_in_tx,
-    update_channel_file_policy_in_tx, ChannelFilePolicy, ChannelFilePolicyError,
-    ChannelFilePolicyPatch, ChannelPolicyEditAuth, FileContentReadCeiling, FileExportScope,
+    judge_confidential_file_metadata, update_channel_file_policy_in_tx, ChannelFilePolicy,
+    ChannelFilePolicyError, ChannelFilePolicyPatch, ChannelPolicyEditAuth,
+    ConfidentialFileMetadataInput, ConfidentialFileMetadataVerdict, ConfidentialMetadataDenyReason,
+    FileContentReadCeiling, FileExportScope, FileMetadataCallPurpose, FileMetadataExecutionPlace,
     FileOrganizeMode,
 };
 pub use hosted_inbox::{

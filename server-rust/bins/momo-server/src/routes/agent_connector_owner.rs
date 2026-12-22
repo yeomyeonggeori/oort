@@ -83,6 +83,20 @@ pub async fn put(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 if enabled
+                    && momo_agent::is_shared_runner_profile_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                    )
+                    .await?
+                {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        crate::routes::shared_runner_profiles::CODE_PERSONAL_APPS_FORBIDDEN,
+                        "shared runner personal profiles cannot access personal app volumes",
+                    )));
+                }
+                if enabled
                     && momo_agent::agent_is_operator_env_pinned_in_tx(
                         conn,
                         workspace_id,

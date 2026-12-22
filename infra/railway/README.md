@@ -147,6 +147,8 @@ the model keys again. So:
   `inst-` followed by `openssl rand -hex 16`), **then update the `api` and
   `agent-worker` services** so both carry
   `MOMO_INSTANCE_ID` = `${{shared.MOMO_INSTANCE_ID}}`.
+- **New-envelope write switch (`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`, default `false`, #7759):**
+  enable only on an isolated verification project after confirming matching `MOMO_INSTANCE_ID`, worker-only `PROVIDER_LINK_MASTER_KEY`, distinct `MODEL_VAULT_INTERNAL_AUTH_KEY`, and a clean unmigrated inventory/revocation check. **Never roll back with an old binary or a DB backup alone.** Before the first new-format write, confirm 0 format-2 rows and revocations before returning to a prior reader; after any format-2 registration, replacement, or revocation, unset or set `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED=false` on `agent-worker`, redeploy, and stay on the dual-format + revocation-aware compatible release (monotonic `model_vault_cutover_state` keeps writes held with `503 model_vault_write_held` while active v1/v2 reads continue and revoked keys send 0 times; automated coverage is isolated-PG in-process compatibility testing with synthetic keys and mocked providers, while actual binary swaps and live redeploy restarts remain `runtime-unverified`).
 
 ### Hand-mapped variables
 

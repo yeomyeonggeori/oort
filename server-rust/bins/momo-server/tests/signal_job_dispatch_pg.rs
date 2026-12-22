@@ -2,6 +2,8 @@
 //! dispatch, inbox/doorbell, lease 0/1/2/3 expiry, per-address grouping, loop breakers, and
 //! closed-address invariants against an isolated PostgreSQL 18 DB (`--ignored --test-threads=1`).
 
+mod common;
+
 use momo_agent::{evaluate_a2a_spawn, load_a2a_gate_snapshot_in_tx, A2aBlock, A2aLimits};
 use momo_db::sqlx::{self, Row};
 use momo_db::{with_tenant_tx, PgPool};
@@ -1071,4 +1073,269 @@ async fn signal_rejects_owner_only_personal_connector_and_personal_external_agen
     assert_eq!(row.get::<i64, _>("runs"), 0);
     assert_eq!(row.get::<i64, _>("jobs"), 0);
     assert_eq!(row.get::<i64, _>("inbox"), 0);
+}
+
+/// #7833 (ADR-0235 D2·D4·D5·D9, ADR-0229 R80): missing key fails closed, 4 active vs 4 terminal
+/// statuses, cross-addr/ws isolation, concurrent same-group race (post-lock check), leave/guest/
+/// archive races, ceiling & block order, and real HTTP ingress keeping `switches_on = false`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn signal_group_idle_ingress_race_isolation_and_revocation() {
+    use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET};
+    use momo_server::routes::webhook_ingress::{
+        address_gate_state as gate_of, remaining_checks_for_ingress_in_tx as rem_chk,
+    };
+    use momo_webhook::installations::channel_accepts_new_installation_by as ch_ok_fn;
+    use momo_webhook::{
+        decide_signal_job_for_signal_in_tx as dec_fn, is_signal_group_idle_in_tx as idle_fn,
+        load_url_token_ingress as load_t, pause_webhooks_for_ineligible_member_in_tx as pause_asgn,
+        slack_token, token_hash, AssigneePauseReason::*, SignalLimitHit,
+    };
+    use SignalCheck::*;
+    use SignalDispatch::*;
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(2).await;
+    let app = momo_app_pool_with_max(6).await;
+    let (s, s2) = (seed(&su, "sig-gi").await, seed(&su, "sig-gi-o").await);
+    let [pv_ch, ar_ch, pv_ad, ar_ad, u_lv, u_gs, m1_id, m2_id] = [(); 8].map(|_| Uuid::new_v4());
+    let (tok1, tok_p, tok_a) = (slack_token(s.ws), slack_token(s.ws), slack_token(s.ws));
+    let (h1, hp, ha) = (token_hash(&tok1), token_hash(&tok_p), token_hash(&tok_a));
+    let (w, h, sv, ag, a1, a2, ch) = (
+        s.ws, s.human, s.service, s.managed, s.addr1, s.addr2, s.channel,
+    );
+    let sh = &w.simple().to_string()[..8];
+    async fn tx_ws(app: &PgPool, w: Uuid) -> sqlx::Transaction<'static, sqlx::Postgres> {
+        let mut tx = app.begin().await.unwrap();
+        let q = format!("SET LOCAL app.workspace_id='{w}'");
+        sqlx::raw_sql(&q).execute(&mut *tx).await.unwrap();
+        tx
+    }
+    async fn cnt(su: &PgPool, q: &str) -> i64 {
+        sqlx::query_scalar(q).fetch_one(su).await.unwrap()
+    }
+    async fn exec(su: &PgPool, q: &str) {
+        sqlx::raw_sql(q).execute(su).await.unwrap();
+    }
+    async fn wait_q(su: &PgPool, q: &str) {
+        for _ in 0..300 {
+            if cnt(su, q).await > 0 {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        }
+        panic!("timed out waiting for query to become non-zero: {q}");
+    }
+    let init = format!(
+        "UPDATE webhook_installation SET assigned_agent_id='{ag}',assignee_member_id='{h}',assignee_accepted_at=now(),automation_stage='open_work',group_key_path=ARRAY['ticket','id'] WHERE id IN ('{a1}','{a2}');\
+         INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ('{u_lv}','{w}','human','lv','lv-{sh}'),('{u_gs}','{w}','human','gs','gs-{sh}');\
+         INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{w}','{u_lv}','member'),('{w}','{u_gs}','member');\
+         INSERT INTO channel (id,workspace_id,kind,name,created_by) VALUES ('{pv_ch}','{w}','private','pv-{sh}','{h}'),('{ar_ch}','{w}','public','ar-{sh}','{h}');\
+         INSERT INTO channel_seq (channel_id,workspace_id,last_seq) VALUES ('{pv_ch}','{w}',0),('{ar_ch}','{w}',0);\
+         INSERT INTO membership (workspace_id,channel_id,member_id) VALUES ('{w}','{pv_ch}','{h}'),('{w}','{pv_ch}','{sv}'),('{w}','{pv_ch}','{ag}'),('{w}','{pv_ch}','{u_lv}'),('{w}','{pv_ch}','{u_gs}'),('{w}','{ar_ch}','{h}'),('{w}','{ar_ch}','{sv}'),('{w}','{ar_ch}','{ag}');\
+         INSERT INTO webhook_installation (id,workspace_id,channel_id,plugin_install_id,author_member_id,mode,label,created_by,created_audit_id,assigned_agent_id,assignee_member_id,assignee_accepted_at,automation_stage) SELECT x.i,'{w}',x.c,p.id,'{sv}','raw_json',x.l,'{h}',a.id,'{ag}',x.u,now(),'open_work' FROM (VALUES ('{pv_ad}'::uuid,'{pv_ch}'::uuid,'pv','{u_lv}'::uuid),('{ar_ad}'::uuid,'{ar_ch}'::uuid,'ar','{h}'::uuid)) AS x(i,c,l,u),(SELECT id FROM workspace_plugin_install WHERE workspace_id='{w}' LIMIT 1) p,(SELECT id FROM audit_log WHERE workspace_id='{w}' LIMIT 1) a;\
+         INSERT INTO webhook_secret_key (workspace_id,installation_id,mode,token_hash,created_by,created_audit_id) SELECT '{w}',x.i,'raw_json',x.h,'{h}',a.id FROM (VALUES ('{a1}'::uuid,'{h1}'),('{pv_ad}'::uuid,'{hp}'),('{ar_ad}'::uuid,'{ha}')) AS x(i,h),(SELECT id FROM audit_log WHERE workspace_id='{w}' LIMIT 1) a;\
+         UPDATE channel_seq SET last_seq=2 WHERE channel_id='{ch}';\
+         INSERT INTO message (id,workspace_id,channel_id,seq,hlc_ts,author_member_id,body,props) VALUES ('{m1_id}','{w}','{ch}',1,0,'{sv}','r1','{{\"source\":\"external_webhook\"}}'::jsonb),('{m2_id}','{w}','{ch}',2,0,'{sv}','r2','{{\"source\":\"external_webhook\"}}'::jsonb);"
+    );
+    exec(&su, &init).await;
+    let mut tx = tx_ws(&app, w).await;
+    let t1 = load_t(&mut tx, w, &h1).await.unwrap().unwrap();
+    let dig = momo_webhook::sha256_hex(b"gidle");
+    let [gk, rk] = ["T-7833", "T-RACE"].map(|tid| {
+        let p = json!({"ticket": {"id": tid}});
+        let i = SignalGroupInput {
+            workspace_id: w,
+            address_id: a1,
+            path: Some(&["ticket", "id"]),
+            redacted_payload: &p,
+            body_sha256: &dig,
+            received_at: chrono::Utc::now(),
+            previous_same_body: None,
+        };
+        compute_signal_group_key(&i).unwrap().key
+    });
+    let (rt, g1) = (runtime(false), gate_of(&t1));
+    let mk_at = move |ad, c| SignalAddress {
+        workspace_id: w,
+        address_id: ad,
+        channel_id: c,
+    };
+    let at1 = mk_at(a1, ch);
+
+    // AC-1: missing/blank key fails closed; 4 active close; 4 terminal reopen; other addr/ws = 0.
+    for bad in [None, Some(""), Some("   ")] {
+        let c = rem_chk(&mut tx, w, &t1, bad).await.unwrap();
+        assert!(!c.group_idle && !c.switches_on);
+    }
+    assert!(!idle_fn(&mut tx, w, a1, "   ").await.unwrap());
+    let d0 = dec_fn(&mut tx, at1, &g1, ALL_OPEN, Some(""), None, false, false).await;
+    assert_eq!(d0.unwrap(), Blocked(GroupRunning));
+    let c0 = rem_chk(&mut tx, w, &t1, Some(&gk)).await.unwrap();
+    assert!(
+        c0.assignee_person_valid && c0.execution_site_confirmed && c0.group_idle && !c0.switches_on
+    );
+    drop(tx);
+    let rid = Uuid::new_v4();
+    let ins_run = |id: Uuid, ws: Uuid, a: Uuid, c: Uuid, ad: Uuid, st: &str| {
+        format!("INSERT INTO agent_run (id,workspace_id,agent_member_id,channel_id,idempotency_key,status,input) VALUES ('{id}','{ws}','{a}','{c}','gi-{id}','{st}'::run_status,'{{\"signal\":{{\"address_id\":\"{ad}\",\"group_key\":\"{gk}\"}}}}'::jsonb)")
+    };
+    exec(&su, &ins_run(rid, w, ag, ch, a1, "queued")).await;
+    let sts = "queued running awaiting_approval paused succeeded failed cancelled timed_out";
+    for (i, st) in sts.split_whitespace().enumerate() {
+        let q = format!("UPDATE agent_run SET status='{st}'::run_status WHERE id='{rid}'");
+        exec(&su, &q).await;
+        let mut tx = tx_ws(&app, w).await;
+        let mut c = rem_chk(&mut tx, w, &t1, Some(&gk)).await.unwrap();
+        assert_eq!((c.group_idle, c.switches_on), (i >= 4, false), "{st}");
+        if i < 4 {
+            c.switches_on = true;
+            let d = dec_fn(&mut tx, at1, &g1, c, Some(&gk), None, false, false).await;
+            assert_eq!(d.unwrap(), Blocked(GroupRunning), "{st}");
+        }
+    }
+    let ia = ins_run(Uuid::new_v4(), w, ag, ch, a2, "running");
+    let iw = ins_run(Uuid::new_v4(), s2.ws, s2.managed, s2.channel, a1, "running");
+    exec(&su, &format!("{ia};{iw}")).await;
+    let mut tx = tx_ws(&app, w).await;
+    let iso = rem_chk(&mut tx, w, &t1, Some(&gk)).await.unwrap();
+    assert!(iso.group_idle);
+    drop(tx);
+
+    // AC-2: tx2 reads group_idle=true before lock, tx1 starts first -> tx2 waits & fails post-lock.
+    let (mut tx2, mut tx1) = (tx_ws(&app, w).await, tx_ws(&app, w).await);
+    let mut c2 = rem_chk(&mut tx2, w, &t1, Some(&rk)).await.unwrap();
+    let mut c1 = rem_chk(&mut tx1, w, &t1, Some(&rk)).await.unwrap();
+    assert!(c2.group_idle && !c2.switches_on && c1.group_idle && !c1.switches_on);
+    (c1.switches_on, c2.switches_on) = (true, true);
+    let mk_ctx = move |mid, seq, k: &'static str| SignalMessageContext {
+        signal_id: Uuid::new_v4(),
+        message_id: mid,
+        message_seq: seq,
+        author_member_id: sv,
+        body: "r",
+        hlc_ts: 0,
+        group_key: k,
+        self_reentry: false,
+    };
+    let rk_s: &'static str = Box::leak(rk.clone().into_boxed_str());
+    let d1 = signal_run_in_tx(&mut tx1, at1, mk_ctx(m1_id, 1, rk_s), &g1, c1, &rt).await;
+    assert!(matches!(d1.unwrap(), CreateRun { .. }));
+    let rt2 = rt.clone();
+    let second = tokio::spawn(async move {
+        let d = signal_run_in_tx(&mut tx2, at1, mk_ctx(m2_id, 2, rk_s), &g1, c2, &rt2).await;
+        tx2.commit().await.unwrap();
+        d.unwrap()
+    });
+    let q_lk = "SELECT count(*)::bigint FROM pg_locks WHERE locktype='advisory' AND NOT granted";
+    wait_q(&su, q_lk).await;
+    tx1.commit().await.unwrap();
+    assert_eq!(second.await.unwrap(), Blocked(GroupRunning));
+    let q_r = format!("SELECT count(*)::bigint FROM agent_run WHERE workspace_id='{w}' AND input->'signal'->>'group_key'='{rk}'");
+    let q_j = format!(
+        "SELECT count(*)::bigint FROM outbox WHERE workspace_id='{w}' AND kind='agent_job'"
+    );
+    assert_eq!((cnt(&su, &q_r).await, cnt(&su, &q_j).await), (1, 1));
+
+    // AC-3: ceiling & block order, HTTP ingress switches_on=false, leave/guest/archive races.
+    let q_lim = format!("INSERT INTO webhook_receipt (workspace_id,installation_id,mode,body_sha256,dedupe_window_start,client_msg_id,message_id,message_seq) VALUES ('{w}','{a1}','raw_json','sha256:{dig}',now(),'{m1_id}','{m1_id}',1);UPDATE webhook_installation SET max_runs_per_hour=1 WHERE id='{a1}'");
+    exec(&su, &q_lim).await;
+    let mut tx = tx_ws(&app, w).await;
+    let lim = dec_fn(&mut tx, at1, &g1, ALL_OPEN, Some(&rk), None, false, false).await;
+    assert_eq!(lim.unwrap(), HoldJob(SignalLimitHit::AddressHourly));
+    drop(tx);
+    let q_rst = format!("UPDATE webhook_installation SET max_runs_per_hour=6 WHERE id='{a1}'");
+    exec(&su, &q_rst).await;
+    let mut tx = tx_ws(&app, w).await;
+    let checks = [AssigneePerson, ExecutionSite, Switches, GroupRunning];
+    for (i, ck) in checks.into_iter().enumerate() {
+        let r = RemainingChecks {
+            assignee_person_valid: i > 0,
+            execution_site_confirmed: i > 1,
+            switches_on: i > 2,
+            group_idle: i > 3,
+        };
+        let d = dec_fn(&mut tx, at1, &g1, r, Some(&rk), None, false, false).await;
+        assert_eq!(d.unwrap(), Blocked(ck));
+    }
+    drop(tx);
+    let st_a =
+        momo_server::AppState::new(app.clone(), TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL);
+    let url = format!("{}/hooks/{tok1}", serve_state(st_a).await);
+    let body = json!({"ticket": {"id": "T-HTTP"}, "title": "hi"});
+    let code = reqwest::Client::new()
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+        .status();
+    assert_eq!((code.as_u16(), cnt(&su, &q_j).await), (201, 1));
+
+    let p_p = PostOnly(PostOnlyReason::AutomationPaused);
+    let q_lv = format!("UPDATE membership SET left_at=now() WHERE workspace_id='{w}' AND channel_id='{pv_ch}' AND member_id='{u_lv}'");
+    let q_gs = format!("UPDATE workspace_membership SET role='guest'::membership_role WHERE workspace_id='{w}' AND member_id='{u_gs}'");
+    let q_ar =
+        format!("UPDATE channel SET archived_at=now() WHERE id='{ar_ch}' AND workspace_id='{w}'");
+    let races = [
+        ("leave", hp.clone(), Some((u_lv, ChannelLeft)), q_lv, p_p),
+        ("guest", hp, Some((u_gs, ConvertedToGuest)), q_gs, p_p),
+        ("archive", ha, None, q_ar, Blocked(ChannelClosed)),
+    ];
+    for (tag, h_tok, pa, sql_rev, want) in races {
+        if let Some((u, _)) = pa {
+            let q = format!("UPDATE webhook_installation SET assignee_member_id='{u}',assignee_accepted_at=now(),automation_paused=false WHERE id='{pv_ad}'");
+            exec(&su, &q).await;
+        }
+        let (ltx, lrx) = tokio::sync::oneshot::channel::<i32>();
+        let (rtx, rrx) = tokio::sync::oneshot::channel::<()>();
+        let (app_r, app_c) = (app.clone(), app.clone());
+        let rev = tokio::spawn(async move {
+            with_tenant_tx(&app_r, w, move |c| {
+                Box::pin(async move {
+                    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                        .fetch_one(&mut *c)
+                        .await?;
+                    sqlx::query(&sql_rev).execute(&mut *c).await?;
+                    if let Some((u, r)) = pa {
+                        pause_asgn(c, w, Some(pv_ch), u, r, h, None).await?;
+                    }
+                    let _ = ltx.send(pid);
+                    let _ = rrx.await;
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        });
+        let pid = lrx.await.unwrap();
+        let racer = tokio::spawn(async move {
+            with_tenant_tx(&app_c, w, move |c| {
+                Box::pin(async move {
+                    let t = load_t(c, w, &h_tok).await?.unwrap();
+                    let ok = ch_ok_fn(c, w, t.channel_id, t.author_member_id).await?;
+                    let mut r = rem_chk(c, w, &t, Some("gk-rev")).await?;
+                    assert!(
+                        !r.assignee_person_valid && (tag != "archive" || !ok),
+                        "{tag}: assignee_person_valid={} ok={ok}",
+                        r.assignee_person_valid
+                    );
+                    r.switches_on = true;
+                    let (at, gt) = (mk_at(t.installation_id, t.channel_id), gate_of(&t));
+                    dec_fn(c, at, &gt, r, Some("gk-rev"), None, false, false).await
+                })
+            })
+            .await
+            .unwrap()
+        });
+        let q_b = format!(
+            "SELECT count(*)::bigint FROM pg_stat_activity WHERE {pid}=ANY(pg_blocking_pids(pid))"
+        );
+        wait_q(&su, &q_b).await;
+        let _ = rtx.send(());
+        rev.await.unwrap();
+        assert_eq!(racer.await.unwrap(), want, "{tag}");
+    }
+    let q_z = format!("SELECT count(*)::bigint FROM agent_run WHERE workspace_id='{w}' AND channel_id IN ('{pv_ch}','{ar_ch}')");
+    assert_eq!(cnt(&su, &q_z).await, 0);
 }

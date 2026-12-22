@@ -1,0 +1,8 @@
+# agent-ownership-transition-lockdown (#7787; ADR-0229 D1-4 · R16 · ADR-0198 증보 3 D9):
+# momo_app holds SELECT/INSERT on append-only transition ledger and SELECT/INSERT/UPDATE on notifications;
+# momo_worker holds SELECT on transition ledger only.
+agent_ownership_transition
+agent_ownership_transition_notification
+allow agent_ownership_transition momo_app SELECT,INSERT
+allow agent_ownership_transition momo_worker SELECT
+allow agent_ownership_transition_notification momo_app SELECT,INSERT,UPDATE

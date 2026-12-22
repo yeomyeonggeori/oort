@@ -55,6 +55,18 @@ pub enum Command {
     Post(PostArgs),
     /// 내 inbox를 읽어요 (읽음 처리는 하지 않아요)
     Inbox(InboxArgs),
+    /// 볼 수 있는 채널의 메시지를 검색해요
+    Search(SearchArgs),
+    /// 메시지에 반응을 달거나 떼요 (`--remove`)
+    React(ReactArgs),
+    /// 1:1 DM을 열어요
+    Dm(DmArgs),
+    /// 워크스페이스 멤버를 보여 줘요
+    Members(MembersArgs),
+    /// 채널 하나 또는 받은함 한 건을 읽음 처리해요
+    MarkRead(MarkReadArgs),
+    /// 업무를 보거나 만들어요
+    Work(WorkArgs),
     /// 지금 쓸 토큰을 표준출력으로 내보내요
     Token(TokenArgs),
     /// Claude Code·Codex 같은 도구에 붙일 stdio MCP 서버
@@ -140,6 +152,138 @@ pub struct InboxArgs {
 }
 
 #[derive(Args, Debug)]
+pub struct SearchArgs {
+    /// 찾을 말 (2자 이상)
+    pub query: String,
+    /// 이 채널 안에서만 찾아요 (`#이름` 또는 채널 id)
+    #[arg(long, value_name = "채널")]
+    pub channel: Option<String>,
+    /// 한 번에 가져올 개수 (1~50)
+    #[arg(long, value_name = "N")]
+    pub limit: Option<u32>,
+    /// 다음 쪽 커서
+    #[arg(long, value_name = "커서")]
+    pub cursor: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct ReactArgs {
+    /// 대상 메시지 id
+    pub message: String,
+    /// 이모지 하나 또는 `:팀이모티콘:`
+    pub emoji: String,
+    /// 달기가 아니라 내 반응을 떼요
+    #[arg(long)]
+    pub remove: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct DmArgs {
+    #[command(subcommand)]
+    pub command: DmCommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum DmCommand {
+    /// 상대 한 명과 1:1 DM을 열거나 이미 있는 방을 돌려줘요 (글은 `post`로 보내요)
+    Open(DmOpenArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct DmOpenArgs {
+    /// 상대 멤버 id (사람 또는 에이전트)
+    pub member: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum MemberKindArg {
+    /// 사람 멤버만
+    Human,
+    /// 에이전트 멤버만
+    Agent,
+}
+
+impl MemberKindArg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MemberKindArg::Human => "human",
+            MemberKindArg::Agent => "agent",
+        }
+    }
+}
+
+#[derive(Args, Debug)]
+pub struct MembersArgs {
+    /// 멤버 종류로 걸러요 (`human` 또는 `agent`)
+    #[arg(long, value_enum)]
+    pub kind: Option<MemberKindArg>,
+    /// 한 번에 가져올 개수 (1~500)
+    #[arg(long, value_name = "N")]
+    pub limit: Option<u32>,
+}
+
+#[derive(Args, Debug)]
+pub struct MarkReadArgs {
+    /// 읽음 처리할 채널 하나 (`#이름` 또는 채널 id, `--seq`와 함께 써요)
+    #[arg(conflicts_with = "inbox", requires = "seq")]
+    pub channel: Option<String>,
+    /// 여기까지 읽은 메시지 seq (0 이상)
+    #[arg(
+        long,
+        value_name = "seq",
+        requires = "channel",
+        conflicts_with = "inbox"
+    )]
+    pub seq: Option<i64>,
+    /// 읽음 처리할 받은함 항목 id 한 건
+    #[arg(long, value_name = "항목 id", conflicts_with_all = ["channel", "seq"])]
+    pub inbox: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkArgs {
+    #[command(subcommand)]
+    pub command: WorkCommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum WorkCommand {
+    /// 볼 수 있는 업무 목록을 읽어요
+    List(WorkListArgs),
+    /// 번호로 업무 한 건을 읽어요
+    Get(WorkGetArgs),
+    /// 내 업무를 한 건 만들어요
+    Create(WorkCreateArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct WorkListArgs {
+    /// 한 번에 가져올 개수 (1~100)
+    #[arg(long, value_name = "N")]
+    pub limit: Option<u32>,
+    /// 다음 쪽 커서
+    #[arg(long, value_name = "커서")]
+    pub cursor: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkGetArgs {
+    /// 읽을 업무 번호 (1 이상의 자연수)
+    pub number: String,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkCreateArgs {
+    /// 집 채널 (`#이름` 또는 채널 id)
+    pub channel: String,
+    /// 업무 제목 (1~200자)
+    pub title: String,
+    /// 같은 값으로 다시 보내면 한 번만 만들어져요 (생략하면 새로 만들어요)
+    #[arg(long, value_name = "키")]
+    pub client_request_id: Option<String>,
+}
+
+#[derive(Args, Debug)]
 pub struct TokenArgs {
     /// 헤더 도우미용 JSON (`{"Authorization":"Bearer …"}`)
     #[arg(long)]
@@ -172,9 +316,30 @@ mod tests {
             .map(|c| c.get_name().to_string())
             .collect();
         for expected in [
-            "login", "logout", "whoami", "channels", "read", "post", "inbox", "token", "mcp",
+            "login",
+            "logout",
+            "whoami",
+            "channels",
+            "read",
+            "post",
+            "inbox",
+            "search",
+            "react",
+            "dm",
+            "members",
+            "mark-read",
+            "work",
+            "token",
+            "mcp",
         ] {
             assert!(names.iter().any(|name| name == expected), "{expected}");
+        }
+    }
+
+    fn walk_subcommands<'a>(command: &'a clap::Command, out: &mut Vec<&'a clap::Command>) {
+        for subcommand in command.get_subcommands() {
+            out.push(subcommand);
+            walk_subcommands(subcommand, out);
         }
     }
 
@@ -187,7 +352,9 @@ mod tests {
             .get_arguments()
             .map(|argument| argument.get_id().to_string())
             .collect();
-        for subcommand in command.get_subcommands() {
+        let mut all = Vec::new();
+        walk_subcommands(&command, &mut all);
+        for subcommand in all {
             names.extend(
                 subcommand
                     .get_arguments()
@@ -209,11 +376,13 @@ mod tests {
     #[test]
     fn no_argument_of_any_command_can_carry_a_token() {
         let command = Cli::command();
-        for subcommand in command.get_subcommands() {
+        let mut all = Vec::new();
+        walk_subcommands(&command, &mut all);
+        for subcommand in all {
             for argument in subcommand.get_arguments() {
                 let id = argument.get_id().as_str();
                 assert!(
-                    !id.contains("token") || id == "with_token",
+                    (!id.contains("token") || id == "with_token") && !id.contains("secret"),
                     "`oort {} --{id}`: a secret must not travel in argv",
                     subcommand.get_name()
                 );
@@ -226,5 +395,42 @@ mod tests {
             .find(|argument| argument.get_id() == "with_token")
             .expect("--with-token");
         assert!(!with_token.get_action().takes_values());
+    }
+
+    #[test]
+    fn mark_read_has_no_read_all_flag_and_dm_open_sends_no_text() {
+        let command = Cli::command();
+        let mark_read = command.find_subcommand("mark-read").expect("mark-read");
+        for arg in mark_read.get_arguments() {
+            let id = arg.get_id().as_str();
+            assert!(!id.contains("all"), "mark-read must not accept `--{id}`");
+        }
+        assert!(Cli::try_parse_from(["oort", "mark-read", "--all"]).is_err());
+
+        let dm = command.find_subcommand("dm").expect("dm");
+        let open = dm.find_subcommand("open").expect("dm open");
+        let ids: Vec<&str> = open
+            .get_arguments()
+            .map(|arg| arg.get_id().as_str())
+            .collect();
+        assert_eq!(ids, ["member"]);
+
+        let work = command.find_subcommand("work").expect("work");
+        let get = work.find_subcommand("get").expect("work get");
+        let get_ids: Vec<&str> = get
+            .get_arguments()
+            .map(|arg| arg.get_id().as_str())
+            .collect();
+        assert_eq!(get_ids, ["number"]);
+
+        let create = work.find_subcommand("create").expect("work create");
+        let c_ids: Vec<&str> = create
+            .get_arguments()
+            .map(|a| a.get_id().as_str())
+            .collect();
+        assert_eq!(c_ids, ["channel", "title", "client_request_id"]);
+        for bad in ["--assignee", "--requested-by", "--on-behalf-of", "--number"] {
+            assert!(Cli::try_parse_from(["oort", "work", "create", "#g", "t", bad, "1"]).is_err());
+        }
     }
 }

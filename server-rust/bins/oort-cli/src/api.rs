@@ -24,10 +24,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
-/// The routes this CLI calls: ADR-0216 D4 L1–L8, the only REST a developer token reaches. The
-/// templates are the router's own, character for character, so `tests/wire_constants.rs` can hold
-/// them against `momo_auth::DEV_ROUTE_TABLE` and a route the server renames or closes fails there
-/// instead of at a person's terminal.
+/// The routes this CLI calls: ADR-0216 D4 L1–L8 and 증보 D17 L9–L17 · L19, the closed REST rows
+/// this binary reaches. The templates are the router's own, character for character, so
+/// `tests/wire_constants.rs` can hold them against `momo_auth::DEV_ROUTE_TABLE` and a route the
+/// server renames or closes fails there instead of at a person's terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
     /// L1 `whoami`
@@ -46,10 +46,30 @@ pub enum Route {
     Inbox,
     /// L8 `mcp`
     Mcp,
+    /// L9 `search`
+    Search,
+    /// L10 `react` (add)
+    ReactionAdd,
+    /// L11 `react --remove`
+    ReactionRemove,
+    /// L12 `dm open`
+    DmOpen,
+    /// L13 `mark-read <channel> --seq`
+    ChannelReadState,
+    /// L14 `mark-read --inbox <item>`
+    InboxItemRead,
+    /// L19 `members`
+    Roster,
+    /// L15 `work list`
+    WorkItems,
+    /// L16 `work get`
+    WorkItem,
+    /// L17 `work create`
+    WorkItemCreate,
 }
 
 impl Route {
-    pub const ALL: [Route; 8] = [
+    pub const ALL: [Route; 18] = [
         Route::SelfInfo,
         Route::SelfEnd,
         Route::Channels,
@@ -58,12 +78,23 @@ impl Route {
         Route::Send,
         Route::Inbox,
         Route::Mcp,
+        Route::Search,
+        Route::ReactionAdd,
+        Route::ReactionRemove,
+        Route::DmOpen,
+        Route::ChannelReadState,
+        Route::InboxItemRead,
+        Route::Roster,
+        Route::WorkItems,
+        Route::WorkItem,
+        Route::WorkItemCreate,
     ];
 
     pub fn method(self) -> &'static str {
         match self {
-            Route::SelfEnd => "DELETE",
-            Route::Send | Route::Mcp => "POST",
+            Route::SelfEnd | Route::ReactionRemove => "DELETE",
+            Route::Send | Route::Mcp | Route::DmOpen | Route::WorkItemCreate => "POST",
+            Route::ReactionAdd | Route::ChannelReadState | Route::InboxItemRead => "PUT",
             _ => "GET",
         }
     }
@@ -76,6 +107,16 @@ impl Route {
             Route::Replies => "/v1/workspaces/{ws}/channels/{ch}/messages/{root}/replies",
             Route::Inbox => "/v1/workspaces/{ws}/inbox",
             Route::Mcp => "/v1/mcp/me",
+            Route::Search => "/v1/workspaces/{ws}/search/messages",
+            Route::ReactionAdd | Route::ReactionRemove => {
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}"
+            }
+            Route::DmOpen => "/v1/workspaces/{ws}/dms",
+            Route::ChannelReadState => "/v1/workspaces/{ws}/channels/{ch}/read-state",
+            Route::InboxItemRead => "/v1/workspaces/{ws}/inbox/{item}/read",
+            Route::Roster => "/v1/workspaces/{ws}/roster",
+            Route::WorkItems | Route::WorkItemCreate => "/v1/workspaces/{ws}/work-items",
+            Route::WorkItem => "/v1/workspaces/{ws}/work-items/{number}",
         }
     }
 
@@ -91,6 +132,46 @@ impl Route {
         }
         path
     }
+
+    /// Fill a reaction route (`{ws}`, `{id}`, and percent-encoded `{emoji}` so no path segment,
+    /// dot-segment, query or fragment can be injected).
+    pub fn fill_reaction(self, workspace: &str, message_id: &str, emoji: &str) -> String {
+        self.template()
+            .replace("{ws}", workspace)
+            .replace("{id}", message_id)
+            .replace("{emoji}", &percent_encode_segment(emoji))
+    }
+
+    /// Fill an inbox-item route (`{ws}`, `{item}`).
+    pub fn fill_item(self, workspace: &str, item_id: &str) -> String {
+        self.template()
+            .replace("{ws}", workspace)
+            .replace("{item}", item_id)
+    }
+
+    /// Fill a work-item route (`{ws}`, positive integer `{number}` so no path segment, query or
+    /// fragment can be injected).
+    pub fn fill_work_item(self, workspace: &str, number: i64) -> String {
+        debug_assert!(number > 0);
+        self.template()
+            .replace("{ws}", workspace)
+            .replace("{number}", &number.to_string())
+    }
+}
+
+/// Percent-encode one path segment: leaves only ASCII alphanumerics and `-`, `_`, `~` raw.
+/// Encodes `.`, `/`, `?`, `#`, `:`, whitespace and every UTF-8 multibyte sequence as `%XX`.
+pub fn percent_encode_segment(raw: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
 }
 
 /// A server the CLI may talk to, reduced to its origin (`https://oort.example`, no trailing slash).
@@ -486,6 +567,145 @@ pub struct InboxPage {
     pub unread_count: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub channel_id: String,
+    pub message_id: String,
+    pub seq: i64,
+    pub author_member_id: String,
+    pub created_at_ms: i64,
+    pub snippet: String,
+    pub match_offset: i32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchPage {
+    pub hits: Vec<SearchHit>,
+    #[serde(default)]
+    pub next_cursor: Option<String>,
+    #[serde(default)]
+    pub total_count: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReactionDelta {
+    pub action: String,
+    pub message_id: String,
+    pub member_id: String,
+    pub emoji: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenDmResponse {
+    pub channel: Channel,
+    pub created: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterMember {
+    pub id: String,
+    pub kind: String,
+    pub display_name: String,
+    pub handle: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tagline: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterPage {
+    pub members: Vec<RosterMember>,
+    pub human_count: usize,
+    pub agent_count: usize,
+}
+
+/// `PUT /v1/workspaces/{ws}/channels/{ch}/read-state` response (snake_case on wire).
+#[derive(Debug, Deserialize)]
+pub struct ReadState {
+    pub channel_id: String,
+    pub last_read_seq: i64,
+    pub latest_seq: i64,
+    pub unread_count: i64,
+    pub mention_count: i32,
+    pub marked_unread_before_seq: Option<i64>,
+}
+
+/// `PUT /v1/workspaces/{ws}/inbox/{item}/read` response (camelCase on wire).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxItemRead {
+    pub id: String,
+    pub read_at: String,
+    pub unread_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItem {
+    pub id: String,
+    pub number: i64,
+    pub title: String,
+    pub home_channel_id: String,
+    pub state: String,
+    pub assignee_member_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doer_member_id: Option<String>,
+    pub requested_by_member_id: String,
+    pub on_behalf_of_member_id: String,
+    pub created_by_member_id: String,
+    pub created_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_by_member_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemCounts {
+    pub open: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemListPage {
+    pub work_items: Vec<WorkItem>,
+    pub counts: WorkItemCounts,
+    #[serde(default)]
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemResponse {
+    pub work_item: WorkItem,
+}
+
 /// `POST /v1/oauth/token` (code exchange and refresh).
 #[derive(Deserialize)]
 pub struct TokenResponse {
@@ -564,8 +784,34 @@ mod tests {
             format!("/v1/workspaces/{ws}/channels/{ch}/messages/{root}/replies")
         );
         assert_eq!(Route::Mcp.fill(ws, None, None), "/v1/mcp/me");
+        assert_eq!(
+            Route::ReactionAdd.fill_reaction(ws, root, "👍"),
+            format!("/v1/workspaces/{ws}/messages/{root}/reactions/%F0%9F%91%8D")
+        );
+        assert_eq!(
+            Route::ReactionRemove.fill_reaction(ws, root, ":wave:"),
+            format!("/v1/workspaces/{ws}/messages/{root}/reactions/%3Awave%3A")
+        );
+        assert_eq!(
+            percent_encode_segment("../x?a=1#b"),
+            "%2E%2E%2Fx%3Fa%3D1%23b"
+        );
+        assert_eq!(
+            Route::InboxItemRead.fill_item(ws, root),
+            format!("/v1/workspaces/{ws}/inbox/{root}/read")
+        );
+        assert_eq!(
+            Route::WorkItem.fill_work_item(ws, 42),
+            format!("/v1/workspaces/{ws}/work-items/42")
+        );
+        assert_eq!(Route::WorkItemCreate.method(), "POST");
         for route in Route::ALL {
-            let path = route.fill(ws, Some(ch), Some(root));
+            let path = match route {
+                Route::ReactionAdd | Route::ReactionRemove => route.fill_reaction(ws, root, "👍"),
+                Route::InboxItemRead => route.fill_item(ws, root),
+                Route::WorkItem => route.fill_work_item(ws, 42),
+                _ => route.fill(ws, Some(ch), Some(root)),
+            };
             assert!(
                 !path.contains('{') && !path.contains('}'),
                 "{route:?}: {path}"

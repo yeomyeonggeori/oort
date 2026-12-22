@@ -1,0 +1,12 @@
+# workspace-provider-link-lockdown (#7852, ADR-0228 D3/D4 발1 · 금2): workspace-scoped team provider keys.
+# BYPASSRLS momo_worker holds zero privileges; worker vault writes/reads/revocations run via
+# `SET LOCAL ROLE momo_workspace_key_worker` (NOLOGIN, NOBYPASSRLS, table SELECT/INSERT + revoke-only
+# column UPDATE) under FORCE RLS.
+# momo_app holds column-level SELECT on non-secret metadata and column-level UPDATE on mutable
+# non-secret PATCH columns under FORCE RLS (zero sealed_envelope privilege, zero revoke UPDATE,
+# zero INSERT/DELETE).
+workspace_provider_link
+allow workspace_provider_link momo_workspace_key_worker SELECT,INSERT
+col-update workspace_provider_link momo_workspace_key_worker enabled,revision,updated_by,updated_at,revoked_by,revoked_at
+col-select workspace_provider_link momo_app id,workspace_id,slot_kind,position,provider,provider_format,base_url,is_direct_url,billing_org,allowed_models,pricing_version,key_source,use_team_agent_reply,use_automated_work,use_voice_transcription,enabled,envelope_format,envelope_body_generation,envelope_wrap_generation,envelope_master_key_ref,bearer_kind,bearer_last4,bearer_unsafe,revision,idempotency_key,created_by,updated_by,revoked_by,created_at,updated_at,revoked_at
+col-update workspace_provider_link momo_app position,billing_org,allowed_models,pricing_version,use_team_agent_reply,use_automated_work,use_voice_transcription,enabled,revision,updated_by,updated_at
