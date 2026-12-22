@@ -38059,6 +38059,10 @@ components:
             delivery or by `tool_grants`; a client or agent cannot send it, and a
             client draws the chips only on a person-authored message and ignores a
             value that is not such an array.
+            ADR-0218 §21 (#8136) adds the **server-owned** optional key
+            `expressionMake: true` on a *person's* message sent from the make form
+            without a photo (the send request's `expressionMake`). A client that
+            signs what it sends must include the key in the signed props.
             ADR-0113 증보 2 E8·E10 (#4054) adds two **server-owned** optional
             keys on an agent's answer (never present unless the server wrote
             them; a client or agent cannot send them): `appsUsed`, the answer's
