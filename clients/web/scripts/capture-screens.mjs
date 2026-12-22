@@ -368,7 +368,7 @@ function expressionList() {
     baseVersion: null,
     reset: true,
     addPolicy: "members",
-    items: EXPRESSION_FIXTURES.map(({ glyph: _glyph, png, ...item }, index) => {
+    items: EXPRESSION_FIXTURES.map(({ id, name, displayName, kind, tags, png }, index) => {
       const image = {
         mime: "image/png",
         sha256: createHash("sha256").update(png).digest("hex"),
@@ -379,7 +379,11 @@ function expressionList() {
         durationMs: 0,
       };
       return {
-        ...item,
+        id,
+        name,
+        displayName,
+        kind,
+        tags,
         workspaceId: WORKSPACE_ID,
         version: String(index + 1),
         status: "active",
