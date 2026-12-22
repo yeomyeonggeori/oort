@@ -26,6 +26,8 @@
   "expressions.make.askAnyone": "请求制作",
   "expressions.make.noPictureAgent": "没有可以制作图片的智能体",
   "expressions.make.noPictureAgentDetail": "在 AI 设置中连接此服务器的 Hermes 后即可请求。",
+  "expressions.request.named": "请制作“{name}”表情",
+  "expressions.request.plain": "请制作一个表情",
   "expressions.ask.label": "请求的表情",
   "expressions.ask.sent": "已请求“{name}”",
   "expressions.ask.waiting": "前一个请求完成后开始制作“{name}”",

@@ -383,6 +383,8 @@
   "expressions.make.askAnyone": "Ask",
   "expressions.make.noPictureAgent": "No agent can make pictures",
   "expressions.make.noPictureAgentDetail": "Connect this server’s Hermes in AI settings to ask for one.",
+  "expressions.request.named": "Please make a “{name}” emoticon",
+  "expressions.request.plain": "Please make an emoticon",
   "expressions.ask.label": "Requested emoticon",
   "expressions.ask.sent": "Asked for “{name}”",
   "expressions.ask.waiting": "“{name}” starts when the earlier request is done",

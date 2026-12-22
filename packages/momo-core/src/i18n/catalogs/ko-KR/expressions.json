@@ -383,6 +383,8 @@
   "expressions.make.askAnyone": "부탁하기",
   "expressions.make.noPictureAgent": "그림을 만들 에이전트가 없어요",
   "expressions.make.noPictureAgentDetail": "AI 설정에서 이 서버의 Hermes를 연결하면 부탁할 수 있어요.",
+  "expressions.request.named": "‘{name}’ 이모티콘을 만들어 주세요",
+  "expressions.request.plain": "이모티콘을 만들어 주세요",
   "expressions.ask.label": "부탁한 이모티콘",
   "expressions.ask.sent": "‘{name}’ 부탁을 보냈어요",
   "expressions.ask.waiting": "‘{name}’ · 앞 부탁이 끝나면 시작해요",

@@ -338,6 +338,26 @@ export const catalog: MessageCatalog = {
       "value": "已再次请求"
     }
   ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "请制作“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”表情"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "请制作一个表情"
+    }
+  ],
   "expressions.suggest.muted": [
     {
       "type": 0,

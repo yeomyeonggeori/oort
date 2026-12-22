@@ -26,6 +26,8 @@
   "expressions.make.askAnyone": "Pedir",
   "expressions.make.noPictureAgent": "Ningún agente puede crear imágenes",
   "expressions.make.noPictureAgentDetail": "Conecta el Hermes de este servidor en los ajustes de IA para pedirlo.",
+  "expressions.request.named": "Haz un emoticono de “{name}”",
+  "expressions.request.plain": "Haz un emoticono",
   "expressions.ask.label": "Emoticono pedido",
   "expressions.ask.sent": "Has pedido «{name}»",
   "expressions.ask.waiting": "“{name}” empieza cuando termine el pedido anterior",

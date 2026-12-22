@@ -148,6 +148,7 @@ import {useBubbleChoice, usePalette, useStyles, useTheme} from '../../design/the
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {threadDraftKey, useDraftFilled} from './drafts';
+import {makeRequestLine} from '@momo/core/features/expressions/makeRequestLine';
 import {BubblePress, MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
 import {bodyHasBubble, holdsSideChunk, mineTimeHost, standaloneQuoteHead, samePhoneShape, type PhoneShape, type SideTimeSpot} from './groupEnds';
 import {BubbleSideMeta, otherChunkMaxWidth} from './BubbleSideMeta';
@@ -3101,7 +3102,8 @@ function MessageRowInner({
     (requestChip.kind === 'working' || requestChip.kind === 'claimed') ? (
       <RequestStatusChip chip={requestChip} reserve={false} testID="thread-work-chip" />
     ) : undefined;
-  const body = message.body ?? '';
+  // 화면에 서는 글(#8136): 양식으로 부탁한 이모티콘은 사람에게 한 줄이다(웹과 같은 코어 함수). 낭독 · 복사도 보이는 그 글이다.
+  const body = makeRequestLine(formatMessage, message) ?? message.body ?? '';
   // 살릴 본문이 실제로 있는가 (#1465 → #1478). 자격(`presentation.keepsBody`)과
   // 다른 물음이고, 웹의 같은 이름과 **같은 함수**다 — 이 행이 답을 세 곳에서 쓰기
   // 때문에(본문 칸 · 「내용 없는 메시지」 · 시트의 복사) 이름을 한 번만 짓는다.
@@ -3894,7 +3896,7 @@ function MessageRowInner({
       formatMessage,
       message: {
         ...message,
-        body: signalSummarySpoken ?? spokenExpression(message.body ?? ''),
+        body: signalSummarySpoken ?? spokenExpression(body),
       },
       authorLabel,
       authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',

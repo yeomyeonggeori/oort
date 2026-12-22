@@ -26,6 +26,8 @@
   "expressions.make.askAnyone": "請求製作",
   "expressions.make.noPictureAgent": "沒有可以製作圖片的代理",
   "expressions.make.noPictureAgentDetail": "在 AI 設定中連接此伺服器的 Hermes 後即可請求。",
+  "expressions.request.named": "請製作「{name}」貼圖",
+  "expressions.request.plain": "請製作一張貼圖",
   "expressions.ask.label": "請求的貼圖",
   "expressions.ask.sent": "已請求「{name}」",
   "expressions.ask.waiting": "前一個請求完成後開始製作「{name}」",

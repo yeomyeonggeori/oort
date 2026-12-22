@@ -330,6 +330,26 @@ export const catalog: MessageCatalog = {
       "value": "Demande renvoyée"
     }
   ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "Créez une émoticône « "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "Créez une émoticône"
+    }
+  ],
   "expressions.suggest.muted": [
     {
       "type": 0,

@@ -2261,6 +2261,26 @@ export const catalog: MessageCatalog = {
       "value": "Asked again"
     }
   ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "Please make a “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” emoticon"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "Please make an emoticon"
+    }
+  ],
   "expressions.set.agentText": [
     {
       "type": 0,

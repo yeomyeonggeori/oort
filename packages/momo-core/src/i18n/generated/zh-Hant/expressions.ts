@@ -338,6 +338,26 @@ export const catalog: MessageCatalog = {
       "value": "已再次請求"
     }
   ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "請製作「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」貼圖"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "請製作一張貼圖"
+    }
+  ],
   "expressions.suggest.muted": [
     {
       "type": 0,

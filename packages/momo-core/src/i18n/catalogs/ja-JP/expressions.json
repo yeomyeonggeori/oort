@@ -26,6 +26,8 @@
   "expressions.make.askAnyone": "頼む",
   "expressions.make.noPictureAgent": "絵を作れるエージェントがいません",
   "expressions.make.noPictureAgentDetail": "AI設定でこのサーバーのHermesを接続すると頼めます。",
+  "expressions.request.named": "「{name}」のスタンプを作ってください",
+  "expressions.request.plain": "スタンプを作ってください",
   "expressions.ask.label": "頼んだスタンプ",
   "expressions.ask.sent": "「{name}」を頼みました",
   "expressions.ask.waiting": "「{name}」は前の依頼が終わったら始まります",

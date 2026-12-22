@@ -330,6 +330,26 @@ export const catalog: MessageCatalog = {
       "value": "もう一度頼みました"
     }
   ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のスタンプを作ってください"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "スタンプを作ってください"
+    }
+  ],
   "expressions.suggest.muted": [
     {
       "type": 0,

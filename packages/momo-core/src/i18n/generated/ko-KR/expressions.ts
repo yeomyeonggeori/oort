@@ -2223,6 +2223,26 @@ export const catalog: MessageCatalog = {
       "value": "다시 부탁했어요"
     }
   ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’ 이모티콘을 만들어 주세요"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "이모티콘을 만들어 주세요"
+    }
+  ],
   "expressions.set.agentText": [
     {
       "type": 0,

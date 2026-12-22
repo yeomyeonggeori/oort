@@ -327,6 +327,8 @@ export const messageKeys = [
   "expressions.remake.photo",
   "expressions.remake.send",
   "expressions.remake.sent",
+  "expressions.request.named",
+  "expressions.request.plain",
   "expressions.set.agentText",
   "expressions.set.badgeGif",
   "expressions.set.cellGray",
@@ -819,6 +821,10 @@ export const argumentSpecs = {
   "expressions.remake.photo": {},
   "expressions.remake.send": {},
   "expressions.remake.sent": {},
+  "expressions.request.named": {
+    "name": "string"
+  },
+  "expressions.request.plain": {},
   "expressions.set.agentText": {
     "prompt": "string"
   },
@@ -1262,6 +1268,8 @@ export interface MessageArgs {
   "expressions.remake.photo": Record<string, never>;
   "expressions.remake.send": Record<string, never>;
   "expressions.remake.sent": Record<string, never>;
+  "expressions.request.named": { name: string };
+  "expressions.request.plain": Record<string, never>;
   "expressions.set.agentText": { prompt: string };
   "expressions.set.badgeGif": Record<string, never>;
   "expressions.set.cellGray": { displayName: string; reason: string };

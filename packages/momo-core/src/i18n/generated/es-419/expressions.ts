@@ -330,6 +330,26 @@ export const catalog: MessageCatalog = {
       "value": "Pedido enviado de nuevo"
     }
   ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "Haz un emoticono de “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "Haz un emoticono"
+    }
+  ],
   "expressions.suggest.muted": [
     {
       "type": 0,
