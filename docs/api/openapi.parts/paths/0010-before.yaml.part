@@ -5794,7 +5794,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is already closed, or its project is archived (`project_archived`).
+          description: The work item is already closed, its project is archived (`project_archived`), or its words changed since `textVersion` was read (`work_item_text_changed`).
           content:
             application/json:
               schema:

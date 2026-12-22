@@ -4367,6 +4367,12 @@
         memberId:
           type: string
           format: uuid
+        textVersion:
+          type: string
+          description: >
+            A project's item only (a 400 on a channel's): the `flow.textVersion` the caller read. Naming
+            yourself with it takes the item too; without it the item is yours but not taken yet. Words
+            changed since are a 409 (`work_item_text_changed`) and nothing changes (ADR-0236 D8).
     UpdateWorkItemRequest:
       type: object
       additionalProperties: false

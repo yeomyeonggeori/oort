@@ -108,6 +108,7 @@ pub(crate) const HUMAN_ONLY: &str = "work items require a signed-in person";
 pub(crate) const NOT_FOUND: &str = "work item not found";
 const CHANNEL_NOT_FOUND: &str = "channel not found";
 const NOT_ALLOWED: &str = "only the assignee or a workspace admin can do this";
+const BAD_SET_ASSIGNEE: &str = "body must be {memberId}";
 const BAD_ASSIGNEE: &str = "assignee must be a person in the work item's channel";
 pub(crate) const GUEST_NOT_ALLOWED: &str = "workspace guests cannot create work items";
 pub(crate) const NOT_A_MEMBER: &str = "only workspace members can create work items";
@@ -130,6 +131,8 @@ const LEAD_NAMES_REVIEWER: &str =
 const BAD_ASSIGNEE_IN_PROJECT: &str = "assignee must be a person in the project";
 /// 409: the state of a project's item is not set by hand (ADR-0236 D6).
 pub const CODE_STATE_FROM_STAGES: &str = "work_item_state_from_stages";
+/// 409: accepting words that were rewritten since they were read (ADR-0236 D8).
+pub const CODE_TEXT_CHANGED: &str = "work_item_text_changed";
 const NOT_ALLOWED_STATUS: &str = "only a workspace member in the channel can do this";
 /// Room frame type for one changed work item (`momo-relay` `ROOM_EVENTS`).
 const WORK_ITEM_CHANGED_FRAME_TYPE: &str = "work_item.changed";
@@ -827,6 +830,14 @@ fn not_allowed_to_steer(item: &ItemRow) -> ApiError {
     })
 }
 
+pub(crate) fn text_changed() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        CODE_TEXT_CHANGED,
+        "the title or the description changed since it was read",
+    )
+}
+
 fn state_from_stages() -> ApiError {
     ApiError::coded(
         StatusCode::CONFLICT,
@@ -1388,7 +1399,7 @@ pub async fn set_assignee(
     person_session(&principal, full)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
-    let Json(request) = body.map_err(body_error("body must be {memberId}"))?;
+    let Json(request) = body.map_err(body_error(BAD_SET_ASSIGNEE))?;
     let new_assignee =
         Uuid::parse_str(&request.member_id).map_err(|_| ApiError::bad_request(BAD_ASSIGNEE))?;
     let caller = principal.member_id;
@@ -1450,6 +1461,14 @@ pub async fn set_assignee(
                         BAD_ASSIGNEE
                     })));
                 }
+                let seen = request.text_version.as_deref();
+                if seen.is_some() && project_of(&item).is_none() {
+                    // A channel's item has no such field: the answer the unknown one always got.
+                    return Ok(Err(ApiError::bad_request(BAD_SET_ASSIGNEE)));
+                }
+                if seen.is_some_and(|seen| seen != text_version(&item.2, item.15 .0.as_deref())) {
+                    return Ok(Err(text_changed()));
+                }
                 // Whoever the assignee is confirms the stages the flow leaves to them. While one of those
                 // waits, naming another assignee is naming its reviewer, which is a lead's (D7).
                 let standing = load_standing_in_tx(conn, workspace_id, item.0).await?;
@@ -1472,7 +1491,7 @@ pub async fn set_assignee(
                               assignee_accepted_at = CASE \
                                 WHEN project_id IS NULL THEN NULL \
                                 WHEN assignee_member_id = $3 THEN assignee_accepted_at \
-                                WHEN $3 = $4 THEN now() END \
+                                WHEN $3 = $4 AND $5 THEN now() END \
                         WHERE workspace_id = $1 AND id = $2 \
                        RETURNING * ) \
                      SELECT {ITEM_COLUMNS} FROM w"
@@ -1482,6 +1501,7 @@ pub async fn set_assignee(
                     .bind(item.0)
                     .bind(new_assignee)
                     .bind(caller)
+                    .bind(seen.is_some())
                     .fetch_one(&mut *conn)
                     .await?;
                 if let Some(mut standing) = standing.filter(|_| changes) {

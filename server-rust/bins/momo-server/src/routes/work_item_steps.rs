@@ -66,7 +66,7 @@ use crate::routes::work_item_handoffs::settle_work_item_db;
 use crate::routes::work_items::{
     answer_in_tx, checked_text_no_cf, checked_text_with_breaks, emit_work_item_changed_frame_in_tx,
     item_for_redaction_in_tx, item_for_write_in_tx, parse_number, person_session, project_of,
-    text_version, visible_item_in_tx, ItemRow, Reach, NOT_FOUND,
+    text_changed, text_version, visible_item_in_tx, ItemRow, Reach, NOT_FOUND,
 };
 use crate::AppState;
 
@@ -103,7 +103,6 @@ pub const CODE_PROPOSAL: &str = "work_item_is_proposal";
 pub const CODE_NEED_CYCLE: &str = "work_item_need_cycle";
 pub const CODE_NEED_LIMIT: &str = "work_item_need_limit";
 pub const CODE_NEED_PROPOSAL: &str = "work_item_need_proposal";
-pub const CODE_TEXT_CHANGED: &str = "work_item_text_changed";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -321,13 +320,6 @@ fn enter(
 
 fn conflict(code: &'static str, message: &'static str) -> ApiError {
     ApiError::coded(StatusCode::CONFLICT, code, message)
-}
-
-fn text_changed() -> ApiError {
-    conflict(
-        CODE_TEXT_CHANGED,
-        "the title or the description changed since it was read",
-    )
 }
 
 /// The item under its locks, and where it stands. A channel's item has no stages: 409.

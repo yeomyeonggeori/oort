@@ -774,7 +774,6 @@ async fn a_reviewer_is_named_by_a_lead_only() {
     let answer = s.ok(&s.lead, Method::PUT, &assignee, to_lead).await;
     let flow = &answer["workItem"]["flow"];
     assert_eq!(flow["reviewerMemberId"], json!(s.lead.id));
-    assert_eq!(flow["assigneeAccepted"], true, "the lead named themselves");
     assert_eq!(
         s.steps(&s.lead, &item).await[1]["reasonCode"],
         "reviewer_changed"
@@ -1618,6 +1617,37 @@ async fn a_proposal_blocks_nobody_until_accepted() {
         .ok(&s.lead, Method::PUT, &format!("{mine}/assignee"), to_member)
         .await;
     assert_eq!(given["workItem"]["flow"]["assigneeAccepted"], false);
+    // Naming yourself is taking it only with the words you read; ones rewritten meanwhile are a 409.
+    let assignee = format!("{one}/assignee");
+    let read_by_the_lead = read(&one).await;
+    let words = json!({"title": "등록한 사람이 바꾼 제목"});
+    s.ok(&s.member, Method::PATCH, &one, words).await;
+    let stale = json!({"memberId": s.lead.id, "textVersion": read_by_the_lead});
+    let (status, answer) = s.call(&s.lead, Method::PUT, &assignee, stale).await;
+    assert_eq!((status, code(&answer)), (409, "work_item_text_changed"));
+    let now = s.read(&s.lead, &one).await;
+    assert_eq!(now["assigneeMemberId"], json!(s.member.id), "nothing moved");
+    let (to_lead, back) = (
+        json!({"memberId": s.lead.id}),
+        json!({"memberId": s.member.id, "textVersion": read(&one).await}),
+    );
+    for (body, taken) in [
+        (to_lead, false),
+        (back, false),
+        (
+            json!({"memberId": s.lead.id, "textVersion": read(&one).await}),
+            true,
+        ),
+    ] {
+        let set = s.ok(&s.lead, Method::PUT, &assignee, body.clone()).await;
+        assert_eq!(set["workItem"]["flow"]["assigneeAccepted"], taken, "{body}");
+    }
+    let room = s.channel("업무방", &[s.member.id]).await;
+    let of_room = json!({"title": "채널 일", "homeChannelId": room});
+    let of_room = s.ok(&s.member, Method::POST, "/work-items", of_room).await;
+    let of_room = format!("/work-items/{}/assignee", of_room["workItem"]["number"]);
+    let body = json!({"memberId": s.member.id, "textVersion": "x"});
+    s.refused(&s.member, Method::PUT, &of_room, body, 400).await;
 
     // Its milestone is any member's, and one of this project's.
     let made = s

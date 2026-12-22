@@ -9986,6 +9986,10 @@ pub struct CloseWorkItemRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetWorkItemAssigneeRequest {
     pub member_id: String,
+    /// A project's item only: the `flow.textVersion` the caller read. Naming yourself with it is taking
+    /// the item too; without it the item is yours but not taken yet (ADR-0236 D8).
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub text_version: Option<String>,
 }
 
 /// `PATCH …/work-items/{number}` (#7264, ADR-0222 증보 H5 · H7): title, description, the open

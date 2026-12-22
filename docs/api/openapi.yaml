@@ -6033,7 +6033,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is already closed, or its project is archived (`project_archived`).
+          description: The work item is already closed, its project is archived (`project_archived`), or its words changed since `textVersion` was read (`work_item_text_changed`).
           content:
             application/json:
               schema:
@@ -29789,6 +29789,12 @@ components:
         memberId:
           type: string
           format: uuid
+        textVersion:
+          type: string
+          description: >
+            A project's item only (a 400 on a channel's): the `flow.textVersion` the caller read. Naming
+            yourself with it takes the item too; without it the item is yours but not taken yet. Words
+            changed since are a 409 (`work_item_text_changed`) and nothing changes (ADR-0236 D8).
     UpdateWorkItemRequest:
       type: object
       additionalProperties: false
