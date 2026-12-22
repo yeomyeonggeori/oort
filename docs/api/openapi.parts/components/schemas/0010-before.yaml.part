@@ -3523,10 +3523,11 @@
           type: boolean
           enum: [true]
           description: >
-            #6772. `true` on exactly one row: the team AI member the server seated as the
-            workspace's default identity when the workspace was born. Read from server-written
-            settings, never from a name or handle. Absent on every other row, including a team AI
-            turned on through the settings switch and every workspace born before #6772.
+            #6772. `true` on at most one row: the team AI member that is the workspace's default
+            identity — seated when the workspace was born, or later at an owner's or admin's
+            request (#8164, `POST /v1/workspaces/{workspaceId}/default-identity`). Read from
+            server-written settings, never from a name or handle. Absent on every other row,
+            including a team AI turned on through the settings switch and never seated.
         asleep:
           type: boolean
           description: >
@@ -5432,6 +5433,38 @@
         archivedAtMs: {type: integer, format: int64, nullable: true}
         restoredAtMs: {type: integer, format: int64, nullable: true}
         changed: {type: boolean}
+
+    SeatDefaultIdentityRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          default: false
+          description: >
+            The person was told the team AI had been turned off or removed here, and asked for it
+            again.
+
+    SeatDefaultIdentityResponse:
+      type: object
+      additionalProperties: false
+      required: [outcome, agentMemberId, displayName, handle, teamKey]
+      properties:
+        outcome:
+          type: string
+          enum: [seated, adopted, returned, already_seated]
+          description: >
+            `seated` = a new member. `adopted` = the team AI that was already here. `returned` = a
+            stopped or removed one, brought back with `confirm`. `already_seated` = it was already here and running.
+        agentMemberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        teamKey:
+          type: string
+          enum: [ready, missing, unknown]
+          description: >
+            Whether the team AI key opens. `missing` = an API key still has to be added before it
+            can answer with a model. `unknown` = the server could not tell; do not call it missing.
 
     AgentOwnerNotificationListResponse:
       type: object

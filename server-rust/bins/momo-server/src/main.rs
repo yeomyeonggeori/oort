@@ -737,6 +737,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         status_eyes_stop,
     )
     .await;
+    // #8164: a server just installed with a password seats the default identity in its first
+    // workspace here, once, before anyone can sign in. Nothing on any other server or boot.
+    momo_server::routes::default_identity::seat_password_installed_workspace(&state).await;
     let app = build_app(state);
 
     let address: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;

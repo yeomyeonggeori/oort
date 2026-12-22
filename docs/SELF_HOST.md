@@ -262,13 +262,17 @@ Digest-mode claim is `--published-image … --claim` then
 `--compose up -d --pull missing --wait` (no build overlay). The first-day
 GUI after claim is [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
-**The team AI seated at claim (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
+**The team AI seated from the start (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
 owner claims the account — and when the operator creates another workspace —
 the api seats one team AI member (코메토, handle `cometto`) in that workspace's
-default channel. Unset, blank or exactly `true` keeps this on; any other value
+default channel. A server **newly installed** with the password path
+(`MOMO_INITIAL_OWNER_PASSWORD`) gets it in its first workspace when the api
+first starts (or at its next restart, if the api was already running when you
+filled the two values in). Unset, blank or exactly `true` keeps this on; any other value
 (for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
-start. Existing workspaces never change either way. The password path
-(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Use the same `HERMES_API_KEY` on api and agent-worker for an environment provider.
+start. A workspace already in use never changes by itself either way; its owner
+or an admin can seat it (`POST /v1/workspaces/{ws}/default-identity`), and this
+value does not close that. Use the same `HERMES_API_KEY` on api and agent-worker for an environment provider.
 
 **Model master storage (ADR-0228 D4).** On first install the installer generates 32 random bytes once.
 It writes one `PROVIDER_LINK_MASTER_KEY` assignment to `<shared env path>.model.secrets.env`
