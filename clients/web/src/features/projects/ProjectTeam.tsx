@@ -20,6 +20,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { ProjectView } from "./useProjects";
 import { useForgetProject, useProjectWrite } from "./useProjectWrite";
 import type { WorkListContext } from "./WorkList";
+import { connectionToolName } from "./workWords";
 
 // Reading this as: a project's agents, people and who takes each stage, for internal team users on web + Tauri, density 7/10,
 // motion 1/10.
@@ -30,8 +31,6 @@ import type { WorkListContext } from "./WorkList";
 // 않는다(기다리는 확인이 되돌려지는 큰 바꾸기라 따로 물어야 한다).
 
 const active = (m: RosterMember) => m.status === "active";
-/** 연결의 도구 이름은 상표라 옮기지 않는다. 모르는 값은 서버가 준 그대로 보인다. */
-const TOOL_NAME: Record<string, string> = { claude_code: "Claude Code", codex: "Codex", grok_build: "Grok Build", antigravity: "Antigravity", cli: "CLI" };
 const ANY = "any";
 const ASSIGNEE = "assignee";
 
@@ -160,7 +159,7 @@ function Stage({ stage, projectId, detail, write, failureAt, canEdit, ctx }: Sha
       ];
   const named = handler.kind === "agent" || (handler.kind === "person" && handler.memberId !== null) ? handler.memberId : null;
   const label = handler.kind === "connection"
-    ? formatMessage("workItems.project.toolOf", { name: nameOf(handler.ownerMemberId), tool: TOOL_NAME[handler.tool] ?? handler.tool })
+    ? formatMessage("workItems.project.toolOf", { name: nameOf(handler.ownerMemberId), tool: connectionToolName(handler.tool) })
     : named !== null ? nameOf(named)
       : formatMessage(person ? "workItems.project.itsAssignee" : "workItems.project.anySide");
   const value = handler.kind === "connection" ? [] : [named ?? (person ? ASSIGNEE : ANY)].map((id) => items.find((i) => i.id.toLowerCase() === id.toLowerCase())?.id ?? id);

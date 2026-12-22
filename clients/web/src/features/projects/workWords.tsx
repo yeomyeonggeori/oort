@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CornerDownRight } from "lucide-react";
+import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
 import type { ProjectDetail, ProjectStage, StageHandler } from "@momo/core/features/projects/model";
 import type { WorkNeed } from "@momo/core/features/projects/steps";
 import { awaitsTaking, confirmsNow, workStateOf } from "@momo/core/features/projects/work";
@@ -66,14 +67,19 @@ export const stageOf = (detail: ProjectDetail | undefined, id: string | null | u
   id ? detail?.stages.find((s) => uuidEq(s.id, id)) : undefined;
 export const isPersonStage = (stage: ProjectStage) => stage.handler.kind === "person";
 
-/** 맡는 쪽의 이름. 도구 이름은 상표라 옮기지 않는다. */
-const TOOL_NAME: Record<string, string> = { claude_code: "Claude Code", codex: "Codex", grok_build: "Grok Build", antigravity: "Antigravity", cli: "CLI" };
+/** 연결의 도구 이름. 상표라 옮기지 않고 정본 표에서 읽는다. 모르는 값은 서버가 준 그대로 보인다. */
+const CONNECTION_TOOL: Record<string, string> = {
+  claude_code: LOCAL_TOOL_NAME.claude, codex: LOCAL_TOOL_NAME.codex, grok_build: LOCAL_TOOL_NAME.grok, antigravity: LOCAL_TOOL_NAME.antigravity, cli: "CLI",
+};
+export const connectionToolName = (tool: string): string => CONNECTION_TOOL[tool] ?? tool;
+
+/** 맡는 쪽의 이름. */
 export function useHandlerName(directory: Directory) {
   const formatMessage = useFormatMessage();
   const nameOf = useNames(directory);
   return (handler: StageHandler): string =>
     handler.kind === "any" ? formatMessage("workItems.project.anySide")
-      : handler.kind === "connection" ? formatMessage("workItems.project.toolOf", { name: nameOf(handler.ownerMemberId), tool: TOOL_NAME[handler.tool] ?? handler.tool })
+      : handler.kind === "connection" ? formatMessage("workItems.project.toolOf", { name: nameOf(handler.ownerMemberId), tool: connectionToolName(handler.tool) })
         : handler.memberId === null ? formatMessage("workItems.project.itsAssignee") : nameOf(handler.memberId);
 }
 
