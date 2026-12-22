@@ -10,8 +10,10 @@ import {
 } from "react";
 import { Button } from "@/design/ui/button";
 import { ListboxSelect } from "@/design/ui/listbox-select";
+import { StatusChip as UiStatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
+import { StateWord } from "@/features/aiHub/StateWord";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { choiceRadiosHintId } from "./fieldIds";
@@ -258,23 +260,16 @@ interface AriaDescribable {
 
 export type ChipTone = "ok" | "warn" | "danger" | "accent" | "muted";
 
-const CHIP_TONE: Record<ChipTone, string> = {
-  ok: "border-ok text-ok",
-  warn: "border-warn text-warn",
-  danger: "border-danger text-danger",
-  accent: "border-line bg-accent-soft text-ink",
-  muted: "border-line text-ink-muted",
+/** 설정이 쓰던 뜻 이름 → 공용 상태 칩의 뜻. `accent`(새 버전 · 지금 버전)도 사람의 응답을 기다리는 말이 아니라 보통이다(#8107). */
+const CHIP_TONE: Record<ChipTone, StatusChipTone> = {
+  ok: "ok",
+  warn: "warn",
+  danger: "danger",
+  accent: "neutral",
+  muted: "neutral",
 };
 
-/**
- * Text-first status chip. Never pulses, never carries meaning in color alone.
- *
- * The 11px `text-timestamp` used to be deleted here by the class merge, which
- * files an unknown `text-*` as a color and let `text-ok` replace it: the chip
- * rendered at whatever it inherited (14px measured). `cn` now knows momo's text
- * roles, so a role replaces a role and a color replaces a color. See
- * `src/design/lib/cn.ts`.
- */
+/** 설정 · 연결 화면의 상태 칩. 모양은 공용 부품 하나다(테두리 없는 옅은 그릇, #8126). */
 export function StatusChip({
   tone,
   children,
@@ -282,16 +277,14 @@ export function StatusChip({
   tone: ChipTone;
   children: ReactNode;
 }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center rounded-sm border px-2 py-px text-timestamp font-medium",
-        CHIP_TONE[tone]
-      )}
-    >
-      {children}
-    </span>
-  );
+  return <UiStatusChip tone={CHIP_TONE[tone]}>{children}</UiStatusChip>;
+}
+
+const STATE_TONE = { ok: "ok", warn: "warn", danger: "bad", accent: "mute", muted: "mute" } as const;
+
+/** 줄마다 서는 상태 · 방식의 한 낱말. 보통 값은 그릇 없는 글자라 옆의 뜻 있는 칩보다 먼저 보이지 않는다(#8108 · #8126). */
+export function StatusWord({ tone, children }: { tone: ChipTone; children: ReactNode }) {
+  return <StateWord tone={STATE_TONE[tone]}>{children}</StateWord>;
 }
 
 export interface KeyValue {

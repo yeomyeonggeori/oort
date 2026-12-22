@@ -56,12 +56,6 @@ export const catalog: MessageCatalog = {
       "value": "내가 맡은 에이전트의 활동이 아직 없어요."
     }
   ],
-  "activity.header.description": [
-    {
-      "type": 0,
-      "value": "에이전트가 요청한 것과 그 결과"
-    }
-  ],
   "activity.header.title": [
     {
       "type": 0,
