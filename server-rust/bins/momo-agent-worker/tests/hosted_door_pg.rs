@@ -42,7 +42,7 @@
 //! | `a_persons_words_only_make_request_opens_the_door_without_a_photo` | #8136: ask for the photo only / hand the photo's instruction to a words turn / judge the ceiling after the model |
 //! | `a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_drew` | ADR-0218 §22 R9–R11: assemble with the plain entry (no ladder, no cut-out) / park the run without the mark |
 //! | `two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else` | ADR-0218 §22 R11: count the agent's cards only / count every person's cards for one / skip the count in the gate or in the proposal |
-//! | `a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a_decision` | #8197: leave the deadline to a notifier that is not there / sweep without the grace / settle without the row lock |
+//! | `a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a_decision` | #8197: leave the deadline to a notifier that is not there / sweep without the grace / settle without the row lock / close without taking the pictures and words back |
 //! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
@@ -3501,6 +3501,23 @@ async fn a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a
         .expect("the card");
     assert_eq!(card.props["status"], "expired");
     assert_eq!(card.props["code"], "approval_expired");
+    // The offer went with it: no picture bytes and no words of the agent stay behind.
+    let left = |t: &Tenant| {
+        let (su, workspace) = (su.clone(), t.workspace_id);
+        async move {
+            sqlx::query_as::<_, (i64, i64, i64)>(
+                "SELECT (SELECT count(*) FROM expression_draft_image WHERE workspace_id = $1), \
+                        count(*) FILTER (WHERE origin->>'prompt' IS NOT NULL), \
+                        count(*) FILTER (WHERE state = 'expired') \
+                   FROM expression_draft WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .fetch_one(&su)
+            .await
+            .expect("drafts")
+        }
+    };
+    assert_eq!(left(t).await, (0, 0, 1));
     assert_eq!(expired().await, 0, "once");
 
     // A person's decision holds the row: the sweep passes it by, and finds nothing after.
@@ -3513,6 +3530,11 @@ async fn a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a
         .await
         .expect("lock");
     assert_eq!(expired().await, 0);
+    assert_eq!(
+        left(t).await,
+        (3, 1, 0),
+        "a passed-over card keeps its offer"
+    );
     sqlx::query(
         "UPDATE approval SET status = 'rejected', decided_by = $2, decided_at = now() WHERE run_id = $1",
     )

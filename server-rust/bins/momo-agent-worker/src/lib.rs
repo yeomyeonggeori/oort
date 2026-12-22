@@ -7943,7 +7943,8 @@ impl AgentWorker {
     }
 
     /// Close the approvals whose deadline passed and that nobody closed (#8197): approval, run and card in
-    /// one transaction, a person's decision at the same moment winning or losing whole.
+    /// one transaction, a person's decision at the same moment winning or losing whole. What the card
+    /// offered goes with it, by the decision route's own code: pictures, the agent's words, a staged avatar.
     ///
     /// The notifier does this within a second of the deadline. The base self-hosted stack runs **no
     /// notifier** (it belongs to the push overlay), and there a card nobody answered stayed `pending` with
@@ -7956,6 +7957,13 @@ impl AgentWorker {
             &self.pool,
             self.config.claim_batch_size,
             APPROVAL_EXPIRY_GRACE_SECONDS,
+            |conn, approval| {
+                Box::pin(momo_workspace_actions::closed_card::reclaim_in_tx(
+                    conn,
+                    approval,
+                    momo_expressions::set::Retire::Expired,
+                ))
+            },
         )
         .await
     }

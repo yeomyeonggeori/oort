@@ -39,6 +39,9 @@
 //! `approval_decided_ck` requires for a non-approved/rejected status) and the
 //! audit row's actor is NULL — the clock is not a member.
 
+use std::future::Future;
+use std::pin::Pin;
+
 use momo_agent::approval::{
     decision_broadcast_payload, decision_event_payload, lock_approval_in_tx,
     mark_approval_expired_in_tx, workspaces_with_overdue_approvals, LockedApproval,
@@ -75,8 +78,19 @@ pub async fn sweep_expired_approvals(
     pool: &PgPool,
     batch: i64,
 ) -> Result<ApprovalSweepStats, DbError> {
-    sweep_approvals_overdue_by(pool, batch, 0).await
+    sweep_approvals_overdue_by(pool, batch, 0, |_, _| Box::pin(async { Ok(()) })).await
 }
+
+/// What a caller does with an approval this sweep is closing, in the **same savepoint** and before the
+/// close: both happen or neither does.
+///
+/// The notifier passes nothing. Its role may not write the tables a card's offer lives in, and another
+/// of its loops (`momo_expressions::sweep_expired`) takes the pictures back on an RLS-bound connection.
+/// The agent-worker has no such loop, so it takes them back here.
+pub type Aftercare = for<'c> fn(
+    &'c mut PgConnection,
+    &'c LockedApproval,
+) -> Pin<Box<dyn Future<Output = Result<(), DbError>> + Send + 'c>>;
 
 /// [`sweep_expired_approvals`] for the ones whose deadline passed at least `grace_seconds` ago: the
 /// agent-worker's stand-in for an installation that runs no notifier (#8197). It compiles **this file**,
@@ -85,6 +99,7 @@ pub async fn sweep_approvals_overdue_by(
     pool: &PgPool,
     batch: i64,
     grace_seconds: i64,
+    aftercare: Aftercare,
 ) -> Result<ApprovalSweepStats, DbError> {
     // (1) which tenants have work. Cross-tenant by necessity; no writes.
     let mut conn = pool.acquire().await?;
@@ -100,7 +115,7 @@ pub async fn sweep_approvals_overdue_by(
         // (2) one tenant transaction per workspace — every write under the GUC.
         let settled = with_tenant_tx(pool, workspace_id, move |conn| {
             Box::pin(async move {
-                sweep_workspace_in_tx(conn, workspace_id, batch, grace_seconds).await
+                sweep_workspace_in_tx(conn, workspace_id, batch, grace_seconds, aftercare).await
             })
         })
         .await;
@@ -140,6 +155,7 @@ async fn sweep_workspace_in_tx(
     workspace_id: Uuid,
     batch: i64,
     grace_seconds: i64,
+    aftercare: Aftercare,
 ) -> Result<(usize, usize, usize), DbError> {
     let candidates = momo_agent::approval::overdue_approvals_in_tx(
         &mut *conn,
@@ -164,6 +180,7 @@ async fn sweep_workspace_in_tx(
             if approval.status != "pending" {
                 return Ok(false);
             }
+            aftercare(&mut savepoint, &approval).await?;
             settle_expired_in_tx(&mut savepoint, &approval).await
         }
         .await;
