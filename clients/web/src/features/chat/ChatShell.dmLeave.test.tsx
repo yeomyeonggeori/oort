@@ -181,6 +181,10 @@ vi.mock("@/app/SidebarDrawerToggle", () => ({
 }));
 
 const composerProps: { channelLabel: string; recipient: string }[] = [];
+vi.mock("@/features/agents/useChannelAsks", () => ({
+  useChannelAsks: () => [],
+}));
+
 vi.mock("@/features/chat/Composer", () => ({
   Composer: (props: { channelLabel: string; recipient: string }) => {
     composerProps.push({ channelLabel: props.channelLabel, recipient: props.recipient });

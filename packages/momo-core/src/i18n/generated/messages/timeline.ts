@@ -622,6 +622,21 @@ export const messageKeys = [
   "timeline.requestBundle.toolRunNamed",
   "timeline.requestBundle.waitingAdmin",
   "timeline.requestBundle.waitingNamed",
+  "timeline.requestCard.agentSettings",
+  "timeline.requestCard.assignee",
+  "timeline.requestCard.lastStage",
+  "timeline.requestCard.plan",
+  "timeline.requestCard.stop",
+  "timeline.requestCard.stopAsk",
+  "timeline.requestCard.stopBusy",
+  "timeline.requestCard.stopConfirm",
+  "timeline.requestCard.stopFailed",
+  "timeline.requestCard.stopForbidden",
+  "timeline.requestCard.stopKeep",
+  "timeline.requestCard.stopOver",
+  "timeline.requestCard.stopped",
+  "timeline.requestCard.stopReceipt",
+  "timeline.requestCard.stopReceiptLinked",
   "timeline.requestWord.cancelled",
   "timeline.requestWord.declined",
   "timeline.requestWord.done",
@@ -1893,6 +1908,33 @@ export const argumentSpecs = {
   "timeline.requestBundle.waitingNamed": {
     "name": "string"
   },
+  "timeline.requestCard.agentSettings": {},
+  "timeline.requestCard.assignee": {
+    "name": "string"
+  },
+  "timeline.requestCard.lastStage": {
+    "stage": "string"
+  },
+  "timeline.requestCard.plan": {
+    "done": "number",
+    "total": "number"
+  },
+  "timeline.requestCard.stop": {},
+  "timeline.requestCard.stopAsk": {},
+  "timeline.requestCard.stopBusy": {},
+  "timeline.requestCard.stopConfirm": {},
+  "timeline.requestCard.stopFailed": {},
+  "timeline.requestCard.stopForbidden": {},
+  "timeline.requestCard.stopKeep": {},
+  "timeline.requestCard.stopOver": {},
+  "timeline.requestCard.stopped": {},
+  "timeline.requestCard.stopReceipt": {
+    "name": "string"
+  },
+  "timeline.requestCard.stopReceiptLinked": {
+    "count": "number",
+    "name": "string"
+  },
   "timeline.requestWord.cancelled": {},
   "timeline.requestWord.declined": {},
   "timeline.requestWord.done": {},
@@ -3030,6 +3072,21 @@ export interface MessageArgs {
   "timeline.requestBundle.toolRunNamed": { tool: string };
   "timeline.requestBundle.waitingAdmin": Record<string, never>;
   "timeline.requestBundle.waitingNamed": { name: string };
+  "timeline.requestCard.agentSettings": Record<string, never>;
+  "timeline.requestCard.assignee": { name: string };
+  "timeline.requestCard.lastStage": { stage: string };
+  "timeline.requestCard.plan": { done: number; total: number };
+  "timeline.requestCard.stop": Record<string, never>;
+  "timeline.requestCard.stopAsk": Record<string, never>;
+  "timeline.requestCard.stopBusy": Record<string, never>;
+  "timeline.requestCard.stopConfirm": Record<string, never>;
+  "timeline.requestCard.stopFailed": Record<string, never>;
+  "timeline.requestCard.stopForbidden": Record<string, never>;
+  "timeline.requestCard.stopKeep": Record<string, never>;
+  "timeline.requestCard.stopOver": Record<string, never>;
+  "timeline.requestCard.stopped": Record<string, never>;
+  "timeline.requestCard.stopReceipt": { name: string };
+  "timeline.requestCard.stopReceiptLinked": { count: number; name: string };
   "timeline.requestWord.cancelled": Record<string, never>;
   "timeline.requestWord.declined": Record<string, never>;
   "timeline.requestWord.done": Record<string, never>;

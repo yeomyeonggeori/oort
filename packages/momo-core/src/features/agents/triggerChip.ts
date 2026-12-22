@@ -95,13 +95,15 @@ const MARK: Readonly<Record<TriggerChipKind, TriggerChipMark>> = {
  * 쓴다(낱말이 바뀌어도 칩의 크기가 변하지 않게). 승인 대기는 일시 정지 낱말도 입는다.
  */
 export function triggerChipFaces(
-  formatMessage: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"],
+  /** 승인을 기다리는 칩의 낱말을 표면이 바꿨으면 그 낱말들(`approvalWordFor`). */
+  approvalWords: readonly string[] = [railWord("approval", formatMessage)]
 ): readonly { word: string; mark: TriggerChipMark }[] {
   return [
     { word: railWord("received", formatMessage), mark: MARK.received },
     { word: railWord("claimed", formatMessage), mark: MARK.claimed },
     { word: railWord("working", formatMessage), mark: MARK.working },
-    { word: railWord("approval", formatMessage), mark: MARK.approval },
+    ...approvalWords.map((word) => ({ word, mark: MARK.approval })),
     { word: railWord("paused", formatMessage), mark: MARK.approval },
     { word: requestWord("expired", formatMessage), mark: MARK.expired },
     { word: requestWord("declined", formatMessage), mark: MARK.declined },
@@ -164,6 +166,8 @@ export interface TriggerChipContext {
   graceMs?: number;
   routineFor?: (memberId: string) => RoutineHint | undefined;
   bundleTargetFor?: (run: AgentRunProgress) => AnswerRef | undefined;
+  /** 승인을 기다리는 run의 낱말을 표면이 정한다(웹 #8075). 생략하면 공용 낱말이다(폰). */
+  approvalWordFor?: (run: AgentRunProgress) => string;
   formatMessage: MessageService["formatMessage"];
 }
 
@@ -231,6 +235,7 @@ function wordOf(kind: TriggerChipKind, run: AgentRunProgress, context: TriggerCh
       return railWord("working", formatMessage);
     // 승인 대기와 일시 정지는 서버의 phase가 낱말을 정한다(`runPhaseLabel`).
     case "approval":
+      if (context.approvalWordFor !== undefined && run.phase !== "paused") return context.approvalWordFor(run);
       return bundleOf(run, context) !== undefined
         ? requestWord("approval", formatMessage)
         : runPhaseLabel(serverFactsOf(run), formatMessage);
