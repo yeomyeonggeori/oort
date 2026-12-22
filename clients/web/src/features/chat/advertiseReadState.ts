@@ -36,6 +36,11 @@ import {
 //    `read_intent` and send `mark_unread_before_seq`. explicit_open on this
 //    request would delete the mark in the same transaction that set it.
 //
+// 6. QuickAskConversation (⌘K 「시키기」, #8125): an answer shown in the palette
+//    is read there. Reason `arrival_flush` → omit `read_intent`: the person
+//    did not open the channel, so a mark survives. Sent only when nothing in
+//    that DM was unread before asking (older messages are not shown there).
+//
 // Never send `read_intent: "background"` as a string. Absence is the wire
 // form. Default-on-the-server is background, which is the safety direction.
 // =============================================================================
