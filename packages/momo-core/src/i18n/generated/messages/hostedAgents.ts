@@ -174,6 +174,21 @@ export const messageKeys = [
   "hostedAgents.oauthWait.timeLeftLabel",
   "hostedAgents.oauthWait.title",
   "hostedAgents.oauthWait.until",
+  "hostedAgents.prompt.address",
+  "hostedAgents.prompt.auth",
+  "hostedAgents.prompt.connectIntro",
+  "hostedAgents.prompt.connectorHead",
+  "hostedAgents.prompt.noRoutine",
+  "hostedAgents.prompt.routineHead",
+  "hostedAgents.prompt.routineName",
+  "hostedAgents.prompt.routineTask",
+  "hostedAgents.prompt.runOnce",
+  "hostedAgents.prompt.secretOnce",
+  "hostedAgents.prompt.swapAuth",
+  "hostedAgents.prompt.swapIntro",
+  "hostedAgents.prompt.swapOld",
+  "hostedAgents.prompt.swapRun",
+  "hostedAgents.prompt.task",
   "hostedAgents.quickAdd.accountPersonal",
   "hostedAgents.quickAdd.accountTeam",
   "hostedAgents.quickAdd.accountTeamBrand",
@@ -206,6 +221,7 @@ export const messageKeys = [
   "hostedAgents.quickAdd.emptyHeadline",
   "hostedAgents.quickAdd.goToChannel",
   "hostedAgents.quickAdd.goToChannelAria",
+  "hostedAgents.quickAdd.guideAdminOnly",
   "hostedAgents.quickAdd.guideAvailableGroup",
   "hostedAgents.quickAdd.guideConnectAction",
   "hostedAgents.quickAdd.guideDialogDescription",
@@ -216,7 +232,6 @@ export const messageKeys = [
   "hostedAgents.quickAdd.guideGenericName",
   "hostedAgents.quickAdd.guideGrokDetail",
   "hostedAgents.quickAdd.guideGrokName",
-  "hostedAgents.quickAdd.guideLogoNotice",
   "hostedAgents.quickAdd.guideMuseDetail",
   "hostedAgents.quickAdd.guideMuseName",
   "hostedAgents.quickAdd.guidePickleDetail",
@@ -283,7 +298,95 @@ export const messageKeys = [
   "hostedAgents.quickAdd.withdrawAria",
   "hostedAgents.quickAdd.withdrawFailed",
   "hostedAgents.quickAdd.withdrawing",
-  "hostedAgents.quickAdd.withdrawUnsupported"
+  "hostedAgents.quickAdd.withdrawUnsupported",
+  "hostedAgents.scope.connect",
+  "hostedAgents.scope.connectDetail",
+  "hostedAgents.scope.inboxRead",
+  "hostedAgents.scope.inboxReadDetail",
+  "hostedAgents.scope.initiate",
+  "hostedAgents.scope.initiateDetail",
+  "hostedAgents.scope.jobsRead",
+  "hostedAgents.scope.jobsReadDetail",
+  "hostedAgents.scope.messagesRead",
+  "hostedAgents.scope.messagesReadDetail",
+  "hostedAgents.scope.messagesWrite",
+  "hostedAgents.scope.messagesWriteDetail",
+  "hostedAgents.scope.propose",
+  "hostedAgents.scope.proposeDetail",
+  "hostedAgents.scope.runsCallback",
+  "hostedAgents.scope.runsCallbackDetail",
+  "hostedAgents.wizard.activationLead",
+  "hostedAgents.wizard.activationTitle",
+  "hostedAgents.wizard.addressLabel",
+  "hostedAgents.wizard.approvalLead",
+  "hostedAgents.wizard.approvalTitle",
+  "hostedAgents.wizard.approve",
+  "hostedAgents.wizard.approving",
+  "hostedAgents.wizard.causeNetwork",
+  "hostedAgents.wizard.causeNotRun",
+  "hostedAgents.wizard.causesTitle",
+  "hostedAgents.wizard.causeValue",
+  "hostedAgents.wizard.causeVendor",
+  "hostedAgents.wizard.channelArchived",
+  "hostedAgents.wizard.channelDm",
+  "hostedAgents.wizard.channelPrivate",
+  "hostedAgents.wizard.channelPublic",
+  "hostedAgents.wizard.channelsLegend",
+  "hostedAgents.wizard.checklistTitle",
+  "hostedAgents.wizard.checkProof",
+  "hostedAgents.wizard.checkReplace",
+  "hostedAgents.wizard.checkRun",
+  "hostedAgents.wizard.closedNotice",
+  "hostedAgents.wizard.copied",
+  "hostedAgents.wizard.copy",
+  "hostedAgents.wizard.copyFailed",
+  "hostedAgents.wizard.copyNamed",
+  "hostedAgents.wizard.creating",
+  "hostedAgents.wizard.defaultName",
+  "hostedAgents.wizard.detectExpired",
+  "hostedAgents.wizard.detectingLead",
+  "hostedAgents.wizard.detectingTitle",
+  "hostedAgents.wizard.detectLeft",
+  "hostedAgents.wizard.detectLeftAtMost",
+  "hostedAgents.wizard.expiredLead",
+  "hostedAgents.wizard.expiredTitle",
+  "hostedAgents.wizard.expiresIn",
+  "hostedAgents.wizard.grokNote",
+  "hostedAgents.wizard.holdNote",
+  "hostedAgents.wizard.identityLead",
+  "hostedAgents.wizard.identityTitle",
+  "hostedAgents.wizard.issuing",
+  "hostedAgents.wizard.newValueLabel",
+  "hostedAgents.wizard.noChannels",
+  "hostedAgents.wizard.noChannelsDetail",
+  "hostedAgents.wizard.pairingLead",
+  "hostedAgents.wizard.pairingTitle",
+  "hostedAgents.wizard.pickChannel",
+  "hostedAgents.wizard.pickerLead",
+  "hostedAgents.wizard.pickerTitle",
+  "hostedAgents.wizard.presetLegend",
+  "hostedAgents.wizard.previewLabel",
+  "hostedAgents.wizard.promptNote",
+  "hostedAgents.wizard.promptTitle",
+  "hostedAgents.wizard.railApprove",
+  "hostedAgents.wizard.railLabel",
+  "hostedAgents.wizard.railPaste",
+  "hostedAgents.wizard.railSwap",
+  "hostedAgents.wizard.regenerate",
+  "hostedAgents.wizard.regenerating",
+  "hostedAgents.wizard.scopesConnectOnly",
+  "hostedAgents.wizard.scopesNote",
+  "hostedAgents.wizard.scopesTitle",
+  "hostedAgents.wizard.secretNote",
+  "hostedAgents.wizard.stallNotReplaced",
+  "hostedAgents.wizard.stallReplaced",
+  "hostedAgents.wizard.startChannelBlocked",
+  "hostedAgents.wizard.startNew",
+  "hostedAgents.wizard.startNewNote",
+  "hostedAgents.wizard.title",
+  "hostedAgents.wizard.valueOnly",
+  "hostedAgents.wizard.waitingAppDetail",
+  "hostedAgents.wizard.waitingTitle"
 ] as const;
 
 export const argumentSpecs = {
@@ -547,6 +650,33 @@ export const argumentSpecs = {
   "hostedAgents.oauthWait.until": {
     "endsAt": "string"
   },
+  "hostedAgents.prompt.address": {
+    "endpoint": "string"
+  },
+  "hostedAgents.prompt.auth": {
+    "secret": "string"
+  },
+  "hostedAgents.prompt.connectIntro": {},
+  "hostedAgents.prompt.connectorHead": {},
+  "hostedAgents.prompt.noRoutine": {},
+  "hostedAgents.prompt.routineHead": {},
+  "hostedAgents.prompt.routineName": {
+    "name": "string"
+  },
+  "hostedAgents.prompt.routineTask": {
+    "task": "string"
+  },
+  "hostedAgents.prompt.runOnce": {
+    "hint": "string"
+  },
+  "hostedAgents.prompt.secretOnce": {},
+  "hostedAgents.prompt.swapAuth": {
+    "secret": "string"
+  },
+  "hostedAgents.prompt.swapIntro": {},
+  "hostedAgents.prompt.swapOld": {},
+  "hostedAgents.prompt.swapRun": {},
+  "hostedAgents.prompt.task": {},
   "hostedAgents.quickAdd.accountPersonal": {
     "handle": "string"
   },
@@ -612,6 +742,7 @@ export const argumentSpecs = {
     "handle": "string",
     "name": "string"
   },
+  "hostedAgents.quickAdd.guideAdminOnly": {},
   "hostedAgents.quickAdd.guideAvailableGroup": {},
   "hostedAgents.quickAdd.guideConnectAction": {},
   "hostedAgents.quickAdd.guideDialogDescription": {},
@@ -622,7 +753,6 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.guideGenericName": {},
   "hostedAgents.quickAdd.guideGrokDetail": {},
   "hostedAgents.quickAdd.guideGrokName": {},
-  "hostedAgents.quickAdd.guideLogoNotice": {},
   "hostedAgents.quickAdd.guideMuseDetail": {},
   "hostedAgents.quickAdd.guideMuseName": {},
   "hostedAgents.quickAdd.guidePickleDetail": {},
@@ -728,7 +858,105 @@ export const argumentSpecs = {
   },
   "hostedAgents.quickAdd.withdrawFailed": {},
   "hostedAgents.quickAdd.withdrawing": {},
-  "hostedAgents.quickAdd.withdrawUnsupported": {}
+  "hostedAgents.quickAdd.withdrawUnsupported": {},
+  "hostedAgents.scope.connect": {},
+  "hostedAgents.scope.connectDetail": {},
+  "hostedAgents.scope.inboxRead": {},
+  "hostedAgents.scope.inboxReadDetail": {},
+  "hostedAgents.scope.initiate": {},
+  "hostedAgents.scope.initiateDetail": {},
+  "hostedAgents.scope.jobsRead": {},
+  "hostedAgents.scope.jobsReadDetail": {},
+  "hostedAgents.scope.messagesRead": {},
+  "hostedAgents.scope.messagesReadDetail": {},
+  "hostedAgents.scope.messagesWrite": {},
+  "hostedAgents.scope.messagesWriteDetail": {},
+  "hostedAgents.scope.propose": {},
+  "hostedAgents.scope.proposeDetail": {},
+  "hostedAgents.scope.runsCallback": {},
+  "hostedAgents.scope.runsCallbackDetail": {},
+  "hostedAgents.wizard.activationLead": {},
+  "hostedAgents.wizard.activationTitle": {},
+  "hostedAgents.wizard.addressLabel": {},
+  "hostedAgents.wizard.approvalLead": {},
+  "hostedAgents.wizard.approvalTitle": {},
+  "hostedAgents.wizard.approve": {},
+  "hostedAgents.wizard.approving": {},
+  "hostedAgents.wizard.causeNetwork": {},
+  "hostedAgents.wizard.causeNotRun": {},
+  "hostedAgents.wizard.causesTitle": {},
+  "hostedAgents.wizard.causeValue": {},
+  "hostedAgents.wizard.causeVendor": {},
+  "hostedAgents.wizard.channelArchived": {},
+  "hostedAgents.wizard.channelDm": {},
+  "hostedAgents.wizard.channelPrivate": {},
+  "hostedAgents.wizard.channelPublic": {},
+  "hostedAgents.wizard.channelsLegend": {},
+  "hostedAgents.wizard.checklistTitle": {},
+  "hostedAgents.wizard.checkProof": {},
+  "hostedAgents.wizard.checkReplace": {},
+  "hostedAgents.wizard.checkRun": {},
+  "hostedAgents.wizard.closedNotice": {},
+  "hostedAgents.wizard.copied": {},
+  "hostedAgents.wizard.copy": {},
+  "hostedAgents.wizard.copyFailed": {},
+  "hostedAgents.wizard.copyNamed": {
+    "label": "string"
+  },
+  "hostedAgents.wizard.creating": {},
+  "hostedAgents.wizard.defaultName": {},
+  "hostedAgents.wizard.detectExpired": {},
+  "hostedAgents.wizard.detectingLead": {},
+  "hostedAgents.wizard.detectingTitle": {},
+  "hostedAgents.wizard.detectLeft": {
+    "minutes": "number"
+  },
+  "hostedAgents.wizard.detectLeftAtMost": {
+    "minutes": "number"
+  },
+  "hostedAgents.wizard.expiredLead": {},
+  "hostedAgents.wizard.expiredTitle": {},
+  "hostedAgents.wizard.expiresIn": {
+    "minutes": "number"
+  },
+  "hostedAgents.wizard.grokNote": {},
+  "hostedAgents.wizard.holdNote": {},
+  "hostedAgents.wizard.identityLead": {},
+  "hostedAgents.wizard.identityTitle": {},
+  "hostedAgents.wizard.issuing": {},
+  "hostedAgents.wizard.newValueLabel": {},
+  "hostedAgents.wizard.noChannels": {},
+  "hostedAgents.wizard.noChannelsDetail": {},
+  "hostedAgents.wizard.pairingLead": {},
+  "hostedAgents.wizard.pairingTitle": {},
+  "hostedAgents.wizard.pickChannel": {},
+  "hostedAgents.wizard.pickerLead": {},
+  "hostedAgents.wizard.pickerTitle": {},
+  "hostedAgents.wizard.presetLegend": {},
+  "hostedAgents.wizard.previewLabel": {},
+  "hostedAgents.wizard.promptNote": {},
+  "hostedAgents.wizard.promptTitle": {},
+  "hostedAgents.wizard.railApprove": {},
+  "hostedAgents.wizard.railLabel": {},
+  "hostedAgents.wizard.railPaste": {},
+  "hostedAgents.wizard.railSwap": {},
+  "hostedAgents.wizard.regenerate": {},
+  "hostedAgents.wizard.regenerating": {},
+  "hostedAgents.wizard.scopesConnectOnly": {},
+  "hostedAgents.wizard.scopesNote": {},
+  "hostedAgents.wizard.scopesTitle": {},
+  "hostedAgents.wizard.secretNote": {},
+  "hostedAgents.wizard.stallNotReplaced": {},
+  "hostedAgents.wizard.stallReplaced": {},
+  "hostedAgents.wizard.startChannelBlocked": {
+    "channel": "string"
+  },
+  "hostedAgents.wizard.startNew": {},
+  "hostedAgents.wizard.startNewNote": {},
+  "hostedAgents.wizard.title": {},
+  "hostedAgents.wizard.valueOnly": {},
+  "hostedAgents.wizard.waitingAppDetail": {},
+  "hostedAgents.wizard.waitingTitle": {}
 } as const;
 
 export interface MessageArgs {
@@ -906,6 +1134,21 @@ export interface MessageArgs {
   "hostedAgents.oauthWait.timeLeftLabel": Record<string, never>;
   "hostedAgents.oauthWait.title": Record<string, never>;
   "hostedAgents.oauthWait.until": { endsAt: string };
+  "hostedAgents.prompt.address": { endpoint: string };
+  "hostedAgents.prompt.auth": { secret: string };
+  "hostedAgents.prompt.connectIntro": Record<string, never>;
+  "hostedAgents.prompt.connectorHead": Record<string, never>;
+  "hostedAgents.prompt.noRoutine": Record<string, never>;
+  "hostedAgents.prompt.routineHead": Record<string, never>;
+  "hostedAgents.prompt.routineName": { name: string };
+  "hostedAgents.prompt.routineTask": { task: string };
+  "hostedAgents.prompt.runOnce": { hint: string };
+  "hostedAgents.prompt.secretOnce": Record<string, never>;
+  "hostedAgents.prompt.swapAuth": { secret: string };
+  "hostedAgents.prompt.swapIntro": Record<string, never>;
+  "hostedAgents.prompt.swapOld": Record<string, never>;
+  "hostedAgents.prompt.swapRun": Record<string, never>;
+  "hostedAgents.prompt.task": Record<string, never>;
   "hostedAgents.quickAdd.accountPersonal": { handle: string };
   "hostedAgents.quickAdd.accountTeam": { handle: string };
   "hostedAgents.quickAdd.accountTeamBrand": { brand: string; handle: string };
@@ -938,6 +1181,7 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.emptyHeadline": Record<string, never>;
   "hostedAgents.quickAdd.goToChannel": Record<string, never>;
   "hostedAgents.quickAdd.goToChannelAria": { handle: string; name: string };
+  "hostedAgents.quickAdd.guideAdminOnly": Record<string, never>;
   "hostedAgents.quickAdd.guideAvailableGroup": Record<string, never>;
   "hostedAgents.quickAdd.guideConnectAction": Record<string, never>;
   "hostedAgents.quickAdd.guideDialogDescription": Record<string, never>;
@@ -948,7 +1192,6 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.guideGenericName": Record<string, never>;
   "hostedAgents.quickAdd.guideGrokDetail": Record<string, never>;
   "hostedAgents.quickAdd.guideGrokName": Record<string, never>;
-  "hostedAgents.quickAdd.guideLogoNotice": Record<string, never>;
   "hostedAgents.quickAdd.guideMuseDetail": Record<string, never>;
   "hostedAgents.quickAdd.guideMuseName": Record<string, never>;
   "hostedAgents.quickAdd.guidePickleDetail": Record<string, never>;
@@ -1016,4 +1259,92 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.withdrawFailed": Record<string, never>;
   "hostedAgents.quickAdd.withdrawing": Record<string, never>;
   "hostedAgents.quickAdd.withdrawUnsupported": Record<string, never>;
+  "hostedAgents.scope.connect": Record<string, never>;
+  "hostedAgents.scope.connectDetail": Record<string, never>;
+  "hostedAgents.scope.inboxRead": Record<string, never>;
+  "hostedAgents.scope.inboxReadDetail": Record<string, never>;
+  "hostedAgents.scope.initiate": Record<string, never>;
+  "hostedAgents.scope.initiateDetail": Record<string, never>;
+  "hostedAgents.scope.jobsRead": Record<string, never>;
+  "hostedAgents.scope.jobsReadDetail": Record<string, never>;
+  "hostedAgents.scope.messagesRead": Record<string, never>;
+  "hostedAgents.scope.messagesReadDetail": Record<string, never>;
+  "hostedAgents.scope.messagesWrite": Record<string, never>;
+  "hostedAgents.scope.messagesWriteDetail": Record<string, never>;
+  "hostedAgents.scope.propose": Record<string, never>;
+  "hostedAgents.scope.proposeDetail": Record<string, never>;
+  "hostedAgents.scope.runsCallback": Record<string, never>;
+  "hostedAgents.scope.runsCallbackDetail": Record<string, never>;
+  "hostedAgents.wizard.activationLead": Record<string, never>;
+  "hostedAgents.wizard.activationTitle": Record<string, never>;
+  "hostedAgents.wizard.addressLabel": Record<string, never>;
+  "hostedAgents.wizard.approvalLead": Record<string, never>;
+  "hostedAgents.wizard.approvalTitle": Record<string, never>;
+  "hostedAgents.wizard.approve": Record<string, never>;
+  "hostedAgents.wizard.approving": Record<string, never>;
+  "hostedAgents.wizard.causeNetwork": Record<string, never>;
+  "hostedAgents.wizard.causeNotRun": Record<string, never>;
+  "hostedAgents.wizard.causesTitle": Record<string, never>;
+  "hostedAgents.wizard.causeValue": Record<string, never>;
+  "hostedAgents.wizard.causeVendor": Record<string, never>;
+  "hostedAgents.wizard.channelArchived": Record<string, never>;
+  "hostedAgents.wizard.channelDm": Record<string, never>;
+  "hostedAgents.wizard.channelPrivate": Record<string, never>;
+  "hostedAgents.wizard.channelPublic": Record<string, never>;
+  "hostedAgents.wizard.channelsLegend": Record<string, never>;
+  "hostedAgents.wizard.checklistTitle": Record<string, never>;
+  "hostedAgents.wizard.checkProof": Record<string, never>;
+  "hostedAgents.wizard.checkReplace": Record<string, never>;
+  "hostedAgents.wizard.checkRun": Record<string, never>;
+  "hostedAgents.wizard.closedNotice": Record<string, never>;
+  "hostedAgents.wizard.copied": Record<string, never>;
+  "hostedAgents.wizard.copy": Record<string, never>;
+  "hostedAgents.wizard.copyFailed": Record<string, never>;
+  "hostedAgents.wizard.copyNamed": { label: string };
+  "hostedAgents.wizard.creating": Record<string, never>;
+  "hostedAgents.wizard.defaultName": Record<string, never>;
+  "hostedAgents.wizard.detectExpired": Record<string, never>;
+  "hostedAgents.wizard.detectingLead": Record<string, never>;
+  "hostedAgents.wizard.detectingTitle": Record<string, never>;
+  "hostedAgents.wizard.detectLeft": { minutes: number };
+  "hostedAgents.wizard.detectLeftAtMost": { minutes: number };
+  "hostedAgents.wizard.expiredLead": Record<string, never>;
+  "hostedAgents.wizard.expiredTitle": Record<string, never>;
+  "hostedAgents.wizard.expiresIn": { minutes: number };
+  "hostedAgents.wizard.grokNote": Record<string, never>;
+  "hostedAgents.wizard.holdNote": Record<string, never>;
+  "hostedAgents.wizard.identityLead": Record<string, never>;
+  "hostedAgents.wizard.identityTitle": Record<string, never>;
+  "hostedAgents.wizard.issuing": Record<string, never>;
+  "hostedAgents.wizard.newValueLabel": Record<string, never>;
+  "hostedAgents.wizard.noChannels": Record<string, never>;
+  "hostedAgents.wizard.noChannelsDetail": Record<string, never>;
+  "hostedAgents.wizard.pairingLead": Record<string, never>;
+  "hostedAgents.wizard.pairingTitle": Record<string, never>;
+  "hostedAgents.wizard.pickChannel": Record<string, never>;
+  "hostedAgents.wizard.pickerLead": Record<string, never>;
+  "hostedAgents.wizard.pickerTitle": Record<string, never>;
+  "hostedAgents.wizard.presetLegend": Record<string, never>;
+  "hostedAgents.wizard.previewLabel": Record<string, never>;
+  "hostedAgents.wizard.promptNote": Record<string, never>;
+  "hostedAgents.wizard.promptTitle": Record<string, never>;
+  "hostedAgents.wizard.railApprove": Record<string, never>;
+  "hostedAgents.wizard.railLabel": Record<string, never>;
+  "hostedAgents.wizard.railPaste": Record<string, never>;
+  "hostedAgents.wizard.railSwap": Record<string, never>;
+  "hostedAgents.wizard.regenerate": Record<string, never>;
+  "hostedAgents.wizard.regenerating": Record<string, never>;
+  "hostedAgents.wizard.scopesConnectOnly": Record<string, never>;
+  "hostedAgents.wizard.scopesNote": Record<string, never>;
+  "hostedAgents.wizard.scopesTitle": Record<string, never>;
+  "hostedAgents.wizard.secretNote": Record<string, never>;
+  "hostedAgents.wizard.stallNotReplaced": Record<string, never>;
+  "hostedAgents.wizard.stallReplaced": Record<string, never>;
+  "hostedAgents.wizard.startChannelBlocked": { channel: string };
+  "hostedAgents.wizard.startNew": Record<string, never>;
+  "hostedAgents.wizard.startNewNote": Record<string, never>;
+  "hostedAgents.wizard.title": Record<string, never>;
+  "hostedAgents.wizard.valueOnly": Record<string, never>;
+  "hostedAgents.wizard.waitingAppDetail": Record<string, never>;
+  "hostedAgents.wizard.waitingTitle": Record<string, never>;
 }

@@ -294,7 +294,9 @@ describe("HostedAgentWizard (#7491 D6)", () => {
 
     const chip = byId("hosted-wizard-agent-chip")!;
     expect(chip.className).toContain("[overflow-wrap:anywhere]");
-    expect(byId("hosted-consequence")!.closest("[data-dialog-note]")).not.toBeNull();
+    // 권한은 한 줄로 접히고, 켠 권한은 접힌 채로도 보인다(#8037).
+    expect(byId("hosted-scopes-fold")).toHaveProperty("open", false);
+    expect(byId("hosted-consequence")!.closest("summary")).not.toBeNull();
 
     const checkbox = byId("hosted-channels")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     act(() => {

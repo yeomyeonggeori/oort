@@ -11149,7 +11149,7 @@ async function captureHostedPairingScenes(browser, scheme) {
   // 3단계. 다이얼인 대기 = 이 표면의 빈 상태.
   await shoot("detecting", listWith(hostedConnection()), async (page) => {
     await sceneClick(page, page.getByTestId("hosted-wizard-resume"));
-    await page.getByTestId("hosted-detecting-empty").waitFor({ state: "visible" });
+    await page.getByTestId("hosted-detect-causes").waitFor({ state: "visible" });
   });
 
   // 4단계. 사람이 채널과 권한을 고르는 자리 — 이 마법사에서 유일하게 되돌릴 수 없는
@@ -11188,6 +11188,7 @@ async function captureHostedPairingScenes(browser, scheme) {
             .locator('[data-testid="hosted-channels-row"][data-choice-disabled]')
             .first()
             .evaluate((el) => el.scrollIntoView({ block: "start" }));
+          await sceneClick(page, page.getByTestId("hosted-scopes-fold").locator("summary"));
           await page.getByTestId("hosted-scopes").waitFor({ state: "visible" });
           await page.waitForTimeout(200);
         },
@@ -11267,12 +11268,12 @@ async function captureHostedPairingScenes(browser, scheme) {
     ["-1440", { width: 1440, height: 900 }],
     ["-420", { width: 420, height: 860 }],
   ]) {
-    // 1단계: 시작 전 미리 안내가 첫 화면에 선다.
+    // 1단계: 이름 칸이 첫 화면에 선다.
     if (sfx !== "") {
       await shoot(
         `identity${sfx}`,
         emptyList,
-        (page) => page.getByTestId("hosted-preview").waitFor({ state: "visible" }),
+        (page) => page.getByTestId("hosted-display-name").waitFor({ state: "visible" }),
         [],
         vp
       );
@@ -11329,7 +11330,7 @@ async function captureHostedPairingScenes(browser, scheme) {
         await page.getByTestId("hosted-channels").getByRole("checkbox").first().check();
         await sceneClick(page, page.getByTestId("hosted-confirm"));
         await page.getByTestId("hosted-active-card").waitFor({ state: "visible" });
-        await page.getByTestId("hosted-swap-checklist").scrollIntoViewIfNeeded();
+        await page.getByTestId("hosted-swap-prompt-copy").scrollIntoViewIfNeeded();
         await page.waitForTimeout(200);
       },
       [],
@@ -11394,7 +11395,7 @@ async function captureHostedPairingScenes(browser, scheme) {
   // 함께 서는지는 배너 한 줄로는 알 수 없다.
   //
   // 4단계를 고른 이유가 그것이다: 이 마법사에서 오프라인이 실제로 막는 결정이
-  // 사는 유일한 화면이고, 「이 범위로 승인」이 물러난 자리에 그 결정의 근거가
+  // 사는 유일한 화면이고, 「승인하기」이 물러난 자리에 그 결정의 근거가
   // 전부 남아 있어야 한다. 레일의 `disconnected`는 종단 절단에서만 오므로
   // (useOffline), 채널 만들기 레인과 같이 브라우저 신호를 실제로 끊는다.
   await shoot(
@@ -11409,7 +11410,7 @@ async function captureHostedPairingScenes(browser, scheme) {
     },
     [
       // 같은 이유로 여기도 접힌 아래를 본다. 오프라인에서 재야 하는 것이 정확히
-      // 이 대비이기 때문이다: 푸터의 「이 범위로 승인」은 물러났는데(푸터는 어느
+      // 이 대비이기 때문이다: 푸터의 「승인하기」은 물러났는데(푸터는 어느
       // 프레임에서나 보인다) 그 버튼이 무엇을 저장하려던 것인지 말하는 결과
       // 문장과 권한 목록은 흐려지지 않고 그대로 읽힌다.
       [
