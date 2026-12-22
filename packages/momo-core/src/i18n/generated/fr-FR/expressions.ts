@@ -86,6 +86,18 @@ export const catalog: MessageCatalog = {
       "value": "Désactiver les suggestions pour ce type de mot"
     }
   ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "Affiche les émoticônes correspondantes au-dessus du champ de message pendant la saisie."
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "Suggestions d’émoticônes"
+    }
+  ],
   "expressions.suggest.unmute": [
     {
       "type": 0,

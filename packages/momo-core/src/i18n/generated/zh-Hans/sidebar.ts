@@ -32,6 +32,12 @@ export const catalog: MessageCatalog = {
       "value": "有需要你回复的事项"
     }
   ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "无法打开对话。"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,

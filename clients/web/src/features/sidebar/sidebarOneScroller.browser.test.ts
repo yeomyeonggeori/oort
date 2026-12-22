@@ -65,9 +65,14 @@ afterAll(async () => {
 const json = (route: Route, body: unknown) =>
   route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
-async function openApp(browser: Browser): Promise<Page> {
+const SELF = { id: ME, workspaceId: WORKSPACE, kind: "human", displayName: "지후", handle: "jihu", status: "active", role: "owner", channelCount: 1, channelIds: [CHANNELS[0]!.id], capabilities: [], createdAtMs: 0, updatedAtMs: 0 };
+
+async function openApp(
+  browser: Browser,
+  { channels = CHANNELS, members = [SELF], viewport = { width: 1100, height: 900 } }: { channels?: { id: string }[]; members?: object[]; viewport?: { width: number; height: number } } = {}
+): Promise<Page> {
   const context = await browser.newContext({
-    viewport: { width: 1100, height: 900 },
+    viewport,
     locale: "ko-KR",
     serviceWorkers: "block",
   });
@@ -81,9 +86,10 @@ async function openApp(browser: Browser): Promise<Page> {
     if (path === base) {
       return json(route, { workspace: { id: WORKSPACE, slug: "dawn", name: "새벽팀", updatedAtMs: 1, roleLabels: {}, welcomeAgentMemberId: null, welcomePrompt: "", subscriptionAgentsEnabled: false } });
     }
-    if (path === `${base}/channels`) return json(route, { channels: CHANNELS });
-    if (path === `${base}/roster`) {
-      return json(route, { members: [{ id: ME, workspaceId: WORKSPACE, kind: "human", displayName: "지후", handle: "jihu", status: "active", role: "owner", channelCount: 1, channelIds: [CHANNELS[0]!.id], capabilities: [], createdAtMs: 0, updatedAtMs: 0 }] });
+    if (path === `${base}/channels`) return json(route, { channels });
+    if (path === `${base}/roster`) return json(route, { members });
+    if (path === `${base}/dms` && route.request().method() === "POST") {
+      return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal", message: "fixture" } }) });
     }
     if (path.endsWith("/messages")) return json(route, { messages: [], hasMore: false });
     if (path.endsWith("/pins")) return json(route, { pins: [] });
@@ -111,7 +117,7 @@ async function openApp(browser: Browser): Promise<Page> {
     { server: origin, workspaceId: WORKSPACE, memberId: ME }
   );
   await page.goto(origin, { waitUntil: "domcontentloaded" });
-  await page.locator('[data-testid="channel-list"] a').nth(CHANNELS.length - 1).waitFor({ state: "attached", timeout: 120_000 });
+  await page.locator('[data-testid="channel-list"] a').nth(channels.length - 1).waitFor({ state: "attached", timeout: 120_000 });
   return page;
 }
 
@@ -134,6 +140,42 @@ const lastIsReachable = (page: Page, selector: string) =>
     // 높은 창에서는 끝 줄이 상자 바닥에 딱 붙는다. 소수점 자리의 차이만 봐준다.
     return last.top >= box.top - 1 && last.bottom <= box.bottom + 1;
   }, selector);
+
+describe("개인 에이전트와의 대화를 못 열었을 때 (#8219)", () => {
+  it("채널 11 · 대화 10이 1280×800을 채워도 까닭과 「다시 시도」가 누른 줄과 함께 보인다", async () => {
+    const people = Array.from({ length: 10 }, (_, i) => ({
+      ...SELF, id: `00000000-0000-7000-8000-0000000003${String(i).padStart(2, "0")}`, displayName: `동료 ${i + 1}`, handle: `mate-${i + 1}`, role: "member",
+    }));
+    const agent = {
+      ...SELF, id: "00000000-0000-7000-8000-000000000400", kind: "agent", displayName: "지후의 개인 에이전트", handle: "jihu-claude", role: undefined,
+      personalAgent: { label: "지후의 개인 에이전트", ownerId: ME, ownerDisplayName: "지후", harness: "claude_code", enabled: true, mentionable: true },
+    };
+    const channels = [
+      ...CHANNELS.slice(0, 11),
+      ...people.map((peer, i) => ({ id: `00000000-0000-7000-8000-0000000005${String(i).padStart(2, "0")}`, workspaceId: WORKSPACE, kind: "dm", muted: false, memberIds: [ME, peer.id] })),
+    ];
+    for (const { engine, browser } of rigs) {
+      const page = await openApp(browser, { channels, members: [SELF, ...people, agent], viewport: { width: 1280, height: 800 } });
+      try {
+        await page.getByTestId("agent-dm-row").click();
+        await page.getByTestId("agent-dm-error").waitFor();
+        const seen = await page.evaluate(() => {
+          const view = document.querySelector('[data-testid="channel-list"]')!.getBoundingClientRect();
+          const inside = (id: string) => {
+            const box = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+            return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
+          };
+          return { row: inside("agent-dm-row"), error: inside("agent-dm-error") };
+        });
+        expect(seen, engine).toEqual({ row: true, error: true });
+        const shots = process.env.SIDEBAR_SHOTS_DIR;
+        if (shots) await page.screenshot({ path: join(shots, `agent-dm-failed-${engine}.png`) });
+      } finally {
+        await page.context().close();
+      }
+    }
+  }, 240_000);
+});
 
 describe("사이드바에서 미는 면은 하나다 (#8119)", () => {
   it("창 높이 420~900에서 채널 목록이 넘쳐도 밀리는 상자는 하나이고 끝 줄까지 닿는다", async () => {

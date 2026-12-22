@@ -1,9 +1,13 @@
+import { useEffect, useRef } from "react";
+import { Loader2 } from "lucide-react";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { idKey } from "@momo/core/features/workspace/directory";
 import { cn } from "@/design/lib/cn";
+import { InlineBanner } from "@/features/common/States";
 import { dmPeer, memberFor, memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
 import { myPersonalAgent } from "@/features/work/personalAgentCalling";
 import { DmAvatar, DmStatusText } from "./DmAvatar";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { SIDEBAR_ROW_REST_CLASS } from "./SidebarRow";
 
 // =============================================================================
@@ -42,6 +46,7 @@ export function SidebarAgentDmRow({
   directory,
   dim,
   opening,
+  failed,
   nowMs,
   viewerMayAct,
   onOpen,
@@ -50,14 +55,24 @@ export function SidebarAgentDmRow({
   directory: Directory;
   dim: boolean;
   opening: boolean;
+  /** 방금 이 줄을 눌렀는데 대화를 열지 못했다. */
+  failed: boolean;
   nowMs: number;
   viewerMayAct: boolean;
   onOpen: (member: RosterMember) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const name = memberNameParts(directory, member.id, member.displayName);
+  const itemRef = useRef<HTMLLIElement>(null);
+  const rowRef = useRef<HTMLButtonElement>(null);
+  // 이 줄은 늘 구역의 맨 끝이라 목록이 차면 바로 아래의 까닭이 스크롤 밖에 선다. 누른 줄과 함께 보이는 자리로 데려온다(#8219).
+  useEffect(() => {
+    if (failed) itemRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [failed]);
   return (
-    <li>
+    <li ref={itemRef}>
       <button
+        ref={rowRef}
         type="button"
         data-sidebar-row=""
         data-testid="agent-dm-row"
@@ -80,8 +95,26 @@ export function SidebarAgentDmRow({
             </span>
           ) : null}
         </span>
-        <DmStatusText member={member} mayAct={viewerMayAct} nowMs={nowMs} />
+        {opening ? (
+          <Loader2 aria-hidden="true" className="spinner-busy ms-auto size-4 shrink-0 text-ink-muted" data-testid="agent-dm-opening" />
+        ) : (
+          <DmStatusText member={member} mayAct={viewerMayAct} nowMs={nowMs} />
+        )}
       </button>
+      {failed && (
+        <InlineBanner
+          message={formatMessage("sidebar.dms.openFailed")}
+          actionLabel={formatMessage("common.action.retry")}
+          onAction={() => {
+            // 이 단추는 다시 여는 동안 사라진다. 캐럿은 줄이 받는다.
+            rowRef.current?.focus();
+            onOpen(member);
+          }}
+          separator={false}
+          className="px-2"
+          testId="agent-dm-error"
+        />
+      )}
     </li>
   );
 }

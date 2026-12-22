@@ -2689,7 +2689,9 @@ describe("내 개인 에이전트 줄 (#8124)", () => {
     await act(async () => agentRows(host)[0]!.click());
     expect(opening.calls).toEqual([MY_AGENT]);
     const failure = host.querySelector('[data-testid="agent-dm-error"]')!;
-    expect(failure.textContent).toContain("지후의 에이전트");
+    expect(failure.textContent).toBe("대화를 열지 못했어요.다시 시도");
+    // 까닭은 구역 끝이 아니라 누른 줄에 붙어 있다.
+    expect(agentRows(host)[0]!.parentElement!.contains(failure)).toBe(true);
     opening.fail = false;
     await act(async () => failure.querySelector("button")!.click());
     expect(opening.calls).toEqual([MY_AGENT, MY_AGENT]);
