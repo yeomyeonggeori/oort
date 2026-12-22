@@ -185,6 +185,21 @@ grep -Fq "contiguous" "$CASE_OUT" && fail "default mode printed a contiguity lin
 expect_red "gap, --contiguous" "missing: 003 004" --contiguous "$GAP"
 grep -Fq "not contiguous from 001 to 005" "$CASE_OUT" || fail "gap, --contiguous: range line missing"
 
+# 11b. #8187: a gap that landed below a larger file is listed, never renamed.
+printf '# note\n\n003 parallel lane unused\n004 parallel lane unused\n' >"$GAP/skipped_numbers.txt"
+expect_green "gap on record" "skipped on record: 003 004" --contiguous "$GAP"
+printf '003 parallel lane unused\n' >"$GAP/skipped_numbers.txt"
+expect_red "one gap not on record" "missing: 004" --contiguous "$GAP"
+printf '002 has a file\n003 a\n004 b\n' >"$GAP/skipped_numbers.txt"
+expect_red "listed number has a file" "listed but has a file: 002" --contiguous "$GAP"
+printf '003 a\n004 b\n006 later\n' >"$GAP/skipped_numbers.txt"
+expect_red "listed above the largest" "listed above the largest migration: 006" --contiguous "$GAP"
+printf '003\n004 b\n' >"$GAP/skipped_numbers.txt"
+expect_red "no reason" "malformed line" --contiguous "$GAP"
+printf '003 a\n003 b\n004 c\n' >"$GAP/skipped_numbers.txt"
+expect_red "listed twice" "listed twice: 003" --contiguous "$GAP"
+rm "$GAP/skipped_numbers.txt"
+
 ZERO="$SANDBOX/zero"
 mkdir -p "$ZERO"
 printf -- '-- zero\n' >"$ZERO/000_zero.sql"

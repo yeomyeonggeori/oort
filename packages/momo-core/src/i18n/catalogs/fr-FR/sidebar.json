@@ -1,4 +1,5 @@
 {
+  "sidebar.dms.openFailed": "Impossible d’ouvrir la discussion.",
   "sidebar.rail.conversations": "Échanges",
   "sidebar.destinations.inbox": "Boîte de réception",
   "sidebar.destinations.members": "Membres",

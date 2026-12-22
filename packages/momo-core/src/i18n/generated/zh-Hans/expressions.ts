@@ -90,6 +90,18 @@ export const catalog: MessageCatalog = {
       "value": "关闭这类词的推荐"
     }
   ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "输入时在消息框上方显示合适的表情包。"
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "表情包推荐"
+    }
+  ],
   "expressions.suggest.unmute": [
     {
       "type": 0,

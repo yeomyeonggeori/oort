@@ -506,9 +506,6 @@ export function Sidebar({
   const openAgentDm = (member: RosterMember) =>
     // 줄이 보통의 DM 줄로 바뀌므로 캐럿을 그 줄로 잇는다.
     void agentDm.openDm(member, (channel) => scheduleSidebarChannelRowFocus(channel.id));
-  const failedAgentDm = agentDm.error
-    ? (agentsWithoutDm.find((member) => uuidEq(member.id, agentDm.error?.memberId)) ?? null)
-    : null;
   // 「⋯ › 숨긴 대화」 목록(D11): 내가 닫았거나 상대가 나간 DM. 지금 열려 있는 DM 은 보이는 대화라 넣지 않는다.
   const closedListItems = useMemo(
     () =>
@@ -1632,23 +1629,12 @@ export function Sidebar({
                     directory={directoryQuery.directory}
                     dim={readPhaseMayDim(readPhase)}
                     opening={agentDm.pendingMemberId === member.id}
+                    failed={agentDm.error !== null && uuidEq(member.id, agentDm.error.memberId)}
                     nowMs={nowMs}
                     viewerMayAct={viewerMayAct}
                     onOpen={openAgentDm}
                   />
                 ))}
-                {failedAgentDm !== null && agentDm.error !== null && (
-                  <li>
-                    <InlineBanner
-                      message={agentDm.error.message}
-                      actionLabel={formatMessage("common.action.retry")}
-                      onAction={() => openAgentDm(failedAgentDm)}
-                      separator={false}
-                      className="px-2"
-                      testId="agent-dm-error"
-                    />
-                  </li>
-                )}
                 {/* 재설치 직후처럼 마지막 투영의 사본이 없으면 닫은 대화를 가리지 못한다: 투영이 올 때까지 판정을 미룬다(ADR-0177 D8, 골격).
                     목록이 한 번 비었다 채워지는 깜빡임보다 두 줄의 골격이 조용하다. */}
                 {dmVisibility.anyPending && dmSection.channels.length === 0 && (

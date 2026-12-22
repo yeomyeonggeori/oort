@@ -86,6 +86,18 @@ export const catalog: MessageCatalog = {
       "value": "Desactivar sugerencias para palabras como esta"
     }
   ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "Muestra emoticonos que coinciden sobre el cuadro de mensaje mientras escribes."
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "Sugerencias de emoticonos"
+    }
+  ],
   "expressions.suggest.unmute": [
     {
       "type": 0,

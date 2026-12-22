@@ -43,6 +43,8 @@ enum Began {
     AlreadyExists,
     /// The run is cancelled or gone.
     Gone,
+    /// The member names the step read may no longer be said in the room (#8022).
+    Revoked,
 }
 
 /// How a step's commit ended.
@@ -57,6 +59,9 @@ enum Committed {
     Cancelled,
     /// The run is gone.
     Gone,
+    /// The member names the task read may no longer be said in the room (#8022). Only the ledger row
+    /// was written.
+    Revoked,
 }
 
 /// How a step's model loop ended.
@@ -91,6 +96,15 @@ pub(super) fn step_counts(trace: &TurnTrace) -> store::StepCounts {
     }
     counts.web = trace.web_searches.max(0);
     counts
+}
+
+/// The next step's job says that the task read the workspace's member names (#8022): the step starts
+/// with a trace of its own, and only the plan and note come with it.
+fn carry_roster_read(mut job_payload: Value, trace: &TurnTrace) -> Value {
+    if let Some(read) = trace.reads.roster() {
+        job_payload["team_ai_roster_read"] = json!(read);
+    }
+    job_payload
 }
 
 /// Write one step's activities and (when given) the visible plan to the run's ledger through the
@@ -161,6 +175,8 @@ impl AgentWorker {
             &payload.model,
             payload.model_source.as_deref(),
         );
+        let job_payload = carry_roster_read(job_payload, trace);
+        let roster_read = trace.reads.roster();
         let model_owned = model.to_string();
         let began = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             let args = args.clone();
@@ -194,6 +210,20 @@ impl AgentWorker {
                 }
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(Began::Gone);
+                }
+                // #8022: the plan line below is shown in the room, and the plan may hold names this
+                // task read from the workspace's member list.
+                if !roster_read_still_allowed_in_tx(
+                    conn,
+                    workspace_id,
+                    agent,
+                    Some(requester_id),
+                    channel_id,
+                    roster_read,
+                )
+                .await?
+                {
+                    return Ok(Began::Revoked);
                 }
                 // B13-I5, third fence: the bundle as it is *now*, not as the request read it.
                 if !team_ai::read_roles_in_tx(conn, workspace_id)
@@ -299,6 +329,21 @@ impl AgentWorker {
                 )
                 .await
             }
+            // The spend is already on the ledger here too.
+            Ok(Began::Revoked) => {
+                self.team_ai_finish(
+                    job,
+                    payload,
+                    run_id,
+                    None,
+                    json!({}),
+                    None,
+                    model,
+                    Ending::Closed(READ_SCOPE_REVOKED),
+                    Some(trace.clone()),
+                )
+                .await
+            }
             Ok(Began::AlreadyExists) => {
                 self.settle_done(job.id, Some(store::SkipReason::StepDone.as_str()))
                     .await;
@@ -344,6 +389,7 @@ impl AgentWorker {
             task_step: Some(step),
             ..TurnTrace::default()
         };
+        trace.reads.record_roster(payload.team_ai_roster_read);
         let Some(task) = gathered.task.clone() else {
             self.settle_done(job.id, Some(store::SkipReason::NoTask.as_str()))
                 .await;
@@ -693,8 +739,8 @@ impl AgentWorker {
                     )
                     .await
                 {
-                    Ok((outcome, channels, floors)) => {
-                        trace.record_read_tool_result(&outcome, &channels, floors);
+                    Ok((outcome, channels, floors, roster)) => {
+                        trace.record_read_tool_result(&outcome, &channels, floors, roster);
                         trace.tools.push(name.clone());
                         trace.tool_codes.push(outcome.code());
                         results.push(outcome.render(&name));
@@ -847,6 +893,9 @@ impl AgentWorker {
             &payload.model,
             payload.model_source.as_deref(),
         );
+        let job_payload = carry_roster_read(job_payload, trace);
+        let roster_read = trace.reads.roster();
+        let requester_id = trace.requester_member_id;
         let model_owned = model.to_string();
         let committed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             let args = args.clone();
@@ -880,6 +929,20 @@ impl AgentWorker {
                 if snapshot.status == RunStatus::Cancelled {
                     store::end_in_tx(conn, workspace_id, run_id, store::END_CANCELLED).await?;
                     return Ok(Committed::Cancelled);
+                }
+                // #8022: the plan line below is shown in the room, and the plan may hold names this
+                // task read from the workspace's member list.
+                if !roster_read_still_allowed_in_tx(
+                    conn,
+                    workspace_id,
+                    agent,
+                    requester_id,
+                    channel_id,
+                    roster_read,
+                )
+                .await?
+                {
+                    return Ok(Committed::Revoked);
                 }
                 // G3: a read under the run's lock, before anything is written for the step.
                 if !store::step_room_in_tx(conn, workspace_id, run_id, limits.max_steps).await? {
@@ -967,6 +1030,20 @@ impl AgentWorker {
                     store::END_LIMIT,
                     None,
                     trace,
+                )
+                .await
+            }
+            Ok(Committed::Revoked) => {
+                self.team_ai_finish(
+                    job,
+                    payload,
+                    run_id,
+                    None,
+                    json!({}),
+                    None,
+                    model,
+                    Ending::Closed(READ_SCOPE_REVOKED),
+                    Some(trace.clone()),
                 )
                 .await
             }
