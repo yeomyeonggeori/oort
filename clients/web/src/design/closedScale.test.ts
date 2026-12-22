@@ -17,9 +17,6 @@ const STEPS = new Set([...TOKENS.matchAll(/--spacing-([\w-]+):/g)].map((match) =
 const NUMERIC =
   /(?<![\w.-])-?((?:min-|max-)?[hw]|size|basis|[pm][xytrblse]?|gap(?:-[xy])?|space-[xy]|inset(?:-[xy])?|top|right|bottom|left|start|end)-(\d+(?:\.\d+)?)(?![\w/.%-])/g;
 
-// #8045 가 이 두 파일의 해당 줄을 지운다. 그것이 착륙하면 이 목록도 비운다.
-const LEAVING = new Set(["features/hostedAgents/HostedAgentWizard.tsx", "features/hostedAgents/OneTimeSecretCard.tsx"]);
-
 export function offScale(source: string): string[] {
   const hits: string[] = [];
   for (const [literal] of source.matchAll(/"[^"\n]*"|`[^`]*`/g)) {
@@ -39,7 +36,6 @@ function sources(dir: string): string[] {
 describe("닫힌 크기 표", () => {
   it("화면 소스의 수치 클래스는 모두 표에 있다", () => {
     const stray = sources(SRC)
-      .filter((path) => !LEAVING.has(relative(SRC, path)))
       .flatMap((path) => {
         // 주석 속의 「왜 안 쓰는가」는 클래스가 아니다.
         const code = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");

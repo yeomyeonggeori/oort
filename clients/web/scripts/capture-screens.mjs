@@ -3387,8 +3387,8 @@ async function captureSidebarD4(page, scheme, shots) {
 
   // B-1 red proof: 순수 키보드 왕복. hover 없이 Tab 으로 + 에 닿고, 연 뒤
   // Esc 하면 포커스가 + 로 돌아와야 한다. BODY 추락은 회귀.
-  // 출발점은 채널 섹션의 접기 단추다: 옛 판은 검색 줄(`nav-search`)에서 Tab 두 번이었으나 그 사이에 목적지 줄(인박스·멤버·
-  // AI·에이전트·작업)과 다른 섹션이 들어서(#3334) 「Tab 두 번」이 + 에 닿는다는 가정이 낡았다(#5048).
+  // 출발점은 채널 섹션의 접기 단추다: 옛 판은 검색 줄(`nav-search`)에서 Tab 두 번이었으나 그 사이에 목적지 줄(인박스·업무·
+  // 멤버·AI)과 다른 섹션이 들어서(#3334) 「Tab 두 번」이 + 에 닿는다는 가정이 낡았다(#5048).
   // + 는 머리에 포커스가 들어와야 마운트되는 호버 클러스터다(rest에는 없다). 접기 단추에 포커스가 간 뒤 그것이 서기를
   // 기다려야 한다 — 기다리지 않고 Tab을 누르면 아직 없는 +를 건너뛰고 첫 채널 행으로 간다(#5048).
   // 프로그램이 건 포커스(`focus()`)는 키보드 포커스(`:focus-visible`)가 아니라 클러스터가 서지 않는다: 키로 한 걸음 물러났다
@@ -3902,8 +3902,8 @@ async function captureStarredSection(page, scheme, shots) {
   const starred = page.getByTestId("sidebar-section-starred");
   await starred.waitFor({ state: "visible" });
   // **맨 위**다. 파생 섹션의 순위는 코어가 정하고, 그 사실이 화면에서도 참인지를
-  // 여기서 본다. 「에이전트·작업」 목적지 무리(`sidebar-section-agent-work`)는 채널 목록 바깥의 고정 위쪽이라
-  // 순위 대상이 아니다 — 채널 목록(`channel-list`) 안의 섹션만 센다(#5048).
+  // 여기서 본다. 목적지 줄은 채널 목록 바깥의 고정 위쪽이라 순위 대상이 아니다 — 채널 목록(`channel-list`)
+  // 안의 섹션만 센다(#5048).
   const first = await page.evaluate(`(() => {
     const sections = Array.from(
       document.querySelectorAll('[data-testid="channel-list"] [data-testid^="sidebar-section-"]')
@@ -5636,15 +5636,37 @@ async function assertHoverToolbarPlacement(page, where) {
       const clamped = Boolean(
         a && pane && gutter > want && (Math.abs(t.left - pane.left) <= 2 || Math.abs(t.right - pane.right) <= 2)
       );
+      // 위 · 아래 자리가 모두 막히면 막대는 자기 줄의 빈 옆자리로 비킨다(placeBesideBubble, #8057). 설 수 있는 옆자리는 둘뿐이다:
+      // 자기 글자(시각까지)에서 8 떨어진 곳, 말풍선 모서리에 딱 붙은 곳. 이때의 가로 끝은 행이 아니라 대화 판이다.
+      const own = [];
+      const body = a ? row.querySelector('[data-row-body]') : null;
+      if (body) {
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const parent = walker.currentNode.parentElement;
+          if (!(walker.currentNode.textContent || '').trim() || parent?.closest('[role="toolbar"]')) continue;
+          if (parent?.checkVisibility?.() === false) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          own.push(...range.getClientRects());
+        }
+      }
+      const edge = a && (mine ? t.right : t.left);
+      const spots = a
+        ? mine
+          ? [Math.min(a.left, ...own.map((x) => x.left)) - 8, a.left]
+          : [Math.max(a.right, ...own.map((x) => x.right)) + 8, a.right]
+        : [];
+      const beside = spots.some((spot) => Math.abs(edge - spot) <= 2);
+      const bounds = beside && pane ? pane : r;
       return {
         seq: row.getAttribute('data-seq'),
-        within:
-          t.left >= r.left - 1 &&
-          t.right <= r.right + 1,
+        within: t.left >= bounds.left - 1 && t.right <= bounds.right + 1,
         gutter,
         want,
+        beside,
         fromTop: Math.round(t.top - r.top),
-        gutterOk: clamped || Math.abs(gutter - want) <= 2,
+        gutterOk: beside || clamped || Math.abs(gutter - want) <= 2,
       };
     });
   })()`);
@@ -5664,7 +5686,7 @@ async function assertHoverToolbarPlacement(page, where) {
     );
   }
   console.log(
-    `  호버 툴바 위치 ${where}: ${info.length}개, 가로 자리 ${info[0].gutter}px · 상단 ${info[0].fromTop}px`
+    `  호버 툴바 위치 ${where}: ${info.length}개${info[0].beside ? " · 옆자리" : ""}, 가로 자리 ${info[0].gutter}px · 상단 ${info[0].fromTop}px`
   );
 }
 
