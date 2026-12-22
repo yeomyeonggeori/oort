@@ -456,6 +456,7 @@ export function teamKeyCompany(
   if (host === "api.openai.com") {
     return { name: AI_HUB_OVERVIEW_COPY.providerLabel.openai, models: formatMessage("aiHub.teamKeys.modelsGpt") };
   }
+  if (host === "api.x.ai") return { name: "xAI", models: null };
   return { name: host === "" ? formatMessage("aiHub.teamKeys.unknownAddress") : host, models: null };
 }
 

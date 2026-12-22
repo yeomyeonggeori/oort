@@ -252,10 +252,13 @@ export interface UseTimelineResult {
   /**
    * 원문 이동(재알림 등)이 첫 쪽 밖의 메시지를 가리킬 때 기존 `fetchMessages` 페이지를
    * 제한 횟수 안에서 거슬러 확인하고 타임라인에 합친다.
+   *
+   * `pageLimit`은 한 쪽의 줄 수, `isCancelled`는 부른 쪽이 그만둔 때다(#6676): 지금 읽던 쪽만 합치고 멈춘다.
    */
   loadUntilMessage?: (
     messageId: string,
-    targetSeq?: number | null
+    targetSeq?: number | null,
+    options?: { pageLimit?: number; isCancelled?: () => boolean }
   ) => Promise<LoadUntilMessageOutcome>;
   reload: () => void;
   loadingOlder: boolean;
@@ -1288,7 +1291,8 @@ export function useTimeline(
   const seekMessageAnchor = useCallback(
     async (
       messageId: string,
-      targetSeq?: number | null
+      targetSeq?: number | null,
+      options?: { pageLimit?: number; isCancelled?: () => boolean }
     ): Promise<LoadUntilMessageOutcome> => {
       if (!channelId) return "missing";
       const visit = olderVisitRef.current;
@@ -1315,7 +1319,7 @@ export function useTimeline(
         try {
           const page = await fetchMessages(workspaceId, channelId, {
             before,
-            limit: PAGE_LIMIT,
+            limit: options?.pageLimit ?? PAGE_LIMIT,
           });
           if (channelRef.current !== channelId || olderVisitRef.current !== visit) {
             return "failed";
@@ -1339,6 +1343,7 @@ export function useTimeline(
           if (hasTargetSeq && page.nextBefore <= targetSeq) {
             return "missing";
           }
+          if (options?.isCancelled?.()) return "older";
           before = page.nextBefore;
         } catch {
           return "failed";

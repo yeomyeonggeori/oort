@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   NUDGE_AFTER_FAILURE_MS,
   RECHECK_INTERVAL_MS,
+  RETRY_AFTER_FAILURE_MAX_MS,
   RETRY_AFTER_FAILURE_MS,
   SCHEDULE_TICK_MS,
   WAKE_RECHECK_GAP_MS,
@@ -101,12 +102,12 @@ describe("startUpdateSchedule (#5661, #6014)", () => {
     }
   });
 
-  it("맥이 자고 깨면 첫 시계 칸 안에 묻는다 (마지막 확인이 30분보다 오래됐을 때)", async () => {
+  it("맥이 자고 깨면 첫 시계 칸 안에 묻는다 (마지막 확인이 10분보다 오래됐을 때)", async () => {
     const mac = fakeMac();
     startUpdateSchedule(mac.deps);
     await settle();
-    await mac.awake(35 * MINUTE);
-    // 10분 잔다: 벽시계로 마감(1시간)은 아직이지만 마지막 확인 뒤 30분을 넘겼다. 깼다는 사실만으로 묻는다.
+    await mac.awake(5 * MINUTE);
+    // 10분 잔다: 벽시계로 마감(1시간)은 아직이지만 마지막 확인 뒤 10분을 넘겼다. 깼다는 사실만으로 묻는다.
     mac.sleep(10 * MINUTE);
     const wokeAt = mac.elapsed();
     await mac.awake(SCHEDULE_TICK_MS);
@@ -139,39 +140,66 @@ describe("startUpdateSchedule (#5661, #6014)", () => {
     expect(mac.checks).toHaveLength(3);
   });
 
-  it("돌아왔다는 신호(창 보임·초점·온라인·서버 재연결)는 30분이 안 됐으면 묻지 않고, 지났으면 곧바로 묻는다", async () => {
+  it("실패가 이어지면 간격이 30분 → 1시간 → 2시간 → 4시간으로 늘고 거기서 멈춘다. 답을 받으면 1시간 간격으로 돌아온다 (#8115)", async () => {
+    const mac = fakeMac(["failed", "failed", "failed", "failed", "failed", "current"]);
+    startUpdateSchedule(mac.deps);
+    await settle();
+    await mac.awake(13 * HOUR);
+    const gaps = mac.checks.slice(1).map((at, i) => Math.floor((at - (mac.checks[i] ?? 0)) / (30 * MINUTE)) * 30);
+    expect(gaps).toEqual([30, 60, 120, 240, 240, 60]);
+    expect(RETRY_AFTER_FAILURE_MAX_MS).toBe(4 * HOUR);
+  });
+
+  it("실패가 이어지면 창을 오가는 신호의 바닥도 10분까지 는다. 다시 온라인은 곧바로 묻는다 (#8115)", async () => {
+    const mac = fakeMac(Array.from({ length: 20 }, () => "failed" as const));
+    const schedule = startUpdateSchedule(mac.deps);
+    await settle();
+    // 25분 동안 10초마다 창을 오간다: 1 · 2 · 4 · 8분 뒤, 그다음부터 10분마다만 묻는다.
+    for (let i = 0; i < 6 * 25; i += 1) {
+      await mac.awake(10 * 1000);
+      schedule.nudge();
+      await settle();
+    }
+    expect(mac.checks.map((at) => (at - (mac.checks[0] ?? 0)) / MINUTE)).toEqual([0, 1, 3, 7, 15, 25]);
+    schedule.nudge("online");
+    await settle();
+    expect(mac.checks).toHaveLength(7);
+  });
+
+  it("돌아왔다는 신호(창 보임·초점·온라인·서버 재연결)는 10분이 안 됐으면 묻지 않고, 지났으면 곧바로 묻는다", async () => {
     const mac = fakeMac();
     const schedule = startUpdateSchedule(mac.deps);
     await settle();
-    await mac.awake(10 * MINUTE);
+    await mac.awake(10 * MINUTE - 1_000);
     schedule.nudge();
     await settle();
     expect(mac.checks).toHaveLength(1);
-    await mac.awake(WAKE_RECHECK_GAP_MS - 10 * MINUTE);
+    await mac.awake(1_000);
     schedule.nudge();
     await settle();
     expect(mac.checks).toHaveLength(2);
-    expect(mac.checks[1]).toBe(mac.checks[0]! + WAKE_RECHECK_GAP_MS);
+    expect(mac.checks[1]).toBe(mac.checks[0]! + 10 * MINUTE);
+    expect(WAKE_RECHECK_GAP_MS).toBe(10 * MINUTE);
   });
 
-  it("서버 재연결은 마지막 확인 뒤 30분 안에서는 묻지 않고, 30분이 지났으면 곧바로 묻는다 (#6014)", async () => {
+  it("서버 재연결은 마지막 확인 뒤 10분 안에서는 묻지 않고, 10분이 지났으면 곧바로 묻는다 (#6014)", async () => {
     const mac = fakeMac();
     const schedule = startUpdateSchedule(mac.deps);
     await settle();
     expect(mac.checks).toHaveLength(1);
 
-    // 29분 59초 시점의 재연결: 30분 바닥 안이라 건너뛴다.
-    await mac.awake(30 * MINUTE - 1_000);
+    // 9분 59초 시점의 재연결: 10분 바닥 안이라 건너뛴다.
+    await mac.awake(10 * MINUTE - 1_000);
     schedule.nudge("reconnect");
     await settle();
     expect(mac.checks).toHaveLength(1);
 
-    // 정확히 30분 시점의 재연결: 곧바로 묻는다.
+    // 정확히 10분 시점의 재연결: 곧바로 묻는다.
     await mac.awake(1_000);
     schedule.nudge("reconnect");
     await settle();
     expect(mac.checks).toHaveLength(2);
-    expect(mac.checks[1]).toBe(mac.checks[0]! + 30 * MINUTE);
+    expect(mac.checks[1]).toBe(mac.checks[0]! + 10 * MINUTE);
   });
 
   it("뚜껑을 열자 망이 붙기 전에 물어 실패해도, 몇 초 뒤 「다시 온라인」이 곧바로 다시 묻는다", async () => {

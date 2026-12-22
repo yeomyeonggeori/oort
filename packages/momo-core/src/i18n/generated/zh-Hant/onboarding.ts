@@ -867,7 +867,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "執行主機允許清單中不包含此工具。請在設定 › 裝置中更新執行主機。"
+      "value": "工作主機的允許清單中不包含此工具。請在設定 › 裝置中更新工作主機。"
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -911,25 +911,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "尚未收到提問資料夾訊號，請重新檢查。"
+      "value": "工作主機尚未就緒，請重新檢查。"
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "正在準備執行主機，等待提問資料夾訊號。"
+      "value": "正在準備工作主機，請稍候。"
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "已存在同名執行主機，請輸入其他名稱。"
+      "value": "已存在同名工作主機，請輸入其他名稱。"
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "執行主機名稱"
+      "value": "工作主機名稱"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
@@ -953,7 +953,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "將此 Mac 註冊為執行主機"
+      "value": "將此 Mac 註冊為工作主機"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -965,7 +965,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "啟動執行主機"
+      "value": "啟動工作主機"
     }
   ],
   "onboarding.readiness.later": [
@@ -989,7 +989,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "此 Mac 已被其他帳號用作執行主機。"
+      "value": "此 Mac 已被其他帳號用作工作主機。"
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
@@ -1092,13 +1092,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "檢查執行主機允許清單"
+      "value": "檢查工作主機允許清單"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "檢查執行主機連線"
+      "value": "檢查工作主機連線"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -1116,7 +1116,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "等待提問資料夾訊號"
+      "value": "等待工作主機就緒"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -1134,7 +1134,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "執行主機工具登入"
+      "value": "工作主機工具登入"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
@@ -1152,19 +1152,19 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "將此 Mac 註冊為執行主機"
+      "value": "將此 Mac 註冊為工作主機"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "需要在執行主機專用環境中登入此工具。"
+      "value": "要在工作主機上使用此工具，需要另外登入。"
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "尚未從執行主機確認此工具的登入狀態。"
+      "value": "尚未確認工作主機上此工具的登入狀態。"
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [

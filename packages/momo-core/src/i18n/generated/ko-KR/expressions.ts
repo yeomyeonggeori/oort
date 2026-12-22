@@ -2490,6 +2490,26 @@ export const catalog: MessageCatalog = {
       "value": "이 낱말 추천 끄기"
     }
   ],
+  "expressions.suggest.muted": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "’ 추천을 껐어요"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "이런 말 추천 끄기"
+    }
+  ],
   "expressions.suggest.pick": [
     {
       "type": 1,
@@ -2524,6 +2544,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이모티콘 추천"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "되돌리기"
     }
   ]
 };

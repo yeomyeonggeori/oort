@@ -250,7 +250,7 @@
   "aiHub.agents.placeLocalMachine": "自分のコンピュータ",
   "aiHub.agents.placeOwnerComputer": "{owner}さんのコンピュータ",
   "aiHub.agents.placeSharedRunner": "サーバー",
-  "aiHub.agents.placeDedicatedRunner": "専用実行環境",
+  "aiHub.agents.placeDedicatedRunner": "専用サーバー",
   "aiHub.agents.placeSameServer": "同じサーバー",
   "aiHub.agents.placeExternalConnection": "外部接続",
   "aiHub.agents.ownerMe": "所有者: 自分",

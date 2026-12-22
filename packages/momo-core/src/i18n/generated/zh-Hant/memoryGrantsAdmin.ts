@@ -240,6 +240,12 @@ export const catalog: MessageCatalog = {
       "value": "使用誰的權限呼叫 AI？"
     }
   ],
+  "memoryGrantsAdmin.field.modelName": [
+    {
+      "type": 0,
+      "value": "模型"
+    }
+  ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
@@ -510,6 +516,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "僅 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.modelNamed": [
+    {
+      "type": 0,
+      "value": "模型 "
     },
     {
       "type": 1,

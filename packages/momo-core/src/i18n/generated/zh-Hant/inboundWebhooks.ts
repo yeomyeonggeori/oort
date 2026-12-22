@@ -11,7 +11,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalAuditNote": [
     {
       "type": 0,
-      "value": "確認後記錄 1 筆外部執行稽核紀錄；取消則不做任何變更。"
+      "value": "確認後會留下 1 筆稽核紀錄；取消則不做任何變更。"
     }
   ],
   "inboundWebhooks.confirm.externalCommit": [
@@ -43,7 +43,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.confirm.externalTitle": [
     {
       "type": 0,
-      "value": "確認外部執行位置"
+      "value": "此代理在 oort 之外執行"
     }
   ],
   "inboundWebhooks.confirm.prAuditNote": [
@@ -433,7 +433,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.externalHostNotice": [
     {
       "type": 0,
-      "value": "此代理在 oort 外部執行，儲存前須確認外部執行位置。"
+      "value": "此代理在 oort 之外執行，儲存前會再確認一次。"
     }
   ],
   "inboundWebhooks.form.groupKeyHint": [

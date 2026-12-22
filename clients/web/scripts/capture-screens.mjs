@@ -1906,6 +1906,135 @@ const MEMORY_ITEMS = [
     sourceCount: 1,
   }),
 ];
+// 설정 › 보안의 금고(#8102). 서버가 지금 내려주는 모양 그대로다: 마지막 사용 시각은 늘 비어 있고, 준비되지 않은 줄은 `no_data`다.
+const vaultRow = (key, scope, value) =>
+  value === null
+    ? { key, scope, status: "no_data", source: null, checkedAtMs: null, value: null }
+    : { key, scope, status: "ok", source: "provider_link", checkedAtMs: FIXTURE_NOW, value };
+const VAULT_MY_KEY = "00000000-0000-7000-8000-0000000005a1";
+const VAULT_STATUS = {
+  schema: "momo.vault.status.v0",
+  workspaceId: WORKSPACE_ID,
+  observedAtMs: FIXTURE_NOW,
+  viewer: { memberId: ME, workspaceRole: "owner", isInstallationOperator: true, isWorkspaceAdmin: true },
+  sections: {
+    installation: {
+      status: "ok",
+      source: "installation_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [vaultRow("installation.key_generations", "installation", null)],
+    },
+    workspace: {
+      status: "ok",
+      source: "workspace_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [
+        vaultRow("workspace.visible_team_keys", "workspace", {
+          totalCount: 2,
+          items: [
+            { keyRef: "srv-primary", origin: "server_config", role: "primary", endpointLabel: "https://api.anthropic.com/v1" },
+            { keyRef: "srv-backup-1", origin: "server_config", role: "backup", endpointLabel: "https://api.openai.com/v1" },
+          ],
+        }),
+        vaultRow("workspace.legacy_assigned_keys", "workspace", {
+          activeCount: 3,
+          revokedCount: 0,
+          items: [
+            [VAULT_MY_KEY, ME, "anthropic", "https://api.anthropic.com/v1", 12],
+            ["00000000-0000-7000-8000-0000000005a2", "019f9a01-0000-7000-8000-000000000401", "openai", "https://api.x.ai/v1", 120],
+            ["00000000-0000-7000-8000-0000000005a3", "019f9a01-0000-7000-8000-000000000499", "openai", "https://api.openai.com/v1", 40],
+          ].map(([keyRef, ownerMemberId, format, endpointLabel, days]) => ({
+            keyRef,
+            ownerMemberId,
+            format,
+            endpointLabel,
+            assignmentStatus: "active",
+            issuedAtMs: FIXTURE_NOW - days * 86_400_000,
+            revokedAtMs: null,
+          })),
+        }),
+        vaultRow("workspace.direct_personal_key_suspensions", "workspace", null),
+      ],
+    },
+    personal: {
+      status: "ok",
+      source: "personal_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [
+        vaultRow("personal.assigned_keys", "personal", {
+          activeCount: 1,
+          revokedCount: 0,
+          items: [
+            {
+              keyRef: VAULT_MY_KEY,
+              origin: "legacy_assigned",
+              format: "anthropic",
+              endpointLabel: "https://api.anthropic.com/v1",
+              alias: "릴리스 노트 초안용",
+              billingAccount: null,
+              status: "active",
+              issuedAtMs: FIXTURE_NOW - 12 * 86_400_000,
+              revokedAtMs: null,
+              lastUsedAtMs: null,
+              checkedAtMs: FIXTURE_NOW,
+            },
+          ],
+        }),
+        vaultRow("personal.direct_keys", "personal", null),
+        vaultRow("personal.app_connections", "personal", null),
+      ],
+    },
+  },
+};
+
+// 에이전트별 팀 기억 허용(#8102): 서버가 아는 모델 이름 하나, 긴 이름 하나, 모르는 것 하나(이름은 비고 까닭만 온다).
+const AGENT_GRANTS = [
+  {
+    agentId: HERMES,
+    handle: "hermes",
+    displayName: "hermes",
+    owner: { id: ME, displayName: "한지후" },
+    modelLicenseOwner: "team",
+    modelName: "claude-sonnet-4-6",
+  },
+  {
+    agentId: "019f9a01-0000-7000-8000-000000000404",
+    handle: "kim-intern",
+    displayName: "김인턴",
+    classification: "personal",
+    owner: { id: "019f9a01-0000-7000-8000-000000000401", displayName: "박지훈" },
+    invocationScope: "owner_only",
+    callableBy: "owner_only",
+    modelLicenseOwner: "owner",
+    modelName: "openrouter/anthropic/claude-sonnet-4-6-20260930-long-context-preview",
+  },
+  {
+    agentId: "019f9a01-0000-7000-8000-000000000405",
+    handle: "release-bot",
+    displayName: "릴리스 봇",
+    executionPlace: "external_connection",
+    authLocation: "external_provider",
+    modelLicenseOwner: "external_runtime",
+    modelUnknownReason: "external_runtime",
+  },
+].map((grant) => ({
+  status: "active",
+  classification: "team",
+  classificationStatus: "classified",
+  invocationScope: "workspace",
+  callableBy: "teammates",
+  executionPlace: "shared_runner",
+  authLocation: "server_vault",
+  modelName: null,
+  modelUnknownReason: null,
+  grantState: "not_granted",
+  adminGranted: false,
+  ownerOptedOut: false,
+  teammateDeviceDeliveryAllowed: false,
+  canReadTeamMemory: false,
+  ...grant,
+}));
+
 const MEMORY_NOTICE = {
   enabled: true,
   paused: false,
@@ -2625,8 +2754,9 @@ async function installMocks(context, { resetHarness = true } = {}) {
     json(route, MEMORY_NOTICE)
   );
   await context.route("**/v1/workspaces/*/memory/agent-grants", (route) =>
-    json(route, { schema: "momo.memory.agent_grants.v1", agents: [] })
+    json(route, { schema: "momo.memory.agent_grants.v1", agents: AGENT_GRANTS })
   );
+  await context.route("**/v1/workspaces/*/vault/status", (route) => json(route, VAULT_STATUS));
   await context.route("**/v1/workspaces/*/event-subscriptions", (route) =>
     route.request().method() === "GET"
       ? json(route, { eventSubscriptions: [] })
@@ -15484,13 +15614,21 @@ const PAGE_SWEEP = [
   { name: "work-console", hash: "/work?view=console", text: "작업 세션" },
   { name: "memory", hash: "/memory", text: "롤백은 이전 태그를" },
   { name: "memory-settings", hash: "/memory/settings", text: "기억 초기화" },
+  { name: "memory-grants", hash: "/memory/settings", ready: "memory-agent-grants-list", height: 1800 },
+  {
+    name: "memory-grant-confirm",
+    hash: "/memory/settings",
+    ready: "memory-agent-grants-list",
+    click: "memory-agent-grant-switch-kim-intern",
+    opened: "memory-agent-grant-confirm-dialog",
+  },
   { name: "ai-overview", hash: "/ai", ready: "ai-hub-overview" },
   { name: "ai-agents", hash: "/ai/agents", text: "에이전트별" },
   { name: "ai-external", hash: "/ai/external", text: "채널로 들어오는 주소" },
   { name: "ai-external-github", hash: "/ai/external/github", text: "GitHub 알림" },
   { name: "directory", hash: "/directory", ready: "directory-row", phoneOnly: true },
   { name: "settings-shortcuts", hash: "/settings?section=shortcuts", ready: "settings-route" },
-  { name: "settings-security", hash: "/settings?section=security", ready: "settings-route" },
+  { name: "settings-security", hash: "/settings?section=security", ready: "security-personal-vault", height: 1500 },
   { name: "settings-release-notes", hash: "/settings?section=releaseNotes", ready: "settings-route" },
   { name: "settings-dev-tools", hash: "/settings?section=devTools", ready: "settings-route" },
   { name: "settings-notifications", hash: "/settings?section=notifications", ready: "settings-route", phoneOnly: true },
@@ -15510,7 +15648,8 @@ async function capturePageSweep(browser, scheme) {
       if (target.phoneOnly && suffix === "") continue;
       await sceneRun.scene(`page-${target.name}${suffix}`, scheme, async () => {
         const context = await browser.newContext({
-          viewport,
+          // 접히는 구획까지 한 장에 담아야 하는 화면만 창을 길게 연다.
+          viewport: target.height ? { ...viewport, height: target.height } : viewport,
           deviceScaleFactor: 2,
           colorScheme: scheme,
           reducedMotion: "reduce",
@@ -15530,6 +15669,12 @@ async function capturePageSweep(browser, scheme) {
           ? page.getByTestId(target.ready)
           : page.getByText(target.text);
         await ready.first().waitFor({ state: "visible" });
+        if (target.click) {
+          await sceneClick(page, page.getByTestId(target.click));
+          await page.getByTestId(target.opened).waitFor({ state: "visible" });
+        }
+        // 로그인 단추를 누른 자리에 남은 커서가 줄 하나를 가리킨 채 찍히지 않게 한다.
+        await page.mouse.move(0, 0);
         await page.waitForLoadState("networkidle");
         await page.waitForTimeout(250);
         await waitForAnimations(page);

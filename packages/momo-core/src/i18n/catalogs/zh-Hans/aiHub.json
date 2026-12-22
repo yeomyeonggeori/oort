@@ -250,7 +250,7 @@
   "aiHub.agents.placeLocalMachine": "我的电脑",
   "aiHub.agents.placeOwnerComputer": "{owner} 的电脑",
   "aiHub.agents.placeSharedRunner": "服务器",
-  "aiHub.agents.placeDedicatedRunner": "专用执行环境",
+  "aiHub.agents.placeDedicatedRunner": "专用服务器",
   "aiHub.agents.placeSameServer": "同一服务器",
   "aiHub.agents.placeExternalConnection": "外部连接",
   "aiHub.agents.ownerMe": "所有者：我",

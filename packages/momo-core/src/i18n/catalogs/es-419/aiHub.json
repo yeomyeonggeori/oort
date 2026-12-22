@@ -250,7 +250,7 @@
   "aiHub.agents.placeLocalMachine": "Mi computadora",
   "aiHub.agents.placeOwnerComputer": "Computadora de {owner}",
   "aiHub.agents.placeSharedRunner": "Servidor",
-  "aiHub.agents.placeDedicatedRunner": "Entorno dedicado",
+  "aiHub.agents.placeDedicatedRunner": "Servidor dedicado",
   "aiHub.agents.placeSameServer": "Mismo servidor",
   "aiHub.agents.placeExternalConnection": "Conexión externa",
   "aiHub.agents.ownerMe": "Propietario: Yo",

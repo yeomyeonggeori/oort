@@ -2234,13 +2234,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "The question folder signal has not arrived yet. Please check again."
+      "value": "Your work host isn't ready yet. Please check again."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "Preparing your work host. Waiting for the question folder signal."
+      "value": "Preparing your work host. Please wait a moment."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
@@ -2463,7 +2463,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "Wait for question folder signal"
+      "value": "Wait for the work host to be ready"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -2505,7 +2505,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "This tool needs to be signed in inside the work host's own environment."
+      "value": "Sign in to this tool separately to use it on your work host."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [

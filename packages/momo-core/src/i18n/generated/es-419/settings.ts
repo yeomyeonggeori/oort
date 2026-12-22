@@ -5319,31 +5319,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "Responsable de facturación"
+      "value": "Cuenta que paga"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "Permisos amplios"
+      "value": "Conexiones con acceso amplio"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "Generaciones de claves"
+      "value": "Cambio de la clave de cifrado de la bóveda"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "Revocaciones pendientes y fallos"
+      "value": "Claves sin terminar de revocar"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "Credenciales antiguas"
+      "value": "Claves antiguas"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -5355,101 +5355,209 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "Recursos sin propietario"
+      "value": "Claves sin dueño"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "Alias "
-    },
-    {
-      "type": 1,
-      "value": "alias"
+      "value": "Sin dueño"
     }
   ],
-  "settings.security.auditAdminHeading": [
+  "settings.security.chipOld": [
     {
       "type": 0,
-      "value": "Revisión de seguridad · Revisiones de administración"
+      "value": "Más de 90 días"
     }
   ],
-  "settings.security.auditPersonalHeading": [
+  "settings.security.flagCheck": [
     {
       "type": 0,
-      "value": "Revisión de seguridad · Revisiones personales"
+      "value": "Compruébalo en la configuración"
     }
   ],
-  "settings.security.auditReadOnlyNote": [
+  "settings.security.flagCount": [
     {
-      "type": 0,
-      "value": "Esta revisión es de solo lectura. No cambia configuraciones directamente y enlaza a la sección correspondiente."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hay "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " punto por comprobar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hay "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puntos por comprobar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.auditTitle": [
+  "settings.security.flagExpiredApps": [
     {
-      "type": 0,
-      "value": "Revisión de seguridad"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " app necesita reconectarse"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " apps necesitan reconectarse"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.checkedAt": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "Comprobado "
-    },
-    {
-      "type": 1,
-      "value": "time"
+      "value": "El equipo no tiene una clave compartida"
     }
   ],
-  "settings.security.detailActionRequired": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "Se requiere revisar la generación de claves"
+      "value": "Todavía no hay una cuenta que pague la IA del equipo"
     }
   ],
-  "settings.security.detailCount": [
+  "settings.security.flagStale": [
     {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " elementos encontrados"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " clave tiene más de 90 días"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " claves tienen más de 90 días"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagStaleDetail": [
     {
       "type": 0,
-      "value": "Sin datos para verificar"
+      "value": "Es más seguro cambiarla por una nueva"
     }
   ],
-  "settings.security.detailRotationRecommended": [
+  "settings.security.flagUnowned": [
     {
-      "type": 0,
-      "value": "Se recomienda rotar la generación de claves"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " clave no tiene dueño"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " claves no tienen dueño"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 1,
-      "value": "count"
-    },
+  "settings.security.flagUnownedDetail": [
     {
       "type": 0,
-      "value": " claves del servidor verificadas"
+      "value": "Puedes revocarla en la lista de arriba"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagUnusedKey": [
     {
       "type": 0,
-      "value": "Verificado"
+      "value": "No usas tu clave desde hace más de 90 días"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagVaultKeyDetail": [
     {
       "type": 0,
-      "value": "0 elementos verificados"
+      "value": "Avisa a quien opera el servidor"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "Hay que revisar la clave de cifrado de la bóveda"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "Es momento de cambiar la clave de cifrado de la bóveda"
     }
   ],
   "settings.security.forbidden": [
@@ -5464,10 +5572,32 @@ export const catalog: MessageCatalog = {
       "value": "Ir a configuración"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", ir a configuración"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "Miembro desconocido"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "Clave de API personal"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "Clave de API del equipo"
     }
   ],
   "settings.security.lastChecked": [
@@ -5490,52 +5620,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "Último uso: Sin datos para verificar"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "No se pudo cargar el estado de seguridad."
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "Consulta tus conexiones con su último uso y comprobación. Tu alias y datos de facturación solo son visibles para ti."
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "No se encontraron conexiones personales."
+      "value": "Todavía no hay nada guardado."
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "Sin datos para verificar"
+      "value": "No se puede comprobar en este momento."
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "Mi bóveda"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "Sin alias"
+      "value": "Lo que guardé"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "Abrir bóveda de seguridad"
+      "value": "Abrir bóveda"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -5547,31 +5659,109 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "Permisos de aplicaciones"
+      "value": "Permisos de mis apps"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "Dispositivos"
+      "value": "Mis dispositivos"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "Acceso y licencias"
+      "value": "Mis claves de API"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "Herramientas"
+      "value": "Mis herramientas"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "Uso reciente de credenciales"
+      "value": "Última vez que usé mi clave"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " miembro guardó algo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " miembros guardaron algo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Solo ellos ven qué es."
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " miembro no puede usarlo aquí por ahora"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " miembros no pueden usarlo aquí por ahora"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "Lo que guardó cada miembro"
     }
   ],
   "settings.security.retry": [
@@ -5580,40 +5770,91 @@ export const catalog: MessageCatalog = {
       "value": "Reintentar"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " punto está bien"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puntos están bien"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "Por revisar: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "Por revisar"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " punto todavía no se puede comprobar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puntos todavía no se pueden comprobar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "Revocar"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "Requiere acción"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "Sin datos para verificar"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "Correcto"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "Requiere revisión"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "Activa"
     }
   ],
   "settings.security.statusRevoked": [
@@ -5622,82 +5863,115 @@ export const catalog: MessageCatalog = {
       "value": "Revocada"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "Claves personales asignadas"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "Clave del equipo desde la configuración del servidor"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "Clave del equipo del espacio"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "Respaldo"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "Principal"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "Conexión personal presente"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "Sin conexión personal"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "Suspendida en el espacio"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "Presencia de conexiones personales"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "Los propietarios y administradores revisan el origen de las claves del equipo, asignaciones y presencia de conexiones personales. Nunca se muestran alias ni claves sin cifrar de otras personas."
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "No se encontraron elementos del equipo."
+      "value": "El equipo todavía no tiene claves compartidas."
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "Solo lo ven los propietarios y administradores."
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "Bóveda del equipo"
+      "value": "Lo que usa el equipo"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "Este servidor aún no admite la lectura de la bóveda de seguridad."
+      "value": "Todavía no se puede ver la bóveda en este servidor."
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "Se usa cuando falla la primera clave"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 0,
+      "value": "La usan los agentes que solo "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " puede llamar"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "Nadie usa esta clave ahora"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "La usan los agentes que solo tú puedes llamar"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "Se usa si no se elige otra clave"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "Mías "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "Mías "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · Equipo "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "Aquí se guardan las claves de API. Una vez guardadas, no se vuelven a mostrar."
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "Bóveda"
     }
   ],
   "settings.shellD.backToApp": [

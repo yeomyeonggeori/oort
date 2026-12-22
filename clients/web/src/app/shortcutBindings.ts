@@ -272,6 +272,16 @@ export function checkBinding(id: string, combo: ShortcutCombo, ctx: BindingConte
       message: ctx.formatMessage ? ctx.formatMessage(huddleReserved) : huddleReserved,
     };
   }
+  // 고정 키 ⌘/Ctrl+F(대화 안에서 찾기, #6676)도 재지정에 내주지 않는다.
+  if (combo.code === "KeyF" && !combo.shift && !combo.alt) {
+    const reasonKey: PlainMessageKey = "search.find.reservedKey";
+    return {
+      ok: false,
+      kind: "reserved",
+      reasonKey,
+      message: ctx.formatMessage ? ctx.formatMessage(reasonKey) : reasonKey,
+    };
+  }
   if (!isKnownCode(combo.code)) {
     return { ok: false, kind: "invalid", message: "지원하지 않는 키예요." };
   }

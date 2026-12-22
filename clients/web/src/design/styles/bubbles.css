@@ -134,6 +134,15 @@
   background-color: var(--signal);
   color: var(--on-signal);
 }
+/* 찾은 말(#6676): 내 말풍선은 바닥이 신호색이라 보통 강조(신호 채움 · 옅은 채움)가 바닥에 묻힌다. 서 있는 글은 색을 뒤집고(대비는 같은 짝), 나머지는 테두리로 짚는다. */
+.bubble-row[data-bubble-side="mine"] .bubble-shape mark {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.bubble-row[data-bubble-side="mine"][data-find-active] .bubble-shape mark {
+  background-color: var(--on-signal);
+  color: var(--signal);
+  box-shadow: none;
+}
 .bubble-shape[data-bubble-join~="tl"] { border-top-left-radius: var(--bubble-r-join); }
 .bubble-shape[data-bubble-join~="tr"] { border-top-right-radius: var(--bubble-r-join); }
 .bubble-shape[data-bubble-join~="bl"] { border-bottom-left-radius: var(--bubble-r-join); }

@@ -13,7 +13,7 @@ import { browserLaunchBlocked } from "@/testing/agentSandbox";
  *
  * 카드 자리는 Radix Popper(floating-ui)가 실제 배치로 정하므로 엔진에서 잰다. 시험대(`railCard.harness.tsx`)는 레일 바닥의 알약과
  * 대화 판 바닥의 입력창 독(`composer-dock` · `composer-card`)을 세우고 설치를 마친 업데이트를 심어 카드를 저절로 열게 한다.
- * 엔진(설치된 Chromium · WebKit) × 창(1280×800 · 720×480 · 640×400 @2x) × 카드(기다림 · 기다린 뒤 예고)마다 카드 상자와 독 상자의
+ * 엔진(설치된 Chromium · WebKit) × 창(1280×800 · 720×480 · 640×400 @2x) × 카드(도는 작업 있음 · 없음)마다 카드 상자와 독 상자의
  * 겹친 넓이가 0이고 카드가 창 안에 있는지 본다. 사보타주: `UpdateButton.tsx`에서 레일 카드의 `collisionPadding`·`sticky`를 끄면
  * 모든 칸이 붉다. 엔진이 없으면 경고를 남기고 건너뛴다(다른 브라우저 시험과 같은 규약) — 건너뛴 칸은 통과가 아니다.
  */
@@ -52,7 +52,7 @@ const WINDOWS = [
   { label: "640@2x", viewport: { width: 640, height: 400 }, scale: 2 },
 ] as const;
 
-const MODES = ["hold", "countdown"] as const;
+const MODES = ["busy", "clear"] as const;
 
 function quotedClassTokens(source: string): string[] {
   const tokens: string[] = [];
@@ -231,7 +231,7 @@ const focusCells = ENGINES.flatMap((engine) => (["rail", "row"] as const).map((p
  */
 describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 — 다시 시작 단추는 첫 초점을 받지 않는다 (#5661)", () => {
   it.each(focusCells)("$engine $placement: 알약 → Enter", async (cell) => {
-    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "hold", cell.placement);
+    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "busy", cell.placement);
     try {
       await typingWithCardClosed(page);
       await page.locator('[data-testid="update-pill"]').focus();
@@ -248,7 +248,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
   }, 30_000);
 
   it.each(focusCells)("$engine $placement: 알약 → 카드 → Esc → Enter 두 번 · Space 두 번", async (cell) => {
-    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "hold", cell.placement);
+    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "busy", cell.placement);
     try {
       await typingWithCardClosed(page);
       await page.locator('[data-testid="update-pill"]').click();
@@ -266,7 +266,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
   }, 30_000);
 
   it.each(focusCells)("$engine $placement: 알약 → 카드 → 입력창 누름 → Enter 두 번", async (cell) => {
-    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "hold", cell.placement);
+    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "busy", cell.placement);
     try {
       await typingWithCardClosed(page);
       await page.locator('[data-testid="update-pill"]').click();
@@ -284,7 +284,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
   }, 30_000);
 
   it.each(focusCells)("$engine $placement: 알약 → 카드 → 바깥(대화) 누름 → Space 두 번", async (cell) => {
-    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "hold", cell.placement);
+    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "busy", cell.placement);
     try {
       await typingWithCardClosed(page);
       await page.locator('[data-testid="update-pill"]').click();
@@ -304,12 +304,12 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
 });
 
 /**
- * 접힌 레일의 기다림 카드는 초안이 자라 입력창 독이 커지면 곧바로(다음 그리기를 기다리지 않고) 다시 위로 선다(#5661 수리 3회차 M2).
+ * 접힌 레일의 카드는 초안이 자라 입력창 독이 커지면 곧바로(다음 그리기를 기다리지 않고) 다시 위로 선다(#5661 수리 3회차 M2).
  * 사보타주: `UpdateButton.tsx`의 독 크기 관찰을 빼면 붉다(이 시험대에는 카드를 다시 그리는 시계가 없다).
  */
 describe.skipIf(ENGINES.length === 0)("접힌 레일 카드는 초안이 자라도 입력창 독과 겹치지 않는다 (#5661)", () => {
   it.each(ENGINES.flatMap((engine) => WINDOWS.map((win) => ({ engine, win }))))("$engine $win.label", async (cell) => {
-    const { page, close } = await openHarness(cell.engine, cell.win, "hold", "rail");
+    const { page, close } = await openHarness(cell.engine, cell.win, "busy", "rail");
     try {
       await settledCard(page);
       await page.evaluate(() => {
@@ -335,11 +335,11 @@ describe.skipIf(ENGINES.length === 0)("접힌 레일 카드는 초안이 자라�
 
 /**
  * 시험대의 셈이 실제로 움직이는지(위 「다시 시작 0번」 단정이 헛돌지 않는지)와, 단추에 닿는 길이 Tab이라는 것. 틀에 초점이 선 뒤
- * Tab → 「지금 다시 시작」 → Enter면 다시 시작 1번(두 엔진, #5708부터 WebKit도 Tab으로).
+ * Tab 두 번 → 「지금 다시 시작」 → Enter면 다시 시작 1번(두 엔진, #5708부터 WebKit도 Tab으로).
  */
 describe.skipIf(ENGINES.length === 0)("틀에서 Tab으로 단추에 닿고, 그때만 다시 시작한다 (#5661 수리 3회차)", () => {
   it.each(focusCells)("$engine $placement", async (cell) => {
-    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "hold", cell.placement);
+    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "busy", cell.placement);
     try {
       await typingWithCardClosed(page);
       await page.locator('[data-testid="update-pill"]').focus();
@@ -347,6 +347,8 @@ describe.skipIf(ENGINES.length === 0)("틀에서 Tab으로 단추에 닿고, 그
       await settledCard(page);
       expect(await focusedTestId(page)).toBe("update-card");
       // 두 엔진 모두 Tab으로 단추에 닿는다: 카드가 직접 옮기므로 WebKit 기본 설정(Tab이 단추에 서지 않음)에서도 같다(#5708).
+      await page.keyboard.press("Tab");
+      expect(await focusedTestId(page)).toBe("update-card-later");
       await page.keyboard.press("Tab");
       expect(await focusedTestId(page)).toBe("update-card-now");
       await page.keyboard.press("Enter");
@@ -359,7 +361,7 @@ describe.skipIf(ENGINES.length === 0)("틀에서 Tab으로 단추에 닿고, 그
 });
 
 /**
- * 설정 전면의 예고 알약은 목록 스크롤 바닥에 붙어, 창이 낮아 목록이 넘쳐도 알약 · 예고 카드 · 두 단추가 창 안에 선다(#5661 수리 3회차
+ * 설정 전면의 알약은 목록 스크롤 바닥에 붙어, 창이 낮아 목록이 넘쳐도 알약 · 카드 · 두 단추가 창 안에 선다(#5661 수리 3회차
  * M1). 사보타주: `SettingsNav.tsx` 알약 묶음의 `sticky -bottom-2`를 빼면 720×480 · 1100×760 칸이 붉다.
  */
 const SETTINGS_WINDOWS = [
@@ -368,17 +370,17 @@ const SETTINGS_WINDOWS = [
   { label: "1280x800", viewport: { width: 1280, height: 800 }, scale: 1 },
 ] as const;
 
-describe.skipIf(ENGINES.length === 0)("설정 전면의 예고는 창 높이와 상관없이 창 안에 선다 (#5661)", () => {
+describe.skipIf(ENGINES.length === 0)("설정 전면의 물음은 창 높이와 상관없이 창 안에 선다 (#5661)", () => {
   it.each(ENGINES.flatMap((engine) => SETTINGS_WINDOWS.map((win) => ({ engine, win }))))("$engine $win.label", async (cell) => {
-    const { page, close } = await openHarness(cell.engine, cell.win, "countdown", "settings");
+    const { page, close } = await openHarness(cell.engine, cell.win, "clear", "settings");
     try {
       await settledCard(page);
       const inView = (b: Box) =>
         b.width > 0 && b.x >= 0 && b.y >= 0 && b.x + b.width <= cell.win.viewport.width && b.y + b.height <= cell.win.viewport.height;
       for (const selector of [
-        '[data-testid="settings-restart-notice"] [data-testid="update-pill"]',
+        '[data-testid="settings-update-pill"] [data-testid="update-pill"]',
         '[data-testid="update-card"]',
-        '[data-testid="update-card-defer"]',
+        '[data-testid="update-card-later"]',
         '[data-testid="update-card-now"]',
       ]) {
         const box = await boxOf(page, selector);
@@ -393,15 +395,15 @@ describe.skipIf(ENGINES.length === 0)("설정 전면의 예고는 창 높이와 
 const tabCells = ENGINES.flatMap((engine) => (["rail", "row"] as const).map((placement) => ({ engine, placement })));
 
 /**
- * Tab이 카드를 닫지 않고 카드 안 단추로 간다(#5708). 틀 → Tab → 첫 단추(「지금 말고」) → Tab → 마지막 단추(「지금 다시 시작」) → Tab →
+ * Tab이 카드를 닫지 않고 카드 안 단추로 간다(#5708). 틀 → Tab → 첫 단추(「나중에」) → Tab → 마지막 단추(「지금 다시 시작」) → Tab →
  * 첫 단추(돈다). Shift+Tab은 틀에서 마지막 단추, 첫 단추에서 마지막 단추. 두 엔진 모두 카드가 열린 채여야 한다(WebKit 기본 설정은 브라우저
  * 순서에 맡기면 초점이 `body`로 나가 카드가 닫혔다). 사보타주: `UpdateButton.tsx`의 `moveCardFocus`(카드의 `onKeyDown`)를 빼면 WebKit 칸이 붉다.
  */
 describe.skipIf(ENGINES.length === 0)("카드의 Tab은 카드가 직접 단추로 옮기고 끝에서 돈다 (#5708)", () => {
   it.each(tabCells)("$engine $placement: Tab · Shift+Tab", async (cell) => {
-    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "countdown", cell.placement);
+    const { page, close } = await openHarness(cell.engine, WINDOWS[0], "clear", cell.placement);
     try {
-      // 예고(카운트다운) 카드는 단추가 둘이다(「지금 말고」 · 「지금」). 저절로 열린 카드는 초점이 없으니 틀에 초점을 둔다.
+      // 카드는 단추가 둘이다(「나중에」 · 「지금 다시 시작」). 저절로 열린 카드는 초점이 없으니 틀에 초점을 둔다.
       await settledCard(page);
       await page.locator('[data-testid="update-card"]').focus();
       expect(await focusedTestId(page)).toBe("update-card");
@@ -410,10 +412,10 @@ describe.skipIf(ENGINES.length === 0)("카드의 Tab은 카드가 직접 단추�
         await page.keyboard.press(key);
         seen.push(await focusedTestId(page));
       }
-      expect(seen).toEqual(["update-card-defer", "update-card-now", "update-card-defer", "update-card-now"]);
+      expect(seen).toEqual(["update-card-later", "update-card-now", "update-card-later", "update-card-now"]);
       expect(await page.locator('[data-testid="update-card"]').count()).toBe(1);
       await page.keyboard.press("Shift+Tab");
-      expect(await focusedTestId(page)).toBe("update-card-defer");
+      expect(await focusedTestId(page)).toBe("update-card-later");
       await page.keyboard.press("Shift+Tab");
       expect(await focusedTestId(page)).toBe("update-card-now");
       // 틀로 되돌아와 Shift+Tab: 마지막 단추.
@@ -443,7 +445,7 @@ describe.skipIf(ENGINES.length === 0)("카드 틀의 초점 고리: 키보드로
     });
 
   it.each(tabCells)("$engine $placement", async (cell) => {
-    const keyboard = await openHarness(cell.engine, WINDOWS[0], "hold", cell.placement);
+    const keyboard = await openHarness(cell.engine, WINDOWS[0], "busy", cell.placement);
     try {
       const { page } = keyboard;
       await settledCard(page);
@@ -458,7 +460,7 @@ describe.skipIf(ENGINES.length === 0)("카드 틀의 초점 고리: 키보드로
     } finally {
       await keyboard.close();
     }
-    const mouse = await openHarness(cell.engine, WINDOWS[0], "hold", cell.placement);
+    const mouse = await openHarness(cell.engine, WINDOWS[0], "busy", cell.placement);
     try {
       const { page } = mouse;
       await settledCard(page);

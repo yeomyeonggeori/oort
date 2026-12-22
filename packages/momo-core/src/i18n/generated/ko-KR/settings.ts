@@ -7980,25 +7980,25 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "청구 주체"
+      "value": "비용 내는 계정"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "넓은 권한"
+      "value": "권한이 넓은 연결"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "키 세대"
+      "value": "금고 암호 키 교체"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "회수 대기 등 실패"
+      "value": "회수가 안 끝난 키"
     }
   ],
   "settings.security.adminStaleCredentials": [
@@ -8016,105 +8016,133 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "주인 부재"
+      "value": "주인이 없는 키"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "별칭 "
+      "value": "주인 없음"
+    }
+  ],
+  "settings.security.chipOld": [
+    {
+      "type": 0,
+      "value": "90일 넘음"
+    }
+  ],
+  "settings.security.flagCheck": [
+    {
+      "type": 0,
+      "value": "설정에서 확인해 주세요"
+    }
+  ],
+  "settings.security.flagCount": [
+    {
+      "type": 0,
+      "value": "확인할 것이 "
     },
     {
-      "type": 1,
-      "value": "alias"
-    }
-  ],
-  "settings.security.auditAdminHeading": [
-    {
-      "type": 0,
-      "value": "보안 점검 · 관리자 점검"
-    }
-  ],
-  "settings.security.auditPersonalHeading": [
-    {
-      "type": 0,
-      "value": "보안 점검 · 내 점검"
-    }
-  ],
-  "settings.security.auditReadOnlyNote": [
-    {
-      "type": 0,
-      "value": "읽기 전용 점검이에요. 여기서 직접 상태를 바꾸지 않고 필요한 설정으로 이동해요."
-    }
-  ],
-  "settings.security.auditTitle": [
-    {
-      "type": 0,
-      "value": "보안 점검"
-    }
-  ],
-  "settings.security.checkedAt": [
-    {
-      "type": 0,
-      "value": "확인 "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
-  "settings.security.detailActionRequired": [
-    {
-      "type": 0,
-      "value": "키 세대 점검이 필요해요"
-    }
-  ],
-  "settings.security.detailCount": [
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": "건 확인됨"
+      "value": "건 있어요"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagExpiredApps": [
     {
       "type": 0,
-      "value": "확인할 자료 없음"
-    }
-  ],
-  "settings.security.detailRotationRecommended": [
-    {
-      "type": 0,
-      "value": "키 세대 교체를 권장해요"
-    }
-  ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 0,
-      "value": "서버 설정에서 온 팀 키 "
+      "value": "다시 연결할 앱 "
     },
     {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": "개 확인됨"
+      "value": "개"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "확인됨"
+      "value": "팀이 함께 쓰는 키가 없어요"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "0건 확인됨"
+      "value": "팀 AI 비용을 낼 계정이 아직 없어요"
+    }
+  ],
+  "settings.security.flagStale": [
+    {
+      "type": 0,
+      "value": "만든 지 90일 넘은 키 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "settings.security.flagStaleDetail": [
+    {
+      "type": 0,
+      "value": "새 키로 바꾸는 것이 안전해요"
+    }
+  ],
+  "settings.security.flagUnowned": [
+    {
+      "type": 0,
+      "value": "주인이 없는 키 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "settings.security.flagUnownedDetail": [
+    {
+      "type": 0,
+      "value": "위 목록에서 회수할 수 있어요"
+    }
+  ],
+  "settings.security.flagUnusedKey": [
+    {
+      "type": 0,
+      "value": "내 키를 90일 넘게 쓰지 않았어요"
+    }
+  ],
+  "settings.security.flagVaultKeyDetail": [
+    {
+      "type": 0,
+      "value": "서버 운영자에게 알려 주세요"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "금고 암호 키를 점검해야 해요"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "금고 암호 키를 바꿀 때가 됐어요"
     }
   ],
   "settings.security.forbidden": [
@@ -8129,10 +8157,32 @@ export const catalog: MessageCatalog = {
       "value": "설정으로 이동"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 설정으로 이동"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "알 수 없는 멤버"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "개인 API 키"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "팀 API 키"
     }
   ],
   "settings.security.lastChecked": [
@@ -8155,52 +8205,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "마지막 사용: 확인할 자료 없음"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "보안 상태를 불러오지 못했어요."
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "내가 받은 연결과 마지막 사용·확인 시각을 봐요. 별칭과 청구 정보는 나에게만 보여요."
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "확인된 개인 연결 항목이 없어요."
+      "value": "아직 맡긴 것이 없어요."
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "확인할 자료 없음"
+      "value": "지금은 확인할 수 없어요."
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "내 금고"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "별칭 없음"
+      "value": "내가 맡긴 것"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "보안 금고 열기"
+      "value": "금고 열기"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -8212,31 +8244,59 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "앱 권한"
+      "value": "내 앱 권한"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "기기"
+      "value": "내 기기"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "이용권"
+      "value": "내 API 키"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "도구"
+      "value": "내 도구"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "최근에 쓴 키"
+      "value": "내 키를 마지막으로 쓴 때"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명이 맡겼어요. 무엇인지는 본인만 봐요."
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명은 지금 여기서 쓰지 못해요."
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "멤버가 각자 맡긴 것"
     }
   ],
   "settings.security.retry": [
@@ -8245,40 +8305,49 @@ export const catalog: MessageCatalog = {
       "value": "다시 시도"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지는 괜찮아요"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "살펴볼 것 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "살펴볼 것"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지는 아직 확인하지 못해요"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "회수"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "조치 필요"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "확인할 자료 없음"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "정상"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "확인 필요"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "사용 중"
     }
   ],
   "settings.security.statusRevoked": [
@@ -8287,82 +8356,111 @@ export const catalog: MessageCatalog = {
       "value": "회수됨"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "배정된 개인 키"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "서버 설정에서 온 팀 키"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "공간 팀 키"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "예비"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "기본"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "개인 연결 있음"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "개인 연결 없음"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "공간 사용 중지됨"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "개인 연결 있음 표시"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "공간 주인·관리자가 팀 키 출처와 배정 상태, 개인 연결 있음 표시를 확인해요. 남의 별칭과 원문은 보이지 않아요."
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "확인된 팀 항목이 없어요."
+      "value": "팀이 함께 쓰는 키가 아직 없어요."
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "소유자와 관리자에게만 보여요."
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "팀 금고"
+      "value": "팀이 함께 쓰는 것"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "이 서버는 아직 보안 금고 읽기를 지원하지 않아요."
+      "value": "이 서버에서는 아직 금고를 볼 수 없어요."
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "맨 위 키가 안 될 때 써요"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부르는 에이전트가 써요"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "지금 이 키를 쓰는 사람이 없어요"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "나만 부르는 에이전트가 써요"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "따로 고르지 않으면 이 키를 써요"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "내 것 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "내 것 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 팀 것 "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "API 키를 맡겨 두는 곳이에요. 맡긴 값은 다시 보여 주지 않아요."
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "금고"
     }
   ],
   "settings.shellD.backToApp": [
@@ -9895,7 +9993,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareBody": [
     {
       "type": 0,
-      "value": "고른 곳에 세팅 카드가 서요. 받는 사람마다 입어 보고 적용해요."
+      "value": "고른 곳에 이 세팅을 카드로 보내요. 받는 사람은 입어 본 뒤 적용할 수 있어요."
     }
   ],
   "settings.thisSetting.shareChannel": [
@@ -10125,7 +10223,17 @@ export const catalog: MessageCatalog = {
   "settings.updates.badgeInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작"
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
+    }
+  ],
+  "settings.updates.badgeInstalledCut": [
+    {
+      "type": 0,
+      "value": "설치를 마쳤어요. "
+    },
+    {
+      "type": 1,
+      "value": "cut"
     }
   ],
   "settings.updates.badgeInstalling": [
@@ -10159,17 +10267,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "받는 동안에도 앱은 그대로 쓸 수 있어요"
-    }
-  ],
-  "settings.updates.cardSublineCountdown": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "초 뒤에 새 버전으로 열려요. 쓰던 글은 그대로 남아요"
     }
   ],
   "settings.updates.cardSublineInstalling": [
@@ -10221,13 +10318,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.cardTitleRestart": [
     {
       "type": 0,
-      "value": "다시 시작해 주세요"
-    }
-  ],
-  "settings.updates.cardTitleRestartSoon": [
-    {
-      "type": 0,
-      "value": "곧 다시 시작돼요"
+      "value": "다시 시작할까요?"
     }
   ],
   "settings.updates.cardTransition": [
@@ -10277,7 +10368,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.chipInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작"
+      "value": "다시 시작 대기"
     }
   ],
   "settings.updates.chipInstalling": [
@@ -10341,7 +10432,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.description": [
     {
       "type": 0,
-      "value": "앱이 스스로 새 버전으로 바꿔요. 내려받은 파일은 서명을 검증한 뒤에만 설치해요. 설치가 끝나면 앱이 스스로 다시 시작해요. 이 맥에서 도는 작업이 있으면 끝난 뒤에 해요. 쓰던 글은 그대로 남아요."
+      "value": "새 버전이 나오면 알려 드려요. 내려받은 파일은 서명을 검증한 뒤에만 설치하고, 다시 시작하기 전에 물어봐요. 쓰던 글은 그대로 남아요."
     }
   ],
   "settings.updates.downloadingLabel": [
@@ -10354,26 +10445,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금 받기"
-    }
-  ],
-  "settings.updates.holdTitle": [
-    {
-      "type": 0,
-      "value": "이 맥의 작업이 끝나면 다시 시작해요"
-    }
-  ],
-  "settings.updates.installedVersion": [
-    {
-      "type": 0,
-      "value": "새 버전이 설치됐어요. 곧 다시 시작되고 "
-    },
-    {
-      "type": 1,
-      "value": "version"
-    },
-    {
-      "type": 0,
-      "value": "(으)로 열려요."
     }
   ],
   "settings.updates.installFailed": [
@@ -10391,7 +10462,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.installRowDescription": [
     {
       "type": 0,
-      "value": "설치가 끝나면 앱이 스스로 다시 시작해요. 이 맥에서 도는 작업이 있으면 끝난 뒤에 해요."
+      "value": "다 받으면 다시 시작할지 물어봐요."
     }
   ],
   "settings.updates.label": [
@@ -10416,6 +10487,12 @@ export const catalog: MessageCatalog = {
       "value": "마지막 확인"
     }
   ],
+  "settings.updates.later": [
+    {
+      "type": 0,
+      "value": "나중에"
+    }
+  ],
   "settings.updates.manualCheckDescription": [
     {
       "type": 0,
@@ -10438,18 +10515,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "변경 내용"
-    }
-  ],
-  "settings.updates.notNow": [
-    {
-      "type": 0,
-      "value": "지금 말고"
-    }
-  ],
-  "settings.updates.now": [
-    {
-      "type": 0,
-      "value": "지금"
     }
   ],
   "settings.updates.offChip": [
@@ -10490,7 +10555,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.restartDescription": [
     {
       "type": 0,
-      "value": "기다리지 않고 지금 다시 시작해도 돼요."
+      "value": "쓰던 글은 그대로 남아요."
     }
   ],
   "settings.updates.restartLabel": [
@@ -10538,7 +10603,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.sentenceInstalled": [
     {
       "type": 0,
-      "value": "설치를 마쳤어요. 곧 새 버전으로 다시 시작돼요."
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
     }
   ],
   "settings.updates.sentenceInstalling": [
@@ -10553,18 +10618,6 @@ export const catalog: MessageCatalog = {
       "value": "상태"
     }
   ],
-  "settings.updates.stoppedChip": [
-    {
-      "type": 0,
-      "value": "다시 시작 대기"
-    }
-  ],
-  "settings.updates.stoppedSentence": [
-    {
-      "type": 0,
-      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
-    }
-  ],
   "settings.updates.tooltipAvailable": [
     {
       "type": 1,
@@ -10572,7 +10625,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "로 업데이트할 수 있어요. 누르면 받고 다시 시작해요."
+      "value": "로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요."
     }
   ],
   "settings.updates.tooltipFailed": [
@@ -10584,7 +10637,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.tooltipInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작돼요."
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
     }
   ],
   "settings.updates.tooltipInstalling": [

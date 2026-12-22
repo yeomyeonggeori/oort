@@ -418,7 +418,7 @@
   "aiHub.agents.placeLocalMachine": "내 컴퓨터",
   "aiHub.agents.placeOwnerComputer": "{owner} 님의 컴퓨터",
   "aiHub.agents.placeSharedRunner": "서버",
-  "aiHub.agents.placeDedicatedRunner": "전용 실행 자리",
+  "aiHub.agents.placeDedicatedRunner": "전용 서버",
   "aiHub.agents.placeSameServer": "같은 서버",
   "aiHub.agents.placeExternalConnection": "바깥 연결",
   "aiHub.agents.ownerMe": "주인: 나",

@@ -8312,25 +8312,25 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "Billing owner"
+      "value": "Account that pays"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "Broad permissions"
+      "value": "Connections with broad access"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "Key generations"
+      "value": "Vault encryption key replacement"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "Revocation & failures"
+      "value": "Keys not fully revoked"
     }
   ],
   "settings.security.adminStaleCredentials": [
@@ -8348,101 +8348,201 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "Unowned resources"
+      "value": "Keys without an owner"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "Alias "
-    },
-    {
-      "type": 1,
-      "value": "alias"
+      "value": "No owner"
     }
   ],
-  "settings.security.auditAdminHeading": [
+  "settings.security.chipOld": [
     {
       "type": 0,
-      "value": "Security audit · Admin checks"
+      "value": "Over 90 days old"
     }
   ],
-  "settings.security.auditPersonalHeading": [
+  "settings.security.flagCheck": [
     {
       "type": 0,
-      "value": "Security audit · Personal checks"
+      "value": "Check it in settings"
     }
   ],
-  "settings.security.auditReadOnlyNote": [
+  "settings.security.flagCount": [
     {
-      "type": 0,
-      "value": "This audit is read-only. It never changes settings directly and links to the relevant settings page."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thing to check"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " things to check"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.auditTitle": [
+  "settings.security.flagExpiredApps": [
     {
-      "type": 0,
-      "value": "Security audit"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " app needs reconnecting"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " apps need reconnecting"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.checkedAt": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "Checked "
-    },
-    {
-      "type": 1,
-      "value": "time"
+      "value": "The team has no shared key"
     }
   ],
-  "settings.security.detailActionRequired": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "Key generation review required"
+      "value": "No account pays for the team's AI yet"
     }
   ],
-  "settings.security.detailCount": [
+  "settings.security.flagStale": [
     {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " items found"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " key is over 90 days old"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " keys are over 90 days old"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagStaleDetail": [
     {
       "type": 0,
-      "value": "No data to verify"
+      "value": "Replacing it with a new key is safer"
     }
   ],
-  "settings.security.detailRotationRecommended": [
+  "settings.security.flagUnowned": [
     {
-      "type": 0,
-      "value": "Key generation rotation recommended"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " key has no owner"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " keys have no owner"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 1,
-      "value": "count"
-    },
+  "settings.security.flagUnownedDetail": [
     {
       "type": 0,
-      "value": " team keys from server config verified"
+      "value": "You can revoke it in the list above"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagUnusedKey": [
     {
       "type": 0,
-      "value": "Verified"
+      "value": "You haven't used your key in over 90 days"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagVaultKeyDetail": [
     {
       "type": 0,
-      "value": "0 items verified"
+      "value": "Let the server operator know"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "The vault's encryption key needs attention"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "It's time to replace the vault's encryption key"
     }
   ],
   "settings.security.forbidden": [
@@ -8457,10 +8557,32 @@ export const catalog: MessageCatalog = {
       "value": "Open setting"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", open setting"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "Unknown member"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "Personal API key"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "Team API key"
     }
   ],
   "settings.security.lastChecked": [
@@ -8483,52 +8605,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "Last used: No data to verify"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "Could not load security status."
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "View your own connections with last used and checked times. Your alias and billing details are visible only to you."
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "No personal connections found."
+      "value": "Nothing here yet."
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "No data to verify"
+      "value": "This can't be checked right now."
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "My vault"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "No alias"
+      "value": "Kept for me"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "Open security vault"
+      "value": "Open vault"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -8540,31 +8644,109 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "App permissions"
+      "value": "My app permissions"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "Devices"
+      "value": "My devices"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "Entitlements"
+      "value": "My API keys"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "Tools"
+      "value": "My tools"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "Recently used keys"
+      "value": "Last time I used my key"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member has something here"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members have something here"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Only they can see what it is."
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member can't use theirs here right now"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members can't use theirs here right now"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "Kept by each member"
     }
   ],
   "settings.security.retry": [
@@ -8573,40 +8755,91 @@ export const catalog: MessageCatalog = {
       "value": "Retry"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item is fine"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items are fine"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "To review: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "To review"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item can't be checked yet"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items can't be checked yet"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "Revoke"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "Action needed"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "No data to verify"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "OK"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "Needs review"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "Active"
     }
   ],
   "settings.security.statusRevoked": [
@@ -8615,82 +8848,115 @@ export const catalog: MessageCatalog = {
       "value": "Revoked"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "Assigned personal keys"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "Team key from server config"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "Workspace team key"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "Backup"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "Primary"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "Personal connection present"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "No personal connection"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "Suspended in workspace"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "Personal connection presence"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "Workspace owners and admins review team key origins, assignments, and personal connection presence. Other members' aliases and raw keys are never shown."
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "No team vault items found."
+      "value": "The team has no shared keys yet."
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can see this."
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "Team vault"
+      "value": "Shared with the team"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "This server does not support reading the security vault yet."
+      "value": "You can't view the vault on this server yet."
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "Used when the first key fails"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 0,
+      "value": "Used by agents only "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " can call"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "No one is using this key now"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "Used by agents only you can call"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "Used unless another key is chosen"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "Mine "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "Mine "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · Team "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "This is where your API keys are kept. Once stored, a key is never shown again."
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "Vault"
     }
   ],
   "settings.shellD.backToApp": [
@@ -10273,7 +10539,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareBody": [
     {
       "type": 0,
-      "value": "A setup card appears where you send it. Each person can try it and apply it."
+      "value": "Sends this setup as a card. Each person can try it on before applying it."
     }
   ],
   "settings.thisSetting.shareChannel": [
@@ -10545,7 +10811,17 @@ export const catalog: MessageCatalog = {
   "settings.updates.badgeInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon"
+      "value": "Installed. Restart to open the new version."
+    }
+  ],
+  "settings.updates.badgeInstalledCut": [
+    {
+      "type": 0,
+      "value": "Installed. "
+    },
+    {
+      "type": 1,
+      "value": "cut"
     }
   ],
   "settings.updates.badgeInstalling": [
@@ -10579,21 +10855,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can keep using the app while it downloads"
-    }
-  ],
-  "settings.updates.cardSublineCountdown": [
-    {
-      "type": 0,
-      "value": "The new version opens in "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " seconds. Your draft will stay here"
     }
   ],
   "settings.updates.cardSublineInstalling": [
@@ -10645,13 +10906,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.cardTitleRestart": [
     {
       "type": 0,
-      "value": "Please restart"
-    }
-  ],
-  "settings.updates.cardTitleRestartSoon": [
-    {
-      "type": 0,
-      "value": "Restarting soon"
+      "value": "Restart now?"
     }
   ],
   "settings.updates.cardTransition": [
@@ -10701,7 +10956,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.chipInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon"
+      "value": "Waiting to restart"
     }
   ],
   "settings.updates.chipInstalling": [
@@ -10799,7 +11054,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.description": [
     {
       "type": 0,
-      "value": "The app updates itself. A download is installed only after its signature checks out. When the install finishes the app restarts on its own; if work is running on this Mac, it waits until that work ends. What you were typing stays."
+      "value": "You'll see when a new version is out. A download is installed only after its signature checks out, and the app asks before it restarts. What you were typing stays."
     }
   ],
   "settings.updates.downloadingLabel": [
@@ -10812,26 +11067,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Download now"
-    }
-  ],
-  "settings.updates.holdTitle": [
-    {
-      "type": 0,
-      "value": "Restarts when work on this Mac ends"
-    }
-  ],
-  "settings.updates.installedVersion": [
-    {
-      "type": 0,
-      "value": "The new version is installed. The app will restart soon and open "
-    },
-    {
-      "type": 1,
-      "value": "version"
-    },
-    {
-      "type": 0,
-      "value": "."
     }
   ],
   "settings.updates.installFailed": [
@@ -10849,7 +11084,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.installRowDescription": [
     {
       "type": 0,
-      "value": "When the install finishes the app restarts on its own. If work is running on this Mac, it waits until that work ends."
+      "value": "When the download finishes, you'll be asked whether to restart."
     }
   ],
   "settings.updates.label": [
@@ -10874,6 +11109,12 @@ export const catalog: MessageCatalog = {
       "value": "Last checked"
     }
   ],
+  "settings.updates.later": [
+    {
+      "type": 0,
+      "value": "Later"
+    }
+  ],
   "settings.updates.manualCheckDescription": [
     {
       "type": 0,
@@ -10896,18 +11137,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "What's new"
-    }
-  ],
-  "settings.updates.notNow": [
-    {
-      "type": 0,
-      "value": "Not now"
-    }
-  ],
-  "settings.updates.now": [
-    {
-      "type": 0,
-      "value": "Now"
     }
   ],
   "settings.updates.offChip": [
@@ -10948,7 +11177,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.restartDescription": [
     {
       "type": 0,
-      "value": "You can restart now without waiting."
+      "value": "What you were typing stays."
     }
   ],
   "settings.updates.restartLabel": [
@@ -10996,7 +11225,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.sentenceInstalled": [
     {
       "type": 0,
-      "value": "Installation finished. The app will restart into the new version soon."
+      "value": "Installed. Restart to open the new version."
     }
   ],
   "settings.updates.sentenceInstalling": [
@@ -11011,18 +11240,6 @@ export const catalog: MessageCatalog = {
       "value": "Status"
     }
   ],
-  "settings.updates.stoppedChip": [
-    {
-      "type": 0,
-      "value": "Waiting to restart"
-    }
-  ],
-  "settings.updates.stoppedSentence": [
-    {
-      "type": 0,
-      "value": "Installed. Restart to open the new version."
-    }
-  ],
   "settings.updates.tooltipAvailable": [
     {
       "type": 0,
@@ -11034,7 +11251,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Select to download and restart."
+      "value": ". Select to download it. You'll be asked before the app restarts."
     }
   ],
   "settings.updates.tooltipFailed": [
@@ -11046,7 +11263,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.tooltipInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon."
+      "value": "Installed. Restart to open the new version."
     }
   ],
   "settings.updates.tooltipInstalling": [

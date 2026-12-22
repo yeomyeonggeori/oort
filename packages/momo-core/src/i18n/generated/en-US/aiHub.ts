@@ -261,7 +261,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeDedicatedRunner": [
     {
       "type": 0,
-      "value": "Dedicated runner"
+      "value": "Dedicated server"
     }
   ],
   "aiHub.agents.placeExternalConnection": [

@@ -5285,31 +5285,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "计费主体"
+      "value": "付费账户"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "过宽权限"
+      "value": "权限较大的连接"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "密钥代际"
+      "value": "更换保险库加密密钥"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "待吊销及失败项"
+      "value": "尚未完成吊销的密钥"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "过期凭证"
+      "value": "旧密钥"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -5321,109 +5321,121 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "无主资源"
+      "value": "没有所有者的密钥"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "别名 "
+      "value": "无所有者"
+    }
+  ],
+  "settings.security.chipOld": [
+    {
+      "type": 0,
+      "value": "超过 90 天"
+    }
+  ],
+  "settings.security.flagCheck": [
+    {
+      "type": 0,
+      "value": "请在设置中确认"
+    }
+  ],
+  "settings.security.flagCount": [
+    {
+      "type": 0,
+      "value": "有 "
     },
     {
-      "type": 1,
-      "value": "alias"
-    }
-  ],
-  "settings.security.auditAdminHeading": [
-    {
-      "type": 0,
-      "value": "安全检查 · 管理员检查"
-    }
-  ],
-  "settings.security.auditPersonalHeading": [
-    {
-      "type": 0,
-      "value": "安全检查 · 个人检查"
-    }
-  ],
-  "settings.security.auditReadOnlyNote": [
-    {
-      "type": 0,
-      "value": "此检查为只读，不会直接修改状态，可前往相应设置处理。"
-    }
-  ],
-  "settings.security.auditTitle": [
-    {
-      "type": 0,
-      "value": "安全检查"
-    }
-  ],
-  "settings.security.checkedAt": [
-    {
-      "type": 0,
-      "value": "检查时间 "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
-  "settings.security.detailActionRequired": [
-    {
-      "type": 0,
-      "value": "需要检查密钥代际"
-    }
-  ],
-  "settings.security.detailCount": [
-    {
-      "type": 0,
-      "value": "已确认 "
-    },
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": " 项"
+      "value": " 项需要确认"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagExpiredApps": [
     {
-      "type": 0,
-      "value": "无可供确认的资料"
-    }
-  ],
-  "settings.security.detailRotationRecommended": [
-    {
-      "type": 0,
-      "value": "建议轮换密钥代际"
-    }
-  ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 0,
-      "value": "已确认 "
-    },
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": " 个来自服务器配置的团队密钥"
+      "value": " 个应用需要重新连接"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "已确认"
+      "value": "团队没有共用的密钥"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "已确认 0 项"
+      "value": "还没有支付团队 AI 费用的账户"
+    }
+  ],
+  "settings.security.flagStale": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个密钥创建已超过 90 天"
+    }
+  ],
+  "settings.security.flagStaleDetail": [
+    {
+      "type": 0,
+      "value": "换成新密钥更安全"
+    }
+  ],
+  "settings.security.flagUnowned": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个密钥没有所有者"
+    }
+  ],
+  "settings.security.flagUnownedDetail": [
+    {
+      "type": 0,
+      "value": "可在上方列表中吊销"
+    }
+  ],
+  "settings.security.flagUnusedKey": [
+    {
+      "type": 0,
+      "value": "您的密钥已超过 90 天未使用"
+    }
+  ],
+  "settings.security.flagVaultKeyDetail": [
+    {
+      "type": 0,
+      "value": "请告知服务器运营者"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "需要检查保险库的加密密钥"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "该更换保险库的加密密钥了"
     }
   ],
   "settings.security.forbidden": [
@@ -5438,10 +5450,32 @@ export const catalog: MessageCatalog = {
       "value": "前往设置"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，前往设置"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "未知成员"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "个人 API 密钥"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "团队 API 密钥"
     }
   ],
   "settings.security.lastChecked": [
@@ -5464,52 +5498,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "上次使用：无可供确认的资料"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "无法加载安全状态。"
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "查看您自己的连接以及上次使用和检查时间。别名和计费信息仅对您可见。"
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "未找到个人连接。"
+      "value": "还没有存放任何内容。"
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "无可供确认的资料"
+      "value": "目前无法查看。"
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "我的保险库"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "无别名"
+      "value": "我存放的"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "打开安全保险库"
+      "value": "打开保险库"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -5521,31 +5537,59 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "应用权限"
+      "value": "我的应用权限"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "设备"
+      "value": "我的设备"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "使用权限"
+      "value": "我的 API 密钥"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "工具"
+      "value": "我的工具"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "近期凭证使用"
+      "value": "我上次使用密钥的时间"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人已存放。内容仅本人可见。"
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人目前无法在此使用。"
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "成员各自存放的"
     }
   ],
   "settings.security.retry": [
@@ -5554,40 +5598,49 @@ export const catalog: MessageCatalog = {
       "value": "重试"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项没有问题"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "待查看 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "待查看"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项暂时无法检查"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "吊销"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "需要处理"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "无可供确认的资料"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "正常"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "需要确认"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "使用中"
     }
   ],
   "settings.security.statusRevoked": [
@@ -5596,82 +5649,115 @@ export const catalog: MessageCatalog = {
       "value": "已吊销"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "已分配的个人密钥"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "来自服务器配置的团队密钥"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "工作区团队密钥"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "备用"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "主密钥"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "存在个人连接"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "无个人连接"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "工作区内已暂停"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "个人连接存在状态"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "工作区所有者和管理员可查看团队密钥来源、分配状态以及个人连接是否存在。不会显示他人的别名和明文。"
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "未找到团队项目。"
+      "value": "团队还没有共用的密钥。"
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "仅所有者和管理员可见。"
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "团队保险库"
+      "value": "团队共用的"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "此服务器尚不支持读取安全保险库。"
+      "value": "此服务器暂不支持查看保险库。"
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "首选密钥不可用时使用"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 0,
+      "value": "供只有 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 能调用的智能体使用"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "目前没有人使用此密钥"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "供只有您能调用的智能体使用"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "未另行选择时使用此密钥"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "我的 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "我的 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 团队 "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "这里存放 API 密钥。存入后不会再显示原值。"
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "保险库"
     }
   ],
   "settings.shellD.backToApp": [

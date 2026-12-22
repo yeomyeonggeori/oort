@@ -89,7 +89,10 @@ import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
 import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
-import { searchEntryLabel, searchRoutePath } from "@momo/core/features/search/searchModel";
+import { ConversationFindBar } from "@/features/search/ConversationFindBar";
+import { FindHighlightContext, revealFindMatch } from "@/features/search/findHighlight";
+import { useConversationFind } from "@/features/search/useConversationFind";
+import { findKeycaps, useFindShortcut } from "@/features/search/useFindShortcut";
 import { CascadeProvider } from "@/features/timeline/cascadeRail";
 import { ThreadPanel } from "@/features/timeline/ThreadPanel";
 import { LongPressHint } from "@/features/timeline/LongPressHint";
@@ -1165,6 +1168,33 @@ export function ChatShell() {
     if (input instanceof HTMLTextAreaElement) input.focus();
   }, []);
 
+  // 대화 안에서 찾기(#6676). 머리의 돋보기와 ⌘F가 같은 줄을 연다. 다른 판이 대화를 덮고 있으면(`covered`) 보이지 않는 줄을 열지 않는다.
+  const findWatchRef = useRef<(() => void) | null>(null);
+  const stopFindWatch = useCallback(() => {
+    findWatchRef.current?.();
+    findWatchRef.current = null;
+  }, []);
+  const find = useConversationFind({
+    channelId: stressCount > 0 ? null : channelId,
+    isDirect: channel?.kind === "dm",
+    messages,
+    loadUntilMessage: timeline.loadUntilMessage,
+    bringIntoView: (messageId) => {
+      stopFindWatch();
+      const nudge = () => timelineJump.current?.bringIntoView({ messageId });
+      if (nudge() === false) return false;
+      findWatchRef.current = watchForMessageId(messageId, { nudge, onLand: revealFindMatch, tint: false });
+      return true;
+    },
+    onClosed: focusComposer,
+  });
+  useFindShortcut(stressCount === 0 && channelId !== null && !covered, find.open);
+  // 닫거나 대화를 옮긴 뒤에 늦게 그려진 줄로 화면이 끌려가지 않게 한다.
+  useEffect(() => {
+    if (!find.isOpen) stopFindWatch();
+  }, [find.isOpen, stopFindWatch]);
+  useEffect(() => stopFindWatch, [stopFindWatch]);
+
   // #5191 - 빈 입력칸의 ↑ = 이 대화에서 내 마지막 글 있는 메시지 고치기(Slack식). 고치는 중인지는 행이 쥐므로(`MessageRow`) 여기서는
   // 대상을 정해 **요청 하나**를 내려 보내고, 요청으로 열린 편집기가 끝나면(저장·취소) 초점을 입력칸으로 돌려받는다.
   const editRequest = useEditRequestChannel(focusComposer);
@@ -1430,19 +1460,6 @@ export function ChatShell() {
   //   - 그릇 밖 오른쪽: ⋮ 메뉴 (고정한 메시지 · 조건부 터미널 · 채널/DM 액션)
   // **⋮는 혼자 한 줄에 서지 않는다** (#5206): 그릇과 ⋮를 `flex shrink-0` 한 덩어리로 묶어
   // 계획 독 등과 줄이 나뉠 때도 ⋮가 외톨이가 되지 않는다.
-  const searchLabel = searchEntryLabel(
-    formatMessage,
-    "channel",
-    channelId === null
-      ? null
-      : {
-          channelId,
-          label: labelParts?.text ?? label,
-          isDirect: channel?.kind === "dm",
-          peer: peer?.displayName ?? null,
-        },
-    ""
-  );
   const renderControlsEnd = (huddle: HuddleController | null) => {
     const search =
       stressCount === 0 && channelId !== null ? (
@@ -1450,11 +1467,13 @@ export function ChatShell() {
         // 네이티브 `title`은 두지 않는다: 툴팁이 이미 떠서 같은 말이 두 번 뜬다. 그릇 안이라 32px(`md`)이다.
         <IconButton
           size="md"
-          label={searchLabel}
+          label={formatMessage("search.find.openLabel")}
           tooltipSide="bottom"
-          onClick={() => navigate(searchRoutePath("", channelId))}
+          tooltipShortcut={findKeycaps()}
+          aria-pressed={find.isOpen}
+          onClick={find.isOpen ? find.close : find.open}
           data-testid="channel-search"
-          className={channelHeaderControlClass({ grouped: true })}
+          className={channelHeaderControlClass({ grouped: true, pressed: find.isOpen })}
         >
           <Search className="size-4" aria-hidden="true" />
         </IconButton>
@@ -1828,6 +1847,10 @@ export function ChatShell() {
           renderChannelHeader(null)
         )}
 
+        {find.isOpen && (
+          <ConversationFindBar scope={channel?.kind === "dm" ? "dm" : "channel"} find={find} />
+        )}
+
         {/* 연결 표시는 셸로 올라갔다 (goal B8 B2; #5220 이후 연결 카드·위쪽 띠, AppShell):
             같은 사실을 채널에서만 말하면 인박스·활동·설정에서는 갱신이 멈춘 줄
             모른 채 조용한 화면을 읽게 된다. `offline`은 여전히 여기 남는다 —
@@ -1935,6 +1958,7 @@ export function ChatShell() {
           {hasChannel ? (
             <ChannelAudienceContext.Provider value={channelAudience}>
             <EditRequestContext.Provider value={editRequest.channel}>
+            <FindHighlightContext.Provider value={find.highlight}>
             <RequestCardAsksProvider channelId={channelId ?? ""}>
             <Timeline
               tail={
@@ -2043,6 +2067,7 @@ export function ChatShell() {
               welcomeHoldWriteAction={welcome.holdWriteAction}
             />
             </RequestCardAsksProvider>
+            </FindHighlightContext.Provider>
             </EditRequestContext.Provider>
             </ChannelAudienceContext.Provider>
           ) : (
