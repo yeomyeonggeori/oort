@@ -1722,7 +1722,7 @@ async fn stages_and_milestones_are_named_and_ordered() {
                 .collect::<Vec<_>>()
         }
     };
-    assert_eq!(listed("active").await, [open.clone()]);
+    assert_eq!(listed("active").await, std::slice::from_ref(&open));
     assert_eq!(listed("archived").await, [project]);
     // Paging: one at a time, newest first, then the end.
     let older = open;
