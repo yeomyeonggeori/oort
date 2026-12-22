@@ -362,6 +362,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("agent_channel_access_request", &["SELECT", "INSERT", "UPDATE"], "#7663"),
     ("agent_channel_read_grant", &["SELECT", "INSERT", "UPDATE"], "#6646"),
     ("agent_channel_read_migration", &["SELECT", "INSERT"], "#6646"),
+    ("agent_invite", &["SELECT", "INSERT", "UPDATE"], "#8079"),
     ("agent_team_memory_grant", &["SELECT", "INSERT", "UPDATE"], "#6668"),
     ("agent_team_memory_notification", &["SELECT", "INSERT", "UPDATE"], "#7381"),
     ("apns_token_purpose", &["SELECT", "INSERT"], "#7520"),

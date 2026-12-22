@@ -331,6 +331,7 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `AGENT_*`·`HERMES_*`·`MEMORY_*`·`MOMO_ARCHIVE_BACKEND`·`MOMO_S3_*`·`MOMO_METRICS_*` | ❌ 미소비 | 해당 기능 배치에서 복귀. **부팅을 막지 않는다** |
 | `MOMO_CORS_ALLOWED_ORIGINS` | ✅ `cors` (DESK-1) | MOMO-605 계약 그대로 포팅. 빈값·미설정=미들웨어 미장착=완전 무변경. 이 줄이 "미소비"였던 동안 패키징된 데스크톱은 로그인이 아예 안 됐다 |
 | `MOMO_HOSTED_DELIVERY_ENABLED` | ✅ `agent_port` (HAP-E6) | 기본 off. 소문자 `true` 만 멘션→hosted inbox. 도어벨 선행 게이트. `${VAR:-}` — 미사용 스택에 필수 아님 |
+| `MOMO_AGENT_INVITES_ENABLED` | ✅ `agent_invites` (ADR-0162 증보 18, #8079) | 기본 off. 소문자 `true` 만 켬이고 `MOMO_HOSTED_DELIVERY_ENABLED=true` 도 있어야 열린다. 끄면 초대 만들기 · 코드 바꾸기 · 첫 접속이 닫히고, 이미 들어온 에이전트는 그대로다. 켜기 전에 푸시 중계를 새 판으로 먼저 올린다. `${VAR:-}` |
 | `MOMO_DOORBELL_ENABLED` | ✅ `hosted_agent_doorbell` (ADR-0171) | 기본 off. 소문자 `true` 만 등록 REST. `${VAR:-}` |
 | `MOMO_AGENT_PORT_EVENTS_ENABLED`·`MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS` | ✅ `agent_port_events` (ADR-0162 증보 12, #6767) | 설치 스위치 기본 off. 소문자 `true` 만 켬 — 꺼지면 에이전트 문에 사건 능력이 없고 사건 메서드는 모르는 메서드와 같은 답이다. 공간 스위치(`PUT /v1/workspaces/{ws}/agent-port-events`, 처음 꺼짐)도 켜져야 열린다. 허용 목록은 받을 호스트 **이름**만(쉼표·공백 구분, 정확히 일치, IP·포트·와일드카드 줄은 버림). 비어 있으면 구독 0. `webhook-sender` 에도 같은 두 값을 준다. `${VAR:-}` |
 | `MOMO_SUBSCRIPTION_AGENTS_ENABLED` | ✅ `agent_port` (ADR-0193 D6, #2815) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔(오타가 킬을 무르지 않게). 끄면 구독(`owner_only`) 에이전트 전달·합류 차단, 클라는 `subscriptionAgentsEnabled`로 읽는다. `${VAR:-}` |

@@ -204,6 +204,19 @@ async fn handle_lifecycle(
                     )));
                 }
 
+                // ADR-0162 증보 18 IV4: archiving an invited agent ends its invite. The connection
+                // and the invite are locked before the agent's `member` row, the order a disconnect
+                // and a first connection take; a refusal below leaves them untouched.
+                let agent_invites = if action == TeamAgentLifecycleAction::Archive {
+                    super::agent_invites::lock_invites_of_party_in_tx(
+                        conn,
+                        workspace_id,
+                        momo_auth::AgentInviteParty::Agent(agent_member_id),
+                    )
+                    .await?
+                } else {
+                    Vec::new()
+                };
                 let Some(locked) =
                     lock_team_agent_lifecycle_in_tx(conn, workspace_id, agent_member_id).await?
                 else {
@@ -337,6 +350,12 @@ async fn handle_lifecycle(
                             workspace_id,
                             agent_member_id,
                             actor_member_id,
+                        )
+                        .await?;
+                        super::agent_invites::close_locked_invites_in_tx(
+                            conn,
+                            &agent_invites,
+                            momo_auth::AgentInviteClosedReason::AgentNotEligible,
                         )
                         .await?;
                         let mut retired = 0i64;

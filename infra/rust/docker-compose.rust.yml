@@ -289,6 +289,9 @@ services:
       # keeps this off for stacks that never open hosted delivery (#1781 class:
       # do not make an unused flag required).
       MOMO_HOSTED_DELIVERY_ENABLED: ${MOMO_HOSTED_DELIVERY_ENABLED:-}
+      # ADR-0162 증보 18 (#8079): pre-approved agent invites. Exact lowercase `true` only, and hosted
+      # delivery above must be on too; unset = off.
+      MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}
       # ADR-0193 D6 (#2815): subscription-agent kill switch. Blank/unset or
       # `true` = on (the default); any other value = off. `:-` so existing
       # stacks keep the default without a new required key.

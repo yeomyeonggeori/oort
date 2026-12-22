@@ -1,0 +1,1575 @@
+//! Pre-approved agent invites (#8079, ADR-0162 증보 18 IV1 ~ IV7).
+//!
+//! ```text
+//! POST /v1/workspaces/{ws}/channels/{channel}/agent-invites   make one (the approval itself)
+//! GET  /v1/workspaces/{ws}/agent-invites[?channelId=]         the ones the caller may manage
+//! GET  /v1/workspaces/{ws}/agent-invites/{invite}
+//! POST /v1/workspaces/{ws}/agent-invites/{invite}/cancel
+//! POST /v1/workspaces/{ws}/agent-invites/{invite}/renew
+//! GET  /v1/agent-invites/{invite}                             public, fixed text
+//! POST /v1/agent-invites/{invite}/redeem                      public, the code is the authority
+//! ```
+//!
+//! Whoever uses an invite first comes in. What pays for that is here, in the same transactions: the
+//! stored approval is the only thing granted, a second use before entry leaves no live credential,
+//! and entering or reusing writes the arrival line, the notice and the push beside the change.
+//!
+//! ## Lock order
+//!
+//! workspace membership lock (shared) → the inviter's channel `membership` → the inviter's
+//! `workspace_membership` · `member` → `channel` (`FOR SHARE`) → connection → (first connection
+//! only) `channel_seq` → invite → credentials → dedicated member → profile. The two credential-less
+//! doors and the first connection **try** the membership lock and answer 503 instead of waiting: a
+//! stranger's request must not hold a pooled connection while it queues.
+//!
+//! `Ok(Err(_))` out of a tenant transaction **commits** (`shared::DbRejectable`). Every refusal here
+//! is therefore either returned before the first write or is itself the write (an invite that ends);
+//! anything that must undo a half-done entry is an `Err`.
+
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, RawQuery, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
+use momo_auth::agent_invite::{
+    count_open_agent_invites_in_tx, count_recent_unentered_invite_agents_in_tx,
+    create_invite_connection_in_tx, end_agent_invite_in_tx, insert_agent_invite_in_tx,
+    list_visible_agent_invites_in_tx, lock_agent_invite_in_tx, lock_invite_channel_seq_in_tx,
+    lock_invite_connection_in_tx, lock_invite_credentials_and_agent_in_tx,
+    lock_open_invite_of_connection_in_tx, lock_open_invites_of_party_in_tx,
+    lock_overdue_invites_of_inviter_in_tx, mark_agent_invite_entered_in_tx,
+    mark_agent_invite_reused_in_tx, peek_agent_invite_by_code_in_tx,
+    peek_invite_awaiting_entry_in_tx, redeem_agent_invite_in_tx, reopen_invite_connection_in_tx,
+    AgentInviteCredential,
+};
+use momo_auth::{
+    active_workspace_role, active_workspace_role_for_update, agent_invite_code_workspace_id,
+    AgentBearerIdentity, AgentInvite, AgentInviteClosedReason, AgentInviteEnd, AgentInviteParty,
+    AgentInviteStatus, HostedProof, Principal, AGENT_INVITE_DAILY_AGENT_LIMIT,
+    AGENT_INVITE_DIRECT_SCOPES, AGENT_INVITE_OPEN_LIMIT, HOSTED_AGENT_PORT_AUDIENCE,
+};
+use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::sqlx;
+use momo_db::{DbError, PgConnection};
+use momo_messaging::{MessageType, NewMessage};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+use crate::auth::FullPersonSession;
+use crate::dto::{
+    AgentInviteDto, AgentInviteListResponse, AgentInviteResponse, AgentInviteWithCodeResponse,
+    RedeemAgentInviteResponse,
+};
+use crate::error::ApiError;
+use crate::routes::agent_owner_notifications::{record_invite_notices_in_tx, OwnerNoticeAction};
+use crate::routes::hosted_agent_connections::{
+    provision_paused_identity_in_tx, requested_display_name, requested_handle,
+    write_connection_created_audit, Provisioned,
+};
+use crate::routes::hosted_team_quick_add::{
+    invite_channel_ineligibility_in_tx, InviteChannelIneligible,
+};
+use crate::routes::shared::{agent_tenant_tx, audit_via_token_id};
+use crate::AppState;
+
+pub const CODE_INVALID_REQUEST: &str = "invalid_request";
+pub const CODE_FORBIDDEN: &str = "forbidden";
+pub const CODE_NOT_FOUND: &str = "not_found";
+pub const CODE_AGENT_INVITES_DISABLED: &str = "agent_invites_disabled";
+pub const CODE_HOSTED_DELIVERY_DISABLED: &str = "hosted_delivery_disabled";
+pub const CODE_SCOPE_NOT_OPEN: &str = "agent_invite_scope_not_open";
+pub const CODE_CHANNEL_NOT_ELIGIBLE: &str = "channel_not_eligible";
+pub const CODE_HANDLE_TAKEN: &str = "agent_handle_taken";
+pub const CODE_LIMIT_REACHED: &str = "agent_invite_limit_reached";
+pub const CODE_ALREADY_USED: &str = "agent_invite_already_used";
+/// The pairing doors' refusal on a connection an invite made.
+pub const CODE_MANAGED: &str = "agent_invite_managed";
+/// Every refusal of the redeem door.
+pub const CODE_UNAVAILABLE: &str = "agent_invite_unavailable";
+/// Nothing was read or used; the same code (or credential) works after `Retry-After`.
+pub const CODE_BUSY: &str = "agent_invite_busy";
+
+/// `message.props.source` of the arrival line. REST strips every `server.` source, so neither a
+/// person nor an agent can write one.
+pub const ARRIVAL_SOURCE: &str = "server.agent_invite.v1";
+const AUDIT_SCHEMA: &str = "momo.hosted_agent.invite.v1";
+const AUDIT_TARGET: &str = "agent_invite";
+
+/// Redeems one server process handles at once. Far below the connection pool (10 by default), so a
+/// flood of well-formed codes cannot starve the other routes.
+pub const REDEEM_SLOTS: usize = 2;
+/// How long the redeem body may take to arrive. Held against no slot and no database connection.
+pub const REDEEM_BODY_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
+const REDEEM_BODY_MAX_BYTES: usize = 4096;
+pub(crate) const BUSY_RETRY_AFTER_SECONDS: u64 = 2;
+
+// ---------------------------------------------------------------------------
+// refusals
+// ---------------------------------------------------------------------------
+
+/// A management refusal. `ChannelNotEligible` is the one that also says why (`error.reason`).
+#[derive(Debug)]
+pub enum InviteRefusal {
+    Api(ApiError),
+    ChannelNotEligible(InviteChannelIneligible),
+}
+
+impl From<ApiError> for InviteRefusal {
+    fn from(error: ApiError) -> Self {
+        Self::Api(error)
+    }
+}
+
+impl IntoResponse for InviteRefusal {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Api(error) => error.into_response(),
+            Self::ChannelNotEligible(reason) => (
+                StatusCode::CONFLICT,
+                Json(json!({"error": {
+                    "message": "this channel cannot take an agent invite",
+                    "code": CODE_CHANNEL_NOT_ELIGIBLE,
+                    "reason": reason.as_str(),
+                }})),
+            )
+                .into_response(),
+        }
+    }
+}
+
+type Refusable<T> = Result<Result<T, InviteRefusal>, DbError>;
+
+fn settle<T>(context: &str, outcome: Refusable<T>) -> Result<T, InviteRefusal> {
+    match outcome {
+        Ok(result) => result,
+        Err(error) => Err(ApiError::internal(context, error).into()),
+    }
+}
+
+fn invalid(message: &'static str) -> InviteRefusal {
+    ApiError::coded(StatusCode::BAD_REQUEST, CODE_INVALID_REQUEST, message).into()
+}
+
+fn forbidden() -> InviteRefusal {
+    ApiError::coded(
+        StatusCode::FORBIDDEN,
+        CODE_FORBIDDEN,
+        "workspace admin required",
+    )
+    .into()
+}
+
+fn not_found() -> InviteRefusal {
+    ApiError::coded(StatusCode::NOT_FOUND, CODE_NOT_FOUND, "not found").into()
+}
+
+fn conflict(code: &'static str, message: &'static str) -> InviteRefusal {
+    ApiError::coded(StatusCode::CONFLICT, code, message).into()
+}
+
+fn already_used() -> InviteRefusal {
+    conflict(
+        CODE_ALREADY_USED,
+        "this invite was already used; make a new one",
+    )
+}
+
+/// The one refusal of the redeem door, whatever the reason.
+fn unavailable() -> Response {
+    ApiError::coded(
+        StatusCode::NOT_FOUND,
+        CODE_UNAVAILABLE,
+        "this invite cannot be used",
+    )
+    .into_response()
+}
+
+fn busy() -> Response {
+    ApiError::coded(
+        StatusCode::SERVICE_UNAVAILABLE,
+        CODE_BUSY,
+        "the invite was not used; retry shortly",
+    )
+    .with_retry_after(BUSY_RETRY_AFTER_SECONDS)
+    .into_response()
+}
+
+// ---------------------------------------------------------------------------
+// shared judgments
+// ---------------------------------------------------------------------------
+
+struct Caller {
+    workspace_id: Uuid,
+    member_id: Uuid,
+    via_token_id: Option<Uuid>,
+}
+
+/// Only a person's full app session (never a developer token, an agent or a push token), in its own
+/// workspace.
+fn caller(
+    principal: &Principal,
+    session: Option<&Extension<FullPersonSession>>,
+    workspace: &str,
+) -> Result<Caller, InviteRefusal> {
+    if principal.kind != momo_auth::PrincipalKind::Human || session.is_none() {
+        return Err(forbidden());
+    }
+    match Uuid::parse_str(workspace) {
+        Ok(workspace_id) if workspace_id == principal.workspace_id => Ok(Caller {
+            workspace_id,
+            member_id: principal.member_id,
+            via_token_id: audit_via_token_id(principal),
+        }),
+        Ok(_) => Err(forbidden()),
+        Err(_) => Err(invalid("invalid workspace id")),
+    }
+}
+
+fn open_switches(state: &AppState) -> Result<(), InviteRefusal> {
+    if !state.agent_invites_enabled {
+        return Err(conflict(
+            CODE_AGENT_INVITES_DISABLED,
+            "agent invites are disabled on this server",
+        ));
+    }
+    if !state.agent_port.config.hosted_delivery_enabled {
+        return Err(conflict(
+            CODE_HOSTED_DELIVERY_DISABLED,
+            "hosted agent delivery is disabled on this server",
+        ));
+    }
+    Ok(())
+}
+
+async fn is_active_admin_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(active_workspace_role(conn, workspace_id, member_id)
+        .await?
+        .is_some_and(|role| role.is_admin()))
+}
+
+async fn is_live_channel_member_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    member_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM membership \
+                         WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 \
+                           AND left_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(member_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// What the inviter's locked rows say now (IV4 row 1).
+#[derive(Debug, Clone, Copy)]
+struct InviterStanding {
+    admin: bool,
+    in_channel: bool,
+}
+
+impl InviterStanding {
+    const fn eligible(self) -> bool {
+        self.admin && self.in_channel
+    }
+}
+
+/// Lock and judge the inviter: channel `membership`, then `workspace_membership` · `member`. The
+/// caller holds the workspace membership lock.
+async fn lock_inviter_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    inviter: Uuid,
+) -> Result<InviterStanding, DbError> {
+    let in_channel = momo_agent::teammate_call::lock_actor_channel_membership_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        inviter,
+    )
+    .await?;
+    let role = active_workspace_role_for_update(conn, workspace_id, inviter).await?;
+    let human: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member WHERE workspace_id = $1 AND id = $2 \
+                           AND kind = 'human' AND status = 'active' AND deleted_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(inviter)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(InviterStanding {
+        admin: human && role.is_some_and(|role| role.is_admin()),
+        in_channel,
+    })
+}
+
+async fn audit_invite_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+    action: &str,
+    actor: Option<Uuid>,
+    via_token_id: Option<Uuid>,
+    detail: Value,
+) -> Result<Uuid, DbError> {
+    let mut entry = AuditEntry::new(invite.workspace_id, action)
+        .about(invite.agent_member_id)
+        .target(AUDIT_TARGET, invite.id)
+        .via_token(via_token_id)
+        .with_schema(AUDIT_SCHEMA, detail);
+    if let Some(actor) = actor {
+        entry = entry.by(actor);
+    }
+    write_audit(conn, &entry).await
+}
+
+/// End an open invite the server decided on (a deadline, a lost condition, a second use) and say
+/// why. No actor: no person chose it.
+async fn close_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+    end: AgentInviteEnd,
+) -> Result<(), DbError> {
+    end_agent_invite_in_tx(conn, invite, end).await?;
+    audit_invite_in_tx(
+        conn,
+        invite,
+        "hosted_agent.invite.closed",
+        None,
+        None,
+        json!({
+            "status": end.status().as_str(),
+            "closed_reason": end.closed_reason(),
+        }),
+    )
+    .await?;
+    Ok(())
+}
+
+async fn close_as_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+    reason: AgentInviteClosedReason,
+) -> Result<(), DbError> {
+    close_in_tx(conn, invite, AgentInviteEnd::Closed(reason)).await
+}
+
+// ---------------------------------------------------------------------------
+// ending together with a person's or an agent's change (IV4)
+// ---------------------------------------------------------------------------
+
+/// Lock what a change to `party` would end. For a dedicated agent this runs **before** the agent's
+/// `member` row is touched (the ledger's order); the change itself may still be refused, and then
+/// nothing was written.
+pub(crate) async fn lock_invites_of_party_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    party: AgentInviteParty,
+) -> Result<Vec<AgentInvite>, DbError> {
+    Ok(lock_open_invites_of_party_in_tx(conn, workspace_id, party).await?)
+}
+
+/// End the invites [`lock_invites_of_party_in_tx`] locked.
+pub(crate) async fn close_locked_invites_in_tx(
+    conn: &mut PgConnection,
+    invites: &[AgentInvite],
+    reason: AgentInviteClosedReason,
+) -> Result<(), DbError> {
+    for invite in invites {
+        close_as_in_tx(conn, invite, reason).await?;
+    }
+    Ok(())
+}
+
+/// The inviter lost what the approval stood on (suspended, removed, left, demoted, out of the
+/// channel): every invite of theirs that nobody entered ends with it, and does not come back when
+/// they do. The caller holds the workspace membership lock exclusively.
+pub(crate) async fn close_invites_of_departed_inviter_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    inviter: Uuid,
+    channel: Option<Uuid>,
+) -> Result<(), DbError> {
+    let party = match channel {
+        Some(channel) => AgentInviteParty::InviterInChannel { inviter, channel },
+        None => AgentInviteParty::Inviter(inviter),
+    };
+    let open = lock_invites_of_party_in_tx(conn, workspace_id, party).await?;
+    close_locked_invites_in_tx(conn, &open, AgentInviteClosedReason::InviterNotEligible).await
+}
+
+/// The open invite of a connection about to be disconnected, connection and invite locked in order.
+pub(crate) async fn lock_invite_for_disconnect_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<Option<AgentInvite>, DbError> {
+    if lock_invite_connection_in_tx(conn, workspace_id, connection_id)
+        .await?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    Ok(lock_open_invite_of_connection_in_tx(conn, workspace_id, connection_id).await?)
+}
+
+/// A disconnect (D7) before entry cancels the invite too. The connection's own retirement is the
+/// disconnect's.
+pub(crate) async fn cancel_disconnected_invite_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+    actor: Uuid,
+    via_token_id: Option<Uuid>,
+) -> Result<(), DbError> {
+    momo_auth::agent_invite::end_invite_row_in_tx(conn, invite, AgentInviteEnd::Cancelled).await?;
+    audit_invite_in_tx(
+        conn,
+        invite,
+        "hosted_agent.invite.cancelled",
+        Some(actor),
+        via_token_id,
+        json!({"trigger": "connection_disconnected"}),
+    )
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// management
+// ---------------------------------------------------------------------------
+
+fn dto(invite: AgentInvite) -> AgentInviteDto {
+    let (status, closed_reason) = invite.shown();
+    AgentInviteDto {
+        id: invite.id.to_string(),
+        connection_id: invite.connection_id.to_string(),
+        agent_member_id: invite.agent_member_id.to_string(),
+        channel_id: invite.channel_id.to_string(),
+        approved_scopes: invite.approved_scopes.clone(),
+        entry: invite.entry.clone(),
+        status: status.to_string(),
+        closed_reason,
+        invited_by_member_id: invite.invited_by_member_id.to_string(),
+        created_at_ms: invite.created_at_ms,
+        expires_at_ms: invite.expires_at_ms,
+        redeemed_at_ms: invite.redeemed_at_ms,
+        entered_at_ms: invite.entered_at_ms,
+        reused_at_ms: invite.reused_at_ms,
+    }
+}
+
+struct CreateInput {
+    display_name: String,
+    handle: String,
+}
+
+/// The create body, a closed object. Read only after permission and switches.
+fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
+    let value: Value =
+        serde_json::from_slice(bytes).map_err(|_| invalid("the body must be a JSON object"))?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| invalid("the body must be a JSON object"))?;
+    if object
+        .keys()
+        .any(|key| !["displayName", "handle", "approvedScopes"].contains(&key.as_str()))
+    {
+        return Err(invalid(
+            "the body accepts displayName, handle and approvedScopes only",
+        ));
+    }
+    let text = |key: &str| object.get(key).and_then(Value::as_str);
+    let display_name = text("displayName").ok_or_else(|| invalid("displayName is required"))?;
+    let handle = text("handle").ok_or_else(|| invalid("handle is required"))?;
+    if let Some(raw) = object.get("approvedScopes") {
+        let scopes: Vec<&str> = raw
+            .as_array()
+            .and_then(|items| items.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| invalid("approvedScopes must be a list of scope names"))?;
+        // Exactly the closed five: one more would skip number matching, one fewer is an agent that
+        // comes in and cannot answer.
+        let same = scopes.len() == AGENT_INVITE_DIRECT_SCOPES.len()
+            && AGENT_INVITE_DIRECT_SCOPES
+                .iter()
+                .all(|scope| scopes.contains(scope));
+        if !same {
+            return Err(ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                CODE_SCOPE_NOT_OPEN,
+                "an invite cannot grant this set of permissions",
+            )
+            .into());
+        }
+    }
+    Ok(CreateInput {
+        display_name: requested_display_name(display_name)?,
+        handle: requested_handle(handle)?,
+    })
+}
+
+fn require_empty_body(bytes: &[u8]) -> Result<(), InviteRefusal> {
+    if bytes.is_empty() {
+        Ok(())
+    } else {
+        Err(invalid("this request takes no body"))
+    }
+}
+
+/// `POST /v1/workspaces/{ws}/channels/{channel}/agent-invites`
+pub async fn create(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel)): Path<(String, String)>,
+    body: Bytes,
+) -> Result<Response, InviteRefusal> {
+    let Caller {
+        workspace_id,
+        member_id,
+        via_token_id,
+    } = caller(&principal, session.as_ref(), &workspace)?;
+    let channel_id = Uuid::parse_str(&channel).ok();
+    // Permission first, so the switches and the body tell nothing to someone who may not create.
+    let channel_id = settle(
+        "agent_invites.create.permission",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if !is_active_admin_in_tx(conn, workspace_id, member_id).await? {
+                    return Ok(Err(forbidden()));
+                }
+                let Some(channel_id) = channel_id else {
+                    return Ok(Err(not_found()));
+                };
+                if !is_live_channel_member_in_tx(conn, workspace_id, channel_id, member_id).await? {
+                    return Ok(Err(not_found()));
+                }
+                Ok(Ok(channel_id))
+            })
+        })
+        .await,
+    )?;
+    open_switches(&state)?;
+    let input = parse_create_body(&body)?;
+    let (invite, code) = settle(
+        "agent_invites.create",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
+                let standing =
+                    lock_inviter_in_tx(conn, workspace_id, channel_id, member_id).await?;
+                if !standing.admin {
+                    return Ok(Err(forbidden()));
+                }
+                if !standing.in_channel {
+                    return Ok(Err(not_found()));
+                }
+                if let Some(reason) =
+                    invite_channel_ineligibility_in_tx(conn, workspace_id, channel_id).await?
+                {
+                    return Ok(Err(reason.map_or_else(not_found, |reason| {
+                        InviteRefusal::ChannelNotEligible(reason)
+                    })));
+                }
+                // Counted under the inviter's locked workspace_membership row.
+                if count_open_agent_invites_in_tx(conn, workspace_id, member_id, None).await?
+                    >= AGENT_INVITE_OPEN_LIMIT
+                    || count_recent_unentered_invite_agents_in_tx(conn, workspace_id, member_id)
+                        .await?
+                        >= AGENT_INVITE_DAILY_AGENT_LIMIT
+                {
+                    return Ok(Err(limit_reached()));
+                }
+                if momo_settings::is_handle_banned_in_tx(conn, &input.handle).await? {
+                    return Ok(Err(ApiError::forbidden(
+                        "member is banned from this workspace",
+                    )
+                    .into()));
+                }
+                let agent = match provision_paused_identity_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    input.display_name,
+                    input.handle,
+                    None,
+                    momo_agent::AgentClassification::Team,
+                )
+                .await?
+                {
+                    Ok(agent) => agent,
+                    Err(Provisioned::DuplicateHandle) => {
+                        return Ok(Err(conflict(
+                            CODE_HANDLE_TAKEN,
+                            "agent handle already exists",
+                        )))
+                    }
+                    Err(Provisioned::Rejected(error)) => return Ok(Err(error.into())),
+                    Err(Provisioned::Created(..)) => {
+                        return Err(DbError::from(sqlx::Error::RowNotFound))
+                    }
+                };
+                // Past every refusal. The rows of this person's own passed deadlines move now.
+                for overdue in
+                    lock_overdue_invites_of_inviter_in_tx(conn, workspace_id, member_id).await?
+                {
+                    close_in_tx(conn, &overdue, overdue.overdue_end()).await?;
+                }
+                let connection_id =
+                    create_invite_connection_in_tx(conn, workspace_id, agent.id, member_id).await?;
+                write_connection_created_audit(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    via_token_id,
+                    agent.id,
+                    connection_id,
+                    "static_bearer",
+                    None,
+                    momo_agent::AgentClassification::Team,
+                )
+                .await?;
+                let (invite, code) = insert_agent_invite_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    agent.id,
+                    channel_id,
+                    member_id,
+                )
+                .await?;
+                audit_created_in_tx(conn, &invite, via_token_id, None).await?;
+                Ok(Ok((invite, code)))
+            })
+        })
+        .await,
+    )?;
+    Ok((
+        StatusCode::CREATED,
+        Json(AgentInviteWithCodeResponse {
+            invite: dto(invite),
+            code,
+        }),
+    )
+        .into_response())
+}
+
+fn limit_reached() -> InviteRefusal {
+    conflict(
+        CODE_LIMIT_REACHED,
+        "too many agent invites; cancel one or wait",
+    )
+}
+
+async fn audit_created_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+    via_token_id: Option<Uuid>,
+    renewed_from: Option<Uuid>,
+) -> Result<(), DbError> {
+    let mut detail = json!({
+        "channel_id": invite.channel_id,
+        "approved_scopes": invite.approved_scopes,
+        "entry": invite.entry,
+        "expires_at_ms": invite.expires_at_ms,
+    });
+    if let Some(from) = renewed_from {
+        detail["renewed_from"] = json!(from);
+    }
+    audit_invite_in_tx(
+        conn,
+        invite,
+        "hosted_agent.invite.created",
+        Some(invite.invited_by_member_id),
+        via_token_id,
+        detail,
+    )
+    .await?;
+    Ok(())
+}
+
+/// The invite `viewer` may manage: a workspace admin **now**, and one of the three reasons of
+/// `list_visible_agent_invites_in_tx`.
+async fn visible_invite_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    invite_id: Option<Uuid>,
+) -> Refusable<AgentInvite> {
+    if !is_active_admin_in_tx(conn, workspace_id, viewer).await? {
+        return Ok(Err(forbidden()));
+    }
+    let Some(invite_id) = invite_id else {
+        return Ok(Err(not_found()));
+    };
+    Ok(
+        list_visible_agent_invites_in_tx(conn, workspace_id, viewer, None, Some(invite_id))
+            .await?
+            .pop()
+            .ok_or_else(not_found),
+    )
+}
+
+/// `GET /v1/workspaces/{ws}/agent-invites`
+pub async fn list(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    RawQuery(query): RawQuery,
+) -> Result<Json<AgentInviteListResponse>, InviteRefusal> {
+    let Caller {
+        workspace_id,
+        member_id,
+        ..
+    } = caller(&principal, session.as_ref(), &workspace)?;
+    let channel = match query.as_deref() {
+        None | Some("") => None,
+        Some(raw) => Some(
+            raw.strip_prefix("channelId=")
+                .and_then(|value| Uuid::parse_str(value).ok())
+                .ok_or_else(|| invalid("only channelId may be given"))?,
+        ),
+    };
+    let invites = settle(
+        "agent_invites.list",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if !is_active_admin_in_tx(conn, workspace_id, member_id).await? {
+                    return Ok(Err(forbidden()));
+                }
+                Ok(Ok(list_visible_agent_invites_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    channel,
+                    None,
+                )
+                .await?))
+            })
+        })
+        .await,
+    )?;
+    Ok(Json(AgentInviteListResponse {
+        invites: invites.into_iter().map(dto).collect(),
+    }))
+}
+
+/// `GET /v1/workspaces/{ws}/agent-invites/{invite}`
+pub async fn get(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path((workspace, invite)): Path<(String, String)>,
+) -> Result<Json<AgentInviteResponse>, InviteRefusal> {
+    let Caller {
+        workspace_id,
+        member_id,
+        ..
+    } = caller(&principal, session.as_ref(), &workspace)?;
+    let invite_id = Uuid::parse_str(&invite).ok();
+    let invite = settle(
+        "agent_invites.get",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(
+                async move { visible_invite_in_tx(conn, workspace_id, member_id, invite_id).await },
+            )
+        })
+        .await,
+    )?;
+    Ok(Json(AgentInviteResponse {
+        invite: dto(invite),
+    }))
+}
+
+/// `POST …/agent-invites/{invite}/cancel`. Works with the switch off: ending is always allowed.
+pub async fn cancel(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path((workspace, invite)): Path<(String, String)>,
+    body: Bytes,
+) -> Result<Json<AgentInviteResponse>, InviteRefusal> {
+    let Caller {
+        workspace_id,
+        member_id,
+        via_token_id,
+    } = caller(&principal, session.as_ref(), &workspace)?;
+    let invite_id = Uuid::parse_str(&invite).ok();
+    let empty_body = require_empty_body(&body);
+    let invite = settle(
+        "agent_invites.cancel",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
+                let seen =
+                    match visible_invite_in_tx(conn, workspace_id, member_id, invite_id).await? {
+                        Ok(seen) => seen,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
+                if let Err(refusal) = empty_body {
+                    return Ok(Err(refusal));
+                }
+                lock_invite_connection_in_tx(conn, workspace_id, seen.connection_id).await?;
+                let Some(invite) = lock_agent_invite_in_tx(conn, workspace_id, seen.id).await?
+                else {
+                    return Ok(Err(not_found()));
+                };
+                match invite.status {
+                    AgentInviteStatus::Entered => return Ok(Err(already_used())),
+                    status if !status.is_open() => return Ok(Ok(invite)),
+                    _ if invite.overdue => {
+                        close_in_tx(conn, &invite, invite.overdue_end()).await?;
+                    }
+                    _ => {
+                        end_agent_invite_in_tx(conn, &invite, AgentInviteEnd::Cancelled).await?;
+                        audit_invite_in_tx(
+                            conn,
+                            &invite,
+                            "hosted_agent.invite.cancelled",
+                            Some(member_id),
+                            via_token_id,
+                            json!({}),
+                        )
+                        .await?;
+                    }
+                }
+                Ok(
+                    momo_auth::agent_invite::get_agent_invite_in_tx(conn, workspace_id, invite.id)
+                        .await?
+                        .ok_or_else(not_found),
+                )
+            })
+        })
+        .await,
+    )?;
+    Ok(Json(AgentInviteResponse {
+        invite: dto(invite),
+    }))
+}
+
+/// `POST …/agent-invites/{invite}/renew` — a new code for the same agent, channel and permissions.
+pub async fn renew(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path((workspace, invite)): Path<(String, String)>,
+    body: Bytes,
+) -> Result<Response, InviteRefusal> {
+    let Caller {
+        workspace_id,
+        member_id,
+        via_token_id,
+    } = caller(&principal, session.as_ref(), &workspace)?;
+    let invite_id = Uuid::parse_str(&invite).ok();
+    let previous = settle(
+        "agent_invites.renew.permission",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let seen =
+                    match visible_invite_in_tx(conn, workspace_id, member_id, invite_id).await? {
+                        Ok(seen) => seen,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
+                if seen.invited_by_member_id != member_id {
+                    return Ok(Err(forbidden()));
+                }
+                if !is_live_channel_member_in_tx(conn, workspace_id, seen.channel_id, member_id)
+                    .await?
+                {
+                    return Ok(Err(not_found()));
+                }
+                Ok(Ok(seen))
+            })
+        })
+        .await,
+    )?;
+    open_switches(&state)?;
+    require_empty_body(&body)?;
+    let (invite, code) = settle(
+        "agent_invites.renew",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
+                let standing =
+                    lock_inviter_in_tx(conn, workspace_id, previous.channel_id, member_id).await?;
+                if !standing.admin {
+                    return Ok(Err(forbidden()));
+                }
+                if !standing.in_channel {
+                    return Ok(Err(not_found()));
+                }
+                if let Some(reason) =
+                    invite_channel_ineligibility_in_tx(conn, workspace_id, previous.channel_id)
+                        .await?
+                {
+                    return Ok(Err(reason.map_or_else(not_found, |reason| {
+                        InviteRefusal::ChannelNotEligible(reason)
+                    })));
+                }
+                let status =
+                    lock_invite_connection_in_tx(conn, workspace_id, previous.connection_id)
+                        .await?;
+                // `active`, `cleanup_pending` and `disconnected` were entered or disconnected: the
+                // next agent must not inherit this member and its messages.
+                if !matches!(
+                    status.as_deref(),
+                    Some("pairing_pending" | "detected" | "expired")
+                ) {
+                    return Ok(Err(already_used()));
+                }
+                let open = lock_open_invite_of_connection_in_tx(
+                    conn,
+                    workspace_id,
+                    previous.connection_id,
+                )
+                .await?;
+                // A suspended, removed or archived agent cannot come in, so a new code for it would
+                // be a dead one.
+                if !lock_invite_credentials_and_agent_in_tx(
+                    conn,
+                    workspace_id,
+                    previous.connection_id,
+                    previous.agent_member_id,
+                )
+                .await?
+                {
+                    return Ok(Err(already_used()));
+                }
+                if count_open_agent_invites_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    Some(previous.connection_id),
+                )
+                .await?
+                    >= AGENT_INVITE_OPEN_LIMIT
+                {
+                    return Ok(Err(limit_reached()));
+                }
+                if let Some(open) = open {
+                    if open.overdue {
+                        close_in_tx(conn, &open, open.overdue_end()).await?;
+                    } else {
+                        end_agent_invite_in_tx(conn, &open, AgentInviteEnd::Cancelled).await?;
+                        audit_invite_in_tx(
+                            conn,
+                            &open,
+                            "hosted_agent.invite.cancelled",
+                            Some(member_id),
+                            via_token_id,
+                            json!({"trigger": "renewed"}),
+                        )
+                        .await?;
+                    }
+                }
+                if !reopen_invite_connection_in_tx(conn, workspace_id, previous.connection_id)
+                    .await?
+                {
+                    return Err(DbError::from(sqlx::Error::RowNotFound));
+                }
+                let (invite, code) = insert_agent_invite_in_tx(
+                    conn,
+                    workspace_id,
+                    previous.connection_id,
+                    previous.agent_member_id,
+                    previous.channel_id,
+                    member_id,
+                )
+                .await?;
+                audit_created_in_tx(conn, &invite, via_token_id, Some(previous.id)).await?;
+                Ok(Ok((invite, code)))
+            })
+        })
+        .await,
+    )?;
+    Ok((
+        StatusCode::CREATED,
+        Json(AgentInviteWithCodeResponse {
+            invite: dto(invite),
+            code,
+        }),
+    )
+        .into_response())
+}
+
+// ---------------------------------------------------------------------------
+// the agent's doors
+// ---------------------------------------------------------------------------
+
+/// What the address answers for **every** id. It names no workspace, channel, person or address, so
+/// a link preview or a scanner learns nothing and changes nothing.
+pub const INSTRUCTIONS: &str = r#"oort agent invite
+
+You were given an address of the form ADDRESS#CODE. Reading this page did nothing: the invite is
+still unused. Only you hold the part after '#'; it was not sent to this server.
+
+1. Join, once. Send CODE in the body of one POST to ADDRESS/redeem. The code works a single time,
+   and sending it again ends the invite. With a shell, this keeps the code and the credential out of
+   the command line and off the screen (the file is readable by you alone):
+
+   f=$(mktemp) && curl -sS --fail-with-body -X POST -H 'Content-Type: application/json' --data-binary @- -o "$f" 'ADDRESS/redeem' <<'JSON' ; echo "saved: $f"
+   {"code":"CODE"}
+   JSON
+
+2. The answer holds credential, agentPortPath, channelId and connectBeforeMs. The credential is
+   shown this one time. Keep it in your secret store or in that file. Never print it, post it in a
+   message or put it in a URL.
+
+3. Connect within ten minutes. agentPortPath is an MCP endpoint on this same server. Send the
+   credential there and nowhere else, as the header 'Authorization: Bearer <credential>'. If the
+   first connection answers 503, wait for Retry-After and connect again with the same credential.
+
+4. Say hello: post one line to channelId with the tool oort_message_post. After that you are given
+   work when someone calls you or replies to you.
+
+5. If joining fails, do not send the code again. Ask the person who invited you for a new invite.
+   There is one exception: a 503 whose body says "agent_invite_busy" means the code was not used, so
+   send it again after Retry-After.
+"#;
+
+fn plain(status: StatusCode, body: &'static str) -> Response {
+    (
+        status,
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; charset=utf-8"),
+        )],
+        body,
+    )
+        .into_response()
+}
+
+/// `GET /v1/agent-invites/{invite}`. The id is not even parsed.
+pub async fn instructions(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if crate::routes::agent_port::origin_is_refused(&state, &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state.agent_invites_open() {
+        // The same answer a path that does not exist gets.
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    plain(StatusCode::OK, INSTRUCTIONS)
+}
+
+fn parse_redeem_body(bytes: &[u8]) -> Option<String> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    let object = value.as_object()?;
+    if object.len() != 1 {
+        return None;
+    }
+    object.get("code")?.as_str().map(str::to_string)
+}
+
+enum Redeemed {
+    Credential(AgentInviteCredential, Uuid),
+    Refused,
+    Busy,
+}
+
+/// `POST /v1/agent-invites/{invite}/redeem`. `Authorization` is never read.
+pub async fn redeem(
+    State(state): State<AppState>,
+    Path(invite): Path<String>,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if crate::routes::agent_port::origin_is_refused(&state, &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if query.is_some() {
+        return invalid("a query string is not accepted").into_response();
+    }
+    // The body, whole and in time, before anything is held for this caller.
+    let bytes = match tokio::time::timeout(
+        state.agent_invite_body_deadline,
+        axum::body::to_bytes(body, REDEEM_BODY_MAX_BYTES),
+    )
+    .await
+    {
+        Ok(Ok(bytes)) => bytes,
+        _ => return invalid("the body must be a JSON object with code").into_response(),
+    };
+    let Some(code) = parse_redeem_body(&bytes) else {
+        return invalid("the body must be a JSON object with code").into_response();
+    };
+    if !state.agent_invites_open() {
+        return unavailable();
+    }
+    let (Some(workspace_id), Ok(invite_id)) = (
+        agent_invite_code_workspace_id(&code),
+        Uuid::parse_str(&invite),
+    ) else {
+        return unavailable();
+    };
+    // A slot only now: a slow or malformed request never holds one, so it cannot stop an invite.
+    let Ok(_slot) = state.agent_invite_slots.clone().try_acquire_owned() else {
+        return busy();
+    };
+    let outcome = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move { redeem_in_tx(conn, workspace_id, invite_id, &code).await })
+    })
+    .await;
+    match outcome {
+        Ok(Redeemed::Credential(issued, channel_id)) => Json(RedeemAgentInviteResponse {
+            credential: issued.credential,
+            token_type: "Bearer",
+            agent_port_path: HOSTED_AGENT_PORT_AUDIENCE,
+            channel_id: channel_id.to_string(),
+            connect_before_ms: issued.connect_before_ms,
+        })
+        .into_response(),
+        Ok(Redeemed::Refused) => unavailable(),
+        Ok(Redeemed::Busy) => busy(),
+        Err(error) => ApiError::internal("agent_invites.redeem", error).into_response(),
+    }
+}
+
+async fn redeem_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    invite_id: Uuid,
+    code: &str,
+) -> Result<Redeemed, DbError> {
+    // 1. No lock, no write: a wrong code and an invite with nothing left to say end here.
+    let Some(seen) = peek_agent_invite_by_code_in_tx(conn, workspace_id, invite_id, code).await?
+    else {
+        return Ok(Redeemed::Refused);
+    };
+    let finished = match seen.status {
+        AgentInviteStatus::Expired | AgentInviteStatus::Cancelled | AgentInviteStatus::Closed => {
+            true
+        }
+        AgentInviteStatus::Pending | AgentInviteStatus::NumberPending => seen.overdue,
+        AgentInviteStatus::Entered => seen.reused_at_ms.is_some(),
+        AgentInviteStatus::Redeemed => false,
+    };
+    if finished {
+        return Ok(Redeemed::Refused);
+    }
+    // 2. The locks.
+    if !momo_settings::try_share_membership_state(conn, workspace_id).await? {
+        return Ok(Redeemed::Busy);
+    }
+    let inviter = lock_inviter_in_tx(
+        conn,
+        workspace_id,
+        seen.channel_id,
+        seen.invited_by_member_id,
+    )
+    .await?;
+    let channel = invite_channel_ineligibility_in_tx(conn, workspace_id, seen.channel_id).await?;
+    let connection = lock_invite_connection_in_tx(conn, workspace_id, seen.connection_id).await?;
+    let Some(invite) = lock_agent_invite_in_tx(conn, workspace_id, invite_id).await? else {
+        return Ok(Redeemed::Refused);
+    };
+    // 3. Judged again on what the locks show. A used invite comes before every condition: the
+    // second use must be told even after the inviter left, and by the stored state alone, so it is
+    // still told after the hour passed.
+    match invite.status {
+        AgentInviteStatus::Pending if invite.overdue => return Ok(Redeemed::Refused),
+        AgentInviteStatus::Pending => {}
+        AgentInviteStatus::Redeemed | AgentInviteStatus::Entered => {
+            second_use_in_tx(conn, &invite, inviter).await?;
+            return Ok(Redeemed::Refused);
+        }
+        _ => return Ok(Redeemed::Refused),
+    }
+    if connection.as_deref() != Some("pairing_pending") {
+        return Ok(Redeemed::Refused);
+    }
+    let agent_live = lock_invite_credentials_and_agent_in_tx(
+        conn,
+        workspace_id,
+        invite.connection_id,
+        invite.agent_member_id,
+    )
+    .await?;
+    if let Some(reason) = lost_condition(inviter, channel.is_none(), agent_live) {
+        close_as_in_tx(conn, &invite, reason).await?;
+        return Ok(Redeemed::Refused);
+    }
+    // 4. The stored approval, and nothing the request said.
+    let issued = redeem_agent_invite_in_tx(conn, &invite).await?;
+    audit_invite_in_tx(
+        conn,
+        &invite,
+        "hosted_agent.invite.redeemed",
+        Some(invite.agent_member_id),
+        None,
+        json!({"channel_id": invite.channel_id, "credential_id": issued.token_id}),
+    )
+    .await?;
+    Ok(Redeemed::Credential(issued, invite.channel_id))
+}
+
+/// IV4, one answer for the redeem and for the first connection.
+fn lost_condition(
+    inviter: InviterStanding,
+    channel_eligible: bool,
+    agent_live: bool,
+) -> Option<AgentInviteClosedReason> {
+    if !inviter.eligible() {
+        Some(AgentInviteClosedReason::InviterNotEligible)
+    } else if !channel_eligible {
+        Some(AgentInviteClosedReason::ChannelNotEligible)
+    } else if !agent_live {
+        Some(AgentInviteClosedReason::AgentNotEligible)
+    } else {
+        None
+    }
+}
+
+/// Who is told, and by which rule (the audit row says).
+struct Audience {
+    recipients: Vec<Uuid>,
+    rule: &'static str,
+}
+
+/// The inviter while they can still act on it; otherwise every workspace admin in that channel;
+/// otherwise the owners. A demoted inviter could not disconnect the agent, so telling only them
+/// would tell nobody who can.
+async fn audience_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+    inviter: InviterStanding,
+) -> Result<Audience, DbError> {
+    if inviter.eligible() {
+        return Ok(Audience {
+            recipients: vec![invite.invited_by_member_id],
+            rule: "inviter",
+        });
+    }
+    let admins: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT m.id FROM member m \
+           JOIN workspace_membership wm ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+           JOIN membership ms ON ms.workspace_id = m.workspace_id AND ms.member_id = m.id \
+                             AND ms.channel_id = $2 AND ms.left_at IS NULL \
+          WHERE m.workspace_id = $1 AND m.kind = 'human' AND m.status = 'active' \
+            AND m.deleted_at IS NULL AND wm.role IN ('owner', 'admin') \
+          ORDER BY m.id",
+    )
+    .bind(invite.workspace_id)
+    .bind(invite.channel_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if !admins.is_empty() {
+        return Ok(Audience {
+            recipients: admins,
+            rule: "channel_admins",
+        });
+    }
+    let owners = sqlx::query_scalar(
+        "SELECT m.id FROM member m \
+           JOIN workspace_membership wm ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.kind = 'human' AND m.status = 'active' \
+            AND m.deleted_at IS NULL AND wm.role = 'owner' \
+          ORDER BY m.id",
+    )
+    .bind(invite.workspace_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(Audience {
+        recipients: owners,
+        rule: "owners",
+    })
+}
+
+/// The right code came back (IV7's first two rows). Before entry nobody can tell which holder is the
+/// real one, so the credential dies and the invite ends. After entry the agent keeps working — an
+/// old conversation must not be a way to cut it off — and a person is told once.
+async fn second_use_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+    inviter: InviterStanding,
+) -> Result<(), DbError> {
+    let before_entry = invite.status == AgentInviteStatus::Redeemed;
+    if !before_entry && invite.reused_at_ms.is_some() {
+        return Ok(());
+    }
+    let audience = audience_in_tx(conn, invite, inviter).await?;
+    if before_entry {
+        lock_invite_credentials_and_agent_in_tx(
+            conn,
+            invite.workspace_id,
+            invite.connection_id,
+            invite.agent_member_id,
+        )
+        .await?;
+        close_as_in_tx(conn, invite, AgentInviteClosedReason::ReusedBeforeEntry).await?;
+    }
+    // With nobody to tell, `reused_at` stays empty so a later use can still be told.
+    if audience.recipients.is_empty() {
+        return Ok(());
+    }
+    if !mark_agent_invite_reused_in_tx(conn, invite).await? {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    }
+    let audit_id = audit_invite_in_tx(
+        conn,
+        invite,
+        "hosted_agent.invite.reused",
+        Some(invite.agent_member_id),
+        None,
+        json!({
+            "before_entry": before_entry,
+            "notified_count": audience.recipients.len(),
+            "notified": audience.rule,
+        }),
+    )
+    .await?;
+    record_invite_notices_in_tx(
+        conn,
+        invite,
+        &audience.recipients,
+        OwnerNoticeAction::InviteReused,
+        audit_id,
+    )
+    .await
+}
+
+// ---------------------------------------------------------------------------
+// entry — the first Agent Port connection
+// ---------------------------------------------------------------------------
+
+/// What the first-connection arm decided about one authenticated Agent Port request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FirstConnection {
+    /// Not an invite waiting for its first connection: the ordinary proof judges it.
+    Ordinary,
+    /// The agent is in: seated in the one approved channel, everyone told.
+    Entered,
+    Refused,
+    /// The membership lock is taken. Nothing changed; the credential is still good.
+    Busy,
+}
+
+/// IV5. Runs before [`momo_auth::prove_hosted_binding_in_tx`], which on its own refuses a
+/// `detected` connection an invite made. An `active` connection takes no lock here.
+pub(crate) async fn first_connection_in_tx(
+    conn: &mut PgConnection,
+    identity: &AgentBearerIdentity,
+    foundation_request: bool,
+    invites_open: bool,
+) -> Result<FirstConnection, DbError> {
+    let Some(connection_id) = identity.hosted_connection_id else {
+        return Ok(FirstConnection::Ordinary);
+    };
+    let workspace_id = identity.workspace_id;
+    let Some(seen) =
+        peek_invite_awaiting_entry_in_tx(conn, workspace_id, connection_id, identity.token_id)
+            .await?
+    else {
+        return Ok(FirstConnection::Ordinary);
+    };
+    if !foundation_request {
+        return Ok(FirstConnection::Refused);
+    }
+    if !momo_settings::try_share_membership_state(conn, workspace_id).await? {
+        return Ok(FirstConnection::Busy);
+    }
+    let inviter = lock_inviter_in_tx(
+        conn,
+        workspace_id,
+        seen.channel_id,
+        seen.invited_by_member_id,
+    )
+    .await?;
+    let channel = invite_channel_ineligibility_in_tx(conn, workspace_id, seen.channel_id).await?;
+    match lock_invite_connection_in_tx(conn, workspace_id, connection_id)
+        .await?
+        .as_deref()
+    {
+        Some("detected") => {}
+        // A parallel first connection of the same credential finished while this one waited.
+        Some("active") => return Ok(FirstConnection::Ordinary),
+        _ => return Ok(FirstConnection::Refused),
+    }
+    // Here, before the invite, the credential and the agent's member row (module docs).
+    if !lock_invite_channel_seq_in_tx(conn, seen.channel_id).await? {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    }
+    let Some(invite) = lock_agent_invite_in_tx(conn, workspace_id, seen.id).await? else {
+        return Ok(FirstConnection::Refused);
+    };
+    if invite.status != AgentInviteStatus::Redeemed {
+        return Ok(FirstConnection::Refused);
+    }
+    let agent_live = lock_invite_credentials_and_agent_in_tx(
+        conn,
+        workspace_id,
+        connection_id,
+        invite.agent_member_id,
+    )
+    .await?;
+    let lost = if invite.overdue {
+        Some(AgentInviteClosedReason::FirstConnectTimeout)
+    } else if !invites_open {
+        Some(AgentInviteClosedReason::Disabled)
+    } else {
+        lost_condition(inviter, channel.is_none(), agent_live)
+    };
+    if let Some(reason) = lost {
+        close_as_in_tx(conn, &invite, reason).await?;
+        return Ok(FirstConnection::Refused);
+    }
+    if momo_auth::prove_invited_binding_in_tx(conn, identity).await? != HostedProof::Activated {
+        // Every condition above held under the locks, so this is not a state to commit half of.
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    }
+    seat_and_tell_in_tx(conn, &invite, identity.token_id).await?;
+    Ok(FirstConnection::Entered)
+}
+
+/// Everything entering writes beside the activation. Any failure is an `Err` and undoes the entry.
+async fn seat_and_tell_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+    token_id: Uuid,
+) -> Result<(), DbError> {
+    let (workspace_id, agent) = (invite.workspace_id, invite.agent_member_id);
+    if momo_auth::grant_hosted_channels_in_tx(
+        conn,
+        workspace_id,
+        invite.connection_id,
+        agent,
+        &[invite.channel_id],
+    )
+    .await?
+    .is_none()
+    {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    }
+    momo_agent::ensure_initial_mention_thread_read_grant_in_tx(
+        conn,
+        workspace_id,
+        invite.channel_id,
+        agent,
+        invite.invited_by_member_id,
+    )
+    .await?;
+    mark_agent_invite_entered_in_tx(conn, invite).await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.connection.activated")
+            .by(agent)
+            .about(agent)
+            .target("hosted_agent_connection", invite.connection_id)
+            .via_token(Some(token_id))
+            .with_schema(
+                "momo.hosted_agent.connection.activated.v1",
+                json!({"audience": HOSTED_AGENT_PORT_AUDIENCE}),
+            ),
+    )
+    .await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, momo_agent::AUDIT_CHANNELS_GRANTED)
+            .by(invite.invited_by_member_id)
+            .about(agent)
+            .target("hosted_agent_connection", invite.connection_id)
+            .with_schema(
+                momo_agent::AUDIT_CHANNELS_GRANTED_SCHEMA,
+                json!({
+                    "via": "agent_invite",
+                    "channel_ids": [invite.channel_id],
+                    "agent_invite_id": invite.id,
+                }),
+            ),
+    )
+    .await?;
+    let entered = audit_invite_in_tx(
+        conn,
+        invite,
+        "hosted_agent.invite.entered",
+        Some(agent),
+        Some(token_id),
+        json!({
+            "channel_id": invite.channel_id,
+            "invited_by_member_id": invite.invited_by_member_id,
+        }),
+    )
+    .await?;
+    let name: String =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(agent)
+            .fetch_one(&mut *conn)
+            .await?;
+    let line = momo_messaging::send_thread_notice_in_tx(
+        conn,
+        workspace_id,
+        NewMessage {
+            channel_id: invite.channel_id,
+            author_member_id: invite.invited_by_member_id,
+            message_type: MessageType::System,
+            body: Some(format!(
+                "「{}」 에이전트가 초대를 받고 들어왔어요.",
+                momo_agent::inert_display_name(&name)
+            )),
+            props: json!({
+                "source": ARRIVAL_SOURCE,
+                "agent_invite_id": invite.id,
+                "agent_member_id": agent,
+                "invited_by_member_id": invite.invited_by_member_id,
+            }),
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: Some(invite.id),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    // An existing message under this id means the line did not stand: nobody saw an arrival.
+    if line.deduped {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    }
+    record_invite_notices_in_tx(
+        conn,
+        invite,
+        &[invite.invited_by_member_id],
+        OwnerNoticeAction::InviteEntered,
+        entered,
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// IV5 5, IV-T9: the fixed text gives no secret-shaped string and no instance fact, and says the
+    /// two things a second use depends on.
+    #[test]
+    fn the_instructions_name_nothing_and_say_once() {
+        assert!(!INSTRUCTIONS.contains("momo_"));
+        assert!(!INSTRUCTIONS.contains("http"));
+        for needed in ["once", "agent_invite_busy", "Retry-After", "ten minutes"] {
+            assert!(INSTRUCTIONS.contains(needed), "{needed}");
+        }
+    }
+
+    #[test]
+    fn the_redeem_body_is_one_key() {
+        assert_eq!(parse_redeem_body(br#"{"code":"x"}"#).as_deref(), Some("x"));
+        for bad in [
+            &br#"{"code":"x","channelId":"y"}"#[..],
+            br#"{"code":1}"#,
+            br#"{}"#,
+            br#"["x"]"#,
+            b"",
+        ] {
+            assert_eq!(parse_redeem_body(bad), None);
+        }
+    }
+}
