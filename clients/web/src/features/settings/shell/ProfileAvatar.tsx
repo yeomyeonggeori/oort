@@ -50,7 +50,7 @@ export function ProfileAvatar({
       )}
     >
       {brandFace !== null ? (
-        <DefaultIdentityFace face={brandFace} fallback={initial} />
+        <DefaultIdentityFace face={brandFace} fallback={initial} px={PROFILE_AVATAR_PX[size]} />
       ) : imageSrc !== null ? (
         <img
           src={imageSrc}

@@ -113,7 +113,7 @@ function buildHarness(): Promise<HarnessBuild> {
           "https://example.test/welcome-kickoff-harness.js"
         ),
       },
-      loader: { ".png": "dataurl" },
+      loader: { ".png": "dataurl", ".webp": "dataurl" },
       logLevel: "silent",
     });
     const js = bundled.outputFiles[0]?.text;
