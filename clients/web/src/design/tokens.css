@@ -1581,13 +1581,13 @@
 @utility rounded-agent-face {
   border-radius: 28%;
 }
-/* 흰 면인 다섯째 단의 테. */
+/* 흰 면인 다섯째 단의 테. 그림자가 아니라 테두리로 긋는다: 겹친 얼굴(스레드 줄)이 두르는 `ring-2`도 그림자라 둘 중 하나가 사라진다. */
 @utility agent-face-outline {
-  box-shadow: inset 0 0 0 1.5px var(--agent-tone-line);
+  border: 1.5px solid var(--agent-tone-line);
 }
 /* 짙은 남색(첫째 단)은 남색 띠 위에서 윤곽이 묻힌다. 띠가 없는 테마에서는 투명이다. */
 @utility agent-face-band-edge {
-  box-shadow: inset 0 0 0 1px var(--band-line, transparent);
+  border: 1px solid var(--band-line, transparent);
 }
 
 /* 「응답 필요」의 글자 (#8107). 인박스 · 입력창 위 줄 · 부른 글 아래 한 장이 이 하나를 쓴다(`NeedsReply`). */
