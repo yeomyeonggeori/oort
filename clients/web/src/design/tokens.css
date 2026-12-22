@@ -161,7 +161,7 @@
   --on-agent-tone-5: var(--agent);
   --agent-tone-6: light-dark(var(--agent-teal), color-mix(in oklab, var(--agent-teal) 88%, #fffefc));
   --on-agent-tone-6: light-dark(#fffefc, #0d1a1c);
-  --agent-tone-7: light-dark(color-mix(in oklab, var(--agent-teal) 20%, #fffefc), color-mix(in oklab, var(--agent-teal) 26%, #12161d));
+  --agent-tone-7: light-dark(color-mix(in oklab, var(--agent-teal) 30%, #fffefc), color-mix(in oklab, var(--agent-teal) 26%, #12161d));
   --on-agent-tone-7: light-dark(color-mix(in oklab, var(--agent-teal) 78%, #0b0d12), var(--agent-teal));
 
   /* --- 사람 기본 아바타 여섯 색조 (#4148) ---------------------------------
