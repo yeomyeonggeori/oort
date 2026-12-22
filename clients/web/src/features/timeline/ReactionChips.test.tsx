@@ -244,7 +244,7 @@ it("내가 단 칩: 강조 바탕 + 강조색 글자(숫자) + 테두리 없음(
     const { mine } = mountChipRow();
     const own = classesOf(mine);
     expect(borderTokens(own)).toEqual([]);
-    expect(own).toContain("bg-accent-soft");
+    expect(own).toContain("bg-signal-soft");
     expect(own).not.toContain("bg-surface-muted");
     // 숫자 색은 칩(버튼)의 글자색이고 숫자 칸은 그것을 물려받는다(자기 색 클래스가 없다).
     expect(own).toContain("text-signal-text");
@@ -263,7 +263,7 @@ it("내가 단 칩: 강조 바탕 + 강조색 글자(숫자) + 테두리 없음(
     // 「테두리 없음」(2판 R-4): 테두리 클래스가 하나도 없다.
     expect(borderTokens(own)).toEqual([]);
     expect(own).toContain("bg-surface-muted");
-    expect(own).not.toContain("bg-accent-soft");
+    expect(own).not.toContain("bg-signal-soft");
     expect(own).toContain("text-ink-muted");
     expect(own).not.toContain("text-signal-text");
     expect(
@@ -278,7 +278,7 @@ it("내가 단 칩: 강조 바탕 + 강조색 글자(숫자) + 테두리 없음(
       differingTokens(classesOf(mine), classesOf(other))
     ).toEqual(
       new Set([
-        "bg-accent-soft",
+        "bg-signal-soft",
         "text-signal-text",
         "active:bg-surface-pressed",
         "bg-surface-muted",
@@ -588,7 +588,7 @@ describe("ReactionChips 2판: 수는 2부터 · 말풍선 꼴 알약 (#6974)", (
       expect(classesOf(chip)).not.toContain("tap-target");
       expect(borderTokens(classesOf(chip))).toEqual([]);
     }
-    expect(classesOf(chips[1])).toContain("bg-accent-soft");
+    expect(classesOf(chips[1])).toContain("bg-signal-soft");
     expect(classesOf(chips[2])).toContain("bg-surface-pressed");
     expect(classesOf(numberOf(chips[2]))).toContain("text-timestamp");
   });

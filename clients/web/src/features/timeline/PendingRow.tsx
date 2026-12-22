@@ -37,7 +37,7 @@ import {
   type SendMarkState,
 } from "./sendMark";
 import { useSendMarkPlacement } from "./useSendMarkPlacement";
-import type { BubbleView } from "./bubbleRows";
+import { attachmentBlock, type BubbleView } from "./bubbleRows";
 import { fadeConfirmedMark } from "./sendMarkFade";
 import { useSendArrive } from "./sendArrive";
 import { useTimelineLive } from "./timelineLiveContext";
@@ -298,6 +298,11 @@ export function PendingRow({
   const below = pendingBelow || failBelow;
   // 말풍선 꼴에서 글이 있으면 표시는 말풍선 옆 칸에 선다(`BubbleLine`의 `aside`). 첨부만 보낸 글은 줄 꼴의 아래 자리 그대로다.
   const inBubble = bubble !== undefined && hasText;
+  // 첨부는 확정된 줄과 같은 덩어리다(A-1 ~ A-4, #8054): 글 말풍선 아래 따로 서고, 시각은 맨 아래 덩어리에 한 번 선다. 첨부만 보낸 답장도
+  // 확정된 줄처럼 인용 머리만 말풍선에 선다.
+  const attachments = pending.attachments ?? [];
+  const bubbleShaped = inBubble || (bubble !== undefined && quote !== null);
+  const blocks = bubble !== undefined && attachments.length > 0 ? attachmentBlock(bubble, bubbleShaped) : undefined;
   // 내 글 등장(S-3, #7006): 말풍선이 서는 내 글만 보낸 시각으로 스스로 시작한다(`sendArrive.ts`). 큰 이모지는 자기 튐이 따로 있다.
   const arrives = inBubble && bubble?.side === "mine" && bubble.content !== "largeEmoji" && bubble.content !== "fullCard";
   useSendArrive(rowRef, arrives ? pending.clientMsgId : undefined, pending.createdAtMs, bubble?.showName);
@@ -354,7 +359,7 @@ export function PendingRow({
           data-bubble-flush={bubble?.flush ? "" : undefined}
           data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
           className={bubble ? "group relative bubble-row rounded-lg row-hover" : cn(
-            "flex gap-2 px-4 hover:bg-surface-hover active:bg-surface-pressed group relative",
+            "flex gap-2 mx-1 rounded-lg px-3 row-hover active:bg-surface-pressed group relative",
             // `press` 는 MessageRow 와 같이 본문 드래그 선택을 접는다. active 는 채움만.
             // 확정된 행과 **같은 다리**를 쓴다 (U4-6 리뷰 M-1). 이 자리는 `pt-3 pb-1`
             // /`py-1` 이라는 손으로 적은 값이었고, 그래서 묶음 안 간격이 8px(4+4)
@@ -396,13 +401,14 @@ export function PendingRow({
             )}
             {/* 인용은 본문을 싸는 카드의 윗칸이다(#5381 Q4) — 확정된 행과 같은 카드다. 에코가 카드를 안 그렸다가 seq가
                 도착하는 순간 모양이 바뀌면 읽는 사람 눈 아래에서 본문이 움직인다. `data-send-body`는 글 끝을 재는 상자다(#6852). */}
-            <BubbleLine view={bubble} plain={!inBubble} author={author} atMs={sentAtMs} aside={inBubble && (mark || actions) ? <>{mark}{actions}</> : undefined}>
+            <BubbleLine view={blocks && bubbleShaped ? blocks.textView : bubble} plain={!bubbleShaped} author={author} atMs={blocks ? null : sentAtMs} aside={inBubble && (mark || actions) ? <>{mark}{actions}</> : undefined}>
             <div ref={bodyRef} data-send-body="">
               <QuoteCardAround quote={quote} directory={directory}>
+                {/* 첨부만 보낸 답장은 인용 머리만 선 카드다(`QuoteCard`): 빈 본문을 넘기면 확정될 때 카드가 줄어든다(#8054). */}
                 {/* Same body renderer as the confirmed row (goal B8 H6): an echo that
                     showed raw asterisks and then re-flowed into bold the moment its seq
                     landed would move the text under the reader's eye. */}
-                <MessageBody
+                {hasText && <MessageBody
                   body={pending.body}
                   directory={directory}
                   // 흐림은 실패한 행만(#4468). 정상 전송이 흐렸다가 서버 사본에서 진해지면 그것이 색 깜빡임이다.
@@ -413,7 +419,7 @@ export function PendingRow({
                   bigEmoji={quote === null}
                   bigEmojiPopId={`pending:${pending.clientMsgId}`}
                   bigEmojiPopSelfGrantAtMs={pending.createdAtMs}
-                />
+                />}
               </QuoteCardAround>
             </div>
             </BubbleLine>
@@ -429,14 +435,17 @@ export function PendingRow({
                 거짓이 아니다 — 내려받기 버튼조차 진짜로 동작한다. 인용을 echo 에도
                 그리기로 한 것과 같은 이유이기도 하다: 여기서 안 그렸다가 seq 가
                 도착하는 순간 자라면 읽는 사람 눈 아래에서 본문이 밀린다. */}
-            {(pending.attachments?.length ?? 0) > 0 && (
+            {attachments.length > 0 && (
+              <BubbleLine view={bubble} plain={!blocks} bare author={author} atMs={sentAtMs}>
               <AttachmentList
+                bubble={blocks?.attachment}
                 channelId={pending.channelId}
-                attachments={pending.attachments ?? []}
+                attachments={attachments}
                 senderName={name}
                 muted={failed}
                 themeCard={{ authorKind: author?.kind ?? null, messageType: "text", authorName: name, mine: true, exportBlocked: false }}
               />
+              </BubbleLine>
             )}
             {below && !hasText && (
               <div data-send-below="" data-testid="pending-below">
@@ -452,7 +461,7 @@ export function PendingRow({
             )}
             {waitingMenu.offered && onDiscard && (
               // 기다리는 글의 지우기(#6852): 10초가 지난 뒤 줄에 올리거나 초점이 가면 뜨는 도구. 요청이 날아가 있는 동안에는 눌리지 않는다.
-              <span className="absolute right-0 top-0 hidden -translate-y-1/2 rounded-lg border border-line bg-surface-raised shadow-sm group-focus-within:flex group-hover:flex">
+              <span className="absolute right-0 top-0 hidden -translate-y-1/2 rounded-lg card-edge bg-surface-raised shadow-sm group-focus-within:flex group-hover:flex">
                 <IconButton
                   size="sm"
                   label={formatMessage("timeline.send.discard")}

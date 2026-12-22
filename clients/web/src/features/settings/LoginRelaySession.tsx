@@ -224,7 +224,7 @@ export function LoginRelaySession({
           >
             {start.userCode}
           </code>
-          <Button type="button" size="sm" variant="ghost" className="tap-target bg-surface shadow-sm" onClick={copyCode}>
+          <Button type="button" size="sm" variant="secondary" className="tap-target" onClick={copyCode}>
             {copied === "code" ? COPY.copied : COPY.copyCode}
           </Button>
         </div>

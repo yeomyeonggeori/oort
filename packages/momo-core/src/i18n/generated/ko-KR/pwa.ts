@@ -11,19 +11,19 @@ export const catalog: MessageCatalog = {
   "pwa.install.fullscreenHint": [
     {
       "type": 0,
-      "value": "홈 화면에 추가하면 주소창 없이 전체 화면으로 열립니다."
+      "value": "홈 화면에 추가하면 주소창 없이 전체 화면으로 열려요."
     }
   ],
   "pwa.install.iosShareHint": [
     {
       "type": 0,
-      "value": "공유 버튼에서 '홈 화면에 추가'를 고르면 주소창 없이 열립니다."
+      "value": "공유 버튼에서 '홈 화면에 추가'를 고르면 주소창 없이 열려요."
     }
   ],
   "pwa.update.ready": [
     {
       "type": 0,
-      "value": "새 버전이 준비됐습니다."
+      "value": "새 버전이 준비됐어요."
     }
   ],
   "pwa.update.reloadNow": [

@@ -192,7 +192,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
       fireEvent.press(screen.getByTestId('ai-connect-card-team-check'));
     });
     const result = await screen.findByTestId('ai-connect-card-team-result');
-    expect(String(result.props.children)).toContain('provider가 키를 거절했어요.');
+    expect(String(result.props.children)).toContain('AI 서비스가 키를 거절했어요.');
     expect(String(result.props.children)).toContain('API 키는 맥이나 웹에서 바꿀 수 있어요.');
     expect(pillText()).toBe(
       `상태 ${linkPill({link: LINK, offline: false, probe: PROBE_FAIL}).text}`,

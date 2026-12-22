@@ -10,14 +10,14 @@ import { desktopWorkHost, isDesktop } from "@/lib/tauri";
 import { useUpdateState, type LocalWorkSource } from "./store";
 
 // =============================================================================
-// 업데이트 뒤 다시 시작이 기다릴 「이 맥의 로컬 작업」을 모은다 (#5661). 판정은 코어
+// 업데이트 뒤 다시 시작할지 물을 때 끊길 「이 맥의 로컬 작업」을 모은다 (#5661). 판정은 코어
 // (`@momo/core/features/workbench/localWork`) 한 곳이고, 여기는 이미 있는 사실을 그 모양으로 옮기기만 한다:
 //
 //   터미널 칸   앱에 하나인 칸 관리자(`localSessions()`)의 지금 모습. 칸 상태 판정과 같은 입력(`paneAttention.ts`).
 //   작업 데몬   셸의 `work_host_status`. 못 읽으면 모름.
 //   그 세션     서버 원장(`useWorkSessions`)에서 이 맥 호스트(`registered.hostId`)의 세션만. 원장 읽기는 로그인한 셸에서
-//               `RestartWorkWatch`가 새 판을 받는 동안·설치 뒤에만 켠다(15초). 다른 워크스페이스에 등록된 데몬, 1분 넘게
-//               새로 못 읽은 원장, 로그인 전 연결 화면은 모름이다: 끊지 않는다.
+//               `RestartWorkWatch`가 새 판을 받는 동안 켜고(15초), 설치 뒤에는 묻는 화면이 떠 있을 때만
+//               `refresh`가 읽는다. 다른 워크스페이스에 등록된 데몬, 1분 넘게 새로 못 읽은 원장, 로그인 전 연결 화면은 모름이다: 카드가 「확인하지 못한 작업」으로 말한다.
 //
 // 다시 읽기(`refresh`)는 저장소의 판정 시계(5초)가 부른다. 두 가지를 직접 한다:
 //   - 원장: 질의의 주기 읽기는 창이 숨으면 멈춘다(React Query 기본, 이 앱은 바꾸지 않는다). 창을 메뉴 막대로 치워 둔 채 작업이
@@ -28,7 +28,7 @@ import { useUpdateState, type LocalWorkSource } from "./store";
 
 /** 원장을 이만큼 새로 못 읽었으면 모름이다(읽기 주기의 네 배). */
 export const LEDGER_FRESH_MS = 60_000;
-/** 기다리는 동안의 원장 읽기 주기. */
+/** 원장 읽기 주기: 받는 동안의 질의와, 묻는 화면이 떠 있는 동안의 `refresh`가 같이 쓴다. */
 export const LEDGER_POLL_WHILE_WAITING_MS = 15_000;
 /** 작업 데몬 상태를 다시 묻는 간격. */
 export const HOST_REFRESH_MS = 30_000;
@@ -106,8 +106,10 @@ export const localWorkSource: LocalWorkSource = {
 export function RestartWorkWatch() {
   const state = useUpdateState();
   const { workspaceId } = useSession();
-  const watching = isDesktop() && (state.kind === "installing" || state.kind === "installed");
-  const sessions = useWorkSessions(workspaceId, LEDGER_POLL_WHILE_WAITING_MS, watching);
+  const installing = isDesktop() && state.kind === "installing";
+  const watching = installing || (isDesktop() && state.kind === "installed");
+  // 주기 읽기는 받는 동안만이다. 「나중에」 뒤에는 설치를 마친 채 며칠을 갈 수 있다: 그때는 묻는 화면이 `refresh`로 읽는다(#8115).
+  const sessions = useWorkSessions(workspaceId, LEDGER_POLL_WHILE_WAITING_MS, installing);
   const data = sessions.data;
   const at = sessions.dataUpdatedAt;
   const refetch = sessions.refetch;

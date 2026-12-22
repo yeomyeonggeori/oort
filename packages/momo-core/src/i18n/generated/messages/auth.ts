@@ -243,10 +243,9 @@ export const messageKeys = [
   "auth.entry.incompleteClaim",
   "auth.entry.invalidAddress",
   "auth.entry.invalidScheme",
-  "auth.entry.noServersFound",
+  "auth.entry.more",
   "auth.entry.recentServers",
   "auth.entry.sameOriginHint",
-  "auth.entry.searchingServers",
   "auth.entry.tagline",
   "auth.entry.unsupportedClaim",
   "auth.failure.serverError",
@@ -757,10 +756,9 @@ export const argumentSpecs = {
   "auth.entry.incompleteClaim": {},
   "auth.entry.invalidAddress": {},
   "auth.entry.invalidScheme": {},
-  "auth.entry.noServersFound": {},
+  "auth.entry.more": {},
   "auth.entry.recentServers": {},
   "auth.entry.sameOriginHint": {},
-  "auth.entry.searchingServers": {},
   "auth.entry.tagline": {},
   "auth.entry.unsupportedClaim": {},
   "auth.failure.serverError": {},
@@ -1216,10 +1214,9 @@ export interface MessageArgs {
   "auth.entry.incompleteClaim": Record<string, never>;
   "auth.entry.invalidAddress": Record<string, never>;
   "auth.entry.invalidScheme": Record<string, never>;
-  "auth.entry.noServersFound": Record<string, never>;
+  "auth.entry.more": Record<string, never>;
   "auth.entry.recentServers": Record<string, never>;
   "auth.entry.sameOriginHint": Record<string, never>;
-  "auth.entry.searchingServers": Record<string, never>;
   "auth.entry.tagline": Record<string, never>;
   "auth.entry.unsupportedClaim": Record<string, never>;
   "auth.failure.serverError": Record<string, never>;

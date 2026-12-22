@@ -229,7 +229,7 @@ const SLIDE_GAP = 2;
 export function slideToolbarDown(input: {
   bar: ToolbarRect;
   row: Pick<DOMRect, "top" | "bottom">;
-  scroller: Pick<DOMRect, "bottom" | "height"> | null;
+  scroller: (Pick<DOMRect, "bottom" | "height"> & Partial<Pick<DOMRect, "top">>) | null;
   text: readonly ToolbarRect[];
 }): number | null {
   const { bar, row, scroller } = input;
@@ -242,7 +242,8 @@ export function slideToolbarDown(input: {
     .filter((text) => text.left < bar.right && text.right > bar.left && text.bottom > text.top)
     .map((text) => [text.top - height, text.bottom] as const)
     .sort((a, b) => a[0] - b[0]);
-  let top = bar.top;
+  // 위 자리가 스크롤러 위로 잘리면 스크롤러 안에서 찾기 시작한다.
+  let top = scroller && scroller.height > 0 ? Math.max(bar.top, scroller.top ?? bar.top) : bar.top;
   let limit = lowest;
   let moved = false;
   for (const [from, to] of walls) {
@@ -256,7 +257,7 @@ export function slideToolbarDown(input: {
     }
   }
   if (top > limit) return null;
-  if (!moved) return 0; // 위 자리가 이미 비어 있다
+  if (!moved) return top - bar.top; // 찾기 시작한 자리가 이미 비어 있다
   return top + Math.min(SLIDE_GAP, (limit - top) / 2) - bar.top;
 }
 
@@ -275,6 +276,10 @@ function shiftedRight(bar: ToolbarRect, by: number): ToolbarRect {
  * ① 위 자리가 앞 이웃 글자를 안 덮으면 위 그대로 ② 덮고 아래 자리가 비면 뒤집는다(1차 수리) ③ 위·아래 모두 막히면 행 안쪽의 빈 창으로 민다
  * ④ 창이 없으면 위 그대로다. 글줄 끝이 막대 왼쪽 끝에 1~2px 닿는 경계는 막대를 오른쪽으로 비껴(1px, 2px) 먼저 ①②를, 그다음 ③을 다시 해 본다 — 움직임이
  * 작은 쪽(비끼기 < 밀기)이 먼저다. 이웃 글자는 **필요할 때만** 재도록 함수로 받는다.
+ *
+ * 말풍선(`bubble`, #8057): 막대가 말풍선 모서리에서 화면 가운데 쪽으로 뻗으므로 그 밑에는 앞 글 · 앞 글의 시각이 서고, 아래 자리에는 자기 시각이 선다.
+ * ①~③이 모두 막히면 막대를 자기 줄의 빈 옆자리로 민다: 자기 글(시각까지)을 다 비킨 곳 → 말풍선만 비킨 곳(자기 시각 위) → 제 모서리. 뒤의 둘은 **이웃의
+ * 글자만** 벽으로 본다. 말풍선 줄은 이웃 글줄 사이가 56px 이상이라 42px 막대가 늘 들어간다 — 남의 글은 덮지 않는다.
  */
 export function placeToolbar(input: {
   bar: ToolbarRect;
@@ -283,10 +288,21 @@ export function placeToolbar(input: {
   prevText: () => readonly ToolbarRect[];
   selfText: () => readonly ToolbarRect[];
   nextText: () => readonly ToolbarRect[];
+  /** 말풍선 꼴의 줄이면 준다. `mine`은 말풍선이 선 쪽(참 = 오른쪽), `box`는 말풍선(넓은 카드면 줄), `bounds`는 막대가 넘지 않을 가로 끝이다. */
+  bubble?: { mine: boolean; box: Pick<DOMRect, "left" | "right">; bounds: Pick<DOMRect, "left" | "right"> };
 }): { below: boolean; slide: number; nudge: number } {
-  const prevText = once(input.prevText);
-  const nextText = once(input.nextText);
-  const { row, scroller } = input;
+  const { row, scroller, bubble } = input;
+  const selfText = once(input.selfText);
+  const prevOnly = once(input.prevText);
+  const nextOnly = once(input.nextText);
+  const others = () => [...prevOnly(), ...nextOnly()];
+  // 말풍선에서는 자기 줄의 이름 · 시각 · 꼬리(반응 · 답글 줄 · 첨부)가 위 · 아래 자리에 선다: 그 글자도 벽이다.
+  const prevText = () => (bubble ? [...prevOnly(), ...selfText()] : prevOnly());
+  const nextText = () => (bubble ? [...selfText(), ...nextOnly()] : nextOnly());
+  if (bubble && row && scroller && toolbarClipsScrollerTop(input.bar, scroller)) {
+    const below = belowStraddleRect(input.bar, row);
+    if (nextText().some((text) => rectsIntersect(below, text))) return placeBesideBubble({ ...input, row, bubble, selfText, others });
+  }
   const offsets = [0, ...NUDGE_STEPS];
   // 뒤집기·위 그대로: 위 자리가 앞 이웃 글자를 덮지 않거나, 덮어도 뒤집을 수 있을 때.
   for (const nudge of offsets) {
@@ -301,12 +317,52 @@ export function placeToolbar(input: {
         bar: shiftedRight(input.bar, nudge),
         row,
         scroller,
-        text: [...prevText(), ...input.selfText(), ...nextText()],
+        text: [...others(), ...selfText()],
       });
       if (slide !== null) return { below: false, slide, nudge };
     }
+    if (bubble) return placeBesideBubble({ ...input, row, bubble, selfText, others });
   }
   return { below: false, slide: 0, nudge: 0 };
+}
+
+/** 옆으로 비켜 선 막대와 자기 글 사이의 틈(px). 머리 줄의 이름과 시각 사이와 같다. */
+const BESIDE_GAP = 8;
+
+/** 말풍선 옆자리(`placeToolbar` 머리말). 위가 스크롤러에 잘린 막대는 같은 옆자리의 아래쪽을 먼저 본다(뒤집는 옛 규칙 #1743 H-4 그대로). */
+function placeBesideBubble(input: {
+  bar: ToolbarRect;
+  row: Pick<DOMRect, "top" | "bottom">;
+  scroller: Pick<DOMRect, "top" | "bottom" | "height"> | null;
+  bubble: { mine: boolean; box: Pick<DOMRect, "left" | "right">; bounds: Pick<DOMRect, "left" | "right"> };
+  selfText: () => readonly ToolbarRect[];
+  others: () => readonly ToolbarRect[];
+}): { below: boolean; slide: number; nudge: number } {
+  const { bar, row, scroller, bubble } = input;
+  const self = input.selfText();
+  const clipped = scroller !== null && toolbarClipsScrollerTop(bar, scroller);
+  const clearOf = (left: number, right: number, gap: number) =>
+    bubble.mine ? left - gap - bar.right : right + gap - bar.left;
+  const all = clearOf(
+    Math.min(bubble.box.left, ...self.map((text) => text.left)),
+    Math.max(bubble.box.right, ...self.map((text) => text.right)),
+    BESIDE_GAP
+  );
+  const candidates = [
+    { nudge: all, text: [...input.others(), ...self] },
+    { nudge: clearOf(bubble.box.left, bubble.box.right, 0), text: input.others() },
+    { nudge: 0, text: input.others() },
+  ];
+  for (const { nudge, text } of candidates) {
+    const moved = shiftedRight(bar, nudge);
+    if (moved.left < bubble.bounds.left - 0.5 || moved.right > bubble.bounds.right + 0.5) continue;
+    const below = belowStraddleRect(moved, row);
+    const fits = !scroller || scroller.height <= 0 || below.bottom <= scroller.bottom;
+    if (clipped && fits && !text.some((rect) => rectsIntersect(below, rect))) return { below: true, slide: 0, nudge };
+    const slide = slideToolbarDown({ bar: moved, row, scroller, text });
+    if (slide !== null) return { below: false, slide, nudge };
+  }
+  return { below: clipped, slide: 0, nudge: 0 };
 }
 
 // =============================================================================
@@ -376,19 +432,36 @@ export function clampToolbarNudge(bar: ToolbarRect, scroller: Pick<DOMRect, "lef
   return nudge;
 }
 
-/** 같은 목록(`root`) 안에서 문서 순서로 센 앞·뒤 한 칸(행·시스템 줄). */
+/** 행 사이에 서는 구분 줄(읽음 경계 · 날짜 · 복구). 이웃 칸으로 세지는 않지만 그 글자도 막대의 벽이다(#8057). */
+const TOOLBAR_DIVIDER_SELECTOR =
+  '[data-testid="unread-divider"], [data-testid="day-divider"], [data-testid="recovery-divider"]';
+
+/**
+ * 같은 목록(`root`) 안에서 문서 순서로 센 앞·뒤 한 칸(행·시스템 줄)과, 그 칸과 이 행 **사이에 선** 구분 줄(#8057).
+ * 구분 줄을 세지 않던 동안 막대가 「새 메시지 9개, 여기까지 읽음」을 덮었다.
+ */
 export function toolbarNeighbors(
   row: Element,
   root: ParentNode
-): { prev: Element | null; next: Element | null } {
-  const items = Array.from(root.querySelectorAll(TOOLBAR_NEIGHBOR_SELECTOR));
+): { prev: Element | null; next: Element | null; before: Element[]; after: Element[] } {
+  const items = Array.from(
+    root.querySelectorAll(`${TOOLBAR_NEIGHBOR_SELECTOR}, ${TOOLBAR_DIVIDER_SELECTOR}`)
+  );
   const index = items.indexOf(row);
-  if (index < 0) return { prev: null, next: null };
-  return { prev: items[index - 1] ?? null, next: items[index + 1] ?? null };
+  if (index < 0) return { prev: null, next: null, before: [], after: [] };
+  const walk = (step: 1 | -1) => {
+    const dividers: Element[] = [];
+    let at = index + step;
+    for (; items[at]?.matches(TOOLBAR_DIVIDER_SELECTOR); at += step) dividers.push(items[at]!);
+    return { neighbor: items[at] ?? null, dividers };
+  };
+  const above = walk(-1);
+  const below = walk(1);
+  return { prev: above.neighbor, next: below.neighbor, before: above.dividers, after: below.dividers };
 }
 
 /**
- * 이웃 칸의 글자가 선 자리들. 글자를 재는 상자는 시스템 줄이면 줄 자신, 행이면 머리 줄(이름·시각)과 본문이 든 `[data-row-body]`다.
+ * 이웃 칸의 글자가 선 자리들. 글자를 재는 상자는 시스템 줄 · 구분 줄이면 줄 자신, 행이면 머리 줄(이름·시각)과 본문이 든 `[data-row-body]`다.
  * 글 노드마다 한 번 `getClientRects()` 를 불러 **줄마다 한 조각**(그 줄의 첫 글자 왼쪽 ~ 끝 글자 오른쪽)을 얻는다: 글자마다 Range 를
  * 만들지 않아 긴 메시지에서도 싸고, 줄 끝 빈 칸만큼 넉넉하게 재므로 글자 단위 자(겹침 단정)가 겹침을 찾는 곳에서는 늘 여기도 겹친다.
  * 노드 전체를 한 Range 로 잡지 않는 이유: 블록 자식의 **상자**(폭 전체)가 같이 나와 빈 곳에서 뒤집게 된다.
@@ -397,7 +470,7 @@ export function toolbarNeighbors(
 export function neighborTextRects(item: Element | null): DOMRect[] {
   if (!item) return [];
   const box =
-    item.getAttribute("data-testid") === "system-line"
+    item.getAttribute("data-testid") === "system-line" || item.matches(TOOLBAR_DIVIDER_SELECTOR)
       ? item
       : item.querySelector("[data-row-body]");
   if (!box) return [];
@@ -409,6 +482,8 @@ export function neighborTextRects(item: Element | null): DOMRect[] {
     if (!(node.textContent ?? "").trim()) continue;
     // 말풍선 꼴에서는 막대가 본문 상자 안(말풍선 닻)에 선다(#6966): 막대 자신의 글자는 벽이 아니다.
     if (node.parentElement?.closest('[role="toolbar"]')) continue;
+    // 접힌 「자세히」 안의 글은 그려지지 않는데 상자는 잡힌다(#8057): 보이지 않는 글은 벽이 아니다.
+    if (node.parentElement?.checkVisibility?.() === false) continue;
     const range = doc.createRange();
     range.selectNodeContents(node);
     if ((range as Partial<Range>).getClientRects === undefined) return rects;

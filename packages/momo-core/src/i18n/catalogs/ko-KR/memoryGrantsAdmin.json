@@ -30,6 +30,7 @@
   "memoryGrantsAdmin.field.executionPlace": "실행 위치",
   "memoryGrantsAdmin.field.managedBy": "관리하는 사람",
   "memoryGrantsAdmin.field.model": "누구의 권한으로 AI를 쓰나요?",
+  "memoryGrantsAdmin.field.modelName": "모델",
   "memoryGrantsAdmin.field.owner": "에이전트 소유자",
   "memoryGrantsAdmin.notice.openListAction": "허용 목록 열기",
   "memoryGrantsAdmin.notice.revokeButton": "허용 취소",
@@ -62,6 +63,7 @@
   "memoryGrantsAdmin.switch.ariaLabel": "{name} 팀 기억 허용",
   "memoryGrantsAdmin.value.callableAnyone": "팀원 누구나",
   "memoryGrantsAdmin.value.callableOnlyPerson": "{name} 님만",
+  "memoryGrantsAdmin.value.modelNamed": "모델 {name}",
   "memoryGrantsAdmin.value.noOwner": "지정 안 됨",
   "memoryGrantsAdmin.value.ownerComputer": "{name} 님의 컴퓨터",
   "memoryGrantsAdmin.value.personName": "{name} 님"

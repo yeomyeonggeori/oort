@@ -38,7 +38,7 @@ const ALLOWED: readonly Allowed[] = [
   { file: "features/agents/RequestThoughtLine.tsx", includes: "연결이 끊겼어요", why: "실시간 소켓(`!live`)이 끊긴 것을 말한다: 막지 않는 원인이고 문장도 그 원인 그대로다" },
   { file: "features/workbench/agent/agentPaneSource.tsx", includes: "새 진행을 받지 못하고", why: "실시간 소켓(`connStatus`)이 끊겨 새 진행을 받지 못하는 것을 말한다: 막지 않는 원인이고 문장도 그 원인 그대로다" },
   // 가입 · 연결 화면(ClaimPage · ConnectPage)의 오프라인 문장은 사전으로 옮겨졌다(#6065): 문장이 사는 사전 파일에서 지킨다.
-  { file: AUTH_CATALOG, includes: "오프라인입니다", why: DEVICE_CERTAIN },
+  { file: AUTH_CATALOG, includes: "오프라인이에요", why: DEVICE_CERTAIN },
   { file: AUTH_CATALOG, includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
   { file: AUTH_CATALOG, includes: "모든 연결이 끊겨요", why: NOT_APP_SERVER },
   { file: AUTH_CATALOG, includes: "이 연결을 쓰던 도구는 바로 끊겨요", why: NOT_APP_SERVER },
@@ -59,9 +59,12 @@ const ALLOWED: readonly Allowed[] = [
   { file: "features/work/WorkSessionDetail.tsx", includes: "호스트 연결이 끊긴", why: NOT_APP_SERVER },
   { file: "features/work/controlStream.ts", includes: "호스트 연결이 끊겨 이 세션을", why: NOT_APP_SERVER },
   { file: "features/work/controlStream.ts", includes: "호스트 연결이 끊겨 화면을 돌려", why: NOT_APP_SERVER },
-  { file: "features/work/displayStream.ts", includes: "화면 연결이 끊겼습니다", why: NOT_APP_SERVER },
+  { file: "features/work/displayStream.ts", includes: "화면 연결이 끊겼어요", why: NOT_APP_SERVER },
   { file: "features/work/displayStream.ts", includes: "호스트 연결이 끊겨 화면을", why: NOT_APP_SERVER },
   { file: "features/work/observerStream.ts", includes: "호스트 연결이 끊겨 관전할", why: NOT_APP_SERVER },
+  { file: "features/work/observerStream.ts", includes: "출력 연결이 끊겼어요", why: NOT_APP_SERVER },
+  { file: "features/work/ObserverTerminal.tsx", includes: "팀원의 화면이 그 자리에서 끊겨요", why: NOT_APP_SERVER },
+  { file: SETTINGS_CATALOG, includes: "호스트 연결이 끊기면", why: NOT_APP_SERVER },
 ];
 
 function sourceFiles(dir: string): string[] {

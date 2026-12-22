@@ -303,7 +303,7 @@ describe("which row carries the notice", () => {
 describe("copy", () => {
   it("names the provider that served the turn, never an attempt number", () => {
     expect(cascadeServedSubject(ko, parseCascadeFallback(frame())!)).toBe(
-      "gateway.dawn.internal:8443 프로바이더"
+      "gateway.dawn.internal:8443 AI 서비스"
     );
   });
 
@@ -312,19 +312,19 @@ describe("copy", () => {
   // position is a credential's identity, settings/chainModel.ts rule 1), so the
   // survivor at position 2 is the SECOND provider tried and the 연결 순서 list
   // labels it "2차" while the frame carries `to: 2`. The old text announced
-  // "3차 프로바이더로 처리됨" for a 3차 that does not exist on that screen.
+  // "3차 AI 서비스로 처리됨" for a 3차 that does not exist on that screen.
   it("says nothing numeric about a hop that survived a gap-making delete", () => {
     const gapped = parseCascadeFallback(
       frame({ from: 0, to: 2, to_endpoint_label: "backup.dawn.internal" })
     )!;
     const text = cascadeNoticeText(ko, [gapped])!;
-    expect(text).toBe("backup.dawn.internal 프로바이더로 처리됨 (응답 없음)");
+    expect(text).toBe("backup.dawn.internal AI 서비스로 처리됨 (응답 없음)");
     expect(text).not.toContain("차");
   });
 
   it("says which provider served the turn and why the first did not", () => {
     expect(cascadeNoticeText(ko, [parseCascadeFallback(frame())!])).toBe(
-      "gateway.dawn.internal:8443 프로바이더로 처리됨 (응답 없음)"
+      "gateway.dawn.internal:8443 AI 서비스로 처리됨 (응답 없음)"
     );
   });
 
@@ -343,7 +343,7 @@ describe("copy", () => {
       )!,
     ];
     expect(cascadeNoticeText(ko, hops)).toBe(
-      "backup.dawn.internal 프로바이더로 처리됨 (전환 2번, 마지막 사유: 요청 한도 초과)"
+      "backup.dawn.internal AI 서비스로 처리됨 (전환 2번, 마지막 사유: 요청 한도 초과)"
     );
   });
 
@@ -352,7 +352,7 @@ describe("copy", () => {
   it("hedges rather than numbering when the server sent no label", () => {
     expect(
       cascadeNoticeText(ko, [parseCascadeFallback(frame({ to_endpoint_label: "" }))!])
-    ).toBe("예비 프로바이더로 처리됨 (응답 없음)");
+    ).toBe("예비 AI 서비스로 처리됨 (응답 없음)");
   });
 
   // Absence of a notice is absence of evidence: there is no REST history for
@@ -369,9 +369,9 @@ describe("copy", () => {
     expect(cascadeReasonLabel(ko, "provider_status_503")).toBe("서버 오류 503");
   });
 
-  it("names an unmapped reason as the server's report, never bare", () => {
+  it("never prints an unmapped machine reason (#8058)", () => {
     expect(cascadeReasonLabel(ko, "brand_new_label")).toBe(
-      "서버가 보고한 사유: brand_new_label"
+      "알 수 없는 이유"
     );
   });
 
@@ -385,7 +385,7 @@ describe("copy", () => {
         frame({ from: 1, to: 2, to_endpoint_label: "backup.dawn.internal" })
       )!,
     ];
-    expect(cascadeRouteText(ko, hops)).toBe("api.anthropic.com에서 넘어왔습니다");
+    expect(cascadeRouteText(ko, hops)).toBe("api.anthropic.com에서 넘어왔어요");
   });
 
   it("stays silent rather than half-naming a route", () => {

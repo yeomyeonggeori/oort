@@ -7270,6 +7270,8 @@ export interface Approval {
    * 할 말은 「무엇을 허가하는가」 한마디다 (#3729).
    */
   workspaceActionId?: string;
+  /** 행동이 가리키는 멤버(`payload.action.pins.target`). 뜻은 행동마다 다르다: 결정자인 행동은 `channelAsks.ts`가 가른다. */
+  pinnedTargetId?: string;
   /**
    * 서버가 판정한 결정 자리 (ADR-0186 v6 R-f, #4763). 옛 서버는 보내지 않으므로
    * **없을 수 있고, 없음은 `inline`이 아니다** — 화면은 지금처럼 읽는다.
@@ -7326,6 +7328,12 @@ function workspaceActionIdFromPayload(payload: unknown): string | undefined {
   return id !== undefined && id !== "" ? id : undefined;
 }
 
+/** `payload.action.pins.target` — 카드에 못 박힌 멤버가 있는 행동에만 있다. */
+function pinnedTargetFromPayload(payload: unknown): string | undefined {
+  const target = str(record(record(record(payload)?.["action"])?.["pins"]), "target")?.trim();
+  return target !== undefined && target !== "" ? target : undefined;
+}
+
 function toApproval(value: unknown): Approval {
   const approval: Approval = {
     id: wireStr(value, "id", "id") as string,
@@ -7346,6 +7354,8 @@ function toApproval(value: unknown): Approval {
   if (execution !== null) approval.execution = execution;
   const workspaceActionId = workspaceActionIdFromPayload(record(value)?.["payload"]);
   if (workspaceActionId !== undefined) approval.workspaceActionId = workspaceActionId;
+  const pinnedTargetId = pinnedTargetFromPayload(record(value)?.["payload"]);
+  if (pinnedTargetId !== undefined) approval.pinnedTargetId = pinnedTargetId;
   const isReversible = wireBool(value, "is_reversible", "isReversible");
   if (isReversible !== undefined) approval.isReversible = isReversible;
   const decidedBy = wireStr(value, "decided_by", "decidedBy");
@@ -9003,10 +9013,10 @@ export type AgentToolCatalogRead =
   | { kind: "unknown"; message: string; reasonRef?: NetworkErrorRef };
 
 export const AGENT_TOOL_CATALOG_FORBIDDEN =
-  "이 계정으로는 이 에이전트의 도구 허용을 바꿀 수 없습니다.";
+  "이 계정으로는 이 에이전트의 도구 허용을 바꿀 수 없어요.";
 
 export const AGENT_TOOL_CATALOG_UNKNOWN =
-  "도구 목록을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.";
+  "도구 목록을 불러오지 못했어요. 연결을 확인하고 다시 시도하세요.";
 
 /**
  * Workspace tool catalog for Agent Hub enabledTools editing (UX-R4a).

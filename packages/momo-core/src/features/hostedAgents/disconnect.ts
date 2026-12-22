@@ -235,7 +235,7 @@ export function disconnectStartGate(
   connection: HostedAgentConnection | null
 ): HostedGate {
   if (connection === null) {
-    return { allowed: false, blockedCopy: "이 에이전트에는 호스티드 연결이 없어요." };
+    return { allowed: false, blockedCopy: "이 에이전트에는 외부 연결이 없어요." };
   }
   switch (connection.status) {
     case "detected":
@@ -245,13 +245,13 @@ export function disconnectStartGate(
       return {
         allowed: false,
         blockedCopy:
-          "아직 이 에이전트가 한 번도 다이얼인하지 않아 해제할 권한이 없어요. 그대로 두면 연결 값이 만료돼요.",
+          "이 에이전트가 아직 한 번도 접속하지 않아 끊을 권한이 없어요. 그대로 두면 연결 값이 만료돼요.",
       };
     case "expired":
       return {
         allowed: false,
         blockedCopy:
-          "연결 값이 만료돼 이미 아무 권한도 열려 있지 않아요. 정리할 AI 회사 설정이 있으면 AI 회사 화면에서 직접 지우세요.",
+          "연결 값이 만료돼 열려 있는 권한이 없어요. AI 회사에 남은 설정이 있으면 그 화면에서 직접 지우세요.",
       };
     case "cleanup_pending":
       return {
@@ -299,7 +299,7 @@ export function terminalGate(
   artifacts: readonly HostedCleanupArtifact[]
 ): HostedGate {
   if (connection === null) {
-    return { allowed: false, blockedCopy: "이 에이전트에는 호스티드 연결이 없어요." };
+    return { allowed: false, blockedCopy: "이 에이전트에는 외부 연결이 없어요." };
   }
   if (connection.status === "disconnected") {
     return { allowed: false, blockedCopy: "이 연결은 이미 해제됐어요." };
@@ -352,7 +352,7 @@ export function revokeFacts(
   }
   return [
     {
-      key: "자격증명",
+      key: "연결 값",
       value:
         "폐기됐어요. 이 연결이 쓰던 값으로는 어떤 요청도 통과하지 못하고, 도구 목록도 열리지 않아요.",
     },
@@ -364,14 +364,14 @@ export function revokeFacts(
     {
       key: "진행 중이던 작업",
       value:
-        "정리됐어요. 이미 넘겨 둔 작업의 점유가 풀렸고, 다음 폴링이 아니라 그 자리에서 멈췄어요.",
+        "맡겨 둔 작업은 그 자리에서 멈췄어요.",
     },
   ];
 }
 
 // ---- 문구 -------------------------------------------------------------------
 
-export const DISCONNECT_SECTION_TITLE = "호스티드 연결";
+export const DISCONNECT_SECTION_TITLE = "외부 연결";
 
 /**
  * 탭 머리의 한 문단.
@@ -382,22 +382,22 @@ export const DISCONNECT_SECTION_TITLE = "호스티드 연결";
  * 실행하는 에이전트입니다」)과 정면으로 어긋났다.
  */
 export const DISCONNECT_SECTION_LEAD =
-  "호스티드 연결은 다른 곳에서 돌고 있는 에이전트를 이 워크스페이스에 들인 것이에요. 해제는 oort 쪽 권한을 즉시 끊는 일과, AI 회사에 남은 설정을 사람이 정리했는지 확인하는 일 두 걸음이에요.";
+  "다른 곳에서 도는 에이전트를 이 워크스페이스에 연결한 것이에요. 해제하면 oort 쪽 권한이 바로 끊기고, AI 회사에 남은 설정은 직접 정리한 뒤 확인해요.";
 
 /** 해제를 시작하기 전 화면이 반드시 나눠 말해야 하는 두 문단 중 첫째. */
 export const DISCONNECT_IMMEDIATE_HEADLINE = "지금 바로 일어나는 일";
 
 export const DISCONNECT_IMMEDIATE_ITEMS: readonly string[] = [
-  "이 연결의 자격증명이 폐기되고, 그 값으로는 아무 요청도 통과하지 못해요.",
+  "이 연결에 쓰던 값이 폐기되고, 그 값으로는 아무 요청도 통과하지 못해요.",
   "전용 에이전트가 일시정지되어 멘션에도 응답하지 않아요.",
-  "이미 넘겨 둔 작업의 점유가 풀리고 그 자리에서 멈춰요.",
+  "맡겨 둔 작업은 그 자리에서 멈춰요.",
 ];
 
 /** 둘째 문단. **이 버튼이 하지 않는 일**을 같은 크기로 적는다. */
 export const DISCONNECT_NOT_DONE_HEADLINE = "이 버튼이 하지 않는 일";
 
 export const DISCONNECT_NOT_DONE_ITEMS: readonly string[] = [
-  "AI 회사에 만들어 둔 커넥터, 플러그인, routine, 봇은 그대로 남아요. oort는 AI 회사 안에 손을 넣지 못해요.",
+  "AI 회사에 만들어 둔 커넥터, 플러그인, 루틴, 봇은 그대로 남아요. oort가 대신 지울 수 없어요.",
   "이 기기에 받아 둔 플러그인 파일도 그대로 남아요.",
   "지금까지 나눈 대화, 채널, 작업 기록은 하나도 지워지지 않아요.",
 ];
@@ -414,7 +414,7 @@ export const DISCONNECT_HISTORY_NOTE =
 export const DISCONNECT_START_LABEL = "연결 해제 시작";
 
 export const DISCONNECT_START_QUESTION =
-  "이 연결의 자격증명을 지금 폐기하고 정리 확인을 시작해요. 폐기는 되돌릴 수 없고, 다시 쓰려면 새 연결을 만들어야 해요.";
+  "이 연결에 쓰던 값을 지금 폐기하고 정리 확인을 시작해요. 폐기는 되돌릴 수 없고, 다시 쓰려면 새 연결을 만들어야 해요.";
 
 export const DISCONNECT_START_CONFIRM_LABEL = "폐기하고 시작";
 
@@ -434,7 +434,7 @@ export const CLEANUP_LEAD =
 
 /** 한 줄을 확인해도 다른 줄이 닫히지 않는다는 사실. 목록 머리에 상시 노출된다. */
 export const CLEANUP_INDEPENDENCE_NOTE =
-  "항목은 서로 대신하지 않아요. 커넥터를 제거해도 로컬 파일 줄은 열린 채 남고, routine을 꺼 두는 것은 제거가 아니에요.";
+  "항목은 서로 대신하지 않아요. 커넥터를 제거해도 이 기기의 파일은 따로 확인해야 하고, 루틴은 꺼 두는 것만으로는 제거가 아니에요.";
 
 /**
  * 오프라인일 때 목록 머리에 한 번 서는 문장.
@@ -535,7 +535,7 @@ export function disconnectLiveMessage(
   connection: HostedAgentConnection | null,
   artifacts: readonly HostedCleanupArtifact[]
 ): string {
-  if (connection === null) return "이 에이전트에는 호스티드 연결이 없어요.";
+  if (connection === null) return "이 에이전트에는 외부 연결이 없어요.";
   switch (connection.status) {
     case "cleanup_pending": {
       const progress = cleanupProgress(artifacts);
@@ -544,6 +544,6 @@ export function disconnectLiveMessage(
     case "disconnected":
       return "이 연결은 해제됐어요.";
     default:
-      return "이 연결은 아직 살아 있어요. 해제를 시작하면 자격증명이 폐기돼요.";
+      return "이 연결은 아직 살아 있어요. 해제를 시작하면 연결 값이 폐기돼요.";
   }
 }

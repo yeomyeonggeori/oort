@@ -131,7 +131,7 @@ export const catalog: MessageCatalog = {
   "workItems.card.reject": [
     {
       "type": 0,
-      "value": "Decline"
+      "value": "Reject"
     }
   ],
   "workItems.card.until": [

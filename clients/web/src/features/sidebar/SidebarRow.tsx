@@ -42,6 +42,8 @@ const rowClass =
   "tap-target sidebar-row flex w-full items-center text-left focus-visible:focus-ring";
 
 const inactiveClass = "hover:bg-surface-hover active:bg-surface-pressed";
+/** 링크가 아니라 단추인 사이드바 줄(`SidebarAgentDmRow`)이 같은 상자 · 같은 가리킴을 쓴다. */
+export const SIDEBAR_ROW_REST_CLASS = cn(rowClass, inactiveClass);
 const activeClass =
   "band-surface sidebar-row-selected text-ink active:bg-surface-pressed";
 

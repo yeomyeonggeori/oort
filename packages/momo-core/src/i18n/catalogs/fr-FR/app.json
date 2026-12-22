@@ -21,5 +21,7 @@
   "app.shortcutHelp.reopenHint": "Appuyez sur {key} pour rouvrir",
   "app.shortcutGroup.navigation": "Navigation",
   "app.shortcutGroup.actions": "Rédaction et actions",
-  "app.shortcutGroup.rows": "Lignes de message"
+  "app.shortcutGroup.rows": "Lignes de message",
+  "app.load.failed": "Impossible de charger cet écran",
+  "app.load.retry": "Réessayer"
 }

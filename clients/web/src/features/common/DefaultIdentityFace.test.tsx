@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// 기본 신원(코메토)의 얼굴을 그리는 부품마다 **실제 한 변과 그림 종류**를 잰다 (#6826, ADR-0201 증보 KM14).
-// 32px 미만 자리에 캐릭터 그림(배지 래스터)이 서면 빨개진다.
+// 기본 신원(코메토)의 얼굴을 그리는 부품마다 **실제 한 변과 그림**을 잰다 (#6826, 새 그림 #8179).
+// 64 아래는 얼굴, 64부터 가슴 위다. 옛 고리 마크(SVG)가 남아 있거나 큰 자리에 얼굴만 서면 빨개진다.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -66,18 +66,13 @@ function render(element: ReactElement): HTMLElement {
   return host;
 }
 
-/** 그 상자 안에 실제로 선 그림: 배지 래스터 · 작은 마크 SVG · 그 밖(이니셜 · 사진). */
-function drawn(box: Element | null): "badge" | "mark" | "other" {
+/** 그 상자 안에 실제로 선 그림: 얼굴 · 가슴 위 · 그 밖(이니셜 · 사진 · 고리 마크). */
+function drawn(box: Element | null): "face" | "bust" | "other" {
   if (!box) throw new Error("no avatar box");
-  const badge = box.querySelector('[data-testid="default-identity-badge"]');
-  const mark = box.querySelector('[data-testid="default-identity-mark"] svg');
-  if (badge && mark) throw new Error("both pictures");
-  if (badge) {
-    expect(badge.getAttribute("src")).toMatch(/cometto-badge/);
-    return "badge";
-  }
-  if (mark) return "mark";
-  return "other";
+  const pictures = box.querySelectorAll('img[data-testid^="default-identity-"]');
+  if (pictures.length !== 1 || box.querySelector("svg")) return "other";
+  const src = pictures[0]?.getAttribute("src") ?? "";
+  return /cometto\/face-light/.test(src) ? "face" : /cometto\/portrait-light/.test(src) ? "bust" : "other";
 }
 
 /** 클래스 토큰의 실제 값(px)을 CSS에서 읽는다 — 시험이 지어낸 숫자로 크기를 단정하지 않는다. */
@@ -90,7 +85,7 @@ function tokenPx(name: string): number {
   return Number(m[1]);
 }
 
-describe("each face part: its real size decides badge vs mark", () => {
+describe("each face part: its real size decides face vs bust", () => {
   it("the size tables agree with the size classes they stand for", () => {
     // size-6 · size-8 are the 4px grid (6·4, 8·4); the named ones come from tokens.css.
     expect(MEMBER_AVATAR_PX).toEqual({ sm: 6 * 4, md: 8 * 4, lg: tokenPx("control-lg"), xl: tokenPx("admin-hero-avatar") });
@@ -100,47 +95,46 @@ describe("each face part: its real size decides badge vs mark", () => {
     expect(DENSITY.comfortable.messageAvatar).toBe(tokenPx("message-avatar"));
   });
 
-  it("timeline Avatar: 32 and up is the badge, the thread face (20) and a compact row (28) are the mark", () => {
-    const cases: [number | undefined, "badge" | "mark"][] = [
-      [undefined, "badge"],
-      [DENSITY.comfortable.messageAvatar, "badge"],
-      [DENSITY.spacious.messageAvatar, "badge"],
-      [DENSITY.compact.messageAvatar, "mark"],
-      [THREAD_FACE_SIZE.web, "mark"],
+  it("timeline Avatar: every size, down to the thread face (20), is the new face", () => {
+    const cases = [
+      undefined,
+      DENSITY.comfortable.messageAvatar,
+      DENSITY.spacious.messageAvatar,
+      DENSITY.compact.messageAvatar,
+      THREAD_FACE_SIZE.web,
     ];
-    for (const [faceSize, want] of cases) {
+    for (const faceSize of cases) {
       const el = render(createElement(Avatar, { member: COMETTO, faceSize }));
       const box = el.querySelector('[data-testid="row-avatar"]');
-      expect(drawn(box), `faceSize ${faceSize}`).toBe(want);
-      expect(box?.getAttribute("data-brand-face")).toBe(want);
+      expect(drawn(box), `faceSize ${faceSize}`).toBe("face");
       // 틀은 에이전트의 둥근 사각 그대로 — 코메토만 원 틀이 되는 자리 0.
-      expect(box?.className).toContain("rounded-sm");
+      expect(box?.className).toContain("rounded-agent-face");
       expect(box?.className).not.toContain("rounded-full");
       act(() => root?.unmount());
       root = null;
     }
   });
 
-  it("MemberAvatar: sm (mention picker, 24) is the mark, md · lg · xl are the badge", () => {
+  it("MemberAvatar: every size (24 to 44) is the face", () => {
     for (const size of ["sm", "md", "lg", "xl"] as const) {
       const el = render(createElement(MemberAvatar, { member: COMETTO, size }));
       const box = el.querySelector('[data-testid="member-avatar"]');
-      expect(drawn(box), size).toBe(MEMBER_AVATAR_PX[size] >= 32 ? "badge" : "mark");
+      expect(drawn(box), size).toBe("face");
       expect(box?.className).not.toContain("rounded-full");
       act(() => root?.unmount());
       root = null;
     }
   });
 
-  it("DmAvatar (sidebar 1:1 row, 24) is the mark", () => {
+  it("DmAvatar (sidebar 1:1 row, 24) is the face", () => {
     const el = render(createElement(DmAvatar, { member: COMETTO, nowMs: 0, viewerMayAct: false }));
-    expect(drawn(el.querySelector('[data-testid="dm-avatar-face"]'))).toBe("mark");
+    expect(drawn(el.querySelector('[data-testid="dm-avatar-face"]'))).toBe("face");
   });
 
-  it("ProfileAvatar (profile card) is the badge at both sizes", () => {
+  it("ProfileAvatar: the row size is the face, the 112 card is head and shoulders", () => {
     for (const size of ["row", "hero"] as const) {
       const el = render(createElement(ProfileAvatar, { member: COMETTO, size }));
-      expect(drawn(el.querySelector('[data-testid="profile-avatar"]')), size).toBe("badge");
+      expect(drawn(el.querySelector('[data-testid="profile-avatar"]')), size).toBe(size === "hero" ? "bust" : "face");
       act(() => root?.unmount());
       root = null;
     }
@@ -152,20 +146,20 @@ describe("useMessageAvatarSize: the size the root density attribute draws", () =
     document.documentElement.removeAttribute(ROOT_ATTRIBUTES.density);
   });
 
-  it("follows data-density, and a compact timeline row draws the mark", () => {
+  it("follows data-density, and a compact timeline row keeps the face", () => {
     function Row() {
       return createElement(Avatar, { member: COMETTO, faceSize: useMessageAvatarSize() });
     }
     const el = render(createElement(Row));
     const box = () => el.querySelector('[data-testid="row-avatar"]');
     expect(box()?.getAttribute("data-face-size")).toBe(String(DENSITY.comfortable.messageAvatar));
-    expect(drawn(box())).toBe("badge");
+    expect(drawn(box())).toBe("face");
     act(() => {
       document.documentElement.setAttribute(ROOT_ATTRIBUTES.density, "compact");
     });
     return vi.waitFor(() => {
       expect(box()?.getAttribute("data-face-size")).toBe("28");
-      expect(drawn(box())).toBe("mark");
+      expect(drawn(box())).toBe("face");
     });
   });
 });

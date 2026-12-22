@@ -124,7 +124,7 @@ async function buildAssets(): Promise<Assets> {
       "import.meta.url": JSON.stringify("https://example.test/button-shape-card-harness.js"),
       "import.meta.glob": "__viteGlob",
     },
-    loader: { ".png": "dataurl", ".svg": "dataurl" },
+    loader: { ".png": "dataurl", ".webp": "dataurl", ".svg": "dataurl" },
     logLevel: "silent",
   });
   const js = bundled.outputFiles.find((file) => file.path.endsWith(".js"))?.text;

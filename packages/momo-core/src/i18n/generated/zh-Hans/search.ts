@@ -2,6 +2,199 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "search.find.close": [
+    {
+      "type": 0,
+      "value": "关闭查找"
+    }
+  ],
+  "search.find.empty": [
+    {
+      "type": 0,
+      "value": "无结果"
+    }
+  ],
+  "search.find.error": [
+    {
+      "type": 0,
+      "value": "查找失败。"
+    }
+  ],
+  "search.find.loading": [
+    {
+      "type": 0,
+      "value": "正在查找…"
+    }
+  ],
+  "search.find.newer": [
+    {
+      "type": 0,
+      "value": "更新的结果"
+    }
+  ],
+  "search.find.notInList": [
+    {
+      "type": 0,
+      "value": "此处未显示该消息，可能是话题中的回复。"
+    }
+  ],
+  "search.find.older": [
+    {
+      "type": 0,
+      "value": "更早的结果"
+    }
+  ],
+  "search.find.openLabel": [
+    {
+      "type": 0,
+      "value": "在对话中查找"
+    }
+  ],
+  "search.find.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "在此频道中查找"
+    }
+  ],
+  "search.find.placeholderDm": [
+    {
+      "type": 0,
+      "value": "在此对话中查找"
+    }
+  ],
+  "search.find.placeholderThread": [
+    {
+      "type": 0,
+      "value": "在此话题中查找"
+    }
+  ],
+  "search.find.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "search.find.positionSpoken": [
+    {
+      "type": 0,
+      "value": "第 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " 条，共 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " 条结果"
+    }
+  ],
+  "search.find.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "第 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " 条，共 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " 条以上结果"
+    }
+  ],
+  "search.find.refused": [
+    {
+      "type": 0,
+      "value": "无法查找此对话中的消息。"
+    }
+  ],
+  "search.find.reservedKey": [
+    {
+      "type": 0,
+      "value": "无法设置。这是“在对话中查找”的按键。"
+    }
+  ],
+  "search.find.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "search.find.seekFailed": [
+    {
+      "type": 0,
+      "value": "无法加载更早的消息。"
+    }
+  ],
+  "search.find.seeking": [
+    {
+      "type": 0,
+      "value": "正在加载更早的消息…"
+    }
+  ],
+  "search.find.shortHint": [
+    {
+      "type": 0,
+      "value": "至少 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个字"
+    }
+  ],
+  "search.find.threadLabel": [
+    {
+      "type": 0,
+      "value": "在话题中查找"
+    }
+  ],
   "search.header.title": [
     {
       "type": 0,
@@ -18,6 +211,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "清除所有搜索条件"
+    }
+  ],
+  "search.palette.conversation": [
+    {
+      "type": 0,
+      "value": "对话"
+    }
+  ],
+  "search.palette.messages": [
+    {
+      "type": 0,
+      "value": "消息"
+    }
+  ],
+  "search.palette.noMessages": [
+    {
+      "type": 0,
+      "value": "没有找到消息。"
+    }
+  ],
+  "search.palette.viewAll": [
+    {
+      "type": 0,
+      "value": "查看全部结果"
     }
   ],
   "search.recent.removeInLabel": [
