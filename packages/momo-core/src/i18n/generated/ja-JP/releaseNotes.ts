@@ -440,6 +440,234 @@ export const catalog: MessageCatalog = {
       "value": "ウェブかデスクトップの左側の + から「すでにアカウントがあります」を選び、別のワークスペースにログインしてみてください。"
     }
   ],
+  "releaseNotes.v0149.agentDmChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、自分の個人エージェントが人と並んでダイレクトメッセージの一覧に表示され、押すと1対1の会話が開きます。別にあったエージェントの欄はなくなりました。"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTitle": [
+    {
+      "type": 0,
+      "value": "自分のエージェントとすぐに話せます"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTryIt": [
+    {
+      "type": 0,
+      "value": "ダイレクトメッセージで自分のエージェントを押して話しかけてみてください。まだいない場合は、メンバー画面のメンバー追加から接続できます。"
+    }
+  ],
+  "releaseNotes.v0149.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Claude Codeの個人エージェントと同じサーバーのHermesに公式マークが付きます。写真があれば写真が優先です。"
+    }
+  ],
+  "releaseNotes.v0149.agentsLine2": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップのAI「概要」で、稼働中のエージェントの名前を押すと、使っているAIが分かります。"
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで呼んだメッセージが画面の外にあると、エージェントの質問が入力欄のすぐ上に出ます。"
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、自分の吹き出しの下の返信数が途中で切れる問題を直しました。"
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "スマホで絵文字リアクションを付けたり外したりすると、動きながら現れて消えます。"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowChanged": [
+    {
+      "type": 0,
+      "value": "速く入力してもスタンプの列が間に合い、言い回しが違っても意味の合う絵を探します。ウェブとデスクトップではマウスを重ねると、スマホでは長押しすると大きく表示されます。"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTitle": [
+    {
+      "type": 0,
+      "value": "入力中に合うスタンプが出ます"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTryIt": [
+    {
+      "type": 0,
+      "value": "入力欄に気持ちを表す言葉を入れてみてください。ウェブとデスクトップでは↑を押すとキーボードでも選べます。"
+    }
+  ],
+  "releaseNotes.v0149.findInChatChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで⌘F（WindowsはCtrl+F）を押すと、今見ている会話の中を検索し、結果を順に移動できます。⌘Kでも名前の下にメッセージの結果が出ます。"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTitle": [
+    {
+      "type": 0,
+      "value": "会話の中をすぐに検索"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTryIt": [
+    {
+      "type": 0,
+      "value": "会話を開いて上の虫めがねを押し、2文字以上入力してみてください。"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップの最初の画面で、大きなoortの文字に腰かけたcomettoが迎えます。チームのアドレスか招待リンクを入れる欄ひとつから始まり、ログインやパスワードの再設定も同じ場面で続きます。"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTitle": [
+    {
+      "type": 0,
+      "value": "最初の画面が新しくなりました"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTryIt": [
+    {
+      "type": 0,
+      "value": "次にログインするとき、受け取ったリンクを最初の欄に貼り付けてみてください。"
+    }
+  ],
+  "releaseNotes.v0149.lookLine1": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、受け取った吹き出しは淡くなり、写真のないエージェントの顔は7色に分かれます。"
+    }
+  ],
+  "releaseNotes.v0149.lookLine2": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、ウィンドウが小さいと太いスクロールバーが2本出る問題を直しました。"
+    }
+  ],
+  "releaseNotes.v0149.lookLine3": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップの設定で状態の表示をそろえ、使用量とアップデートのバーからオレンジ色をなくしました。"
+    }
+  ],
+  "releaseNotes.v0149.lookTopic": [
+    {
+      "type": 0,
+      "value": "画面の見た目"
+    }
+  ],
+  "releaseNotes.v0149.newComettoChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップのcomettoが新しい絵になりました。案内画面の大きなcomettoはまばたきし、一覧や会話の顔は動きません。"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTitle": [
+    {
+      "type": 0,
+      "value": "comettoの姿が新しくなりました"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTryIt": [
+    {
+      "type": 0,
+      "value": "comettoとの会話を開いて、新しい顔を見てみてください。"
+    }
+  ],
+  "releaseNotes.v0149.requestCardChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、エージェントが何段階かに分けて作業するときや確認があるときは、呼んだメッセージの下に今していることが表示されます。自分が決めることはその場で「承認」か「拒否」を押し、長い内容は開いて決めます。"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTitle": [
+    {
+      "type": 0,
+      "value": "任せた仕事を呼んだメッセージのすぐ下で確認"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTryIt": [
+    {
+      "type": 0,
+      "value": "チャンネルでエージェントをメンションし、何段階か必要な仕事を任せてみてください。やめさせるときは「停止する」を押します。"
+    }
+  ],
+  "releaseNotes.v0149.summary": [
+    {
+      "type": 0,
+      "value": "入力中に合うスタンプが表示されます。ウェブとデスクトップでは、任せた仕事を呼んだメッセージのすぐ下で確認でき、会話の中を検索できます。"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップの左のメニューが、受信トレイ、業務、メンバー、AIの4つになりました。エージェントの一覧はAIの中にあり、自分の返事を待つものがあると「業務」に点が付きます。"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTitle": [
+    {
+      "type": 0,
+      "value": "メニューが「業務」と「AI」に分かれました"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTryIt": [
+    {
+      "type": 0,
+      "value": "左の「業務」を開いて、エージェントに任せた仕事を見てみてください。"
+    }
+  ],
+  "releaseNotes.v0149.updatesLine1": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリは更新を受け取っても自動で再起動せず、再起動してよいかを先に尋ねます。"
+    }
+  ],
+  "releaseNotes.v0149.updatesLine2": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリは1時間ごとに新しいバージョンを確認し、ウィンドウに戻ったときも前より頻繁に確認します。"
+    }
+  ],
+  "releaseNotes.v0149.updatesLine3": [
+    {
+      "type": 0,
+      "value": "ウェブのログイン画面が前より速く開きます。"
+    }
+  ],
+  "releaseNotes.v0149.updatesTopic": [
+    {
+      "type": 0,
+      "value": "アップデートとログイン"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップの保管庫では、「自分が預けたもの」の行ごとに、どの会社のキーか、誰が使うかが表示されます。オーナーと管理者には「チームで使うもの」も表示されます。"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTitle": [
+    {
+      "type": 0,
+      "value": "保管庫が見やすくなりました"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTryIt": [
+    {
+      "type": 0,
+      "value": "「設定 › セキュリティ」を開いて、一番下の「確認すること」を見てみてください。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,
