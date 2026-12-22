@@ -17,7 +17,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.action.pause": [
     {
       "type": 0,
-      "value": "알림 멈추기"
+      "value": "멈추기"
     }
   ],
   "outboundNotifications.action.pausing": [
@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.disabledRedeliverNote": [
     {
       "type": 0,
-      "value": "알림이 멈춘 동안에는 다시 보낼 수 없어요. 먼저 알림을 다시 켜세요."
+      "value": "웹훅이 멈춘 동안에는 다시 보낼 수 없어요. 먼저 다시 켜세요."
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -241,13 +241,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.create": [
     {
       "type": 0,
-      "value": "구독을 만들지 못했어요."
+      "value": "웹훅을 만들지 못했어요."
     }
   ],
   "outboundNotifications.error.delete": [
     {
       "type": 0,
-      "value": "구독을 지우지 못했어요."
+      "value": "웹훅을 지우지 못했어요."
     }
   ],
   "outboundNotifications.error.deliveries": [
@@ -265,7 +265,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailForbidden": [
     {
       "type": 0,
-      "value": "밖으로 보내는 알림은 워크스페이스 소유자나 관리자만 관리할 수 있어요."
+      "value": "나가는 웹훅은 소유자나 관리자만 관리할 수 있어요."
     }
   ],
   "outboundNotifications.error.detailGeneric": [
@@ -277,13 +277,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailNotFound": [
     {
       "type": 0,
-      "value": "이 구독이나 기록을 찾을 수 없어요. 목록을 다시 불러오세요."
+      "value": "이 웹훅이나 기록을 찾을 수 없어요. 목록을 다시 불러오세요."
     }
   ],
   "outboundNotifications.error.detailRedeliverDisabled": [
     {
       "type": 0,
-      "value": "구독이 멈춰 있어 다시 보낼 수 없어요. 먼저 알림을 다시 켜세요."
+      "value": "웹훅이 멈춰 있어 다시 보낼 수 없어요. 먼저 다시 켜세요."
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -301,7 +301,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailUnverifiedCreate": [
     {
       "type": 0,
-      "value": "구독이 만들어졌는지 확인하지 못했어요. 서명 비밀은 다시 받을 수 없으니, 목록을 새로 불러와 같은 주소가 있으면 지운 뒤 다시 만드세요."
+      "value": "웹훅이 만들어졌는지 확인하지 못했어요. 서명 비밀은 다시 받을 수 없으니, 목록을 새로 불러와 같은 주소가 있으면 지운 뒤 다시 만드세요."
     }
   ],
   "outboundNotifications.error.detailWireShape": [
@@ -313,19 +313,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.disable": [
     {
       "type": 0,
-      "value": "구독을 멈추지 못했어요."
+      "value": "웹훅을 멈추지 못했어요."
     }
   ],
   "outboundNotifications.error.enable": [
     {
       "type": 0,
-      "value": "구독을 다시 켜지 못했어요."
+      "value": "웹훅을 다시 켜지 못했어요."
     }
   ],
   "outboundNotifications.error.load": [
     {
       "type": 0,
-      "value": "구독 목록을 불러오지 못했어요."
+      "value": "나가는 웹훅을 불러오지 못했어요."
     }
   ],
   "outboundNotifications.error.redeliver": [
@@ -349,7 +349,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.discordDetail": [
     {
       "type": 0,
-      "value": "discord.com/api/webhooks/ 주소만 허용해요. 주소는 봉인 저장되고 호스트와 끝 네 글자만 보여요. 멘션 울림을 막고 고정 틀로 보내요."
+      "value": "Discord 채널에 글로 올려요. 멘션 알림은 울리지 않아요."
     }
   ],
   "outboundNotifications.format.discordHint": [
@@ -401,7 +401,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.slackDetail": [
     {
       "type": 0,
-      "value": "hooks.slack.com/services/ 주소만 허용해요. 주소는 봉인 저장되고 호스트와 끝 네 글자만 보여요. 멘션 울림을 막고 고정 틀로 보내요."
+      "value": "Slack 채널에 글로 올려요. 멘션 알림은 울리지 않아요."
     }
   ],
   "outboundNotifications.format.slackHint": [
@@ -429,13 +429,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 알림을 만들었어요. 주소는 봉인 저장되어 호스트와 끝 네 글자만 보여요."
+      "value": " 웹훅을 만들었어요. 주소는 호스트와 끝 네 글자만 보여요."
     }
   ],
   "outboundNotifications.intro.scope": [
     {
       "type": 0,
-      "value": "공간 전체(공개 채널만) 또는 채널 선택(공개 여럿 · 비공개 1개)으로 범위를 나눠요. DM · 그룹 DM · 기밀 채널은 나갈 수 없어요."
+      "value": "DM · 그룹 DM · 기밀 채널은 나가지 않아요."
     }
   ],
   "outboundNotifications.kind.adapterApprovalRequestContent": [
@@ -621,19 +621,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.kind.subscriptionDisabledContent": [
     {
       "type": 0,
-      "value": "다른 알림 구독이 자동으로 꺼진 사유가 나가요. 본문은 들어 있지 않아요."
+      "value": "다른 웹훅이 자동으로 꺼진 사유가 나가요. 본문은 들어 있지 않아요."
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
     {
       "type": 0,
-      "value": "구독 ID가 함께 붙어요."
+      "value": "웹훅 ID가 함께 붙어요."
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledLabel": [
     {
       "type": 0,
-      "value": "다른 구독 자동 꺼짐"
+      "value": "다른 웹훅 자동 꺼짐"
     }
   ],
   "outboundNotifications.kind.systemSignalPausedContent": [
@@ -805,7 +805,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.channelsLoadError": [
     {
       "type": 0,
-      "value": "접근할 수 있는 채널을 확인하지 못해 채널별 구독을 표시하지 않았어요."
+      "value": "접근할 수 있는 채널을 확인하지 못해 채널별 웹훅을 표시하지 않았어요."
     }
   ],
   "outboundNotifications.scope.channelUnavailableError": [

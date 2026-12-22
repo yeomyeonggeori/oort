@@ -2885,6 +2885,12 @@
   border-radius: min(var(--radius-md), 25%);
 }
 
+/* 이미지 위 행동 줄의 위쪽 자리 (#8054, README §2.10). 위에서 8 띄우되, 렌더된 높이가 48보다 낮으면 세로 가운데다(50% − 줄 높이의 절반이
+ * 8보다 작아진다). 퍼센트가 렌더된 높이를 따라가므로 열이 좁아 규칙 상자보다 낮게 선 가로 캡처(말풍선 420에서 2072×110 → 높이 22)도 맞는다. */
+@utility image-actions-top {
+  top: min(8px, calc(50% - var(--spacing-control) / 2));
+}
+
 @utility composer-card {
   background-color: var(--surface);
   border: 1px solid var(--line-strong);

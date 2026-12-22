@@ -1,0 +1,82 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const packageJson = JSON.parse(readFileSync(resolve(WEB_ROOT, "package.json"), "utf8"));
+
+const LAZY = [
+  "common.galleryTabs.narrow580", "Some screens are still in Korean.", "settings-drag-region", "ai-hub-title-row",
+  "memory-browser-list-pane", "onboarding-flow", "local-terminal-start-label", "work-panel-wide", "team-expressions",
+];
+
+/** 결정론적 고엔트로피 문자열(gzip으로도 거의 줄지 않는다). */
+function incompressibleText(approxBytes) {
+  let out = "";
+  for (let i = 0; out.length < approxBytes; i += 1) out += createHash("sha256").update(`boot-${i}`).digest("base64");
+  return out;
+}
+
+const healthy = {
+  "index-main.js": `export const boot = () => import("./shell-1.js");`,
+  "shared-1.js": `export const shared = 1;`,
+  "shell-1.js": `import { shared } from "./shared-1.js"; export const shell = "sidebar-channel-pane chat-timeline" + shared;`,
+  "rest-1.js": `export const rest = ${JSON.stringify(LAZY.join(" "))};`,
+};
+
+function run(chunks) {
+  const dir = mkdtempSync(resolve(tmpdir(), "momo-boot-bundle-gate-"));
+  try {
+    mkdirSync(resolve(dir, "assets"), { recursive: true });
+    writeFileSync(resolve(dir, "index.html"), `<script type="module" crossorigin src="/assets/index-main.js"></script>`);
+    for (const [name, content] of Object.entries(chunks)) writeFileSync(resolve(dir, "assets", name), content);
+    return spawnSync(process.execPath, ["gates/gate-boot-bundle.mjs"], {
+      cwd: WEB_ROOT, encoding: "utf8", env: { ...process.env, DIST: dir },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("boot bundle gate contract (#8029)", () => {
+  it("is wired in package.json", () => {
+    expect(packageJson.scripts["gate:boot-bundle"]).toBe("npm run build && node gates/gate-boot-bundle.mjs");
+  });
+
+  it("passes when the sign-in graph, the channel graph and the lazy screens are apart", () => {
+    const res = run(healthy);
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain("예산 460.0 KB, 청크 1개");
+    expect(res.stdout).toContain("예산 1120.0 KB, 청크 3개");
+  });
+
+  it.each([
+    ["the sign-in graph", { "index-main.js": `import { big } from "./big-1.js"; export const boot = () => import("./shell-1.js");` }, 640_000, "첫 묶음(로그인) gzip"],
+    ["the channel graph", { "shell-1.js": `import { big } from "./big-1.js"; export const shell = "sidebar-channel-pane chat-timeline";` }, 1_600_000, "채널까지 gzip"],
+  ])("fails when %s outgrows its budget through a static import", (_what, change, bytes, message) => {
+    const res = run({ ...healthy, ...change, "big-1.js": `export const big = "${incompressibleText(bytes)}";` });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain(message);
+    expect(res.stderr).toContain("넘는다");
+  });
+
+  it("fails when the shell itself is linked into the sign-in graph", () => {
+    const res = run({ ...healthy, "index-main.js": `import "./shell-1.js";` });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("이 첫 묶음에 있다");
+  });
+
+  it.each(LAZY)("fails when %s is on the way to the channel, and when it is nowhere", (marker) => {
+    const leaked = run({ ...healthy, "shared-1.js": `export const shared = ${JSON.stringify(marker)};` });
+    expect(leaked.status).toBe(1);
+    expect(leaked.stderr).toContain("채널까지 가는 길(shared-1.js)에 있다");
+    const gone = run({ ...healthy, "rest-1.js": `export const rest = ${JSON.stringify(LAZY.filter((other) => other !== marker).join(" "))};` });
+    expect(gone.status).toBe(1);
+    expect(gone.stderr).toContain("어느 청크에도 없다");
+  });
+});

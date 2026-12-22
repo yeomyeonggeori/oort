@@ -7,7 +7,8 @@ import { loadMessageCatalog, type LocalePreferencePort, type MessageCatalog } fr
 import { chooseListbox, listboxChoices } from "@/design/ui/listboxTestKit";
 import { LanguageRow } from "@/features/settings/LanguageRow";
 import { LocaleProvider } from "./LocaleProvider";
-import { browserLocalePort, createAppLocale, LOCALE_STORAGE_KEY, type AppLocale, type AvailableLocale } from "./localeStore";
+import { COMPLETE_LOCALES } from "../../../../packages/momo-core/src/i18n/tooling/generate.mjs";
+import { availableLocales, browserLocalePort, createAppLocale, LOCALE_STORAGE_KEY, type AppLocale, type AvailableLocale } from "./localeStore";
 import { desktopMenuLabels } from "./desktopMenu";
 import { observeLocaleEnvironment } from "./localeEnvironment";
 
@@ -60,31 +61,37 @@ const storedPort = (initial = "system", languages = ["ko-KR"]) => {
  * (HTML "fetch a single module script"): the module map holds one entry per URL, a
  * failed entry stays failed until there is a new document, and a request that has not
  * answered yet is the pending entry that a second `import()` joins. `behavior` decides
- * how the next *new* request ends. The mocks the earlier tests used answered the second
+ * how the next *new* request for that language ends; English answers unless a test says
+ * otherwise, because every language is its own chunk now (#8029). The mocks the earlier tests used answered the second
  * call afresh, which no browser does, so they could not fail on this bug.
  */
-function moduleMap(korean: MessageCatalog) {
+async function moduleMap() {
   type Held = { answer(): void; fail(): void };
+  type Ending = "answer" | "reject" | "hang";
+  const catalogs: Record<AvailableLocale, MessageCatalog> = {
+    "ko-KR": await loadMessageCatalog("ko-KR"), "en-US": await loadMessageCatalog("en-US"),
+  };
   const entries = new Map<AvailableLocale, Promise<MessageCatalog>>();
   const requests: AvailableLocale[] = [];
-  let next: "answer" | "reject" | "hang" = "answer";
+  const endings: Record<AvailableLocale, Ending> = { "ko-KR": "answer", "en-US": "answer" };
   let held: Held | undefined;
   return {
     requests,
-    behavior(value: typeof next) { next = value; },
+    behavior(value: Ending, locale: AvailableLocale = "ko-KR") { endings[locale] = value; },
     held: () => held!,
     load(locale: AvailableLocale): Promise<MessageCatalog> {
       let entry = entries.get(locale);
       if (!entry) {
         requests.push(locale);
+        const next = endings[locale];
         if (next === "hang") {
           entry = new Promise<MessageCatalog>((resolve, reject) => {
-            held = { answer: () => resolve(korean), fail: () => reject(new TypeError("Failed to fetch dynamically imported module")) };
+            held = { answer: () => resolve(catalogs[locale]), fail: () => reject(new TypeError("Failed to fetch dynamically imported module")) };
           });
         } else if (next === "reject") {
           entry = Promise.reject(new TypeError("Failed to fetch dynamically imported module"));
         } else {
-          entry = Promise.resolve(korean);
+          entry = Promise.resolve(catalogs[locale]);
         }
         entries.set(locale, entry);
       }
@@ -155,7 +162,8 @@ describe("installation locale (#4832)", () => {
     const load = vi.fn(loadMessageCatalog);
     const reload = vi.fn();
     const locale = await createAppLocale(memoryPort("en-US"), { loadCatalog: load, catalogBudgetMs: 30, reload });
-    expect(load).not.toHaveBeenCalled();
+    // One language, one chunk: English is asked for because it is the chosen one (#8029).
+    expect(load.mock.calls).toEqual([["en-US"]]);
     mount(locale);
     load.mockImplementationOnce(() => new Promise(() => {}));
     let pending!: Promise<void>;
@@ -187,7 +195,7 @@ describe("installation locale (#4832)", () => {
   });
 
   it("after a chunk the browser rejected on a cold start the row says Reload, and the reload makes a new request that opens in Korean", async () => {
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     browser.behavior("reject");
     const { port, state } = storedPort();
     const reload = vi.fn(() => { state.order.push("reload"); browser.newDocument(); });
@@ -203,20 +211,20 @@ describe("installation locale (#4832)", () => {
     await act(async () => { await locale.refresh(); });
     expect(reload).not.toHaveBeenCalled();
     expect(locale.getSnapshot()).toMatchObject({ status: "error", needsReload: true });
-    expect(browser.requests).toEqual(["ko-KR"]);
+    expect(browser.requests).toEqual(["ko-KR", "en-US"]);
     await act(async () => { Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Reload")!.click(); });
     expect(reload).toHaveBeenCalledOnce();
-    expect(browser.requests).toEqual(["ko-KR"]);
+    expect(browser.requests).toEqual(["ko-KR", "en-US"]);
     // The next document is a new boot: a new request, and the app comes back in Korean.
     const next = await createAppLocale(port, { loadCatalog: browser.load, reload });
-    expect(browser.requests).toEqual(["ko-KR", "ko-KR"]);
+    expect(browser.requests).toEqual(["ko-KR", "en-US", "ko-KR"]);
     expect(next.getSnapshot()).toMatchObject({ status: "ready", needsReload: false });
     expect(next.service.context.messageLocale).toBe("ko-KR");
     expect(next.service.formatMessage("settings.profile.languageLabel")).toBe("언어");
   });
 
   it("stores the language the person picked before reloading, so the next boot opens in it and the menu follows", async () => {
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     browser.behavior("reject");
     const { port, state } = storedPort("en-US");
     const menus: string[] = [];
@@ -238,7 +246,7 @@ describe("installation locale (#4832)", () => {
   });
 
   it("does not reload when the choice cannot be stored first", async () => {
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     browser.behavior("reject");
     const { port } = storedPort("en-US");
     const reload = vi.fn();
@@ -252,7 +260,7 @@ describe("installation locale (#4832)", () => {
     expect(locale.getSnapshot()).toMatchObject({ status: "error", needsReload: true });
     await locale.retry();
     expect(reload).toHaveBeenCalledOnce();
-    expect(browser.requests).toEqual(["ko-KR"]);
+    expect(browser.requests).toEqual(["en-US", "ko-KR"]);
   });
 
   it("offers only available autonyms with system first, no beta tag, and one partial-support line only in English", async () => {
@@ -346,27 +354,57 @@ describe("dictionary chunk budget (#4915)", () => {
     };
   };
 
-  it("holds the first screen no longer than the budget, then opens in bundled English with the retry offered", async () => {
+  it("ends boot at the budget with no text yet, and does not race the late chunk with a second download", async () => {
     vi.useFakeTimers();
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     browser.behavior("hang");
     const { settled, locale: ready } = boot(memoryPort(), { loadCatalog: browser.load });
     await vi.advanceTimersByTimeAsync(BUDGET - 1);
     expect(settled()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     const locale = await ready();
-    expect(locale.getSnapshot()).toMatchObject({ status: "error", hasError: true, needsReload: false });
+    expect(locale.getSnapshot()).toMatchObject({ status: "error", hasError: true, blank: true, needsReload: false });
+    await vi.advanceTimersByTimeAsync(BUDGET);
+    expect(browser.requests).toEqual(["ko-KR"]);
+  });
+
+  it("opens in English when the late chunk is refused, with the reload offered", async () => {
+    vi.useFakeTimers();
+    const browser = await moduleMap();
+    browser.behavior("hang");
+    const { locale: ready } = boot(memoryPort(), { loadCatalog: browser.load });
+    await vi.advanceTimersByTimeAsync(BUDGET);
+    const locale = await ready();
+    browser.held().fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(locale.getSnapshot()).toMatchObject({ status: "error", hasError: true, blank: false, needsReload: true });
     expect(locale.service.context.messageLocale).toBe("en-US");
     expect(document.documentElement.lang).toBe("en-US");
-    expect(browser.requests).toEqual(["ko-KR"]);
+    expect(browser.requests).toEqual(["ko-KR", "en-US"]);
     mount(locale);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load the language");
-    expect(Array.from(host.querySelectorAll("button")).map(button => button.textContent)).toContain("Try again");
+    expect(Array.from(host.querySelectorAll("button")).map(button => button.textContent)).toContain("Reload");
+  });
+
+  it("stays without text when English is refused too, and never waits past one budget for it", async () => {
+    vi.useFakeTimers();
+    const browser = await moduleMap();
+    browser.behavior("reject");
+    browser.behavior("hang", "en-US");
+    const { settled, locale: ready } = boot(memoryPort(), { loadCatalog: browser.load });
+    await vi.advanceTimersByTimeAsync(BUDGET);
+    expect(settled()).toBe(true);
+    const locale = await ready();
+    expect(locale.getSnapshot()).toMatchObject({ status: "error", blank: true, needsReload: true });
+    browser.held().fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(locale.getSnapshot()).toMatchObject({ blank: true, needsReload: true });
+    expect(browser.requests).toEqual(["ko-KR", "en-US"]);
   });
 
   it("applies a chunk that lands after the budget by itself, with no second request", async () => {
     vi.useFakeTimers();
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     browser.behavior("hang");
     const { port } = storedPort();
     const { locale: ready } = boot(port, { loadCatalog: browser.load });
@@ -383,7 +421,7 @@ describe("dictionary chunk budget (#4915)", () => {
 
   it("applies and then stores a language the person picked when its chunk lands after the budget", async () => {
     vi.useFakeTimers();
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     const { port, state } = storedPort("en-US");
     const locale = await createAppLocale(port, { loadCatalog: browser.load, catalogBudgetMs: BUDGET });
     browser.behavior("hang");
@@ -400,12 +438,12 @@ describe("dictionary chunk budget (#4915)", () => {
     expect(locale.service.context.messageLocale).toBe("ko-KR");
     expect(document.documentElement.lang).toBe("ko-KR");
     expect(state.stored).toBe("ko-KR");
-    expect(browser.requests).toEqual(["ko-KR"]);
+    expect(browser.requests).toEqual(["en-US", "ko-KR"]);
   });
 
   it("does not apply a late chunk over a language the person chose in the meantime", async () => {
     vi.useFakeTimers();
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     const { port, state } = storedPort("en-US");
     const locale = await createAppLocale(port, { loadCatalog: browser.load, catalogBudgetMs: BUDGET });
     browser.behavior("hang");
@@ -426,7 +464,7 @@ describe("dictionary chunk budget (#4915)", () => {
 
   it("retries a wait that ran out by asking again, which joins the pending request; reload is for rejected imports only", async () => {
     vi.useFakeTimers();
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     browser.behavior("hang");
     const reload = vi.fn();
     const { locale: ready } = boot(memoryPort(), { loadCatalog: browser.load, reload });
@@ -444,7 +482,7 @@ describe("dictionary chunk budget (#4915)", () => {
 
   it("turns the retry into a reload when the request that ran out later fails, and leaves the network alone", async () => {
     vi.useFakeTimers();
-    const browser = moduleMap(await loadMessageCatalog("ko-KR"));
+    const browser = await moduleMap();
     browser.behavior("hang");
     const reload = vi.fn();
     const { locale: ready } = boot(memoryPort(), { loadCatalog: browser.load, reload });
@@ -456,6 +494,44 @@ describe("dictionary chunk budget (#4915)", () => {
     expect(locale.getSnapshot()).toMatchObject({ status: "error", needsReload: true });
     await locale.retry();
     expect(reload).toHaveBeenCalledOnce();
-    expect(browser.requests).toEqual(["ko-KR"]);
+    expect(browser.requests).toEqual(["ko-KR", "en-US"]);
+  });
+});
+
+describe("one dictionary at a time (#8029)", () => {
+  const KEY = "settings.profile.languageLabel";
+
+  it("a Korean start never asks for English while the Korean dictionary can say everything", async () => {
+    const load = vi.fn(loadMessageCatalog);
+    const locale = await createAppLocale(memoryPort(), { loadCatalog: load });
+    expect(locale.service.formatMessage(KEY)).toBe("언어");
+    await locale.refresh();
+    expect(new Set(load.mock.calls.map(([asked]) => asked))).toEqual(new Set(["ko-KR"]));
+    expect(locale.getSnapshot()).toMatchObject({ status: "ready", blank: false });
+  });
+
+  it.each([
+    ["missing", (catalog: MessageCatalog) => { const { [KEY]: _gone, ...rest } = catalog; return rest; }],
+    ["broken", (catalog: MessageCatalog) => ({ ...catalog, [KEY]: [{ type: 0, value: " " }] as MessageCatalog[string] })],
+  ])("draws a %s sentence in English once English lands, asking for it once", async (_kind, damage) => {
+    const load = vi.fn(async (asked: AvailableLocale) => {
+      const catalog = await loadMessageCatalog(asked);
+      return asked === "ko-KR" ? damage(catalog) : catalog;
+    });
+    const locale = await createAppLocale(memoryPort(), { loadCatalog: load });
+    const changed = vi.fn();
+    locale.subscribe(changed);
+    locale.service.formatMessage(KEY);
+    locale.service.formatMessage(KEY);
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+    expect(locale.service.formatMessage(KEY)).toBe("Language");
+    // Everything else stays in the chosen language.
+    expect(locale.service.formatMessage("common.action.retry")).toBe("다시 시도");
+    expect(locale.service.context.messageLocale).toBe("ko-KR");
+    expect(load.mock.calls.filter(([asked]) => asked === "en-US")).toHaveLength(1);
+  });
+
+  it("offers only languages whose dictionary is complete, because only one is loaded before the first screen", () => {
+    expect(availableLocales.filter(locale => !COMPLETE_LOCALES.includes(locale))).toEqual([]);
   });
 });

@@ -571,7 +571,7 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     // 「운영자가 설정을 마쳐야 한다」라 별도 문장을 쓴다(`isGithubUnavailable`).
     provided: true,
     absentReason: "이 서버는 아직 GitHub 알림을 받지 않아요.",
-    fallback: "저장소 소식은 GitHub에서 직접 보거나, 채널로 들어오는 주소(웹훅)로 받을 수 있어요.",
+    fallback: "저장소 소식은 GitHub에서 직접 보거나, 들어오는 웹훅으로 받을 수 있어요.",
     measured:
       "2026-10-19 PR #4070(#3954) 소스 대조(runtime-unverified, 이 트리에는 엔진이 없다): " +
       "server-rust/bins/momo-server/src/lib.rs에 GET/PUT …/integrations/github/app, " +

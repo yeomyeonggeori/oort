@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.create": [
     {
       "type": 0,
-      "value": "주소를 만들지 못했어요."
+      "value": "웹훅을 만들지 못했어요."
     }
   ],
   "inboundWebhooks.error.deliveries": [
@@ -139,13 +139,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.list": [
     {
       "type": 0,
-      "value": "들어오는 주소 목록을 불러오지 못했어요."
+      "value": "들어오는 웹훅을 불러오지 못했어요."
     }
   ],
   "inboundWebhooks.error.revoke": [
     {
       "type": 0,
-      "value": "주소를 폐기하지 못했어요."
+      "value": "웹훅을 폐기하지 못했어요."
     }
   ],
   "inboundWebhooks.error.rotate": [
@@ -175,7 +175,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status403": [
     {
       "type": 0,
-      "value": "이 워크스페이스의 들어오는 주소는 소유자나 관리자만 관리할 수 있어요."
+      "value": "들어오는 웹훅은 소유자나 관리자만 관리할 수 있어요."
     }
   ],
   "inboundWebhooks.error.status404Create": [
@@ -187,13 +187,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status404Row": [
     {
       "type": 0,
-      "value": "이 주소가 서버에 없어요. 목록을 다시 불러오세요."
+      "value": "이 웹훅이 서버에 없어요. 목록을 다시 불러오세요."
     }
   ],
   "inboundWebhooks.error.status409": [
     {
       "type": 0,
-      "value": "이미 폐기된 주소예요. 목록을 다시 불러오세요."
+      "value": "이미 폐기된 웹훅이에요. 목록을 다시 불러오세요."
     }
   ],
   "inboundWebhooks.error.status429": [
@@ -217,7 +217,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.update": [
     {
       "type": 0,
-      "value": "주소 설정을 바꾸지 못했어요."
+      "value": "웹훅 설정을 바꾸지 못했어요."
     }
   ],
   "inboundWebhooks.error.wireShape": [
@@ -333,7 +333,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.automationUnavailableNote": [
     {
       "type": 0,
-      "value": "이 서버에서는 수동 수신 주소만 만들고 관리할 수 있어요. 담당 에이전트 지정과 자동 실행 설정은 여기서 아직 열 수 없어요."
+      "value": "이 서버에서는 담당 에이전트와 자동 실행을 아직 쓸 수 없어요."
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -357,7 +357,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.channelHint": [
     {
       "type": 0,
-      "value": "보관되지 않은 공개 · 비공개 채널만 고를 수 있어요. DM과 기밀 채널은 선택할 수 없어요."
+      "value": "DM과 기밀 채널은 고를 수 없어요."
     }
   ],
   "inboundWebhooks.form.channelLabel": [
@@ -387,19 +387,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.createLead": [
     {
       "type": 0,
-      "value": "한 번만 보이는 주소나 서명 비밀은 화면을 닫으면 다시 볼 수 없어요."
+      "value": "주소나 서명 비밀은 만든 직후 한 번만 보여요."
     }
   ],
   "inboundWebhooks.form.createTitle": [
     {
       "type": 0,
-      "value": "주소 만들기"
+      "value": "웹훅 만들기"
     }
   ],
   "inboundWebhooks.form.editTitle": [
     {
       "type": 0,
-      "value": "주소 설정 바꾸기"
+      "value": "웹훅 설정 바꾸기"
     }
   ],
   "inboundWebhooks.form.excludedPathsFixed": [
@@ -571,16 +571,12 @@ export const catalog: MessageCatalog = {
   ],
   "inboundWebhooks.form.nameHint": [
     {
-      "type": 0,
-      "value": "목록에서 이 주소를 구별하는 이름이에요. "
-    },
-    {
       "type": 1,
       "value": "max"
     },
     {
       "type": 0,
-      "value": "자까지."
+      "value": "자까지 쓸 수 있어요."
     }
   ],
   "inboundWebhooks.form.nameLabel": [
@@ -838,7 +834,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.notes.summaryLabel": [
     {
       "type": 0,
-      "value": "들어오는 주소가 조용할 때: 보낸 쪽이 받은 거절 코드"
+      "value": "글이 오지 않을 때: 보낸 쪽이 받는 거절 코드"
     }
   ],
   "inboundWebhooks.reveal.addressLabel": [
@@ -1472,7 +1468,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.urlSecretRecoveryHint": [
     {
       "type": 0,
-      "value": "이 받는 꼴은 주소 자체가 비밀이라 목록에서 다시 볼 수 없어요. 새 주소가 필요하면 주소 다시 만들기를 쓰세요."
+      "value": "이 주소는 다시 볼 수 없어요. 필요하면 다시 만드세요."
     }
   ],
   "inboundWebhooks.section.busyCreateReason": [
@@ -1490,25 +1486,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyDetail": [
     {
       "type": 0,
-      "value": "아래에서 받을 채널과 받는 꼴을 정하면 들어오는 주소가 만들어져요."
+      "value": "아래에서 받을 채널을 골라 만들어요."
     }
   ],
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 만든 주소가 없어요."
+      "value": "아직 들어오는 웹훅이 없어요."
     }
   ],
   "inboundWebhooks.section.introLine1": [
     {
       "type": 0,
-      "value": "외부 서비스가 이 워크스페이스의 채널로 신호를 보내도록 들어오는 주소를 만들고 관리해요."
-    }
-  ],
-  "inboundWebhooks.section.introLine2": [
-    {
-      "type": 0,
-      "value": "한 번만 보이는 주소나 서명 비밀은 화면을 닫으면 다시 볼 수 없어요. 서버는 원문을 보관하지 않아요."
+      "value": "외부 서비스의 알림을 채널로 받아요."
     }
   ],
   "inboundWebhooks.section.noChannelCreateReason": [
@@ -1520,19 +1510,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "들어오는 주소가 필요하면 워크스페이스 소유자나 관리자에게 요청하세요."
+      "value": "필요하면 소유자나 관리자에게 요청하세요."
     }
   ],
   "inboundWebhooks.section.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "채널로 들어오는 주소는 소유자나 관리자만 만들고 관리할 수 있어요."
+      "value": "들어오는 웹훅은 소유자나 관리자만 관리할 수 있어요."
     }
   ],
   "inboundWebhooks.section.title": [
     {
       "type": 0,
-      "value": "들어오는 주소"
+      "value": "들어오는 웹훅"
     }
   ]
 };

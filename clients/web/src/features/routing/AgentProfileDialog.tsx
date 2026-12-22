@@ -303,7 +303,7 @@ function AgentProfilePanel({
   const agentName = member?.displayName ?? "에이전트";
   const title = `${agentName} 모델 설정`;
   const description =
-    "이 에이전트가 기본으로 쓸 모델과 추론 강도예요. 비워 두면 상속해요.";
+    "이 에이전트가 기본으로 쓸 모델과 추론 강도예요. 비워 두면 에이전트 기본값을 써요.";
 
   const effortReady = capability.support === "ready" && capability.table !== null;
   const notice = effortNotice(capability);

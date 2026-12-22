@@ -675,7 +675,7 @@ function statusAdvice(action: HostedAction, status: number): string {
     case 401:
       return "로그인 세션이 만료되었어요. 다시 로그인한 뒤 시도하세요.";
     case 403:
-      return "호스티드 봇 초대는 워크스페이스 소유자나 관리자만 다룰 수 있어요. 관리자에게 요청하세요.";
+      return "외부 에이전트 연결은 워크스페이스 소유자나 관리자만 다룰 수 있어요. 관리자에게 요청하세요.";
     case 404:
       if (action === "acknowledge") {
         return "이 정리 항목이 서버에 없어요. 목록을 다시 불러오세요.";

@@ -344,22 +344,68 @@ export const catalog: MessageCatalog = {
       "value": "将外部运行的代理添加为成员。连接信息仅在签发后显示一次。"
     }
   ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Webhook 已移至「AI › 外部连接 › 传入 Webhook」。"
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "在频道中接收外部服务的通知。"
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "传入 Webhook"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
+      "value": "不会发送私信、群私信或机密频道。"
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "事件订阅已移至「AI › 外部连接 › 发送到外部的通知」。"
+      "value": "事件订阅已移至「AI › 外部连接 › 传出 Webhook」。"
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "将工作区中的事件发送到外部服务。"
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "发送到外部的通知"
+      "value": "传出 Webhook"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -389,7 +435,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "oort 与其他服务的连接方式，包括应用、频道传入 URL、发送到外部的通知以及外部代理。"
+      "value": "oort 与其他服务的连接方式，包括应用、传入 Webhook、传出 Webhook 和外部代理。"
     }
   ],
   "aiHub.glossary.personalKeyMeaning": [
@@ -1385,13 +1431,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "频道接收地址"
+      "value": "传入 Webhook"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "发送到外部的通知"
+      "value": "传出 Webhook"
     }
   ],
   "aiHub.overview.modelsDescription": [

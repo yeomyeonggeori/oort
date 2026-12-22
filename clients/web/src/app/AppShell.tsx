@@ -94,10 +94,18 @@ import { useDismissOnEntry } from "@/lib/useDismissOnEntry";
 import { isDesktop } from "@/lib/tauri";
 import { cn } from "@/design/lib/cn";
 import { WallpaperLayer } from "@/design/wallpaper/WallpaperLayer";
-import { ConnectedTerminalDock } from "@/features/workbench/agent/ConnectedTerminalDock";
 import { useDockState } from "@/features/workbench/local/dockState";
 import { isMyWorkTab } from "@momo/core/features/workbench/workTab";
 import { useSessionSendLine } from "@/features/timeline/sendLine";
+import { lazyScreen } from "@/features/common/lazyScreen";
+import { OFTEN_OPENED } from "@/app/screens";
+import { preloadWhenIdle } from "@/lib/preloadWhenIdle";
+
+// 데스크탑 셸에만 있는 도크라 브라우저가 받을 까닭이 없다(#8029). 데스크탑에서는 앱 안 파일이라 셸과 거의 함께 선다.
+const ConnectedTerminalDock = lazyScreen(
+  () => import("@/features/workbench/agent/ConnectedTerminalDock").then((m) => m.ConnectedTerminalDock),
+  { waiting: null }
+);
 
 // =============================================================================
 // Signed-in shell: owns the single realtime rail for the session and renders
@@ -369,6 +377,8 @@ export function AppShell({
       setRealtime(null);
     };
   }, [session.realtimeWebSocketUrl, session.member.id, stress]);
+
+  useEffect(() => (stress ? undefined : preloadWhenIdle(OFTEN_OPENED, 2_000)), [stress]);
 
   return (
     <SessionProvider

@@ -344,22 +344,68 @@ export const catalog: MessageCatalog = {
       "value": "將外部執行的代理新增為成員。連線資訊僅在核發後顯示一次。"
     }
   ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Webhook 已移至「AI › 外部連線 › 傳入 Webhook」。"
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "在頻道中接收外部服務的通知。"
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "傳入 Webhook"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "可依整個工作區（僅公開頻道）或指定頻道（多個公開頻道或1個已加入的私密頻道）設定範圍。不會傳送私訊、群組私訊或機密頻道。"
+      "value": "不會傳送私訊、群組私訊或機密頻道。"
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "事件訂閱已移至「AI › 外部連線 › 傳送到外部的通知」。"
+      "value": "事件訂閱已移至「AI › 外部連線 › 傳出 Webhook」。"
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "將工作區中的事件傳送到外部服務。"
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "傳送到外部的通知"
+      "value": "傳出 Webhook"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -389,7 +435,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "oort 與其他服務的連線方式，包含應用程式、頻道傳入 URL、傳送到外部的通知以及外部代理。"
+      "value": "oort 與其他服務的連線方式，包含應用程式、傳入 Webhook、傳出 Webhook 與外部代理。"
     }
   ],
   "aiHub.glossary.personalKeyMeaning": [
@@ -1385,13 +1431,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "頻道接收位址"
+      "value": "傳入 Webhook"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "傳送到外部的通知"
+      "value": "傳出 Webhook"
     }
   ],
   "aiHub.overview.modelsDescription": [

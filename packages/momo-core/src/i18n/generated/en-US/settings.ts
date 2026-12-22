@@ -4090,7 +4090,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.revealDescription": [
     {
       "type": 0,
-      "value": "Here is the credential for the connection you just created. Setup steps for your tool are below."
+      "value": "Here is the value for the connection you just created. Setup steps for your tool are below."
     }
   ],
   "settings.devAccess.revealTitle": [
@@ -4120,7 +4120,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,
-      "value": "Connection credential"
+      "value": "Connection value"
     }
   ],
   "settings.deviceKeys.bindDelivered": [
@@ -5598,7 +5598,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "Create subscription"
+      "value": "Create webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -5614,13 +5614,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "Create new subscription"
+      "value": "Create webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "Delete subscription"
+      "value": "Delete webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -5638,7 +5638,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "Deleted subscription "
+      "value": "Deleted webhook "
     },
     {
       "type": 1,
@@ -5658,7 +5658,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "Production servers only accept public HTTPS URLs. The server verifies the address before saving, and private or local addresses are rejected."
+      "value": "Production servers accept only public HTTPS URLs."
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -5682,13 +5682,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "Choose a destination URL and events below to start delivering."
+      "value": "Choose a destination and events below to create one."
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "No outbound subscriptions yet."
+      "value": "No outgoing webhooks yet."
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -5712,25 +5712,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "Send workspace activity to an external HTTPS URL. Use this to connect Slack alerts, internal dashboards, or automation scripts."
+      "value": "Send workspace activity to other services."
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
+      "value": "DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "Ask an owner or admin if you need outbound events."
+      "value": "Ask an owner or admin if you need one."
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Only owners and admins can create or delete outbound notifications."
+      "value": "Only owners and admins can manage outgoing webhooks."
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -5780,13 +5780,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "Subscription created. The signing secret is only shown here, so save it now."
+      "value": "Webhook created. The signing secret is only shown here, so save it now."
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "The receiver uses this secret to verify request signatures. Store it in a secret manager, then close this block. It cannot be viewed again, if lost, delete the subscription and create a new one. Only the URL and status remain in the list."
+      "value": "The receiver uses this secret to verify signatures. If you lose it, delete the webhook and create a new one."
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -5830,7 +5830,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "Event subscriptions"
+      "value": "Outgoing webhooks"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -8336,7 +8336,7 @@ export const catalog: MessageCatalog = {
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "Stale credentials"
+      "value": "Old keys"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -8564,7 +8564,7 @@ export const catalog: MessageCatalog = {
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "Recent credential use"
+      "value": "Recently used keys"
     }
   ],
   "settings.security.retry": [
@@ -11425,7 +11425,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Only owners and admins can create or revoke incoming channel URLs."
+      "value": "Only owners and admins can create or revoke incoming webhooks."
     }
   ],
   "settings.webhook.receiveUrlLabel": [

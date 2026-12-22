@@ -59,6 +59,7 @@ import {
 } from '@momo/core/features/expressions/sendBundle';
 import type {Expression} from '@momo/core/features/expressions/types';
 import {forgetFailedSend, readStoredSends} from './failedSends';
+import {ingestReactionChange} from './reactionChipMotion';
 import type {SendFailure} from './sendMark';
 import {
   listenSendLine,
@@ -99,7 +100,6 @@ import {
 } from '@momo/core/features/timeline/model';
 import {observeServerClock, serverClockOffsetNowMs} from '@momo/core/features/timeline/serverClock';
 import {
-  applyReactionDelta,
   clearMessageReactions,
   emptyReactions,
   normalizeReactionSnapshot,
@@ -107,6 +107,7 @@ import {
   type ReactionChange,
   type ReactionMap,
 } from '@momo/core/features/timeline/reactions';
+import type {ReactionChangeSource} from '@momo/core/features/timeline/reactionMotion';
 import {endedStreamRunIds} from '@momo/core/features/timeline/streamStop';
 import type {UnfurlMap} from '@momo/core/features/timeline/unfurl';
 import type {OriginRefMessageShape, ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
@@ -900,9 +901,10 @@ export function useTimeline(
 
   // ---- message actions (goal RN-C5) -----------------------------------------
 
-  const applyReaction = useCallback((change: ReactionChange) => {
+  // 반응 지도를 바꾸는 한 문(#8030, 웹과 같은 모양): 실시간 프레임과 내 손의 누름만 움직임의 근거로 적힌다.
+  const applyReaction = useCallback((change: ReactionChange, source: ReactionChangeSource, occurredAtMs?: number) => {
     touchResync(change.messageId);
-    reactionsRef.current = applyReactionDelta(reactionsRef.current, change);
+    reactionsRef.current = ingestReactionChange(reactionsRef.current, change, source, occurredAtMs);
     setReactions(reactionsRef.current);
   }, [touchResync]);
 
@@ -993,7 +995,7 @@ export function useTimeline(
         emoji,
         action,
       };
-      applyReaction(change);
+      applyReaction(change, 'mine');
       try {
         await setReaction(workspaceId, message.id, emoji, action);
         // 다시 읽기가 이 요청보다 먼저 읽기 시작했으면 그 답에는 이 반응이 없다 — 그 답이 덮지 않게 한 번 더 알린다(#5885).
@@ -1004,10 +1006,11 @@ export function useTimeline(
         // realtime echo of a successful twin already landed: the delta is
         // idempotent, so an unnecessary revert is a no-op rather than a second
         // wrong write.
+        // 되돌림은 끝 상태만 맞춘다(움직임 0): 실패는 줄의 오류 문장이 말한다.
         applyReaction({
           ...change,
           action: action === 'added' ? 'removed' : 'added',
-        });
+        }, 'resync');
         throw error;
       }
     },
@@ -1424,14 +1427,17 @@ export function useTimeline(
       onReaction: event => {
         if (cancelled) return;
         if (isBelowHistoryFloor(event.seq, historyFloorRef.current)) return;
-        touchResync(event.payload.message_id);
-        reactionsRef.current = applyReactionDelta(reactionsRef.current, {
-          messageId: event.payload.message_id,
-          memberId: event.payload.member_id,
-          emoji: event.payload.emoji,
-          action: event.payload.action,
-        });
-        setReactions(reactionsRef.current);
+        // 일어난 때는 서버 시각에서 시계 차를 뺀 이 기기 시각이다: 다시 붙으며 되받은 지난 프레임은 1초가 지나 움직이지 않는다.
+        applyReaction(
+          {
+            messageId: event.payload.message_id,
+            memberId: event.payload.member_id,
+            emoji: event.payload.emoji,
+            action: event.payload.action,
+          },
+          'live',
+          Number.isFinite(event.ts) && event.ts > 0 ? event.ts - serverOffsetRef.current : undefined,
+        );
       },
       // 이슈 #1112 — the pin list stays live off these two frames alone. The
       // `message.pinned` payload IS the list entry, so nothing here re-reads
@@ -1475,6 +1481,7 @@ export function useTimeline(
     acceptInlineOrigins,
     applyEdited,
     applyPins,
+    applyReaction,
     loadPins,
     addMarker,
     updatePending,

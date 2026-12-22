@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "782532c6439748e983c6fb414c5b625d7daa92f752468fd022628c4886a7a48b",
+  "revision": "107e05cb6405eaf076478c3d62d725b539979b991b4060dbabe5bf12c51f50bc",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "782532c6439748e983c6fb414c5b625d7daa92f752468fd022628c4886a7a48b",
+    "revision": "107e05cb6405eaf076478c3d62d725b539979b991b4060dbabe5bf12c51f50bc",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "782532c6439748e983c6fb414c5b625d7daa92f752468fd022628c4886a7a48b",
+    "revision": "107e05cb6405eaf076478c3d62d725b539979b991b4060dbabe5bf12c51f50bc",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1116,7 +1116,7 @@
         "path": "screens/ai/external",
         "category": "screens",
         "title": "외부 연결",
-        "summary": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요.",
+        "summary": "oort와 다른 서비스를 잇는 방법이에요. 앱, 들어오는 웹훅, 나가는 웹훅, 외부 에이전트 연결이 있어요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1182,8 +1182,8 @@
       {
         "path": "screens/ai/external/incoming",
         "category": "screens",
-        "title": "채널로 들어오는 주소",
-        "summary": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요.",
+        "title": "들어오는 웹훅",
+        "summary": "외부 서비스의 알림을 채널로 받아요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1192,15 +1192,14 @@
           "incoming",
           "screens",
           "webhooks",
-          "웹훅",
-          "채널로 들어오는 주소"
+          "들어오는 웹훅"
         ]
       },
       {
         "path": "screens/ai/external/outgoing",
         "category": "screens",
-        "title": "외부로 보내는 알림",
-        "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
+        "title": "나가는 웹훅",
+        "summary": "워크스페이스에서 일어난 일을 외부 서비스로 보내요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1209,8 +1208,7 @@
           "events",
           "outgoing",
           "screens",
-          "외부로 보내는 알림",
-          "이벤트 구독"
+          "나가는 웹훅"
         ]
       },
       {
@@ -3862,7 +3860,7 @@
       "category": "screens",
       "id": "external",
       "title": "외부 연결",
-      "summary": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요.",
+      "summary": "oort와 다른 서비스를 잇는 방법이에요. 앱, 들어오는 웹훅, 나가는 웹훅, 외부 에이전트 연결이 있어요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3985,8 +3983,8 @@
       "path": "screens/ai/external/incoming",
       "category": "screens",
       "id": "incoming",
-      "title": "채널로 들어오는 주소",
-      "summary": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요.",
+      "title": "들어오는 웹훅",
+      "summary": "외부 서비스의 알림을 채널로 받아요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -4017,8 +4015,8 @@
       "path": "screens/ai/external/outgoing",
       "category": "screens",
       "id": "outgoing",
-      "title": "외부로 보내는 알림",
-      "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
+      "title": "나가는 웹훅",
+      "summary": "워크스페이스에서 일어난 일을 외부 서비스로 보내요.",
       "status": "live",
       "available": true,
       "sources": [

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { ApiError, type Channel } from "../../lib/api";
+import { createMessageCopy } from "../../testkit/i18n";
 import { HOSTED_AGENT_SCOPES, type HostedAgentConnection } from "./model";
 import {
   approvableChannelIds,
   approvalChannelInputs,
   approvalChannelsRefusedKey,
-  approvalConsequence,
-  APPROVAL_SECURITY_NOTE,
   buildConfirmApproval,
   channelApprovalChoices,
   DEFAULT_HOSTED_SCOPES,
@@ -16,6 +17,8 @@ import {
   REQUIRED_HOSTED_SCOPE,
   scopeActionList,
   scopeGate,
+  scopeSummaryKeys,
+  startChannelState,
   type ApprovalChannelInput,
 } from "./approval";
 
@@ -28,9 +31,13 @@ import {
 //      `isApprovableChannel` 필터를 지우면 붉어진다.
 //   ② 자격 없는 채널이 목록에서 사라지지 않는다. `channelApprovalChoices` 가
 //      걸러 내기 시작하면 붉어진다.
-//   ③ 결과 문장이 닫히는 쪽을 말한다. 두 번째 문장을 지우면 붉어진다.
+//   ③ 접힌 권한 줄이 켠 권한을 빠뜨리지 않는다. 줄 하나를 빼면 붉어진다.
 //   ④ 접속 권한은 꺼지지 않는다. `normalizeScopes` 의 필수 주입을 지우면 붉어진다.
 // =============================================================================
+
+// 권한 문장의 잠금은 두 화면(연결 창 · 주소 연결 승인)이 실제로 그리는 사전 글을 읽는다(#8037).
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 
 const CONNECTION = "00000000-0000-7000-8000-0000000000c1";
 const AGENT = "00000000-0000-7000-8000-0000000000a1";
@@ -77,15 +84,15 @@ describe("RED PROOF ② 자격 없는 줄은 사유와 함께 선다", () => {
     const dm = rows.find((row) => row.id === DM);
     const archived = rows.find((row) => row.id === ARCHIVED);
     expect(dm?.disabled).toBe(true);
-    expect(dm?.detail).toContain("1:1 대화는 여기서 고르지 않아요");
+    expect(dm?.detailKey).toBe("hostedAgents.wizard.channelDm");
     expect(archived?.disabled).toBe(true);
-    expect(archived?.detail).toContain("보관된 채널이에요");
+    expect(archived?.detailKey).toBe("hostedAgents.wizard.channelArchived");
   });
 
   it("고를 수 있는 줄도 무엇이 일어나는지 상시로 말한다", () => {
     const rows = channelApprovalChoices(channels());
-    expect(rows[0]?.detail).toContain("공개 채널이에요");
-    expect(rows[1]?.detail).toContain("비공개 채널이에요");
+    expect(rows[0]?.detailKey).toBe("hostedAgents.wizard.channelPublic");
+    expect(rows[1]?.detailKey).toBe("hostedAgents.wizard.channelPrivate");
   });
 
   it("자격 판정은 서버의 valid_channels 와 같은 규칙이다", () => {
@@ -160,7 +167,8 @@ describe("RED PROOF ④ 접속 권한은 꺼지지 않는다", () => {
     const connect = HOSTED_SCOPE_CHOICES[0];
     expect(connect?.id).toBe(REQUIRED_HOSTED_SCOPE);
     expect(connect?.required).toBe(true);
-    expect(connect?.requiredReason).toContain("항상 포함돼요");
+    expect(ko(connect!.detailKey)).toContain("항상 포함돼요");
+    expect(en(connect!.detailKey)).toContain("Always included");
   });
 
   it("기본값은 부르면 읽고 답하는 최소 조합이다", () => {
@@ -175,8 +183,8 @@ describe("RED PROOF ④ 접속 권한은 꺼지지 않는다", () => {
 
   it("모든 권한 줄이 자기 결과 문장을 갖는다", () => {
     for (const choice of HOSTED_SCOPE_CHOICES) {
-      expect(choice.detail.length).toBeGreaterThan(10);
-      expect(choice.label.length).toBeGreaterThan(0);
+      expect(ko(choice.detailKey).length).toBeGreaterThan(10);
+      expect(ko(choice.labelKey).length).toBeGreaterThan(0);
     }
   });
 
@@ -219,9 +227,11 @@ describe("RED PROOF ④ 접속 권한은 꺼지지 않는다", () => {
       (choice) => choice.id === "workspace:initiate"
     );
     expect(initiative?.required).toBe(false);
-    expect(initiative?.detail).toContain("부르지 않아도");
-    expect(initiative?.detail).toContain("소유자와의 대화");
-    expect(initiative?.detail).toContain("사람 승인 뒤에만");
+    const sentence = ko(initiative!.detailKey);
+    expect(sentence).toContain("부르지 않아도");
+    expect(sentence).toContain("소유자와의 대화");
+    expect(sentence).toContain("사람 승인 뒤에만");
+    expect(en(initiative!.detailKey)).toMatch(/without being called.*until a person approves/s);
     expect(normalizeScopes(["workspace:initiate"])).toEqual([
       "agent:port:connect",
       "workspace:initiate",
@@ -252,79 +262,58 @@ describe("RED PROOF ④ 접속 권한은 꺼지지 않는다", () => {
     const proposal = HOSTED_SCOPE_CHOICES.find(
       (choice) => choice.id === "workspace:propose"
     );
-    expect(proposal?.detail).toContain("제안할 수 있음(실행은 사람 승인)");
-    expect(proposal?.detail).toContain("승인한 사람의 권한으로 실행");
+    expect(ko(proposal!.detailKey)).toContain("제안만 해요(실행은 사람 승인)");
+    expect(ko(proposal!.detailKey)).toContain("승인한 사람의 권한으로 실행");
+    expect(en(proposal!.detailKey)).toMatch(/Only proposes.*with the approver’s permissions/s);
+    // 접힌 줄에 서는 짧은 이름에서도 「제안」이 떨어지지 않는다.
+    expect(ko(proposal!.labelKey)).toContain("제안");
+    expect(en(proposal!.labelKey)).toMatch(/propose/i);
     // 결과 문장에서도 「제안」이 떨어지지 않는다 — 여러 줄이 이어 붙어 한 문장이
     // 되므로 여기서 줄이면 요약이 권한을 과장한다.
     expect(scopeActionList(["agent:port:connect", "workspace:propose"])).toEqual([
       "워크스페이스 변경 제안(실행은 사람 승인)",
     ]);
-    expect(
-      approvalConsequence("hermes", 2, ["agent:port:connect", "workspace:propose"])
-    ).toContain("워크스페이스 변경 제안(실행은 사람 승인)");
   });
 });
 
-describe("RED PROOF ③ 결과 문장은 닫히는 쪽도 말한다", () => {
-  it("무엇을 허락했는지와 무엇이 닫히는지를 한 문단에 적는다", () => {
-    const sentence = approvalConsequence("김인턴", 3, [
-      "agent:port:connect",
-      "agent:inbox:read",
-      "messages:write",
+describe("RED PROOF ③ 접힌 권한 줄은 켠 것을 빠뜨리지 않는다 (#8037)", () => {
+  it("켠 권한의 이름만 목록 순서로 서고 접속은 빠진다", () => {
+    expect(scopeSummaryKeys(DEFAULT_HOSTED_SCOPES)).toEqual([
+      "hostedAgents.scope.inboxRead",
+      "hostedAgents.scope.messagesWrite",
     ]);
-    expect(sentence).toContain("김인턴은 3개 채널에서");
-    expect(sentence).toContain("자기를 부른 메시지 읽기, 메시지 쓰기");
-    expect(sentence).toContain("승인하지 않은 채널에서는");
+    expect(scopeSummaryKeys(["agent:port:connect"])).toEqual([]);
+    // 접속을 뺀 모든 권한은 켜면 접힌 줄에 나온다.
+    expect(scopeSummaryKeys(HOSTED_AGENT_SCOPES)).toHaveLength(HOSTED_AGENT_SCOPES.length - 1);
   });
 
-  it("조사를 이름에 맞춘다", () => {
-    expect(approvalConsequence("hermes", 1, ["agent:port:connect", "messages:read"])).toContain(
-      "hermes는 1개 채널에서"
-    );
-  });
-
-  it("빈 이름과 있는 이름을 4단계 문장으로 단정한다 (#2327)", () => {
-    const scopes = [
-      "agent:port:connect",
-      "agent:inbox:read",
-      "messages:write",
-    ] as const;
-    const empty = approvalConsequence("", 2, scopes);
-    const named = approvalConsequence("그록봇", 2, scopes);
-    expect(empty).toBe(
-      "승인하면 이 에이전트는 2개 채널에서 자기를 부른 메시지 읽기, 메시지 쓰기를 할 수 있어요. 승인하지 않은 채널에서는 이 에이전트를 멘션해도 작업이 만들어지지 않아요."
-    );
-    expect(named).toBe(
-      "승인하면 그록봇은 2개 채널에서 자기를 부른 메시지 읽기, 메시지 쓰기를 할 수 있어요. 승인하지 않은 채널에서는 이 에이전트를 멘션해도 작업이 만들어지지 않아요."
-    );
-    expect(empty).not.toMatch(/승인하면\s+는\s/);
-    expect(approvalConsequence("   ", 2, scopes)).toBe(empty);
-  });
-
-  it("채널을 하나도 안 고른 것도 결과가 있는 선택이다", () => {
-    const sentence = approvalConsequence("김인턴", 0, [
-      "agent:port:connect",
-      "messages:write",
-    ]);
-    expect(sentence).toContain("어떤 대화에도 닿지 못해요");
-  });
-
-  it("접속만 고른 것도 결과가 있는 선택이다", () => {
-    const sentence = approvalConsequence("김인턴", 2, ["agent:port:connect"]);
-    expect(sentence).toContain("읽기도 쓰기도 하지 못해요");
-  });
-
-  it("접속은 행동 목록에 들어가지 않는다", () => {
-    // 접속은 다른 권한들이 서 있는 바닥이지 사람이 승인하는 행동이 아니다.
+  it("동의 화면의 요약에서도 접속은 행동 목록에 들어가지 않는다", () => {
     expect(scopeActionList(["agent:port:connect"])).toEqual([]);
     expect(scopeActionList(["agent:port:connect", "agent:jobs:read"])).toEqual([
       "작업 가져가기",
     ]);
   });
+});
 
-  it("승인이 사람의 보안 결정이라는 사실을 감추지 않는다", () => {
-    expect(APPROVAL_SECURITY_NOTE).toContain("사람만 내릴 수 있는 보안 결정");
-    expect(APPROVAL_SECURITY_NOTE).toContain("감지됐다는 사실은 권한의 근거가 아니고");
+describe("연결을 시작한 채널 (#8037)", () => {
+  it("고를 수 있으면 그대로, 고를 수 없으면 까닭과 함께 답한다", () => {
+    expect(startChannelState(channels(), GENERAL.toUpperCase())).toMatchObject({
+      kind: "approvable",
+      channel: { id: GENERAL },
+    });
+    expect(startChannelState(channels(), ARCHIVED)).toMatchObject({
+      kind: "blocked",
+      reasonKey: "hostedAgents.wizard.channelArchived",
+    });
+    const hidden: ApprovalChannelInput = { id: ENGINE, label: "#엔진", kind: "private", browseListed: false };
+    expect(startChannelState([hidden], ENGINE)).toMatchObject({
+      kind: "blocked",
+      reasonKey: "timeline.approval.channelNeedsMember",
+    });
+  });
+
+  it("목록에 없는 채널의 까닭은 지어내지 않는다", () => {
+    expect(startChannelState(channels(), CONNECTION)).toEqual({ kind: "unknown" });
   });
 });
 
@@ -369,14 +358,13 @@ describe("D13 서버 판정과 같은 후보", () => {
     expect(ids(null).filter(([, locked]) => !locked)).toEqual([["listed", false]]);
   });
 
-  it("잠긴 줄은 까닭 키를 달고 낭독 문장도 한국어 기본값이 있다", () => {
+  it("잠긴 줄은 까닭 키를 단다", () => {
     const locked = channelApprovalChoices(approvalChannelInputs(rows, label, null)).filter(
       (row) => row.disabled
     );
     expect(locked).toHaveLength(4);
     for (const row of locked) {
       expect(row.detailKey).toBe("timeline.approval.channelNeedsMember");
-      expect(row.detail).toBe("먼저 이 채널에 에이전트를 멤버로 추가해 주세요.");
     }
   });
 
@@ -384,9 +372,7 @@ describe("D13 서버 판정과 같은 후보", () => {
     const choices = channelApprovalChoices(approvalChannelInputs(rows, label, ["private-in"]));
     const byId = (id: string) => choices.find((row) => row.id === id);
     expect(byId("private-in")?.detailKey).toBe("timeline.approval.channelAgentIn");
-    expect(byId("private-in")?.detail).toBe("이 에이전트가 이미 이 채널에 들어가 있어요.");
-    expect(byId("listed")?.detail).toContain("승인하면 이 채널의 멤버가 돼요");
-    expect(byId("listed")?.detailKey).toBeUndefined();
+    expect(byId("listed")?.detailKey).toBe("hostedAgents.wizard.channelPublic");
   });
 
   it("명부 읽기가 실패하면 잠긴 줄은 「확인하지 못함」을 말하고, 잠금과 보내지 않음은 그대로다 (#5966)", () => {
@@ -398,7 +384,6 @@ describe("D13 서버 판정과 같은 후보", () => {
     expect(locked).toHaveLength(4);
     for (const row of locked) {
       expect(row.detailKey).toBe("timeline.approval.channelRosterUnread");
-      expect(row.detail).toBe("멤버를 확인한 뒤에 고를 수 있어요.");
     }
     // 음성 대조: 잠긴 줄을 골라도 본문에 실리지 않는다.
     expect(approvableChannelIds(inputs, ["listed", "hidden-public", "private-in", "private-out", "hidden-public-in"])).toEqual(["listed"]);

@@ -15,6 +15,7 @@ import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
 import { EXPRESSION_SUGGEST_DEBOUNCE_MS } from "@momo/core/features/expressions/suggest";
 import { createLocaleService, loadMessageCatalog, resolveLocaleContext } from "@momo/core/i18n";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressionsPanel";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { LocaleContext } from "@/i18n/localeContext";
 import type { AppLocale } from "@/i18n/localeStore";
@@ -105,8 +106,10 @@ const imageCalls: string[] = [];
 let listFails = false;
 let listNeverArrives = false;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  // 팀 보관함은 고르개를 열 때 받는 묶음이다(#8029). 이 파일은 받은 뒤의 고르기를 잰다.
+  await TeamExpressionsPanel.preload();
 });
 beforeEach(() => {
   for (const fn of Object.values(scheduledApi)) fn.mockReset();

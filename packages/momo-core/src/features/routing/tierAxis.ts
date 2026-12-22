@@ -243,7 +243,7 @@ function resolveInheritance(input: ExecutionTierInput): ResolvedInheritance {
     return {
       inherited: {
         key: null,
-        label: `상속 (${SUMMARY_PENDING})`,
+        label: `기본값 (${SUMMARY_PENDING})`,
         sentence: POLICY_PENDING_SENTENCE,
       },
       summaryValue: SUMMARY_PENDING,
@@ -253,7 +253,7 @@ function resolveInheritance(input: ExecutionTierInput): ResolvedInheritance {
     return {
       inherited: {
         key: null,
-        label: "상속 (확인하지 못함)",
+        label: "기본값 (확인하지 못함)",
         sentence: POLICY_UNREADABLE_SENTENCE,
       },
       summaryValue: SUMMARY_UNKNOWN,
@@ -266,7 +266,7 @@ function resolveInheritance(input: ExecutionTierInput): ResolvedInheritance {
     return {
       inherited: {
         key: null,
-        label: "상속 (워크스페이스 정책)",
+        label: "기본값 (워크스페이스 정책)",
         sentence: POLICY_UNKNOWN_MODE_SENTENCE,
       },
       summaryValue: SUMMARY_UNKNOWN,
@@ -277,7 +277,7 @@ function resolveInheritance(input: ExecutionTierInput): ResolvedInheritance {
     return {
       inherited: {
         key: null,
-        label: `상속 (${modeLabel})`,
+        label: `기본값 (${modeLabel})`,
         sentence: nonAutoPolicySentence(mode),
       },
       summaryValue: SUMMARY_POLICY,
@@ -287,13 +287,13 @@ function resolveInheritance(input: ExecutionTierInput): ResolvedInheritance {
   const pinned = (key: ExecutionTierKey): ResolvedInheritance => ({
     inherited: {
       key,
-      label: `상속 (${modeLabel}: ${workExecutionLocationLabel(key)})`,
+      label: `기본값 (${modeLabel}: ${workExecutionLocationLabel(key)})`,
       sentence: autoPinnedSentence(key),
     },
     summaryValue: workExecutionLocationLabel(key),
   });
   const unpinned = (sentence: string, summaryValue: string): ResolvedInheritance => ({
-    inherited: { key: null, label: `상속 (${modeLabel})`, sentence },
+    inherited: { key: null, label: `기본값 (${modeLabel})`, sentence },
     summaryValue,
   });
 

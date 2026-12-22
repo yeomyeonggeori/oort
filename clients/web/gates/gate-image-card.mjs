@@ -11,7 +11,7 @@
 //                  버튼 틀이 그림과 같은 반경을 가져야 클립과 포커스 링이 어긋나지 않는다.
 //   2. 크기 규칙   표시 크기가 README §2.10 의 글로 적힌 공식(보통 상자 360×320 과 넓은 상자
 //                  높이 180·배율 1/2 중 더 크게 서는 쪽, 열이 좁으면 비율대로 줄어듦)과 같다.
-//                  이 판이 공식을 다시 쓰고(모델을 import 하지 않는다), 열 1020 에서는 손 계산 표와도
+//                  이 판이 공식을 다시 쓰고(모델을 import 하지 않는다), 1440 창에서는 손 계산 표와도
 //                  맞춘다. 어느 것도 원본보다 크게 그려지지 않고 열 밖으로 나가지 않으며, 띠 모양
 //                  캡처의 배율(표시 ÷ 자연)은 열이 허락하는 만큼 원본 폭의 절반까지 선다.
 //   3. 해상도      자연 픽셀 ≥ 표시 크기 × devicePixelRatio (2배 기기 흉내). 원본이 보통 상자 안에
@@ -19,6 +19,8 @@
 //   4. 같은 원본   보낸 사람 화면의 echo 행과 확정 행, 받는 사람 화면이 **같은 원본
 //                  바이트**(`data:` 주소 동일, 자연 폭 = 원본 폭)를 쓴다. 컴포저 트레이의
 //                  초안 썸네일(캔버스 변은 소스의 `THUMB_EDGE_PX × 2`)은 타임라인에 오지 않는다.
+//
+//   장면은 말풍선(기본 꼴, 폭 상한 420)이 창 넷이고, 줄 보기는 넓은 열(1020)의 규칙을 재는 1440 창 하나다(#8054).
 //
 // 이름 붙은 red proof (제품 소스가 아니라 이 판의 DOM·스타일만 건드린다):
 //   IMAGE_CARD_PROVE_RED=pill     "그림 반경이 알약(9999px)으로 돌아간다"
@@ -42,6 +44,7 @@ import { chromium, webkit } from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import { DRAFT_THUMBNAIL_PX, FIXTURES, renderFixtures } from "./image-card-fixtures.mjs";
+import { assertLayout, openLayout } from "./message-layout.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.IMAGE_CARD_GATE_PORT || 5489);
@@ -431,7 +434,11 @@ async function settleAndMeasure(page, selector) {
       }
     }
     const button = img.closest("button");
+    // 그림이 쓸 수 있는 폭. 줄 보기는 첨부 칸이 곧 열이다. 말풍선은 첨부 칸이 그림을 따라 줄어들어(그것으로 재면 좁아진 그림도 제 열을
+    // 다 쓴 것이 된다) 바깥 줄에서 ADR-0189 증보 8의 폭 규칙(줄의 75%, 최대 420)으로 따로 셈한다.
+    const line = img.closest(".bubble-line");
     const item = img.closest("li");
+    const column = line !== null ? Math.min(420, line.clientWidth * 0.75) : item === null ? null : item.clientWidth;
     const r = img.getBoundingClientRect();
     const style = getComputedStyle(img);
     return {
@@ -445,7 +452,7 @@ async function settleAndMeasure(page, selector) {
       dpr: window.devicePixelRatio,
       radius: style.borderTopLeftRadius,
       buttonRadius: button === null ? null : getComputedStyle(button).borderTopLeftRadius,
-      column: item === null ? null : item.clientWidth,
+      column,
       srcLength: img.src.length,
       srcHead: img.src.slice(0, 40),
       srcTail: img.src.slice(-48),
@@ -579,21 +586,37 @@ function expectedDisplay(fixture, column) {
 }
 
 /**
- * 열이 1020 인 창(1440 폭)에서의 손 계산 값. 위 공식이 조용히 어긋나지 않게 못 박는다:
- * 공식과 이 표가 둘 다 렌더 결과와 맞아야 한다. (strip 은 1036×55 가 열 1020 에 맞춰 줄었다.)
+ * 1440 창에서의 손 계산 값. 위 공식이 조용히 어긋나지 않게 못 박는다: 공식과 이 표가 둘 다 렌더 결과와 맞아야 한다.
+ * 줄 보기의 열은 1020 이고(strip 은 1036×55 가 열에 맞춰 줄었다) 말풍선은 420 에서 멈춘다(가로로 긴 셋이 거기 맞춰 준다).
+ * 말풍선 쪽 값은 지금 화면을 적은 것이다: 가로 캡처를 420 보다 넓게 세울지는 아직 정하지 않았다(#8054). 정하면 이 표를 함께 바꾼다.
  */
-const LITERAL_AT_COLUMN_1020 = {
-  strip: { width: 1020, height: 54.15 },
-  ultra: { width: 600, height: 30 },
-  "wide-mid": { width: 450, height: 180 },
+const LITERAL_STANDARD = {
   tall: { width: 80, height: 320 },
   small: { width: 240, height: 160 },
   large: { width: 360, height: 270 },
   square: { width: 320, height: 320 },
 };
+const LITERAL_AT_1440 = {
+  row: {
+    ...LITERAL_STANDARD,
+    strip: { width: 1020, height: 54.15 },
+    ultra: { width: 600, height: 30 },
+    "wide-mid": { width: 450, height: 180 },
+  },
+  bubble: {
+    ...LITERAL_STANDARD,
+    strip: { width: 420, height: 22.3 },
+    ultra: { width: 420, height: 21 },
+    "wide-mid": { width: 420, height: 168 },
+  },
+};
 
-function assertFixture({ engine, viewportName, scheme }, fixture, m) {
-  const label = `[${engine} ${viewportName} ${scheme}] ${fixture.key}`;
+function sceneName({ engine, viewportName, scheme, layout }) {
+  return `${engine} ${viewportName} ${scheme} ${layout}`;
+}
+
+function assertFixture(scenario, fixture, m) {
+  const label = `[${sceneName(scenario)}] ${fixture.key}`;
   const { rx, ry } = resolveRadius(m.radius, m.width, m.height);
   const tag = `${label} (${m.width.toFixed(1)}x${m.height.toFixed(1)}, 반경 ${m.radius})`;
 
@@ -637,8 +660,8 @@ function assertFixture({ engine, viewportName, scheme }, fixture, m) {
     `${label}: 규칙 공식의 크기와 다르다`,
     `표시 ${m.width.toFixed(1)}x${m.height.toFixed(1)} / 규칙 ${expected.width}x${expected.height.toFixed(1)} (열 ${m.column})`
   );
-  if (column >= 1020 && column < 1100) {
-    const literal = LITERAL_AT_COLUMN_1020[fixture.key];
+  if (scenario.viewportName === "1440") {
+    const literal = LITERAL_AT_1440[scenario.layout][fixture.key];
     check(
       Math.abs(m.width - literal.width) <= 1.5 && Math.abs(m.height - literal.height) <= 1.5,
       `${label}: 손 계산 값과 다르다`,
@@ -701,18 +724,22 @@ function assertFixture({ engine, viewportName, scheme }, fixture, m) {
 
 // ---- 한 장면 ----------------------------------------------------------------
 
-async function injectRed(page) {
+async function injectRed(page, world) {
+  // 크기를 바꾸는 둘은 그 규칙의 그림에만 건다: 모든 그림에 걸면 긴 그림이 1440 높이로 자라 첫 행이 가상 목록 밖으로 밀리고,
+  // 판이 단정 대신 「그림이 없다」로 죽는다(#8054).
+  const imagesOf = (kind) =>
+    FIXTURES.flatMap((fixture, index) => (fixture.kind === kind ? [imageSelector(world.messages[index].id)] : [])).join(", ");
   if (proveRed === "pill") {
     await page.addStyleTag({
       content: '[data-testid="attachment-image"] img, [data-testid="attachment-image"] button { border-radius: 9999px !important; }',
     });
   } else if (proveRed === "narrow") {
     await page.addStyleTag({
-      content: '[data-testid="attachment-image"] img { width: auto !important; max-width: 360px !important; }',
+      content: `${imagesOf("wide")} { width: auto !important; max-width: 360px !important; }`,
     });
   } else if (proveRed === "upscale") {
     await page.addStyleTag({
-      content: '[data-testid="attachment-image"] img { min-width: 480px !important; height: auto !important; }',
+      content: `${imagesOf("small")} { min-width: 480px !important; height: auto !important; }`,
     });
   }
 }
@@ -722,9 +749,10 @@ async function injectRed(page) {
  * 48 미만(ultra, 30)은 세로 가운데에 놓여 위아래로 같은 만큼만 삐져나온다.
  * 가상 목록이 위쪽 행을 내려놓기 전에, 그 행을 잰 직후에 부른다.
  */
-async function checkHoverOverlay(page, world, index, name, { engine, viewportName, scheme }) {
+async function checkHoverOverlay(page, world, index, name, scenario) {
+  const { engine } = scenario;
   const id = world.messages[index].id.toLowerCase();
-  const where = `[${engine} ${viewportName} ${scheme}] ${name}`;
+  const where = `[${sceneName(scenario)}] ${name}`;
   const figure = page.locator(
     `[data-testid="timeline-message"][data-message-id="${id}"] [data-testid="attachment-image"]`
   );
@@ -756,35 +784,42 @@ async function checkHoverOverlay(page, world, index, name, { engine, viewportNam
   if (shotsDir !== "" && engine === "chromium") {
     await page
       .locator(`[data-testid="timeline-message"][data-message-id="${id}"]`)
-      .screenshot({ path: resolve(shotsDir, `${shotTag}-${viewportName}-${scheme}-${name}-hover.png`) });
+      .screenshot({ path: resolve(shotsDir, `${shotName(scenario)}-${name}-hover.png`) });
   }
   await page.mouse.move(2, 2);
 }
 
+/** 말풍선(기본)은 예전 파일 이름 그대로, 줄 보기만 `-row` 를 단다. */
+function shotName({ viewportName, scheme, layout }) {
+  return `${shotTag}-${viewportName}-${scheme}${layout === "row" ? "-row" : ""}`;
+}
+
 async function exerciseTimeline(browser, world, scenario) {
-  const { engine, viewportName, viewport, scheme } = scenario;
+  const { engine, viewportName, viewport, scheme, layout } = scenario;
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: 2,
     colorScheme: scheme,
     reducedMotion: "reduce",
   });
+  await openLayout(context, layout);
   const page = await context.newPage();
   await installRealtimeSocket(page);
   await installRoutes(context, world, "viewer");
   await login(page);
   await openChannel(page);
-  await injectRed(page);
+  await injectRed(page, world);
 
   const measured = [];
   for (const [index, fixture] of FIXTURES.entries()) {
     const messageId = world.messages[index].id;
     const m = await settleAndMeasure(page, imageSelector(messageId));
     measured.push([fixture, m]);
-    if (index < 2 && (m.column ?? 0) >= 640) {
+    if (index < 2 && viewportName === "1440") {
       await checkHoverOverlay(page, world, index, fixture.key, scenario);
     }
   }
+  await assertLayout(page, layout, sceneName(scenario));
   await wait(250);
   // 낮은 그림(알약이 될 수 있는 것)만 모서리를 픽셀로 본다. 높은 그림은 반경이 높이에 비해 작아
   // 판별할 것이 없고, 색이 바탕과 비슷한 그림은 판별이 불가능하다.
@@ -799,19 +834,20 @@ async function exerciseTimeline(browser, world, scenario) {
   if (shotsDir !== "" && engine === "chromium") {
     mkdirSync(shotsDir, { recursive: true });
     // 검증보다 먼저 찍는다: RED 실행에서도 「전」 캡처가 남는다.
-    await page.screenshot({ path: resolve(shotsDir, `${shotTag}-${viewportName}-${scheme}.png`) });
+    await page.screenshot({ path: resolve(shotsDir, `${shotName(scenario)}.png`) });
     const strip = page.locator(
       `[data-testid="timeline-message"][data-message-id="${world.messages[0].id.toLowerCase()}"]`
     );
-    await strip.screenshot({ path: resolve(shotsDir, `${shotTag}-${viewportName}-${scheme}-strip.png`) });
+    await strip.screenshot({ path: resolve(shotsDir, `${shotName(scenario)}-strip.png`) });
   }
 
   for (const [fixture, m] of measured) {
-    assertFixture({ engine, viewportName, scheme }, fixture, m);
+    assertFixture(scenario, fixture, m);
     report.rows.push({
       engine,
       viewport: viewportName,
       scheme,
+      layout,
       fixture: fixture.key,
       natural: `${m.naturalWidth}x${m.naturalHeight}`,
       shown: `${m.width.toFixed(1)}x${m.height.toFixed(1)}`,
@@ -822,7 +858,7 @@ async function exerciseTimeline(browser, world, scenario) {
     });
   }
   console.log(
-    `[${engine} ${viewportName} ${scheme}] ` +
+    `[${sceneName(scenario)}] ` +
       measured
         .map(([fixture, m]) => `${fixture.key} ${m.width.toFixed(0)}x${m.height.toFixed(0)}`)
         .join(" · ")
@@ -996,19 +1032,18 @@ async function main() {
       const browser = await launchers[engine].launch();
       try {
         // WebKit 은 데스크탑 셸(WKWebView)과 같은 엔진이라 한 장면(넓은 창·라이트)만 돈다.
+        // 말풍선이 기본 꼴이고, 줄 보기는 넓은 열(1020)의 규칙을 재는 1440 장면으로 남긴다(`message-layout.mjs`).
+        const scene = (v, scheme, layout) => ({ engine, viewportName: v.name, viewport: v.viewport, scheme, layout });
         const scenarios =
           engine === "chromium"
-            ? VIEWPORTS.flatMap((v) =>
-                ["light", "dark"].map((scheme) => ({
-                  engine,
-                  viewportName: v.name,
-                  viewport: v.viewport,
-                  scheme,
-                }))
-              )
+            ? [
+                ...VIEWPORTS.flatMap((v) => ["light", "dark"].map((scheme) => scene(v, scheme, "bubble"))),
+                ...["light", "dark"].map((scheme) => scene(VIEWPORTS[0], scheme, "row")),
+              ]
             : [
-                { engine, viewportName: "1440", viewport: VIEWPORTS[0].viewport, scheme: "light" },
-                { engine, viewportName: "900", viewport: VIEWPORTS[1].viewport, scheme: "dark" },
+                scene(VIEWPORTS[0], "light", "bubble"),
+                scene(VIEWPORTS[1], "dark", "bubble"),
+                scene(VIEWPORTS[0], "light", "row"),
               ];
         for (const scenario of scenarios) {
           await exerciseTimeline(browser, createWorld(pngs), scenario);

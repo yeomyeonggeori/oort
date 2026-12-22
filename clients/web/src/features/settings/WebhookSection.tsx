@@ -1298,10 +1298,7 @@ export function WebhookSection({
     setPendingConfirm(null);
   }
 
-  const lines = [
-    formatMessage("inboundWebhooks.section.introLine1"),
-    formatMessage("inboundWebhooks.section.introLine2"),
-  ];
+  const lines = [formatMessage("inboundWebhooks.section.introLine1")];
 
   if (webhooks.isPending) {
     return (

@@ -3339,7 +3339,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "建立訂閱"
+      "value": "建立 Webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3355,13 +3355,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "建立新訂閱"
+      "value": "建立 Webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "刪除訂閱"
+      "value": "刪除 Webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3379,7 +3379,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "已刪除訂閱 "
+      "value": "已刪除 Webhook "
     },
     {
       "type": 1,
@@ -3399,7 +3399,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "正式環境伺服器僅接受公開 HTTPS 位址。儲存前伺服器會驗證位址，內網或本機位址將被拒絕。"
+      "value": "正式環境伺服器僅接受公開 HTTPS 位址。"
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3423,13 +3423,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "在下方選擇接收位址與事件後，就會開始傳送。"
+      "value": "在下方選擇接收位址與事件即可建立。"
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚無對外傳送訂閱。"
+      "value": "尚無傳出 Webhook。"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3453,25 +3453,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "將工作區發生的事件傳送到外部 HTTPS 位址。可用於串接 Slack 通知、內部儀表板或自動化腳本。"
+      "value": "將工作區中的事件傳送到外部服務。"
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "可依整個工作區（僅公開頻道）或指定頻道（多個公開頻道或1個已加入的私密頻道）設定範圍。不會傳送私訊、群組私訊或機密頻道。"
+      "value": "不會傳送私訊、群組私訊或機密頻道。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "若需要對外傳送事件，請向擁有者或管理員提出要求。"
+      "value": "如有需要，請洽擁有者或管理員。"
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "只有擁有者與管理員可以建立或刪除對外通知。"
+      "value": "只有擁有者與管理員可以管理傳出 Webhook。"
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3521,13 +3521,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "已建立訂閱。簽章金鑰只會在此畫面顯示一次，請立即妥善保存。"
+      "value": "已建立 Webhook。簽章金鑰只會在此畫面顯示一次，請立即妥善保存。"
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "接收方會使用此金鑰驗證請求簽章。請存入金鑰管理工具後再關閉此區塊。關閉後無法再次查看；若遺失，請刪除訂閱並重新建立。清單中只會保留位址與狀態。"
+      "value": "接收方會使用此金鑰驗證簽章。若遺失，請刪除 Webhook 並重新建立。"
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3571,7 +3571,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "事件訂閱"
+      "value": "傳出 Webhook"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -7005,7 +7005,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "只有擁有者與管理員可以建立或撤銷頻道接收位址。"
+      "value": "只有擁有者與管理員可以建立或撤銷傳入 Webhook。"
     }
   ],
   "settings.webhook.receiveUrlLabel": [

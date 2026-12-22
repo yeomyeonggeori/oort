@@ -347,12 +347,12 @@ function OneTargetRow({
   // 상속 티어는 남는다. 실을 값이 아직 없는 갈래(실패·로딩)에서는 티어를 붙이지
   // 않는다 — 그 줄은 이미 자기 상태를 말하고 있고, 티어까지 얹으면 소음이다.
   const modelEffortSummary = profileFailed
-    ? "상속값을 확인하지 못했어요"
+    ? "기본값을 확인하지 못했어요"
     : inheritance
       ? `모델 ${draft.model ?? inheritedModelLabel(inheritance)} · 강도 ${
           draft.effort ? effortLabel(draft.effort) : inheritedEffortLabel(inheritance)
         }`
-      : "상속값을 불러오는 중";
+      : "기본값을 불러오는 중";
   const showTier = !profileFailed && inheritance !== null;
 
   return (
@@ -391,7 +391,7 @@ function OneTargetRow({
             }}
             testId="composer-routing-reset"
           >
-            상속으로 되돌리기
+            기본값으로 되돌리기
           </RowAction>
         )}
         <ToggleAction
@@ -424,10 +424,10 @@ function OneTargetRow({
             allowedModelsReceived={allowedModels !== null}
             inheritedModel={inheritance?.model.value ?? inheritedModel}
             modelInheritLabel={
-              inheritance ? inheritedModelLabel(inheritance) : "상속"
+              inheritance ? inheritedModelLabel(inheritance) : "기본값"
             }
             effortInheritLabel={
-              inheritance ? inheritedEffortLabel(inheritance) : "상속"
+              inheritance ? inheritedEffortLabel(inheritance) : "기본값"
             }
             layout="row"
             draft={draft}
@@ -629,7 +629,7 @@ function ManyTargetRow({
             }}
             testId="composer-routing-reset"
           >
-            상속으로 되돌리기
+            기본값으로 되돌리기
           </RowAction>
         )}
         <ToggleAction
@@ -658,8 +658,8 @@ function ManyTargetRow({
             models={models}
             allowedModelsReceived={allowedReceived}
             inheritedModel=""
-            modelInheritLabel="상속 (각자 프로필 값)"
-            effortInheritLabel="상속 (각자 프로필 값)"
+            modelInheritLabel="기본값 (각자 프로필 값)"
+            effortInheritLabel="기본값 (각자 프로필 값)"
             effortsFor={effortsFor}
             layout="row"
             draft={draft}

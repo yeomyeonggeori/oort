@@ -18,6 +18,7 @@ import {
   findLegacyTerms,
   teamKeyCompany,
   teamKeyFeatureUses,
+  teamKeyLogoTool,
   teamKeyUsedByAgents,
 } from "./aiHubModel";
 
@@ -112,6 +113,20 @@ describe("키 표의 보조 계산", () => {
     expect(teamKeyCompany(koFm, "https://api.anthropic.com/v1")).toEqual({ name: "Anthropic", models: "Claude 모델" });
     expect(teamKeyCompany(koFm, "https://api.openai.com/v1")).toEqual({ name: "OpenAI", models: "GPT 모델" });
     expect(teamKeyCompany(koFm, "https://gateway.corp.example/v1")).toEqual({ name: "gateway.corp.example", models: null });
+  });
+
+  it("회사 표식: 정해진 주소의 호스트로만 고르고, 표식이 없는 회사와 비슷한 주소는 null 이다(#8030)", () => {
+    expect(teamKeyLogoTool("https://api.anthropic.com/v1")).toBe("claude");
+    expect(teamKeyLogoTool("https://api.x.ai/v1")).toBe("grok");
+    for (const url of [
+      "https://api.openai.com/v1",
+      "https://openrouter.ai/api/v1",
+      "https://api.anthropic.com.corp.example/v1",
+      "https://gateway.corp.example/api.x.ai/v1",
+      "",
+    ]) {
+      expect(teamKeyLogoTool(url), url).toBeNull();
+    }
   });
 
   it("쓰는 곳: 맨 위 키는 고르지 않은 기능을 모두 받고, 채널 요약은 고른 자리에서만 돈다", () => {

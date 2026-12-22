@@ -205,7 +205,7 @@ describe("팀 고지: 켤 때 확인", () => {
     click(byTestId(host, "memory-workspace-enabled"));
     await flush();
     expect(text(host, "memory-enable-ask")).toContain("켜도 지금은 아무것도 전달되지 않아요");
-    expect(text(host, "memory-enable-ask")).not.toContain("채널 대화가 아래 제공자로 전달돼요");
+    expect(text(host, "memory-enable-ask")).not.toContain("채널 대화가 아래 AI 서비스로 전달돼요");
   });
 
   it("끄는 것은 확인 없이 바로 나간다", async () => {

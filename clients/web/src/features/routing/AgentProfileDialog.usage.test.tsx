@@ -203,9 +203,9 @@ describe("라우팅 선택 · 상속 · 취소 0회 · 저장 1회 (#7491 D6)", 
 
     const modelTrigger = await screen.findByTestId("agent-profile-model");
     const effortTrigger = screen.getByTestId("agent-profile-effort");
-    expect(modelTrigger.textContent).toContain("상속");
+    expect(modelTrigger.textContent).toContain("기본값");
     expect(modelTrigger.textContent).toContain("hermes-agent");
-    expect(effortTrigger.textContent).toContain("상속");
+    expect(effortTrigger.textContent).toContain("기본값");
 
     pickListboxOption("agent-profile-model", "claude-sonnet-5");
     pickListboxOption("agent-profile-effort", "high");

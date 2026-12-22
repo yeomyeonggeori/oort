@@ -80,7 +80,15 @@ What changes below 600px:
 change), then 390x844 (`mobile-*.png`) in light and dark, at
 `deviceScaleFactor: 3` under an iPhone user agent. `CAPTURE_PROFILE=mobile`
 (or `desktop`) runs one of the two while working on it. The phone pass is also
-a check, so a broken board fails the run instead of shipping as a screenshot:
+a check, so a broken board fails the run instead of shipping as a screenshot.
+
+Every screen is its own scene (#8032): one that throws is recorded and the rest
+are still shot. The run ends with the list of failed scenes and exit code 1, and
+the page at the moment of each failure is in `<OUT_DIR>/_failed/`.
+`CAPTURE_SCENES=channel-create,mobile-*` shoots only the named scenes (a group
+name such as `welcome` works too), and `CAPTURE_PROFILE=full` adds the lanes
+`all` leaves out: `pages`, `shell`, `ai-accounts`, `ai-reentry` and
+`first-agent`. What the phone pass checks:
 
 - no horizontal overflow on any phone screen — of the **document** and of
   **every scroll container on it**,

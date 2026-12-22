@@ -3351,7 +3351,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "Crear suscripción"
+      "value": "Crear webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3367,13 +3367,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "Crear nueva suscripción"
+      "value": "Crear webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "Eliminar suscripción"
+      "value": "Eliminar webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3391,7 +3391,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "Se eliminó la suscripción "
+      "value": "Se eliminó el webhook "
     },
     {
       "type": 1,
@@ -3411,7 +3411,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "Los servidores de producción solo aceptan URL HTTPS públicas. El servidor verifica la dirección antes de guardarla y rechaza direcciones privadas o locales."
+      "value": "Los servidores de producción solo aceptan URL HTTPS públicas."
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3435,13 +3435,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "Elige una URL de destino y los eventos abajo para empezar el envío."
+      "value": "Elige un destino y eventos abajo para crear uno."
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay suscripciones salientes."
+      "value": "Aún no hay webhooks salientes."
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3465,25 +3465,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "Envía la actividad del espacio de trabajo a una URL HTTPS externa. Úsalo para conectar alertas de Slack, paneles internos o scripts de automatización."
+      "value": "Envía la actividad del espacio de trabajo a otros servicios."
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Elige entre todo el espacio (solo canales públicos) o canales específicos (varios públicos o un canal privado al que pertenezcas). Nunca se envían MD, MD grupales ni canales confidenciales."
+      "value": "Nunca se envían MD, MD grupales ni canales confidenciales."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "Pide ayuda a un propietario o administrador si necesitas eventos salientes."
+      "value": "Si necesitas uno, pídelo a un propietario o administrador."
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Solo los propietarios y administradores pueden crear o eliminar notificaciones salientes."
+      "value": "Solo los propietarios y administradores pueden administrar los webhooks salientes."
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3533,13 +3533,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "Suscripción creada. El secreto de firma solo se muestra aquí, así que guárdalo ahora."
+      "value": "Webhook creado. El secreto de firma solo se muestra aquí, así que guárdalo ahora."
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "El receptor usa este secreto para verificar las firmas de las solicitudes. Guárdalo en un gestor de secretos y luego cierra este bloque. No podrá verse de nuevo; si lo pierdes, elimina la suscripción y crea una nueva. En la lista solo quedan la dirección y el estado."
+      "value": "El receptor usa este secreto para verificar las firmas. Si lo pierdes, elimina el webhook y crea uno nuevo."
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3583,7 +3583,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "Suscripciones de eventos"
+      "value": "Webhooks salientes"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -7027,7 +7027,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Solo los propietarios y administradores pueden crear o revocar URLs entrantes de canal."
+      "value": "Solo los propietarios y administradores pueden crear o revocar webhooks entrantes."
     }
   ],
   "settings.webhook.receiveUrlLabel": [

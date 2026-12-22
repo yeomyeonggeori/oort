@@ -163,7 +163,7 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
   it("names the policy when the policy pins no destination", () => {
     const axis = resolveExecutionTierAxis(input({ policy: { mode: "ask" } }));
     expect(axis.inherited.key).toBeNull();
-    expect(axis.inherited.label).toBe("상속 (연결 끊김 시 묻기)");
+    expect(axis.inherited.label).toBe("기본값 (연결 끊김 시 묻기)");
     expect(axis.inherited.sentence).toBe(
       "이 메시지가 작업을 일으키면 호스트를 잃었을 때 어디서 이어갈지 물어봐요."
     );
@@ -173,7 +173,7 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
   it("keeps t1_only about the host that started the work, not about a tier", () => {
     const axis = resolveExecutionTierAxis(input({ policy: { mode: "t1_only" } }));
     expect(axis.inherited.key).toBeNull();
-    expect(axis.inherited.label).toBe("상속 (처음 시작한 호스트에서만)");
+    expect(axis.inherited.label).toBe("기본값 (처음 시작한 호스트에서만)");
   });
 
   it("pins T3 when auto targets the reserved cloud selector", () => {
@@ -181,7 +181,7 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
       input({ policy: { mode: "auto", autoTarget: "cloud" } })
     );
     expect(axis.inherited.key).toBe("t3");
-    expect(axis.inherited.label).toBe("상속 (자동 재개: 클라우드)");
+    expect(axis.inherited.label).toBe("기본값 (자동 재개: 클라우드)");
     expect(axis.summary).toBe(
       `${EXECUTION_TIER_LABEL} ${workExecutionLocationLabel("t3")}`
     );
@@ -233,13 +233,13 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
 
   it("does not claim a policy it could not read", () => {
     const pending = resolveExecutionTierAxis(input({ policyState: "pending", policy: null }));
-    expect(pending.inherited.label).toBe("상속 (확인 중)");
+    expect(pending.inherited.label).toBe("기본값 (확인 중)");
     expect(pending.summary).toBe(`${EXECUTION_TIER_LABEL} 확인 중`);
 
     const unreadable = resolveExecutionTierAxis(
       input({ policyState: "unreadable", policy: null })
     );
-    expect(unreadable.inherited.label).toBe("상속 (확인하지 못함)");
+    expect(unreadable.inherited.label).toBe("기본값 (확인하지 못함)");
     // workLocation.ts의 `unknown` 라벨과 글자 그대로 같다. 같은 사실에 두 문장을
     // 만들지 않는다.
     expect(unreadable.summary).toBe(workExecutionLocationLabel("unknown"));
@@ -247,7 +247,7 @@ describe("the inherited value is the workspace policy, stated as it is", () => {
 
   it("does not invent a name for a policy mode it does not know", () => {
     const axis = resolveExecutionTierAxis(input({ policy: { mode: "teleport" } }));
-    expect(axis.inherited.label).toBe("상속 (워크스페이스 정책)");
+    expect(axis.inherited.label).toBe("기본값 (워크스페이스 정책)");
     expect(axis.inherited.sentence).toContain("이 앱이 모르는");
     expect(axis.summary).toBe(`${EXECUTION_TIER_LABEL} 확인 필요`);
   });

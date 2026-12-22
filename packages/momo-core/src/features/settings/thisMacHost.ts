@@ -1,4 +1,3 @@
-import koSettings from "../../i18n/catalogs/ko-KR/settings.json";
 // =============================================================================
 // 이 맥을 작업 호스트로 (ADR-0188 D2 · R1, #2778).
 //
@@ -269,10 +268,9 @@ export function thisMacErrorKey(code: string): ThisMacErrorKey {
 /** The shell's error codes, in words a person can act on. */
 export function thisMacErrorMessage(
   code: string,
-  format?: (key: ThisMacErrorKey) => string
+  format: (key: ThisMacErrorKey) => string
 ): string {
-  const key = thisMacErrorKey(code);
-  return format?.(key) ?? koSettings[key];
+  return format(thisMacErrorKey(code));
 }
 
 // ---- owner notices (ADR-0188 D2: 「등록 사실을 소유자의 모든 기기에 알린다」) ----

@@ -3339,7 +3339,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "创建订阅"
+      "value": "创建 Webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3355,13 +3355,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "创建新订阅"
+      "value": "创建 Webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "删除订阅"
+      "value": "删除 Webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3379,7 +3379,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "已删除订阅 "
+      "value": "已删除 Webhook "
     },
     {
       "type": 1,
@@ -3399,7 +3399,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "生产服务器仅接受公网 HTTPS 地址。保存前服务器会验证地址，内网或本地地址会被拒绝。"
+      "value": "生产服务器仅接受公网 HTTPS 地址。"
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3423,13 +3423,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "在下方选择接收地址和事件后，即可开始推送。"
+      "value": "在下方选择接收地址和事件即可创建。"
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚无对外推送订阅。"
+      "value": "还没有传出 Webhook。"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3453,25 +3453,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "将工作区中发生的事件推送到外部 HTTPS 地址。可用于接入 Slack 通知、内部仪表盘或自动化脚本。"
+      "value": "将工作区中的事件发送到外部服务。"
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
+      "value": "不会发送私信、群私信或机密频道。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "如需向外推送事件，请联系所有者或管理员。"
+      "value": "如有需要，请联系所有者或管理员。"
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "仅所有者和管理员可以创建或删除对外通知。"
+      "value": "仅所有者和管理员可以管理传出 Webhook。"
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3521,13 +3521,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "已创建订阅。签名密钥仅在此页面显示一次，请立即保存。"
+      "value": "已创建 Webhook。签名密钥仅在此页面显示一次，请立即保存。"
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "接收方会使用此密钥验证请求签名。请将其保存到密钥管理工具后再关闭此区域。关闭后无法再次查看；若遗失，需删除订阅并重新创建。列表中仅保留地址和状态。"
+      "value": "接收方使用此密钥验证签名。若遗失，请删除 Webhook 并重新创建。"
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3571,7 +3571,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "事件订阅"
+      "value": "传出 Webhook"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -7005,7 +7005,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "仅所有者和管理员可以创建或吊销频道接收地址。"
+      "value": "仅所有者和管理员可以创建或吊销传入 Webhook。"
     }
   ],
   "settings.webhook.receiveUrlLabel": [

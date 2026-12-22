@@ -344,22 +344,110 @@ export const catalog: MessageCatalog = {
       "value": "Ajoutez un agent exécuté à l’externe comme membre. Les informations de connexion n’apparaissent qu’une seule fois, juste après émission."
     }
   ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhook"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhooks"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Les webhooks ont été déplacés dans IA › Connexions externes › Webhooks entrants."
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "Recevez dans un canal les alertes d’autres services."
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "Webhooks entrants"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhook"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhooks"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
+      "value": "Les MP, MP de groupe et canaux confidentiels ne sont jamais envoyés."
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "Les abonnements aux événements ont été déplacés dans IA › Connexions externes › Notifications sortantes."
+      "value": "Les abonnements aux événements ont été déplacés dans IA › Connexions externes › Webhooks sortants."
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "Envoyez l’activité de l’espace de travail vers d’autres services."
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "Notifications sortantes"
+      "value": "Webhooks sortants"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -389,7 +477,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "Les connexions entre oort et d’autres services incluent les applications, les URL entrantes de canal, les notifications sortantes et les agents externes."
+      "value": "Connexions entre oort et d’autres services : applications, webhooks entrants, webhooks sortants et agents externes."
     }
   ],
   "aiHub.glossary.personalKeyMeaning": [
@@ -1431,13 +1519,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "Adresses entrantes"
+      "value": "Webhooks entrants"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Notifications sortantes"
+      "value": "Webhooks sortants"
     }
   ],
   "aiHub.overview.modelsDescription": [
