@@ -77,7 +77,7 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::dto::{
     CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, UpdateWorkItemRequest,
-    WorkItemDto, WorkItemPendingHandoffDto, WorkItemResponse,
+    WorkItemDto, WorkItemFlowDto, WorkItemPendingHandoffDto, WorkItemResponse,
 };
 use crate::error::ApiError;
 use crate::routes::projects::{
@@ -88,6 +88,11 @@ use crate::routes::shared::{
     agent_tenant_tx, epoch_ms, require_human, workspace_scope, DbRejectable,
 };
 use crate::routes::work_item_events::record_work_item_field_change_in_tx;
+use crate::routes::work_item_flow::{
+    end_step_in_tx, first_goal, load_flow_in_tx, load_flow_views_in_tx, load_standing_in_tx,
+    release_in_tx, reopen_if_reviewer_changed_in_tx, stand_in_tx, EndedBy, FlowStage, FlowView,
+    Standing, Words, CANCELLED,
+};
 use crate::routes::work_item_handoffs::{
     active_channel_role_in_tx, close_pending_handoff_on_work_item_close_in_tx,
     is_eligible_work_item_assignee_in_tx, load_pending_handoffs_for_items_in_tx,
@@ -113,10 +118,15 @@ const BAD_UPDATE: &str =
     "body must be {title, description, openStatus: planned|in_progress, dueDate: YYYY-MM-DD} and nothing else";
 const NOT_ALLOWED_EDIT: &str = "only the assignee, the creator or a workspace admin can do this";
 const BAD_CREATE: &str = "body must be {title, homeChannelId, clientRequestId?} and nothing else";
+const BAD_START: &str =
+    "skipStageIds must name agent stages of the project and leave at least one stage";
+const BAD_MILESTONE: &str = "milestoneId must be a milestone of the project";
 const ONE_OWNER: &str = "name either homeChannelId or projectId, not both";
 const NOT_ALLOWED_IN_PROJECT: &str = "only the assignee or a project lead can do this";
 const NOT_ALLOWED_EDIT_IN_PROJECT: &str =
     "only the assignee, the creator or a project lead can do this";
+const LEAD_NAMES_REVIEWER: &str =
+    "this work item waits for its assignee to confirm; only a project lead names another";
 const BAD_ASSIGNEE_IN_PROJECT: &str = "assignee must be a person in the project";
 /// 409: the state of a project's item is not set by hand (ADR-0236 D6).
 pub const CODE_STATE_FROM_STAGES: &str = "work_item_state_from_stages";
@@ -300,6 +310,7 @@ pub(crate) fn withhold_message_title(
 pub(crate) fn dto(
     row: ItemRow,
     pending_handoff: Option<WorkItemPendingHandoffDto>,
+    flow: Option<&FlowView>,
     viewer: Uuid,
 ) -> WorkItemDto {
     let (
@@ -321,6 +332,10 @@ pub(crate) fn dto(
         (description, created_via, closed_via, title_source, project_id, priority, accepted),
     ) = row;
     let shows_created_at = project_id.is_none() || created_via.is_none() || created_by == viewer;
+    // Nobody closed it: an agent's report did, and when is that connection's owner's alone (D8).
+    let shows_closed_at = project_id.is_none()
+        || closed_by.is_some()
+        || flow.is_some_and(|flow| flow.finished_by_report_of == Some(viewer));
     WorkItemDto {
         id: id.to_string(),
         number,
@@ -336,7 +351,7 @@ pub(crate) fn dto(
         on_behalf_of_member_id: on_behalf_of.to_string(),
         created_by_member_id: created_by.to_string(),
         created_at_ms: shows_created_at.then(|| epoch_ms(created_at)),
-        closed_at_ms: closed_at.map(epoch_ms),
+        closed_at_ms: closed_at.filter(|_| shows_closed_at).map(epoch_ms),
         closed_by_member_id: closed_by.map(|id| id.to_string()),
         open_status,
         due_date: due_on.map(|d| d.to_string()),
@@ -345,7 +360,61 @@ pub(crate) fn dto(
         closed_via,
         title_source,
         pending_handoff,
+        milestone_id: flow.and_then(|flow| flow.milestone.map(|id| id.to_string())),
+        flow: flow.map(flow_dto),
     }
+}
+
+fn flow_dto(flow: &FlowView) -> WorkItemFlowDto {
+    WorkItemFlowDto {
+        stage_id: flow.stage.map(|id| id.to_string()),
+        step_id: flow.step.as_ref().map(|step| step.id.to_string()),
+        reviewer_member_id: flow
+            .step
+            .as_ref()
+            .and_then(|step| step.reviewer.map(|id| id.to_string())),
+        reviewer_available: flow
+            .step
+            .as_ref()
+            .filter(|step| step.reviewer.is_some())
+            .map(|step| step.reviewer_available),
+        held: flow.step.as_ref().is_some_and(|step| step.held),
+        halt: flow.halt.clone(),
+        blocked: flow.blocked,
+        assignee_accepted: flow.assignee_accepted,
+    }
+}
+
+/// The item as it is now, for a caller already judged under its lock.
+pub(crate) async fn answer_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    item: Uuid,
+    viewer: Uuid,
+) -> Result<WorkItemDto, DbError> {
+    let sql =
+        format!("SELECT {ITEM_COLUMNS} FROM work_item w WHERE w.workspace_id = $1 AND w.id = $2");
+    let row = sqlx::query_as::<_, ItemRow>(&sql)
+        .bind(workspace_id)
+        .bind(item)
+        .fetch_one(&mut *conn)
+        .await?;
+    let flow = flow_view_in_tx(conn, workspace_id, &row).await?;
+    Ok(dto(row, None, flow.as_ref(), viewer))
+}
+
+/// Where a project's item stands; `None`, without a read, for a channel's.
+pub(crate) async fn flow_view_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    row: &ItemRow,
+) -> Result<Option<FlowView>, DbError> {
+    if project_of(row).is_none() {
+        return Ok(None);
+    }
+    Ok(load_flow_views_in_tx(conn, workspace_id, &[row.0])
+        .await?
+        .remove(&row.0))
 }
 
 /// `{number}` is a positive decimal without sign or leading zero that fits an i64. Anything else
@@ -432,6 +501,15 @@ fn checked_title(raw: &str) -> Result<String, ApiError> {
 
 /// ADR-0222 증보 H7: the title rule plus line breaks (`\n` only — no `\r`, tab or other control).
 fn checked_description(raw: &str) -> Result<String, ApiError> {
+    checked_text_with_breaks(raw, DESCRIPTION_MAX_CHARS, BAD_DESCRIPTION)
+}
+
+/// [`checked_text_no_cf`]'s rule plus line breaks: descriptions and the hand-over notes of a step.
+pub(crate) fn checked_text_with_breaks(
+    raw: &str,
+    max_chars: usize,
+    error_message: &'static str,
+) -> Result<String, ApiError> {
     use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
     let text = raw.trim();
     let length = text.chars().count();
@@ -440,8 +518,8 @@ fn checked_description(raw: &str) -> Result<String, ApiError> {
             && (momo_wire::report_text::is_unsafe_char(c)
                 || c.general_category() == GeneralCategory::Format)
     };
-    if !(1..=DESCRIPTION_MAX_CHARS).contains(&length) || text.chars().any(bad) {
-        return Err(ApiError::bad_request(BAD_DESCRIPTION));
+    if !(1..=max_chars).contains(&length) || text.chars().any(bad) {
+        return Err(ApiError::bad_request(error_message));
     }
     Ok(text.to_string())
 }
@@ -752,6 +830,7 @@ pub async fn create(
             .map_err(|_| ApiError::bad_request("invalid clientRequestId"))?;
     }
     let projects = state.projects_enabled;
+    let start = checked_start(&request, owner)?;
     match owner {
         NewOwner::Channel(home_channel_id) => {
             if dev
@@ -774,24 +853,33 @@ pub async fn create(
     let via_token = principal.token_id;
     let connection = dev.clone();
 
-    let row = settle_work_item_db(
+    let (row, flow) = settle_work_item_db(
         "work_items.create",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                create_in_tx(
+                let origin = CreateOrigin {
+                    dev,
+                    key: request.client_request_id,
+                    projects,
+                };
+                let created = create_in_tx(
                     conn,
                     workspace_id,
                     caller,
                     via_token,
                     owner,
                     title,
-                    CreateOrigin {
-                        dev,
-                        key: request.client_request_id,
-                        projects,
-                    },
+                    start,
+                    origin,
                 )
-                .await
+                .await?;
+                Ok(match created {
+                    Ok(row) => {
+                        let flow = flow_view_in_tx(conn, workspace_id, &row).await?;
+                        Ok((row, flow))
+                    }
+                    Err(refusal) => Err(refusal),
+                })
             })
         })
         .await,
@@ -802,10 +890,81 @@ pub async fn create(
             work_item: dto(
                 withhold_message_title(row, &principal, connection.as_ref()),
                 None,
+                flow.as_ref(),
                 caller,
             ),
         }),
     ))
+}
+
+/// Where a new project item goes besides its project. Empty for a channel's.
+#[derive(Default)]
+struct Start {
+    /// Agent stages this item leaves out, sorted.
+    skip: Vec<Uuid>,
+    milestone: Option<Uuid>,
+}
+
+impl Start {
+    /// What the request key is matched on. The title alone when nothing else was named, so every key
+    /// written before these fields still matches.
+    fn digest(&self, title: &str) -> String {
+        let mut text = title.to_string();
+        if !self.skip.is_empty() {
+            let skip: Vec<String> = self.skip.iter().map(Uuid::to_string).collect();
+            text.push_str(&format!("\nskip={}", skip.join(",")));
+        }
+        if let Some(milestone) = self.milestone {
+            text.push_str(&format!("\nmilestone={milestone}"));
+        }
+        momo_wire::signing::sha256_hex(text.as_bytes())
+    }
+}
+
+/// The two fields a project's item may add. Naming one for a channel is the 400 the unknown field always was.
+fn checked_start(request: &CreateWorkItemRequest, owner: NewOwner) -> Result<Start, ApiError> {
+    if matches!(owner, NewOwner::Channel(_))
+        && (request.skip_stage_ids.is_some() || request.milestone_id.is_some())
+    {
+        return Err(ApiError::bad_request(BAD_CREATE));
+    }
+    let id = |raw: &String| Uuid::parse_str(raw).map_err(|_| ApiError::bad_request(BAD_START));
+    let raw = request.skip_stage_ids.as_deref().unwrap_or_default();
+    if raw.len() > projects::MAX_PROJECT_STAGES {
+        return Err(ApiError::bad_request(BAD_START));
+    }
+    let mut skip = raw.iter().map(id).collect::<Result<Vec<_>, _>>()?;
+    skip.sort_unstable();
+    skip.dedup();
+    Ok(Start {
+        skip,
+        milestone: request.milestone_id.as_ref().map(id).transpose()?,
+    })
+}
+
+/// A person's stage is never left out up front (D6 only skips an agent's), and something must be left.
+fn start_fits(flow: &[FlowStage], skip: &[Uuid]) -> bool {
+    skip.iter()
+        .all(|id| flow.iter().any(|s| s.id == *id && !s.person))
+        && flow.iter().any(|s| !skip.contains(&s.id))
+}
+
+/// The milestone is one of this project's, or 400.
+async fn milestone_of_project_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project: Uuid,
+    milestone: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM project_milestone \
+                         WHERE workspace_id = $1 AND project_id = $2 AND id = $3)",
+    )
+    .bind(workspace_id)
+    .bind(project)
+    .bind(milestone)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// The one owner a create names.
@@ -831,6 +990,7 @@ struct CreateOrigin {
     projects: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -838,6 +998,7 @@ async fn create_in_tx(
     via_token: Option<Uuid>,
     owner: NewOwner,
     title: String,
+    start: Start,
     origin: CreateOrigin,
 ) -> DbRejectable<ItemRow> {
     // ---- serialize with concurrent workspace departure of `caller` (#6534 Acceptance #1) ----
@@ -894,10 +1055,7 @@ async fn create_in_tx(
     // The title can be edited later. Match the original normalized title digest and the
     // immutable owner, after checking visibility of both the request and any earlier item.
     // Serialize before INSERT: even an ON CONFLICT attempt would run the numbering trigger.
-    let digest = origin
-        .key
-        .as_ref()
-        .map(|_| momo_wire::signing::sha256_hex(title.as_bytes()));
+    let digest = origin.key.as_ref().map(|_| start.digest(&title));
     if let Some(key) = &origin.key {
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
             .bind(format!("work-create:{workspace_id}:{caller}:{key}"))
@@ -928,6 +1086,23 @@ async fn create_in_tx(
         }
     }
 
+    // ---- where a project's item will stand: its flow, held by the project's row ----
+    let flow = match owner {
+        NewOwner::Channel(_) => Vec::new(),
+        NewOwner::Project(project) => {
+            let flow = load_flow_in_tx(conn, workspace_id, project).await?;
+            if !start_fits(&flow, &start.skip) {
+                return Ok(Err(ApiError::bad_request(BAD_START)));
+            }
+            if let Some(milestone) = start.milestone {
+                if !milestone_of_project_in_tx(conn, workspace_id, project, milestone).await? {
+                    return Ok(Err(ApiError::bad_request(BAD_MILESTONE)));
+                }
+            }
+            flow
+        }
+    };
+
     // ---- write: the number is the trigger's, every person column is the caller ----
     let (home_channel_id, project_id) = match owner {
         NewOwner::Channel(home) => (Some(home), None),
@@ -942,10 +1117,12 @@ async fn create_in_tx(
                                   assignee_member_id, requested_by_member_id, \
                                   on_behalf_of_member_id, created_by_member_id, \
                                   created_via, client_request_id, client_request_title_hash, \
-                                  project_id, accepted_at) \
+                                  project_id, accepted_at, assignee_accepted_at, \
+                                  skip_stage_ids, milestone_id) \
            VALUES (CASE WHEN $8::uuid IS NULL THEN uuidv7() ELSE gen_random_uuid() END, \
                    $1, 0, $2, $3, $4, $4, $4, $4, $5, $6, $7, $8, \
-                   CASE WHEN $8::uuid IS NOT NULL AND $5::text IS NULL THEN now() END) \
+                   CASE WHEN $8::uuid IS NOT NULL AND $5::text IS NULL THEN now() END, \
+                   CASE WHEN $8::uuid IS NOT NULL THEN now() END, $9, $10) \
            RETURNING * ) \
          SELECT {ITEM_COLUMNS} FROM w"
     );
@@ -958,8 +1135,19 @@ async fn create_in_tx(
         .bind(origin.key)
         .bind(digest)
         .bind(project_id)
+        .bind(&start.skip)
+        .bind(start.milestone)
         .fetch_one(&mut *conn)
         .await?;
+    // Accepted from the start, so it stands on its first stage; a proposal stands nowhere yet (D8).
+    if project_id.is_some() && origin.dev.is_none() {
+        let Some(standing) = load_standing_in_tx(conn, workspace_id, row.0).await? else {
+            return Err(sqlx::Error::RowNotFound.into());
+        };
+        let goal = first_goal(&flow, &standing);
+        let by = EndedBy::app(caller);
+        stand_in_tx(conn, workspace_id, &standing, &flow, goal, by, false).await?;
+    }
     write_audit(
         conn,
         &AuditEntry::new(workspace_id, "work_item.created")
@@ -1008,22 +1196,24 @@ pub async fn get_one(
                 else {
                     return Ok(Ok(None));
                 };
+                let flow = flow_view_in_tx(conn, workspace_id, &item).await?;
                 if dev.is_some() {
-                    return Ok(Ok(Some((item, None))));
+                    return Ok(Ok(Some((item, None, flow))));
                 }
                 let mut handoffs =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[item.0]).await?;
                 let pending = handoffs.remove(&item.0);
-                Ok(Ok(Some((item, pending))))
+                Ok(Ok(Some((item, pending, flow))))
             })
         })
         .await,
     )?;
-    row.map(|(row, pending)| {
+    row.map(|(row, pending, flow)| {
         Json(WorkItemResponse {
             work_item: dto(
                 withhold_message_title(row, &principal, connection.as_ref()),
                 pending,
+                flow.as_ref(),
                 viewer,
             ),
         })
@@ -1057,7 +1247,7 @@ pub async fn close(
     let via_token = principal.token_id;
     let projects = state.projects_enabled;
     let connection = dev.clone();
-    let row = settle_work_item_db(
+    let (row, flow) = settle_work_item_db(
         "work_items.close",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -1086,9 +1276,17 @@ pub async fn close(
                         "work item is already closed",
                     )));
                 }
+                // A cancelled project item stands nowhere: its open step ends with it, whoever held it.
+                let standing = load_standing_in_tx(conn, workspace_id, item.0).await?;
+                if let Some(step) = standing.and_then(|standing| standing.open) {
+                    let by = EndedBy::app(caller);
+                    let words = Words::default();
+                    end_step_in_tx(conn, workspace_id, step.id, by, CANCELLED, None, &words)
+                        .await?;
+                }
                 let sql = format!(
                     "WITH w AS ( \
-                       UPDATE work_item SET state = $3, closed_at = now(), \
+                       UPDATE work_item SET state = $3, closed_at = now(), halt = NULL, \
                               closed_by_member_id = $4, closed_via = $5, open_status = NULL, \
                               status_set_at = CASE WHEN created_via = 'run' THEN now() END, \
                               updated_at = now() \
@@ -1127,7 +1325,8 @@ pub async fn close(
                 )
                 .await?;
                 emit_work_item_changed_frame_in_tx(conn, workspace_id, item.0, item.1).await?;
-                Ok(Ok(row))
+                let flow = flow_view_in_tx(conn, workspace_id, &row).await?;
+                Ok(Ok((row, flow)))
             })
         })
         .await,
@@ -1136,6 +1335,7 @@ pub async fn close(
         work_item: dto(
             withhold_message_title(row, &principal, connection.as_ref()),
             None,
+            flow.as_ref(),
             caller,
         ),
     }))
@@ -1158,7 +1358,7 @@ pub async fn set_assignee(
     let caller = principal.member_id;
     let via_token = principal.token_id;
     let projects = state.projects_enabled;
-    let row = settle_work_item_db(
+    let (row, flow) = settle_work_item_db(
         "work_items.set_assignee",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -1214,9 +1414,29 @@ pub async fn set_assignee(
                         BAD_ASSIGNEE
                     })));
                 }
+                // Whoever the assignee is confirms the stages the flow leaves to them. While one of those
+                // waits, naming another assignee is naming its reviewer, which is a lead's (D7).
+                let standing = load_standing_in_tx(conn, workspace_id, item.0).await?;
+                let changes = new_assignee != item.5;
+                if let Some(standing) = standing.as_ref().filter(|_| changes) {
+                    let waits_for_assignee = standing
+                        .open
+                        .as_ref()
+                        .is_some_and(|step| step.reviewer_is_assignee);
+                    if waits_for_assignee
+                        && project_role_in_tx(conn, workspace_id, standing.project, caller).await?
+                            != Some(ProjectRole::Lead)
+                    {
+                        return Ok(Err(ApiError::forbidden(LEAD_NAMES_REVIEWER)));
+                    }
+                }
                 let sql = format!(
                     "WITH w AS ( \
-                       UPDATE work_item SET assignee_member_id = $3, updated_at = now() \
+                       UPDATE work_item SET assignee_member_id = $3, updated_at = now(), \
+                              assignee_accepted_at = CASE \
+                                WHEN project_id IS NULL THEN NULL \
+                                WHEN assignee_member_id = $3 THEN assignee_accepted_at \
+                                WHEN $3 = $4 THEN now() END \
                         WHERE workspace_id = $1 AND id = $2 \
                        RETURNING * ) \
                      SELECT {ITEM_COLUMNS} FROM w"
@@ -1225,8 +1445,13 @@ pub async fn set_assignee(
                     .bind(workspace_id)
                     .bind(item.0)
                     .bind(new_assignee)
+                    .bind(caller)
                     .fetch_one(&mut *conn)
                     .await?;
+                if let Some(mut standing) = standing.filter(|_| changes) {
+                    standing.assignee = new_assignee;
+                    follow_new_assignee_in_tx(conn, workspace_id, &standing, caller).await?;
+                }
                 write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, "work_item.assignee_changed")
@@ -1255,14 +1480,36 @@ pub async fn set_assignee(
                     .await?;
                 }
                 emit_work_item_changed_frame_in_tx(conn, workspace_id, item.0, item.1).await?;
-                Ok(Ok(row))
+                let flow = flow_view_in_tx(conn, workspace_id, &row).await?;
+                Ok(Ok((row, flow)))
             })
         })
         .await,
     )?;
     Ok(Json(WorkItemResponse {
-        work_item: dto(row, None, caller),
+        work_item: dto(row, None, flow.as_ref(), caller),
     }))
+}
+
+/// The open step after the assignee changed: an agent's stage is let go of (D8 「담당이 바뀌면 놓여요」), a
+/// confirmation that waited for the assignee is returned and opens again for the new one.
+async fn follow_new_assignee_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    item: &Standing,
+    caller: Uuid,
+) -> Result<(), DbError> {
+    let Some(step) = &item.open else {
+        return Ok(());
+    };
+    if step.held {
+        return release_in_tx(conn, workspace_id, step.id).await;
+    }
+    let flow = load_flow_in_tx(conn, workspace_id, item.project).await?;
+    if let Some(stage) = flow.iter().find(|s| s.id == step.stage) {
+        reopen_if_reviewer_changed_in_tx(conn, workspace_id, item, &flow, stage, caller).await?;
+    }
+    Ok(())
 }
 
 /// Whether `member` may be the item's assignee, or be on it with the others: an active non-guest person
@@ -1293,6 +1540,7 @@ struct WorkItemEdit {
     open_status: Option<&'static str>,
     due_on: Option<Option<chrono::NaiveDate>>,
     priority: Option<Option<&'static str>>,
+    milestone: Option<Option<Uuid>>,
 }
 
 /// ADR-0236 D6; 없음 is no value.
@@ -1328,12 +1576,18 @@ fn checked_edit(request: UpdateWorkItemRequest) -> Result<WorkItemEdit, ApiError
                 .transpose()
             })
             .transpose()?,
+        milestone: request
+            .milestone_id
+            .map(|m| m.as_deref().map(Uuid::parse_str).transpose())
+            .transpose()
+            .map_err(|_| ApiError::bad_request(BAD_MILESTONE))?,
     };
     if edit.title.is_none()
         && edit.description.is_none()
         && edit.open_status.is_none()
         && edit.due_on.is_none()
         && edit.priority.is_none()
+        && edit.milestone.is_none()
     {
         return Err(ApiError::bad_request(BAD_UPDATE));
     }
@@ -1372,14 +1626,15 @@ pub async fn update(
                 let mut handoffs =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[row.0]).await?;
                 let pending = handoffs.remove(&row.0);
-                Ok(Ok((row, pending)))
+                let flow = flow_view_in_tx(conn, workspace_id, &row).await?;
+                Ok(Ok((row, pending, flow)))
             })
         })
         .await,
     )?;
-    let (row, pending) = row;
+    let (row, pending, flow) = row;
     Ok(Json(WorkItemResponse {
-        work_item: dto(row, pending, caller),
+        work_item: dto(row, pending, flow.as_ref(), caller),
     }))
 }
 
@@ -1398,8 +1653,8 @@ async fn update_in_tx(
         Err(refusal) => return Ok(Err(refusal)),
     };
     let project = project_of(&item);
-    if project.is_none() && edit.priority.is_some() {
-        // A channel's item has no priority (ADR-0222 증보 H7): the answer the unknown field always got.
+    if project.is_none() && (edit.priority.is_some() || edit.milestone.is_some()) {
+        // A channel's item has neither (ADR-0222 증보 H7): the answer the unknown field always got.
         return Ok(Err(ApiError::bad_request(BAD_UPDATE)));
     }
     if project.is_some() && edit.open_status.is_some() {
@@ -1434,6 +1689,23 @@ async fn update_in_tx(
             "work item is already closed",
         )));
     }
+    let old_milestone: Option<Uuid> = match (project, edit.milestone) {
+        (Some(project), Some(milestone)) => {
+            if let Some(milestone) = milestone {
+                if !milestone_of_project_in_tx(conn, workspace_id, project, milestone).await? {
+                    return Ok(Err(ApiError::bad_request(BAD_MILESTONE)));
+                }
+            }
+            sqlx::query_scalar(
+                "SELECT milestone_id FROM work_item WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(item.0)
+            .fetch_one(&mut *conn)
+            .await?
+        }
+        _ => None,
+    };
     let mut changed: Vec<&'static str> = Vec::new();
     if edit.title.as_ref().is_some_and(|t| *t != item.2) {
         changed.push("work_item_title_changed");
@@ -1456,6 +1728,9 @@ async fn update_in_tx(
     if edit.priority.is_some_and(|p| p != priority.as_deref()) {
         changed.push("work_item_priority_changed");
     }
+    if edit.milestone.is_some_and(|m| m != old_milestone) {
+        changed.push("work_item_milestone_changed");
+    }
     if changed.is_empty() {
         return Ok(Ok(item));
     }
@@ -1466,6 +1741,9 @@ async fn update_in_tx(
     let sets_status = changed
         .iter()
         .any(|code| code.starts_with("work_item_status_"));
+    // ADR-0236 D8: words someone else rewrote are the assignee's to accept before their tools read them.
+    let rewrites =
+        caller != item.5 && (sets_title || changed.contains(&"work_item_description_changed"));
     // A savepoint, so a refusal found after the first write (the progress log's durable cap) takes
     // the field change back with it — an `Ok(Err)` otherwise commits.
     let mut sp = conn.begin().await?;
@@ -1476,6 +1754,8 @@ async fn update_in_tx(
                   open_status = COALESCE($6::text, open_status), \
                   due_on = CASE WHEN $7::boolean THEN $8::date ELSE due_on END, \
                   priority = CASE WHEN $11::boolean THEN $12::text ELSE priority END, \
+                  milestone_id = CASE WHEN $13::boolean THEN $14::uuid ELSE milestone_id END, \
+                  assignee_accepted_at = CASE WHEN NOT $15::boolean THEN assignee_accepted_at END, \
                   title_source = CASE WHEN $9::boolean THEN NULL ELSE title_source END, \
                   title_message_id = CASE WHEN $9::boolean THEN NULL ELSE title_message_id END, \
                   title_message_seq = CASE WHEN $9::boolean THEN NULL ELSE title_message_seq END, \
@@ -1499,6 +1779,9 @@ async fn update_in_tx(
         .bind(sets_status)
         .bind(edit.priority.is_some())
         .bind(edit.priority.flatten())
+        .bind(edit.milestone.is_some())
+        .bind(edit.milestone.flatten())
+        .bind(rewrites)
         .fetch_one(&mut *sp)
         .await?;
     for code in &changed {

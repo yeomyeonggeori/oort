@@ -1590,13 +1590,35 @@
           description: >
             Total actionable pending todo count for this full human session: visible pending
             approvals plus decidable pending personal seat requests (1 per distinct request ID,
-            capped at 1000, zero addition from `mentionRenotify`). Always `0` for developer tokens
-            or non-full sessions.
+            capped at 1000, zero addition from `mentionRenotify`) plus the work items waiting for this
+            person's own confirmation (ADR-0236 D10). Always `0` for developer tokens or non-full
+            sessions.
         teamMemoryNotices:
           type: array
           items: {$ref: "#/components/schemas/TeamMemoryAdminNotice"}
         mentionRenotify:
           $ref: "#/components/schemas/MentionRenotifyView"
+        workConfirmationsPending:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: >
+            Work items waiting for this person's own confirmation, oldest first (ADR-0236 D10, #8191). First
+            page of a full human session only; omitted when empty and on every other credential.
+          items: {$ref: "#/components/schemas/WorkConfirmationInboxItem"}
+
+    WorkConfirmationInboxItem:
+      type: object
+      additionalProperties: false
+      required: [number, title, projectId, projectName, stageName, stepId, requestedAt]
+      properties:
+        number: {type: integer, format: int64}
+        title: {type: string}
+        projectId: {type: string, format: uuid}
+        projectName: {type: string}
+        stageName: {type: string}
+        stepId: {type: string, format: uuid}
+        requestedAt: {type: string, format: date-time}
 
     HostedSeatRequestRequester:
       type: object
@@ -6622,6 +6644,25 @@
         name: {type: string, minLength: 1, maxLength: 40}
         handler: {$ref: '#/components/schemas/ProjectStageHandlerInput'}
         onDone: {type: string, enum: [continue, ask]}
+        position: {type: integer, minimum: 1}
+
+    CreateProjectStageRequest:
+      type: object
+      additionalProperties: false
+      required: [name, handler]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 40}
+        handler: {$ref: '#/components/schemas/ProjectStageHandlerInput'}
+        onDone: {type: string, enum: [continue, ask], default: continue}
+        position: {type: integer, minimum: 1, description: 'Absent = at the end.'}
+
+    ProjectStageImpactResponse:
+      type: object
+      required: [standing, waiting, ahead]
+      properties:
+        standing: {type: integer, description: 'Open items on this stage, or stopped after it.'}
+        waiting: {type: integer, description: 'Of those, the ones waiting for a confirmation here.'}
+        ahead: {type: integer, description: 'Open items that have not come this far; they follow the new flow.'}
 
     CreateProjectMilestoneRequest:
       type: object

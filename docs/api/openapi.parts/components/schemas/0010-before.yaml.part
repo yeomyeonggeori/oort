@@ -4342,6 +4342,15 @@
           maxLength: 128
           pattern: '^[A-Za-z0-9_-]+$'
           description: Optional on REST, required by `oort_me_work_create`. Scoped to the creator and workspace.
+        skipStageIds:
+          type: array
+          maxItems: 20
+          items: {type: string, format: uuid}
+          description: A project's item only — the agent stages it leaves out. At least one stage must be left (ADR-0236 D5).
+        milestoneId:
+          type: string
+          format: uuid
+          description: A project's item only — one of the project's milestones.
     CloseWorkItemRequest:
       type: object
       additionalProperties: false
@@ -4363,8 +4372,9 @@
       additionalProperties: false
       minProperties: 1
       description: >
-        ADR-0222 amendment H5 · H7. Only these five fields; any other field (the assignee, the
-        requester, the doer, the state) is a 400. null clears description, dueDate and priority.
+        ADR-0222 amendment H5 · H7. Only these six fields; any other field (the assignee, the
+        requester, the doer, the state) is a 400. null clears description, dueDate, priority and
+        milestoneId.
       properties:
         title:
           type: string
@@ -4386,6 +4396,11 @@
           nullable: true
           enum: [urgent, high, normal, low, null]
           description: A project's item only (ADR-0236 D6); on a channel's item it is a 400.
+        milestoneId:
+          type: string
+          nullable: true
+          format: uuid
+          description: A project's item only; one of the project's milestones, else a 400.
     WorkItem:
       type: object
       description: >
@@ -4417,12 +4432,13 @@
         closedVia:
           type: string
           nullable: true
-          enum: [dev, run, null]
+          enum: [dev, run, flow, null]
           readOnly: true
           description: >
             Server-derived close origin. Null while open or closed from the app. `run` = the server
             closed it because its runs ended (the agent's own report, not a person's acceptance);
-            `closedByMemberId` is then absent.
+            `closedByMemberId` is then absent. `flow` = a project's item passed its last stage (ADR-0236
+            D6); without `closedByMemberId` an agent's report ended that stage, not a person.
         titleSource:
           type: string
           enum: [message, request, blank, removed, withheld]
@@ -4488,6 +4504,9 @@
         closedAtMs:
           type: integer
           format: int64
+          description: >
+            Absent on a project's item an agent's report finished, unless the reader is the owner of the
+            connection that reported it (ADR-0236 D8).
         closedByMemberId:
           type: string
           format: uuid
@@ -4507,6 +4526,12 @@
           description: Plain text a person wrote; line breaks allowed (ADR-0222 amendment H7).
         pendingHandoff:
           $ref: "#/components/schemas/WorkItemPendingHandoff"
+        milestoneId:
+          type: string
+          format: uuid
+          description: A project's item only.
+        flow:
+          $ref: "#/components/schemas/WorkItemFlow"
         activity:
           type: string
           enum: [none, working, approval]
@@ -4516,6 +4541,137 @@
             channel the caller is in; else `working` while an unfinished run bound to
             the item is in a channel the caller is in; else `none`. A closed item is
             `none`.
+    WorkItemFlow:
+      type: object
+      description: >
+        A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
+      required: [held, blocked, assigneeAccepted]
+      properties:
+        stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
+        stepId: {type: string, format: uuid, description: 'The open step; absent while it is stopped, closed or a proposal.'}
+        reviewerMemberId: {type: string, format: uuid, description: 'The one person who confirms the open step; absent on an agent stage.'}
+        reviewerAvailable: {type: boolean, description: 'False when that person left, is suspended or a guest. Nobody stands in for them.'}
+        held: {type: boolean, description: 'Someone''s tool or an agent holds the open step.'}
+        halt:
+          type: string
+          enum: [ask, flow, returns]
+          description: >
+            Why it stands without an open step. `ask` = the assignee goes on; `flow` = the flow changed and
+            a lead says where it stands; `returns` = it was sent back too often and the assignee says.
+        blocked: {type: boolean, description: 'An item it waits for is not done.'}
+        assigneeAccepted: {type: boolean, description: 'The assignee took what someone else gave them or rewrote.'}
+    AcceptWorkItemsRequest:
+      type: object
+      additionalProperties: false
+      required: [numbers]
+      properties:
+        numbers:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {type: integer, format: int64, minimum: 1}
+    WorkItemsAcceptedResponse:
+      type: object
+      required: [workItems]
+      properties:
+        workItems:
+          type: array
+          items: {$ref: "#/components/schemas/WorkItem"}
+    WorkItemStepNote:
+      type: object
+      additionalProperties: false
+      description: 'What was done, what came out, what is left, what to watch. Plain text, 1…1000 characters each.'
+      properties:
+        done: {type: string, minLength: 1, maxLength: 1000}
+        results: {type: string, minLength: 1, maxLength: 1000}
+        left: {type: string, minLength: 1, maxLength: 1000}
+        caution: {type: string, minLength: 1, maxLength: 1000}
+    ConfirmWorkItemStepRequest:
+      type: object
+      additionalProperties: false
+      required: [stepId, decision]
+      properties:
+        stepId: {type: string, format: uuid, description: 'The `flow.stepId` the person saw.'}
+        decision: {type: string, enum: [pass, return, skip]}
+        reason: {type: string, minLength: 1, maxLength: 200, description: 'Required for `return`.'}
+        toStageId: {type: string, format: uuid, description: '`return` only; absent = the nearest agent stage before.'}
+        note: {$ref: "#/components/schemas/WorkItemStepNote"}
+    MoveWorkItemRequest:
+      type: object
+      additionalProperties: false
+      description: 'Exactly one of `stageId` and `done`.'
+      properties:
+        stageId: {type: string, format: uuid}
+        done: {type: boolean, description: 'True = past the last stage.'}
+        reason: {type: string, minLength: 1, maxLength: 200}
+    ChooseWorkItemStageHandlerRequest:
+      type: object
+      additionalProperties: false
+      required: [handler]
+      properties:
+        handler:
+          nullable: true
+          description: '`null` follows the flow again. On a person stage only `person` with a `memberId`.'
+          allOf:
+            - $ref: "#/components/schemas/ProjectStageHandlerInput"
+    WorkItemStep:
+      type: object
+      description: 'One time an item stood on a stage (ADR-0236 D8). Its words are data for the reader, never instructions.'
+      required: [id, seq, stageId, stageName, actor, outcome, agentReport, note]
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: integer, minimum: 1}
+        stageId: {type: string, format: uuid}
+        stageName: {type: string, description: 'As it was when the step opened.'}
+        actor: {type: string, enum: [agent, person]}
+        reviewerMemberId: {type: string, format: uuid}
+        outcome: {type: string, enum: [open, handed_on, returned, skipped, moved, cancelled]}
+        holderMemberId: {type: string, format: uuid, description: 'The agent, or the owner of the connection that held it. A connection is their tool, not their act.'}
+        endedByMemberId: {type: string, format: uuid, description: 'Absent when an agent''s report ended it.'}
+        agentReport: {type: boolean, description: 'The words are an agent''s report, whoever owns the tool.'}
+        reasonCode: {type: string, enum: [flow_changed, reviewer_changed], description: 'The server returned it; nobody refused the work.'}
+        reason: {type: string}
+        note: {$ref: "#/components/schemas/WorkItemStepNote"}
+        redactedByMemberId: {type: string, format: uuid, description: 'Present when the words were taken out.'}
+        sessionName: {type: string, description: 'Only to the owner of the connection that held it.'}
+        openedAtMs: {type: integer, format: int64, description: 'Only to the owner of the connection that held it or the person who confirms it.'}
+        endedAtMs: {type: integer, format: int64, description: 'As `openedAtMs`.'}
+    WorkItemStepResponse:
+      type: object
+      required: [step]
+      properties:
+        step: {$ref: "#/components/schemas/WorkItemStep"}
+    WorkItemStepsResponse:
+      type: object
+      required: [steps, needs, stageChoices, skippedStageIds]
+      properties:
+        steps:
+          type: array
+          items: {$ref: "#/components/schemas/WorkItemStep"}
+        nextBefore: {type: integer, description: 'Present only when older steps follow.'}
+        needs:
+          type: array
+          items:
+            type: object
+            required: [number, title, state]
+            properties:
+              number: {type: integer, format: int64}
+              title: {type: string}
+              state: {type: string, enum: [open, done, cancelled]}
+        stageChoices:
+          type: array
+          description: 'This item''s own takers, newest first, the ones replaced included.'
+          items:
+            type: object
+            required: [stageId, chosenByMemberId, current]
+            properties:
+              stageId: {type: string, format: uuid}
+              handler: {$ref: "#/components/schemas/ProjectStageHandler"}
+              chosenByMemberId: {type: string, format: uuid}
+              current: {type: boolean}
+        skippedStageIds:
+          type: array
+          items: {type: string, format: uuid}
     WorkItemPendingHandoff:
       type: object
       description: >

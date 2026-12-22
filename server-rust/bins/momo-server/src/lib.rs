@@ -2693,6 +2693,53 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
             delete(routes::work_item_participants::remove),
         )
+        // #8191 (ADR-0236 WV-3a) — 단계 줄 · 확인 · 앞 업무 · 제안 받기 · 쪽지 가리기. 앱의 사람 세션만: 에이전트 ·
+        // 개발자 토큰 · 서명 호스트 표에는 줄이 없다. 프로젝트 업무에만 있고 채널 업무는 409.
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/steps",
+            get(routes::work_item_steps::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/steps/{step}/redact",
+            post(routes::work_item_steps::redact)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/confirm",
+            post(routes::work_item_steps::confirm)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/next",
+            post(routes::work_item_steps::next)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/move",
+            post(routes::work_item_steps::move_to)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/stages/{stage}",
+            put(routes::work_item_steps::choose_handler)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/needs/{other}",
+            put(routes::work_item_steps::add_need)
+                .delete(routes::work_item_steps::remove_need)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/assignee/accept",
+            post(routes::work_item_steps::accept_assignment)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/accept",
+            post(routes::work_item_steps::accept)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
         // #8123 (ADR-0236 WV-2a) — 프로젝트 · 멤버 · 단계 · 묶음. 앱의 사람 세션만: 에이전트 · 개발자 토큰 · 서명 호스트
         // 표에는 줄이 없다. 스위치(MOMO_PROJECTS_ENABLED)가 꺼져 있으면 모두 404.
         .route(
@@ -2728,9 +2775,19 @@ pub fn build_app(state: AppState) -> Router {
                 .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
         )
         .route(
+            "/v1/workspaces/{ws}/projects/{project}/stages",
+            post(routes::projects::create_stage)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
             "/v1/workspaces/{ws}/projects/{project}/stages/{stage}",
             patch(routes::projects::update_stage)
+                .delete(routes::projects::remove_stage)
                 .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/stages/{stage}/impact",
+            get(routes::projects::stage_impact),
         )
         .route(
             "/v1/workspaces/{ws}/projects/{project}/milestones",

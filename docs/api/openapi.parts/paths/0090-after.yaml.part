@@ -9996,14 +9996,64 @@
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/stages:
+    post:
+      tags: [project]
+      operationId: createProjectStage
+      summary: Add a stage to the flow.
+      description: >
+        ADR-0236 D5 (#8191). A lead only. At the end unless `position` says where; the others move over. An
+        item already past the place of a new person stage meets it before it goes any further.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateProjectStageRequest'}
+      responses:
+        '201':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: 'Invalid body or position, or a handler who cannot take the stage.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown, unseen or another workspace''s project, or projects are switched off. One body for all.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Archived (`project_archived`), or 20 stages (`project_full`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
   /v1/workspaces/{workspaceId}/projects/{projectId}/stages/{stageId}:
     patch:
       tags: [project]
       operationId: updateProjectStage
-      summary: Rename a stage, or change who takes it.
+      summary: Rename or move a stage, or change who takes it.
       description: >
-        ADR-0236 D5 (#8123). A lead only, the person who confirms a stage included. The agent, the
+        ADR-0236 D5 (#8123, #8191). A lead only, the person who confirms a stage included. The agent, the
         connection's owner and the person named must be current members who can take the stage.
+        A confirmation waiting there is never passed by this: before the stage changes it is returned.
+        For another person who confirms, the stage opens again for them. When the stage is moved or turns
+        from a person's into an agent's or back, its items stop (`flow.halt` = `flow`) until a lead says
+        where they stand.
       security:
         - bearerAuth: []
       parameters:
@@ -10043,6 +10093,83 @@
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '429': {$ref: '#/components/responses/RateLimited'}
+    delete:
+      tags: [project]
+      operationId: removeProjectStage
+      summary: Take a stage out of the flow.
+      description: >
+        ADR-0236 D5 (#8191). A lead only. What stands there is returned (`flow_changed`), not passed, and
+        those items stop until a lead says where they stand. The history of the stage stays.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: 'A malformed id.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown or unseen project, or no such stage in it.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Archived (`project_archived`), or the only stage left (`project_last_stage`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/stages/{stageId}/impact:
+    get:
+      tags: [project]
+      operationId: getProjectStageImpact
+      summary: How many items a change of this stage meets.
+      description: >
+        ADR-0236 D5 (#8191). For the window that asks before the flow changes. Any person of the project;
+        never by person.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectStageImpactResponse'}
+        '400':
+          description: 'A malformed id.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown or unseen project, or no such stage in it.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /v1/workspaces/{workspaceId}/projects/{projectId}/milestones:
     post:
       tags: [project]

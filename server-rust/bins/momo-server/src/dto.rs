@@ -9952,6 +9952,19 @@ pub struct CreateWorkItemRequest {
     pub home_channel_id: Option<String>,
     #[serde(default, deserialize_with = "work_request_key")]
     pub project_id: Option<String>,
+    /// A project's item only: the agent stages it leaves out (ADR-0236 D5).
+    #[serde(default, deserialize_with = "present")]
+    pub skip_stage_ids: Option<Vec<String>>,
+    /// A project's item only.
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub milestone_id: Option<String>,
+}
+
+/// A field that may be left out but not `null`.
+fn present<'de, D: Deserializer<'de>, T: serde::Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 // Only omission preserves legacy creation. An explicit null cannot silently disable replay.
@@ -9993,6 +10006,9 @@ pub struct UpdateWorkItemRequest {
     /// `urgent` | `high` | `normal` | `low`; `null` is 없음. A project's item only (ADR-0236 D6).
     #[serde(default, deserialize_with = "present_or_null")]
     pub priority: Option<Option<String>>,
+    /// `null` takes it out of its milestone. A project's item only.
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub milestone_id: Option<Option<String>>,
 }
 
 /// `GET …/work-items` (#7266, ADR-0222 증보 2026-12-14 H9). Closed: an unknown key is a 400, and so is
@@ -10098,6 +10114,40 @@ pub struct WorkItemDto {
     /// assignee left or was removed from the workspace (#6499, ADR-0222 F1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending_handoff: Option<WorkItemPendingHandoffDto>,
+    /// A project's item only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub milestone_id: Option<String>,
+    /// A project's item only: where it stands in the flow (ADR-0236 D5 ~ D8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flow: Option<WorkItemFlowDto>,
+}
+
+/// Where a project's item stands. No time is in it, and nothing of who holds the stage but that someone does.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemFlowDto {
+    /// The stage it stands on, or stopped after. Absent on a proposal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage_id: Option<String>,
+    /// The open step; `…/confirm` names it. Absent while the item is stopped, a proposal or closed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step_id: Option<String>,
+    /// The one person who confirms the open step; absent on an agent stage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewer_member_id: Option<String>,
+    /// `false`: that person left the project, is suspended or a guest — a lead names another.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewer_available: Option<bool>,
+    /// Someone's tool, or an agent, holds the open step.
+    pub held: bool,
+    /// Why it stands without an open step: `ask` (the assignee's 「다음으로」) | `flow` (a lead says where it
+    /// stands, after a change of the flow) | `returns` (the assignee says).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halt: Option<String>,
+    /// An item it waits for is not done.
+    pub blocked: bool,
+    /// The assignee took what someone else gave them or rewrote.
+    pub assignee_accepted: bool,
 }
 
 /// Query for `GET /v1/workspaces/{ws}/work-item-handoffs` (#6499, ADR-0222 F1).

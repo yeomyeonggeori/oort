@@ -4060,6 +4060,16 @@ mod tests {
             // #7263 (ADR-0222 증보 H2): adding and removing participants is a person's app session.
             "/v1/workspaces/{ws}/work-items/{number}/participants",
             "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
+            // #8191 (ADR-0236 D7): stages, confirmations and proposals are a person's app session.
+            "/v1/workspaces/{ws}/work-items/accept",
+            "/v1/workspaces/{ws}/work-items/{number}/steps",
+            "/v1/workspaces/{ws}/work-items/{number}/steps/{step}/redact",
+            "/v1/workspaces/{ws}/work-items/{number}/confirm",
+            "/v1/workspaces/{ws}/work-items/{number}/next",
+            "/v1/workspaces/{ws}/work-items/{number}/move",
+            "/v1/workspaces/{ws}/work-items/{number}/stages/{stage}",
+            "/v1/workspaces/{ws}/work-items/{number}/needs/{other}",
+            "/v1/workspaces/{ws}/work-items/{number}/assignee/accept",
         ] {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 let expected = match (method, path) {

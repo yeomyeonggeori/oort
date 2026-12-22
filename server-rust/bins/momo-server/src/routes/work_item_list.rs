@@ -39,6 +39,7 @@ use crate::auth::FullPersonSession;
 use crate::dto::{WorkItemCountsDto, WorkItemListQuery, WorkItemListResponse, WorkItemListRowDto};
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, workspace_scope, DbRejectable};
+use crate::routes::work_item_flow::load_flow_views_in_tx;
 use crate::routes::work_item_handoffs::{
     load_pending_handoffs_for_items_in_tx, settle_work_item_db,
 };
@@ -329,7 +330,7 @@ pub async fn list(
     let task_filter = filter.clone();
     let connection = dev.clone();
     let projects = state.projects_enabled;
-    let (rows, counts, mut pending) = settle_work_item_db(
+    let (rows, counts, mut pending, flows) = settle_work_item_db(
         "work_items.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -347,13 +348,19 @@ pub async fn list(
                     Ok(found) => found,
                     Err(refusal) => return Ok(Err(refusal)),
                 };
+                let shown = || rows.iter().take(limit as usize).map(|(row, _)| row);
+                let of_projects: Vec<Uuid> = shown()
+                    .filter(|row| project_of(row).is_some())
+                    .map(|row| row.0)
+                    .collect();
+                let flows = load_flow_views_in_tx(conn, workspace_id, &of_projects).await?;
                 if dev.is_some() {
-                    return Ok(Ok((rows, counts, Default::default())));
+                    return Ok(Ok((rows, counts, Default::default(), flows)));
                 }
-                let ids: Vec<Uuid> = rows.iter().take(limit as usize).map(|(r, _)| r.0).collect();
+                let ids: Vec<Uuid> = shown().map(|row| row.0).collect();
                 let pending =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &ids).await?;
-                Ok(Ok((rows, counts, pending)))
+                Ok(Ok((rows, counts, pending, flows)))
             })
         })
         .await,
@@ -364,10 +371,12 @@ pub async fn list(
         .take(limit as usize)
         .map(|(row, activity)| {
             let handoff = pending.remove(&row.0);
+            let flow = flows.get(&row.0);
             WorkItemListRowDto {
                 item: dto(
                     withhold_message_title(row, &principal, connection.as_ref()),
                     handoff,
+                    flow,
                     viewer,
                 ),
                 activity,
@@ -490,6 +499,8 @@ mod tests {
             due_date: Some("2026-12-14".into()),
             description: Some("d".into()),
             pending_handoff: None,
+            milestone_id: None,
+            flow: None,
         };
         let page = serde_json::to_value(WorkItemListResponse {
             work_items: vec![WorkItemListRowDto {
