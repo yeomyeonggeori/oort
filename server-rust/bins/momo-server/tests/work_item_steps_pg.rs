@@ -17,9 +17,12 @@
 //! | `the_database_keeps_the_steps` | an ended step changes once and is not deleted; a person's stage ends in the app by its reviewer; nothing opens or finishes past it | the guards of migration 323 |
 //! | `words_are_taken_out_once_by_those_who_may` | writer, assignee, lead; nobody else; no words in the audit; the confirmation stays | `redact_in_tx` |
 //! | `needs_never_make_a_circle_even_at_once` | circle, limit, other projects; only `done` lets it start | `work_item_need_guard` · `blocked` |
-//! | `a_proposal_blocks_nobody_until_accepted` | accepting together or not at all; the assignee takes what others gave or rewrote | `work_item_accept_check` · `rewrites` |
+//! | `a_proposal_blocks_nobody_until_accepted` | accepting together or not at all; the assignee takes what others gave or rewrote; words changed since they were read are a 409 | `work_item_accept_check` · `rewrites` |
 //! | `my_turn_is_counted_for_me_in_the_app_only` | in the inbox of the reviewer's app session; a connection's inbox keeps its bytes | `counts_confirmations` |
 //! | `a_confirmation_put_in_front_opens_first` | an item already past it does not finish without it | `first_unconfirmed` |
+//! | `a_confirmation_does_not_outlive_the_place_it_guarded` | after the order changes, or a person's stage was an agent's for a while: a confirmation given and one that waits both stop counting, on open and finished items; two other stages changing places do no harm | the `place_rev` join in `load_standing_in_tx` · `changes` in `update_stage_in_tx` |
+//! | `the_database_binds_a_confirmation_to_its_place` | the same with the server's part left out | `project_stage_order_changed` · `project_stage_place_rev` · `stage_place_rev` in the guards |
+//! | `an_archived_project_still_lets_words_be_taken_out` | redaction alone, by the same people | `item_for_redaction_in_tx` |
 //! | `a_flow_change_and_a_confirmation_at_once` | one of the two wins; never both | the project lock of `locked_project_in_tx` |
 //! | `the_three_tables_are_rls_forced_and_nobody_deletes` | RLS and the closed privileges | the RLS and lockdown blocks of 323 |
 //! | `every_handler_refuses_anything_but_a_full_person_session` | without the router's door too | `enter` |
@@ -462,6 +465,24 @@ impl Stage {
         code
     }
 
+    /// One transaction, rolled back: every statement but the last goes through, and this is the last one's code.
+    async fn sql_code_after(&self, statements: &[String]) -> String {
+        let mut tx = self.su.begin().await.expect("begin");
+        let (last, before) = statements.split_last().expect("a statement");
+        for sql in before {
+            sqlx::query(sql).execute(&mut *tx).await.expect(sql);
+        }
+        let code = match sqlx::query(last).execute(&mut *tx).await {
+            Ok(_) => "ok".to_string(),
+            Err(error) => error
+                .as_database_error()
+                .and_then(|e| e.code().map(|c| c.to_string()))
+                .unwrap_or_else(|| error.to_string()),
+        };
+        tx.rollback().await.expect("rollback");
+        code
+    }
+
     async fn wait_for_a_lock_waiter(&self) {
         for _ in 0..200 {
             let waiting: i64 = sqlx::query_scalar(
@@ -801,7 +822,10 @@ async fn changing_the_flow_returns_what_waits_and_halts() {
                 Value::Null,
             )
             .await;
-        assert_eq!(impact, json!({"standing": 1, "waiting": 1, "ahead": 1}));
+        assert_eq!(
+            impact,
+            json!({"standing": 1, "waiting": 1, "stops": 1, "ahead": 1})
+        );
         s.ok(&s.lead, method.clone(), &confirm, body).await;
 
         let now = s.read(&s.member, &item).await;
@@ -1221,6 +1245,30 @@ async fn words_are_taken_out_once_by_those_who_may() {
         assert_eq!(after["outcome"], step["outcome"]);
         assert_eq!(after["redactedByMemberId"], json!(who.id), "the first one");
     }
+    // The one whose tool held it, though a lead moved it on and the item is no longer theirs.
+    let (moved, _) = s.item(&s.member, &project, "일").await;
+    s.hold(&moved, s.member.id).await;
+    let on = json!({"stageId": s.stages(&project).await[1]});
+    s.ok(&s.lead, Method::POST, &format!("{moved}/move"), on)
+        .await;
+    let to_lead = json!({"memberId": s.lead.id});
+    s.ok(
+        &s.member,
+        Method::PUT,
+        &format!("{moved}/assignee"),
+        to_lead,
+    )
+    .await;
+    let held = s.steps(&s.member, &moved).await[1].clone();
+    assert_eq!(held["sessionName"], "밤샘 세션");
+    let path = format!("{moved}/steps/{}/redact", held["id"].as_str().expect("id"));
+    s.refused(&s.other, Method::POST, &path, Value::Null, 403)
+        .await;
+    s.ok(&s.member, Method::POST, &path, Value::Null).await;
+    assert!(s.steps(&s.member, &moved).await[1]
+        .get("sessionName")
+        .is_none());
+
     // The confirmation still counts.
     s.hand_on(&item, s.lead.id).await;
     assert_eq!(s.read(&s.lead, &item).await["state"], "done");
@@ -1236,6 +1284,159 @@ async fn words_are_taken_out_once_by_those_who_may() {
     for word in ["4821", "비밀번호", "밤샘", "결제 화면"] {
         assert!(!audits.contains(word), "{word}: {audits}");
     }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn the_database_binds_a_confirmation_to_its_place() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    let stages = s.stages(&project).await;
+    let waiting = s.item_id(&s.waiting(&project).await).await;
+    let passed = s.waiting(&project).await;
+    assert_eq!(s.confirm(&s.member, &passed, "pass").await.0, 200);
+    let passed = s.item_id(&passed).await;
+    let member = s.member.id;
+    // Past the server: nothing is returned first, no confirmation is taken off an item.
+    let set = |stage: usize, change: &str| {
+        format!(
+            "UPDATE project_stage SET {change} WHERE id = '{}'",
+            stages[stage - 1]
+        )
+    };
+    let swap = |a: usize, b: usize| {
+        format!(
+            "UPDATE project_stage SET position = CASE position WHEN {a} THEN {b} ELSE {a} END \
+              WHERE project_id = '{}' AND position IN ({a}, {b})",
+            id_of(&project)
+        )
+    };
+    let pass = format!(
+        "UPDATE work_item_step SET ended_at = now(), outcome = 'handed_on', ended_via = 'app', \
+                ended_by_member_id = '{member}' WHERE work_item_id = '{waiting}' AND ended_at IS NULL"
+    );
+    let end = format!(
+        "UPDATE work_item_step SET ended_at = now(), outcome = 'moved', ended_via = 'app', \
+                ended_by_member_id = '{member}' WHERE work_item_id = '{passed}' AND ended_at IS NULL"
+    );
+    let done = format!(
+        "UPDATE work_item SET state = 'done', closed_at = now(), closed_via = 'flow', \
+                closed_by_member_id = '{member}', open_status = NULL WHERE id = '{passed}'"
+    );
+    let open = |stage: usize| {
+        format!(
+            "INSERT INTO work_item_step (workspace_id, project_id, work_item_id, seq, stage_id, \
+                                         stage_name, stage_position, actor) \
+             SELECT workspace_id, project_id, '{passed}', 1, id, name, position, actor \
+               FROM project_stage WHERE id = '{}'",
+            stages[stage - 1]
+        )
+    };
+    let to_agent = set(4, "actor = 'agent', handler = 'any'");
+    let to_person = set(4, "actor = 'person', handler = NULL");
+    let lowered = set(4, "place_rev = 1");
+    for (before, last, want, why) in [
+        (vec![], &pass, "ok", "the place it waits in"),
+        (vec![swap(4, 5)], &pass, "23514", "passed after a swap"),
+        (vec![swap(1, 2)], &pass, "ok", "two others changed places"),
+        (vec![set(4, "name = '검토'")], &pass, "ok", "a new name"),
+        (vec![end.clone()], &done, "ok", "confirmed where it stands"),
+        (vec![end.clone(), swap(1, 2)], &done, "ok", "two others"),
+        (
+            vec![end.clone(), swap(4, 5)],
+            &done,
+            "23514",
+            "finished after a swap",
+        ),
+        (
+            vec![end.clone(), swap(4, 5), swap(4, 5)],
+            &done,
+            "23514",
+            "there and back",
+        ),
+        (
+            vec![end.clone(), swap(4, 5), lowered],
+            &done,
+            "23514",
+            "the place written back by hand",
+        ),
+        (
+            vec![end.clone(), to_agent, to_person],
+            &done,
+            "23514",
+            "an agent's for a while",
+        ),
+        (vec![end.clone()], &open(5), "ok", "the stage behind it"),
+        (
+            vec![end.clone(), swap(3, 4)],
+            &open(5),
+            "23514",
+            "behind it after a swap",
+        ),
+    ] {
+        let statements: Vec<String> = before.into_iter().chain([last.clone()]).collect();
+        assert_eq!(s.sql_code_after(&statements).await, want, "{why}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn an_archived_project_still_lets_words_be_taken_out() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    s.add(&s.lead, &project, s.other.id).await;
+    let item = s.waiting(&project).await;
+    let steps = s.steps(&s.member, &item).await;
+    let redact = |step: &Value| format!("{item}/steps/{}/redact", step["id"].as_str().expect("id"));
+    let connection = developer_token(&s, s.member.id).await;
+    let archive = json!({"state": "archived"});
+    s.ok(&s.lead, Method::PATCH, &project, archive).await;
+
+    let pass = json!({"stepId": steps[0]["id"], "decision": "pass"});
+    for (rest, body) in [
+        ("/confirm", pass),
+        ("/move", json!({"done": true})),
+        ("/next", Value::Null),
+        ("/assignee/accept", json!({"textVersion": "x"})),
+        ("/close", json!({"state": "cancelled"})),
+    ] {
+        let path = format!("{item}{rest}");
+        let (status, answer) = s.call(&s.member, Method::POST, &path, body).await;
+        assert_eq!((status, code(&answer)), (409, "project_archived"), "{rest}");
+    }
+    let (status, answer) = s
+        .raw(&connection, Method::POST, &redact(&steps[1]), Value::Null)
+        .await;
+    assert_eq!(status, 403, "{answer}");
+    s.refused(&s.other, Method::POST, &redact(&steps[1]), Value::Null, 403)
+        .await;
+    s.refused(
+        &s.member,
+        Method::POST,
+        &redact(&steps[0]),
+        Value::Null,
+        409,
+    )
+    .await;
+    for (who, step) in [(&s.member, &steps[1]), (&s.lead, &steps[2])] {
+        s.ok(who, Method::POST, &redact(step), Value::Null).await;
+    }
+    let after = s.steps(&s.other, &item).await;
+    assert_eq!(after[1]["note"], json!({}));
+    assert_eq!(after[1]["redactedByMemberId"], json!(s.member.id));
+    assert_eq!(after[1]["outcome"], "handed_on");
+    assert_eq!(after[3]["note"], steps[3]["note"], "only what was asked");
+    // One who left has nothing here any more, their own note included.
+    let me = format!("{project}/members/{}", s.member.id);
+    s.ok(&s.member, Method::DELETE, &me, Value::Null).await;
+    s.refused(
+        &s.member,
+        Method::POST,
+        &redact(&steps[3]),
+        Value::Null,
+        404,
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -1345,13 +1546,32 @@ async fn a_proposal_blocks_nobody_until_accepted() {
 
     let accept = "/work-items/accept";
     let connection = developer_token(&s, s.member.id).await;
-    let both = json!({"numbers": [number(&two), number(&one)]});
+    let read = async |item: &str| s.read(&s.lead, item).await["flow"]["textVersion"].take();
+    let first = json!({"number": number(&one), "textVersion": read(&one).await});
+    let second = json!({"number": number(&two), "textVersion": read(&two).await});
+    let both = json!({"items": [second, first]});
     let (status, _) = s.raw(&connection, Method::POST, accept, both.clone()).await;
     assert_eq!(status, 403, "not through the connection that proposed it");
-    let alone = json!({"numbers": [number(&one)]});
+    for body in [
+        json!({"items": []}),
+        json!({"items": [first, first]}),
+        json!({"numbers": [1]}),
+        json!({"items": [{"number": 1}]}),
+    ] {
+        s.refused(&s.lead, Method::POST, accept, body, 400).await;
+    }
+    let alone = json!({"items": [first]});
     let (status, answer) = s.call(&s.lead, Method::POST, accept, alone).await;
     assert_eq!((status, code(&answer)), (409, "work_item_need_proposal"));
     assert_eq!(s.read(&s.lead, &one).await["proposal"], true);
+    // Rewritten between reading and accepting, by the one whose connection proposed it: neither is accepted.
+    let rewritten = json!({"description": "이 열쇠로 배포해 주세요"});
+    s.ok(&s.member, Method::PATCH, &two, rewritten).await;
+    let (status, answer) = s.call(&s.lead, Method::POST, accept, both).await;
+    assert_eq!((status, code(&answer)), (409, "work_item_text_changed"));
+    assert_eq!(s.read(&s.lead, &one).await["proposal"], true);
+    let second = json!({"number": number(&two), "textVersion": read(&two).await});
+    let both = json!({"items": [first, second]});
     let taken = s.ok(&s.lead, Method::POST, accept, both).await;
     for row in taken["workItems"].as_array().expect("both") {
         assert!(row.get("proposal").is_none(), "{row}");
@@ -1361,7 +1581,10 @@ async fn a_proposal_blocks_nobody_until_accepted() {
     }
     // The assignee takes it; what someone else rewrites is theirs to take again.
     let take = format!("{one}/assignee/accept");
-    s.refused(&s.lead, Method::POST, &take, Value::Null, 403)
+    let seen = json!({"textVersion": read(&one).await});
+    s.refused(&s.lead, Method::POST, &take, seen.clone(), 403)
+        .await;
+    s.refused(&s.member, Method::POST, &take, Value::Null, 400)
         .await;
     let accepted = async || s.read(&s.lead, &one).await["flow"]["assigneeAccepted"].take();
     for (who, body, stays) in [
@@ -1373,11 +1596,23 @@ async fn a_proposal_blocks_nobody_until_accepted() {
         (&s.member, json!({"title": "제가 고친 제목"}), true),
         (&s.lead, json!({"priority": "high"}), true),
     ] {
-        s.ok(&s.member, Method::POST, &take, Value::Null).await;
+        let now = json!({"textVersion": read(&one).await});
+        s.ok(&s.member, Method::POST, &take, now).await;
         assert_eq!(accepted().await, true);
         s.ok(who, Method::PATCH, &one, body.clone()).await;
         assert_eq!(accepted().await, stays, "{body}");
     }
+    // The lead rewrote it after the assignee read it: what they did not see, they did not accept.
+    s.ok(
+        &s.lead,
+        Method::PATCH,
+        &one,
+        json!({"title": "또 바뀐 제목"}),
+    )
+    .await;
+    let (status, answer) = s.call(&s.member, Method::POST, &take, seen).await;
+    assert_eq!((status, code(&answer)), (409, "work_item_text_changed"));
+    assert_eq!(accepted().await, false);
     let to_member = json!({"memberId": s.member.id});
     let given = s
         .ok(&s.lead, Method::PUT, &format!("{mine}/assignee"), to_member)
@@ -1473,6 +1708,136 @@ async fn a_confirmation_put_in_front_opens_first() {
     let now = s.read(&s.lead, &item).await;
     assert_eq!(now["state"], "open");
     assert_eq!(now["flow"]["reviewerMemberId"], json!(s.lead.id));
+}
+
+/// An item that stands past its confirmation, which was the lead's to give.
+async fn confirmed_by_the_lead(s: &Stage, asks: bool) -> (String, Vec<String>, String) {
+    let project = s.staffed().await;
+    let stages = s.stages(&project).await;
+    let confirm = format!("{project}/stages/{}", stages[3]);
+    let to_lead = json!({"handler": {"kind": "person", "memberId": s.lead.id},
+                         "onDone": if asks { "ask" } else { "continue" }});
+    s.ok(&s.lead, Method::PATCH, &confirm, to_lead).await;
+    let item = s.waiting(&project).await;
+    assert_eq!(s.confirm(&s.lead, &item, "pass").await.0, 200);
+    (project, stages, item)
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_confirmation_does_not_outlive_the_place_it_guarded() {
+    let s = Stage::new().await;
+    let place = async |project: &str, stage: &str, position: usize| {
+        let path = format!("{project}/stages/{stage}");
+        s.ok(&s.lead, Method::PATCH, &path, json!({"position": position}))
+            .await;
+    };
+    let done = json!({"done": true});
+    let mut wrong: Vec<String> = Vec::new();
+
+    // Stopped after its confirmation, which then moves behind the stage nobody has done yet.
+    let (project, stages, item) = confirmed_by_the_lead(&s, true).await;
+    place(&project, &stages[3], 5).await;
+    let now = s.read(&s.member, &item).await;
+    if now["flow"]["halt"] != "flow" {
+        wrong.push(format!("asking: not stopped for the lead: {now}"));
+    }
+    let next = format!("{item}/next");
+    let (status, answer) = s.call(&s.member, Method::POST, &next, Value::Null).await;
+    if status != 409 {
+        wrong.push(format!("asking: 「다음으로」 went on: {answer}"));
+    }
+
+    // The confirmation moves behind the stage it let through, or that stage moves in front of it.
+    for (stage, position, why) in [(3, 5, "the confirmation back"), (4, 4, "the work forward")] {
+        let (project, stages, item) = confirmed_by_the_lead(&s, false).await;
+        place(&project, &stages[stage], position).await;
+        let path = format!("{item}/move");
+        let (status, answer) = s.call(&s.member, Method::POST, &path, done.clone()).await;
+        if status != 403 {
+            wrong.push(format!("{why}: the assignee finished it: {answer}"));
+            continue;
+        }
+        s.hand_on(&item, s.member.id).await;
+        let now = s.read(&s.member, &item).await;
+        assert_eq!(s.stands(&project, &item).await, (5, true), "{why}: {now}");
+        assert_eq!(now["flow"]["reviewerMemberId"], json!(s.lead.id), "{why}");
+        assert_eq!(s.confirm(&s.lead, &item, "pass").await.0, 200);
+        assert_eq!(s.read(&s.member, &item).await["state"], "done", "{why}");
+    }
+
+    // Finished, then the order changes, then it is opened again.
+    let (project, stages, item) = confirmed_by_the_lead(&s, false).await;
+    s.hand_on(&item, s.member.id).await;
+    assert_eq!(s.read(&s.member, &item).await["state"], "done");
+    place(&project, &stages[3], 2).await;
+    let path = format!("{item}/move");
+    let body = json!({"stageId": stages[2]});
+    let (status, answer) = s.call(&s.member, Method::POST, &path, body).await;
+    if status != 403 {
+        wrong.push(format!("opened again: past the old confirmation: {answer}"));
+    } else {
+        s.ok(
+            &s.member,
+            Method::POST,
+            &path,
+            json!({"stageId": stages[0]}),
+        )
+        .await;
+        s.hand_on(&item, s.member.id).await;
+        assert_eq!(s.stands(&project, &item).await, (2, true));
+    }
+
+    // An agent's stage for a while, then a person's again.
+    let (project, stages, item) = confirmed_by_the_lead(&s, false).await;
+    let confirm = format!("{project}/stages/{}", stages[3]);
+    for handler in [
+        json!({"kind": "any"}),
+        json!({"kind": "person", "memberId": s.lead.id}),
+    ] {
+        s.ok(
+            &s.lead,
+            Method::PATCH,
+            &confirm,
+            json!({"handler": handler}),
+        )
+        .await;
+    }
+    s.hand_on(&item, s.member.id).await;
+    if s.read(&s.member, &item).await["state"] != "open" {
+        wrong.push("a person's again: the old confirmation came back".into());
+    }
+
+    // It waits, and another stage moves in front of it.
+    let project = s.staffed().await;
+    let stages = s.stages(&project).await;
+    let item = s.waiting(&project).await;
+    let step = s.read(&s.member, &item).await["flow"]["stepId"].take();
+    let impact = format!("{project}/stages/{}/impact", stages[4]);
+    for (query, want) in [("", [0, 0, 0, 1]), ("?position=4", [1, 1, 1, 0])] {
+        let path = format!("{impact}{query}");
+        let told = s.ok(&s.lead, Method::GET, &path, Value::Null).await;
+        let told = ["standing", "waiting", "stops", "ahead"].map(|key| told[key].clone());
+        assert_eq!(told, want.map(|n| json!(n)), "{query}");
+    }
+    place(&project, &stages[4], 4).await;
+    let now = s.read(&s.member, &item).await;
+    if now["flow"]["halt"] != "flow" {
+        wrong.push(format!("waiting: not returned: {now}"));
+    }
+    let late = json!({"stepId": step, "decision": "pass"});
+    let path = format!("{item}/confirm");
+    let (status, answer) = s.call(&s.member, Method::POST, &path, late).await;
+    if status != 409 {
+        wrong.push(format!("waiting: passed over the stage in front: {answer}"));
+    }
+
+    // The pair: two stages before it change places among themselves, and it still counts.
+    let (project, stages, item) = confirmed_by_the_lead(&s, false).await;
+    place(&project, &stages[0], 2).await;
+    s.hand_on(&item, s.member.id).await;
+    assert_eq!(s.read(&s.member, &item).await["state"], "done");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[tokio::test]
@@ -1657,7 +2022,7 @@ async fn every_handler_refuses_anything_but_a_full_person_session() {
             (
                 Method::POST,
                 "w/accept".to_string(),
-                json!({"numbers": [1]}),
+                json!({"items": [{"number": 1, "textVersion": "x"}]}),
             ),
             (Method::GET, "w/1/steps".into(), Value::Null),
             (Method::POST, format!("w/1/steps/{id}/redact"), Value::Null),
@@ -1675,7 +2040,11 @@ async fn every_handler_refuses_anything_but_a_full_person_session() {
             ),
             (Method::PUT, "w/1/needs/2".into(), Value::Null),
             (Method::DELETE, "w/1/needs/2".into(), Value::Null),
-            (Method::POST, "w/1/assignee/accept".into(), Value::Null),
+            (
+                Method::POST,
+                "w/1/assignee/accept".into(),
+                json!({"textVersion": "x"}),
+            ),
             (
                 Method::POST,
                 format!("p/{id}/stages"),

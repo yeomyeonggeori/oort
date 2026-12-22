@@ -10126,6 +10126,8 @@ pub struct WorkItemDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkItemFlowDto {
+    /// Which title and description this answer carries; accepting names it.
+    pub text_version: String,
     /// The stage it stands on, or stopped after. Absent on a proposal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stage_id: Option<String>,

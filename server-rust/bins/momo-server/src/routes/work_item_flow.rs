@@ -12,6 +12,10 @@
 //! * **What still counts is a list on the item** (`work_item.confirmed_step_ids`). An ended step never changes,
 //!   so the item remembers which confirmations are alive. Opening a stage keeps only those of person stages
 //!   before it: going back drops the later ones for good, and reordering the flow brings none back.
+//! * **A confirmation counts for the place it guarded.** Two stages that change places, and one that changes
+//!   between a person's and an agent's, get a new `project_stage.place_rev` from the database; a step keeps
+//!   the one it opened under. A confirmation from another place is not read here, and the database counts it
+//!   for nothing either, on open and finished items alike.
 //! * **The order of writes is fixed**: end the open step → update the item → open the next step. The
 //!   database refuses any other (migration 323): a step does not open on a halted item or past an
 //!   unconfirmed person stage, and an item does not close with a step open.
@@ -93,7 +97,7 @@ pub(crate) struct Standing {
     pub stage: Option<Uuid>,
     pub halt: Option<String>,
     pub skip: Vec<Uuid>,
-    /// Live confirmations: (step, its stage).
+    /// Live confirmations, given for the place their stage has now: (step, its stage).
     pub confirmed: Vec<(Uuid, Uuid)>,
     pub open: Option<OpenStep>,
 }
@@ -129,8 +133,10 @@ pub(crate) async fn load_standing_in_tx(
         Vec::new()
     } else {
         sqlx::query_as(
-            "SELECT id, stage_id FROM work_item_step \
-              WHERE workspace_id = $1 AND work_item_id = $2 AND id = ANY($3) ORDER BY seq",
+            "SELECT s.id, s.stage_id FROM work_item_step s \
+               JOIN project_stage g ON g.workspace_id = s.workspace_id AND g.id = s.stage_id \
+                AND g.removed_at IS NULL AND g.place_rev = s.stage_place_rev \
+              WHERE s.workspace_id = $1 AND s.work_item_id = $2 AND s.id = ANY($3) ORDER BY s.seq",
         )
         .bind(workspace_id)
         .bind(item)
@@ -544,31 +550,33 @@ pub(crate) async fn release_stage_in_tx(
 // A lead changes the flow (D5 「흐름을 고칠 때」)
 // ---------------------------------------------------------------------------
 
-/// What a change does to the items that stand on its stage.
+/// What a change does to the items that stand on a stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StageChange {
     /// Taken out, or turned from a person's into an agent's or back: whatever step is open there ends.
     Gone,
-    /// Moved to another place: a waiting confirmation ends; an agent's step goes on.
+    /// It changes places with another stage, whichever of the two the lead moved: a waiting confirmation
+    /// ends and one that asked first stops for the lead, since what comes next is another stage now. An
+    /// agent's step goes on.
     Moved,
 }
 
-/// The open, accepted items standing on `stage` (a step open there, or stopped after it), locked in id order.
+/// The open, accepted items standing on `stages` (a step open there, or stopped after it), locked in id order.
 /// The caller holds the project `FOR NO KEY UPDATE`, so no item arrives meanwhile.
-async fn items_on_stage_in_tx(
+async fn items_on_stages_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     project: Uuid,
-    stage: Uuid,
+    stages: &[Uuid],
 ) -> Result<Vec<Standing>, DbError> {
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM work_item \
-          WHERE workspace_id = $1 AND project_id = $2 AND state = 'open' AND stage_id = $3 \
+          WHERE workspace_id = $1 AND project_id = $2 AND state = 'open' AND stage_id = ANY($3) \
           ORDER BY id FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(project)
-    .bind(stage)
+    .bind(stages)
     .fetch_all(&mut *conn)
     .await?;
     let mut items = Vec::with_capacity(ids.len());
@@ -580,23 +588,29 @@ async fn items_on_stage_in_tx(
     Ok(items)
 }
 
-/// Before the stage changes: end what waits on it as returned, by the lead, and halt those items until the
-/// lead says where they stand. No confirmation comes out of this. Returns the items it halted.
-pub(crate) async fn halt_items_on_stage_in_tx(
+/// Before the stages change: end what waits on them as returned, by the lead, and halt those items until
+/// the lead says where they stand. No confirmation comes out of this. Returns the items it halted.
+pub(crate) async fn halt_items_on_stages_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     project: Uuid,
-    stage: Uuid,
-    change: StageChange,
+    changes: &[(Uuid, StageChange)],
     lead: Uuid,
 ) -> Result<Vec<Uuid>, DbError> {
     let mut halted = Vec::new();
-    for item in items_on_stage_in_tx(conn, workspace_id, project, stage).await? {
+    if changes.is_empty() {
+        return Ok(halted);
+    }
+    let stages: Vec<Uuid> = changes.iter().map(|(stage, _)| *stage).collect();
+    for item in items_on_stages_in_tx(conn, workspace_id, project, &stages).await? {
+        let change = changes.iter().find(|(stage, _)| Some(*stage) == item.stage);
+        let Some((_, change)) = change else { continue };
         let ends = match (&item.open, change) {
             (Some(step), StageChange::Moved) => step.reviewer.is_some(),
             (Some(_), StageChange::Gone) => true,
-            // Stopped after this stage: with the stage gone, nobody can tell what comes next.
-            (None, change) => change == StageChange::Gone && item.halt.is_some(),
+            // Stopped after this stage: nobody can tell what comes next.
+            (None, StageChange::Moved) => item.halt.as_deref() == Some(HALT_ASK),
+            (None, StageChange::Gone) => item.halt.is_some(),
         };
         if !ends {
             continue;
@@ -640,7 +654,7 @@ pub(crate) async fn reopen_for_new_reviewer_in_tx(
         return Ok(Vec::new());
     };
     let mut reopened = Vec::new();
-    for item in items_on_stage_in_tx(conn, workspace_id, project, stage).await? {
+    for item in items_on_stages_in_tx(conn, workspace_id, project, &[stage]).await? {
         if reopen_if_reviewer_changed_in_tx(conn, workspace_id, &item, &flow, now, lead).await? {
             reopened.push(item.id);
         }

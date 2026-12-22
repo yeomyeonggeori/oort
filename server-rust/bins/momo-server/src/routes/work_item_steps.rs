@@ -8,9 +8,9 @@
 //! PUT    /v1/workspaces/{ws}/work-items/{number}/stages/{stage}   {handler: … | null}                  → 200 {workItem}
 //! PUT    /v1/workspaces/{ws}/work-items/{number}/needs/{other}                                         → 200 {workItem}
 //! DELETE /v1/workspaces/{ws}/work-items/{number}/needs/{other}                                         → 200 {workItem}
-//! POST   /v1/workspaces/{ws}/work-items/{number}/assignee/accept                                       → 200 {workItem}
+//! POST   /v1/workspaces/{ws}/work-items/{number}/assignee/accept   {textVersion}                       → 200 {workItem}
 //! POST   /v1/workspaces/{ws}/work-items/{number}/steps/{step}/redact                                   → 200 {step}
-//! POST   /v1/workspaces/{ws}/work-items/accept              {numbers}                                  → 200 {workItems}
+//! POST   /v1/workspaces/{ws}/work-items/accept              {items: [{number, textVersion}]}           → 200 {workItems}
 //! ```
 //!
 //! Decisions a reader will look for:
@@ -27,6 +27,10 @@
 //!   accepting a proposal any person's of the project; 「다음으로」 and accepting an assignment the assignee's.
 //! * **A step's times are its own person's**: the owner of the connection that held it, or its reviewer.
 //!   Everyone else gets the order and the words (D8 「시각」). What an agent wrote is always marked as its report.
+//! * **Accepting names the words that were read.** `textVersion` is of the title and description the answer
+//!   carried; words rewritten since are a 409 and nothing is accepted.
+//! * **An archived project keeps one write: taking words out** ([`redact`], D1). Every other path here goes
+//!   through [`item_for_write_in_tx`] and is a 409.
 //! * **Audit rows carry ids, stage ids and numbers** — no reason, note, title or session name.
 
 use axum::extract::rejection::{JsonRejection, QueryRejection};
@@ -61,8 +65,8 @@ use crate::routes::work_item_flow::{
 use crate::routes::work_item_handoffs::settle_work_item_db;
 use crate::routes::work_items::{
     answer_in_tx, checked_text_no_cf, checked_text_with_breaks, emit_work_item_changed_frame_in_tx,
-    item_for_write_in_tx, parse_number, person_session, project_of, visible_item_in_tx, ItemRow,
-    Reach, NOT_FOUND,
+    item_for_redaction_in_tx, item_for_write_in_tx, parse_number, person_session, project_of,
+    text_version, visible_item_in_tx, ItemRow, Reach, NOT_FOUND,
 };
 use crate::AppState;
 
@@ -83,7 +87,9 @@ const BAD_RETURN: &str = "toStageId must be an agent stage before this one";
 const BAD_MOVE: &str = "body must be {stageId or done: true, reason?} and nothing else";
 const BAD_HANDLER_BODY: &str = "body must be {handler} and nothing else";
 const BAD_HANDLER: &str = "handler must name someone in this project who can take this stage";
-const BAD_ACCEPT: &str = "body must be {numbers: 1...50 work item numbers of one project}";
+const BAD_ACCEPT: &str =
+    "body must be {items: 1...50 of {number, textVersion}, each once, of one project}";
+const BAD_ACCEPT_ONE: &str = "body must be {textVersion} and nothing else";
 const MAX_ACCEPT: usize = 50;
 const STEPS_PAGE: i64 = 100;
 const REASON_MAX_CHARS: usize = 200;
@@ -97,6 +103,7 @@ pub const CODE_PROPOSAL: &str = "work_item_is_proposal";
 pub const CODE_NEED_CYCLE: &str = "work_item_need_cycle";
 pub const CODE_NEED_LIMIT: &str = "work_item_need_limit";
 pub const CODE_NEED_PROPOSAL: &str = "work_item_need_proposal";
+pub const CODE_TEXT_CHANGED: &str = "work_item_text_changed";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -155,7 +162,21 @@ fn required_handler<'de, D: serde::Deserializer<'de>>(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AcceptRequest {
-    pub numbers: Vec<i64>,
+    pub items: Vec<AcceptItemRequest>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcceptItemRequest {
+    pub number: i64,
+    /// `flow.textVersion` of the answer the person read.
+    pub text_version: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcceptAssignmentRequest {
+    pub text_version: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -302,25 +323,34 @@ fn conflict(code: &'static str, message: &'static str) -> ApiError {
     ApiError::coded(StatusCode::CONFLICT, code, message)
 }
 
+fn text_changed() -> ApiError {
+    conflict(
+        CODE_TEXT_CHANGED,
+        "the title or the description changed since it was read",
+    )
+}
+
 /// The item under its locks, and where it stands. A channel's item has no stages: 409.
 async fn standing_for_write_in_tx(
     conn: &mut PgConnection,
     asked: Asked,
 ) -> DbRejectable<(ItemRow, Standing)> {
-    let item = match item_for_write_in_tx(
-        conn,
-        asked.workspace_id,
-        asked.reach,
-        asked.caller,
-        asked.number,
-    )
-    .await?
-    {
+    let (ws, me) = (asked.workspace_id, asked.caller);
+    let item = item_for_write_in_tx(conn, ws, asked.reach, me, asked.number).await?;
+    standing_of_in_tx(conn, ws, item).await
+}
+
+async fn standing_of_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    item: Result<ItemRow, ApiError>,
+) -> DbRejectable<(ItemRow, Standing)> {
+    let item = match item {
         Ok(item) => item,
         Err(refusal) => return Ok(Err(refusal)),
     };
     Ok(
-        match load_standing_in_tx(conn, asked.workspace_id, item.0).await? {
+        match load_standing_in_tx(conn, workspace_id, item.0).await? {
             Some(standing) => Ok((item, standing)),
             None => Err(conflict(
                 CODE_NO_STAGES,
@@ -1003,16 +1033,16 @@ pub async fn accept(
     // The number is a placeholder: each one of the body is looked up on its own.
     let asked = enter(&state, &principal, full, &workspace, "1")?;
     let Json(request) = body.map_err(|_| ApiError::bad_request(BAD_ACCEPT))?;
-    let mut numbers = request.numbers;
-    numbers.sort_unstable();
-    numbers.dedup();
-    if numbers.is_empty() || numbers.len() > MAX_ACCEPT || numbers[0] < 1 {
+    let mut items = request.items;
+    items.sort_unstable_by_key(|item| item.number);
+    let twice = items.windows(2).any(|w| w[0].number == w[1].number);
+    if items.is_empty() || items.len() > MAX_ACCEPT || items[0].number < 1 || twice {
         return Err(ApiError::bad_request(BAD_ACCEPT));
     }
     let work_items = settle_work_item_db(
         "work_item_steps.accept",
         agent_tenant_tx(&state.pool, asked.workspace_id, move |conn| {
-            Box::pin(async move { accept_in_tx(conn, asked, &numbers).await })
+            Box::pin(async move { accept_in_tx(conn, asked, &items).await })
         })
         .await,
     )?;
@@ -1022,14 +1052,15 @@ pub async fn accept(
 async fn accept_in_tx(
     conn: &mut PgConnection,
     asked: Asked,
-    numbers: &[i64],
+    items: &[AcceptItemRequest],
 ) -> DbRejectable<Vec<WorkItemDto>> {
     let (ws, me) = (asked.workspace_id, asked.caller);
     let not_found = || Ok(Err(ApiError::not_found(NOT_FOUND)));
     let mut project = None;
-    let mut ids = Vec::with_capacity(numbers.len());
-    for number in numbers {
-        let Some(item) = visible_item_in_tx(conn, ws, asked.reach, me, *number).await? else {
+    let mut ids = Vec::with_capacity(items.len());
+    for wanted in items {
+        let number = wanted.number;
+        let Some(item) = visible_item_in_tx(conn, ws, asked.reach, me, number).await? else {
             return not_found();
         };
         let Some(owner) = project_of(&item) else {
@@ -1052,8 +1083,8 @@ async fn accept_in_tx(
         Err(refusal) => return Ok(Err(refusal)),
     }
     // In id order, as a change of the flow takes them.
-    let locked: Vec<(Uuid, i64, String, bool)> = sqlx::query_as(
-        "SELECT id, number, state, accepted_at IS NOT NULL FROM work_item \
+    let locked: Vec<(Uuid, i64, String, bool, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, number, state, accepted_at IS NOT NULL, title, description FROM work_item \
           WHERE workspace_id = $1 AND project_id = $2 AND id = ANY($3) ORDER BY id FOR NO KEY UPDATE",
     )
     .bind(ws)
@@ -1061,7 +1092,7 @@ async fn accept_in_tx(
     .bind(&ids)
     .fetch_all(&mut *conn)
     .await?;
-    if locked.iter().any(|(_, _, state, _)| state != "open") {
+    if locked.iter().any(|(_, _, state, ..)| state != "open") {
         return Ok(Err(ApiError::new(
             StatusCode::CONFLICT,
             "work item is already closed",
@@ -1069,9 +1100,22 @@ async fn accept_in_tx(
     }
     let fresh: Vec<(Uuid, i64)> = locked
         .iter()
-        .filter(|(_, _, _, accepted)| !accepted)
-        .map(|(id, number, _, _)| (*id, *number))
+        .filter(|(_, _, _, accepted, ..)| !accepted)
+        .map(|(id, number, ..)| (*id, *number))
         .collect();
+    // Under the lock: the words the caller read are the words it accepts.
+    let unread = locked
+        .iter()
+        .any(|(_, number, _, accepted, title, description)| {
+            !accepted
+                && !items.iter().any(|item| {
+                    item.number == *number
+                        && item.text_version == text_version(title, description.as_deref())
+                })
+        });
+    if unread {
+        return Ok(Err(text_changed()));
+    }
     let fresh_ids: Vec<Uuid> = fresh.iter().map(|(id, _)| *id).collect();
     // One statement: two proposals of which one waits for the other are accepted together or not at all.
     let mut sp = conn.begin().await?;
@@ -1131,8 +1175,10 @@ pub async fn accept_assignment(
     Extension(principal): Extension<Principal>,
     full: Option<Extension<FullPersonSession>>,
     Path((workspace, number)): Path<(String, String)>,
+    body: Result<Json<AcceptAssignmentRequest>, JsonRejection>,
 ) -> Result<Json<WorkItemResponse>, ApiError> {
     let asked = enter(&state, &principal, full, &workspace, &number)?;
+    let Json(request) = body.map_err(|_| ApiError::bad_request(BAD_ACCEPT_ONE))?;
     let work_item = settle_work_item_db(
         "work_item_steps.accept_assignment",
         agent_tenant_tx(&state.pool, asked.workspace_id, move |conn| {
@@ -1146,6 +1192,9 @@ pub async fn accept_assignment(
                 }
                 if standing.assignee != asked.caller {
                     return Ok(Err(ApiError::forbidden(ASSIGNEE_ONLY)));
+                }
+                if request.text_version != text_version(&item.2, item.15 .0.as_deref()) {
+                    return Ok(Err(text_changed()));
                 }
                 sqlx::query(
                     "UPDATE work_item SET assignee_accepted_at = COALESCE(assignee_accepted_at, now()) \
@@ -1328,7 +1377,8 @@ async fn list_in_tx(
 
 /// `POST …/work-items/{number}/steps/{step}/redact`: 쪽지 가리기 (D8). The words of an ended step go, for good;
 /// the step, what came of it and who took the words out stay, and a confirmation still counts. By whoever
-/// wrote it (a connection's words: its owner), the assignee or a lead.
+/// wrote it (a connection's words: its owner), the assignee or a lead — in an archived project too, since a
+/// secret in a note would otherwise stay readable for good (D1).
 pub async fn redact(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1353,12 +1403,13 @@ async fn redact_in_tx(
     step: Uuid,
 ) -> DbRejectable<WorkItemStepDto> {
     let (ws, me) = (asked.workspace_id, asked.caller);
-    let (item, standing) = match standing_for_write_in_tx(conn, asked).await? {
+    let item = item_for_redaction_in_tx(conn, ws, asked.reach, me, asked.number).await?;
+    let (item, standing) = match standing_of_in_tx(conn, ws, item).await? {
         Ok(found) => found,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    let found: Option<(Option<Uuid>, bool)> = sqlx::query_as(
-        "SELECT ended_by_member_id, redacted_at IS NOT NULL FROM work_item_step \
+    let found: Option<(Option<Uuid>, Option<Uuid>, bool)> = sqlx::query_as(
+        "SELECT ended_by_member_id, holder_member_id, redacted_at IS NOT NULL FROM work_item_step \
           WHERE workspace_id = $1 AND work_item_id = $2 AND id = $3",
     )
     .bind(ws)
@@ -1366,10 +1417,12 @@ async fn redact_in_tx(
     .bind(step)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((writer, redacted)) = found else {
+    let Some((writer, holder, redacted)) = found else {
         return Ok(Err(ApiError::not_found(STEP_NOT_FOUND)));
     };
+    // The one who held it wrote the session's name, whoever ended it.
     let may = writer == Some(me)
+        || holder == Some(me)
         || standing.assignee == me
         || role_in_tx(conn, asked, &standing).await? == Some(ProjectRole::Lead);
     if !may {

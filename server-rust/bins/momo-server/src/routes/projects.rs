@@ -44,7 +44,9 @@
 //!   can no longer answer reads `available: false` and stays named until a lead picks again (D5).
 //! * **Changing the flow never makes a confirmation out of a waiting one** (WV-3a, D5). In the same
 //!   transaction, before the stage changes, what waits on it ends as returned and those items halt until a
-//!   lead says where they stand; for another reviewer the stage opens again for the new person.
+//!   lead says where they stand; for another reviewer the stage opens again for the new person. A stage that
+//!   moves takes every stage it passes with it: what waits there is returned too, and the confirmations
+//!   already given there no longer count.
 //! * **Audit rows carry ids, field names and numbers only** — no project, stage or milestone name.
 
 use std::collections::HashMap;
@@ -69,7 +71,7 @@ use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, workspace_scope, DbRejectable,
 };
 use crate::routes::work_item_flow::{
-    forget_choices_in_tx, halt_items_on_stage_in_tx, release_stage_in_tx,
+    forget_choices_in_tx, halt_items_on_stages_in_tx, release_stage_in_tx,
     reopen_for_new_reviewer_in_tx, StageChange,
 };
 use crate::routes::work_item_handoffs::{
@@ -274,12 +276,24 @@ pub struct CreateProjectStageRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectStageImpactResponse {
-    /// Open items standing on this stage, or stopped after it.
+    /// Open items standing on the stages the change touches, or stopped after one: this stage, and with
+    /// `position` every stage it would pass.
     pub standing: i64,
-    /// Of those, the ones waiting for a person's confirmation here.
+    /// Of those, the ones waiting for a person's confirmation.
     pub waiting: i64,
+    /// Of those, the ones the change stops until a lead says where they stand: with `position` for the
+    /// move, without it for taking the stage out or turning it into the other kind.
+    pub stops: i64,
     /// Open items that have not come this far: they follow the new flow.
     pub ahead: i64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StageImpactQuery {
+    /// Where the stage would move, 1-based.
+    #[serde(default)]
+    pub position: Option<i16>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -939,8 +953,29 @@ pub(crate) async fn hold_project_for_work_in_tx(
     caller: Uuid,
     project_id: Uuid,
 ) -> DbRejectable<()> {
+    hold_project_in_tx(conn, workspace_id, caller, project_id, judge_open).await
+}
+
+/// The same for taking the words out of a step, and for nothing else: the one write of a work item that an
+/// archived project still allows (ADR-0236 D1 · D8).
+pub(crate) async fn hold_project_for_redaction_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<()> {
+    hold_project_in_tx(conn, workspace_id, caller, project_id, judge_seen).await
+}
+
+async fn hold_project_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    project_id: Uuid,
+    judge: fn(Option<ProjectRow>) -> Result<ProjectRow, ApiError>,
+) -> DbRejectable<()> {
     if let Err(refusal) =
-        judge_open(visible_project_in_tx(conn, workspace_id, caller, project_id).await?)
+        judge(visible_project_in_tx(conn, workspace_id, caller, project_id).await?)
     {
         return Ok(Err(refusal));
     }
@@ -950,10 +985,7 @@ pub(crate) async fn hold_project_for_work_in_tx(
         .execute(&mut *conn)
         .await?;
     // Load-bearing: the seat or the state may have changed while this transaction waited.
-    Ok(
-        judge_open(visible_project_in_tx(conn, workspace_id, caller, project_id).await?)
-            .map(|_| ()),
-    )
+    Ok(judge(visible_project_in_tx(conn, workspace_id, caller, project_id).await?).map(|_| ()))
 }
 
 /// The role `member` holds now as a person who sees the project; `None` for everyone else — an agent
@@ -1917,7 +1949,7 @@ async fn update_stage_in_tx(
     }
     let stages = load_stages_in_tx(conn, ws, project_id).await?;
     let count = stages.len();
-    let Some(old) = stages.into_iter().find(|s| s.id == stage_id) else {
+    let Some(old) = stages.iter().find(|s| s.id == stage_id) else {
         return Ok(Err(ApiError::not_found(STAGE_NOT_FOUND)));
     };
     if edit.position.is_some_and(|p| p < 1 || p as usize > count) {
@@ -1951,19 +1983,20 @@ async fn update_stage_in_tx(
 
     // ---- what stands here, before the stage changes ----
     let changes_hands = next.is_person() != old.handler.is_person();
-    let change = if changes_hands {
-        Some(StageChange::Gone)
-    } else if to != old.position {
-        Some(StageChange::Moved)
-    } else {
-        None
-    };
-    let halted = match change {
-        Some(change) => {
-            halt_items_on_stage_in_tx(conn, ws, project_id, stage_id, change, me).await?
-        }
-        None => Vec::new(),
-    };
+    // Every stage it passes changes places with it. The database gives each of them a new `place_rev`, so
+    // the confirmations given there count no more, on open and on finished items (migration 323).
+    let passed = old.position.min(to)..=old.position.max(to);
+    let changes: Vec<(Uuid, StageChange)> = stages
+        .iter()
+        .filter_map(|s| match s.id == stage_id {
+            true if changes_hands => Some((s.id, StageChange::Gone)),
+            _ if to != old.position && passed.contains(&s.position) => {
+                Some((s.id, StageChange::Moved))
+            }
+            _ => None,
+        })
+        .collect();
+    let halted = halt_items_on_stages_in_tx(conn, ws, project_id, &changes, me).await?;
     if changes_hands {
         forget_choices_in_tx(conn, ws, stage_id).await?;
     }
@@ -2005,7 +2038,7 @@ async fn update_stage_in_tx(
     .await?;
 
     // ---- and after it ----
-    let reopened = if handler.is_some() && next.is_person() && change.is_none() {
+    let reopened = if handler.is_some() && next.is_person() && !changes_hands {
         reopen_for_new_reviewer_in_tx(conn, ws, project_id, stage_id, me).await?
     } else {
         Vec::new()
@@ -2179,9 +2212,8 @@ pub async fn remove_stage(
                         "a project keeps at least one stage",
                     )));
                 }
-                let gone = StageChange::Gone;
-                let halted =
-                    halt_items_on_stage_in_tx(conn, ws, project_id, stage_id, gone, me).await?;
+                let gone = [(stage_id, StageChange::Gone)];
+                let halted = halt_items_on_stages_in_tx(conn, ws, project_id, &gone, me).await?;
                 forget_choices_in_tx(conn, ws, stage_id).await?;
                 sqlx::query(
                     "UPDATE project_stage \
@@ -2226,10 +2258,13 @@ pub async fn stage_impact(
     Extension(principal): Extension<Principal>,
     full: Option<Extension<FullPersonSession>>,
     Path((workspace, project, stage)): Path<(String, String, String)>,
+    query: Result<Query<StageImpactQuery>, QueryRejection>,
 ) -> Result<Json<ProjectStageImpactResponse>, ApiError> {
     let caller = enter(&state, &principal, full, &workspace)?;
     let project_id = path_uuid(&project, "invalid project id")?;
     let stage_id = path_uuid(&stage, "invalid stage id")?;
+    let Query(StageImpactQuery { position }) =
+        query.map_err(|_| ApiError::bad_request("invalid query"))?;
     settle_work_item_db(
         "projects.stage_impact",
         agent_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
@@ -2240,35 +2275,45 @@ pub async fn stage_impact(
                 {
                     return Ok(Err(refusal));
                 }
-                let counts: Option<(i64, i64, i64)> = sqlx::query_as(
-                    "SELECT count(w.id) FILTER (WHERE w.stage_id = t.id), \
-                            count(w.id) FILTER (WHERE w.stage_id = t.id AND s.actor = 'person'), \
-                            count(w.id) FILTER (WHERE g.position < t.position) \
-                       FROM project_stage t \
-                       LEFT JOIN work_item w \
-                         ON w.workspace_id = t.workspace_id AND w.project_id = t.project_id \
-                        AND w.state = 'open' AND w.accepted_at IS NOT NULL \
-                       LEFT JOIN project_stage g ON g.workspace_id = w.workspace_id AND g.id = w.stage_id \
+                let stages = load_stages_in_tx(conn, ws, project_id).await?;
+                let Some(stage) = stages.iter().find(|s| s.id == stage_id) else {
+                    return Ok(Err(ApiError::not_found(STAGE_NOT_FOUND)));
+                };
+                if position.is_some_and(|p| p < 1 || p as usize > stages.len()) {
+                    return Ok(Err(ApiError::bad_request(BAD_STAGE)));
+                }
+                let to = position.unwrap_or(stage.position);
+                // What `halt_items_on_stages_in_tx` stops, asked without changing anything.
+                let (standing, waiting, asking, ahead): (i64, i64, i64, i64) = sqlx::query_as(
+                    "SELECT count(*) FILTER (WHERE g.position BETWEEN $3 AND $4), \
+                            count(*) FILTER (WHERE g.position BETWEEN $3 AND $4 AND s.actor = 'person'), \
+                            count(*) FILTER (WHERE g.position BETWEEN $3 AND $4 AND w.halt = 'ask'), \
+                            count(*) FILTER (WHERE g.position < $3) \
+                       FROM work_item w \
+                       JOIN project_stage g ON g.workspace_id = w.workspace_id AND g.id = w.stage_id \
                        LEFT JOIN work_item_step s \
                          ON s.workspace_id = w.workspace_id AND s.work_item_id = w.id \
                         AND s.ended_at IS NULL \
-                      WHERE t.workspace_id = $1 AND t.project_id = $2 AND t.id = $3 \
-                        AND t.removed_at IS NULL \
-                      GROUP BY t.id",
+                      WHERE w.workspace_id = $1 AND w.project_id = $2 AND w.state = 'open' \
+                        AND w.accepted_at IS NOT NULL",
                 )
                 .bind(ws)
                 .bind(project_id)
-                .bind(stage_id)
-                .fetch_optional(&mut *conn)
+                .bind(stage.position.min(to))
+                .bind(stage.position.max(to))
+                .fetch_one(&mut *conn)
                 .await?;
-                Ok(match counts {
-                    Some((standing, waiting, ahead)) => Ok(ProjectStageImpactResponse {
-                        standing,
-                        waiting,
-                        ahead,
-                    }),
-                    None => Err(ApiError::not_found(STAGE_NOT_FOUND)),
-                })
+                let stops = match position {
+                    None => standing,
+                    Some(to) if to == stage.position => 0,
+                    Some(_) => waiting + asking,
+                };
+                Ok(Ok(ProjectStageImpactResponse {
+                    standing,
+                    waiting,
+                    stops,
+                    ahead,
+                }))
             })
         })
         .await,

@@ -10053,7 +10053,9 @@
         A confirmation waiting there is never passed by this: before the stage changes it is returned.
         For another person who confirms, the stage opens again for them. When the stage is moved or turns
         from a person's into an agent's or back, its items stop (`flow.halt` = `flow`) until a lead says
-        where they stand.
+        where they stand. A stage that moves changes places with every stage it passes: what waits for a
+        confirmation there is returned as well, what asked first stops for the lead, and the confirmations
+        already given there no longer count, on open and on finished items.
       security:
         - bearerAuth: []
       parameters:
@@ -10148,6 +10150,7 @@
         - $ref: '#/components/parameters/WorkspaceId'
         - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
         - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: position, in: query, required: false, description: 'Where the stage would move. The counts are then of every stage it passes too.', schema: {type: integer, minimum: 1}}
       responses:
         '200':
           description: The counts.
@@ -10155,7 +10158,7 @@
             application/json:
               schema: {$ref: '#/components/schemas/ProjectStageImpactResponse'}
         '400':
-          description: 'A malformed id.'
+          description: 'A malformed id or position.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}

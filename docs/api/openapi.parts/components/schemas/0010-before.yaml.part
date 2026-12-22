@@ -4545,8 +4545,9 @@
       type: object
       description: >
         A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
-      required: [held, blocked, assigneeAccepted]
+      required: [textVersion, held, blocked, assigneeAccepted]
       properties:
+        textVersion: {type: string, description: 'Which title and description this answer carries. Accepting sends it back.'}
         stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
         stepId: {type: string, format: uuid, description: 'The open step; absent while it is stopped, closed or a proposal.'}
         reviewerMemberId: {type: string, format: uuid, description: 'The one person who confirms the open step; absent on an agent stage.'}
@@ -4563,13 +4564,25 @@
     AcceptWorkItemsRequest:
       type: object
       additionalProperties: false
-      required: [numbers]
+      required: [items]
       properties:
-        numbers:
+        items:
           type: array
           minItems: 1
           maxItems: 50
-          items: {type: integer, format: int64, minimum: 1}
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, textVersion]
+            properties:
+              number: {type: integer, format: int64, minimum: 1}
+              textVersion: {type: string}
+    AcceptWorkItemAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required: [textVersion]
+      properties:
+        textVersion: {type: string}
     WorkItemsAcceptedResponse:
       type: object
       required: [workItems]

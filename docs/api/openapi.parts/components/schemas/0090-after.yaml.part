@@ -6658,10 +6658,11 @@
 
     ProjectStageImpactResponse:
       type: object
-      required: [standing, waiting, ahead]
+      required: [standing, waiting, stops, ahead]
       properties:
-        standing: {type: integer, description: 'Open items on this stage, or stopped after it.'}
-        waiting: {type: integer, description: 'Of those, the ones waiting for a confirmation here.'}
+        standing: {type: integer, description: 'Open items on this stage, or stopped after it; with `position`, on every stage it would pass.'}
+        waiting: {type: integer, description: 'Of those, the ones waiting for a confirmation.'}
+        stops: {type: integer, description: 'Of those, the ones the change stops until a lead says where they stand: the move with `position`, else taking the stage out or turning it into the other kind.'}
         ahead: {type: integer, description: 'Open items that have not come this far; they follow the new flow.'}
 
     CreateProjectMilestoneRequest:

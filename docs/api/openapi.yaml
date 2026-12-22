@@ -6046,7 +6046,9 @@ paths:
       description: >
         ADR-0236 D8 (#8191). Any person of the project, in the app. All or none: a proposal that waits
         for another proposal is accepted together with it or not at all. The assignee stays who it was,
-        and each accepted item stands on the first stage of the flow. Audit `work_item.accepted`.
+        and each accepted item stands on the first stage of the flow. `textVersion` is the
+        `flow.textVersion` of the answer the person read: when the title or the description of one of them
+        changed since, none is accepted. Audit `work_item.accepted`.
       security:
         - bearerAuth: []
       parameters:
@@ -6063,7 +6065,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/WorkItemsAcceptedResponse'}
         '400':
-          description: 'Not 1…50 positive numbers, or items of more than one project.'
+          description: 'Not 1…50 items, one of them twice or without its `textVersion`, or items of more than one project.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6079,7 +6081,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'One is closed, waits for a proposal left out (`work_item_need_proposal`), is a channel''s work item (`work_item_has_no_stages`), or is of an archived project (`project_archived`).'
+          description: 'The words of one changed since they were read (`work_item_text_changed`), one is closed, waits for a proposal left out (`work_item_need_proposal`), is a channel''s work item (`work_item_has_no_stages`), or is of an archived project (`project_archived`).'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6132,8 +6134,8 @@ paths:
       operationId: redactWorkItemStep
       summary: Take the words out of an ended step.
       description: >
-        ADR-0236 D8 (#8191). By whoever ended the step (a connection's: its owner), the assignee or a
-        lead, in the app. The note, the reason and the session's name go at once and do not come back.
+        ADR-0236 D8 (#8191). By whoever ended the step, the owner of the connection that held it, the
+        assignee or a lead, in the app. The one write of a work item an archived project still allows (D1). The note, the reason and the session's name go at once and do not come back.
         The step, what came of it and who took the words out stay, and a confirmation still counts.
         Audit `work_item.step_redacted`, without the words.
       security:
@@ -6155,7 +6157,7 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403':
-          description: 'Not a person''s full app session, or none of the three.'
+          description: 'Not a person''s full app session, or none of these.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6165,7 +6167,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'The step has not ended (`work_item_step_closed`), or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          description: 'The step has not ended (`work_item_step_closed`), or it is a channel''s work item (`work_item_has_no_stages`).'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6448,12 +6450,18 @@ paths:
       summary: Take an item someone else gave you or rewrote.
       description: >
         ADR-0236 D8 (#8191). The assignee only, in the app. Until then their own tools are not handed the
-        item without its number. Audit `work_item.assignment_accepted`.
+        item without its number. `textVersion` is the `flow.textVersion` of the answer they read. Audit
+        `work_item.assignment_accepted`.
       security:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/WorkspaceId'
         - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcceptWorkItemAssignmentRequest'}
       responses:
         '200':
           description: The item after it.
@@ -6461,7 +6469,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/WorkItemResponse'}
         '400':
-          description: 'A malformed number.'
+          description: 'A malformed number or body.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6477,7 +6485,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'It is closed or a proposal, or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          description: 'The words changed since they were read (`work_item_text_changed`), it is closed or a proposal, or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -24491,7 +24499,9 @@ paths:
         A confirmation waiting there is never passed by this: before the stage changes it is returned.
         For another person who confirms, the stage opens again for them. When the stage is moved or turns
         from a person's into an agent's or back, its items stop (`flow.halt` = `flow`) until a lead says
-        where they stand.
+        where they stand. A stage that moves changes places with every stage it passes: what waits for a
+        confirmation there is returned as well, what asked first stops for the lead, and the confirmations
+        already given there no longer count, on open and on finished items.
       security:
         - bearerAuth: []
       parameters:
@@ -24586,6 +24596,7 @@ paths:
         - $ref: '#/components/parameters/WorkspaceId'
         - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
         - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: position, in: query, required: false, description: 'Where the stage would move. The counts are then of every stage it passes too.', schema: {type: integer, minimum: 1}}
       responses:
         '200':
           description: The counts.
@@ -24593,7 +24604,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ProjectStageImpactResponse'}
         '400':
-          description: 'A malformed id.'
+          description: 'A malformed id or position.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -29956,8 +29967,9 @@ components:
       type: object
       description: >
         A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
-      required: [held, blocked, assigneeAccepted]
+      required: [textVersion, held, blocked, assigneeAccepted]
       properties:
+        textVersion: {type: string, description: 'Which title and description this answer carries. Accepting sends it back.'}
         stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
         stepId: {type: string, format: uuid, description: 'The open step; absent while it is stopped, closed or a proposal.'}
         reviewerMemberId: {type: string, format: uuid, description: 'The one person who confirms the open step; absent on an agent stage.'}
@@ -29974,13 +29986,25 @@ components:
     AcceptWorkItemsRequest:
       type: object
       additionalProperties: false
-      required: [numbers]
+      required: [items]
       properties:
-        numbers:
+        items:
           type: array
           minItems: 1
           maxItems: 50
-          items: {type: integer, format: int64, minimum: 1}
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, textVersion]
+            properties:
+              number: {type: integer, format: int64, minimum: 1}
+              textVersion: {type: string}
+    AcceptWorkItemAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required: [textVersion]
+      properties:
+        textVersion: {type: string}
     WorkItemsAcceptedResponse:
       type: object
       required: [workItems]
@@ -44695,10 +44719,11 @@ components:
 
     ProjectStageImpactResponse:
       type: object
-      required: [standing, waiting, ahead]
+      required: [standing, waiting, stops, ahead]
       properties:
-        standing: {type: integer, description: 'Open items on this stage, or stopped after it.'}
-        waiting: {type: integer, description: 'Of those, the ones waiting for a confirmation here.'}
+        standing: {type: integer, description: 'Open items on this stage, or stopped after it; with `position`, on every stage it would pass.'}
+        waiting: {type: integer, description: 'Of those, the ones waiting for a confirmation.'}
+        stops: {type: integer, description: 'Of those, the ones the change stops until a lead says where they stand: the move with `position`, else taking the stage out or turning it into the other kind.'}
         ahead: {type: integer, description: 'Open items that have not come this far; they follow the new flow.'}
 
     CreateProjectMilestoneRequest:

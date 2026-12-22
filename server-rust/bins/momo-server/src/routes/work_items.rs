@@ -81,8 +81,8 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::projects::{
-    self, hold_project_for_work_in_tx, project_people_in_tx, project_role_in_tx,
-    visible_project_sql, ProjectRole,
+    self, hold_project_for_redaction_in_tx, hold_project_for_work_in_tx, project_people_in_tx,
+    project_role_in_tx, visible_project_sql, ProjectRole,
 };
 use crate::routes::shared::{
     agent_tenant_tx, epoch_ms, require_human, workspace_scope, DbRejectable,
@@ -336,6 +336,7 @@ pub(crate) fn dto(
     let shows_closed_at = project_id.is_none()
         || closed_by.is_some()
         || flow.is_some_and(|flow| flow.finished_by_report_of == Some(viewer));
+    let flow_now = flow.map(|flow| flow_dto(flow, text_version(&title, description.as_deref())));
     WorkItemDto {
         id: id.to_string(),
         number,
@@ -361,12 +362,19 @@ pub(crate) fn dto(
         title_source,
         pending_handoff,
         milestone_id: flow.and_then(|flow| flow.milestone.map(|id| id.to_string())),
-        flow: flow.map(flow_dto),
+        flow: flow_now,
     }
 }
 
-fn flow_dto(flow: &FlowView) -> WorkItemFlowDto {
+/// Which title and description someone read. Accepting names it, so nobody accepts words that were
+/// rewritten while they looked at the old ones (ADR-0236 D8).
+pub(crate) fn text_version(title: &str, description: Option<&str>) -> String {
+    momo_wire::signing::sha256_hex(json!([title, description]).to_string().as_bytes())
+}
+
+fn flow_dto(flow: &FlowView, text_version: String) -> WorkItemFlowDto {
     WorkItemFlowDto {
+        text_version,
         stage_id: flow.stage.map(|id| id.to_string()),
         step_id: flow.step.as_ref().map(|step| step.id.to_string()),
         reviewer_member_id: flow
@@ -725,6 +733,29 @@ pub(crate) async fn item_for_write_in_tx(
     caller: Uuid,
     number: i64,
 ) -> DbRejectable<ItemRow> {
+    held_item_in_tx(conn, workspace_id, reach, caller, number, false).await
+}
+
+/// The same for taking the words out of a step, which an archived project still allows (ADR-0236 D1 · D8).
+/// Nothing but that route calls it.
+pub(crate) async fn item_for_redaction_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    reach: Reach<'_>,
+    caller: Uuid,
+    number: i64,
+) -> DbRejectable<ItemRow> {
+    held_item_in_tx(conn, workspace_id, reach, caller, number, true).await
+}
+
+async fn held_item_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    reach: Reach<'_>,
+    caller: Uuid,
+    number: i64,
+    archived_too: bool,
+) -> DbRejectable<ItemRow> {
     let not_found = || Ok(Err(ApiError::not_found(NOT_FOUND)));
     let mut project = None;
     if reach.projects() {
@@ -735,7 +766,12 @@ pub(crate) async fn item_for_write_in_tx(
         project = project_of(&item);
     }
     if let Some(project) = project {
-        match hold_project_for_work_in_tx(conn, workspace_id, caller, project).await? {
+        let held = if archived_too {
+            hold_project_for_redaction_in_tx(conn, workspace_id, caller, project).await?
+        } else {
+            hold_project_for_work_in_tx(conn, workspace_id, caller, project).await?
+        };
+        match held {
             Ok(()) => {}
             Err(refusal) if refusal.status == StatusCode::NOT_FOUND => return not_found(),
             Err(refusal) => return Ok(Err(refusal)),

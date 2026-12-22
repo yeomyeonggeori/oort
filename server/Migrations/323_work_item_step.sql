@@ -10,15 +10,19 @@
 --   work_item 새 칸          milestone_id(묶음) · stage_id(지금 선 단계) · halt(열린 줄 없이 선 까닭) · skip_stage_ids(건너뛸 에이전트
 --                           단계) · confirmed_step_ids(지금 살아 있는 사람 확인 줄) · assignee_accepted_at(담당이 받은 때).
 --   project_stage           removed_at. 뺀 단계는 position 을 비운다(차례의 유일 제약은 미룰 수 있어야 해서 부분 색인으로 못 바꾼다).
+--                           place_rev: 단계가 선 자리의 판. 다른 단계와 앞뒤가 바뀌거나 「누가」 가 바뀌면 트리거가 하나 올린다.
 --
 -- 살아 있는 확인
 --   끝난 줄은 바뀌지 않으므로 「지금도 치는 확인」 은 업무의 confirmed_step_ids 가 든다. 서버는 줄을 열 때마다 그 단계보다 앞선
 --   사람 단계의 것만 남긴다. 되돌아가면 그 뒤의 확인이 빠지고, 뒤에 흐름의 차례가 바뀌어도 되살아나지 않는다.
+--   확인은 그것이 지킨 자리에 묶인다: 줄은 열릴 때 단계의 place_rev 를 얼리고, 그 값이 지금 단계의 것과 같을 때만 친다. 앞뒤가 바뀐
+--   두 단계의 옛 확인은 열린 업무에서도 완료한 업무에서도 치지 않는다. 바뀐 것이 이름 · 확인할 사람 · 앞에 새로 넣은 단계뿐이면 그대로 친다.
 --
 -- 불변식 (서버의 검사를 빼도 DB 가 거절한다)
 --   * 사람 단계의 줄은 앱에서 사람이 끝낸다. 넘김과 건너뜀은 얼린 확인할 사람만. 되돌림은 그 사람이거나 서버가 까닭(reason_code)을
 --     적은 것이다. 연결 · 실행의 길로는 끝나지 않는다.
 --   * 에이전트 단계의 넘김은 연결 · 실행의 길에만 있다(앱에서 옮긴 것은 moved 다). 끝낸 이는 그 줄을 쥔 쪽이다.
+--   * 자리가 바뀐 뒤에는 열려 있던 사람 단계의 줄을 넘기거나 건너뛰지 못한다. 서버는 바꾸기 전에 되돌림으로 끝낸다.
 --   * 끝난 줄은 가리기 한 번 말고는 고치지 못하고 지우지 못한다. 끝난 줄에는 증표가 없다.
 --   * 지금 흐름에서 앞선 사람 단계에 살아 있는 확인이 없으면 그 뒤 단계의 줄을 열지 못한다. 멈춘 업무(halt)에도 못 연다. 그래서 쓰는
 --     차례는 늘 「줄 끝내기 → work_item 고치기 → 새 줄 열기」다.
@@ -45,12 +49,65 @@ LOCK TABLE work_item IN ACCESS EXCLUSIVE MODE;
 -- ---- 뺀 단계 -------------------------------------------------------------------------
 ALTER TABLE project_stage
   ADD COLUMN removed_at timestamptz,
+  ADD COLUMN place_rev integer NOT NULL DEFAULT 1,
   ALTER COLUMN position DROP NOT NULL;
 ALTER TABLE project_stage
   ADD CONSTRAINT project_stage_removed_ck CHECK ((removed_at IS NULL) = (position IS NOT NULL));
 
 COMMENT ON COLUMN project_stage.removed_at IS
   '#8191 ADR-0236 D5: 흐름에서 뺀 때. 지난 줄이 가리키므로 행은 남고 position 이 빈다.';
+COMMENT ON COLUMN project_stage.place_rev IS
+  '#8191 ADR-0236 D5 · D6: 단계가 선 자리의 판. 트리거만 올린다. 이 판에서 받은 확인만 친다.';
+
+-- 적은 쪽이 넣은 값은 쓰지 않는다. 「누가」 를 바꾸거나 뺐다가 되살린 단계는 여기서, 앞뒤가 바뀐 단계는 아래 문장 트리거에서 올린다.
+CREATE FUNCTION project_stage_place_rev()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  IF pg_trigger_depth() > 1 THEN
+    RETURN NEW;
+  END IF;
+  NEW.place_rev := OLD.place_rev
+    + CASE WHEN NEW.actor IS DISTINCT FROM OLD.actor
+             OR (NEW.removed_at IS NULL) IS DISTINCT FROM (OLD.removed_at IS NULL) THEN 1 ELSE 0 END;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER project_stage_place_rev
+  BEFORE UPDATE ON project_stage
+  FOR EACH ROW EXECUTE FUNCTION project_stage_place_rev();
+
+-- 한 문장이 차례를 어떻게 고치든, 그 앞뒤로 다른 단계와의 순서가 뒤집힌 단계를 모두 찾는다.
+CREATE FUNCTION project_stage_order_changed()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  IF pg_trigger_depth() > 1 THEN
+    RETURN NULL;
+  END IF;
+  WITH place AS (
+    SELECT c.id, c.workspace_id, c.project_id, c.position AS now_at,
+           CASE WHEN o.id IS NULL THEN c.position ELSE o.position END AS was_at
+      FROM public.project_stage c
+      LEFT JOIN old_stage o ON o.id = c.id
+     WHERE c.position IS NOT NULL
+       AND (c.workspace_id, c.project_id) IN (SELECT n.workspace_id, n.project_id FROM old_stage n)
+  )
+  UPDATE public.project_stage s SET place_rev = s.place_rev + 1
+    FROM place a
+   WHERE s.id = a.id
+     AND EXISTS (SELECT 1 FROM place b
+                  WHERE b.workspace_id = a.workspace_id AND b.project_id = a.project_id AND b.id <> a.id
+                    AND (a.was_at < b.was_at) <> (a.now_at < b.now_at));
+  RETURN NULL;
+END $$;
+
+CREATE TRIGGER project_stage_order_changed
+  AFTER UPDATE ON project_stage
+  REFERENCING OLD TABLE AS old_stage
+  FOR EACH STATEMENT EXECUTE FUNCTION project_stage_order_changed();
 
 -- ---- work_item: 새 칸과 완료의 규칙 ------------------------------------------------------
 ALTER TABLE work_item
@@ -117,6 +174,8 @@ CREATE TABLE work_item_step (
   -- 열릴 때 얼린 것
   stage_name             text NOT NULL,
   stage_position         smallint NOT NULL,
+  -- 트리거가 얼린다: 이 줄이 열린 때의 project_stage.place_rev.
+  stage_place_rev        integer NOT NULL,
   actor                  text NOT NULL,
   reviewer_member_id     uuid,
   reviewer_is_assignee   boolean NOT NULL DEFAULT false,
@@ -288,6 +347,8 @@ BEGIN
       RAISE EXCEPTION 'work_item_step opens on an open, accepted work item that is not halted (ADR-0236 D8)'
         USING ERRCODE = 'check_violation';
     END IF;
+    SELECT g.place_rev INTO NEW.stage_place_rev FROM public.project_stage g
+     WHERE g.workspace_id = NEW.workspace_id AND g.id = NEW.stage_id;
     IF EXISTS (
          SELECT 1 FROM public.project_stage g
           WHERE g.workspace_id = NEW.workspace_id AND g.project_id = NEW.project_id
@@ -296,7 +357,8 @@ BEGIN
               SELECT 1 FROM public.work_item_step s
                 JOIN public.work_item w ON w.workspace_id = s.workspace_id AND w.id = s.work_item_id
                WHERE s.workspace_id = NEW.workspace_id AND s.work_item_id = NEW.work_item_id
-                 AND s.stage_id = g.id AND s.id = ANY (w.confirmed_step_ids)
+                 AND s.stage_id = g.id AND s.stage_place_rev = g.place_rev
+                 AND s.id = ANY (w.confirmed_step_ids)
                  AND s.actor = 'person' AND s.outcome IN ('handed_on', 'skipped'))) THEN
       RAISE EXCEPTION 'a stage does not open past a person stage that is not confirmed (ADR-0236 D6)'
         USING ERRCODE = 'check_violation';
@@ -338,6 +400,13 @@ BEGIN
        OR NEW.taken_at IS DISTINCT FROM OLD.taken_at) THEN
     RAISE EXCEPTION 'a work_item_step ends with the holder it had (ADR-0236 D8)'
       USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF NEW.actor = 'person' AND NEW.outcome IN ('handed_on', 'skipped') AND NOT EXISTS (
+       SELECT 1 FROM public.project_stage g
+        WHERE g.workspace_id = NEW.workspace_id AND g.id = NEW.stage_id AND g.removed_at IS NULL
+          AND g.place_rev = NEW.stage_place_rev) THEN
+    RAISE EXCEPTION 'a confirmation counts for the place its stage had when it opened (ADR-0236 D6)'
+      USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.ended_via IS NOT DISTINCT FROM 'app'
      AND NOT public.work_item_member_is_human(NEW.workspace_id, NEW.ended_by_member_id) THEN
@@ -544,7 +613,7 @@ BEGIN
           AND NOT EXISTS (
             SELECT 1 FROM public.work_item_step s
              WHERE s.workspace_id = NEW.workspace_id AND s.work_item_id = NEW.id AND s.stage_id = g.id
-               AND s.id = ANY (NEW.confirmed_step_ids)
+               AND s.stage_place_rev = g.place_rev AND s.id = ANY (NEW.confirmed_step_ids)
                AND s.actor = 'person' AND s.outcome IN ('handed_on', 'skipped'))) THEN
     RAISE EXCEPTION 'a work item is done only when every person stage of the flow is confirmed (ADR-0236 D6)'
       USING ERRCODE = 'check_violation';
