@@ -23,6 +23,8 @@ momo-db = { path = "../momo-db" }
 # #1768 — workspace-role ladders (`can_*_for`) are the single authority; this
 # crate owns the membership mutations that ask them inside the same tenant tx.
 momo-auth = { path = "../momo-auth" }
+# #5393 — ending a membership queues the release of the member's open realtime subscriptions.
+momo-outbox = { path = "../momo-outbox" }
 
 sqlx.workspace = true
 uuid.workspace = true

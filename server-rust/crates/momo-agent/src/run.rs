@@ -511,6 +511,27 @@ async fn work_item_for_new_run_in_tx(
     Ok(item)
 }
 
+/// What the **server** knows about how a new run was asked for, beyond its trigger (#8071, ADR-0222
+/// 증보 2026-12-22 K1 · K4). The default is "nothing": [`create_agent_run_in_tx`] and
+/// [`create_held_agent_run_in_tx`] pass it, so a new way of making a run that says nothing here gets
+/// no stamp — and a run with no stamp never makes, joins or moves a work item.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunOrigin {
+    /// A person on a full app session called this run just now: `agent_run.called_via = 'app'`. True on
+    /// exactly three paths (the app's message send, 「지금 보내기」, 「맡기기」). It never widens what a run
+    /// may do and is carried by no response, frame or audit row.
+    pub called_from_app: bool,
+    /// 「맡기기」 only: the person who sent the request (`agent_run.requested_by_member_id`). A record of
+    /// who asked; `on_behalf_of_member_id` stays empty, so no action permission is judged from it.
+    pub requested_by_member_id: Option<Uuid>,
+}
+
+impl RunOrigin {
+    fn called_via(&self) -> Option<&'static str> {
+        self.called_from_app.then_some("app")
+    }
+}
+
 /// Create the run for a trigger, or return the run that trigger already made.
 ///
 /// `ON CONFLICT (workspace_id, idempotency_key) DO NOTHING` + re-select is the
@@ -524,6 +545,16 @@ pub async fn create_agent_run_in_tx(
     workspace_id: Uuid,
     input: NewAgentRun,
 ) -> Result<CreatedRun, DbError> {
+    create_agent_run_from_in_tx(conn, workspace_id, input, RunOrigin::default()).await
+}
+
+/// [`create_agent_run_in_tx`] for a caller that knows how the run was asked for ([`RunOrigin`]).
+pub async fn create_agent_run_from_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewAgentRun,
+    origin: RunOrigin,
+) -> Result<CreatedRun, DbError> {
     let idempotency_key = input.trigger.idempotency_key();
     let on_behalf_of = on_behalf_of_for_new_run_in_tx(conn, workspace_id, &input).await?;
     let work_item = work_item_for_new_run_in_tx(conn, workspace_id, &input).await?;
@@ -531,8 +562,8 @@ pub async fn create_agent_run_in_tx(
         "INSERT INTO agent_run \
            (workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, \
             status, step_count, max_steps, depth, input, idempotency_key, on_behalf_of_member_id, \
-            work_item_id) \
-         VALUES ($1, $2, $3, $4, $5, 'queued', 0, $6, $7, $8, $9, $10, $11) \
+            work_item_id, called_via, requested_by_member_id) \
+         VALUES ($1, $2, $3, $4, $5, 'queued', 0, $6, $7, $8, $9, $10, $11, $12, $13) \
          ON CONFLICT (workspace_id, idempotency_key) DO NOTHING \
          RETURNING id",
     )
@@ -547,6 +578,8 @@ pub async fn create_agent_run_in_tx(
     .bind(&idempotency_key)
     .bind(on_behalf_of)
     .bind(work_item)
+    .bind(origin.called_via())
+    .bind(origin.requested_by_member_id)
     .fetch_optional(&mut *conn)
     .await?;
 
@@ -592,6 +625,18 @@ pub async fn create_held_agent_run_in_tx(
     input: NewAgentRun,
     deadline_at: DateTime<Utc>,
 ) -> Result<CreatedRun, DbError> {
+    create_held_agent_run_from_in_tx(conn, workspace_id, input, deadline_at, RunOrigin::default())
+        .await
+}
+
+/// [`create_held_agent_run_in_tx`] for a caller that knows how the run was asked for ([`RunOrigin`]).
+pub async fn create_held_agent_run_from_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewAgentRun,
+    deadline_at: DateTime<Utc>,
+    origin: RunOrigin,
+) -> Result<CreatedRun, DbError> {
     let idempotency_key = input.trigger.idempotency_key();
     let on_behalf_of = on_behalf_of_for_new_run_in_tx(conn, workspace_id, &input).await?;
     let work_item = work_item_for_new_run_in_tx(conn, workspace_id, &input).await?;
@@ -599,8 +644,8 @@ pub async fn create_held_agent_run_in_tx(
         "INSERT INTO agent_run \
            (workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, \
             status, step_count, max_steps, depth, input, idempotency_key, deadline_at, \
-            on_behalf_of_member_id, work_item_id) \
-         VALUES ($1, $2, $3, $4, $5, 'awaiting_approval', 0, $6, $7, $8, $9, $10, $11, $12) \
+            on_behalf_of_member_id, work_item_id, called_via, requested_by_member_id) \
+         VALUES ($1, $2, $3, $4, $5, 'awaiting_approval', 0, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
          ON CONFLICT (workspace_id, idempotency_key) DO NOTHING \
          RETURNING id",
     )
@@ -616,6 +661,8 @@ pub async fn create_held_agent_run_in_tx(
     .bind(deadline_at)
     .bind(on_behalf_of)
     .bind(work_item)
+    .bind(origin.called_via())
+    .bind(origin.requested_by_member_id)
     .fetch_optional(&mut *conn)
     .await?;
 

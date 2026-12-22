@@ -1483,6 +1483,9 @@ pub async fn remove_channel_member_in_tx(
     .bind(member_id)
     .fetch_optional(&mut *conn)
     .await?;
+    if row.is_some() {
+        momo_outbox::emit_room_release_in_tx(conn, workspace_id, channel_id, member_id).await?;
+    }
     row.as_ref()
         .map(decode_channel_membership)
         .transpose()

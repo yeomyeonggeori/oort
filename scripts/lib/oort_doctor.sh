@@ -150,6 +150,7 @@ oort_doctor_skip_stack() {
   oort_doctor_record stack.agent_port major skip "$why" "$fix"
   oort_doctor_record stack.outbox major skip "$why" "$fix"
   oort_doctor_record stack.scheduler major skip "$why" "$fix"
+  oort_doctor_record stack.work_item_follow minor skip "$why" "$fix"
   oort_doctor_record stack.migrate_idempotency major skip "$why" "$fix"
   oort_doctor_record roles.momo_notifier blocker skip "$why" "$fix"
 }
@@ -165,7 +166,8 @@ oort_doctor_skip_env_rest() {
   local id
   for id in \
     env.mode env.duplicate_keys env.scalars env.required_keys \
-    env.bool.doorbell env.bool.hosted_delivery env.bool.work_item_handoff env.bool.unfurl \
+    env.bool.doorbell env.bool.hosted_delivery env.bool.work_item_handoff \
+    env.bool.work_item_from_run env.bool.unfurl \
     env.platform_admin_emails env.provider_link_master_key env.model_vault_internal_auth_key \
     env.github_app_master_key \
     env.drive_archive_backend env.centrifugo_ws_url env.role_passwords \
@@ -380,6 +382,7 @@ EOF
   oort_doctor_check_true_gate env.bool.doorbell MOMO_DOORBELL_ENABLED
   oort_doctor_check_true_gate env.bool.hosted_delivery MOMO_HOSTED_DELIVERY_ENABLED
   oort_doctor_check_true_gate env.bool.work_item_handoff MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED
+  oort_doctor_check_true_gate env.bool.work_item_from_run MOMO_WORK_ITEM_FROM_RUN_ENABLED
   oort_doctor_check_unfurl
 
   if ! oort_doctor_has PLATFORM_ADMIN_EMAILS; then
@@ -1325,6 +1328,40 @@ EOF
   OORT_DOCTOR_SCHEDULER_DETAIL="예약 점검을 실행하지 못했다${err:+ (${err})}"
 }
 
+# ADR-0222 증보 K7 (#8071) — work items made from runs. The api works a list of runs; a row that failed five
+# times is left alone (it blocks nobody) and only this check says so. The table is FORCE RLS like
+# scheduled_message, so the same connection rule applies: a role that cannot skip RLS answers "unknown".
+# One row: sees_all<TAB>stopped.
+oort_doctor_work_item_follow_sql() {
+  printf '%s' "SELECT (r.rolsuper OR r.rolbypassrls)::int, count(s.seq) FROM pg_roles r LEFT JOIN work_item_follow_signal s ON s.attempts >= 5 WHERE r.rolname = current_user GROUP BY r.rolsuper, r.rolbypassrls;"
+}
+
+# $1=psql rc  $2=stderr; stdin = psql stdout. Records stack.work_item_follow.
+oort_doctor_record_work_item_follow() {
+  local rc="${1:-1}" err="${2:-}" line sees stopped
+  line="$(cat | tr -d '\r' | awk 'NF { print; exit }')"
+  err="$(printf '%s' "$err" | tr '\t\r\n' '   ')"
+  if [ "$rc" != "0" ] || [ -z "$line" ]; then
+    oort_doctor_record stack.work_item_follow minor skip \
+      "업무 따라가기 점검을 실행하지 못했다${err:+ (${err})}" \
+      "migrate 가 끝났는지 확인하고 다시 실행하라."
+    return
+  fi
+  sees="$(oort_doctor_int_or_zero "$(printf '%s' "$line" | awk -F '\t' '{ print $1 }')")"
+  stopped="$(oort_doctor_int_or_zero "$(printf '%s' "$line" | awk -F '\t' '{ print $2 }')")"
+  if [ "$sees" != "1" ]; then
+    oort_doctor_record stack.work_item_follow minor skip \
+      "연결 역할이 슈퍼유저도 BYPASSRLS도 아니라 멈춘 줄을 셀 수 없다 (알 수 없음)" \
+      "MIGRATE_DATABASE_URL 은 소유자(슈퍼유저) URL 이어야 한다."
+  elif [ "$stopped" -gt 0 ]; then
+    oort_doctor_record stack.work_item_follow minor info \
+      "다섯 번 실패해 멈춘 업무 따라가기 줄 ${stopped}건 (다른 줄은 막지 않는다)" \
+      "api 로그의 'work item follow failed' 줄에서 sqlstate 를 보라: scripts/self_host_env.sh --compose logs api"
+  else
+    oort_doctor_record stack.work_item_follow minor pass "멈춘 업무 따라가기 줄 0건" ""
+  fi
+}
+
 # schema_migrations.version is the migration filename (momo-db::migrate / momo-migrate).
 oort_doctor_expected_migration_count() {
   local dir=""
@@ -1482,6 +1519,9 @@ except Exception:
     oort_doctor_record stack.scheduler major fail \
       "MIGRATE_DATABASE_URL 없음 — 예약 질의를 하지 못했다" \
       "슈퍼유저 URL (MIGRATE_DATABASE_URL) 을 env 에 넣어라."
+    oort_doctor_record stack.work_item_follow minor fail \
+      "MIGRATE_DATABASE_URL 없음 — 멈춘 업무 따라가기 줄을 세지 못했다" \
+      "슈퍼유저 URL (MIGRATE_DATABASE_URL) 을 env 에 넣어라."
     oort_doctor_record stack.migrate_idempotency major fail \
       "MIGRATE_DATABASE_URL 없음 — migrate 원장을 읽지 못했다" \
       "슈퍼유저 URL 을 env 에 넣어라."
@@ -1533,6 +1573,17 @@ EOF
     "$OORT_DOCTOR_SCHEDULER_STATUS" \
     "$OORT_DOCTOR_SCHEDULER_DETAIL" \
     "$OORT_DOCTOR_SCHEDULER_FIX"
+
+  errf="$(mktemp "${TMPDIR:-/tmp}/oort-doctor-t2-follow.XXXXXX")"
+  set +e
+  sched="$(oort_psql_migrate_all "$(oort_doctor_work_item_follow_sql)" 2>"$errf")"
+  sched_rc=$?
+  set -e
+  sched_err="$(cat "$errf" 2>/dev/null || true)"
+  rm -f "$errf"
+  oort_doctor_record_work_item_follow "$sched_rc" "$sched_err" <<EOF
+$sched
+EOF
 
   expected="$(oort_doctor_expected_migration_count)"
   sql="$(oort_doctor_migrate_idempotency_sql "$expected")"
@@ -1723,6 +1774,19 @@ EOF
     "$OORT_DOCTOR_SCHEDULER_STATUS" \
     "$OORT_DOCTOR_SCHEDULER_DETAIL" \
     "$OORT_DOCTOR_SCHEDULER_FIX"
+
+  errf="$(mktemp "${TMPDIR:-/tmp}/oort-doctor-follow.XXXXXX")"
+  set +e
+  sched="$(docker compose -p "$project" exec -T postgres \
+    psql -U "$pg_user" -d "$pg_db" -At -F $'\t' \
+    -c "$(oort_doctor_work_item_follow_sql)" 2>"$errf")"
+  sched_rc=$?
+  set -e
+  sched_err="$(cat "$errf" 2>/dev/null || true)"
+  rm -f "$errf"
+  oort_doctor_record_work_item_follow "$sched_rc" "$sched_err" <<EOF
+$sched
+EOF
 
   logs="$(docker compose -p "$project" logs migrate 2>/dev/null || true)"
   if [ -z "$logs" ]; then
