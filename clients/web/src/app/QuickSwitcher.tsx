@@ -34,6 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useSession } from "@/app/session";
+import { useArchivedChannels } from "@/features/channels/useChannelArchive";
 import {
   channelLabelParts,
   dmPeer,
@@ -435,6 +436,7 @@ export function QuickSwitcher({
   const location = useLocation();
   const { showNav: showDrafts } = useDraftsPanel();
   const { groups } = useChannels(workspaceId);
+  const archivedChannels = useArchivedChannels(workspaceId).channels;
   // 빠른 이동의 채널 줄은 클라이언트가 차례를 정한다(같은 점수끼리 이 차례): 화면 언어·숫자는 값으로 (ADR-0225 D12).
   const channelLocale = useChannelNameLocale();
   const channelRows = useMemo(
@@ -1180,7 +1182,7 @@ export function QuickSwitcher({
         {searchProvided && isSearchable(typed) && (
           <MessageHitsGroup
             search={messageSearch}
-            places={[...groups.channels, ...groups.dms]}
+            places={[...groups.channels, ...groups.dms, ...archivedChannels]}
             directory={directory}
             selfMemberId={session.member.id}
             onOpen={go}

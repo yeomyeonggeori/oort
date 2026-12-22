@@ -1238,7 +1238,7 @@ export function Timeline({
                 intro={intro}
                 empty={empty}
                 peer={peer}
-                hideWriteAction={showWelcome || welcomeHoldWriteAction}
+                hideWriteAction={showWelcome || welcomeHoldWriteAction || channelArchived === true}
                 onWrite={onStartWriting}
                 onAddMember={onAddMember}
                 onConnectAgent={onConnectAgent}

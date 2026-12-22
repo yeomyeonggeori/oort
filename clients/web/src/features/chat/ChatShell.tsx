@@ -131,6 +131,7 @@ import {
   ChannelMemberPanel,
   type ChannelMemberListStatus,
 } from "@/features/channels/ChannelContextControls";
+import { ArchivedChannelFoot } from "@/features/channels/ArchivedChannel";
 import { IconButton } from "@/design/ui/icon-button";
 import {
   CHANNEL_HEADER_GROUP_CLASS,
@@ -263,7 +264,8 @@ function isOneToOneDm(channel: { memberIds?: string[]; dmKey?: string }, selfMem
   );
 }
 
-export function ChatShell() {
+/** `archivedChannel` 은 주소가 연 채널이 보관된 것일 때 길(`ChannelRoute`)이 찾아 준 그 채널이다(#8100). 채널 목록에는 없다. */
+export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {}) {
   const formatMessage = useFormatMessage();
   const { session, workspaceId, realtime, connStatus } = useSession();
   const isOffline = useOffline();
@@ -328,11 +330,13 @@ export function ChatShell() {
     () =>
       rawChannelId === null
         ? null
-        : [...channelsQuery.groups.channels, ...channelsQuery.groups.dms].find(
+        : [...channelsQuery.groups.channels, ...channelsQuery.groups.dms, ...(archivedChannel ? [archivedChannel] : [])].find(
             (c) => uuidEq(c.id, rawChannelId)
           ) ?? null,
-    [channelsQuery.groups, rawChannelId]
+    [channelsQuery.groups, archivedChannel, rawChannelId]
   );
+  // 보관된 채널은 읽기만 한다(ADR-0229 R22, #8100). 서버도 새 글 · 답글 · 반응 · 고치기를 409로 거절한다.
+  const archived = channel?.archivedAtMs !== undefined;
   const listedChannelId = useMemo(
     () =>
       rawChannelId === null
@@ -1505,7 +1509,7 @@ export function ChatShell() {
         <HeaderGroupIconSlot testId="channel-search-slot" />
       ) : null;
     const members =
-      stressCount === 0 && channel && channel.kind !== "dm" ? (
+      stressCount === 0 && channel && channel.kind !== "dm" && !archived ? (
         <ChannelMemberPanel
           channelId={channel.id}
           channelName={channel.name ?? label}
@@ -1728,6 +1732,11 @@ export function ChatShell() {
                 : labelParts?.text ?? label}
             </h1>
           )}
+          {archived && (
+            <span className="shrink-0 text-meta text-ink-muted" data-testid="channel-archived-tag">
+              {formatMessage("channels.archive.section")}
+            </span>
+          )}
           {/* 같은 이름 DM의 구분용 핸들 (#5206): 통째로 보이거나 통째로 숨는다(「@」 조각 금지). 칸(`channel-head-handle`)이
               핸들의 글 폭까지만 자라고, 그 폭이 안 나오면 핸들은 보이지 않는 둘째 줄로 간다(tokens.css: 칸 맨 앞의 폭 0짜리 빈 조각이
               첫 줄을 차지해, 핸들이 줄에서 첫 칸이 되어 칸보다 넓어도 억지로 남는 것을 막는다). 숨은 핸들도 글(낭독)과 제목의
@@ -1859,7 +1868,7 @@ export function ChatShell() {
           urlAnchorForChannel(urlAnchor, channelId)?.seq ?? undefined
         }
       >
-        {stressCount === 0 && channelId !== null ? (
+        {stressCount === 0 && channelId !== null && !archived ? (
           <HuddleHeaderState
             workspaceId={workspaceId}
             channelId={channelId}
@@ -2034,11 +2043,11 @@ export function ChatShell() {
                 setWorkOpen(false);
                 setThread(message);
               }}
-              onQuoteMessage={stressCount > 0 ? undefined : onQuoteMessage}
+              onQuoteMessage={stressCount > 0 || archived ? undefined : onQuoteMessage}
               onJumpToMessage={onJumpToMessage}
               jumpHandleRef={timelineJump}
               onOpenWorkSession={openWorkSession}
-              onResend={stressCount > 0 ? undefined : onResend}
+              onResend={stressCount > 0 || archived ? undefined : onResend}
               onResendPending={stressCount > 0 ? undefined : timeline.resend}
               onDiscardPending={stressCount > 0 ? undefined : timeline.discard}
               loadCause={timeline.loadCause}
@@ -2050,7 +2059,7 @@ export function ChatShell() {
               onDiscardAllPending={stressCount > 0 ? undefined : timeline.discardAll}
               discardablePendingCount={timeline.discardableCount}
               channelKind={channel?.kind}
-              channelArchived={channel?.archivedAtMs !== undefined}
+              channelArchived={archived}
               messageLayout={messageLayoutOf(bubbleChoice)}
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
@@ -2062,7 +2071,7 @@ export function ChatShell() {
               peerOnlyMine={peerOnlyMine}
               dmGroup={dmGroup}
               reachedStart={timeline.reachedStart}
-              canAddMember={canAddChannelMemberNow(
+              canAddMember={!archived && canAddChannelMemberNow(
                 !directoryQuery.isPending,
                 memberFor(directory, session.member.id)?.role,
                 channel?.kind
@@ -2078,6 +2087,7 @@ export function ChatShell() {
               // 에이전트가 한 명도 없는 워크스페이스의 관리자에게만(#3697). 로스터가
               // 정착하기 전에는 모르므로 세우지 않는다.
               canConnectAgent={
+                !archived &&
                 canAddChannelMemberNow(
                   !directoryQuery.isPending,
                   memberFor(directory, session.member.id)?.role,
@@ -2085,7 +2095,7 @@ export function ChatShell() {
                 ) && countActiveAgents(directory.members) === 0
               }
               onConnectAgent={() => openAiConnectReentry("agents")}
-              onStartWriting={focusComposer}
+              onStartWriting={archived ? undefined : focusComposer}
               isPlayEntrance={timeline.isPlayEntrance}
               onEntranceConsumed={timeline.consumeEntrance}
               capUnmountedArrivals={timeline.capUnmountedArrivals}
@@ -2147,7 +2157,10 @@ export function ChatShell() {
           />
         )}
         {stressCount === 0 && channelId !== null && <LongPressHint />}
-        {stressCount === 0 && channelId !== null && (
+        {stressCount === 0 && archived && channel && (
+          <ArchivedChannelFoot key={channel.id} workspaceId={workspaceId} channel={channel} selfRole={memberFor(directory, session.member.id)?.role} />
+        )}
+        {stressCount === 0 && channelId !== null && !archived && (
           <Composer
             channel={channel}
             workspaceId={workspaceId}
@@ -2198,6 +2211,7 @@ export function ChatShell() {
           onEntranceConsumed={timeline.consumeEntrance}
           onThreadRead={timeline.applyThreadRead}
           followable={threadsAreFollowable(channel?.kind)}
+          readOnly={archived}
           onClose={() => {
             // 작업 패널의 onClose와 같은 이유 (#1431 · 아래 993-1004 주석): 이 서랍이
             // 덮어 `inert`로 만든 표면(chat-region) 안에 opener(답글 앵커)가 산다.

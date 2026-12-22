@@ -159,7 +159,7 @@ export function AiHubRoute() {
             {memoryAvailable ? (
               <Route
                 path="memory"
-                element={<AiMemoryPane offline={offline} workspaceId={workspaceId} />}
+                element={<AiMemoryPane offline={offline} workspaceId={workspaceId} memberId={session.member.id} />}
               />
             ) : null}
             <Route path="*" element={<AiHubOverview />} />

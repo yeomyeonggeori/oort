@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AnimatePresence, usePresence, useReducedMotion } from "motion/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  Archive,
   Hash,
   Lock,
   FolderPlus,
@@ -151,6 +152,7 @@ import {
   useSidebarSectionsCollapsed,
 } from "./sidebarSectionPreference";
 import { ConnectionCard } from "./ConnectionCard";
+import { useArchivedChannels } from "@/features/channels/useChannelArchive";
 import { HuddleBar } from "@/features/huddles/HuddleBar";
 import { HuddleSidebarGlyph } from "@/features/huddles/HuddleSidebarGlyph";
 import { showsConnectionCard } from "@momo/core/features/connection/screenState";
@@ -234,6 +236,9 @@ function AgentTurnBadge({
   );
 }
 
+/** 「보관됨」 구역을 펼쳤다는 표시(접힘 원장의 열쇠). */
+const ARCHIVED_OPEN_KEY = "archived-open";
+
 export function Sidebar({
   onOpenQuickSwitcher,
   channelPaneCollapsed,
@@ -304,6 +309,7 @@ export function Sidebar({
   }, [asDrawer, drawerOpen]);
 
   const channelsQuery = useChannels(workspaceId);
+  const archivedChannels = useArchivedChannels(workspaceId).channels;
   const directoryQuery = useDirectory(workspaceId);
   const readStates = useReadStates(workspaceId);
   const { channels, dms } = channelsQuery.groups;
@@ -1649,6 +1655,29 @@ export function Sidebar({
                     </li>
                   )}
               </SidebarSection>
+
+              {/* 보관된 채널 (ADR-0229 R20, #8100). 하나라도 있을 때만 맨 아래에 접힌 채로 선다. 접힘 원장은 「접힘」만 적으므로
+                  처음부터 접혀 있는 이 구역은 「펼침」을 자기 열쇠로 적는다. */}
+              {archivedChannels.length > 0 && (
+                <SidebarSection
+                  title={formatMessage("channels.archive.section")}
+                  sectionId="archived"
+                  collapsed={collapsedSections[ARCHIVED_OPEN_KEY] !== true}
+                  onCollapsedChange={(next) => setSidebarSectionCollapsed(ARCHIVED_OPEN_KEY, !next)}
+                >
+                  {archivedChannels.map((channel) => (
+                    <SidebarRow
+                      key={channel.id}
+                      to={`/c/${channel.id}`}
+                      icon={<Archive className="size-4" />}
+                      label={channel.name ?? ""}
+                      dim
+                      testId="archived-channel-item"
+                      dataAttrs={{ "data-channel-id": channel.id }}
+                    />
+                  ))}
+                </SidebarSection>
+              )}
 
               {/* The turn pill covers a bounded number of (channel, agent) pairs.
                   Past that bound a row's empty trailing cell means "not watched",
