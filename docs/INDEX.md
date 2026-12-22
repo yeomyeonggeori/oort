@@ -96,7 +96,9 @@
 | [ADR-0233 나가는 이벤트 계약](adr/0233-outbound-events-contract.md) | 봉투 v1 · 이벤트 목록 · 워크스페이스/채널 구독 범위 · 전달 · Slack/Discord 고유 어댑터 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
 | [ADR-0234 설치 상태와 경보](adr/0234-installation-health-metrics-alerts.md) | 상태 주소(`/v1/status`) · 워커 심장 박동 표 · 지표(`/metrics`) · outbox 독립 시스템 경보 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
 | [ADR-0235 신호와 자동 실행](adr/0235-signals-inbound-triage-auto-pr.md) | 들어온 신호 꼴 · 주소 설정 · 모르는 JSON · 에이전트 일감 · 믿지 않는 입력 · 서버 가지/PR 문 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
+| [ADR-0236 프로젝트와 흐름](adr/0236-projects-and-work-flow.md) | 업무의 주인(프로젝트나 채널 하나) · 단계와 맡는 쪽 · 넘김 쪽지 · 사람의 확인 · 우선순위 · 연결을 프로젝트로 좁히기 (Accepted, 2026-12-22, `#8111` — 독립 보안 검수 뒤 구현 시작). 증보 `#8135` 「표시만」 프로젝트 (Accepted, 2026-12-22) |
 | [ADR-0236 프로젝트와 흐름](adr/0236-projects-and-work-flow.md) | 업무의 주인(프로젝트나 채널 하나) · 단계와 맡는 쪽 · 넘김 쪽지 · 사람의 확인 · 우선순위 · 연결을 프로젝트로 좁히기 (Accepted, 2026-12-22, `#8111` — 독립 보안 검수 뒤 구현 시작) |
+| [ADR-0238 앱이 꺼진 수와 쓴 횟수](adr/0238-app-run-and-crash-counts.md) | 로그인한 서버로만 가는 하루치 셈 · 보내는 칸의 닫힌 목록 · 끄기 · 스토어 표시 (**Accepted**, 2026-12-22, `#8174`) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |
@@ -121,7 +123,7 @@
 | [`docs/cicd/01-setup-runbook.md`](cicd/01-setup-runbook.md) | 1회 셋업 런북 |
 | [`docs/cicd/02-secrets-inventory.md`](cicd/02-secrets-inventory.md) | 비밀값 인벤토리 |
 | [`docs/cicd/03-store-readiness-gate.md`](cicd/03-store-readiness-gate.md) | 게이트 체크리스트 + **PASS 블록 정본 기록처**. G3 수치/베타 문서는 LS-3에서 삭제(G3 진입 때 RN 기준으로 재작성) |
-| [`docs/cicd/07-crash-analytics-spec.md`](cicd/07-crash-analytics-spec.md) | 크래시 계측 스펙 |
+| [`docs/cicd/07-crash-analytics-spec.md`](cicd/07-crash-analytics-spec.md) | 앱이 꺼진 수와 쓴 횟수 재기(폰 · 맥, TestFlight로 오늘부터) |
 | [`docs/cicd/08-e2e-accessibility-performance.md`](cicd/08-e2e-accessibility-performance.md) | e2e·접근성·성능 |
 | [`docs/cicd/11-ios-push-device-check.md`](cicd/11-ios-push-device-check.md) | iOS 푸시 실기기 확인 |
 | [`docs/cicd/12-push-relay-deploy-runbook.md`](cicd/12-push-relay-deploy-runbook.md) | PushRelay 배포·검증(ADR-0120 P-3) |
