@@ -906,6 +906,7 @@ pub fn taken_work_fixture() -> Value {
             {"stageName": "만들기", "outcome": "returned", "writtenByMemberId": MEMBER,
              "source": "person", "redacted": true},
         ],
+        "moreNotes": true,
         "earlierStages": [{"id": STAGE, "name": "만들기"}],
     })
 }

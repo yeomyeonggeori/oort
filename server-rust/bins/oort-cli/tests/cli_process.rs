@@ -861,20 +861,22 @@ fn every_command_prints_its_json_document_and_no_secret() {
     );
     let (_, _, again) = sent("take again", &["work", "take"]);
     assert_ne!(body["clientRequestId"], again["clientRequestId"]);
+    const TAKE_KEY: &str = "7c0a2f0e-3b1d-4c55-9a57-1f1d5b6c0001";
+    const HAND_KEY: &str = "7c0a2f0e-3b1d-4c55-9a57-1f1d5b6c0002";
     let over = ["work", "take", "2", "--takeover", "--session", "이름"];
     let (_, _, body) = sent(
         "take over",
-        &[&over[..], &["--client-request-id", "k"]].concat(),
+        &[&over[..], &["--client-request-id", TAKE_KEY]].concat(),
     );
     let want =
-        json!({"number": 2, "takeover": true, "sessionName": "이름", "clientRequestId": "k"});
+        json!({"number": 2, "takeover": true, "sessionName": "이름", "clientRequestId": TAKE_KEY});
     assert_eq!(body, want);
-    let base = ["work", "hand-off", "2", "--client-request-id", "h"];
+    let base = ["work", "hand-off", "2", "--client-request-id", HAND_KEY];
     let (doc, path, body) = sent("hand-off", &[&base[..], &["--done", "끝"]].concat());
     assert_eq!(path, format!("/v1/workspaces/{WS}/work-items/2/hand-off"));
     assert_eq!(
         body,
-        json!({"token": "step_v1_fixture", "done": "끝", "clientRequestId": "h"})
+        json!({"token": "step_v1_fixture", "done": "끝", "clientRequestId": HAND_KEY})
     );
     assert_eq!(
         (&doc["schema"], &doc["turn"]),
@@ -899,6 +901,7 @@ fn every_command_prints_its_json_document_and_no_secret() {
         &["work", "hand-off", "2", "--done", "끝"],
         &["work", "take", "0"],
         &["work", "take", "2/close"],
+        &["work", "take", "--client-request-id", "take-1"],
     ] {
         assert_eq!(code(&run("bad", bad, None)), 2, "{bad:?}");
     }
@@ -916,6 +919,7 @@ fn every_command_prints_its_json_document_and_no_secret() {
         below.contains("시험 통과")
             && below.contains("에이전트 보고")
             && below.contains("가려진 쪽지")
+            && below.contains("더 오래된 쪽지가 있어요")
     );
     assert!(!text.contains('\u{1b}'));
 

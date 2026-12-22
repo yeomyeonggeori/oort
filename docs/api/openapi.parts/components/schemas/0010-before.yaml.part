@@ -2548,7 +2548,12 @@
           description: >
             When the token was last used, refreshed at most once a minute. For a
             login session, the later of its last rotation and its live access
-            half's last use. Omitted when never used.
+            half's last use. Omitted when never used, and on someone else's connection to a project.
+        unusedOver30Days:
+          type: boolean
+          description: >
+            Only on someone else's connection to a project, instead of `lastUsedAtMs` (ADR-0236 D8): whether
+            it has not been used for more than 30 days, counted from its creation when never used.
         expiresAtMs:
           type: integer
           format: int64
@@ -4633,7 +4638,7 @@
         number: {type: integer, format: int64, minimum: 1, nullable: true, description: 'Absent: the first in line.'}
         takeover: {type: boolean, nullable: true, description: 'Take it from the caller''s own session that holds it. Only with `number`.'}
         sessionName: {type: string, minLength: 1, maxLength: 80, nullable: true, description: 'What this session calls itself. Only the owner''s own connections and app see it.'}
-        clientRequestId: {type: string, pattern: '^[A-Za-z0-9_-]{1,128}$', description: 'A new value for every request; the same value again only to retry.'}
+        clientRequestId: {type: string, format: uuid, description: 'A new random one for every request; the same again only to retry.'}
     TakeWorkItemResponse:
       type: object
       required: [turn]
@@ -4652,7 +4657,7 @@
         caution: {type: string, minLength: 1, maxLength: 1000, nullable: true}
         returnToStageId: {type: string, format: uuid, nullable: true, description: 'An earlier agent stage; with `reason`.'}
         reason: {type: string, minLength: 1, maxLength: 200, nullable: true}
-        clientRequestId: {type: string, pattern: '^[A-Za-z0-9_-]{1,128}$'}
+        clientRequestId: {type: string, format: uuid, description: 'A new random one for every hand-off; the same again only to retry.'}
     HandOffWorkItemResponse:
       type: object
       required: [finished]
@@ -4690,7 +4695,7 @@
         notes:
           type: array
           maxItems: 5
-          description: 'The hand-over notes of the steps before, newest first.'
+          description: 'The hand-over notes of the last steps, newest first.'
           items:
             type: object
             required: [stageName, outcome, writtenByMemberId, source, redacted]
@@ -4705,6 +4710,7 @@
               left: {type: string}
               caution: {type: string}
               redacted: {type: boolean, description: 'A person took the words out.'}
+        moreNotes: {type: boolean, description: 'Present and true when there are older notes. They are in the app.'}
         earlierStages:
           type: array
           description: 'The agent stages it may be returned to.'

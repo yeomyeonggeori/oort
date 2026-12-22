@@ -435,8 +435,15 @@ pub(crate) fn checked_words(
 }
 
 /// Every address in the results of a note passes the check of a work link (D8): `https` on `github.com` or
-/// `linear.app`, a pull request, an issue, a commit, a branch or a release. Words without `://` are words.
+/// `linear.app`, a pull request, an issue, a commit, a branch or a release. Words without `://` are words, and
+/// one word names one address: a link's own check stops at `#` and `?`, where a second one could follow.
 fn names_only_links(text: &str) -> bool {
+    if text
+        .split_whitespace()
+        .any(|word| word.matches("://").count() > 1)
+    {
+        return false;
+    }
     text.split_whitespace()
         .filter_map(|word| {
             let at = word.find("://")?;

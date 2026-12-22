@@ -298,7 +298,7 @@ pub struct WorkTakeArgs {
     #[arg(long, value_name = "이름")]
     pub session: Option<String>,
     /// 같은 값으로 다시 보내면 한 번만 가져와요 (생략하면 새로 만들어요)
-    #[arg(long, value_name = "키")]
+    #[arg(long, value_name = "UUID")]
     pub client_request_id: Option<String>,
 }
 
@@ -325,7 +325,7 @@ pub struct WorkHandOffArgs {
     #[arg(long, value_name = "글", requires = "return_to")]
     pub reason: Option<String>,
     /// 같은 값으로 다시 보내면 한 번만 넘겨요 (생략하면 새로 만들어요)
-    #[arg(long, value_name = "키")]
+    #[arg(long, value_name = "UUID")]
     pub client_request_id: Option<String>,
 }
 

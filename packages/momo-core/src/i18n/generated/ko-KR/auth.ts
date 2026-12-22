@@ -1260,6 +1260,18 @@ export const catalog: MessageCatalog = {
       "value": "아직 안 썼어요"
     }
   ],
+  "auth.devAccessRow.unusedOver30Days": [
+    {
+      "type": 0,
+      "value": "30일 넘음"
+    }
+  ],
+  "auth.devAccessRow.usedWithin30Days": [
+    {
+      "type": 0,
+      "value": "30일 안"
+    }
+  ],
   "auth.devAccessScope.channelsRead": [
     {
       "type": 0,

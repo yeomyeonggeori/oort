@@ -755,6 +755,8 @@ pub struct TakenWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<WrittenText>,
     pub notes: Vec<WorkNote>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more_notes: bool,
     pub earlier_stages: Vec<WorkStage>,
 }
 

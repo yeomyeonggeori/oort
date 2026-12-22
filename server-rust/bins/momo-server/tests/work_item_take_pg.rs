@@ -10,6 +10,7 @@
 //! | `handing_on_ends_one_step` | what a hand-over asks again, what it may not do, and whose turn it says | `judge` · `names_only_links` · `now_in_tx` |
 //! | `three_returns_stop_it` | the same two stages, three times; then the assignee says | `returns_in_tx` |
 //! | `a_request_happens_once` | same key once, a new token only while the hold is the one it gave | `earlier_in_tx` · `hold_again_in_tx` |
+//! | `an_answer_asked_for_again_brings_no_unaccepted_words` | a retry without a number, or of a hand-over, after someone else rewrote the item | `accepted_by_assignee_in_tx` |
 //! | `nobody_else_learns_the_token_or_the_time` | responses, audit and frames | `step_dto` · `record_in_tx` |
 //! | `the_notes_come_apart_from_the_work` | author and source on each, a redacted one without words; neither tool in the call list | `work_in_tx` · the `name` CHECK of migration 266 |
 //! | `a_proposal_names_what_it_waits_for` | needs at creation, their numbers in the list | `checked_start` · `load_flow_views_in_tx` |
@@ -1133,6 +1134,14 @@ async fn handing_on_ends_one_step() {
             "a second address",
         ),
         (
+            json!({"done": "끝", "results": "[a](https://github.com/o/r/pull/1#)[b](https://evil.test)"}),
+            "a second address in one word",
+        ),
+        (
+            json!({"done": "끝", "clientRequestId": "hand-1"}),
+            "a key somebody made up",
+        ),
+        (
             json!({"done": "끝", "state": "done"}),
             "a field that is not there",
         ),
@@ -1241,10 +1250,19 @@ async fn three_returns_stop_it() {
     let card = s.claude(&s.member, &project).await;
     let item = s.item(&s.member, &project, "오가는 일").await;
     let halt = async || s.read(&s.member, &item).await["flow"]["halt"].take();
+    let notes = |answer: &Value| {
+        let work = &answer["work"];
+        let given = work["notes"].as_array().map_or(0, Vec::len);
+        (given, work["moreNotes"].clone())
+    };
     // The next job of each hand-over is the same item's next stage, so one token leads to the next.
     let mut token = s.taken(&card, &item).await;
     for round in 1..=6 {
         let (_, answer) = s.hand_on(&card, &item, &token).await;
+        if round == 3 {
+            // Five steps ended by now: all of them are here.
+            assert_eq!(notes(&answer), (5, Value::Null));
+        }
         token = token_of(&answer);
         let back = json!({"returnToStageId": stages[0], "reason": "시험이 깨져요"});
         let (status, answer) = s.hand(&card, &item, &token, back).await;
@@ -1279,7 +1297,9 @@ async fn three_returns_stop_it() {
         )
         .await;
         assert_eq!(halt().await, Value::Null);
-        token = s.taken(&card, &item).await;
+        let (_, answer) = s.take(&card, json!({"number": number(&item)})).await;
+        assert_eq!(notes(&answer), (5, json!(true)), "the oldest are left out");
+        token = token_of(&answer);
     }
 }
 
@@ -1299,6 +1319,8 @@ async fn a_request_happens_once() {
     };
 
     let ask = json!({"number": number(&item), "sessionName": "세션", "clientRequestId": fresh()});
+    let made_up = s.take(&card, json!({"clientRequestId": "take-1"})).await;
+    assert_eq!((made_up.0, s.held().await), (400, 0), "{}", made_up.1);
     let (_, first) = s.take(&card, ask.clone()).await;
     let (status, again) = s.take(&card, ask.clone()).await;
     assert_eq!(
@@ -1428,6 +1450,55 @@ async fn a_request_happens_once() {
     let on = json!({"token": token_of(&first), "done": "끝", "clientRequestId": fresh()});
     let (status, answer) = s.dev(&last, &path, on).await;
     assert_eq!((status, code(&answer)), (409, "project_archived"));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn an_answer_asked_for_again_brings_no_unaccepted_words() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    let card = s.claude(&s.member, &project).await;
+    let item = s.item(&s.member, &project, "내가 쓴 글").await;
+    let rewrite = async |title: &str| {
+        let body = json!({"title": title});
+        s.ok(&s.lead, Method::PATCH, &item, body).await;
+    };
+    let accept = async || {
+        let version = s.read(&s.member, &item).await["flow"]["textVersion"].take();
+        let path = format!("{item}/assignee/accept");
+        let body = json!({"textVersion": version});
+        s.ok(&s.member, Method::POST, &path, body).await;
+    };
+
+    let ask = json!({"clientRequestId": fresh()});
+    let (_, first) = s.take(&card, ask.clone()).await;
+    rewrite("남이 고친 글").await;
+    let (status, answer) = s.take(&card, ask.clone()).await;
+    assert_eq!((status, code(&answer)), (409, "work_item_request_over"));
+    assert_eq!(s.held().await, 1, "the hold itself stays");
+    accept().await;
+    let (status, answer) = s.take(&card, ask).await;
+    assert_eq!(status, 200, "accepted: {answer}");
+    assert_ne!(token_of(&first), token_of(&answer));
+
+    let path = format!("{item}/hand-off");
+    let on = json!({"token": token_of(&answer), "done": "끝", "clientRequestId": fresh()});
+    let (_, first) = s.dev(&card, &path, on.clone()).await;
+    assert_eq!(first["turn"], "work", "{first}");
+    rewrite("또 고친 글").await;
+    let fact = json!({"finished": {"number": number(&item), "outcome": "handed_on"}});
+    assert_eq!(s.dev(&card, &path, on.clone()).await, (200, fact));
+    accept().await;
+    let (_, answer) = s.dev(&card, &path, on).await;
+    assert_eq!(answer["turn"], "work", "{answer}");
+
+    // Asked for by its number, it is given as it is, the first time and again.
+    rewrite("세 번째 글").await;
+    let named = json!({"number": number(&item), "takeover": true, "clientRequestId": fresh()});
+    for time in ["first", "again"] {
+        let (status, answer) = s.take(&card, named.clone()).await;
+        assert_eq!((status, &answer["turn"]), (200, &json!("work")), "{time}");
+    }
 }
 
 #[tokio::test]

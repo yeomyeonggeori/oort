@@ -727,6 +727,18 @@ async fn a_manager_outside_the_project_sees_only_that_it_is_limited() {
     let row = json_of(&theirs)["credentials"][0].take();
     assert_eq!(row["memberId"], json!(s.member.id));
     assert_eq!(row["projectRestricted"], true);
+    // Used a moment ago. When is its owner's to know; a manager reads whether it lies unused (D8).
+    let shown = |row: &Value| ["lastUsedAtMs", "unusedOver30Days"].map(|key| row[key].clone());
+    assert_eq!(shown(&row), [Value::Null, json!(false)], "{theirs}");
+    let own = json_of(&list(&s.member, "").await)["credentials"][0].take();
+    assert!(own["lastUsedAtMs"].is_i64(), "{own}");
+    assert_eq!(own["unusedOver30Days"], Value::Null);
+    let long_ago = "UPDATE token SET last_used_at = now() - interval '31 days' \
+                     WHERE workspace_id = $1 AND dev_project_id IS NOT NULL";
+    let aged = sqlx::query(long_ago).bind(s.ws).execute(&s.su).await;
+    assert_eq!(aged.expect("an old use").rows_affected(), 1);
+    let old = json_of(&list(&s.owner, "?scope=all").await)["credentials"][0].take();
+    assert_eq!(shown(&old), [Value::Null, json!(true)], "{old}");
     for told in [&id, "결제"] {
         assert!(!theirs.contains(told), "{told}: {theirs}");
     }

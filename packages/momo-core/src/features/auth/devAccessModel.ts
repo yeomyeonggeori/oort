@@ -480,7 +480,9 @@ export function devCredentialRow(
       ? formatMessage("auth.devAccessRow.cappedScopes", { scopes: cappedScopeNames.join(", ") })
       : undefined;
   const expiry = devExpiry(credential.expiresAtMs, options.now);
-  const neverUsed = credential.lastUsedAtMs === undefined;
+  // A connection to someone else's project says only whether it lies unused.
+  const { unusedOver30Days } = credential;
+  const neverUsed = credential.lastUsedAtMs === undefined && unusedOver30Days === undefined;
   return {
     id: credential.id,
     kind: credential.kind,
@@ -498,7 +500,13 @@ export function devCredentialRow(
     ...(credential.deviceName === undefined ? {} : { deviceName: credential.deviceName }),
     lastUsedLabel:
       credential.lastUsedAtMs === undefined
-        ? formatMessage("auth.devAccessRow.neverUsed")
+        ? formatMessage(
+            unusedOver30Days === undefined
+              ? "auth.devAccessRow.neverUsed"
+              : unusedOver30Days
+                ? "auth.devAccessRow.unusedOver30Days"
+                : "auth.devAccessRow.usedWithin30Days"
+          )
         : relativeLabel(formatMessage, credential.lastUsedAtMs, options.now),
     neverUsed,
     expiryLabel: formatMessage(expiry.message.key, expiry.message.values as never),

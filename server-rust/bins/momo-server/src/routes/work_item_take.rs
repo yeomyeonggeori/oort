@@ -72,7 +72,7 @@ const BAD_RETURN: &str = "returnToStageId must be an agent stage before this one
 const ASSIGNEE_ONLY: &str = "this work item is not assigned to you";
 const SESSION_MAX_CHARS: usize = 80;
 /// How many notes of earlier steps a taker gets, newest first.
-const NOTES: i64 = 5;
+const NOTES: usize = 5;
 /// Returned this many times between the same two stages, the item stops for its assignee (D8).
 const RETURNS_TO_STOP: i64 = 3;
 
@@ -177,6 +177,9 @@ pub struct TakenWorkDto {
     pub description: Option<WrittenTextDto>,
     /// Newest first.
     pub notes: Vec<WorkNoteDto>,
+    /// There are older notes than these. They are in the app.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub more_notes: bool,
     /// The agent stages before this one, where it may be returned to.
     pub earlier_stages: Vec<WorkStageDto>,
 }
@@ -272,8 +275,10 @@ fn taker(
     (identity, workspace_id, project): (DevIdentity, Uuid, Uuid),
     key: String,
 ) -> Result<Taker, ApiError> {
-    momo_messaging::validate_client_request_id(&key)
-        .map_err(|_| ApiError::bad_request("invalid clientRequestId"))?;
+    // Sessions of one connection share its keys, so a key has to be one nobody else makes up.
+    let key = Uuid::parse_str(&key)
+        .map_err(|_| ApiError::bad_request("clientRequestId must be a new random UUID"))?
+        .to_string();
     Ok(Taker {
         workspace_id,
         owner: principal.member_id,
@@ -752,7 +757,7 @@ async fn work_in_tx(
             source: source(editor.is_none() && item.15 .1.is_some()),
         }
     };
-    let notes: Vec<NoteTuple> = sqlx::query_as(
+    let mut notes: Vec<NoteTuple> = sqlx::query_as(
         "SELECT stage_name, outcome, ended_by_member_id, ended_via, reason, note_done, note_results, \
                 note_left, note_caution, redacted_at IS NOT NULL \
            FROM work_item_step \
@@ -763,9 +768,11 @@ async fn work_in_tx(
     )
     .bind(ws)
     .bind(item.0)
-    .bind(NOTES)
+    .bind(NOTES as i64 + 1)
     .fetch_all(&mut *conn)
     .await?;
+    let more_notes = notes.len() > NOTES;
+    notes.truncate(NOTES);
     Ok(TakenWorkDto {
         token,
         number: item.1,
@@ -796,6 +803,7 @@ async fn work_in_tx(
                 },
             )
             .collect(),
+        more_notes,
         earlier_stages: flow[..here]
             .iter()
             .filter(|s| !s.person)
@@ -900,12 +908,14 @@ async fn remember_in_tx(
 }
 
 /// The hold an earlier answer gave, with a new token: only to the same connection, while a take-over would
-/// still pass and nobody has held the step in another way since (D8). The old token dies.
+/// still pass and nobody has held the step in another way since (D8). The old token dies. Unless the request
+/// `named` the item, its words must still be ones its owner took on, as in [`next_in_line_in_tx`].
 async fn hold_again_in_tx(
     conn: &mut PgConnection,
     asked: &Taker,
     project: &WorkProject,
     earlier: &Earlier,
+    named: bool,
 ) -> DbRejectable<TakenWorkDto> {
     let over = || {
         Ok(Err(conflict(
@@ -926,6 +936,9 @@ async fn hold_again_in_tx(
         Ok(ready) if ready.step == *step => ready,
         _ => return over(),
     };
+    if !named && !accepted_by_assignee_in_tx(conn, asked, ready.item.0).await? {
+        return over();
+    }
     let session = ready.hold.as_ref().and_then(|hold| hold.session.clone());
     let action = "work_item.step_token_renewed";
     let given = hold_in_tx(conn, asked, project, ready, session.as_deref(), action).await?;
@@ -940,6 +953,20 @@ async fn hold_again_in_tx(
     .execute(&mut *conn)
     .await?;
     Ok(Ok(given.work))
+}
+
+async fn accepted_by_assignee_in_tx(
+    conn: &mut PgConnection,
+    asked: &Taker,
+    item: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT assignee_accepted_at IS NOT NULL FROM work_item WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(asked.workspace_id)
+    .bind(item)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 async fn number_of_step_in_tx(
@@ -1020,7 +1047,8 @@ async fn take_in_tx(
     match earlier_in_tx(conn, asked, "take", hash).await? {
         Ok(None) => {}
         Ok(Some(earlier)) => {
-            let again = hold_again_in_tx(conn, asked, &project, &earlier).await?;
+            let named = number.is_some();
+            let again = hold_again_in_tx(conn, asked, &project, &earlier, named).await?;
             return Ok(again.map(Some));
         }
         Err(refusal) => return Ok(Err(refusal)),
@@ -1250,7 +1278,9 @@ async fn again_in_tx(
     earlier: &Earlier,
 ) -> DbRejectable<HandOffWorkItemResponse> {
     let mut answer = finished_before_in_tx(conn, asked, over, earlier).await?;
-    answer.work = hold_again_in_tx(conn, asked, project, earlier).await?.ok();
+    answer.work = hold_again_in_tx(conn, asked, project, earlier, false)
+        .await?
+        .ok();
     answer.turn = answer.work.is_some().then_some("work");
     Ok(Ok(answer))
 }

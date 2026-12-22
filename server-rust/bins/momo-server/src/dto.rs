@@ -9754,8 +9754,12 @@ pub struct DevCredentialDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,
     pub created_at_ms: i64,
+    /// Never on someone else's connection to a project: its work leaves no times for others (ADR-0236 D8).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_used_at_ms: Option<i64>,
+    /// Only there, instead of the time: whether nobody used it for more than 30 days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unused_over_30_days: Option<bool>,
     pub expires_at_ms: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineage_expires_at_ms: Option<i64>,

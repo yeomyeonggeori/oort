@@ -1185,9 +1185,15 @@ struct WorkTurnDoc<'a> {
     answer: &'a WorkTurn,
 }
 
+/// The key of a take or a hand-over. My sessions share one connection, so it is a UUID and nothing made up.
 fn request_key(given: Option<&str>) -> Result<String, CliError> {
     match given {
-        Some(given) => parse_client_request_id(given),
+        Some(given) => Uuid::parse_str(given).map(|key| key.to_string()).map_err(|_| {
+            CliError::usage(
+                "invalid_client_request_id",
+                "--client-request-id는 UUID여야 해요. 답을 못 받았을 때 알려 준 값을 그대로 붙여 주세요.",
+            )
+        }),
         None => Ok(Uuid::new_v4().to_string()),
     }
 }
@@ -1353,6 +1359,9 @@ fn print_taken(work: &TakenWork) {
                 crate::outln!("  {name}: {}", sanitize(text));
             }
         }
+    }
+    if work.more_notes {
+        crate::outln!("더 오래된 쪽지가 있어요. 앱에서 봐 주세요.");
     }
     for stage in &work.earlier_stages {
         crate::outln!(

@@ -164,7 +164,7 @@ description: >-
 ### `oort_me_work_take`
 
 - Scope: `dev:work:report` (write)
-- When to use: 프로젝트 하나로 좁힌 연결에서, 내가 담당인 업무의 지금 단계를 쥐고 일을 시작할 때 써요. 번호를 비우면 차례의 맨 앞 업무를 줘요. 답의 `turn`이 `work`면 `work`를 쥔 것이고, `nothing`이면 가져올 것이 없어요. 좁히지 않은 연결은 404예요.
+- When to use: 프로젝트 하나로 좁힌 연결에서, 내가 담당인 업무의 지금 단계를 쥐고 일을 시작할 때 써요. 번호를 비우면 차례의 맨 앞 업무를 줘요. 답의 `turn`이 `work`면 `work`를 쥔 것이고, `nothing`이면 가져올 것이 없어요. `work.notes`는 최근 쪽지 5개까지이고, 더 있으면 `work.moreNotes`가 `true`예요(나머지는 사람이 앱에서 봐요). 좁히지 않은 연결은 404예요.
 - Inputs:
   - `number` (optional, integer `>= 1`): 가져올 업무 번호. 비우면 우선순위 → 묶음 → 번호 차례로 골라요. 남이 맡긴 업무는 사람이 앱에서 받은 뒤에만 이 차례에 들어요.
   - `takeover` (optional, boolean): 내 다른 세션이 쥔 것을 이어받아요. 번호와 함께, **사람이 이어받으라고 했을 때만** `true`로 적어요. 그 세션의 증표는 바로 죽어요.
