@@ -25,7 +25,7 @@ export function AgentNameLinks({
         <li key={member.id} className="flex min-w-0">
           <Link
             to={`/agents?agent=${encodeURIComponent(member.id)}`}
-            className="press tap-target inline-flex min-w-0 items-center gap-2 rounded-md px-1 py-1 font-medium hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+            className="tap-target inline-flex min-w-0 items-center gap-2 rounded-md px-1 py-1 font-medium hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
             data-testid={`agent-name-link-${member.handle}`}
           >
             <MemberAvatar member={member} size="sm" />
