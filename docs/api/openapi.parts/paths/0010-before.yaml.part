@@ -6526,6 +6526,14 @@ paths:
             type: integer
             minimum: 1
             maximum: 200
+        - name: include
+          in: query
+          required: false
+          description: >
+            `invite` also lists `invite_entered` and `invite_reused` (ADR-0162 증보 18). Without it they
+            are left out before `limit` is applied. Any other value is ignored.
+          schema:
+            type: string
       responses:
         "200":
           description: Notifications addressed to the authenticated personal-agent owner.
@@ -7298,7 +7306,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`); a connection made by an agent invite has no pairing doors (`agent_invite_managed`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/confirm:
     post:
@@ -7323,7 +7331,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Connection has not been detected or was already confirmed, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Connection has not been detected or was already confirmed, or it was made by an agent invite (`agent_invite_managed`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/teammate-calls:
     get:

@@ -586,6 +586,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // using the domain-separated 32-byte HMAC-SHA256 preview signing key.
     let state = state
         .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
+        .with_agent_invites_enabled(config.agent_invites_enabled)
         .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
         .with_live_activity_enabled(config.live_activity_enabled)
         .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())

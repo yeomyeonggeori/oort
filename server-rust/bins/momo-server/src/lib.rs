@@ -334,6 +334,15 @@ pub struct AppState {
     /// connected team hosted agents (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; requires
     /// `hosted_delivery_enabled = true` as well).
     pub hosted_quick_add_enabled: bool,
+    /// ADR-0162 증보 18 (#8079) — operator switch for pre-approved agent invites
+    /// (`MOMO_AGENT_INVITES_ENABLED`, default **off**). Read it through [`AppState::agent_invites_open`]:
+    /// invites also need `MOMO_HOSTED_DELIVERY_ENABLED`.
+    pub agent_invites_enabled: bool,
+    /// How many invite redeems this process handles at once
+    /// (`routes::agent_invites::REDEEM_SLOTS`, 2). A field so a test can hold the permits.
+    pub agent_invite_slots: Arc<tokio::sync::Semaphore>,
+    /// How long a redeem body may take (`routes::agent_invites::REDEEM_BODY_DEADLINE`, 5 s).
+    pub agent_invite_body_deadline: std::time::Duration,
     /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key for
     /// quick-add `previewToken` (`HKDF-SHA256` from `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET` or
     /// `JWT_HMAC`). Never logged or echoed.
@@ -599,6 +608,11 @@ impl AppState {
             shared_runner_allowed_models: Vec::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
+            agent_invites_enabled: false,
+            agent_invite_slots: Arc::new(tokio::sync::Semaphore::new(
+                routes::agent_invites::REDEEM_SLOTS,
+            )),
+            agent_invite_body_deadline: routes::agent_invites::REDEEM_BODY_DEADLINE,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
             live_activity_enabled: false,
             apns_ios_bundle_id: momo_push::DEFAULT_IOS_BUNDLE_ID.to_string(),
@@ -1134,6 +1148,24 @@ impl AppState {
     pub fn with_hosted_quick_add_enabled(mut self, enabled: bool) -> Self {
         self.hosted_quick_add_enabled = enabled;
         self
+    }
+
+    /// Set the agent invite switch (ADR-0162 증보 18, #8079). Default: off.
+    pub fn with_agent_invites_enabled(mut self, enabled: bool) -> Self {
+        self.agent_invites_enabled = enabled;
+        self
+    }
+
+    /// Conformance tests: shorten the time a redeem body has.
+    pub fn with_agent_invite_body_deadline(mut self, deadline: std::time::Duration) -> Self {
+        self.agent_invite_body_deadline = deadline;
+        self
+    }
+
+    /// Agent invites may be made, redeemed and entered: both their own switch and hosted delivery are
+    /// on. Without delivery an agent would come in and never be given a call.
+    pub fn agent_invites_open(&self) -> bool {
+        self.agent_invites_enabled && self.agent_port.config.hosted_delivery_enabled
     }
 
     /// Override the 32-byte HMAC-SHA256 signing key for quick-add `previewToken` (QA2 §4, #7505).
@@ -3398,6 +3430,57 @@ pub fn build_app(state: AppState) -> Router {
             routes::hosted_team_quick_add::no_store_middleware,
         ));
 
+    // #8079 (ADR-0162 증보 18) — pre-approved agent invites, a person's side. Own sub-router so
+    // `no_store_middleware` wraps `require_principal` and the handlers: the create and renew answers
+    // carry a one-time code.
+    let agent_invites = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/channels/{channel}/agent-invites",
+            post(routes::agent_invites::create),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-invites",
+            get(routes::agent_invites::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-invites/{invite}",
+            get(routes::agent_invites::get),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-invites/{invite}/cancel",
+            post(routes::agent_invites::cancel),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-invites/{invite}/renew",
+            post(routes::agent_invites::renew),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
+    // The agent's side. **Public by design**: the caller has no credential yet, and the one-time
+    // code in the body is the only authority. The refusal budget is spent only by the redeem
+    // door's own 404 and never stops a right code (`rate_limit::per_ip_agent_invite`).
+    let agent_invite_doors = Router::new()
+        .route(
+            "/v1/agent-invites/{invite}",
+            get(routes::agent_invites::instructions),
+        )
+        .route(
+            "/v1/agent-invites/{invite}/redeem",
+            post(routes::agent_invites::redeem).route_layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                rate_limit::per_ip_agent_invite,
+            )),
+        )
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
     // #7527 (AI-E3) — the requester withdraws one of their own still-pending personal
     // hosted seat requests. Mounted in its own sub-router so `no_store_middleware` wraps
     // both `require_principal` and the handler (`Cache-Control: no-store` on every outcome).
@@ -3726,6 +3809,8 @@ pub fn build_app(state: AppState) -> Router {
         )
         .merge(protected)
         .merge(hosted_team_quick_add)
+        .merge(agent_invites)
+        .merge(agent_invite_doors)
         .merge(hosted_seat_request_withdraw)
         .merge(live_activity)
         .merge(human_mcp);

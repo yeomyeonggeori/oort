@@ -9,6 +9,7 @@ pub mod agent_credentials;
 pub mod agent_gateway;
 /// ADR-0186 증보 v5 U-a~U-d / #4704 — `oort_action_initiate`: an approval card nobody asked for.
 pub mod agent_initiative;
+pub mod agent_invites;
 pub mod agent_media;
 pub mod agent_mentions;
 /// #6651 (ADR-0229 D1-3 · R06) — owner notifications when a workspace admin stops or removes a personal agent.

@@ -205,6 +205,11 @@ const PUBLIC_TEMPLATES: &[&str] = &[
     // 증보 10 P3). Public by design — the agent's shell holds no oort credential; the one-time, hash-only,
     // 120-second token in the path is the only authority — and not blocked at the public edge.
     "/v1/agent-uploads/{ws}/{token}",
+    // #8079 (ADR-0162 증보 18): what an invited agent fetches before it has any credential — the fixed
+    // instructions, and the one exchange of its invite code. Public by design: `Authorization` is never
+    // read, the one-time code in the body is the only authority, and both are 404 while the switch is off.
+    "/v1/agent-invites/{invite}",
+    "/v1/agent-invites/{invite}/redeem",
 ];
 
 /// Public only when the Drive archive accepts stub uploads (an in-memory or local archive); the

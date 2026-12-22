@@ -5424,7 +5424,10 @@
         actorMemberId: {type: string, format: uuid}
         action:
           type: string
-          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed]
+          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed, invite_entered, invite_reused]
+          description: >
+            `invite_entered` and `invite_reused` (ADR-0162 증보 18) are listed only when the request
+            says `include=invite`.
         auditLogId: {type: string, format: uuid}
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
@@ -6431,6 +6434,12 @@
             (pending included) and every oauth row past waiting (detected,
             active, expired, cleanup_pending, disconnected). It is read by
             whoever may read the row; it adds no reader.
+        inviteId:
+          type: string
+          format: uuid
+          description: >
+            The newest agent invite of this connection (ADR-0162 증보 18). Present only on a connection
+            made by an invite; such a connection has no pairing doors (`409 agent_invite_managed`).
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}
