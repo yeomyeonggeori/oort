@@ -1,6 +1,7 @@
 {
   "quickAsk.box.label": "Find or ask",
   "quickAsk.box.followUp": "Ask a follow-up",
+  "quickAsk.box.task": "What should I do?",
   "quickAsk.door.ask": "Ask",
   "quickAsk.door.find": "Find",
   "quickAsk.ask.row": "Ask {name}",

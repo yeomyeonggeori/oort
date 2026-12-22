@@ -1,6 +1,7 @@
 {
   "quickAsk.box.label": "探す・頼む",
   "quickAsk.box.followUp": "続けて頼む",
+  "quickAsk.box.task": "頼みたいこと",
   "quickAsk.door.ask": "頼む",
   "quickAsk.door.find": "探す",
   "quickAsk.ask.row": "{name} に頼む",

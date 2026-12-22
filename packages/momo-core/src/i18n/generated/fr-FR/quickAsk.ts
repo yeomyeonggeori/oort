@@ -34,6 +34,12 @@ export const catalog: MessageCatalog = {
       "value": "Chercher ou demander"
     }
   ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "Que dois-je faire ?"
+    }
+  ],
   "quickAsk.chat.open": [
     {
       "type": 0,

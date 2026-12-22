@@ -213,7 +213,7 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 |---|---|---|
 | 앱 안의 코메토(첫 화면 · 얼굴 · 표정 · 로더) | **새 그림**([코메토 규격](../cometto/faces/expressions.md)) | owner 결정 2026-12-22 (#8179). K6 배지를 대신한다 |
 | 연결·초대 수락·소유자 온보딩 락업(24px) | **C2-04 유지**(`OortMark`) | 24px는 캐릭터가 읽히지 않는 크기다. 락업은 부모 `--accent` 한 색을 물려받는다 |
-| 폰 홈 머리 브랜드 배지(44px 원) | **K6 배지 원 유지**(`clients/mobile/src/design/brand/cometto-badge.png`, #2715) | 폰은 새 그림으로 따로 옮긴다(#8179). 원 자리라 I4를 쓰려면 원으로 잘라야 한다. 이 래스터는 `render-brand-icons.mjs` 검사 밖이다(#2715 후속) |
+| 폰 홈 머리 브랜드 얼굴(44px 원) | **새 코메토 얼굴**(`clients/mobile/src/design/brand/cometto-face*.png`, #8125) | `docs/brand/cometto/render-phone.py`가 층 그림에서 떠낸다. 옛 배지 파일(`cometto-badge*.png`)은 앱이 더 부르지 않고, 잠금 화면의 실시간 현황까지 옮길 때 함께 지운다. |
 | 데스크탑 앱 안 | 웹과 같다 | 데스크탑 셸은 웹 클라이언트를 싣는다 |
 
 - **iOS 18 다크·틴트 변형: 지금은 두지 않는다.** 바탕(`--surface` 다크 `#1b1e25`)이 이미 어둡다.

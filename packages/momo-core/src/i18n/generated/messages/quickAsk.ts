@@ -4,6 +4,7 @@ export const messageKeys = [
   "quickAsk.ask.row",
   "quickAsk.box.followUp",
   "quickAsk.box.label",
+  "quickAsk.box.task",
   "quickAsk.chat.open",
   "quickAsk.door.ask",
   "quickAsk.door.find",
@@ -36,6 +37,7 @@ export const argumentSpecs = {
   },
   "quickAsk.box.followUp": {},
   "quickAsk.box.label": {},
+  "quickAsk.box.task": {},
   "quickAsk.chat.open": {
     "name": "string"
   },
@@ -76,6 +78,7 @@ export interface MessageArgs {
   "quickAsk.ask.row": { name: string };
   "quickAsk.box.followUp": Record<string, never>;
   "quickAsk.box.label": Record<string, never>;
+  "quickAsk.box.task": Record<string, never>;
   "quickAsk.chat.open": { name: string };
   "quickAsk.door.ask": Record<string, never>;
   "quickAsk.door.find": Record<string, never>;
