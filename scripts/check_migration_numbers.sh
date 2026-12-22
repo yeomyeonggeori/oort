@@ -8,7 +8,9 @@
 #                                                  DIR on disk with REF
 #   check_migration_numbers.sh --contiguous [--base REF] [DIR]
 #                                                  also require every number
-#                                                  from 001 to the largest
+#                                                  from 001 to the largest,
+#                                                  except the ones listed in
+#                                                  DIR/skipped_numbers.txt
 # Flags go before DIR; anything after DIR is rejected (exit 2).
 #
 # Where each form runs (#6835): a PR tree may hold a gap above the published
@@ -18,6 +20,12 @@
 # and closes a gap with scripts/migration_number.sh move before landing. The
 # plain form stays duplicate-only because scripts/migrate.sh runs it on every
 # tree it applies, PR trees included.
+#
+# skipped_numbers.txt (#8187): a landed migration is never renamed, so a gap that
+# landed below it can no longer be closed. Such a number is listed there, one
+# "NNN reason" per line. A listed number that has a file, repeats, has no
+# reason or is not below the largest number is red, so the list cannot hide a
+# file that was dropped later and cannot reserve numbers ahead.
 #
 # --base REF (#6810): every migration file REF has under the same path must
 # still be on disk with the same name and the same bytes, and every file REF
@@ -124,6 +132,30 @@ if [ "$CONTIGUOUS" -eq 1 ]; then
     { while (expected < $1) { printf "%03d ", expected; expected++ } expected = $1 + 1 }' \
     "$TMP_ROOT/sorted_numbers")
   below=$(awk '$1 < 1 { printf "%03d ", $1 }' "$TMP_ROOT/sorted_numbers")
+  skipped=
+  skip_file="$MIGRATIONS_DIR/skipped_numbers.txt"
+  if [ -f "$skip_file" ]; then
+    skip_problems=$(awk -v max="$max_number" '
+      NR == FNR { on_disk[$1 + 0] = 1; next }
+      /^[[:space:]]*(#|$)/ { next }
+      $1 !~ /^[0-9][0-9][0-9]$/ || NF < 2 { print "malformed line (expected NNN reason): " $0; next }
+      seen[$1 + 0]++ { print "listed twice: " $1; next }
+      ($1 + 0) in on_disk { print "listed but has a file: " $1; next }
+      ($1 + 0) >= max + 0 { print "listed above the largest migration: " $1 }
+    ' "$TMP_ROOT/sorted_numbers" "$skip_file")
+    if [ -n "$skip_problems" ]; then
+      echo "[migration-numbers] FAIL: skipped_numbers.txt:" >&2
+      printf '%s\n' "$skip_problems" | sed 's/^/  - /' >&2
+      exit 1
+    fi
+    awk '/^[[:space:]]*(#|$)/ { next } { print $1 }' "$skip_file" >"$TMP_ROOT/skipped"
+    skipped=$(tr '\n' ' ' <"$TMP_ROOT/skipped")
+    kept=
+    for number in $missing; do
+      grep -Fxq -- "$number" "$TMP_ROOT/skipped" || kept="$kept$number "
+    done
+    missing=$kept
+  fi
   if [ -n "$missing" ] || [ -n "$below" ]; then
     max_label=$(printf '%03d' "$max_number")
     echo "[migration-numbers] FAIL: not contiguous from 001 to $max_label:" >&2
@@ -133,6 +165,7 @@ if [ "$CONTIGUOUS" -eq 1 ]; then
     exit 1
   fi
   echo "[migration-numbers] PASS: contiguous from 001 to $(printf '%03d' "$max_number")"
+  [ -z "$skipped" ] || echo "[migration-numbers] skipped on record: ${skipped% }"
 fi
 
 if [ -z "$BASE_REF" ]; then
